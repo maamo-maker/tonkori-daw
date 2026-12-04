@@ -1,0 +1,580 @@
+#pragma once
+
+#include "FxCore.h"
+#include "../ui/Theme.h"
+
+/*  Shared look and controls of the Tonkori processors: the common header (bypass, in/out
+    gain, channels, quick presets, presets, reset, scale), knobs with a typed value, toggles,
+    choices, titled sections and level bars. */
+
+namespace tonkori::fx::ui
+{
+    namespace col = tonkori::ui::colours;
+    using tonkori::ui::font;
+    using tonkori::ui::mono;
+
+    //==============================================================================
+    /** Rotary control with its name above and the value below (double-click the value to type,
+        double-click the knob to reset, Alt-drag for fine). */
+    class Knob : public juce::Component
+    {
+    public:
+        Knob (Processor& p, const juce::String& paramId, const juce::String& label, juce::Colour c = {})
+            : param (p.apvts.getParameter (paramId)), colour (c)
+        {
+            slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+            slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+            slider.setMouseDragSensitivity (220);
+            slider.setVelocityBasedMode (false);
+            slider.setPopupDisplayEnabled (false, false, nullptr);
+            if (! colour.isTransparent()) slider.setColour (juce::Slider::rotarySliderFillColourId, colour);
+            attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.apvts, paramId, slider);
+            if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (param))
+                slider.setDoubleClickReturnValue (true, rp->convertFrom0to1 (rp->getDefaultValue()));
+            slider.onValueChange = [this] { refresh(); };
+            addAndMakeVisible (slider);
+
+            name.setText (label, juce::dontSendNotification);
+            name.setJustificationType (juce::Justification::centred);
+            name.setFont (font (11.0f));
+            name.setColour (juce::Label::textColourId, col::textDim);
+            name.setInterceptsMouseClicks (false, false);
+            addAndMakeVisible (name);
+
+            value.setJustificationType (juce::Justification::centred);
+            value.setFont (mono (11.0f));
+            value.setColour (juce::Label::textColourId, col::text);
+            value.setEditable (false, true, false);
+            value.onTextChange = [this]
+            {
+                if (param != nullptr)
+                {
+                    const auto v = param->getValueForText (value.getText().trimCharactersAtEnd (" dBHzkmsx%:").trim());
+                    param->setValueNotifyingHost (v);
+                }
+                refresh();
+            };
+            addAndMakeVisible (value);
+            refresh();
+        }
+
+        void refresh()
+        {
+            if (param != nullptr) value.setText (param->getCurrentValueAsText(), juce::dontSendNotification);
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            name.setBounds (r.removeFromTop (14));
+            value.setBounds (r.removeFromBottom (15));
+            slider.setBounds (r.reduced (2));
+        }
+
+        juce::Slider slider;
+
+    private:
+        juce::AudioProcessorParameter* param;
+        juce::Colour colour;
+        juce::Label name, value;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
+    };
+
+    /** Vertical fader with the value under it (graphic EQ bands, trims). */
+    class Fader : public juce::Component
+    {
+    public:
+        Fader (Processor& p, const juce::String& paramId, const juce::String& label)
+            : param (p.apvts.getParameter (paramId))
+        {
+            slider.setSliderStyle (juce::Slider::LinearVertical);
+            slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+            attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.apvts, paramId, slider);
+            if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (param))
+                slider.setDoubleClickReturnValue (true, rp->convertFrom0to1 (rp->getDefaultValue()));
+            slider.onValueChange = [this] { refresh(); };
+            addAndMakeVisible (slider);
+            name.setText (label, juce::dontSendNotification);
+            name.setJustificationType (juce::Justification::centred);
+            name.setFont (font (11.0f));
+            name.setColour (juce::Label::textColourId, col::textDim);
+            addAndMakeVisible (name);
+            value.setJustificationType (juce::Justification::centred);
+            value.setFont (mono (10.5f));
+            value.setEditable (false, true, false);
+            value.onTextChange = [this]
+            {
+                if (param != nullptr) param->setValueNotifyingHost (param->getValueForText (value.getText().trimCharactersAtEnd (" dB").trim()));
+                refresh();
+            };
+            addAndMakeVisible (value);
+            refresh();
+        }
+
+        void refresh() { if (param != nullptr) value.setText (param->getCurrentValueAsText().replace (" dB", ""), juce::dontSendNotification); }
+
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            name.setBounds (r.removeFromBottom (14));
+            value.setBounds (r.removeFromBottom (15));
+            slider.setBounds (r);
+        }
+
+        juce::Slider slider;
+
+    private:
+        juce::AudioProcessorParameter* param;
+        juce::Label name, value;
+        std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
+    };
+
+    class Toggle : public juce::TextButton
+    {
+    public:
+        Toggle (Processor& p, const juce::String& paramId, const juce::String& text, juce::Colour on = {})
+            : juce::TextButton (text)
+        {
+            setClickingTogglesState (true);
+            setColour (juce::TextButton::buttonOnColourId, on.isTransparent() ? col::accent : on);
+            setColour (juce::TextButton::buttonColourId, col::panelHi);
+            setColour (juce::TextButton::textColourOffId, col::textDim);
+            setColour (juce::TextButton::textColourOnId, juce::Colours::white);
+            attachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, paramId, *this);
+        }
+    private:
+        std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> attachment;
+    };
+
+    class Choice : public juce::ComboBox
+    {
+    public:
+        Choice (Processor& p, const juce::String& paramId)
+        {
+            if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (p.apvts.getParameter (paramId)))
+                addItemList (c->choices, 1);
+            attachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, paramId, *this);
+        }
+    private:
+        std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> attachment;
+    };
+
+    /** A titled panel; children are laid out by the owner. */
+    class Section : public juce::Component
+    {
+    public:
+        explicit Section (const juce::String& t, juce::Colour c = {}) : title (t), tint (c) { setInterceptsMouseClicks (false, true); }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().toFloat().reduced (0.5f);
+            g.setColour (col::panel);
+            g.fillRoundedRectangle (r, 6.0f);
+            g.setColour (col::line);
+            g.drawRoundedRectangle (r, 6.0f, 1.0f);
+            if (title.isNotEmpty())
+            {
+                g.setColour (tint.isTransparent() ? col::textDim : tint);
+                g.setFont (font (11.0f, true));
+                g.drawText (title.toUpperCase(), getLocalBounds().reduced (10, 4).removeFromTop (14), juce::Justification::centredLeft);
+            }
+        }
+
+        /** The area under the title (local coordinates). */
+        juce::Rectangle<int> content() const { return getLocalBounds().reduced (8, 6).withTrimmedTop (16); }
+        /** The same area in the parent's coordinates (for controls that are siblings). */
+        juce::Rectangle<int> contentInParent() const { return content() + getPosition(); }
+
+    private:
+        juce::String title;
+        juce::Colour tint;
+    };
+
+    /** Lays out a section: a toggle labelled "On" goes to the title row (right), knobs and the
+        other controls share the content width (choices get 1.6 cells). */
+    inline void layoutSection (Section& s, juce::Rectangle<int> area, const std::vector<juce::Component*>& items)
+    {
+        s.setBounds (area);
+        auto c = s.contentInParent();
+        std::vector<juce::Component*> cells;
+        for (auto* x : items)
+        {
+            if (auto* tg = dynamic_cast<juce::TextButton*> (x); tg != nullptr && tg->getButtonText() == "On")
+            {
+                tg->setBounds (area.getRight() - 8 - 40, area.getY() + 4, 40, 18);
+                continue;
+            }
+            cells.push_back (x);
+        }
+        if (cells.empty()) return;
+        auto weight = [] (juce::Component* x) { return dynamic_cast<juce::ComboBox*> (x) != nullptr ? 2.0f : 1.0f; };
+        float total = 0;
+        for (auto* x : cells) total += weight (x);
+        const float unitW = (float) c.getWidth() / total;
+        for (auto* x : cells)
+        {
+            const int w = juce::roundToInt (unitW * weight (x));
+            auto cell = c.removeFromLeft (w);
+            if (dynamic_cast<juce::ComboBox*> (x) != nullptr || dynamic_cast<juce::TextButton*> (x) != nullptr)
+                x->setBounds (cell.reduced (3, 0).withSizeKeepingCentre (cell.getWidth() - 6, 22));
+            else
+                x->setBounds (cell.withSizeKeepingCentre (juce::jmin (w, 74), juce::jmin (cell.getHeight(), 84)));
+        }
+    }
+
+    /** Lays components out in a row of equal cells. */
+    inline void row (juce::Rectangle<int> r, std::initializer_list<juce::Component*> items, int gap = 4)
+    {
+        const int n = (int) items.size();
+        if (n == 0) return;
+        const int w = (r.getWidth() - gap * (n - 1)) / n;
+        for (auto* c : items) { if (c) c->setBounds (r.removeFromLeft (w)); r.removeFromLeft (gap); }
+    }
+
+    //==============================================================================
+    /** Vertical level / gain-reduction bar. value() returns dB; range [lo, hi]; gr = draws from top. */
+    class Bar : public juce::Component, private juce::Timer
+    {
+    public:
+        Bar (std::function<float()> v, float lo, float hi, bool fromTop, juce::Colour c)
+            : value (std::move (v)), low (lo), high (hi), shown (fromTop ? hi : lo), top (fromTop), colour (c) { startTimerHz (30); }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().toFloat();
+            g.setColour (col::bg);
+            g.fillRoundedRectangle (r, 2.0f);
+            const float t = juce::jlimit (0.0f, 1.0f, (shown - low) / (high - low));
+            auto fill = top ? r.withHeight (r.getHeight() * (1.0f - t)) : r.withTrimmedTop (r.getHeight() * (1.0f - t));
+            g.setColour (colour);
+            g.fillRoundedRectangle (fill, 2.0f);
+            if (peakHold > low && ! top)
+            {
+                const float py = r.getY() + r.getHeight() * (1.0f - juce::jlimit (0.0f, 1.0f, (peakHold - low) / (high - low)));
+                g.setColour (peakHold > -0.1f ? col::record : col::text.withAlpha (0.7f));
+                g.fillRect (r.getX(), py - 1.0f, r.getWidth(), 2.0f);
+            }
+        }
+
+    private:
+        std::function<float()> value;
+        float low, high, shown, peakHold = -100.0f;
+        int holdTicks = 0;
+        bool top;
+        juce::Colour colour;
+
+        void timerCallback() override
+        {
+            const float v = value();
+            shown = top ? v : juce::jmax (v, shown - 1.2f);   // level bars fall at ~36 dB/s
+            if (! top)
+            {
+                if (v >= peakHold) { peakHold = v; holdTicks = 45; }
+                else if (--holdTicks <= 0) peakHold = juce::jmax (low, peakHold - 1.0f);
+            }
+            repaint();
+        }
+    };
+
+    //==============================================================================
+    class Editor : public juce::AudioProcessorEditor, private juce::Timer
+    {
+    public:
+        explicit Editor (Processor& p)
+            : juce::AudioProcessorEditor (p), proc (p),
+              bypass (p, "bypass", "Bypass", col::record),
+              inOn (p, "inOn", "In"), outOn (p, "outOn", "Out"),
+              inKnob (p, "in"), outKnob (p, "out")
+        {
+            setOpaque (true);
+            title.setText (p.info.name, juce::dontSendNotification);
+            title.setFont (font (15.0f, true));
+            title.setColour (juce::Label::textColourId, col::text);
+            addAndMakeVisible (title);
+            subtitle.setText (p.info.blurb, juce::dontSendNotification);
+            subtitle.setFont (font (11.0f));
+            subtitle.setColour (juce::Label::textColourId, col::textFaint);
+            addAndMakeVisible (subtitle);
+
+            addAndMakeVisible (bypass);
+            bypass.setTooltip ("Bypass (stays in circuit, latency kept)");
+            if (p.info.hasInOut)
+            {
+                for (auto* c : { (juce::Component*) &inOn, (juce::Component*) &outOn, (juce::Component*) &inKnob, (juce::Component*) &outKnob })
+                    addAndMakeVisible (c);
+                inOn.setTooltip ("Input gain on / off");
+                outOn.setTooltip ("Output gain on / off");
+            }
+
+            for (int i = 0; i < 5; ++i)
+            {
+                auto* b = slots.add (new juce::TextButton (juce::String (i + 1)));
+                b->setTooltip ("Quick preset " + juce::String (i + 1) + ": click to recall, Cmd-click (Ctrl-click) to store");
+                b->onClick = [this, i]
+                {
+                    const auto m = juce::ModifierKeys::currentModifiers;
+                    if (m.isCommandDown() || m.isCtrlDown() || ! proc.quickSlotUsed (i)) proc.storeQuickSlot (i);
+                    else proc.recallQuickSlot (i);
+                    refreshSlots();
+                };
+                addAndMakeVisible (b);
+            }
+
+            presets.setButtonText ("Presets");
+            presets.onClick = [this] { showPresetMenu(); };
+            addAndMakeVisible (presets);
+            reset.setButtonText ("Reset");
+            reset.setTooltip ("Every control back to its default");
+            reset.onClick = [this] { proc.resetToDefaults(); };
+            addAndMakeVisible (reset);
+            channels.setButtonText ("Channels");
+            channels.setTooltip ("Choose which channels are processed (the others pass through, time-aligned)");
+            channels.onClick = [this] { showChannelMenu(); };
+            addAndMakeVisible (channels);
+            scaleButton.setButtonText ("100%");
+            scaleButton.onClick = [this] { showScaleMenu(); };
+            addAndMakeVisible (scaleButton);
+
+            panel = p.createPanel();
+            addAndMakeVisible (*panel);
+
+            scale = (float) juce::jlimit (1.0, 2.0, (double) getProps().getDoubleValue ("tkFxScale", 1.0));
+            applyScale();
+            refreshSlots();
+            startTimerHz (4);
+        }
+
+        static constexpr int headerHeight = 66;
+
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (col::bg);
+            auto h = getLocalBounds().removeFromTop (juce::roundToInt (headerHeight * scale)).toFloat();
+            g.setColour (col::panel);
+            g.fillRect (h);
+            g.setColour (col::line);
+            g.drawHorizontalLine (juce::roundToInt (h.getBottom()) - 1, 0.0f, (float) getWidth());
+        }
+
+        void resized() override
+        {
+            const auto s = juce::AffineTransform::scale (scale);
+            auto layoutAt = [&] (juce::Component& c, juce::Rectangle<int> r) { c.setTransform (s); c.setBounds (r); };
+
+            const int W = proc.info.width;
+            auto top = juce::Rectangle<int> (0, 0, W, headerHeight).reduced (10, 6);
+            auto line1 = top.removeFromTop (26);
+            auto line2 = top.withTrimmedTop (4);
+
+            // line 1: buttons from the right, the title takes what is left
+            auto right = line1;
+            layoutAt (scaleButton, right.removeFromRight (52)); right.removeFromRight (4);
+            layoutAt (reset, right.removeFromRight (54)); right.removeFromRight (4);
+            layoutAt (presets, right.removeFromRight (70)); right.removeFromRight (8);
+            for (int i = 4; i >= 0; --i) { layoutAt (*slots[i], right.removeFromRight (24)); right.removeFromRight (2); }
+            right.removeFromRight (6);
+            layoutAt (channels, right.removeFromRight (72)); right.removeFromRight (6);
+            layoutAt (bypass, right.removeFromRight (64)); right.removeFromRight (8);
+            layoutAt (title, right);
+
+            // line 2: input / output gain on the right, the description on the left
+            auto r2 = line2;
+            if (proc.info.hasInOut)
+            {
+                const int gw = W >= 800 ? 170 : 140;
+                layoutAt (outKnob, r2.removeFromRight (gw)); r2.removeFromRight (4);
+                layoutAt (outOn, r2.removeFromRight (42).reduced (0, 2)); r2.removeFromRight (14);
+                layoutAt (inKnob, r2.removeFromRight (gw)); r2.removeFromRight (4);
+                layoutAt (inOn, r2.removeFromRight (42).reduced (0, 2)); r2.removeFromRight (10);
+            }
+            layoutAt (subtitle, r2);
+
+            layoutAt (*panel, juce::Rectangle<int> (0, headerHeight, W, proc.info.height));
+        }
+
+    private:
+        Processor& proc;
+        juce::Label title, subtitle;
+        Toggle bypass, inOn, outOn;
+        struct InlineGain : public juce::Component
+        {
+            InlineGain (Processor& p, const juce::String& id) : param (p.apvts.getParameter (id))
+            {
+                s.setSliderStyle (juce::Slider::LinearHorizontal);
+                s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 66, 20);
+                s.setColour (juce::Slider::textBoxTextColourId, col::text);
+                a = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.apvts, id, s);
+                s.setDoubleClickReturnValue (true, 0.0);
+                s.textFromValueFunction = [] (double v) { return dbText ((float) v, 2); };
+                s.valueFromTextFunction = [] (const juce::String& t) { return t.retainCharacters ("-+.0123456789").getDoubleValue(); };
+                addAndMakeVisible (s);
+            }
+            void resized() override { s.setBounds (getLocalBounds()); }
+            juce::AudioProcessorParameter* param;
+            juce::Slider s;
+            std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> a;
+        };
+        InlineGain inKnob, outKnob;
+        juce::OwnedArray<juce::TextButton> slots;
+        juce::TextButton presets, reset, channels, scaleButton;
+        std::unique_ptr<juce::Component> panel;
+        float scale = 1.0f;
+
+        static juce::PropertiesFile& getProps()
+        {
+            static juce::ApplicationProperties props;
+            static bool init = false;
+            if (! init)
+            {
+                juce::PropertiesFile::Options o;
+                o.applicationName = "Tonkori DAW";
+                o.filenameSuffix = ".settings";
+                o.folderName = "Tonkori DAW";
+                o.osxLibrarySubFolder = "Application Support";
+                props.setStorageParameters (o);
+                init = true;
+            }
+            return *props.getUserSettings();
+        }
+
+        void applyScale()
+        {
+            scaleButton.setButtonText (juce::String (juce::roundToInt (scale * 100)) + "%");
+            setSize (juce::roundToInt (proc.info.width * scale), juce::roundToInt ((proc.info.height + headerHeight) * scale));
+            resized();
+        }
+
+        void refreshSlots()
+        {
+            for (int i = 0; i < slots.size(); ++i)
+                slots[i]->setColour (juce::TextButton::buttonColourId, proc.quickSlotUsed (i) ? col::accent.withAlpha (0.35f) : col::panelHi);
+        }
+
+        void timerCallback() override { refreshSlots(); }
+
+        void showScaleMenu()
+        {
+            juce::PopupMenu m;
+            for (float s : { 1.0f, 1.25f, 1.5f, 1.75f, 2.0f })
+                m.addItem (juce::String (juce::roundToInt (s * 100)) + "%", true, std::abs (s - scale) < 0.01f, [this, s]
+                {
+                    scale = s;
+                    getProps().setValue ("tkFxScale", (double) s);
+                    applyScale();
+                });
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (scaleButton));
+        }
+
+        void showChannelMenu()
+        {
+            juce::PopupMenu m;
+            const int n = proc.numMainChannels();
+            static const char* names[] = { "L", "R", "C", "LFE", "Ls", "Rs", "Lrs", "Rrs" };
+            for (int c = 0; c < juce::jmin (n, 32); ++c)
+            {
+                const bool on = (proc.getChannelMask() & (1u << (unsigned) c)) != 0;
+                const juce::String label = n <= 2 ? juce::String (c == 0 ? "Left" : "Right")
+                                                  : (juce::String (c + 1) + (c < 8 && n <= 8 ? juce::String ("  ") + names[c] : juce::String()));
+                m.addItem (label, true, on, [this, c] { proc.setChannelMask (proc.getChannelMask() ^ (1u << (unsigned) c)); });
+            }
+            m.addSeparator();
+            m.addItem ("All channels", [this] { proc.setChannelMask (0xffffffff); });
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (channels));
+        }
+
+        void showPresetMenu()
+        {
+            juce::PopupMenu m;
+            auto factory = proc.factoryPresets();
+            if (! factory.empty())
+            {
+                m.addSectionHeader ("Factory");
+                for (auto& pr : factory) m.addItem (pr.name, [this, pr] { proc.applyPreset (pr); });
+            }
+            auto files = proc.userPresetFolder().findChildFiles (juce::File::findFiles, false, "*.tkpreset");
+            files.sort();
+            if (! files.isEmpty())
+            {
+                m.addSectionHeader ("Yours");
+                for (auto& f : files) m.addItem (f.getFileNameWithoutExtension(), [this, f] { proc.loadUserPreset (f); });
+            }
+            m.addSeparator();
+            m.addItem ("Save preset...", [this]
+            {
+                auto* aw = new juce::AlertWindow ("Save preset", "Name for this setting of " + proc.info.name + ":", juce::MessageBoxIconType::NoIcon);
+                aw->addTextEditor ("name", "My preset");
+                aw->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+                aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+                aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
+                {
+                    if (r == 1) proc.saveUserPreset (aw->getTextEditorContents ("name").trim());
+                }), true);
+            });
+            m.addItem ("Show presets folder", [this]
+            {
+                auto f = proc.userPresetFolder();
+                f.createDirectory();
+                f.revealToUser();
+            });
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (presets));
+        }
+    };
+
+    //==============================================================================
+    /** Lock-free capture of a mono mix for spectrum displays (audio thread writes). */
+    class SpectrumTap
+    {
+    public:
+        static constexpr int order = 12, size = 1 << order;
+
+        void push (const juce::AudioBuffer<float>& b, int numChannels)
+        {
+            const int n = b.getNumSamples();
+            const float g = 1.0f / (float) juce::jmax (1, numChannels);
+            int w = writePos.load (std::memory_order_relaxed);
+            for (int i = 0; i < n; ++i)
+            {
+                float s = 0;
+                for (int c = 0; c < numChannels; ++c) s += b.getSample (c, i);
+                ring[(size_t) w] = s * g;
+                w = (w + 1) & (size - 1);
+            }
+            writePos.store (w, std::memory_order_release);
+        }
+
+        /** Smoothed magnitudes (dB) at the given frequencies. */
+        void spectrum (double rate, const std::vector<float>& freqs, std::vector<float>& outDb)
+        {
+            std::array<float, size * 2> data {};
+            const int w = writePos.load (std::memory_order_acquire);
+            for (int i = 0; i < size; ++i)
+            {
+                const float win = 0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi * (float) i / (float) (size - 1));
+                data[(size_t) i] = ring[(size_t) ((w + i) & (size - 1))] * win;
+            }
+            fft.performFrequencyOnlyForwardTransform (data.data());
+            outDb.resize (freqs.size());
+            for (size_t k = 0; k < freqs.size(); ++k)
+            {
+                const double bin = freqs[k] / rate * size;
+                const int b0 = juce::jlimit (1, size / 2 - 1, (int) bin);
+                const float m = data[(size_t) b0] * (1.0f - (float) (bin - b0)) + data[(size_t) juce::jmin (size / 2 - 1, b0 + 1)] * (float) (bin - b0);
+                const float db = juce::Decibels::gainToDecibels (m * 4.0f / (float) size, -120.0f);
+                if (smooth.size() != freqs.size()) smooth.assign (freqs.size(), -120.0f);
+                smooth[k] = db > smooth[k] ? db : smooth[k] - 1.5f;
+                outDb[k] = smooth[k];
+            }
+        }
+
+    private:
+        std::array<float, size> ring {};
+        std::atomic<int> writePos { 0 };
+        juce::dsp::FFT fft { order };
+        std::vector<float> smooth;
+    };
+}
+
+namespace tonkori::fx
+{
+    using namespace ui;   // the processors' panels use these controls directly
+}

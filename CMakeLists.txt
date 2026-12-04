@@ -37,7 +37,11 @@ set(TONKORI_ENGINE_SOURCES
     src/dsd/DsdDecoder.cpp
     src/model/FadeSpec.cpp
     src/engine/Loudness.cpp
-    src/video/Video.cpp)
+    src/video/Video.cpp
+    src/fx/FxRegistry.cpp
+    src/fx/FxEq.cpp
+    src/fx/FxDynamics.cpp
+    src/fx/FxStrip.cpp)
 
 # Static FFmpeg (scripts/build-ffmpeg.sh), Rubber Band built from source by Tracktion.
 set(FFMPEG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/ffmpeg-install)

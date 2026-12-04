@@ -325,7 +325,7 @@ namespace tonkori::plugins
         std::map<juce::String, Group> groups;
         for (auto& d : types)
         {
-            if (d.pluginFormatName != "VST3" && d.pluginFormatName != "AudioUnit") continue;   // VST2 is not hosted
+            if (d.pluginFormatName != "VST3" && d.pluginFormatName != "AudioUnit" && d.pluginFormatName != "Tonkori") continue;   // VST2 is not hosted
             if (d.name.containsIgnoreCase ("WaveShell") || d.name.isEmpty()) continue;
             const auto [base, variant] = detail::splitVariant (d.name);
             const auto key = detail::vendorKey (d.manufacturerName) + "|" + detail::alnum (base);
@@ -381,6 +381,7 @@ namespace tonkori::plugins
             e.version = e.preferred.version;
 
             if (auto it = prefs.category.find (key); it != prefs.category.end()) { e.category = it->second; e.categoryIsUser = true; }
+            else if (e.preferred.pluginFormatName == "Tonkori" && effectCategories().contains (e.preferred.category)) e.category = e.preferred.category;
             else e.category = inferCategory (e.name, e.vendorCategory, e.kind == Kind::instrument);
 
             e.favourite = prefs.favourites.count (key) > 0;

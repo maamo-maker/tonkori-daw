@@ -56,6 +56,23 @@ On first launch Tonkori scans every AU and VST3 on the Mac. Each plug-in is open
 - **Plug-ins → Plug-in Manager** lists everything with vendor, category, formats, use count and status, and holds Scan for New, Rescan All and Retry Failed. New installs are noticed at launch.
 - **Track → New Instrument Track** picks an instrument the same way and routes your MIDI inputs to it.
 
+## Tonkori processors (the Pyramix native set)
+
+Tonkori's own mixing, mastering and metering processors, rebuilt from the Pyramix set. They load like any plug-in (Plug-ins menu, the + slot, **Tonkori Built-in**, and in the categories), are automated, saved in the session, delay-compensated, and can take a key (sidechain) input from another track: the bar at the bottom of their window picks the track.
+
+Every processor has the same top strip: **Bypass** (stays in circuit, so its delay is kept), **In / Out** gain with on/off, **Channels** (switch channels off; they pass through time-aligned), five **quick presets** (click to recall, Cmd-click to store), **Presets** (factory and your own, saved in Application Support/Tonkori DAW/Presets), **Reset**, and window **scale** (100-200 %).
+
+| Tonkori | Pyramix | What it is |
+|---|---|---|
+| Parametric EQ | Parametric EQ | 4 bands; band 1 can be a low shelf or high-pass, band 4 a high shelf or low-pass, bands 2-3 a bell or notch |
+| Graphic EQ | 10 band EQ | 10 octave bands, 31.5 Hz to 16 kHz, +/-24 dB |
+| Precision EQ | EqX | 5 bands, each bell, shelf, high/low-pass (6-48 dB/oct), notch or band-pass; Q 0.1-100 |
+| Dynamics | Dynamics | gate, expander, two compressors and limiter on one curve, de-esser, peak/RMS, link, look-ahead, key EQ with listen, auto gain |
+| Channel Strip | StripTools | 5-band EQ before or after the dynamics; compressor or upward "de-compressor"; expander or upward expander; key from the track or a key input, loudest / mono / one channel, before or after the EQ |
+| Bus Strip | BusTools | the same EQ and a look-ahead brick-wall limiter with true-peak detection and program-dependent release (velocity, offset, curve, anticipation); its delay is reported to the session |
+
+The EQ curves are designed "analog-matched": instead of the usual bilinear design, which squeezes everything near the top of the band (a 16 kHz bell at 44.1 kHz comes out 6 dB wrong), each band follows the analog curve to 20 kHz at any sample rate (0.4 dB in that worst case). Bands glide when moved and fade when switched, so nothing clicks. Drag a band's dot on the curve (frequency and gain; right-drag or the wheel for Q, double-click to switch it off); the spectrum is drawn behind.
+
 ## Video
 
 **File → Import Video** takes MOV, MP4, M4V, MXF, AVI, MKV and WebM (ProRes, DNxHD/HR, H.264, HEVC, MPEG-2, DV, Motion JPEG and others). The video gets its own track with thumbnails above the audio tracks and a separate video window. Its audio can come in as a clip. The picture is shown at the playhead minus the output latency and minus a sync offset you set in **Settings → Latency & sync**.
@@ -169,7 +186,8 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **Build 12:** MIDI editor (piano roll, drum step grid, score), velocity and controller lanes, MIDI tools.
 - **Build 13:** automation lanes (volume, pan, sends, plug-in parameters), drawing tools, read and touch write.
 - **Build 14:** tempo / metre strip, tempo detection, follow session tempo, warp markers and audio quantise; the full File menu.
-- **Next:** mastering and delivery (DDP, AAF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
+- **Build 15:** Tonkori processors, part 1: Parametric, Graphic and Precision EQ, Dynamics, Channel Strip, Bus Strip.
+- **Next:** the rest of the Pyramix set (spatial, effects, meters, generators, redither, time and pitch), then mastering and delivery (DDP, CD-R, AAF/OMF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.
 - **M5, scripting:** action list and a script console.

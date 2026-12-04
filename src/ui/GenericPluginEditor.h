@@ -154,8 +154,106 @@ namespace tonkori::ui
         }
     };
 
+    /** Window content for a Tonkori processor: its editor, plus the key (sidechain) source bar
+        for the ones that have a key input. Choosing a track also switches the processor's key
+        to the key input; choosing none switches it back to the track itself. */
+    class TonkoriProcessorEditor : public te::Plugin::EditorComponent, private juce::ComponentListener
+    {
+    public:
+        explicit TonkoriProcessorEditor (te::ExternalPlugin& p) : plugin (&p)
+        {
+            auto* inst = p.getAudioPluginInstance();
+            editor.reset (inst->createEditorIfNeeded());
+            if (editor != nullptr)
+            {
+                addAndMakeVisible (*editor);
+                editor->addComponentListener (this);
+            }
+            hasKey = p.canSidechain();
+            if (hasKey)
+            {
+                keyLabel.setText ("Key input from", juce::dontSendNotification);
+                keyLabel.setFont (font (12.0f));
+                keyLabel.setColour (juce::Label::textColourId, colours::textDim);
+                addAndMakeVisible (keyLabel);
+                refreshSources();
+                sources.onChange = [this]
+                {
+                    if (plugin == nullptr) return;
+                    const auto name = sources.getText();
+                    plugin->setSidechainSourceByName (sources.getSelectedItemIndex() <= 0 ? juce::String() : name);
+                    if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get()); ext != nullptr)
+                    if (auto* fx = ext->getAudioPluginInstance())
+                        for (auto* prm : fx->getParameters())
+                            if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm); rp != nullptr && rp->getParameterID() == "sc.src")
+                                rp->setValueNotifyingHost (sources.getSelectedItemIndex() <= 0 ? 0.0f : 1.0f);
+                };
+                addAndMakeVisible (sources);
+            }
+            fit();
+        }
+
+        ~TonkoriProcessorEditor() override
+        {
+            if (editor != nullptr) editor->removeComponentListener (this);
+            editor = nullptr;
+        }
+
+        bool allowWindowResizing() override { return false; }
+        juce::ComponentBoundsConstrainer* getBoundsConstrainer() override { return nullptr; }
+
+        void paint (juce::Graphics& g) override { g.fillAll (colours::panel); }
+
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            if (hasKey)
+            {
+                auto bar = r.removeFromBottom (32).reduced (10, 4);
+                keyLabel.setBounds (bar.removeFromLeft (110));
+                sources.setBounds (bar.removeFromLeft (260));
+            }
+            if (editor != nullptr) editor->setTopLeftPosition (0, 0);
+        }
+
+        void mouseEnter (const juce::MouseEvent&) override { refreshSources(); }
+
+    private:
+        te::Plugin::Ptr plugin;
+        std::unique_ptr<juce::AudioProcessorEditor> editor;
+        juce::Label keyLabel;
+        juce::ComboBox sources;
+        bool hasKey = false;
+
+        void refreshSources()
+        {
+            if (! hasKey || plugin == nullptr) return;
+            auto names = plugin->getSidechainSourceNames (true);
+            const auto current = plugin->getSidechainSourceName();
+            sources.clear (juce::dontSendNotification);
+            sources.addItemList (names, 1);
+            int sel = 0;
+            for (int i = 1; i < names.size(); ++i)
+                if (current.isNotEmpty() && names[i].endsWith (". " + current)) sel = i;
+            sources.setSelectedItemIndex (sel, juce::dontSendNotification);
+        }
+
+        void fit()
+        {
+            const int w = editor != nullptr ? editor->getWidth() : 400;
+            const int h = (editor != nullptr ? editor->getHeight() : 100) + (hasKey ? 32 : 0);
+            setSize (w, h);
+        }
+
+        void componentMovedOrResized (juce::Component&, bool, bool wasResized) override { if (wasResized) fit(); }
+    };
+
     inline std::unique_ptr<te::Plugin::EditorComponent> createEditorFor (te::Plugin& p)
     {
+        if (auto* ext = dynamic_cast<te::ExternalPlugin*> (&p))
+            if (auto* inst = ext->getAudioPluginInstance())
+                if (inst->getPluginDescription().pluginFormatName == "Tonkori")
+                    return std::make_unique<TonkoriProcessorEditor> (*ext);
         if (auto e = p.createEditor()) return e;
         if (dynamic_cast<te::ExternalPlugin*> (&p) != nullptr) return {};
         return std::make_unique<GenericPluginEditor> (p);

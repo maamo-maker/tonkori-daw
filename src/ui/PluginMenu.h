@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "../plugins/PluginUI.h"
+#include "../fx/FxCore.h"
 
 namespace te = tracktion;
 
@@ -165,10 +166,35 @@ namespace tonkori::ui
         }
 
         juce::PopupMenu builtIn;
+        {
+            std::map<juce::String, juce::PopupMenu> byCategory;
+            for (auto& fx : tonkori::fx::catalogue())
+            {
+                const auto id = fx.info.id;
+                byCategory[fx.info.category].addItem (fx.info.name, [editPtr, listPtr, insertIndex, id, onAdded]
+                {
+                    auto proc = tonkori::fx::create (id);
+                    if (proc == nullptr) return;
+                    juce::PluginDescription d;
+                    proc->fillInPluginDescription (d);
+                    if (auto p = editPtr->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
+                    {
+                        editPtr->getUndoManager().beginNewTransaction ("Insert " + d.name);
+                        listPtr->insertPlugin (p, insertIndex(), nullptr);
+                        p->showWindowExplicitly();
+                        if (onAdded) onAdded();
+                    }
+                });
+            }
+            for (auto& c : tp::effectCategories())
+                if (auto it = byCategory.find (c); it != byCategory.end()) builtIn.addSubMenu (c, it->second);
+            builtIn.addSeparator();
+        }
+        juce::PopupMenu classic;
         for (auto& b : builtIns())
         {
             const juce::String type (b.type);
-            builtIn.addItem (b.name, [editPtr, listPtr, insertIndex, type, onAdded]
+            classic.addItem (b.name, [editPtr, listPtr, insertIndex, type, onAdded]
             {
                 if (auto p = editPtr->getPluginCache().createNewPlugin (type, {}))
                 {
@@ -179,6 +205,7 @@ namespace tonkori::ui
                 }
             });
         }
+        builtIn.addSubMenu ("Engine classics", classic);
         m.addSubMenu ("Tonkori Built-in", builtIn);
         m.addSeparator();
         m.addItem ("Plug-in Manager...", [] { tp::ui::showManager(); });

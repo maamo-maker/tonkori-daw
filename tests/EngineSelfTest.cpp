@@ -554,6 +554,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M8Tests.inc"
 #include "M9Tests.inc"
 #include "M10Tests.inc"
+#include "M11Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -577,6 +578,8 @@ int main (int argc, char* argv[])
     {
         te::Engine engine { "TonkoriSelfTest", std::make_unique<HeadlessUI>(), std::make_unique<tonkori::EngineBehaviour>() };
         engine.getPluginManager().createBuiltInType<LatencyTestPlugin>();
+        engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::fx::Format>());
+        tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
 
         // CI machines have no sound card: give the engine a virtual stereo output so
         // tracks have a destination (as they do on a real rig).
@@ -586,6 +589,27 @@ int main (int argc, char* argv[])
         hp.inputChannels = 0;
         hp.outputChannels = 2;
         engine.getDeviceManager().getHostedAudioDeviceInterface().initialise (hp);
+
+        // TONKORI_ONLY=27,28: run only those groups (quick iteration); the full run does everything.
+        const auto only = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("TONKORI_ONLY", {}), ",", {});
+        auto fxGroups = [&] (bool all)
+        {
+            if (all || only.contains ("27"))
+            {
+                std::cout << "[27] Tonkori processors: filters, EQs, dynamics, strips, hosting" << std::endl;
+                fxFilterTests();
+                fxEqTests();
+                fxDynamicsTests();
+                fxStripTests();
+                fxCommonTests (engine, dir);
+            }
+        };
+        if (! only.isEmpty())
+        {
+            fxGroups (false);
+            std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;
+            return failures == 0 ? 0 : 1;
+        }
 
         std::cout << "[1] Null tests (render through track + master at unity)" << std::endl;
         nullTest (engine, dir, 96000.0, 32);
@@ -632,6 +656,7 @@ int main (int argc, char* argv[])
         automationTests (engine, dir);
         std::cout << "[26] Tempo map and warp" << std::endl;
         tempoWarpTests (engine, dir);
+        fxGroups (true);
     }
 
     std::cout << "[16] Plug-in library (dedupe, versions, categories, search)" << std::endl;

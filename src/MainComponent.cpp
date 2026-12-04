@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "fx/FxCore.h"
 
 using KP = juce::KeyPress;
 using MK = juce::ModifierKeys;
@@ -236,6 +237,9 @@ MainComponent::MainComponent()
 
     // Plug-ins are scanned in a separate process: a crashing plug-in can't take the session down.
     engine.getPluginManager().knownPluginList.setCustomScanner (std::make_unique<tonkori::scan::OutOfProcessScanner>());
+    // Tonkori's own processors: hosted through their own plug-in format, always in the list.
+    engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::fx::Format>());
+    tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
     pluginService = std::make_unique<tonkori::plugins::Service> (engine);
     meterHub = std::make_unique<tonkori::ui::MeterHub> (engine);
     spectralCache = std::make_unique<tonkori::ui::spectral::Cache> (engine);
@@ -1616,7 +1620,9 @@ void MainComponent::checkForNewPlugins()
         }
     }
 
-    if (pluginService->list().getNumTypes() == 0)
+    int thirdParty = 0;
+    for (auto& d : pluginService->list().getTypes()) if (d.pluginFormatName != tonkori::fx::formatName) ++thirdParty;
+    if (thirdParty == 0)
     {
         tonkori::plugins::ui::showScanWindow (tonkori::plugins::Service::ScanMode::newOnly);   // first launch
         return;
