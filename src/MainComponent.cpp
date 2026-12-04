@@ -57,6 +57,9 @@ namespace
             { Cmd::openPianoRoll,  "Open Piano Roll",  "Clip", { KP ('e', cmdKey | altKey, 0) } },
             { Cmd::openDrumEditor, "Open Drum Editor", "Clip", { KP ('d', cmdKey | altKey, 0) } },
             { Cmd::openScore,      "Open Score",       "Clip", { KP ('s', cmdKey | altKey, 0) } },
+            { Cmd::automationRead,  "Automation Read",          "Transport", {} },
+            { Cmd::automationWrite, "Automation Write (Touch)", "Transport", {} },
+            { Cmd::showVolumeAutomation, "Show Volume Automation", "Track", { KP ('a', cmdKey | altKey, 0) } },
             { Cmd::sdSrcIn,      "Set Source In",            "Edit", { KP ('1', ctrlKey, 0) } },
             { Cmd::sdSrcOut,     "Set Source Out",           "Edit", { KP ('2', ctrlKey, 0) } },
             { Cmd::sdDstIn,      "Set Destination In",       "Edit", { KP ('3', ctrlKey, 0) } },
@@ -2959,6 +2962,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::redo:          info.setActive (edit->getUndoManager().canRedo()); break;
         case Cmd::paste:         info.setActive (te::Clipboard::getInstance()->hasContentWithType<te::Clipboard::Clips>()); break;
         case Cmd::metronome:     info.setTicked (edit->clickTrackEnabled.get()); break;
+        case Cmd::automationRead:  info.setTicked (edit->getAutomationRecordManager().isReadingAutomation()); break;
+        case Cmd::automationWrite: info.setTicked (edit->getAutomationRecordManager().isWritingAutomation()); break;
         case Cmd::loopSelection: info.setTicked (t.looping.get()); break;
         case Cmd::punch:         info.setTicked (edit->recordingPunchInOut.get()); break;
         case Cmd::zoomBack:      info.setActive (previousView.has_value()); break;
@@ -3206,6 +3211,35 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::insertMarkerToStart:    setInsertMarker (0_tp); if (! edit->getTransport().isPlaying()) edit->getTransport().setPosition (0_tp); break;
         case Cmd::insertMarkerToPlayhead: setInsertMarker (edit->getTransport().getPosition()); break;
         case Cmd::metronome:              toggleMetronome(); break;
+        case Cmd::automationRead:
+        {
+            auto& arm = edit->getAutomationRecordManager();
+            arm.setReadingAutomation (! arm.isReadingAutomation());
+            statusBar.flashMessage (arm.isReadingAutomation() ? "Automation plays back" : "Automation off: parameters stay where you set them");
+            menuItemsChanged();
+            break;
+        }
+        case Cmd::automationWrite:
+        {
+            auto& arm = edit->getAutomationRecordManager();
+            arm.setWritingAutomation (! arm.isWritingAutomation());
+            statusBar.flashMessage (arm.isWritingAutomation() ? "Automation write: move a fader, knob or plug-in control while playing to record it"
+                                                              : "Automation write off");
+            menuItemsChanged();
+            break;
+        }
+        case Cmd::showVolumeAutomation:
+        {
+            auto tracks = selectionManager.getSelectedObjects().getItemsOfType<te::AudioTrack>();
+            if (tracks.isEmpty())
+                for (auto* c : selectionManager.getSelectedObjects().getItemsOfType<te::Clip>())
+                    if (auto* at = dynamic_cast<te::AudioTrack*> (c->getTrack())) tracks.addIfNotAlreadyThere (at);
+            for (auto* t : tracks)
+                if (auto* p = tonkori::automation::volumeOf (*t)) tonkori::automation::show (*t, *p, ! tonkori::automation::isShown (*t, *p));
+            if (tracks.isEmpty()) statusBar.flashMessage ("Select a track first (or right-click a track > Automation)");
+            if (view) view->changed();
+            break;
+        }
         case Cmd::engineOnOff:            toggleEngine(); break;
 
         default: return false;
@@ -3321,7 +3355,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 3:   // Track
         {
             add (m, { Cmd::insertAudioTrack, Cmd::insertInstrumentTrack, Cmd::insertMidiTrack, Cmd::insertBus }); m.addSeparator();
-            add (m, { Cmd::armSelected, Cmd::soloSelected });
+            add (m, { Cmd::armSelected, Cmd::soloSelected, Cmd::showVolumeAutomation });
             sub (m, "Activate / Deactivate", { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,
                                                Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });
             m.addSeparator();
@@ -3383,6 +3417,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::loopSelection, Cmd::selectLoopContents, Cmd::setLoopStart, Cmd::setLoopEnd }); m.addSeparator();
             sub (m, "Go To", { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead, Cmd::prevMarker, Cmd::nextMarker });
             m.addSeparator();
+            add (m, { Cmd::automationRead, Cmd::automationWrite }); m.addSeparator();
             add (m, { Cmd::engineOnOff });
             break;
         case 7:   // Markers

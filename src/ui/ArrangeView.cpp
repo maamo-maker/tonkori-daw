@@ -1,4 +1,5 @@
 #include "ArrangeView.h"
+#include "../model/Automation.h"
 #include "Theme.h"
 #include "../model/ClipFades.h"
 #include "../model/GainLine.h"
@@ -60,7 +61,8 @@ namespace
     constexpr int videoRowHeight = 56;
     int videoHeight (const ViewState& vs)  { return vs.video.present ? videoRowHeight : 0; }
 
-    struct Row { te::AudioTrack* track = nullptr; int lane = 0; int y = 0, h = 0; };
+    struct Row { te::AudioTrack* track = nullptr; int lane = 0; int y = 0, h = 0; };   // lane > 0 take lane, < 0 automation lane
+    constexpr int automationRowHeight = 62;
 
     int laneRowHeight (const ViewState& vs, te::AudioTrack& t) { return juce::jmax (34, (int) (vs.getTrackHeight (t) * 0.62)); }
 
@@ -80,6 +82,13 @@ namespace
                     r.push_back ({ t, lane, y, lh });
                     y += lh;
                 }
+            // automation lanes: lane = -1, -2, ...
+            const auto autos = tonkori::automation::lanes (*t);
+            for (int k = 0; k < autos.size(); ++k)
+            {
+                r.push_back ({ t, -1 - k, y, automationRowHeight });
+                y += automationRowHeight;
+            }
         }
         return r;
     }
@@ -91,6 +100,23 @@ namespace
 }
 
 //==============================================================================
+/** Menu of a track's automatable parameters (volume, pan, plug-in parameters). */
+inline void addParameterItems (juce::PopupMenu& m, te::Track& t, std::function<void (te::AutomatableParameter&)> choose,
+                               std::function<bool (te::AutomatableParameter&)> ticked)
+{
+    std::map<juce::String, juce::PopupMenu> byPlugin;
+    std::vector<juce::String> order;
+    for (auto* p : t.getAllAutomatableParams())
+    {
+        const auto group = (p->getPlugin() != nullptr && dynamic_cast<te::VolumeAndPanPlugin*> (p->getPlugin()) == nullptr) ? p->getPlugin()->getName() : juce::String();
+        if (group.isEmpty()) { m.addItem (p->getParameterName(), true, ticked (*p), [choose, p] { choose (*p); }); continue; }
+        if (! byPlugin.count (group)) order.push_back (group);
+        byPlugin[group].addItem (p->getParameterName(), true, ticked (*p), [choose, p] { choose (*p); });
+    }
+    if (! order.empty()) m.addSeparator();
+    for (auto& g : order) m.addSubMenu (g, byPlugin[g]);
+}
+
 class TrackHeader : public juce::Component, private juce::Timer
 {
 public:
@@ -360,6 +386,19 @@ private:
         m.addItem (9, "Record arm (selected tracks)");
         m.addSeparator();
         m.addSubMenu ("New track", vs.commandMenu ({ "Insert Audio Track", "New Instrument Track...", "Insert MIDI Track", "Insert Bus" }));
+        if (track)
+        {
+            juce::PopupMenu autoMenu;
+            te::AudioTrack::Ptr t (track.get());
+            auto* vsp = &vs;
+            autoMenu.addItem ("Show volume automation", [t, vsp] { if (auto* p = tonkori::automation::volumeOf (*t)) tonkori::automation::show (*t, *p, true); vsp->changed(); });
+            autoMenu.addItem ("Hide all lanes", ! tonkori::automation::lanes (*t).isEmpty(), false, [t, vsp] { tonkori::automation::setLaneKeys (*t, {}); vsp->changed(); });
+            autoMenu.addSeparator();
+            addParameterItems (autoMenu, *t,
+                               [t, vsp] (te::AutomatableParameter& p) { tonkori::automation::show (*t, p, ! tonkori::automation::isShown (*t, p)); vsp->changed(); },
+                               [t] (te::AutomatableParameter& p) { return tonkori::automation::isShown (*t, p); });
+            m.addSubMenu ("Automation", autoMenu);
+        }
         m.addSeparator();
         m.addItem (1, "Rename");
         juce::PopupMenu colourMenu;
@@ -505,6 +544,95 @@ private:
 };
 
 //==============================================================================
+/** Header of one automation lane: which parameter, its value now, add / hide. */
+class AutomationHeader : public juce::Component, private juce::Timer
+{
+public:
+    AutomationHeader (ViewState& v, te::AudioTrack& t, int laneIndex) : vs (v), track (&t), index (laneIndex)
+    {
+        for (auto* b : { &param, &add, &hide })
+        {
+            b->setWantsKeyboardFocus (false);
+            addAndMakeVisible (*b);
+        }
+        param.onClick = [this] { chooseMenu (false); };
+        param.setTooltip ("Which parameter this lane shows");
+        add.setButtonText ("+");
+        add.setTooltip ("Add another automation lane");
+        add.onClick = [this] { chooseMenu (true); };
+        hide.setButtonText ("x");
+        hide.setTooltip ("Hide this lane (the automation stays and keeps playing)");
+        hide.onClick = [this] { if (auto* p = getParam()) tonkori::automation::show (*track, *p, false); vs.changed(); };
+        startTimerHz (10);
+        refresh();
+    }
+
+    te::AutomatableParameter* getParam() const
+    {
+        auto l = tonkori::automation::lanes (*track);
+        return index < l.size() ? l[index] : nullptr;
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (colours::bg.brighter (0.015f));
+        g.setColour ((track->getColour().isTransparent() ? colours::accent : track->getColour()).withAlpha (0.7f));
+        g.fillRect (0, 0, 3, getHeight());
+        g.setColour (colours::line);
+        g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
+        if (auto* p = getParam())
+        {
+            g.setColour (colours::textDim);
+            g.setFont (mono (10.5f));
+            g.drawText (p->valueToString (tonkori::automation::valueAt (*p, vs.edit.getTransport().getPosition())),
+                        12, getHeight() - 22, getWidth() - 20, 16, juce::Justification::centredLeft);
+            if (p->hasAutomationPoints())
+            {
+                g.setColour (colours::warn);
+                g.fillEllipse ((float) getWidth() - 14.0f, (float) getHeight() - 16.0f, 6.0f, 6.0f);
+            }
+        }
+    }
+
+    void resized() override
+    {
+        param.setBounds (10, 6, getWidth() - 70, 20);
+        add.setBounds (getWidth() - 54, 6, 22, 20);
+        hide.setBounds (getWidth() - 28, 6, 22, 20);
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) chooseMenu (false); }
+
+private:
+    ViewState& vs;
+    te::AudioTrack::Ptr track;
+    int index;
+    juce::TextButton param, add, hide;
+
+    void refresh()
+    {
+        if (auto* p = getParam()) param.setButtonText (tonkori::automation::displayName (*p));
+    }
+
+    void timerCallback() override { refresh(); repaint(); }
+
+    void chooseMenu (bool addLane)
+    {
+        juce::PopupMenu m;
+        m.addSectionHeader (addLane ? "Add a lane for" : "This lane shows");
+        addParameterItems (m, *track,
+            [this, addLane] (te::AutomatableParameter& p)
+            {
+                if (addLane) tonkori::automation::show (*track, p, true);
+                else tonkori::automation::replace (*track, index, p);
+                vs.changed();
+            },
+            [this] (te::AutomatableParameter& p) { return tonkori::automation::isShown (*track, p); });
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addLane ? &add : &param));
+    }
+};
+
+//==============================================================================
 class TrackHeaderList : public juce::Component
 {
 public:
@@ -544,23 +672,29 @@ public:
         // lane headers follow the rows
         auto rows = layoutRows (vs);
         juce::String key;
-        for (auto& r : rows) if (r.lane > 0) key << r.track->itemID.toString() << ":" << r.lane << ";";
+        for (auto& r : rows) if (r.lane != 0) key << r.track->itemID.toString() << ":" << r.lane << ";";
+        for (auto& r : rows) if (r.lane < 0) key << tonkori::automation::laneKeys (*r.track).joinIntoString (",") << "|";
         if (key != laneKey)
         {
             laneKey = key;
             laneHeaders.clear();
+            autoHeaders.clear();
             for (auto& r : rows)
+            {
                 if (r.lane > 0) addAndMakeVisible (laneHeaders.add (new LaneHeader (vs, *r.track, r.lane)));
+                if (r.lane < 0) addAndMakeVisible (autoHeaders.add (new AutomationHeader (vs, *r.track, -1 - r.lane)));
+            }
         }
 
-        int li = 0, y = videoHeight (vs) - vs.scrollY;
+        int li = 0, ai = 0, y = videoHeight (vs) - vs.scrollY;
         for (auto& r : rows)
         {
             if (r.lane == 0)
             {
                 for (auto* h : headers) if (h->getTrack() == r.track) h->setBounds (0, r.y, getWidth(), r.h);
             }
-            else if (auto* lh = laneHeaders[li++]) lh->setBounds (0, r.y, getWidth(), r.h);
+            else if (r.lane > 0) { if (auto* lh = laneHeaders[li++]) lh->setBounds (0, r.y, getWidth(), r.h); }
+            else if (auto* ah = autoHeaders[ai++]) ah->setBounds (0, r.y, getWidth(), r.h);
             y = r.y + r.h;
         }
         addTrack.setBounds (10, y + 8, getWidth() - 20, 26);
@@ -578,6 +712,7 @@ private:
     ViewState& vs;
     juce::OwnedArray<TrackHeader> headers;
     juce::OwnedArray<LaneHeader> laneHeaders;
+    juce::OwnedArray<AutomationHeader> autoHeaders;
     juce::String laneKey;
     VideoHeader videoHeader { vs };
     juce::TextButton addTrack;
@@ -1084,7 +1219,7 @@ public:
             auto& l = ls[i];
             if (l.lane == 0) ++trackIdx;
             const bool sel = vs.selection.isSelected (l.track);
-            auto c = l.lane > 0 ? colours::bg.brighter (0.025f) : (trackIdx % 2 ? colours::lane : colours::laneAlt);
+            auto c = l.lane > 0 ? colours::bg.brighter (0.025f) : l.lane < 0 ? colours::bg.brighter (0.01f) : (trackIdx % 2 ? colours::lane : colours::laneAlt);
             g.setColour (sel && l.lane == 0 ? c.brighter (0.04f) : c);
             g.fillRect (0, l.y, getWidth(), l.h);
         }
@@ -1120,6 +1255,7 @@ public:
             }
 
             if (l.lane == 0) drawRecording (g, l);
+            if (l.lane < 0) drawAutomation (g, l);
         }
 
         // swipe comp in progress
@@ -1201,6 +1337,14 @@ public:
     // lower half moves. Other tools force one behaviour. Everything works while playing/recording.
     void mouseMove (const juce::MouseEvent& e) override
     {
+        if (auto row = autoRowAt (e.y))
+        {
+            auto* p = autoParamOf (*row);
+            const int near = p ? pointNear (*p, *row, e.position) : -1;
+            setMouseCursor (near >= 0 ? juce::MouseCursor::DraggingHandCursor : e.mods.isAltDown() ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::CrosshairCursor);
+            if (autoHover != near) { autoHover = near; repaint(); }
+            return;
+        }
         auto hit = hitTest (e.position);
         using C = juce::MouseCursor;
         switch (hit.zone)
@@ -1223,6 +1367,8 @@ public:
     void mouseDown (const juce::MouseEvent& e) override
     {
         drag = {};
+        autoDrag = {};
+        if (auto row = autoRowAt (e.y)) { automationDown (e, *row); return; }
         auto hit = hitTest (e.position);
         if (e.y < videoHeight (vs) && hit.zone != Zone::video)
         {
@@ -1384,6 +1530,7 @@ public:
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
+        if (autoDrag.param != nullptr) { automationDrag (e); return; }
         if (e.mods.isPopupMenu()) return;
         if (e.getDistanceFromDragStart() > 3) drag.hasMoved = true;
         if (! drag.hasMoved) return;
@@ -1520,6 +1667,7 @@ public:
 
     void mouseUp (const juce::MouseEvent& e) override
     {
+        if (autoDrag.param != nullptr) { autoDrag = {}; repaint(); return; }
         if (e.mods.isPopupMenu()) { drag = {}; return; }
 
         if (drag.type == DragType::swipe)
@@ -1574,6 +1722,16 @@ public:
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
+        if (auto row = autoRowAt (e.y))
+        {
+            if (auto* p = autoParamOf (*row))
+            {
+                autoDrag = {};
+                const int i = pointNear (*p, *row, e.position);
+                if (i >= 0) { vs.edit.getUndoManager().beginNewTransaction ("Delete automation point"); p->getCurve().removePoint (i, &vs.edit.getUndoManager()); repaint(); }
+            }
+            return;
+        }
         auto hit = hitTest (e.position);
         if (hit.zone == Zone::video) { if (vs.video.spot) vs.video.spot(); return; }
         if (! hit.clip) return;
@@ -1859,7 +2017,8 @@ private:
             {
                 auto& row = ls[(size_t) newLane];
                 if (row.track != target->getTrack()) target->moveTo (*row.track);
-                if (row.lane != tonkori::takes::laneOf (*target)) tonkori::takes::setLane (*target, row.lane);
+                const int toLane = juce::jmax (0, row.lane);   // automation rows: onto the main lane
+                if (toLane != tonkori::takes::laneOf (*target)) tonkori::takes::setLane (*target, toLane);
             }
             moved.add (target);
         }
@@ -2218,6 +2377,223 @@ private:
             g.drawText (vs.format (m.pos.getStart() + drag.moveDelta) + (drag.copy ? "  copy" : ""),
                         r.reduced (4, 2).toNearestInt(), juce::Justification::topLeft, false);
         }
+    }
+
+    //==============================================================================
+    // Automation lanes
+    struct AutoDrag
+    {
+        te::AutomatableParameter::Ptr param;
+        enum class Mode { point, curve, draw } mode = Mode::point;
+        int index = -1;
+        float startCurve = 0;
+        juce::Point<float> last;
+        Row row;
+    } autoDrag;
+    int autoHover = -1;
+
+    std::optional<Row> autoRowAt (int y) const
+    {
+        for (auto& r : lanes()) if (r.lane < 0 && y >= r.y && y < r.y + r.h) return r;
+        return {};
+    }
+
+    static te::AutomatableParameter* autoParamOf (const Row& r)
+    {
+        auto l = tonkori::automation::lanes (*r.track);
+        const int k = -1 - r.lane;
+        return k < l.size() ? l[k] : nullptr;
+    }
+
+    static juce::Rectangle<float> autoArea (const Row& r) { return { 0.0f, (float) r.y + 6.0f, 1e6f, (float) r.h - 12.0f }; }
+    static float autoY (te::AutomatableParameter& p, const Row& r, float value)
+    {
+        auto a = autoArea (r);
+        return a.getBottom() - tonkori::automation::toNorm (p, value) * a.getHeight();
+    }
+    static float autoValueAt (te::AutomatableParameter& p, const Row& r, float y)
+    {
+        auto a = autoArea (r);
+        return tonkori::automation::fromNorm (p, (a.getBottom() - y) / juce::jmax (1.0f, a.getHeight()));
+    }
+
+    int pointNear (te::AutomatableParameter& p, const Row& r, juce::Point<float> pos) const
+    {
+        auto& c = p.getCurve();
+        int best = -1; float bd = 7.0f;
+        for (int i = 0; i < c.getNumPoints(); ++i)
+        {
+            const float d = pos.getDistanceFrom ({ vs.timeToX (c.getPointTime (i)), autoY (p, r, c.getPointValue (i)) });
+            if (d < bd) { bd = d; best = i; }
+        }
+        return best;
+    }
+
+    void drawAutomation (juce::Graphics& g, const Lane& l)
+    {
+        auto* p = autoParamOf (l);
+        if (p == nullptr) return;
+        auto col = l.track->getColour().isTransparent() ? colours::accent : l.track->getColour();
+        auto a = autoArea (l);
+        g.setColour (colours::line.withAlpha (0.6f));
+        g.drawHorizontalLine ((int) a.getCentreY(), 0.0f, (float) getWidth());
+        auto& c = p->getCurve();
+        juce::Path path, fill;
+        const float w = (float) getWidth();
+        for (float x = 0; x <= w; x += 2.0f)
+        {
+            const float y = autoY (*p, l, tonkori::automation::valueAt (*p, vs.xToTime (x)));
+            if (x == 0) { path.startNewSubPath (x, y); fill.startNewSubPath (x, a.getBottom()); }
+            path.lineTo (x, y);
+            fill.lineTo (x, y);
+        }
+        fill.lineTo (w, a.getBottom());
+        fill.closeSubPath();
+        g.setColour (col.withAlpha (c.getNumPoints() > 0 ? 0.13f : 0.05f));
+        g.fillPath (fill);
+        g.setColour (col.withAlpha (c.getNumPoints() > 0 ? 0.95f : 0.45f));
+        g.strokePath (path, juce::PathStrokeType (c.getNumPoints() > 0 ? 1.6f : 1.0f));
+        for (int i = 0; i < c.getNumPoints(); ++i)
+        {
+            const float x = vs.timeToX (c.getPointTime (i));
+            if (x < -6 || x > w + 6) continue;
+            const float y = autoY (*p, l, c.getPointValue (i));
+            const bool hot = (autoDrag.param == p && autoDrag.index == i) || autoHover == i;
+            g.setColour (hot ? colours::text : col.brighter (0.3f));
+            g.fillEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f);
+            g.setColour (colours::bg);
+            g.drawEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f, 1.0f);
+            if (autoDrag.param == p && autoDrag.index == i && autoDrag.mode == AutoDrag::Mode::point)
+            {
+                g.setColour (colours::text);
+                g.setFont (mono (10.5f));
+                g.drawText (p->valueToString (c.getPointValue (i)) + "  " + vs.format (c.getPointTime (i)),
+                            juce::Rectangle<float> (x + 8, y - 16, 220, 14), juce::Justification::centredLeft, false);
+            }
+        }
+        if (c.getNumPoints() == 0)
+        {
+            g.setColour (colours::textFaint);
+            g.setFont (font (10.5f));
+            g.drawText ("Click to add a point - Cmd-drag to draw - Opt-drag a segment to curve it",
+                        juce::Rectangle<float> (vs.timeToX (vs.insertMarker) + 10, a.getY(), 460, 14), juce::Justification::centredLeft, false);
+        }
+    }
+
+    void automationDown (const juce::MouseEvent& e, const Row& row)
+    {
+        auto* p = autoParamOf (row);
+        if (p == nullptr) return;
+        auto* um = &vs.edit.getUndoManager();
+        const auto time = vs.xToTime (e.x);
+        if (e.mods.isPopupMenu()) { automationMenu (row, *p, time); return; }
+        um->beginNewTransaction ("Automation");
+        autoDrag = {};
+        autoDrag.row = row;
+        autoDrag.last = e.position;
+        const int near = pointNear (*p, row, e.position);
+        if (near >= 0)
+        {
+            autoDrag.param = p; autoDrag.index = near; autoDrag.mode = AutoDrag::Mode::point;
+        }
+        else if (e.mods.isAltDown())
+        {
+            const int i = p->getCurve().indexBefore (time);
+            if (i >= 0 && i + 1 < p->getCurve().getNumPoints())
+            {
+                autoDrag.param = p; autoDrag.index = i; autoDrag.mode = AutoDrag::Mode::curve; autoDrag.startCurve = p->getCurve().getPointCurve (i);
+            }
+        }
+        else if (e.mods.isCommandDown())
+        {
+            autoDrag.param = p; autoDrag.mode = AutoDrag::Mode::draw;
+            tonkori::automation::addPoint (*p, time, autoValueAt (*p, row, e.position.y), um);
+        }
+        else
+        {
+            autoDrag.param = p; autoDrag.mode = AutoDrag::Mode::point;
+            autoDrag.index = tonkori::automation::addPoint (*p, vs.snap (time), autoValueAt (*p, row, e.position.y), um);
+        }
+        repaint();
+    }
+
+    void automationDrag (const juce::MouseEvent& e)
+    {
+        auto* p = autoDrag.param.get();
+        auto* um = &vs.edit.getUndoManager();
+        auto& row = autoDrag.row;
+        switch (autoDrag.mode)
+        {
+            case AutoDrag::Mode::point:
+            {
+                if (autoDrag.index < 0) break;
+                auto t = e.mods.isCommandDown() ? vs.xToTime (e.x) : vs.snap (vs.xToTime (e.x));
+                const float v = e.mods.isShiftDown() ? p->getCurve().getPointValue (autoDrag.index) : autoValueAt (*p, row, e.position.y);
+                if (e.mods.isShiftDown() && std::abs (e.getDistanceFromDragStartY()) > std::abs (e.getDistanceFromDragStartX()))
+                    t = p->getCurve().getPointTime (autoDrag.index);
+                autoDrag.index = p->getCurve().movePoint (*p, autoDrag.index, t, v, false, um);
+                break;
+            }
+            case AutoDrag::Mode::curve:
+                p->getCurve().setCurveValue (autoDrag.index, juce::jlimit (-1.0f, 1.0f, autoDrag.startCurve + (float) e.getDistanceFromDragStartY() / 60.0f), um);
+                break;
+            case AutoDrag::Mode::draw:
+            {
+                auto a = autoDrag.last, b = e.position;
+                if (std::abs (b.x - a.x) < 3.0f) break;
+                if (a.x > b.x) std::swap (a, b);
+                const auto t0 = vs.xToTime (a.x), t1 = vs.xToTime (b.x);
+                const float v0 = autoValueAt (*p, row, a.y), v1 = autoValueAt (*p, row, b.y);
+                const double span = juce::jmax (1e-6, (t1 - t0).inSeconds());
+                tonkori::automation::drawRange (*p, { t0, t1 }, [=] (te::TimePosition t) { return v0 + (v1 - v0) * (float) ((t - t0).inSeconds() / span); },
+                                                te::TimeDuration::fromSeconds (juce::jmax (0.01, 4.0 / vs.pixelsPerSecond)), um);
+                autoDrag.last = e.position;
+                break;
+            }
+        }
+        repaint();
+    }
+
+    void automationMenu (const Row& row, te::AutomatableParameter& p, te::TimePosition time)
+    {
+        te::AutomatableParameter::Ptr pp (&p);
+        te::AudioTrack::Ptr track (row.track);
+        auto* um = &vs.edit.getUndoManager();
+        juce::PopupMenu m;
+        m.addSectionHeader (tonkori::automation::displayName (p));
+        m.addItem ("Add a point here", [this, pp, time, um, row]
+        {
+            um->beginNewTransaction ("Automation point");
+            tonkori::automation::addPoint (*pp, vs.snap (time), tonkori::automation::valueAt (*pp, vs.snap (time)), um);
+            repaint();
+        });
+        const bool sel = vs.timeSelection.has_value() && vs.timeSelection->getLength() > 0_td;
+        if (sel)
+        {
+            const auto r = *vs.timeSelection;
+            m.addItem ("Fade in across the selection", [this, pp, r, um] { um->beginNewTransaction ("Automation ramp"); tonkori::automation::ramp (*pp, r, pp->valueRange.start, tonkori::automation::valueAt (*pp, r.getEnd()), um); repaint(); });
+            m.addItem ("Fade out across the selection", [this, pp, r, um] { um->beginNewTransaction ("Automation ramp"); tonkori::automation::ramp (*pp, r, tonkori::automation::valueAt (*pp, r.getStart()), pp->valueRange.start, um); repaint(); });
+            m.addItem ("Hold the value at the selection's start", [this, pp, r, um]
+            {
+                um->beginNewTransaction ("Automation hold");
+                const float v = tonkori::automation::valueAt (*pp, r.getStart());
+                tonkori::automation::ramp (*pp, r, v, v, um);
+                repaint();
+            });
+            m.addItem ("Delete points in the selection", [this, pp, r, um] { um->beginNewTransaction ("Delete automation"); pp->getCurve().removePointsInRegion (r, um); repaint(); });
+        }
+        m.addItem ("Thin out points", pp->getCurve().getNumPoints() > 2, false, [this, pp, um]
+        {
+            um->beginNewTransaction ("Thin automation");
+            tonkori::automation::simplify (*pp, { te::TimePosition(), te::TimePosition::fromSeconds (vs.edit.getLength().inSeconds() + 3600.0) }, 0.01f, um);
+            repaint();
+        });
+        m.addItem ("Clear this lane", pp->hasAutomationPoints(), false, [this, pp, um] { um->beginNewTransaction ("Clear automation"); pp->getCurve().clear (um); repaint(); });
+        m.addSeparator();
+        vs.addCommands (m, { "Automation Read", "Automation Write (Touch)" });
+        m.addSeparator();
+        m.addItem ("Hide this lane", [this, pp, track] { tonkori::automation::show (*track, *pp, false); vs.changed(); });
+        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
     }
 
     void drawRecording (juce::Graphics& g, const Lane& l)

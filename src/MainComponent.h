@@ -37,6 +37,7 @@
 #include "model/Crossfade.h"
 #include "model/Stretch.h"
 #include "model/Routing.h"
+#include "model/Automation.h"
 #include "video/Video.h"
 
 using namespace tracktion::literals;
@@ -79,7 +80,8 @@ namespace Cmd
         sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear,
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, takeNote, takeLog,
         // build 9
-        melodyToMidi, harmonyToMidi, drumsToMidi, openPianoRoll, openDrumEditor, openScore
+        melodyToMidi, harmonyToMidi, drumsToMidi, openPianoRoll, openDrumEditor, openScore,
+        automationRead, automationWrite, showVolumeAutomation
     };
 }
 

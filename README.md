@@ -102,6 +102,14 @@ Double-click a MIDI clip (or right-click it → Open in Piano Roll / Drum Editor
 - **Score**: the clip as notation (Bravura music font): treble, bass or grand staff, the session's metre, the key signature from the editor's key, note values, rests, dots, ties over bar lines, beams, accidentals. Click a note to select it.
 - **MIDI Tools** (button or right-click): quantise (strength, swing), humanise, legato, fixed lengths, staccato, transpose, snap to scale, invert, velocity (set, offset, compress, expand, crescendo, diminuendo, randomise), reverse, stretch, strum, chords on each note, arpeggiate, chop into rolls, split, glue, clean up, and selection helpers (same pitch, top or bottom voice, every second note, out of scale, loud, soft). Everything is undoable.
 
+## Automation
+
+Right-click a track header → **Automation** → Show volume automation, or pick any parameter: volume, pan, sends and every plug-in parameter (Track → Show Volume Automation, Cmd Opt A, toggles volume on the selected tracks). Each lane sits under its track with its own header: click the name to switch parameter, **+** adds another lane, **x** hides it (the automation keeps playing). The header shows the value at the playhead; an amber dot means the lane has points.
+
+In a lane: click to add a point (on the grid), drag a point to move it (Shift locks direction, Cmd ignores the grid), double-click a point to delete it, Cmd-drag to draw freehand, Opt-drag a segment to curve it. Right-click for fade in / fade out / hold across the time selection, delete points in the selection, thin out points, clear the lane, hide it.
+
+**Transport → Automation Read** turns playback of automation on or off; **Automation Write (Touch)** records whatever you move (faders, pan, plug-in controls) while playing, and lets go when you release.
+
 ## Convert audio to MIDI
 
 Right-click an audio clip → **Convert to MIDI** (also in the Clip menu):
@@ -146,7 +154,8 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **Build 8:** source-destination editing, background recording with capture and mirror, punch on the fly, take notes and log, keyboard lock, printable shortcut booklet.
 - **Build 9:** Tonkori Notes (ARA 2 note editor, AU + VST3, bundled and self-installing; validated with auval and pluginval); convert melody / harmony / drums to MIDI; right-click menus everywhere; Ableton-style ruler zoom; interface colour themes.
 - **Build 12:** MIDI editor (piano roll, drum step grid, score), velocity and controller lanes, MIDI tools.
-- **Next:** automation, tempo map and warp; then mastering and delivery (DDP, AAF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
+- **Build 13:** automation lanes (volume, pan, sends, plug-in parameters), drawing tools, read and touch write.
+- **Next:** tempo map and warp; then mastering and delivery (DDP, AAF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.
 - **M5, scripting:** action list and a script console.
