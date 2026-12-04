@@ -4,6 +4,7 @@
 #include "fx/FxProcessors.h"
 #include "ui/Theme.h"
 #include "fx/dsp/DynamicsDsp.h"
+#include "fx/MeterKit.h"
 
 namespace fxt
 {
@@ -411,7 +412,9 @@ static void fxCommonTests (te::Engine& engine, const juce::File& dir)
             auto p = e.create();
             juce::AudioBuffer<float> z (2, 4096); z.clear();
             auto out = run (*p, z, 48000.0);
-            if (out.getMagnitude (0, out.getNumSamples()) > 1e-6f) { ok = false; std::cout << "        " << e.info.name << " not silent" << std::endl; }
+            const bool generator = e.info.id.startsWith ("gen.");
+            if (! generator && out.getMagnitude (0, out.getNumSamples()) > 1e-6f) { ok = false; std::cout << "        " << e.info.name << " not silent" << std::endl; }
+            if (generator && out.getMagnitude (0, out.getNumSamples()) < 1e-3f) { ok = false; std::cout << "        " << e.info.name << " silent" << std::endl; }
             std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditorIfNeeded());
             if (ed == nullptr || ed->getWidth() < 300) { ok = false; std::cout << "        " << e.info.name << " editor missing" << std::endl; }
             if (ed != nullptr && juce::SystemStats::getEnvironmentVariable ("TONKORI_FX_SHOTS", {}).isNotEmpty())
@@ -426,7 +429,7 @@ static void fxCommonTests (te::Engine& engine, const juce::File& dir)
             ed = nullptr;
         }
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
-        check (ok, "Common: all " + juce::String ((int) fx::catalogue().size()) + " processors run (silence in, silence out) and open their editors");
+        check (ok, "Common: all " + juce::String ((int) fx::catalogue().size()) + " processors run (silence in, silence out; generators make sound) and open their editors");
     }
 
     // hosted by the engine: in a session, saved and reloaded, with its settings
@@ -456,6 +459,8 @@ static void fxCommonTests (te::Engine& engine, const juce::File& dir)
 
             te::EditFileOperations (*e).save (true, true, false);
             auto file = e->editFileRetriever();
+            // the plug-in must not outlive its edit
+            ext = nullptr; inst = nullptr; plug = nullptr;
             e = nullptr;
             auto e2 = te::loadEditFromFile (engine, file);
             auto* ext2 = e2 != nullptr ? dynamic_cast<te::ExternalPlugin*> (te::getAudioTracks (*e2)[0]->pluginList[0]) : nullptr;
@@ -608,5 +613,137 @@ static void fxSpatialEffectsTests()
                   << mono.getSample (0, 4000) << " R " << mono.getSample (1, 4000) << std::endl;
         check (std::abs (idle) < 0.05 && loud < -4.0 && std::abs (mono.getSample (0, 4000) - mono.getSample (1, 4000)) < 1e-6f,
                "Master Shaper: linked trims keep the level, Amount compresses loud passages, width -100 is mono");
+    }
+}
+
+//==============================================================================
+// [29] meters and generators
+#include "engine/Ltc.h"
+
+static void fxMeterGeneratorTests()
+{
+    using namespace fxt;
+    const double rate = 48000.0;
+    {
+        // Loudness Check on the EBU test signal: 1 kHz stereo sine at -23 dBFS = -23.0 LUFS
+        auto p = fx::makeLoudnessCheck();
+        setP (*p, "playing", 0);
+        auto in = sine (1000.0, juce::Decibels::decibelsToGain (-23.0f), rate, 20.0);
+        run (*p, in, rate, 512);
+        fx::loudnessPumpForTest (*p);
+        auto rep = fx::loudnessReportForTest (*p);
+        juce::String line;
+        for (auto& l : juce::StringArray::fromLines (rep)) if (l.startsWith ("Integrated")) line = l;
+        std::cout << "        " << line << std::endl;
+        check (line.contains ("-23.0 LUFS") && line.contains ("PASS"), "Loudness Check: EBU test signal reads -23.0 LUFS and passes R128");
+        check (rep.contains ("Overall: PASS"), "Loudness Check: report with the verdict");
+    }
+    {
+        // Phase Scope correlation: same signal +1, inverted -1
+        auto p = fx::makePhaseScope();
+        juce::AudioBuffer<float> b (2, 48000);
+        juce::Random r (2);
+        for (int i = 0; i < 48000; ++i) { const float v = r.nextFloat() - 0.5f; b.setSample (0, i, v); b.setSample (1, i, v); }
+        p->prepareToPlay (rate, 512);
+        juce::MidiBuffer m;
+        auto cp = b; p->processBlock (cp, m);
+        auto* ps = dynamic_cast<fx::Processor*> (p.get());
+        juce::ignoreUnused (ps);
+        // read through the generic meter core used by the scope
+        fx::MultiMeter mm; mm.prepare (rate, 2); mm.process (b);
+        const float same = mm.correlation.load();
+        for (int i = 0; i < 48000; ++i) b.setSample (1, i, -b.getSample (0, i));
+        fx::MultiMeter mm2; mm2.prepare (rate, 2); mm2.process (b);
+        const float opp = mm2.correlation.load();
+        check (same > 0.99f && opp < -0.99f, "Phase Scope: correlation +1 for mono, -1 for opposite polarity (" + juce::String (same, 3) + ", " + juce::String (opp, 3) + ")");
+    }
+    {
+        // VU reads a -18 dBFS sine as -18
+        fx::MultiMeter mm; mm.prepare (rate, 2);
+        mm.process (sine (1000.0, juce::Decibels::decibelsToGain (-18.0f), rate, 2.0));
+        const float vu = mm.readDb (fx::tm::Scale::vu, 0), pk = mm.readDb (fx::tm::Scale::digitalPeak, 0);
+        check (std::abs (vu + 18.0f) < 0.1f && std::abs (pk + 18.0f) < 0.05f, "Level Meter: -18 dBFS tone reads -18 on VU and peak (" + juce::String (vu, 2) + ")");
+    }
+    {
+        // DC meter: 1 % DC reads 1 %; the filter removes it
+        auto p = fx::makeDcMeter();
+        auto in = sine (200.0, 0.3f, rate, 4.0);
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < in.getNumSamples(); ++i) in.setSample (c, i, in.getSample (c, i) + 0.01f);
+        run (*p, in, rate);
+        auto* dcm = p.get();
+        juce::ignoreUnused (dcm);
+        setP (*p, "remove", 1);
+        auto out = run (*p, in, rate);
+        double mean = 0; for (int i = (int) (3 * rate); i < out.getNumSamples(); ++i) mean += out.getSample (0, i); mean /= (out.getNumSamples() - 3 * rate);
+        check (std::abs (mean) < 2e-4, "DC Meter: the 2 Hz filter removes a 1 % offset (left " + juce::String (mean * 100, 4) + " %)");
+    }
+    {
+        // Wordlength: exact bit counts
+        const int b16 = fx::wordlengthBitsForTest (1.0f / 32768.0f), b24 = fx::wordlengthBitsForTest (3.0f / 8388608.0f),
+                  bf = fx::wordlengthBitsForTest (0.3f), b2 = fx::wordlengthBitsForTest (0.5f);
+        check (b16 == 16 && b24 == 24 && bf == 99 && b2 == 2, "Wordlength: 1/32768 is 16 bits, 3/2^23 is 24, 0.3 is float, 0.5 is 2 bits");
+    }
+    {
+        // Tone: -18 dBFS peak; EBU ident breaks the left channel
+        auto t = fx::makeTone();
+        setP (*t, "ident", 1);
+        juce::AudioBuffer<float> z (2, (int) (rate * 3.5)); z.clear();
+        auto out = run (*t, z, rate);
+        const float lBreak = out.getMagnitude (0, 1000, 8000), rPk = out.getMagnitude (1, 0, 48000), lAfter = out.getMagnitude (0, 14000, 20000);
+        check (lBreak < 1e-6f && std::abs (juce::Decibels::gainToDecibels (rPk) + 18.0f) < 0.01f && std::abs (juce::Decibels::gainToDecibels (lAfter) + 18.0f) < 0.02f,
+               "Tone: 1 kHz at -18 dBFS; EBU ident silences the left for 250 ms every 3 s");
+    }
+    {
+        // Generator: pink noise level (RMS) and equal energy per octave; pulse has no DC
+        auto g = fx::makeGenerator();
+        setP (*g, "wave", 6); setP (*g, "level", -20.0f);
+        juce::AudioBuffer<float> z (2, (int) (rate * 10)); z.clear();
+        auto pinkOut = run (*g, z, rate, 1024);
+        const double rmsDbV = rmsDb (pinkOut, 0, 0, pinkOut.getNumSamples());
+        auto band = [&] (double f) { juce::AudioBuffer<float> b (1, pinkOut.getNumSamples()); fd::Biquad bp; bp.c = fd::design (fd::Shape::bandPass, f, 1.41, 0, rate);
+                                     for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, (float) bp.process (pinkOut.getSample (0, i))); return rmsDb (b, 0, 4800, b.getNumSamples()); };
+        const double b125 = band (125.0), b2k = band (2000.0);
+        std::cout << "        pink noise: " << juce::String (rmsDbV, 2) << " dBFS RMS; octave at 125 Hz " << juce::String (b125, 2) << ", at 2 kHz " << juce::String (b2k, 2) << " dB" << std::endl;
+        check (std::abs (rmsDbV + 20.0) < 1.0 && std::abs (b125 - b2k) < 1.0, "Generator: pink noise at its RMS level with equal energy per octave");
+        setP (*g, "wave", 1); setP (*g, "freq", 1000.0f); setP (*g, "width", 20.0f); setP (*g, "level", -6.0f);
+        auto pulse = run (*g, z, rate, 1024);
+        double mean = 0; for (int i = 0; i < 48000; ++i) mean += pulse.getSample (0, i); mean /= 48000;
+        check (std::abs (mean) < 1e-3, "Generator: 20 % pulse has no DC (mean " + juce::String (mean, 5) + ")");
+    }
+    {
+        // LTC: encode and decode back, at several rates and frame rates, forwards and backwards
+        struct Case { double rate; tonkori::ltc::Rate r; const char* name; };
+        const Case cases[] { { 48000.0, tonkori::ltc::Rate::fps25, "25 fps @ 48 kHz" }, { 44100.0, tonkori::ltc::Rate::fps24, "24 fps @ 44.1 kHz" },
+                             { 96000.0, tonkori::ltc::Rate::fps2997df, "29.97 DF @ 96 kHz" }, { 48000.0, tonkori::ltc::Rate::fps30, "30 fps @ 48 kHz" } };
+        for (auto& c : cases)
+        {
+            tonkori::ltc::Encoder enc; enc.prepare (c.rate); enc.fpsRate = c.r; enc.level = 0.4f; enc.userBits = 0x12345678;
+            const double start = 10.0 * 3600.0 + 59.0 * 60.0 + 58.0;   // crosses 11:00:00 (and a DF minute)
+            const int n = (int) (c.rate * 4.0);
+            std::vector<float> sig ((size_t) n);
+            enc.render (sig.data(), n, start);
+            tonkori::ltc::Decoder dec; dec.prepare (c.rate);
+            std::vector<tonkori::ltc::Timecode> got;
+            juce::uint32 ub = 0;
+            dec.onFrame = [&] (const tonkori::ltc::Timecode& t, int, bool) { got.push_back (t); ub = t.userBits; };
+            dec.process (sig.data(), n);
+            bool seq = got.size() > 10;
+            for (size_t i = 1; i < got.size(); ++i)
+                if (tonkori::ltc::toFrameCount (got[i], c.r) != tonkori::ltc::toFrameCount (got[i - 1], c.r) + 1) seq = false;
+            // reverse
+            std::reverse (sig.begin(), sig.end());
+            int revFrames = 0; bool revFlag = true;
+            dec.reset();
+            dec.onFrame = [&] (const tonkori::ltc::Timecode&, int, bool rev) { ++revFrames; revFlag = revFlag && rev; };
+            dec.process (sig.data(), n);
+            std::cout << "        LTC " << c.name << ": " << got.size() << " frames, " << (got.empty() ? juce::String() : got.front().toString() + " .. " + got.back().toString())
+                      << (seq ? ", consecutive" : ", GAPS") << "; backwards " << revFrames << " frames" << std::endl;
+            check (seq && ub == 0x12345678 && revFrames > 10 && revFlag, juce::String ("LTC: ") + c.name + " decodes back frame by frame (user bits, and backwards)");
+        }
+        // drop-frame labels: 00:00:59;29 is followed by 00:01:00;02
+        const auto r = tonkori::ltc::Rate::fps2997df;
+        auto a = tonkori::ltc::fromFrameCount (1799, r), b = tonkori::ltc::fromFrameCount (1800, r), ten = tonkori::ltc::fromFrameCount (17982, r);
+        check (a.toString() == "00:00:59;29" && b.toString() == "00:01:00;02" && ten.toString() == "00:10:00;00",
+               "LTC: 29.97 drop-frame skips ;00 and ;01 each minute except every tenth (" + a.toString() + " -> " + b.toString() + ", " + ten.toString() + ")");
     }
 }

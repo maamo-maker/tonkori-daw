@@ -452,13 +452,92 @@ namespace tonkori::ui
     };
 
     //==============================================================================
-    /** The master meter bridge. */
+    /** Every track and bus side by side (name, meter on the bridge's scale, peak readout). */
+    class TrackMeters : public juce::Component
+    {
+    public:
+        struct Source { juce::String name; te::LevelMeasurer* measurer; juce::Colour colour; };
+
+        explicit TrackMeters (MeterHub& h) : hub (h) {}
+
+        void setSources (const std::vector<Source>& s)
+        {
+            bool same = s.size() == strips.size();
+            for (size_t i = 0; same && i < s.size(); ++i) same = strips[i]->measurer == s[i].measurer && strips[i]->name == s[i].name;
+            if (! same)
+            {
+                strips.clear();
+                for (auto& src : s)
+                {
+                    auto st = std::make_unique<Strip>();
+                    st->name = src.name; st->measurer = src.measurer; st->colour = src.colour;
+                    addAndMakeVisible (st->bar);
+                    strips.push_back (std::move (st));
+                }
+                resized();
+            }
+            for (auto& st : strips)
+            {
+                auto* core = hub.coreFor (st->measurer, false);
+                st->bar.setSource (core, &hub);
+                st->bar.update();
+                if (core != nullptr) st->max = juce::jmax (st->max, core->publishedPeak[0], core->publishedPeak[1]);
+            }
+            repaint();
+        }
+
+        int idealWidth() const { return (int) strips.size() * stripWidth + 8; }
+
+        void resized() override
+        {
+            int x = 4;
+            for (auto& st : strips)
+            {
+                st->bar.setBounds (x + (stripWidth - 26) / 2, 18, 26, getHeight() - 40);
+                x += stripWidth;
+            }
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            int x = 4;
+            for (auto& st : strips)
+            {
+                auto col = juce::Rectangle<int> (x, 0, stripWidth - 4, getHeight());
+                g.setColour (colours::panelHi.withAlpha (0.4f));
+                g.fillRoundedRectangle (col.toFloat(), 4.0f);
+                g.setColour (st->colour);
+                g.fillRect (col.removeFromTop (3));
+                g.setColour (colours::text);
+                g.setFont (font (10.5f));
+                g.drawFittedText (st->name, col.removeFromTop (14).reduced (2, 0), juce::Justification::centred, 1);
+                g.setFont (mono (10.0f));
+                g.setColour (st->max >= 1.0f ? colours::record : colours::textDim);
+                g.drawText (juce::String (juce::Decibels::gainToDecibels (st->max, -120.0f), 1), col.removeFromBottom (18), juce::Justification::centred);
+                x += stripWidth;
+            }
+        }
+
+        void mouseDown (const juce::MouseEvent&) override { for (auto& st : strips) st->max = 0; repaint(); }
+
+    private:
+        static constexpr int stripWidth = 58;
+        struct Strip { juce::String name; te::LevelMeasurer* measurer = nullptr; juce::Colour colour; BarMeter bar; float max = 0; };
+        MeterHub& hub;
+        std::vector<std::unique_ptr<Strip>> strips;
+    };
+
+    /** The meter bridge: the master's needles, bars, goniometer and spectrum, and every track and bus. */
     class MeterBridge : public juce::Component, private juce::Timer
     {
     public:
-        MeterBridge (MeterHub& h, std::function<te::LevelMeasurer*()> masterMeasurer)
-            : hub (h), getMaster (std::move (masterMeasurer))
+        MeterBridge (MeterHub& h, std::function<te::LevelMeasurer*()> masterMeasurer,
+                     std::function<std::vector<TrackMeters::Source>()> trackSources = {})
+            : hub (h), getMaster (std::move (masterMeasurer)), getTracks (std::move (trackSources)), tracks (h)
         {
+            tracksView.setViewedComponent (&tracks, false);
+            tracksView.setScrollBarsShown (false, true);
+            addAndMakeVisible (tracksView);
             for (auto* c : std::initializer_list<juce::Component*> { &vuL, &vuR, &bars, &gonio, &spectrum, &scaleBox, &refBox, &readout })
                 addAndMakeVisible (c);
             scaleBox.addItemList (tm::scaleNames(), 1);
@@ -471,13 +550,20 @@ namespace tonkori::ui
             readout.setFont (mono (12.0f));
             readout.setColour (juce::Label::textColourId, colours::text);
             readout.setJustificationType (juce::Justification::centredLeft);
-            setSize (900, 420);
+            setSize (1000, getTracks ? 660 : 420);
             startTimerHz (30);
         }
 
         void resized() override
         {
             auto r = getLocalBounds().reduced (10);
+            if (getTracks)
+            {
+                auto t = r.removeFromBottom (230);
+                tracksView.setBounds (t);
+                tracks.setSize (juce::jmax (t.getWidth(), tracks.idealWidth()), t.getHeight() - 10);
+                r.removeFromBottom (10);
+            }
             auto top = r.removeFromTop (26);
             scaleBox.setBounds (top.removeFromLeft (220));
             top.removeFromLeft (8);
@@ -503,6 +589,9 @@ namespace tonkori::ui
     private:
         MeterHub& hub;
         std::function<te::LevelMeasurer*()> getMaster;
+        std::function<std::vector<TrackMeters::Source>()> getTracks;
+        TrackMeters tracks;
+        juce::Viewport tracksView;
         NeedleVU vuL { "LEFT" }, vuR { "RIGHT" };
         BarMeter bars;
         Goniometer gonio;
@@ -527,6 +616,12 @@ namespace tonkori::ui
             }
             bars.update();
             spectrum.update();
+            if (getTracks)
+            {
+                const int before = tracks.idealWidth();
+                tracks.setSources (getTracks());
+                if (tracks.idealWidth() != before) tracks.setSize (juce::jmax (tracksView.getWidth(), tracks.idealWidth()), tracksView.getHeight() - 10);
+            }
             vuL.repaint(); vuR.repaint(); gonio.repaint();
             readout.setText ("max peak " + juce::String (juce::Decibels::gainToDecibels (maxSample, -120.0f), 1) + " dBFS   true peak "
                              + juce::String (juce::Decibels::gainToDecibels (maxTrue, -120.0f), 1) + " dBTP   (click to reset)", juce::dontSendNotification);

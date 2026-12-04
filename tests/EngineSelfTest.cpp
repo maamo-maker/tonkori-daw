@@ -608,6 +608,11 @@ int main (int argc, char* argv[])
                 std::cout << "[28] Tonkori processors: MS, delay, flanger, spot aligner, master shaper" << std::endl;
                 fxSpatialEffectsTests();
             }
+            if (all || only.contains ("29"))
+            {
+                std::cout << "[29] Tonkori processors: meters, loudness, tone, generator, LTC" << std::endl;
+                fxMeterGeneratorTests();
+            }
         };
         if (! only.isEmpty())
         {

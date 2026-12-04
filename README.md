@@ -75,6 +75,17 @@ Every processor has the same top strip: **Bypass** (stays in circuit, so its del
 | Spot Aligner | PanNoir | places a spot microphone in the main pair's picture: each capsule gets the delay and level it would have heard the source with (pair spacing, angle, pattern; spot position on a stage map; mono or stereo spots; temperature). **Learn**: put the main pair on the key input, play 6 seconds, and the delays are measured from the recording (to a fraction of a sample) and the spot placed |
 | Delay | Delay | delay, echo, comb filter or all-pass; time in ms, metres or samples, or a note value at the session tempo; feedback with damping; sample-exact for alignment |
 | Flanger | Flanger | sine or triangle sweep, feedback of either polarity, stereo phase, tempo sync, through-zero |
+| Loudness Check | Final Check | EBU R128, R128 S1, ATSC A/85, ARIB, OP-59, Netflix, Apple, Spotify / YouTube, Amazon or custom: integrated, short-term, momentary, range, true peak with PASS / HIGH / LOW / OVER; PPM (DIN, Nordic, BBC, EBU), VU, true-peak bars, goniometer, loudness history up to 2 hours, measures only while playing (optional), saves a report |
+| Level Meter | VU/Peak meter | peak + VU + their difference (dynamics), or any PPM, K-System, RMS or true-peak scale; 0 VU reference, return speed, peak hold, ranges |
+| Phase Scope | Phase Oscilloscope | goniometer (dots or lines) or stereo meter, correlation, any two channels |
+| Surround Meter | Surround Meter | bars and a 360-degree level picture by speaker layer (ear, top, bottom), LFE separately, phase of any pair |
+| Modulometer | Modulometer | quasi-peak meter with a mechanical needle: return speed, acceleration, 0 dB reference, integration time, refresh rate |
+| DC Meter | DC meter | DC offset per channel (1 s, 10 s or since reset) in %, dBFS or 16/24-bit steps; optional 2 Hz DC filter |
+| Wordlength Meter | Wordlength meter | the bits actually in use, bit by bit, per channel: 16, 24 or 32-bit float |
+| Tone | Tone | alignment sine (1 kHz at -18 or -20 dBFS...), EBU stereo ident, left / right only, opposite polarity |
+| Generator | Generator | sine, pulse (band-limited, any width), triangle, sawtooth, DC, white and pink noise (level is RMS), log sweep, and LTC timecode locked to the timeline (24, 25, 29.97 drop / non-drop, 30 fps, start hour) |
+
+**Meter Bridge** (Window menu, Cmd Opt J) shows the master's VU needles, bars, goniometer and spectrum, and now a meter for every track and bus with its peak (click to reset).
 
 The EQ curves are designed "analog-matched": instead of the usual bilinear design, which squeezes everything near the top of the band (a 16 kHz bell at 44.1 kHz comes out 6 dB wrong), each band follows the analog curve to 20 kHz at any sample rate (0.4 dB in that worst case). Bands glide when moved and fade when switched, so nothing clicks. Drag a band's dot on the curve (frequency and gain; right-drag or the wheel for Q, double-click to switch it off); the spectrum is drawn behind.
 
@@ -193,6 +204,7 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **Build 14:** tempo / metre strip, tempo detection, follow session tempo, warp markers and audio quantise; the full File menu.
 - **Build 15:** Tonkori processors, part 1: Parametric, Graphic and Precision EQ, Dynamics, Channel Strip, Bus Strip.
 - **Build 16:** part 2: Master Shaper, MS Encoder, Spot Aligner (with Learn), Delay, Flanger.
+- **Build 17:** part 3: Loudness Check, Level Meter, Phase Scope, Surround Meter, Modulometer, DC Meter, Wordlength Meter, Tone, Generator (with LTC); every track on the Meter Bridge.
 - **Next:** the rest of the Pyramix set (spatial, effects, meters, generators, redither, time and pitch), then mastering and delivery (DDP, CD-R, AAF/OMF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.

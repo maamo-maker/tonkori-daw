@@ -17,6 +17,15 @@ namespace tonkori::fx
             { spotAlignerInfo(),   makeSpotAligner },
             { delayInfo(),         makeDelay },
             { flangerInfo(),       makeFlanger },
+            { loudnessCheckInfo(),  makeLoudnessCheck },
+            { levelMeterInfoX(),    makeLevelMeter },
+            { phaseScopeInfoX(),    makePhaseScope },
+            { surroundMeterInfoX(), makeSurroundMeter },
+            { modulometerInfoX(),   makeModulometer },
+            { dcMeterInfoX(),       makeDcMeter },
+            { wordlengthMeterInfoX(), makeWordlengthMeter },
+            { toneInfoX(),          makeTone },
+            { generatorInfoX(),     makeGenerator },
         };
         return list;
     }

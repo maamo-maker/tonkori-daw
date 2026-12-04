@@ -18,6 +18,21 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makeFlanger();        Info flangerInfo();
     std::unique_ptr<Processor> makeMasterShaper();   Info masterShaperInfo();
 
+    std::unique_ptr<Processor> makeLoudnessCheck();  Info loudnessCheckInfo();
+    std::unique_ptr<Processor> makeLevelMeter();     Info levelMeterInfoX();
+    std::unique_ptr<Processor> makePhaseScope();     Info phaseScopeInfoX();
+    std::unique_ptr<Processor> makeSurroundMeter();  Info surroundMeterInfoX();
+    std::unique_ptr<Processor> makeModulometer();    Info modulometerInfoX();
+    std::unique_ptr<Processor> makeDcMeter();        Info dcMeterInfoX();
+    std::unique_ptr<Processor> makeWordlengthMeter(); Info wordlengthMeterInfoX();
+    std::unique_ptr<Processor> makeTone();           Info toneInfoX();
+    std::unique_ptr<Processor> makeGenerator();      Info generatorInfoX();
+
+    // self-test access
+    int wordlengthBitsForTest (float);
+    juce::String loudnessReportForTest (Processor&);
+    void loudnessPumpForTest (Processor&);
+
     /** GCC-PHAT lag used by the Spot Aligner's Learn (exposed for the self-test). */
     double spotLagForTest (const float* spot, const float* main, int n, double rate, double& confidence);
 }

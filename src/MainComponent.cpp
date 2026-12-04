@@ -1536,6 +1536,20 @@ void MainComponent::showMeterBridge()
             {
                 if (edit != nullptr) if (auto* ctx = edit->getCurrentPlaybackContext()) return &ctx->masterLevels;
                 return nullptr;
+            },
+            [this]
+            {
+                // every audio track and bus, in session order, with its colour
+                std::vector<tonkori::ui::TrackMeters::Source> v;
+                if (edit == nullptr) return v;
+                int i = 0;
+                for (auto* t : te::getAudioTracks (*edit))
+                {
+                    if (auto* lm = t->getLevelMeterPlugin())
+                        v.push_back ({ t->getName(), &lm->measurer, t->getColour().isTransparent() ? tonkori::ui::colours::trackColour (i) : t->getColour() });
+                    ++i;
+                }
+                return v;
             }), true, commandManager.getKeyMappings());
     if (meterBridgeWindow != nullptr) { meterBridgeWindow->setVisible (true); meterBridgeWindow->toFront (true); }
 }
