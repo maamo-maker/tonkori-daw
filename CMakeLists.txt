@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # macOS 13 (Ventura) is the oldest system this app must run on.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "Minimum macOS version")
 
-project(TonkoriDAW VERSION 0.4.0 LANGUAGES C CXX)
+project(TonkoriDAW VERSION 0.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -107,5 +107,10 @@ if (TONKORI_BUILD_TESTS)
     juce_generate_juce_header(TonkoriSelfTest)
     target_sources(TonkoriSelfTest PRIVATE tests/EngineSelfTest.cpp ${TONKORI_ENGINE_SOURCES})
     tonkori_configure(TonkoriSelfTest)
-    target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_AU=0 JUCE_PLUGINHOST_VST3=0)
+    # On the Mac the test also scans Apple's Audio Units through the plug-in scan helper code.
+    if (APPLE)
+        target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=0)
+    else()
+        target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_AU=0 JUCE_PLUGINHOST_VST3=0)
+    endif()
 endif()

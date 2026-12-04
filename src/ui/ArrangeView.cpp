@@ -349,6 +349,9 @@ private:
     void showMenu()
     {
         juce::PopupMenu m;
+        m.addItem (3, "Insert plug-in...");
+        m.addItem (4, "Show / hide take lanes");
+        m.addSeparator();
         m.addItem (1, "Rename");
         juce::PopupMenu colourMenu;
         for (int i = 0; i < 10; ++i)
@@ -361,6 +364,8 @@ private:
             if (! track) return;
             if (r == 1) name.showEditor();
             if (r == 2) { vs.edit.getUndoManager().beginNewTransaction ("Delete track"); vs.edit.deleteTrack (track.get()); }
+            if (r == 3 && vs.insertPluginOn) vs.insertPluginOn (*track);
+            if (r == 4 && vs.runCommand) { vs.selection.selectOnly (track.get()); vs.runCommand ("Show/Hide Take Lanes"); }
             if (r >= 100) { track->setColour (colours::trackColour (r - 100)); vs.changed(); }
         });
     }
@@ -2019,8 +2024,25 @@ private:
                 m.addItem (5, "Reverse", true, ac->getIsReversed());
             }
             m.addItem (6, "Mute", true, hit.clip->isMuted());
+            m.addItem (10, "Rename...");
             m.addItem (7, "Split here");
             m.addItem (8, "Spot...");
+            if (ac)
+            {
+                m.addSeparator();
+                m.addItem (11, "Crossfade editor...");
+                juce::PopupMenu gainMenu, stretchMenu, takeMenu;
+                gainMenu.addItem (12, "Clip gain +1 dB");
+                gainMenu.addItem (13, "Clip gain -1 dB");
+                gainMenu.addItem (14, "Clear gain line");
+                m.addSubMenu ("Clip gain", gainMenu);
+                stretchMenu.addItem (15, "Reset time & pitch");
+                stretchMenu.addItem (-1, "Opt-drag an edge to stretch; % and pitch are in the Inspector", false, false);
+                m.addSubMenu ("Time & pitch", stretchMenu);
+                takeMenu.addItem (16, "Show / hide take lanes");
+                takeMenu.addItem (17, "Promote to main lane");
+                m.addSubMenu ("Takes", takeMenu);
+            }
             m.addSeparator();
             m.addItem (9, "Delete");
         }
@@ -2054,6 +2076,14 @@ private:
                 case 7: if (clip) { te::SelectableList l; l.add (clip); vs.selection.select (te::splitClips (l, clickTime)); } break;
                 case 8: if (clip && safe->owner.onSpotClip) safe->owner.onSpotClip (*clip); break;
                 case 9: if (clip) clip->removeFromParent(); break;
+                case 10: if (vs.runCommand) vs.runCommand ("Rename"); break;
+                case 11: if (vs.runCommand) vs.runCommand ("Crossfade Editor..."); break;
+                case 12: if (vs.runCommand) vs.runCommand ("Clip Gain +1 dB"); break;
+                case 13: if (vs.runCommand) vs.runCommand ("Clip Gain -1 dB"); break;
+                case 14: if (vs.runCommand) vs.runCommand ("Clear Clip Gain Line"); break;
+                case 15: if (vs.runCommand) vs.runCommand ("Reset Time & Pitch"); break;
+                case 16: if (vs.runCommand) vs.runCommand ("Show/Hide Take Lanes"); break;
+                case 17: if (vs.runCommand) vs.runCommand ("Promote Selection to Main Lane"); break;
                 case 20:
                 {
                     te::SelectableList l;

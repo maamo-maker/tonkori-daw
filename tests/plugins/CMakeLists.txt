@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.22)
+project(TonkoriTestPlugins VERSION 1.0.0)
+add_subdirectory(../../libs/tracktion_engine/modules/juce juce)
+function(test_plugin target name code category defs)
+    juce_add_plugin(${target} COMPANY_NAME "Tonkori Test" PLUGIN_MANUFACTURER_CODE Tktt PLUGIN_CODE ${code}
+        FORMATS VST3 PRODUCT_NAME "${name}" VST3_CATEGORIES ${category} COPY_PLUGIN_AFTER_BUILD FALSE)
+    target_sources(${target} PRIVATE TestPlugin.cpp)
+    target_compile_definitions(${target} PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 ${defs})
+    target_link_libraries(${target} PRIVATE juce::juce_audio_processors)
+endfunction()
+test_plugin(TkTestEq   "Tonkori Test EQ"    Tke1 "Fx|EQ"  "TONKORI_TEST_OK=1")
+test_plugin(TkTestCrash "Tonkori Crash Test" Tkc1 "Fx"    "TONKORI_TEST_CRASH=1")
+test_plugin(TkTestHang  "Tonkori Hang Test"  Tkh1 "Fx"    "TONKORI_TEST_HANG=1")

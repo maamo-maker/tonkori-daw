@@ -548,6 +548,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 }
 
 #include "M2Tests.inc"
+#include "M5Tests.inc"
 
 //==============================================================================
 int main()
@@ -606,6 +607,11 @@ int main()
         videoTests (engine, dir);
     }
 
+    std::cout << "[16] Plug-in library (dedupe, versions, categories, search)" << std::endl;
+    pluginLibraryTests();
+   #if JUCE_MAC
+    macAudioUnitScanTests();
+   #endif
     std::cout << "[13] Loudness (ITU-R BS.1770-4, EBU 3341/3342)" << std::endl;
     loudnessTests();
     std::cout << "[14] Round-trip latency measurement" << std::endl;

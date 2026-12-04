@@ -1,6 +1,6 @@
 # Tonkori DAW keyboard shortcuts
 
-Tonkori has four shortcut sets: **Ableton Live (default)**, **Pro Tools**, **Logic Pro** and **Pyramix**. Pick one in **File → Shortcut Set**, or in **Settings (Cmd ,) → Shortcuts**. In that tab you can also click any command's key to change it, or press + to add a second key. Your changes are saved separately for each set, and **Reset this set** restores it. The menu bar always shows the keys of the current set.
+Tonkori has four shortcut sets: **Ableton Live (default)**, **Pro Tools**, **Logic Pro** and **Pyramix**. Pick one in **Help → Shortcut Set**, or in **Tonkori DAW → Settings (Cmd ,) → Shortcuts**. In that tab you can also click any command's key to change it, or press + to add a second key. Your changes are saved separately for each set, and **Reset this set** restores it. The menu bar always shows the keys of the current set.
 
 Each set starts from the Live keys below. The set then puts its own keys on the commands it knows (tables at the end). A Live key that the set uses for something else is removed from the other command, so no key ever does two things.
 
@@ -96,6 +96,13 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 | Export mix | Cmd Shift R | ✓ |
 | Settings (audio, latency, shortcuts, editing) | Cmd , | ✓ |
 | Import audio or DSD | Cmd Shift O | Tonkori |
+
+## Plug-ins
+
+| Action | Keys | From |
+|---|---|---|
+| Insert plug-in on the selected track (type to search, Return inserts) | Cmd Opt B | Live browser search |
+| Plug-in Manager, scan for new plug-ins, rescan, retry failed | Plug-ins menu | |
 
 ## Recording, takes and comping
 

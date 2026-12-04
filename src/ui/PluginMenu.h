@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "../plugins/PluginUI.h"
 
 namespace te = tracktion;
 
@@ -30,12 +31,10 @@ namespace tonkori::ui
         return i;
     }
 
-    /** Built-in processors first, then every scanned AU/VST3 by manufacturer. */
-    inline void showAddPluginMenu (te::Edit& edit, te::PluginList& list, std::function<int()> insertIndex,
-                                   juce::Component* target, std::function<void()> onAdded = {})
+    struct BuiltIn { const char* name; const char* type; };
+    inline const std::vector<BuiltIn>& builtIns()
     {
-        struct BuiltIn { const char* name; const char* type; };
-        static const BuiltIn builtIns[] = {
+        static const std::vector<BuiltIn> b {
             { "EQ (4-band)",       te::EqualiserPlugin::xmlTypeName },
             { "Compressor",        te::CompressorPlugin::xmlTypeName },
             { "Reverb",            te::ReverbPlugin::xmlTypeName },
@@ -46,44 +45,146 @@ namespace tonkori::ui
             { "Pitch shift",       te::PitchShiftPlugin::xmlTypeName },
             { "Impulse response",  te::ImpulseResponsePlugin::xmlTypeName },
         };
+        return b;
+    }
 
-        juce::PopupMenu m, builtIn;
-        for (int i = 0; i < (int) std::size (builtIns); ++i)
-            builtIn.addItem (1 + i, builtIns[i].name);
-        m.addSubMenu ("Tonkori built-in", builtIn);
+    /** Adds entries to a menu; large groups are split by vendor so no list runs off the screen. */
+    inline void addEntries (juce::PopupMenu& m, const std::vector<const tonkori::plugins::Entry*>& entries,
+                            std::function<void (const tonkori::plugins::Entry&)> choose, bool showVendor)
+    {
+        using tonkori::plugins::Entry;
+        auto label = [showVendor] (const Entry& e)
+        {
+            return (e.favourite ? juce::String::charToString (0x2605) + " " : juce::String()) + e.name
+                   + (showVendor ? "  (" + e.vendor + ")" : juce::String());
+        };
 
-        auto& engine = edit.engine;
-        auto types = engine.getPluginManager().knownPluginList.getTypes();
-        if (types.isEmpty())
-            m.addItem (-1, "No AU/VST3 scanned yet: File > Plug-in Manager", false, false);
-        else
-            juce::KnownPluginList::addToMenu (m, types, juce::KnownPluginList::sortByManufacturer);
+        if (entries.size() <= 28)
+        {
+            for (auto* e : entries)
+            {
+                const auto key = e->key;
+                m.addItem (label (*e), [key, choose]
+                {
+                    if (auto* s = tonkori::plugins::Service::get()) if (auto* x = s->find (key)) choose (*x);
+                });
+            }
+            return;
+        }
 
+        std::map<juce::String, std::vector<const Entry*>> byVendor;
+        for (auto* e : entries) byVendor[e->vendor.isNotEmpty() ? e->vendor : juce::String ("Unknown vendor")].push_back (e);
+        for (auto& [vendor, list] : byVendor)
+        {
+            juce::PopupMenu sub;
+            addEntries (sub, list, choose, false);
+            m.addSubMenu (vendor + "  (" + juce::String ((int) list.size()) + ")", sub);
+        }
+    }
+
+    /** The insert menu: search first, then recent, favourites, categories, vendors, instruments,
+        Tonkori's built-ins, and the manager. */
+    inline void showAddPluginMenu (te::Edit& edit, te::PluginList& list, std::function<int()> insertIndex,
+                                   juce::Component* target, std::function<void()> onAdded = {})
+    {
+        namespace tp = tonkori::plugins;
+        auto* service = tp::Service::get();
         te::Edit* editPtr = &edit;
         te::PluginList* listPtr = &list;
 
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [editPtr, listPtr, insertIndex, types, onAdded] (int r)
+        auto insertEntry = [editPtr, listPtr, insertIndex, onAdded] (const tp::Entry& e)
         {
-            if (r == 0) return;
-            auto& edit = *editPtr;
-            te::Plugin::Ptr p;
+            if (auto* s = tp::Service::get())
+                if (s->insert (*editPtr, *listPtr, insertIndex(), e) != nullptr && onAdded) onAdded();
+        };
 
-            if (r >= 1 && r <= (int) std::size (builtIns))
-                p = edit.getPluginCache().createNewPlugin (builtIns[r - 1].type, {});
-            else
+        juce::PopupMenu m;
+        m.addItem ("Search Plug-ins...", [insertEntry] { tp::ui::showSearch (false, insertEntry); });
+        m.addSeparator();
+
+        if (service != nullptr && ! service->entries().empty())
+        {
+            // recent
+            std::vector<const tp::Entry*> recent;
+            for (auto& k : service->prefs.recent)
+                if (auto* e = service->find (k); e != nullptr && ! e->hidden && e->kind != tp::Kind::instrument && recent.size() < 6)
+                    recent.push_back (e);
+            if (! recent.empty())
             {
-                const int idx = juce::KnownPluginList::getIndexChosenByMenu (types, r);
-                if (idx >= 0) p = edit.getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, types[idx]);
+                m.addSectionHeader ("Recently used");
+                addEntries (m, recent, insertEntry, true);
+                m.addSeparator();
             }
 
-            if (p != nullptr)
+            // favourites
+            std::vector<const tp::Entry*> favs;
+            for (auto& e : service->entries())
+                if (e.favourite && ! e.hidden && e.kind != tp::Kind::instrument) favs.push_back (&e);
+            juce::PopupMenu favMenu;
+            if (favs.empty()) favMenu.addItem ("Right-click any plug-in in Search or the Manager to add it", false, false, nullptr);
+            else addEntries (favMenu, favs, insertEntry, true);
+            m.addSubMenu (juce::String::charToString (0x2605) + " Favourites", favMenu);
+            m.addSeparator();
+
+            // categories
+            for (auto& [category, entries] : service->byCategory (tp::Kind::effect))
             {
-                edit.getUndoManager().beginNewTransaction ("Insert plugin");
-                listPtr->insertPlugin (p, insertIndex(), nullptr);
-                p->showWindowExplicitly();
-                if (onAdded) onAdded();
+                juce::PopupMenu sub;
+                addEntries (sub, entries, insertEntry, true);
+                m.addSubMenu (category + "  (" + juce::String ((int) entries.size()) + ")", sub);
             }
-        });
+            m.addSeparator();
+
+            // vendors
+            juce::PopupMenu vendors;
+            std::map<juce::String, std::vector<const tp::Entry*>> byVendor;
+            for (auto& e : service->entries())
+                if (! e.hidden && e.kind != tp::Kind::instrument) byVendor[e.vendor.isNotEmpty() ? e.vendor : juce::String ("Unknown vendor")].push_back (&e);
+            for (auto& [vendor, entries] : byVendor)
+            {
+                juce::PopupMenu sub;
+                addEntries (sub, entries, insertEntry, false);
+                vendors.addSubMenu (vendor + "  (" + juce::String ((int) entries.size()) + ")", sub);
+            }
+            m.addSubMenu ("By Vendor", vendors);
+
+            // instruments
+            juce::PopupMenu inst;
+            for (auto& [category, entries] : service->byCategory (tp::Kind::instrument))
+            {
+                juce::PopupMenu sub;
+                addEntries (sub, entries, insertEntry, true);
+                inst.addSubMenu (category + "  (" + juce::String ((int) entries.size()) + ")", sub);
+            }
+            if (inst.getNumItems() > 0) m.addSubMenu ("Instruments", inst);
+        }
+        else
+        {
+            m.addItem ("No plug-ins scanned yet", false, false, nullptr);
+            m.addItem ("Scan for Plug-ins...", [] { tp::ui::showScanWindow (tp::Service::ScanMode::newOnly); });
+        }
+
+        juce::PopupMenu builtIn;
+        for (auto& b : builtIns())
+        {
+            const juce::String type (b.type);
+            builtIn.addItem (b.name, [editPtr, listPtr, insertIndex, type, onAdded]
+            {
+                if (auto p = editPtr->getPluginCache().createNewPlugin (type, {}))
+                {
+                    editPtr->getUndoManager().beginNewTransaction ("Insert plugin");
+                    listPtr->insertPlugin (p, insertIndex(), nullptr);
+                    p->showWindowExplicitly();
+                    if (onAdded) onAdded();
+                }
+            });
+        }
+        m.addSubMenu ("Tonkori Built-in", builtIn);
+        m.addSeparator();
+        m.addItem ("Plug-in Manager...", [] { tp::ui::showManager(); });
+        m.addItem ("Scan for New Plug-ins...", [] { tp::ui::showScanWindow (tp::Service::ScanMode::newOnly); });
+
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target));
     }
 
     inline void showAddPluginMenu (te::Track& track, juce::Component* target, std::function<void()> onAdded = {})

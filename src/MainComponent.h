@@ -21,6 +21,8 @@
 #include "ui/CrossfadeEditor.h"
 #include "ui/KeyProfiles.h"
 #include "ui/SettingsWindow.h"
+#include "ui/PluginMenu.h"
+#include "plugins/PluginUI.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
 #include "PluginScanner.h"
@@ -64,7 +66,9 @@ namespace Cmd
         toggleTrack5, toggleTrack6, toggleTrack7, toggleTrack8,
         // Transport
         playStop, continuePlay, record, insertMarkerToStart, insertMarkerToPlayhead,
-        metronome, engineOnOff
+        metronome, engineOnOff,
+        // Plug-ins and tracks (build 5)
+        pluginSearch, pluginScanNew, pluginRescanAll, pluginRetryFailed, insertInstrumentTrack, goToStart
     };
 }
 
@@ -195,6 +199,12 @@ private:
         void closeButtonPressed() override { setVisible (false); }
     };
     std::unique_ptr<ToolWindow> settingsWindow, loudnessWindow, videoWindow, markerWindow;
+    std::unique_ptr<tonkori::plugins::Service> pluginService;
+    void insertPluginOnSelectedTrack();
+    void insertInstrumentTrack();
+    void checkForNewPlugins();
+    juce::PopupMenu recentSessionsMenu();
+    void noteRecentSession (const juce::File&);
     void showSettings (int tab);
     void showLoudness();
     void showMarkerList();

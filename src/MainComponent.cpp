@@ -36,11 +36,17 @@ namespace
             { Cmd::exportAudio,  "Export Mix...",            "File", { KP ('r', cmdKey | shiftKey, 0) } },
             { Cmd::exportStems,  "Export Stems...",          "File", { KP ('r', cmdKey | altKey, 0) } },
             { Cmd::exportVideo,  "Export Video...",          "File", { KP ('r', cmdKey | altKey | shiftKey, 0) } },
-            { Cmd::settings,     "Settings...",              "File", { KP (',', cmdKey, 0) } },
-            { Cmd::shortcutSettings, "Keyboard Shortcuts...", "File", { KP ('k', cmdKey | altKey | shiftKey, 0) } },
-            { Cmd::latencySettings,  "Latency & Sync...",     "File", {} },
-            { Cmd::pluginList,   "Plug-in Manager...",       "File", {} },
-            { Cmd::removeVideo,  "Remove Video",             "File", {} },
+            { Cmd::settings,     "Settings...",              "Tonkori", { KP (',', cmdKey, 0) } },
+            { Cmd::shortcutSettings, "Keyboard Shortcuts...", "Tonkori", { KP ('k', cmdKey | altKey | shiftKey, 0) } },
+            { Cmd::latencySettings,  "Latency & Sync...",     "Tonkori", {} },
+            { Cmd::pluginList,   "Plug-in Manager...",       "Plug-ins", {} },
+            { Cmd::pluginSearch, "Insert Plug-in...",        "Plug-ins", { KP ('b', cmdKey | altKey, 0) } },
+            { Cmd::pluginScanNew,     "Scan for New Plug-ins...",  "Plug-ins", {} },
+            { Cmd::pluginRescanAll,   "Rescan All Plug-ins...",    "Plug-ins", {} },
+            { Cmd::pluginRetryFailed, "Retry Failed Plug-ins...",  "Plug-ins", {} },
+            { Cmd::insertInstrumentTrack, "New Instrument Track...", "Track", {} },
+            { Cmd::goToStart,    "Go to Session Start",      "Transport", {} },
+            { Cmd::removeVideo,  "Remove Video",             "Track", {} },
             { Cmd::fullScreen,   "Toggle Full Screen",       "View", { KP ('f', cmdKey | ctrlKey, 0) } },
 
             // Edit
@@ -81,27 +87,27 @@ namespace
             { Cmd::promoteToMain,     "Promote Selection to Main Lane", "Edit", { KP ('v', cmdKey | altKey, 0) } },
 
             // Tools (Cubase number keys) and edit modes (Pro Tools)
-            { Cmd::toolSmart,    "Smart Tool",               "Tools", { KP ('1', 0, 0) } },
-            { Cmd::toolRange,    "Range Tool",               "Tools", { KP ('2', 0, 0) } },
-            { Cmd::toolGrab,     "Grab Tool",                "Tools", { KP ('3', 0, 0) } },
-            { Cmd::toolTrim,     "Trim Tool",                "Tools", { KP ('4', 0, 0) } },
-            { Cmd::toolFade,     "Fade Tool",                "Tools", { KP ('5', 0, 0) } },
-            { Cmd::toolSplit,    "Split Tool",               "Tools", { KP ('6', 0, 0) } },
-            { Cmd::modeSlip,     "Slip Mode",                "Tools", { KP ('1', altKey, 0) } },
-            { Cmd::modeGrid,     "Grid Mode",                "Tools", { KP ('2', altKey, 0) } },
-            { Cmd::modeShuffle,  "Shuffle Mode",             "Tools", { KP ('3', altKey, 0) } },
-            { Cmd::modeSpot,     "Spot Mode",                "Tools", { KP ('4', altKey, 0) } },
-            { Cmd::gridNarrow,   "Narrow Grid",              "Tools", { KP ('1', cmdKey, 0) } },
-            { Cmd::gridWiden,    "Widen Grid",               "Tools", { KP ('2', cmdKey, 0) } },
-            { Cmd::gridTriplet,  "Triplet Grid",             "Tools", { KP ('3', cmdKey, 0) } },
-            { Cmd::snapToggle,   "Snap to Grid",             "Tools", { KP ('4', cmdKey, 0) } },
+            { Cmd::toolSmart,    "Smart Tool",               "Edit", { KP ('1', 0, 0) } },
+            { Cmd::toolRange,    "Range Tool",               "Edit", { KP ('2', 0, 0) } },
+            { Cmd::toolGrab,     "Grab Tool",                "Edit", { KP ('3', 0, 0) } },
+            { Cmd::toolTrim,     "Trim Tool",                "Edit", { KP ('4', 0, 0) } },
+            { Cmd::toolFade,     "Fade Tool",                "Edit", { KP ('5', 0, 0) } },
+            { Cmd::toolSplit,    "Split Tool",               "Edit", { KP ('6', 0, 0) } },
+            { Cmd::modeSlip,     "Slip Mode",                "Edit", { KP ('1', altKey, 0) } },
+            { Cmd::modeGrid,     "Grid Mode",                "Edit", { KP ('2', altKey, 0) } },
+            { Cmd::modeShuffle,  "Shuffle Mode",             "Edit", { KP ('3', altKey, 0) } },
+            { Cmd::modeSpot,     "Spot Mode",                "Edit", { KP ('4', altKey, 0) } },
+            { Cmd::gridNarrow,   "Narrow Grid",              "Edit", { KP ('1', cmdKey, 0) } },
+            { Cmd::gridWiden,    "Widen Grid",               "Edit", { KP ('2', cmdKey, 0) } },
+            { Cmd::gridTriplet,  "Triplet Grid",             "Edit", { KP ('3', cmdKey, 0) } },
+            { Cmd::snapToggle,   "Snap to Grid",             "Edit", { KP ('4', cmdKey, 0) } },
 
             // Loop / View
-            { Cmd::loopSelection,      "Loop Selection",          "View", { KP ('l', cmdKey, 0) } },
-            { Cmd::selectLoopContents, "Select Loop Range",       "View", { KP ('l', cmdKey | shiftKey, 0) } },
-            { Cmd::setLoopStart,       "Set Loop Start",          "View", { KP (KP::F10Key, cmdKey, 0) } },
-            { Cmd::setLoopEnd,         "Set Loop End",            "View", { KP (KP::F11Key, cmdKey, 0) } },
-            { Cmd::punch,              "Punch In/Out",            "View", { KP ('p', cmdKey | shiftKey, 0) } },
+            { Cmd::loopSelection,      "Loop Selection",          "Transport", { KP ('l', cmdKey, 0) } },
+            { Cmd::selectLoopContents, "Select Loop Range",       "Transport", { KP ('l', cmdKey | shiftKey, 0) } },
+            { Cmd::setLoopStart,       "Set Loop Start",          "Transport", { KP (KP::F10Key, cmdKey, 0) } },
+            { Cmd::setLoopEnd,         "Set Loop End",            "Transport", { KP (KP::F11Key, cmdKey, 0) } },
+            { Cmd::punch,              "Punch In/Out",            "Record", { KP ('p', cmdKey | shiftKey, 0) } },
             { Cmd::zoomIn,             "Zoom In",                 "View", { KP ('+', 0, 0), KP ('=', 0, 0), KP ('+', shiftKey, 0), KP ('=', shiftKey, 0) } },
             { Cmd::zoomOut,            "Zoom Out",                "View", { KP ('-', 0, 0) } },
             { Cmd::fitWidth,           "Optimize Arrangement Width", "View", { KP ('w', 0, 0) } },
@@ -115,19 +121,19 @@ namespace
             { Cmd::markerList,         "Marker List",             "View", { KP ('k', cmdKey | altKey, 0) } },
 
             // Tracks
-            { Cmd::insertAudioTrack, "Insert Audio Track",      "Create", { KP ('t', cmdKey, 0) } },
-            { Cmd::insertMidiTrack,  "Insert MIDI Track",       "Create", { KP ('t', cmdKey | shiftKey, 0) } },
-            { Cmd::insertBus,        "Insert Bus",              "Create", { KP ('t', cmdKey | altKey, 0) } },
-            { Cmd::armSelected,      "Arm Selected Tracks",     "Create", { KP ('c', 0, 0) } },
-            { Cmd::soloSelected,     "Solo Selected Tracks",    "Create", { KP ('s', 0, 0) } },
-            { Cmd::toggleTrack1,     "Activate/Deactivate Track 1", "Create", { KP (KP::F1Key, 0, 0) } },
-            { Cmd::toggleTrack2,     "Activate/Deactivate Track 2", "Create", { KP (KP::F2Key, 0, 0) } },
-            { Cmd::toggleTrack3,     "Activate/Deactivate Track 3", "Create", { KP (KP::F3Key, 0, 0) } },
-            { Cmd::toggleTrack4,     "Activate/Deactivate Track 4", "Create", { KP (KP::F4Key, 0, 0) } },
-            { Cmd::toggleTrack5,     "Activate/Deactivate Track 5", "Create", { KP (KP::F5Key, 0, 0) } },
-            { Cmd::toggleTrack6,     "Activate/Deactivate Track 6", "Create", { KP (KP::F6Key, 0, 0) } },
-            { Cmd::toggleTrack7,     "Activate/Deactivate Track 7", "Create", { KP (KP::F7Key, 0, 0) } },
-            { Cmd::toggleTrack8,     "Activate/Deactivate Track 8", "Create", { KP (KP::F8Key, 0, 0) } },
+            { Cmd::insertAudioTrack, "Insert Audio Track",      "Track", { KP ('t', cmdKey, 0) } },
+            { Cmd::insertMidiTrack,  "Insert MIDI Track",       "Track", { KP ('t', cmdKey | shiftKey, 0) } },
+            { Cmd::insertBus,        "Insert Bus",              "Track", { KP ('t', cmdKey | altKey, 0) } },
+            { Cmd::armSelected,      "Arm Selected Tracks",     "Track", { KP ('c', 0, 0) } },
+            { Cmd::soloSelected,     "Solo Selected Tracks",    "Track", { KP ('s', 0, 0) } },
+            { Cmd::toggleTrack1,     "Activate/Deactivate Track 1", "Track", { KP (KP::F1Key, 0, 0) } },
+            { Cmd::toggleTrack2,     "Activate/Deactivate Track 2", "Track", { KP (KP::F2Key, 0, 0) } },
+            { Cmd::toggleTrack3,     "Activate/Deactivate Track 3", "Track", { KP (KP::F3Key, 0, 0) } },
+            { Cmd::toggleTrack4,     "Activate/Deactivate Track 4", "Track", { KP (KP::F4Key, 0, 0) } },
+            { Cmd::toggleTrack5,     "Activate/Deactivate Track 5", "Track", { KP (KP::F5Key, 0, 0) } },
+            { Cmd::toggleTrack6,     "Activate/Deactivate Track 6", "Track", { KP (KP::F6Key, 0, 0) } },
+            { Cmd::toggleTrack7,     "Activate/Deactivate Track 7", "Track", { KP (KP::F7Key, 0, 0) } },
+            { Cmd::toggleTrack8,     "Activate/Deactivate Track 8", "Track", { KP (KP::F8Key, 0, 0) } },
 
             // Transport
             { Cmd::playStop,              "Play from Insert Marker / Stop", "Transport", { KP (KP::spaceKey, 0, 0) } },
@@ -183,6 +189,8 @@ MainComponent::MainComponent()
 
     // Plug-ins are scanned in a separate process: a crashing plug-in can't take the session down.
     engine.getPluginManager().knownPluginList.setCustomScanner (std::make_unique<tonkori::scan::OutOfProcessScanner>());
+    pluginService = std::make_unique<tonkori::plugins::Service> (engine);
+    juce::Timer::callAfterDelay (2500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->checkForNewPlugins(); });
 
     // Shortcut set (Ableton Live by default) and transport preferences.
     {
@@ -206,7 +214,14 @@ MainComponent::MainComponent()
                                     : folder.getNonexistentChildFile ("Untitled", te::editFileSuffix, false));
 
    #if JUCE_MAC
-    juce::MenuBarModel::setMacMainMenu (this);
+    {
+        // The app menu (Tonkori DAW) holds the settings, as on every Mac app.
+        juce::PopupMenu appMenu;
+        appMenu.addCommandItem (&commandManager, Cmd::settings);
+        appMenu.addCommandItem (&commandManager, Cmd::latencySettings);
+        appMenu.addCommandItem (&commandManager, Cmd::shortcutSettings);
+        juce::MenuBarModel::setMacMainMenu (this, &appMenu);
+    }
    #endif
     setApplicationCommandManagerToWatch (&commandManager);
 
@@ -220,6 +235,10 @@ MainComponent::~MainComponent()
    #endif
     stopTimer();
     settingsWindow = nullptr;
+    tonkori::plugins::ui::scanWindow() = nullptr;
+    tonkori::plugins::ui::managerWindow() = nullptr;
+    tonkori::plugins::ui::searchWindow() = nullptr;
+    pluginService = nullptr;
     loudnessWindow = nullptr;
     videoWindow = nullptr;
     markerWindow = nullptr;
@@ -276,6 +295,7 @@ void MainComponent::saveCurrentEdit()
 void MainComponent::loadEdit (const juce::File& file)
 {
     saveCurrentEdit();
+    noteRecentSession (file);
     selectionManager.deselectAll();
     statusBar.setEdit (nullptr);
     statusBar.setInsertMarkerSource (nullptr);
@@ -349,6 +369,17 @@ void MainComponent::buildEditWindow()
 
     arrange->onOpenFadeEditor = [this] (te::AudioClipBase& c, bool in, juce::Rectangle<int> area) { openFadeEditor (c, in, area); };
     view->onOpenCrossfade = [this] (te::AudioClipBase& a, te::AudioClipBase& b) { openCrossfadeEditor (a, b); };
+    view->runCommand = [this] (const juce::String& name)
+    {
+        for (auto& d : commandTable())
+            if (juce::String (d.name) == name) { commandManager.invokeDirectly (d.id, false); return; }
+        jassertfalse;
+    };
+    view->insertPluginOn = [this] (te::Track& t)
+    {
+        selectionManager.selectOnly (&t);
+        insertPluginOnSelectedTrack();
+    };
     arrange->onSpotClip = [this] (te::Clip& c) { spotClip (c); };
     arrange->onFilesDropped = [this] (const juce::StringArray& files, te::TimePosition t, te::AudioTrack* track)
     {
@@ -572,21 +603,62 @@ void MainComponent::exportAudio()
 
 void MainComponent::showPluginList()
 {
-    juce::DialogWindow::LaunchOptions o;
-    o.dialogTitle                  = "Plug-in Manager (AU / VST3)";
-    o.dialogBackgroundColour       = tui::colours::panel;
-    o.escapeKeyTriggersCloseButton = true;
-    o.useNativeTitleBar            = true;
-    o.resizable                    = true;
+    tonkori::plugins::ui::showManager();
+}
 
-    auto* v = new juce::PluginListComponent (engine.getPluginManager().pluginFormatManager,
-                                             engine.getPluginManager().knownPluginList,
-                                             engine.getTemporaryFileManager().getTempFile ("PluginScanDeadMansPedal"),
-                                             std::addressof (engine.getPropertyStorage().getPropertiesFile()),
-                                             true);
-    v->setSize (900, 600);
-    o.content.setOwned (v);
-    o.launchAsync();
+void MainComponent::insertPluginOnSelectedTrack()
+{
+    if (edit == nullptr) return;
+    auto* t = dynamic_cast<te::AudioTrack*> (getSelectedTracks().getFirst());
+    if (t == nullptr)
+        if (auto tracks = te::getAudioTracks (*edit); ! tracks.isEmpty()) t = tracks.getFirst();
+    if (t == nullptr) { statusBar.flashMessage ("Select a track first"); return; }
+    te::Track::Ptr track (t);
+    tonkori::plugins::ui::showSearch (false, [this, track] (const tonkori::plugins::Entry& e)
+    {
+        if (track == nullptr || edit == nullptr || pluginService == nullptr) return;
+        pluginService->insert (*edit, track->pluginList, tonkori::ui::insertIndexFor (*track), e);
+        statusBar.flashMessage (e.name + " inserted on " + track->getName());
+    });
+}
+
+void MainComponent::insertInstrumentTrack()
+{
+    if (edit == nullptr) return;
+    tonkori::plugins::ui::showSearch (true, [this] (const tonkori::plugins::Entry& e)
+    {
+        if (edit == nullptr || pluginService == nullptr) return;
+        edit->getUndoManager().beginNewTransaction ("New instrument track");
+        const int n = te::getAudioTracks (*edit).size();
+        edit->ensureNumberOfAudioTracks (n + 1);
+        auto* t = te::getAudioTracks (*edit).getLast();
+        if (t == nullptr) return;
+        t->setName (e.name);
+        if (auto p = pluginService->create (*edit, e))
+        {
+            t->pluginList.insertPlugin (p, 0, nullptr);
+            p->showWindowExplicitly();
+        }
+        // every MIDI input plays this track when it is armed
+        for (auto* in : edit->getAllInputDevices())
+            if (in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice && in->getTargets().isEmpty())
+                (void) in->setTarget (t->itemID, true, nullptr, 0);
+        selectionManager.selectOnly (t);
+        statusBar.flashMessage ("Instrument track: " + e.name + ". Arm it (C) and play your MIDI keyboard.");
+    });
+}
+
+void MainComponent::checkForNewPlugins()
+{
+    if (pluginService == nullptr) return;
+    if (pluginService->list().getNumTypes() == 0)
+    {
+        tonkori::plugins::ui::showScanWindow (tonkori::plugins::Service::ScanMode::newOnly);   // first launch
+        return;
+    }
+    const int n = pluginService->countNewCandidates();
+    if (n > 0)
+        statusBar.flashMessage (juce::String (n) + " new plug-in" + (n == 1 ? "" : "s") + " installed: Plug-ins > Scan for New Plug-ins");
 }
 
 //==============================================================================
@@ -2230,6 +2302,17 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::latencySettings: showSettings (1); break;
         case Cmd::shortcutSettings: showSettings (2); break;
         case Cmd::pluginList:    showPluginList(); break;
+        case Cmd::pluginSearch:  insertPluginOnSelectedTrack(); break;
+        case Cmd::pluginScanNew: tonkori::plugins::ui::showScanWindow (tonkori::plugins::Service::ScanMode::newOnly); break;
+        case Cmd::pluginRescanAll:
+            if (juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Rescan all plug-ins?",
+                    "Every AU and VST3 is checked again, including ones that failed before. With a large collection this takes several minutes; you can keep working meanwhile.",
+                    "Rescan", "Cancel", this, nullptr))
+                tonkori::plugins::ui::showScanWindow (tonkori::plugins::Service::ScanMode::everything);
+            break;
+        case Cmd::pluginRetryFailed: tonkori::plugins::ui::showScanWindow (tonkori::plugins::Service::ScanMode::retryFailed); break;
+        case Cmd::insertInstrumentTrack: insertInstrumentTrack(); break;
+        case Cmd::goToStart: setInsertMarker (te::TimePosition()); if (edit) edit->getTransport().setPosition (te::TimePosition()); break;
         case Cmd::importVideo:   importVideo(); break;
         case Cmd::exportStems:   exportStems(); break;
         case Cmd::exportVideo:   exportVideo(); break;
@@ -2384,7 +2467,38 @@ bool MainComponent::perform (const InvocationInfo& info)
 //==============================================================================
 juce::StringArray MainComponent::getMenuBarNames()
 {
-    return { "File", "Edit", "Clip", "Track", "Markers", "Tools", "View", "Transport", "Help" };
+    return { "File", "Edit", "Clip", "Track", "Plug-ins", "Record", "Transport", "Markers", "View", "Window", "Help" };
+}
+
+juce::PopupMenu MainComponent::recentSessionsMenu()
+{
+    juce::PopupMenu m;
+    auto files = juce::StringArray::fromLines (props().getValue ("tkRecentSessions"));
+    files.removeEmptyStrings();
+    for (auto& f : files)
+    {
+        const juce::File file (f);
+        if (file.existsAsFile())
+            m.addItem (file.getFileNameWithoutExtension() + "    " + file.getParentDirectory().getFileName(),
+                       [this, file] { saveCurrentEdit(); loadEdit (file); });
+    }
+    if (m.getNumItems() == 0) m.addItem ("No recent sessions", false, false, nullptr);
+    else
+    {
+        m.addSeparator();
+        m.addItem ("Clear List", [this] { props().setValue ("tkRecentSessions", juce::String()); });
+    }
+    return m;
+}
+
+void MainComponent::noteRecentSession (const juce::File& f)
+{
+    auto files = juce::StringArray::fromLines (props().getValue ("tkRecentSessions"));
+    files.removeEmptyStrings();
+    files.removeString (f.getFullPathName());
+    files.insert (0, f.getFullPathName());
+    while (files.size() > 12) files.remove (files.size() - 1);
+    props().setValue ("tkRecentSessions", files.joinIntoString ("\n"));
 }
 
 juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
@@ -2394,59 +2508,127 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
     {
         for (auto id : ids) menu.addCommandItem (&commandManager, id);
     };
+    auto sub = [&] (juce::PopupMenu& menu, const juce::String& name, std::initializer_list<juce::CommandID> ids)
+    {
+        juce::PopupMenu s;
+        add (s, ids);
+        menu.addSubMenu (name, s);
+    };
 
     switch (index)
     {
         case 0:   // File
         {
-            add (m, { Cmd::newSet, Cmd::openSet }); m.addSeparator();
-            add (m, { Cmd::save, Cmd::saveAs }); m.addSeparator();
-            add (m, { Cmd::importAudio, Cmd::importVideo }); m.addSeparator();
-            add (m, { Cmd::exportAudio, Cmd::exportStems, Cmd::exportVideo }); m.addSeparator();
-            add (m, { Cmd::settings, Cmd::latencySettings, Cmd::shortcutSettings, Cmd::pluginList });
-            juce::PopupMenu sets;
-            for (int i = 0; i < tonkori::keys::profileNames().size(); ++i)
-                sets.addItem (tonkori::keys::profileNames()[i], true, (int) keyProfile == i,
-                              [this, i] { applyKeyProfile ((tonkori::keys::Profile) i, true); statusBar.flashMessage ("Shortcuts: " + tonkori::keys::profileNames()[i]); });
-            m.addSubMenu ("Shortcut Set", sets);
+            add (m, { Cmd::newSet, Cmd::openSet });
+            m.addSubMenu ("Open Recent", recentSessionsMenu());
+            m.addSeparator();
+            add (m, { Cmd::save, Cmd::saveAs });
+            m.addSeparator();
+            sub (m, "Import", { Cmd::importAudio, Cmd::importVideo });
+            sub (m, "Export", { Cmd::exportAudio, Cmd::exportStems, Cmd::exportVideo });
+           #if ! JUCE_MAC
+            m.addSeparator();
+            add (m, { Cmd::settings, Cmd::shortcutSettings, Cmd::latencySettings });
+           #endif
             break;
         }
         case 1:   // Edit
             add (m, { Cmd::undo, Cmd::redo }); m.addSeparator();
             add (m, { Cmd::cut, Cmd::copy, Cmd::paste, Cmd::duplicate, Cmd::deleteSel }); m.addSeparator();
-            add (m, { Cmd::selectAll, Cmd::clearSelection, Cmd::rename }); m.addSeparator();
-            add (m, { Cmd::splitClip, Cmd::heal, Cmd::trimStartToCursor, Cmd::trimEndToCursor, Cmd::trimToSelection }); m.addSeparator();
-            add (m, { Cmd::insertSilence, Cmd::deleteTime }); m.addSeparator();
-            add (m, { Cmd::nudgeLeft, Cmd::nudgeRight, Cmd::spotClip });
+            add (m, { Cmd::selectAll, Cmd::clearSelection }); m.addSeparator();
+            add (m, { Cmd::splitClip, Cmd::heal });
+            sub (m, "Trim", { Cmd::trimStartToCursor, Cmd::trimEndToCursor, Cmd::trimToSelection });
+            sub (m, "Nudge", { Cmd::nudgeLeft, Cmd::nudgeRight });
+            add (m, { Cmd::insertSilence, Cmd::deleteTime, Cmd::spotClip }); m.addSeparator();
+            sub (m, "Tool", { Cmd::toolSmart, Cmd::toolRange, Cmd::toolGrab, Cmd::toolTrim, Cmd::toolFade, Cmd::toolSplit });
+            sub (m, "Edit Mode", { Cmd::modeSlip, Cmd::modeGrid, Cmd::modeShuffle, Cmd::modeSpot });
+            sub (m, "Grid", { Cmd::gridNarrow, Cmd::gridWiden, Cmd::gridTriplet, Cmd::snapToggle });
             break;
         case 2:   // Clip
         {
-            juce::PopupMenu fadesMenu, gainMenu, stretchMenu;
-            add (fadesMenu, { Cmd::fadeEditor, Cmd::crossfadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();
+            add (m, { Cmd::rename, Cmd::deactivate, Cmd::reverseClip }); m.addSeparator();
+            juce::PopupMenu fadesMenu;
+            add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();
             add (fadesMenu, { Cmd::toggleClipFades, Cmd::toggleAutoFade });
-            add (gainMenu, { Cmd::toggleGainLines, Cmd::clipGainUp, Cmd::clipGainDown, Cmd::clearGainLine });
-            add (stretchMenu, { Cmd::resetStretch });
-            stretchMenu.addItem ("Opt-drag a clip edge to stretch it (TCE); set % and pitch in the Inspector", false, false, nullptr);
             m.addSubMenu ("Fades", fadesMenu);
-            m.addSubMenu ("Clip Gain", gainMenu);
+            add (m, { Cmd::crossfadeEditor });
+            sub (m, "Clip Gain", { Cmd::clipGainUp, Cmd::clipGainDown, Cmd::toggleGainLines, Cmd::clearGainLine });
+            juce::PopupMenu stretchMenu;
+            add (stretchMenu, { Cmd::resetStretch });
+            stretchMenu.addItem ("Tip: Opt-drag a clip edge to stretch; set % and pitch in the Inspector", false, false, nullptr);
             m.addSubMenu ("Time & Pitch", stretchMenu);
-            m.addSeparator();
-            add (m, { Cmd::reverseClip, Cmd::deactivate });
+            sub (m, "Takes", { Cmd::toggleLanes, Cmd::promoteToMain });
             break;
         }
         case 3:   // Track
-            add (m, { Cmd::insertAudioTrack, Cmd::insertMidiTrack, Cmd::insertBus }); m.addSeparator();
-            add (m, { Cmd::armSelected, Cmd::soloSelected }); m.addSeparator();
-            add (m, { Cmd::toggleLanes, Cmd::promoteToMain }); m.addSeparator();
-            add (m, { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,
-                      Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });
+        {
+            add (m, { Cmd::insertAudioTrack, Cmd::insertInstrumentTrack, Cmd::insertMidiTrack, Cmd::insertBus }); m.addSeparator();
+            add (m, { Cmd::armSelected, Cmd::soloSelected });
+            sub (m, "Activate / Deactivate", { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,
+                                               Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });
+            m.addSeparator();
+            add (m, { Cmd::toggleLanes, Cmd::removeVideo });
             break;
-        case 4:   // Markers
+        }
+        case 4:   // Plug-ins
+        {
+            namespace tp = tonkori::plugins;
+            add (m, { Cmd::pluginSearch });
+            if (pluginService != nullptr)
+            {
+                // favourites and recent, straight onto the selected track
+                juce::PopupMenu favs, recent;
+                for (auto& e : pluginService->entries())
+                    if (e.favourite && ! e.hidden && e.kind != tp::Kind::instrument)
+                    {
+                        const auto key = e.key;
+                        favs.addItem (e.name + "  (" + e.vendor + ")", [this, key] {
+                            if (auto* x = pluginService->find (key)) if (auto* t = dynamic_cast<te::AudioTrack*> (getSelectedTracks().getFirst()))
+                                pluginService->insert (*edit, t->pluginList, tonkori::ui::insertIndexFor (*t), *x); });
+                    }
+                for (auto& k : pluginService->prefs.recent)
+                    if (auto* e = pluginService->find (k); e != nullptr && e->kind != tp::Kind::instrument)
+                        recent.addItem (e->name + "  (" + e->vendor + ")", [this, k] {
+                            if (auto* x = pluginService->find (k)) if (auto* t = dynamic_cast<te::AudioTrack*> (getSelectedTracks().getFirst()))
+                                pluginService->insert (*edit, t->pluginList, tonkori::ui::insertIndexFor (*t), *x); });
+                if (favs.getNumItems() == 0) favs.addItem ("None yet: right-click a plug-in in the Manager or Search", false, false, nullptr);
+                if (recent.getNumItems() == 0) recent.addItem ("None yet", false, false, nullptr);
+                m.addSubMenu ("Insert Favourite on Selected Track", favs);
+                m.addSubMenu ("Insert Recent on Selected Track", recent);
+                m.addSeparator();
+                add (m, { Cmd::pluginList });
+                m.addSeparator();
+                add (m, { Cmd::pluginScanNew, Cmd::pluginRescanAll, Cmd::pluginRetryFailed });
+                juce::PopupMenu fmt;
+                const auto pref = pluginService->prefs.preferredFormat;
+                fmt.addItem ("VST3 (needed for Melodyne / ARA)", true, pref == "VST3", [this] { pluginService->setPreferredFormat ("VST3"); });
+                fmt.addItem ("Audio Unit", true, pref == "AudioUnit", [this] { pluginService->setPreferredFormat ("AudioUnit"); });
+                m.addSubMenu ("When a Plug-in Is Both AU and VST3, Use", fmt);
+                m.addSeparator();
+                const int n = (int) pluginService->entries().size(), failed = pluginService->list().getBlacklistedFiles().size();
+                m.addItem (juce::String (n) + " plug-ins in the library" + (failed > 0 ? ", " + juce::String (failed) + " failed to scan" : juce::String()),
+                           false, false, nullptr);
+            }
+            break;
+        }
+        case 5:   // Record
+            add (m, { Cmd::record, Cmd::punch }); m.addSeparator();
+            add (m, { Cmd::preRollToggle, Cmd::postRollToggle, Cmd::countInToggle, Cmd::metronome }); m.addSeparator();
+            add (m, { Cmd::armSelected });
+            break;
+        case 6:   // Transport
+            add (m, { Cmd::playStop, Cmd::continuePlay, Cmd::stopOnly }); m.addSeparator();
+            add (m, { Cmd::loopSelection, Cmd::selectLoopContents, Cmd::setLoopStart, Cmd::setLoopEnd }); m.addSeparator();
+            sub (m, "Go To", { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead, Cmd::prevMarker, Cmd::nextMarker });
+            m.addSeparator();
+            add (m, { Cmd::engineOnOff });
+            break;
+        case 7:   // Markers
             add (m, { Cmd::addMarker, Cmd::prevMarker, Cmd::nextMarker, Cmd::markerList });
             if (edit)
             {
                 auto markers = edit->getMarkerManager().getMarkers();
-                if (! markers.isEmpty()) m.addSeparator();
+                if (! markers.isEmpty()) { m.addSeparator(); m.addSectionHeader ("Go to marker"); }
                 for (auto* mk : markers)
                 {
                     const auto t = mk->getPosition().getStart();
@@ -2454,28 +2636,31 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 }
             }
             break;
-        case 5:   // Tools
-            add (m, { Cmd::toolSmart, Cmd::toolRange, Cmd::toolGrab, Cmd::toolTrim, Cmd::toolFade, Cmd::toolSplit }); m.addSeparator();
-            add (m, { Cmd::modeSlip, Cmd::modeGrid, Cmd::modeShuffle, Cmd::modeSpot }); m.addSeparator();
-            add (m, { Cmd::gridNarrow, Cmd::gridWiden, Cmd::gridTriplet, Cmd::snapToggle });
-            break;
-        case 6:   // View
-            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::videoWindow, Cmd::loudnessWindow, Cmd::markerList, Cmd::follow }); m.addSeparator();
+        case 8:   // View
             add (m, { Cmd::zoomIn, Cmd::zoomOut, Cmd::fitWidth, Cmd::zoomToSelection, Cmd::zoomBack }); m.addSeparator();
+            add (m, { Cmd::follow, Cmd::toggleGainLines }); m.addSeparator();
             add (m, { Cmd::fullScreen });
             break;
-        case 7:   // Transport
-            add (m, { Cmd::playStop, Cmd::continuePlay, Cmd::stopOnly, Cmd::record }); m.addSeparator();
-            add (m, { Cmd::loopSelection, Cmd::selectLoopContents, Cmd::setLoopStart, Cmd::setLoopEnd, Cmd::punch }); m.addSeparator();
-            add (m, { Cmd::preRollToggle, Cmd::postRollToggle, Cmd::countInToggle, Cmd::metronome }); m.addSeparator();
-            add (m, { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead }); m.addSeparator();
-            add (m, { Cmd::engineOnOff });
+        case 9:   // Window
+            add (m, { Cmd::toggleInspector, Cmd::toggleMixer }); m.addSeparator();
+            add (m, { Cmd::videoWindow, Cmd::loudnessWindow, Cmd::markerList, Cmd::pluginList });
             break;
-        case 8:   // Help
-            m.addItem ("Keyboard shortcuts...", [this] { showSettings (2); });
-            m.addItem ("Shortcut set: " + tonkori::keys::profileNames()[(int) keyProfile], false, false, nullptr);
+        case 10:  // Help
+        {
+            add (m, { Cmd::shortcutSettings });
+            juce::PopupMenu sets;
+            for (int i = 0; i < tonkori::keys::profileNames().size(); ++i)
+                sets.addItem (tonkori::keys::profileNames()[i], true, (int) keyProfile == i,
+                              [this, i] { applyKeyProfile ((tonkori::keys::Profile) i, true); statusBar.flashMessage ("Shortcuts: " + tonkori::keys::profileNames()[i]); });
+            m.addSubMenu ("Shortcut Set", sets);
+            m.addSeparator();
+            m.addItem ("Tonkori DAW on GitHub (releases, notes)", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/releases").launchInDefaultBrowser(); });
+            m.addItem ("Feature Map", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/blob/main/docs/FEATURE-MAP.md").launchInDefaultBrowser(); });
+            m.addSeparator();
+            m.addItem ("Version " + juce::String (ProjectInfo::versionString), false, false, nullptr);
             m.addItem ("Engine: " + tonkori::EngineProfile::describe (engine), false, false, nullptr);
             break;
+        }
         default: break;
     }
 

@@ -44,7 +44,17 @@ Two small engine patches live in `patches/`. The first lets each clip supply its
 
 ## Shortcuts
 
-Four sets: Ableton Live (the default), Pro Tools, Logic Pro and Pyramix. Switch in **File → Shortcut Set** or **Settings → Shortcuts**, where every key can also be changed. See [docs/SHORTCUTS.md](docs/SHORTCUTS.md).
+Four sets: Ableton Live (the default), Pro Tools, Logic Pro and Pyramix. Switch in **Help → Shortcut Set** or **Tonkori DAW → Settings → Shortcuts**, where every key can also be changed. See [docs/SHORTCUTS.md](docs/SHORTCUTS.md).
+
+## Plug-ins
+
+On first launch Tonkori scans every AU and VST3 on the Mac. Each plug-in is opened, prepared and run for one block by a separate helper process, the way Logic validates Audio Units, so a plug-in that crashes or hangs is listed as failed instead of taking Tonkori (or a session) down. Four helpers run at once.
+
+- **One entry per plug-in.** AU and VST3 copies are merged (VST3 is used by default, because Melodyne's ARA mode needs it; switch per plug-in or globally). When several versions are installed, as with Waves shells, only the newest is shown, and Waves Mono/Stereo pairs become one entry.
+- **Clear categories:** EQ, Dynamics, Reverb, Delay & Echo, Modulation, Saturation & Colour, Filter, Pitch & Tuning, Stereo & Space, Channel Strip & Console, Amp & Pedal, Restoration, Mastering, Metering & Analysis, Creative & Multi-FX, Utility; instruments as Synth, Sampler, Drums & Beats, Piano & Keys, Guitar & Strings. Right-click any plug-in to change its category, mark it a favourite or hide it.
+- **Inserting:** the + slot in the mixer opens Search, Recently used, Favourites, each category, By Vendor and Tonkori's built-ins. **Plug-ins → Insert Plug-in (Cmd Opt B)** opens a search box: type a few letters, press Return.
+- **Plug-ins → Plug-in Manager** lists everything with vendor, category, formats, use count and status, and holds Scan for New, Rescan All and Retry Failed. New installs are noticed at launch.
+- **Track → New Instrument Track** picks an instrument the same way and routes your MIDI inputs to it.
 
 ## Video
 
@@ -62,7 +72,8 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **M0.2** (build 2): Ableton Live 12 key map and menu bar, Pyramix-profile engine, DSD→DXD import, audio export, engine self-test.
 - **M1, Edit window** (build 3): new interface (transport/tool bars, ruler, track headers, waveform canvas, Inspector, Mixer); Smart Tool, tools and edit modes; time selections; numeric, programmable fades with live on/off and session auto-fades; crossfades from a selection; Spot; Finder drag-and-drop. All of it works while playing or recording. See [docs/FEATURE-MAP.md](docs/FEATURE-MAP.md).
 - **M2, recording and comping** (build 4): take lanes and comping, pre/post-roll, count-in, crossfade editor with splice offset, clip gain line, time stretch and pitch, sends and buses, markers, stem export, LUFS and true-peak metering, video import and export, four shortcut sets, settings window with latency measurement, out-of-process plug-in scanning.
-- **M2.5:** 3- and 4-point source–destination editing (Pyramix).
+- **M3, build 5:** plug-in section (validated out-of-process scanning, library with categories, favourites, search, manager), instrument tracks, reorganised menus (File, Edit, Clip, Track, Plug-ins, Record, Transport, Markers, View, Window, Help) and context menus.
+- **Next:** pro metering (VU, PPM, K-System, correlation, goniometer, spectrum), Comparisonics-style colour waveforms, ARA hosting for Melodyne, source–destination editing (Pyramix), background and retrospective recording, shortcut booklet; then the Tonkori Notes pitch editor plug-in, automation, MIDI editing, mastering and delivery, immersive, decomposition.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.
 - **M5, scripting:** action list and a script console.

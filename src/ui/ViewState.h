@@ -79,6 +79,10 @@ namespace tonkori::ui
 
         // Commands the canvas can trigger (wired by the main window)
         std::function<void (te::AudioClipBase&, te::AudioClipBase&)> onOpenCrossfade;
+        /** Runs a menu command by its name (the names in the menu bar), e.g. "Crossfade Editor...". */
+        std::function<void (const juce::String& commandName)> runCommand;
+        /** Opens the plug-in search and inserts the choice on this track. */
+        std::function<void (te::Track&)> insertPluginOn;
 
         void changed() { sendChangeMessage(); }
 

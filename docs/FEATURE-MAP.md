@@ -75,7 +75,10 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Master strip with inserts | all | ✓ |
 | AU / VST3 hosting, built-in EQ, compressor, reverb, delay, etc. | all | ✓ |
 | Plug-in delay compensation, also when bypassed and across sends | all | ✓ (null-tested) |
-| Out-of-process plug-in scan (a crashing plug-in cannot take the app down) | LV, RP | ✓ |
+| Out-of-process plug-in scan with validation (open, prepare, process), 4 in parallel | LG (auval), LV, RP | ✓ (crash and hang tested) |
+| Plug-in library: AU/VST3 merged, newest version, categories, favourites, hide, recent | LG, PT, LV | ✓ |
+| Plug-in search (type and Return), Plug-in Manager, scan new / rescan / retry failed | LV, LG | ✓ |
+| Instrument tracks (instrument + MIDI input in one step) | all | ✓ |
 | Generic editors for built-in plug-ins; missing plug-ins flagged | all | ✓ |
 | Sends (pre/post fader), buses, subgroups, hardware outputs | all | ✓ |
 | Automation: read / write / touch / latch, lanes | PT, PX, CB | M3 |
@@ -148,7 +151,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Function | From | Status |
 |---|---|---|
 | Shortcut sets: Ableton Live (default), Pro Tools, Logic Pro, Pyramix; every key editable | LV, PT, LG, PX | ✓ |
-| Full menu bar: File, Edit, Clip, Track, Markers, Tools, View, Transport | all | ✓ |
+| Menu bar: File, Edit, Clip, Track, Plug-ins, Record, Transport, Markers, View, Window, Help; context menus on clips and tracks | all | ✓ |
 | Latency report, loopback measurement, record offset | PX, RP | ✓ |
 | One undo step per gesture | all | ✓ |
 | Inspector: everything numeric and typeable | PX, CB | ✓ |

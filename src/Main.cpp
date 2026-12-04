@@ -19,10 +19,8 @@ public:
            #if JUCE_MAC
             juce::Process::setDockIconVisible (false);
            #endif
-            const auto args = juce::StringArray::fromTokens (commandLine, true);
-            juce::StringArray unquoted;
-            for (auto& a : args) unquoted.add (a.unquoted());
-            const int code = tonkori::scan::runChildScan (unquoted);
+            // the raw argument array keeps paths with spaces intact ("FabFilter Pro-Q 3.vst3")
+            const int code = tonkori::scan::runChildScan (getCommandLineParameterArray());
             setApplicationReturnValue (code);
             quit();
             return;
