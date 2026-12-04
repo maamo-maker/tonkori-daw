@@ -2,6 +2,7 @@
 #include "../model/Automation.h"
 #include "../model/TempoWarp.h"
 #include "TimePitchDialog.h"
+#include "CdStrip.h"
 #include "Theme.h"
 #include "../model/ClipFades.h"
 #include "../model/GainLine.h"
@@ -795,7 +796,25 @@ private:
 class Ruler : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    explicit Ruler (ViewState& v) : vs (v) {}
+    explicit Ruler (ViewState& v) : vs (v), cdStrip (v)
+    {
+        cdStrip.openWindow = [this] (int track)
+        {
+            if (auto* a = findParentComponentOfClass<ArrangeView>()) if (a->onOpenCdWindow) a->onOpenCdWindow (track);
+        };
+        cdStrip.hide = [this]
+        {
+            vs.showCd = false;
+            vs.changed();
+            if (auto* a = findParentComponentOfClass<ArrangeView>()) a->resized();
+        };
+    }
+
+    juce::Rectangle<float> cdArea() const
+    {
+        return { 0.0f, (float) (ArrangeView::rulerBaseHeight + (vs.showTempo ? ArrangeView::tempoStripHeight : 0)),
+                 (float) getWidth(), (float) ArrangeView::cdStripHeight };
+    }
 
     void paint (juce::Graphics& g) override
     {
@@ -840,6 +859,7 @@ public:
         drawMarkers (g, getLocalBounds().withTrimmedTop (12).removeFromTop (markerStrip));
         drawTicks (g, getLocalBounds().withTrimmedTop (12 + markerStrip).withHeight (ArrangeView::rulerBaseHeight - 12 - markerStrip));
         if (vs.showTempo) drawTempo (g, tempoArea());
+        if (vs.showCd) cdStrip.paint (g, cdArea());
 
         // insert marker + playhead
         const float im = vs.timeToX (vs.insertMarker);
@@ -859,6 +879,8 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        cdActive = false;
+        if (vs.showCd && cdArea().contains (e.position)) { cdActive = true; cdStrip.mouseDown (e, cdArea()); repaint(); return; }
         if (vs.showTempo && e.y >= ArrangeView::rulerBaseHeight) { tempoDown (e); return; }
         auto& t = vs.edit.getTransport();
         const auto time = vs.snap (vs.xToTime (e.x));
@@ -917,6 +939,7 @@ public:
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
+        if (cdActive) { cdStrip.mouseDrag (e); repaint(); return; }
         if (tempoDrag.active) { tempoDragTo (e); return; }
         auto& t = vs.edit.getTransport();
         const auto time = vs.snap (vs.xToTime (e.x));
@@ -985,6 +1008,7 @@ public:
 
     void mouseUp (const juce::MouseEvent&) override
     {
+        if (cdActive) { cdStrip.mouseUp(); cdActive = false; return; }
         tempoDrag = {};
         if (dragMode == DragMode::zoom) setMouseCursor (juce::MouseCursor::NormalCursor);
         dragMode = DragMode::undecided;
@@ -1003,6 +1027,7 @@ public:
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
+        if (vs.showCd && cdArea().contains (e.position)) { cdStrip.mouseDoubleClick (e, cdArea()); repaint(); return; }
         if (vs.showTempo && e.y >= ArrangeView::rulerBaseHeight)
         {
             tempoDrag = {};
@@ -1042,6 +1067,13 @@ public:
 
     void mouseMove (const juce::MouseEvent& e) override
     {
+        if (vs.showCd && cdArea().contains (e.position))
+        {
+            juce::MouseCursor cursor;
+            setTooltip (cdStrip.tooltip (e, cdArea(), cursor));
+            setMouseCursor (cursor);
+            return;
+        }
         if (e.y >= 12 && e.y < 12 + markerStrip)
         {
             setMouseCursor (markerAt (e.x) ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::NormalCursor);
@@ -1061,6 +1093,8 @@ public:
 
 private:
     ViewState& vs;
+    CdStrip cdStrip;
+    bool cdActive = false;
     enum class DragMode { undecided, zoom, select } dragMode = DragMode::undecided;
     double zoomAnchorTime = 0, zoomStartPps = 60;
     enum class LoopDrag { none, create, start, end, move } loopDrag = LoopDrag::none;
@@ -3345,11 +3379,20 @@ void ArrangeView::paint (juce::Graphics& g)
         g.setFont (font (11.0f));
         g.drawText ("Tempo / metre", 14, rulerBaseHeight, headerWidth - 20, tempoStripHeight, juce::Justification::centredLeft);
     }
+    if (vs.showCd)
+    {
+        g.setColour (colours::textDim);
+        g.setFont (font (11.0f));
+        const int y = rulerBaseHeight + (vs.showTempo ? tempoStripHeight : 0);
+        const auto m = tonkori::cdlayout::map (vs.edit);
+        g.drawText (m.disc.tracks.empty() ? juce::String ("CD") : "CD  " + juce::String ((int) m.disc.tracks.size()) + (m.disc.tracks.size() == 1 ? " track  " : " tracks  ") + tonkori::cd::msf (m.disc.leadOut),
+                    14, y, headerWidth - 20, cdStripHeight, juce::Justification::centredLeft);
+    }
     g.setColour (colours::lineStrong);
     g.drawVerticalLine (headerWidth - 1, 0.0f, (float) getHeight());
 }
 
-int ArrangeView::rulerHeight() const { return rulerBaseHeight + (vs.showTempo ? tempoStripHeight : 0); }
+int ArrangeView::rulerHeight() const { return rulerBaseHeight + (vs.showTempo ? tempoStripHeight : 0) + (vs.showCd ? cdStripHeight : 0); }
 
 void ArrangeView::resized()
 {
@@ -3358,6 +3401,7 @@ void ArrangeView::resized()
     auto left = r.removeFromLeft (headerWidth);
     cornerLabel.setBounds (left.removeFromTop (rulerBaseHeight).reduced (12, 0));
     if (vs.showTempo) left.removeFromTop (tempoStripHeight);
+    if (vs.showCd) left.removeFromTop (cdStripHeight);
     headers->setBounds (left.withTrimmedRight (1));
     vScroll.setBounds (r.removeFromRight (10).withTrimmedTop (rulerHeight()));
     ruler->setBounds (r.removeFromTop (rulerHeight()));

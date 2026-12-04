@@ -67,6 +67,7 @@ namespace tonkori::ui
         bool showInspector = true;
         bool showMixer = false;
         bool showTempo = true;      // tempo / metre strip under the ruler
+        bool showCd = false;        // CD strip (PQ code) under it
 
         // Picture (one video per session, drawn as a track above the audio)
         struct VideoTrack

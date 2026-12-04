@@ -47,6 +47,13 @@ namespace
             { Cmd::sessionInfo,       "Session Info...",                 "File", { KP ('i', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::revealSession,     "Reveal Session in Finder",        "File", {} },
             { Cmd::showTempoTrack,    "Show Tempo Track",                "View", {} },
+            { Cmd::showCdStrip,       "Show CD Strip",                   "View", {} },
+            { Cmd::cdWindow,          "CD / DDP",                        "Window", { KP ('d', cmdKey | altKey | shiftKey, 0) } },
+            { Cmd::exportDdp,         "Export DDP Image...",             "File", {} },
+            { Cmd::exportCdWav,       "Export CD Image (WAV + Cue)...",  "File", {} },
+            { Cmd::importDdp,         "Import DDP Image...",             "File", {} },
+            { Cmd::verifyDdp,         "Verify DDP Image...",             "File", {} },
+            { Cmd::burnCd,            "Burn Audio CD...",                "File", {} },
             { Cmd::importAudio,  "Import Audio / DSD...",    "File", { KP ('o', cmdKey | shiftKey, 0) } },
             { Cmd::importVideo,  "Import Video...",          "File", { KP ('o', cmdKey | altKey, 0) } },
             { Cmd::exportAudio,  "Export Mix...",            "File", { KP ('r', cmdKey | shiftKey, 0) } },
@@ -308,6 +315,8 @@ MainComponent::~MainComponent()
     loudnessWindow = nullptr;
     videoWindow = nullptr;
     markerWindow = nullptr;
+    cdWindow = nullptr;
+    cdContent = nullptr;
     videoThumbs = nullptr;
     loudnessHub.setTap (nullptr);
     loudnessHub.setEdit (nullptr);
@@ -380,6 +389,8 @@ void MainComponent::loadEdit (const juce::File& file)
     toolbar = nullptr;
     videoWindow = nullptr;
     markerWindow = nullptr;
+    cdWindow = nullptr;
+    cdContent = nullptr;
     midiEditorWindow = nullptr;
     loudnessWindow = nullptr;
     videoThumbs = nullptr;
@@ -412,6 +423,7 @@ void MainComponent::loadEdit (const juce::File& file)
     view->showInspector = showInspector;
     view->showMixer = showMixer;
     view->insertMarker = stopPosition;
+    view->showCd = tonkori::cdlayout::find (*edit).isValid();
     view->addChangeListener (this);
 
     view->loudness = &loudnessHub;
@@ -421,6 +433,8 @@ void MainComponent::loadEdit (const juce::File& file)
     loudnessHub.setEdit (edit.get());
     videoWindow = nullptr;
     markerWindow = nullptr;
+    cdWindow = nullptr;
+    cdContent = nullptr;
     attachSessionVideo();
 
     buildEditWindow();
@@ -440,6 +454,7 @@ void MainComponent::buildEditWindow()
     mixer = std::make_unique<tui::Mixer> (*view);
 
     arrange->onOpenFadeEditor = [this] (te::AudioClipBase& c, bool in, juce::Rectangle<int> area) { openFadeEditor (c, in, area); };
+    arrange->onOpenCdWindow = [this] (int track) { showCdWindow (track); };
     view->onOpenCrossfade = [this] (te::AudioClipBase& a, te::AudioClipBase& b) { openCrossfadeEditor (a, b); };
     view->runCommand = [this] (const juce::String& name)
     {
@@ -938,12 +953,16 @@ void MainComponent::exportAudio()
 
     const bool hasRange = view && view->timeSelection.has_value();
     auto* aw = new juce::AlertWindow ("Export Audio", "Renders through the master bus at "
-                                        + juce::String (engine.getDeviceManager().getSampleRate() / 1000.0, 1) + " kHz.",
+                                        + juce::String (engine.getDeviceManager().getSampleRate() / 1000.0, 1) + " kHz, then converts the rate if you choose another.",
                                       juce::MessageBoxIconType::NoIcon);
     aw->addComboBox ("format", { "WAV 32-bit float", "WAV 24-bit", "WAV 16-bit" }, "Format");
     aw->addComboBox ("dither", tonkori::dither::shapeNames(), "Dither (24 / 16-bit)");
     aw->getComboBoxComponent ("dither")->setSelectedItemIndex (props().getIntValue ("tkExportDither", 1), juce::dontSendNotification);
     aw->addComboBox ("range", hasRange ? juce::StringArray { "Time selection", "Whole session" } : juce::StringArray { "Whole session" }, "Range");
+    static const int exportRates[] { 0, 44100, 48000, 88200, 96000, 176400, 192000 };
+    aw->addComboBox ("rate", { "Session rate (" + juce::String (engine.getDeviceManager().getSampleRate() / 1000.0, 1) + " kHz)",
+                               "44.1 kHz", "48 kHz", "88.2 kHz", "96 kHz", "176.4 kHz", "192 kHz" }, "Sample rate (converted after the mix, 140 dB SRC)");
+    aw->getComboBoxComponent ("rate")->setSelectedItemIndex (juce::jlimit (0, 6, props().getIntValue ("tkExportRate", 0)), juce::dontSendNotification);
     aw->addButton ("Choose File...", 1, KP (KP::returnKey));
     aw->addButton ("Cancel", 0, KP (KP::escapeKey));
 
@@ -951,9 +970,12 @@ void MainComponent::exportAudio()
     {
         const int choice = aw->getComboBoxComponent ("format")->getSelectedItemIndex();
         const int ditherIdx = aw->getComboBoxComponent ("dither")->getSelectedItemIndex();
+        const int rateIdx = juce::jlimit (0, 6, aw->getComboBoxComponent ("rate")->getSelectedItemIndex());
         const bool useRange = hasRange && aw->getComboBoxComponent ("range")->getSelectedItemIndex() == 0;
         if (r == 0 || edit == nullptr) return;
         props().setValue ("tkExportDither", ditherIdx);
+        props().setValue ("tkExportRate", rateIdx);
+        const int targetRate = exportRates[rateIdx];
         const auto shape = (tonkori::dither::Shape) juce::jlimit (0, 5, ditherIdx);
 
         const int bits = choice == 0 ? 32 : (choice == 1 ? 24 : 16);
@@ -965,11 +987,11 @@ void MainComponent::exportAudio()
         chooser = std::make_shared<juce::FileChooser> ("Export audio", start.getChildFile (edit->getName() + ".wav"), "*.wav");
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                                 | juce::FileBrowserComponent::warnAboutOverwriting,
-                              [this, bits, range, shape] (const juce::FileChooser& fc)
+                              [this, bits, range, shape, targetRate] (const juce::FileChooser& fc)
                               {
                                   auto f = fc.getResult().withFileExtension ("wav");
                                   if (f == juce::File() || edit == nullptr) return;
-                                  auto out = renderRange (range, f, bits, te::getAllTracks (*edit), true, shape);
+                                  auto out = renderRange (range, f, bits, te::getAllTracks (*edit), true, shape, targetRate);
                                   if (! out.existsAsFile()) { statusBar.flashMessage ("Export failed"); return; }
                                   const auto lr = tonkori::loudness::analyse (out, engine.getAudioFileFormatManager().readFormatManager);
                                   statusBar.flashMessage ("Exported " + out.getFileName() + ":  " + tonkori::loudness::describe (lr));
@@ -2781,7 +2803,7 @@ void MainComponent::removeVideo()
 }
 
 juce::File MainComponent::renderRange (te::TimeRange range, const juce::File& dest, int bits, juce::Array<te::Track*> tracks, bool masterPlugins,
-                                      tonkori::dither::Shape shape)
+                                      tonkori::dither::Shape shape, int targetRate)
 {
     // Rendered in 32-bit float; a shorter word length is made by Tonkori's redither (TPDF, with
     // optional noise shaping), so the export matches the Redither processor exactly.
@@ -2801,6 +2823,22 @@ juce::File MainComponent::renderRange (te::TimeRange range, const juce::File& de
     dest.deleteFile();
     floatFile.deleteFile();
     auto out = te::Renderer::renderToFile ("Rendering " + dest.getFileName(), p);
+    if (out.existsAsFile() && targetRate > 0 && std::abs (p.sampleRateForAudio - targetRate) > 0.5)
+    {
+        auto& fm = engine.getAudioFileFormatManager().readFormatManager;
+        const auto converted = dest.getSiblingFile (dest.getFileNameWithoutExtension() + ".src-render.wav");
+        const bool ok = tonkori::runWithProgress ("Converting to " + juce::String (targetRate / 1000.0, 1) + " kHz...",
+                                                  [&] (std::function<bool (double)> progress) { return tonkori::src::resampleFile (out, converted, targetRate, fm, progress); });
+        out.deleteFile();
+        if (! ok) { converted.deleteFile(); return {}; }
+        if (bits >= 32)
+        {
+            dest.deleteFile();
+            converted.moveFileTo (dest);
+            return dest;
+        }
+        out = converted;
+    }
     if (bits >= 32 || ! out.existsAsFile()) return out;
     const bool ok = tonkori::dither::requantiseFile (out, dest, bits, shape, engine.getAudioFileFormatManager().readFormatManager);
     out.deleteFile();
@@ -3263,6 +3301,9 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::metronome:     info.setTicked (edit->clickTrackEnabled.get()); break;
         case Cmd::automationRead:  info.setTicked (edit->getAutomationRecordManager().isReadingAutomation()); break;
         case Cmd::showTempoTrack:  info.setTicked (view != nullptr && view->showTempo); break;
+        case Cmd::showCdStrip:     info.setTicked (view != nullptr && view->showCd); break;
+        case Cmd::cdWindow:        info.setTicked (cdWindow && cdWindow->isVisible()); break;
+        case Cmd::burnCd:          info.setActive (tonkori::cdburn::isAvailable()); break;
         case Cmd::automationWrite: info.setTicked (edit->getAutomationRecordManager().isWritingAutomation()); break;
         case Cmd::loopSelection: info.setTicked (t.looping.get()); break;
         case Cmd::punch:         info.setTicked (edit->recordingPunchInOut.get()); break;
@@ -3322,6 +3363,16 @@ bool MainComponent::perform (const InvocationInfo& info)
             if (arrange) arrange->resized();
             menuItemsChanged();
             break;
+        case Cmd::showCdStrip:   showCdStrip (! view->showCd); break;
+        case Cmd::cdWindow:
+            if (cdWindow != nullptr && cdWindow->isVisible()) cdWindow->setVisible (false);
+            else showCdWindow();
+            break;
+        case Cmd::exportDdp:     exportDdp(); break;
+        case Cmd::exportCdWav:   exportCdWav(); break;
+        case Cmd::importDdp:     importDdp(); break;
+        case Cmd::verifyDdp:     verifyDdp(); break;
+        case Cmd::burnCd:        burnCd(); break;
         case Cmd::revertToSaved: case Cmd::closeSession: case Cmd::saveCopy: case Cmd::saveCopyWithMedia: case Cmd::saveTemplate:
         case Cmd::importMidi: case Cmd::importTracks: case Cmd::exportClips: case Cmd::exportMidi: case Cmd::exportMarkers:
         case Cmd::exportClipList: case Cmd::sessionInfo: case Cmd::revealSession:
@@ -3624,9 +3675,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::revertToSaved });
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
-            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks });
+            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importDdp });
             sub (m, "Export", { Cmd::exportAudio, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
-                                Cmd::exportMarkers, Cmd::exportClipList });
+                                Cmd::exportMarkers, Cmd::exportClipList, Cmd::exportDdp, Cmd::exportCdWav });
+            sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
             add (m, { Cmd::sessionInfo, Cmd::revealSession });
            #if ! JUCE_MAC
@@ -3754,7 +3806,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 8:   // View
         {
             add (m, { Cmd::zoomIn, Cmd::zoomOut, Cmd::fitWidth, Cmd::zoomToSelection, Cmd::zoomBack }); m.addSeparator();
-            add (m, { Cmd::showTempoTrack });
+            add (m, { Cmd::showTempoTrack, Cmd::showCdStrip });
             {
                 namespace th = tonkori::ui;
                 const auto current = props().getValue ("tkTheme", "Tonkori Night");
@@ -3806,7 +3858,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         }
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer }); m.addSeparator();
-            add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::videoWindow, Cmd::markerList, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help
         {
@@ -3836,3 +3888,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 
     return m;
 }
+
+#include "MainCd.inc"

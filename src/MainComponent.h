@@ -41,6 +41,10 @@
 #include "model/Automation.h"
 #include "model/SessionFiles.h"
 #include "video/Video.h"
+#include "ui/CdWindow.h"
+#include "engine/CdImage.h"
+#include "platform/CdBurner.h"
+#include "ui/ProgressJob.h"
 
 using namespace tracktion::literals;
 
@@ -87,7 +91,9 @@ namespace Cmd
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
         exportClips, exportMidi, exportMarkers, exportClipList, sessionInfo, revealSession,
-        showTempoTrack
+        showTempoTrack,
+        // CD mastering and delivery
+        showCdStrip, cdWindow, exportDdp, exportCdWav, importDdp, verifyDdp, burnCd
     };
 }
 
@@ -220,6 +226,20 @@ private:
         void closeButtonPressed() override { setVisible (false); }
     };
     std::unique_ptr<ToolWindow> settingsWindow, loudnessWindow, videoWindow, markerWindow;
+
+    // CD mastering: the CD / DDP window, DDP, WAV + cue, CD-R (MainCd.inc)
+    std::unique_ptr<ToolWindow> cdWindow;
+    tonkori::ui::CdWindowContent* cdContent = nullptr;
+    void showCdWindow (int track = -1);
+    void showCdStrip (bool show);
+    bool checkCdLayout (const juce::String& action, tonkori::cdlayout::Mapped&);
+    bool renderCdImage (const tonkori::cdlayout::Mapped&, const juce::File& wav, tonkori::dither::Shape, juce::String& error);
+    tonkori::dither::Shape cdDitherShape();
+    void exportDdp();
+    void exportCdWav();
+    void importDdp();
+    void verifyDdp();
+    void burnCd();
     std::unique_ptr<tonkori::midiedit::MidiEditorWindow> midiEditorWindow;
     void openMidiEditor (te::MidiClip&, int view);
     std::unique_ptr<tonkori::plugins::Service> pluginService;
@@ -275,8 +295,10 @@ private:
 
     // Export
     void exportStems();
+    /** Renders through the session (float), converts the sample rate when targetRate is given and
+        differs (140 dB SRC), then redithers to the word length. */
     juce::File renderRange (te::TimeRange, const juce::File& dest, int bits, juce::Array<te::Track*> tracks, bool masterPlugins,
-                            tonkori::dither::Shape shape = tonkori::dither::Shape::flat);
+                            tonkori::dither::Shape shape = tonkori::dither::Shape::flat, int targetRate = 0);
 
     // Inputs (MADI): mono channels by default, every input enabled, 32-bit float takes
     void configureInputs (bool applyLayout);

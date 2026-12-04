@@ -136,9 +136,15 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Function | From | Status |
 |---|---|---|
 | Export WAV 32f, or 24/16-bit with TPDF dither | all | ✓ |
+| Export at another sample rate (44.1 to 192 kHz, 140 dB SRC) | PX, SQ | ✓ (tone error under -120 dB, no aliasing, tested) |
 | Export time selection or whole session | all | ✓ |
 | Stem / multitrack / bus export | all | ✓ (stems sum to the mix, tested) |
-| DDP / CD mastering | PX | M6 |
+| CD layout on the timeline: tracks, pauses (index 00), index points, ISRC, flags, UPC/EAN, CD-Text; from markers or clips | PX, SQ | ✓ (build 19) |
+| Red Book check while you work | PX, SQ | ✓ |
+| DDP 2.00 export with MD5 / CRC-32 and PQ sheet, read back and verified | PX, SQ | ✓ (19 reference filesets rebuilt byte for byte) |
+| DDP import and verification | PX, SQ | ✓ |
+| WAV + cue export of the CD image | SQ | ✓ |
+| Audio CD-R burning, disc-at-once, with CD-Text, ISRC, UPC, index points | PX, SQ | ✓ (macOS DiscRecording) |
 | AAF / OMF interchange | PT, PX, CB | M6 |
 | ADM BWF | PX, PT | M6 |
 

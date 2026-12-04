@@ -93,6 +93,21 @@ Every processor has the same top strip: **Bypass** (stays in circuit, so its del
 
 The EQ curves are designed "analog-matched": instead of the usual bilinear design, which squeezes everything near the top of the band (a 16 kHz bell at 44.1 kHz comes out 6 dB wrong), each band follows the analog curve to 20 kHz at any sample rate (0.4 dB in that worst case). Bands glide when moved and fade when switched, so nothing clicks. Drag a band's dot on the curve (frequency and gain; right-drag or the wheel for Q, double-click to switch it off); the spectrum is drawn behind.
 
+## CD mastering and delivery (DDP, CD-R)
+
+Lay the CD out on the timeline and deliver it as a DDP fileset for the pressing plant, as one WAV with a cue sheet, or as a CD-R (Pyramix CD-R Support and DDP export).
+
+- **CD strip** (View > Show CD Strip), under the ruler. Double-click to place a track; drag its flag (the start, INDEX 01), the small triangle where its pause begins (INDEX 00), index ticks and END (the end of the disc). Opt-click removes. Right-click: add a track or an index here, the pause before a track (none to 4 s), end the disc here or with the session, tracks from markers or clips, the CD / DDP window. Positions snap to the grid when it's on (hold Shift for CD frames only) and always to CD frames (1/75 s).
+- **CD / DDP window** (Window > CD / DDP, Shift Opt Cmd D): UPC/EAN, master ID, the disc's CD-Text (title, performer, songwriter, composer, arranger, message), and a row per track with its start, pause, length, index points, ISRC, PRE / DCP / SCMS flags and CD-Text, all editable (double-click a cell; double-click the number to go there). **Tracks from clips** makes one track per song (clips under 0.5 s apart are one song), starting 0.2 s before the audio, with the silence before it as its pause; **Tracks from markers** uses your markers and their names. The **Red Book check** under the table lists every problem as you work: track 1's 2-second pregap, the 4-second minimum, 99 tracks and indexes, ISRC and UPC format and check digit, the master ID, CD-Text characters and size, the 99:59:74 limit, CD-R capacity.
+- **Export DDP**: renders the master, converts it to 44.1 kHz when the session runs at another rate (140 dB conversion), redithers to 16 bits (choose the dither at the bottom of the window; "None" when the master already ends in a 16-bit Redither at 44.1 kHz), and writes a DDP 2.00 fileset: DDPID, DDPMS, the PQ descriptor, CD-Text, IMAGE.DAT, CHECKSUM.MD5 and CHECKSUM.TXT (CRC-32), and a printable **PQ Sheet**. Then it reads the fileset back and checks every checksum and the PQ code.
+- **Export WAV + cue**: the same 16-bit image as one WAV with its cue sheet, for other burning software.
+- **Burn CD-R** (macOS): disc-at-once with the pauses, index points, ISRC, UPC/EAN and CD-Text, from the session or from a DDP fileset (checked against its checksums first). The Mac's own burn window picks the drive and speed and offers a test burn.
+- **Import DDP / Verify DDP**: open a fileset from any mastering tool and check its MD5 / CRC-32 and PQ code. Import puts its audio on a new track at the insert marker and loads its tracks, indexes, ISRC, flags and CD-Text into the CD strip.
+
+The DDP writer is checked against reference filesets made by ddptools' cue2ddp: 19 of them, including CD-Text, 99 tracks and 99 indexes, are rebuilt byte for byte by the self-test.
+
+**Export Mix** can now also convert the sample rate (44.1 to 192 kHz) after the mix, with the same 140 dB converter.
+
 ## Video
 
 **File → Import Video** takes MOV, MP4, M4V, MXF, AVI, MKV and WebM (ProRes, DNxHD/HR, H.264, HEVC, MPEG-2, DV, Motion JPEG and others). The video gets its own track with thumbnails above the audio tracks and a separate video window. Its audio can come in as a clip. The picture is shown at the playhead minus the output latency and minus a sync offset you set in **Settings → Latency & sync**.
@@ -208,13 +223,14 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **Build 14:** tempo / metre strip, tempo detection, follow session tempo, warp markers and audio quantise; the full File menu.
 - **Build 15:** Tonkori processors, part 1: Parametric, Graphic and Precision EQ, Dynamics, Channel Strip, Bus Strip.
 - **Build 16:** part 2: Master Shaper, MS Encoder, Spot Aligner (with Learn), Delay, Flanger.
-- **Build 18:** Redither (and noise-shaped exports), offline time and pitch.
 - **Build 17:** part 3: Loudness Check, Level Meter, Phase Scope, Surround Meter, Modulometer, DC Meter, Wordlength Meter, Tone, Generator (with LTC); every track on the Meter Bridge.
-- **Next:** the rest of the Pyramix set (spatial, effects, meters, generators, redither, time and pitch), then mastering and delivery (DDP, CD-R, AAF/OMF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
+- **Build 18:** Redither (and noise-shaped exports), offline time and pitch.
+- **Build 19:** CD mastering: CD strip and CD / DDP window, Red Book check, DDP export (verified) and import, WAV + cue, CD-R burning; sample-rate conversion on export.
+- **Next:** AAF/OMF exchange, timecode sync (MTC, LTC, MMC), then immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.
 - **M5, scripting:** action list and a script console.
-- **M6, delivery:** ADM/immersive buses, DDP, stem delivery, AAF.
+- **M6, delivery:** ADM/immersive buses, stem delivery, AAF.
 
 ## Build
 
@@ -222,4 +238,4 @@ Fully automated: every push to `main` builds on GitHub's Apple Silicon machines 
 
 The app icon and toolbar mark are the Tree Mountain Studios tree.
 
-Built on [Tracktion Engine](https://github.com/Tracktion/tracktion_engine) (GPLv3) and [JUCE](https://juce.com) (AGPLv3), pinned in `deps.lock`, with [Rubber Band](https://breakfastquay.com/rubberband/) (GPL) for time stretching and [FFmpeg](https://ffmpeg.org) (LGPL build) for video. `src/vendor/tracktion_examples` holds Tracktion's example UI code (GPLv3). It serves as the M0 arrangement view and will be replaced.
+Built on [Tracktion Engine](https://github.com/Tracktion/tracktion_engine) (GPLv3) and [JUCE](https://juce.com) (AGPLv3), pinned in `deps.lock`, with [Rubber Band](https://breakfastquay.com/rubberband/) (GPL) for time stretching and [FFmpeg](https://ffmpeg.org) (LGPL build) for video. `tests/fixtures/ddp` holds reference DDP filesets from the ddp-reverse-eng project (MIT, licence included). `src/vendor/tracktion_examples` holds Tracktion's example UI code (GPLv3). It serves as the M0 arrangement view and will be replaced.

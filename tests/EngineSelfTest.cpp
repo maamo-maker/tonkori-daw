@@ -555,6 +555,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M9Tests.inc"
 #include "M10Tests.inc"
 #include "M11Tests.inc"
+#include "M12Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -617,6 +618,13 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[30] Redither and offline time and pitch" << std::endl;
                 fxDitherTimePitchTests (engine, dir);
+            }
+            if (all || only.contains ("31"))
+            {
+                std::cout << "[31] CD mastering: DDP filesets, CD-Text, Red Book checks, SRC, CD image" << std::endl;
+                cdDdpTests (dir);
+                cdSrcImageTests (engine, dir);
+                cdLayoutTests (engine, dir);
             }
         };
         if (! only.isEmpty())

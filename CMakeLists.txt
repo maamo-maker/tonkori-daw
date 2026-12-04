@@ -37,6 +37,7 @@ set(TONKORI_ENGINE_SOURCES
     src/dsd/DsdDecoder.cpp
     src/model/FadeSpec.cpp
     src/engine/Loudness.cpp
+    src/engine/Ddp.cpp
     src/video/Video.cpp
     src/fx/FxRegistry.cpp
     src/fx/FxEq.cpp
@@ -104,6 +105,13 @@ target_sources(TonkoriDAW PRIVATE
     src/ui/Inspector.cpp
     src/ui/Mixer.cpp)
 
+# Audio CD-R burning: macOS DiscRecording (Objective-C++, ARC)
+if (APPLE)
+    target_sources(TonkoriDAW PRIVATE src/platform/CdBurner.mm)
+    set_source_files_properties(src/platform/CdBurner.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-deprecated-declarations")
+    target_link_libraries(TonkoriDAW PRIVATE "-framework DiscRecording" "-framework DiscRecordingUI")
+endif()
+
 # Music font for the score view: Bravura (Steinberg, SIL Open Font License, see resources/fonts)
 juce_add_binary_data(TonkoriFonts SOURCES resources/fonts/Bravura.otf)
 set_target_properties(TonkoriFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -137,7 +145,8 @@ if (TONKORI_BUILD_TESTS)
         target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_AU=0)
     endif()
     target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
-        TONKORI_NOTES_VST3_PATH="${CMAKE_BINARY_DIR}/TonkoriNotes_artefacts/$<CONFIG>/VST3/Tonkori Notes.vst3")
+        TONKORI_NOTES_VST3_PATH="${CMAKE_BINARY_DIR}/TonkoriNotes_artefacts/$<CONFIG>/VST3/Tonkori Notes.vst3"
+        TONKORI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
     target_include_directories(TonkoriSelfTest PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/libs/ara_sdk
         ${TE_DIR}/modules/juce/modules/juce_audio_processors_headless/format_types/VST3_SDK)
