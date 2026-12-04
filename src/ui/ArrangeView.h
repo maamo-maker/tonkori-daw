@@ -40,7 +40,8 @@ namespace tonkori::ui
         juce::Rectangle<int> getScreenBoundsOfClip (te::Clip&) const;
 
         static constexpr int headerWidth = 236;
-        static constexpr int rulerHeight = 54;
+        static constexpr int rulerBaseHeight = 54, tempoStripHeight = 38;
+        int rulerHeight() const;
 
     private:
         ViewState& vs;

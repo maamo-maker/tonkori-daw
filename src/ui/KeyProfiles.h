@@ -32,7 +32,7 @@ namespace tonkori::keys
 
         static const std::vector<NamedBinding> protools
         {
-            { "Save Session As...",      { KP ('s', cmd | shift, 0) } },
+            { "Save As...",              { KP ('s', cmd | shift, 0) } },
             { "Import Audio / DSD...",   { KP ('i', cmd | shift, 0) } },
             { "Import Video...",         { KP ('i', cmd | opt, 0) } },
             { "Export Mix...",           { KP ('b', cmd | opt, 0) } },

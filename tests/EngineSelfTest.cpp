@@ -553,6 +553,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M7Tests.inc"
 #include "M8Tests.inc"
 #include "M9Tests.inc"
+#include "M10Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -629,6 +630,8 @@ int main (int argc, char* argv[])
         midiToolsTests (engine, dir);
         std::cout << "[25] Automation lanes" << std::endl;
         automationTests (engine, dir);
+        std::cout << "[26] Tempo map and warp" << std::endl;
+        tempoWarpTests (engine, dir);
     }
 
     std::cout << "[16] Plug-in library (dedupe, versions, categories, search)" << std::endl;

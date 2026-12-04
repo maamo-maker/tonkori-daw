@@ -102,6 +102,19 @@ Double-click a MIDI clip (or right-click it → Open in Piano Roll / Drum Editor
 - **Score**: the clip as notation (Bravura music font): treble, bass or grand staff, the session's metre, the key signature from the editor's key, note values, rests, dots, ties over bar lines, beams, accidentals. Click a note to select it.
 - **MIDI Tools** (button or right-click): quantise (strength, swing), humanise, legato, fixed lengths, staccato, transpose, snap to scale, invert, velocity (set, offset, compress, expand, crescendo, diminuendo, randomise), reverse, stretch, strum, chords on each note, arpeggiate, chop into rolls, split, glue, clean up, and selection helpers (same pitch, top or bottom voice, every second note, out of scale, loud, soft). Everything is undoable.
 
+## File menu
+
+New Session, **New from Template**, Open Session, Open Recent, **Close Session**; **Save** (Cmd S), **Save As** (Shift Cmd S), **Save a Copy** (keeps you on the original), **Save a Copy with All Audio** (collects every audio file into the copy's folder, for archiving or moving to another Mac), **Save as Template** (tracks, routing, plug-ins, sends, tempo and metre, no clips); **Revert to Saved**, and **Revert to Backup**: every Save keeps the previous version in the session's "Session File Backups" folder (the last 30). **Import**: audio / DSD, MIDI files (one instrument track per MIDI track, with its tempo when the session is empty), video, and tracks from another session (with their clips, plug-ins and automation). **Export**: mix, stems, selected clips as files (each clip as it plays, gain and fades, without track processing), MIDI file (with the tempo map), video, markers as CSV, the clip list as CSV. **Session Info** (length, tempo, metre, tracks, clips, files and their size, backups) and **Reveal Session in Finder**.
+
+## Tempo map and warp
+
+The **tempo / metre strip** under the ruler (View → Show Tempo Track) shows the tempo as it plays. Click to add a tempo change on the nearest beat, drag a point up or down for the tempo (Shift: hundredths) or sideways to move it, double-click a point to delete it, double-click empty space to type a tempo. Right-click: tempo change here, **time signature change here** (3/4, 6/8, 7/8 ...), ramp to the next change, tempo from the time selection (it is N bars), **tap tempo**.
+
+Audio clips, right-click → **Tempo and warp**:
+- **Detect tempo**: finds the clip's tempo and first beat; then set the session to it, set it and line the clip's first beat up with a bar, or make the clip follow the session.
+- **Follow the session tempo**: the clip stretches with the session's tempo and its changes (Rubber Band, in real time).
+- **Warp markers**: double-click at the bottom of a clip to add one; drag its handle (bottom of the clip) to move that moment in time and the audio between markers stretches; Opt-click a handle to remove it. **Warp markers on the attacks** places one on every hit; **Quantise the warp markers to the grid** (or half way) is audio quantise. The warped audio is rendered with Rubber Band R3 into the session's "Warped Audio" folder; **Clear warp** returns to the original.
+
 ## Automation
 
 Right-click a track header → **Automation** → Show volume automation, or pick any parameter: volume, pan, sends and every plug-in parameter (Track → Show Volume Automation, Cmd Opt A, toggles volume on the selected tracks). Each lane sits under its track with its own header: click the name to switch parameter, **+** adds another lane, **x** hides it (the automation keeps playing). The header shows the value at the playhead; an amber dot means the lane has points.
@@ -155,7 +168,8 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **Build 9:** Tonkori Notes (ARA 2 note editor, AU + VST3, bundled and self-installing; validated with auval and pluginval); convert melody / harmony / drums to MIDI; right-click menus everywhere; Ableton-style ruler zoom; interface colour themes.
 - **Build 12:** MIDI editor (piano roll, drum step grid, score), velocity and controller lanes, MIDI tools.
 - **Build 13:** automation lanes (volume, pan, sends, plug-in parameters), drawing tools, read and touch write.
-- **Next:** tempo map and warp; then mastering and delivery (DDP, AAF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
+- **Build 14:** tempo / metre strip, tempo detection, follow session tempo, warp markers and audio quantise; the full File menu.
+- **Next:** mastering and delivery (DDP, AAF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.
 - **M5, scripting:** action list and a script console.

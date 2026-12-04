@@ -29,8 +29,22 @@ namespace
             // File
             { Cmd::newSet,       "New Session",              "File", { KP ('n', cmdKey, 0) } },
             { Cmd::openSet,      "Open Session...",          "File", { KP ('o', cmdKey, 0) } },
-            { Cmd::save,         "Save Session",             "File", { KP ('s', cmdKey, 0) } },
-            { Cmd::saveAs,       "Save Session As...",       "File", { KP ('s', cmdKey | shiftKey, 0) } },
+            { Cmd::save,         "Save",                     "File", { KP ('s', cmdKey, 0) } },
+            { Cmd::saveAs,       "Save As...",               "File", { KP ('s', cmdKey | shiftKey, 0) } },
+            { Cmd::saveCopy,          "Save a Copy...",                  "File", {} },
+            { Cmd::saveCopyWithMedia, "Save a Copy with All Audio...",   "File", {} },
+            { Cmd::saveTemplate,      "Save as Template...",             "File", {} },
+            { Cmd::revertToSaved,     "Revert to Saved",                 "File", {} },
+            { Cmd::closeSession,      "Close Session",                   "File", {} },
+            { Cmd::importMidi,        "Import MIDI File...",             "File", {} },
+            { Cmd::importTracks,      "Import Tracks from Session...",   "File", {} },
+            { Cmd::exportClips,       "Export Selected Clips as Files...", "File", {} },
+            { Cmd::exportMidi,        "Export MIDI File...",             "File", {} },
+            { Cmd::exportMarkers,     "Export Markers (CSV)...",         "File", {} },
+            { Cmd::exportClipList,    "Export Clip List (CSV)...",       "File", {} },
+            { Cmd::sessionInfo,       "Session Info...",                 "File", { KP ('i', cmdKey | altKey | shiftKey, 0) } },
+            { Cmd::revealSession,     "Reveal Session in Finder",        "File", {} },
+            { Cmd::showTempoTrack,    "Show Tempo Track",                "View", {} },
             { Cmd::importAudio,  "Import Audio / DSD...",    "File", { KP ('o', cmdKey | shiftKey, 0) } },
             { Cmd::importVideo,  "Import Video...",          "File", { KP ('o', cmdKey | altKey, 0) } },
             { Cmd::exportAudio,  "Export Mix...",            "File", { KP ('r', cmdKey | shiftKey, 0) } },
@@ -342,7 +356,8 @@ void MainComponent::saveCurrentEdit()
 
 void MainComponent::loadEdit (const juce::File& file)
 {
-    saveCurrentEdit();
+    if (! skipSaveOnLoad) saveCurrentEdit();
+    skipSaveOnLoad = false;
     noteRecentSession (file);
     selectionManager.deselectAll();
     statusBar.setEdit (nullptr);
@@ -543,6 +558,265 @@ void MainComponent::saveSessionAs()
                                   if (ok) juce::MessageManager::callAsync ([this, f] { loadEdit (f); });
                               });
                           });
+}
+
+
+//==============================================================================
+// File menu: save with backup, copies, templates, revert, import / export, session info
+void MainComponent::saveWithBackup()
+{
+    if (edit == nullptr) return;
+    tonkori::session::backupBeforeSave (tonkori::session::editFile (*edit));
+    saveCurrentEdit();
+    statusBar.flashMessage ("Saved " + tonkori::session::editFile (*edit).getFileNameWithoutExtension() + " (the previous version is kept in Session File Backups)");
+}
+
+juce::PopupMenu MainComponent::templatesMenu()
+{
+    juce::PopupMenu m;
+    for (auto& t : tonkori::session::templates())
+        m.addItem (t.getFileNameWithoutExtension(), [this, t]
+        {
+            chooser = std::make_shared<juce::FileChooser> ("New session from " + t.getFileNameWithoutExtension(), getSessionsFolder(), "*" + juce::String (te::editFileSuffix));
+            chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                                  [this, t] (const juce::FileChooser& fc)
+                                  {
+                                      auto f = fc.getResult();
+                                      if (f == juce::File()) return;
+                                      f = f.withFileExtension (te::editFileSuffix);
+                                      if (tonkori::session::newFromTemplate (t, f)) loadEdit (f);
+                                  });
+        });
+    if (m.getNumItems() == 0) m.addItem ("No templates yet (File > Save as Template...)", false, false, nullptr);
+    m.addSeparator();
+    m.addItem ("Show Templates Folder", [] { tonkori::session::templatesFolder().revealToUser(); });
+    return m;
+}
+
+juce::PopupMenu MainComponent::backupsMenu()
+{
+    juce::PopupMenu m;
+    if (edit == nullptr) return m;
+    const auto current = tonkori::session::editFile (*edit);
+    auto list = tonkori::session::backups (current);
+    for (int i = 0; i < juce::jmin (20, list.size()); ++i)
+    {
+        const auto b = list[i];
+        m.addItem (b.getLastModificationTime().toString (true, true, false), [this, b, current]
+        {
+            juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Revert to backup",
+                "Go back to the version saved " + b.getLastModificationTime().toString (true, true, false)
+                    + "?\n\nThe session as it is now is kept as a backup first.", "Revert", "Cancel", nullptr,
+                juce::ModalCallbackFunction::create ([this, b, current] (int r)
+                {
+                    if (r == 0 || edit == nullptr) return;
+                    saveCurrentEdit();
+                    tonkori::session::backupBeforeSave (current);
+                    b.copyFileTo (current);
+                    skipSaveOnLoad = true;
+                    loadEdit (current);
+                }));
+        });
+    }
+    if (m.getNumItems() == 0) m.addItem ("No backups yet (each Save keeps one)", false, false, nullptr);
+    m.addSeparator();
+    m.addItem ("Show Backups Folder", [current] { auto d = tonkori::session::backupFolder (current); d.createDirectory(); d.revealToUser(); });
+    return m;
+}
+
+void MainComponent::runFileCommand (int cmd)
+{
+    if (edit == nullptr) return;
+    namespace ss = tonkori::session;
+    const auto current = ss::editFile (*edit);
+    auto saveDialog = [this] (const juce::String& title, const juce::File& start, const juce::String& pattern, std::function<void (juce::File)> then)
+    {
+        chooser = std::make_shared<juce::FileChooser> (title, start, pattern);
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [then] (const juce::FileChooser& fc) { if (fc.getResult() != juce::File()) then (fc.getResult()); });
+    };
+    auto openDialog = [this] (const juce::String& title, const juce::File& start, const juce::String& pattern, std::function<void (juce::File)> then)
+    {
+        chooser = std::make_shared<juce::FileChooser> (title, start, pattern);
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [then] (const juce::FileChooser& fc) { if (fc.getResult().existsAsFile()) then (fc.getResult()); });
+    };
+    const auto suffix = juce::String (te::editFileSuffix);
+
+    switch (cmd)
+    {
+        case Cmd::revertToSaved:
+            juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Revert to Saved",
+                "Go back to the last saved version of " + current.getFileNameWithoutExtension() + "? Changes since then are lost (undo cannot bring them back).",
+                "Revert", "Cancel", nullptr,
+                juce::ModalCallbackFunction::create ([this, current] (int r) { if (r != 0) { skipSaveOnLoad = true; loadEdit (current); } }));
+            break;
+
+        case Cmd::closeSession:
+        {
+            saveCurrentEdit();
+            const auto f = getSessionsFolder().getNonexistentChildFile ("Untitled", suffix, false);
+            loadEdit (f);
+            statusBar.flashMessage ("Closed " + current.getFileNameWithoutExtension() + " (saved). This is a new, empty session.");
+            break;
+        }
+
+        case Cmd::saveCopy:
+            saveDialog ("Save a copy of the session", current.getSiblingFile (current.getFileNameWithoutExtension() + " copy" + suffix), "*" + suffix,
+                        [this, suffix] (juce::File f)
+                        {
+                            f = f.withFileExtension (suffix);
+                            const bool ok = tonkori::session::saveCopy (*edit, f, false);
+                            statusBar.flashMessage (ok ? "Copy saved as " + f.getFileName() + " (you are still working on the original)" : "Could not save the copy");
+                        });
+            break;
+
+        case Cmd::saveCopyWithMedia:
+            saveDialog ("Save a copy with all audio (choose the new session's name)", current.getParentDirectory().getSiblingFile (current.getFileNameWithoutExtension() + " (collected)"),
+                        "*" + suffix,
+                        [this, suffix] (juce::File f)
+                        {
+                            const auto name = f.getFileNameWithoutExtension();
+                            auto folder = f.getParentDirectory().getChildFile (name);
+                            folder.createDirectory();
+                            const auto dest = folder.getChildFile (name + suffix);
+                            int copied = 0;
+                            const bool ok = tonkori::session::saveCopy (*edit, dest, true, &copied);
+                            statusBar.flashMessage (ok ? "Collected into " + folder.getFullPathName() + ": session + " + juce::String (copied) + " audio files"
+                                                       : "Could not save the copy");
+                            if (ok) folder.revealToUser();
+                        });
+            break;
+
+        case Cmd::saveTemplate:
+        {
+            auto* w = new juce::AlertWindow ("Save as Template", "Tracks, routing, plug-ins, sends, tempo and metre are kept; clips are not.", juce::MessageBoxIconType::NoIcon);
+            w->addTextEditor ("name", current.getFileNameWithoutExtension() + " template", "Name:");
+            w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, suffix] (int r)
+            {
+                const auto name = juce::File::createLegalFileName (w->getTextEditorContents ("name").trim());
+                if (r == 1 && name.isNotEmpty() && edit != nullptr)
+                {
+                    const auto f = tonkori::session::templatesFolder().getChildFile (name + suffix);
+                    statusBar.flashMessage (tonkori::session::saveTemplate (*edit, f) ? "Template saved: File > New from Template > " + name : "Could not save the template");
+                }
+            }), true);
+            break;
+        }
+
+        case Cmd::importMidi:
+            openDialog ("Import a MIDI file", juce::File::getSpecialLocation (juce::File::userMusicDirectory), "*.mid;*.midi;*.smf", [this] (juce::File f)
+            {
+                bool empty = true;
+                for (auto* t : te::getAudioTracks (*edit)) empty = empty && t->getClips().isEmpty();
+                edit->getUndoManager().beginNewTransaction ("Import MIDI file");
+                const auto at = insertMarker();
+                const int n = tonkori::session::importMidiFile (*edit, f, at, empty, [this] (te::AudioTrack& t)
+                {
+                    if (auto p = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {})) t.pluginList.insertPlugin (p, 0, nullptr);
+                });
+                statusBar.flashMessage (n > 0 ? "Imported " + juce::String (n) + " MIDI track(s) from " + f.getFileName() + (empty ? ", with its tempo" : "")
+                                              : "No notes found in " + f.getFileName());
+            });
+            break;
+
+        case Cmd::importTracks:
+            openDialog ("Import tracks from another session", getSessionsFolder(), "*" + suffix, [this] (juce::File f)
+            {
+                edit->getUndoManager().beginNewTransaction ("Import tracks");
+                const int n = tonkori::session::importTracks (*edit, f);
+                statusBar.flashMessage (n > 0 ? "Imported " + juce::String (n) + " track(s) from " + f.getFileNameWithoutExtension() : "No tracks imported");
+            });
+            break;
+
+        case Cmd::exportClips:
+        {
+            juce::Array<te::AudioClipBase*> clips;
+            for (auto* c : selectionManager.getSelectedObjects().getItemsOfType<te::AudioClipBase>()) clips.add (c);
+            if (clips.isEmpty()) { statusBar.flashMessage ("Select one or more audio clips to export"); break; }
+            chooser = std::make_shared<juce::FileChooser> ("Choose a folder for the clips", juce::File::getSpecialLocation (juce::File::userMusicDirectory));
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this, clips] (const juce::FileChooser& fc)
+            {
+                const auto dir = fc.getResult();
+                if (! dir.isDirectory()) return;
+                int done = 0;
+                for (auto* c : clips)
+                {
+                    te::Renderer::Parameters p (*edit);
+                    p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { c->getTrack() });
+                    p.allowedClips.add (c);
+                    p.destFile = dir.getNonexistentChildFile (juce::File::createLegalFileName (c->getName()), ".wav", false);
+                    p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
+                    p.bitDepth = 24;
+                    p.sampleRateForAudio = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
+                    p.blockSizeForAudio = 512;
+                    p.time = c->getEditTimeRange();
+                    p.usePlugins = false;          // the clip as it is (gain, fades), without track processing
+                    p.useMasterPlugins = false;
+                    p.canRenderInMono = false;
+                    if (te::Renderer::renderToFile ("Exporting " + c->getName(), p).existsAsFile()) ++done;
+                }
+                statusBar.flashMessage ("Exported " + juce::String (done) + " clip(s) to " + dir.getFullPathName());
+                dir.revealToUser();
+            });
+            break;
+        }
+
+        case Cmd::exportMidi:
+            saveDialog ("Export MIDI file", current.getSiblingFile (current.getFileNameWithoutExtension() + ".mid"), "*.mid", [this] (juce::File f)
+            {
+                f = f.withFileExtension ("mid");
+                juce::Array<te::Track*> tracks;
+                auto sel = selectionManager.getSelectedObjects().getItemsOfType<te::MidiClip>();
+                for (auto* c : sel) tracks.addIfNotAlreadyThere (c->getTrack());
+                if (tracks.isEmpty())
+                    for (auto* t : te::getAudioTracks (*edit))
+                        for (auto* c : t->getClips()) if (dynamic_cast<te::MidiClip*> (c)) { tracks.addIfNotAlreadyThere (t); break; }
+                if (tracks.isEmpty()) { statusBar.flashMessage ("There is no MIDI to export"); return; }
+                te::Renderer::Parameters p (*edit);
+                p.tracksToDo = te::toBitSet (tracks);
+                p.destFile = f;
+                p.createMidiFile = true;
+                p.time = { te::TimePosition(), edit->getLength() };
+                f.deleteFile();
+                const auto out = te::Renderer::renderToFile ("Exporting MIDI", p);
+                statusBar.flashMessage (out.existsAsFile() ? "MIDI file written: " + f.getFileName() + " (" + juce::String (tracks.size()) + " track(s), with the tempo map)"
+                                                           : "Could not write the MIDI file");
+            });
+            break;
+
+        case Cmd::exportMarkers:
+            saveDialog ("Export markers", current.getSiblingFile (current.getFileNameWithoutExtension() + " markers.csv"), "*.csv", [this] (juce::File f)
+            {
+                f = f.withFileExtension ("csv");
+                statusBar.flashMessage (tonkori::session::exportMarkersCsv (*edit, f) ? "Markers written to " + f.getFileName() : "Could not write the markers");
+            });
+            break;
+
+        case Cmd::exportClipList:
+            saveDialog ("Export clip list", current.getSiblingFile (current.getFileNameWithoutExtension() + " clips.csv"), "*.csv", [this] (juce::File f)
+            {
+                f = f.withFileExtension ("csv");
+                statusBar.flashMessage (tonkori::session::exportClipList (*edit, f) ? "Clip list written to " + f.getFileName() : "Could not write the clip list");
+            });
+            break;
+
+        case Cmd::sessionInfo:
+        {
+            const auto text = tonkori::session::info (*edit, engine.getDeviceManager().getSampleRate());
+            juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOkCancel (juce::MessageBoxIconType::InfoIcon, "Session Info", text, "OK", "Reveal in Finder"),
+                                          [current] (int r) { if (r == 0) current.revealToUser(); });
+            break;
+        }
+
+        case Cmd::revealSession:
+            current.revealToUser();
+            break;
+
+        default: break;
+    }
 }
 
 //==============================================================================
@@ -2963,6 +3237,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::paste:         info.setActive (te::Clipboard::getInstance()->hasContentWithType<te::Clipboard::Clips>()); break;
         case Cmd::metronome:     info.setTicked (edit->clickTrackEnabled.get()); break;
         case Cmd::automationRead:  info.setTicked (edit->getAutomationRecordManager().isReadingAutomation()); break;
+        case Cmd::showTempoTrack:  info.setTicked (view != nullptr && view->showTempo); break;
         case Cmd::automationWrite: info.setTicked (edit->getAutomationRecordManager().isWritingAutomation()); break;
         case Cmd::loopSelection: info.setTicked (t.looping.get()); break;
         case Cmd::punch:         info.setTicked (edit->recordingPunchInOut.get()); break;
@@ -3016,7 +3291,16 @@ bool MainComponent::perform (const InvocationInfo& info)
     {
         case Cmd::newSet:        newSession(); break;
         case Cmd::openSet:       openSession(); break;
-        case Cmd::save:          saveCurrentEdit(); statusBar.flashMessage ("Saved"); break;
+        case Cmd::save:          saveWithBackup(); break;
+        case Cmd::showTempoTrack:
+            if (view) { view->showTempo = ! view->showTempo; view->changed(); }
+            if (arrange) arrange->resized();
+            menuItemsChanged();
+            break;
+        case Cmd::revertToSaved: case Cmd::closeSession: case Cmd::saveCopy: case Cmd::saveCopyWithMedia: case Cmd::saveTemplate:
+        case Cmd::importMidi: case Cmd::importTracks: case Cmd::exportClips: case Cmd::exportMidi: case Cmd::exportMarkers:
+        case Cmd::exportClipList: case Cmd::sessionInfo: case Cmd::revealSession:
+            runFileCommand (info.commandID); break;
         case Cmd::saveAs:        saveSessionAs(); break;
         case Cmd::importAudio:   importAudio(); break;
         case Cmd::exportAudio:   exportAudio(); break;
@@ -3304,13 +3588,22 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
     {
         case 0:   // File
         {
-            add (m, { Cmd::newSet, Cmd::openSet });
+            add (m, { Cmd::newSet });
+            m.addSubMenu ("New from Template", templatesMenu());
+            add (m, { Cmd::openSet });
             m.addSubMenu ("Open Recent", recentSessionsMenu());
+            add (m, { Cmd::closeSession });
             m.addSeparator();
-            add (m, { Cmd::save, Cmd::saveAs });
+            add (m, { Cmd::save, Cmd::saveAs, Cmd::saveCopy, Cmd::saveCopyWithMedia, Cmd::saveTemplate });
             m.addSeparator();
-            sub (m, "Import", { Cmd::importAudio, Cmd::importVideo });
-            sub (m, "Export", { Cmd::exportAudio, Cmd::exportStems, Cmd::exportVideo });
+            add (m, { Cmd::revertToSaved });
+            m.addSubMenu ("Revert to Backup", backupsMenu());
+            m.addSeparator();
+            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks });
+            sub (m, "Export", { Cmd::exportAudio, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
+                                Cmd::exportMarkers, Cmd::exportClipList });
+            m.addSeparator();
+            add (m, { Cmd::sessionInfo, Cmd::revealSession });
            #if ! JUCE_MAC
             m.addSeparator();
             add (m, { Cmd::settings, Cmd::shortcutSettings, Cmd::latencySettings });
@@ -3436,6 +3729,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 8:   // View
         {
             add (m, { Cmd::zoomIn, Cmd::zoomOut, Cmd::fitWidth, Cmd::zoomToSelection, Cmd::zoomBack }); m.addSeparator();
+            add (m, { Cmd::showTempoTrack });
             {
                 namespace th = tonkori::ui;
                 const auto current = props().getValue ("tkTheme", "Tonkori Night");

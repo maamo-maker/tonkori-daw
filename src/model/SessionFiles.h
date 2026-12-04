@@ -1,0 +1,265 @@
+#pragma once
+// Session file operations behind the File menu: backups, save a copy (with or without its
+// media), templates, MIDI file import, importing tracks from another session, marker export,
+// and the session's facts.
+
+#include <JuceHeader.h>
+
+namespace te = tracktion;
+
+namespace tonkori::session
+{
+    inline juce::File editFile (te::Edit& e) { return te::EditFileOperations (e).getEditFile(); }
+
+    //==============================================================================
+    // backups: every save keeps the previous version (like Pro Tools' Session File Backups)
+    inline juce::File backupFolder (const juce::File& f) { return f.getParentDirectory().getChildFile ("Session File Backups"); }
+
+    inline juce::Array<juce::File> backups (const juce::File& f)
+    {
+        auto list = backupFolder (f).findChildFiles (juce::File::findFiles, false, f.getFileNameWithoutExtension() + " *" + f.getFileExtension());
+        std::sort (list.begin(), list.end(), [] (const juce::File& a, const juce::File& b) { return a.getLastModificationTime() > b.getLastModificationTime(); });
+        return list;
+    }
+
+    inline void backupBeforeSave (const juce::File& f, int keep = 30)
+    {
+        if (! f.existsAsFile()) return;
+        auto dir = backupFolder (f);
+        dir.createDirectory();
+        const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S");
+        f.copyFileTo (dir.getChildFile (f.getFileNameWithoutExtension() + " " + stamp + f.getFileExtension()));
+        auto list = backups (f);
+        for (int i = keep; i < list.size(); ++i) list[i].deleteFile();
+    }
+
+    //==============================================================================
+    /** Every audio file the session uses, with the property that points at it. */
+    inline void forEachSource (juce::ValueTree v, std::function<void (juce::ValueTree&, const juce::Identifier&)> f)
+    {
+        for (auto id : { te::IDs::source })
+            if (v.hasProperty (id)) f (v, id);
+        for (auto c : v) forEachSource (c, f);
+    }
+
+    /** Writes the session to another file and keeps working on this one. With media, the audio is
+        copied into "Audio Files" beside the copy and the copy points there (collect / consolidate). */
+    inline bool saveCopy (te::Edit& edit, const juce::File& dest, bool withMedia, int* filesCopied = nullptr)
+    {
+        edit.flushState();
+        auto copy = edit.state.createCopy();
+        int copied = 0;
+        auto mediaDir = dest.getParentDirectory().getChildFile ("Audio Files");
+        std::map<juce::String, juce::String> done;
+        forEachSource (copy, [&] (juce::ValueTree& v, const juce::Identifier& id)
+        {
+            const auto src = v.getProperty (id).toString();
+            if (src.isEmpty()) return;
+            const auto file = te::SourceFileReference::findFileFromString (edit, src);
+            if (! file.existsAsFile()) return;
+            if (! withMedia) { v.setProperty (id, file.getFullPathName(), nullptr); return; }
+            auto it = done.find (file.getFullPathName());
+            if (it == done.end())
+            {
+                mediaDir.createDirectory();
+                auto target = mediaDir.getChildFile (file.getFileName());
+                if (target.exists() && ! target.hasIdenticalContentTo (file)) target = target.getNonexistentSibling();
+                if (! target.exists()) { file.copyFileTo (target); ++copied; }
+                it = done.emplace (file.getFullPathName(), target.getFullPathName()).first;
+            }
+            v.setProperty (id, it->second, nullptr);
+        });
+        if (filesCopied) *filesCopied = copied;
+        if (auto xml = copy.createXml()) return xml->writeTo (dest);
+        return false;
+    }
+
+    //==============================================================================
+    // templates: the tracks, routing, plug-ins, tempo and metre, without clips
+    inline juce::File templatesFolder()
+    {
+        auto d = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Tonkori DAW").getChildFile ("Templates");
+        d.createDirectory();
+        return d;
+    }
+
+    inline juce::Array<juce::File> templates()
+    {
+        auto list = templatesFolder().findChildFiles (juce::File::findFiles, false, "*" + juce::String (te::editFileSuffix));
+        list.sort();
+        return list;
+    }
+
+    inline void stripClips (juce::ValueTree v)
+    {
+        for (int i = v.getNumChildren(); --i >= 0;)
+        {
+            auto c = v.getChild (i);
+            const auto t = c.getType().toString();
+            if (t.endsWithIgnoreCase ("CLIP") || t == "MARKERCLIP") v.removeChild (i, nullptr);
+            else stripClips (c);
+        }
+    }
+
+    inline bool saveTemplate (te::Edit& edit, const juce::File& dest)
+    {
+        edit.flushState();
+        auto copy = edit.state.createCopy();
+        stripClips (copy);
+        if (auto xml = copy.createXml()) return xml->writeTo (dest);
+        return false;
+    }
+
+    /** A new session from a template: a fresh copy with new IDs. */
+    inline bool newFromTemplate (const juce::File& templ, const juce::File& dest)
+    {
+        if (! templ.existsAsFile()) return false;
+        return templ.copyFileTo (dest);
+    }
+
+    //==============================================================================
+    /** Standard MIDI file: one track (with an instrument) per MIDI track in the file. */
+    inline int importMidiFile (te::Edit& edit, const juce::File& file, te::TimePosition at, bool adoptTempo,
+                               std::function<void (te::AudioTrack&)> addInstrument)
+    {
+        juce::OwnedArray<te::MidiList> lists;
+        juce::Array<te::BeatPosition> tempoBeats;
+        juce::Array<double> bpms;
+        juce::Array<int> nums, dens;
+        te::BeatDuration songLength;
+        if (! te::MidiList::readSeparateTracksFromFile (file, lists, tempoBeats, bpms, nums, dens, songLength, false)) return 0;
+        auto& ts = edit.tempoSequence;
+        if (adoptTempo && ! bpms.isEmpty())
+        {
+            if (auto* t0 = ts.getTempo (0)) t0->setBpm (bpms[0]);
+            if (auto* s0 = ts.getTimeSig (0); s0 != nullptr && ! nums.isEmpty()) { s0->numerator = nums[0]; s0->denominator = dens[0]; }
+            for (int i = 1; i < bpms.size(); ++i) ts.insertTempo (tempoBeats[i], bpms[i], 0.0f);
+        }
+        int made = 0;
+        const auto startBeat = ts.toBeats (at);
+        for (auto* l : lists)
+        {
+            if (l->getNumNotes() == 0 && l->getControllerEvents().isEmpty()) continue;
+            auto track = edit.insertNewAudioTrack (te::TrackInsertPoint (nullptr, te::getAllTracks (edit).getLast()), nullptr);
+            if (track == nullptr) continue;
+            track->setName (l->getImportedMidiTrackName().isNotEmpty() ? l->getImportedMidiTrackName() : file.getFileNameWithoutExtension());
+            double lastBeat = 0;
+            for (auto* n : l->getNotes()) lastBeat = juce::jmax (lastBeat, n->getEndBeat().inBeats());
+            const auto len = juce::jmax (songLength.inBeats(), std::ceil (lastBeat / 4.0) * 4.0);
+            auto clip = track->insertMIDIClip (track->getName(), { at, ts.toTime (startBeat + te::BeatDuration::fromBeats (len)) }, nullptr);
+            if (clip == nullptr) continue;
+            clip->getSequence().copyFrom (*l, nullptr);
+            if (addInstrument) addInstrument (*track);
+            ++made;
+        }
+        return made;
+    }
+
+    //==============================================================================
+    /** Copies the tracks of another session (with their clips, plug-ins and automation) into this one. */
+    inline int importTracks (te::Edit& edit, const juce::File& otherFile)
+    {
+        auto other = te::loadEditFromFile (edit.engine, otherFile, te::Edit::forExamining);
+        if (other == nullptr) return 0;
+        other->flushState();
+        int n = 0;
+        for (auto* t : te::getAudioTracks (*other))
+        {
+            auto v = t->state.createCopy();
+            // point clips at absolute paths (the other session's relative paths would not resolve here)
+            forEachSource (v, [&] (juce::ValueTree& node, const juce::Identifier& id)
+            {
+                const auto f = te::SourceFileReference::findFileFromString (*other, node.getProperty (id).toString());
+                if (f.existsAsFile()) node.setProperty (id, f.getFullPathName(), nullptr);
+            });
+            te::EditItemID::remapIDs (v, nullptr, edit);
+            if (edit.insertTrack (te::TrackInsertPoint (nullptr, te::getAllTracks (edit).getLast()), v, nullptr) != nullptr) ++n;
+        }
+        return n;
+    }
+
+    //==============================================================================
+    inline juce::String csvField (juce::String s)
+    {
+        return s.containsAnyOf (",\"\n") ? "\"" + s.replace ("\"", "\"\"") + "\"" : s;
+    }
+
+    /** Markers as CSV: number, name, bars|beats, timecode, seconds, length. */
+    inline bool exportMarkersCsv (te::Edit& edit, const juce::File& dest)
+    {
+        juce::String out = "#,Name,Bar|Beat,Timecode,Seconds,Length (s)\n";
+        int i = 0;
+        auto& ts = edit.tempoSequence;
+        const double fps = (double) edit.getTimecodeFormat().getFPS();
+        for (auto* m : edit.getMarkerManager().getMarkers())
+        {
+            const auto t = m->getPosition().getStart();
+            const auto bb = ts.toBarsAndBeats (t);
+            const double sec = t.inSeconds();
+            const int hh = (int) (sec / 3600), mm = (int) (sec / 60) % 60, ss = (int) sec % 60, ff = (int) std::floor ((sec - std::floor (sec)) * fps);
+            out << ++i << "," << csvField (m->getName()) << "," << (bb.bars + 1) << "|" << (bb.getWholeBeats() + 1) << ","
+                << juce::String::formatted ("%02d:%02d:%02d:%02d", hh, mm, ss, ff) << "," << juce::String (sec, 3) << ","
+                << juce::String (m->getPosition().getLength().inSeconds(), 3) << "\n";
+        }
+        return dest.replaceWithText (out);
+    }
+
+    /** Tracks and clips as text (a simple edit list: track, clip, source, in, out, offset, gain). */
+    inline bool exportClipList (te::Edit& edit, const juce::File& dest)
+    {
+        juce::String out = "Track,Clip,Source,Start (s),End (s),Source offset (s),Gain (dB)\n";
+        for (auto* t : te::getAudioTracks (edit))
+            for (auto* c : t->getClips())
+            {
+                juce::String src, gain;
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c)) { src = ac->getOriginalFile().getFileName(); gain = juce::String (ac->getGainDB(), 2); }
+                else if (dynamic_cast<te::MidiClip*> (c)) src = "(MIDI)";
+                const auto p = c->getPosition();
+                out << csvField (t->getName()) << "," << csvField (c->getName()) << "," << csvField (src) << "," << juce::String (p.getStart().inSeconds(), 4) << ","
+                    << juce::String (p.getEnd().inSeconds(), 4) << "," << juce::String (p.getOffset().inSeconds(), 4) << "," << gain << "\n";
+            }
+        return dest.replaceWithText (out);
+    }
+
+    //==============================================================================
+    /** Facts about the session, for Session Info. */
+    inline juce::String info (te::Edit& edit, double deviceRate)
+    {
+        const auto f = editFile (edit);
+        int audioClips = 0, midiClips = 0, tracks = 0, plugins = 0;
+        std::set<juce::String> files;
+        juce::int64 bytes = 0;
+        for (auto* t : te::getAudioTracks (edit))
+        {
+            ++tracks;
+            plugins += t->pluginList.size();
+            for (auto* c : t->getClips())
+            {
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
+                {
+                    ++audioClips;
+                    const auto of = ac->getOriginalFile();
+                    if (files.insert (of.getFullPathName()).second) bytes += of.getSize();
+                }
+                if (dynamic_cast<te::MidiClip*> (c)) ++midiClips;
+            }
+        }
+        auto& ts = edit.tempoSequence;
+        juce::String s;
+        s << "Session: " << f.getFileNameWithoutExtension() << "\n"
+          << "File: " << f.getFullPathName() << "\n"
+          << "Saved: " << (f.existsAsFile() ? f.getLastModificationTime().toString (true, true) : juce::String ("not yet")) << "\n\n"
+          << "Length: " << juce::String (edit.getLength().inSeconds(), 1) << " s\n"
+          << "Tempo: " << juce::String (ts.getTempo (0) ? ts.getTempo (0)->getBpm() : 120.0, 2) << " BPM"
+          << (ts.getNumTempos() > 1 ? " (" + juce::String (ts.getNumTempos()) + " tempo changes)" : juce::String()) << "\n"
+          << "Metre: " << ts.getTimeSig (0)->getStringTimeSig() << (ts.getNumTimeSigs() > 1 ? " (with changes)" : "") << "\n"
+          << "Timecode: " << juce::String ((double) edit.getTimecodeFormat().getFPS(), 2) << " fps\n"
+          << "Audio device: " << juce::String (deviceRate / 1000.0, 1) << " kHz\n\n"
+          << "Tracks: " << tracks << "   Plug-ins on tracks: " << plugins << "\n"
+          << "Audio clips: " << audioClips << " from " << (int) files.size() << " files (" << juce::File::descriptionOfSizeInBytes (bytes) << ")\n"
+          << "MIDI clips: " << midiClips << "\n"
+          << "Markers: " << edit.getMarkerManager().getMarkers().size() << "\n"
+          << "Backups kept: " << backups (f).size() << "\n";
+        return s;
+    }
+}

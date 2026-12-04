@@ -66,6 +66,7 @@ namespace tonkori::ui
         // Panels
         bool showInspector = true;
         bool showMixer = false;
+        bool showTempo = true;      // tempo / metre strip under the ruler
 
         // Picture (one video per session, drawn as a track above the audio)
         struct VideoTrack

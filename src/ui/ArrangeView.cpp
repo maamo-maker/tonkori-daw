@@ -1,5 +1,6 @@
 #include "ArrangeView.h"
 #include "../model/Automation.h"
+#include "../model/TempoWarp.h"
 #include "Theme.h"
 #include "../model/ClipFades.h"
 #include "../model/GainLine.h"
@@ -97,6 +98,77 @@ namespace
     constexpr double gainTop = 12.0, gainBottom = -36.0;
     float gainToY (double db, juce::Rectangle<float> wave)  { return wave.getY() + (float) ((gainTop - juce::jlimit (gainBottom, gainTop, db)) / (gainTop - gainBottom)) * wave.getHeight(); }
     double yToGain (float y, juce::Rectangle<float> wave)   { return gainTop - (double) ((y - wave.getY()) / juce::jmax (1.0f, wave.getHeight())) * (gainTop - gainBottom); }
+}
+
+//==============================================================================
+/** Renders a clip's warp in the background (progress window), then points the clip at it. */
+inline void runWarp (te::AudioClipBase& clip, std::function<void()> done = {})
+{
+    struct Job : public juce::ThreadWithProgressWindow
+    {
+        Job (tonkori::tempo::WarpPlan pl, juce::AudioFormatManager& f, te::Clip::Ptr c, std::function<void()> d)
+            : ThreadWithProgressWindow ("Warping...", true, false), plan (std::move (pl)), fm (f), clip (std::move (c)), done (std::move (d)) {}
+        void run() override { ok = tonkori::tempo::renderWarpFile (plan, fm); }
+        void threadComplete (bool) override
+        {
+            if (auto* ac = dynamic_cast<te::AudioClipBase*> (clip.get()); ac != nullptr && ok) tonkori::tempo::finishWarp (*ac, plan);
+            if (done) done();
+            delete this;
+        }
+        tonkori::tempo::WarpPlan plan;
+        juce::AudioFormatManager& fm;
+        te::Clip::Ptr clip;
+        std::function<void()> done;
+        bool ok = false;
+    };
+    auto plan = tonkori::tempo::planWarp (clip);
+    if (plan.identity || plan.dest.existsAsFile()) { tonkori::tempo::finishWarp (clip, plan); if (done) done(); return; }
+    (new Job (plan, clip.edit.engine.getAudioFileFormatManager().readFormatManager, te::Clip::Ptr (&clip), done))->launchThread();
+}
+
+/** Detects a clip's tempo and offers what to do with it. */
+inline void detectTempoFor (te::AudioClipBase& clip, ViewState& vs)
+{
+    juce::AudioBuffer<float> mono; double fs = 48000, s0 = 0;
+    juce::MouseCursor::showWaitCursor();
+    const bool read = tonkori::tempo::readSource (clip, mono, fs, s0);
+    const auto est = read ? tonkori::tempo::detect (mono.getReadPointer (0), mono.getNumSamples(), fs) : tonkori::tempo::Estimate {};
+    juce::MouseCursor::hideWaitCursor();
+    if (est.bpm <= 0) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Detect tempo", "No steady beat found in this clip."); return; }
+    const auto bpm = std::round (est.bpm * 100.0) / 100.0;
+    te::Clip::Ptr keep (&clip);
+    juce::PopupMenu m;
+    m.addSectionHeader (juce::String (bpm, 2) + " BPM, first beat at " + juce::String (est.firstBeat, 3) + " s into the clip"
+                        + (est.confidence < 0.25 ? "  (not sure)" : ""));
+    m.addItem ("Set the session tempo to " + juce::String (bpm, 2) + " BPM", [&vs, bpm]
+    {
+        vs.edit.getUndoManager().beginNewTransaction ("Session tempo");
+        tonkori::tempo::setSessionTempo (vs.edit, bpm);
+        vs.changed();
+    });
+    m.addItem ("...and line the clip's first beat up with the nearest bar", [&vs, bpm, keep, est]
+    {
+        auto* ac = dynamic_cast<te::AudioClipBase*> (keep.get());
+        if (ac == nullptr) return;
+        vs.edit.getUndoManager().beginNewTransaction ("Session tempo from clip");
+        tonkori::tempo::setSessionTempo (vs.edit, bpm);
+        auto& ts = vs.edit.tempoSequence;
+        const double beatTime = ac->getPosition().getStart().inSeconds() + est.firstBeat;
+        const double bar = ts.getTimeSigAt (te::TimePosition::fromSeconds (beatTime)).numerator;
+        const double b = std::round (ts.toBeats (te::TimePosition::fromSeconds (beatTime)).inBeats() / bar) * bar;
+        const double shift = ts.toTime (te::BeatPosition::fromBeats (b)).inSeconds() - beatTime;
+        ac->setStart (te::TimePosition::fromSeconds (juce::jmax (0.0, ac->getPosition().getStart().inSeconds() + shift)), false, true);
+        vs.changed();
+    });
+    m.addItem ("Make the clip follow the session tempo (its tempo is " + juce::String (bpm, 2) + ")", [&vs, bpm, keep]
+    {
+        auto* ac = dynamic_cast<te::AudioClipBase*> (keep.get());
+        if (ac == nullptr) return;
+        vs.edit.getUndoManager().beginNewTransaction ("Follow session tempo");
+        tonkori::tempo::followSessionTempo (*ac, bpm);
+        vs.changed();
+    });
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
 }
 
 //==============================================================================
@@ -765,13 +837,15 @@ public:
         }
 
         drawMarkers (g, getLocalBounds().withTrimmedTop (12).removeFromTop (markerStrip));
-        drawTicks (g, getLocalBounds().withTrimmedTop (12 + markerStrip));
+        drawTicks (g, getLocalBounds().withTrimmedTop (12 + markerStrip).withHeight (ArrangeView::rulerBaseHeight - 12 - markerStrip));
+        if (vs.showTempo) drawTempo (g, tempoArea());
 
         // insert marker + playhead
         const float im = vs.timeToX (vs.insertMarker);
         g.setColour (colours::textDim);
         juce::Path tri;
-        tri.addTriangle (im - 5, (float) getHeight() - 7, im + 5, (float) getHeight() - 7, im, (float) getHeight());
+        const float tickBottom = (float) ArrangeView::rulerBaseHeight;
+        tri.addTriangle (im - 5, tickBottom - 7, im + 5, tickBottom - 7, im, tickBottom);
         g.fillPath (tri);
 
         const float ph = vs.timeToX (t.isPlaying() ? t.getPosition() : vs.insertMarker);
@@ -784,6 +858,7 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
+        if (vs.showTempo && e.y >= ArrangeView::rulerBaseHeight) { tempoDown (e); return; }
         auto& t = vs.edit.getTransport();
         const auto time = vs.snap (vs.xToTime (e.x));
         downTime = time;
@@ -841,6 +916,7 @@ public:
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
+        if (tempoDrag.active) { tempoDragTo (e); return; }
         auto& t = vs.edit.getTransport();
         const auto time = vs.snap (vs.xToTime (e.x));
 
@@ -908,6 +984,7 @@ public:
 
     void mouseUp (const juce::MouseEvent&) override
     {
+        tempoDrag = {};
         if (dragMode == DragMode::zoom) setMouseCursor (juce::MouseCursor::NormalCursor);
         dragMode = DragMode::undecided;
     }
@@ -925,6 +1002,15 @@ public:
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
+        if (vs.showTempo && e.y >= ArrangeView::rulerBaseHeight)
+        {
+            tempoDrag = {};
+            auto& ts = vs.edit.tempoSequence;
+            const int i = tempoNear (e.position);
+            if (i > 0) { vs.edit.getUndoManager().beginNewTransaction ("Delete tempo change"); ts.removeTempo (i, false); vs.changed(); }
+            else askTempo (ts.toBeats (vs.xToTime (e.x)).inBeats());
+            return;
+        }
         if (e.y < 12)
         {
             auto& t = vs.edit.getTransport();
@@ -977,6 +1063,241 @@ private:
     enum class DragMode { undecided, zoom, select } dragMode = DragMode::undecided;
     double zoomAnchorTime = 0, zoomStartPps = 60;
     enum class LoopDrag { none, create, start, end, move } loopDrag = LoopDrag::none;
+
+    //==============================================================================
+    // Tempo / metre strip
+    struct TempoDrag { bool active = false; int index = -1; double startBpm = 120, startBeat = 0; } tempoDrag;
+    std::vector<double> taps;
+
+    juce::Rectangle<float> tempoArea() const
+    {
+        return { 0.0f, (float) ArrangeView::rulerBaseHeight, (float) getWidth(), (float) ArrangeView::tempoStripHeight };
+    }
+
+    std::pair<double, double> tempoRange() const
+    {
+        double lo = 1e9, hi = 0;
+        for (auto* t : vs.edit.tempoSequence.getTempos()) { lo = juce::jmin (lo, t->getBpm()); hi = juce::jmax (hi, t->getBpm()); }
+        return { juce::jmax (20.0, lo - 12.0), hi + 12.0 };
+    }
+
+    float bpmToY (double bpm) const
+    {
+        auto a = tempoArea().reduced (0, 6);
+        const auto [lo, hi] = tempoRange();
+        return a.getBottom() - (float) ((bpm - lo) / (hi - lo)) * a.getHeight();
+    }
+
+    double yToBpm (float y) const
+    {
+        auto a = tempoArea().reduced (0, 6);
+        const auto [lo, hi] = tempoRange();
+        return lo + (double) ((a.getBottom() - y) / a.getHeight()) * (hi - lo);
+    }
+
+    int tempoNear (juce::Point<float> p) const
+    {
+        auto& ts = vs.edit.tempoSequence;
+        for (int i = 0; i < ts.getNumTempos(); ++i)
+        {
+            auto* t = ts.getTempo (i);
+            if (p.getDistanceFrom ({ vs.timeToX (t->getStartTime()), bpmToY (t->getBpm()) }) < 7.0f) return i;
+        }
+        return -1;
+    }
+
+    void drawTempo (juce::Graphics& g, juce::Rectangle<float> a)
+    {
+        auto& ts = vs.edit.tempoSequence;
+        g.setColour (colours::bg.brighter (0.02f));
+        g.fillRect (a);
+        g.setColour (colours::line);
+        g.drawHorizontalLine ((int) a.getY(), 0.0f, (float) getWidth());
+        // the tempo, as it plays (steps and ramps)
+        juce::Path p;
+        const float w = (float) getWidth();
+        for (float x = 0; x <= w; x += 2.0f)
+        {
+            const float y = bpmToY (ts.getBpmAt (vs.xToTime (x)));
+            if (x == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+        }
+        g.setColour (colours::warn.withAlpha (0.9f));
+        g.strokePath (p, juce::PathStrokeType (1.5f));
+        g.setFont (mono (10.0f));
+        for (int i = 0; i < ts.getNumTempos(); ++i)
+        {
+            auto* t = ts.getTempo (i);
+            const float x = vs.timeToX (t->getStartTime()), y = bpmToY (t->getBpm());
+            if (x < -40 || x > w + 4) continue;
+            g.setColour (tempoDrag.index == i ? colours::text : colours::warn);
+            g.fillEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f);
+            g.setColour (colours::text);
+            g.drawText (juce::String (t->getBpm(), std::abs (t->getBpm() - std::round (t->getBpm())) < 0.005 ? 0 : 2) + (tonkori::tempo::isRamp (*t) && i + 1 < ts.getNumTempos() ? " ramp" : ""),
+                        juce::Rectangle<float> (x + 6, y - 13, 80, 12), juce::Justification::centredLeft, false);
+        }
+        // metre changes
+        for (auto* sig : ts.getTimeSigs())
+        {
+            const float x = vs.timeToX (sig->startTime);
+            if (x < -40 || x > w) continue;
+            g.setColour (colours::accent);
+            g.fillRect (x, a.getBottom() - 12.0f, 1.5f, 12.0f);
+            g.setFont (font (10.5f, true));
+            g.drawText (sig->getStringTimeSig(), juce::Rectangle<float> (x + 4, a.getBottom() - 13.0f, 40, 12), juce::Justification::centredLeft, false);
+        }
+    }
+
+    void tempoDown (const juce::MouseEvent& e)
+    {
+        auto& ts = vs.edit.tempoSequence;
+        const double beat = ts.toBeats (vs.xToTime (e.x)).inBeats();
+        if (e.mods.isPopupMenu()) { tempoMenu (beat); return; }
+        vs.edit.getUndoManager().beginNewTransaction ("Tempo");
+        tempoDrag = {};
+        int i = tempoNear (e.position);
+        if (i < 0 && ! e.mods.isAnyModifierKeyDown())
+        {
+            // a new tempo change on the nearest beat, at the tempo under the mouse
+            const double b = std::round (beat);
+            if (auto* t = tonkori::tempo::setTempoAt (vs.edit, b, juce::jlimit (20.0, 400.0, std::round (yToBpm (e.position.y)))))
+                for (int k = 0; k < ts.getNumTempos(); ++k) if (ts.getTempo (k) == t) i = k;
+        }
+        if (i >= 0)
+        {
+            tempoDrag.active = true;
+            tempoDrag.index = i;
+            tempoDrag.startBpm = ts.getTempo (i)->getBpm();
+            tempoDrag.startBeat = ts.getTempo (i)->getStartBeat().inBeats();
+        }
+        vs.changed();
+    }
+
+    void tempoDragTo (const juce::MouseEvent& e)
+    {
+        auto& ts = vs.edit.tempoSequence;
+        auto* t = ts.getTempo (tempoDrag.index);
+        if (t == nullptr) return;
+        // up / down: tempo (Shift: fine, 0.01); sideways: move the change (beats; not the first)
+        const double step = e.mods.isShiftDown() ? 0.01 : 1.0;
+        const double bpm = juce::jlimit (20.0, 400.0, std::round ((tempoDrag.startBpm - e.getDistanceFromDragStartY() * (e.mods.isShiftDown() ? 0.05 : 0.5)) / step) * step);
+        if (tempoDrag.index > 0 && std::abs (e.getDistanceFromDragStartX()) > 4)
+        {
+            const double b = juce::jmax (1.0, std::round (ts.toBeats (vs.xToTime (e.x)).inBeats()));
+            t->set (te::BeatPosition::fromBeats (b), bpm, t->getCurve(), false);
+        }
+        else t->setBpm (bpm);
+        vs.changed();
+    }
+
+    void askTempo (double beat)
+    {
+        auto& ts = vs.edit.tempoSequence;
+        auto* w = new juce::AlertWindow ("Tempo", "Tempo change at bar " + juce::String (ts.toBarsAndBeats (ts.toTime (te::BeatPosition::fromBeats (std::round (beat)))).bars + 1)
+                                                     + " (the first one sets the session's tempo)", juce::MessageBoxIconType::NoIcon);
+        w->addTextEditor ("bpm", juce::String (ts.getBpmAt (ts.toTime (te::BeatPosition::fromBeats (beat))), 2), "BPM:");
+        w->addButton ("Set", 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        juce::Component::SafePointer<Ruler> safe (this);
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, beat] (int r)
+        {
+            if (safe == nullptr || r != 1) return;
+            const double bpm = w->getTextEditorContents ("bpm").getDoubleValue();
+            if (bpm < 20 || bpm > 400) return;
+            safe->vs.edit.getUndoManager().beginNewTransaction ("Tempo");
+            const double b = std::round (beat);
+            if (b < 1.0) tonkori::tempo::setSessionTempo (safe->vs.edit, bpm);
+            else tonkori::tempo::setTempoAt (safe->vs.edit, b, bpm);
+            safe->vs.changed();
+        }), true);
+    }
+
+    void askMetre (double beat)
+    {
+        auto& ts = vs.edit.tempoSequence;
+        const auto bb = ts.toBarsAndBeats (ts.toTime (te::BeatPosition::fromBeats (beat)));
+        auto* w = new juce::AlertWindow ("Time signature", "From bar " + juce::String (bb.bars + 1 + (bb.getWholeBeats() > 0 ? 1 : 0)), juce::MessageBoxIconType::NoIcon);
+        w->addTextEditor ("sig", ts.getTimeSigAt (ts.toTime (te::BeatPosition::fromBeats (beat))).getStringTimeSig(), "Metre (e.g. 3/4, 6/8, 7/8):");
+        w->addButton ("Set", 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        juce::Component::SafePointer<Ruler> safe (this);
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w, beat] (int r)
+        {
+            if (safe == nullptr || r != 1) return;
+            auto parts = juce::StringArray::fromTokens (w->getTextEditorContents ("sig"), "/", {});
+            if (parts.size() != 2) return;
+            const int num = parts[0].trim().getIntValue(), den = parts[1].trim().getIntValue();
+            if (num < 1 || num > 32 || (den != 2 && den != 4 && den != 8 && den != 16)) return;
+            auto& seq = safe->vs.edit.tempoSequence;
+            // start of the bar at or after the click
+            const auto t = seq.toTime (te::BeatPosition::fromBeats (beat));
+            const auto b = seq.toBarsAndBeats (t);
+            const int bar = b.bars + (b.getWholeBeats() > 0 || b.getFractionalBeats() > 0_bd ? 1 : 0);
+            const double startBeat = seq.toBeats (tracktion::tempo::BarsAndBeats { bar, {} }).inBeats();
+            safe->vs.edit.getUndoManager().beginNewTransaction ("Time signature");
+            if (startBeat < 0.5) { if (auto* s0 = seq.getTimeSig (0)) { s0->numerator = num; s0->denominator = den; seq.updateTempoData(); } }
+            else tonkori::tempo::setTimeSigAt (safe->vs.edit, startBeat, num, den);
+            safe->vs.changed();
+        }), true);
+    }
+
+    void tempoMenu (double beat)
+    {
+        auto& ts = vs.edit.tempoSequence;
+        const int at = [&] { int k = 0; for (int i = 0; i < ts.getNumTempos(); ++i) if (ts.getTempo (i)->getStartBeat().inBeats() <= beat) k = i; return k; }();
+        auto* t = ts.getTempo (at);
+        juce::PopupMenu m;
+        m.addSectionHeader ("Tempo and metre");
+        m.addItem ("Tempo change here...", [this, beat] { askTempo (beat); });
+        m.addItem ("Time signature change here...", [this, beat] { askMetre (beat); });
+        m.addItem ("Ramp from this change to the next", at + 1 < ts.getNumTempos(), t != nullptr && tonkori::tempo::isRamp (*t), [this, t]
+        {
+            vs.edit.getUndoManager().beginNewTransaction ("Tempo ramp");
+            t->setCurve (tonkori::tempo::isRamp (*t) ? 1.0f : 0.0f);
+            vs.changed();
+        });
+        m.addItem ("Delete this tempo change", at > 0, false, [this, at]
+        {
+            vs.edit.getUndoManager().beginNewTransaction ("Delete tempo change");
+            vs.edit.tempoSequence.removeTempo (at, false);
+            vs.changed();
+        });
+        const bool sel = vs.timeSelection.has_value() && vs.timeSelection->getLength() > 0_td;
+        m.addItem ("Tempo from the time selection (it is a whole number of bars)...", sel, false, [this]
+        {
+            auto* w = new juce::AlertWindow ("Tempo from selection", "How many bars long is the selection?", juce::MessageBoxIconType::NoIcon);
+            w->addTextEditor ("bars", "4", "Bars:");
+            w->addButton ("Set", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            juce::Component::SafePointer<Ruler> safe (this);
+            w->enterModalState (true, juce::ModalCallbackFunction::create ([safe, w] (int r)
+            {
+                if (safe == nullptr || r != 1 || ! safe->vs.timeSelection) return;
+                const double bars = w->getTextEditorContents ("bars").getDoubleValue();
+                const double secs = safe->vs.timeSelection->getLength().inSeconds();
+                const int num = safe->vs.edit.tempoSequence.getTimeSig (0)->numerator;
+                if (bars <= 0 || secs <= 0) return;
+                safe->vs.edit.getUndoManager().beginNewTransaction ("Tempo from selection");
+                tonkori::tempo::setSessionTempo (safe->vs.edit, bars * num * 60.0 / secs);
+                safe->vs.changed();
+            }), true);
+        });
+        m.addItem ("Tap tempo (click this repeatedly in time)", [this]
+        {
+            const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+            if (! taps.empty() && now - taps.back() > 2.0) taps.clear();
+            taps.push_back (now);
+            if (taps.size() >= 3)
+            {
+                const double bpm = 60.0 * (double) (taps.size() - 1) / (taps.back() - taps.front());
+                vs.edit.getUndoManager().beginNewTransaction ("Tap tempo");
+                tonkori::tempo::setSessionTempo (vs.edit, std::round (bpm * 10.0) / 10.0);
+                vs.changed();
+            }
+        });
+        m.addSeparator();
+        m.addItem ("Hide the tempo strip", [this] { vs.showTempo = false; vs.changed(); if (auto* a = findParentComponentOfClass<ArrangeView>()) a->resized(); });
+        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+    }
 
     /** Right-click on the ruler: everything about time, loop, markers, view. */
     void rulerMenu (const juce::MouseEvent& e)
@@ -1345,6 +1666,7 @@ public:
             if (autoHover != near) { autoHover = near; repaint(); }
             return;
         }
+        if (warpMarkerAt (e.position).first != nullptr) { setMouseCursor (juce::MouseCursor::LeftRightResizeCursor); return; }
         auto hit = hitTest (e.position);
         using C = juce::MouseCursor;
         switch (hit.zone)
@@ -1368,7 +1690,15 @@ public:
     {
         drag = {};
         autoDrag = {};
+        warpDrag = {};
         if (auto row = autoRowAt (e.y)) { automationDown (e, *row); return; }
+        if (auto [wc, wi] = warpMarkerAt (e.position); wc != nullptr && ! e.mods.isPopupMenu())
+        {
+            vs.edit.getUndoManager().beginNewTransaction ("Warp");
+            if (e.mods.isAltDown()) { tonkori::tempo::removeMarker (*wc, wi, &vs.edit.getUndoManager()); runWarp (*wc, [this] { repaint(); }); return; }
+            warpDrag.clip = wc; warpDrag.index = wi;
+            return;
+        }
         auto hit = hitTest (e.position);
         if (e.y < videoHeight (vs) && hit.zone != Zone::video)
         {
@@ -1531,6 +1861,16 @@ public:
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (autoDrag.param != nullptr) { automationDrag (e); return; }
+        if (warpDrag.clip != nullptr)
+        {
+            if (auto* ac = dynamic_cast<te::AudioClipBase*> (warpDrag.clip.get()))
+            {
+                const auto t = e.mods.isCommandDown() ? vs.xToTime (e.x) : vs.snap (vs.xToTime (e.x));
+                tonkori::tempo::moveMarkerToEditTime (*ac, warpDrag.index, t.inSeconds(), &vs.edit.getUndoManager());
+                repaint();
+            }
+            return;
+        }
         if (e.mods.isPopupMenu()) return;
         if (e.getDistanceFromDragStart() > 3) drag.hasMoved = true;
         if (! drag.hasMoved) return;
@@ -1668,6 +2008,13 @@ public:
     void mouseUp (const juce::MouseEvent& e) override
     {
         if (autoDrag.param != nullptr) { autoDrag = {}; repaint(); return; }
+        if (warpDrag.clip != nullptr)
+        {
+            if (auto* ac = dynamic_cast<te::AudioClipBase*> (warpDrag.clip.get()); ac != nullptr && e.getDistanceFromDragStart() > 1)
+                runWarp (*ac, [this] { repaint(); });
+            warpDrag = {};
+            return;
+        }
         if (e.mods.isPopupMenu()) { drag = {}; return; }
 
         if (drag.type == DragType::swipe)
@@ -1730,6 +2077,16 @@ public:
                 const int i = pointNear (*p, *row, e.position);
                 if (i >= 0) { vs.edit.getUndoManager().beginNewTransaction ("Delete automation point"); p->getCurve().removePoint (i, &vs.edit.getUndoManager()); repaint(); }
             }
+            return;
+        }
+        if (auto* ac = audioClipBandAt (e.position))
+        {
+            // double-click at the bottom of an audio clip: a warp marker here
+            vs.edit.getUndoManager().beginNewTransaction ("Warp marker");
+            const auto pos = ac->getPosition();
+            const double w = vs.xToTime (e.x).inSeconds() - pos.getStart().inSeconds() + pos.getOffset().inSeconds();
+            tonkori::tempo::addMarker (*ac, tonkori::tempo::sourceOfWarped (tonkori::tempo::markers (*ac), w), &vs.edit.getUndoManager());
+            repaint();
             return;
         }
         auto hit = hitTest (e.position);
@@ -2108,6 +2465,23 @@ private:
         if (ac != nullptr && wave.getWidth() > 1 && wave.getHeight() > 4)
             drawWaveform (g, *ac, wave, base, alpha);
 
+        if (ac != nullptr)
+        {
+            const auto wm = tonkori::tempo::markers (*ac);
+            const auto pos = ac->getPosition();
+            for (int i = 0; i < (int) wm.size(); ++i)
+            {
+                const float x = vs.timeToX (te::TimePosition::fromSeconds (pos.getStart().inSeconds() + wm[(size_t) i].target - pos.getOffset().inSeconds()));
+                if (x < r.getX() - 1 || x > r.getRight() + 1) continue;
+                const bool moved = std::abs (wm[(size_t) i].target - wm[(size_t) i].source) > 1e-6;
+                g.setColour (colours::warn.withAlpha (moved ? 0.95f : 0.55f));
+                g.fillRect (x - 0.5f, r.getY() + 14.0f, 1.2f, r.getHeight() - 14.0f);
+                juce::Path tri;
+                tri.addTriangle (x - 5.0f, r.getBottom(), x + 5.0f, r.getBottom(), x, r.getBottom() - 8.0f);
+                g.fillPath (tri);
+            }
+        }
+
         if (auto* mc = dynamic_cast<te::MidiClip*> (&c); mc != nullptr && wave.getHeight() > 4)
             drawMidiNotes (g, *mc, wave, base, alpha);
 
@@ -2391,6 +2765,46 @@ private:
         Row row;
     } autoDrag;
     int autoHover = -1;
+
+    struct WarpDrag { te::Clip::Ptr clip; int index = -1; } warpDrag;
+
+    /** A warp marker's handle (bottom of an audio clip) under the mouse. */
+    std::pair<te::AudioClipBase*, int> warpMarkerAt (juce::Point<float> p) const
+    {
+        for (auto& l : lanes())
+        {
+            if (l.lane < 0 || p.y < l.y || p.y >= l.y + l.h) continue;
+            for (auto* c : clipsIn (l))
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
+                {
+                    const auto r = clipRect (*c, l);
+                    if (! r.contains (p) || p.y < r.getBottom() - 16.0f) continue;
+                    const auto wm = tonkori::tempo::markers (*ac);
+                    const auto pos = ac->getPosition();
+                    for (int i = 0; i < (int) wm.size(); ++i)
+                    {
+                        const float x = vs.timeToX (te::TimePosition::fromSeconds (pos.getStart().inSeconds() + wm[(size_t) i].target - pos.getOffset().inSeconds()));
+                        if (std::abs (p.x - x) <= 6.0f) return { ac, i };
+                    }
+                }
+        }
+        return { nullptr, -1 };
+    }
+
+    te::AudioClipBase* audioClipBandAt (juce::Point<float> p) const
+    {
+        for (auto& l : lanes())
+        {
+            if (l.lane < 0 || p.y < l.y || p.y >= l.y + l.h) continue;
+            for (auto* c : clipsIn (l))
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
+                {
+                    const auto r = clipRect (*c, l);
+                    if (r.contains (p) && p.y >= r.getBottom() - 16.0f) return ac;
+                }
+        }
+        return nullptr;
+    }
 
     std::optional<Row> autoRowAt (int y) const
     {
@@ -2719,6 +3133,19 @@ private:
                 midiMenu.addItem (42, "Convert Drums to MIDI");
                 m.addSubMenu ("Convert to MIDI", midiMenu);
                 m.addSubMenu ("Find similar sound", vs.commandMenu ({ "Find Similar Sound", "Next Similar Sound", "Previous Similar Sound", "Clear Similar Sound Marks" }));
+                {
+                    juce::PopupMenu warpMenu;
+                    const bool hasWarp = ! tonkori::tempo::markers (*ac).empty();
+                    warpMenu.addItem (60, "Detect tempo...");
+                    warpMenu.addItem (61, "Follow the session tempo", true, ac->getAutoTempo());
+                    warpMenu.addSeparator();
+                    warpMenu.addItem (64, "Add a warp marker here");
+                    warpMenu.addItem (62, "Warp markers on the attacks");
+                    warpMenu.addItem (63, "Quantise the warp markers to the grid", hasWarp);
+                    warpMenu.addItem (66, "Quantise the warp markers half way", hasWarp);
+                    warpMenu.addItem (65, "Clear warp (back to the original audio)", hasWarp || ac->state.hasProperty (tonkori::tempo::warpSourceProp));
+                    m.addSubMenu ("Tempo and warp", warpMenu);
+                }
                 m.addSubMenu ("Source-destination", vs.commandMenu ({ "Set Source In", "Set Source Out", "Set Destination In", "Set Destination Out",
                                                                       "Source-Destination Edit (Overwrite)", "Source-Destination Edit (Insert)", "Clear Source-Destination Points" }));
             }
@@ -2790,6 +3217,35 @@ private:
                 case 17: if (vs.runCommand) vs.runCommand ("Promote Selection to Main Lane"); break;
                 case 18: if (ac) te::showARAWindow (*ac); break;
                 case 19: if (ac && vs.stopARA) vs.stopARA (*ac); break;
+                case 60: if (auto* a = dynamic_cast<te::AudioClipBase*> (clip)) detectTempoFor (*a, vs); break;
+                case 61:
+                    if (auto* a = dynamic_cast<te::AudioClipBase*> (clip))
+                    {
+                        vs.edit.getUndoManager().beginNewTransaction ("Follow session tempo");
+                        if (a->getAutoTempo()) a->setAutoTempo (false);
+                        else tonkori::tempo::followSessionTempo (*a, vs.edit.tempoSequence.getBpmAt (a->getPosition().getStart()));
+                    }
+                    break;
+                case 62: case 63: case 64: case 65: case 66:
+                    if (auto* a = dynamic_cast<te::AudioClipBase*> (clip))
+                    {
+                        vs.edit.getUndoManager().beginNewTransaction ("Warp");
+                        if (r == 62) tonkori::tempo::addMarkersAtTransients (*a);
+                        if (r == 63 || r == 66)
+                        {
+                            const double gridBeats = juce::jmax (1.0 / 16.0, vs.gridBeats (a->getPosition().getStart()).inBeats());
+                            tonkori::tempo::quantiseMarkers (*a, gridBeats, r == 66 ? 0.5 : 1.0);
+                        }
+                        if (r == 64)
+                        {
+                            const auto pos = a->getPosition();
+                            const double w = clickTime.inSeconds() - pos.getStart().inSeconds() + pos.getOffset().inSeconds();
+                            tonkori::tempo::addMarker (*a, tonkori::tempo::sourceOfWarped (tonkori::tempo::markers (*a), w), &vs.edit.getUndoManager());
+                        }
+                        if (r == 65) { tonkori::tempo::clearWarp (*a); break; }
+                        runWarp (*a, [&vs = vs] { vs.changed(); });
+                    }
+                    break;
                 case 50: case 51: case 52:
                     if (auto* mc = dynamic_cast<te::MidiClip*> (clip); mc != nullptr && vs.openMidiEditor) vs.openMidiEditor (*mc, r - 50);
                     break;
@@ -2876,20 +3332,29 @@ void ArrangeView::paint (juce::Graphics& g)
 {
     g.fillAll (colours::bg);
     g.setColour (colours::panel);
-    g.fillRect (0, 0, headerWidth, rulerHeight);
+    g.fillRect (0, 0, headerWidth, rulerHeight());
+    if (vs.showTempo)
+    {
+        g.setColour (colours::textDim);
+        g.setFont (font (11.0f));
+        g.drawText ("Tempo / metre", 14, rulerBaseHeight, headerWidth - 20, tempoStripHeight, juce::Justification::centredLeft);
+    }
     g.setColour (colours::lineStrong);
     g.drawVerticalLine (headerWidth - 1, 0.0f, (float) getHeight());
 }
+
+int ArrangeView::rulerHeight() const { return rulerBaseHeight + (vs.showTempo ? tempoStripHeight : 0); }
 
 void ArrangeView::resized()
 {
     auto r = getLocalBounds();
     auto bottom = r.removeFromBottom (12);
     auto left = r.removeFromLeft (headerWidth);
-    cornerLabel.setBounds (left.removeFromTop (rulerHeight).reduced (12, 0));
+    cornerLabel.setBounds (left.removeFromTop (rulerBaseHeight).reduced (12, 0));
+    if (vs.showTempo) left.removeFromTop (tempoStripHeight);
     headers->setBounds (left.withTrimmedRight (1));
-    vScroll.setBounds (r.removeFromRight (10).withTrimmedTop (rulerHeight));
-    ruler->setBounds (r.removeFromTop (rulerHeight));
+    vScroll.setBounds (r.removeFromRight (10).withTrimmedTop (rulerHeight()));
+    ruler->setBounds (r.removeFromTop (rulerHeight()));
     canvas->setBounds (r);
     hScroll.setBounds (bottom.withTrimmedLeft (headerWidth).withTrimmedRight (10));
     updateScrollBars();
