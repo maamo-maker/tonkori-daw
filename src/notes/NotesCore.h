@@ -1,0 +1,727 @@
+#pragma once
+
+#if __has_include(<JuceHeader.h>)
+ #include <JuceHeader.h>
+#else
+ #include <juce_audio_basics/juce_audio_basics.h>
+ #include <juce_dsp/juce_dsp.h>
+#endif
+#include <rubberband/rubberband/RubberBandStretcher.h>
+
+/*  Tonkori Notes: the engine behind the note editor (no UI, no plug-in code; tested headless).
+
+    Analysis
+      Pitch: YIN (de Cheveigne & Kawahara 2002) on 2048-sample windows every 256 samples,
+        difference function computed by FFT, parabolic refinement, voicing from the
+        aperiodicity and level, median smoothing and octave-jump repair. Range 50-1500 Hz.
+      Notes: voiced runs split where the pitch settles on a new value or the level re-attacks;
+        each note keeps its centre pitch (median of its middle), its drift (slow pitch movement,
+        < 4 Hz) and its modulation (vibrato), as separate curves.
+
+    Editing (per note): pitch offset, drift amount, modulation amount, formant shift, gain,
+      new start / end (timing and length), split, merge; macros: correct pitch toward the
+      centre or the scale, quantise time to a grid.
+
+    Rendering is transparent until touched: only the stretches of audio around edited notes
+    are processed (Rubber Band R3, formant-preserving, pitch and time ratio driven every 256
+    samples); everything else is copied bit for bit, with 10 ms crossfades at the seams. */
+
+namespace tonkori::notes
+{
+    constexpr int hop = 256, window = 2048;
+
+    inline double hzToMidi (double hz)  { return 69.0 + 12.0 * std::log2 (hz / 440.0); }
+    inline double midiToHz (double m)   { return 440.0 * std::pow (2.0, (m - 69.0) / 12.0); }
+
+    inline juce::String noteName (double midi)
+    {
+        static const char* names[] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        const int n = (int) std::round (midi);
+        return juce::String (names[((n % 12) + 12) % 12]) + juce::String (n / 12 - 1);
+    }
+
+    //==============================================================================
+    struct PitchFrame
+    {
+        float midi = 0;          // 0 = unvoiced
+        float confidence = 0;    // 1 - aperiodicity
+        float levelDb = -120;
+    };
+
+    struct Analysis
+    {
+        double sampleRate = 48000;
+        juce::int64 numSamples = 0;
+        std::vector<PitchFrame> frames;          // one per hop
+
+        double frameTime (int i) const          { return (i * hop + window / 2) / sampleRate; }
+        int frameAt (double t) const            { return juce::jlimit (0, juce::jmax (0, (int) frames.size() - 1), (int) std::round ((t * sampleRate - window / 2) / hop)); }
+    };
+
+    /** YIN pitch tracker over a whole mono signal. */
+    /** One YIN pitch estimate over `window` samples; all memory is allocated up front, so it is
+        safe on the audio thread (live correction) as well as in offline analysis. */
+    class FramePitch
+    {
+    public:
+        explicit FramePitch (double sampleRate)
+            : fs (sampleRate), fft (fftOrder),
+              spec ((size_t) fftSize), tmp ((size_t) fftSize), ref ((size_t) fftSize),
+              d (window / 2), cm (window / 2), energy ((size_t) window + 1),
+              minLag ((int) std::floor (sampleRate / 1500.0)), maxLag (juce::jmin (window / 2 - 1, (int) std::ceil (sampleRate / 50.0)))
+        {}
+
+        /** Fills level (dB), midi (0 = unvoiced) and confidence for the frame starting at w. */
+        void analyse (const float* w, float& levelDb, float& midi, float& confidence) noexcept
+        {
+            midi = 0; confidence = 0;
+            double e = 0;
+            for (int i = 0; i < window; ++i) e += (double) w[i] * w[i];
+            levelDb = (float) (10.0 * std::log10 (e / window + 1e-12));
+            if (levelDb < -60.0f) return;
+
+            // autocorrelation r(tau) of the first half against the window, by FFT
+            for (int i = 0; i < fftSize; ++i) tmp[(size_t) i] = { i < window ? w[i] : 0.0f, 0.0f };
+            fft.perform (tmp.data(), spec.data(), false);
+            for (int i = 0; i < fftSize; ++i) tmp[(size_t) i] = { i < window / 2 ? w[i] : 0.0f, 0.0f };
+            fft.perform (tmp.data(), ref.data(), false);
+            for (int i = 0; i < fftSize; ++i) spec[(size_t) i] = spec[(size_t) i] * std::conj (ref[(size_t) i]);
+            fft.perform (spec.data(), tmp.data(), true);    // tmp[tau] = sum_j w[j] w[j + tau], j < W/2
+
+            // d(tau) = sum (x_j - x_{j+tau})^2 = E0 + E_tau - 2 r(tau)
+            energy[0] = 0;
+            for (int i = 0; i < window; ++i) energy[(size_t) i + 1] = energy[(size_t) i] + w[i] * w[i];
+            const float e0 = energy[window / 2];
+            float running = 0;
+            int best = -1;
+            float bestVal = 1.0f;
+            for (int tau = 1; tau < window / 2; ++tau)
+            {
+                const float et = energy[(size_t) (tau + window / 2)] - energy[(size_t) tau];
+                d[(size_t) tau] = juce::jmax (0.0f, e0 + et - 2.0f * tmp[(size_t) tau].real());
+                running += d[(size_t) tau];
+                cm[(size_t) tau] = running > 0 ? d[(size_t) tau] * tau / running : 1.0f;
+            }
+            // first dip under the threshold, then its local minimum
+            const float threshold = 0.15f;
+            for (int tau = juce::jmax (2, minLag); tau < maxLag; ++tau)
+            {
+                if (cm[(size_t) tau] < threshold)
+                {
+                    while (tau + 1 < maxLag && cm[(size_t) tau + 1] < cm[(size_t) tau]) ++tau;
+                    best = tau; bestVal = cm[(size_t) tau];
+                    break;
+                }
+            }
+            if (best < 0)
+            {
+                // no dip under the threshold: take the global minimum, but call it unvoiced if poor
+                for (int tau = juce::jmax (2, minLag); tau < maxLag; ++tau)
+                    if (cm[(size_t) tau] < bestVal) { bestVal = cm[(size_t) tau]; best = tau; }
+                if (best < 0 || bestVal > 0.35f) return;
+            }
+            // parabolic interpolation on d
+            double t = best;
+            if (best > 1 && best < window / 2 - 1)
+            {
+                const double s0 = d[(size_t) best - 1], s1 = d[(size_t) best], s2 = d[(size_t) best + 1];
+                const double den = s0 + s2 - 2.0 * s1;
+                if (std::abs (den) > 1e-12) t = best + 0.5 * (s0 - s2) / den;
+            }
+            midi = (float) hzToMidi (fs / t);
+            confidence = 1.0f - bestVal;
+        }
+
+    private:
+        static constexpr int fftOrder = 12, fftSize = 1 << fftOrder;   // 4096 >= 2 * window
+        double fs;
+        juce::dsp::FFT fft;
+        std::vector<std::complex<float>> spec, tmp, ref;
+        std::vector<float> d, cm, energy;
+        int minLag, maxLag;
+    };
+
+    inline Analysis trackPitch (const float* x, juce::int64 n, double fs)
+    {
+        Analysis a;
+        a.sampleRate = fs;
+        a.numSamples = n;
+        const int numFrames = (int) juce::jmax ((juce::int64) 0, (n - window) / hop + 1);
+        a.frames.resize ((size_t) numFrames);
+        FramePitch fp (fs);
+        for (int f = 0; f < numFrames; ++f)
+        {
+            auto& fr = a.frames[(size_t) f];
+            fp.analyse (x + (juce::int64) f * hop, fr.levelDb, fr.midi, fr.confidence);
+        }
+
+        // repair: isolated octave jumps and single-frame dropouts; then a 5-frame median
+        auto& fs_ = a.frames;
+        for (size_t i = 2; i + 2 < fs_.size(); ++i)
+        {
+            float nb[4] = { fs_[i - 2].midi, fs_[i - 1].midi, fs_[i + 1].midi, fs_[i + 2].midi };
+            std::sort (nb, nb + 4);
+            const float ref = 0.5f * (nb[1] + nb[2]);
+            if (fs_[i].midi > 0 && ref > 0)
+            {
+                if (std::abs (fs_[i].midi - ref - 12.0f) < 0.7f) fs_[i].midi -= 12.0f;
+                else if (std::abs (fs_[i].midi - ref + 12.0f) < 0.7f) fs_[i].midi += 12.0f;
+            }
+            if (fs_[i].midi == 0 && fs_[i - 1].midi > 0 && fs_[i + 1].midi > 0 && std::abs (fs_[i - 1].midi - fs_[i + 1].midi) < 1.0f)
+                fs_[i].midi = 0.5f * (fs_[i - 1].midi + fs_[i + 1].midi);
+        }
+        std::vector<float> med (fs_.size());
+        for (size_t i = 0; i < fs_.size(); ++i)
+        {
+            float v[5]; int k = 0;
+            for (int j = -2; j <= 2; ++j)
+            {
+                const auto idx = (int) i + j;
+                if (idx >= 0 && idx < (int) fs_.size() && fs_[(size_t) idx].midi > 0) v[k++] = fs_[(size_t) idx].midi;
+            }
+            if (fs_[i].midi > 0 && k >= 3) { std::sort (v, v + k); med[i] = v[k / 2]; } else med[i] = fs_[i].midi;
+        }
+        for (size_t i = 0; i < fs_.size(); ++i) fs_[i].midi = med[i];
+        return a;
+    }
+
+    //==============================================================================
+    /** A detected note and the user's edits to it. Times in seconds of the source. */
+    struct Note
+    {
+        // detected
+        double start = 0, end = 0;     // original
+        double centre = 60;            // MIDI, median of the note's middle
+        int firstFrame = 0, lastFrame = 0;
+
+        // edits
+        double pitchOffset = 0;        // semitones
+        double driftAmount = 1;        // 1 = as sung, 0 = straight
+        double modulationAmount = 1;   // vibrato depth, 1 = as sung
+        double formantShift = 0;       // semitones
+        double gainDb = 0;
+        double newStart = -1, newEnd = -1;   // timing; < 0 = unchanged
+
+        double editedStart() const { return newStart >= 0 ? newStart : start; }
+        double editedEnd() const   { return newEnd >= 0 ? newEnd : end; }
+        double editedCentre() const { return centre + pitchOffset; }
+
+        bool pitchEdited() const   { return std::abs (pitchOffset) > 1e-6 || std::abs (driftAmount - 1) > 1e-6 || std::abs (modulationAmount - 1) > 1e-6 || std::abs (formantShift) > 1e-6; }
+        bool timeEdited() const    { return (newStart >= 0 && std::abs (newStart - start) > 1e-6) || (newEnd >= 0 && std::abs (newEnd - end) > 1e-6); }
+        bool edited() const        { return pitchEdited() || timeEdited() || std::abs (gainDb) > 1e-6; }
+
+        void resetEdits() { pitchOffset = 0; driftAmount = modulationAmount = 1; formantShift = 0; gainDb = 0; newStart = newEnd = -1; }
+    };
+
+    /** Splits the pitch track into notes. */
+    inline std::vector<Note> segment (const Analysis& a)
+    {
+        std::vector<Note> notes;
+        const auto& fr = a.frames;
+        const int n = (int) fr.size();
+        const double frameSec = hop / a.sampleRate;
+        const int minFrames = juce::jmax (3, (int) std::round (0.06 / frameSec));
+        const int look = juce::jmax (2, (int) std::round (0.04 / frameSec));
+
+        auto medianOf = [&] (int from, int to)
+        {
+            std::vector<float> v;
+            for (int i = juce::jmax (0, from); i < juce::jmin (n, to); ++i) if (fr[(size_t) i].midi > 0) v.push_back (fr[(size_t) i].midi);
+            if (v.empty()) return 0.0f;
+            std::nth_element (v.begin(), v.begin() + (long) v.size() / 2, v.end());
+            return v[v.size() / 2];
+        };
+
+        auto emit = [&] (int s, int e)
+        {
+            if (e - s < minFrames) return;
+            Note note;
+            note.firstFrame = s; note.lastFrame = e - 1;
+            note.start = juce::jmax (0.0, a.frameTime (s) - 0.5 * frameSec);
+            note.end = a.frameTime (e - 1) + 0.5 * frameSec;
+            const int len = e - s;
+            note.centre = medianOf (s + len / 5, e - len / 5);
+            notes.push_back (note);
+        };
+
+        int i = 0;
+        while (i < n)
+        {
+            while (i < n && fr[(size_t) i].midi <= 0) ++i;
+            if (i >= n) break;
+            int runStart = i;
+            int gap = 0;
+            int j = i;
+            for (; j < n; ++j)
+            {
+                if (fr[(size_t) j].midi <= 0) { if (++gap > 2) break; }
+                else gap = 0;
+            }
+            const int runEnd = j - gap;   // exclusive
+
+            // split points inside the run
+            int segStart = runStart;
+            for (int k = runStart + look; k < runEnd - look; ++k)
+            {
+                const float before = medianOf (k - look, k), after = medianOf (k, k + look);
+                const bool pitchStep = before > 0 && after > 0 && std::abs (after - before) > 0.7f
+                                       && std::abs (fr[(size_t) k].midi - after) < std::abs (fr[(size_t) k - 1].midi - after);
+                float lvMin = 0, lvNow = fr[(size_t) k].levelDb;
+                lvMin = fr[(size_t) juce::jmax (runStart, k - look)].levelDb;
+                for (int q = juce::jmax (runStart, k - look); q < k; ++q) lvMin = juce::jmin (lvMin, fr[(size_t) q].levelDb);
+                const bool reattack = lvNow - lvMin > 9.0f && fr[(size_t) k - 1].levelDb < lvNow - 3.0f;
+                if ((pitchStep || reattack) && k - segStart >= minFrames)
+                {
+                    // refine: the frame where the pitch is closest to halfway between
+                    emit (segStart, k);
+                    segStart = k;
+                    k += minFrames - 1;
+                }
+            }
+            emit (segStart, runEnd);
+            i = j;
+        }
+        return notes;
+    }
+
+    //==============================================================================
+    /** Slow (drift) and fast (modulation) parts of a note's pitch, per frame, relative to centre. */
+    inline void decompose (const Analysis& a, const Note& note, std::vector<float>& drift, std::vector<float>& modulation)
+    {
+        const int s = note.firstFrame, e = note.lastFrame + 1, len = juce::jmax (0, e - s);
+        drift.assign ((size_t) len, 0.0f);
+        modulation.assign ((size_t) len, 0.0f);
+        const int half = juce::jmax (1, (int) std::round (0.06 * a.sampleRate / hop));   // ~120 ms moving average: < 4 Hz
+        for (int i = 0; i < len; ++i)
+        {
+            double sum = 0; int cnt = 0;
+            for (int j = i - half; j <= i + half; ++j)
+                if (j >= 0 && j < len && a.frames[(size_t) (s + j)].midi > 0) { sum += a.frames[(size_t) (s + j)].midi; ++cnt; }
+            const double slow = cnt > 0 ? sum / cnt : note.centre;
+            const double m = a.frames[(size_t) (s + i)].midi > 0 ? a.frames[(size_t) (s + i)].midi : slow;
+            drift[(size_t) i] = (float) (slow - note.centre);
+            modulation[(size_t) i] = (float) (m - slow);
+        }
+    }
+
+    //==============================================================================
+    // Scales
+
+    struct Scale
+    {
+        int root = 0;           // 0 = C
+        int type = 0;           // index into types()
+        static const juce::StringArray& types()
+        {
+            static const juce::StringArray t { "Chromatic", "Major", "Natural minor", "Harmonic minor", "Melodic minor", "Dorian", "Phrygian",
+                                               "Lydian", "Mixolydian", "Locrian", "Major pentatonic", "Minor pentatonic", "Blues", "Whole tone" };
+            return t;
+        }
+        std::vector<int> steps() const
+        {
+            static const std::vector<std::vector<int>> s {
+                { 0,1,2,3,4,5,6,7,8,9,10,11 }, { 0,2,4,5,7,9,11 }, { 0,2,3,5,7,8,10 }, { 0,2,3,5,7,8,11 }, { 0,2,3,5,7,9,11 },
+                { 0,2,3,5,7,9,10 }, { 0,1,3,5,7,8,10 }, { 0,2,4,6,7,9,11 }, { 0,2,4,5,7,9,10 }, { 0,1,3,5,6,8,10 },
+                { 0,2,4,7,9 }, { 0,3,5,7,10 }, { 0,3,5,6,7,10 }, { 0,2,4,6,8,10 } };
+            return s[(size_t) juce::jlimit (0, (int) s.size() - 1, type)];
+        }
+        /** Nearest pitch (MIDI, integer) of the scale. */
+        double snap (double midi) const
+        {
+            double best = std::round (midi), bestDist = 1e9;
+            for (int octave = -1; octave <= 1; ++octave)
+                for (int st : steps())
+                {
+                    const double cand = std::floor ((midi - root) / 12.0 + octave) * 12.0 + root + st;
+                    if (std::abs (cand - midi) < bestDist) { bestDist = std::abs (cand - midi); best = cand; }
+                }
+            return best;
+        }
+    };
+
+    /** Correct pitch: move each note's centre toward the nearest scale pitch (amount 0-1) and
+        straighten its drift (driftAmount = 1 - straighten). Modulation (vibrato) is kept. */
+    inline void correctPitch (std::vector<Note>& notes, const Scale& scale, double centreAmount, double straighten, const std::vector<int>& which = {})
+    {
+        for (size_t i = 0; i < notes.size(); ++i)
+        {
+            if (! which.empty() && std::find (which.begin(), which.end(), (int) i) == which.end()) continue;
+            auto& n = notes[i];
+            const double target = scale.snap (n.centre + n.pitchOffset);
+            n.pitchOffset += (target - (n.centre + n.pitchOffset)) * centreAmount;
+            n.driftAmount = juce::jlimit (0.0, 2.0, 1.0 - straighten);
+        }
+    }
+
+    /** Quantise note starts toward a grid (seconds), keeping each note's length. */
+    inline void quantiseTime (std::vector<Note>& notes, double gridSeconds, double gridOffset, double amount, const std::vector<int>& which = {})
+    {
+        if (gridSeconds <= 0) return;
+        for (size_t i = 0; i < notes.size(); ++i)
+        {
+            if (! which.empty() && std::find (which.begin(), which.end(), (int) i) == which.end()) continue;
+            auto& n = notes[i];
+            const double s = n.editedStart(), len = n.editedEnd() - s;
+            const double q = std::round ((s - gridOffset) / gridSeconds) * gridSeconds + gridOffset;
+            n.newStart = s + (q - s) * amount;
+            n.newEnd = n.newStart + len;
+        }
+    }
+
+    /** Splits note i at time t (both halves keep the edits). */
+    inline bool splitNote (std::vector<Note>& notes, const Analysis& a, size_t i, double t)
+    {
+        if (i >= notes.size()) return false;
+        auto n = notes[i];
+        if (t <= n.start + 0.03 || t >= n.end - 0.03) return false;
+        Note left = n, right = n;
+        const int f = a.frameAt (t);
+        left.end = t; left.lastFrame = juce::jmax (left.firstFrame, f - 1);
+        right.start = t; right.firstFrame = juce::jmin (right.lastFrame, f);
+        left.newStart = n.newStart; left.newEnd = -1; right.newStart = -1; right.newEnd = n.newEnd;
+        auto centreOf = [&] (const Note& x)
+        {
+            std::vector<float> v;
+            for (int k = x.firstFrame; k <= x.lastFrame; ++k) if (a.frames[(size_t) k].midi > 0) v.push_back (a.frames[(size_t) k].midi);
+            if (v.empty()) return x.centre;
+            std::nth_element (v.begin(), v.begin() + (long) v.size() / 2, v.end());
+            return (double) v[v.size() / 2];
+        };
+        left.centre = centreOf (left); right.centre = centreOf (right);
+        notes[i] = left;
+        notes.insert (notes.begin() + (long) i + 1, right);
+        return true;
+    }
+
+    /** Merges note i with the next one. */
+    inline bool mergeWithNext (std::vector<Note>& notes, const Analysis& a, size_t i)
+    {
+        if (i + 1 >= notes.size()) return false;
+        auto n = notes[i];
+        const auto& m = notes[i + 1];
+        n.end = m.end; n.lastFrame = m.lastFrame; n.newEnd = m.newEnd;
+        std::vector<float> v;
+        for (int k = n.firstFrame; k <= n.lastFrame; ++k) if (a.frames[(size_t) k].midi > 0) v.push_back (a.frames[(size_t) k].midi);
+        if (! v.empty()) { std::nth_element (v.begin(), v.begin() + (long) v.size() / 2, v.end()); n.centre = v[v.size() / 2]; }
+        notes[i] = n;
+        notes.erase (notes.begin() + (long) i + 1);
+        return true;
+    }
+
+    //==============================================================================
+    // Rendering
+
+    /** Edited pitch minus original pitch (semitones) at frame f, and the formant shift. */
+    struct PitchPlan
+    {
+        std::vector<float> shift, formant;    // per frame
+    };
+
+    inline PitchPlan planPitch (const Analysis& a, const std::vector<Note>& notes)
+    {
+        PitchPlan p;
+        const size_t n = a.frames.size();
+        p.shift.assign (n, 0.0f);
+        p.formant.assign (n, 0.0f);
+        std::vector<char> owned (n, 0);
+        std::vector<float> drift, mod;
+        for (auto& note : notes)
+        {
+            if (! note.pitchEdited()) continue;
+            decompose (a, note, drift, mod);
+            for (int f = note.firstFrame; f <= note.lastFrame; ++f)
+            {
+                const auto k = (size_t) (f - note.firstFrame);
+                // edited = centre + offset + driftAmount * drift + modAmount * mod; original = centre + drift + mod
+                p.shift[(size_t) f] = (float) (note.pitchOffset + (note.driftAmount - 1.0) * drift[k] + (note.modulationAmount - 1.0) * mod[k]);
+                p.formant[(size_t) f] = (float) note.formantShift;
+                owned[(size_t) f] = 1;
+            }
+        }
+        // glide between edited and unedited neighbours over ~25 ms instead of jumping
+        const int ramp = juce::jmax (1, (int) std::round (0.025 * a.sampleRate / hop));
+        std::vector<float> s = p.shift;
+        for (size_t f = 0; f < n; ++f)
+            if (! owned[f])
+            {
+                float best = 0; int dist = ramp + 1;
+                for (int d = 1; d <= ramp; ++d)
+                {
+                    if (f >= (size_t) d && owned[f - (size_t) d] && d < dist) { dist = d; best = p.shift[f - (size_t) d]; }
+                    if (f + (size_t) d < n && owned[f + (size_t) d] && d < dist) { dist = d; best = p.shift[f + (size_t) d]; }
+                }
+                if (dist <= ramp) s[f] = best * (1.0f - (float) dist / (float) (ramp + 1));
+            }
+        p.shift = s;
+        return p;
+    }
+
+    /** Piecewise-linear time map (original source time -> edited time) from the notes' timing edits. */
+    struct TimeMap
+    {
+        std::vector<std::pair<double, double>> anchors;   // sorted by original time
+        double map (double t) const
+        {
+            if (anchors.empty()) return t;
+            if (t <= anchors.front().first) return t + (anchors.front().second - anchors.front().first);
+            for (size_t i = 1; i < anchors.size(); ++i)
+                if (t <= anchors[i].first)
+                {
+                    const auto [a0, b0] = anchors[i - 1];
+                    const auto [a1, b1] = anchors[i];
+                    return a1 > a0 ? b0 + (t - a0) * (b1 - b0) / (a1 - a0) : b1;
+                }
+            return t + (anchors.back().second - anchors.back().first);
+        }
+        double slope (double t) const { return (map (t + 0.001) - map (t - 0.001)) / 0.002; }
+        double inverse (double u) const
+        {
+            TimeMap inv;
+            for (auto [x, y] : anchors) inv.anchors.push_back ({ y, x });
+            return inv.map (u);
+        }
+    };
+
+    inline TimeMap planTime (const std::vector<Note>& notes)
+    {
+        TimeMap m;
+        for (size_t i = 0; i < notes.size(); ++i)
+        {
+            const auto& n = notes[i];
+            if (! n.timeEdited()) continue;
+            // the gap before the note absorbs the move: anchor at the previous note's end (or 50 ms before)
+            const double prevEnd = i > 0 ? notes[i - 1].end : juce::jmax (0.0, n.start - 0.05);
+            const double nextStart = i + 1 < notes.size() ? notes[i + 1].start : n.end + 0.05;
+            const double s = juce::jlimit (prevEnd + 0.005, nextStart - 0.01, n.editedStart());
+            const double e = juce::jlimit (s + 0.02, nextStart - 0.002, n.editedEnd());
+            m.anchors.push_back ({ prevEnd, i > 0 ? prevEnd : prevEnd });
+            m.anchors.push_back ({ n.start, s });
+            m.anchors.push_back ({ n.end, e });
+            m.anchors.push_back ({ nextStart, nextStart });
+        }
+        std::sort (m.anchors.begin(), m.anchors.end());
+        m.anchors.erase (std::unique (m.anchors.begin(), m.anchors.end(), [] (auto& x, auto& y) { return std::abs (x.first - y.first) < 1e-9; }), m.anchors.end());
+        return m;
+    }
+
+    inline double& pitchLeadRef() { static double v = 0; return v; }   // test hook: extra lead (s)
+
+    /** Renders the edits. Returns a buffer the size of `source`; untouched regions are exact copies. */
+    inline juce::AudioBuffer<float> render (const juce::AudioBuffer<float>& source, double fs, const Analysis& a, const std::vector<Note>& notes)
+    {
+        juce::AudioBuffer<float> out (source);
+        const int nch = source.getNumChannels(), total = source.getNumSamples();
+        const auto pitch = planPitch (a, notes);
+        const auto time = planTime (notes);
+
+        // islands of processing: around every note with pitch or time edits
+        std::vector<std::pair<double, double>> islands;
+        const double pad = 0.06;
+        for (size_t i = 0; i < notes.size(); ++i)
+        {
+            const auto& n = notes[i];
+            if (! n.pitchEdited() && ! n.timeEdited()) continue;
+            double s = n.start - pad, e = n.end + pad;
+            if (n.timeEdited())
+            {
+                s = juce::jmin (s, (i > 0 ? notes[i - 1].end : n.start - 0.05) - pad);
+                e = juce::jmax (e, (i + 1 < notes.size() ? notes[i + 1].start : n.end + 0.05) + pad);
+            }
+            s = juce::jmax (0.0, s); e = juce::jmin (total / fs, e);
+            if (! islands.empty() && s <= islands.back().second) islands.back().second = juce::jmax (islands.back().second, e);
+            else islands.push_back ({ s, e });
+        }
+
+        const int fade = (int) (0.010 * fs);
+        for (auto [is, ie] : islands)
+        {
+            const int s0 = (int) (is * fs), s1 = juce::jmin (total, (int) (ie * fs));
+            if (s1 - s0 < 4 * hop) continue;
+            using RB = RubberBand::RubberBandStretcher;
+            const int len = s1 - s0;
+
+            // 1. timing: offline stretch with keyframes on the note boundaries (exact placement)
+            juce::AudioBuffer<float> warped (nch, len);
+            for (int c = 0; c < nch; ++c) warped.copyFrom (c, 0, source, c, s0, len);
+            bool anyTime = false;
+            for (auto& [x, y] : time.anchors) if (x > is && x < ie && std::abs (x - y) > 1e-6) anyTime = true;
+            if (anyTime)
+            {
+                RB off ((size_t) fs, (size_t) nch, RB::OptionEngineFiner | RB::OptionFormantPreserved | RB::OptionChannelsTogether);
+                off.setExpectedInputDuration ((size_t) len);
+                off.setTimeRatio (1.0);
+                std::map<size_t, size_t> keys;
+                for (auto& [x, y] : time.anchors)
+                    if (x > is && x < ie)
+                        keys[(size_t) juce::jlimit (0, len, (int) std::round ((x - is) * fs))] = (size_t) juce::jlimit (0, len, (int) std::round ((y - is) * fs));
+                off.setKeyFrameMap (keys);
+                std::vector<const float*> ip ((size_t) nch);
+                for (int c = 0; c < nch; ++c) ip[(size_t) c] = source.getReadPointer (c, s0);
+                off.study (ip.data(), (size_t) len, true);
+                juce::AudioBuffer<float> got (nch, len + 16384);
+                got.clear();
+                int pos = 0;
+                std::vector<float*> op ((size_t) nch);
+                auto drain = [&]
+                {
+                    for (int av = (int) off.available(); av > 0; av = (int) off.available())
+                    {
+                        const int k = juce::jmin (av, got.getNumSamples() - pos);
+                        if (k <= 0) { std::vector<float> sink ((size_t) av); std::vector<float*> sp ((size_t) nch, sink.data()); off.retrieve (sp.data(), (size_t) av); continue; }
+                        for (int c = 0; c < nch; ++c) op[(size_t) c] = got.getWritePointer (c, pos);
+                        off.retrieve (op.data(), (size_t) k);
+                        pos += k;
+                    }
+                };
+                // feed in the sizes the stretcher asks for, collecting output as it comes
+                for (int fed = 0; fed < len;)
+                {
+                    const int want = juce::jlimit (1, len - fed, (int) juce::jmax ((size_t) 256, off.getSamplesRequired()));
+                    for (int c = 0; c < nch; ++c) ip[(size_t) c] = source.getReadPointer (c, s0 + fed);
+                    fed += want;
+                    off.process (ip.data(), (size_t) want, fed >= len);
+                    drain();
+                }
+                for (int guard = 0; guard < 1000 && off.available() >= 0; ++guard) { drain(); if (off.available() == 0) juce::Thread::sleep (0); }
+                for (int c = 0; c < nch; ++c) warped.copyFrom (c, 0, got, c, 0, len);
+            }
+
+            // 2. pitch: realtime-mode stretcher driven by the pitch curve, looked up through the time map
+            bool anyPitch = false;
+            for (auto& n : notes) if (n.pitchEdited() && n.end > is && n.start < ie) anyPitch = true;
+            juce::AudioBuffer<float> rendered (warped);
+            if (anyPitch)
+            {
+            RB rb ((size_t) fs, (size_t) nch, RB::OptionProcessRealTime | RB::OptionEngineFiner | RB::OptionFormantPreserved
+                                              | RB::OptionPitchHighConsistency | RB::OptionChannelsTogether);
+            const int pre = (int) rb.getPreferredStartPad();
+            const int delay = (int) rb.getStartDelay();
+            rendered.clear();
+            int written = -delay;   // output samples to discard first
+            std::vector<const float*> inPtr ((size_t) nch);
+            std::vector<float*> outPtr ((size_t) nch);
+            juce::AudioBuffer<float> zeros (nch, juce::jmax (pre, 4 * hop));
+            zeros.clear();
+            juce::AudioBuffer<float> got (nch, 16384);
+
+            auto pull = [&]
+            {
+                for (;;)
+                {
+                    const int av = (int) rb.available();
+                    if (av <= 0) break;
+                    const int k = juce::jmin (av, got.getNumSamples());
+                    for (int c = 0; c < nch; ++c) outPtr[(size_t) c] = got.getWritePointer (c);
+                    rb.retrieve (outPtr.data(), (size_t) k);
+                    for (int i = 0; i < k; ++i, ++written)
+                        if (written >= 0 && written < rendered.getNumSamples())
+                            for (int c = 0; c < nch; ++c) rendered.setSample (c, written, got.getSample (c, i));
+                }
+            };
+
+            if (pre > 0)
+            {
+                for (int c = 0; c < nch; ++c) inPtr[(size_t) c] = zeros.getReadPointer (c);
+                rb.setPitchScale (1.0);
+                rb.process (inPtr.data(), (size_t) pre, false);
+                pull();
+            }
+            // Ratios set now act on audio that entered Rubber Band earlier (its start delay plus
+            // most of its analysis window): look the pitch curve up that far back.
+            // Measured: a +/-40 cent vibrato cancels to under 2 cents with this lead.
+            const double lead = -(delay + 0.7 * pre) / fs - (fs > 60000.0 ? 0.010 : 0.0) + pitchLeadRef();
+            for (int p = 0; p < len; p += hop)
+            {
+                const int blk = juce::jmin (hop, len - p);
+                const double tw = is + (p + 0.5 * blk) / fs + lead;      // time in the warped audio
+                const int f = a.frameAt (time.inverse (tw));            // where that came from
+                const double semis = f < (int) pitch.shift.size() ? pitch.shift[(size_t) f] : 0.0;
+                const double form = f < (int) pitch.formant.size() ? pitch.formant[(size_t) f] : 0.0;
+                rb.setPitchScale (std::pow (2.0, semis / 12.0));
+                rb.setFormantScale (form != 0.0 ? std::pow (2.0, form / 12.0) / std::pow (2.0, semis / 12.0) : 0.0);
+                for (int c = 0; c < nch; ++c) inPtr[(size_t) c] = warped.getReadPointer (c, p);
+                rb.process (inPtr.data(), (size_t) blk, false);
+                pull();
+            }
+            for (int k = 0; k < 8 && written < rendered.getNumSamples(); ++k)
+            {
+                for (int c = 0; c < nch; ++c) inPtr[(size_t) c] = zeros.getReadPointer (c);
+                rb.process (inPtr.data(), (size_t) zeros.getNumSamples(), k == 7);
+                pull();
+            }
+            }
+
+            // splice in with crossfades at both ends (the pads are unedited, so both sides agree)
+            for (int c = 0; c < nch; ++c)
+                for (int i = 0; i < len; ++i)
+                {
+                    float g = 1.0f;
+                    if (i < fade) g = (float) i / fade;
+                    else if (i >= len - fade) g = (float) (len - 1 - i) / fade;
+                    const float orig = source.getSample (c, s0 + i);
+                    out.setSample (c, s0 + i, orig + g * (rendered.getSample (c, i) - orig));
+                }
+        }
+
+        // gains, with 5 ms ramps, applied at the notes' edited positions
+        const int ramp = (int) (0.005 * fs);
+        for (auto& n : notes)
+        {
+            if (std::abs (n.gainDb) < 1e-6) continue;
+            const float g = juce::Decibels::decibelsToGain ((float) n.gainDb);
+            const int a0 = juce::jmax (0, (int) (time.map (n.start) * fs)), a1 = juce::jmin (total, (int) (time.map (n.end) * fs));
+            for (int i = a0; i < a1; ++i)
+            {
+                float w = 1.0f;
+                if (i - a0 < ramp) w = (float) (i - a0) / ramp;
+                if (a1 - 1 - i < ramp) w = juce::jmin (w, (float) (a1 - 1 - i) / ramp);
+                const float k = 1.0f + (g - 1.0f) * w;
+                for (int c = 0; c < nch; ++c) out.setSample (c, i, out.getSample (c, i) * k);
+            }
+        }
+        return out;
+    }
+
+    //==============================================================================
+    // Persistence: notes and edits as XML (the analysis is recomputed, it is deterministic)
+
+    inline std::unique_ptr<juce::XmlElement> toXml (const std::vector<Note>& notes, const Scale& scale)
+    {
+        auto x = std::make_unique<juce::XmlElement> ("TONKORINOTES");
+        x->setAttribute ("version", 1);
+        x->setAttribute ("root", scale.root);
+        x->setAttribute ("scale", scale.type);
+        for (auto& n : notes)
+        {
+            auto* e = x->createNewChildElement ("N");
+            e->setAttribute ("s", n.start); e->setAttribute ("e", n.end); e->setAttribute ("c", n.centre);
+            e->setAttribute ("f0", n.firstFrame); e->setAttribute ("f1", n.lastFrame);
+            if (n.pitchOffset != 0) e->setAttribute ("po", n.pitchOffset);
+            if (n.driftAmount != 1) e->setAttribute ("da", n.driftAmount);
+            if (n.modulationAmount != 1) e->setAttribute ("ma", n.modulationAmount);
+            if (n.formantShift != 0) e->setAttribute ("fs", n.formantShift);
+            if (n.gainDb != 0) e->setAttribute ("g", n.gainDb);
+            if (n.newStart >= 0) e->setAttribute ("ns", n.newStart);
+            if (n.newEnd >= 0) e->setAttribute ("ne", n.newEnd);
+        }
+        return x;
+    }
+
+    inline std::vector<Note> fromXml (const juce::XmlElement& x, Scale& scale)
+    {
+        std::vector<Note> notes;
+        scale.root = x.getIntAttribute ("root", 0);
+        scale.type = x.getIntAttribute ("scale", 0);
+        for (auto* e : x.getChildWithTagNameIterator ("N"))
+        {
+            Note n;
+            n.start = e->getDoubleAttribute ("s"); n.end = e->getDoubleAttribute ("e"); n.centre = e->getDoubleAttribute ("c");
+            n.firstFrame = e->getIntAttribute ("f0"); n.lastFrame = e->getIntAttribute ("f1");
+            n.pitchOffset = e->getDoubleAttribute ("po", 0); n.driftAmount = e->getDoubleAttribute ("da", 1);
+            n.modulationAmount = e->getDoubleAttribute ("ma", 1); n.formantShift = e->getDoubleAttribute ("fs", 0);
+            n.gainDb = e->getDoubleAttribute ("g", 0); n.newStart = e->getDoubleAttribute ("ns", -1); n.newEnd = e->getDoubleAttribute ("ne", -1);
+            notes.push_back (n);
+        }
+        return notes;
+    }
+}

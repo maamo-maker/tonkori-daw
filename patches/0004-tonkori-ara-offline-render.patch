@@ -1,0 +1,45 @@
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ARANode.cpp b/modules/tracktion_engine/playback/graph/tracktion_ARANode.cpp
+index d67257b..c41d792 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ARANode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_ARANode.cpp
+@@ -118,8 +118,13 @@ ARANode::~ARANode()
+ 
+     if (auto ep = araProxy->getPlugin())
+         if (auto p = ep->getAudioPluginInstance())
++        {
+             p->setPlayHead (nullptr);
+ 
++            if (madeNonRealtime)
++                p->setNonRealtime (false);
++        }
++
+     playhead.reset();
+     araProxy = nullptr;
+ }
+@@ -158,6 +163,14 @@ void ARANode::prepareToPlay (const tracktion::graph::PlaybackInitialisationInfo&
+                 plugin->initialise ({ TimePosition(), info.sampleRate, info.blockSize });
+             }
+ 
++            // Tonkori: an offline render must let the plug-in work as long as it needs (read its
++            // sources synchronously, finish analysis) - mark the instance non-realtime while rendering.
++            if (isOfflineRender && ! p->isNonRealtime())
++            {
++                p->setNonRealtime (true);
++                madeNonRealtime = true;
++            }
++
+             p->setPlayHead (nullptr);
+             playhead = std::make_unique<ARAPlayhead> (*plugin);
+             p->setPlayHead (playhead.get());
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ARANode.h b/modules/tracktion_engine/playback/graph/tracktion_ARANode.h
+index 5552429..7644c38 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ARANode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_ARANode.h
+@@ -46,6 +46,7 @@ private:
+     juce::PluginDescription desc;
+     std::unique_ptr<ARAPlayhead> playhead;
+     bool isOfflineRender = false;
++    bool madeNonRealtime = false;   // Tonkori: restored when the render node goes
+     std::atomic<bool> analysingContent { true };
+ 
+     //==============================================================================

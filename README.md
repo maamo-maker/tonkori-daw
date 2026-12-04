@@ -78,6 +78,20 @@ Mark **Source In / Out** on the takes (Ctrl 1 / Ctrl 2) and **Destination In / O
 
 Tonkori hosts ARA 2 (Celemony's Audio Random Access, through the open ARA SDK pinned in `deps.lock`), as Pro Tools, Logic and Pyramix do. Right-click an audio clip → **Edit with ARA** → Melodyne (or VocAlign, SpectraLayers, RX Spectral Editor, Auto-Tune): the editor opens on that clip and its edits play back in place and are saved with the session. The plug-in must be scanned as VST3 (the default); after updating, Tonkori rechecks the VST3s of ARA vendors once so they are recognised.
 
+## Tonkori Notes (pitch and timing editor, ARA 2)
+
+Tonkori's own note editor, in the spirit of Melodyne, as an ARA 2 plug-in (AU and VST3). It ships inside the app and installs itself into `~/Library/Audio/Plug-Ins` on launch, so Logic, Pro Tools, Cubase, Studio One, Reaper and Pyramix can use it too (the release also has it as a separate zip).
+
+In Tonkori DAW: right-click an audio clip → **Edit with ARA → Tonkori Notes**. Every note becomes a blob on a piano roll, with its pitch curve drawn through it.
+
+- **Pitch & Time** tool: drag a note up or down (snaps to the scale; hold Option for free cents), sideways to move it in time, or by its edge to lengthen or shorten it. Double-click splits; **M** merges with the next note; arrow keys transpose (Shift = octave).
+- **Drift**, **Vibrato**, **Formant**, **Level** tools: drag up or down on notes to keep or straighten slow pitch drift, deepen or remove vibrato, move the formants (timbre) without changing pitch, or change the level.
+- **Correct Pitch** pulls notes to the key and scale (with how far and how much drift to straighten); **Quantise Time** pulls note starts to the grid at the session tempo.
+- Right-click notes for octave moves, straighten, remove vibrato, merge, reset, or detect again. Undo / Redo in the bar.
+- Audio you have not touched plays back bit for bit (checked in every build's self-test); edits render in the background with Rubber Band R3, formant-preserved.
+- Hosts can read the notes as ARA content (audio-to-MIDI in hosts that support it).
+- Inserted as a normal effect (no ARA) it is a live pitch corrector: key, scale, amount and retune speed.
+
 ## Colour waveforms
 
 **View → Waveform Colours**: *Frequency colours* draws the waveform in the colour of what is sounding, as Samplitude's Comparisonics display does (blue sub-bass, magenta bass, red lows, orange low mids, then yellow, green, cyan, white for air); *Pitch colours* follows Sequoia's WaveColor (red low, green mid, blue high, grey for noise). Each file is analysed once in the background. **Clip → Find Similar Sound (Cmd Opt Shift F)** marks every place in the session that sounds like the time selection (or the 300 ms after the insert marker), with a similarity score; **Cmd Opt .** and **Cmd Opt ,** step through them.
@@ -100,7 +114,8 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **Build 6:** pro metering (VU, PPM, K-System, RMS, true peak, correlation, goniometer, spectrum, meter bridge).
 - **Build 7:** Comparisonics / WaveColor waveforms with Find Similar Sound, ARA 2 hosting (Melodyne and others).
 - **Build 8:** source-destination editing, background recording with capture and mirror, punch on the fly, take notes and log, keyboard lock, printable shortcut booklet.
-- **Next:** (Pyramix), background and retrospective recording, shortcut booklet; then the Tonkori Notes pitch editor plug-in, automation, MIDI editing, mastering and delivery, immersive, decomposition.
+- **Build 9:** Tonkori Notes (ARA 2 note editor, AU + VST3, bundled and self-installing; validated with auval and pluginval).
+- **Next:** convert melody / harmony / drums to MIDI, context menus everywhere, ruler drag-zoom, colour themes; then automation, MIDI editing, tempo map and warp, mastering and delivery, immersive, decomposition, launcher, scripting, video tools.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.
 - **M5, scripting:** action list and a script console.

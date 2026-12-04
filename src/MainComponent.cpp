@@ -1209,6 +1209,17 @@ void MainComponent::checkForNewPlugins()
 {
     if (pluginService == nullptr) return;
 
+    // Tonkori Notes ships inside the app: install / update it for every DAW on this Mac, then scan it.
+    const auto changed = tonkori::plugins::bundled::installOrUpdate();
+    if (! changed.isEmpty())
+    {
+        for (auto& d : pluginService->list().getTypes())
+            if (changed.contains (d.fileOrIdentifier)) pluginService->list().removeType (d);
+        statusBar.flashMessage ("Tonkori Notes (AU + VST3, ARA) installed in your plug-in folders: adding it to the plug-in list");
+        tonkori::plugins::ui::showScanWindow (tonkori::plugins::Service::ScanMode::newOnly);
+        return;
+    }
+
     // Lists scanned before ARA hosting existed don't know which plug-ins are ARA editors:
     // rescan the VST3s of the vendors that make them, once.
     if (! props().getBoolValue ("tkAraRescanDone", false) && pluginService->list().getNumTypes() > 0)

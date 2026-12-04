@@ -549,6 +549,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 
 #include "M2Tests.inc"
 #include "M5Tests.inc"
+#include "M6Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -616,6 +617,8 @@ int main (int argc, char* argv[])
         spectralColourTests (engine, dir);
         std::cout << "[15] Video import / export" << std::endl;
         videoTests (engine, dir);
+        std::cout << "[22] Tonkori Notes plug-in (live correction; ARA in the engine)" << std::endl;
+        notesPluginTests (engine, dir);
     }
 
     std::cout << "[16] Plug-in library (dedupe, versions, categories, search)" << std::endl;
@@ -623,6 +626,8 @@ int main (int argc, char* argv[])
    #if JUCE_MAC
     macAudioUnitScanTests();
    #endif
+    std::cout << "[21] Tonkori Notes engine (pitch, notes, edits, rendering)" << std::endl;
+    notesTests();
     std::cout << "[20] Background recording (rolling segments, mirror, read-back)" << std::endl;
     backgroundRecorderTests (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tonkori-selftest"));
     std::cout << "[17] Pro meters: VU, PPM, RMS / K-System, correlation, true peak" << std::endl;

@@ -114,9 +114,50 @@ if (TONKORI_BUILD_TESTS)
     target_sources(TonkoriSelfTest PRIVATE tests/EngineSelfTest.cpp ${TONKORI_ENGINE_SOURCES})
     tonkori_configure(TonkoriSelfTest)
     # On the Mac the test also scans Apple's Audio Units through the plug-in scan helper code.
+    # It also hosts the Tonkori Notes VST3 (live mode, and ARA through the engine, as the app does).
     if (APPLE)
-        target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=0)
+        target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_AU=1)
     else()
-        target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_AU=0 JUCE_PLUGINHOST_VST3=0)
+        target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_AU=0)
     endif()
+    target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
+        TONKORI_NOTES_VST3_PATH="${CMAKE_BINARY_DIR}/TonkoriNotes_artefacts/$<CONFIG>/VST3/Tonkori Notes.vst3")
+    target_include_directories(TonkoriSelfTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/libs/ara_sdk
+        ${TE_DIR}/modules/juce/modules/juce_audio_processors_headless/format_types/VST3_SDK)
+endif()
+
+#==============================================================================
+# Tonkori Notes: note-based pitch and timing editor, ARA 2 plug-in (AU + VST3; VST3 on Linux).
+if (APPLE)
+    set(TONKORI_NOTES_FORMATS AU VST3)
+else()
+    set(TONKORI_NOTES_FORMATS VST3)
+endif()
+juce_add_plugin(TonkoriNotes
+    PRODUCT_NAME "Tonkori Notes"
+    VERSION ${PROJECT_VERSION}
+    COMPANY_NAME "Tonkori"
+    BUNDLE_ID "com.tonkori.notes"
+    PLUGIN_MANUFACTURER_CODE Tkor
+    PLUGIN_CODE Tknt
+    FORMATS ${TONKORI_NOTES_FORMATS}
+    IS_SYNTH FALSE
+    NEEDS_MIDI_INPUT FALSE
+    IS_ARA_EFFECT TRUE
+    ARA_ANALYSIS_TYPES kARAContentTypeNotes
+    ARA_PLAYBACK_TRANSFORMATIONS kARAPlaybackTransformationNoChanges
+    VST3_CATEGORIES Fx Pitch Shift
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    COPY_PLUGIN_AFTER_BUILD FALSE)
+target_sources(TonkoriNotes PRIVATE src/notes/NotesPlugin.cpp src/notes/RubberBandBuild.cpp)
+target_include_directories(TonkoriNotes PRIVATE src ${CMAKE_CURRENT_SOURCE_DIR}/libs)
+target_compile_definitions(TonkoriNotes PUBLIC
+    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
+target_link_libraries(TonkoriNotes PRIVATE
+    juce::juce_audio_utils juce::juce_dsp juce::juce_gui_extra
+    juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
+
+if (TONKORI_BUILD_TESTS)
+    add_dependencies(TonkoriSelfTest TonkoriNotes_VST3)
 endif()

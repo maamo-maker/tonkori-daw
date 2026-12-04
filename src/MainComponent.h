@@ -23,6 +23,7 @@
 #include "ui/SettingsWindow.h"
 #include "ui/PluginMenu.h"
 #include "plugins/PluginUI.h"
+#include "plugins/BundledPlugins.h"
 #include "ui/ProMeters.h"
 #include "engine/BackgroundRecorder.h"
 #include "ui/LoudnessMeter.h"
