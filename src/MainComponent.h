@@ -24,6 +24,7 @@
 #include "ui/PluginMenu.h"
 #include "plugins/PluginUI.h"
 #include "ui/ProMeters.h"
+#include "engine/BackgroundRecorder.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
 #include "PluginScanner.h"
@@ -70,7 +71,9 @@ namespace Cmd
         metronome, engineOnOff,
         // Plug-ins and tracks (build 5)
         pluginSearch, pluginScanNew, pluginRescanAll, pluginRetryFailed, insertInstrumentTrack, goToStart,
-        meterBridge, findSimilar, nextSimilar, prevSimilar, clearSimilar
+        meterBridge, findSimilar, nextSimilar, prevSimilar, clearSimilar,
+        sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear,
+        bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, takeNote, takeLog
     };
 }
 
@@ -207,6 +210,19 @@ private:
     void showMeterBridge();
     std::unique_ptr<tonkori::ui::spectral::Cache> spectralCache;
     void findSimilarSound();
+    void setSourceDestPoint (int which);
+    tonkori::bgrec::Recorder bgRecorder;
+    struct TransportSample { juce::int64 deviceSample; double seconds; bool playing; };
+    std::deque<TransportSample> transportHistory;
+    void setBackgroundRecording (bool on);
+    void showBackgroundRecordingSettings();
+    void captureLast (double seconds);
+    void quickPunchToggle();
+    void addTakeNote();
+    void showTakeLog();
+    void mirrorNewTakes (const juce::Array<juce::File>&);
+    std::unique_ptr<ToolWindow> takeLogWindow;
+    void performSourceDest (bool insert);
     void jumpSimilar (int delta);
     void setWaveMode (tonkori::ui::spectral::Mode);
     void insertPluginOnSelectedTrack();

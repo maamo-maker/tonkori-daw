@@ -375,3 +375,168 @@ static void spectralColourTests (te::Engine& engine, const juce::File& dir)
     check (foundRepeat && ! wrong, "Find Similar Sound: the 90 Hz pattern at 1.3 s finds its repeat at 8-9 s and nothing else ("
                                      + juce::String ((int) matches.size()) + " marks)");
 }
+
+//==============================================================================
+#include "model/SourceDest.h"
+
+/** Source-destination edits, checked sample by sample on the rendered destination track. */
+static void sourceDestTests (te::Engine& engine, const juce::File& dir)
+{
+    namespace sd = tonkori::srcdest;
+    const double rate = 48000.0;
+    auto srcFile = writeNoise (dir, "sd-source", rate, 10.0, 11, 0.5f);
+    auto dstFile = writeNoise (dir, "sd-master", rate, 10.0, 12, 0.5f);
+    double r = 0;
+    const auto src = readAll (srcFile, r), dst = readAll (dstFile, r);
+
+    auto setup = [&] (const juce::String& name)
+    {
+        auto e = newEdit (engine, dir, name, 2);
+        auto tracks = te::getAudioTracks (*e);
+        tracks[0]->insertWaveClip ("take", srcFile, { { 0_tp, te::TimePosition::fromSeconds (10.0) }, {} }, false);
+        tracks[1]->insertWaveClip ("master", dstFile, { { 0_tp, te::TimePosition::fromSeconds (10.0) }, {} }, false);
+        return e;
+    };
+    auto points = [] (te::Edit& e)
+    {
+        sd::Points p;
+        auto tracks = te::getAudioTracks (e);
+        p.srcTracks.add (tracks[0]->itemID);
+        p.dstTracks.add (tracks[1]->itemID);
+        return p;
+    };
+    const int xf = (int) (0.005 * rate);   // half of the 10 ms crossfade around each splice
+
+    // 3-point overwrite: source 2-3 s -> destination at 5 s
+    {
+        auto e = setup ("sd-3pt");
+        auto p = points (*e);
+        p.srcIn = 2.0; p.srcOut = 3.0; p.dstIn = 5.0;
+        auto plan = sd::perform (*e, p, sd::Mode::overwrite, 0.010);
+        auto out = renderTracks (engine, *e, { te::getAudioTracks (*e)[1] }, dir.getChildFile ("sd-3pt.wav"), rate, 10.0);
+        juce::AudioBuffer<float> expect (dst);
+        for (int c = 0; c < 2; ++c) expect.copyFrom (c, (int) (5.0 * rate), src, c, (int) (2.0 * rate), (int) rate);
+        const double inside = maxAbsDiff (out, expect, (int) (5.0 * rate) + xf, (int) (6.0 * rate) - xf);
+        const double before = maxAbsDiff (out, expect, 0, (int) (5.0 * rate) - xf);
+        const double after = maxAbsDiff (out, expect, (int) (6.0 * rate) + xf, (int) (10.0 * rate));
+        std::cout << "        " << plan.kind << ": inside " << dbStr (inside) << ", before " << dbStr (before) << ", after " << dbStr (after) << std::endl;
+        check (plan.ok && inside < 1e-5 && before < 1e-5 && after < 1e-5, "Source-destination 3-point overwrite: source 2-3 s lands exactly at 5-6 s, the rest untouched");
+        check (p.dstIn.has_value() && std::abs (*p.dstIn - 6.0) < 1e-9 && ! p.srcIn, "Source-destination: Destination In moves to the end of the edit for the next one");
+    }
+
+    // backtimed 3-point: source 2-3 s ending at destination 8 s
+    {
+        auto e = setup ("sd-back");
+        auto p = points (*e);
+        p.srcIn = 2.0; p.srcOut = 3.0; p.dstOut = 8.0;
+        auto plan = sd::perform (*e, p, sd::Mode::overwrite, 0.010);
+        auto out = renderTracks (engine, *e, { te::getAudioTracks (*e)[1] }, dir.getChildFile ("sd-back.wav"), rate, 10.0);
+        juce::AudioBuffer<float> expect (dst);
+        for (int c = 0; c < 2; ++c) expect.copyFrom (c, (int) (7.0 * rate), src, c, (int) (2.0 * rate), (int) rate);
+        check (plan.ok && plan.kind.contains ("backtimed") && maxAbsDiff (out, expect, (int) (7.0 * rate) + xf, (int) (8.0 * rate) - xf) < 1e-5,
+               "Source-destination backtimed 3-point: the edit ends exactly at Destination Out");
+    }
+
+    // insert: room opens, later material moves by the edit length
+    {
+        auto e = setup ("sd-ins");
+        auto p = points (*e);
+        p.srcIn = 2.0; p.srcOut = 3.0; p.dstIn = 5.0;
+        auto plan = sd::perform (*e, p, sd::Mode::insert, 0.010);
+        auto out = renderTracks (engine, *e, { te::getAudioTracks (*e)[1] }, dir.getChildFile ("sd-ins.wav"), rate, 11.0);
+        juce::AudioBuffer<float> expect (2, (int) (11.0 * rate));
+        for (int c = 0; c < 2; ++c)
+        {
+            expect.copyFrom (c, 0, dst, c, 0, (int) (5.0 * rate));
+            expect.copyFrom (c, (int) (5.0 * rate), src, c, (int) (2.0 * rate), (int) rate);
+            expect.copyFrom (c, (int) (6.0 * rate), dst, c, (int) (5.0 * rate), (int) (5.0 * rate));
+        }
+        const double d = juce::jmax (maxAbsDiff (out, expect, 0, (int) (5.0 * rate) - xf), maxAbsDiff (out, expect, (int) (5.0 * rate) + xf, (int) (6.0 * rate) - xf),
+                                     maxAbsDiff (out, expect, (int) (6.0 * rate) + xf, (int) (11.0 * rate) - 64));
+        check (plan.ok && d < 1e-5, "Source-destination insert: source placed at 5 s, the master after it pushed back 1 s (" + dbStr (d) + ")");
+    }
+
+    // 4-point fit: 1 s of source into 1.25 s of destination
+    {
+        auto e = setup ("sd-fit");
+        auto p = points (*e);
+        p.srcIn = 2.0; p.srcOut = 3.0; p.dstIn = 5.0; p.dstOut = 6.25;
+        auto plan = sd::perform (*e, p, sd::Mode::overwrite, 0.010);
+        double copied = 0;
+        for (auto* c : te::getAudioTracks (*e)[1]->getClips())
+            if (std::abs (c->getPosition().getStart().inSeconds() - 5.0) < 0.006) copied = c->getPosition().getLength().inSeconds();
+        check (plan.ok && std::abs (plan.stretch - 1.25) < 1e-9 && copied > 1.24 && copied < 1.27,
+               "Source-destination 4-point fit: the source is stretched to fill the destination (" + juce::String (copied, 3) + " s)");
+    }
+
+    // 2-point and errors
+    {
+        auto e = setup ("sd-2pt");
+        auto p = points (*e);
+        p.srcIn = 8.0; p.dstIn = 1.0;
+        auto plan = sd::resolve (*e, p);
+        check (plan.ok && plan.kind == "2-point" && std::abs (plan.dstOut - 3.0) < 1e-6, "Source-destination 2-point: source to the end of its material (8-10 s -> 1-3 s)");
+        sd::Points bad;
+        bad.srcIn = 1.0;
+        check (! sd::resolve (*e, bad).ok, "Source-destination: incomplete points are refused with a message");
+    }
+}
+
+//==============================================================================
+#include "engine/BackgroundRecorder.h"
+
+/** Background recording: a known signal goes in block by block, as from a device; it must come
+    back sample-exact from the segments, across segment boundaries, and old segments must go. */
+static void backgroundRecorderTests (const juce::File& dir)
+{
+    namespace bg = tonkori::bgrec;
+    const double rate = 48000.0;
+    const int chans = 4, block = 512;
+    bg::Recorder rec;
+    bg::Recorder::Settings s;
+    s.folder = dir.getChildFile ("Background");
+    s.mirrorFolder = dir.getChildFile ("Background mirror");
+    s.segmentSeconds = 0.5;
+    s.minutesToKeep = 1.5 / 60.0;     // keep 1.5 s
+    rec.prepare (rate, chans);
+
+    auto value = [] (int ch, juce::int64 i) { return (float) (0.5 * std::sin (0.001 * (double) i * (ch + 1)) + 0.001 * ch); };
+    std::vector<std::vector<float>> data ((size_t) chans, std::vector<float> ((size_t) block));
+    std::vector<const float*> ptrs ((size_t) chans);
+    juce::int64 n = 0;
+
+    // half a second before recording starts: counted, not written
+    for (; n < (juce::int64) (0.5 * rate); n += block)
+    {
+        for (int c = 0; c < chans; ++c) { for (int i = 0; i < block; ++i) data[(size_t) c][(size_t) i] = value (c, n + i); ptrs[(size_t) c] = data[(size_t) c].data(); }
+        rec.process (ptrs.data(), chans, block);
+    }
+    rec.startRecording (s);
+    const auto startedAt = n;
+    for (; n < startedAt + (juce::int64) (3.0 * rate); n += block)
+    {
+        for (int c = 0; c < chans; ++c) { for (int i = 0; i < block; ++i) data[(size_t) c][(size_t) i] = value (c, n + i); ptrs[(size_t) c] = data[(size_t) c].data(); }
+        rec.process (ptrs.data(), chans, block);
+        if ((n / block) % 8 == 0) juce::Thread::sleep (1);   // roughly real-time-ish pacing for the writer
+    }
+    rec.flushNow();
+
+    // the last second of channels 2 and 0, across segment boundaries
+    const auto from = n - (juce::int64) rate;
+    auto back = rec.read (from, (int) rate, { 2, 0 });
+    double err = 0;
+    for (int i = 0; i < (int) rate; ++i)
+    {
+        err = juce::jmax (err, (double) std::abs (back.getSample (0, i) - value (2, from + i)));
+        err = juce::jmax (err, (double) std::abs (back.getSample (1, i) - value (0, from + i)));
+    }
+    const auto segs = rec.getSegments();
+    std::cout << "        " << segs.size() << " segments kept, overruns " << rec.overruns() << ", read-back max error " << err << std::endl;
+    check (err == 0.0, "Background recording: the last second of any inputs reads back sample-exact (32-bit float)");
+    check (segs.size() <= 5 && segs.front().startSample > startedAt, "Background recording: segments outside the window are deleted");
+    rec.stopRecording();
+
+    int mirrored = 0;
+    for (auto& sg : rec.getSegments()) if (sg.mirror.existsAsFile() && sg.mirror.getSize() == sg.file.getSize()) ++mirrored;
+    check (mirrored == (int) rec.getSegments().size(), "Background recording: every segment is mirrored to the second folder, same size");
+}

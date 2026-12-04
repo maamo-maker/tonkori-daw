@@ -610,6 +610,8 @@ int main (int argc, char* argv[])
         stemTests (engine, dir);
         std::cout << "[12] Time-stretch and pitch" << std::endl;
         stretchTests (engine, dir);
+        std::cout << "[19] Source-destination editing (Pyramix 2/3/4-point)" << std::endl;
+        sourceDestTests (engine, dir);
         std::cout << "[18] Colour waveforms and Find Similar Sound" << std::endl;
         spectralColourTests (engine, dir);
         std::cout << "[15] Video import / export" << std::endl;
@@ -621,6 +623,8 @@ int main (int argc, char* argv[])
    #if JUCE_MAC
     macAudioUnitScanTests();
    #endif
+    std::cout << "[20] Background recording (rolling segments, mirror, read-back)" << std::endl;
+    backgroundRecorderTests (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tonkori-selftest"));
     std::cout << "[17] Pro meters: VU, PPM, RMS / K-System, correlation, true peak" << std::endl;
     meterTests();
     std::cout << "[13] Loudness (ITU-R BS.1770-4, EBU 3341/3342)" << std::endl;

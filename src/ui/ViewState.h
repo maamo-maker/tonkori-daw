@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "SpectralColour.h"
+#include "../model/SourceDest.h"
 #include <optional>
 
 namespace te = tracktion;
@@ -83,7 +84,8 @@ namespace tonkori::ui
         spectral::Cache* spectralCache = nullptr;
         struct SimilarHit { te::EditItemID track; te::TimeRange range; double score = 0; };
         std::vector<SimilarHit> similarHits;                     // Clip > Find Similar Sound
-        int currentSimilar = -1;    // pro meter ballistics (owned by the main window)     // master loudness measurement (owned by the main window)
+        int currentSimilar = -1;
+        tonkori::srcdest::Points srcDest;                        // Edit > Source-Destination    // pro meter ballistics (owned by the main window)     // master loudness measurement (owned by the main window)
 
         // Commands the canvas can trigger (wired by the main window)
         std::function<void (te::AudioClipBase&, te::AudioClipBase&)> onOpenCrossfade;

@@ -17,9 +17,10 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Live recording waveform | all | ✓ |
 | Loop recording → takes on take lanes | PT, CB, LV | ✓ |
 | Pre-roll / post-roll, count-in | PT, CB, LV | ✓ (Settings → Editing & transport) |
-| QuickPunch / on-the-fly punch | PT | M2 |
-| Retrospective record (capture what you just played) | CB, LV | M2 |
-| Background / continuous safety recording | PX | M6 |
+| QuickPunch / on-the-fly punch | PT | ✓ |
+| Retrospective record (capture what you just played) | CB, LV | ✓ (from background recording) |
+| Background / continuous safety recording, mirror to a second drive | PX | ✓ (tested) |
+| Take logger, ratings, comments, CSV; keyboard lock while recording | PX | ✓ |
 | Destructive punch | PT | — |
 
 ## Editing
@@ -40,7 +41,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Clip gain line (envelope), drawn on the clip | PT, CB | ✓ (sample-accurate, tested) |
 | Take lanes and swipe comping, equal-power comp crossfades | PT, CB, LV | ✓ |
 | Heal separation, trim to cursor / selection | PT | ✓ |
-| Source–destination 3- and 4-point editing | PX | M2.5 |
+| Source–destination 2-, 3- and 4-point editing (overwrite / insert, backtimed, fit) | PX | ✓ (sample-exact, tested) |
 | Edit groups, VCA | PT, CB | M3 |
 | Strip silence, Tab-to-transient, hitpoints | PT, CB | M3 |
 | Clip groups | PT | M3 |

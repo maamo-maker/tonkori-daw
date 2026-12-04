@@ -62,6 +62,18 @@ On first launch Tonkori scans every AU and VST3 on the Mac. Each plug-in is open
 
 **File → Export Video** writes ProRes (Proxy, LT, 422, HQ, 4444) or DNxHR (LB, SQ, HQ, HQX, 444) in MOV or MXF with 24- or 32-bit PCM. It can also write H.264 or HEVC through the Mac's hardware encoder, or copy the original picture untouched and replace only the sound. Timecode is written into the file. Decoding and encoding use a static LGPL build of FFmpeg pinned in `deps.lock`.
 
+## Source-destination editing (Pyramix)
+
+Mark **Source In / Out** on the takes (Ctrl 1 / Ctrl 2) and **Destination In / Out** on the master tracks (Ctrl 3 / Ctrl 4), with the tracks selected. While playing, the points land where you are listening. **Ctrl Return** performs the edit with 10 ms crossfades at both splices; **Ctrl Shift Return** inserts instead of overwriting. Any two to four points work: 2-point (source to the end of its material), 3-point (the fourth follows; Source In/Out + Destination Out is backtimed) and 4-point (the source is stretched to fill). After each edit Destination In moves to its end, so a master is assembled take after take. Green S and red D flags on the ruler and zones on the tracks show the points.
+
+## Recording extras (Pyramix)
+
+- **Background recording** (Record menu): every input is written to disk all the time, transport running or not, in one-minute segments, keeping the last 30 minutes (adjustable), optionally mirrored to a second drive. **Capture** turns the last 10 s, 30 s, 1 min or 5 min into clips on the armed tracks, placed where it was played if the transport was running.
+- **Punch in/out on the fly (Opt F9)** while playing; playback continues after punch-out.
+- **Copy every new take to a second folder** (Background Recording Settings), checked by size.
+- **Take notes (Cmd Opt N)** become markers; the **Take Log** lists takes and notes with 1-5 star ratings and comments, and exports CSV.
+- **Lock keyboard while recording**: during a take keys do nothing, so a long concert take can't be stopped by a stray key.
+
 ## Melodyne and other ARA editors
 
 Tonkori hosts ARA 2 (Celemony's Audio Random Access, through the open ARA SDK pinned in `deps.lock`), as Pro Tools, Logic and Pyramix do. Right-click an audio clip → **Edit with ARA** → Melodyne (or VocAlign, SpectraLayers, RX Spectral Editor, Auto-Tune): the editor opens on that clip and its edits play back in place and are saved with the session. The plug-in must be scanned as VST3 (the default); after updating, Tonkori rechecks the VST3s of ARA vendors once so they are recognised.
@@ -87,7 +99,8 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **M3, build 5:** plug-in section (validated out-of-process scanning, library with categories, favourites, search, manager), instrument tracks, reorganised menus (File, Edit, Clip, Track, Plug-ins, Record, Transport, Markers, View, Window, Help) and context menus.
 - **Build 6:** pro metering (VU, PPM, K-System, RMS, true peak, correlation, goniometer, spectrum, meter bridge).
 - **Build 7:** Comparisonics / WaveColor waveforms with Find Similar Sound, ARA 2 hosting (Melodyne and others).
-- **Next:** source–destination editing (Pyramix), background and retrospective recording, shortcut booklet; then the Tonkori Notes pitch editor plug-in, automation, MIDI editing, mastering and delivery, immersive, decomposition.
+- **Build 8:** source-destination editing, background recording with capture and mirror, punch on the fly, take notes and log, keyboard lock, printable shortcut booklet.
+- **Next:** (Pyramix), background and retrospective recording, shortcut booklet; then the Tonkori Notes pitch editor plug-in, automation, MIDI editing, mastering and delivery, immersive, decomposition.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.
 - **M5, scripting:** action list and a script console.

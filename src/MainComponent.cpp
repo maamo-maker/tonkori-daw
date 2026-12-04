@@ -51,6 +51,23 @@ namespace
             { Cmd::nextSimilar,  "Next Similar Sound",       "Clip", { KP ('.', cmdKey | altKey, 0) } },
             { Cmd::prevSimilar,  "Previous Similar Sound",   "Clip", { KP (',', cmdKey | altKey, 0) } },
             { Cmd::clearSimilar, "Clear Similar Sound Marks", "Clip", {} },
+            { Cmd::sdSrcIn,      "Set Source In",            "Edit", { KP ('1', ctrlKey, 0) } },
+            { Cmd::sdSrcOut,     "Set Source Out",           "Edit", { KP ('2', ctrlKey, 0) } },
+            { Cmd::sdDstIn,      "Set Destination In",       "Edit", { KP ('3', ctrlKey, 0) } },
+            { Cmd::sdDstOut,     "Set Destination Out",      "Edit", { KP ('4', ctrlKey, 0) } },
+            { Cmd::sdOverwrite,  "Source-Destination Edit (Overwrite)", "Edit", { KP (KP::returnKey, ctrlKey, 0) } },
+            { Cmd::sdInsert,     "Source-Destination Edit (Insert)",    "Edit", { KP (KP::returnKey, ctrlKey | shiftKey, 0) } },
+            { Cmd::sdClear,      "Clear Source-Destination Points",     "Edit", { KP ('0', ctrlKey, 0) } },
+            { Cmd::bgRecToggle,  "Background Recording",     "Record", {} },
+            { Cmd::bgRecSettings,"Background Recording Settings...", "Record", {} },
+            { Cmd::capture10,    "Capture Last 10 Seconds",  "Record", {} },
+            { Cmd::capture30,    "Capture Last 30 Seconds",  "Record", { KP ('c', cmdKey | altKey | shiftKey, 0) } },
+            { Cmd::capture60,    "Capture Last Minute",      "Record", {} },
+            { Cmd::capture300,   "Capture Last 5 Minutes",   "Record", {} },
+            { Cmd::quickPunch,   "Punch In/Out on the Fly",  "Record", { KP (KP::F9Key, altKey, 0) } },
+            { Cmd::recLock,      "Lock Keyboard While Recording", "Record", {} },
+            { Cmd::takeNote,     "Add Take Note...",         "Record", { KP ('n', cmdKey | altKey, 0) } },
+            { Cmd::takeLog,      "Take Log",                 "Window", { KP ('l', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::removeVideo,  "Remove Video",             "Track", {} },
             { Cmd::fullScreen,   "Toggle Full Screen",       "View", { KP ('f', cmdKey | ctrlKey, 0) } },
 
@@ -198,6 +215,9 @@ MainComponent::MainComponent()
     meterHub = std::make_unique<tonkori::ui::MeterHub> (engine);
     spectralCache = std::make_unique<tonkori::ui::spectral::Cache> (engine);
     spectralCache->addChangeListener (this);
+    engine.getDeviceManager().deviceManager.addAudioCallback (&bgRecorder);
+    if (props().getBoolValue ("tkBgRecOn", false))
+        juce::Timer::callAfterDelay (1500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->setBackgroundRecording (true); });
     juce::Timer::callAfterDelay (2500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->checkForNewPlugins(); });
 
     // Shortcut set (Ableton Live by default) and transport preferences.
@@ -246,6 +266,9 @@ MainComponent::~MainComponent()
     meterBridgeWindow = nullptr;
     mixer = nullptr;
     meterHub = nullptr;
+    takeLogWindow = nullptr;
+    engine.getDeviceManager().deviceManager.removeAudioCallback (&bgRecorder);
+    bgRecorder.stopRecording();
     if (spectralCache) spectralCache->removeChangeListener (this);
     tonkori::plugins::ui::scanWindow() = nullptr;
     tonkori::plugins::ui::managerWindow() = nullptr;
@@ -651,6 +674,407 @@ void MainComponent::exportAudio()
     }), true);
 }
 
+//==============================================================================
+// Background recording, capture, punch on the fly, take notes and log
+
+void MainComponent::setBackgroundRecording (bool on)
+{
+    props().setValue ("tkBgRecOn", on);
+    if (! on)
+    {
+        bgRecorder.stopRecording();
+        statusBar.flashMessage ("Background recording off");
+        return;
+    }
+    if (auto* dev = engine.getDeviceManager().deviceManager.getCurrentAudioDevice())
+        bgRecorder.prepare (dev->getCurrentSampleRate(), dev->getActiveInputChannels().countNumberOfSetBits());
+    if (bgRecorder.numChannels() == 0) { statusBar.flashMessage ("Background recording needs an audio device with inputs (Settings > Audio)"); return; }
+
+    tonkori::bgrec::Recorder::Settings st;
+    st.folder = juce::File (props().getValue ("tkBgRecFolder", getSessionsFolder().getParentDirectory().getChildFile ("Background Recording").getFullPathName()));
+    st.mirrorFolder = props().getValue ("tkBgRecMirror").isNotEmpty() ? juce::File (props().getValue ("tkBgRecMirror")) : juce::File();
+    st.minutesToKeep = props().getDoubleValue ("tkBgRecMinutes", 30.0);
+    st.bitDepth = props().getIntValue ("tkBgRecBits", 32);
+    bgRecorder.startRecording (st);
+    transportHistory.clear();
+    statusBar.flashMessage ("Background recording: " + juce::String (bgRecorder.numChannels()) + " inputs, last "
+                            + juce::String (st.minutesToKeep, 0) + " min kept in " + st.folder.getFullPathName()
+                            + (st.mirrorFolder != juce::File() ? ", mirrored to " + st.mirrorFolder.getFullPathName() : juce::String()));
+}
+
+void MainComponent::showBackgroundRecordingSettings()
+{
+    auto* w = new juce::AlertWindow ("Background recording",
+        "Every input is recorded all the time, transport running or not, so a take you didn't arm is never lost. "
+        "Capture (Record menu) turns the last seconds or minutes into clips. Mirror writes a second copy to another drive.",
+        juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("folder", props().getValue ("tkBgRecFolder", getSessionsFolder().getParentDirectory().getChildFile ("Background Recording").getFullPathName()), "Folder");
+    w->addTextEditor ("mirror", props().getValue ("tkBgRecMirror"), "Mirror folder (optional, another drive)");
+    w->addTextEditor ("minutes", juce::String (props().getDoubleValue ("tkBgRecMinutes", 30.0), 0), "Minutes to keep");
+    w->addComboBox ("bits", { "32-bit float", "24-bit" }, "Format");
+    w->getComboBoxComponent ("bits")->setSelectedItemIndex (props().getIntValue ("tkBgRecBits", 32) == 24 ? 1 : 0);
+    w->addTextEditor ("takeMirror", props().getValue ("tkTakeMirror"), "Also copy every new take to (optional)");
+    w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int r)
+    {
+        if (r == 1)
+        {
+            props().setValue ("tkBgRecFolder", w->getTextEditorContents ("folder").trim());
+            props().setValue ("tkBgRecMirror", w->getTextEditorContents ("mirror").trim());
+            props().setValue ("tkBgRecMinutes", juce::jlimit (1.0, 600.0, w->getTextEditorContents ("minutes").getDoubleValue()));
+            props().setValue ("tkBgRecBits", w->getComboBoxComponent ("bits")->getSelectedItemIndex() == 1 ? 24 : 32);
+            props().setValue ("tkTakeMirror", w->getTextEditorContents ("takeMirror").trim());
+            if (bgRecorder.isRecording()) setBackgroundRecording (true);   // restart with the new settings
+        }
+    }), true);
+}
+
+void MainComponent::captureLast (double seconds)
+{
+    if (edit == nullptr || ! bgRecorder.isRecording()) { statusBar.flashMessage ("Turn on Record > Background Recording first"); return; }
+    bgRecorder.flushNow();
+    const double rate = bgRecorder.sampleRate();
+    const auto end = bgRecorder.deviceSample();
+    const auto start = juce::jmax ((juce::int64) 0, end - (juce::int64) (seconds * rate));
+    const int n = (int) (end - start);
+
+    // Where it goes: if the transport ran through the whole span, where it was played
+    // (minus the round-trip latency, as for normal takes); otherwise at the insert marker.
+    double placeAt = insertMarker().inSeconds();
+    bool playedAlong = ! transportHistory.empty();
+    std::optional<TransportSample> first;
+    for (auto& h : transportHistory)
+    {
+        if (h.deviceSample < start) continue;
+        if (! first) first = h;
+        playedAlong = playedAlong && h.playing;
+    }
+    if (playedAlong && first)
+    {
+        double lat = 0;
+        if (auto* dev = engine.getDeviceManager().deviceManager.getCurrentAudioDevice())
+            lat = (dev->getInputLatencyInSamples() + dev->getOutputLatencyInSamples()) / rate;
+        placeAt = juce::jmax (0.0, first->seconds - (first->deviceSample - start) / rate - lat);
+    }
+
+    // Which tracks: armed ones, else the selected ones that have an input.
+    juce::Array<te::AudioTrack*> tracks;
+    for (auto* t : te::getAudioTracks (*edit))
+        for (auto* in : edit->getEditInputDevices().getDevicesForTargetTrack (*t))
+            if (in->isRecordingEnabled (t->itemID)) tracks.addIfNotAlreadyThere (t);
+    if (tracks.isEmpty())
+        for (auto* t : getSelectedTracks()) if (auto* at = dynamic_cast<te::AudioTrack*> (t)) tracks.add (at);
+    if (tracks.isEmpty()) { statusBar.flashMessage ("Arm (or select) the tracks whose inputs you want to capture"); return; }
+
+    auto* dev = engine.getDeviceManager().deviceManager.getCurrentAudioDevice();
+    const auto active = dev ? dev->getActiveInputChannels() : juce::BigInteger();
+    auto compact = [&] (int deviceIndex)
+    {
+        int r = 0;
+        for (int i = 0; i < deviceIndex; ++i) if (active[i]) ++r;
+        return active[deviceIndex] ? r : -1;
+    };
+
+    edit->getUndoManager().beginNewTransaction ("Capture last " + juce::String (seconds, 0) + " s");
+    int made = 0;
+    for (auto* t : tracks)
+    {
+        juce::Array<int> chans;
+        for (auto* in : edit->getEditInputDevices().getDevicesForTargetTrack (*t))
+            if (auto* wave = dynamic_cast<te::WaveInputDevice*> (&in->getInputDevice()))
+            {
+                const auto& cfg = wave->getChannels();
+                for (int c = 0; c < cfg.getNumChannels(); ++c) chans.add (compact (cfg[c].indexInDevice));
+            }
+        if (chans.isEmpty()) continue;
+
+        auto audio = bgRecorder.read (start, n, chans);
+        const auto file = getSessionAudioFolder().getNonexistentChildFile ("Capture " + t->getName() + " "
+                              + juce::Time::getCurrentTime().formatted ("%H.%M.%S"), ".wav", false);
+        {
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::OutputStream> os (file.createOutputStream().release());
+            auto opts = juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels (audio.getNumChannels()).withBitsPerSample (32)
+                            .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint);
+            if (auto w = wav.createWriterFor (os, opts)) w->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+        }
+        const auto pos = te::TimePosition::fromSeconds (placeAt);
+        if (auto clip = t->insertWaveClip ("Capture", file, { { pos, pos + te::TimeDuration::fromSeconds (n / rate) }, {} }, false))
+        {
+            clip->state.setProperty ("tkRecordedAt", juce::Time::getCurrentTime().toISO8601 (true), nullptr);
+            bool overlaps = false;
+            for (auto* o : t->getClips())
+                if (o != clip.get() && tonkori::takes::laneOf (*o) == 0 && o->getPosition().time.overlaps (clip->getPosition().time)) overlaps = true;
+            if (overlaps) tonkori::takes::absorbRecording (*clip);
+            ++made;
+        }
+    }
+    statusBar.flashMessage (made == 0 ? juce::String ("Nothing captured: the tracks have no audio inputs")
+                                      : "Captured the last " + juce::String (seconds, 0) + " s on " + juce::String (made) + " track(s) at "
+                                        + view->format (te::TimePosition::fromSeconds (placeAt)) + (playedAlong ? " (where it was played)" : " (insert marker)"));
+}
+
+void MainComponent::quickPunchToggle()
+{
+    if (edit == nullptr) return;
+    auto& t = edit->getTransport();
+    if (! t.isPlaying()) { statusBar.flashMessage ("Punch on the fly works while playing"); return; }
+    if (t.isRecording())
+    {
+        t.stopRecording (false);        // playback continues
+        absorbNewRecordings();
+        statusBar.flashMessage ("Punched out at " + view->format (t.getPosition()));
+    }
+    else
+    {
+        beginRecordingSnapshot();
+        t.record (false);
+        statusBar.flashMessage ("Punched in at " + view->format (t.getPosition()));
+    }
+}
+
+void MainComponent::addTakeNote()
+{
+    if (edit == nullptr) return;
+    const auto at = edit->getTransport().isPlaying() ? edit->getTransport().getPosition() : insertMarker();
+    auto* w = new juce::AlertWindow ("Take note at " + view->format (at), "Type a note; Return saves it as a marker (also listed in the Take Log).",
+                                     juce::MessageBoxIconType::NoIcon);
+    w->addTextEditor ("note", {}, {});
+    w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, at] (int r)
+    {
+        const auto text = w->getTextEditorContents ("note").trim();
+        if (r != 1 || text.isEmpty() || edit == nullptr) return;
+        auto& mm = edit->getMarkerManager();
+        if (auto m = dynamic_cast<te::MarkerClip*> (mm.createMarker (-1, at, te::TimeDuration::fromSeconds (0.5), nullptr).get()))
+            m->setName ("Note: " + text);
+        statusBar.flashMessage ("Note saved at " + view->format (at));
+        view->changed();
+    }), true);
+}
+
+/** Take Log: every recorded or captured take with rating and comment, and the notes. */
+struct TakeLogComponent : public juce::Component, private juce::TableListBoxModel, private juce::Timer
+{
+    TakeLogComponent (te::Edit& e, std::function<void (te::TimePosition)> j) : edit (e), jump (std::move (j))
+    {
+        auto& h = table.getHeader();
+        h.addColumn ("Take", 1, 60); h.addColumn ("Track", 2, 140); h.addColumn ("Start", 3, 110); h.addColumn ("Length", 4, 80);
+        h.addColumn ("Rating", 5, 90); h.addColumn ("Comment / note", 6, 330);
+        table.setModel (this);
+        table.setRowHeight (24);
+        table.setColour (juce::ListBox::backgroundColourId, tui::colours::bg);
+        addAndMakeVisible (table);
+        hint.setText ("Click Rating to set 1-5 stars, double-click Comment to type, click a row to go there. Notes come from Record > Add Take Note.",
+                      juce::dontSendNotification);
+        hint.setFont (tui::font (11.5f));
+        hint.setColour (juce::Label::textColourId, tui::colours::textDim);
+        addAndMakeVisible (hint);
+        exportCsv.onClick = [this] { exportToCsv(); };
+        addAndMakeVisible (exportCsv);
+        setSize (840, 460);
+        refresh();
+        startTimer (1000);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (10);
+        auto bottom = r.removeFromBottom (26);
+        exportCsv.setBounds (bottom.removeFromRight (140));
+        hint.setBounds (bottom);
+        r.removeFromBottom (6);
+        table.setBounds (r);
+    }
+
+private:
+    struct Row { te::Clip::Ptr clip; te::TimePosition time; juce::String note; };
+    te::Edit& edit;
+    std::function<void (te::TimePosition)> jump;
+    juce::TableListBox table;
+    juce::Label hint;
+    juce::TextButton exportCsv { "Export CSV..." };
+    std::vector<Row> rows;
+    std::shared_ptr<juce::FileChooser> chooser;
+
+    void timerCallback() override { refresh(); }
+
+    void refresh()
+    {
+        std::vector<Row> r;
+        for (auto* t : te::getAudioTracks (edit))
+            for (auto* c : t->getClips())
+                if (c->state.hasProperty ("tkRecordedAt") || c->getName().startsWith ("Capture")) r.push_back (Row { c, c->getPosition().getStart(), {} });
+        for (auto* m : edit.getMarkerManager().getMarkers())
+            if (m->getName().startsWith ("Note: ")) r.push_back (Row { te::Clip::Ptr(), m->getPosition().getStart(), m->getName().fromFirstOccurrenceOf ("Note: ", false, false) });
+        std::sort (r.begin(), r.end(), [] (auto& a, auto& b) { return a.time < b.time; });
+        if (r.size() != rows.size()) { rows = std::move (r); table.updateContent(); }
+        else rows = std::move (r);
+        table.repaint();
+    }
+
+    int getNumRows() override { return (int) rows.size(); }
+
+    void paintRowBackground (juce::Graphics& g, int row, int, int, bool sel) override
+    {
+        g.fillAll (sel ? tui::colours::selection : (row % 2 ? tui::colours::laneAlt : tui::colours::lane));
+    }
+
+    void paintCell (juce::Graphics& g, int row, int col, int w, int h, bool) override
+    {
+        if (row >= (int) rows.size()) return;
+        auto& r = rows[(size_t) row];
+        g.setFont (tui::font (13.0f));
+        g.setColour (r.clip ? tui::colours::text : tui::colours::warn);
+        juce::String t;
+        int take = 0;
+        for (int i = 0; i <= row; ++i) if (rows[(size_t) i].clip) ++take;
+        switch (col)
+        {
+            case 1: t = r.clip ? juce::String (take) : juce::String ("note"); break;
+            case 2: t = r.clip && r.clip->getTrack() ? r.clip->getTrack()->getName() : juce::String(); break;
+            case 3: t = juce::String (r.time.inSeconds(), 3) + " s"; break;
+            case 4: t = r.clip ? juce::String (r.clip->getPosition().getLength().inSeconds(), 2) + " s" : juce::String(); break;
+            case 5:
+                if (r.clip)
+                {
+                    const int stars = r.clip->state.getProperty ("tkRating", 0);
+                    for (int i = 0; i < 5; ++i) t << juce::String::charToString (i < stars ? 0x2605 : 0x2606);
+                }
+                break;
+            case 6: t = r.clip ? r.clip->state.getProperty ("tkComment").toString() : r.note; break;
+            default: break;
+        }
+        g.drawText (t, 6, 0, w - 8, h, juce::Justification::centredLeft, true);
+    }
+
+    void cellClicked (int row, int col, const juce::MouseEvent& e) override
+    {
+        if (row >= (int) rows.size()) return;
+        auto& r = rows[(size_t) row];
+        if (col == 5 && r.clip)
+        {
+            const int stars = juce::jlimit (0, 5, (int) (e.x / 16.0f) + 1);
+            r.clip->state.setProperty ("tkRating", stars == (int) r.clip->state.getProperty ("tkRating", 0) ? 0 : stars, &edit.getUndoManager());
+            table.repaint();
+            return;
+        }
+        if (jump) jump (r.time);
+    }
+
+    void cellDoubleClicked (int row, int col, const juce::MouseEvent&) override
+    {
+        if (row >= (int) rows.size() || col != 6 || rows[(size_t) row].clip == nullptr) return;
+        auto clip = rows[(size_t) row].clip;
+        auto* w = new juce::AlertWindow ("Comment for take " + clip->getName(), {}, juce::MessageBoxIconType::NoIcon);
+        w->addTextEditor ("c", clip->state.getProperty ("tkComment").toString(), {});
+        w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+        w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, clip] (int r)
+        {
+            if (r == 1 && clip != nullptr) clip->state.setProperty ("tkComment", w->getTextEditorContents ("c"), &edit.getUndoManager());
+            table.repaint();
+        }), true);
+    }
+
+    void exportToCsv()
+    {
+        chooser = std::make_shared<juce::FileChooser> ("Export take log", edit.editFileRetriever().withFileExtension ("csv"), "*.csv");
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& fc)
+        {
+            const auto f = fc.getResult();
+            if (f == juce::File()) return;
+            juce::String csv = "take,track,start_s,length_s,rating,comment\n";
+            int take = 0;
+            for (auto& r : rows)
+                csv << (r.clip ? juce::String (++take) : juce::String ("note")) << ","
+                    << (r.clip && r.clip->getTrack() ? r.clip->getTrack()->getName().quoted() : juce::String()) << ","
+                    << juce::String (r.time.inSeconds(), 3) << ","
+                    << (r.clip ? juce::String (r.clip->getPosition().getLength().inSeconds(), 3) : juce::String()) << ","
+                    << (r.clip ? r.clip->state.getProperty ("tkRating", 0).toString() : juce::String()) << ","
+                    << (r.clip ? r.clip->state.getProperty ("tkComment").toString() : r.note).quoted() << "\n";
+            f.replaceWithText (csv);
+        });
+    }
+};
+
+void MainComponent::showTakeLog()
+{
+    if (edit == nullptr) return;
+    takeLogWindow = std::make_unique<ToolWindow> ("Take Log", new TakeLogComponent (*edit, [this] (te::TimePosition t)
+    {
+        setInsertMarker (t);
+        if (edit && ! edit->getTransport().isPlaying()) edit->getTransport().setPosition (t);
+    }), true, commandManager.getKeyMappings());
+    takeLogWindow->setVisible (true);
+    takeLogWindow->toFront (true);
+}
+
+void MainComponent::mirrorNewTakes (const juce::Array<juce::File>& files)
+{
+    const juce::File dest (props().getValue ("tkTakeMirror"));
+    if (props().getValue ("tkTakeMirror").isEmpty() || files.isEmpty()) return;
+    dest.createDirectory();
+    juce::Component::SafePointer<MainComponent> safe (this);
+    juce::Thread::launch ([files, dest, safe]
+    {
+        int ok = 0;
+        for (auto& f : files)
+        {
+            const auto target = dest.getChildFile (f.getFileName());
+            if (f.copyFileTo (target) && target.getSize() == f.getSize()) ++ok;
+        }
+        juce::MessageManager::callAsync ([safe, ok, n = files.size(), dest]
+        {
+            if (safe) safe->statusBar.flashMessage ("Mirrored " + juce::String (ok) + " of " + juce::String (n) + " new takes to " + dest.getFullPathName());
+        });
+    });
+}
+
+void MainComponent::setSourceDestPoint (int which)
+{
+    if (edit == nullptr || view == nullptr) return;
+    auto& t = edit->getTransport();
+    // while listening the point is where you are; stopped, it is the insert marker
+    const double at = (t.isPlaying() ? t.getPosition() : insertMarker()).inSeconds();
+    juce::Array<te::EditItemID> ids;
+    for (auto* tr : getSelectedTracks()) if (dynamic_cast<te::AudioTrack*> (tr)) ids.add (tr->itemID);
+    if (ids.isEmpty() && ! view->rangeTracks.isEmpty()) ids = view->rangeTracks;
+
+    auto& p = view->srcDest;
+    const bool source = which < 2;
+    auto& tracks = source ? p.srcTracks : p.dstTracks;
+    if (! ids.isEmpty()) tracks = ids;
+    if (tracks.isEmpty()) { statusBar.flashMessage ("Select the " + juce::String (source ? "source" : "destination") + " track(s) first"); return; }
+
+    switch (which)
+    {
+        case 0: p.srcIn = at; break;
+        case 1: p.srcOut = at; break;
+        case 2: p.dstIn = at; break;
+        default: p.dstOut = at; break;
+    }
+    const char* names[] = { "Source In", "Source Out", "Destination In", "Destination Out" };
+    auto plan = tonkori::srcdest::resolve (*edit, p);
+    statusBar.flashMessage (juce::String (names[which]) + " " + view->format (te::TimePosition::fromSeconds (at)) + " on "
+                            + juce::String (tracks.size()) + " track(s)" + (plan.ok ? "    ready: " + plan.kind + " (Ctrl Return)" : juce::String()));
+    view->changed();
+}
+
+void MainComponent::performSourceDest (bool insert)
+{
+    if (edit == nullptr || view == nullptr) return;
+    const double xf = props().getDoubleValue ("tkSdXfadeMs", 10.0) / 1000.0;
+    auto plan = tonkori::srcdest::perform (*edit, view->srcDest, insert ? tonkori::srcdest::Mode::insert : tonkori::srcdest::Mode::overwrite, xf);
+    if (! plan.ok) { statusBar.flashMessage (plan.error); return; }
+    setInsertMarker (te::TimePosition::fromSeconds (plan.dstOut));
+    statusBar.flashMessage (plan.kind + (insert ? " insert" : " overwrite") + " done: " + view->format (te::TimePosition::fromSeconds (plan.dstIn))
+                            + " - " + view->format (te::TimePosition::fromSeconds (plan.dstOut)) + ". Destination In is now at its end.");
+    view->changed();
+}
+
 void MainComponent::setWaveMode (tonkori::ui::spectral::Mode mode)
 {
     props().setValue ("tkWaveColours", (int) mode);
@@ -931,6 +1355,13 @@ void MainComponent::absorbNewRecordings()
             juce::Array<te::Clip*> fresh;
             for (auto* c : track->getClips()) if (! it->second.contains (c->itemID)) fresh.add (c);
 
+            juce::Array<juce::File> newFiles;
+            for (auto* c : fresh)
+            {
+                c->state.setProperty ("tkRecordedAt", juce::Time::getCurrentTime().toISO8601 (true), nullptr);
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c)) newFiles.add (ac->getOriginalFile());
+            }
+            safe->mirrorNewTakes (newFiles);
             for (auto* c : fresh)
             {
                 bool overlaps = tonkori::takes::numLanes (*track) > 0;
@@ -949,6 +1380,11 @@ void MainComponent::timerCallback()
 {
     if (edit == nullptr) return;
     auto& t = edit->getTransport();
+    if (bgRecorder.isRecording())
+    {
+        transportHistory.push_back ({ bgRecorder.deviceSample(), t.getPosition().inSeconds(), t.isPlaying() });
+        while (transportHistory.size() > 30 * 60 * 120) transportHistory.pop_front();   // two hours at 30 Hz
+    }
     if (stopAt && t.isPlaying() && t.getPosition() >= *stopAt)
     {
         const bool wasRecording = t.isRecording();
@@ -2426,6 +2862,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setTicked ((int) view->mode == (int) (id - Cmd::modeSlip)); break;
         case Cmd::toggleGainLines: info.setTicked (tonkori::gainline::isShown (*edit)); break;
         case Cmd::preRollToggle:   info.setTicked (preRollOn); break;
+        case Cmd::bgRecToggle:     info.setTicked (bgRecorder.isRecording()); break;
+        case Cmd::recLock:         info.setTicked (props().getBoolValue ("tkRecLock", false)); break;
+        case Cmd::capture10: case Cmd::capture30: case Cmd::capture60: case Cmd::capture300:
+            info.setActive (bgRecorder.isRecording()); break;
         case Cmd::postRollToggle:  info.setTicked (postRollOn); break;
         case Cmd::countInToggle:   info.setTicked (edit->getCountInMode() != te::Edit::CountIn::none); break;
         case Cmd::videoWindow:     info.setActive (view->video.present); info.setTicked (videoWindow && videoWindow->isVisible()); break;
@@ -2440,6 +2880,14 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
 bool MainComponent::perform (const InvocationInfo& info)
 {
     if (edit == nullptr || view == nullptr) return false;
+
+    // Pyramix-style keyboard lock: during a take, keys do nothing (the mouse still works).
+    if (info.invocationMethod == InvocationInfo::fromKeyPress && edit->getTransport().isRecording()
+         && props().getBoolValue ("tkRecLock", false))
+    {
+        statusBar.flashMessage ("Keyboard locked while recording: click Stop (or turn the lock off in the Record menu)");
+        return true;
+    }
 
     // One undo step per command.
     if (auto* d = findCommand (info.commandID); d != nullptr && info.commandID != Cmd::undo && info.commandID != Cmd::redo)
@@ -2470,6 +2918,23 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::pluginRetryFailed: tonkori::plugins::ui::showScanWindow (tonkori::plugins::Service::ScanMode::retryFailed); break;
         case Cmd::insertInstrumentTrack: insertInstrumentTrack(); break;
         case Cmd::meterBridge: showMeterBridge(); break;
+        case Cmd::bgRecToggle:   setBackgroundRecording (! bgRecorder.isRecording()); break;
+        case Cmd::bgRecSettings: showBackgroundRecordingSettings(); break;
+        case Cmd::capture10:     captureLast (10.0); break;
+        case Cmd::capture30:     captureLast (30.0); break;
+        case Cmd::capture60:     captureLast (60.0); break;
+        case Cmd::capture300:    captureLast (300.0); break;
+        case Cmd::quickPunch:    quickPunchToggle(); break;
+        case Cmd::recLock:       props().setValue ("tkRecLock", ! props().getBoolValue ("tkRecLock", false)); break;
+        case Cmd::takeNote:      addTakeNote(); break;
+        case Cmd::takeLog:       showTakeLog(); break;
+        case Cmd::sdSrcIn:  setSourceDestPoint (0); break;
+        case Cmd::sdSrcOut: setSourceDestPoint (1); break;
+        case Cmd::sdDstIn:  setSourceDestPoint (2); break;
+        case Cmd::sdDstOut: setSourceDestPoint (3); break;
+        case Cmd::sdOverwrite: performSourceDest (false); break;
+        case Cmd::sdInsert:    performSourceDest (true); break;
+        case Cmd::sdClear: if (view) { view->srcDest.clear(); view->changed(); statusBar.flashMessage ("Source-destination points cleared"); } break;
         case Cmd::findSimilar: findSimilarSound(); break;
         case Cmd::nextSimilar: jumpSimilar (1); break;
         case Cmd::prevSimilar: jumpSimilar (-1); break;
@@ -2702,6 +3167,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Trim", { Cmd::trimStartToCursor, Cmd::trimEndToCursor, Cmd::trimToSelection });
             sub (m, "Nudge", { Cmd::nudgeLeft, Cmd::nudgeRight });
             add (m, { Cmd::insertSilence, Cmd::deleteTime, Cmd::spotClip }); m.addSeparator();
+            sub (m, "Source-Destination (Pyramix)", { Cmd::sdSrcIn, Cmd::sdSrcOut, Cmd::sdDstIn, Cmd::sdDstOut, Cmd::sdOverwrite, Cmd::sdInsert, Cmd::sdClear });
+            m.addSeparator();
             sub (m, "Tool", { Cmd::toolSmart, Cmd::toolRange, Cmd::toolGrab, Cmd::toolTrim, Cmd::toolFade, Cmd::toolSplit });
             sub (m, "Edit Mode", { Cmd::modeSlip, Cmd::modeGrid, Cmd::modeShuffle, Cmd::modeSpot });
             sub (m, "Grid", { Cmd::gridNarrow, Cmd::gridWiden, Cmd::gridTriplet, Cmd::snapToggle });
@@ -2776,8 +3243,12 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         }
         case 5:   // Record
-            add (m, { Cmd::record, Cmd::punch }); m.addSeparator();
+            add (m, { Cmd::record, Cmd::quickPunch, Cmd::punch }); m.addSeparator();
             add (m, { Cmd::preRollToggle, Cmd::postRollToggle, Cmd::countInToggle, Cmd::metronome }); m.addSeparator();
+            add (m, { Cmd::bgRecToggle });
+            sub (m, "Capture from Background Recording", { Cmd::capture10, Cmd::capture30, Cmd::capture60, Cmd::capture300 });
+            add (m, { Cmd::bgRecSettings }); m.addSeparator();
+            add (m, { Cmd::takeNote, Cmd::takeLog, Cmd::recLock }); m.addSeparator();
             add (m, { Cmd::armSelected });
             break;
         case 6:   // Transport
@@ -2832,10 +3303,17 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         }
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer }); m.addSeparator();
-            add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::videoWindow, Cmd::markerList, Cmd::pluginList });
+            add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::videoWindow, Cmd::markerList, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help
         {
+            m.addItem ("Shortcut Booklet (PDF, printable)", []
+            {
+                const auto pdf = juce::File::getSpecialLocation (juce::File::currentApplicationFile)
+                                     .getChildFile ("Contents/Resources/Tonkori Shortcut Booklet.pdf");
+                if (pdf.existsAsFile()) pdf.startAsProcess();
+                else juce::URL ("https://github.com/maamo-maker/tonkori-daw/releases/latest").launchInDefaultBrowser();
+            });
             add (m, { Cmd::shortcutSettings });
             juce::PopupMenu sets;
             for (int i = 0; i < tonkori::keys::profileNames().size(); ++i)

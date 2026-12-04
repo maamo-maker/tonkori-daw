@@ -4,6 +4,8 @@ Tonkori has four shortcut sets: **Ableton Live (default)**, **Pro Tools**, **Log
 
 Each set starts from the Live keys below. The set then puts its own keys on the commands it knows (tables at the end). A Live key that the set uses for something else is removed from the other command, so no key ever does two things.
 
+A printable A5 booklet of all four sets, generated from the app's own key tables, ships with every release (`Tonkori-DAW-Shortcuts.pdf`) and opens from **Help → Shortcut Booklet**.
+
 # Ableton Live set (default)
 
 Live 12's default Mac shortcuts (Live manual, ch. 42 "Live Keyboard Shortcuts"). The "Live" column says whether the binding is Live's own or a Tonkori addition placed on a key Live leaves free.
@@ -126,6 +128,25 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 | Time-stretch: Opt-drag a clip edge | mouse | Pro Tools TCE |
 
 Gain line (mouse): click to add a point, drag to move, Opt-click to delete, Cmd-drag to move the whole line, Shift to move vertically only.
+
+## Source-destination editing (Pyramix)
+
+| Action | Keys | From |
+|---|---|---|
+| Set Source In / Out (playhead while playing, else insert marker; selected tracks) | Ctrl 1 / Ctrl 2 | Tonkori |
+| Set Destination In / Out | Ctrl 3 / Ctrl 4 | Tonkori |
+| Edit, overwrite / insert | Ctrl Return / Ctrl Shift Return | Tonkori |
+| Clear the points | Ctrl 0 | Tonkori |
+
+## Recording extras (Pyramix)
+
+| Action | Keys | From |
+|---|---|---|
+| Punch in / out on the fly (playback continues) | Opt F9 | Pro Tools QuickPunch |
+| Capture the last 30 s from background recording | Cmd Opt Shift C | Tonkori |
+| Add take note (marker with text) | Cmd Opt N | Pyramix take logger |
+| Take Log window | Cmd Opt Shift L | Pyramix |
+| Background recording, capture 10 s / 1 min / 5 min, keyboard lock | Record menu | Pyramix |
 
 ## Colour waveforms and similar sounds
 

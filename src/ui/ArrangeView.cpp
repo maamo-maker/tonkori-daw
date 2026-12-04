@@ -556,6 +556,28 @@ public:
             g.fillRoundedRectangle (x1, 2.0f, x2 - x1, 8.0f, 2.0f);
         }
 
+        // source-destination points: green S (source), red D (destination)
+        {
+            auto flag = [&] (std::optional<double> t, bool in, juce::Colour c, const juce::String& label)
+            {
+                if (! t) return;
+                const float x = vs.timeToX (te::TimePosition::fromSeconds (*t));
+                juce::Path p;
+                if (in) p.addTriangle (x, 0.0f, x, 12.0f, x + 8.0f, 6.0f);
+                else    p.addTriangle (x, 0.0f, x, 12.0f, x - 8.0f, 6.0f);
+                g.setColour (c);
+                g.fillPath (p);
+                g.fillRect (x - 0.5f, 0.0f, 1.5f, 12.0f);
+                g.setFont (font (9.5f, true));
+                g.drawText (label, juce::Rectangle<float> (in ? x + 9.0f : x - 40.0f, 0.0f, 31.0f, 12.0f), in ? juce::Justification::centredLeft : juce::Justification::centredRight);
+            };
+            const auto green = juce::Colour (0xff3dd68c), red = juce::Colour (0xffe5484d);
+            flag (vs.srcDest.srcIn, true, green, "S in");
+            flag (vs.srcDest.srcOut, false, green, "S out");
+            flag (vs.srcDest.dstIn, true, red, "D in");
+            flag (vs.srcDest.dstOut, false, red, "D out");
+        }
+
         drawMarkers (g, getLocalBounds().withTrimmedTop (12).removeFromTop (markerStrip));
         drawTicks (g, getLocalBounds().withTrimmedTop (12 + markerStrip));
 
@@ -973,6 +995,26 @@ public:
 
         if (drag.type == DragType::move && drag.hasMoved)
             drawMoveGhosts (g, ls);
+
+        // source-destination zones
+        {
+            auto zone = [&] (std::optional<double> a, std::optional<double> b, const juce::Array<te::EditItemID>& ids, juce::Colour c)
+            {
+                if (! a && ! b) return;
+                for (auto& l : ls)
+                    if (l.lane == 0 && ids.contains (l.track->itemID))
+                    {
+                        const float x1 = a ? vs.timeToX (te::TimePosition::fromSeconds (*a)) : -1.0f;
+                        const float x2 = b ? vs.timeToX (te::TimePosition::fromSeconds (*b)) : -1.0f;
+                        g.setColour (c);
+                        if (a) g.fillRect (x1 - 0.5f, (float) l.y, 2.0f, (float) l.h);
+                        if (b) g.fillRect (x2 - 1.5f, (float) l.y, 2.0f, (float) l.h);
+                        if (a && b) { g.setColour (c.withAlpha (0.14f)); g.fillRect (x1, (float) l.y, x2 - x1, (float) l.h); }
+                    }
+            };
+            zone (vs.srcDest.srcIn, vs.srcDest.srcOut, vs.srcDest.srcTracks, juce::Colour (0xff3dd68c));
+            zone (vs.srcDest.dstIn, vs.srcDest.dstOut, vs.srcDest.dstTracks, juce::Colour (0xffe5484d));
+        }
 
         // Find Similar Sound results
         for (size_t i = 0; i < vs.similarHits.size(); ++i)
