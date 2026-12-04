@@ -26,6 +26,7 @@
 #include "plugins/PluginUI.h"
 #include "plugins/BundledPlugins.h"
 #include "midi/ConvertToMidi.h"
+#include "midi/MidiEditor.h"
 #include "ui/ProMeters.h"
 #include "engine/BackgroundRecorder.h"
 #include "ui/LoudnessMeter.h"
@@ -78,7 +79,7 @@ namespace Cmd
         sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear,
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, takeNote, takeLog,
         // build 9
-        melodyToMidi, harmonyToMidi, drumsToMidi
+        melodyToMidi, harmonyToMidi, drumsToMidi, openPianoRoll, openDrumEditor, openScore
     };
 }
 
@@ -211,6 +212,8 @@ private:
         void closeButtonPressed() override { setVisible (false); }
     };
     std::unique_ptr<ToolWindow> settingsWindow, loudnessWindow, videoWindow, markerWindow;
+    std::unique_ptr<tonkori::midiedit::MidiEditorWindow> midiEditorWindow;
+    void openMidiEditor (te::MidiClip&, int view);
     std::unique_ptr<tonkori::plugins::Service> pluginService;
     std::unique_ptr<tonkori::ui::MeterHub> meterHub;
     std::unique_ptr<ToolWindow> meterBridgeWindow;

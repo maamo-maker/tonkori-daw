@@ -92,6 +92,16 @@ In Tonkori DAW: right-click an audio clip → **Edit with ARA → Tonkori Notes*
 - Hosts can read the notes as ARA content (audio-to-MIDI in hosts that support it).
 - Inserted as a normal effect (no ARA) it is a live pitch corrector: key, scale, amount and retune speed.
 
+## MIDI editor: piano roll, drums, score
+
+Double-click a MIDI clip (or right-click it → Open in Piano Roll / Drum Editor / Score; Clip → MIDI Editor, Cmd Opt E / D / S). To start from nothing, right-click empty space on a track → **New MIDI clip here**.
+
+- **Piano roll**: Select, Draw, Erase and Split tools (keys 1-4, B toggles Draw). Double-click or Cmd-click to draw, drag to move (Shift locks direction, Cmd ignores the grid), drag an edge to resize, Opt-drag to duplicate, drag across empty space to select. Arrow keys transpose (Shift = octave) and nudge (Opt = length). Cmd C / X / V / D, Delete, Q quantise, L legato, G glue, Space plays. Click the keyboard to hear a pitch. Notes show their velocity in colour; the key and scale shade the rows; Fold shows only the pitches in use; Ghosts shows the track's other clips. Drag down in the ruler to zoom in, up to zoom out; Cmd-wheel zooms, Opt-wheel changes the row height.
+- **Velocity and controller lane** under the notes: velocity, modulation, expression, sustain, volume, pan, brightness, breath, pitch bend, channel pressure. Drag to draw, Shift-drag for a straight line (crescendos, fades), Opt-drag to erase.
+- **Drums**: a step grid with General MIDI drum names. Click to add or remove a hit, drag a hit up or down for velocity, drag across steps to paint. Right-click a drum name for patterns: every beat / 1/8 / 1/16, off-beats, backbeat, Euclidean rhythms, humanise, select, clear.
+- **Score**: the clip as notation (Bravura music font): treble, bass or grand staff, the session's metre, the key signature from the editor's key, note values, rests, dots, ties over bar lines, beams, accidentals. Click a note to select it.
+- **MIDI Tools** (button or right-click): quantise (strength, swing), humanise, legato, fixed lengths, staccato, transpose, snap to scale, invert, velocity (set, offset, compress, expand, crescendo, diminuendo, randomise), reverse, stretch, strum, chords on each note, arpeggiate, chop into rolls, split, glue, clean up, and selection helpers (same pitch, top or bottom voice, every second note, out of scale, loud, soft). Everything is undoable.
+
 ## Convert audio to MIDI
 
 Right-click an audio clip → **Convert to MIDI** (also in the Clip menu):
@@ -135,7 +145,8 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **Build 7:** Comparisonics / WaveColor waveforms with Find Similar Sound, ARA 2 hosting (Melodyne and others).
 - **Build 8:** source-destination editing, background recording with capture and mirror, punch on the fly, take notes and log, keyboard lock, printable shortcut booklet.
 - **Build 9:** Tonkori Notes (ARA 2 note editor, AU + VST3, bundled and self-installing; validated with auval and pluginval); convert melody / harmony / drums to MIDI; right-click menus everywhere; Ableton-style ruler zoom; interface colour themes.
-- **Next:** MIDI editing (piano roll, drum and score views, MIDI tools), automation, tempo map and warp; then mastering and delivery (DDP, AAF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
+- **Build 12:** MIDI editor (piano roll, drum step grid, score), velocity and controller lanes, MIDI tools.
+- **Next:** automation, tempo map and warp; then mastering and delivery (DDP, AAF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.
 - **M5, scripting:** action list and a script console.

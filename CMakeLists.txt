@@ -93,7 +93,12 @@ target_sources(TonkoriDAW PRIVATE
     src/ui/Inspector.cpp
     src/ui/Mixer.cpp)
 
+# Music font for the score view: Bravura (Steinberg, SIL Open Font License, see resources/fonts)
+juce_add_binary_data(TonkoriFonts SOURCES resources/fonts/Bravura.otf)
+set_target_properties(TonkoriFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 tonkori_configure(TonkoriDAW)
+target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts)
 target_include_directories(TonkoriDAW PRIVATE src/vendor/tracktion_examples)
 target_compile_definitions(TonkoriDAW PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1)
 target_include_directories(TonkoriDAW PRIVATE

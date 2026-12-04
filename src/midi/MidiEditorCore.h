@@ -1,0 +1,768 @@
+#pragma once
+// MIDI editor, part 1: shared state, ruler, keyboard, piano roll, velocity / controller lane.
+
+#include <JuceHeader.h>
+#include "midi/MidiTools.h"
+#include "ui/Theme.h"
+
+namespace te = tracktion;
+
+namespace tonkori::midiedit
+{
+    using namespace tonkori::ui;
+    namespace mt = tonkori::midi;
+
+    enum class Tool { select, draw, erase, split };
+    enum class View { piano, drums, score };
+
+    //==============================================================================
+    /** Everything the editor's views share: the clip, selection, grid, scale, zoom and scroll. */
+    struct EditorState : public juce::ChangeBroadcaster, private juce::ValueTree::Listener, private juce::AsyncUpdater
+    {
+        explicit EditorState (te::MidiClip& c) : clip (&c), edit (c.edit), clipState (c.state)
+        {
+            clipState.addListener (this);
+            sourceID = te::createUniqueMPESourceID();
+            // start the view on the clip
+            viewStart = juce::jmax (0.0, editBeatOf (0.0) - 0.5);
+            int lo = 127, hi = 0;
+            for (auto* n : c.getSequence().getNotes()) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }
+            topPitch = hi >= lo ? juce::jmin (127, hi + 6) : 84;
+        }
+        ~EditorState() override { clipState.removeListener (this); }
+
+        te::MidiClip::Ptr clip;
+        te::Edit& edit;
+        juce::ValueTree clipState;
+        std::set<te::MidiNote*> selected;
+        Tool tool = Tool::select;
+        View view = View::piano;
+        int gridIndex = 4;          // 1/16
+        bool snap = true, ghosts = true, fold = false;
+        notes::Scale scale;         // key and scale: row shading, snapping, chords, score key
+        double pxPerBeat = 90.0, viewStart = 0.0;    // edit beats at the left edge
+        int topPitch = 84;
+        float rowH = 14.0f;
+        int lane = -1;              // -1 velocity, else MidiControllerEvent type (CC number or special)
+        double lastLength = 0.25;   // length of the last note drawn or resized
+        te::MPESourceID sourceID;
+
+        te::MidiList& seq() { return clip->getSequence(); }
+        juce::UndoManager* um() { return &edit.getUndoManager(); }
+        double grid() const { return mt::grids()[(size_t) juce::jlimit (0, (int) mt::grids().size() - 1, gridIndex)].beats; }
+        double contentStart() const { return edit.tempoSequence.toBeats (clip->getPosition().getStartOfSource()).inBeats(); }
+        double editBeatOf (double contentBeat) const { return contentBeat + contentStart(); }
+        double contentBeatOf (double editBeat) const { return editBeat - contentStart(); }
+        double barBeats() const { return (double) edit.tempoSequence.getTimeSigAt (clip->getPosition().getStart()).numerator; }
+        juce::Range<double> clipBeats() const
+        {
+            const auto p = clip->getPosition();
+            return { edit.tempoSequence.toBeats (p.getStart()).inBeats(), edit.tempoSequence.toBeats (p.getEnd()).inBeats() };
+        }
+
+        double snapEditBeat (double b, bool force = false) const
+        {
+            if (! snap && ! force) return b;
+            return std::round (b / grid()) * grid();
+        }
+
+        /** Selected notes that still exist (undo can remove notes under us). */
+        mt::Notes selection()
+        {
+            mt::Notes out;
+            for (auto* n : seq().getNotes()) if (selected.count (n)) out.push_back (n);
+            return out;
+        }
+        bool isSelected (te::MidiNote* n) const { return selected.count (n) > 0; }
+        void selectOnly (te::MidiNote* n) { selected.clear(); if (n) selected.insert (n); changed(); }
+        void selectAll() { selected.clear(); for (auto* n : seq().getNotes()) selected.insert (n); changed(); }
+        void clearSelection() { selected.clear(); changed(); }
+
+        void changed() { sendChangeMessage(); }
+
+        void begin (const juce::String& what) { edit.getUndoManager().beginNewTransaction (what); }
+
+        /** Plays a note on the clip's track (instrument) briefly. */
+        void audition (int pitch, int velocity = 100, int ms = 260)
+        {
+            if (auto* t = clip->getAudioTrack())
+            {
+                t->injectLiveMidiMessage (juce::MidiMessage::noteOn (1, pitch, (juce::uint8) juce::jlimit (1, 127, velocity)), sourceID);
+                te::Track::Ptr wt (t);
+                const auto src = sourceID;
+                juce::Timer::callAfterDelay (ms, [wt, pitch, src]
+                {
+                    if (auto* tr = dynamic_cast<te::AudioTrack*> (wt.get()))
+                        tr->injectLiveMidiMessage (juce::MidiMessage::noteOff (1, pitch), src);
+                });
+            }
+        }
+
+        /** Rows shown in the piano roll, top to bottom (all 128 pitches, or only the used ones). */
+        std::vector<int> rows()
+        {
+            std::vector<int> r;
+            if (fold)
+            {
+                std::set<int> used;
+                for (auto* n : seq().getNotes()) used.insert (n->getNoteNumber());
+                for (auto it = used.rbegin(); it != used.rend(); ++it) r.push_back (*it);
+                if (r.empty()) r.push_back (60);
+                return r;
+            }
+            for (int p = 127; p >= 0; --p) r.push_back (p);
+            return r;
+        }
+
+        bool inScale (int pitch) const
+        {
+            const auto st = scale.steps();
+            const int pc = ((pitch - scale.root) % 12 + 12) % 12;
+            return std::find (st.begin(), st.end(), pc) != st.end();
+        }
+
+        double playheadEditBeat() const
+        {
+            return edit.tempoSequence.toBeats (edit.getTransport().getPosition()).inBeats();
+        }
+
+    private:
+        void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override { triggerAsyncUpdate(); }
+        void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override               { triggerAsyncUpdate(); }
+        void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override        { triggerAsyncUpdate(); }
+        void handleAsyncUpdate() override
+        {
+            // drop selected notes that no longer exist
+            std::set<te::MidiNote*> keep;
+            for (auto* n : seq().getNotes()) if (selected.count (n)) keep.insert (n);
+            selected.swap (keep);
+            changed();
+        }
+    };
+
+    //==============================================================================
+    /** Mapping between beats/pitches and pixels for the piano roll. */
+    struct Geometry
+    {
+        EditorState& s;
+        float xOf (double editBeat) const { return (float) ((editBeat - s.viewStart) * s.pxPerBeat); }
+        double beatAt (float x) const     { return s.viewStart + x / s.pxPerBeat; }
+    };
+
+    inline juce::Colour noteColour (int velocity, juce::Colour base, bool selected)
+    {
+        const float v = (float) velocity / 127.0f;
+        auto c = base.withMultipliedSaturation (0.55f + 0.6f * v).withMultipliedBrightness (0.65f + 0.45f * v);
+        return selected ? c.interpolatedWith (colours::text, 0.55f) : c;
+    }
+
+    inline juce::Colour clipColour (EditorState& s)
+    {
+        if (auto* t = s.clip->getTrack()) if (! t->getColour().isTransparent()) return t->getColour();
+        return colours::accent;
+    }
+
+    //==============================================================================
+    /** Bars and beats over the editor; click to move the playhead; drag down / up to zoom (like the arrangement). */
+    class Ruler : public juce::Component
+    {
+    public:
+        explicit Ruler (EditorState& st) : s (st) {}
+
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (colours::panel);
+            Geometry geo { s };
+            const auto cb = s.clipBeats();
+            g.setColour (colours::accent.withAlpha (0.25f));
+            g.fillRect (juce::Rectangle<float> (geo.xOf (cb.getStart()), (float) getHeight() - 5, geo.xOf (cb.getEnd()) - geo.xOf (cb.getStart()), 5.0f));
+            const double bar = s.barBeats();
+            const double b0 = std::floor (geo.beatAt (0) / bar) * bar, b1 = geo.beatAt ((float) getWidth());
+            int step = 1;
+            while (bar * step * s.pxPerBeat < 48) step *= 2;
+            g.setFont (mono (10.5f));
+            for (double b = b0; b <= b1; b += bar)
+            {
+                const int barNo = (int) std::lround (b / bar);
+                const float x = geo.xOf (b);
+                if (barNo % step == 0)
+                {
+                    g.setColour (colours::text);
+                    g.drawText (juce::String (barNo + 1), (int) x + 3, 1, 50, getHeight() - 6, juce::Justification::centredLeft);
+                    g.setColour (colours::textDim);
+                    g.drawVerticalLine ((int) x, 0.0f, (float) getHeight());
+                }
+                if (bar * s.pxPerBeat > 60)
+                    for (int k = 1; k < (int) bar; ++k)
+                    {
+                        g.setColour (colours::lineStrong);
+                        g.drawVerticalLine ((int) geo.xOf (b + k), (float) getHeight() - 7, (float) getHeight());
+                    }
+            }
+            const float ph = geo.xOf (s.playheadEditBeat());
+            g.setColour (colours::playhead);
+            g.fillRect (ph - 0.5f, 0.0f, 1.5f, (float) getHeight());
+            g.setColour (colours::lineStrong);
+            g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            anchor = Geometry { s }.beatAt ((float) e.x);
+            startPx = s.pxPerBeat;
+            zooming = false;
+            const auto t = s.edit.tempoSequence.toTime (te::BeatPosition::fromBeats (juce::jmax (0.0, s.snapEditBeat (anchor))));
+            s.edit.getTransport().setPosition (t);
+            s.changed();
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (! zooming && std::abs (e.getDistanceFromDragStartY()) > 3) zooming = true;
+            if (! zooming) return;
+            s.pxPerBeat = juce::jlimit (4.0, 2000.0, startPx * std::exp (e.getDistanceFromDragStartY() * 0.012));
+            s.viewStart = anchor - e.x / s.pxPerBeat;
+            s.changed();
+        }
+
+    private:
+        EditorState& s;
+        double anchor = 0, startPx = 90;
+        bool zooming = false;
+    };
+
+    //==============================================================================
+    /** Piano keys down the left; click to hear a pitch. */
+    class Keyboard : public juce::Component
+    {
+    public:
+        explicit Keyboard (EditorState& st) : s (st) {}
+
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (colours::panel);
+            const auto rows = s.rows();
+            const int first = topIndex (rows);
+            for (int i = first; i < (int) rows.size(); ++i)
+            {
+                const float y = (float) (i - first) * s.rowH;
+                if (y > getHeight()) break;
+                const int p = rows[(size_t) i];
+                const int k = p % 12;
+                const bool black = k == 1 || k == 3 || k == 6 || k == 8 || k == 10;
+                g.setColour (black ? juce::Colour (0xff22252b) : juce::Colour (0xffe8eaed));
+                g.fillRect (juce::Rectangle<float> (0, y, (float) getWidth() - 1, s.rowH).reduced (0, 0.5f));
+                if (s.scale.type != 0 && s.inScale (p))
+                {
+                    g.setColour (colours::accent.withAlpha (0.8f));
+                    g.fillRect (juce::Rectangle<float> ((float) getWidth() - 4, y, 3, s.rowH));
+                }
+                if ((k == 0 || s.fold) && s.rowH >= 9)
+                {
+                    g.setColour (black ? juce::Colours::white : juce::Colour (0xff22252b));
+                    g.setFont (font (juce::jmin (11.0f, s.rowH - 1.0f)));
+                    g.drawText (notes::noteName (p), juce::Rectangle<float> (2, y, (float) getWidth() - 8, s.rowH), juce::Justification::centredRight);
+                }
+            }
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            const auto rows = s.rows();
+            const int i = topIndex (rows) + (int) (e.y / s.rowH);
+            if (i >= 0 && i < (int) rows.size()) s.audition (rows[(size_t) i], juce::jlimit (30, 127, 40 + e.x * 87 / juce::jmax (1, getWidth())));
+        }
+
+        int topIndex (const std::vector<int>& rows) const
+        {
+            for (int i = 0; i < (int) rows.size(); ++i) if (rows[(size_t) i] <= s.topPitch) return i;
+            return 0;
+        }
+
+    private:
+        EditorState& s;
+    };
+
+    //==============================================================================
+    /** The piano roll's note area. */
+    class NoteGrid : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        explicit NoteGrid (EditorState& st) : s (st) { setWantsKeyboardFocus (true); }
+
+        std::function<void (const juce::MouseEvent&)> onContextMenu;
+
+        int rowIndexOf (int pitch)
+        {
+            const auto r = s.rows();
+            for (int i = 0; i < (int) r.size(); ++i) if (r[(size_t) i] == pitch) return i;
+            return -1;
+        }
+        int topIndex() { Keyboard k (s); return k.topIndex (s.rows()); }
+        float yOf (int pitch) { const int i = rowIndexOf (pitch); return i < 0 ? -1000.0f : (float) (i - topIndex()) * s.rowH; }
+        int pitchAt (float y)
+        {
+            const auto r = s.rows();
+            const int i = topIndex() + (int) std::floor (y / s.rowH);
+            return r[(size_t) juce::jlimit (0, (int) r.size() - 1, i)];
+        }
+
+        juce::Rectangle<float> noteRect (te::MidiNote* n)
+        {
+            Geometry geo { s };
+            const double b = s.editBeatOf (mt::start (n));
+            const float x0 = geo.xOf (b), x1 = geo.xOf (b + mt::length (n));
+            return { x0, yOf (n->getNoteNumber()), juce::jmax (3.0f, x1 - x0), s.rowH };
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            Geometry geo { s };
+            g.fillAll (colours::lane);
+            const auto rows = s.rows();
+            const int first = topIndex();
+            // rows: black keys darker, scale rows tinted, C rows marked
+            for (int i = first; i < (int) rows.size(); ++i)
+            {
+                const float y = (float) (i - first) * s.rowH;
+                if (y > getHeight()) break;
+                const int p = rows[(size_t) i], k = p % 12;
+                const bool black = k == 1 || k == 3 || k == 6 || k == 8 || k == 10;
+                juce::Colour c = black ? colours::bg : colours::lane;
+                if (s.scale.type != 0 && s.inScale (p)) c = c.interpolatedWith (colours::accent, 0.07f);
+                g.setColour (c);
+                g.fillRect (0.0f, y, (float) getWidth(), s.rowH);
+                g.setColour (k == 0 ? colours::lineStrong : colours::line.withAlpha (0.5f));
+                g.drawHorizontalLine ((int) (y + s.rowH), 0.0f, (float) getWidth());
+            }
+            // outside the clip: dimmed
+            const auto cb = s.clipBeats();
+            g.setColour (juce::Colours::black.withAlpha (colours::lightTheme ? 0.08f : 0.25f));
+            g.fillRect (juce::Rectangle<float> (0, 0, juce::jmax (0.0f, geo.xOf (cb.getStart())), (float) getHeight()));
+            g.fillRect (juce::Rectangle<float> (geo.xOf (cb.getEnd()), 0, (float) getWidth(), (float) getHeight()));
+            // grid
+            const double grid = s.grid(), bar = s.barBeats();
+            const double b0 = std::floor (geo.beatAt (0) / grid) * grid, b1 = geo.beatAt ((float) getWidth());
+            if (grid * s.pxPerBeat >= 5)
+                for (double b = b0; b <= b1; b += grid)
+                {
+                    const bool isBar = std::abs (std::fmod (b + 1e-9, bar)) < 1e-6;
+                    const bool isBeat = std::abs (std::fmod (b + 1e-9, 1.0)) < 1e-6;
+                    g.setColour (isBar ? colours::lineStrong : isBeat ? colours::line : colours::line.withAlpha (0.45f));
+                    g.drawVerticalLine ((int) geo.xOf (b), 0.0f, (float) getHeight());
+                }
+            // ghosts: other MIDI clips on the same track
+            if (s.ghosts)
+                if (auto* ct = dynamic_cast<te::ClipTrack*> (s.clip->getTrack()))
+                    for (auto* c : ct->getClips())
+                        if (auto* mc = dynamic_cast<te::MidiClip*> (c); mc != nullptr && mc != s.clip.get())
+                        {
+                            const double cs = s.edit.tempoSequence.toBeats (mc->getPosition().getStartOfSource()).inBeats();
+                            g.setColour (colours::textFaint.withAlpha (0.35f));
+                            for (auto* n : mc->getSequence().getNotes())
+                            {
+                                const float x0 = geo.xOf (cs + mt::start (n)), x1 = geo.xOf (cs + mt::start (n) + mt::length (n));
+                                g.fillRect (juce::Rectangle<float> (x0, yOf (n->getNoteNumber()) + 1, juce::jmax (2.0f, x1 - x0), s.rowH - 2));
+                            }
+                        }
+            // notes
+            const auto base = clipColour (s);
+            for (auto* n : s.seq().getNotes())
+            {
+                auto r = noteRect (n);
+                if (r.getRight() < 0 || r.getX() > getWidth() || r.getBottom() < 0 || r.getY() > getHeight()) continue;
+                const bool sel = s.isSelected (n);
+                const auto c = noteColour (n->getVelocity(), base, sel);
+                g.setColour (c);
+                g.fillRoundedRectangle (r.reduced (0.5f, 1.0f), 2.0f);
+                g.setColour (sel ? colours::text : c.darker (0.5f));
+                g.drawRoundedRectangle (r.reduced (0.5f, 1.0f), 2.0f, sel ? 1.4f : 1.0f);
+                // velocity bar inside the note
+                g.setColour (juce::Colours::black.withAlpha (0.25f));
+                g.fillRect (r.getX() + 2, r.getBottom() - 3.0f, (r.getWidth() - 4) * (float) n->getVelocity() / 127.0f, 1.5f);
+                if (r.getWidth() > 26 && s.rowH >= 11)
+                {
+                    g.setColour (colours::onFill (c));
+                    g.setFont (font (juce::jmin (10.5f, s.rowH - 3.0f)));
+                    g.drawText (notes::noteName (n->getNoteNumber()), r.reduced (3, 0), juce::Justification::centredLeft, false);
+                }
+            }
+            // marquee
+            if (! marquee.isEmpty())
+            {
+                g.setColour (colours::selection);
+                g.fillRect (marquee);
+                g.setColour (colours::accent);
+                g.drawRect (marquee, 1.0f);
+            }
+            // playhead
+            g.setColour (colours::playhead.withAlpha (0.9f));
+            g.fillRect (geo.xOf (s.playheadEditBeat()) - 0.5f, 0.0f, 1.2f, (float) getHeight());
+        }
+
+        //==============================================================================
+        void mouseMove (const juce::MouseEvent& e) override
+        {
+            auto* n = noteAt (e.position);
+            if (s.tool == Tool::draw)       setMouseCursor (juce::MouseCursor::CrosshairCursor);
+            else if (s.tool == Tool::erase) setMouseCursor (juce::MouseCursor::PointingHandCursor);
+            else if (s.tool == Tool::split) setMouseCursor (juce::MouseCursor::IBeamCursor);
+            else if (n != nullptr)
+            {
+                const auto r = noteRect (n);
+                const bool edge = e.position.x > r.getRight() - juce::jmin (6.0f, r.getWidth() * 0.3f) || e.position.x < r.getX() + juce::jmin (5.0f, r.getWidth() * 0.2f);
+                setMouseCursor (edge ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::DraggingHandCursor);
+            }
+            else setMouseCursor (juce::MouseCursor::NormalCursor);
+            if (n) setTooltip (notes::noteName (n->getNoteNumber()) + "  velocity " + juce::String (n->getVelocity())
+                                 + "  length " + juce::String (mt::length (n), 3) + " beats");
+            else setTooltip ("Double-click or Cmd-click to draw a note. Drag to select. Right-click for MIDI tools.");
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            grabKeyboardFocus();
+            if (e.mods.isPopupMenu()) { if (onContextMenu) onContextMenu (e); return; }
+            Geometry geo { s };
+            drag = {};
+            drag.downBeat = geo.beatAt (e.position.x);
+            drag.downPitch = pitchAt (e.position.y);
+            auto* n = noteAt (e.position);
+
+            if (s.tool == Tool::erase) { if (n) { s.begin ("Erase note"); s.seq().removeNote (*n, s.um()); } drag.mode = Mode::erase; return; }
+            if (s.tool == Tool::split)
+            {
+                if (n) { s.begin ("Split note"); mt::splitAt (*s.clip, { n }, s.contentBeatOf (s.snapEditBeat (drag.downBeat))); }
+                return;
+            }
+            if (n == nullptr && (s.tool == Tool::draw || e.mods.isCommandDown()))
+            {
+                drawNote (drag.downBeat, drag.downPitch);
+                return;
+            }
+            if (n == nullptr)
+            {
+                if (! e.mods.isShiftDown()) s.clearSelection();
+                drag.mode = Mode::marquee;
+                return;
+            }
+            // a note: select, then move / resize / duplicate
+            if (e.mods.isShiftDown()) { if (s.isSelected (n)) s.selected.erase (n); else s.selected.insert (n); s.changed(); }
+            else if (! s.isSelected (n)) s.selectOnly (n);
+            if (! s.isSelected (n)) return;
+            const auto r = noteRect (n);
+            drag.mode = e.position.x > r.getRight() - juce::jmin (6.0f, r.getWidth() * 0.3f) ? Mode::resizeEnd
+                      : e.position.x < r.getX() + juce::jmin (5.0f, r.getWidth() * 0.2f) ? Mode::resizeStart : Mode::move;
+            drag.anchor = n;
+            drag.anchorStart = mt::start (n);
+            if (drag.mode == Mode::move && e.mods.isAltDown())
+            {
+                // Opt-drag: duplicate, then move the copies
+                s.begin ("Duplicate notes");
+                std::set<te::MidiNote*> copies;
+                for (auto* x : s.selection())
+                    if (auto* c = s.seq().addNote (x->getNoteNumber(), x->getStartBeat(), x->getLengthBeats(), x->getVelocity(), x->getColour(), s.um()))
+                        copies.insert (c);
+                // keep moving the originals' positions via the copies: swap roles
+                s.selected = copies;
+                for (auto* c : copies) if (c->getNoteNumber() == n->getNoteNumber() && std::abs (mt::start (c) - mt::start (n)) < 1e-9) drag.anchor = c;
+            }
+            else s.begin (drag.mode == Mode::move ? "Move notes" : "Resize notes");
+            for (auto* x : s.selection()) drag.original[x] = { mt::start (x), mt::length (x), x->getNoteNumber() };
+            s.audition (n->getNoteNumber(), n->getVelocity());
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            Geometry geo { s };
+            const double beat = geo.beatAt (e.position.x);
+            switch (drag.mode)
+            {
+                case Mode::marquee:
+                {
+                    marquee = juce::Rectangle<float> (e.mouseDownPosition, e.position);
+                    std::set<te::MidiNote*> sel;
+                    if (e.mods.isShiftDown()) sel = s.selected;
+                    for (auto* n : s.seq().getNotes()) if (noteRect (n).intersects (marquee)) sel.insert (n);
+                    s.selected = sel;
+                    s.changed();
+                    break;
+                }
+                case Mode::erase:
+                    if (auto* n = noteAt (e.position)) s.seq().removeNote (*n, s.um());
+                    break;
+                case Mode::draw:
+                    if (drag.anchor)
+                    {
+                        const double end = juce::jmax (drag.anchorStart + s.grid() * (s.snap ? 1.0 : 0.25), s.contentBeatOf (s.snapEditBeat (beat)));
+                        mt::set (*s.clip, drag.anchor, drag.anchorStart, end - drag.anchorStart);
+                        s.lastLength = end - drag.anchorStart;
+                    }
+                    break;
+                case Mode::move:
+                {
+                    double dBeat = beat - drag.downBeat;
+                    if (s.snap && ! e.mods.isCommandDown())
+                    {
+                        // keep the anchor note on the grid
+                        const double target = s.snapEditBeat (s.editBeatOf (drag.anchorStart) + dBeat);
+                        dBeat = target - s.editBeatOf (drag.anchorStart);
+                    }
+                    const int dPitch = e.mods.isShiftDown() && std::abs (e.getDistanceFromDragStartX()) > std::abs (e.getDistanceFromDragStartY())
+                                         ? 0 : pitchAt (e.position.y) - drag.downPitch;
+                    const bool lockTime = e.mods.isShiftDown() && std::abs (e.getDistanceFromDragStartY()) > std::abs (e.getDistanceFromDragStartX());
+                    for (auto& [n, o] : drag.original)
+                    {
+                        if (! s.isSelected (n)) continue;
+                        mt::set (*s.clip, n, juce::jmax (-s.contentStart(), o.start + (lockTime ? 0.0 : dBeat)), o.length);
+                        n->setNoteNumber (juce::jlimit (0, 127, o.pitch + dPitch), s.um());
+                    }
+                    if (dPitch != drag.lastPitchShift && drag.anchor) { s.audition (drag.anchor->getNoteNumber(), drag.anchor->getVelocity(), 180); drag.lastPitchShift = dPitch; }
+                    break;
+                }
+                case Mode::resizeEnd:
+                case Mode::resizeStart:
+                {
+                    double d = beat - drag.downBeat;
+                    if (s.snap && ! e.mods.isCommandDown()) d = std::round (d / s.grid()) * s.grid();
+                    for (auto& [n, o] : drag.original)
+                    {
+                        if (drag.mode == Mode::resizeEnd)
+                            mt::set (*s.clip, n, o.start, juce::jmax (s.grid() * 0.25, o.length + d));
+                        else
+                        {
+                            const double ns = juce::jmin (o.start + o.length - s.grid() * 0.25, o.start + d);
+                            mt::set (*s.clip, n, ns, o.start + o.length - ns);
+                        }
+                    }
+                    if (drag.anchor) s.lastLength = mt::length (drag.anchor);
+                    break;
+                }
+                case Mode::none: break;
+            }
+            repaint();
+        }
+
+        void mouseUp (const juce::MouseEvent&) override
+        {
+            marquee = {};
+            drag = {};
+            repaint();
+        }
+
+        void mouseDoubleClick (const juce::MouseEvent& e) override
+        {
+            if (s.tool != Tool::select) return;
+            if (auto* n = noteAt (e.position)) { s.begin ("Delete note"); s.seq().removeNote (*n, s.um()); return; }
+            Geometry geo { s };
+            drawNote (geo.beatAt (e.position.x), pitchAt (e.position.y));
+            drag = {};
+        }
+
+        void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+        {
+            if (e.mods.isCommandDown() || e.mods.isCtrlDown())
+            {
+                const double anchor = Geometry { s }.beatAt (e.position.x);
+                s.pxPerBeat = juce::jlimit (4.0, 2000.0, s.pxPerBeat * std::exp (w.deltaY * 1.5));
+                s.viewStart = anchor - e.position.x / s.pxPerBeat;
+            }
+            else if (e.mods.isAltDown())
+                s.rowH = juce::jlimit (6.0f, 40.0f, s.rowH * std::exp (w.deltaY * 1.2f));
+            else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
+                s.viewStart -= (w.deltaX != 0 ? w.deltaX : w.deltaY) * getWidth() / s.pxPerBeat * 0.5;
+            else
+                s.topPitch = juce::jlimit (8, 127, s.topPitch + (int) std::lround (w.deltaY * 24));
+            s.changed();
+        }
+
+        void mouseMagnify (const juce::MouseEvent& e, float scale) override
+        {
+            const double anchor = Geometry { s }.beatAt (e.position.x);
+            s.pxPerBeat = juce::jlimit (4.0, 2000.0, s.pxPerBeat * scale);
+            s.viewStart = anchor - e.position.x / s.pxPerBeat;
+            s.changed();
+        }
+
+        te::MidiNote* noteAt (juce::Point<float> p)
+        {
+            auto& ns = s.seq().getNotes();
+            for (int i = ns.size(); --i >= 0;)
+                if (noteRect (ns[i]).expanded (1.0f, 0).contains (p)) return ns[i];
+            return nullptr;
+        }
+
+    private:
+        EditorState& s;
+        enum class Mode { none, marquee, move, resizeStart, resizeEnd, draw, erase };
+        struct Orig { double start, length; int pitch; };
+        struct Drag
+        {
+            Mode mode = Mode::none;
+            double downBeat = 0, anchorStart = 0;
+            int downPitch = 60, lastPitchShift = 0;
+            te::MidiNote* anchor = nullptr;
+            std::map<te::MidiNote*, Orig> original;
+        } drag;
+        juce::Rectangle<float> marquee;
+
+        void drawNote (double editBeat, int pitch)
+        {
+            s.begin ("Draw note");
+            const double start = s.contentBeatOf (s.snap ? std::floor (editBeat / s.grid() + 1e-9) * s.grid() : editBeat);
+            const double len = s.tool == Tool::draw ? s.grid() : juce::jmax (s.grid(), s.lastLength);
+            if (auto* n = s.seq().addNote (pitch, te::BeatPosition::fromBeats (start), te::BeatDuration::fromBeats (len), 100, 0, s.um()))
+            {
+                s.selectOnly (n);
+                drag.mode = Mode::draw;
+                drag.anchor = n;
+                drag.anchorStart = start;
+                s.audition (pitch, 100);
+            }
+        }
+    };
+
+    //==============================================================================
+    /** Velocity, or a controller (CC, pitch bend, pressure), under the notes. */
+    class ControllerLane : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        explicit ControllerLane (EditorState& st) : s (st)
+        {
+            setTooltip ("Drag to draw. Shift-drag draws a straight line. Opt-drag erases controller points.");
+        }
+
+        static juce::String laneName (int type)
+        {
+            if (type < 0) return "Velocity";
+            if (type == te::MidiControllerEvent::pitchWheelType) return "Pitch bend";
+            if (type == te::MidiControllerEvent::channelPressureType) return "Channel pressure";
+            static const std::map<int, const char*> cc { { 1, "Modulation (CC1)" }, { 2, "Breath (CC2)" }, { 7, "Volume (CC7)" }, { 10, "Pan (CC10)" },
+                                                         { 11, "Expression (CC11)" }, { 64, "Sustain pedal (CC64)" }, { 74, "Brightness (CC74)" } };
+            auto it = cc.find (type);
+            return it != cc.end() ? juce::String (it->second) : "CC " + juce::String (type);
+        }
+
+        bool isPitchBend() const { return s.lane == te::MidiControllerEvent::pitchWheelType; }
+        int maxValue() const     { return 16383; }   // TE stores CC as value << 7, pitch bend as 14 bits
+
+        float yOf (int value14) const { return (float) getHeight() - 4.0f - (float) value14 / 16383.0f * ((float) getHeight() - 8.0f); }
+        int valueAt (float y) const   { return juce::jlimit (0, 16383, (int) std::lround (((float) getHeight() - 4.0f - y) / ((float) getHeight() - 8.0f) * 16383.0f)); }
+
+        void paint (juce::Graphics& g) override
+        {
+            Geometry geo { s };
+            g.fillAll (colours::bg);
+            g.setColour (colours::line);
+            for (float f : { 0.25f, 0.5f, 0.75f }) g.drawHorizontalLine ((int) yOf ((int) (f * 16383)), 0.0f, (float) getWidth());
+            const auto base = clipColour (s);
+            if (s.lane < 0)
+            {
+                for (auto* n : s.seq().getNotes())
+                {
+                    const float x = geo.xOf (s.editBeatOf (mt::start (n)));
+                    if (x < -4 || x > getWidth() + 4) continue;
+                    const float y = yOf (n->getVelocity() << 7);
+                    const auto c = noteColour (n->getVelocity(), base, s.isSelected (n));
+                    g.setColour (c);
+                    g.fillRect (x - 1.0f, y, 2.5f, (float) getHeight() - 4 - y);
+                    g.fillEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f);
+                }
+            }
+            else
+            {
+                std::vector<te::MidiControllerEvent*> ev;
+                for (auto* c : s.seq().getControllerEvents()) if (c->getType() == s.lane) ev.push_back (c);
+                std::sort (ev.begin(), ev.end(), [] (auto* a, auto* b) { return a->getBeatPosition() < b->getBeatPosition(); });
+                juce::Path p;
+                float lastY = yOf (isPitchBend() ? 8192 : 0);
+                p.startNewSubPath (0, lastY);
+                for (auto* c : ev)
+                {
+                    const float x = geo.xOf (s.editBeatOf (c->getBeatPosition().inBeats()));
+                    const float y = yOf (c->getControllerValue());
+                    p.lineTo (x, lastY); p.lineTo (x, y);
+                    lastY = y;
+                }
+                p.lineTo ((float) getWidth(), lastY);
+                g.setColour (base.withAlpha (0.85f));
+                g.strokePath (p, juce::PathStrokeType (1.6f));
+                for (auto* c : ev)
+                {
+                    const float x = geo.xOf (s.editBeatOf (c->getBeatPosition().inBeats()));
+                    g.fillEllipse (x - 2.5f, yOf (c->getControllerValue()) - 2.5f, 5.0f, 5.0f);
+                }
+            }
+            if (line)
+            {
+                g.setColour (colours::text.withAlpha (0.7f));
+                g.drawLine (juce::Line<float> (lineStart, lineEnd), 1.2f);
+            }
+            g.setColour (colours::lineStrong);
+            g.drawHorizontalLine (0, 0.0f, (float) getWidth());
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            s.begin (s.lane < 0 ? "Velocity" : "Draw " + laneName (s.lane));
+            line = e.mods.isShiftDown();
+            lineStart = lineEnd = e.position;
+            last = e.position;
+            if (! line) paintAt (e.position, e.position, e.mods.isAltDown());
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (line) { lineEnd = e.position; repaint(); return; }
+            paintAt (last, e.position, e.mods.isAltDown());
+            last = e.position;
+        }
+
+        void mouseUp (const juce::MouseEvent&) override
+        {
+            if (line) paintAt (lineStart, lineEnd, false);
+            line = false;
+            repaint();
+        }
+
+    private:
+        EditorState& s;
+        bool line = false;
+        juce::Point<float> lineStart, lineEnd, last;
+
+        /** Sets values along a line from a to b (velocities of notes under it, or controller points on the grid). */
+        void paintAt (juce::Point<float> a, juce::Point<float> b, bool erase)
+        {
+            Geometry geo { s };
+            if (a.x > b.x) std::swap (a, b);
+            auto valueAtX = [&] (float x) { const float t = b.x > a.x ? (x - a.x) / (b.x - a.x) : 1.0f; return valueAt (a.y + (b.y - a.y) * t); };
+            if (s.lane < 0)
+            {
+                auto sel = s.selection();
+                for (auto* n : s.seq().getNotes())
+                {
+                    if (! sel.empty() && ! s.isSelected (n)) continue;
+                    const float x = geo.xOf (s.editBeatOf (mt::start (n)));
+                    if (x >= a.x - 3 && x <= b.x + 3) n->setVelocity (juce::jlimit (1, 127, valueAtX (x) >> 7), s.um());
+                }
+                repaint();
+                return;
+            }
+            const double g = s.grid() / (s.lane == te::MidiControllerEvent::pitchWheelType ? 4.0 : 2.0);
+            const double b0 = s.contentBeatOf (geo.beatAt (a.x)), b1 = s.contentBeatOf (geo.beatAt (b.x));
+            // clear the range, then write fresh points
+            std::vector<te::MidiControllerEvent*> kill;
+            for (auto* c : s.seq().getControllerEvents())
+                if (c->getType() == s.lane && c->getBeatPosition().inBeats() >= b0 - g * 0.5 && c->getBeatPosition().inBeats() <= b1 + g * 0.5) kill.push_back (c);
+            for (auto* c : kill) s.seq().removeControllerEvent (*c, s.um());
+            if (! erase)
+                for (double q = std::round (b0 / g) * g; q <= b1 + 1e-9; q += g)
+                {
+                    int v = valueAtX (geo.xOf (s.editBeatOf (q)));
+                    if (s.lane != te::MidiControllerEvent::pitchWheelType) v = (v >> 7) << 7;
+                    s.seq().addControllerEvent (te::BeatPosition::fromBeats (q), s.lane, v, s.um());
+                }
+            repaint();
+        }
+    };
+}

@@ -1590,6 +1590,12 @@ public:
             return;
         }
 
+        if (auto* mc = dynamic_cast<te::MidiClip*> (hit.clip); mc != nullptr && vs.openMidiEditor)
+        {
+            vs.openMidiEditor (*mc, 0);
+            return;
+        }
+
         if (tonkori::takes::isTake (*hit.clip))
         {
             vs.edit.getUndoManager().beginNewTransaction ("Comp take");
@@ -2281,6 +2287,13 @@ private:
             m.addSubMenu ("Trim and split", trimMenu);
             m.addSubMenu ("Nudge", vs.commandMenu ({ "Nudge Left", "Nudge Right" }));
             m.addSeparator();
+            if (dynamic_cast<te::MidiClip*> (hit.clip) != nullptr)
+            {
+                m.addItem (50, "Open in Piano Roll");
+                m.addItem (51, "Open in Drum Editor");
+                m.addItem (52, "Open as Score");
+                m.addSeparator();
+            }
             if (ac)
             {
                 m.addItem (1, "Fade editor...");
@@ -2340,6 +2353,7 @@ private:
         {
             const bool hasSel = vs.timeSelection.has_value() && vs.timeSelection->getLength() > 0_td;
             m.addSectionHeader ("At " + vs.format (clickTime));
+            m.addItem (53, "New MIDI clip here (4 bars)", hit.row >= 0);
             m.addItem (21, "Place insert marker here");
             m.addItem (22, "Play from here");
             m.addItem (23, "Add marker here");
@@ -2369,7 +2383,8 @@ private:
         const auto clipID = hit.clip ? hit.clip->itemID : te::EditItemID();
         const auto screen = localAreaToGlobal (juce::Rectangle<int> ((int) e.x, (int) e.y, 1, 1));
 
-        m.showMenuAsync ({}, [safe, clipID, clickTime, screen] (int r)
+        const int hitRow = hit.row;
+        m.showMenuAsync ({}, [safe, clipID, clickTime, screen, hitRow] (int r)
         {
             if (safe == nullptr || r == 0) return;
             auto& vs = safe->vs;
@@ -2399,6 +2414,23 @@ private:
                 case 17: if (vs.runCommand) vs.runCommand ("Promote Selection to Main Lane"); break;
                 case 18: if (ac) te::showARAWindow (*ac); break;
                 case 19: if (ac && vs.stopARA) vs.stopARA (*ac); break;
+                case 50: case 51: case 52:
+                    if (auto* mc = dynamic_cast<te::MidiClip*> (clip); mc != nullptr && vs.openMidiEditor) vs.openMidiEditor (*mc, r - 50);
+                    break;
+                case 53:
+                    if (auto* t = (hitRow >= 0 && hitRow < (int) safe->lanes().size()) ? safe->lanes()[(size_t) hitRow].track : nullptr)
+                    {
+                        const auto& ts = vs.edit.tempoSequence;
+                        const double bar = ts.getTimeSigAt (clickTime).numerator;
+                        const double b0 = std::floor (ts.toBeats (clickTime).inBeats() / bar) * bar;
+                        const auto t0 = ts.toTime (te::BeatPosition::fromBeats (b0)), t1 = ts.toTime (te::BeatPosition::fromBeats (b0 + 4 * bar));
+                        if (auto mc = t->insertMIDIClip ("MIDI", { t0, t1 }, nullptr))
+                        {
+                            vs.selection.selectOnly (mc.get());
+                            if (vs.openMidiEditor) vs.openMidiEditor (*mc, 0);
+                        }
+                    }
+                    break;
                 case 40: case 41: case 42:
                     if (clip && vs.runCommand)
                     {

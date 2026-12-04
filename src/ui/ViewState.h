@@ -92,6 +92,9 @@ namespace tonkori::ui
         /** Runs a menu command by its name (the names in the menu bar), e.g. "Crossfade Editor...". */
         std::function<void (const juce::String& commandName)> runCommand;
 
+        /** Opens the MIDI editor on a clip: 0 piano roll, 1 drums, 2 score. */
+        std::function<void (te::MidiClip&, int view)> openMidiEditor;
+
         /** Adds an app command to a right-click menu, with its shortcut and on/off state. */
         std::function<void (juce::PopupMenu&, const juce::String& commandName)> addCommandItem;
 

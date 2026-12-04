@@ -54,6 +54,9 @@ namespace
             { Cmd::melodyToMidi,  "Convert Melody to MIDI",  "Clip", {} },
             { Cmd::harmonyToMidi, "Convert Harmony to MIDI", "Clip", {} },
             { Cmd::drumsToMidi,   "Convert Drums to MIDI",   "Clip", {} },
+            { Cmd::openPianoRoll,  "Open Piano Roll",  "Clip", { KP ('e', cmdKey | altKey, 0) } },
+            { Cmd::openDrumEditor, "Open Drum Editor", "Clip", { KP ('d', cmdKey | altKey, 0) } },
+            { Cmd::openScore,      "Open Score",       "Clip", { KP ('s', cmdKey | altKey, 0) } },
             { Cmd::sdSrcIn,      "Set Source In",            "Edit", { KP ('1', ctrlKey, 0) } },
             { Cmd::sdSrcOut,     "Set Source Out",           "Edit", { KP ('2', ctrlKey, 0) } },
             { Cmd::sdDstIn,      "Set Destination In",       "Edit", { KP ('3', ctrlKey, 0) } },
@@ -272,6 +275,7 @@ MainComponent::~MainComponent()
     mixer = nullptr;
     meterHub = nullptr;
     takeLogWindow = nullptr;
+    midiEditorWindow = nullptr;
     engine.getDeviceManager().deviceManager.removeAudioCallback (&bgRecorder);
     bgRecorder.stopRecording();
     if (spectralCache) spectralCache->removeChangeListener (this);
@@ -353,6 +357,7 @@ void MainComponent::loadEdit (const juce::File& file)
     toolbar = nullptr;
     videoWindow = nullptr;
     markerWindow = nullptr;
+    midiEditorWindow = nullptr;
     loudnessWindow = nullptr;
     videoThumbs = nullptr;
     loudnessHub.setEdit (nullptr);
@@ -419,6 +424,7 @@ void MainComponent::buildEditWindow()
             if (juce::String (d.name) == name) { commandManager.invokeDirectly (d.id, false); return; }
         jassertfalse;
     };
+    view->openMidiEditor = [this] (te::MidiClip& c, int v) { openMidiEditor (c, v); };
     view->addCommandItem = [this] (juce::PopupMenu& m, const juce::String& name)
     {
         for (auto& d : commandTable())
@@ -1104,6 +1110,13 @@ void MainComponent::setWaveMode (tonkori::ui::spectral::Mode mode)
 {
     props().setValue ("tkWaveColours", (int) mode);
     if (view) { view->waveMode = mode; view->changed(); }
+}
+
+void MainComponent::openMidiEditor (te::MidiClip& clip, int v)
+{
+    const auto view = (tonkori::midiedit::View) juce::jlimit (0, 2, v);
+    if (midiEditorWindow == nullptr) midiEditorWindow = std::make_unique<tonkori::midiedit::MidiEditorWindow> (clip, view, nullptr);
+    else midiEditorWindow->open (clip, view);
 }
 
 void MainComponent::setTheme (const juce::String& choice)
@@ -3038,6 +3051,15 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::melodyToMidi:  convertToMidi ((int) tonkori::a2m::Kind::melody); break;
         case Cmd::harmonyToMidi: convertToMidi ((int) tonkori::a2m::Kind::harmony); break;
         case Cmd::drumsToMidi:   convertToMidi ((int) tonkori::a2m::Kind::drums); break;
+        case Cmd::openPianoRoll: case Cmd::openDrumEditor: case Cmd::openScore:
+        {
+            auto clips = selectionManager.getSelectedObjects().getItemsOfType<te::MidiClip>();
+            const int v = info.commandID == Cmd::openPianoRoll ? 0 : info.commandID == Cmd::openDrumEditor ? 1 : 2;
+            if (! clips.isEmpty()) openMidiEditor (*clips.getFirst(), v);
+            else if (midiEditorWindow != nullptr && midiEditorWindow->getClip() != nullptr) openMidiEditor (*midiEditorWindow->getClip(), v);
+            else statusBar.flashMessage ("Select a MIDI clip first (double-click a MIDI clip opens the editor)");
+            break;
+        }
         case Cmd::nextSimilar: jumpSimilar (1); break;
         case Cmd::prevSimilar: jumpSimilar (-1); break;
         case Cmd::clearSimilar: if (view) { view->similarHits.clear(); view->currentSimilar = -1; view->changed(); } break;
@@ -3293,6 +3315,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::findSimilar, Cmd::nextSimilar, Cmd::prevSimilar, Cmd::clearSimilar });
             m.addSeparator();
             sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi });
+            sub (m, "MIDI Editor", { Cmd::openPianoRoll, Cmd::openDrumEditor, Cmd::openScore });
             break;
         }
         case 3:   // Track
