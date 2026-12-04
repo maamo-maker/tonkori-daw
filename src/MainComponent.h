@@ -23,6 +23,7 @@
 #include "ui/SettingsWindow.h"
 #include "ui/PluginMenu.h"
 #include "plugins/PluginUI.h"
+#include "ui/ProMeters.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
 #include "PluginScanner.h"
@@ -68,7 +69,8 @@ namespace Cmd
         playStop, continuePlay, record, insertMarkerToStart, insertMarkerToPlayhead,
         metronome, engineOnOff,
         // Plug-ins and tracks (build 5)
-        pluginSearch, pluginScanNew, pluginRescanAll, pluginRetryFailed, insertInstrumentTrack, goToStart
+        pluginSearch, pluginScanNew, pluginRescanAll, pluginRetryFailed, insertInstrumentTrack, goToStart,
+        meterBridge
     };
 }
 
@@ -200,6 +202,9 @@ private:
     };
     std::unique_ptr<ToolWindow> settingsWindow, loudnessWindow, videoWindow, markerWindow;
     std::unique_ptr<tonkori::plugins::Service> pluginService;
+    std::unique_ptr<tonkori::ui::MeterHub> meterHub;
+    std::unique_ptr<ToolWindow> meterBridgeWindow;
+    void showMeterBridge();
     void insertPluginOnSelectedTrack();
     void insertInstrumentTrack();
     void checkForNewPlugins();

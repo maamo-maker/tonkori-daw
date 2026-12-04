@@ -125,6 +125,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Note decomposition with transparent-until-touched render | RX + Tonkori | M4 |
 | Spectral editing | CB (SpectraLayers), RX | M5 |
 | Loudness metering: momentary, short-term, integrated, LRA, true peak (EBU R128 / BS.1770-4) | PT, CB, PX | ✓ (EBU 3341/3342 tested) |
+| Pro meters on every strip: VU (IEC 60268-17), PPM Type I DIN / Nordic, Type II BBC / EBU, K-20/14/12, RMS, digital and true peak; adjustable alignment level | PX, SQ, PT | ✓ (ballistics tested) |
+| Meter bridge: VU needles, correlation, goniometer, 1/3-octave spectrum, max peak / true peak | PX, SQ | ✓ |
 
 ## Delivery
 

@@ -1,0 +1,44 @@
+diff --git a/modules/tracktion_engine/playback/tracktion_LevelMeasurer.cpp b/modules/tracktion_engine/playback/tracktion_LevelMeasurer.cpp
+index 65aa698..add33fd 100644
+--- a/modules/tracktion_engine/playback/tracktion_LevelMeasurer.cpp
++++ b/modules/tracktion_engine/playback/tracktion_LevelMeasurer.cpp
+@@ -177,6 +177,9 @@ void LevelMeasurer::Client::updateAllChannels (const ChannelLevel* levels, int n
+ //==============================================================================
+ void LevelMeasurer::processBuffer (juce::AudioBuffer<float>& buffer, int start, int numSamples)
+ {
++    if (auto* tap = audioTap.load())
++        tap->tapAudio (buffer, start, numSamples);
++
+     const std::scoped_lock sl (clientsMutex);
+ 
+     if (clients.isEmpty())
+diff --git a/modules/tracktion_engine/playback/tracktion_LevelMeasurer.h b/modules/tracktion_engine/playback/tracktion_LevelMeasurer.h
+index 60e9eca..5e2b38c 100644
+--- a/modules/tracktion_engine/playback/tracktion_LevelMeasurer.h
++++ b/modules/tracktion_engine/playback/tracktion_LevelMeasurer.h
+@@ -30,6 +30,17 @@ public:
+ 
+     //==============================================================================
+     void processBuffer (juce::AudioBuffer<float>& buffer, int start, int numSamples);
++
++    /** Tonkori: an audio-thread observer that sees every buffer this measurer measures
++        (pro meter ballistics need the samples, not just block peaks). The tap must outlive
++        its registration; clear it before destroying the tap. */
++    struct AudioTap
++    {
++        virtual ~AudioTap() = default;
++        virtual void tapAudio (const juce::AudioBuffer<float>&, int start, int numSamples) noexcept = 0;
++    };
++    void setAudioTap (AudioTap* t) noexcept         { audioTap.store (t); }
++    AudioTap* getAudioTap() const noexcept          { return audioTap.load(); }
+     void processMidi (MidiMessageArray& midiBuffer, const float* gains);
+     void processMidiLevel (float level);
+ 
+@@ -102,6 +113,7 @@ public:
+ 
+ private:
+     Mode mode = peakMode;
++    std::atomic<AudioTap*> audioTap { nullptr };
+     std::atomic<int> numActiveChannels { 1 };
+     bool showMidi = false;
+ 

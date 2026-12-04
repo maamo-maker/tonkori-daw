@@ -551,9 +551,16 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M5Tests.inc"
 
 //==============================================================================
-int main()
+int main (int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI init;
+
+    // Plug-in scan helper mode (the self-test relaunches itself, as the app does).
+    {
+        juce::StringArray args;
+        for (int i = 0; i < argc; ++i) args.add (argv[i]);
+        if (args.contains (tonkori::scan::flag)) return tonkori::scan::runChildScan (args);
+    }
     tonkori::EngineProfile::applyGlobal();
 
     auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tonkori-selftest");
@@ -612,6 +619,8 @@ int main()
    #if JUCE_MAC
     macAudioUnitScanTests();
    #endif
+    std::cout << "[17] Pro meters: VU, PPM, RMS / K-System, correlation, true peak" << std::endl;
+    meterTests();
     std::cout << "[13] Loudness (ITU-R BS.1770-4, EBU 3341/3342)" << std::endl;
     loudnessTests();
     std::cout << "[14] Round-trip latency measurement" << std::endl;

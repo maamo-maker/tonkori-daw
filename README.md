@@ -62,6 +62,10 @@ On first launch Tonkori scans every AU and VST3 on the Mac. Each plug-in is open
 
 **File → Export Video** writes ProRes (Proxy, LT, 422, HQ, 4444) or DNxHR (LB, SQ, HQ, HQX, 444) in MOV or MXF with 24- or 32-bit PCM. It can also write H.264 or HEVC through the Mac's hardware encoder, or copy the original picture untouched and replace only the sound. Timecode is written into the file. Decoding and encoding use a static LGPL build of FFmpeg pinned in `deps.lock`.
 
+## Metering
+
+Every mixer strip can show any of the professional scales (View → Meter Scale): digital peak, true peak, VU to IEC 60268-17 (300 ms to 99 %, 1.25 % overshoot), PPM Type I (DIN, Nordic) and Type II (BBC, EBU) with their tone-burst and return ballistics, K-20 / K-14 / K-12 and AES17 RMS. The alignment level (0 VU) is −18 dBFS (EBU R68) by default, or −20 (SMPTE), −14, −12, −9. **Window → Meter Bridge (Cmd Opt J)** shows the master on two VU needles, the bar meter in the chosen scale, correlation, a goniometer, a 1/3-octave spectrum and the session's max peak and true peak. The ballistics are checked against the standards' figures in every build's self-test.
+
 ## Audio interfaces (RME MADI and others)
 
 Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable to stereo pairs in **Settings → Audio**). **Settings → Latency & sync** shows what the driver reports (device, safety offset, buffer), the plug-in delay, and a loopback measurement: patch an output to an input with a cable (or TotalMix loopback) and click Measure. Recordings are shifted automatically by the reported latency plus any extra offset found there.
@@ -73,7 +77,8 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **M1, Edit window** (build 3): new interface (transport/tool bars, ruler, track headers, waveform canvas, Inspector, Mixer); Smart Tool, tools and edit modes; time selections; numeric, programmable fades with live on/off and session auto-fades; crossfades from a selection; Spot; Finder drag-and-drop. All of it works while playing or recording. See [docs/FEATURE-MAP.md](docs/FEATURE-MAP.md).
 - **M2, recording and comping** (build 4): take lanes and comping, pre/post-roll, count-in, crossfade editor with splice offset, clip gain line, time stretch and pitch, sends and buses, markers, stem export, LUFS and true-peak metering, video import and export, four shortcut sets, settings window with latency measurement, out-of-process plug-in scanning.
 - **M3, build 5:** plug-in section (validated out-of-process scanning, library with categories, favourites, search, manager), instrument tracks, reorganised menus (File, Edit, Clip, Track, Plug-ins, Record, Transport, Markers, View, Window, Help) and context menus.
-- **Next:** pro metering (VU, PPM, K-System, correlation, goniometer, spectrum), Comparisonics-style colour waveforms, ARA hosting for Melodyne, source–destination editing (Pyramix), background and retrospective recording, shortcut booklet; then the Tonkori Notes pitch editor plug-in, automation, MIDI editing, mastering and delivery, immersive, decomposition.
+- **Build 6:** pro metering (VU, PPM, K-System, RMS, true peak, correlation, goniometer, spectrum, meter bridge).
+- **Next:** Comparisonics-style colour waveforms, ARA hosting for Melodyne, source–destination editing (Pyramix), background and retrospective recording, shortcut booklet; then the Tonkori Notes pitch editor plug-in, automation, MIDI editing, mastering and delivery, immersive, decomposition.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.
 - **M5, scripting:** action list and a script console.

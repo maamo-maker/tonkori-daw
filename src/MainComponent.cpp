@@ -46,6 +46,7 @@ namespace
             { Cmd::pluginRetryFailed, "Retry Failed Plug-ins...",  "Plug-ins", {} },
             { Cmd::insertInstrumentTrack, "New Instrument Track...", "Track", {} },
             { Cmd::goToStart,    "Go to Session Start",      "Transport", {} },
+            { Cmd::meterBridge,  "Meter Bridge",             "Window", { KP ('j', cmdKey | altKey, 0) } },
             { Cmd::removeVideo,  "Remove Video",             "Track", {} },
             { Cmd::fullScreen,   "Toggle Full Screen",       "View", { KP ('f', cmdKey | ctrlKey, 0) } },
 
@@ -190,6 +191,7 @@ MainComponent::MainComponent()
     // Plug-ins are scanned in a separate process: a crashing plug-in can't take the session down.
     engine.getPluginManager().knownPluginList.setCustomScanner (std::make_unique<tonkori::scan::OutOfProcessScanner>());
     pluginService = std::make_unique<tonkori::plugins::Service> (engine);
+    meterHub = std::make_unique<tonkori::ui::MeterHub> (engine);
     juce::Timer::callAfterDelay (2500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->checkForNewPlugins(); });
 
     // Shortcut set (Ableton Live by default) and transport preferences.
@@ -235,6 +237,9 @@ MainComponent::~MainComponent()
    #endif
     stopTimer();
     settingsWindow = nullptr;
+    meterBridgeWindow = nullptr;
+    mixer = nullptr;
+    meterHub = nullptr;
     tonkori::plugins::ui::scanWindow() = nullptr;
     tonkori::plugins::ui::managerWindow() = nullptr;
     tonkori::plugins::ui::searchWindow() = nullptr;
@@ -346,6 +351,7 @@ void MainComponent::loadEdit (const juce::File& file)
     view->addChangeListener (this);
 
     view->loudness = &loudnessHub;
+    view->meters = meterHub.get();
     loudnessHub.setEdit (edit.get());
     videoWindow = nullptr;
     markerWindow = nullptr;
@@ -599,6 +605,18 @@ void MainComponent::exportAudio()
                                   statusBar.flashMessage ("Exported " + out.getFileName() + ":  " + tonkori::loudness::describe (lr));
                               });
     }), true);
+}
+
+void MainComponent::showMeterBridge()
+{
+    if (meterBridgeWindow == nullptr && meterHub != nullptr)
+        meterBridgeWindow = std::make_unique<ToolWindow> ("Meter Bridge",
+            new tonkori::ui::MeterBridge (*meterHub, [this]() -> te::LevelMeasurer*
+            {
+                if (edit != nullptr) if (auto* ctx = edit->getCurrentPlaybackContext()) return &ctx->masterLevels;
+                return nullptr;
+            }), true, commandManager.getKeyMappings());
+    if (meterBridgeWindow != nullptr) { meterBridgeWindow->setVisible (true); meterBridgeWindow->toFront (true); }
 }
 
 void MainComponent::showPluginList()
@@ -2312,6 +2330,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             break;
         case Cmd::pluginRetryFailed: tonkori::plugins::ui::showScanWindow (tonkori::plugins::Service::ScanMode::retryFailed); break;
         case Cmd::insertInstrumentTrack: insertInstrumentTrack(); break;
+        case Cmd::meterBridge: showMeterBridge(); break;
         case Cmd::goToStart: setInsertMarker (te::TimePosition()); if (edit) edit->getTransport().setPosition (te::TimePosition()); break;
         case Cmd::importVideo:   importVideo(); break;
         case Cmd::exportStems:   exportStems(); break;
@@ -2637,13 +2656,29 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             }
             break;
         case 8:   // View
+        {
             add (m, { Cmd::zoomIn, Cmd::zoomOut, Cmd::fitWidth, Cmd::zoomToSelection, Cmd::zoomBack }); m.addSeparator();
             add (m, { Cmd::follow, Cmd::toggleGainLines }); m.addSeparator();
+            if (meterHub != nullptr)
+            {
+                juce::PopupMenu scales, refs;
+                const auto names = tonkori::meters::scaleNames();
+                for (int i = 0; i < names.size(); ++i)
+                    scales.addItem (names[i], true, (int) meterHub->scale == i, [this, i] { meterHub->setScale ((tonkori::meters::Scale) i); });
+                scales.addSeparator();
+                for (float r : { -18.0f, -20.0f, -14.0f, -12.0f, -9.0f })
+                    refs.addItem ("0 VU / alignment = " + juce::String ((int) r) + " dBFS" + (r == -18.0f ? "  (EBU R68)" : r == -20.0f ? "  (SMPTE RP155)" : ""),
+                                  true, std::abs (meterHub->referenceDbfs - r) < 0.1f, [this, r] { meterHub->setReference (r); });
+                scales.addSubMenu ("Reference Level", refs);
+                m.addSubMenu ("Meter Scale", scales);
+                m.addSeparator();
+            }
             add (m, { Cmd::fullScreen });
             break;
+        }
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer }); m.addSeparator();
-            add (m, { Cmd::videoWindow, Cmd::loudnessWindow, Cmd::markerList, Cmd::pluginList });
+            add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::videoWindow, Cmd::markerList, Cmd::pluginList });
             break;
         case 10:  // Help
         {

@@ -2,6 +2,7 @@
 #include "Theme.h"
 #include "PluginMenu.h"
 #include "LoudnessMeter.h"
+#include "ProMeters.h"
 #include "../model/Routing.h"
 
 namespace tonkori::ui
@@ -266,10 +267,11 @@ public:
             bool armed = false;
             for (auto* in : vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track)) armed = armed || in->isRecordingEnabled (track->itemID);
             arm.setToggleState (armed, juce::dontSendNotification);
-            if (auto* lm = track->getLevelMeterPlugin()) meter.attach (&lm->measurer);
+            if (auto* lm = track->getLevelMeterPlugin())
+                meter.setSource (vs.meters ? vs.meters->coreFor (&lm->measurer, false) : nullptr, vs.meters);
         }
         else if (auto* ctx = vs.edit.getCurrentPlaybackContext())
-            meter.attach (&ctx->masterLevels);
+            meter.setSource (vs.meters ? vs.meters->coreFor (&ctx->masterLevels, true) : nullptr, vs.meters);
 
         if (pluginSignature() != shownSignature) rebuildInserts();
         if (track)
@@ -350,7 +352,7 @@ private:
     juce::OwnedArray<SendRow> sendSliders;
     juce::String shownSignature, shownSends;
     std::unique_ptr<LoudnessMeter> loudness;
-    Meter meter;
+    BarMeter meter;
 
     juce::String pluginSignature() const
     {

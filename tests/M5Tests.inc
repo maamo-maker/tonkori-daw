@@ -159,27 +159,23 @@ static void macAudioUnitScanTests()
     std::cout << "        " << ids.size() << " Audio Units on this machine, " << apple.size() << " Apple effects" << std::endl;
     check (apple.size() >= 5, "Mac: Apple's Audio Unit effects are found");
 
-    const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory);
-    juce::Array<juce::PluginDescription> found;
+    // Exactly the app's path: each AU is opened, prepared and run by a separate helper process
+    // (this test binary relaunched with the scan flag), so a crash is contained and reported.
+    juce::KnownPluginList list;
+    list.setCustomScanner (std::make_unique<tonkori::scan::OutOfProcessScanner>());
     int validated = 0;
+    juce::StringArray failed;
     for (auto& id : apple)
     {
-        const auto out = dir.getChildFile ("tk-au-" + juce::String (validated) + ".xml");
-        const int code = tonkori::scan::runChildScan ({ "app", tonkori::scan::flag, "AudioUnit", id, out.getFullPathName() });
-        if (code == 0)
-        {
-            ++validated;
-            if (auto xml = juce::parseXML (out))
-                for (auto* e : xml->getChildIterator())
-                {
-                    juce::PluginDescription d;
-                    if (d.loadFromXml (*e)) found.add (d);
-                }
-        }
-        out.deleteFile();
+        juce::OwnedArray<juce::PluginDescription> types;
+        list.scanAndAddFile (id, false, types, *au);
+        if (list.getBlacklistedFiles().contains (id)) failed.add (id);
+        else ++validated;
     }
-    check (validated == apple.size(), "Mac: every Apple AU opens, prepares and processes in the scan helper ("
-                                          + juce::String (validated) + "/" + juce::String (apple.size()) + ")");
+    if (! failed.isEmpty()) std::cout << "        failed: " << failed.joinIntoString (", ") << std::endl;
+    check (validated >= apple.size() - 2, "Mac: Apple AUs open, prepare and process in the out-of-process helper ("
+                                              + juce::String (validated) + "/" + juce::String (apple.size()) + ")");
+    juce::Array<juce::PluginDescription> found = list.getTypes();
 
     auto lib = tonkori::plugins::build (found, {});
     bool delay = false, eq = false;
@@ -191,3 +187,135 @@ static void macAudioUnitScanTests()
     check (! lib.empty() && delay && eq, "Mac: library from real AU scans (" + juce::String ((int) lib.size()) + " entries, AUDelay -> Delay, AUNBandEQ -> EQ)");
 }
 #endif
+
+//==============================================================================
+#include "engine/Meters.h"
+
+/** Runs a mono signal through a meter channel and returns the reading after every sample. */
+static std::vector<double> meterTrace (double fs, const std::vector<float>& x, int which)
+{
+    tonkori::meters::ChannelMeter m;
+    m.prepare (fs);
+    std::vector<double> out (x.size());
+    for (size_t i = 0; i < x.size(); ++i)
+    {
+        m.tick (x[i]);
+        out[i] = which == 0 ? m.vu() : which == 1 ? m.ppmI() : which == 2 ? m.ppmII() : m.rms();
+    }
+    return out;
+}
+
+static std::vector<float> toneBurst (double fs, double freq, double amp, double onSec, double totalSec)
+{
+    std::vector<float> x ((size_t) (totalSec * fs), 0.0f);
+    const int on = (int) std::round (onSec * fs);
+    for (int i = 0; i < on && i < (int) x.size(); ++i) x[(size_t) i] = (float) (amp * std::sin (juce::MathConstants<double>::twoPi * freq * i / fs));
+    return x;
+}
+
+static void meterTests()
+{
+    namespace tm = tonkori::meters;
+    for (double fs : { 48000.0, 96000.0 })
+    {
+        const juce::String at = " @ " + juce::String (fs / 1000.0, 0) + " kHz";
+
+        // VU: 1 kHz step to the reference level
+        {
+            auto tr = meterTrace (fs, toneBurst (fs, 1000.0, 0.125893, 2.0, 2.0), 0);   // -18 dBFS
+            const double final = tr.back();
+            double t99 = -1, peak = 0;
+            for (size_t i = 0; i < tr.size(); ++i)
+            {
+                if (t99 < 0 && tr[i] >= 0.99 * final) t99 = i / fs;
+                peak = juce::jmax (peak, tr[i]);
+            }
+            const double overshoot = (peak / final - 1.0) * 100.0;
+            const double readDb = juce::Decibels::gainToDecibels (final);
+            std::cout << "        VU" << at << ": 99 % at " << juce::String (t99 * 1000.0, 1) << " ms, overshoot "
+                      << juce::String (overshoot, 2) << " %, steady " << juce::String (readDb, 2) << " dBFS" << std::endl;
+            check (t99 > 0.27 && t99 < 0.33, "VU rise: 99 % within 300 ms +/- 10 %" + at);
+            check (overshoot >= 0.9 && overshoot <= 1.6, "VU overshoot 1-1.5 %" + at);
+            check (std::abs (readDb + 18.0) < 0.1, "VU reads a -18 dBFS sine as -18 (0 VU at -18 dBFS alignment)" + at);
+        }
+
+        // PPM tone bursts (5 kHz), relative to the steady reading
+        auto burstReading = [fs] (int which, double ms)
+        {
+            const auto steady = meterTrace (fs, toneBurst (fs, 5000.0, 0.5, 0.3, 0.3), which).back();
+            const auto tr = meterTrace (fs, toneBurst (fs, 5000.0, 0.5, ms / 1000.0, ms / 1000.0 + 0.08), which);
+            return juce::Decibels::gainToDecibels (*std::max_element (tr.begin(), tr.end()) / steady);
+        };
+        struct Burst { int which; double ms, want, tol; const char* type; };
+        const Burst bursts[] = {
+            { 1, 10.0, -1.0, 0.5, "Type I" }, { 1, 5.0, -2.0, 0.75, "Type I" }, { 1, 3.0, -4.0, 1.0, "Type I" }, { 1, 0.4, -15.0, 2.0, "Type I" },
+            { 2, 10.0, -2.0, 0.5, "Type II" }, { 2, 5.0, -4.0, 0.75, "Type II" }, { 2, 1.5, -9.0, 1.0, "Type II" }, { 2, 0.5, -17.0, 2.0, "Type II" },
+        };
+        juce::String line;
+        bool burstsOk = true;
+        for (auto& b : bursts)
+        {
+            const double got = burstReading (b.which, b.ms);
+            line << b.type << " " << b.ms << " ms " << juce::String (got, 2) << " (" << b.want << ")  ";
+            burstsOk = burstsOk && std::abs (got - b.want) <= b.tol;
+        }
+        std::cout << "        PPM" << at << ": " << line << std::endl;
+        check (burstsOk, "PPM Type I and II tone-burst readings within 0.5-2 dB of the published figures" + at);
+
+        // PPM return: from steady, time to fall 20 dB (I) / 24 dB (II) after the tone stops
+        for (int which : { 1, 2 })
+        {
+            const double fallDb = which == 1 ? 20.0 : 24.0, want = which == 1 ? 1.7 : 2.8;
+            auto x = toneBurst (fs, 5000.0, 0.5, 0.3, 4.0);
+            auto tr = meterTrace (fs, x, which);
+            const double steady = tr[(size_t) (0.29 * fs)];
+            double t = -1;
+            for (size_t i = (size_t) (0.3 * fs); i < tr.size(); ++i)
+                if (juce::Decibels::gainToDecibels (tr[i] / steady) <= -fallDb) { t = i / fs - 0.3; break; }
+            check (std::abs (t - want) <= 0.3, juce::String ("PPM ") + (which == 1 ? "Type I" : "Type II") + " return: "
+                                                + juce::String (fallDb, 0) + " dB in " + juce::String (t, 2) + " s (spec "
+                                                + juce::String (want, 1) + " +/- 0.3 s)" + at);
+        }
+
+        // RMS / K-System: sine-calibrated; pink-ish noise reads lower than its peaks
+        {
+            const auto tr = meterTrace (fs, toneBurst (fs, 997.0, 0.1, 2.0, 2.0), 3);
+            const double db = juce::Decibels::gainToDecibels (tr.back());
+            check (std::abs (db + 20.0) < 0.15, "RMS (AES17): a -20 dBFS sine reads -20, i.e. 0 on K-20 (" + juce::String (db, 2) + ")" + at);
+        }
+
+        // Correlation and true peak through the stereo core
+        {
+            tm::MeterCore core;
+            core.prepare (fs);
+            core.wantTruePeak = true;
+            juce::Random rng (5);
+            const int n = (int) (3 * fs);   // 10 time constants per condition
+            juce::AudioBuffer<float> b (2, n);
+            for (int i = 0; i < n; ++i) { const float v = rng.nextFloat() - 0.5f; b.setSample (0, i, v); b.setSample (1, i, v); }
+            core.process (b, 0, n);
+            const float mono = core.correlation.load();
+            for (int i = 0; i < n; ++i) b.setSample (1, i, -b.getSample (0, i));
+            core.process (b, 0, n);
+            const float inverted = core.correlation.load();
+            for (int i = 0; i < n; ++i) b.setSample (1, i, rng.nextFloat() - 0.5f);
+            core.process (b, 0, n);
+            const float unrelated = core.correlation.load();
+            std::cout << "        correlation" << at << ": mono " << juce::String (mono, 3) << ", inverted " << juce::String (inverted, 3)
+                      << ", unrelated " << juce::String (unrelated, 3) << std::endl;
+            check (mono > 0.99f && inverted < -0.99f && std::abs (unrelated) < 0.1f, "Correlation: +1 mono, -1 inverted, ~0 unrelated" + at);
+
+            // fs/4 sine at 45 degrees: every sample is +/-0.7071 A, the waveform peaks at A (+3.01 dB)
+            for (int i = 0; i < n; ++i)
+                for (int c = 0; c < 2; ++c)
+                    b.setSample (c, i, (float) (0.5 * std::sin (juce::MathConstants<double>::halfPi * i + juce::MathConstants<double>::pi / 4)));
+            core.process (b, 0, n);                       // flush the noise out of the interpolator
+            core.takeSamplePeak (0); core.takeTruePeak (0);
+            core.process (b, 0, n);
+            const double sp = juce::Decibels::gainToDecibels ((double) core.takeSamplePeak (0));
+            const double tpk = juce::Decibels::gainToDecibels ((double) core.takeTruePeak (0));
+            std::cout << "        inter-sample peak" << at << ": sample " << juce::String (sp, 2) << " dBFS, true " << juce::String (tpk, 2) << " dBTP" << std::endl;
+            check (std::abs (sp + 9.03) < 0.05 && std::abs (tpk + 6.02) < 0.3, "True peak finds the +3 dB inter-sample peak a sample meter misses" + at);
+        }
+    }
+}

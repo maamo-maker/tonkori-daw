@@ -8,6 +8,7 @@ namespace te = tracktion;
 namespace tonkori::ui
 {
     class LoudnessHub;
+    class MeterHub;
 
     enum class TimeFormat { barsBeats, timecode, minSec, samples };
     enum class Tool       { smart, range, grab, trim, fade, split };      // keys 1–6 (Cubase-style)
@@ -75,7 +76,8 @@ namespace tonkori::ui
             std::function<void()> openWindow, remove, spot;
         } video;
 
-        LoudnessHub* loudness = nullptr;     // master loudness measurement (owned by the main window)
+        LoudnessHub* loudness = nullptr;
+        MeterHub* meters = nullptr;    // pro meter ballistics (owned by the main window)     // master loudness measurement (owned by the main window)
 
         // Commands the canvas can trigger (wired by the main window)
         std::function<void (te::AudioClipBase&, te::AudioClipBase&)> onOpenCrossfade;

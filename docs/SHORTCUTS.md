@@ -145,6 +145,7 @@ Ruler (mouse): double-click the marker strip to add or rename a marker, drag to 
 | Import video | Cmd Opt O | Tonkori |
 | Video window | Cmd Opt 9 | |
 | Loudness meter window | Cmd Opt U | |
+| Meter bridge (VU needles, goniometer, correlation, spectrum) | Cmd Opt J | Tonkori |
 | Export mix | Cmd Shift R | Live |
 | Export stems | Cmd Opt R | Tonkori |
 | Export video | Cmd Opt Shift R | Tonkori |
