@@ -603,6 +603,11 @@ int main (int argc, char* argv[])
                 fxStripTests();
                 fxCommonTests (engine, dir);
             }
+            if (all || only.contains ("28"))
+            {
+                std::cout << "[28] Tonkori processors: MS, delay, flanger, spot aligner, master shaper" << std::endl;
+                fxSpatialEffectsTests();
+            }
         };
         if (! only.isEmpty())
         {

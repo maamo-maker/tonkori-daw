@@ -41,7 +41,10 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxRegistry.cpp
     src/fx/FxEq.cpp
     src/fx/FxDynamics.cpp
-    src/fx/FxStrip.cpp)
+    src/fx/FxStrip.cpp
+    src/fx/FxEffects.cpp
+    src/fx/FxSpatial.cpp
+    src/fx/FxMaster.cpp)
 
 # Static FFmpeg (scripts/build-ffmpeg.sh), Rubber Band built from source by Tracktion.
 set(FFMPEG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/ffmpeg-install)

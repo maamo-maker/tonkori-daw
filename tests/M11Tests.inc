@@ -484,3 +484,129 @@ static void fxCommonTests (te::Engine& engine, const juce::File& dir)
         check (resid < 1e-5f, "Hosting: the Bus Strip's look-ahead is compensated in the session (null test)");
     }
 }
+
+//==============================================================================
+// [28] spatial and effects
+static void fxSpatialEffectsTests()
+{
+    using namespace fxt;
+    const double rate = 48000.0;
+    juce::Random rng (17);
+    auto noise = [&] (int n, int ch, float amp)
+    {
+        juce::AudioBuffer<float> b (ch, n);
+        for (int c = 0; c < ch; ++c) for (int i = 0; i < n; ++i) b.setSample (c, i, (rng.nextFloat() * 2 - 1) * amp);
+        return b;
+    };
+
+    {
+        // MS: encode then decode is the identity; encode of L-only = equal M and S at -3 dB
+        auto enc = fx::makeMsEncoder(), dec = fx::makeMsEncoder();
+        setP (*dec, "mode", 1);
+        auto in = noise (48000, 2, 0.4f);
+        auto ms = run (*enc, in, rate);
+        auto back = run (*dec, ms, rate);
+        double diff = 0;
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < in.getNumSamples(); ++i) diff = juce::jmax (diff, (double) std::abs (back.getSample (c, i) - in.getSample (c, i)));
+        juce::AudioBuffer<float> lonly (2, 4800); lonly.clear();
+        for (int i = 0; i < 4800; ++i) lonly.setSample (0, i, 0.5f);
+        auto m2 = run (*enc, lonly, rate);
+        const double mDb = juce::Decibels::gainToDecibels ((double) m2.getSample (0, 100) / 0.5), sDb = juce::Decibels::gainToDecibels ((double) m2.getSample (1, 100) / 0.5);
+        std::cout << "        MS: encode + decode differs by " << diff << "; left only -> M " << juce::String (mDb, 2) << " dB, S " << juce::String (sDb, 2) << " dB" << std::endl;
+        check (diff < 1e-6 && std::abs (mDb + 3.01) < 0.01 && std::abs (sDb + 3.01) < 0.01, "MS Encoder: encode then decode is exact; one side gives M and S at -3 dB");
+    }
+    {
+        // Delay: integer delay is sample exact; metres are converted with 343 m/s
+        auto d = fx::makeDelay();
+        setP (*d, "time", (float) (1000.0 * 37 / rate));   // 37 samples
+        juce::AudioBuffer<float> in (2, 2000); in.clear(); in.setSample (0, 200, 1.0f); in.setSample (1, 200, 0.5f);
+        auto out = run (*d, in, rate);
+        int pos = -1; for (int i = 0; i < out.getNumSamples(); ++i) if (std::abs (out.getSample (0, i)) > 0.5f) { pos = i; break; }
+        double other = 0; for (int i = 0; i < out.getNumSamples(); ++i) if (i != pos) other = juce::jmax (other, (double) std::abs (out.getSample (0, i)));
+        std::cout << "        delay 37 samples: impulse moved by " << pos - 200 << ", everything else " << other << std::endl;
+        check (pos - 200 == 37 && other < 1e-6 && std::abs (out.getSample (1, pos) - 0.5f) < 1e-6f, "Delay: sample-exact delay (alignment)");
+    }
+    {
+        // Comb filter at 1 kHz: peaks at multiples of 1 kHz, dips half way
+        auto d = fx::makeDelay();
+        setP (*d, "mode", 2); setP (*d, "time", 1.0f); setP (*d, "gain", 0.7f);
+        const double peak = gainAt (*d, 2000.0, rate, 0.05f), dip = gainAt (*d, 2500.0, rate, 0.05f);
+        // feedback comb: 1/(1-g) = +10.5 dB at the peaks, 1/(1+g) = -4.6 dB at the dips
+        std::cout << "        comb 1 ms, g 0.7: " << juce::String (peak, 2) << " dB at 2 kHz, " << juce::String (dip, 2) << " dB at 2.5 kHz" << std::endl;
+        check (std::abs (peak - 10.46) < 0.2 && std::abs (dip + 4.61) < 0.2, "Delay: comb filter peaks and dips where theory puts them");
+        // all-pass: flat magnitude
+        auto a = fx::makeDelay();
+        setP (*a, "mode", 3); setP (*a, "time", 1.3f); setP (*a, "gain", 0.6f);
+        const double g1 = gainAt (*a, 700.0, rate, 0.1f), g2 = gainAt (*a, 3100.0, rate, 0.1f);
+        check (std::abs (g1) < 0.05 && std::abs (g2) < 0.05, "Delay: all-pass is flat in level (" + juce::String (g1, 3) + ", " + juce::String (g2, 3) + " dB)");
+    }
+    {
+        // Flanger: output stays bounded and moves; through-zero reports its dry delay
+        auto f = fx::makeFlanger();
+        setP (*f, "fb", 0.9f); setP (*f, "mix", 100.0f);
+        auto in = noise ((int) rate * 2, 2, 0.3f);
+        auto out = run (*f, in, rate);
+        const float pk = out.getMagnitude (0, out.getNumSamples());
+        setP (*f, "tz", 1);
+        f->prepareToPlay (rate, 256);
+        const int lat = f->getLatencySamples();
+        std::cout << "        flanger with 90 % feedback: peak " << juce::String (pk, 3) << "; through-zero delay " << lat << " samples" << std::endl;
+        check (pk < 3.0f && pk > 0.1f && lat == (int) std::round ((1.0 + 2.0) * 0.001 * rate), "Flanger: stable with heavy feedback; through-zero reports its delay");
+    }
+    {
+        // Spot aligner geometry: AB 1 m, spot 2 m left, 5 m out, same height -> exact delays and level ratio
+        auto s = fx::makeSpotAligner();
+        setP (*s, "spacing", 1.0f); setP (*s, "angle", 0.0f); setP (*s, "pattern", 0); setP (*s, "x", -2.0f); setP (*s, "y", 5.0f); setP (*s, "z", 0.0f);
+        setP (*s, "src", 0.0f); setP (*s, "temp", 20.0f);
+        const double c = 331.3 + 0.606 * 20.0;
+        const double dL = std::sqrt (1.5 * 1.5 + 25.0), dR = std::sqrt (2.5 * 2.5 + 25.0);
+        juce::AudioBuffer<float> in (2, 4800); in.clear(); in.setSample (0, 100, 1.0f); in.setSample (1, 100, 1.0f);
+        auto out = run (*s, in, rate);
+        auto centroid = [&] (int ch) { double num = 0, den = 0; for (int i = 0; i < out.getNumSamples(); ++i) { const double v = std::abs (out.getSample (ch, i)); num += v * i; den += v; } return den > 0 ? num / den - 100.0 : -1.0; };
+        auto area = [&] (int ch) { double e = 0; for (int i = 0; i < out.getNumSamples(); ++i) e += out.getSample (ch, i); return e; };   // the gain (interpolation keeps the sum)
+        const double tl = centroid (0), tr = centroid (1);
+        const double ratioDb = 20.0 * std::log10 (area (1) / area (0));
+        std::cout << "        spot 2 m left, 5 m out (AB 1 m): delays " << juce::String (1000 * tl / rate, 3) << " / " << juce::String (1000 * tr / rate, 3)
+                  << " ms (expected " << juce::String (1000 * dL / c, 3) << " / " << juce::String (1000 * dR / c, 3) << "), right " << juce::String (ratioDb, 2)
+                  << " dB (expected " << juce::String (20 * std::log10 (dL / dR), 2) << ")" << std::endl;
+        check (std::abs (tl - dL / c * rate) < 0.6 && std::abs (tr - dR / c * rate) < 0.6 && std::abs (ratioDb - 20 * std::log10 (dL / dR)) < 0.1,
+               "Spot Aligner: each capsule gets the delay and level of a source at the spot's position");
+    }
+    {
+        // Learn: the main pair hears the source later than the spot; the delays are measured back
+        const int n = (int) (rate * 4);
+        auto src = noise (n, 1, 0.3f);
+        const double lagL = 712.4, lagR = 803.9;   // samples
+        juce::AudioBuffer<float> mainPair (2, n); mainPair.clear();
+        auto frac = [&] (double lag, int ch, double g)
+        {
+            const int k = (int) lag; const double t = lag - k;
+            for (int i = k + 1; i < n; ++i) mainPair.addSample (ch, i, (float) (g * (src.getSample (0, i - k) * (1 - t) + src.getSample (0, i - k - 1) * t)));
+        };
+        frac (lagL, 0, 0.4); frac (lagR, 1, 0.33);
+        auto bed = noise (n, 2, 0.05f);   // the rest of the orchestra
+        for (int c = 0; c < 2; ++c) mainPair.addFrom (c, 0, bed, c, 0, n);
+        double cl = 0, cr = 0;
+        const double ml = fx::spotLagForTest (src.getReadPointer (0), mainPair.getReadPointer (0), n, rate, cl);
+        const double mr = fx::spotLagForTest (src.getReadPointer (0), mainPair.getReadPointer (1), n, rate, cr);
+        std::cout << "        learn: " << juce::String (ml, 2) << " / " << juce::String (mr, 2) << " samples (true " << lagL << " / " << lagR << "), confidence " << juce::String (cl, 0) << " / " << juce::String (cr, 0) << std::endl;
+        check (std::abs (ml - lagL) < 0.35 && std::abs (mr - lagR) < 0.35, "Spot Aligner: Learn measures the spot-to-main delays from the recording (GCC-PHAT, sub-sample)");
+    }
+    {
+        // Master Shaper: link keeps the level when idle; compresses loud material; width works
+        auto m = fx::makeMasterShaper();
+        setP (*m, "amount", 0.0f); setP (*m, "drive", 6.0f);
+        const double idle = gainAt (*m, 1000.0, rate, 0.01f);
+        setP (*m, "amount", 60.0f); setP (*m, "drive", 0.0f);
+        const double loud = gainAt (*m, 1000.0, rate, 0.7f);
+        auto w = fx::makeMasterShaper();
+        setP (*w, "amount", 0.0f); setP (*w, "wideOn", 1); setP (*w, "wide", -100.0f);
+        juce::AudioBuffer<float> st (2, 4800);
+        for (int i = 0; i < 4800; ++i) { st.setSample (0, i, 0.3f); st.setSample (1, i, -0.1f); }
+        auto mono = run (*w, st, rate);
+        std::cout << "        Master Shaper: idle with +6 in (linked) " << juce::String (idle, 3) << " dB; loud tone at 60 % " << juce::String (loud, 2) << " dB; width -100 -> L "
+                  << mono.getSample (0, 4000) << " R " << mono.getSample (1, 4000) << std::endl;
+        check (std::abs (idle) < 0.05 && loud < -4.0 && std::abs (mono.getSample (0, 4000) - mono.getSample (1, 4000)) < 1e-6f,
+               "Master Shaper: linked trims keep the level, Amount compresses loud passages, width -100 is mono");
+    }
+}

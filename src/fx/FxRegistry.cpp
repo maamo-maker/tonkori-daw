@@ -12,6 +12,11 @@ namespace tonkori::fx
             { dynamicsInfo(),      makeDynamics },
             { channelStripInfo(),  makeChannelStrip },
             { busStripInfo(),      makeBusStrip },
+            { masterShaperInfo(),  makeMasterShaper },
+            { msEncoderInfo(),     makeMsEncoder },
+            { spotAlignerInfo(),   makeSpotAligner },
+            { delayInfo(),         makeDelay },
+            { flangerInfo(),       makeFlanger },
         };
         return list;
     }

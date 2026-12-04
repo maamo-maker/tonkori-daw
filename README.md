@@ -70,6 +70,11 @@ Every processor has the same top strip: **Bypass** (stays in circuit, so its del
 | Dynamics | Dynamics | gate, expander, two compressors and limiter on one curve, de-esser, peak/RMS, link, look-ahead, key EQ with listen, auto gain |
 | Channel Strip | StripTools | 5-band EQ before or after the dynamics; compressor or upward "de-compressor"; expander or upward expander; key from the track or a key input, loudest / mono / one channel, before or after the EQ |
 | Bus Strip | BusTools | the same EQ and a look-ahead brick-wall limiter with true-peak detection and program-dependent release (velocity, offset, curve, anticipation); its delay is reported to the session |
+| Master Shaper | AnguDion II | last stage of a master: program-dependent compression that keeps the attacks (punch), lifts low-level detail (body), three release behaviours set by Velocity (Smooth, Lively, Manual), M/S width, linked input/output trims, Sub for 5.1 |
+| MS Encoder | MS Encoder | L/R to M/S with polarity, level and pan per input, or M/S back to L/R with width; listen to Mid or Side |
+| Spot Aligner | PanNoir | places a spot microphone in the main pair's picture: each capsule gets the delay and level it would have heard the source with (pair spacing, angle, pattern; spot position on a stage map; mono or stereo spots; temperature). **Learn**: put the main pair on the key input, play 6 seconds, and the delays are measured from the recording (to a fraction of a sample) and the spot placed |
+| Delay | Delay | delay, echo, comb filter or all-pass; time in ms, metres or samples, or a note value at the session tempo; feedback with damping; sample-exact for alignment |
+| Flanger | Flanger | sine or triangle sweep, feedback of either polarity, stereo phase, tempo sync, through-zero |
 
 The EQ curves are designed "analog-matched": instead of the usual bilinear design, which squeezes everything near the top of the band (a 16 kHz bell at 44.1 kHz comes out 6 dB wrong), each band follows the analog curve to 20 kHz at any sample rate (0.4 dB in that worst case). Bands glide when moved and fade when switched, so nothing clicks. Drag a band's dot on the curve (frequency and gain; right-drag or the wheel for Q, double-click to switch it off); the spectrum is drawn behind.
 
@@ -187,6 +192,7 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **Build 13:** automation lanes (volume, pan, sends, plug-in parameters), drawing tools, read and touch write.
 - **Build 14:** tempo / metre strip, tempo detection, follow session tempo, warp markers and audio quantise; the full File menu.
 - **Build 15:** Tonkori processors, part 1: Parametric, Graphic and Precision EQ, Dynamics, Channel Strip, Bus Strip.
+- **Build 16:** part 2: Master Shaper, MS Encoder, Spot Aligner (with Learn), Delay, Flanger.
 - **Next:** the rest of the Pyramix set (spatial, effects, meters, generators, redither, time and pitch), then mastering and delivery (DDP, CD-R, AAF/OMF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.

@@ -13,6 +13,9 @@
     comes out narrow and lopsided); these curves keep the analog shape up to the top of the band
     at any sample rate, which is what the precision EQ is about.
 
+    (Square roots are guarded with max(0, ...): on Apple silicon the compiler fuses a*a + b into
+    one rounding (FMA), so a difference that is exactly zero on paper can come out as -1e-17.)
+
     Identity used: any biquad's |H(e^jw)|^2 = (B0 p0 + B1 p1 + B2 p2) / (A0 p0 + A1 p1 + A2 p2)
     with p1 = sin^2(w/2), p0 = 1 - p1, p2 = 4 p0 p1, B0 = (b0+b1+b2)^2, B1 = (b0-b1+b2)^2,
     B2 = -4 b0 b2 (and likewise for a). */
@@ -148,7 +151,7 @@ namespace tonkori::fx::dsp
             B2 /= sk * sk;
             const double W = 0.5 * (sB0 + sB1);
             B2 = juce::jmax (B2, -W * W);
-            c.b0 = 0.5 * (W + std::sqrt (W * W + B2));
+            c.b0 = 0.5 * (W + std::sqrt (juce::jmax (0.0, W * W + B2)));
             c.b1 = 0.5 * (sB0 - sB1);
             c.b2 = std::abs (c.b0) > 1e-300 ? -B2 / (4.0 * c.b0) : 0.0;
             c.a1 = a1; c.a2 = a2;
@@ -222,7 +225,7 @@ namespace tonkori::fx::dsp
         const double sB0 = std::sqrt (juce::jmax (0.0, B0)), sB1 = std::sqrt (juce::jmax (0.0, B1));
         const double W = 0.5 * (sB0 + sB1);
         B2 = juce::jmax (B2, -W * W);   // keep the numerator realisable
-        c.b0 = 0.5 * (W + std::sqrt (W * W + B2));
+        c.b0 = 0.5 * (W + std::sqrt (juce::jmax (0.0, W * W + B2)));
         c.b1 = 0.5 * (sB0 - sB1);
         c.b2 = (std::abs (c.b0) > 1e-300) ? -B2 / (4.0 * c.b0) : 0.0;
         return c;
@@ -410,6 +413,7 @@ namespace tonkori::fx::dsp
             const int i = (int) std::floor (rp);
             const float t = (float) (rp - i);
             auto at = [&] (int k) { return b[(size_t) (k & (size - 1))]; };
+            if (delay < 2.0) return at (i) + (at (i + 1) - at (i)) * t;   // near the write point: linear (no unwritten samples)
             const float y0 = at (i - 1), y1 = at (i), y2 = at (i + 1), y3 = at (i + 2);
             const float c1 = 0.5f * (y2 - y0), c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3, c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
             return ((c3 * t + c2) * t + c1) * t + y1;
