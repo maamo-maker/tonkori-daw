@@ -80,7 +80,7 @@ Tonkori hosts ARA 2 (Celemony's Audio Random Access, through the open ARA SDK pi
 
 ## Tonkori Notes (pitch and timing editor, ARA 2)
 
-Tonkori's own note editor, in the spirit of Melodyne, as an ARA 2 plug-in (AU and VST3). It ships inside the app and installs itself into `~/Library/Audio/Plug-Ins` on launch, so Logic, Pro Tools, Cubase, Studio One, Reaper and Pyramix can use it too (the release also has it as a separate zip).
+Tonkori's own note editor, in the spirit of Melodyne, as an ARA 2 plug-in (AU and VST3). It ships inside the app and installs itself into `~/Library/Audio/Plug-Ins` on launch, so Logic, Cubase, Studio One, Reaper, Pyramix and other AU or VST3 hosts can use it too (Pro Tools only loads AAX, so not there). The release also has it as a separate zip.
 
 In Tonkori DAW: right-click an audio clip → **Edit with ARA → Tonkori Notes**. Every note becomes a blob on a piano roll, with its pitch curve drawn through it.
 
