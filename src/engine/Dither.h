@@ -35,7 +35,7 @@ namespace tonkori::dither
             black = autoBlack;
             setBits (bits);
             err.assign ((size_t) numCh, {});
-            silentRun.assign ((size_t) numCh, 0);
+            silentRun.assign ((size_t) numCh, blackAfter + 1);     // a stream starts silent: zeros stay zeros from the first sample
             rng.assign ((size_t) numCh, 0u);
             for (int c = 0; c < numCh; ++c) rng[(size_t) c] = seed + 0x9e3779b9u * (juce::uint32) (c + 1);   // one stream per channel: any block size gives the same result
             static const double e3[] { 1.623, -0.982, 0.109 };
@@ -73,7 +73,7 @@ namespace tonkori::dither
             auto& e = err[(size_t) c];
             if (black)
             {
-                if (x == 0.0) { if (++silentRun[(size_t) c] > 64) { e.fill (0.0); return 0.0; } }
+                if (x == 0.0) { if (++silentRun[(size_t) c] > blackAfter) { e.fill (0.0); return 0.0; } }
                 else silentRun[(size_t) c] = 0;
             }
             // error feedback: subtract the filtered past errors
@@ -99,6 +99,7 @@ namespace tonkori::dither
         }
 
     private:
+        static constexpr int blackAfter = 64;     // zero samples in a row before auto-black mutes the dither
         int numCh = 2, wordBits = 24;
         double q = 1.0 / 8388608.0, maxPos = 1.0;
         Shape shape = Shape::flat;
