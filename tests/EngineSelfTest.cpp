@@ -610,6 +610,8 @@ int main (int argc, char* argv[])
         stemTests (engine, dir);
         std::cout << "[12] Time-stretch and pitch" << std::endl;
         stretchTests (engine, dir);
+        std::cout << "[18] Colour waveforms and Find Similar Sound" << std::endl;
+        spectralColourTests (engine, dir);
         std::cout << "[15] Video import / export" << std::endl;
         videoTests (engine, dir);
     }

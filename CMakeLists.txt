@@ -16,6 +16,9 @@ endif()
 add_subdirectory(${TE_DIR}/modules/juce   ${CMAKE_BINARY_DIR}/juce)
 add_subdirectory(${TE_DIR}/modules        ${CMAKE_BINARY_DIR}/tracktion)
 
+# ARA SDK (Celemony, Apache 2.0), pinned in deps.lock: hosting Melodyne & co. on audio clips.
+juce_set_ara_sdk_path(${CMAKE_CURRENT_SOURCE_DIR}/libs/ara_sdk)
+
 juce_add_gui_app(TonkoriDAW
     PRODUCT_NAME                   "Tonkori DAW"
     COMPANY_NAME                   "Tonkori Recording Studio"
@@ -92,7 +95,10 @@ target_sources(TonkoriDAW PRIVATE
 
 tonkori_configure(TonkoriDAW)
 target_include_directories(TonkoriDAW PRIVATE src/vendor/tracktion_examples)
-target_compile_definitions(TonkoriDAW PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1)
+target_compile_definitions(TonkoriDAW PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1)
+target_include_directories(TonkoriDAW PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libs/ara_sdk
+    ${TE_DIR}/modules/juce/modules/juce_audio_processors_headless/format_types/VST3_SDK)
 
 set_target_properties(TonkoriDAW PROPERTIES
     C_VISIBILITY_PRESET hidden

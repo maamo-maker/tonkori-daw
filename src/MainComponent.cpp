@@ -47,6 +47,10 @@ namespace
             { Cmd::insertInstrumentTrack, "New Instrument Track...", "Track", {} },
             { Cmd::goToStart,    "Go to Session Start",      "Transport", {} },
             { Cmd::meterBridge,  "Meter Bridge",             "Window", { KP ('j', cmdKey | altKey, 0) } },
+            { Cmd::findSimilar,  "Find Similar Sound",       "Clip", { KP ('f', cmdKey | altKey | shiftKey, 0) } },
+            { Cmd::nextSimilar,  "Next Similar Sound",       "Clip", { KP ('.', cmdKey | altKey, 0) } },
+            { Cmd::prevSimilar,  "Previous Similar Sound",   "Clip", { KP (',', cmdKey | altKey, 0) } },
+            { Cmd::clearSimilar, "Clear Similar Sound Marks", "Clip", {} },
             { Cmd::removeVideo,  "Remove Video",             "Track", {} },
             { Cmd::fullScreen,   "Toggle Full Screen",       "View", { KP ('f', cmdKey | ctrlKey, 0) } },
 
@@ -192,6 +196,8 @@ MainComponent::MainComponent()
     engine.getPluginManager().knownPluginList.setCustomScanner (std::make_unique<tonkori::scan::OutOfProcessScanner>());
     pluginService = std::make_unique<tonkori::plugins::Service> (engine);
     meterHub = std::make_unique<tonkori::ui::MeterHub> (engine);
+    spectralCache = std::make_unique<tonkori::ui::spectral::Cache> (engine);
+    spectralCache->addChangeListener (this);
     juce::Timer::callAfterDelay (2500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->checkForNewPlugins(); });
 
     // Shortcut set (Ableton Live by default) and transport preferences.
@@ -240,6 +246,7 @@ MainComponent::~MainComponent()
     meterBridgeWindow = nullptr;
     mixer = nullptr;
     meterHub = nullptr;
+    if (spectralCache) spectralCache->removeChangeListener (this);
     tonkori::plugins::ui::scanWindow() = nullptr;
     tonkori::plugins::ui::managerWindow() = nullptr;
     tonkori::plugins::ui::searchWindow() = nullptr;
@@ -258,6 +265,7 @@ MainComponent::~MainComponent()
     arrange = nullptr;
     toolbar = nullptr;
     view = nullptr;
+    spectralCache = nullptr;
     insertPoint = nullptr;
     edit = nullptr;
     engine.getTemporaryFileManager().getTempDirectory().deleteRecursively();
@@ -352,6 +360,8 @@ void MainComponent::loadEdit (const juce::File& file)
 
     view->loudness = &loudnessHub;
     view->meters = meterHub.get();
+    view->spectralCache = spectralCache.get();
+    view->waveMode = (tonkori::ui::spectral::Mode) juce::jlimit (0, 2, props().getIntValue ("tkWaveColours", 1));
     loudnessHub.setEdit (edit.get());
     videoWindow = nullptr;
     markerWindow = nullptr;
@@ -380,6 +390,40 @@ void MainComponent::buildEditWindow()
         for (auto& d : commandTable())
             if (juce::String (d.name) == name) { commandManager.invokeDirectly (d.id, false); return; }
         jassertfalse;
+    };
+    view->araEditors = [this]
+    {
+        // one entry per ARA editor (VST3 preferred: that is the format Tracktion's ARA host loads)
+        juce::Array<juce::PluginDescription> out;
+        for (auto& d : engine.getPluginManager().getARACompatiblePlugDescriptions())
+        {
+            bool dup = false;
+            for (auto& o : out) if (o.name == d.name) { dup = true; if (d.pluginFormatName == "VST3") o = d; }
+            if (! dup) out.add (d);
+        }
+        return out;
+    };
+    view->editWithARA = [this] (te::AudioClipBase& c, const juce::PluginDescription& d)
+    {
+        edit->getUndoManager().beginNewTransaction ("Edit with " + d.name);
+        c.araPluginDescription = d;
+        c.setTimeStretchMode (te::TimeStretcher::ara);
+        if (! c.setupARA (false))
+        {
+            statusBar.flashMessage (d.name + " could not open this clip (ARA)");
+            return;
+        }
+        te::showARAWindow (c);
+        statusBar.flashMessage (c.getName() + " is now edited in " + d.name + " (ARA). Close the window to keep working; edits are saved with the session.");
+    };
+    view->stopARA = [this] (te::AudioClipBase& c)
+    {
+        if (! juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::WarningIcon, "Stop ARA editing?",
+                "The clip plays its original audio again and the " + c.araPluginDescription.get().name
+                + " edits are removed (Undo brings them back).", "Stop", "Cancel", this, nullptr))
+            return;
+        edit->getUndoManager().beginNewTransaction ("Stop ARA editing");
+        c.setTimeStretchMode (tonkori::stretch::algorithms().front().mode);
     };
     view->insertPluginOn = [this] (te::Track& t)
     {
@@ -607,6 +651,77 @@ void MainComponent::exportAudio()
     }), true);
 }
 
+void MainComponent::setWaveMode (tonkori::ui::spectral::Mode mode)
+{
+    props().setValue ("tkWaveColours", (int) mode);
+    if (view) { view->waveMode = mode; view->changed(); }
+}
+
+void MainComponent::findSimilarSound()
+{
+    namespace sp = tonkori::ui::spectral;
+    if (edit == nullptr || view == nullptr || spectralCache == nullptr) return;
+    auto* clip = dynamic_cast<te::AudioClipBase*> (getSelectedClips().getFirst());
+    if (clip == nullptr) { statusBar.flashMessage ("Select an audio clip, then a time range in it (or put the insert marker on it)"); return; }
+
+    // pattern: the time selection inside the clip, else 300 ms from the insert marker
+    const auto pos = clip->getPosition();
+    te::TimeRange pattern { insertMarker(), insertMarker() + te::TimeDuration::fromSeconds (0.3) };
+    if (view->timeSelection) pattern = *view->timeSelection;
+    pattern = pattern.getIntersectionWith (pos.time);
+    if (pattern.getLength().inSeconds() < 0.08) { statusBar.flashMessage ("The pattern must lie inside the selected clip"); return; }
+    const double speed = clip->getSpeedRatio();
+    auto toSource = [&] (te::TimePosition t) { return (t - pos.getStart() + pos.getOffset()).inSeconds() * speed; };
+
+    const auto file = clip->getOriginalFile();
+    if (spectralCache->find (file) == nullptr) { spectralCache->get (file); statusBar.flashMessage ("Analysing the audio; try again in a moment"); return; }
+
+    juce::Array<juce::File> files;
+    juce::Array<te::AudioClipBase*> clips;
+    for (auto* t : te::getAudioTracks (*edit))
+        for (auto* c : t->getClips())
+            if (auto* ac = dynamic_cast<te::AudioClipBase*> (c); ac != nullptr && ! tonkori::takes::isTake (*ac) && ! ac->getIsReversed())
+            {
+                clips.add (ac);
+                files.addIfNotAlreadyThere (ac->getOriginalFile());
+                spectralCache->get (ac->getOriginalFile());
+            }
+
+    auto matches = sp::findSimilar (*spectralCache, file, toSource (pattern.getStart()), toSource (pattern.getEnd()), files);
+
+    // source positions back onto the timeline, wherever a clip plays that part of that file
+    view->similarHits.clear();
+    for (auto& m : matches)
+        for (auto* ac : clips)
+        {
+            if (ac->getOriginalFile() != m.file) continue;
+            const auto p = ac->getPosition();
+            const double sp0 = p.getOffset().inSeconds() * ac->getSpeedRatio();
+            const double sp1 = sp0 + p.getLength().inSeconds() * ac->getSpeedRatio();
+            if (m.sourceStart < sp0 || m.sourceEnd > sp1) continue;
+            auto toTime = [&] (double s) { return p.getStart() + te::TimeDuration::fromSeconds (s / ac->getSpeedRatio() - p.getOffset().inSeconds()); };
+            view->similarHits.push_back ({ ac->getTrack()->itemID, { toTime (m.sourceStart), toTime (m.sourceEnd) }, m.score });
+        }
+    std::sort (view->similarHits.begin(), view->similarHits.end(), [] (auto& a, auto& b) { return a.range.getStart() < b.range.getStart(); });
+    view->currentSimilar = -1;
+    view->changed();
+    statusBar.flashMessage (view->similarHits.empty() ? juce::String ("No similar sound found")
+                                                       : juce::String ((int) view->similarHits.size()) + " similar places marked: Cmd Opt . / , to step through");
+}
+
+void MainComponent::jumpSimilar (int delta)
+{
+    if (view == nullptr || view->similarHits.empty() || edit == nullptr) return;
+    const int n = (int) view->similarHits.size();
+    view->currentSimilar = view->currentSimilar < 0 ? (delta > 0 ? 0 : n - 1) : (view->currentSimilar + delta + n) % n;
+    const auto& h = view->similarHits[(size_t) view->currentSimilar];
+    setInsertMarker (h.range.getStart());
+    if (! edit->getTransport().isPlaying()) edit->getTransport().setPosition (h.range.getStart());
+    statusBar.flashMessage ("Similar " + juce::String (view->currentSimilar + 1) + " of " + juce::String (n) + ": "
+                            + juce::String ((int) h.score) + " % at " + view->format (h.range.getStart()));
+    view->changed();
+}
+
 void MainComponent::showMeterBridge()
 {
     if (meterBridgeWindow == nullptr && meterHub != nullptr)
@@ -669,6 +784,25 @@ void MainComponent::insertInstrumentTrack()
 void MainComponent::checkForNewPlugins()
 {
     if (pluginService == nullptr) return;
+
+    // Lists scanned before ARA hosting existed don't know which plug-ins are ARA editors:
+    // rescan the VST3s of the vendors that make them, once.
+    if (! props().getBoolValue ("tkAraRescanDone", false) && pluginService->list().getNumTypes() > 0)
+    {
+        props().setValue ("tkAraRescanDone", true);
+        int removed = 0;
+        for (auto& d : pluginService->list().getTypes())
+            if (d.pluginFormatName == "VST3" && ! d.hasARAExtension)
+                for (auto v : { "Celemony", "Synchro", "iZotope", "Steinberg", "Antares", "Sound Radix", "Dreamtonics", "Hit'n'Mix", "Yamaha", "Acon" })
+                    if (d.manufacturerName.containsIgnoreCase (v)) { pluginService->list().removeType (d); ++removed; break; }
+        if (removed > 0)
+        {
+            statusBar.flashMessage ("Checking " + juce::String (removed) + " plug-ins for ARA (Melodyne and similar editors)");
+            tonkori::plugins::ui::showScanWindow (tonkori::plugins::Service::ScanMode::newOnly);
+            return;
+        }
+    }
+
     if (pluginService->list().getNumTypes() == 0)
     {
         tonkori::plugins::ui::showScanWindow (tonkori::plugins::Service::ScanMode::newOnly);   // first launch
@@ -2208,6 +2342,11 @@ void MainComponent::zoomBack()
 //==============================================================================
 void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
 {
+    if (spectralCache != nullptr && source == spectralCache.get())
+    {
+        if (view) view->changed();
+        return;
+    }
     if (source == &engine.getDeviceManager())
     {
         configureInputs (false);                          // new device: enable its inputs, 32f takes
@@ -2331,6 +2470,10 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::pluginRetryFailed: tonkori::plugins::ui::showScanWindow (tonkori::plugins::Service::ScanMode::retryFailed); break;
         case Cmd::insertInstrumentTrack: insertInstrumentTrack(); break;
         case Cmd::meterBridge: showMeterBridge(); break;
+        case Cmd::findSimilar: findSimilarSound(); break;
+        case Cmd::nextSimilar: jumpSimilar (1); break;
+        case Cmd::prevSimilar: jumpSimilar (-1); break;
+        case Cmd::clearSimilar: if (view) { view->similarHits.clear(); view->currentSimilar = -1; view->changed(); } break;
         case Cmd::goToStart: setInsertMarker (te::TimePosition()); if (edit) edit->getTransport().setPosition (te::TimePosition()); break;
         case Cmd::importVideo:   importVideo(); break;
         case Cmd::exportStems:   exportStems(); break;
@@ -2577,6 +2720,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             stretchMenu.addItem ("Tip: Opt-drag a clip edge to stretch; set % and pitch in the Inspector", false, false, nullptr);
             m.addSubMenu ("Time & Pitch", stretchMenu);
             sub (m, "Takes", { Cmd::toggleLanes, Cmd::promoteToMain });
+            m.addSeparator();
+            add (m, { Cmd::findSimilar, Cmd::nextSimilar, Cmd::prevSimilar, Cmd::clearSimilar });
             break;
         }
         case 3:   // Track
@@ -2659,6 +2804,15 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         {
             add (m, { Cmd::zoomIn, Cmd::zoomOut, Cmd::fitWidth, Cmd::zoomToSelection, Cmd::zoomBack }); m.addSeparator();
             add (m, { Cmd::follow, Cmd::toggleGainLines }); m.addSeparator();
+            if (view != nullptr)
+            {
+                namespace sp = tonkori::ui::spectral;
+                juce::PopupMenu wc;
+                wc.addItem ("Track colour", true, view->waveMode == sp::Mode::trackColour, [this] { setWaveMode (sp::Mode::trackColour); });
+                wc.addItem ("Frequency colours (Comparisonics, as Samplitude)", true, view->waveMode == sp::Mode::comparisonics, [this] { setWaveMode (sp::Mode::comparisonics); });
+                wc.addItem ("Pitch colours (WaveColor, as Sequoia)", true, view->waveMode == sp::Mode::waveColor, [this] { setWaveMode (sp::Mode::waveColor); });
+                m.addSubMenu ("Waveform Colours", wc);
+            }
             if (meterHub != nullptr)
             {
                 juce::PopupMenu scales, refs;

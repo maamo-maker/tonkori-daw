@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "SpectralColour.h"
 #include <optional>
 
 namespace te = tracktion;
@@ -77,12 +78,21 @@ namespace tonkori::ui
         } video;
 
         LoudnessHub* loudness = nullptr;
-        MeterHub* meters = nullptr;    // pro meter ballistics (owned by the main window)     // master loudness measurement (owned by the main window)
+        MeterHub* meters = nullptr;
+        spectral::Mode waveMode = spectral::Mode::trackColour;   // View > Waveform Colours
+        spectral::Cache* spectralCache = nullptr;
+        struct SimilarHit { te::EditItemID track; te::TimeRange range; double score = 0; };
+        std::vector<SimilarHit> similarHits;                     // Clip > Find Similar Sound
+        int currentSimilar = -1;    // pro meter ballistics (owned by the main window)     // master loudness measurement (owned by the main window)
 
         // Commands the canvas can trigger (wired by the main window)
         std::function<void (te::AudioClipBase&, te::AudioClipBase&)> onOpenCrossfade;
         /** Runs a menu command by its name (the names in the menu bar), e.g. "Crossfade Editor...". */
         std::function<void (const juce::String& commandName)> runCommand;
+        /** ARA editors (Melodyne, VocAlign, SpectraLayers, RX) available for clips, and opening one. */
+        std::function<juce::Array<juce::PluginDescription>()> araEditors;
+        std::function<void (te::AudioClipBase&, const juce::PluginDescription&)> editWithARA;
+        std::function<void (te::AudioClipBase&)> stopARA;
         /** Opens the plug-in search and inserts the choice on this track. */
         std::function<void (te::Track&)> insertPluginOn;
 

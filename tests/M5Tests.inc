@@ -62,6 +62,7 @@ static void pluginLibraryTests()
         t.add (pd ("C4 Stereo", "Waves", "AudioUnit", "Effect", false, v));
     }
     t.add (pd ("H-Delay Stereo", "Waves", "VST3", "Fx", false, "14.12"));
+    t.add (pd ("AUNBandEQ", "Apple", "AudioUnit", "Effect"));
     // VST2 copies are ignored (not hosted)
     t.add (pd ("FabFilter Pro-Q 3", "FabFilter", "VST", "Effect"));
 
@@ -73,7 +74,7 @@ static void pluginLibraryTests()
         return nullptr;
     };
 
-    check (lib.size() == 17, "Library: one entry per plug-in (" + juce::String ((int) lib.size()) + " from " + juce::String (t.size()) + " scan results)");
+    check (lib.size() == 18, "Library: one entry per plug-in (" + juce::String ((int) lib.size()) + " from " + juce::String (t.size()) + " scan results)");
 
     auto* q = find ("Pro-Q 3");
     check (q != nullptr && q->formats.joinIntoString ("+") == "AU+VST3" && q->preferred.pluginFormatName == "VST3",
@@ -102,7 +103,7 @@ static void pluginLibraryTests()
         { "Tonal Balance Control 2", "Metering & Analysis" }, { "UADx Pultec EQP-1A EQ", "EQ" },
         { "UADx Capitol Chambers", "Reverb" }, { "bx_console SSL 4000 E", "Channel Strip & Console" },
         { "SPL IRON", "Dynamics" }, { "Melodyne", "Pitch & Tuning" }, { "H-Delay", "Delay & Echo" },
-        { "Decapitator", "Saturation & Colour" }, { "Serum", "Synth" }, { "Battery 4", "Drums & Beats" },
+        { "Decapitator", "Saturation & Colour" }, { "Serum", "Synth" }, { "Battery 4", "Drums & Beats" }, { "AUNBandEQ", "EQ" },
     };
     int right = 0;
     for (auto& x : expected)
@@ -178,6 +179,9 @@ static void macAudioUnitScanTests()
     juce::Array<juce::PluginDescription> found = list.getTypes();
 
     auto lib = tonkori::plugins::build (found, {});
+    juce::StringArray names;
+    for (auto& e : lib) names.add (e.name + " = " + e.category);
+    std::cout << "        " << names.joinIntoString (", ") << std::endl;
     bool delay = false, eq = false;
     for (auto& e : lib)
     {
@@ -318,4 +322,56 @@ static void meterTests()
             check (std::abs (sp + 9.03) < 0.05 && std::abs (tpk + 6.02) < 0.3, "True peak finds the +3 dB inter-sample peak a sample meter misses" + at);
         }
     }
+}
+
+//==============================================================================
+#include "ui/SpectralColour.h"
+
+static void spectralColourTests (te::Engine& engine, const juce::File& dir)
+{
+    namespace sp = tonkori::ui::spectral;
+    const double fs = 48000.0;
+    const double freqs[] = { 45, 90, 250, 700, 1800, 4500, 9000, 15000, 90 };
+    const int n = (int) fs * (int) std::size (freqs);
+    juce::AudioBuffer<float> b (2, n);
+    for (int s = 0; s < (int) std::size (freqs); ++s)
+        for (int i = 0; i < (int) fs; ++i)
+        {
+            const float v = (float) (0.4 * std::sin (juce::MathConstants<double>::twoPi * freqs[s] * i / fs));
+            b.setSample (0, s * (int) fs + i, v);
+            b.setSample (1, s * (int) fs + i, v);
+        }
+    auto f = dir.getChildFile ("colours.wav");
+    writeWav (f, b, fs, 24);
+
+    sp::Cache cache (engine);
+    auto a = cache.get (f);
+    for (int i = 0; i < 400 && ! a->complete; ++i) juce::Thread::sleep (25);
+    check (a->complete, "Colour waveforms: background analysis finishes");
+    if (! a->complete) return;
+
+    juce::String line;
+    bool ordered = true;
+    double last = -1;
+    for (int s = 0; s < 8; ++s)
+    {
+        const auto* seg = a->at (s + 0.5);
+        const double pos = seg ? sp::spectralPosition (*seg) : -1;
+        line << juce::String (freqs[s], 0) << " Hz " << juce::String (pos, 2) << "  ";
+        ordered = ordered && pos > last && std::abs (pos - s) < 0.75;
+        last = pos;
+    }
+    std::cout << "        band position: " << line << std::endl;
+    check (ordered, "Colour waveforms: each tone lands in its own colour region, low to high");
+
+    const auto c45 = sp::colourFor (*a->at (0.5), sp::Mode::comparisonics), c250 = sp::colourFor (*a->at (2.5), sp::Mode::comparisonics);
+    check (c45.getBlue() > c45.getRed() && c250.getRed() > c250.getBlue(), "Colour waveforms: sub-bass is blue, lows are red (Samplitude order)");
+
+    auto matches = sp::findSimilar (cache, f, 1.3, 1.6, { f });
+    bool foundRepeat = false;
+    for (auto& m : matches) if (m.sourceStart > 8.0 && m.sourceEnd < 9.05 && m.score > 80) foundRepeat = true;
+    bool wrong = false;
+    for (auto& m : matches) if (m.sourceStart > 2.05 && m.sourceEnd < 7.95) wrong = true;
+    check (foundRepeat && ! wrong, "Find Similar Sound: the 90 Hz pattern at 1.3 s finds its repeat at 8-9 s and nothing else ("
+                                     + juce::String ((int) matches.size()) + " marks)");
 }

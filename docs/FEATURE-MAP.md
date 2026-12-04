@@ -47,7 +47,9 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Time stretch and pitch per clip (Rubber Band R3, Signalsmith, SoundTouch, varispeed); Opt-drag an edge (TCE) | PT, CB, LV | ✓ |
 | Warp markers inside a clip | PT, CB, LV | M3 |
 | Beat Detective / quantise audio | PT, CB | M3 |
-| Note-level editing of audio (VariAudio, RipX) | CB, RX | M4 |
+| ARA 2 editors on clips (Melodyne, VocAlign, SpectraLayers, RX) | PT, LG, CB, PX | ✓ |
+| Frequency-coloured waveforms (Comparisonics, WaveColor) and Find Similar Sound | SQ, Samplitude | ✓ (tested) |
+| Note-level editing of audio (VariAudio, RipX) | CB, RX | M4 (own plug-in: Tonkori Notes) |
 
 ## Fades
 

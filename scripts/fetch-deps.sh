@@ -30,6 +30,11 @@ RB_URL=$(awk '$1=="rubberband"{print $2}' deps.lock)
 RB_REV=$(awk '$1=="rubberband"{print $3}' deps.lock)
 clone_at "$RB_URL" "$RB_REV" libs/rubberband
 
+# ARA SDK (Celemony, Apache 2.0): hosting Melodyne and other ARA editors.
+for n in ARA_API ARA_Library; do
+    clone_at "$(awk -v n=$n '$1==n{print $2}' deps.lock)" "$(awk -v n=$n '$1==n{print $3}' deps.lock)" "libs/ara_sdk/$n"
+done
+
 # Tonkori engine patches: reset to the pinned tree, then apply every patch in order.
 git -C libs/tracktion_engine checkout -q -- .
 for p in patches/*.patch; do

@@ -70,7 +70,7 @@ namespace Cmd
         metronome, engineOnOff,
         // Plug-ins and tracks (build 5)
         pluginSearch, pluginScanNew, pluginRescanAll, pluginRetryFailed, insertInstrumentTrack, goToStart,
-        meterBridge
+        meterBridge, findSimilar, nextSimilar, prevSimilar, clearSimilar
     };
 }
 
@@ -205,6 +205,10 @@ private:
     std::unique_ptr<tonkori::ui::MeterHub> meterHub;
     std::unique_ptr<ToolWindow> meterBridgeWindow;
     void showMeterBridge();
+    std::unique_ptr<tonkori::ui::spectral::Cache> spectralCache;
+    void findSimilarSound();
+    void jumpSimilar (int delta);
+    void setWaveMode (tonkori::ui::spectral::Mode);
     void insertPluginOnSelectedTrack();
     void insertInstrumentTrack();
     void checkForNewPlugins();

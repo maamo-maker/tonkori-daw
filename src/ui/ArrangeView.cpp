@@ -974,6 +974,24 @@ public:
         if (drag.type == DragType::move && drag.hasMoved)
             drawMoveGhosts (g, ls);
 
+        // Find Similar Sound results
+        for (size_t i = 0; i < vs.similarHits.size(); ++i)
+        {
+            auto& h = vs.similarHits[i];
+            for (auto& l : ls)
+                if (l.lane == 0 && l.track->itemID == h.track)
+                {
+                    const float x1 = vs.timeToX (h.range.getStart()), x2 = vs.timeToX (h.range.getEnd());
+                    const bool current = (int) i == vs.currentSimilar;
+                    g.setColour (juce::Colour (0xff42d4e6).withAlpha (current ? 0.35f : 0.18f));
+                    g.fillRect (x1, (float) l.y + 2, x2 - x1, (float) l.h - 4);
+                    g.setColour (juce::Colour (0xff42d4e6));
+                    g.drawRect (x1, (float) l.y + 2, x2 - x1, (float) l.h - 4, current ? 2.0f : 1.0f);
+                    g.setFont (font (10.0f, true));
+                    g.drawText (juce::String ((int) h.score) + "%", juce::Rectangle<float> (x1 + 2, (float) l.y + 4, 40, 12), juce::Justification::centredLeft);
+                }
+        }
+
         drawVideoRow (g);
 
         // insert marker + playhead
@@ -1788,6 +1806,34 @@ private:
         auto rect = juce::Rectangle<int> (left, (int) area.getY() + 1, right - left, (int) area.getHeight() - 2);
         g.setColour (base.brighter (0.35f).withAlpha (0.92f * alpha));
 
+        // Frequency colours: narrow strips, each in the colour of the audio under it.
+        if (vs.waveMode != spectral::Mode::trackColour && vs.spectralCache != nullptr
+             && ! c.usesTimeStretchedProxy() && ! c.getIsReversed())
+            if (auto an = vs.spectralCache->get (c.getOriginalFile()); an != nullptr && an->complete)
+            {
+                const int strip = 3;
+                const bool stereo = thumb->getNumChannels() > 1 && rect.getHeight() > 30;
+                const auto srcLen = sourceRange.getLength().inSeconds();
+                for (int x = rect.getX(); x < rect.getRight(); x += strip)
+                {
+                    const int w = juce::jmin (strip, rect.getRight() - x);
+                    const double u0 = (double) (x - rect.getX()) / rect.getWidth(), u1 = (double) (x + w - rect.getX()) / rect.getWidth();
+                    const auto s0 = sourceRange.getStart().inSeconds() + u0 * srcLen, s1 = sourceRange.getStart().inSeconds() + u1 * srcLen;
+                    const auto* seg = an->at (0.5 * (s0 + s1));
+                    g.setColour ((seg ? spectral::colourFor (*seg, vs.waveMode) : base.brighter (0.35f)).withAlpha (0.95f * alpha));
+                    const te::TimeRange sub { te::TimePosition::fromSeconds (s0), te::TimePosition::fromSeconds (s1) };
+                    auto col = juce::Rectangle<int> (x, rect.getY(), w, rect.getHeight());
+                    if (stereo)
+                    {
+                        auto top = col.removeFromTop (rect.getHeight() / 2);
+                        thumb->drawChannel (g, top, sub, 0, gain);
+                        thumb->drawChannel (g, col, sub, 1, gain);
+                    }
+                    else thumb->drawChannel (g, col, sub, 0, gain);
+                }
+                return;
+            }
+
         if (thumb->getNumChannels() > 1 && rect.getHeight() > 30)
         {
             auto top = rect.removeFromTop (rect.getHeight() / 2);
@@ -2042,6 +2088,21 @@ private:
                 takeMenu.addItem (16, "Show / hide take lanes");
                 takeMenu.addItem (17, "Promote to main lane");
                 m.addSubMenu ("Takes", takeMenu);
+                m.addSeparator();
+                juce::PopupMenu araMenu;
+                const auto editors = vs.araEditors ? vs.araEditors() : juce::Array<juce::PluginDescription>();
+                for (int i = 0; i < editors.size(); ++i)
+                    araMenu.addItem (300 + i, editors[i].name + "  (" + editors[i].manufacturerName + ")", true,
+                                     ac->isUsingARA() && ac->araPluginDescription.get().name == editors[i].name);
+                if (editors.isEmpty())
+                    araMenu.addItem (-1, "No ARA editor found: install Melodyne, VocAlign, SpectraLayers or RX, then scan", false, false);
+                if (ac->isUsingARA())
+                {
+                    araMenu.addSeparator();
+                    araMenu.addItem (18, "Open editor");
+                    araMenu.addItem (19, "Stop ARA editing (edits are discarded)");
+                }
+                m.addSubMenu (ac->isUsingARA() ? "Edit with ARA  (on)" : "Edit with ARA (Melodyne ...)", araMenu);
             }
             m.addSeparator();
             m.addItem (9, "Delete");
@@ -2084,6 +2145,8 @@ private:
                 case 15: if (vs.runCommand) vs.runCommand ("Reset Time & Pitch"); break;
                 case 16: if (vs.runCommand) vs.runCommand ("Show/Hide Take Lanes"); break;
                 case 17: if (vs.runCommand) vs.runCommand ("Promote Selection to Main Lane"); break;
+                case 18: if (ac) te::showARAWindow (*ac); break;
+                case 19: if (ac && vs.stopARA) vs.stopARA (*ac); break;
                 case 20:
                 {
                     te::SelectableList l;
@@ -2092,7 +2155,13 @@ private:
                     break;
                 }
                 case 21: vs.insertMarker = clickTime; if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (clickTime); break;
-                default: break;
+                default:
+                    if (r >= 300 && ac != nullptr && vs.araEditors && vs.editWithARA)
+                    {
+                        const auto editors = vs.araEditors();
+                        if (r - 300 < editors.size()) vs.editWithARA (*ac, editors[r - 300]);
+                    }
+                    break;
             }
             vs.changed();
         });

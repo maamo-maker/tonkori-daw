@@ -143,9 +143,25 @@ namespace tonkori::plugins
             return r;
         }
 
+        /** "AUNBandEQ" -> "AUN Band EQ", "TapeEcho" -> "Tape Echo": word boundaries for short keywords. */
+        inline juce::String splitCamel (const juce::String& s)
+        {
+            juce::String r;
+            for (int i = 0; i < s.length(); ++i)
+            {
+                const auto c = s[i];
+                if (i > 0 && juce::CharacterFunctions::isUpperCase (c)
+                     && (juce::CharacterFunctions::isLowerCase (s[i - 1])
+                          || (i + 1 < s.length() && juce::CharacterFunctions::isLowerCase (s[i + 1]) && juce::CharacterFunctions::isUpperCase (s[i - 1]))))
+                    r << " ";
+                r << juce::String::charToString (c);
+            }
+            return r;
+        }
+
         inline juce::String matchRules (const juce::String& name, const std::vector<Rule>& rules)
         {
-            const auto n = " " + name.toLowerCase() + " ";
+            const auto n = " " + name.toLowerCase() + " " + splitCamel (name).toLowerCase() + " ";
             for (auto& rule : rules)
                 for (auto w : rule.words)
                 {

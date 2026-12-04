@@ -127,6 +127,14 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 
 Gain line (mouse): click to add a point, drag to move, Opt-click to delete, Cmd-drag to move the whole line, Shift to move vertically only.
 
+## Colour waveforms and similar sounds
+
+| Action | Keys | From |
+|---|---|---|
+| Find similar sound (time selection, or 300 ms after the insert marker) | Cmd Opt Shift F | Samplitude / Sequoia |
+| Next / previous similar sound | Cmd Opt . / Cmd Opt , | Tonkori |
+| Waveform colours (track, frequency, pitch) | View menu | |
+
 ## Markers
 
 | Action | Keys | From |

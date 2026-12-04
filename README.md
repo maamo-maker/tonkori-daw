@@ -62,6 +62,14 @@ On first launch Tonkori scans every AU and VST3 on the Mac. Each plug-in is open
 
 **File → Export Video** writes ProRes (Proxy, LT, 422, HQ, 4444) or DNxHR (LB, SQ, HQ, HQX, 444) in MOV or MXF with 24- or 32-bit PCM. It can also write H.264 or HEVC through the Mac's hardware encoder, or copy the original picture untouched and replace only the sound. Timecode is written into the file. Decoding and encoding use a static LGPL build of FFmpeg pinned in `deps.lock`.
 
+## Melodyne and other ARA editors
+
+Tonkori hosts ARA 2 (Celemony's Audio Random Access, through the open ARA SDK pinned in `deps.lock`), as Pro Tools, Logic and Pyramix do. Right-click an audio clip → **Edit with ARA** → Melodyne (or VocAlign, SpectraLayers, RX Spectral Editor, Auto-Tune): the editor opens on that clip and its edits play back in place and are saved with the session. The plug-in must be scanned as VST3 (the default); after updating, Tonkori rechecks the VST3s of ARA vendors once so they are recognised.
+
+## Colour waveforms
+
+**View → Waveform Colours**: *Frequency colours* draws the waveform in the colour of what is sounding, as Samplitude's Comparisonics display does (blue sub-bass, magenta bass, red lows, orange low mids, then yellow, green, cyan, white for air); *Pitch colours* follows Sequoia's WaveColor (red low, green mid, blue high, grey for noise). Each file is analysed once in the background. **Clip → Find Similar Sound (Cmd Opt Shift F)** marks every place in the session that sounds like the time selection (or the 300 ms after the insert marker), with a similarity score; **Cmd Opt .** and **Cmd Opt ,** step through them.
+
 ## Metering
 
 Every mixer strip can show any of the professional scales (View → Meter Scale): digital peak, true peak, VU to IEC 60268-17 (300 ms to 99 %, 1.25 % overshoot), PPM Type I (DIN, Nordic) and Type II (BBC, EBU) with their tone-burst and return ballistics, K-20 / K-14 / K-12 and AES17 RMS. The alignment level (0 VU) is −18 dBFS (EBU R68) by default, or −20 (SMPTE), −14, −12, −9. **Window → Meter Bridge (Cmd Opt J)** shows the master on two VU needles, the bar meter in the chosen scale, correlation, a goniometer, a 1/3-octave spectrum and the session's max peak and true peak. The ballistics are checked against the standards' figures in every build's self-test.
@@ -78,7 +86,8 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **M2, recording and comping** (build 4): take lanes and comping, pre/post-roll, count-in, crossfade editor with splice offset, clip gain line, time stretch and pitch, sends and buses, markers, stem export, LUFS and true-peak metering, video import and export, four shortcut sets, settings window with latency measurement, out-of-process plug-in scanning.
 - **M3, build 5:** plug-in section (validated out-of-process scanning, library with categories, favourites, search, manager), instrument tracks, reorganised menus (File, Edit, Clip, Track, Plug-ins, Record, Transport, Markers, View, Window, Help) and context menus.
 - **Build 6:** pro metering (VU, PPM, K-System, RMS, true peak, correlation, goniometer, spectrum, meter bridge).
-- **Next:** Comparisonics-style colour waveforms, ARA hosting for Melodyne, source–destination editing (Pyramix), background and retrospective recording, shortcut booklet; then the Tonkori Notes pitch editor plug-in, automation, MIDI editing, mastering and delivery, immersive, decomposition.
+- **Build 7:** Comparisonics / WaveColor waveforms with Find Similar Sound, ARA 2 hosting (Melodyne and others).
+- **Next:** source–destination editing (Pyramix), background and retrospective recording, shortcut booklet; then the Tonkori Notes pitch editor plug-in, automation, MIDI editing, mastering and delivery, immersive, decomposition.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.
 - **M5, scripting:** action list and a script console.
