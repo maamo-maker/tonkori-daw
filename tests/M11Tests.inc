@@ -747,3 +747,141 @@ static void fxMeterGeneratorTests()
                "LTC: 29.97 drop-frame skips ;00 and ;01 each minute except every tenth (" + a.toString() + " -> " + b.toString() + ", " + ten.toString() + ")");
     }
 }
+
+//==============================================================================
+// [30] redither and offline time and pitch
+#include "engine/Dither.h"
+#include "model/TimePitch.h"
+
+static void fxDitherTimePitchTests (te::Engine& engine, const juce::File& dir)
+{
+    using namespace fxt;
+    namespace dt = tonkori::dither;
+    const double rate = 44100.0;
+    auto goertzelDb = [] (const juce::AudioBuffer<float>& b, double f, double fs, int from, int n)
+    {
+        const double w = 2.0 * fd::pi * f / fs, cw = 2.0 * std::cos (w);
+        double s1 = 0, s2 = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            const double win = 0.5 - 0.5 * std::cos (2.0 * fd::pi * i / (n - 1));
+            const double s0 = b.getSample (0, from + i) * win + cw * s1 - s2;
+            s2 = s1; s1 = s0;
+        }
+        const double p = s1 * s1 + s2 * s2 - cw * s1 * s2;
+        return 10.0 * std::log10 (juce::jmax (1e-30, p)) - 20.0 * std::log10 (n * 0.25);
+    };
+    {
+        // every output sample is on the 16-bit grid; TPDF error power is q^2/4
+        dt::Quantiser q; q.prepare (1, 16, dt::Shape::flat);
+        juce::AudioBuffer<float> b (1, 200000);
+        juce::Random r (4);
+        for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, (r.nextFloat() * 2 - 1) * 0.5f);
+        auto in = b;
+        q.process (b);
+        bool grid = true; double errPow = 0;
+        for (int i = 0; i < b.getNumSamples(); ++i)
+        {
+            const double v = b.getSample (0, i) * 32768.0;
+            if (std::abs (v - std::round (v)) > 1e-9) grid = false;
+            const double e = (double) b.getSample (0, i) - in.getSample (0, i);
+            errPow += e * e;
+        }
+        errPow /= b.getNumSamples();
+        const double qq = 1.0 / 32768.0;
+        std::cout << "        16-bit TPDF: error power " << juce::String (10 * std::log10 (errPow / (qq * qq / 4.0)), 2) << " dB from the theoretical q^2/4" << std::endl;
+        check (grid && std::abs (10 * std::log10 (errPow / (qq * qq / 4.0))) < 0.2, "Redither: samples land exactly on the 16-bit grid, TPDF noise at its theoretical level");
+    }
+    {
+        // a -90 dBFS tone at 16 bit: truncation makes harmonics, TPDF does not
+        auto tone = sine (1000.0, juce::Decibels::decibelsToGain (-90.0f), rate, 2.0, 1);
+        auto t1 = tone, t2 = tone;
+        dt::Quantiser a; a.prepare (1, 16, dt::Shape::none); a.process (t1);
+        dt::Quantiser d; d.prepare (1, 16, dt::Shape::flat); d.process (t2);
+        const int n = 65536;
+        const double h3a = goertzelDb (t1, 3000.0, rate, 1000, n), h3d = goertzelDb (t2, 3000.0, rate, 1000, n), f1 = goertzelDb (t2, 1000.0, rate, 1000, n);
+        std::cout << "        -90 dBFS tone at 16 bit: 3rd harmonic " << juce::String (h3a, 1) << " dB truncated, " << juce::String (h3d, 1)
+                  << " dB with TPDF (tone kept at " << juce::String (f1, 1) << " dB)" << std::endl;
+        check (h3a > h3d + 15.0 && std::abs (f1 + 90.0) < 1.0, "Redither: TPDF removes the truncation distortion of a -90 dBFS tone and keeps the tone");
+    }
+    {
+        // noise shaping: less noise in 2-5 kHz than flat
+        auto bandNoise = [&] (dt::Shape s)
+        {
+            dt::Quantiser q; q.prepare (1, 16, s, false);
+            juce::AudioBuffer<float> z (1, 200000); z.clear();
+            auto tone = sine (100.0, 0.25f, rate, 200000 / rate, 1);
+            for (int i = 0; i < z.getNumSamples(); ++i) z.setSample (0, i, tone.getSample (0, i));
+            auto ref = z; q.process (z);
+            for (int i = 0; i < z.getNumSamples(); ++i) z.setSample (0, i, z.getSample (0, i) - ref.getSample (0, i));
+            // band power 2-5 kHz from averaged FFTs (a filter's skirts would let the shaped HF noise in)
+            constexpr int order = 14, N = 1 << order;
+            juce::dsp::FFT fft (order);
+            std::vector<float> buf ((size_t) N * 2);
+            double p = 0; int frames = 0;
+            for (int start = 0; start + N <= z.getNumSamples(); start += N / 2, ++frames)
+            {
+                std::fill (buf.begin(), buf.end(), 0.0f);
+                for (int i = 0; i < N; ++i) buf[(size_t) i] = z.getSample (0, start + i) * (float) (0.5 - 0.5 * std::cos (2.0 * fd::pi * i / (N - 1)));
+                fft.performFrequencyOnlyForwardTransform (buf.data());
+                for (int k = (int) (2000.0 / rate * N); k <= (int) (5000.0 / rate * N); ++k) p += (double) buf[(size_t) k] * buf[(size_t) k];
+            }
+            return 10 * std::log10 (p / juce::jmax (1, frames));
+        };
+        const double flat = bandNoise (dt::Shape::flat), mod = bandNoise (dt::Shape::moderate), strong = bandNoise (dt::Shape::strong);
+        std::cout << "        noise in the 2-5 kHz band: flat " << juce::String (flat, 1) << ", moderate " << juce::String (mod, 1) << ", strong " << juce::String (strong, 1) << " dB" << std::endl;
+        check (mod < flat - 4.0 && strong < flat - 8.0, "Redither: noise shaping lowers the noise where hearing is most sensitive");
+    }
+    {
+        // auto-black: digital silence stays digital silence
+        dt::Quantiser q; q.prepare (2, 16, dt::Shape::strong, true);
+        juce::AudioBuffer<float> z (2, 48000); z.clear();
+        q.process (z);
+        check (z.getMagnitude (0, 1000, 47000) == 0.0f, "Redither: auto-black keeps silence at zero");
+    }
+    {
+        // the exported 16-bit file holds exactly what the processor produces
+        auto src = writeNoise (dir, "dither_src", rate, 2.0, 7, 0.4f);
+        auto out = dir.getChildFile ("dither_out.wav");
+        const bool ok = dt::requantiseFile (src, out, 16, dt::Shape::moderate, engine.getAudioFileFormatManager().readFormatManager);
+        double r = 0; auto in = readAll (src, r), got = readAll (out, r);
+        dt::Quantiser q; q.prepare (2, 16, dt::Shape::moderate); q.process (in);
+        double diff = 0;
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < juce::jmin (in.getNumSamples(), got.getNumSamples()); ++i) diff = juce::jmax (diff, (double) std::abs (in.getSample (c, i) - got.getSample (c, i)));
+        check (ok && got.getNumSamples() == in.getNumSamples() && diff == 0.0, "Redither: a 16-bit export is bit-exact with the redither's output");
+    }
+    {
+        // the Redither processor
+        auto p = fx::makeRedither();
+        setP (*p, "bits", 3); setP (*p, "shape", 1);
+        auto out = run (*p, sine (997.0, 0.5f, rate, 0.5), rate);
+        bool grid = true;
+        for (int i = 0; i < out.getNumSamples(); ++i) { const double v = out.getSample (0, i) * 32768.0; if (std::abs (v - std::round (v)) > 1e-9) grid = false; }
+        check (grid, "Redither: the processor outputs 16-bit values");
+    }
+    {
+        // offline time and pitch: length and pitch, every quality
+        const double fs = 48000.0;
+        auto tone = sine (440.0, 0.5f, fs, 3.0, 1);
+        auto zeroCrossHz = [] (const juce::AudioBuffer<float>& b, double fs2)
+        {
+            int zc = 0; const int a = b.getNumSamples() / 4, e = b.getNumSamples() * 3 / 4;
+            for (int i = a + 1; i < e; ++i) if (b.getSample (0, i - 1) < 0 && b.getSample (0, i) >= 0) ++zc;
+            return zc / ((e - a) / fs2);
+        };
+        bool ok = true;
+        for (int q = 0; q <= 2; ++q)
+        {
+            tonkori::timepitch::Settings s; s.stretch = 1.5; s.quality = q; s.localisation = q == 2 ? 5 : 3;
+            auto out = tonkori::timepitch::render (tone, fs, s);
+            const double hz = zeroCrossHz (out, fs);
+            std::cout << "        quality " << q << ": 150 % -> " << juce::String (out.getNumSamples() / fs, 3) << " s, " << juce::String (hz, 1) << " Hz" << std::endl;
+            ok = ok && out.getNumSamples() == (int) std::round (tone.getNumSamples() * 1.5) && std::abs (hz - 440.0) < 2.0;
+        }
+        tonkori::timepitch::Settings up; up.semitones = 7.0; up.formants = false;
+        auto o2 = tonkori::timepitch::render (tone, fs, up);
+        const double hz2 = zeroCrossHz (o2, fs);
+        std::cout << "        +7 semitones: " << juce::String (hz2, 1) << " Hz (659.3)" << std::endl;
+        check (ok && std::abs (hz2 - 659.26) < 2.5 && o2.getNumSamples() == tone.getNumSamples(), "Time and pitch: offline length and pitch exact at every quality");
+    }
+}

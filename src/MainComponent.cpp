@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 #include "fx/FxCore.h"
+#include "engine/Dither.h"
 
 using KP = juce::KeyPress;
 using MK = juce::ModifierKeys;
@@ -939,16 +940,21 @@ void MainComponent::exportAudio()
     auto* aw = new juce::AlertWindow ("Export Audio", "Renders through the master bus at "
                                         + juce::String (engine.getDeviceManager().getSampleRate() / 1000.0, 1) + " kHz.",
                                       juce::MessageBoxIconType::NoIcon);
-    aw->addComboBox ("format", { "WAV 32-bit float (no dither)", "WAV 24-bit (TPDF dither)", "WAV 16-bit (TPDF dither)" });
-    aw->addComboBox ("range", hasRange ? juce::StringArray { "Time selection", "Whole session" } : juce::StringArray { "Whole session" });
+    aw->addComboBox ("format", { "WAV 32-bit float", "WAV 24-bit", "WAV 16-bit" }, "Format");
+    aw->addComboBox ("dither", tonkori::dither::shapeNames(), "Dither (24 / 16-bit)");
+    aw->getComboBoxComponent ("dither")->setSelectedItemIndex (props().getIntValue ("tkExportDither", 1), juce::dontSendNotification);
+    aw->addComboBox ("range", hasRange ? juce::StringArray { "Time selection", "Whole session" } : juce::StringArray { "Whole session" }, "Range");
     aw->addButton ("Choose File...", 1, KP (KP::returnKey));
     aw->addButton ("Cancel", 0, KP (KP::escapeKey));
 
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, hasRange] (int r)
     {
         const int choice = aw->getComboBoxComponent ("format")->getSelectedItemIndex();
+        const int ditherIdx = aw->getComboBoxComponent ("dither")->getSelectedItemIndex();
         const bool useRange = hasRange && aw->getComboBoxComponent ("range")->getSelectedItemIndex() == 0;
         if (r == 0 || edit == nullptr) return;
+        props().setValue ("tkExportDither", ditherIdx);
+        const auto shape = (tonkori::dither::Shape) juce::jlimit (0, 5, ditherIdx);
 
         const int bits = choice == 0 ? 32 : (choice == 1 ? 24 : 16);
         const te::TimeRange range = useRange ? *view->timeSelection
@@ -959,26 +965,11 @@ void MainComponent::exportAudio()
         chooser = std::make_shared<juce::FileChooser> ("Export audio", start.getChildFile (edit->getName() + ".wav"), "*.wav");
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                                 | juce::FileBrowserComponent::warnAboutOverwriting,
-                              [this, bits, range] (const juce::FileChooser& fc)
+                              [this, bits, range, shape] (const juce::FileChooser& fc)
                               {
                                   auto f = fc.getResult().withFileExtension ("wav");
                                   if (f == juce::File() || edit == nullptr) return;
-
-                                  te::Renderer::Parameters p (*edit);
-                                  p.tracksToDo = te::toBitSet (te::getAllTracks (*edit));
-                                  p.destFile = f;
-                                  p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
-                                  p.bitDepth = bits;
-                                  p.ditheringEnabled = bits < 32;
-                                  p.sampleRateForAudio = engine.getDeviceManager().getSampleRate();
-                                  p.blockSizeForAudio = 512;
-                                  p.time = range;
-                                  p.usePlugins = true;
-                                  p.useMasterPlugins = true;
-                                  p.canRenderInMono = false;
-
-                                  f.deleteFile();
-                                  auto out = te::Renderer::renderToFile ("Exporting " + f.getFileName(), p);
+                                  auto out = renderRange (range, f, bits, te::getAllTracks (*edit), true, shape);
                                   if (! out.existsAsFile()) { statusBar.flashMessage ("Export failed"); return; }
                                   const auto lr = tonkori::loudness::analyse (out, engine.getAudioFileFormatManager().readFormatManager);
                                   statusBar.flashMessage ("Exported " + out.getFileName() + ":  " + tonkori::loudness::describe (lr));
@@ -2789,14 +2780,18 @@ void MainComponent::removeVideo()
     if (arrange) arrange->resized();
 }
 
-juce::File MainComponent::renderRange (te::TimeRange range, const juce::File& dest, int bits, juce::Array<te::Track*> tracks, bool masterPlugins)
+juce::File MainComponent::renderRange (te::TimeRange range, const juce::File& dest, int bits, juce::Array<te::Track*> tracks, bool masterPlugins,
+                                      tonkori::dither::Shape shape)
 {
+    // Rendered in 32-bit float; a shorter word length is made by Tonkori's redither (TPDF, with
+    // optional noise shaping), so the export matches the Redither processor exactly.
+    const auto floatFile = bits < 32 ? dest.getSiblingFile (dest.getFileNameWithoutExtension() + ".float-render.wav") : dest;
     te::Renderer::Parameters p (*edit);
     p.tracksToDo = te::toBitSet (tracks);
-    p.destFile = dest;
+    p.destFile = floatFile;
     p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
-    p.bitDepth = bits;
-    p.ditheringEnabled = bits < 32;
+    p.bitDepth = 32;
+    p.ditheringEnabled = false;
     p.sampleRateForAudio = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
     p.blockSizeForAudio = 512;
     p.time = range;
@@ -2804,7 +2799,12 @@ juce::File MainComponent::renderRange (te::TimeRange range, const juce::File& de
     p.useMasterPlugins = masterPlugins;
     p.canRenderInMono = false;
     dest.deleteFile();
-    return te::Renderer::renderToFile ("Rendering " + dest.getFileName(), p);
+    floatFile.deleteFile();
+    auto out = te::Renderer::renderToFile ("Rendering " + dest.getFileName(), p);
+    if (bits >= 32 || ! out.existsAsFile()) return out;
+    const bool ok = tonkori::dither::requantiseFile (out, dest, bits, shape, engine.getAudioFileFormatManager().readFormatManager);
+    out.deleteFile();
+    return ok ? dest : juce::File();
 }
 
 void MainComponent::exportVideo()
@@ -2903,7 +2903,9 @@ void MainComponent::exportStems()
     auto* aw = new juce::AlertWindow ("Export Stems", "One file per track, post-fader and post-insert, time-aligned from the same start.\n"
                                       "Without master processing, the stems sum exactly to the mix (null-tested).", juce::MessageBoxIconType::NoIcon);
     aw->addComboBox ("which", { "All audio tracks", "All tracks and buses", "Selected tracks" }, "Tracks");
-    aw->addComboBox ("format", { "WAV 32-bit float", "WAV 24-bit (TPDF dither)", "WAV 16-bit (TPDF dither)" }, "Format");
+    aw->addComboBox ("format", { "WAV 32-bit float", "WAV 24-bit", "WAV 16-bit" }, "Format");
+    aw->addComboBox ("dither", tonkori::dither::shapeNames(), "Dither (24 / 16-bit)");
+    aw->getComboBoxComponent ("dither")->setSelectedItemIndex (props().getIntValue ("tkExportDither", 1), juce::dontSendNotification);
     aw->addComboBox ("master", { "Without master bus processing", "Through master bus processing" }, "Master");
     aw->addComboBox ("range", hasRange ? juce::StringArray { "Time selection", "Whole session" } : juce::StringArray { "Whole session" }, "Range");
     aw->addButton ("Choose Folder...", 1, juce::KeyPress (juce::KeyPress::returnKey));
@@ -2917,6 +2919,9 @@ void MainComponent::exportStems()
         const bool master = aw->getComboBoxComponent ("master")->getSelectedItemIndex() == 1;
         const bool useRange = hasRange && aw->getComboBoxComponent ("range")->getSelectedItemIndex() == 0;
         const int bits = fmt == 0 ? 32 : (fmt == 1 ? 24 : 16);
+        const int ditherIdx = aw->getComboBoxComponent ("dither")->getSelectedItemIndex();
+        props().setValue ("tkExportDither", ditherIdx);
+        const auto shape = (tonkori::dither::Shape) juce::jlimit (0, 5, ditherIdx);
         const te::TimeRange range = useRange ? *view->timeSelection : te::TimeRange (0_tp, te::TimePosition::fromSeconds (edit->getLength().inSeconds()));
 
         juce::Array<te::AudioTrack*> tracks;
@@ -2933,7 +2938,7 @@ void MainComponent::exportStems()
         start.createDirectory();
         chooser = std::make_shared<juce::FileChooser> ("Folder for stems", start, "*");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                              [this, tracks, bits, master, range] (const juce::FileChooser& fc)
+                              [this, tracks, bits, master, range, shape] (const juce::FileChooser& fc)
         {
             auto dir = fc.getResult();
             if (! dir.isDirectory() || edit == nullptr) return;
@@ -2943,7 +2948,7 @@ void MainComponent::exportStems()
             for (auto* t : tracks)
             {
                 auto name = juce::String (idx++).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (t->getName());
-                auto f = renderRange (range, folder.getChildFile (edit->getName() + " - " + name + ".wav"), bits, { t }, master);
+                auto f = renderRange (range, folder.getChildFile (edit->getName() + " - " + name + ".wav"), bits, { t }, master, shape);
                 if (f.existsAsFile()) ++done;
             }
             statusBar.flashMessage ("Exported " + juce::String (done) + " stem" + (done == 1 ? "" : "s") + " to " + folder.getFileName());

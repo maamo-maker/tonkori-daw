@@ -27,6 +27,7 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makeWordlengthMeter(); Info wordlengthMeterInfoX();
     std::unique_ptr<Processor> makeTone();           Info toneInfoX();
     std::unique_ptr<Processor> makeGenerator();      Info generatorInfoX();
+    std::unique_ptr<Processor> makeRedither();       Info reditherInfo();
 
     // self-test access
     int wordlengthBitsForTest (float);

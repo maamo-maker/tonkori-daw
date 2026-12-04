@@ -85,6 +85,10 @@ Every processor has the same top strip: **Bypass** (stays in circuit, so its del
 | Tone | Tone | alignment sine (1 kHz at -18 or -20 dBFS...), EBU stereo ident, left / right only, opposite polarity |
 | Generator | Generator | sine, pulse (band-limited, any width), triangle, sawtooth, DC, white and pink noise (level is RMS), log sweep, and LTC timecode locked to the timeline (24, 25, 29.97 drop / non-drop, 30 fps, start hour) |
 
+| Redither | POW-r redithering | word-length reduction to 24, 20, 18, 16, 14, 12 or 8 bits with TPDF dither and noise shaping (gentle, moderate, strong), auto-black; shows the noise curve. The same redither makes File > Export's 24 and 16-bit files (choose the dither in the export window), so the export is bit-identical to what the Redither plays |
+
+**Time and pitch, offline** (right-click an audio clip > Time & pitch; Pyramix ZTX Pro): a new length as a percentage, a length in seconds or a tempo change, pitch in semitones and cents, keep formants, quality Good / Better / Best and localisation from 1 (attacks stay sharp) to 5 (sustained tones stay smooth). The whole source is processed once in the background (Rubber Band, offline with a study pass) into the session's "Processed Audio" folder and the clip plays it; **Restore the original audio** undoes it.
+
 **Meter Bridge** (Window menu, Cmd Opt J) shows the master's VU needles, bars, goniometer and spectrum, and now a meter for every track and bus with its peak (click to reset).
 
 The EQ curves are designed "analog-matched": instead of the usual bilinear design, which squeezes everything near the top of the band (a 16 kHz bell at 44.1 kHz comes out 6 dB wrong), each band follows the analog curve to 20 kHz at any sample rate (0.4 dB in that worst case). Bands glide when moved and fade when switched, so nothing clicks. Drag a band's dot on the curve (frequency and gain; right-drag or the wheel for Q, double-click to switch it off); the spectrum is drawn behind.
@@ -204,6 +208,7 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **Build 14:** tempo / metre strip, tempo detection, follow session tempo, warp markers and audio quantise; the full File menu.
 - **Build 15:** Tonkori processors, part 1: Parametric, Graphic and Precision EQ, Dynamics, Channel Strip, Bus Strip.
 - **Build 16:** part 2: Master Shaper, MS Encoder, Spot Aligner (with Learn), Delay, Flanger.
+- **Build 18:** Redither (and noise-shaped exports), offline time and pitch.
 - **Build 17:** part 3: Loudness Check, Level Meter, Phase Scope, Surround Meter, Modulometer, DC Meter, Wordlength Meter, Tone, Generator (with LTC); every track on the Meter Bridge.
 - **Next:** the rest of the Pyramix set (spatial, effects, meters, generators, redither, time and pitch), then mastering and delivery (DDP, CD-R, AAF/OMF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
 - **M3, launcher:** clip-grid view on the same clips.

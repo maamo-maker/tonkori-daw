@@ -613,6 +613,11 @@ int main (int argc, char* argv[])
                 std::cout << "[29] Tonkori processors: meters, loudness, tone, generator, LTC" << std::endl;
                 fxMeterGeneratorTests();
             }
+            if (all || only.contains ("30"))
+            {
+                std::cout << "[30] Redither and offline time and pitch" << std::endl;
+                fxDitherTimePitchTests (engine, dir);
+            }
         };
         if (! only.isEmpty())
         {

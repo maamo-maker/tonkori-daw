@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "engine/Dither.h"
 
 // Tracktion example helpers (GPL): plugin windows and device dialogs.
 #include "Utilities.h"
@@ -274,7 +275,8 @@ private:
 
     // Export
     void exportStems();
-    juce::File renderRange (te::TimeRange, const juce::File& dest, int bits, juce::Array<te::Track*> tracks, bool masterPlugins);
+    juce::File renderRange (te::TimeRange, const juce::File& dest, int bits, juce::Array<te::Track*> tracks, bool masterPlugins,
+                            tonkori::dither::Shape shape = tonkori::dither::Shape::flat);
 
     // Inputs (MADI): mono channels by default, every input enabled, 32-bit float takes
     void configureInputs (bool applyLayout);

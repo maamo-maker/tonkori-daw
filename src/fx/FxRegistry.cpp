@@ -26,6 +26,7 @@ namespace tonkori::fx
             { wordlengthMeterInfoX(), makeWordlengthMeter },
             { toneInfoX(),          makeTone },
             { generatorInfoX(),     makeGenerator },
+            { reditherInfo(),       makeRedither },
         };
         return list;
     }

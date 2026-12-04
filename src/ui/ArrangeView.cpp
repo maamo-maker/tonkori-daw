@@ -1,6 +1,7 @@
 #include "ArrangeView.h"
 #include "../model/Automation.h"
 #include "../model/TempoWarp.h"
+#include "TimePitchDialog.h"
 #include "Theme.h"
 #include "../model/ClipFades.h"
 #include "../model/GainLine.h"
@@ -3106,6 +3107,9 @@ private:
                 gainMenu.addItem (13, "Clip gain -1 dB");
                 gainMenu.addItem (14, "Clear gain line");
                 m.addSubMenu ("Clip gain", gainMenu);
+                stretchMenu.addItem (70, "Time and pitch, offline (best quality)...");
+                stretchMenu.addItem (71, "Restore the original audio", ac->state.hasProperty (tonkori::timepitch::sourceProp));
+                stretchMenu.addSeparator();
                 stretchMenu.addItem (15, "Reset time & pitch");
                 stretchMenu.addItem (-1, "Opt-drag an edge to stretch; % and pitch are in the Inspector", false, false);
                 m.addSubMenu ("Time & pitch", stretchMenu);
@@ -3217,6 +3221,8 @@ private:
                 case 17: if (vs.runCommand) vs.runCommand ("Promote Selection to Main Lane"); break;
                 case 18: if (ac) te::showARAWindow (*ac); break;
                 case 19: if (ac && vs.stopARA) vs.stopARA (*ac); break;
+                case 70: if (ac) tonkori::ui::showTimePitchDialog (*ac, [&vs = vs] { vs.changed(); }); break;
+                case 71: if (ac) { tonkori::timepitch::restore (*ac); vs.changed(); } break;
                 case 60: if (auto* a = dynamic_cast<te::AudioClipBase*> (clip)) detectTempoFor (*a, vs); break;
                 case 61:
                     if (auto* a = dynamic_cast<te::AudioClipBase*> (clip))
