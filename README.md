@@ -102,6 +102,16 @@ Right-click an audio clip → **Convert to MIDI** (also in the Clip menu):
 
 The notes land on a new track right under the clip, at the same place on the timeline, with an instrument that plays them at once (Tonkori's synth for melody and harmony, a small drum kit for drums). Swap the instrument from the track's plug-ins. Accuracy is measured in every build's self-test.
 
+## Interface colours
+
+**View → Interface Colours**: dark themes (Tonkori Night, Lichen, Grey-Blue, Tidepool, Ochre & Indigo, Oxblood, Lavender Dusk, Persimmon), light themes (Paper, Moss & Bone, Fog), and three **Auto** pairs that follow macOS light / dark mode (Tonkori Night / Paper, Lichen / Moss & Bone, Grey-Blue / Fog). *Surprise me* picks one at random. The change is immediate and remembered.
+
+## Right-click and zoom
+
+Everything answers a right-click: clips (edit, trim, fades, gain, takes, ARA, convert to MIDI, find similar, source-destination), empty space (insert marker, play from here, paste, time-selection edits, new tracks, import, tools, modes, grid, zoom), the ruler (loop, punch, markers, zoom, time format), markers, track headers, take lanes, the video track, mixer strips, plug-in slots, sends, the toolbar and the Inspector. Menu items show their shortcuts.
+
+**Zoom like Ableton:** press in the ruler and drag down to zoom in, up to zoom out; the moment you pressed stays under the mouse, so drag sideways at the same time to steer. A sideways drag on its own still selects time. The mouse wheel or a trackpad pinch over the ruler also zooms.
+
 ## Colour waveforms
 
 **View → Waveform Colours**: *Frequency colours* draws the waveform in the colour of what is sounding, as Samplitude's Comparisonics display does (blue sub-bass, magenta bass, red lows, orange low mids, then yellow, green, cyan, white for air); *Pitch colours* follows Sequoia's WaveColor (red low, green mid, blue high, grey for noise). Each file is analysed once in the background. **Clip → Find Similar Sound (Cmd Opt Shift F)** marks every place in the session that sounds like the time selection (or the 300 ms after the insert marker), with a similarity score; **Cmd Opt .** and **Cmd Opt ,** step through them.
@@ -124,8 +134,8 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **Build 6:** pro metering (VU, PPM, K-System, RMS, true peak, correlation, goniometer, spectrum, meter bridge).
 - **Build 7:** Comparisonics / WaveColor waveforms with Find Similar Sound, ARA 2 hosting (Melodyne and others).
 - **Build 8:** source-destination editing, background recording with capture and mirror, punch on the fly, take notes and log, keyboard lock, printable shortcut booklet.
-- **Build 9:** Tonkori Notes (ARA 2 note editor, AU + VST3, bundled and self-installing; validated with auval and pluginval).
-- **Next:** convert melody / harmony / drums to MIDI, context menus everywhere, ruler drag-zoom, colour themes; then automation, MIDI editing, tempo map and warp, mastering and delivery, immersive, decomposition, launcher, scripting, video tools.
+- **Build 9:** Tonkori Notes (ARA 2 note editor, AU + VST3, bundled and self-installing; validated with auval and pluginval); convert melody / harmony / drums to MIDI; right-click menus everywhere; Ableton-style ruler zoom; interface colour themes.
+- **Next:** MIDI editing (piano roll, drum and score views, MIDI tools), automation, tempo map and warp; then mastering and delivery (DDP, AAF, timecode sync), immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.
 - **M5, scripting:** action list and a script console.

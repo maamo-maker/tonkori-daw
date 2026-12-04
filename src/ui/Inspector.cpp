@@ -72,6 +72,25 @@ namespace
     };
 
     //==============================================================================
+    /** Right-click on the Inspector: what the panel is about, plus showing / hiding it. */
+    static void inspectorMenu (ViewState& vs, const juce::String& what)
+    {
+        juce::PopupMenu m;
+        if (what == "clip")
+        {
+            vs.addCommands (m, { "Rename", "Spot Clip...", "Fade Editor...", "Reset Time & Pitch", "Reverse Audio Clip", "Fades On/Off (selected clips)" });
+            juce::PopupMenu midi = vs.commandMenu ({ "Convert Melody to MIDI", "Convert Harmony to MIDI", "Convert Drums to MIDI" });
+            m.addSubMenu ("Convert to MIDI", midi);
+        }
+        else if (what == "track")
+            vs.addCommands (m, { "Arm Selected Tracks", "Solo Selected Tracks", "Show/Hide Take Lanes", "Insert Plug-in..." });
+        else
+            vs.addCommands (m, { "Settings...", "Latency & Sync...", "Session Auto-Fades On/Off" });
+        m.addSeparator();
+        vs.addCommands (m, { "Show/Hide Inspector" });
+        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+    }
+
     class ClipPanel : public juce::Component
     {
     public:
@@ -211,6 +230,8 @@ namespace
 
         int idealHeight() const { return 40 + 6 * 28 + 34 + 16 + fadeIn.getIdealHeight() + 14 + fadeOut.getIdealHeight() + 20 + 22 + 4 * 28 + 16 + 22 + 40 + 30; }
 
+        void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) inspectorMenu (vs, "clip"); }
+
         void resized() override
         {
             Form f { getLocalBounds().reduced (14, 10) };
@@ -335,6 +356,8 @@ namespace
         }
 
         int idealHeight() const { return 40 + 4 * 28 + 30 + (slots.size() + 1) * 28 + 20; }
+
+        void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) inspectorMenu (vs, "track"); }
 
         void resized() override
         {
@@ -464,6 +487,8 @@ namespace
                  << "Master      unity, linear pan law";
             engineInfo->setText (info, juce::dontSendNotification);
         }
+
+        void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) inspectorMenu (vs, "session"); }
 
         void resized() override
         {

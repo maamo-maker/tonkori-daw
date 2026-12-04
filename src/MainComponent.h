@@ -12,6 +12,7 @@
 #include "dsd/DsdDecoder.h"
 #include "model/ClipFades.h"
 #include "ui/Theme.h"
+#include "ui/Themes.h"
 #include "ui/ViewState.h"
 #include "ui/Toolbar.h"
 #include "ui/ArrangeView.h"
@@ -155,6 +156,8 @@ public:
 
 private:
     tonkori::ui::LookAndFeel lookAndFeel;
+    std::unique_ptr<tonkori::ui::themes::Watcher> themeWatcher;
+    void setTheme (const juce::String& choice);
     te::Engine engine { ProjectInfo::projectName, std::make_unique<TonkoriUIBehaviour>(),
                         std::make_unique<tonkori::EngineBehaviour>() };
     te::SelectionManager selectionManager { engine };

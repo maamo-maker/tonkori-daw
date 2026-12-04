@@ -349,8 +349,17 @@ private:
     void showMenu()
     {
         juce::PopupMenu m;
+        if (track) m.addSectionHeader (track->getName());
         m.addItem (3, "Insert plug-in...");
         m.addItem (4, "Show / hide take lanes");
+        m.addItem (5, "Select all clips on this track");
+        m.addItem (6, "Import audio onto this track...");
+        m.addSeparator();
+        m.addItem (7, "Mute", true, track && track->isMuted (false));
+        m.addItem (8, "Solo", true, track && track->isSolo (false));
+        m.addItem (9, "Record arm (selected tracks)");
+        m.addSeparator();
+        m.addSubMenu ("New track", vs.commandMenu ({ "Insert Audio Track", "New Instrument Track...", "Insert MIDI Track", "Insert Bus" }));
         m.addSeparator();
         m.addItem (1, "Rename");
         juce::PopupMenu colourMenu;
@@ -366,6 +375,16 @@ private:
             if (r == 2) { vs.edit.getUndoManager().beginNewTransaction ("Delete track"); vs.edit.deleteTrack (track.get()); }
             if (r == 3 && vs.insertPluginOn) vs.insertPluginOn (*track);
             if (r == 4 && vs.runCommand) { vs.selection.selectOnly (track.get()); vs.runCommand ("Show/Hide Take Lanes"); }
+            if (r == 5)
+            {
+                te::SelectableList l;
+                for (auto* c : track->getClips()) l.add (c);
+                vs.selection.select (l);
+            }
+            if (r == 6 && vs.runCommand) { vs.selection.selectOnly (track.get()); vs.runCommand ("Import Audio / DSD..."); }
+            if (r == 7) { vs.edit.getUndoManager().beginNewTransaction ("Mute"); track->setMute (! track->isMuted (false)); }
+            if (r == 8) { vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); }
+            if (r == 9 && vs.runCommand) { if (! vs.selection.isSelected (track.get())) vs.selection.selectOnly (track.get()); vs.runCommand ("Arm Selected Tracks"); }
             if (r >= 100) { track->setColour (colours::trackColour (r - 100)); vs.changed(); }
         });
     }
@@ -409,6 +428,29 @@ public:
 
     void resized() override { promote.setBounds (getWidth() - 78, 4, 70, 18); }
 
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (! e.mods.isPopupMenu() || ! track) return;
+        juce::PopupMenu m;
+        m.addSectionHeader ("Take " + juce::String (lane));
+        m.addItem ("Use this whole take", [this] { promote.triggerClick(); });
+        m.addItem ("Select this take's clips", [this]
+        {
+            te::SelectableList l;
+            for (auto* c : tonkori::takes::clipsOnLane (*track, lane)) l.add (c);
+            vs.selection.select (l);
+        });
+        m.addItem ("Delete this take", [this]
+        {
+            vs.edit.getUndoManager().beginNewTransaction ("Delete take");
+            for (auto* c : tonkori::takes::clipsOnLane (*track, lane)) c->removeFromParent();
+            vs.changed();
+        });
+        m.addSeparator();
+        m.addItem ("Hide take lanes", [this] { if (vs.runCommand) { vs.selection.selectOnly (track.get()); vs.runCommand ("Show/Hide Take Lanes"); } });
+        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+    }
+
     te::AudioTrack* getTrack() const { return track.get(); }
     int getLane() const { return lane; }
 
@@ -447,6 +489,15 @@ public:
     }
 
     void resized() override { window.setBounds (getWidth() - 74, 6, 66, 18); }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (! e.mods.isPopupMenu()) return;
+        juce::PopupMenu m;
+        m.addItem ("Open video window", [this] { if (vs.video.openWindow) vs.video.openWindow(); });
+        vs.addCommands (m, { "Import Video...", "Export Video...", "Remove Video" });
+        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+    }
 
 private:
     ViewState& vs;
@@ -642,6 +693,12 @@ public:
             return;
         }
 
+        if (e.mods.isPopupMenu()) { rulerMenu (e); return; }
+
+        // Ableton-style: the drag decides. Vertical = zoom around this point, horizontal = time selection.
+        dragMode = DragMode::undecided;
+        zoomAnchorTime = vs.xToTime (e.x).inSeconds();
+        zoomStartPps = vs.pixelsPerSecond;
         vs.insertMarker = time;
         if (! t.isPlaying() || e.mods.isAltDown()) t.setPosition (time);
         vs.changed();
@@ -685,7 +742,26 @@ public:
             return;
         }
 
-        // Dragging in the ruler selects time across all tracks.
+        if (dragMode == DragMode::undecided)
+        {
+            const int dx = std::abs (e.getDistanceFromDragStartX()), dy = std::abs (e.getDistanceFromDragStartY());
+            if (dy > 3 && dy >= dx)      dragMode = DragMode::zoom;
+            else if (dx > 3)             dragMode = DragMode::select;
+            else return;
+            if (dragMode == DragMode::zoom) setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+        }
+
+        if (dragMode == DragMode::zoom)
+        {
+            // down = closer (zoom in), up = wider (zoom out); the clicked moment stays under the mouse
+            const double pps = juce::jlimit (0.5, 20000.0, zoomStartPps * std::exp (e.getDistanceFromDragStartY() * 0.012));
+            vs.pixelsPerSecond = pps;
+            vs.viewStart = juce::jmax (0.0, zoomAnchorTime - e.x / pps);
+            vs.changed();
+            return;
+        }
+
+        // Dragging sideways in the ruler selects time across all tracks.
         if (std::abs (e.getDistanceFromDragStartX()) > 3)
         {
             vs.timeSelection = te::TimeRange (juce::jmin (time, downTime), juce::jmax (time, downTime));
@@ -693,6 +769,23 @@ public:
             for (auto* tr : visibleTracks (vs.edit)) vs.rangeTracks.add (tr->itemID);
             vs.changed();
         }
+    }
+
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        if (dragMode == DragMode::zoom) setMouseCursor (juce::MouseCursor::NormalCursor);
+        dragMode = DragMode::undecided;
+    }
+
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
+    {
+        // wheel over the ruler zooms around the mouse (trackpad pinch also works)
+        vs.setZoom (vs.pixelsPerSecond * std::exp (w.deltaY * 1.2), e.x);
+    }
+
+    void mouseMagnify (const juce::MouseEvent& e, float scale) override
+    {
+        vs.setZoom (vs.pixelsPerSecond * scale, e.x);
     }
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
@@ -746,7 +839,54 @@ public:
 
 private:
     ViewState& vs;
+    enum class DragMode { undecided, zoom, select } dragMode = DragMode::undecided;
+    double zoomAnchorTime = 0, zoomStartPps = 60;
     enum class LoopDrag { none, create, start, end, move } loopDrag = LoopDrag::none;
+
+    /** Right-click on the ruler: everything about time, loop, markers, view. */
+    void rulerMenu (const juce::MouseEvent& e)
+    {
+        const auto at = vs.snap (vs.xToTime (e.x));
+        auto& t = vs.edit.getTransport();
+        juce::PopupMenu m, fmt, grid;
+        m.addSectionHeader ("At " + vs.format (at));
+        m.addItem ("Play from here", [this, at] { auto& tr = vs.edit.getTransport(); tr.setPosition (at); vs.insertMarker = at; tr.play (false); vs.changed(); });
+        m.addItem ("Place insert marker here", [this, at] { vs.insertMarker = at; if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (at); vs.changed(); });
+        m.addItem ("Add marker here", [this, at] { vs.edit.getUndoManager().beginNewTransaction ("Add marker"); addMarkerAt (vs.edit, at); vs.changed(); });
+        m.addSeparator();
+        m.addItem ("Loop on", true, t.looping.get(), [this] { auto& tr = vs.edit.getTransport(); tr.looping = ! tr.looping.get(); vs.changed(); });
+        const bool hasSel = vs.timeSelection.has_value() && vs.timeSelection->getLength() > 0_td;
+        m.addItem ("Set loop to the time selection", hasSel, false, [this]
+        {
+            if (! vs.timeSelection) return;
+            vs.edit.getTransport().setLoopRange (*vs.timeSelection); vs.edit.getTransport().looping = true; vs.changed();
+        });
+        m.addItem ("Clear loop", t.getLoopRange().getLength() > 0_td, false, [this]
+        {
+            vs.edit.getTransport().setLoopRange ({}); vs.edit.getTransport().looping = false; vs.changed();
+        });
+        m.addItem ("Punch in/out on the loop range", true, vs.edit.recordingPunchInOut.get(), [this]
+        {
+            vs.edit.recordingPunchInOut = ! vs.edit.recordingPunchInOut.get(); vs.changed();
+        });
+        m.addSeparator();
+        if (vs.runCommand)
+        {
+            m.addItem ("Fit the session to the window", [this] { vs.runCommand ("Optimize Arrangement Width"); });
+            m.addItem ("Zoom to the time selection", hasSel, false, [this] { vs.runCommand ("Zoom to Selection"); });
+        }
+        m.addItem ("Zoom in here", [this, x = e.x] { vs.setZoom (vs.pixelsPerSecond * 2.0, x); });
+        m.addItem ("Zoom out here", [this, x = e.x] { vs.setZoom (vs.pixelsPerSecond * 0.5, x); });
+        m.addItem (-1, "Tip: drag down in the ruler to zoom in, up to zoom out", false, false);
+        m.addSeparator();
+        const std::pair<TimeFormat, const char*> formats[] = { { TimeFormat::barsBeats, "Bars and beats" }, { TimeFormat::timecode, "Timecode" },
+                                                                { TimeFormat::minSec, "Minutes and seconds" }, { TimeFormat::samples, "Samples" } };
+        for (auto& [f, name] : formats)
+            fmt.addItem (name, true, vs.timeFormat == f, [this, f = f] { vs.timeFormat = f; vs.changed(); });
+        m.addSubMenu ("Ruler shows", fmt);
+        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+    }
+
     te::TimeRange originalLoop;
     te::TimePosition downTime, markerStart;
     bool inLoopStrip = false, inMarkerStrip = false;
@@ -2133,6 +2273,14 @@ private:
 
         if (hit.clip)
         {
+            if (! vs.selection.isSelected (hit.clip)) vs.selection.selectOnly (hit.clip);
+            m.addSectionHeader (hit.clip->getName());
+            vs.addCommands (m, { "Cut", "Copy", "Paste", "Duplicate" });
+            juce::PopupMenu trimMenu = vs.commandMenu ({ "Trim Clip Start to Cursor", "Trim Clip End to Cursor", "Trim Clip to Selection",
+                                                         "Split at Insert Marker / Selection", "Heal Separation" });
+            m.addSubMenu ("Trim and split", trimMenu);
+            m.addSubMenu ("Nudge", vs.commandMenu ({ "Nudge Left", "Nudge Right" }));
+            m.addSeparator();
             if (ac)
             {
                 m.addItem (1, "Fade editor...");
@@ -2181,14 +2329,40 @@ private:
                 midiMenu.addItem (41, "Convert Harmony to MIDI");
                 midiMenu.addItem (42, "Convert Drums to MIDI");
                 m.addSubMenu ("Convert to MIDI", midiMenu);
+                m.addSubMenu ("Find similar sound", vs.commandMenu ({ "Find Similar Sound", "Next Similar Sound", "Previous Similar Sound", "Clear Similar Sound Marks" }));
+                m.addSubMenu ("Source-destination", vs.commandMenu ({ "Set Source In", "Set Source Out", "Set Destination In", "Set Destination Out",
+                                                                      "Source-Destination Edit (Overwrite)", "Source-Destination Edit (Insert)", "Clear Source-Destination Points" }));
             }
             m.addSeparator();
             m.addItem (9, "Delete");
         }
         else
         {
-            m.addItem (20, "Select whole track");
+            const bool hasSel = vs.timeSelection.has_value() && vs.timeSelection->getLength() > 0_td;
+            m.addSectionHeader ("At " + vs.format (clickTime));
             m.addItem (21, "Place insert marker here");
+            m.addItem (22, "Play from here");
+            m.addItem (23, "Add marker here");
+            vs.addCommands (m, { "Paste" });
+            m.addSeparator();
+            if (hasSel)
+            {
+                m.addSectionHeader ("Time selection");
+                vs.addCommands (m, { "Cut", "Copy", "Delete Time", "Insert Silence", "Split at Insert Marker / Selection",
+                                     "Create Fades / Crossfade from Selection", "Loop Selection", "Zoom to Selection" });
+                m.addSeparator();
+            }
+            m.addItem (20, "Select whole track");
+            vs.addCommands (m, { "Select All", "Clear Selection" });
+            m.addSeparator();
+            m.addSubMenu ("New track", vs.commandMenu ({ "Insert Audio Track", "New Instrument Track...", "Insert MIDI Track", "Insert Bus" }));
+            m.addSubMenu ("Import", vs.commandMenu ({ "Import Audio / DSD...", "Import Video..." }));
+            m.addSeparator();
+            m.addSubMenu ("Tool", vs.commandMenu ({ "Smart Tool", "Range Tool", "Grab Tool", "Trim Tool", "Fade Tool", "Split Tool" }));
+            m.addSubMenu ("Edit mode", vs.commandMenu ({ "Slip Mode", "Grid Mode", "Shuffle Mode", "Spot Mode" }));
+            m.addSubMenu ("Grid", vs.commandMenu ({ "Snap to Grid", "Narrow Grid", "Widen Grid", "Triplet Grid" }));
+            m.addSubMenu ("Zoom", vs.commandMenu ({ "Zoom In", "Zoom Out", "Optimize Arrangement Width", "Zoom to Selection", "Zoom Back" }));
+            m.addSubMenu ("Show", vs.commandMenu ({ "Show/Hide Inspector", "Show/Hide Mixer", "Show Clip Gain Lines", "Follow Playhead", "Marker List" }));
         }
 
         juce::Component::SafePointer<ArrangeCanvas> safe (this);
@@ -2240,6 +2414,8 @@ private:
                     break;
                 }
                 case 21: vs.insertMarker = clickTime; if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (clickTime); break;
+                case 22: vs.insertMarker = clickTime; vs.edit.getTransport().setPosition (clickTime); vs.edit.getTransport().play (false); break;
+                case 23: vs.edit.ensureMarkerTrack(); if (auto mk = vs.edit.getMarkerManager().createMarker (vs.edit.getMarkerManager().getNextUniqueID(), clickTime, {}, nullptr)) mk->setName ("Marker"); break;
                 default:
                     if (r >= 300 && ac != nullptr && vs.araEditors && vs.editWithARA)
                     {

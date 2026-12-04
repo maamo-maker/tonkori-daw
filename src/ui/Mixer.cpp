@@ -152,6 +152,10 @@ public:
         name.setJustificationType (juce::Justification::centred);
         name.setColour (juce::Label::textColourId, colours::text);
         addAndMakeVisible (name);
+        name.addMouseListener (this, false);
+        name.setEditable (false, true, false);
+        name.setTooltip ("Double-click to rename; right-click for the channel menu");
+        name.onTextChange = [this] { if (track) { vs.edit.getUndoManager().beginNewTransaction ("Rename track"); track->setName (name.getText()); } };
 
         fader.setSliderStyle (juce::Slider::LinearVertical);
         fader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -184,6 +188,8 @@ public:
         db.setTooltip ("Double-click to type a level");
         addAndMakeVisible (db);
         addAndMakeVisible (meter);
+        db.addMouseListener (this, false);
+        meter.addMouseListener (this, false);
 
         if (track)
         {
@@ -494,8 +500,59 @@ void showSendMenu (int i)
         if (! e.mods.isPopupMenu()) return;
         for (int i = 0; i < inserts.size(); ++i)
             if (e.eventComponent == inserts[i])
-                if (auto* p = currentPlugins()[i]) showPluginSlotMenu (*p, inserts[i], [this] { rebuildInserts(); });
+                if (auto* p = currentPlugins()[i]) { showPluginSlotMenu (*p, inserts[i], [this] { rebuildInserts(); }); return; }
+        if (e.eventComponent == this || e.eventComponent == &name || e.eventComponent == &meter || e.eventComponent == &db)
+            showStripMenu();
+    }
 
+    /** Right-click on a strip: everything about this channel. */
+    void showStripMenu()
+    {
+        juce::PopupMenu m;
+        m.addSectionHeader (track ? track->getName() : juce::String ("Master"));
+        if (track)
+        {
+            m.addItem ("Rename...", [this] { name.showEditor(); });
+            juce::PopupMenu colourMenu;
+            for (int i = 0; i < 10; ++i)
+                colourMenu.addColouredItem (100 + i, "Colour " + juce::String (i + 1), colours::trackColour (i), true, false, nullptr);
+            m.addSubMenu ("Colour", colourMenu);
+            m.addSeparator();
+            m.addItem ("Mute", true, track->isMuted (false), [this] { mute.triggerClick(); });
+            m.addItem ("Solo", true, track->isSolo (false), [this] { solo.triggerClick(); });
+            if (arm.isVisible()) m.addItem ("Record arm", [this] { arm.triggerClick(); });
+            m.addSeparator();
+            m.addItem ("Insert plug-in...", [this] { if (vs.insertPluginOn) vs.insertPluginOn (*track); });
+            m.addItem ("Add send...", [this] { showAddSendMenu(); });
+            m.addItem ("Output...", [this] { showOutputMenu(); });
+        }
+        else
+        {
+            m.addItem ("Insert plug-in on the master...", [this] { addInsert.triggerClick(); });
+            vs.addCommands (m, { "Loudness Meter", "Meter Bridge" });
+        }
+        m.addSeparator();
+        m.addItem ("Fader to 0 dB", [this] { vs.edit.getUndoManager().beginNewTransaction ("Fader"); fader.setValue (0.0); });
+        m.addItem ("Pan to centre", [this] { vs.edit.getUndoManager().beginNewTransaction ("Pan"); pan.setValue (0.0); });
+        if (track)
+        {
+            m.addSeparator();
+            m.addItem ("Delete track", [this]
+            {
+                vs.edit.getUndoManager().beginNewTransaction ("Delete track");
+                te::Track::Ptr t (track);
+                juce::MessageManager::callAsync ([&e = vs.edit, t] { e.deleteTrack (t.get()); });
+            });
+        }
+        juce::Component::SafePointer<ChannelStrip> safe (this);
+        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe] (int r)
+        {
+            if (safe != nullptr && safe->track != nullptr && r >= 100 && r < 110)
+            {
+                safe->track->setColour (colours::trackColour (r - 100));
+                safe->vs.changed();
+            }
+        });
     }
 };
 

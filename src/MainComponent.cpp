@@ -195,6 +195,8 @@ namespace
 MainComponent::MainComponent()
 {
     juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
+    tonkori::ui::themes::apply (props().getValue ("tkTheme", "Tonkori Night"), lookAndFeel);
+    themeWatcher = std::make_unique<tonkori::ui::themes::Watcher> (lookAndFeel, [this] { return props().getValue ("tkTheme", "Tonkori Night"); });
     tonkori::EngineProfile::applyGlobal();
 
     addAndMakeVisible (statusBar);
@@ -415,6 +417,26 @@ void MainComponent::buildEditWindow()
     {
         for (auto& d : commandTable())
             if (juce::String (d.name) == name) { commandManager.invokeDirectly (d.id, false); return; }
+        jassertfalse;
+    };
+    view->addCommandItem = [this] (juce::PopupMenu& m, const juce::String& name)
+    {
+        for (auto& d : commandTable())
+            if (juce::String (d.name) == name)
+            {
+                juce::ApplicationCommandInfo info (d.id);
+                getCommandInfo (d.id, info);
+                juce::PopupMenu::Item it (name);
+                it.isEnabled = (info.flags & juce::ApplicationCommandInfo::isDisabled) == 0;
+                it.isTicked = (info.flags & juce::ApplicationCommandInfo::isTicked) != 0;
+                juce::StringArray keys;
+                for (auto& k : commandManager.getKeyMappings()->getKeyPressesAssignedToCommand (d.id)) keys.add (k.getTextDescriptionWithIcons());
+                it.shortcutKeyDescription = keys.joinIntoString (", ");
+                const auto id = d.id;
+                it.action = [this, id] { commandManager.invokeDirectly (id, false); };
+                m.addItem (std::move (it));
+                return;
+            }
         jassertfalse;
     };
     view->araEditors = [this]
@@ -1082,6 +1104,16 @@ void MainComponent::setWaveMode (tonkori::ui::spectral::Mode mode)
 {
     props().setValue ("tkWaveColours", (int) mode);
     if (view) { view->waveMode = mode; view->changed(); }
+}
+
+void MainComponent::setTheme (const juce::String& choice)
+{
+    props().setValue ("tkTheme", choice);
+    tonkori::ui::themes::apply (choice, lookAndFeel);
+    if (auto* w = findParentComponentOfClass<juce::DocumentWindow>()) w->setBackgroundColour (tonkori::ui::colours::bg);
+    if (view) view->changed();
+    menuItemsChanged();
+    statusBar.flashMessage ("Interface colours: " + choice);
 }
 
 void MainComponent::convertToMidi (int kindIndex)
@@ -3346,6 +3378,28 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 8:   // View
         {
             add (m, { Cmd::zoomIn, Cmd::zoomOut, Cmd::fitWidth, Cmd::zoomToSelection, Cmd::zoomBack }); m.addSeparator();
+            {
+                namespace th = tonkori::ui;
+                const auto current = props().getValue ("tkTheme", "Tonkori Night");
+                juce::PopupMenu themesMenu;
+                themesMenu.addSectionHeader ("Dark");
+                for (auto& p : th::palettes()) if (! p.light) themesMenu.addItem (p.name, true, current == p.name, [this, n = juce::String (p.name)] { setTheme (n); });
+                themesMenu.addSectionHeader ("Light");
+                for (auto& p : th::palettes()) if (p.light) themesMenu.addItem (p.name, true, current == p.name, [this, n = juce::String (p.name)] { setTheme (n); });
+                themesMenu.addSectionHeader ("Follow macOS light / dark");
+                for (auto& a : th::autoPairs()) themesMenu.addItem (a.name, true, current == a.name, [this, n = juce::String (a.name)] { setTheme (n); });
+                themesMenu.addSeparator();
+                themesMenu.addItem ("Surprise me", [this]
+                {
+                    auto& all = tonkori::ui::palettes();
+                    const auto cur = props().getValue ("tkTheme");
+                    juce::String pick = cur;
+                    while (pick == cur) pick = all[(size_t) juce::Random::getSystemRandom().nextInt ((int) all.size())].name;
+                    setTheme (pick);
+                });
+                m.addSubMenu ("Interface Colours", themesMenu);
+                m.addSeparator();
+            }
             add (m, { Cmd::follow, Cmd::toggleGainLines }); m.addSeparator();
             if (view != nullptr)
             {

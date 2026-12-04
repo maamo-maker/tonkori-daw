@@ -91,6 +91,25 @@ namespace tonkori::ui
         std::function<void (te::AudioClipBase&, te::AudioClipBase&)> onOpenCrossfade;
         /** Runs a menu command by its name (the names in the menu bar), e.g. "Crossfade Editor...". */
         std::function<void (const juce::String& commandName)> runCommand;
+
+        /** Adds an app command to a right-click menu, with its shortcut and on/off state. */
+        std::function<void (juce::PopupMenu&, const juce::String& commandName)> addCommandItem;
+
+        void addCommands (juce::PopupMenu& m, std::initializer_list<const char*> names) const
+        {
+            for (auto* n : names)
+            {
+                if (addCommandItem) addCommandItem (m, n);
+                else m.addItem (n, [this, name = juce::String (n)] { if (runCommand) runCommand (name); });
+            }
+        }
+
+        juce::PopupMenu commandMenu (std::initializer_list<const char*> names) const
+        {
+            juce::PopupMenu m;
+            addCommands (m, names);
+            return m;
+        }
         /** ARA editors (Melodyne, VocAlign, SpectraLayers, RX) available for clips, and opening one. */
         std::function<juce::Array<juce::PluginDescription>()> araEditors;
         std::function<void (te::AudioClipBase&, const juce::PluginDescription&)> editWithARA;

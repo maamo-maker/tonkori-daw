@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "EngineProfile.h"
+#include "ui/Theme.h"
 
 namespace te = tracktion;
 
@@ -17,7 +18,7 @@ public:
         for (auto* l : { &timeLabel, &deviceLabel, &cpuLabel })
         {
             l->setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::plain));
-            l->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
+            l->setColour (juce::Label::textColourId, tonkori::ui::colours::text);
             l->setInterceptsMouseClicks (false, false);
             addAndMakeVisible (*l);
         }
@@ -39,8 +40,9 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (juce::Colour (0xff15171a));
-        g.setColour (juce::Colours::white.withAlpha (0.08f));
+        namespace c = tonkori::ui::colours;
+        g.fillAll (c::lightTheme ? c::panel.darker (0.06f) : c::bg.darker (0.15f));
+        g.setColour (c::lineStrong);
         g.drawHorizontalLine (0, 0.0f, (float) getWidth());
     }
 
@@ -92,12 +94,12 @@ private:
 
         if (juce::Time::getMillisecondCounter() < messageUntil)
         {
-            deviceLabel.setColour (juce::Label::textColourId, juce::Colour (0xff8fd18f));
+            deviceLabel.setColour (juce::Label::textColourId, tonkori::ui::colours::play);
             deviceLabel.setText (message, juce::dontSendNotification);
         }
         else
         {
-            deviceLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
+            deviceLabel.setColour (juce::Label::textColourId, tonkori::ui::colours::text);
 
             if (dev == nullptr)
             {
@@ -115,7 +117,8 @@ private:
         }
 
         const int xruns = dev != nullptr ? dev->getXRunCount() : 0;
-        cpuLabel.setColour (juce::Label::textColourId, xruns > 0 ? juce::Colour (0xffe0a040) : juce::Colours::white.withAlpha (0.85f));
+        cpuLabel.setColour (juce::Label::textColourId, xruns > 0 ? tonkori::ui::colours::warn : tonkori::ui::colours::text);
+        timeLabel.setColour (juce::Label::textColourId, tonkori::ui::colours::text);
         cpuLabel.setText (tonkori::EngineProfile::describe (engine)
                             + "  xruns " + juce::String (xruns)
                             + "  CPU " + juce::String (juce::roundToInt (dm.getCpuUsage() * 100.0f)) + "%",

@@ -69,6 +69,7 @@ private:
         {
             setUsingNativeTitleBar (true);
             setContentOwned (new MainComponent(), true);
+            setBackgroundColour (tonkori::ui::colours::bg);
             setResizable (true, false);
             setResizeLimits (900, 500, 10000, 10000);
             centreWithSize (1400, 850);

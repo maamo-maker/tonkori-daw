@@ -179,6 +179,21 @@ namespace tonkori::ui
             sep (loop); sep (click);
         }
 
+        /** Right-click anywhere on the toolbar: tools, modes, grid, transport options, settings. */
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (! e.mods.isPopupMenu()) return;
+            juce::PopupMenu m;
+            m.addSubMenu ("Tool", vs.commandMenu ({ "Smart Tool", "Range Tool", "Grab Tool", "Trim Tool", "Fade Tool", "Split Tool" }));
+            m.addSubMenu ("Edit mode", vs.commandMenu ({ "Slip Mode", "Grid Mode", "Shuffle Mode", "Spot Mode" }));
+            m.addSubMenu ("Grid", vs.commandMenu ({ "Snap to Grid", "Narrow Grid", "Widen Grid", "Triplet Grid" }));
+            m.addSeparator();
+            vs.addCommands (m, { "Metronome", "Count-In On/Off", "Pre-Roll On/Off", "Post-Roll On/Off", "Punch In/Out", "Loop Selection" });
+            m.addSeparator();
+            vs.addCommands (m, { "Settings...", "Keyboard Shortcuts...", "Latency & Sync..." });
+            m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+        }
+
         void resized() override
         {
             auto r = getLocalBounds();
