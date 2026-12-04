@@ -1803,6 +1803,9 @@ private:
         if (ac != nullptr && wave.getWidth() > 1 && wave.getHeight() > 4)
             drawWaveform (g, *ac, wave, base, alpha);
 
+        if (auto* mc = dynamic_cast<te::MidiClip*> (&c); mc != nullptr && wave.getHeight() > 4)
+            drawMidiNotes (g, *mc, wave, base, alpha);
+
         if (ac != nullptr)
             drawFades (g, *ac, wave, alpha);
 
@@ -1821,6 +1824,34 @@ private:
             if (hover.zone == Zone::trimStart) g.fillRect (r.getX(), r.getY(), 3.0f, r.getHeight());
             if (hover.zone == Zone::trimEnd)   g.fillRect (r.getRight() - 3.0f, r.getY(), 3.0f, r.getHeight());
         }
+    }
+
+    /** A MIDI clip's notes, as a small piano roll fitted to the clip's pitch range. */
+    void drawMidiNotes (juce::Graphics& g, te::MidiClip& mc, juce::Rectangle<float> area, juce::Colour base, float alpha)
+    {
+        auto& seq = mc.getSequence();
+        const auto& notes = seq.getNotes();
+        if (notes.isEmpty()) return;
+        int lo = 127, hi = 0;
+        for (auto* n : notes) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }
+        lo -= 1; hi += 1;
+        const float rowH = juce::jlimit (1.5f, 8.0f, (area.getHeight() - 4.0f) / (float) (hi - lo + 1));
+        const float top = area.getCentreY() - rowH * (float) (hi - lo + 1) * 0.5f;
+        const auto& tempo = mc.edit.tempoSequence;
+        const auto startBeat = tempo.toBeats (mc.getPosition().getStartOfSource());
+        g.saveState();
+        g.reduceClipRegion (area.toNearestInt());
+        for (auto* n : notes)
+        {
+            const auto t0 = tempo.toTime (startBeat + te::toDuration (n->getStartBeat()));
+            const auto t1 = tempo.toTime (startBeat + te::toDuration (n->getEndBeat()));
+            const float x0 = vs.timeToX (t0), x1 = juce::jmax (x0 + 1.5f, vs.timeToX (t1));
+            if (x1 < area.getX() || x0 > area.getRight()) continue;
+            const float y = top + (float) (hi - n->getNoteNumber()) * rowH;
+            g.setColour (base.brighter (0.5f).withAlpha (alpha * (0.45f + 0.55f * (float) n->getVelocity() / 127.0f)));
+            g.fillRect (juce::Rectangle<float> (x0, y, x1 - x0, juce::jmax (1.0f, rowH - 0.5f)));
+        }
+        g.restoreState();
     }
 
     void drawWaveform (juce::Graphics& g, te::AudioClipBase& c, juce::Rectangle<float> area, juce::Colour base, float alpha)
@@ -2145,6 +2176,11 @@ private:
                     araMenu.addItem (19, "Stop ARA editing (edits are discarded)");
                 }
                 m.addSubMenu (ac->isUsingARA() ? "Edit with ARA  (on)" : "Edit with ARA (Melodyne ...)", araMenu);
+                juce::PopupMenu midiMenu;
+                midiMenu.addItem (40, "Convert Melody to MIDI");
+                midiMenu.addItem (41, "Convert Harmony to MIDI");
+                midiMenu.addItem (42, "Convert Drums to MIDI");
+                m.addSubMenu ("Convert to MIDI", midiMenu);
             }
             m.addSeparator();
             m.addItem (9, "Delete");
@@ -2189,6 +2225,13 @@ private:
                 case 17: if (vs.runCommand) vs.runCommand ("Promote Selection to Main Lane"); break;
                 case 18: if (ac) te::showARAWindow (*ac); break;
                 case 19: if (ac && vs.stopARA) vs.stopARA (*ac); break;
+                case 40: case 41: case 42:
+                    if (clip && vs.runCommand)
+                    {
+                        if (! vs.selection.isSelected (clip)) vs.selection.selectOnly (clip);
+                        vs.runCommand (r == 40 ? "Convert Melody to MIDI" : r == 41 ? "Convert Harmony to MIDI" : "Convert Drums to MIDI");
+                    }
+                    break;
                 case 20:
                 {
                     te::SelectableList l;

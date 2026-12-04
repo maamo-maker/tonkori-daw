@@ -550,6 +550,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M2Tests.inc"
 #include "M5Tests.inc"
 #include "M6Tests.inc"
+#include "M7Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -619,6 +620,9 @@ int main (int argc, char* argv[])
         videoTests (engine, dir);
         std::cout << "[22] Tonkori Notes plug-in (live correction; ARA in the engine)" << std::endl;
         notesPluginTests (engine, dir);
+        std::cout << "[23] Convert melody / harmony / drums to MIDI" << std::endl;
+        audioToMidiTests();
+        convertInEditTests (engine, dir);
     }
 
     std::cout << "[16] Plug-in library (dedupe, versions, categories, search)" << std::endl;

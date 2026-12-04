@@ -92,6 +92,16 @@ In Tonkori DAW: right-click an audio clip → **Edit with ARA → Tonkori Notes*
 - Hosts can read the notes as ARA content (audio-to-MIDI in hosts that support it).
 - Inserted as a normal effect (no ARA) it is a live pitch corrector: key, scale, amount and retune speed.
 
+## Convert audio to MIDI
+
+Right-click an audio clip → **Convert to MIDI** (also in the Clip menu):
+
+- **Melody**: one voice (vocal, bass, lead line), with the Tonkori Notes pitch tracker.
+- **Harmony**: chords and several voices (piano, guitar, pads), by harmonic-sum pitch estimation with note starts placed on the attacks.
+- **Drums**: kick (C1), snare (D1) and closed hi-hat (F#1), including hits that sound together.
+
+The notes land on a new track right under the clip, at the same place on the timeline, with an instrument that plays them at once (Tonkori's synth for melody and harmony, a small drum kit for drums). Swap the instrument from the track's plug-ins. Accuracy is measured in every build's self-test.
+
 ## Colour waveforms
 
 **View → Waveform Colours**: *Frequency colours* draws the waveform in the colour of what is sounding, as Samplitude's Comparisonics display does (blue sub-bass, magenta bass, red lows, orange low mids, then yellow, green, cyan, white for air); *Pitch colours* follows Sequoia's WaveColor (red low, green mid, blue high, grey for noise). Each file is analysed once in the background. **Clip → Find Similar Sound (Cmd Opt Shift F)** marks every place in the session that sounds like the time selection (or the 300 ms after the insert marker), with a similarity score; **Cmd Opt .** and **Cmd Opt ,** step through them.

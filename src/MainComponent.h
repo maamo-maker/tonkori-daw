@@ -24,6 +24,7 @@
 #include "ui/PluginMenu.h"
 #include "plugins/PluginUI.h"
 #include "plugins/BundledPlugins.h"
+#include "midi/ConvertToMidi.h"
 #include "ui/ProMeters.h"
 #include "engine/BackgroundRecorder.h"
 #include "ui/LoudnessMeter.h"
@@ -74,7 +75,9 @@ namespace Cmd
         pluginSearch, pluginScanNew, pluginRescanAll, pluginRetryFailed, insertInstrumentTrack, goToStart,
         meterBridge, findSimilar, nextSimilar, prevSimilar, clearSimilar,
         sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear,
-        bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, takeNote, takeLog
+        bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, takeNote, takeLog,
+        // build 9
+        melodyToMidi, harmonyToMidi, drumsToMidi
     };
 }
 
@@ -211,6 +214,7 @@ private:
     void showMeterBridge();
     std::unique_ptr<tonkori::ui::spectral::Cache> spectralCache;
     void findSimilarSound();
+    void convertToMidi (int kind);   // tonkori::a2m::Kind
     void setSourceDestPoint (int which);
     tonkori::bgrec::Recorder bgRecorder;
     struct TransportSample { juce::int64 deviceSample; double seconds; bool playing; };

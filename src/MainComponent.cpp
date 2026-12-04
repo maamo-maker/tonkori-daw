@@ -51,6 +51,9 @@ namespace
             { Cmd::nextSimilar,  "Next Similar Sound",       "Clip", { KP ('.', cmdKey | altKey, 0) } },
             { Cmd::prevSimilar,  "Previous Similar Sound",   "Clip", { KP (',', cmdKey | altKey, 0) } },
             { Cmd::clearSimilar, "Clear Similar Sound Marks", "Clip", {} },
+            { Cmd::melodyToMidi,  "Convert Melody to MIDI",  "Clip", {} },
+            { Cmd::harmonyToMidi, "Convert Harmony to MIDI", "Clip", {} },
+            { Cmd::drumsToMidi,   "Convert Drums to MIDI",   "Clip", {} },
             { Cmd::sdSrcIn,      "Set Source In",            "Edit", { KP ('1', ctrlKey, 0) } },
             { Cmd::sdSrcOut,     "Set Source Out",           "Edit", { KP ('2', ctrlKey, 0) } },
             { Cmd::sdDstIn,      "Set Destination In",       "Edit", { KP ('3', ctrlKey, 0) } },
@@ -1079,6 +1082,59 @@ void MainComponent::setWaveMode (tonkori::ui::spectral::Mode mode)
 {
     props().setValue ("tkWaveColours", (int) mode);
     if (view) { view->waveMode = mode; view->changed(); }
+}
+
+void MainComponent::convertToMidi (int kindIndex)
+{
+    namespace a2m = tonkori::a2m;
+    if (edit == nullptr) return;
+    const auto kind = (a2m::Kind) kindIndex;
+    auto clips = selectionManager.getSelectedObjects().getItemsOfType<te::AudioClipBase>();
+    if (clips.isEmpty())
+    {
+        statusBar.flashMessage ("Select an audio clip first (or right-click it > Convert to MIDI)");
+        return;
+    }
+
+    struct Job : public juce::ThreadWithProgressWindow
+    {
+        Job (a2m::Kind k, std::vector<a2m::ClipAudio>& a, std::vector<std::vector<a2m::Event>>& r)
+            : ThreadWithProgressWindow ("Converting " + a2m::kindName (k).toLowerCase() + " to MIDI...", true, true), kind (k), audio (a), results (r) {}
+        void run() override
+        {
+            for (size_t i = 0; i < audio.size() && ! threadShouldExit(); ++i)
+            {
+                setProgress ((double) i / (double) audio.size());
+                results[i] = a2m::convert (kind, audio[i].mono.getReadPointer (0), audio[i].mono.getNumSamples(), audio[i].sampleRate);
+            }
+        }
+        a2m::Kind kind;
+        std::vector<a2m::ClipAudio>& audio;
+        std::vector<std::vector<a2m::Event>>& results;
+    };
+
+    std::vector<a2m::ClipAudio> audio (clips.size());
+    std::vector<te::AudioClipBase*> ok;
+    for (int i = 0; i < clips.size(); ++i)
+        if (a2m::readClip (*clips[i], audio[(size_t) ok.size()])) ok.push_back (clips[i]);
+    audio.resize (ok.size());
+    if (ok.empty()) { statusBar.flashMessage ("Could not read the selected clip's audio"); return; }
+
+    std::vector<std::vector<a2m::Event>> results (ok.size());
+    Job job (kind, audio, results);
+    if (! job.runThread()) return;   // cancelled
+
+    edit->getUndoManager().beginNewTransaction ("Convert " + a2m::kindName (kind) + " to MIDI");
+    int notes = 0;
+    te::SelectableList made;
+    for (size_t i = 0; i < ok.size(); ++i)
+    {
+        if (auto* mc = a2m::apply (*ok[i], kind, results[i], audio[i])) made.add (mc);
+        notes += (int) results[i].size();
+    }
+    selectionManager.select (made);
+    statusBar.flashMessage (a2m::kindName (kind) + " to MIDI: " + juce::String (notes) + " notes on a new track, with an instrument. "
+                            + (kind == a2m::Kind::drums ? "Kick C1, snare D1, hi-hat F#1." : "Swap the synth from the track's plug-ins if you like."));
 }
 
 void MainComponent::findSimilarSound()
@@ -2947,6 +3003,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::sdInsert:    performSourceDest (true); break;
         case Cmd::sdClear: if (view) { view->srcDest.clear(); view->changed(); statusBar.flashMessage ("Source-destination points cleared"); } break;
         case Cmd::findSimilar: findSimilarSound(); break;
+        case Cmd::melodyToMidi:  convertToMidi ((int) tonkori::a2m::Kind::melody); break;
+        case Cmd::harmonyToMidi: convertToMidi ((int) tonkori::a2m::Kind::harmony); break;
+        case Cmd::drumsToMidi:   convertToMidi ((int) tonkori::a2m::Kind::drums); break;
         case Cmd::nextSimilar: jumpSimilar (1); break;
         case Cmd::prevSimilar: jumpSimilar (-1); break;
         case Cmd::clearSimilar: if (view) { view->similarHits.clear(); view->currentSimilar = -1; view->changed(); } break;
@@ -3200,6 +3259,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Takes", { Cmd::toggleLanes, Cmd::promoteToMain });
             m.addSeparator();
             add (m, { Cmd::findSimilar, Cmd::nextSimilar, Cmd::prevSimilar, Cmd::clearSimilar });
+            m.addSeparator();
+            sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi });
             break;
         }
         case 3:   // Track
