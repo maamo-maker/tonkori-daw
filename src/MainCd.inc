@@ -13,6 +13,7 @@ namespace
         tonkori::cdburn::DiscSpec s;
         s.imagePath = image.getFullPathName().toStdString();
         s.dataOffset = offset;
+        s.interactive = ! tonkori::testing::robotActive();
         s.upc = d.upc.toStdString();
         s.cdText = d.hasText();
         s.description = description.toStdString();

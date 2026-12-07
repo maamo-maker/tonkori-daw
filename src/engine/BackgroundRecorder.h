@@ -56,6 +56,19 @@ namespace tonkori::bgrec
             stopThread (10000);
         }
 
+        /** Called on the message thread when recording had to give up history or stop (the disk filling). */
+        std::function<void (const juce::String&)> onProblem;
+
+        /** Free space kept on the recording drive: at least 2 GB, or three segments' worth. */
+        juce::int64 testReserve = 0;     // self-test: pretend this much must stay free
+
+        juce::int64 reserveBytes() const
+        {
+            if (testReserve > 0) return testReserve;
+            const double segBytes = settings.segmentSeconds * rate * juce::jmax (1, channels) * (settings.bitDepth == 24 ? 3.0 : 4.0);
+            return juce::jmax ((juce::int64) 2'000'000'000, (juce::int64) (3.0 * segBytes));
+        }
+
         bool isRecording() const noexcept            { return enabled.load(); }
         double sampleRate() const noexcept           { return rate; }
         int numChannels() const noexcept             { return channels; }
@@ -239,6 +252,45 @@ namespace tonkori::bgrec
                 mirror.reset();
             };
 
+            auto tell = [this] (const juce::String& what)
+            {
+                juce::MessageManager::callAsync ([this, what] { if (onProblem) onProblem (what); });
+            };
+
+            auto lowOnSpace = [this]
+            {
+                const auto reserve = reserveBytes();
+                if (settings.folder.getBytesFreeOnVolume() < reserve) return true;
+                return settings.mirrorFolder != juce::File() && settings.mirrorFolder.getBytesFreeOnVolume() < reserve;
+            };
+
+            // Disk filling: give up the oldest history (keeping the last two segments), then stop.
+            // Returns false when recording has to stop.
+            auto makeRoom = [&]
+            {
+                if (! lowOnSpace()) return true;
+                int dropped = 0;
+                {
+                    const juce::ScopedLock sl (segLock);
+                    while (segments.size() > 2 && lowOnSpace())
+                    {
+                        segments.front().file.deleteFile();
+                        if (segments.front().mirror != juce::File()) segments.front().mirror.deleteFile();
+                        segments.erase (segments.begin());
+                        ++dropped;
+                    }
+                }
+                if (! lowOnSpace())
+                {
+                    tell ("Background recording: the disk is nearly full, so the oldest " + juce::String (dropped)
+                          + " minute" + (dropped == 1 ? "" : "s") + " of history " + (dropped == 1 ? "was" : "were") + " deleted to keep recording.");
+                    return true;
+                }
+                tell ("Background recording stopped: the disk is nearly full (" + juce::String (reserveBytes() / 1'000'000'000.0, 1)
+                      + " GB must stay free). Free some space, or record fewer inputs, then turn it back on.");
+                return false;
+            };
+
             auto prune = [&]
             {
                 const auto keep = (juce::int64) (settings.minutesToKeep * 60.0 * rate);
@@ -254,7 +306,18 @@ namespace tonkori::bgrec
 
             while (! threadShouldExit() && ! started.load()) wait (5);
             juce::int64 position = firstSample.load();
+            if (! makeRoom()) { enabled = false; return; }
             openSegment (position);
+
+            // Channel pointers for the writer (JUCE's buffer helper takes at most 256 channels).
+            std::vector<const float*> ptrs ((size_t) channels + 1, nullptr);
+            auto write = [&] (juce::AudioFormatWriter* w, int start, int count)
+            {
+                if (w == nullptr || count <= 0) return;
+                for (int c = 0; c < channels; ++c) ptrs[(size_t) c] = chunk.getReadPointer (c, start);
+                ptrs[(size_t) channels] = nullptr;
+                w->writeFromFloatArrays (ptrs.data(), channels, count);
+            };
 
             for (;;)
             {
@@ -275,8 +338,8 @@ namespace tonkori::bgrec
                     while (done < n)
                     {
                         const int take = (int) juce::jmin ((juce::int64) (n - done), segLength - segFrames);
-                        if (writer) writer->writeFromAudioSampleBuffer (chunk, done, take);
-                        if (mirror) mirror->writeFromAudioSampleBuffer (chunk, done, take);
+                        write (writer.get(), done, take);
+                        write (mirror.get(), done, take);
                         done += take;
                         segFrames += take;
                         position += take;
@@ -284,8 +347,9 @@ namespace tonkori::bgrec
                         {
                             closeSegment();
                             { const juce::ScopedLock sl (segLock); segments.back().numSamples = segFrames; }
-                            openSegment (position);
                             prune();
+                            if (! makeRoom()) { enabled = false; break; }
+                            openSegment (position);
                         }
                     }
                 }
@@ -293,6 +357,11 @@ namespace tonkori::bgrec
                 const auto now = juce::Time::getMillisecondCounter();
                 if (n == 0 || now - lastFlush > 1000)
                 {
+                    if (enabled.load() && lowOnSpace() && ! makeRoom())
+                    {
+                        enabled = false;            // the audio thread stops handing over blocks
+                        break;
+                    }
                     if (writer) writer->flush();
                     if (mirror) mirror->flush();
                     { const juce::ScopedLock sl (segLock); if (! segments.empty()) segments.back().numSamples = segFrames; }

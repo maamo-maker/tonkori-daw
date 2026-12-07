@@ -23,7 +23,9 @@ namespace tonkori::audio
         juce::String open (const juce::BigInteger& ins, const juce::BigInteger& outs, double sr, int bs) override
         {
             close();
-            inputs = ins; outputs = outs;
+            // Only the channels this device has (a real device does the same): the manager may ask for "all".
+            inputs = ins;   inputs.setRange (2, juce::jmax (0, inputs.getHighestBit() + 1 - 2), false);
+            outputs = outs; outputs.setRange (2, juce::jmax (0, outputs.getHighestBit() + 1 - 2), false);
             rate = sr > 0 ? sr : 48000.0;
             block = bs > 0 ? bs : 256;
             opened = true;

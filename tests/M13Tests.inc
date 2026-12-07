@@ -444,6 +444,56 @@ static void crashGuardTests (te::Engine& engine, const juce::File& dir)
                "Background recording survives 200 audio device restarts (1 to 8 channels) with the audio thread running");
     }
 
+    // More inputs than JUCE's buffer writer takes (256): a MADI rig, or a device reporting many
+    {
+        tonkori::bgrec::Recorder rec;
+        tonkori::bgrec::Recorder::Settings st;
+        st.folder = dir.getChildFile ("bgrec-wide");
+        st.folder.deleteRecursively();
+        rec.prepare (48000.0, 300);
+        rec.startRecording (st);
+        std::vector<std::vector<float>> data (300, std::vector<float> (512, 0.1f));
+        std::vector<const float*> ptrs;
+        for (auto& d : data) ptrs.push_back (d.data());
+        for (int b = 0; b < 200; ++b) rec.process (ptrs.data(), 300, 512);
+        rec.flushNow();
+        rec.stopRecording();
+        int channels = 0;
+        juce::int64 frames = 0;
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        for (auto& seg : rec.getSegments())
+            if (std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (seg.file)); r != nullptr)
+            {
+                channels = (int) r->numChannels;
+                frames += r->lengthInSamples;
+            }
+        check (channels == 300 && frames == 200 * 512, "Background recording of 300 inputs writes every channel ("
+               + juce::String (channels) + " channels, " + juce::String (frames) + " frames)");
+    }
+
+    // The drive filling: recording gives up its oldest history, then stops, and says so
+    {
+        tonkori::bgrec::Recorder rec;
+        tonkori::bgrec::Recorder::Settings st;
+        st.folder = dir.getChildFile ("bgrec-full");
+        juce::String message;
+        rec.onProblem = [&message] (const juce::String& m) { message = m; };
+        rec.prepare (48000.0, 2);
+        rec.startRecording (st);
+        std::vector<float> d (512, 0.1f);
+        const float* ptrs[2] { d.data(), d.data() };
+        for (int b = 0; b < 50; ++b) rec.process (ptrs, 2, 512);
+        rec.flushNow();
+        const bool wasRecording = rec.isRecording();
+        rec.testReserve = st.folder.getBytesFreeOnVolume() + (juce::int64) 1'000'000'000'000;   // the drive is "full"
+        for (int i = 0; i < 300 && rec.isRecording(); ++i) { rec.process (ptrs, 2, 512); pump (10); }
+        pump (100);
+        rec.stopRecording();
+        check (wasRecording && ! rec.isRecording() && message.contains ("stopped") && message.contains ("disk is nearly full"),
+               "Background recording stops itself before the disk fills, and says why: \"" + message.upToFirstOccurrenceOf (".", true, false) + "\"");
+    }
+
     config() = {};
     te::ExternalPlugin::crashCallback() = nullptr;
 }

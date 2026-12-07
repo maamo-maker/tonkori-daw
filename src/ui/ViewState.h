@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "../model/Timecode.h"
 #include "SpectralColour.h"
 #include "../model/SourceDest.h"
 #include <optional>
@@ -178,13 +179,7 @@ namespace tonkori::ui
                     return juce::String (bb.bars + 1) + "." + juce::String (bb.getWholeBeats() + 1) + "." + juce::String (tick).paddedLeft ('0', 3);
                 }
                 case TimeFormat::timecode:
-                {
-                    const double fps = fpsValue (fpsIndex);
-                    const int nominal = juce::roundToInt (fps);
-                    auto frames = (juce::int64) std::floor (s * fps + 1e-9);
-                    const auto ff = frames % nominal; frames /= nominal;
-                    return juce::String::formatted ("%02d:%02d:%02d:%02d", (int) (frames / 3600), (int) ((frames / 60) % 60), (int) (frames % 60), (int) ff);
-                }
+                    return tonkori::tc::format (edit, t);
                 case TimeFormat::minSec:
                 {
                     const auto ms = (juce::int64) std::llround (s * 1000.0);
@@ -228,14 +223,9 @@ namespace tonkori::ui
             if (text.endsWith ("s") && ! text.containsChar (':'))
                 return te::TimePosition::fromSeconds (text.dropLastCharacters (1).getDoubleValue());
 
-            auto colons = juce::StringArray::fromTokens (text, ":", "");
+            auto colons = juce::StringArray::fromTokens (text, ":;", "");
             if (colons.size() == 4)
-            {
-                const double fps = fpsValue (fpsIndex);
-                const double frames = ((colons[0].getIntValue() * 60.0 + colons[1].getIntValue()) * 60.0 + colons[2].getIntValue()) * std::round (fps)
-                                    + colons[3].getIntValue();
-                return te::TimePosition::fromSeconds (frames / fps);
-            }
+                if (auto t = tonkori::tc::parseToSession (edit, text)) return *t;
             if (colons.size() == 2)
                 return te::TimePosition::fromSeconds (colons[0].getIntValue() * 60.0 + colons[1].getDoubleValue());
 
@@ -277,6 +267,13 @@ namespace tonkori::ui
                 return te::TimeDuration::fromSeconds (text.getDoubleValue() / 1000.0);
             }
 
+            // a timecode typed as a length counts frames, without the session's start timecode
+            if (juce::StringArray::fromTokens (text, ":;", "").size() == 4)
+            {
+                const auto& r = tonkori::tc::rateOf (edit);
+                if (auto f = tonkori::tc::parse (text, r)) return te::TimeDuration::fromSeconds (tonkori::tc::secondsFromFrames (*f, r));
+                return {};
+            }
             if (auto p = parse (text))
                 return *p - te::TimePosition();
             return {};

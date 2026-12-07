@@ -32,6 +32,7 @@ namespace tonkori::cdburn
         bool cdText = true;
         std::vector<TrackSpec> tracks;
         std::string description;          // shown in the progress panel
+        bool interactive = true;          // false: never open the system's panels (the test robot)
     };
 
    #if defined (__APPLE__)

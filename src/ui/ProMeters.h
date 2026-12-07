@@ -58,31 +58,33 @@ namespace tonkori::ui
         }
 
         /** The core measuring this measurer (created and attached on first use). */
-        tm::MeterCore* coreFor (te::LevelMeasurer* m, bool isMaster)
+        /** Shared: a meter keeps the core it shows alive, even after its track is deleted and the
+            hub retires the core (it used to hold a plain pointer the hub then freed). */
+        std::shared_ptr<tm::MeterCore> coreFor (te::LevelMeasurer* m, bool isMaster)
         {
             if (m == nullptr) return nullptr;
             for (auto& a : attached)
                 if (a.measurer.get() == m)
                 {
                     if (m->getAudioTap() != a.tap.get()) m->setAudioTap (a.tap.get());
-                    return a.core.get();
+                    return a.core;
                 }
             Attached a;
             a.measurer = m;
             a.master = isMaster;
-            a.core = std::make_unique<tm::MeterCore>();
+            a.core = std::make_shared<tm::MeterCore>();
             a.core->prepare (rate());
             a.core->wantTruePeak = isMaster || scale == tm::Scale::truePeak;
             a.core->wantScope = isMaster;
             a.tap = std::make_unique<Tap> (*a.core);
             m->setAudioTap (a.tap.get());
             attached.push_back (std::move (a));
-            return attached.back().core.get();
+            return attached.back().core;
         }
 
-        tm::MeterCore* masterCore()
+        std::shared_ptr<tm::MeterCore> masterCore()
         {
-            for (auto& a : attached) if (a.master && a.measurer != nullptr) return a.core.get();
+            for (auto& a : attached) if (a.master && a.measurer != nullptr) return a.core;
             return nullptr;
         }
 
@@ -97,7 +99,7 @@ namespace tonkori::ui
         struct Attached
         {
             juce::WeakReference<te::LevelMeasurer> measurer;
-            std::unique_ptr<tm::MeterCore> core;
+            std::shared_ptr<tm::MeterCore> core;      // destroyed after the tap (declared first)
             std::unique_ptr<Tap> tap;
             bool master = false;
         };
@@ -138,7 +140,7 @@ namespace tonkori::ui
                 preparedRate = rate();
                 for (auto& a : attached)
                 {
-                    auto fresh = std::make_unique<tm::MeterCore>();
+                    auto fresh = std::make_shared<tm::MeterCore>();
                     fresh->prepare (preparedRate);
                     fresh->wantTruePeak = wantsTruePeak (a);
                     fresh->wantScope = a.master;
@@ -202,7 +204,7 @@ namespace tonkori::ui
     class BarMeter : public juce::Component
     {
     public:
-        void setSource (tm::MeterCore* c, MeterHub* h) { core = c; hub = h; }
+        void setSource (std::shared_ptr<tm::MeterCore> c, MeterHub* h) { core = std::move (c); hub = h; }
 
         void update()
         {
@@ -255,7 +257,7 @@ namespace tonkori::ui
         void mouseDown (const juce::MouseEvent&) override { peak[0].over = peak[1].over = false; repaint(); }
 
     private:
-        tm::MeterCore* core = nullptr;
+        std::shared_ptr<tm::MeterCore> core;
         MeterHub* hub = nullptr;
         tm::PeakDisplay peak[2];
         float value[2] = { -120.0f, -120.0f };
@@ -328,7 +330,7 @@ namespace tonkori::ui
     class Goniometer : public juce::Component
     {
     public:
-        void setSource (tm::MeterCore* c) { core = c; }
+        void setSource (std::shared_ptr<tm::MeterCore> c) { core = std::move (c); }
 
         void paint (juce::Graphics& g) override
         {
@@ -379,7 +381,7 @@ namespace tonkori::ui
         }
 
     private:
-        tm::MeterCore* core = nullptr;
+        std::shared_ptr<tm::MeterCore> core;
     };
 
     //==============================================================================
@@ -387,7 +389,7 @@ namespace tonkori::ui
     class SpectrumView : public juce::Component
     {
     public:
-        void setSource (tm::MeterCore* c) { core = c; }
+        void setSource (std::shared_ptr<tm::MeterCore> c) { core = std::move (c); }
 
         void update()
         {
@@ -444,7 +446,7 @@ namespace tonkori::ui
 
     private:
         static constexpr int fftOrder = 12, fftSize = 1 << fftOrder, numBands = 31;
-        tm::MeterCore* core = nullptr;
+        std::shared_ptr<tm::MeterCore> core;
         juce::dsp::FFT fft { fftOrder };
         std::array<float, (size_t) (2 * fftSize)> data {};
         std::array<float, (size_t) numBands> level = filled (-100.0f), hold = filled (-100.0f);
@@ -478,7 +480,7 @@ namespace tonkori::ui
             }
             for (auto& st : strips)
             {
-                auto* core = hub.coreFor (st->measurer, false);
+                auto core = hub.coreFor (st->measurer, false);
                 st->bar.setSource (core, &hub);
                 st->bar.update();
                 if (core != nullptr) st->max = juce::jmax (st->max, core->publishedPeak[0], core->publishedPeak[1]);
@@ -602,7 +604,7 @@ namespace tonkori::ui
 
         void timerCallback() override
         {
-            auto* core = hub.coreFor (getMaster ? getMaster() : nullptr, true);
+            auto core = hub.coreFor (getMaster ? getMaster() : nullptr, true);
             bars.setSource (core, &hub);
             gonio.setSource (core);
             spectrum.setSource (core);

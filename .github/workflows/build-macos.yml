@@ -86,23 +86,51 @@ jobs:
           "$PV" --strictness-level 5 --timeout-ms 300000 --validate ~/Library/Audio/Plug-Ins/Components/"Tonkori Notes.component" 2>&1 | tee -a pluginval.txt
 
       - name: Robot tests on this Mac (every File menu function; 3 minutes of random editing while playing)
-        timeout-minutes: 20
+        # Reported in robot.txt on the release; not yet a gate (first runs on the build Mac).
+        continue-on-error: true
+        timeout-minutes: 25
         run: |
           APP=$(find build -name "Tonkori DAW.app" -type d -maxdepth 4 | head -1)
           BIN="$APP/Contents/MacOS/Tonkori DAW"
-          mkdir -p "$RUNNER_TEMP/robot-fm" "$RUNNER_TEMP/robot-chaos"
+          mkdir -p "$RUNNER_TEMP/robot-fm" "$RUNNER_TEMP/robot-chaos" robot-shots
+          # run_robot NAME LIMIT_SECONDS ARGS...: a watchdog kills a run that hangs, after a screenshot
+          run_robot () {
+            local name=$1 limit=$2; shift 2
+            "$BIN" "$@" > "$RUNNER_TEMP/robot-$name.log" 2>&1 &
+            local pid=$! waited=0
+            while kill -0 $pid 2>/dev/null; do
+              sleep 5; waited=$((waited + 5))
+              if [ $((waited % 120)) -eq 0 ]; then screencapture -x "robot-shots/$name-${waited}s.png" 2>/dev/null || true; fi
+              if [ $waited -ge $limit ]; then
+                echo "WATCHDOG: still running after ${limit}s, killed" >> "$RUNNER_TEMP/robot-$name.log"
+                screencapture -x "robot-shots/$name-hung.png" 2>/dev/null || true
+                kill -9 $pid 2>/dev/null; break
+              fi
+            done
+            wait $pid
+          }
           set +e
-          "$BIN" --robot filemenu dir="$RUNNER_TEMP/robot-fm" > "$RUNNER_TEMP/robot-fm.log" 2>&1; FM=$?
-          "$BIN" --robot chaos seconds=180 seed=${{ github.run_number }} dir="$RUNNER_TEMP/robot-chaos" > "$RUNNER_TEMP/robot-chaos.log" 2>&1; CH=$?
+          run_robot fm 480 --robot filemenu dir="$RUNNER_TEMP/robot-fm"; FM=$?
+          run_robot chaos 540 --robot chaos seconds=180 seed=${{ github.run_number }} dir="$RUNNER_TEMP/robot-chaos"; CH=$?
           set -e
           {
             echo "Robot tests, build ${{ github.run_number }} ($(sw_vers -productVersion), $(uname -m))"
-            echo; echo "== File menu (exit $FM)"; cat "$RUNNER_TEMP/robot-fm/robot-report.txt" 2>/dev/null || tail -30 "$RUNNER_TEMP/robot-fm.log"
-            echo; echo "== Chaos, seed ${{ github.run_number }} (exit $CH)"; tail -60 "$RUNNER_TEMP/robot-chaos/robot-report.txt" 2>/dev/null || tail -30 "$RUNNER_TEMP/robot-chaos.log"
+            echo; echo "== File menu (exit $FM)"
+            cat "$RUNNER_TEMP/robot-fm/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-fm/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-fm.log"; }
+            echo; echo "== Chaos, seed ${{ github.run_number }} (exit $CH)"
+            tail -60 "$RUNNER_TEMP/robot-chaos/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-chaos/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-chaos.log"; }
             for f in ~/Library/Logs/"Tonkori DAW"/crash*.txt; do [ -f "$f" ] && { echo; echo "== $f"; cat "$f"; }; done
           } > robot.txt 2>&1
-          tail -100 robot.txt
+          tail -120 robot.txt
           test $FM -eq 0 && test $CH -eq 0
+
+      - name: Robot screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-screenshots
+          path: robot-shots
+          if-no-files-found: ignore
 
       - name: Shortcut booklet (PDF from the app's key tables)
         run: |

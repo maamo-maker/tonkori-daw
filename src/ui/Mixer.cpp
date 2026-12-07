@@ -278,6 +278,8 @@ public:
             arm.setToggleState (armed, juce::dontSendNotification);
             if (auto* lm = track->getLevelMeterPlugin())
                 meter.setSource (vs.meters ? vs.meters->coreFor (&lm->measurer, false) : nullptr, vs.meters);
+            else
+                meter.setSource (nullptr, vs.meters);
         }
         else if (auto* ctx = vs.edit.getCurrentPlaybackContext())
             meter.setSource (vs.meters ? vs.meters->coreFor (&ctx->masterLevels, true) : nullptr, vs.meters);

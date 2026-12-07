@@ -229,6 +229,17 @@ private:
             return { out.getChildFile ("chaos " + juce::String (steps)) };
         }
         if (t.contains ("folder")) return { out };
+        if (t.contains ("aaf"))
+        {
+            // Files whose clips sit near the session start: others (Pro Tools sessions starting at
+            // 00:00:00:00 with clips at one hour) make every later export an hour long.
+            static const char* nearStart[] { "PR_WAV_Internal.aaf", "PR_AIFF_Internal.aaf", "PR_Fades.aaf", "PR_Audio_Levels-noBTM.aaf",
+                                             "MC_Fades.aaf", "MC_Audio_Levels.aaf", "MC_Markers.aaf", "MC_TC_25.aaf", "MC_TC_29.97_DF.aaf",
+                                             "DR_Audio_Levels.aaf", "PR_WAV_External_sub_sub_directory_UTF8.aaf", "PT_UTF8_EssencePath.aaf" };
+            const auto f = aafFixtures().getChildFile (nearStart[rng.nextInt ((int) std::size (nearStart))]);
+            if (f.existsAsFile()) return { f };
+            return { {}, true };
+        }
         if (t.contains ("session") || t.contains ("tracks"))
         {
             auto list = sessions.findChildFiles (juce::File::findFiles, false, "*.tki");
@@ -403,7 +414,8 @@ private:
         static const std::set<juce::CommandID> skip { Cmd::burnCd, Cmd::fullScreen, Cmd::revealSession, Cmd::recLock, Cmd::pluginScanNew,
                                                       Cmd::pluginRescanAll, Cmd::pluginRetryFailed, Cmd::record, Cmd::bgRecSettings,
                                                       Cmd::importVideo, Cmd::exportVideo, Cmd::newSet, Cmd::openSet, Cmd::closeSession,
-                                                      Cmd::revertToSaved, Cmd::insertInstrumentTrack, Cmd::pluginSearch };
+                                                      Cmd::revertToSaved, Cmd::insertInstrumentTrack, Cmd::pluginSearch,
+                                                      Cmd::importAaf };     // an AAF at 01:00:00:00 lands an hour in: hour-long exports (the File menu robot covers it)
         std::vector<juce::CommandID> v;
         juce::Array<juce::CommandID> all;
         mc.getAllCommands (all);
@@ -698,6 +710,16 @@ private:
         return n;
     }
 
+    /** LibAAF's reference AAFs, in the source tree (the robot runs from the build tree). */
+    static juce::File aafFixtures()
+    {
+       #ifdef TONKORI_SOURCE_DIR
+        return juce::File (TONKORI_SOURCE_DIR).getChildFile ("libs/libaaf/test/aaf");
+       #else
+        return {};
+       #endif
+    }
+
     bool hasTrackNamed (const juce::String& name)
     {
         for (auto* t : tracks()) if (t->getName() == name) return true;
@@ -797,6 +819,20 @@ private:
         S ("Import DDP Image", [this] { answer (out.getChildFile ("FM DDP")); invoke (Cmd::importDdp); },
            [this] { return hasTrackNamed ("FM DDP") ? juce::String() : "no track from the DDP"; }, 3500);
         S ("Burn Audio CD (no drive here: must not crash)", [this] { invoke (Cmd::burnCd); }, [] { return juce::String(); }, 1500);
+        S ("Import AAF (Premiere, embedded media)", [this]
+           {
+               tracksBefore = tracks().size();
+               answer (aafFixtures().getChildFile ("PR_WAV_Internal.aaf"));
+               invoke (Cmd::importAaf);
+           },
+           [this]
+           {
+               if (! aafFixtures().isDirectory()) return juce::String();        // not in a build tree
+               const auto media = current().getParentDirectory().getChildFile ("PR_WAV_Internal (AAF media)");
+               if (tracks().size() != tracksBefore + 1) return "tracks " + juce::String (tracks().size()) + ", expected " + juce::String (tracksBefore + 1);
+               if (media.findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty()) return juce::String ("the embedded media wasn't extracted");
+               return juce::String();
+           }, 3500);
         S ("Session Info", [this] { invoke (Cmd::sessionInfo); }, [] { return juce::String(); });
         S ("Revert to Saved", [this]
            {
@@ -808,6 +844,27 @@ private:
            [this] { return tracks().size() == tracksBefore ? juce::String() : "track count " + juce::String (tracks().size()) + ", saved " + juce::String (tracksBefore); }, 2000);
         S ("Revert to a backup", [this] { if (! runMenuItem (mc.backupsMenu(), {})) log ("  no backup item"); },
            [this] { return current().getFileName() == "FM Save As.tki" ? juce::String() : "current session is " + current().getFileName(); }, 2000);
+        S ("New Session from AAF (Media Composer, 29.97 drop-frame)", [this]
+           {
+               invoke (Cmd::save);
+               answer (aafFixtures().getChildFile ("MC_TC_29.97_DF.aaf"));
+               invoke (Cmd::newFromAaf);
+           },
+           [this]
+           {
+               if (! aafFixtures().isDirectory()) return juce::String();
+               if (! current().hasFileExtension ("tki") || ! current().getFileName().startsWithIgnoreCase ("MC_TC")) return "current session is " + current().getFileName();
+               const auto& rate = tonkori::tc::rateOf (*mc.edit);
+               const auto label = tonkori::tc::format (*mc.edit, te::TimePosition());
+               if (juce::String (rate.name) != "29.97 drop" || label != "01:00:00;00") return "timecode " + juce::String (rate.name) + " " + label;
+               const auto look = tonkori::exchange::inspectAaf (aafFixtures().getChildFile ("MC_TC_29.97_DF.aaf"));
+               int clips = 0;
+               for (auto* t : tracks()) clips += t->getClips().size();
+               if (tracks().size() != look.tracks || clips != look.clips)
+                   return "tracks " + juce::String (tracks().size()) + ", clips " + juce::String (clips) + " (the AAF has "
+                          + juce::String (look.tracks) + " and " + juce::String (look.clips) + ")";
+               return juce::String();
+           }, 3500);
         S ("Close Session", [this] { invoke (Cmd::closeSession); },
            [this] { auto f = current(); return f.getFileName().startsWith ("Untitled") && f.hasFileExtension ("tki") ? juce::String() : "current session is " + f.getFileName(); }, 1500);
         S ("Open a legacy .tracktionedit session", [this]

@@ -107,7 +107,8 @@ namespace Cmd
         exportClips, exportMidi, exportMarkers, exportClipList, sessionInfo, revealSession,
         showTempoTrack,
         // CD mastering and delivery
-        showCdStrip, cdWindow, exportDdp, exportCdWav, importDdp, verifyDdp, burnCd
+        showCdStrip, cdWindow, exportDdp, exportCdWav, importDdp, verifyDdp, burnCd,
+        importAaf, newFromAaf
     };
 }
 
@@ -255,6 +256,8 @@ private:
     void exportDdp();
     void exportCdWav();
     void importDdp();
+    void importAaf (bool asNewSession);                   // MainExchange.inc
+    void importAafFile (const juce::File& aaf, bool asNewSession);
     void verifyDdp();
     void burnCd();
     std::unique_ptr<tonkori::midiedit::MidiEditorWindow> midiEditorWindow;
@@ -408,6 +411,9 @@ private:
     void onPluginCrashed (te::ExternalPlugin&);
     void autosaveNow();
     void autosaveIfDue();
+    void checkDiskSpace();
+    double lastDiskCheck = 0;
+    bool diskWarned = false;
     void offerRecoveryIfNeeded (const tonkori::safety::LastRun&);
     double lastAutosave = 0;
     static constexpr double autosaveIntervalMs = 60000.0;

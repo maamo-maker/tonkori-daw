@@ -282,7 +282,7 @@ namespace tonkori::ui
 
             static const char* names[] = { "BARS | BEATS", "TIMECODE", "MIN:SEC", "SAMPLES" };
             formatLabel.setText (juce::String (names[(int) vs.timeFormat])
-                                   + (vs.timeFormat == TimeFormat::timecode ? "  " + fpsNames()[vs.fpsIndex] + " fps" : juce::String()),
+                                   + (vs.timeFormat == TimeFormat::timecode ? "  " + juce::String (tonkori::tc::rateOf (vs.edit).name) + " fps" : juce::String()),
                                  juce::dontSendNotification);
 
             if (vs.timeSelection)

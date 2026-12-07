@@ -6,3 +6,4 @@ ffmpeg https://github.com/FFmpeg/FFmpeg.git 3a0867c2bfda4a4d4309ca1a8cbdc6175e67
 rubberband https://github.com/breakfastquay/rubberband.git 1d95888bec3ae0a17c0c4af791810d5a63f6bc35
 ARA_API https://github.com/Celemony/ARA_API.git 65ec5c43b943a48cb5446f448a0492db6af8534b
 ARA_Library https://github.com/Celemony/ARA_Library.git d18a6a5e489816316be84a9de0eaf7307bc1abe4
+libaaf https://github.com/agfline/LibAAF.git 7925dff4026be06b4edfacdfe458887c2d6503ca

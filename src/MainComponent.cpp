@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "exchange/AafImport.h"
 #include "fx/FxCore.h"
 #include "engine/Dither.h"
 
@@ -52,6 +53,8 @@ namespace
             { Cmd::exportDdp,         "Export DDP Image...",             "File", {} },
             { Cmd::exportCdWav,       "Export CD Image (WAV + Cue)...",  "File", {} },
             { Cmd::importDdp,         "Import DDP Image...",             "File", {} },
+            { Cmd::importAaf,         "Import AAF...",                   "File", {} },
+            { Cmd::newFromAaf,        "New Session from AAF...",         "File", {} },
             { Cmd::verifyDdp,         "Verify DDP Image...",             "File", {} },
             { Cmd::burnCd,            "Burn Audio CD...",                "File", {} },
             { Cmd::importAudio,  "Import Audio / DSD...",    "File", { KP ('o', cmdKey | shiftKey, 0) } },
@@ -266,6 +269,13 @@ MainComponent::MainComponent()
     spectralCache = std::make_unique<tonkori::ui::spectral::Cache> (engine);
     spectralCache->addChangeListener (this);
     engine.getDeviceManager().deviceManager.addAudioCallback (&bgRecorder);
+    bgRecorder.onProblem = [this] (const juce::String& what)
+    {
+        statusBar.flashMessage (what);
+        if (! tonkori::testing::robotActive())
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Background recording", what);
+        menuItemsChanged();
+    };
     if (props().getBoolValue ("tkBgRecOn", false))
         juce::Timer::callAfterDelay (1500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->setBackgroundRecording (true); });
     if (! tonkori::testing::robotActive())
@@ -510,6 +520,8 @@ void MainComponent::loadEdit (const juce::File& requested)
         edit->ensureNumberOfAudioTracks (2);
 
     tonkori::EngineProfile::applyToEdit (*edit);
+    if (! edit->state.hasProperty (tonkori::tc::ids::rate))       // sessions from before per-session timecode
+        tonkori::tc::setRate (*edit, tonkori::tc::defaultRate (&props()), nullptr);
     stopPosition = edit->getTransport().getPosition();
     saveCurrentEdit();
 
@@ -1914,6 +1926,7 @@ void MainComponent::timerCallback()
 {
     if (edit == nullptr) return;
     autosaveIfDue();
+    checkDiskSpace();
     auto& t = edit->getTransport();
     if (bgRecorder.isRecording())
     {
@@ -3487,6 +3500,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::exportDdp:     exportDdp(); break;
         case Cmd::exportCdWav:   exportCdWav(); break;
         case Cmd::importDdp:     importDdp(); break;
+        case Cmd::importAaf:     importAaf (false); break;
+        case Cmd::newFromAaf:    importAaf (true); break;
         case Cmd::verifyDdp:     verifyDdp(); break;
         case Cmd::burnCd:        burnCd(); break;
         case Cmd::revertToSaved: case Cmd::closeSession: case Cmd::saveCopy: case Cmd::saveCopyWithMedia: case Cmd::saveTemplate:
@@ -3782,7 +3797,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         {
             add (m, { Cmd::newSet });
             m.addSubMenu ("New from Template", templatesMenu());
-            add (m, { Cmd::openSet });
+            add (m, { Cmd::openSet, Cmd::newFromAaf });
             m.addSubMenu ("Open Recent", recentSessionsMenu());
             add (m, { Cmd::closeSession });
             m.addSeparator();
@@ -3791,7 +3806,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::revertToSaved });
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
-            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importDdp });
+            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importDdp });
             sub (m, "Export", { Cmd::exportAudio, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
                                 Cmd::exportMarkers, Cmd::exportClipList, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
@@ -4007,4 +4022,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 
 #include "MainCd.inc"
 #include "MainSafety.inc"
+#include "MainExchange.inc"
 #include "testing/Robot.inc"

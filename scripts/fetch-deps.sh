@@ -30,6 +30,9 @@ RB_URL=$(awk '$1=="rubberband"{print $2}' deps.lock)
 RB_REV=$(awk '$1=="rubberband"{print $3}' deps.lock)
 clone_at "$RB_URL" "$RB_REV" libs/rubberband
 
+# LibAAF (GPL-2.0-or-later): reading AAF files (Pro Tools, Media Composer, Premiere, Resolve).
+clone_at "$(awk '$1=="libaaf"{print $2}' deps.lock)" "$(awk '$1=="libaaf"{print $3}' deps.lock)" libs/libaaf
+
 # ARA SDK (Celemony, Apache 2.0): hosting Melodyne and other ARA editors.
 for n in ARA_API ARA_Library; do
     clone_at "$(awk -v n=$n '$1==n{print $2}' deps.lock)" "$(awk -v n=$n '$1==n{print $3}' deps.lock)" "libs/ara_sdk/$n"

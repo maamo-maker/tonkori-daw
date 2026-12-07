@@ -39,6 +39,7 @@ set(TONKORI_ENGINE_SOURCES
     src/model/FadeSpec.cpp
     src/engine/Loudness.cpp
     src/engine/Ddp.cpp
+    src/exchange/AafImport.cpp
     src/video/Video.cpp
     src/fx/FxRegistry.cpp
     src/fx/FxEq.cpp
@@ -51,6 +52,34 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxLoudness.cpp
     src/fx/FxGenerators.cpp
     src/fx/FxUtility.cpp)
+
+# LibAAF (GPL-2.0-or-later, pinned in deps.lock): AAF reading for File > Import > AAF.
+set(LIBAAF_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/libaaf)
+if (NOT EXISTS ${LIBAAF_DIR}/src/AAFIface/AAFIface.c)
+    message(FATAL_ERROR "LibAAF missing: run scripts/fetch-deps.sh (CI does this automatically)")
+endif()
+set(LIBAAF_VERSION "v-tonkori-pinned")
+configure_file(${LIBAAF_DIR}/src/version.h.in ${CMAKE_BINARY_DIR}/libaaf-include/libaaf/version.h @ONLY)
+add_library(tonkori_libaaf STATIC
+    ${LIBAAF_DIR}/src/LibCFB/LibCFB.c
+    ${LIBAAF_DIR}/src/LibCFB/CFBDump.c
+    ${LIBAAF_DIR}/src/AAFCore/AAFCore.c
+    ${LIBAAF_DIR}/src/AAFCore/AAFClass.c
+    ${LIBAAF_DIR}/src/AAFCore/AAFToText.c
+    ${LIBAAF_DIR}/src/AAFCore/AAFDump.c
+    ${LIBAAF_DIR}/src/AAFIface/AAFIface.c
+    ${LIBAAF_DIR}/src/AAFIface/AAFIParser.c
+    ${LIBAAF_DIR}/src/AAFIface/AAFIEssenceFile.c
+    ${LIBAAF_DIR}/src/AAFIface/RIFFParser.c
+    ${LIBAAF_DIR}/src/AAFIface/URIParser.c
+    ${LIBAAF_DIR}/src/AAFIface/ProTools.c
+    ${LIBAAF_DIR}/src/AAFIface/Resolve.c
+    ${LIBAAF_DIR}/src/AAFIface/MediaComposer.c
+    ${LIBAAF_DIR}/src/common/utils.c
+    ${LIBAAF_DIR}/src/common/log.c)
+target_include_directories(tonkori_libaaf PUBLIC ${LIBAAF_DIR}/include ${CMAKE_BINARY_DIR}/libaaf-include)
+set_target_properties(tonkori_libaaf PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+target_compile_options(tonkori_libaaf PRIVATE -w)
 
 # Static FFmpeg (scripts/build-ffmpeg.sh), Rubber Band built from source by Tracktion.
 set(FFMPEG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/ffmpeg-install)
@@ -83,6 +112,7 @@ function(tonkori_configure target)
         ${FFMPEG_DIR}/lib/libswscale.a
         ${FFMPEG_DIR}/lib/libswresample.a
         ${FFMPEG_DIR}/lib/libavutil.a
+        tonkori_libaaf
         z)
     if (APPLE)
         target_compile_options(${target} PRIVATE "-fno-aligned-allocation")
@@ -120,7 +150,8 @@ set_target_properties(TonkoriFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 tonkori_configure(TonkoriDAW)
 target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts)
 target_include_directories(TonkoriDAW PRIVATE src/vendor/tracktion_examples)
-target_compile_definitions(TonkoriDAW PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1)
+target_compile_definitions(TonkoriDAW PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
+    TONKORI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")   # the test robot reads fixtures from the source tree
 target_include_directories(TonkoriDAW PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/ara_sdk
     ${TE_DIR}/modules/juce/modules/juce_audio_processors_headless/format_types/VST3_SDK)

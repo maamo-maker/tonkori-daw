@@ -414,6 +414,7 @@ namespace
             sigL = makeLabel (owned, *this, "Meter");       sig = makeField (owned, *this);
             fmtL = makeLabel (owned, *this, "Display");
             fpsL = makeLabel (owned, *this, "Frames");
+            tcStartL = makeLabel (owned, *this, "TC start");  tcStart = makeField (owned, *this);
             autoL = makeLabel (owned, *this, "AUTO-FADES  (Pyramix / Cubase)", true);
             autoLenL = makeLabel (owned, *this, "Length");  autoLen = makeField (owned, *this);
             autoShapeL = makeLabel (owned, *this, "Shape"); autoShape = makeField (owned, *this);
@@ -424,11 +425,33 @@ namespace
             autoOn = makeToggle (owned, *this, "Auto-fades on");
 
             format.addItemList ({ "Bars | Beats", "Timecode", "Min:Sec", "Samples" }, 1);
-            fps.addItemList (fpsNames(), 1);
+            fps.addItemList (tonkori::tc::rateNames(), 1);
             addAndMakeVisible (format);
             addAndMakeVisible (fps);
             format.onChange = [this] { vs.timeFormat = (TimeFormat) format.getSelectedItemIndex(); vs.changed(); };
-            fps.onChange = [this] { vs.fpsIndex = fps.getSelectedItemIndex(); vs.changed(); };
+            fps.onChange = [this]
+            {
+                // keeps the start timecode's label (01:00:00:00 stays 01:00:00:00 at the new rate)
+                const auto& old = tonkori::tc::rateOf (vs.edit);
+                const auto label = tonkori::tc::fieldsFromFrames (tonkori::tc::framesFromSeconds (tonkori::tc::startSeconds (vs.edit), old), old);
+                tx ("Frame rate");
+                tonkori::tc::setRate (vs.edit, fps.getSelectedItemIndex(), &vs.edit.getUndoManager());
+                const auto& now = tonkori::tc::rateOf (vs.edit);
+                tonkori::tc::setStart (vs.edit, tonkori::tc::secondsFromFrames (tonkori::tc::framesFromFields (label, now), now), &vs.edit.getUndoManager());
+                vs.changed();
+            };
+            tcStart->onCommit = [this] (const juce::String& s)
+            {
+                const auto& r = tonkori::tc::rateOf (vs.edit);
+                if (auto f = tonkori::tc::parse (s, r); f && *f >= 0)
+                {
+                    tx ("Timecode start");
+                    tonkori::tc::setStart (vs.edit, tonkori::tc::secondsFromFrames (*f, r), &vs.edit.getUndoManager());
+                    vs.changed();
+                }
+                refresh();
+            };
+            tcStart->setTooltip ("The timecode at the start of the session (01:00:00:00 for picture)");
 
             tempo->onCommit = [this] (const juce::String& s)
             {
@@ -472,7 +495,11 @@ namespace
             auto* ts = vs.edit.tempoSequence.getTimeSig (0);
             set (sig, juce::String (ts->numerator.get()) + "/" + juce::String (ts->denominator.get()));
             format.setSelectedItemIndex ((int) vs.timeFormat, juce::dontSendNotification);
-            fps.setSelectedItemIndex (vs.fpsIndex, juce::dontSendNotification);
+            fps.setSelectedItemIndex (tonkori::tc::rateIndex (vs.edit), juce::dontSendNotification);
+            {
+                const auto& r = tonkori::tc::rateOf (vs.edit);
+                set (tcStart, tonkori::tc::toString (tonkori::tc::framesFromSeconds (tonkori::tc::startSeconds (vs.edit), r), r));
+            }
             autoOn->setToggleState (fades::isAutoFadeOn (vs.edit), juce::dontSendNotification);
             set (autoLen, juce::String (fades::getAutoFadeMs (vs.edit), 2) + " ms");
             set (autoShape, fades::getAutoFadeSpec (vs.edit).toString());
@@ -498,6 +525,7 @@ namespace
             f.labelled (*sigL, *sig);
             f.labelled (*fmtL, format);
             f.labelled (*fpsL, fps);
+            f.labelled (*tcStartL, *tcStart);
             f.space (12);
             autoL->setBounds (f.row (18));
             autoOn->setBounds (f.row (26));
@@ -513,8 +541,8 @@ namespace
     private:
         ViewState& vs;
         juce::OwnedArray<juce::Component> owned;
-        juce::Label *title, *tempoL, *sigL, *fmtL, *fpsL, *autoL, *autoLenL, *autoShapeL, *engineL, *engineInfo;
-        Field *tempo, *sig, *autoLen, *autoShape;
+        juce::Label *title, *tempoL, *sigL, *fmtL, *fpsL, *tcStartL, *autoL, *autoLenL, *autoShapeL, *engineL, *engineInfo;
+        Field *tempo, *sig, *tcStart, *autoLen, *autoShape;
         juce::TextButton* autoOn;
         juce::ComboBox format, fps;
 

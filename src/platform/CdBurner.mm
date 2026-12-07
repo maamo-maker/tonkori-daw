@@ -127,6 +127,15 @@ namespace tonkori::cdburn
         {
             if (spec.tracks.empty()) { done (false, "The disc has no tracks."); return; }
 
+            // With no burner the system's setup panel can't do anything: say so instead.
+            if ([[DRDevice devices] count] == 0)
+            {
+                done (false, "No CD burner is connected. Connect one (an Apple USB SuperDrive works), "
+                             "or export a DDP image for the pressing plant.");
+                return;
+            }
+            if (! spec.interactive) { done (false, "Burning needs the system's burn panel (not opened in test mode)."); return; }
+
             NSMutableArray* tracks = [NSMutableArray array];
             for (const auto& t : spec.tracks)
             {

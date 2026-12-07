@@ -99,3 +99,27 @@ void MainComponent::offerRecoveryIfNeeded (const tonkori::safety::LastRun& last)
         statusBar.flashMessage ("Recovered " + session.getFileNameWithoutExtension() + " from its autosave (the previous save is in Session File Backups)");
     }), true);
 }
+
+/** Every 30 s: the session's drive. Recording, autosave and exports all write there; warn once when
+    it gets low (and again after it recovered and got low again), before writes start failing. */
+void MainComponent::checkDiskSpace()
+{
+    if (edit == nullptr) return;
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    if (now - lastDiskCheck < 30000.0) return;
+    lastDiskCheck = now;
+    const auto folder = tonkori::session::editFile (*edit).getParentDirectory();
+    const auto free = folder.getBytesFreeOnVolume();
+    if (free <= 0) return;                                   // unknown
+    const juce::int64 low = 3'000'000'000;
+    if (free < low && ! diskWarned)
+    {
+        diskWarned = true;
+        const auto text = "The drive holding this session has " + juce::String ((double) free / 1.0e9, 1)
+                        + " GB free. Recording, autosave and exports need room: free some space soon.";
+        statusBar.flashMessage (text);
+        if (! tonkori::testing::robotActive())
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Disk nearly full", text);
+    }
+    else if (free > 2 * low) diskWarned = false;
+}
