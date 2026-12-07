@@ -32,6 +32,13 @@ clone_at "$RB_URL" "$RB_REV" libs/rubberband
 
 # LibAAF (GPL-2.0-or-later): reading AAF files (Pro Tools, Media Composer, Premiere, Resolve).
 clone_at "$(awk '$1=="libaaf"{print $2}' deps.lock)" "$(awk '$1=="libaaf"{print $3}' deps.lock)" libs/libaaf
+# LibAAF fixes (patches/libaaf): reset to the pinned tree, then apply them in order.
+git -C libs/libaaf checkout -q -- .
+for p in patches/libaaf/*.patch; do
+    [ -e "$p" ] || continue
+    echo "applying $p"
+    git -C libs/libaaf apply --whitespace=nowarn "$PWD/$p"
+done
 
 # ARA SDK (Celemony, Apache 2.0): hosting Melodyne and other ARA editors.
 for n in ARA_API ARA_Library; do

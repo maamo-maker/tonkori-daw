@@ -1,0 +1,68 @@
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.cpp
+index c782faf..4a96a03 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.cpp
+@@ -101,9 +101,13 @@ bool ChannelRemappingNode::isReadyToProcess()
+     return input->hasProcessed();
+ }
+ 
+-void ChannelRemappingNode::prepareToPlay (const tracktion::graph::PlaybackInitialisationInfo&)
++void ChannelRemappingNode::prepareToPlay (const tracktion::graph::PlaybackInitialisationInfo& info)
+ {
+-    // Nothing special needed - input handles its own preparation
++    // The input handles its own preparation. Explicit mapping reads from a copy of the input
++    // (see inputCopy), sized here so processing never allocates.
++    if (mode == Mode::ExplicitMapping)
++        inputCopy.resize (choc::buffer::Size::create ((choc::buffer::ChannelCount) std::max (1, input->getNodeProperties().numberOfChannels),
++                                                      (choc::buffer::FrameCount) std::max (1, info.blockSize)));
+ }
+ 
+ void ChannelRemappingNode::process (ProcessContext& pc)
+@@ -122,14 +126,30 @@ void ChannelRemappingNode::processExplicitMapping (ProcessContext& pc)
+     // Always pass through MIDI
+     pc.buffers.midi.copyFrom (inputBuffers.midi);
+ 
++    // The input's output can be the same memory as ours (inside a CombiningNode), so read from a
++    // copy of it and start from silence; otherwise a mono-to-stereo map adds the left channel to
++    // itself and then copies the doubled signal to the right (+6 dB on both sides).
++    auto source = inputBuffers.audio;
++    const auto numIn = inputBuffers.audio.getNumChannels(), numFrames = inputBuffers.audio.getNumFrames();
++    if (numIn <= inputCopy.getNumChannels() && numFrames <= inputCopy.getNumFrames())
++    {
++        source = inputCopy.getView().getFirstChannels (numIn).getStart (numFrames);
++        copy (source, inputBuffers.audio);
++        pc.buffers.audio.clear();
++    }
++    else
++    {
++        jassertfalse;   // a block bigger than prepared for: remap in place as before
++    }
++
+     // Remap audio channels - use add() to accumulate (allows multiple sources to one dest)
+     for (const auto& e : channelMap.entries)
+     {
+-        if (e.source < static_cast<int> (inputBuffers.audio.getNumChannels())
++        if (e.source < static_cast<int> (source.getNumChannels())
+             && e.dest < static_cast<int> (pc.buffers.audio.getNumChannels()))
+         {
+             auto destChan = pc.buffers.audio.getChannel (static_cast<choc::buffer::ChannelCount> (e.dest));
+-            auto srcChan = inputBuffers.audio.getChannel (static_cast<choc::buffer::ChannelCount> (e.source));
++            auto srcChan = source.getChannel (static_cast<choc::buffer::ChannelCount> (e.source));
+ 
+             if (e.gain == 1.0f)
+                 add (destChan, srcChan);
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h b/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h
+index c5448d6..24cfe62 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h
+@@ -83,6 +83,10 @@ private:
+ 
+     // Explicit mapping mode
+     ChannelMap channelMap;
++    // A copy of the input to read from: the input's output can share memory with this node's
++    // (a CombiningNode hands every node of a clip the same buffer), and accumulating into it
++    // would then add a channel to itself (Tonkori patch 0006).
++    choc::buffer::ChannelArrayBuffer<float> inputCopy;
+ 
+     // Processor passthrough mode
+     ChannelConfiguration inputChannelConfig;

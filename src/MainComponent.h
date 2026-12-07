@@ -108,7 +108,7 @@ namespace Cmd
         showTempoTrack,
         // CD mastering and delivery
         showCdStrip, cdWindow, exportDdp, exportCdWav, importDdp, verifyDdp, burnCd,
-        importAaf, newFromAaf
+        importAaf, newFromAaf, exportAaf
     };
 }
 
@@ -258,6 +258,8 @@ private:
     void importDdp();
     void importAaf (bool asNewSession);                   // MainExchange.inc
     void importAafFile (const juce::File& aaf, bool asNewSession);
+    void exportAaf();                                     // MainExchange.inc
+    void exportAafFile (const juce::File& aaf, bool embed, int sampleRate);
     void verifyDdp();
     void burnCd();
     std::unique_ptr<tonkori::midiedit::MidiEditorWindow> midiEditorWindow;

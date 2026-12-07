@@ -1,0 +1,28 @@
+diff --git a/src/AAFIface/AAFIParser.c b/src/AAFIface/AAFIParser.c
+index 0426292..f0db955 100644
+--- a/src/AAFIface/AAFIParser.c
++++ b/src/AAFIface/AAFIParser.c
+@@ -1752,12 +1752,21 @@ static int parse_Selector( AAF_Iface *aafi, aafObject *Selector, td *__ptd )
+ 			 * When Selector has _DISABLE_CLIP_FLAG, Alternates should point
+ 			 * to a single Alternates Object containing the disabled clip.
+ 			 */
++			/*
++			 * The disabled flag belongs to this clip only: clear it once the clip
++			 * is parsed, or every following clip on the track comes out muted.
++			 */
++			int rc = 0;
++
+ 			if ( Alternates ) {
+-				return parse_Segment( aafi, Alternates, &__td );
++				rc = parse_Segment( aafi, Alternates, &__td );
+ 			}
+ 			else {
+-				return parse_Segment( aafi, Selected, &__td );
++				rc = parse_Segment( aafi, Selected, &__td );
+ 			}
++
++			aafi->ctx.current_clip_is_muted = 0;
++			return rc;
+ 		}
+ 	}
+ 	else {

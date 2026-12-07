@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 #include "exchange/AafImport.h"
+#include "exchange/AafExport.h"
 #include "fx/FxCore.h"
 #include "engine/Dither.h"
 
@@ -55,6 +56,7 @@ namespace
             { Cmd::importDdp,         "Import DDP Image...",             "File", {} },
             { Cmd::importAaf,         "Import AAF...",                   "File", {} },
             { Cmd::newFromAaf,        "New Session from AAF...",         "File", {} },
+            { Cmd::exportAaf,         "Export AAF...",                   "File", {} },
             { Cmd::verifyDdp,         "Verify DDP Image...",             "File", {} },
             { Cmd::burnCd,            "Burn Audio CD...",                "File", {} },
             { Cmd::importAudio,  "Import Audio / DSD...",    "File", { KP ('o', cmdKey | shiftKey, 0) } },
@@ -3502,6 +3504,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::importDdp:     importDdp(); break;
         case Cmd::importAaf:     importAaf (false); break;
         case Cmd::newFromAaf:    importAaf (true); break;
+        case Cmd::exportAaf:     exportAaf(); break;
         case Cmd::verifyDdp:     verifyDdp(); break;
         case Cmd::burnCd:        burnCd(); break;
         case Cmd::revertToSaved: case Cmd::closeSession: case Cmd::saveCopy: case Cmd::saveCopyWithMedia: case Cmd::saveTemplate:
@@ -3808,7 +3811,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importDdp });
             sub (m, "Export", { Cmd::exportAudio, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
-                                Cmd::exportMarkers, Cmd::exportClipList, Cmd::exportDdp, Cmd::exportCdWav });
+                                Cmd::exportAaf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
             add (m, { Cmd::sessionInfo, Cmd::revealSession });

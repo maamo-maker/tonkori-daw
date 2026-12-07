@@ -15,6 +15,9 @@
 #include "model/ClipFades.h"
 #include "safety/Safety.h"
 #include "exchange/AafImport.h"
+#include "exchange/AafExport.h"
+#include "model/FadeSpec.h"
+#include "model/GainLine.h"
 #include "model/Timecode.h"
 #include <array>
 #include <map>
@@ -561,6 +564,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M12Tests.inc"
 #include "M13Tests.inc"
 #include "M14Tests.inc"
+#include "M15Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -642,6 +646,12 @@ int main (int argc, char* argv[])
                 std::cout << "[33] AAF import (LibAAF reference files) and session timecode" << std::endl;
                 aafTimecodeTests();
                 aafImportTests (engine, dir);
+            }
+            if (all || only.contains ("34"))
+            {
+                std::cout << "[34] AAF export: round trip through LibAAF, linked and embedded media, null test" << std::endl;
+                monoClipLevelTests (engine, dir);
+                aafExportTests (engine, dir);
             }
         };
         if (! only.isEmpty())

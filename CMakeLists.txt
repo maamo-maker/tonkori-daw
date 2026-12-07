@@ -40,6 +40,8 @@ set(TONKORI_ENGINE_SOURCES
     src/engine/Loudness.cpp
     src/engine/Ddp.cpp
     src/exchange/AafImport.cpp
+    src/exchange/AafWriter.cpp
+    src/exchange/AafExport.cpp
     src/video/Video.cpp
     src/fx/FxRegistry.cpp
     src/fx/FxEq.cpp

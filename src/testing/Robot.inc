@@ -415,7 +415,8 @@ private:
                                                       Cmd::pluginRescanAll, Cmd::pluginRetryFailed, Cmd::record, Cmd::bgRecSettings,
                                                       Cmd::importVideo, Cmd::exportVideo, Cmd::newSet, Cmd::openSet, Cmd::closeSession,
                                                       Cmd::revertToSaved, Cmd::insertInstrumentTrack, Cmd::pluginSearch,
-                                                      Cmd::importAaf };     // an AAF at 01:00:00:00 lands an hour in: hour-long exports (the File menu robot covers it)
+                                                      Cmd::importAaf,       // an AAF at 01:00:00:00 lands an hour in: hour-long exports (the File menu robot covers it)
+                                                      Cmd::exportAaf };     // writes a copy of all the media every time (the File menu robot covers it)
         std::vector<juce::CommandID> v;
         juce::Array<juce::CommandID> all;
         mc.getAllCommands (all);
@@ -806,6 +807,19 @@ private:
            [this] { auto r = checkWav (out.getChildFile ("FM Mix 44k.wav"), 44100); mc.props().setValue ("tkExportRate", 0); return r; }, 5000);
         S ("Export Stems", [this, stems] { stems.createDirectory(); answer (stems); invoke (Cmd::exportStems); },
            [stems] { auto f = stems.findChildFiles (juce::File::findFiles, true, "*.wav"); return f.size() >= 2 ? juce::String() : "stems: " + juce::String (f.size()) + " files"; }, 6000);
+        S ("Export AAF (linked media)", [this] { answer (out.getChildFile ("FM AAF.aaf")); invoke (Cmd::exportAaf); },
+           [this]
+           {
+               const auto aaf = out.getChildFile ("FM AAF.aaf");
+               if (auto e = expectFile (aaf); e.isNotEmpty()) return e;
+               const auto look = tonkori::exchange::inspectAaf (aaf);
+               if (! look.ok) return "LibAAF can't read it: " + look.error;
+               int clips = 0;
+               for (auto* t : tracks()) for (auto* c : t->getClips()) if (dynamic_cast<te::WaveAudioClip*> (c) != nullptr && ! c->isMuted()) ++clips;
+               if (look.clips < clips) return "the AAF has " + juce::String (look.clips) + " clips, the session " + juce::String (clips);
+               if (out.getChildFile ("FM AAF Media").findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty()) return juce::String ("no media beside it");
+               return juce::String();
+           }, 8000);
         S ("CD layout from the clips", [this] { transaction ("cd"); tonkori::cdlayout::tracksFromClips (*edit(), te::getAllTracks (*edit())); },
            [this] { return tonkori::cdlayout::read (*edit()).tracks.empty() ? juce::String ("no CD tracks") : juce::String(); }, 300);
         S ("Export DDP Image", [this] { answer (out.getChildFile ("FM DDP")); invoke (Cmd::exportDdp); },

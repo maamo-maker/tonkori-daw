@@ -66,8 +66,11 @@ namespace
             {
                 if (ef->is_embedded && ef->usable_file_path == nullptr)
                 {
+                    // WAV media comes out as an exact copy: LibAAF's rewritten header is always integer
+                    // PCM, which would turn 32-bit float media into noise. AIFC and raw PCM are converted.
                     char* out = nullptr;
-                    if (aafi_extractAudioEssenceFile (aafi, ef, AAFI_EXTRACT_WAV, options.mediaFolder.getFullPathName().toRawUTF8(),
+                    const auto format = ef->type == AAFI_ESSENCE_TYPE_WAVE ? AAFI_EXTRACT_DEFAULT : AAFI_EXTRACT_WAV;
+                    if (aafi_extractAudioEssenceFile (aafi, ef, format, options.mediaFolder.getFullPathName().toRawUTF8(),
                                                       0, 0, nullptr, &out) == 0 && out != nullptr)
                     {
                         ef->usable_file_path = out;      // LibAAF frees it on release
@@ -231,10 +234,20 @@ namespace
             if (at.mute) track->setMute (true);
             if (auto* vp = track->getVolumePlugin())
             {
+                // An AAF track's level is what its louder side plays at (a mono track panned hard left
+                // plays at its level on the left, as in Pro Tools, which exchanges stereo tracks as
+                // hard-panned mono pairs). The session's pan law can boost or cut a panned track, so
+                // the fader takes that out.
+                double level = 1.0, pan = 0.0;
                 if (at.gain != nullptr && (at.gain->flags & AAFI_AUDIO_GAIN_CONSTANT) && at.gain->pts_cnt > 0)
-                    vp->setVolumeDb ((float) gainToDb (toDouble (at.gain->value[0], 1.0)));
+                    level = toDouble (at.gain->value[0], 1.0);
                 if (at.pan != nullptr && (at.pan->flags & AAFI_AUDIO_GAIN_CONSTANT) && at.pan->pts_cnt > 0)
-                    vp->setPan ((float) juce::jlimit (-1.0, 1.0, toDouble (at.pan->value[0], 0.5) * 2.0 - 1.0));
+                    pan = juce::jlimit (-1.0, 1.0, toDouble (at.pan->value[0], 0.5) * 2.0 - 1.0);
+                float l = 1.0f, r = 1.0f;
+                te::getGainsFromVolumeFaderPositionAndPan (te::decibelsToVolumeFaderPosition (0.0f), (float) pan, vp->getPanLaw(), l, r);
+                const double louder = juce::jmax (1.0e-6, (double) juce::jmax (l, r));
+                if (std::abs (level / louder - 1.0) > 1.0e-9) vp->setVolumeDb ((float) gainToDb (level / louder));
+                if (pan != 0.0) vp->setPan ((float) pan);
             }
             if (at.gain != nullptr && (at.gain->flags & AAFI_AUDIO_GAIN_VARIABLE))
                 report.notes.addIfNotAlreadyThere ("Track volume automation was not imported (" + track->getName() + ")");
@@ -391,7 +404,12 @@ namespace
         juce::ignoreUnused (ctxdata);
         if (user == nullptr || msg == nullptr || type != VERB_ERROR) return;
         auto* r = static_cast<AafReport*> (user);
-        if (r->notes.size() < 20) r->notes.addIfNotAlreadyThere (juce::String::fromUTF8 (msg).trim());
+        const auto text = juce::String::fromUTF8 (msg).trim();
+        // LibAAF quirks, not problems with the file: it reads a property definition's type (an ID in
+        // Avid's files) as a reference, and reports the optional ContentStorage::EssenceData missing
+        if (text.contains ("Could not retrieve TypeDefinition from dictionary") || text.contains ("PID_ContentStorage_EssenceData"))
+            return;
+        if (r->notes.size() < 20) r->notes.addIfNotAlreadyThere (text);
     }
 
     struct Loaded

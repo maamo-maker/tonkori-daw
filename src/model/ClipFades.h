@@ -95,6 +95,24 @@ namespace tonkori::fades
         return t;
     }
 
+    /** The fade the engine plays on one side of a clip: its length (auto-fade and clamping applied)
+        and its curve. For export. */
+    inline std::pair<te::TimeDuration, FadeSpec> effective (const te::AudioClipBase& c, bool isIn)
+    {
+        const bool fadesOn = areFadesOn (c);
+        const bool autoOn  = isAutoFadeOn (c.edit);
+        auto len = fadesOn ? (isIn ? c.getFadeIn() : c.getFadeOut()) : te::TimeDuration();
+        auto spec = getSpec (c, isIn);
+        if (autoOn)
+        {
+            const auto autoLen = te::TimeDuration::fromSeconds (getAutoFadeMs (c.edit) / 1000.0);
+            if (len < autoLen) { len = autoLen; spec = getAutoFadeSpec (c.edit); }
+        }
+        const auto clipLen = c.getPosition().getLength();
+        len = te::TimeDuration::fromSeconds (juce::jmax (0.0, juce::jmin (len.inSeconds(), clipLen.inSeconds() * (autoOn ? 0.5 : 1.0))));
+        return { len, spec };
+    }
+
     /** Resolves what the engine should play for one side of a clip. */
     inline te::FadeOverride resolve (const te::AudioClipBase& c, bool isIn)
     {
