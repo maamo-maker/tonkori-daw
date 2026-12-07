@@ -57,6 +57,7 @@ namespace
             { Cmd::importAaf,         "Import AAF...",                   "File", {} },
             { Cmd::newFromAaf,        "New Session from AAF...",         "File", {} },
             { Cmd::exportAaf,         "Export AAF...",                   "File", {} },
+            { Cmd::syncSettings,      "Timecode Sync (MTC, LTC, MMC)...", "Transport", {} },
             { Cmd::verifyDdp,         "Verify DDP Image...",             "File", {} },
             { Cmd::burnCd,            "Burn Audio CD...",                "File", {} },
             { Cmd::importAudio,  "Import Audio / DSD...",    "File", { KP ('o', cmdKey | shiftKey, 0) } },
@@ -271,6 +272,8 @@ MainComponent::MainComponent()
     spectralCache = std::make_unique<tonkori::ui::spectral::Cache> (engine);
     spectralCache->addChangeListener (this);
     engine.getDeviceManager().deviceManager.addAudioCallback (&bgRecorder);
+    sync = std::make_unique<tonkori::sync::SyncController> (engine, props());
+    statusBar.syncText = [this] { return syncStatusText(); };
     bgRecorder.onProblem = [this] (const juce::String& what)
     {
         statusBar.flashMessage (what);
@@ -332,6 +335,8 @@ MainComponent::MainComponent()
 MainComponent::~MainComponent()
 {
     robot = nullptr;
+    statusBar.syncText = nullptr;
+    sync = nullptr;                      // before the session and the devices go
     te::ExternalPlugin::crashCallback() = nullptr;
     tonkori::safety::markCleanExit();
    #if JUCE_MAC
@@ -476,6 +481,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     tonkori::safety::note ("Open session " + file.getFullPathName());
     tonkori::safety::markRunning (file);
     selectionManager.deselectAll();
+    if (sync) sync->setEdit (nullptr);
     statusBar.setEdit (nullptr);
     statusBar.setInsertMarkerSource (nullptr);
 
@@ -548,6 +554,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     attachSessionVideo();
 
     buildEditWindow();
+    if (sync) sync->setEdit (edit.get());
     statusBar.setEdit (edit.get());
     statusBar.setInsertMarkerSource (&view->insertMarker);
     resized();
@@ -3505,6 +3512,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::importAaf:     importAaf (false); break;
         case Cmd::newFromAaf:    importAaf (true); break;
         case Cmd::exportAaf:     exportAaf(); break;
+        case Cmd::syncSettings:  showSyncSettings(); break;
         case Cmd::verifyDdp:     verifyDdp(); break;
         case Cmd::burnCd:        burnCd(); break;
         case Cmd::revertToSaved: case Cmd::closeSession: case Cmd::saveCopy: case Cmd::saveCopyWithMedia: case Cmd::saveTemplate:
@@ -3922,6 +3930,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Go To", { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead, Cmd::prevMarker, Cmd::nextMarker });
             m.addSeparator();
             add (m, { Cmd::automationRead, Cmd::automationWrite }); m.addSeparator();
+            add (m, { Cmd::syncSettings }); m.addSeparator();
             add (m, { Cmd::engineOnOff });
             break;
         case 7:   // Markers
@@ -4026,4 +4035,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainCd.inc"
 #include "MainSafety.inc"
 #include "MainExchange.inc"
+#include "MainSync.inc"
 #include "testing/Robot.inc"

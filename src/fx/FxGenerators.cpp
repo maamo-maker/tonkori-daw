@@ -2,6 +2,7 @@
 #include "FxProcessors.h"
 #include "dsp/Filters.h"
 #include "../engine/Ltc.h"
+#include "../sync/SessionClock.h"
 
 /*  Tone (alignment sine, with the EBU stereo ident) and Generator (function generator: sine,
     pulse, triangle, sawtooth, DC, white and pink noise, log sweep, LTC from the timeline).
@@ -40,6 +41,25 @@ namespace tonkori::fx
                     if (auto t = pos->getTimeInSeconds()) return *t;
                 }
             return 0.0;
+        }
+
+        /** Where LTC is and at which rate: from the session's timecode (rate and start), or from the
+            generator's own rate and start hour. */
+        template <typename Proc>
+        void ltcTime (Proc& p, bool& playing, double& t, ltc::Rate& r)
+        {
+            t = transportSeconds (p, playing);
+            if (p.raw ("session") > 0.5f)
+            {
+                auto& clock = tonkori::sync::SessionClock::get();
+                r = tonkori::sync::ltcRateFor (clock.rateIndex.load (std::memory_order_relaxed));
+                t += clock.startSeconds.load (std::memory_order_relaxed);
+            }
+            else
+            {
+                r = (ltc::Rate) juce::jlimit (0, 6, (int) p.raw ("fps"));
+                t += p.raw ("offset") * 3600.0;
+            }
         }
 
         //==============================================================================
@@ -157,10 +177,11 @@ namespace tonkori::fx
                 l.add (floatParam ("width", "Pulse width", { 1.0f, 99.0f, 0.1f }, 50.0f, pctText, "%"));
                 l.add (floatParam ("f2", "Sweep to", logRange (1.0f, 40000.0f, 1000.0f), 20000.0f, hzText, "Hz"));
                 l.add (floatParam ("dur", "Sweep time", logRange (0.1f, 60.0f, 5.0f), 10.0f, [] (float v, int) { return juce::String (v, 1) + " s"; }));
-                l.add (choiceParam ("fps", "LTC frame rate", { "24", "25", "29.97 drop", "29.97 non-drop", "30" }, 1));
+                l.add (choiceParam ("fps", "LTC frame rate", { "24", "25", "29.97 drop", "29.97 non-drop", "30", "23.976", "30 drop" }, 1));
                 l.add (floatParam ("offset", "LTC start (hours)", { 0.0f, 23.0f, 1.0f }, 1.0f, [] (float v, int) { return juce::String::formatted ("%02d:00:00:00", (int) v); }));
                 l.add (choiceParam ("mode", "Output", { "Replace the input", "Add to the input" }, 0));
                 l.add (boolParam ("invert", "Last channel in opposite polarity", false));
+                l.add (boolParam ("session", "LTC follows the session timecode", true));
                 return l;
             }
 
@@ -186,8 +207,8 @@ namespace tonkori::fx
                 if (wave == 8)
                 {
                     bool playing = false;
-                    const double t = transportSeconds (*this, playing) + raw ("offset") * 3600.0;
-                    ltcEnc.fpsRate = (ltc::Rate) juce::jlimit (0, 4, (int) raw ("fps"));
+                    double t = 0;
+                    ltcTime (*this, playing, t, ltcEnc.fpsRate);
                     ltcEnc.level = (float) amp;
                     if (playing) ltcEnc.render (scratch.data(), n, t);
                     else std::fill (scratch.begin(), scratch.begin() + n, 0.0f);
@@ -262,7 +283,7 @@ namespace tonkori::fx
                         auto t = [&] (const char* id, const char* label) { auto* x = toggles.add (new Toggle (gen, id, label)); addAndMakeVisible (x); return (juce::Component*) x; };
                         g1 = { t ("on", "On"), c ("wave"), k ("freq", "Frequency"), k ("level", "Level"), k ("width", "Width"), c ("mode"), t ("invert", "Invert last") };
                         g2 = { k ("f2", "To"), k ("dur", "Time") };
-                        g3 = { c ("fps"), k ("offset", "Starts at") };
+                        g3 = { c ("fps"), k ("offset", "Starts at"), t ("session", "Session timecode") };
                         tc.setFont (mono (16.0f, true));
                         tc.setColour (juce::Label::textColourId, col::text);
                         tc.setJustificationType (juce::Justification::centred);
@@ -281,12 +302,15 @@ namespace tonkori::fx
                         g3[0]->setBounds (c.removeFromLeft (170).withSizeKeepingCentre (170, 24));
                         c.removeFromLeft (10);
                         g3[1]->setBounds (c.removeFromLeft (90).withSizeKeepingCentre (80, juce::jmin (84, c.getHeight())));
+                        c.removeFromLeft (10);
+                        g3[2]->setBounds (c.removeFromLeft (150).withSizeKeepingCentre (150, 24));
                     }
                     void timerCallback() override
                     {
                         bool playing = false;
-                        const double t = transportSeconds (proc, playing) + proc.raw ("offset") * 3600.0;
-                        const auto r = (ltc::Rate) juce::jlimit (0, 4, (int) proc.raw ("fps"));
+                        double t = 0;
+                        ltc::Rate r;
+                        ltcTime (proc, playing, t, r);
                         tc.setText (ltc::fromFrameCount ((juce::int64) std::floor (t * ltc::framesPerSecond (r)), r).toString(), juce::dontSendNotification);
                     }
                     Generator& proc;

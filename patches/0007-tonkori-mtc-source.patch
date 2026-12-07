@@ -1,0 +1,55 @@
+diff --git a/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.cpp b/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.cpp
+index 6cc64fa..eefa83b 100644
+--- a/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.cpp
++++ b/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.cpp
+@@ -627,6 +627,12 @@ MidiOutputDeviceInstance::~MidiOutputDeviceInstance()
+ {
+ }
+ 
++std::atomic<MidiOutputDevice::TimecodeSource>& MidiOutputDevice::timecodeSource()
++{
++    static std::atomic<TimecodeSource> source { nullptr };
++    return source;
++}
++
+ juce::String MidiOutputDeviceInstance::prepareToPlay (TimePosition, bool shouldSendMidiTC)
+ {
+     if (getMidiOutput().outputDevice == nullptr)
+@@ -675,10 +681,15 @@ void MidiOutputDeviceInstance::addMidiClockMessagesToCurrentBlock (bool isPlayin
+     if (shouldSendMidiTimecode)
+     {
+         if (midiOut.sendTimecode)
+-            timecodeGenerator->addMessages (isPlaying, isDragging,
+-                                            &edit.getTransport(), midiMessages,
+-                                            editTimeRange.getStart().inSeconds(),
+-                                            editTimeRange.getEnd().inSeconds());
++        {
++            if (auto source = MidiOutputDevice::timecodeSource().load (std::memory_order_acquire))
++                source (edit, isPlaying, isDragging, editTimeRange, midiMessages);
++            else
++                timecodeGenerator->addMessages (isPlaying, isDragging,
++                                                &edit.getTransport(), midiMessages,
++                                                editTimeRange.getStart().inSeconds(),
++                                                editTimeRange.getEnd().inSeconds());
++        }
+ 
+         if (midiOut.sendMidiClock || midiOut.sendControllerMidiClock)
+             midiClockGenerator->addMessages (isPlaying,
+diff --git a/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.h b/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.h
+index fe61020..7e2ad1d 100644
+--- a/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.h
++++ b/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.h
+@@ -46,6 +46,13 @@ public:
+     //==============================================================================
+     void updateMidiTC (Edit*);
+ 
++    /** Tonkori patch 0007: where MIDI timecode comes from. When set, devices sending timecode call
++        it instead of the built-in generator, on the audio thread, once per block with the edit
++        time the block covers; it adds messages timed in seconds from the block's start. It is a
++        plain function pointer, so it can be set while audio runs. */
++    using TimecodeSource = void (*) (Edit&, bool isPlaying, bool isScrubbing, TimeRange editTime, MidiMessageArray&);
++    static std::atomic<TimecodeSource>& timecodeSource();
++
+     void setSendingMMC (bool);
+     bool isSendingMMC() const noexcept                  { return sendingMMC;    }
+     bool isSendingClock() const noexcept                { return sendMidiClock; }

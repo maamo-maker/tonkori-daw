@@ -29,6 +29,9 @@ public:
     }
 
     void setEdit (te::Edit* e) { edit = e; }
+
+    /** Extra text after the transport state (timecode sync). */
+    std::function<juce::String()> syncText;
     void setInsertMarkerSource (const te::TimePosition* m) { insertMarker = m; }
 
     /** Shows a short confirmation in place of the device line for ~3 s. */
@@ -84,6 +87,7 @@ private:
             const auto tick = juce::roundToInt (bb.getFractionalBeats().inBeats() * 960.0) % 960;
 
             juce::String state = transport.isRecording() ? "  REC" : (transport.isPlaying() ? "  PLAY" : "");
+            if (syncText) state << syncText();
             timeLabel.setText (timecode (pos.inSeconds())
                                  + juce::String::formatted ("  %d|%d|%03d  ", bb.bars + 1, beat, tick)
                                  + juce::String (bpm, 2) + " bpm" + state,

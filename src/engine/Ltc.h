@@ -15,22 +15,24 @@
 
 namespace tonkori::ltc
 {
-    enum class Rate { fps24, fps25, fps2997df, fps2997ndf, fps30 };
+    // (new rates go at the end: saved generator settings store the index)
+    enum class Rate { fps24, fps25, fps2997df, fps2997ndf, fps30, fps23976, fps30df };
 
     inline double framesPerSecond (Rate r)
     {
         switch (r)
         {
             case Rate::fps24: return 24.0;
+            case Rate::fps23976: return 24000.0 / 1001.0;
             case Rate::fps25: return 25.0;
             case Rate::fps2997df: case Rate::fps2997ndf: return 30000.0 / 1001.0;
-            case Rate::fps30: return 30.0;
+            case Rate::fps30: case Rate::fps30df: return 30.0;
         }
         return 25.0;
     }
 
-    inline int nominalFps (Rate r) { return r == Rate::fps24 ? 24 : (r == Rate::fps25 ? 25 : 30); }
-    inline bool isDrop (Rate r) { return r == Rate::fps2997df; }
+    inline int nominalFps (Rate r) { return (r == Rate::fps24 || r == Rate::fps23976) ? 24 : (r == Rate::fps25 ? 25 : 30); }
+    inline bool isDrop (Rate r) { return r == Rate::fps2997df || r == Rate::fps30df; }
 
     struct Timecode
     {

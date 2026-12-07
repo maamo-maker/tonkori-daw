@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "sync/SyncController.h"
 #include "engine/Dither.h"
 
 // Tracktion example helpers (GPL): plugin windows and device dialogs.
@@ -108,7 +109,9 @@ namespace Cmd
         showTempoTrack,
         // CD mastering and delivery
         showCdStrip, cdWindow, exportDdp, exportCdWav, importDdp, verifyDdp, burnCd,
-        importAaf, newFromAaf, exportAaf
+        importAaf, newFromAaf, exportAaf,
+        // Timecode sync
+        syncSettings
     };
 }
 
@@ -258,6 +261,8 @@ private:
     void importDdp();
     void importAaf (bool asNewSession);                   // MainExchange.inc
     void importAafFile (const juce::File& aaf, bool asNewSession);
+    void showSyncSettings();                              // MainSync.inc
+    juce::String syncStatusText() const;
     void exportAaf();                                     // MainExchange.inc
     void exportAafFile (const juce::File& aaf, bool embed, int sampleRate);
     void verifyDdp();
@@ -265,6 +270,7 @@ private:
     std::unique_ptr<tonkori::midiedit::MidiEditorWindow> midiEditorWindow;
     void openMidiEditor (te::MidiClip&, int view);
     std::unique_ptr<tonkori::plugins::Service> pluginService;
+    std::unique_ptr<tonkori::sync::SyncController> sync;     // chase MTC/LTC, send MTC/MMC
     std::unique_ptr<tonkori::ui::MeterHub> meterHub;
     std::unique_ptr<ToolWindow> meterBridgeWindow;
     void showMeterBridge();

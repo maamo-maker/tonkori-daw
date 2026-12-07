@@ -104,7 +104,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Video track: MOV, MP4, M4V, MXF, AVI, MKV, WebM; ProRes, DNxHD/HR, H.264, HEVC, MPEG-2, DV and more | PT, CB | ✓ |
 | Video export: ProRes Proxy–4444, DNxHR LB–444, H.264/HEVC (VideoToolbox), stream copy | PT, CB | ✓ |
 | Video sync offset, thumbnails, video window | PT | ✓ |
-| MTC / LTC sync | PT, PX | M6 |
+| MTC / LTC sync | PT, PX | ✓ chase MTC/LTC, MTC/MMC out, MMC in (build 25) |
 
 ## MIDI and instruments
 

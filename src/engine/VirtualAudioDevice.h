@@ -11,6 +11,15 @@ namespace tonkori::audio
     class VirtualAudioDevice : public juce::AudioIODevice, private juce::Thread
     {
     public:
+        /** Replaces the inputs' 440 Hz sine (tests): called on the device thread for each block. */
+        static std::function<void (float* const* ins, int numIns, int n, double rate)>& inputSource()
+        {
+            static std::function<void (float* const*, int, int, double)> f;
+            return f;
+        }
+        static juce::CriticalSection& inputLock() { static juce::CriticalSection c; return c; }
+
+    public:
         VirtualAudioDevice() : AudioIODevice ("Virtual Device", "Virtual"), Thread ("Virtual audio device") {}
         ~VirtualAudioDevice() override { close(); }
 
@@ -93,6 +102,11 @@ namespace tonkori::audio
                     in.setSample (1, i, v);
                 }
                 phase = std::fmod (phase, 2.0 * juce::MathConstants<double>::pi);
+                {
+                    // a test signal in place of the sine (the robot feeds LTC this way)
+                    const juce::ScopedLock sl (inputLock());
+                    if (auto& source = inputSource()) source (in.getArrayOfWritePointers(), 2, block, rate);
+                }
                 out.clear();
                 {
                     const juce::ScopedLock sl (lock);

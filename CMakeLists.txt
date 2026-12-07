@@ -42,6 +42,7 @@ set(TONKORI_ENGINE_SOURCES
     src/exchange/AafImport.cpp
     src/exchange/AafWriter.cpp
     src/exchange/AafExport.cpp
+    src/sync/SyncController.cpp
     src/video/Video.cpp
     src/fx/FxRegistry.cpp
     src/fx/FxEq.cpp

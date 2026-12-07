@@ -820,6 +820,81 @@ private:
                if (out.getChildFile ("FM AAF Media").findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty()) return juce::String ("no media beside it");
                return juce::String();
            }, 8000);
+        S ("Timecode Sync settings, chase LTC with no timecode, then off", [this]
+           {
+               invoke (Cmd::syncSettings);              // the dialog: Save keeps the settings
+               if (mc.sync != nullptr)
+               {
+                   auto s = mc.sync->getSettings();
+                   s.chase = tonkori::sync::SyncController::Source::ltc;
+                   s.ltcChannel = 0;
+                   mc.sync->setSettings (s);
+               }
+           },
+           [this]
+           {
+               if (mc.sync == nullptr) return juce::String ("no sync controller");
+               const auto st = mc.sync->getStatus();
+               const bool waiting = st.state != tonkori::sync::Chase::State::locked && ! mc.edit->getTransport().isPlaying();
+               auto s = mc.sync->getSettings();
+               s.chase = tonkori::sync::SyncController::Source::off;
+               mc.sync->setSettings (s);
+               return waiting ? juce::String() : juce::String ("chased a 440 Hz sine as if it were LTC");
+           }, 2500);
+        S ("Chase LTC from the audio input (25 fps from 01:00:10:00)", [this]
+           {
+               tonkori::tc::setRate (*edit(), tonkori::tc::r25, nullptr);
+               tonkori::tc::setStart (*edit(), 3600.0, nullptr);
+               auto enc = std::make_shared<tonkori::ltc::Encoder>();
+               auto t0 = std::make_shared<double> (-1.0);
+               {
+                   const juce::ScopedLock sl (tonkori::audio::VirtualAudioDevice::inputLock());
+                   tonkori::audio::VirtualAudioDevice::inputSource() = [enc, t0] (float* const* ins, int numIns, int n, double rate)
+                   {
+                       if (*t0 < 0) { enc->prepare (rate); enc->fpsRate = tonkori::ltc::Rate::fps25; enc->level = 0.5f; *t0 = 0; }
+                       enc->render (ins[0], n, 3610.0 + *t0);
+                       for (int c = 1; c < numIns; ++c) juce::FloatVectorOperations::clear (ins[c], n);
+                       *t0 += n / rate;
+                   };
+               }
+               auto s = mc.sync->getSettings();
+               s.chase = tonkori::sync::SyncController::Source::ltc;
+               s.ltcChannel = 0;
+               s.offsetSeconds = 0;
+               mc.sync->setSettings (s);
+           },
+           [this]
+           {
+               const auto st = mc.sync->getStatus();
+               auto& t = mc.edit->getTransport();
+               juce::String result;
+               if (! st.haveIncoming) result = "no LTC read";
+               else if (st.state != tonkori::sync::Chase::State::locked || ! t.isPlaying())
+                   result = "not locked (state " + juce::String ((int) st.state) + ", playing " + juce::String ((int) t.isPlaying()) + ")";
+               else
+               {
+                   // where it plays against where the LTC says it should
+                   const double expected = st.incoming - 3600.0;
+                   const double at = t.getPosition().inSeconds();
+                   if (std::abs (st.errorMs) > 20.0 || std::abs (at - expected) > 0.25)
+                       result = "locked " + juce::String (st.errorMs, 1) + " ms off; at " + juce::String (at, 3) + " s, LTC says " + juce::String (expected, 3);
+               }
+               log ("  LTC chase: incoming " + juce::String (st.incoming - 3600.0, 3) + " s, error " + juce::String (st.errorMs, 2) + " ms, relocks " + juce::String (st.relocks));
+               {
+                   const juce::ScopedLock sl (tonkori::audio::VirtualAudioDevice::inputLock());
+                   tonkori::audio::VirtualAudioDevice::inputSource() = nullptr;
+               }
+               return result;
+           }, 4000);
+        S ("Chase stops when the LTC stops", [] {},
+           [this]
+           {
+               const bool stopped = ! mc.edit->getTransport().isPlaying();
+               auto s = mc.sync->getSettings();
+               s.chase = tonkori::sync::SyncController::Source::off;
+               mc.sync->setSettings (s);
+               return stopped ? juce::String() : juce::String ("still playing after the LTC stopped");
+           }, 1500);
         S ("CD layout from the clips", [this] { transaction ("cd"); tonkori::cdlayout::tracksFromClips (*edit(), te::getAllTracks (*edit())); },
            [this] { return tonkori::cdlayout::read (*edit()).tracks.empty() ? juce::String ("no CD tracks") : juce::String(); }, 300);
         S ("Export DDP Image", [this] { answer (out.getChildFile ("FM DDP")); invoke (Cmd::exportDdp); },

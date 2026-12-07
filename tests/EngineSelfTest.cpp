@@ -16,6 +16,10 @@
 #include "safety/Safety.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
+#include "sync/Mtc.h"
+#include "sync/Chase.h"
+#include "sync/SessionClock.h"
+#include "fx/FxCore.h"
 #include "model/FadeSpec.h"
 #include "model/GainLine.h"
 #include "model/Timecode.h"
@@ -565,6 +569,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M13Tests.inc"
 #include "M14Tests.inc"
 #include "M15Tests.inc"
+#include "M16Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -646,6 +651,11 @@ int main (int argc, char* argv[])
                 std::cout << "[33] AAF import (LibAAF reference files) and session timecode" << std::endl;
                 aafTimecodeTests();
                 aafImportTests (engine, dir);
+            }
+            if (all || only.contains ("35"))
+            {
+                std::cout << "[35] Timecode sync: MTC, MMC, LTC, chase" << std::endl;
+                syncTests (dir);
             }
             if (all || only.contains ("34"))
             {

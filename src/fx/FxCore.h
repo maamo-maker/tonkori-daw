@@ -115,7 +115,13 @@ namespace tonkori::fx
         virtual void readExtraState (const juce::ValueTree&) {}
 
         //==============================================================================
-        float raw (const char* id) const { return apvts.getRawParameterValue (id)->load(); }
+        /** A parameter's value; 0 for an id the processor doesn't have (a programming error, never a crash). */
+        float raw (const char* id) const
+        {
+            if (auto* p = apvts.getRawParameterValue (id)) return p->load();
+            jassertfalse;
+            return 0.0f;
+        }
         std::atomic<float>* rawPtr (const char* id) const { return apvts.getRawParameterValue (id); }
         int numMainChannels() const noexcept { return mainChannels; }
         double rate() const noexcept { return sampleRate; }
