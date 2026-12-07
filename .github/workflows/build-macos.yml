@@ -120,13 +120,15 @@ jobs:
             cat "$RUNNER_TEMP/robot-fm/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-fm/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-fm.log"; }
             echo; echo "== Every menu command and the mixer, while playing (exit $MN)"
             if [ -f "$RUNNER_TEMP/robot-menus/robot-report.txt" ]; then
-              grep -E "^FAIL" "$RUNNER_TEMP/robot-menus/robot-report.txt"; tail -1 "$RUNNER_TEMP/robot-menus/robot-report.txt"
+              grep -E "^FAIL" "$RUNNER_TEMP/robot-menus/robot-report.txt" || true      # none is the good case (set -e)
+              tail -1 "$RUNNER_TEMP/robot-menus/robot-report.txt"
             else
               echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-menus/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-menus.log"
             fi
             echo; echo "== Chaos, seed ${{ github.run_number }} (exit $CH)"
             tail -60 "$RUNNER_TEMP/robot-chaos/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-chaos/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-chaos.log"; }
             for f in ~/Library/Logs/"Tonkori DAW"/crash*.txt; do [ -f "$f" ] && { echo; echo "== $f"; cat "$f"; }; done
+            true                                                  # no crash logs is the good case (set -e)
           } > robot.txt 2>&1
           tail -120 robot.txt
           test $FM -eq 0 && test $MN -eq 0 && test $CH -eq 0
