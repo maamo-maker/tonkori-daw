@@ -103,6 +103,7 @@ bool Reader::open (const juce::File& f)
             if ((v.property == std_id::propertyName || v.property == std_id::typeName) && v.size() < 1024)
             {
                 const auto b = read (v);
+                if (b.getSize() == 0) continue;
                 const auto* c = static_cast<const char*> (b.getData());
                 size_t len = 0;
                 while (len < b.getSize() && c[len] != 0) ++len;
@@ -258,6 +259,7 @@ juce::MemoryBlock Reader::read (const Value& v, u64 limit) const
     size_t at = 0;
     for (auto& s : v.segments)
     {
+        if (s.length == 0) continue;
         if (s.immediate) std::memcpy (d + at, s.bytes.data(), juce::jmin ((size_t) 4, (size_t) s.length));
         else if (s.length > 0 && ! readAt (s.offset, d + at, s.length)) return {};
         at += s.length;

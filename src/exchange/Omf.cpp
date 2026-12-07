@@ -1,5 +1,6 @@
 #include "Omf.h"
 #include <atomic>
+#include <climits>
 #include <ctime>
 
 namespace tonkori::omf
@@ -13,6 +14,7 @@ namespace
 
     juce::String decodeText (const char* c, size_t n)
     {
+        if (c == nullptr || n == 0) return {};
         size_t len = 0;
         while (len < n && c[len] != 0) ++len;
         if (juce::CharPointer_UTF8::isValidString (c, (int) len)) return juce::String::fromUTF8 (c, (int) len);
@@ -94,6 +96,7 @@ juce::String File::classOf (u32 object) const
     auto* v = o != nullptr && classProperty != 0 ? o->find (classProperty) : nullptr;
     if (v == nullptr || v->size() != 4) return {};
     const auto b = bento.read (*v, 4);
+    if (b.getSize() != 4) return {};
     return juce::String (static_cast<const char*> (b.getData()), 4);
 }
 
@@ -167,6 +170,7 @@ std::vector<u32> File::refs (u32 object, const char* property) const
     auto* v = value (object, property);
     if (v == nullptr || v->size() < 2) return out;
     const auto b = bento.read (*v, 4u << 20);
+    if (b.getSize() < 2) return out;                       // unreadable (a damaged offset) or too large
     const auto* p = static_cast<const char*> (b.getData());
     const auto count = (size_t) integerFrom (juce::MemoryBlock (p, 2), true);
     const auto n = juce::jmin (count, (b.getSize() - 2) / 4);

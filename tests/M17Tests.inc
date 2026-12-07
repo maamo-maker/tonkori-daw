@@ -509,12 +509,20 @@ namespace omftest
             small.loadFileAsData (good);
             juce::Random rng (7);
             int read = 0;
-            for (int k = 0; k < 150; ++k)
+            const auto* gd = static_cast<const uint8_t*> (good.getData());
+            const auto gn = good.getSize();
+            const size_t tocStart = (size_t) gd[gn - 8] | ((size_t) gd[gn - 7] << 8) | ((size_t) gd[gn - 6] << 16) | ((size_t) gd[gn - 5] << 24);
+            for (int k = 0; k < 600; ++k)
             {
                 juce::MemoryBlock bad (good);
                 auto* p = static_cast<uint8_t*> (bad.getData());
-                for (int h = 0; h < 1 + rng.nextInt (6); ++h)
-                    p[(size_t) rng.nextInt ((int) bad.getSize())] = (uint8_t) rng.nextInt (256);
+                for (int h = 0; h < 1 + rng.nextInt (8); ++h)
+                {
+                    // mostly the table of contents (offsets, lengths, references), sometimes anywhere
+                    const auto at = k % 4 == 0 ? (size_t) rng.nextInt ((int) gn) : tocStart + (size_t) rng.nextInt ((int) (gn - tocStart));
+                    p[at] = k % 3 == 0 ? (uint8_t) (p[at] ^ (1 << rng.nextInt (8))) : (uint8_t) rng.nextInt (256);
+                }
+                if (k % 50 == 49) bad.setSize ((size_t) rng.nextInt ((int) gn));
                 const auto g = outDir.getChildFile ("Damaged.omf");
                 g.replaceWithData (bad.getData(), bad.getSize());
                 tonkori::exchange::AafOptions io;
@@ -524,7 +532,7 @@ namespace omftest
                 tonkori::exchange::inspectOmf (g);
                 io.mediaFolder.deleteRecursively();
             }
-            check (true, "OMF import: 150 damaged files read or refused without crashing (" + juce::String (read) + " still read)");
+            check (true, "OMF import: 600 damaged files read or refused without crashing (" + juce::String (read) + " still read)");
         }
     }
 }
