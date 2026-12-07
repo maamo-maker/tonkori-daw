@@ -16,6 +16,8 @@
 #include "ui/Theme.h"
 #include "ui/Themes.h"
 #include "ui/ViewState.h"
+#include "ui/FloatingWindow.h"
+#include "ui/TransportPanel.h"
 #include "ui/Toolbar.h"
 #include "ui/ArrangeView.h"
 #include "ui/Inspector.h"
@@ -113,7 +115,9 @@ namespace Cmd
         // Timecode sync
         syncSettings,
         // OMF exchange
-        importOmf, newFromOmf, exportOmf
+        importOmf, newFromOmf, exportOmf,
+        // floating windows
+        transportWindow, dockMixer
     };
 }
 
@@ -275,6 +279,14 @@ private:
     std::unique_ptr<tonkori::sync::SyncController> sync;     // chase MTC/LTC, send MTC/MMC
     std::unique_ptr<tonkori::ui::MeterHub> meterHub;
     std::unique_ptr<ToolWindow> meterBridgeWindow;
+
+    // The mixer floats in its own window unless docked (View > Dock Mixer); the transport floats.
+    std::unique_ptr<tonkori::ui::FloatingWindow> mixerWindow, transportWindow;
+    std::unique_ptr<tonkori::ui::FloatingLevels> floatingLevels;
+    bool transportWanted = false;                         // open: reopened with the next session
+    bool mixerDocked() { return props().getBoolValue ("tkMixerDocked", false); }
+    void placeMixer();
+    void showTransportWindow (bool show);
     void showMeterBridge();
     std::unique_ptr<tonkori::ui::spectral::Cache> spectralCache;
     void findSimilarSound();

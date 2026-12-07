@@ -333,7 +333,11 @@ namespace
                 { tx ("Track pan"); vp->setPan (juce::jlimit (-1.0f, 1.0f, s.getFloatValue() / 100.0f)); }
                 refresh();
             };
-            add->onClick = [this] { if (track) showAddPluginMenu (*track, add, [this] { rebuildInserts(); }); };
+            // the panel is replaced when the selection changes: menu callbacks check it is still here
+            add->onClick = [this]
+            {
+                if (track) showAddPluginMenu (*track, add, [safe = juce::Component::SafePointer<TrackPanel> (this)] { if (safe != nullptr) safe->rebuildInserts(); });
+            };
             rebuildInserts();
             refresh();
         }
@@ -395,7 +399,7 @@ namespace
                 auto* b = slots.add (new juce::TextButton (slotName (*p)));
                 b->setWantsKeyboardFocus (false);
                 te::Plugin::Ptr ptr (p);
-                b->onClick = [this, ptr, b] { showPluginSlotMenu (*ptr, b, [this] { refresh(); }); };
+                b->onClick = [this, ptr, b] { showPluginSlotMenu (*ptr, b, [safe = juce::Component::SafePointer<TrackPanel> (this)] { if (safe != nullptr) safe->refresh(); }); };
                 addAndMakeVisible (b);
             }
             resized();

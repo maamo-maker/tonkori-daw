@@ -16,11 +16,20 @@ public:
         makeFixtures();
         buildActions();
         if (opt.mode == "filemenu") buildFileMenuScript();
+        if (opt.mode == "menus") buildMenusScript();
         started = now();
         startTimer (opt.stepMs);
     }
 
-    ~Robot() override { stopTimer(); }
+    ~Robot() override { stopTimer(); tonkori::ui::insertMenuHook() = nullptr; removeFakeLibrary(); }
+
+    /** The menus robot's stand-in plug-ins leave the library with it. */
+    void removeFakeLibrary()
+    {
+        auto& list = mc.engine.getPluginManager().knownPluginList;
+        for (auto& d : list.getTypes())
+            if (d.fileOrIdentifier.startsWith ("/Library/Audio/Plug-Ins/Robot/")) list.removeType (d);
+    }
 
 private:
     MainComponent& mc;
@@ -350,7 +359,7 @@ private:
         if (busy) return;                                        // inside an action's nested loop
         const juce::ScopedValueSetter<bool> guard (busy, true);
 
-        if (opt.mode == "filemenu") { fileMenuTick(); return; }
+        if (opt.mode == "filemenu" || opt.mode == "menus") { fileMenuTick(); return; }
 
         if ((now() - started) / 1000.0 > opt.seconds) { finish(); return; }
         chaosStep();
@@ -359,10 +368,11 @@ private:
     void finish()
     {
         finished = true;
+        removeFakeLibrary();
         stopTimer();
         juce::String summary;
         summary << "robot " << opt.mode << " done: " << steps << " actions in " << juce::String ((now() - started) / 1000.0, 1) << " s";
-        if (opt.mode == "filemenu") summary << ", " << passes << " passed, " << failures << " failed";
+        if (opt.mode == "filemenu" || opt.mode == "menus") summary << ", " << passes << " passed, " << failures << " failed";
         log (summary);
         for (auto& [k, n] : counts) log ("  " + juce::String (n).paddedLeft (' ', 5) + "  " + k);
         report.add (summary);
@@ -1044,6 +1054,293 @@ private:
                     return {};
                 }
         return "no window named like '" + part + "'";
+    }
+
+    //==============================================================================
+    // Menus script: what a person does live, with the session playing: the mixer strips' insert
+    // menus (master and tracks, every built-in), then every command in every menu.
+    static juce::Button* findButtonIn (juce::Component* c, const juce::String& id)
+    {
+        if (c == nullptr) return nullptr;
+        if (c->getComponentID() == id && c->isShowing())
+            if (auto* b = dynamic_cast<juce::Button*> (c)) return b;
+        for (auto* k : c->getChildren()) if (auto* b = findButtonIn (k, id)) return b;
+        return nullptr;
+    }
+
+    /** A showing button by component ID, in any window (the mixer may float in its own). */
+    static juce::Button* findButton (juce::Component*, const juce::String& id)
+    {
+        auto& desktop = juce::Desktop::getInstance();
+        for (int i = 0; i < desktop.getNumComponents(); ++i)
+            if (auto* b = findButtonIn (desktop.getComponent (i), id)) return b;
+        return nullptr;
+    }
+
+    /** Runs the item at a path of submenu names ("Tonkori Built-in", "Dynamics", "Compressor"). */
+    static bool runMenuPath (const juce::PopupMenu& m, juce::StringArray path)
+    {
+        if (path.isEmpty()) return false;
+        for (juce::PopupMenu::MenuItemIterator it (m, false); it.next();)
+        {
+            auto& item = it.getItem();
+            if (item.text != path[0]) continue;
+            if (path.size() == 1)
+            {
+                if (! item.isEnabled || ! item.action) return false;
+                item.action();
+                return true;
+            }
+            if (item.subMenu != nullptr) { path.remove (0); return runMenuPath (*item.subMenu, path); }
+        }
+        return false;
+    }
+
+    bool isPlaying() { return edit() != nullptr && edit()->getTransport().isPlaying(); }
+
+    void playLooping()
+    {
+        if (! edit()) return;
+        auto& tr = edit()->getTransport();
+        tr.setLoopRange ({ te::TimePosition(), te::TimePosition::fromSeconds (6.0) });
+        tr.looping = true;
+        if (! tr.isPlaying()) tr.play (false);
+    }
+
+    int pluginsOn (bool master)
+    {
+        if (! edit()) return -1;
+        if (master) return edit()->getMasterPluginList().size();
+        auto t = tracks();
+        return t.isEmpty() ? -1 : t[0]->pluginList.size();
+    }
+
+    int pluginsBefore = 0;
+    bool menuItemRan = false;
+
+    /** Clicks a mixer strip's + button; the menu it builds goes to the hook, and the item is chosen
+        afterwards, from the message loop, as when a person picks it. */
+    void insertFromStrip (bool master, const juce::StringArray& path)
+    {
+        pluginsBefore = pluginsOn (master);
+        menuItemRan = false;
+        auto* b = findButton (&mc, master ? "mixer.addInsert.master" : "mixer.addInsert");
+        if (b == nullptr) { log ("  no + button showing"); return; }
+        tonkori::ui::insertMenuHook() = [this, path] (const juce::PopupMenu& m)
+        {
+            auto* self = this;
+            const auto where = path;                              // copies: clearing the hook destroys this lambda
+            const juce::PopupMenu menu (m);
+            tonkori::ui::insertMenuHook() = nullptr;
+            juce::MessageManager::callAsync ([self, menu, where] { self->menuItemRan = runMenuPath (menu, where); });
+        };
+        b->triggerClick();
+    }
+
+    /** A library like a studio Mac's: 300 plug-ins, one vendor with 120, several categories over 28.
+        The descriptions don't load (no files); they exercise the menus built from them. */
+    void fakeLibrary()
+    {
+        auto& list = mc.engine.getPluginManager().knownPluginList;
+        const char* cats[] { "Dynamics", "EQ", "Reverb", "Delay", "Distortion", "Modulation" };
+        for (int i = 0; i < 300; ++i)
+        {
+            juce::PluginDescription d;
+            d.manufacturerName = i < 120 ? "Waves" : i < 200 ? "FabFilter" : "Vendor " + juce::String (i % 9);
+            d.name = d.manufacturerName + " Robot " + juce::String (i);
+            d.descriptiveName = d.name;
+            d.pluginFormatName = i % 2 == 0 ? "VST3" : "AudioUnit";
+            d.category = i % 10 == 9 ? "Instrument|Synth" : juce::String ("Fx|") + cats[i % 6];
+            d.isInstrument = i % 10 == 9;
+            d.fileOrIdentifier = "/Library/Audio/Plug-Ins/Robot/" + d.name + (i % 2 == 0 ? ".vst3" : ".component");
+            d.uniqueId = d.deprecatedUid = 0x7000 + i;
+            d.numInputChannels = d.isInstrument ? 0 : 2;
+            d.numOutputChannels = 2;
+            list.addType (d);
+        }
+    }
+
+    int hookedItems = -1;
+
+    void buildMenusScript()
+    {
+        S ("A studio-sized plug-in library (300, one vendor with 120)", [this] { fakeLibrary(); },
+           [this]
+           {
+               auto* s = tonkori::plugins::Service::get();
+               return s != nullptr && s->entries().size() >= 300 ? juce::String() : juce::String ("the library didn't take the plug-ins");
+           }, 300);
+        S ("New Session", [this] { answer (sessions().getChildFile ("Menus Session")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("Menus Session") ? juce::String() : "current session is " + current().getFileName(); });
+        S ("Import Audio (stereo)", [this] { answer (tone); invoke (Cmd::importAudio); },
+           [this] { return clips().isEmpty() ? juce::String ("no clip") : juce::String(); }, 1500);
+        S ("Import Audio (drums)", [this] { answer (drums); invoke (Cmd::importAudio); },
+           [this] { return clips().size() < 2 ? juce::String ("no second clip") : juce::String(); }, 1500);
+        S ("Import MIDI File", [this] { answer (midi); invoke (Cmd::importMidi); },
+           [this] { return countMidiClips() == 0 ? juce::String ("no MIDI clip") : juce::String(); }, 1500);
+        S ("Play, looping", [this] { playLooping(); },
+           [this] { return isPlaying() ? juce::String() : juce::String ("not playing"); }, 800);
+        S ("Show Mixer", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); },
+           [this] { return mc.mixer != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("the mixer isn't showing"); }, 600);
+
+        for (bool master : { true, false })
+            S (juce::String ("Mixer ") + (master ? "master" : "track 1") + " strip, + opens the insert menu (300 plug-ins)", [this, master]
+               {
+                   hookedItems = -1;
+                   tonkori::ui::insertMenuHook() = [this] (const juce::PopupMenu& m)
+                   {
+                       int n = 0;
+                       for (juce::PopupMenu::MenuItemIterator it (m, true); it.next();) if (it.getItem().action) ++n;
+                       auto* self = this;
+                       tonkori::ui::insertMenuHook() = nullptr;
+                       self->hookedItems = n;
+                   };
+                   if (auto* b = findButton (&mc, master ? "mixer.addInsert.master" : "mixer.addInsert")) b->triggerClick();
+               },
+               [this] { return hookedItems >= 300 ? juce::String() : "the menu had " + juce::String (hookedItems) + " plug-in items"; }, 500);
+
+        std::vector<juce::StringArray> items;
+        for (auto& fx : tonkori::fx::catalogue()) items.push_back ({ "Tonkori Built-in", fx.info.category, fx.info.name });
+        for (auto& b : tonkori::ui::builtIns()) items.push_back ({ "Tonkori Built-in", "Engine classics", b.name });
+        for (bool master : { true, false })
+            for (auto& path : items)
+                S (juce::String ("Mixer ") + (master ? "master" : "track 1") + " strip, + > " + path.joinIntoString (" > "),
+                   [this, master, path] { playLooping(); insertFromStrip (master, path); },
+                   [this, master]
+                   {
+                       if (! menuItemRan) return juce::String ("the menu item didn't run");
+                       const auto limits = mc.engine.getEngineBehaviour().getEditLimits();
+                       const int full = master ? limits.maxNumMasterPlugins : limits.maxPluginsOnTrack;
+                       const int expected = pluginsBefore >= full ? pluginsBefore : pluginsBefore + 1;    // a full chain says so and adds nothing
+                       if (pluginsOn (master) != expected) return "plug-ins " + juce::String (pluginsBefore) + " -> " + juce::String (pluginsOn (master));
+                       return isPlaying() ? juce::String() : juce::String ("playback stopped");
+                   }, 500);
+
+        buildWindowSteps();
+        buildCommandSteps();
+    }
+
+    tonkori::ui::TransportPanel* transportPanel()
+    {
+        return mc.transportWindow != nullptr ? dynamic_cast<tonkori::ui::TransportPanel*> (mc.transportWindow->getContentComponent()) : nullptr;
+    }
+
+    bool clickId (const juce::String& id)
+    {
+        if (auto* b = findButton (&mc, id)) { b->triggerClick(); return true; }
+        log ("  no button " + id);
+        return false;
+    }
+
+    /** The close button of a window, as a person clicks it. */
+    static void closeWindow (juce::DocumentWindow* w)
+    {
+        if (w != nullptr) w->closeButtonPressed();
+    }
+
+    juce::String barAt (int bar)
+    {
+        if (! edit()) return {};
+        te::tempo::BarsAndBeats bb;
+        bb.bars = bar;
+        return mc.view->format (edit()->tempoSequence.toTime (bb), tonkori::ui::TimeFormat::barsBeats);
+    }
+
+    void buildWindowSteps()
+    {
+        using D = tonkori::ui::TransportPanel::Display;
+        S ("Floating Transport opens", [this] { invoke (Cmd::transportWindow); },
+           [this] { return transportPanel() != nullptr && transportPanel()->isShowing() ? juce::String() : juce::String ("no transport window"); }, 600);
+        const std::pair<D, const char*> displays[] { { D::timecode, "timecode" }, { D::barsBeats, "bars|beats" }, { D::both, "both" }, { D::minSec, "min:sec" } };
+        for (auto& [d, name] : displays)
+            S (juce::String ("Floating Transport shows ") + name, [this, d = d] { if (auto* p = transportPanel()) p->setDisplay (d); },
+               [this, d = d]
+               {
+                   auto* p = transportPanel();
+                   if (p == nullptr) return juce::String ("no transport window");
+                   const auto a = p->primaryText(), b = p->secondaryText();
+                   const bool ok = d == D::timecode ? a.containsChar (':') && b.isEmpty()
+                                 : d == D::barsBeats ? a.containsChar ('.') && ! a.containsChar (':')
+                                 : d == D::both ? a.containsChar (':') && b.containsChar ('.')
+                                 : a.containsChar (':') && a.containsChar ('.');
+                   return ok ? juce::String() : "shows \"" + a + "\" / \"" + b + "\"";
+               }, 400);
+        S ("Floating Transport: stop", [this] { clickId ("transport.stop"); },
+           [this] { return isPlaying() ? juce::String ("still playing") : juce::String(); }, 500);
+        S ("Floating Transport: to start, next bar twice", [this] { clickId ("transport.start"); clickId ("transport.forward"); clickId ("transport.forward"); },
+           [this]
+           {
+               if (auto* p = transportPanel()) p->setDisplay (tonkori::ui::TransportPanel::Display::barsBeats);
+               const auto at = mc.view->format (mc.view->insertMarker, tonkori::ui::TimeFormat::barsBeats);
+               return at == barAt (2) ? juce::String() : "at " + at + ", expected " + barAt (2);
+           }, 500);
+        S ("Floating Transport: previous bar", [this] { clickId ("transport.back"); },
+           [this]
+           {
+               const auto at = mc.view->format (mc.view->insertMarker, tonkori::ui::TimeFormat::barsBeats);
+               return at == barAt (1) ? juce::String() : "at " + at + ", expected " + barAt (1);
+           }, 500);
+        S ("Floating Transport: loop and click on", [this] { if (edit()) { edit()->getTransport().looping = false; edit()->clickTrackEnabled = false; } clickId ("transport.loop"); clickId ("transport.click"); },
+           [this] { return edit() && edit()->getTransport().looping.get() && edit()->clickTrackEnabled.get() ? juce::String() : juce::String ("loop or click not on"); }, 500);
+        S ("Floating Transport: click off", [this] { clickId ("transport.click"); },
+           [this] { return edit() && ! edit()->clickTrackEnabled.get() ? juce::String() : juce::String ("click still on"); }, 400);
+        S ("Floating Transport: play", [this] { clickId ("transport.play"); },
+           [this] { return isPlaying() ? juce::String() : juce::String ("not playing"); }, 600);
+        S ("Floating Transport closes with its close button", [this] { closeWindow (mc.transportWindow.get()); },
+           [this] { return mc.transportWindow == nullptr ? juce::String() : juce::String ("still open"); }, 500);
+        S ("Floating Transport again (Cmd-Opt-1)", [this] { invoke (Cmd::transportWindow); },
+           [this] { return transportPanel() != nullptr ? juce::String() : juce::String ("no transport window"); }, 500);
+        S ("Mixer window closes with its close button", [this] { closeWindow (mc.mixerWindow.get()); },
+           [this] { return mc.mixerWindow == nullptr && ! mc.view->showMixer ? juce::String() : juce::String ("still open"); }, 500);
+        S ("Show Mixer: floating", [this] { invoke (Cmd::toggleMixer); },
+           [this] { return mc.mixerWindow != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("not floating"); }, 500);
+        S ("Dock Mixer in the Main Window", [this] { invoke (Cmd::dockMixer); },
+           [this] { return mc.mixerWindow == nullptr && mc.mixer->isShowing() && mc.mixer->getParentComponent() == &mc ? juce::String() : juce::String ("not docked"); }, 500);
+        S ("Mixer + on the docked master strip", [this] { playLooping(); insertFromStrip (true, { "Tonkori Built-in", "EQ", "Parametric EQ" }); },
+           [this] { return menuItemRan ? juce::String() : juce::String ("the menu item didn't run"); }, 500);
+        S ("Float the Mixer again", [this] { invoke (Cmd::dockMixer); },
+           [this] { return mc.mixerWindow != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("not floating"); }, 500);
+    }
+
+    /** Every command in every menu, three times (a clip selected, a time range, nothing), with the
+        session playing: whatever a person might pick live must not bring the app down. */
+    void buildCommandSteps()
+    {
+        static const std::set<juce::CommandID> skip { Cmd::burnCd, Cmd::revealSession, Cmd::fullScreen,   // the system's, not ours
+                                                      Cmd::pluginScanNew, Cmd::pluginRescanAll, Cmd::pluginRetryFailed,   // scans every plug-in on the machine
+                                                      Cmd::closeSession, Cmd::revertToSaved };            // last, below
+        static const std::set<juce::CommandID> twice { Cmd::record, Cmd::engineOnOff, Cmd::recLock, Cmd::bgRecToggle };   // back as they were
+        const char* passes[] { "clip selected", "time range selected", "nothing selected" };
+        for (int pass = 0; pass < 3; ++pass)
+            for (auto& d : commandTable())
+            {
+                if (skip.count (d.id) > 0) continue;
+                const auto id = d.id;
+                S (juce::String ("[") + passes[pass] + "] " + d.category + " > " + d.name, [this, pass, id]
+                   {
+                       playLooping();
+                       if (mc.view != nullptr)
+                       {
+                           auto& sm = mc.selectionManager;
+                           sm.deselectAll();
+                           mc.view->timeSelection.reset();
+                           if (pass == 0) for (auto* c : clips()) if (dynamic_cast<te::AudioClipBase*> (c)) { sm.selectOnly (c); break; }
+                           if (pass == 1)
+                           {
+                               if (! tracks().isEmpty()) sm.selectOnly (tracks()[0]);
+                               mc.view->timeSelection = te::TimeRange (te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (3.0));
+                           }
+                       }
+                       invoke (id);
+                       if (twice.count (id) > 0)
+                           juce::Timer::callAfterDelay (250, [this, id] { invoke (id); });
+                   },
+                   [this] { return edit() != nullptr ? juce::String() : juce::String ("no session"); }, 250);
+            }
+        S ("Revert to Saved", [this] { invoke (Cmd::save); invoke (Cmd::revertToSaved); },
+           [this] { return edit() != nullptr ? juce::String() : juce::String ("no session"); }, 1500);
+        S ("Close Session", [this] { invoke (Cmd::closeSession); },
+           [this] { return juce::String(); }, 1500);
     }
 
     void fileMenuTick()

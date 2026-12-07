@@ -179,6 +179,8 @@ namespace
             { Cmd::zoomBack,           "Zoom Back",               "View", { KP ('x', 0, 0) } },
             { Cmd::follow,             "Follow Playhead",         "View", { KP ('f', cmdKey | shiftKey, 0) } },
             { Cmd::toggleMixer,        "Show/Hide Mixer",         "View", { KP ('m', cmdKey | altKey, 0) } },
+            { Cmd::dockMixer,          "Dock Mixer in the Main Window", "View", {} },
+            { Cmd::transportWindow,    "Floating Transport",      "View", { KP (KP::numberPad1, cmdKey, 0), KP ('1', cmdKey | altKey, 0) } },
             { Cmd::toggleInspector,    "Show/Hide Inspector",     "View", { KP ('i', cmdKey | altKey, 0) } },
             { Cmd::videoWindow,        "Show/Hide Video Window",  "View", { KP ('9', cmdKey | altKey, 0) } },
             { Cmd::loudnessWindow,     "Loudness Meter",          "View", { KP ('u', cmdKey | altKey, 0) } },
@@ -270,6 +272,8 @@ MainComponent::MainComponent()
     engine.getPluginManager().knownPluginList.setCustomScanner (std::make_unique<tonkori::scan::OutOfProcessScanner>());
     // Tonkori's own processors: hosted through their own plug-in format, always in the list.
     engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::fx::Format>());
+    // the engine ships this one without registering it (Tonkori Built-in > Engine classics > Impulse response)
+    engine.getPluginManager().createBuiltInType<te::ImpulseResponsePlugin>();
     tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
     pluginService = std::make_unique<tonkori::plugins::Service> (engine);
     meterHub = std::make_unique<tonkori::ui::MeterHub> (engine);
@@ -334,6 +338,7 @@ MainComponent::MainComponent()
     setApplicationCommandManagerToWatch (&commandManager);
 
     setSize (1480, 900);
+    floatingLevels = std::make_unique<tui::FloatingLevels> (*this);   // the other windows above this one while Tonkori is in front
 }
 
 MainComponent::~MainComponent()
@@ -349,6 +354,9 @@ MainComponent::~MainComponent()
     stopTimer();
     settingsWindow = nullptr;
     meterBridgeWindow = nullptr;
+    floatingLevels = nullptr;
+    transportWindow = nullptr;
+    mixerWindow = nullptr;
     mixer = nullptr;
     meterHub = nullptr;
     takeLogWindow = nullptr;
@@ -371,6 +379,8 @@ MainComponent::~MainComponent()
     engine.getDeviceManager().setGlobalOutputAudioProcessor (nullptr);
     saveCurrentEdit();
     engine.getDeviceManager().removeChangeListener (this);
+    transportWindow = nullptr;
+    mixerWindow = nullptr;
     mixer = nullptr;
     inspector = nullptr;
     arrange = nullptr;
@@ -495,6 +505,9 @@ void MainComponent::loadEdit (const juce::File& requested)
     bool showInspector = true, showMixer = false;
     if (view) { fmt = view->timeFormat; fps = view->fpsIndex; showInspector = view->showInspector; showMixer = view->showMixer; }
 
+    // the floating windows show this session: they go with it (and come back with the next)
+    transportWindow = nullptr;
+    mixerWindow = nullptr;
     mixer = nullptr;
     inspector = nullptr;
     arrange = nullptr;
@@ -656,6 +669,90 @@ void MainComponent::buildEditWindow()
     addAndMakeVisible (*arrange);
     addChildComponent (*inspector);
     addChildComponent (*mixer);
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        if (safe == nullptr) return;
+        safe->placeMixer();
+        if (safe->transportWanted) safe->showTransportWindow (true);
+    });
+}
+
+//==============================================================================
+// Floating mixer and transport
+
+void MainComponent::placeMixer()
+{
+    if (view == nullptr || mixer == nullptr) { mixerWindow = nullptr; return; }
+    const bool floating = view->showMixer && ! mixerDocked();
+    if (floating)
+    {
+        if (mixerWindow == nullptr)
+        {
+            // closing: after the window's own handler returns (closing deletes the window)
+            mixerWindow = std::make_unique<tui::FloatingWindow> ("Mixer", "tkMixerWindow", props(), commandManager.getKeyMappings(),
+                [safe = juce::Component::SafePointer<MainComponent> (this)]
+                {
+                    juce::MessageManager::callAsync ([safe]
+                    {
+                        if (safe == nullptr || safe->view == nullptr) return;
+                        safe->view->showMixer = false;
+                        safe->placeMixer();
+                        safe->view->changed();
+                    });
+                });
+            mixerWindow->setResizeLimits (320, 260, 8000, 3000);
+            mixerWindow->setContentNonOwned (mixer.get(), false);
+            const int strips = edit != nullptr ? te::getAudioTracks (*edit).size() : 4;
+            mixerWindow->open (juce::jlimit (480, 1600, 92 * (strips + 1) + 80), 440);
+        }
+        mixer->setVisible (true);
+    }
+    else
+    {
+        if (mixerWindow != nullptr)
+        {
+            mixerWindow->saveState();
+            mixerWindow->clearContentComponent();
+            mixerWindow = nullptr;
+        }
+        if (mixer->getParentComponent() != this) addChildComponent (*mixer);
+    }
+    resized();
+    commandManager.commandStatusChanged();
+}
+
+void MainComponent::showTransportWindow (bool show)
+{
+    transportWanted = show;
+    if (! show || view == nullptr || edit == nullptr)
+    {
+        transportWindow = nullptr;
+        commandManager.commandStatusChanged();
+        return;
+    }
+    if (transportWindow == nullptr)
+    {
+        auto* panel = new tui::TransportPanel (*view, props(),
+            { Cmd::goToStart, Cmd::playStop, Cmd::record, Cmd::loopSelection, Cmd::metronome },
+            [this] (int id) { commandManager.invokeDirectly (id, false); },
+            [this] (te::TimePosition t)
+            {
+                if (edit == nullptr) return;
+                setInsertMarker (t);
+                edit->getTransport().setPosition (t);
+            },
+            [this] { return syncStatusText(); });
+        transportWindow = std::make_unique<tui::FloatingWindow> ("Transport", "tkTransportWindow", props(), commandManager.getKeyMappings(),
+            [safe = juce::Component::SafePointer<MainComponent> (this)]
+            {
+                juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->showTransportWindow (false); });
+            });
+        transportWindow->setContentOwned (panel, false);
+        transportWindow->setResizeLimits (300, 150, 3000, 1400);
+        transportWindow->open (520, 230);
+    }
+    transportWindow->toFront (false);
+    commandManager.commandStatusChanged();
 }
 
 void MainComponent::newSession()
@@ -3385,7 +3482,7 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
     if (view && source == view.get())
     {
         if (inspector && inspector->isVisible() != view->showInspector) resized();
-        if (mixer && mixer->isVisible() != view->showMixer) resized();
+        if (mixer && (mixer->isShowing() || mixerWindow != nullptr) != view->showMixer) placeMixer();
     }
     commandManager.commandStatusChanged();
 }
@@ -3402,10 +3499,11 @@ void MainComponent::resized()
     statusBar.setBounds (r.removeFromBottom (26));
     if (toolbar) toolbar->setBounds (r.removeFromTop (tui::Toolbar::totalHeight));
 
-    if (view && mixer)
+    if (view && mixer && mixer->getParentComponent() == this)
     {
-        mixer->setVisible (view->showMixer);
-        if (view->showMixer) mixer->setBounds (r.removeFromBottom (juce::jmin (300, r.getHeight() / 2)));
+        const bool docked = view->showMixer && mixerWindow == nullptr;
+        mixer->setVisible (docked);
+        if (docked) mixer->setBounds (r.removeFromBottom (juce::jmin (300, r.getHeight() / 2)));
     }
     if (view && inspector)
     {
@@ -3451,6 +3549,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::zoomBack:      info.setActive (previousView.has_value()); break;
         case Cmd::follow:        info.setTicked (view->follow); break;
         case Cmd::toggleMixer:   info.setTicked (view->showMixer); break;
+        case Cmd::dockMixer:     info.setTicked (mixerDocked()); break;
+        case Cmd::transportWindow: info.setTicked (transportWindow != nullptr); break;
         case Cmd::toggleInspector: info.setTicked (view->showInspector); break;
         case Cmd::toggleAutoFade:  info.setTicked (fades::isAutoFadeOn (*edit)); break;
         case Cmd::snapToggle:    info.setTicked (view->mode == tui::EditMode::grid); break;
@@ -3702,7 +3802,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::zoomToSelection: zoomToSelection(); break;
         case Cmd::zoomBack:        zoomBack(); break;
         case Cmd::follow:          vs.follow = ! vs.follow; break;
-        case Cmd::toggleMixer:     vs.showMixer = ! vs.showMixer; resized(); break;
+        case Cmd::toggleMixer:     vs.showMixer = ! vs.showMixer; placeMixer(); break;
+        case Cmd::dockMixer:       props().setValue ("tkMixerDocked", ! mixerDocked()); vs.showMixer = true; placeMixer(); break;
+        case Cmd::transportWindow: showTransportWindow (transportWindow == nullptr); break;
         case Cmd::toggleInspector: vs.showInspector = ! vs.showInspector; resized(); break;
 
         case Cmd::insertAudioTrack: insertTrack (false); break;
@@ -4007,7 +4109,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         }
         case 9:   // Window
-            add (m, { Cmd::toggleInspector, Cmd::toggleMixer }); m.addSeparator();
+            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::transportWindow }); m.addSeparator();
             add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help

@@ -49,20 +49,23 @@ namespace tonkori::ui
         return b;
     }
 
-    /** Adds entries to a menu; large groups are split by vendor so no list runs off the screen. */
+    /** Adds entries to a menu so no list runs off the screen: up to 28 as they are; more, from
+        several vendors, a submenu per vendor; more from one vendor, alphabetical runs. Each level
+        splits differently, so it always ends (a vendor with over 28 plug-ins once made it recurse
+        until the stack overflowed: the crash adding an insert on a Mac with a large library). */
     inline void addEntries (juce::PopupMenu& m, const std::vector<const tonkori::plugins::Entry*>& entries,
                             std::function<void (const tonkori::plugins::Entry&)> choose, bool showVendor)
     {
         using tonkori::plugins::Entry;
+        constexpr size_t perMenu = 28;
         auto label = [showVendor] (const Entry& e)
         {
             return (e.favourite ? juce::String::charToString (0x2605) + " " : juce::String()) + e.name
                    + (showVendor ? "  (" + e.vendor + ")" : juce::String());
         };
-
-        if (entries.size() <= 28)
+        auto addFlat = [&m, &choose, &label] (const std::vector<const Entry*>& list)
         {
-            for (auto* e : entries)
+            for (auto* e : list)
             {
                 const auto key = e->key;
                 m.addItem (label (*e), [key, choose]
@@ -70,35 +73,87 @@ namespace tonkori::ui
                     if (auto* s = tonkori::plugins::Service::get()) if (auto* x = s->find (key)) choose (*x);
                 });
             }
-            return;
-        }
+        };
+
+        if (entries.size() <= perMenu) { addFlat (entries); return; }
 
         std::map<juce::String, std::vector<const Entry*>> byVendor;
         for (auto* e : entries) byVendor[e->vendor.isNotEmpty() ? e->vendor : juce::String ("Unknown vendor")].push_back (e);
-        for (auto& [vendor, list] : byVendor)
+        if (byVendor.size() > 1)
         {
+            for (auto& [vendor, list] : byVendor)
+            {
+                juce::PopupMenu sub;
+                addEntries (sub, list, choose, false);                 // one vendor now: never split by vendor again
+                m.addSubMenu (vendor + "  (" + juce::String ((int) list.size()) + ")", sub);
+            }
+            return;
+        }
+
+        // one vendor with many: alphabetical runs of up to 28, labelled by their first and last names
+        auto sorted = entries;
+        std::sort (sorted.begin(), sorted.end(), [] (const Entry* a, const Entry* b) { return a->name.compareNatural (b->name) < 0; });
+        for (size_t i = 0; i < sorted.size(); i += perMenu)
+        {
+            const auto end = juce::jmin (sorted.size(), i + perMenu);
             juce::PopupMenu sub;
-            addEntries (sub, list, choose, false);
-            m.addSubMenu (vendor + "  (" + juce::String ((int) list.size()) + ")", sub);
+            for (size_t k = i; k < end; ++k)
+            {
+                const auto key = sorted[k]->key;
+                sub.addItem (label (*sorted[k]), [key, choose]
+                {
+                    if (auto* s = tonkori::plugins::Service::get()) if (auto* x = s->find (key)) choose (*x);
+                });
+            }
+            m.addSubMenu (sorted[i]->name.substring (0, 18) + juce::String (" ") + juce::String::charToString (0x2013) + " " + sorted[end - 1]->name.substring (0, 18), sub);
         }
     }
 
+    /** For the robot: when set, it is given the insert menu instead of the menu being shown, and
+        runs an item later, as a person choosing it would. */
+    inline std::function<void (const juce::PopupMenu&)>& insertMenuHook()
+    {
+        static std::function<void (const juce::PopupMenu&)> hook;
+        return hook;
+    }
+
+    /** Whether a chain has room for one more plug-in; if not, says so (instead of nothing happening). */
+    inline bool roomIn (te::PluginList& list)
+    {
+        if (list.canInsertPlugin()) return true;
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "No room for another plug-in",
+                                                "This chain holds " + juce::String (list.size()) + " plug-ins, its most. Remove one to add another.");
+        return false;
+    }
+
+    using ListOf = std::function<te::PluginList*()>;
+
     /** The insert menu: search first, then recent, favourites, categories, vendors, instruments,
-        Tonkori's built-ins, and the manager. */
-    inline void showAddPluginMenu (te::Edit& edit, te::PluginList& list, std::function<int()> insertIndex,
+        Tonkori's built-ins, and the manager. Its items run after the menu closes, so they hold the
+        session weakly and ask for the chain (listOf) when chosen: a session closed or a track
+        deleted in between makes them do nothing. */
+    inline void showAddPluginMenu (te::Edit& edit, ListOf listOf, std::function<int()> insertIndex,
                                    juce::Component* target, std::function<void()> onAdded = {})
     {
         namespace tp = tonkori::plugins;
         auto* service = tp::Service::get();
-        te::Edit* editPtr = &edit;
-        te::PluginList* listPtr = &list;
+        const te::Selectable::WeakRef weakEdit (&edit);
 
-        auto insertEntry = [editPtr, listPtr, insertIndex, onAdded] (const tp::Entry& e)
+        // the session and chain, if both are still there
+        auto targetNow = [weakEdit, listOf]() -> std::pair<te::Edit*, te::PluginList*>
         {
-            if (auto* s = tp::Service::get())
-                if (s->insert (*editPtr, *listPtr, insertIndex(), e) != nullptr && onAdded) onAdded();
+            auto* e = dynamic_cast<te::Edit*> (weakEdit.get());
+            auto* l = e != nullptr ? listOf() : nullptr;
+            return { l != nullptr ? e : nullptr, l };
         };
 
+        auto insertEntry = [targetNow, insertIndex, onAdded] (const tp::Entry& e)
+        {
+            auto [ed, list] = targetNow();
+            if (list == nullptr || ! roomIn (*list)) return;
+            if (auto* s = tp::Service::get())
+                if (s->insert (*ed, *list, insertIndex(), e) != nullptr && onAdded) onAdded();
+        };
         juce::PopupMenu m;
         m.addItem ("Search Plug-ins...", [insertEntry] { tp::ui::showSearch (false, insertEntry); });
         m.addSeparator();
@@ -171,16 +226,18 @@ namespace tonkori::ui
             for (auto& fx : tonkori::fx::catalogue())
             {
                 const auto id = fx.info.id;
-                byCategory[fx.info.category].addItem (fx.info.name, [editPtr, listPtr, insertIndex, id, onAdded]
+                byCategory[fx.info.category].addItem (fx.info.name, [targetNow, insertIndex, id, onAdded]
                 {
+                    auto [ed, list] = targetNow();
+                    if (list == nullptr || ! roomIn (*list)) return;
                     auto proc = tonkori::fx::create (id);
                     if (proc == nullptr) return;
                     juce::PluginDescription d;
                     proc->fillInPluginDescription (d);
-                    if (auto p = editPtr->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
+                    if (auto p = ed->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
                     {
-                        editPtr->getUndoManager().beginNewTransaction ("Insert " + d.name);
-                        listPtr->insertPlugin (p, insertIndex(), nullptr);
+                        ed->getUndoManager().beginNewTransaction ("Insert " + d.name);
+                        list->insertPlugin (p, insertIndex(), nullptr);
                         p->showWindowExplicitly();
                         if (onAdded) onAdded();
                     }
@@ -194,12 +251,14 @@ namespace tonkori::ui
         for (auto& b : builtIns())
         {
             const juce::String type (b.type);
-            classic.addItem (b.name, [editPtr, listPtr, insertIndex, type, onAdded]
+            classic.addItem (b.name, [targetNow, insertIndex, type, onAdded]
             {
-                if (auto p = editPtr->getPluginCache().createNewPlugin (type, {}))
+                auto [ed, list] = targetNow();
+                if (list == nullptr || ! roomIn (*list)) return;
+                if (auto p = ed->getPluginCache().createNewPlugin (type, {}))
                 {
-                    editPtr->getUndoManager().beginNewTransaction ("Insert plugin");
-                    listPtr->insertPlugin (p, insertIndex(), nullptr);
+                    ed->getUndoManager().beginNewTransaction ("Insert plugin");
+                    list->insertPlugin (p, insertIndex(), nullptr);
                     p->showWindowExplicitly();
                     if (onAdded) onAdded();
                 }
@@ -211,13 +270,28 @@ namespace tonkori::ui
         m.addItem ("Plug-in Manager...", [] { tp::ui::showManager(); });
         m.addItem ("Scan for New Plug-ins...", [] { tp::ui::showScanWindow (tp::Service::ScanMode::newOnly); });
 
+        if (auto& hook = insertMenuHook()) { hook (m); return; }
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target));
     }
 
+    /** A track's inserts: the track held weakly (deleted: the menu's items do nothing). */
     inline void showAddPluginMenu (te::Track& track, juce::Component* target, std::function<void()> onAdded = {})
     {
-        te::Track::Ptr t (&track);
-        showAddPluginMenu (track.edit, track.pluginList, [t] { return t ? insertIndexFor (*t) : 0; }, target, std::move (onAdded));
+        const te::Selectable::WeakRef weak (&track);
+        showAddPluginMenu (track.edit,
+                           [weak]() -> te::PluginList* { auto* t = dynamic_cast<te::Track*> (weak.get()); return t != nullptr ? &t->pluginList : nullptr; },
+                           [weak] { auto* t = dynamic_cast<te::Track*> (weak.get()); return t != nullptr ? insertIndexFor (*t) : 0; },
+                           target, std::move (onAdded));
+    }
+
+    /** The master's inserts. */
+    inline void showAddMasterPluginMenu (te::Edit& edit, juce::Component* target, std::function<void()> onAdded = {})
+    {
+        const te::Selectable::WeakRef weak (&edit);
+        showAddPluginMenu (edit,
+                           [weak]() -> te::PluginList* { auto* e = dynamic_cast<te::Edit*> (weak.get()); return e != nullptr ? &e->getMasterPluginList() : nullptr; },
+                           [weak] { auto* e = dynamic_cast<te::Edit*> (weak.get()); return e != nullptr ? e->getMasterPluginList().size() : 0; },
+                           target, std::move (onAdded));
     }
 
     /** Slot label: name, plus why it isn't running if it failed to load. */
@@ -240,14 +314,17 @@ namespace tonkori::ui
         m.addItem (2, "Bypass", true, ! p.isEnabled());
         m.addSeparator();
         m.addItem (3, "Remove");
-        te::Plugin::Ptr ptr (&p);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [ptr, onChange] (int r)
+        // weakly: chosen after the menu closes, when the plug-in or the session may be gone
+        const te::Selectable::WeakRef weakPlugin (&p), weakEdit (&p.edit);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [weakPlugin, weakEdit, onChange] (int r)
         {
-            if (ptr == nullptr) return;
+            auto* plugin = dynamic_cast<te::Plugin*> (weakPlugin.get());
+            if (r == 0 || plugin == nullptr || weakEdit.get() == nullptr) return;
+            te::Plugin::Ptr ptr (plugin);
             if (r == 1) ptr->showWindowExplicitly();
             if (r == 2) ptr->setEnabled (! ptr->isEnabled());
             if (r == 3) { ptr->edit.getUndoManager().beginNewTransaction ("Remove plugin"); ptr->deleteFromParent(); }
-            if (r != 0 && onChange) onChange();
+            if (onChange) onChange();
         });
     }
 }

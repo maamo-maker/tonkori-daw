@@ -27,6 +27,16 @@ namespace tonkori
         bool autoAddClipEdgeFades() override            { return false; }
         bool shouldOpenAudioInputByDefault() override   { return true; }
 
+        // The engine's defaults (16 on a track, counting its fader, meter and sends; 4 on the master)
+        // are too few for mixing and mastering chains; the engine only checks them on insert.
+        te::EditLimits getEditLimits() override
+        {
+            te::EditLimits l;
+            l.maxPluginsOnTrack = 48;
+            l.maxNumMasterPlugins = 24;
+            return l;
+        }
+
         // Numeric fade curves, per-clip fade on/off and session auto-fades (engine patch 0001).
         te::FadeOverride getFadeOverride (const te::AudioClipBase& clip, bool isFadeIn) override
         {

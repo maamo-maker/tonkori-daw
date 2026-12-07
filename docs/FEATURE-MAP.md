@@ -118,6 +118,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Function | From | Status |
 |---|---|---|
 | Live transport (Space returns to insert marker, Shift+Space continues) | LV | ✓ |
+| Floating transport window (timecode, bars\|beats or both; locate by typing) | PT, PX, CB | ✓ build 29 |
+| Mixer in its own window (another screen), or docked | PT, PX, CB, LV | ✓ build 29 |
 | Loop brace, follow playhead, metronome | all | ✓ |
 | Clip launcher (Session view) on the same clips | LV | M3 |
 | Markers / memory locations, marker list | PT, PX, CB | ✓ |
