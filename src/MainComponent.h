@@ -44,9 +44,23 @@
 #include "ui/CdWindow.h"
 #include "engine/CdImage.h"
 #include "platform/CdBurner.h"
+#include "platform/MacFiles.h"
 #include "ui/ProgressJob.h"
+#include "testing/RobotOptions.h"
+#include "engine/VirtualAudioDevice.h"
+#include "safety/Safety.h"
 
 using namespace tracktion::literals;
+
+class MainComponent;
+class Robot;
+namespace tonkori::testing { std::unique_ptr<RobotBase> makeRobot (MainComponent&); }
+
+namespace tonkori
+{
+    /** Shows a file in the Finder (nothing while the robot tester runs). */
+    inline void reveal (const juce::File& f) { if (! testing::robotActive()) f.revealToUser(); }
+}
 
 //==============================================================================
 /** Commands, keyed to Ableton Live 12's default Mac shortcuts (Live manual ch. 42).
@@ -142,6 +156,9 @@ public:
     void importFiles (const juce::StringArray&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
     juce::ApplicationCommandManager& getCommandManager() { return commandManager; }
     te::Edit* getEditForTesting() const { return edit.get(); }
+    /** Opens a session (from the Finder or the command line). */
+    void openSessionFile (const juce::File& f) { loadEdit (f); }
+    void flashStatus (const juce::String& s) { statusBar.flashMessage (s); }
 
     // ApplicationCommandTarget
     juce::ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
@@ -378,6 +395,25 @@ private:
     void zoomBack();
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
+
+    // File dialogs: native normally, JUCE's own while the robot tester drives them
+    std::shared_ptr<juce::FileChooser> makeChooser (const juce::String& title, const juce::File& start = {}, const juce::String& pattern = {})
+    {
+        return std::make_shared<juce::FileChooser> (title, start, pattern, ! tonkori::testing::robotActive());
+    }
+    /** Can this file be opened as a session? (an XML session with an EDIT root) */
+    static bool isReadableSession (const juce::File&, juce::String& why);
+
+    // Crash containment, autosave, recovery (MainSafety.inc)
+    void onPluginCrashed (te::ExternalPlugin&);
+    void autosaveNow();
+    void autosaveIfDue();
+    void offerRecoveryIfNeeded (const tonkori::safety::LastRun&);
+    double lastAutosave = 0;
+    static constexpr double autosaveIntervalMs = 60000.0;
+
+    friend class Robot;
+    std::unique_ptr<tonkori::testing::RobotBase> robot;      // last: goes first
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

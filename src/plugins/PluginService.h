@@ -2,6 +2,8 @@
 
 #include <JuceHeader.h>
 #include "PluginLibrary.h"
+#include "../safety/Safety.h"
+#include "../testing/RobotOptions.h"
 
 namespace te = tracktion;
 
@@ -118,6 +120,18 @@ namespace tonkori::plugins
         /** Creates the plug-in (not yet inserted) and remembers it as recently used. */
         te::Plugin::Ptr create (te::Edit& edit, const Entry& e)
         {
+            // A plug-in that crashed before: ask first
+            tonkori::safety::Quarantine q (engine.getPropertyStorage().getPropertiesFile());
+            const auto id = e.preferred.createIdentifierString();
+            if (q.contains (id) && ! tonkori::testing::robotActive())
+            {
+                if (! juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::WarningIcon, "Load " + e.name + "?",
+                        e.name + " crashed before: " + q.find (id) + ".\n\nTonkori DAW switches a plug-in off if it crashes, but it can't "
+                        "protect against every kind of failure. Load it anyway?", "Load", "Cancel", nullptr, nullptr))
+                    return {};
+                q.remove (id);
+            }
+            tonkori::safety::note ("Loading plug-in " + e.name + " (" + e.preferred.pluginFormatName + ")");
             auto p = edit.getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, e.preferred);
             if (p != nullptr)
             {

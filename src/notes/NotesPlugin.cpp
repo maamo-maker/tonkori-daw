@@ -1162,7 +1162,7 @@ public:
             m.addItem ("Merge with next note", [this, hit, a] { apply ("Merge", [a, hit] (auto& v) { tn::mergeWithNext (v, a->analysis, (size_t) hit); }); selection.clear(); });
         m.addItem ("Reset edits", [this, sel] { apply ("Reset", [sel] (auto& v) { for (int i : sel) v[(size_t) i].resetEdits(); }); });
         m.addItem ("Detect notes again (discards edits)", [this, a] { apply ("Detect", [a] (auto& v) { v = a->detected; }); });
-        m.showMenuAsync ({});
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
     void fitPitchRange()

@@ -13,6 +13,7 @@
 #include "dsd/DsdDecoder.h"
 #include "TaskRunner.h"
 #include "model/ClipFades.h"
+#include "safety/Safety.h"
 #include <array>
 #include <map>
 
@@ -556,6 +557,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M10Tests.inc"
 #include "M11Tests.inc"
 #include "M12Tests.inc"
+#include "M13Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -625,6 +627,11 @@ int main (int argc, char* argv[])
                 cdDdpTests (dir);
                 cdSrcImageTests (engine, dir);
                 cdLayoutTests (engine, dir);
+            }
+            if (all || only.contains ("32"))
+            {
+                std::cout << "[32] Crash containment: faulting plug-ins, recovery, quarantine, crash reports" << std::endl;
+                crashGuardTests (engine, dir);
             }
         };
         if (! only.isEmpty())

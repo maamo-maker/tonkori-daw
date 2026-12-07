@@ -1,0 +1,122 @@
+#pragma once
+
+#include <JuceHeader.h>
+
+/*  A virtual audio interface: runs the engine in real time without hardware (2 in, 2 out).
+    Used by the robot test (Tonkori DAW --robot) on machines without a sound card; its inputs
+    carry a quiet test tone so meters, recording and input monitoring have something to show. */
+
+namespace tonkori::audio
+{
+    class VirtualAudioDevice : public juce::AudioIODevice, private juce::Thread
+    {
+    public:
+        VirtualAudioDevice() : AudioIODevice ("Virtual Device", "Virtual"), Thread ("Virtual audio device") {}
+        ~VirtualAudioDevice() override { close(); }
+
+        juce::StringArray getOutputChannelNames() override { return { "Out 1", "Out 2" }; }
+        juce::StringArray getInputChannelNames() override  { return { "In 1", "In 2" }; }
+        juce::Array<double> getAvailableSampleRates() override { return { 44100.0, 48000.0, 88200.0, 96000.0 }; }
+        juce::Array<int> getAvailableBufferSizes() override { return { 64, 128, 256, 512, 1024 }; }
+        int getDefaultBufferSize() override { return 256; }
+
+        juce::String open (const juce::BigInteger& ins, const juce::BigInteger& outs, double sr, int bs) override
+        {
+            close();
+            inputs = ins; outputs = outs;
+            rate = sr > 0 ? sr : 48000.0;
+            block = bs > 0 ? bs : 256;
+            opened = true;
+            return {};
+        }
+
+        void close() override { stop(); opened = false; }
+        bool isOpen() override { return opened; }
+
+        void start (juce::AudioIODeviceCallback* cb) override
+        {
+            if (! opened || cb == nullptr) return;
+            stop();
+            {
+                const juce::ScopedLock sl (lock);
+                callback = cb;
+            }
+            cb->audioDeviceAboutToStart (this);
+            startThread (juce::Thread::Priority::highest);
+        }
+
+        void stop() override
+        {
+            stopThread (2000);
+            juce::AudioIODeviceCallback* old = nullptr;
+            {
+                const juce::ScopedLock sl (lock);
+                old = callback;
+                callback = nullptr;
+            }
+            if (old != nullptr) old->audioDeviceStopped();
+        }
+
+        bool isPlaying() override { return isThreadRunning(); }
+        juce::String getLastError() override { return {}; }
+        int getCurrentBufferSizeSamples() override { return block; }
+        double getCurrentSampleRate() override { return rate; }
+        int getCurrentBitDepth() override { return 32; }
+        juce::BigInteger getActiveOutputChannels() const override { return outputs; }
+        juce::BigInteger getActiveInputChannels() const override { return inputs; }
+        int getOutputLatencyInSamples() override { return 0; }
+        int getInputLatencyInSamples() override { return 0; }
+
+    private:
+        juce::CriticalSection lock;
+        juce::AudioIODeviceCallback* callback = nullptr;
+        juce::BigInteger inputs, outputs;
+        double rate = 48000.0;
+        int block = 256;
+        bool opened = false;
+
+        void run() override
+        {
+            juce::AudioBuffer<float> in (2, block), out (2, block);
+            double phase = 0;
+            const double period = block / rate;
+            auto next = juce::Time::getMillisecondCounterHiRes();
+            while (! threadShouldExit())
+            {
+                for (int i = 0; i < block; ++i)
+                {
+                    const float v = 0.05f * (float) std::sin (phase);
+                    phase += 2.0 * juce::MathConstants<double>::pi * 440.0 / rate;
+                    in.setSample (0, i, v);
+                    in.setSample (1, i, v);
+                }
+                phase = std::fmod (phase, 2.0 * juce::MathConstants<double>::pi);
+                out.clear();
+                {
+                    const juce::ScopedLock sl (lock);
+                    if (callback != nullptr)
+                    {
+                        const juce::AudioIODeviceCallbackContext context;
+                        callback->audioDeviceIOCallbackWithContext (in.getArrayOfReadPointers(), 2, out.getArrayOfWritePointers(), 2, block, context);
+                    }
+                }
+                next += period * 1000.0;
+                const auto now = juce::Time::getMillisecondCounterHiRes();
+                if (next > now) juce::Thread::sleep ((int) (next - now));
+                else if (now - next > 200.0) next = now;     // fell far behind (debugger, sanitizer): don't burst
+            }
+        }
+    };
+
+    class VirtualAudioDeviceType : public juce::AudioIODeviceType
+    {
+    public:
+        VirtualAudioDeviceType() : AudioIODeviceType ("Virtual") {}
+        void scanForDevices() override {}
+        juce::StringArray getDeviceNames (bool) const override { return { "Virtual Device" }; }
+        int getDefaultDeviceIndex (bool) const override { return 0; }
+        int getIndexOfDevice (juce::AudioIODevice* d, bool) const override { return d != nullptr ? 0 : -1; }
+        bool hasSeparateInputsAndOutputs() const override { return false; }
+        juce::AudioIODevice* createDevice (const juce::String&, const juce::String&) override { return new VirtualAudioDevice(); }
+    };
+}

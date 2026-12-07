@@ -29,7 +29,8 @@ juce_add_gui_app(TonkoriDAW
     MICROPHONE_PERMISSION_TEXT     "Tonkori DAW needs audio input access to record."
     NEEDS_CURL                     FALSE
     NEEDS_WEB_BROWSER              FALSE
-    PLUGINHOST_AU                  TRUE)
+    PLUGINHOST_AU                  TRUE
+    DOCUMENT_EXTENSIONS            tki)
 
 juce_generate_juce_header(TonkoriDAW)
 
@@ -107,8 +108,8 @@ target_sources(TonkoriDAW PRIVATE
 
 # Audio CD-R burning: macOS DiscRecording (Objective-C++, ARC)
 if (APPLE)
-    target_sources(TonkoriDAW PRIVATE src/platform/CdBurner.mm)
-    set_source_files_properties(src/platform/CdBurner.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-deprecated-declarations")
+    target_sources(TonkoriDAW PRIVATE src/platform/CdBurner.mm src/platform/MacFiles.mm)
+    set_source_files_properties(src/platform/CdBurner.mm src/platform/MacFiles.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-deprecated-declarations")
     target_link_libraries(TonkoriDAW PRIVATE "-framework DiscRecording" "-framework DiscRecordingUI")
 endif()
 

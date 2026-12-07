@@ -201,10 +201,11 @@ public:
             mute.setColour (juce::TextButton::buttonOnColourId, colours::warn.darker (0.2f));
             solo.setColour (juce::TextButton::buttonOnColourId, colours::accent);
             arm.setColour (juce::TextButton::buttonOnColourId, colours::record);
-            mute.onClick = [this] { vs.edit.getUndoManager().beginNewTransaction ("Mute"); track->setMute (! track->isMuted (false)); };
-            solo.onClick = [this] { vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); };
+            mute.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Mute"); track->setMute (! track->isMuted (false)); };
+            solo.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); };
             arm.onClick = [this]
             {
+                if (gone()) return;
                 auto ins = vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track);
                 bool armed = false;
                 for (auto* in : ins) armed = armed || in->isRecordingEnabled (track->itemID);
@@ -237,6 +238,7 @@ public:
         addInsert.setWantsKeyboardFocus (false);
         addInsert.onClick = [this]
         {
+            if (gone()) return;
             if (track) showAddPluginMenu (*track, &addInsert, [this] { rebuildInserts(); });
             else showAddPluginMenu (vs.edit, vs.edit.getMasterPluginList(), [this] { return vs.edit.getMasterPluginList().size(); }, &addInsert, [this] { rebuildInserts(); });
         };
@@ -256,6 +258,7 @@ public:
 
     void update()
     {
+        if (gone()) return;                       // deleted: the mixer replaces this strip on its next tick
         if (track) name.setText (track->getName(), juce::dontSendNotification);
         else name.setText ("MASTER", juce::dontSendNotification);
 
@@ -291,6 +294,7 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        if (gone()) { g.fillAll (colours::panel); return; }
         const bool sel = track && vs.selection.isSelected (track);
         const bool bus = track && tonkori::routing::isBus (*track);
         g.setColour (sel ? colours::panelHi : (bus ? colours::panel.brighter (0.04f) : colours::panel));
@@ -349,8 +353,24 @@ public:
 
 private:
     ViewState& vs;
-    te::AudioTrack* track;
+
+    /** The strip's track, held weakly: a track deleted (by an edit, undo, or a new session) reads as
+        null at once, while the mixer only rebuilds on its next tick. Null also means the master
+        strip, so every path that would fall through to the master checks gone() first. */
+    struct TrackHandle
+    {
+        explicit TrackHandle (te::AudioTrack* t) : ref (t), master (t == nullptr) {}
+        te::AudioTrack* get() const { return master ? nullptr : dynamic_cast<te::AudioTrack*> (ref.get()); }
+        operator te::AudioTrack*() const { return get(); }
+        te::AudioTrack* operator->() const { return get(); }
+        te::AudioTrack& operator*() const { return *get(); }
+        te::Selectable::WeakRef ref;
+        const bool master;
+    };
+    TrackHandle track;
     int index;
+
+    bool gone() const { return ! track.master && track.get() == nullptr; }
     juce::Label name, db;
     juce::Slider fader, pan;
     juce::TextButton mute { "M" }, solo { "S" }, arm { "R" }, addInsert, addSend, output;
@@ -385,6 +405,7 @@ private:
     {
         sendSliders.clear();
         shownSends = sendSignature();
+        if (! track) return;
         auto all = tonkori::routing::sendsOf (*track);
         for (int i = 0; i < (int) all.size() && i < 4; ++i)
         {
@@ -399,7 +420,7 @@ private:
 void showSendMenu (int i)
     {
         auto* sp = sendPlugin (i);
-        if (sp == nullptr || ! juce::isPositiveAndBelow (i, sendSliders.size())) return;
+        if (sp == nullptr || ! track || ! juce::isPositiveAndBelow (i, sendSliders.size())) return;
         const bool pre = tonkori::routing::sendsOf (*track)[(size_t) i].preFader;
         juce::PopupMenu m;
         m.addItem (1, "Pre-fader", true, pre);
@@ -410,7 +431,7 @@ void showSendMenu (int i)
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (sendSliders[i]), [this, keep, pre] (int r)
         {
             auto* s2 = dynamic_cast<te::AuxSendPlugin*> (keep.get());
-            if (s2 == nullptr || track == nullptr || r == 0) return;
+            if (r == 0 || s2 == nullptr || track == nullptr) return;
             vs.edit.getUndoManager().beginNewTransaction ("Send");
             if (r == 1) tonkori::routing::setPreFader (*track, *s2, ! pre);
             if (r == 2) s2->setMute (! s2->isMute());
@@ -419,8 +440,9 @@ void showSendMenu (int i)
         });
     }
 
-        void showAddSendMenu()
+    void showAddSendMenu()
     {
+        if (! track) return;
         juce::PopupMenu m;
         auto buses = tonkori::routing::buses (vs.edit);
         int id = 1;
@@ -445,6 +467,7 @@ void showSendMenu (int i)
 
     void showOutputMenu()
     {
+        if (! track) return;
         auto dests = tonkori::routing::destinationsFor (*track);
         const auto current = tonkori::routing::currentDestination (*track);
         juce::PopupMenu m, hw;
@@ -465,11 +488,13 @@ void showSendMenu (int i)
 
     te::VolumeAndPanPlugin* volumePlugin() const
     {
+        if (gone()) return nullptr;
         return track ? track->getVolumePlugin() : vs.edit.getMasterVolumePlugin().get();
     }
 
     juce::Array<te::Plugin*> currentPlugins() const
     {
+        if (gone()) return {};
         if (track) return userPlugins (*track);
         juce::Array<te::Plugin*> r;
         for (auto* p : vs.edit.getMasterPluginList()) r.add (p);
@@ -508,6 +533,7 @@ void showSendMenu (int i)
     /** Right-click on a strip: everything about this channel. */
     void showStripMenu()
     {
+        if (gone()) return;
         juce::PopupMenu m;
         m.addSectionHeader (track ? track->getName() : juce::String ("Master"));
         if (track)
@@ -522,7 +548,7 @@ void showSendMenu (int i)
             m.addItem ("Solo", true, track->isSolo (false), [this] { solo.triggerClick(); });
             if (arm.isVisible()) m.addItem ("Record arm", [this] { arm.triggerClick(); });
             m.addSeparator();
-            m.addItem ("Insert plug-in...", [this] { if (vs.insertPluginOn) vs.insertPluginOn (*track); });
+            m.addItem ("Insert plug-in...", [this] { if (vs.insertPluginOn && track) vs.insertPluginOn (*track); });
             m.addItem ("Add send...", [this] { showAddSendMenu(); });
             m.addItem ("Output...", [this] { showOutputMenu(); });
         }
@@ -539,13 +565,18 @@ void showSendMenu (int i)
             m.addSeparator();
             m.addItem ("Delete track", [this]
             {
+                if (! track) return;
                 vs.edit.getUndoManager().beginNewTransaction ("Delete track");
-                te::Track::Ptr t (track);
-                juce::MessageManager::callAsync ([&e = vs.edit, t] { e.deleteTrack (t.get()); });
+                te::Selectable::WeakRef ref (track.get());
+                juce::MessageManager::callAsync ([ref]
+                {
+                    if (auto* t = dynamic_cast<te::Track*> (ref.get()))     // gone if the session closed meanwhile
+                        t->edit.deleteTrack (t);
+                });
             });
         }
         juce::Component::SafePointer<ChannelStrip> safe (this);
-        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [safe] (int r)
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe] (int r)
         {
             if (safe != nullptr && safe->track != nullptr && r >= 100 && r < 110)
             {

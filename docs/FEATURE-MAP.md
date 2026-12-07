@@ -83,6 +83,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Plug-in search (type and Return), Plug-in Manager, scan new / rescan / retry failed | LV, LG | ✓ |
 | Instrument tracks (instrument + MIDI input in one step) | all | ✓ |
 | Generic editors for built-in plug-ins; missing plug-ins flagged | all | ✓ |
+| Plug-in crash containment: a faulting plug-in is switched off, the session plays on | (Bitwig sandboxing, by other means) | ✓ (crash-tested in every hosting call, during playback) |
+| Crashed-plug-in quarantine, autosave and recovery, crash reports | PT, LV | ✓ |
 | Sends (pre/post fader), buses, subgroups, hardware outputs | all | ✓ |
 | Automation: read / write / touch / latch, lanes | PT, PX, CB | M3 |
 | Sidechain | all | M3 |

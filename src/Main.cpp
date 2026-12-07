@@ -26,8 +26,9 @@ public:
             return;
         }
 
+        tonkori::testing::robotOptions().parse (getCommandLineParameterArray());
         mainWindow = std::make_unique<MainWindow> (*this);
-        importFromCommandLine (commandLine);
+        if (! tonkori::testing::robotActive()) importFromCommandLine (commandLine);
     }
 
     void anotherInstanceStarted (const juce::String& commandLine) override
@@ -45,19 +46,57 @@ public:
         }
         if (files.isEmpty() || mainWindow == nullptr) return;
         if (auto* mc = dynamic_cast<MainComponent*> (mainWindow->getContentComponent()))
-            mc->importFiles (files, te::TimePosition(), te::getAudioTracks (*mc->getEditForTesting()).getFirst());
+        {
+            // a session (double-clicked in the Finder) opens; anything else is imported as audio
+            for (auto& f : files)
+                if (tonkori::session::isSessionFile (juce::File (f))) { mc->openSessionFile (juce::File (f)); return; }
+            if (auto* e = mc->getEditForTesting())
+                mc->importFiles (files, te::TimePosition(), te::getAudioTracks (*e).getFirst());
+        }
     }
 
     void shutdown() override { mainWindow = nullptr; }
 
     void systemRequestedQuit() override
     {
+        // A long job (export, DDP, conversion) runs its own event loop under a progress window;
+        // quitting now would freeze that loop and the app with it. Quit once it has finished
+        // or been cancelled.
+        if (auto job = runningJob(); job.isNotEmpty())
+        {
+            if (! quitPending)
+                if (auto* mc = mainWindow != nullptr ? dynamic_cast<MainComponent*> (mainWindow->getContentComponent()) : nullptr)
+                    mc->flashStatus ("Tonkori DAW will quit when \"" + job + "\" has finished (or Cancel it)");
+            quitPending = true;
+            juce::Timer::callAfterDelay (250, [this] { systemRequestedQuit(); });
+            return;
+        }
+        quitPending = false;
+
         if (mainWindow != nullptr)
             if (auto* mc = dynamic_cast<MainComponent*> (mainWindow->getContentComponent()))
                 mc->saveCurrentEdit();
 
         quit();
     }
+
+    /** The title of a progress window that is up (a job running in its own event loop), if any. */
+    static juce::String runningJob()
+    {
+        auto* mcm = juce::ModalComponentManager::getInstance();
+        std::function<bool (juce::Component&)> hasProgress = [&] (juce::Component& c)
+        {
+            if (dynamic_cast<juce::ProgressBar*> (&c) != nullptr) return true;
+            for (auto* k : c.getChildren()) if (hasProgress (*k)) return true;
+            return false;
+        };
+        for (int i = 0; i < mcm->getNumModalComponents(); ++i)
+            if (auto* m = mcm->getModalComponent (i); m != nullptr && hasProgress (*m))
+                return m->getName().isNotEmpty() ? m->getName() : juce::String ("the current job");
+        return {};
+    }
+
+    bool quitPending = false;
 
 private:
     class MainWindow : public juce::DocumentWindow

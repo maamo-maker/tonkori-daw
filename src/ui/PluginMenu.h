@@ -224,8 +224,10 @@ namespace tonkori::ui
     inline juce::String slotName (te::Plugin& p)
     {
         if (auto* ext = dynamic_cast<te::ExternalPlugin*> (&p))
-            if (ext->getAudioPluginInstance() == nullptr)
-                return p.getName() + " (missing)";
+        {
+            if (ext->hasCrashed()) return p.getName() + " (crashed)";
+            if (ext->getAudioPluginInstance() == nullptr) return p.getName() + " (missing)";
+        }
         return p.getName();
     }
 

@@ -12,6 +12,23 @@ namespace tonkori::session
     inline juce::File editFile (te::Edit& e) { return te::EditFileOperations (e).getEditFile(); }
 
     //==============================================================================
+    // Session files are "Name.tki" (XML). Sessions saved before build 21 end in .tracktionedit:
+    // they open, and are converted to a .tki beside the original (which is kept).
+    inline const juce::String extension { ".tki" };
+    inline const juce::String legacyExtension { ".tracktionedit" };
+    inline juce::String openPattern() { return "*.tki;*.tracktionedit"; }
+    inline bool isSessionFile (const juce::File& f) { return f.hasFileExtension ("tki") || f.hasFileExtension ("tracktionedit"); }
+
+    /** The most recently saved session in a folder (either extension), or none. */
+    inline juce::File newestIn (const juce::File& dir)
+    {
+        juce::File best;
+        for (auto& f : dir.findChildFiles (juce::File::findFiles, false, openPattern()))
+            if (best == juce::File() || f.getLastModificationTime() > best.getLastModificationTime()) best = f;
+        return best;
+    }
+
+    //==============================================================================
     // backups: every save keeps the previous version (like Pro Tools' Session File Backups)
     inline juce::File backupFolder (const juce::File& f) { return f.getParentDirectory().getChildFile ("Session File Backups"); }
 
@@ -85,7 +102,7 @@ namespace tonkori::session
 
     inline juce::Array<juce::File> templates()
     {
-        auto list = templatesFolder().findChildFiles (juce::File::findFiles, false, "*" + juce::String (te::editFileSuffix));
+        auto list = templatesFolder().findChildFiles (juce::File::findFiles, false, openPattern());
         list.sort();
         return list;
     }

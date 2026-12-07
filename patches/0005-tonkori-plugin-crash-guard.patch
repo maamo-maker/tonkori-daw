@@ -1,0 +1,653 @@
+diff --git a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+index 9b10781..8ae88f8 100644
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+@@ -744,8 +744,8 @@ void ExternalPlugin::forceFullReinitialise()
+     changed();
+ 
+     if (isInstancePrepared)
+-        if (auto pi = getAudioPluginInstance(); pi->getSampleRate() > 0 && pi->getBlockSize() > 0)
+-            pi->prepareToPlay (pi->getSampleRate(), pi->getBlockSize());
++        if (auto pi = getAudioPluginInstance(); pi != nullptr && pi->getSampleRate() > 0 && pi->getBlockSize() > 0)
++            guarded ("preparing to play", [&] { pi->prepareToPlay (pi->getSampleRate(), pi->getBlockSize()); });
+ 
+     edit.restartPlayback();
+     SelectionManager::refreshAllPropertyPanelsShowing (*this);
+@@ -1072,8 +1072,13 @@ void ExternalPlugin::flushPluginStateToValueTree()
+         TRACKTION_ASSERT_MESSAGE_THREAD
+         juce::MemoryBlock chunk;
+ 
+-        pi->suspendProcessing (true);
+-        pi->getStateInformation (chunk);
++        if (! guarded ("saving its state", [&]
++                       {
++                           pi->suspendProcessing (true);
++                           pi->getStateInformation (chunk);
++                       }))
++            return;         // keep the last state it saved
++
+         saveChangedParametersToState();
+         pi->suspendProcessing (false);
+ 
+@@ -1139,7 +1144,7 @@ void ExternalPlugin::restorePluginStateFromValueTree (const juce::ValueTree& v)
+         chunk.fromBase64Encoding (s);
+ 
+         if (chunk.getSize() > 0)
+-            callBlockingCatching ([&pi, &chunk] { pi->setStateInformation (chunk.getData(), (int) chunk.getSize()); });
++            callBlockingCatching ([this, &pi, &chunk] { guarded ("loading its state", [&] { pi->setStateInformation (chunk.getData(), (int) chunk.getSize()); }); });
+     }
+ }
+ 
+@@ -1167,10 +1172,9 @@ void ExternalPlugin::updateFromMirroredPluginIfNeeded (Plugin& changedPlugin)
+                 otherInstance && other->desc.isDuplicateOf (desc))
+             {
+                 juce::MemoryBlock chunk;
+-                otherInstance->getStateInformation (chunk);
+ 
+-                if (chunk.getSize() > 0)
+-                    pi->setStateInformation (chunk.getData(), (int) chunk.getSize());
++                if (other->guarded ("saving its state", [&] { otherInstance->getStateInformation (chunk); }) && chunk.getSize() > 0)
++                    guarded ("loading its state", [&] { pi->setStateInformation (chunk.getData(), (int) chunk.getSize()); });
+             }
+         }
+     }
+@@ -1197,12 +1201,20 @@ void ExternalPlugin::initialise (const PluginInitialisationInfo& info)
+         // breaks all synths.
+         if (! isInstancePrepared)
+         {
+-            pi->prepareToPlay (info.sampleRate, info.blockSizeSamples);
+-            isInstancePrepared = true;
++            if (guarded ("preparing to play", [&] { pi->prepareToPlay (info.sampleRate, info.blockSizeSamples); }))
++                isInstancePrepared = true;
+         }
+         else if (info.sampleRate != lastSampleRate || info.blockSizeSamples != lastBlockSizeSamples)
+         {
+-            pi->prepareToPlay (info.sampleRate, info.blockSizeSamples);
++            guarded ("preparing to play", [&] { pi->prepareToPlay (info.sampleRate, info.blockSizeSamples); });
++        }
++
++        if (hasCrashed())
++        {
++            playhead.reset();
++            latencySamples = 0;
++            latencySeconds = 0.0;
++            return;
+         }
+ 
+         lastSampleRate = info.sampleRate;
+@@ -1250,7 +1262,7 @@ void ExternalPlugin::reset()
+     {
+         CRASH_TRACER_PLUGIN (getDebugName());
+         const juce::ScopedLock sl (processMutex);
+-        pi->reset();
++        guarded ("resetting", [&] { pi->reset(); });
+     }
+ }
+ 
+@@ -1375,7 +1387,7 @@ void ExternalPlugin::prepareIncomingMidiMessages (MidiMessageArray& incoming, in
+ 
+ void ExternalPlugin::applyToBuffer (const PluginRenderContext& fc)
+ {
+-    if (! hasLoadedInstance.load (std::memory_order_acquire))
++    if (! hasLoadedInstance.load (std::memory_order_acquire) || hasCrashed())
+         return;
+ 
+     if (! isInstancePrepared.load (std::memory_order_acquire))
+@@ -1467,10 +1479,14 @@ void ExternalPlugin::applyToBuffer (const PluginRenderContext& fc)
+         AudioScratchBuffer asb (std::max (pi->getTotalNumInputChannels(),
+                                           pi->getTotalNumOutputChannels()), fc.bufferNumSamples);
+ 
+-        if (processedBypass)
+-            pi->processBlockBypassed (asb.buffer, midiBuffer);
+-        else
+-            pi->processBlock (asb.buffer, midiBuffer);
++        if (! guarded ("processing audio", [&]
++                       {
++                           if (processedBypass)
++                               pi->processBlockBypassed (asb.buffer, midiBuffer);
++                           else
++                               pi->processBlock (asb.buffer, midiBuffer);
++                       }))
++            midiBuffer.clear();
+     }
+ 
+     if (fc.bufferForMidiMessages != nullptr)
+@@ -1505,10 +1521,18 @@ void ExternalPlugin::processPluginBlock (juce::AudioPluginInstance& pluginInstan
+ 
+     if (dry <= 0.00004f)
+     {
+-        if (processedBypass)
+-            pluginInstance.processBlockBypassed (asb, midiBuffer);
+-        else
+-            pluginInstance.processBlock (asb, midiBuffer);
++        if (! guarded ("processing audio", [&]
++                       {
++                           if (processedBypass)
++                               pluginInstance.processBlockBypassed (asb, midiBuffer);
++                           else
++                               pluginInstance.processBlock (asb, midiBuffer);
++                       }))
++        {
++            asb.clear();          // whatever the plug-in left in the block is unusable
++            midiBuffer.clear();
++            return;
++        }
+ 
+         zeroDenormalisedValuesIfNeeded (asb);
+ 
+@@ -1523,10 +1547,18 @@ void ExternalPlugin::processPluginBlock (juce::AudioPluginInstance& pluginInstan
+         for (int i = 0; i < numChans; ++i)
+             dryAudio.buffer.copyFrom (i, 0, asb, i, 0, fc.bufferNumSamples);
+ 
+-        if (processedBypass)
+-            pluginInstance.processBlockBypassed (asb, midiBuffer);
+-        else
+-            pluginInstance.processBlock (asb, midiBuffer);
++        if (! guarded ("processing audio", [&]
++                       {
++                           if (processedBypass)
++                               pluginInstance.processBlockBypassed (asb, midiBuffer);
++                           else
++                               pluginInstance.processBlock (asb, midiBuffer);
++                       }))
++        {
++            asb.clear();          // whatever the plug-in left in the block is unusable
++            midiBuffer.clear();
++            return;
++        }
+ 
+         zeroDenormalisedValuesIfNeeded (asb);
+ 
+@@ -1742,7 +1774,9 @@ void ExternalPlugin::setCurrentProgram (int index, bool sendChangeMessage)
+ 
+         if (index != getCurrentProgram())
+         {
+-            pi->setCurrentProgram (index);
++            if (! guarded ("changing program", [&] { pi->setCurrentProgram (index); }))
++                return;
++
+             state.setProperty (IDs::programNum, index, nullptr);
+ 
+             if (sendChangeMessage)
+@@ -1799,7 +1833,7 @@ bool ExternalPlugin::setBusesLayout (juce::AudioProcessor::BusesLayout layout)
+ 
+         // We need to release resources before changing the bus layout
+         // prepareToPlay will be called when the above ScopedRenderStatus goes out of scope
+-        pi->releaseResources();
++        guarded ("releasing resources", [&] { pi->releaseResources(); });
+         isInstancePrepared = false;
+ 
+         if (pi->setBusesLayout (layout))
+@@ -1832,7 +1866,7 @@ bool ExternalPlugin::setBusLayout (juce::AudioChannelSet set, bool isInput, int
+ 
+             // We need to release resources before changing the bus layout
+             // prepareToPlay will be called when the above ScopedRenderStatus goes out of scope
+-            pi->releaseResources();
++            guarded ("releasing resources", [&] { pi->releaseResources(); });
+             isInstancePrepared = false;
+ 
+             jassert (baseClassNeedsInitialising());
+@@ -1878,7 +1912,14 @@ void ExternalPlugin::startPluginInstanceCreation (const juce::PluginDescription&
+                                                 return;
+ 
+                                             ep->loadError = err;
+-                                            ep->completePluginInstanceCreation (std::move (instance));
++
++                                            // (on a crash the instance is left alive: never destroyed)
++                                            if (! ep->guarded ("loading", [&] { ep->completePluginInstanceCreation (std::move (instance)); }))
++                                            {
++                                                (void) instance.release();
++                                                ep->changed();
++                                                return;
++                                            }
+ 
+                                             // Trigger any status messages to be updated
+                                             ep->changed();
+@@ -1893,12 +1934,19 @@ void ExternalPlugin::startPluginInstanceCreation (const juce::PluginDescription&
+     }
+     else
+     {
+-        if (auto newInstance = engine.getPluginManager().createPluginInstance (description,
+-                                                                               dm.getSampleRate(), dm.getBlockSize(),
+-                                                                               loadError))
++        std::unique_ptr<juce::AudioPluginInstance> newInstance;
++
++        if (! guarded ("loading", [&] { newInstance = engine.getPluginManager().createPluginInstance (description,
++                                                                                                     dm.getSampleRate(), dm.getBlockSize(),
++                                                                                                     loadError); }))
+         {
+-            completePluginInstanceCreation (std::move (newInstance));
++            (void) newInstance.release();     // never destroy what a crashed load left behind
++            return;
+         }
++
++        if (newInstance)
++            if (! guarded ("loading", [&] { completePluginInstanceCreation (std::move (newInstance)); }))
++                (void) newInstance.release();
+     }
+ }
+ 
+@@ -1944,6 +1992,17 @@ void ExternalPlugin::deletePluginInstance()
+     isAsyncInitialising = false;
+     loadError = {};
+ 
++    if (hasCrashed())
++    {
++        // A crashed plug-in may hold its own locks or have corrupted its memory: anything
++        // that calls into it (deleting it, unbinding ARA) could hang or crash. Leak it.
++       #if TRACKTION_ENABLE_ARA
++        (void) araBinding.release();
++       #endif
++        (void) loadedInstance.release();
++        return;
++    }
++
+    #if TRACKTION_ENABLE_ARA
+     // The ARA bind lives and dies with the wrapped instance: unregister the binding
+     // from its document before the instance goes away
+@@ -1964,6 +2023,47 @@ void ExternalPlugin::deletePluginInstance()
+     }
+ }
+ 
++//==============================================================================
++std::function<void (ExternalPlugin&)>& ExternalPlugin::crashCallback()
++{
++    static std::function<void (ExternalPlugin&)> cb;
++    return cb;
++}
++
++juce::String ExternalPlugin::getCrashDescription() const
++{
++    if (! hasCrashed())
++        return {};
++
++    auto doing = crashedWhile.load();
++    return juce::String ("crashed while ") + (doing != nullptr ? doing : "running")
++            + " (" + PluginCrashGuard::describe (crashSignal.load()) + ")";
++}
++
++void ExternalPlugin::pluginCrashed (const char* doing) noexcept
++{
++    if (crashed.exchange (true))
++        return;
++
++    crashedWhile.store (doing);
++    crashSignal.store (PluginCrashGuard::lastSignal().load());
++    isInstancePrepared = false;
++
++    juce::MessageManager::callAsync ([ref = Plugin::Ptr (this)]
++    {
++        if (auto ep = dynamic_cast<ExternalPlugin*> (ref.get()))
++        {
++            TRACKTION_LOG_ERROR (ep->getName() + " " + ep->getCrashDescription());
++            ep->loadError = ep->getCrashDescription();
++
++            if (auto& cb = crashCallback())
++                cb (*ep);
++
++            ep->changed();
++        }
++    });
++}
++
+ //==============================================================================
+ void ExternalPlugin::buildParameterTree() const
+ {
+@@ -2041,7 +2141,7 @@ void ExternalPlugin::deleteFromParent()
+ 
+ juce::AudioPluginInstance* ExternalPlugin::getAudioPluginInstance() const
+ {
+-    if (! hasLoadedInstance)
++    if (! hasLoadedInstance || crashed.load (std::memory_order_acquire))
+         return {};
+ 
+     return &loadedInstance->getInstance();
+@@ -2088,7 +2188,10 @@ struct AudioProcessorEditorContentComp  : public Plugin::EditorComponent
+         {
+             if (auto inst = plugin.getAudioPluginInstance())
+             {
+-                editor.reset (inst->createEditorAndMakeActive());
++                juce::AudioProcessorEditor* created = nullptr;
++
++                if (plugin.guarded ("opening its editor", [&] { created = inst->createEditorAndMakeActive(); }))
++                    editor.reset (created);
+ 
+                 if (editor == nullptr)
+                     return;
+@@ -2123,6 +2226,16 @@ struct AudioProcessorEditorContentComp  : public Plugin::EditorComponent
+         return {};
+     }
+ 
++    void abandonAfterCrash() override
++    {
++        if (editor != nullptr)
++        {
++            editor->setVisible (false);
++            removeChildComponent (editor.get());
++            (void) editor.release();        // destroying it would call into the crashed plug-in
++        }
++    }
++
+     void resized() override
+     {
+         if (editor != nullptr)
+diff --git a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
+index 4ecc96d..be5f0be 100644
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
+@@ -8,6 +8,8 @@
+     Tracktion Engine uses a GPL/commercial licence - see LICENCE.md for details.
+ */
+ 
++#include "tracktion_PluginCrashGuard.h"
++
+ namespace tracktion::inline engine {
+ 
+ // JUCE Changed the format of PluginDescription::createIdentifierString
+@@ -155,9 +157,38 @@ public:
+     //==============================================================================
+     // Plugin instance access
+ 
+-    /** Returns the underlying juce::AudioPluginInstance, or nullptr if not yet loaded. */
++    /** Returns the underlying juce::AudioPluginInstance, or nullptr if not yet loaded
++        (or if it has crashed: see hasCrashed()). */
+     juce::AudioPluginInstance* getAudioPluginInstance() const;
+ 
++    //==============================================================================
++    // Tonkori: crash protection (see PluginCrashGuard)
++
++    /** True once the plug-in crashed inside a guarded call. It is never called again: its audio
++        passes through untouched, its last saved state is kept, and the instance is
++        deliberately never destroyed (it may hold locks or have corrupted its own memory). */
++    bool hasCrashed() const noexcept                    { return crashed.load (std::memory_order_acquire); }
++
++    /** What the plug-in was doing when it crashed ("processing audio", ...) and how it failed. */
++    juce::String getCrashDescription() const;
++
++    /** Set by the host: called on the message thread once a plug-in has crashed. */
++    static std::function<void (ExternalPlugin&)>& crashCallback();
++
++    /** Runs a call into the plug-in under the crash guard. False if it crashed (or had before). */
++    template <typename Fn>
++    bool guarded (const char* doing, Fn&& fn)
++    {
++        if (hasCrashed())
++            return false;
++
++        if (PluginCrashGuard::call (std::forward<Fn> (fn)))
++            return true;
++
++        pluginCrashed (doing);
++        return false;
++    }
++
+     /** If enabled, the wrapped juce::AudioPluginInstance is destroyed synchronously when
+         this plugin is deleted rather than via the shared asynchronous deleter. ARA-bound
+         instances need this: the ARA spec requires a bound plugin instance to be destroyed
+@@ -210,6 +241,12 @@ private:
+     std::atomic<bool> hasLoadedInstance { false }, isInstancePrepared { false }, isAsyncInitialising { false };
+     bool deleteInstanceSynchronously = false;
+ 
++    std::atomic<bool> crashed { false };
++    std::atomic<const char*> crashedWhile { nullptr };
++    std::atomic<int> crashSignal { 0 };
++    void pluginCrashed (const char* doing) noexcept;
++
++
+    #if TRACKTION_ENABLE_ARA
+     std::unique_ptr<ARAPluginBinding> araBinding;
+    #endif
+diff --git a/modules/tracktion_engine/plugins/external/tracktion_PluginCrashGuard.h b/modules/tracktion_engine/plugins/external/tracktion_PluginCrashGuard.h
+new file mode 100644
+index 0000000..6f37ada
+--- /dev/null
++++ b/modules/tracktion_engine/plugins/external/tracktion_PluginCrashGuard.h
+@@ -0,0 +1,233 @@
++/*
++    ,--.                     ,--.     ,--.  ,--.
++  ,-'  '-.,--.--.,--,--.,---.|  |,-.,-'  '-.`--' ,---. ,--,--,      Copyright 2024
++  '-.  .-'|  .--' ,-.  | .--'|     /'-.  .-',--.| .-. ||      \   Tracktion Software
++    |  |  |  |  \ '-'  \ `--.|  \  \  |  |  |  |' '-' '|  ||  |       Corporation
++    `---' `--'   `--`--'`---'`--'`--' `---' `--' `---' `--''--'    www.tracktion.com
++
++    Tracktion Engine uses a GPL/commercial licence - see LICENCE.md for details.
++*/
++
++#pragma once
++
++#if JUCE_MAC || JUCE_LINUX || JUCE_BSD
++ #include <setjmp.h>
++ #include <signal.h>
++ #include <pthread.h>
++ #define TRACKTION_PLUGIN_CRASH_GUARD 1
++#else
++ #define TRACKTION_PLUGIN_CRASH_GUARD 0
++#endif
++
++namespace tracktion { inline namespace engine
++{
++
++/** Tonkori: calls into third-party plug-in code that survive the plug-in crashing.
++
++    Once installHandlers() has run, a fault inside a guarded call (bad memory access, bus
++    error, illegal instruction, floating-point trap, abort, breakpoint trap) and any exception
++    escaping it make call() return false instead of ending the process. Faults outside guarded
++    calls go on to whatever handler was installed before (the app's crash reporter).
++
++    The plug-in is in an unknown state afterwards, possibly holding its own locks: the caller
++    must never call into that instance again, nor destroy it.
++*/
++struct PluginCrashGuard
++{
++   #if TRACKTION_PLUGIN_CRASH_GUARD
++    struct Frame
++    {
++        sigjmp_buf env;
++        Frame* previous = nullptr;
++    };
++
++    static Frame*& current() noexcept
++    {
++        static thread_local Frame* frame = nullptr;
++        return frame;
++    }
++
++    /** The signal that ended the last guarded call that failed on this process (0: an exception). */
++    static std::atomic<int>& lastSignal() noexcept
++    {
++        static std::atomic<int> s { 0 };
++        return s;
++    }
++
++    template <typename Fn>
++    static bool call (Fn&& fn) noexcept
++    {
++        auto& thread = threadState();
++
++        if (! thread.ready)
++            thread.prepare();
++
++        Frame frame;
++        frame.previous = current();
++
++        if (sigsetjmp (frame.env, 0) != 0)
++        {
++            // Came back from the signal handler. abort() on macOS blocks every other signal
++            // before raising SIGABRT: put this thread's signal mask back as it was.
++            pthread_sigmask (SIG_SETMASK, &thread.mask, nullptr);
++            current() = frame.previous;
++            return false;
++        }
++
++        current() = &frame;
++        bool ok = true;
++
++        try
++        {
++            fn();
++        }
++        catch (...)
++        {
++            lastSignal().store (0);
++            ok = false;
++        }
++
++        current() = frame.previous;
++        return ok;
++    }
++
++    static void installHandlers()
++    {
++        static bool done = false;
++
++        if (done)
++            return;
++
++        done = true;
++
++        for (int sig : signals())
++        {
++            struct sigaction sa {};
++            sa.sa_sigaction = handler;
++            sa.sa_flags = SA_SIGINFO | SA_NODEFER | SA_ONSTACK;
++            sigemptyset (&sa.sa_mask);
++            sigaction (sig, &sa, &previous()[sig]);
++        }
++
++        installed() = true;
++    }
++
++    static bool& installed() noexcept   { static bool b = false; return b; }
++
++private:
++    /** Per thread, set up on its first guarded call: its normal signal mask, and a stack for the
++        handler so that a plug-in overflowing its stack can still be caught. */
++    struct ThreadState
++    {
++        bool ready = false;
++        sigset_t mask {};
++        std::unique_ptr<char[]> altStack;
++
++        void prepare() noexcept
++        {
++            ready = true;
++            pthread_sigmask (SIG_SETMASK, nullptr, &mask);
++
++            stack_t existing {};
++            if (sigaltstack (nullptr, &existing) == 0 && (existing.ss_flags & SS_DISABLE) != 0)
++            {
++                constexpr size_t size = 128 * 1024;
++                altStack.reset (new (std::nothrow) char[size]);
++
++                if (altStack != nullptr)
++                {
++                    stack_t ss {};
++                    ss.ss_sp = altStack.get();
++                    ss.ss_size = size;
++                    ss.ss_flags = 0;
++                    if (sigaltstack (&ss, nullptr) != 0)
++                        altStack.reset();
++                }
++            }
++        }
++
++        ~ThreadState()
++        {
++            if (altStack != nullptr)
++            {
++                stack_t ss {};
++                ss.ss_flags = SS_DISABLE;
++                sigaltstack (&ss, nullptr);
++            }
++        }
++    };
++
++    static ThreadState& threadState() noexcept
++    {
++        static thread_local ThreadState state;
++        return state;
++    }
++
++    static std::array<int, 6> signals() noexcept   { return { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGTRAP }; }
++
++    static struct sigaction* previous() noexcept
++    {
++        static struct sigaction p[64] {};
++        return p;
++    }
++
++    static void handler (int sig, siginfo_t* info, void* context)
++    {
++        if (auto* f = current())
++        {
++            lastSignal().store (sig);
++            siglongjmp (f->env, 1);
++        }
++
++        // Not inside a plug-in: hand over to what was there before.
++        auto& prev = previous()[sig];
++
++        if ((prev.sa_flags & SA_SIGINFO) != 0 && prev.sa_sigaction != nullptr)
++        {
++            prev.sa_sigaction (sig, info, context);
++            return;
++        }
++
++        if ((prev.sa_flags & SA_SIGINFO) == 0 && prev.sa_handler != SIG_DFL && prev.sa_handler != SIG_IGN && prev.sa_handler != nullptr)
++        {
++            prev.sa_handler (sig);
++            return;
++        }
++
++        signal (sig, SIG_DFL);
++        raise (sig);
++    }
++   #else
++    template <typename Fn>
++    static bool call (Fn&& fn) noexcept
++    {
++        try { fn(); return true; }
++        catch (...) { return false; }
++    }
++
++    static void installHandlers() {}
++    static bool& installed() noexcept   { static bool b = false; return b; }
++    static std::atomic<int>& lastSignal() noexcept { static std::atomic<int> s { 0 }; return s; }
++   #endif
++
++public:
++    /** A readable name for a signal. */
++    static const char* describe (int sig) noexcept
++    {
++       #if TRACKTION_PLUGIN_CRASH_GUARD
++        switch (sig)
++        {
++            case SIGSEGV: return "a bad memory access (SIGSEGV)";
++            case SIGBUS:  return "a bus error (SIGBUS)";
++            case SIGILL:  return "an illegal instruction (SIGILL)";
++            case SIGFPE:  return "an arithmetic fault (SIGFPE)";
++            case SIGABRT: return "an abort (SIGABRT)";
++            case SIGTRAP: return "a trap (SIGTRAP)";
++            default: break;
++        }
++       #endif
++        return sig == 0 ? "an exception" : "a crash";
++    }
++};
++
++}} // namespace tracktion { inline namespace engine
+diff --git a/modules/tracktion_engine/plugins/tracktion_Plugin.h b/modules/tracktion_engine/plugins/tracktion_Plugin.h
+index 3712e3e..d87b441 100644
+--- a/modules/tracktion_engine/plugins/tracktion_Plugin.h
++++ b/modules/tracktion_engine/plugins/tracktion_Plugin.h
+@@ -563,6 +563,10 @@ public:
+         virtual bool allowWindowResizing() = 0;
+         virtual juce::ComponentBoundsConstrainer* getBoundsConstrainer() = 0;
+ 
++        /** Tonkori: the plug-in crashed. Detach (and keep alive, hidden) whatever belongs to the
++            plug-in's own code, so this component can be destroyed without calling into it. */
++        virtual void abandonAfterCrash() {}
++
+         /** Returns true if the underlying editor can genuinely be resized to fit
+             an arbitrary host-provided size.
+ 

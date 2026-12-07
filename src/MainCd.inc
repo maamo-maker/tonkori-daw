@@ -141,7 +141,7 @@ void MainComponent::exportDdp()
     if (! checkCdLayout ("Export DDP", m)) return;
     auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
     start.createDirectory();
-    chooser = std::make_shared<juce::FileChooser> ("Export DDP: name the folder for the fileset", start.getChildFile (edit->getName() + " DDP"), "");
+    chooser = makeChooser ("Export DDP: name the folder for the fileset", start.getChildFile (edit->getName() + " DDP"), "");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
                           [this, m] (const juce::FileChooser& fc)
     {
@@ -214,7 +214,7 @@ void MainComponent::exportDdp()
         aw->addButton ("OK", 0, juce::KeyPress (juce::KeyPress::returnKey));
         aw->enterModalState (true, juce::ModalCallbackFunction::create ([folder] (int r)
         {
-            if (r == 1) folder.getChildFile ("DDPMS").revealToUser();
+            if (r == 1) tonkori::reveal (folder.getChildFile ("DDPMS"));
             if (r == 2) folder.getChildFile ("PQ Sheet.html").startAsProcess();
         }), true);
         statusBar.flashMessage ("DDP exported: " + cdm::describe (m.disc));
@@ -227,7 +227,7 @@ void MainComponent::exportCdWav()
     if (! checkCdLayout ("Export WAV + cue", m)) return;
     auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
     start.createDirectory();
-    chooser = std::make_shared<juce::FileChooser> ("Export the CD image (16-bit WAV and cue sheet)", start.getChildFile (edit->getName() + ".wav"), "*.wav");
+    chooser = makeChooser ("Export the CD image (16-bit WAV and cue sheet)", start.getChildFile (edit->getName() + ".wav"), "*.wav");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
                           [this, m] (const juce::FileChooser& fc)
     {
@@ -243,13 +243,13 @@ void MainComponent::exportCdWav()
         const auto sheet = cdm::cueSheet (m.disc, wav.getFileName(), "WAVE");
         cue.replaceWithData (sheet.getData(), sheet.getSize());
         statusBar.flashMessage ("Exported " + wav.getFileName() + " and " + cue.getFileName() + ": " + cdm::describe (m.disc));
-        wav.revealToUser();
+        tonkori::reveal (wav);
     });
 }
 
 void MainComponent::verifyDdp()
 {
-    chooser = std::make_shared<juce::FileChooser> ("Verify a DDP fileset: choose its folder (or its DDPMS file)",
+    chooser = makeChooser ("Verify a DDP fileset: choose its folder (or its DDPMS file)",
                                                    getSessionsFolder().getParentDirectory().getChildFile ("Exports"), "");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
@@ -278,7 +278,7 @@ void MainComponent::verifyDdp()
 void MainComponent::importDdp()
 {
     if (edit == nullptr) return;
-    chooser = std::make_shared<juce::FileChooser> ("Import a DDP fileset: choose its folder (or its DDPMS file)",
+    chooser = makeChooser ("Import a DDP fileset: choose its folder (or its DDPMS file)",
                                                    getSessionsFolder().getParentDirectory().getChildFile ("Exports"), "");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
@@ -415,7 +415,7 @@ void MainComponent::burnCd()
             return;
         }
 
-        chooser = std::make_shared<juce::FileChooser> ("Burn a DDP fileset: choose its folder (or its DDPMS file)",
+        chooser = makeChooser ("Burn a DDP fileset: choose its folder (or its DDPMS file)",
                                                        getSessionsFolder().getParentDirectory().getChildFile ("Exports"), "");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories | juce::FileBrowserComponent::canSelectFiles,
                               [this, finished] (const juce::FileChooser& fc)

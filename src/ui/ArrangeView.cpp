@@ -481,7 +481,7 @@ private:
         m.addSubMenu ("Colour", colourMenu);
         m.addSeparator();
         m.addItem (2, "Delete track");
-        m.showMenuAsync ({}, [this] (int r)
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this] (int r)
         {
             if (! track) return;
             if (r == 1) name.showEditor();
@@ -561,7 +561,7 @@ public:
         });
         m.addSeparator();
         m.addItem ("Hide take lanes", [this] { if (vs.runCommand) { vs.selection.selectOnly (track.get()); vs.runCommand ("Show/Hide Take Lanes"); } });
-        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
     te::AudioTrack* getTrack() const { return track.get(); }
@@ -609,7 +609,7 @@ public:
         juce::PopupMenu m;
         m.addItem ("Open video window", [this] { if (vs.video.openWindow) vs.video.openWindow(); });
         vs.addCommands (m, { "Import Video...", "Export Video...", "Remove Video" });
-        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
 private:
@@ -1331,7 +1331,7 @@ private:
         });
         m.addSeparator();
         m.addItem ("Hide the tempo strip", [this] { vs.showTempo = false; vs.changed(); if (auto* a = findParentComponentOfClass<ArrangeView>()) a->resized(); });
-        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
     /** Right-click on the ruler: everything about time, loop, markers, view. */
@@ -1375,7 +1375,7 @@ private:
         for (auto& [f, name] : formats)
             fmt.addItem (name, true, vs.timeFormat == f, [this, f = f] { vs.timeFormat = f; vs.changed(); });
         m.addSubMenu ("Ruler shows", fmt);
-        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
     te::TimeRange originalLoop;
@@ -1442,7 +1442,7 @@ private:
         menu.addItem (2, "Select to next marker");
         menu.addItem (3, "Delete");
         const auto id = m.itemID;
-        menu.showMenuAsync ({}, [this, id] (int r)
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this, id] (int r)
         {
             auto* mk = dynamic_cast<te::MarkerClip*> (te::findClipForID (vs.edit, id));
             if (mk == nullptr) return;
@@ -1766,6 +1766,7 @@ public:
         }
 
         drag.clip = hit.clip;
+        drag.clipRef = hit.clip;
         drag.audioClip = dynamic_cast<te::AudioClipBase*> (hit.clip);
 
         if (hit.zone == Zone::video)
@@ -1893,8 +1894,11 @@ public:
         repaint();
     }
 
+    bool dragClipGone() const { return drag.clip != nullptr && drag.clipRef.get() == nullptr; }
+
     void mouseDrag (const juce::MouseEvent& e) override
     {
+        if (dragClipGone()) { drag = {}; repaint(); return; }
         if (autoDrag.param != nullptr) { automationDrag (e); return; }
         if (warpDrag.clip != nullptr)
         {
@@ -2042,6 +2046,7 @@ public:
 
     void mouseUp (const juce::MouseEvent& e) override
     {
+        if (dragClipGone()) { drag = {}; repaint(); return; }
         if (autoDrag.param != nullptr) { autoDrag = {}; repaint(); return; }
         if (warpDrag.clip != nullptr)
         {
@@ -2225,6 +2230,7 @@ private:
         DragType type = DragType::none;
         te::Clip* clip = nullptr;
         te::AudioClipBase* audioClip = nullptr;
+        te::Selectable::WeakRef clipRef;        // turns null if the clip is deleted mid-drag (Delete, Undo)
         juce::Point<float> downPos;
         te::TimePosition downTime, rangeAnchor;
         int downLane = 0, laneDelta = 0;
@@ -3042,7 +3048,7 @@ private:
         vs.addCommands (m, { "Automation Read", "Automation Write (Touch)" });
         m.addSeparator();
         m.addItem ("Hide this lane", [this, pp, track] { tonkori::automation::show (*track, *pp, false); vs.changed(); });
-        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
     void drawRecording (juce::Graphics& g, const Lane& l)
@@ -3085,7 +3091,7 @@ private:
         m.addSeparator();
         m.addItem (3, "Remove video from session");
         juce::Component::SafePointer<ArrangeCanvas> safe (this);
-        m.showMenuAsync ({}, [safe] (int r)
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe] (int r)
         {
             if (safe == nullptr) return;
             auto& v = safe->vs.video;
@@ -3225,7 +3231,7 @@ private:
         const auto screen = localAreaToGlobal (juce::Rectangle<int> ((int) e.x, (int) e.y, 1, 1));
 
         const int hitRow = hit.row;
-        m.showMenuAsync ({}, [safe, clipID, clickTime, screen, hitRow] (int r)
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, clipID, clickTime, screen, hitRow] (int r)
         {
             if (safe == nullptr || r == 0) return;
             auto& vs = safe->vs;

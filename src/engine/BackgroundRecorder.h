@@ -52,6 +52,7 @@ namespace tonkori::bgrec
         void stopRecording()
         {
             enabled = false;
+            waitForAudioThread();
             stopThread (10000);
         }
 
@@ -117,12 +118,17 @@ namespace tonkori::bgrec
         void process (const float* const* in, int numIn, int n) noexcept
         {
             const auto base = deviceCounter.fetch_add (n);
-            if (! enabled.load (std::memory_order_acquire) || n <= 0) return;
+
+            // Handshake with the message thread: while a block is inside, the ring is never
+            // reallocated (stopRecording waits for 'inside' to drop to zero after clearing 'enabled').
+            const InsideScope scope (inside);
+            if (! enabled.load() || n <= 0) return;
             if (! started.exchange (true)) firstSample.store (base);
             int s1, n1, s2, n2;
             fifo.prepareToWrite (n, s1, n1, s2, n2);
             if (n1 + n2 < n) { dropped.fetch_add (1); }
-            for (int c = 0; c < channels; ++c)
+            const int numChannels = juce::jmin (channels, ring.getNumChannels());
+            for (int c = 0; c < numChannels; ++c)
             {
                 const float* src = c < numIn ? in[c] : nullptr;
                 if (src == nullptr) { if (n1 > 0) ring.clear (c, s1, n1); if (n2 > 0) ring.clear (c, s2, n2); continue; }
@@ -154,6 +160,21 @@ namespace tonkori::bgrec
         double rate = 0;
         int channels = 0;
         std::atomic<bool> enabled { false }, started { false };
+        std::atomic<int> inside { 0 };
+
+        struct InsideScope
+        {
+            explicit InsideScope (std::atomic<int>& c) noexcept : count (c) { count.fetch_add (1); }
+            ~InsideScope() { count.fetch_sub (1); }
+            std::atomic<int>& count;
+        };
+
+        /** After 'enabled' is cleared: waits until no audio block is still writing into the ring. */
+        void waitForAudioThread()
+        {
+            for (int i = 0; i < 2000 && inside.load() != 0; ++i)
+                juce::Thread::sleep (1);
+        }
         std::atomic<juce::int64> deviceCounter { 0 }, firstSample { 0 }, onDisk { 0 };
         std::atomic<int> dropped { 0 };
         juce::AbstractFifo fifo { 1 };

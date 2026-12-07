@@ -85,6 +85,25 @@ jobs:
           "$PV" --strictness-level 5 --timeout-ms 300000 --validate ~/Library/Audio/Plug-Ins/VST3/"Tonkori Notes.vst3" 2>&1 | tee pluginval.txt
           "$PV" --strictness-level 5 --timeout-ms 300000 --validate ~/Library/Audio/Plug-Ins/Components/"Tonkori Notes.component" 2>&1 | tee -a pluginval.txt
 
+      - name: Robot tests on this Mac (every File menu function; 3 minutes of random editing while playing)
+        timeout-minutes: 20
+        run: |
+          APP=$(find build -name "Tonkori DAW.app" -type d -maxdepth 4 | head -1)
+          BIN="$APP/Contents/MacOS/Tonkori DAW"
+          mkdir -p "$RUNNER_TEMP/robot-fm" "$RUNNER_TEMP/robot-chaos"
+          set +e
+          "$BIN" --robot filemenu dir="$RUNNER_TEMP/robot-fm" > "$RUNNER_TEMP/robot-fm.log" 2>&1; FM=$?
+          "$BIN" --robot chaos seconds=180 seed=${{ github.run_number }} dir="$RUNNER_TEMP/robot-chaos" > "$RUNNER_TEMP/robot-chaos.log" 2>&1; CH=$?
+          set -e
+          {
+            echo "Robot tests, build ${{ github.run_number }} ($(sw_vers -productVersion), $(uname -m))"
+            echo; echo "== File menu (exit $FM)"; cat "$RUNNER_TEMP/robot-fm/robot-report.txt" 2>/dev/null || tail -30 "$RUNNER_TEMP/robot-fm.log"
+            echo; echo "== Chaos, seed ${{ github.run_number }} (exit $CH)"; tail -60 "$RUNNER_TEMP/robot-chaos/robot-report.txt" 2>/dev/null || tail -30 "$RUNNER_TEMP/robot-chaos.log"
+            for f in ~/Library/Logs/"Tonkori DAW"/crash*.txt; do [ -f "$f" ] && { echo; echo "== $f"; cat "$f"; }; done
+          } > robot.txt 2>&1
+          tail -100 robot.txt
+          test $FM -eq 0 && test $CH -eq 0
+
       - name: Shortcut booklet (PDF from the app's key tables)
         run: |
           python3 -m venv /tmp/booklet-env
@@ -140,11 +159,12 @@ jobs:
             auval.txt
             Tonkori-DAW-Shortcuts.pdf
             selftest.txt
+            robot.txt
           body: |
             Apple Silicon build for macOS 13 (Ventura) and later.
             Commit: ${{ github.sha }}
 
-            selftest.txt is the engine test report from this exact build.
+            selftest.txt is the engine test report from this exact build; robot.txt is the robot's report (every File menu function, then 3 minutes of random editing while playing, on the build machine).
             Tonkori-DAW-Shortcuts.pdf is the printable shortcut booklet (all four sets); it is also in Help > Shortcut Booklet.
             Tonkori Notes (AU + VST3, ARA 2) is inside the app and installs itself on first launch; the Tonkori-Notes zip is the same plug-in on its own.
             auval.txt and pluginval.txt are Apple's and Tracktion's validation reports for it.

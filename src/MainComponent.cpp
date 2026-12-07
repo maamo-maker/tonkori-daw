@@ -223,6 +223,11 @@ namespace
 //==============================================================================
 MainComponent::MainComponent()
 {
+    // Crash reports, and faults inside plug-ins contained (see safety/Safety.h)
+    tonkori::safety::installCrashHandling (ProjectInfo::versionString);
+    const auto lastRun = tonkori::safety::previousRun();
+    te::ExternalPlugin::crashCallback() = [this] (te::ExternalPlugin& p) { onPluginCrashed (p); };
+
     juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
     tonkori::ui::themes::apply (props().getValue ("tkTheme", "Tonkori Night"), lookAndFeel);
     themeWatcher = std::make_unique<tonkori::ui::themes::Watcher> (lookAndFeel, [this] { return props().getValue ("tkTheme", "Tonkori Night"); });
@@ -243,6 +248,14 @@ MainComponent::MainComponent()
         updateTapChannels();
     }
 
+    // The robot tester runs on a virtual audio device (no interface needed).
+    if (tonkori::testing::robotActive())
+    {
+        auto& dm = engine.getDeviceManager().deviceManager;
+        dm.addAudioDeviceType (std::make_unique<tonkori::audio::VirtualAudioDeviceType>());
+        dm.setCurrentAudioDeviceType ("Virtual", true);
+    }
+
     // Plug-ins are scanned in a separate process: a crashing plug-in can't take the session down.
     engine.getPluginManager().knownPluginList.setCustomScanner (std::make_unique<tonkori::scan::OutOfProcessScanner>());
     // Tonkori's own processors: hosted through their own plug-in format, always in the list.
@@ -255,7 +268,10 @@ MainComponent::MainComponent()
     engine.getDeviceManager().deviceManager.addAudioCallback (&bgRecorder);
     if (props().getBoolValue ("tkBgRecOn", false))
         juce::Timer::callAfterDelay (1500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->setBackgroundRecording (true); });
-    juce::Timer::callAfterDelay (2500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->checkForNewPlugins(); });
+    if (! tonkori::testing::robotActive())
+        juce::Timer::callAfterDelay (2500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->checkForNewPlugins(); });
+    else
+        juce::Timer::callAfterDelay (2000, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->robot = tonkori::testing::makeRobot (*safe); });
 
     // Shortcut set (Ableton Live by default) and transport preferences.
     {
@@ -273,10 +289,18 @@ MainComponent::MainComponent()
     startTimerHz (30);
     setWantsKeyboardFocus (true);
 
+    // Reopen the last session: the recent list first, else the newest session in the folder.
     auto folder = getSessionsFolder();
-    auto recent = Helpers::findRecentEdit (folder);
+    juce::File recent;
+    for (auto& path : juce::StringArray::fromLines (props().getValue ("tkRecentSessions")))
+        if (juce::File (path).existsAsFile() && tonkori::session::isSessionFile (juce::File (path))) { recent = juce::File (path); break; }
+    if (recent == juce::File()) recent = tonkori::session::newestIn (folder);
     loadEdit (recent.existsAsFile() ? recent
-                                    : folder.getNonexistentChildFile ("Untitled", te::editFileSuffix, false));
+                                    : folder.getNonexistentChildFile ("Untitled", tonkori::session::extension, false));
+    juce::Timer::callAfterDelay (900, [safe = juce::Component::SafePointer<MainComponent> (this), lastRun]
+    {
+        if (safe != nullptr) safe->offerRecoveryIfNeeded (lastRun);
+    });
 
    #if JUCE_MAC
     {
@@ -295,6 +319,9 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
+    robot = nullptr;
+    te::ExternalPlugin::crashCallback() = nullptr;
+    tonkori::safety::markCleanExit();
    #if JUCE_MAC
     juce::MenuBarModel::setMacMainMenu (nullptr);
    #endif
@@ -364,15 +391,78 @@ juce::File MainComponent::getSessionAudioFolder() const
 
 void MainComponent::saveCurrentEdit()
 {
-    if (edit != nullptr)
-        te::EditFileOperations (*edit).save (true, true, false);
+    if (edit == nullptr) return;
+    te::EditFileOperations ops (*edit);
+    ops.save (true, true, false);
+    if (ops.getEditFile().existsAsFile())
+        tonkori::platform::showFileExtension (ops.getEditFile().getFullPathName().toStdString());
 }
 
-void MainComponent::loadEdit (const juce::File& file)
+bool MainComponent::isReadableSession (const juce::File& f, juce::String& why)
 {
+    if (! f.existsAsFile()) { why = "it doesn't exist"; return false; }
+    if (f.getSize() == 0) { why = "the file is empty"; return false; }
+    auto xml = juce::parseXML (f);
+    if (xml == nullptr) { why = "it can't be read (damaged, or not a session)"; return false; }
+    if (! xml->hasTagName ("EDIT")) { why = "it isn't a session file"; return false; }
+    return true;
+}
+
+void MainComponent::loadEdit (const juce::File& requested)
+{
+    auto file = requested;
+    juce::String note;
+    auto refuse = [this] (const juce::File& f, const juce::String& why)
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Open Session",
+            "Can't open " + f.getFileName() + ": " + why + ".\n\nThe file is left untouched" + (edit != nullptr ? juce::String (", and the current session stays open.") : juce::String (".")));
+    };
+
+    // Sessions from before .tki (and files whose extension went missing): a .tki copy beside the original
+    if (file.existsAsFile() && ! file.hasFileExtension ("tki"))
+    {
+        juce::String why;
+        if (! isReadableSession (file, why)) { refuse (file, why); if (edit != nullptr) return; file = juce::File(); }
+        else
+        {
+            const auto tki = file.withFileExtension (tonkori::session::extension);
+            if (! tki.existsAsFile())
+            {
+                if (! file.copyFileTo (tki)) { refuse (file, "a .tki copy couldn't be written beside it"); if (edit != nullptr) return; file = juce::File(); }
+                else note = "Converted " + file.getFileName() + " to " + tki.getFileName() + " (the original is kept)";
+            }
+            else note = "Opened " + tki.getFileName() + ", the .tki version of " + file.getFileName();
+            if (file != juce::File()) file = tki;
+        }
+    }
+    if (file != juce::File() && ! file.existsAsFile() && ! file.hasFileExtension ("tki")) file = file.withFileExtension (tonkori::session::extension);
+
+    // A session that can't be read is never loaded (loading would turn it into an empty session and save over it).
+    if (file.existsAsFile())
+    {
+        juce::String why;
+        if (! isReadableSession (file, why))
+        {
+            refuse (file, why);
+            if (edit != nullptr) return;
+            file = juce::File();
+        }
+    }
+    if (file == juce::File()) file = getSessionsFolder().getNonexistentChildFile ("Untitled", tonkori::session::extension, false);
+
+    auto next = file.existsAsFile() ? te::loadEditFromFile (engine, file) : te::createEmptyEdit (engine, file);
+    if (next == nullptr)
+    {
+        refuse (file, "the engine couldn't load it");
+        if (edit != nullptr) return;
+        next = te::createEmptyEdit (engine, getSessionsFolder().getNonexistentChildFile ("Untitled", tonkori::session::extension, false));
+    }
+
     if (! skipSaveOnLoad) saveCurrentEdit();
     skipSaveOnLoad = false;
     noteRecentSession (file);
+    tonkori::safety::note ("Open session " + file.getFullPathName());
+    tonkori::safety::markRunning (file);
     selectionManager.deselectAll();
     statusBar.setEdit (nullptr);
     statusBar.setInsertMarkerSource (nullptr);
@@ -393,6 +483,8 @@ void MainComponent::loadEdit (const juce::File& file)
     cdContent = nullptr;
     midiEditorWindow = nullptr;
     loudnessWindow = nullptr;
+    const bool takeLogWasOpen = takeLogWindow != nullptr && takeLogWindow->isVisible();
+    takeLogWindow = nullptr;                    // it reads the session it was opened on: never outlive it
     videoThumbs = nullptr;
     loudnessHub.setEdit (nullptr);
     if (view) view->removeChangeListener (this);
@@ -400,10 +492,14 @@ void MainComponent::loadEdit (const juce::File& file)
     insertPoint = nullptr;
 
     if (edit != nullptr)
+    {
         edit->getTransport().removeChangeListener (this);
+        edit->getTransport().stop (false, true);
+        for (auto* p : te::getAllPlugins (*edit, true))
+            if (p->windowState != nullptr) p->windowState->closeWindowExplicitly();
+    }
 
-    edit = file.existsAsFile() ? te::loadEditFromFile (engine, file)
-                               : te::createEmptyEdit (engine, file);
+    edit = std::move (next);
 
     edit->playInStopEnabled = true;
     edit->getTransport().addChangeListener (this);
@@ -441,6 +537,8 @@ void MainComponent::loadEdit (const juce::File& file)
     statusBar.setEdit (edit.get());
     statusBar.setInsertMarkerSource (&view->insertMarker);
     resized();
+    if (takeLogWasOpen) showTakeLog();
+    if (note.isNotEmpty()) statusBar.flashMessage (note);
 }
 
 void MainComponent::buildEditWindow()
@@ -537,14 +635,14 @@ void MainComponent::buildEditWindow()
 
 void MainComponent::newSession()
 {
-    chooser = std::make_shared<juce::FileChooser> ("New session", getSessionsFolder(), "*" + juce::String (te::editFileSuffix));
+    chooser = makeChooser ("New session", getSessionsFolder(), "*" + tonkori::session::extension);
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                             | juce::FileBrowserComponent::warnAboutOverwriting,
                           [this] (const juce::FileChooser& fc)
                           {
                               auto f = fc.getResult();
                               if (f == juce::File()) return;
-                              f = f.withFileExtension (te::editFileSuffix);
+                              f = f.withFileExtension (tonkori::session::extension);
                               f.deleteFile();
                               loadEdit (f);
                           });
@@ -552,7 +650,7 @@ void MainComponent::newSession()
 
 void MainComponent::openSession()
 {
-    chooser = std::make_shared<juce::FileChooser> ("Open session", getSessionsFolder(), "*" + juce::String (te::editFileSuffix));
+    chooser = makeChooser ("Open session", getSessionsFolder(), tonkori::session::openPattern());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
                           {
@@ -565,14 +663,14 @@ void MainComponent::saveSessionAs()
 {
     if (edit == nullptr) return;
 
-    chooser = std::make_shared<juce::FileChooser> ("Save session as", getSessionsFolder(), "*" + juce::String (te::editFileSuffix));
+    chooser = makeChooser ("Save session as", getSessionsFolder(), "*" + tonkori::session::extension);
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                             | juce::FileBrowserComponent::warnAboutOverwriting,
                           [this] (const juce::FileChooser& fc)
                           {
                               auto f = fc.getResult();
                               if (f == juce::File() || edit == nullptr) return;
-                              f = f.withFileExtension (te::editFileSuffix);
+                              f = f.withFileExtension (tonkori::session::extension);
                               te::EditFileOperations (*edit).saveAs (f, true, [this, f] (bool ok)
                               {
                                   if (ok) juce::MessageManager::callAsync ([this, f] { loadEdit (f); });
@@ -597,19 +695,19 @@ juce::PopupMenu MainComponent::templatesMenu()
     for (auto& t : tonkori::session::templates())
         m.addItem (t.getFileNameWithoutExtension(), [this, t]
         {
-            chooser = std::make_shared<juce::FileChooser> ("New session from " + t.getFileNameWithoutExtension(), getSessionsFolder(), "*" + juce::String (te::editFileSuffix));
+            chooser = makeChooser ("New session from " + t.getFileNameWithoutExtension(), getSessionsFolder(), "*" + tonkori::session::extension);
             chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
                                   [this, t] (const juce::FileChooser& fc)
                                   {
                                       auto f = fc.getResult();
                                       if (f == juce::File()) return;
-                                      f = f.withFileExtension (te::editFileSuffix);
+                                      f = f.withFileExtension (tonkori::session::extension);
                                       if (tonkori::session::newFromTemplate (t, f)) loadEdit (f);
                                   });
         });
     if (m.getNumItems() == 0) m.addItem ("No templates yet (File > Save as Template...)", false, false, nullptr);
     m.addSeparator();
-    m.addItem ("Show Templates Folder", [] { tonkori::session::templatesFolder().revealToUser(); });
+    m.addItem ("Show Templates Folder", [] { tonkori::reveal (tonkori::session::templatesFolder()); });
     return m;
 }
 
@@ -640,7 +738,7 @@ juce::PopupMenu MainComponent::backupsMenu()
     }
     if (m.getNumItems() == 0) m.addItem ("No backups yet (each Save keeps one)", false, false, nullptr);
     m.addSeparator();
-    m.addItem ("Show Backups Folder", [current] { auto d = tonkori::session::backupFolder (current); d.createDirectory(); d.revealToUser(); });
+    m.addItem ("Show Backups Folder", [current] { auto d = tonkori::session::backupFolder (current); d.createDirectory(); tonkori::reveal (d); });
     return m;
 }
 
@@ -651,17 +749,17 @@ void MainComponent::runFileCommand (int cmd)
     const auto current = ss::editFile (*edit);
     auto saveDialog = [this] (const juce::String& title, const juce::File& start, const juce::String& pattern, std::function<void (juce::File)> then)
     {
-        chooser = std::make_shared<juce::FileChooser> (title, start, pattern);
+        chooser = makeChooser (title, start, pattern);
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
                               [then] (const juce::FileChooser& fc) { if (fc.getResult() != juce::File()) then (fc.getResult()); });
     };
     auto openDialog = [this] (const juce::String& title, const juce::File& start, const juce::String& pattern, std::function<void (juce::File)> then)
     {
-        chooser = std::make_shared<juce::FileChooser> (title, start, pattern);
+        chooser = makeChooser (title, start, pattern);
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                               [then] (const juce::FileChooser& fc) { if (fc.getResult().existsAsFile()) then (fc.getResult()); });
     };
-    const auto suffix = juce::String (te::editFileSuffix);
+    const auto suffix = tonkori::session::extension;
 
     switch (cmd)
     {
@@ -704,7 +802,7 @@ void MainComponent::runFileCommand (int cmd)
                             const bool ok = tonkori::session::saveCopy (*edit, dest, true, &copied);
                             statusBar.flashMessage (ok ? "Collected into " + folder.getFullPathName() + ": session + " + juce::String (copied) + " audio files"
                                                        : "Could not save the copy");
-                            if (ok) folder.revealToUser();
+                            if (ok) tonkori::reveal (folder);
                         });
             break;
 
@@ -743,7 +841,7 @@ void MainComponent::runFileCommand (int cmd)
             break;
 
         case Cmd::importTracks:
-            openDialog ("Import tracks from another session", getSessionsFolder(), "*" + suffix, [this] (juce::File f)
+            openDialog ("Import tracks from another session", getSessionsFolder(), tonkori::session::openPattern(), [this] (juce::File f)
             {
                 edit->getUndoManager().beginNewTransaction ("Import tracks");
                 const int n = tonkori::session::importTracks (*edit, f);
@@ -753,17 +851,20 @@ void MainComponent::runFileCommand (int cmd)
 
         case Cmd::exportClips:
         {
-            juce::Array<te::AudioClipBase*> clips;
+            // Weak references: the clips may be deleted (or the session closed) while the dialog is open.
+            juce::Array<te::Selectable::WeakRef> clips;
             for (auto* c : selectionManager.getSelectedObjects().getItemsOfType<te::AudioClipBase>()) clips.add (c);
             if (clips.isEmpty()) { statusBar.flashMessage ("Select one or more audio clips to export"); break; }
-            chooser = std::make_shared<juce::FileChooser> ("Choose a folder for the clips", juce::File::getSpecialLocation (juce::File::userMusicDirectory));
+            chooser = makeChooser ("Choose a folder for the clips", juce::File::getSpecialLocation (juce::File::userMusicDirectory));
             chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this, clips] (const juce::FileChooser& fc)
             {
                 const auto dir = fc.getResult();
-                if (! dir.isDirectory()) return;
+                if (! dir.isDirectory() || edit == nullptr) return;
                 int done = 0;
-                for (auto* c : clips)
+                for (auto& ref : clips)
                 {
+                    auto* c = dynamic_cast<te::AudioClipBase*> (ref.get());
+                    if (c == nullptr || &c->edit != edit.get() || c->getTrack() == nullptr) continue;
                     te::Renderer::Parameters p (*edit);
                     p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { c->getTrack() });
                     p.allowedClips.add (c);
@@ -779,7 +880,7 @@ void MainComponent::runFileCommand (int cmd)
                     if (te::Renderer::renderToFile ("Exporting " + c->getName(), p).existsAsFile()) ++done;
                 }
                 statusBar.flashMessage ("Exported " + juce::String (done) + " clip(s) to " + dir.getFullPathName());
-                dir.revealToUser();
+                tonkori::reveal (dir);
             });
             break;
         }
@@ -827,12 +928,12 @@ void MainComponent::runFileCommand (int cmd)
         {
             const auto text = tonkori::session::info (*edit, engine.getDeviceManager().getSampleRate());
             juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOkCancel (juce::MessageBoxIconType::InfoIcon, "Session Info", text, "OK", "Reveal in Finder"),
-                                          [current] (int r) { if (r == 0) current.revealToUser(); });
+                                          [current] (int r) { if (r == 0) tonkori::reveal (current); });
             break;
         }
 
         case Cmd::revealSession:
-            current.revealToUser();
+            tonkori::reveal (current);
             break;
 
         default: break;
@@ -845,7 +946,7 @@ void MainComponent::importAudio()
     if (edit == nullptr) return;
 
     auto wildcard = engine.getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats() + ";*.dsf;*.dff";
-    chooser = std::make_shared<juce::FileChooser> ("Import audio or DSD", juce::File::getSpecialLocation (juce::File::userMusicDirectory), wildcard);
+    chooser = makeChooser ("Import audio or DSD", juce::File::getSpecialLocation (juce::File::userMusicDirectory), wildcard);
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
                           {
@@ -984,7 +1085,7 @@ void MainComponent::exportAudio()
         auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
         start.createDirectory();
 
-        chooser = std::make_shared<juce::FileChooser> ("Export audio", start.getChildFile (edit->getName() + ".wav"), "*.wav");
+        chooser = makeChooser ("Export audio", start.getChildFile (edit->getName() + ".wav"), "*.wav");
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                                 | juce::FileBrowserComponent::warnAboutOverwriting,
                               [this, bits, range, shape, targetRate] (const juce::FileChooser& fc)
@@ -1297,18 +1398,20 @@ private:
         w->addTextEditor ("c", clip->state.getProperty ("tkComment").toString(), {});
         w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
         w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-        w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, clip] (int r)
+        w->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<TakeLogComponent> (this), w, clip] (int r)
         {
-            if (r == 1 && clip != nullptr) clip->state.setProperty ("tkComment", w->getTextEditorContents ("c"), &edit.getUndoManager());
-            table.repaint();
+            if (safe == nullptr) return;               // the take log was closed meanwhile
+            if (r == 1 && clip != nullptr) clip->state.setProperty ("tkComment", w->getTextEditorContents ("c"), &safe->edit.getUndoManager());
+            safe->table.repaint();
         }), true);
     }
 
     void exportToCsv()
     {
-        chooser = std::make_shared<juce::FileChooser> ("Export take log", edit.editFileRetriever().withFileExtension ("csv"), "*.csv");
+        chooser = std::make_shared<juce::FileChooser> ("Export take log", edit.editFileRetriever().withFileExtension ("csv"), "*.csv", ! tonkori::testing::robotActive());
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles, [this] (const juce::FileChooser& fc)
         {
+            // (the chooser belongs to this component: it can't call back after the component is gone)
             const auto f = fc.getResult();
             if (f == juce::File()) return;
             juce::String csv = "take,track,start_s,length_s,rating,comment\n";
@@ -1784,11 +1887,20 @@ void MainComponent::absorbNewRecordings()
                 if (auto* ac = dynamic_cast<te::AudioClipBase*> (c)) newFiles.add (ac->getOriginalFile());
             }
             safe->mirrorNewTakes (newFiles);
-            for (auto* c : fresh)
+
+            // Absorbing one take can delete another new clip it overlaps (it clears the main lane under
+            // it): hold them weakly and skip any that are gone.
+            juce::Array<te::Selectable::WeakRef> freshRefs;
+            for (auto* c : fresh) freshRefs.add (c);
+            auto isFresh = [&freshRefs] (te::Clip* o) { for (auto& r : freshRefs) if (r.get() == o) return true; return false; };
+
+            for (auto& ref : freshRefs)
             {
+                auto* c = dynamic_cast<te::Clip*> (ref.get());
+                if (c == nullptr || c->getTrack() != track) continue;
                 bool overlaps = tonkori::takes::numLanes (*track) > 0;
                 for (auto* o : track->getClips())
-                    if (o != c && ! fresh.contains (o) && tonkori::takes::laneOf (*o) == 0 && o->getPosition().time.overlaps (c->getPosition().time)) overlaps = true;
+                    if (o != c && ! isFresh (o) && tonkori::takes::laneOf (*o) == 0 && o->getPosition().time.overlaps (c->getPosition().time)) overlaps = true;
                 auto* wc = dynamic_cast<te::WaveAudioClip*> (c);
                 const bool loopTakes = wc != nullptr && wc->getNumTakes (false) > 1;
                 if (overlaps || loopTakes) { tonkori::takes::absorbRecording (*c); any = true; }
@@ -1801,6 +1913,7 @@ void MainComponent::absorbNewRecordings()
 void MainComponent::timerCallback()
 {
     if (edit == nullptr) return;
+    autosaveIfDue();
     auto& t = edit->getTransport();
     if (bgRecorder.isRecording())
     {
@@ -2637,7 +2750,7 @@ void MainComponent::setVideoOffsetMs (double ms)
 void MainComponent::importVideo()
 {
     if (edit == nullptr) return;
-    chooser = std::make_shared<juce::FileChooser> ("Import video", juce::File::getSpecialLocation (juce::File::userMoviesDirectory),
+    chooser = makeChooser ("Import video", juce::File::getSpecialLocation (juce::File::userMoviesDirectory),
                                                    tonkori::video::fileExtensions().joinIntoString (";"));
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc) { if (fc.getResult().existsAsFile()) importVideoFile (fc.getResult()); });
@@ -2902,7 +3015,7 @@ void MainComponent::exportVideo()
         if (p.codec == V::Codec::sameAsSource) ext = sv.file.getFileExtension().isNotEmpty() ? sv.file.getFileExtension() : juce::String (".mov");
         auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
         start.createDirectory();
-        chooser = std::make_shared<juce::FileChooser> ("Export video", start.getChildFile (edit->getName() + ext), "*" + ext);
+        chooser = makeChooser ("Export video", start.getChildFile (edit->getName() + ext), "*" + ext);
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
                               [this, p, ext] (const juce::FileChooser& fc) mutable
         {
@@ -2962,7 +3075,7 @@ void MainComponent::exportStems()
         const auto shape = (tonkori::dither::Shape) juce::jlimit (0, 5, ditherIdx);
         const te::TimeRange range = useRange ? *view->timeSelection : te::TimeRange (0_tp, te::TimePosition::fromSeconds (edit->getLength().inSeconds()));
 
-        juce::Array<te::AudioTrack*> tracks;
+        juce::Array<te::Selectable::WeakRef> tracks;    // may be deleted while the dialog is open
         for (auto* t : te::getAudioTracks (*edit))
         {
             const bool bus = tonkori::routing::isBus (*t);
@@ -2974,7 +3087,7 @@ void MainComponent::exportStems()
 
         auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
         start.createDirectory();
-        chooser = std::make_shared<juce::FileChooser> ("Folder for stems", start, "*");
+        chooser = makeChooser ("Folder for stems", start, "*");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
                               [this, tracks, bits, master, range, shape] (const juce::FileChooser& fc)
         {
@@ -2983,14 +3096,16 @@ void MainComponent::exportStems()
             auto folder = dir.getNonexistentChildFile (edit->getName() + " stems", {}, false);
             folder.createDirectory();
             int done = 0, idx = 1;
-            for (auto* t : tracks)
+            for (auto& ref : tracks)
             {
+                auto* t = dynamic_cast<te::AudioTrack*> (ref.get());
+                if (t == nullptr || &t->edit != edit.get()) continue;
                 auto name = juce::String (idx++).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (t->getName());
                 auto f = renderRange (range, folder.getChildFile (edit->getName() + " - " + name + ".wav"), bits, { t }, master, shape);
                 if (f.existsAsFile()) ++done;
             }
             statusBar.flashMessage ("Exported " + juce::String (done) + " stem" + (done == 1 ? "" : "s") + " to " + folder.getFileName());
-            folder.revealToUser();
+            tonkori::reveal (folder);
         });
     }), true);
 }
@@ -3338,6 +3453,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
 bool MainComponent::perform (const InvocationInfo& info)
 {
     if (edit == nullptr || view == nullptr) return false;
+    if (auto* def = findCommand (info.commandID)) tonkori::safety::note (def->name);
 
     // Pyramix-style keyboard lock: during a take, keys do nothing (the mouse still works).
     if (info.invocationMethod == InvocationInfo::fromKeyPress && edit->getTransport().isRecording()
@@ -3890,3 +4006,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 }
 
 #include "MainCd.inc"
+#include "MainSafety.inc"
+#include "testing/Robot.inc"

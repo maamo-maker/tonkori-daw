@@ -84,7 +84,7 @@ namespace tonkori::midiedit
                 s.begin ("Clear row");
                 for (auto* n : rowNotes (pitch)) s.seq().removeNote (*n, s.um());
             });
-            m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         }
 
     private:

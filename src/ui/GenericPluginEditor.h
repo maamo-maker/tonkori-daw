@@ -162,8 +162,12 @@ namespace tonkori::ui
     public:
         explicit TonkoriProcessorEditor (te::ExternalPlugin& p) : plugin (&p)
         {
-            auto* inst = p.getAudioPluginInstance();
-            editor.reset (inst->createEditorIfNeeded());
+            if (auto* inst = p.getAudioPluginInstance())
+            {
+                juce::AudioProcessorEditor* created = nullptr;
+                if (p.guarded ("opening its editor", [&] { created = inst->createEditorIfNeeded(); }))
+                    editor.reset (created);
+            }
             if (editor != nullptr)
             {
                 addAndMakeVisible (*editor);
@@ -203,6 +207,17 @@ namespace tonkori::ui
         juce::ComponentBoundsConstrainer* getBoundsConstrainer() override { return nullptr; }
 
         void paint (juce::Graphics& g) override { g.fillAll (colours::panel); }
+
+        void abandonAfterCrash() override
+        {
+            if (editor != nullptr)
+            {
+                editor->removeComponentListener (this);
+                editor->setVisible (false);
+                removeChildComponent (editor.get());
+                (void) editor.release();
+            }
+        }
 
         void resized() override
         {
