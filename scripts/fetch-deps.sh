@@ -32,8 +32,10 @@ clone_at "$RB_URL" "$RB_REV" libs/rubberband
 
 # LibAAF (GPL-2.0-or-later): reading AAF files (Pro Tools, Media Composer, Premiere, Resolve).
 clone_at "$(awk '$1=="libaaf"{print $2}' deps.lock)" "$(awk '$1=="libaaf"{print $3}' deps.lock)" libs/libaaf
-# LibAAF fixes (patches/libaaf): reset to the pinned tree, then apply them in order.
+# LibAAF fixes (patches/libaaf): reset to the pinned tree (and remove files a patch added on an
+# earlier run), then apply them in order.
 git -C libs/libaaf checkout -q -- .
+git -C libs/libaaf clean -fq
 for p in patches/libaaf/*.patch; do
     [ -e "$p" ] || continue
     echo "applying $p"
@@ -45,8 +47,11 @@ for n in ARA_API ARA_Library; do
     clone_at "$(awk -v n=$n '$1==n{print $2}' deps.lock)" "$(awk -v n=$n '$1==n{print $3}' deps.lock)" "libs/ara_sdk/$n"
 done
 
-# Tonkori engine patches: reset to the pinned tree, then apply every patch in order.
+# Tonkori engine patches: reset to the pinned tree, then apply every patch in order. 'clean -f'
+# (files, not folders: the JUCE checkout inside stays) removes files a patch added on an earlier
+# run, which a cached tree still has.
 git -C libs/tracktion_engine checkout -q -- .
+git -C libs/tracktion_engine clean -fq
 for p in patches/*.patch; do
     [ -e "$p" ] || continue
     echo "applying $p"
