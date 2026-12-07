@@ -21,13 +21,23 @@ namespace te = tracktion;
 
     Media: every channel a clip plays is written as a mono WAV at the export rate (bit-exact when
     the source is already at that rate; otherwise through the session's polyphase resampler, as
-    32-bit float), either in a folder beside the AAF (linked) or inside the AAF (embedded). */
+    32-bit float), either in a folder beside the AAF (linked) or inside the AAF (embedded).
+
+    OMF export (File > Export > OMF...) shares all of that up to the file itself, and writes OMF
+    Interchange 2.0 as the OMF Toolkit 2.1 writes it: a composition with a timecode track and one
+    sequence per mono track, source clips with their fade-in and fade-out (OMF's own clip fades),
+    crossfades as dissolve transitions, clip gain and gain lines as a gain effect in a nested scope
+    (as Media Composer writes them), and media as 24-bit WAV (embedded, or linked by path and
+    name). OMF has no track volume, pan or mute, no markers and no clip mute: tracks come in at
+    unity, muted clips are left out, and the report says what was dropped. */
 
 namespace tonkori::exchange
 {
     struct AafExportOptions
     {
-        juce::File destination;                 // the .aaf file
+        enum class Format { aaf, omf };
+        Format format = Format::aaf;
+        juce::File destination;                 // the .aaf (or .omf) file
         bool embedMedia = false;                // media inside the AAF instead of a folder beside it
         int sampleRate = 48000;                 // composition and media rate
         int rateIndex = 0;                      // tonkori::tc rate for the timecode track
@@ -41,7 +51,8 @@ namespace tonkori::exchange
         juce::String error;
         int tracks = 0, aafTracks = 0, clips = 0, fades = 0, crossfades = 0, clipGains = 0, gainLines = 0;
         int mutedClips = 0, markers = 0, mediaFiles = 0, offline = 0;
-        juce::int64 mediaBytes = 0;
+        juce::int64 mediaBytes = 0, clippedSamples = 0;
+        juce::String format = "AAF";
         juce::File mediaFolder;
         juce::StringArray notes;
 

@@ -111,7 +111,9 @@ namespace Cmd
         showCdStrip, cdWindow, exportDdp, exportCdWav, importDdp, verifyDdp, burnCd,
         importAaf, newFromAaf, exportAaf,
         // Timecode sync
-        syncSettings
+        syncSettings,
+        // OMF exchange
+        importOmf, newFromOmf, exportOmf
     };
 }
 
@@ -259,12 +261,12 @@ private:
     void exportDdp();
     void exportCdWav();
     void importDdp();
-    void importAaf (bool asNewSession);                   // MainExchange.inc
-    void importAafFile (const juce::File& aaf, bool asNewSession);
+    void importAaf (bool asNewSession, bool omf = false); // MainExchange.inc (AAF and OMF)
+    void importAafFile (const juce::File& file, bool asNewSession);
     void showSyncSettings();                              // MainSync.inc
     juce::String syncStatusText() const;
-    void exportAaf();                                     // MainExchange.inc
-    void exportAafFile (const juce::File& aaf, bool embed, int sampleRate);
+    void exportAaf (bool omf = false);                    // MainExchange.inc (AAF and OMF)
+    void exportAafFile (const juce::File& file, bool embed, int sampleRate, bool omf = false);
     void verifyDdp();
     void burnCd();
     std::unique_ptr<tonkori::midiedit::MidiEditorWindow> midiEditorWindow;

@@ -416,7 +416,8 @@ private:
                                                       Cmd::importVideo, Cmd::exportVideo, Cmd::newSet, Cmd::openSet, Cmd::closeSession,
                                                       Cmd::revertToSaved, Cmd::insertInstrumentTrack, Cmd::pluginSearch,
                                                       Cmd::importAaf,       // an AAF at 01:00:00:00 lands an hour in: hour-long exports (the File menu robot covers it)
-                                                      Cmd::exportAaf };     // writes a copy of all the media every time (the File menu robot covers it)
+                                                      Cmd::exportAaf,       // writes a copy of all the media every time (the File menu robot covers it)
+                                                      Cmd::importOmf, Cmd::exportOmf };   // as AAF (the File menu robot covers them)
         std::vector<juce::CommandID> v;
         juce::Array<juce::CommandID> all;
         mc.getAllCommands (all);
@@ -820,6 +821,33 @@ private:
                if (out.getChildFile ("FM AAF Media").findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty()) return juce::String ("no media beside it");
                return juce::String();
            }, 8000);
+        S ("Export OMF (embedded media)", [this] { mc.props().setValue ("tkOmfEmbed", 1); answer (out.getChildFile ("FM OMF.omf")); invoke (Cmd::exportOmf); },
+           [this]
+           {
+               const auto omf = out.getChildFile ("FM OMF.omf");
+               if (auto e = expectFile (omf); e.isNotEmpty()) return e;
+               const auto look = tonkori::exchange::inspectOmf (omf);
+               if (! look.ok) return "can't read it back: " + look.error;
+               int clips = 0;
+               for (auto* t : tracks()) for (auto* c : t->getClips()) if (dynamic_cast<te::WaveAudioClip*> (c) != nullptr && ! c->isMuted()) ++clips;
+               if (look.clips < clips) return "the OMF has " + juce::String (look.clips) + " clips, the session " + juce::String (clips);
+               if (out.getChildFile ("FM OMF Media").exists()) return juce::String ("media left beside an embedded OMF");
+               return juce::String();
+           }, 8000);
+        S ("Import OMF (the one just exported, embedded media)", [this]
+           {
+               tracksBefore = tracks().size();
+               answer (out.getChildFile ("FM OMF.omf"));
+               invoke (Cmd::importOmf);
+           },
+           [this]
+           {
+               const auto look = tonkori::exchange::inspectOmf (out.getChildFile ("FM OMF.omf"));
+               if (tracks().size() != tracksBefore + look.tracks) return "tracks " + juce::String (tracks().size()) + ", expected " + juce::String (tracksBefore + look.tracks);
+               const auto media = current().getParentDirectory().getChildFile ("FM OMF (OMF media)");
+               if (media.findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty()) return juce::String ("the embedded media wasn't extracted");
+               return juce::String();
+           }, 6000);
         S ("Timecode Sync settings, chase LTC with no timecode, then off", [this]
            {
                invoke (Cmd::syncSettings);              // the dialog: Save keeps the settings
@@ -954,6 +982,23 @@ private:
                           + juce::String (look.tracks) + " and " + juce::String (look.clips) + ")";
                return juce::String();
            }, 3500);
+        S ("New Session from OMF (the one exported)", [this]
+           {
+               invoke (Cmd::save);
+               answer (out.getChildFile ("FM OMF.omf"));
+               invoke (Cmd::newFromOmf);
+           },
+           [this]
+           {
+               if (! current().getFileName().startsWithIgnoreCase ("FM OMF")) return "current session is " + current().getFileName();
+               const auto look = tonkori::exchange::inspectOmf (out.getChildFile ("FM OMF.omf"));
+               int clips = 0;
+               for (auto* t : tracks()) clips += t->getClips().size();
+               if (tracks().size() != look.tracks || clips != look.clips)
+                   return "tracks " + juce::String (tracks().size()) + ", clips " + juce::String (clips) + " (the OMF has "
+                          + juce::String (look.tracks) + " and " + juce::String (look.clips) + ")";
+               return juce::String();
+           }, 5000);
         S ("Close Session", [this] { invoke (Cmd::closeSession); },
            [this] { auto f = current(); return f.getFileName().startsWith ("Untitled") && f.hasFileExtension ("tki") ? juce::String() : "current session is " + f.getFileName(); }, 1500);
         S ("Open a legacy .tracktionedit session", [this]

@@ -29,6 +29,7 @@ namespace tonkori::exchange
 
     struct AafReport
     {
+        juce::String format = "AAF";
         bool ok = false;
         juce::String error;
         juce::String composition, producer;

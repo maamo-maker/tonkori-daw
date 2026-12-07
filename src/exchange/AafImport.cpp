@@ -1,4 +1,5 @@
 #include "AafImport.h"
+#include "ExchangeMedia.h"
 #include "../model/ClipFades.h"
 #include "../model/GainLine.h"
 #include "../model/Timecode.h"
@@ -107,31 +108,7 @@ namespace
             names.addIfNotAlreadyThere (str (ef.unique_name));
             names.addIfNotAlreadyThere (str (ef.name));
             names.removeEmptyStrings();
-
-            for (auto& folder : { aafDir, options.searchFolder })
-            {
-                if (! folder.isDirectory()) continue;
-                for (auto& n : names)
-                {
-                    int budget = 5000;                          // folders looked into, at most
-                    if (auto f = findByName (folder, n, 3, budget); f != juce::File()) return f;
-                }
-            }
-            return {};
-        }
-
-        /** A file by name in a folder or its sub-folders, a few levels down (an AAF on the Desktop
-            mustn't trigger a search of everything below it). */
-        static juce::File findByName (const juce::File& dir, const juce::String& name, int depth, int& budget)
-        {
-            if (auto f = dir.getChildFile (name); f.existsAsFile()) return f;
-            if (depth <= 0) return {};
-            for (const auto& entry : juce::RangedDirectoryIterator (dir, false, "*", juce::File::findDirectories))
-            {
-                if (--budget <= 0) return {};
-                if (auto f = findByName (entry.getFile(), name, depth - 1, budget); f != juce::File()) return f;
-            }
-            return {};
+            return media::findAny (names, { aafDir, options.searchFolder });
         }
 
         static juce::File fileOf (const aafiAudioEssenceFile* ef)
@@ -164,61 +141,7 @@ namespace
 
         juce::File combine (const std::vector<std::pair<juce::File, int>>& parts)
         {
-            juce::String key, name;
-            for (auto& [f, ch] : parts)
-            {
-                key << f.getFullPathName() << "|" << ch << ";";
-                if (name.isEmpty()) name = f.getFileNameWithoutExtension();
-            }
-            if (auto it = derived.find (key); it != derived.end()) return it->second;
-
-            std::vector<std::unique_ptr<juce::AudioFormatReader>> readers;
-            std::vector<std::pair<int, int>> map;
-            double rate = 0;
-            juce::int64 length = 0;
-            int bits = 24;
-            for (auto& [f, ch] : parts)
-            {
-                std::unique_ptr<juce::AudioFormatReader> r (formats.createReaderFor (f));
-                if (r == nullptr) return {};
-                rate = rate > 0 ? rate : r->sampleRate;
-                length = juce::jmax (length, r->lengthInSamples);
-                bits = juce::jmax (bits, (int) r->bitsPerSample);
-                const int idx = (int) readers.size();
-                if (ch == 0) for (int c = 0; c < (int) r->numChannels; ++c) map.push_back ({ idx, c });
-                else map.push_back ({ idx, juce::jlimit (0, (int) r->numChannels - 1, ch - 1) });
-                readers.push_back (std::move (r));
-            }
-
-            const auto out = options.mediaFolder.getNonexistentChildFile (name + " (" + juce::String ((int) map.size()) + " ch)", ".wav", false);
-            {
-                std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::FileOutputStream> (out);
-                juce::WavAudioFormat wav;
-                auto opts = juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels ((int) map.size())
-                                .withBitsPerSample (bits >= 32 ? 32 : 24);
-                if (bits >= 32) opts = opts.withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint);
-                auto w = wav.createWriterFor (os, opts);
-                if (w == nullptr) return {};
-                const int block = 65536;
-                juce::AudioBuffer<float> buf ((int) map.size(), block);
-                std::vector<juce::AudioBuffer<float>> src;
-                for (auto& r : readers) src.emplace_back ((int) r->numChannels, block);
-                for (juce::int64 pos = 0; pos < length; pos += block)
-                {
-                    const int n = (int) juce::jmin ((juce::int64) block, length - pos);
-                    for (size_t i = 0; i < readers.size(); ++i)
-                    {
-                        src[i].clear();
-                        readers[i]->read (&src[i], 0, n, pos, true, true);
-                    }
-                    for (size_t c = 0; c < map.size(); ++c)
-                        buf.copyFrom ((int) c, 0, src[(size_t) map[c].first], map[c].second, 0, n);
-                    w->writeFromAudioSampleBuffer (buf, 0, n);
-                }
-            }
-            ++report.combined;
-            derived[key] = out;
-            return out;
+            return media::combine (parts, formats, options.mediaFolder, derived, report.combined);
         }
 
         //==============================================================================
@@ -270,18 +193,8 @@ namespace
         juce::File offlineFileFor (aafiAudioClip& c, const juce::String& name) const
         {
             auto* ep = c.essencePointerList;
-            if (ep != nullptr && ep->next == nullptr && ep->essenceFile != nullptr)
-            {
-                auto path = juce::URL::removeEscapeChars (str (ep->essenceFile->original_file_path));
-                if (path.startsWithIgnoreCase ("file://")) path = path.substring (7);
-                if (path.startsWithIgnoreCase ("localhost/")) path = path.substring (9);
-                if (path.startsWithChar ('/') && ! path.substring (0, 4).containsChar (':'))     // not "/c:/..." (Windows)
-                    return juce::File (path);
-            }
-            auto base = name.isNotEmpty() ? name : juce::String ("offline");
-            for (auto* ext : { ".wav", ".wave", ".aif", ".aiff", ".aifc", ".mxf", ".mp3", ".bwf" })
-                if (base.endsWithIgnoreCase (ext)) base = base.dropLastCharacters ((int) strlen (ext));
-            return options.mediaFolder.getChildFile (juce::File::createLegalFileName (base) + ".wav");
+            const bool single = ep != nullptr && ep->next == nullptr && ep->essenceFile != nullptr;
+            return media::offlineFile (single ? str (ep->essenceFile->original_file_path) : juce::String(), name, options.mediaFolder);
         }
 
         void addClip (te::AudioTrack& track, aafiAudioTrack& at, aafiAudioClip& c, te::TimePosition compositionStart)
@@ -443,7 +356,7 @@ namespace
 //==============================================================================
 juce::String AafReport::summary() const
 {
-    if (! ok) return "AAF not imported: " + error;
+    if (! ok) return format + " not imported: " + error;
     juce::String s;
     s << tracks << " track" << (tracks == 1 ? "" : "s") << ", " << clips << " clip" << (clips == 1 ? "" : "s");
     if (fades > 0) s << ", " << fades << " fade" << (fades == 1 ? "" : "s");

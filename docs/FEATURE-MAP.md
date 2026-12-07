@@ -147,7 +147,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | DDP import and verification | PX, SQ | ✓ |
 | WAV + cue export of the CD image | SQ | ✓ |
 | Audio CD-R burning, disc-at-once, with CD-Text, ISRC, UPC, index points | PX, SQ | ✓ (macOS DiscRecording) |
-| AAF / OMF interchange | PT, PX, CB | AAF import and export: build 24; OMF next |
+| AAF / OMF interchange | PT, PX, CB | AAF import and export: build 24; OMF import and export: build 27 (not yet tested in other applications) |
 | ADM BWF | PX, PT | M6 |
 
 ## Engine (the Pyramix profile)

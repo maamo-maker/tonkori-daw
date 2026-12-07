@@ -1,6 +1,7 @@
 #include "MainComponent.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
+#include "exchange/OmfImport.h"
 #include "fx/FxCore.h"
 #include "engine/Dither.h"
 
@@ -57,6 +58,9 @@ namespace
             { Cmd::importAaf,         "Import AAF...",                   "File", {} },
             { Cmd::newFromAaf,        "New Session from AAF...",         "File", {} },
             { Cmd::exportAaf,         "Export AAF...",                   "File", {} },
+            { Cmd::importOmf,         "Import OMF...",                   "File", {} },
+            { Cmd::newFromOmf,        "New Session from OMF...",         "File", {} },
+            { Cmd::exportOmf,         "Export OMF...",                   "File", {} },
             { Cmd::syncSettings,      "Timecode Sync (MTC, LTC, MMC)...", "Transport", {} },
             { Cmd::verifyDdp,         "Verify DDP Image...",             "File", {} },
             { Cmd::burnCd,            "Burn Audio CD...",                "File", {} },
@@ -3512,6 +3516,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::importAaf:     importAaf (false); break;
         case Cmd::newFromAaf:    importAaf (true); break;
         case Cmd::exportAaf:     exportAaf(); break;
+        case Cmd::importOmf:     importAaf (false, true); break;
+        case Cmd::newFromOmf:    importAaf (true, true); break;
+        case Cmd::exportOmf:     exportAaf (true); break;
         case Cmd::syncSettings:  showSyncSettings(); break;
         case Cmd::verifyDdp:     verifyDdp(); break;
         case Cmd::burnCd:        burnCd(); break;
@@ -3808,7 +3815,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         {
             add (m, { Cmd::newSet });
             m.addSubMenu ("New from Template", templatesMenu());
-            add (m, { Cmd::openSet, Cmd::newFromAaf });
+            add (m, { Cmd::openSet, Cmd::newFromAaf, Cmd::newFromOmf });
             m.addSubMenu ("Open Recent", recentSessionsMenu());
             add (m, { Cmd::closeSession });
             m.addSeparator();
@@ -3817,9 +3824,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::revertToSaved });
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
-            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importDdp });
+            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
             sub (m, "Export", { Cmd::exportAudio, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
-                                Cmd::exportAaf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::exportDdp, Cmd::exportCdWav });
+                                Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
             add (m, { Cmd::sessionInfo, Cmd::revealSession });

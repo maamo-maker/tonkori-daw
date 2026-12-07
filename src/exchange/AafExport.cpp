@@ -1,11 +1,13 @@
 #include "AafExport.h"
 #include "AafWriter.h"
+#include "Omf.h"
 #include "../model/ClipFades.h"
 #include "../model/FadeSpec.h"
 #include "../model/GainLine.h"
 #include "../model/Timecode.h"
 #include "../engine/Resample.h"
 #include <set>
+#include <ctime>
 
 namespace tonkori::exchange
 {
@@ -142,12 +144,12 @@ namespace
                 }
                 else if (format.bits == 16)
                 {
-                    const auto x = sourceIsFloat ? fromFloat (v, 32767.0) : (v >> 16);
+                    const auto x = sourceIsFloat ? fromFloat (v, 32767.0, clipped) : (v >> 16);
                     d[k++] = (uint8_t) (x & 0xFF);  d[k++] = (uint8_t) ((x >> 8) & 0xFF);
                 }
                 else
                 {
-                    const auto x = sourceIsFloat ? fromFloat (v, 8388607.0) : (v >> 8);
+                    const auto x = sourceIsFloat ? fromFloat (v, 8388607.0, clipped) : (v >> 8);
                     d[k++] = (uint8_t) (x & 0xFF);  d[k++] = (uint8_t) ((x >> 8) & 0xFF);  d[k++] = (uint8_t) ((x >> 16) & 0xFF);
                 }
             }
@@ -155,12 +157,26 @@ namespace
             return out->write (d, k);
         }
 
+        /** Float samples (resampled media): as they are, or rounded to the integer format
+            (anything beyond full scale clips, and is counted). */
         bool writeFloat (const float* s, int n)
         {
-            jassert (format.isFloat);
             if (! room (n)) return false;
             frames += n;
-            return out->write (s, (size_t) n * 4);
+            if (format.isFloat) return out->write (s, (size_t) n * 4);
+            buf.ensureSize ((size_t) n * 3);
+            auto* d = static_cast<uint8_t*> (buf.getData());
+            size_t k = 0;
+            const double scale = format.bits == 16 ? 32767.0 : 8388607.0;
+            for (int i = 0; i < n; ++i)
+            {
+                const double x = (double) s[i];
+                if (x > 1.0 || x < -1.0) ++clipped;
+                const auto v = (int) std::lround (juce::jlimit (-1.0, 1.0, x) * scale);
+                d[k++] = (uint8_t) (v & 0xFF);  d[k++] = (uint8_t) ((v >> 8) & 0xFF);
+                if (format.bits == 24) d[k++] = (uint8_t) ((v >> 16) & 0xFF);
+            }
+            return out->write (d, k);
         }
 
         bool writeSilence (juce::int64 n)
@@ -198,6 +214,7 @@ namespace
 
         juce::int64 getFrames() const { return frames; }
         bool tooLong = false;
+        juce::int64 clipped = 0;                  // samples beyond full scale written to an integer format
 
     private:
         juce::File file, temp;
@@ -213,10 +230,11 @@ namespace
             return true;
         }
 
-        static int fromFloat (int bits, double scale)
+        static int fromFloat (int bits, double scale, juce::int64& clipped)
         {
             float x;
             std::memcpy (&x, &bits, 4);
+            if (x > 1.0f || x < -1.0f) ++clipped;
             return (int) std::lround (juce::jlimit (-1.0, 1.0, (double) x) * scale);
         }
     };
@@ -322,7 +340,7 @@ juce::String AafExportReport::summary() const
 {
     juce::String s;
     s << tracks << " track" << (tracks == 1 ? "" : "s");
-    if (aafTracks != tracks) s << " (" << aafTracks << " AAF tracks)";
+    if (aafTracks != tracks) s << " (" << aafTracks << " " << format << " tracks)";
     s << ", " << clips << " clip" << (clips == 1 ? "" : "s");
     if (fades > 0) s << ", " << fades << " fade" << (fades == 1 ? "" : "s");
     if (crossfades > 0) s << ", " << crossfades << " crossfade" << (crossfades == 1 ? "" : "s");
@@ -651,6 +669,681 @@ namespace
             return f.write (dest, error);
         }
     };
+
+    //==============================================================================
+    /** What both formats write: the media, and each track's clips in samples, in lanes. */
+    struct PlannedTrack
+    {
+        const Snap::Track* track = nullptr;
+        int channels = 1;
+        std::vector<std::vector<Placed>> lanes;
+    };
+
+    struct Plan
+    {
+        const Snap& snap;
+        std::vector<Media>& media;
+        std::map<std::pair<juce::String, int>, size_t>& mediaOf;
+        int rate;
+        const tc::Rate& tcRate;
+        juce::int64 tcFrames;
+        double shift;
+        juce::String name;
+        std::vector<PlannedTrack> tracks;
+
+        juce::int64 samples (double seconds) const { return (juce::int64) std::llround (seconds * rate); }
+    };
+
+    /** Positions in samples with fades clamped to their clip; a clip goes after a lane's last clip
+        if it starts after it ends, or crossfades with it, else on a new lane. */
+    void planTracks (Plan& plan, const std::map<juce::String, Source>& sources, bool isOmf, AafExportReport& report)
+    {
+        for (auto& t : plan.snap.tracks)
+        {
+            // positions in samples, with fades clamped to the clip
+            std::vector<Placed> clips;
+            for (auto& c : t.clips)
+            {
+                if (isOmf && c.muted) { ++report.mutedClips; continue; }
+                Placed p;
+                p.clip = &c;
+                p.start = plan.samples (c.start + plan.shift);
+                p.end = plan.samples (c.start + c.length + plan.shift);
+                p.offset = juce::jmax ((juce::int64) 0, plan.samples (c.offset));
+                if (p.end <= p.start) continue;
+                const auto len = p.end - p.start;
+                p.fadeIn = juce::jlimit ((juce::int64) 0, len, plan.samples (c.fadeIn));
+                p.fadeOut = juce::jlimit ((juce::int64) 0, len, plan.samples (c.fadeOut));
+                if (p.fadeIn + p.fadeOut > len)
+                {
+                    const double k = (double) len / (double) (p.fadeIn + p.fadeOut);
+                    p.fadeIn = (juce::int64) std::floor ((double) p.fadeIn * k);
+                    p.fadeOut = juce::jmin (len - p.fadeIn, (juce::int64) std::floor ((double) p.fadeOut * k));
+                }
+                const auto& s = sources.at (c.source.getFullPathName());
+                p.channels = c.channels;
+                if (p.channels.empty()) for (int k = 0; k < juce::jmax (1, s.numChannels); ++k) p.channels.push_back (k);
+
+                // the gain line over the clip: (0..1, dB), with points no more than 1 dB apart
+                if (! c.line.empty())
+                {
+                    const double a = c.offset, z = c.offset + c.length;
+                    std::vector<std::pair<double, double>> raw { { a, gainline::dbAt (c.line, a) } };
+                    for (auto& pt : c.line) if (pt.t > a && pt.t < z) raw.push_back ({ pt.t, pt.db });
+                    raw.push_back ({ z, gainline::dbAt (c.line, z) });
+                    for (size_t i = 0; i < raw.size(); ++i)
+                    {
+                        if (i > 0)
+                        {
+                            const auto& [t0, d0] = raw[i - 1];
+                            const auto& [t1, d1] = raw[i];
+                            const int steps = juce::jlimit (1, 64, (int) std::ceil (std::abs (d1 - d0)));
+                            for (int k = 1; k < steps; ++k)
+                            {
+                                const double f = (double) k / steps;
+                                p.line.push_back ({ (t0 + (t1 - t0) * f - a) / (z - a), d0 + (d1 - d0) * f });
+                            }
+                        }
+                        p.line.push_back ({ (raw[i].first - a) / (z - a), raw[i].second });
+                    }
+                }
+                clips.push_back (std::move (p));
+            }
+            if (clips.empty()) continue;
+            std::stable_sort (clips.begin(), clips.end(), [] (const Placed& x, const Placed& y) { return x.start != y.start ? x.start < y.start : x.end < y.end; });
+
+            // lanes: a clip goes after the lane's last clip if it starts after it ends, or crossfades with it
+            std::vector<std::vector<Placed>> lanes;
+            for (auto& p : clips)
+            {
+                bool placed = false;
+                for (auto& lane : lanes)
+                {
+                    auto& last = lane.back();
+                    if (last.end <= p.start) { lane.push_back (p); placed = true; break; }
+                    const auto overlap = last.end - p.start;
+                    if (! last.xfadeOut && ! last.clip->muted && ! p.clip->muted && p.end > last.end
+                        && std::abs (last.fadeOut - overlap) <= 1 && std::abs (p.fadeIn - overlap) <= 1)
+                    {
+                        last.fadeOut = overlap;
+                        last.xfadeOut = true;
+                        p.fadeIn = overlap;
+                        p.xfadeFrom = (int) lane.size() - 1;
+                        lane.push_back (p);
+                        placed = true;
+                        ++report.crossfades;
+                        break;
+                    }
+                }
+                if (! placed) lanes.push_back ({ p });
+            }
+
+            ++report.tracks;
+            int channels = 1;
+            for (auto& p : clips) channels = juce::jmax (channels, (int) p.channels.size());
+            if (! isOmf && channels > 2 && std::abs (t.pan) > 1.0e-4)
+                report.notes.addIfNotAlreadyThere ("Pan on tracks with more than two channels isn't carried (" + t.name + ")");
+
+            for (auto& p : clips)
+            {
+                report.clips += 1;
+                if (p.clip->muted) ++report.mutedClips;
+                if (std::abs (p.clip->gainDb) > 1.0e-4) ++report.clipGains;
+                if (! p.line.empty()) ++report.gainLines;
+            }
+
+            for (auto& lane : lanes)
+                for (auto& p : lane)
+                {
+                    if (p.fadeIn > 0 && p.xfadeFrom < 0) ++report.fades;
+                    if (p.fadeOut > 0 && ! p.xfadeOut) ++report.fades;
+                }
+            plan.tracks.push_back ({ &t, channels, std::move (lanes) });
+        }
+    }
+
+    //==============================================================================
+    bool writeAaf (Plan& plan, const AafExportOptions& options, AafExportReport& report,
+                   const std::function<bool (double)>& progress, double mediaShare, juce::String& error)
+    {
+        Builder b (plan.rate);
+        for (auto& m : plan.media) b.addMedia (m, options.embedMedia);
+
+        b.dataDef (id::soundData, "Sound");
+        b.dataDef (id::timecodeData, "Timecode");
+        auto comp = b.mob ("CompositionMob", MobId::make(), plan.name);
+        b.f.set (*comp, "UsageCode", key (id::topLevel));
+
+        // the timecode track first, as editors list it: the session's rate and start
+        auto tcSeg = b.f.create ("Timecode");
+        b.f.setWeak (*tcSeg, "DataDefinition", key (id::timecodeData));
+        b.f.set (*tcSeg, "Start", enc::i64 (plan.tcFrames));
+        b.f.set (*tcSeg, "FPS", enc::u16 (plan.tcRate.nominal));
+        b.f.set (*tcSeg, "Drop", enc::boolean (plan.tcRate.drop));
+        b.timelineSlot (*comp, 1, "TC1", 0, plan.tcRate.num, plan.tcRate.den, tcSeg);
+
+        juce::uint32 slotId = 2, physical = 1;
+        juce::int64 compLength = 0;
+
+        for (auto& pt : plan.tracks)
+        {
+            const auto& t = *pt.track;
+            const int channels = pt.channels;
+            for (size_t l = 0; l < pt.lanes.size(); ++l)
+            {
+                auto& lane = pt.lanes[l];
+                for (int k = 0; k < channels; ++k)
+                {
+                    // the source channel each lane clip plays on this track channel (-1: none)
+                    auto channelFor = [&] (const Placed& p) -> int
+                    {
+                        const int c = (int) p.channels.size();
+                        if (c == channels) return p.channels[(size_t) k];
+                        if (c == 1 && channels == 2) return p.channels[0];      // mono on a stereo track plays on both sides
+                        return k < c ? p.channels[(size_t) k] : -1;
+                    };
+
+                    auto seq = b.component ("Sequence", id::soundData, 0);
+                    juce::int64 cursor = 0, trailing = 0;
+                    int previous = -1;                         // lane index of the last clip on this channel
+                    bool any = false;
+
+                    for (int i = 0; i < (int) lane.size(); ++i)
+                    {
+                        const auto& p = lane[(size_t) i];
+                        const int ch = channelFor (p);
+                        if (ch < 0) continue;
+                        any = true;
+                        const auto& m = plan.media[plan.mediaOf.at ({ p.clip->source.getFullPathName(), ch })];
+                        const auto len = p.end - p.start;
+
+                        if (p.xfadeFrom >= 0 && p.xfadeFrom == previous)
+                        {
+                            b.f.append (*seq, "Components", b.transition (p.fadeIn, p.fadeIn / 2, interpolationFor (p.clip->fadeInSpec)));
+                            cursor -= p.fadeIn;
+                        }
+                        else
+                        {
+                            // a clip that crossfades in from a clip missing on this channel just fades in
+                            const auto fin = p.fadeIn;
+                            const auto gap = p.start - cursor + fin;
+                            if (gap > 0) { b.f.append (*seq, "Components", b.filler (gap)); cursor += gap; }
+                            if (fin > 0)
+                            {
+                                b.f.append (*seq, "Components", b.transition (fin, 0, interpolationFor (p.clip->fadeInSpec)));
+                                cursor -= fin;
+                            }
+                        }
+
+                        Ptr segment = b.sourceClip (&m.master, 1, p.offset, len);
+                        if (! p.line.empty()) segment = b.gainLine (segment, len, p.line);
+                        if (std::abs (p.clip->gainDb) > 1.0e-4) segment = b.gain (segment, len, juce::Decibels::decibelsToGain (p.clip->gainDb, -1000.0));
+                        if (p.clip->muted) segment = b.muted (segment, len);
+                        b.f.append (*seq, "Components", segment);
+                        cursor += len;
+                        trailing = 0;
+
+                        // its fade-out, unless the next clip on this channel crossfades from it
+                        bool xfadeNext = false;
+                        for (int j = i + 1; j < (int) lane.size(); ++j)
+                            if (channelFor (lane[(size_t) j]) >= 0) { xfadeNext = lane[(size_t) j].xfadeFrom == i; break; }
+                        if (! xfadeNext && p.fadeOut > 0)
+                        {
+                            b.f.append (*seq, "Components", b.transition (p.fadeOut, p.fadeOut, interpolationFor (p.clip->fadeOutSpec)));
+                            cursor -= p.fadeOut;
+                            trailing = p.fadeOut;
+                        }
+                        previous = i;
+                    }
+                    if (! any) continue;
+                    if (trailing > 0) { b.f.append (*seq, "Components", b.filler (trailing)); cursor += trailing; }
+                    b.f.set (*seq, "Length", enc::i64 (cursor));
+                    compLength = juce::jmax (compLength, cursor);
+
+                    // track level: stereo pairs hard left and right with the session's balance in
+                    // their levels; mono tracks with their pan
+                    // An AAF track's level is what its louder side plays at, so a mono track's level
+                    // takes in the session's pan law
+                    Ptr top = seq;
+                    double level = channels == 1 ? juce::jmax (t.gainL, t.gainR) : t.gain, position = (t.pan + 1.0) * 0.5;
+                    bool panned = channels == 1 && std::abs (t.pan) > 1.0e-4;
+                    if (channels == 2)
+                    {
+                        level = k == 0 ? t.gainL : t.gainR;
+                        position = k == 0 ? 0.0 : 1.0;
+                        panned = true;
+                    }
+                    if (panned) top = b.pan (top, cursor, position);
+                    if (std::abs (level - 1.0) > 1.0e-6) top = b.gain (top, cursor, level);
+
+                    juce::String name = t.name.isNotEmpty() ? t.name : juce::String ("Audio");
+                    if (l > 0) name << " (" << (int) l + 1 << ")";
+                    if (channels == 2) name << (k == 0 ? ".L" : ".R");
+                    else if (channels > 2) name << ".A" << (k + 1);
+
+                    auto slot = b.timelineSlot (*comp, slotId++, name, physical++, plan.rate, 1, top);
+                    if (t.muted) b.f.append (*slot, "TimelineMobAttributeList", b.tagged ("AudioMixerCompMute", 1));
+                    ++report.aafTracks;
+                }
+            }
+        }
+
+        b.f.set (*tcSeg, "Length", enc::i64 ((juce::int64) std::ceil ((double) compLength / plan.rate * plan.tcRate.fps()) + 1));
+
+        // markers
+        if (! plan.snap.markers.empty())
+        {
+            b.dataDef (id::markerData, "DescriptiveMetadata");
+            auto seq = b.component ("Sequence", id::markerData, -1);
+            for (auto& mk : plan.snap.markers)
+            {
+                auto d = b.component ("DescriptiveMarker", id::markerData, mk.length > 0 ? plan.samples (mk.length) : -1);
+                b.f.set (*d, "Position", enc::i64 (plan.samples (mk.start + plan.shift)));
+                b.f.set (*d, "Comment", enc::utf16 (mk.name));
+                juce::MemoryOutputStream rgb;
+                for (auto c : { mk.colour.getRed(), mk.colour.getGreen(), mk.colour.getBlue() }) rgb.writeShort ((short) (c * 257));
+                b.f.set (*d, "CommentMarkerColor", rgb.getMemoryBlock());
+                b.f.append (*seq, "Components", d);
+                ++report.markers;
+            }
+            auto ev = b.f.create ("EventMobSlot");
+            b.f.set (*ev, "SlotID", enc::u32 (slotId++));
+            b.f.set (*ev, "SlotName", enc::utf16 ("Markers"));
+            b.f.set (*ev, "EditRate", enc::rational (plan.rate, 1));
+            b.f.setStrong (*ev, "Segment", seq);
+            b.f.append (*comp, "Slots", ev);
+        }
+
+        if (progress && ! progress (mediaShare)) { error = "cancelled"; return false; }
+        juce::String why;
+        if (! b.write (options.destination, options.productVersion, why)) { error = "couldn't write the AAF: " + why; return false; }
+        if (progress) progress (1.0);
+        return true;
+    }
+
+    //==============================================================================
+    // OMF Interchange 2.0, as the OMF Toolkit 2.1 writes it
+    namespace omfid
+    {
+        const char* const sound        = "omfi:data:Sound";
+        const char* const timecode     = "omfi:data:Timecode";
+        const char* const rationalKind = "omfi:data:Rational";
+        const char* const gain         = "omfi:effect:MonoAudioGain";
+        const char* const dissolve     = "omfi:effect:SimpleMonoAudioDissolve";
+    }
+
+    /** OMF's fade types: 1 linear amplitude, 2 linear power, 3 linear dB. */
+    juce::int16 omfFadeType (const FadeSpec& s)
+    {
+        switch (s.shape)
+        {
+            case FadeSpec::Shape::equalPower:
+            case FadeSpec::Shape::sCurve:      return 2;
+            case FadeSpec::Shape::exponential:
+            case FadeSpec::Shape::dBLinear:    return 3;
+            case FadeSpec::Shape::linear:
+            case FadeSpec::Shape::points:      return 1;
+        }
+        return 1;
+    }
+
+    bool writeOmf (Plan& plan, const AafExportOptions& options, AafExportReport& report,
+                   const std::function<bool (double)>& progress, double mediaShare, juce::String& error)
+    {
+        using omf::u32;
+        constexpr juce::int64 maxLength = 0x7FFFFFFF;        // OMF lengths and positions are 32-bit
+        const bool embed = options.embedMedia;
+
+        juce::int64 embeddedTotal = 0;
+        for (auto& m : plan.media)
+        {
+            if (m.frames > maxLength) { error = m.name + " is too long for OMF at this sample rate"; return false; }
+            if (embed && ! m.offline) embeddedTotal += m.file.getSize();
+        }
+        if (embeddedTotal > 2000LL * 1024 * 1024)
+        {
+            error = "the media comes to " + juce::File::descriptionOfSizeInBytes (embeddedTotal)
+                    + ", and OMF files over 2 GB aren't read by most applications: export it with linked media";
+            return false;
+        }
+
+        bento::Writer w (options.destination);
+        if (! w.isOk()) { error = w.getError(); return false; }
+        omf::Builder b (w);
+        const auto now = (juce::uint32) std::time (nullptr);
+        const auto sound = b.dataDef (omfid::sound);
+
+        auto mobTimes = [&] (u32 mob)
+        {
+            b.setTimeStamp (mob, "OMFI:MOBJ:LastModified", now);
+            b.setTimeStamp (mob, "OMFI:MOBJ:CreationTime", now);
+        };
+        auto trackDesc = [&] (u32 trackId, const juce::String& name, int physical)
+        {
+            const auto d = b.create ("TRKD");
+            b.setPosition (d, "OMFI:TRKD:Origin", 0);
+            b.setUInt32 (d, "OMFI:TRKD:TrackID", trackId);
+            if (name.isNotEmpty()) b.setString (d, "OMFI:TRKD:TrackName", name);
+            if (physical > 0) b.setUInt32 (d, "OMFI:TRKD:PhysicalTrack", (u32) physical);
+            return d;
+        };
+        auto slot = [&] (int num, int den, u32 segment, u32 desc)
+        {
+            const auto s = b.create ("MSLT");
+            b.setRational (s, "OMFI:MSLT:EditRate", num, den);
+            b.setRef (s, "OMFI:MSLT:Segment", segment);
+            b.setRef (s, "OMFI:MSLT:TrackDesc", desc);
+            return s;
+        };
+        auto component = [&] (const char* cls, u32 kind, juce::int64 length)
+        {
+            const auto c = b.create (cls);
+            b.setRef (c, "OMFI:CPNT:DataKind", kind);
+            b.setLength (c, "OMFI:CPNT:Length", length);
+            return c;
+        };
+        auto sourceClip = [&] (const omf::Uid& source, u32 track, juce::int64 start, juce::int64 length)
+        {
+            const auto c = component ("SCLP", sound, length);
+            b.setUid (c, "OMFI:SCLP:SourceID", source);           // all zero: the media itself
+            b.setUInt32 (c, "OMFI:SCLP:SourceTrackID", track);
+            b.setPosition (c, "OMFI:SCLP:StartTime", start);
+            return c;
+        };
+
+        //------------------------------------------------------------------------------
+        // media: for every mono WAV a file source mob (WAVE descriptor, locator when linked), a
+        // master mob, and when embedded the WAV itself
+        std::vector<u32> mobs, mediaData;
+        std::vector<omf::Uid> masters (plan.media.size());
+        juce::int64 embeddedDone = 0;
+
+        for (size_t i = 0; i < plan.media.size(); ++i)
+        {
+            const auto& m = plan.media[i];
+            const auto fileId = omf::Uid::make();
+            masters[i] = omf::Uid::make();
+            const bool inside = embed && ! m.offline;
+
+            const auto desc = b.create ("WAVD");
+            b.setLength (desc, "OMFI:MDFL:Length", m.frames);
+            b.setBoolean (desc, "OMFI:MDFL:IsOMFI", inside);
+            b.setRational (desc, "OMFI:MDFL:SampleRate", plan.rate, 1);
+            b.setData (desc, "OMFI:WAVD:Summary", wavHeader (m.format, m.frames));
+            if (! inside)
+            {
+                const auto loc = b.create ("UNXL");
+                b.setString (loc, "OMFI:UNXL:PathName", m.locatorFile.getFullPathName());
+                b.setRefs (desc, "OMFI:MDES:Locator", { loc });
+            }
+
+            const auto file = b.create ("SMOB");
+            b.setUid (file, "OMFI:MOBJ:MobID", fileId);
+            b.setString (file, "OMFI:MOBJ:Name", m.locatorFile.getFileName());   // readers name extracted media by it
+            mobTimes (file);
+            b.setRef (file, "OMFI:SMOB:MediaDescription", desc);
+            b.setRefs (file, "OMFI:MOBJ:Slots", { slot (plan.rate, 1, sourceClip ({}, 0, 0, m.frames), trackDesc (1, {}, 1)) });
+
+            const auto master = b.create ("MMOB");
+            b.setUid (master, "OMFI:MOBJ:MobID", masters[i]);
+            b.setString (master, "OMFI:MOBJ:Name", m.name);
+            mobTimes (master);
+            b.setRefs (master, "OMFI:MOBJ:Slots", { slot (plan.rate, 1, sourceClip (fileId, 1, 0, m.frames), trackDesc (1, {}, 0)) });
+            mobs.push_back (master);
+            mobs.push_back (file);
+
+            if (inside)
+            {
+                // the whole WAV file, as one value (readers write it straight out as the media file)
+                const auto md = b.create ("WAVE");
+                b.setUid (md, "OMFI:MDAT:MobID", fileId);
+                juce::FileInputStream in (m.file);
+                if (! in.openedOk()) { error = "can't read " + m.file.getFullPathName(); return false; }
+                const auto size = in.getTotalLength();
+                const auto base = embeddedDone;
+                auto step = [&] (double f)
+                {
+                    const double done = ((double) base + f * (double) size) / (double) juce::jmax ((juce::int64) 1, embeddedTotal);
+                    return ! progress || progress (mediaShare + (1.0 - mediaShare) * 0.95 * done);
+                };
+                if (! w.addStream (md, w.propertyName ("OMFI:WAVE:AudioData"), w.typeName ("omfi:DataValue"), in, size, step))
+                {
+                    error = w.getError() == "cancelled" ? juce::String ("cancelled") : "couldn't write the OMF: " + w.getError();
+                    return false;
+                }
+                embeddedDone += size;
+                mediaData.push_back (md);
+            }
+        }
+
+        //------------------------------------------------------------------------------
+        // the composition
+        const auto comp = b.create ("CMOB");
+        b.setUid (comp, "OMFI:MOBJ:MobID", omf::Uid::make());
+        b.setString (comp, "OMFI:MOBJ:Name", plan.name);
+        mobTimes (comp);
+
+        /** Clip gain and gain lines: the clip and a gain effect on it in a nested scope, the last
+            slot giving the result (as Media Composer writes it). The level is an amplitude
+            multiplier, constant or a line of points over the clip (0..1). */
+        auto gainScope = [&] (u32 clip, juce::int64 len, double gain, const std::vector<std::pair<double, double>>& lineDb)
+        {
+            const auto rationalKind = b.dataDef (omfid::rationalKind);
+            const auto effe = component ("EFFE", sound, len);
+            b.setRef (effe, "OMFI:EFFE:EffectKind", b.effectDef (omfid::gain, "Mono Audio Gain", "Multiplies the audio by a level", -1));
+            const auto input = component ("SREF", sound, len);
+            b.setUInt32 (input, "OMFI:SREF:RelativeScope", 0);
+            b.setUInt32 (input, "OMFI:SREF:RelativeSlot", 1);               // the slot before: the clip
+            const auto inSlot = b.create ("ESLT");
+            b.setInt32 (inSlot, "OMFI:ESLT:ArgID", -1, "omfi:ArgIDType");
+            b.setRef (inSlot, "OMFI:ESLT:ArgValue", input);
+
+            u32 level;
+            if (lineDb.empty())
+            {
+                level = component ("CVAL", rationalKind, len);
+                b.setData (level, "OMFI:CVAL:Value", omf::Builder::amplitude (gain));
+            }
+            else
+            {
+                level = component ("VVAL", rationalKind, len);
+                b.setInt16 (level, "OMFI:VVAL:Interpolation", 2, "omfi:InterpKind");     // linear
+                std::vector<u32> points;
+                for (auto& [t, db] : lineDb)
+                {
+                    const auto p = b.create ("CTLP");
+                    b.setRational (p, "OMFI:CTLP:Time", (juce::int32) std::llround (juce::jlimit (0.0, 1.0, t) * 1000000.0), 1000000);
+                    b.setRef (p, "OMFI:CTLP:DataKind", rationalKind);
+                    b.setData (p, "OMFI:CTLP:Value", omf::Builder::amplitude (gain * juce::Decibels::decibelsToGain (db, -1000.0)));
+                    points.push_back (p);
+                }
+                b.setRefs (level, "OMFI:VVAL:PointList", points);
+            }
+            const auto levelSlot = b.create ("ESLT");
+            b.setInt32 (levelSlot, "OMFI:ESLT:ArgID", 1, "omfi:ArgIDType");
+            b.setRef (levelSlot, "OMFI:ESLT:ArgValue", level);
+            b.setRefs (effe, "OMFI:EFFE:EffectSlots", { inSlot, levelSlot });
+
+            const auto nest = component ("NEST", sound, len);
+            b.setRefs (nest, "OMFI:NEST:Slots", { clip, effe });
+            return nest;
+        };
+
+        std::vector<u32> slots;
+        u32 trackId = 1;
+        juce::int64 compLength = 0;
+        int stereo = 0, mixed = 0;
+        std::set<const Snap::Clip*> linearXfadeOnly, sCurves;     // counted per clip, not per channel
+
+        for (auto& pt : plan.tracks)
+        {
+            const auto& t = *pt.track;
+            const int channels = pt.channels;
+            if (channels == 2) ++stereo;
+            if (std::abs (t.gain - 1.0) > 1.0e-6 || std::abs (t.pan) > 1.0e-4 || t.muted) ++mixed;
+
+            for (size_t l = 0; l < pt.lanes.size(); ++l)
+            {
+                auto& lane = pt.lanes[l];
+                for (int k = 0; k < channels; ++k)
+                {
+                    // the source channel each lane clip plays on this track channel (-1: none)
+                    auto channelFor = [&] (const Placed& p) -> int
+                    {
+                        const int c = (int) p.channels.size();
+                        if (c == channels) return p.channels[(size_t) k];
+                        if (c == 1 && channels == 2) return p.channels[0];      // mono on a stereo track plays on both sides
+                        return k < c ? p.channels[(size_t) k] : -1;
+                    };
+
+                    std::vector<u32> parts;
+                    juce::int64 cursor = 0;
+                    int previous = -1;                         // lane index of the last clip on this channel
+
+                    for (int i = 0; i < (int) lane.size(); ++i)
+                    {
+                        const auto& p = lane[(size_t) i];
+                        const int ch = channelFor (p);
+                        if (ch < 0) continue;
+                        const auto mi = plan.mediaOf.at ({ p.clip->source.getFullPathName(), ch });
+                        const auto len = p.end - p.start;
+                        bool fadeIn = p.fadeIn > 0;
+
+                        if (p.xfadeFrom >= 0 && p.xfadeFrom == previous)
+                        {
+                            // a crossfade: a dissolve transition over the overlap
+                            const auto tr = component ("TRAN", sound, p.fadeIn);
+                            b.setPosition (tr, "OMFI:TRAN:CutPoint", p.fadeIn / 2);
+                            const auto fx = component ("EFFE", sound, p.fadeIn);
+                            b.setRef (fx, "OMFI:EFFE:EffectKind", b.effectDef (omfid::dissolve, "Simple Mono Audio Dissolve",
+                                                                               "Combines two mono audio streams", -1));
+                            b.setRef (tr, "OMFI:TRAN:Effect", fx);
+                            parts.push_back (tr);
+                            cursor -= p.fadeIn;
+                            fadeIn = false;
+                            if (p.clip->fadeInSpec.shape != FadeSpec::Shape::linear) linearXfadeOnly.insert (p.clip);
+                        }
+                        else if (p.start > cursor)
+                        {
+                            parts.push_back (component ("FILL", sound, p.start - cursor));
+                            cursor = p.start;
+                        }
+
+                        // its fade-out, unless the next clip on this channel crossfades from it
+                        bool xfadeNext = false;
+                        for (int j = i + 1; j < (int) lane.size(); ++j)
+                            if (channelFor (lane[(size_t) j]) >= 0) { xfadeNext = lane[(size_t) j].xfadeFrom == i; break; }
+                        const bool fadeOut = ! xfadeNext && p.fadeOut > 0;
+
+                        if (p.offset > maxLength || len > maxLength) { error = "a clip is too long for OMF at this sample rate"; return false; }
+                        const auto clip = sourceClip (masters[mi], 1, p.offset, len);
+                        if (fadeIn)
+                        {
+                            b.setLength (clip, "OMFI:SCLP:FadeInLength", p.fadeIn);
+                            b.setInt16 (clip, "OMFI:SCLP:FadeInType", omfFadeType (p.clip->fadeInSpec), "omfi:FadeType");
+                            if (p.clip->fadeInSpec.shape == FadeSpec::Shape::sCurve) sCurves.insert (p.clip);
+                        }
+                        if (fadeOut)
+                        {
+                            b.setLength (clip, "OMFI:SCLP:FadeOutLength", p.fadeOut);
+                            b.setInt16 (clip, "OMFI:SCLP:FadeOutType", omfFadeType (p.clip->fadeOutSpec), "omfi:FadeType");
+                            if (p.clip->fadeOutSpec.shape == FadeSpec::Shape::sCurve) sCurves.insert (p.clip);
+                        }
+
+                        const bool gained = std::abs (p.clip->gainDb) > 1.0e-4 || ! p.line.empty();
+                        parts.push_back (gained ? gainScope (clip, len, juce::Decibels::decibelsToGain (p.clip->gainDb, -1000.0), p.line) : clip);
+                        cursor += len;
+                        previous = i;
+                    }
+                    if (parts.empty()) continue;
+                    if (cursor > maxLength) { error = "the session is too long for OMF at this sample rate"; return false; }
+
+                    const auto seq = component ("SEQU", sound, cursor);
+                    b.setRefs (seq, "OMFI:SEQU:Components", parts);
+                    compLength = juce::jmax (compLength, cursor);
+
+                    juce::String name = t.name.isNotEmpty() ? t.name : juce::String ("Audio");
+                    if (l > 0) name << " (" << (int) l + 1 << ")";
+                    if (channels == 2) name << (k == 0 ? ".L" : ".R");
+                    else if (channels > 2) name << ".A" << (k + 1);
+                    slots.push_back (slot (plan.rate, 1, seq, trackDesc (trackId++, name, 0)));
+                    ++report.aafTracks;
+                }
+            }
+        }
+
+        // the timecode track, after the audio tracks (as the Toolkit lists it): the session's rate and start
+        const auto tcKind = b.dataDef (omfid::timecode);
+        const auto tccp = component ("TCCP", tcKind, (juce::int64) std::ceil ((double) compLength / plan.rate * plan.tcRate.fps()) + 1);
+        b.setPosition (tccp, "OMFI:TCCP:Start", plan.tcFrames);
+        b.setUInt16 (tccp, "OMFI:TCCP:FPS", (juce::uint16) plan.tcRate.nominal);
+        b.setBoolean (tccp, "OMFI:TCCP:Drop", plan.tcRate.drop);
+        slots.push_back (slot (plan.tcRate.num, plan.tcRate.den, tccp, trackDesc (trackId++, "TC1", 0)));
+        b.setRefs (comp, "OMFI:MOBJ:Slots", slots);
+        mobs.insert (mobs.begin(), comp);
+
+        //------------------------------------------------------------------------------
+        // the header (on the TOC object, as the Toolkit writes it) and the identification
+        const auto ident = b.create ("IDNT");
+        b.setString (ident, "OMFI:IDNT:CompanyName", "Tonkori");
+        b.setString (ident, "OMFI:IDNT:ProductName", "Tonkori DAW");
+        {
+            juce::StringArray nums;
+            nums.addTokens (options.productVersion.upToFirstOccurrenceOf ("(", false, false).trim(), ".", {});
+            const auto build = options.productVersion.fromFirstOccurrenceOf ("build", false, true).getIntValue();
+            std::vector<uint8_t> v;
+            for (int x : { nums[0].getIntValue(), nums[1].getIntValue(), nums[2].getIntValue(), build, 5 })   // 5: private build
+            {
+                v.push_back ((uint8_t) (x & 0xFF));
+                v.push_back ((uint8_t) ((x >> 8) & 0xFF));
+            }
+            b.set (ident, "OMFI:IDNT:ProductVersion", "omfi:ProductVersion", v.data(), v.size());
+        }
+        b.setString (ident, "OMFI:IDNT:ProductVersionString", options.productVersion.isNotEmpty() ? options.productVersion : juce::String ("0.5"));
+        b.setInt32 (ident, "OMFI:IDNT:ProductID", -1);
+        b.setTimeStamp (ident, "OMFI:IDNT:Date", now);
+        b.setString (ident, "OMFI:IDNT:Platform", juce::SystemStats::getOperatingSystemName());
+        b.setInt16 (ident, "OMFI:IDNT:IDByteOrder", 0x4949);
+
+        const auto head = omf::Builder::head;
+        b.setClass (head, "HEAD");
+        b.setInt16 (head, "OMFI:HEAD:ByteOrder", 0x4949);                        // 'II'
+        b.set (head, "OMFI:HEAD:Version", "omfi:VersionType", "\x02\x00", 2);       // 2.0
+        b.setTimeStamp (head, "OMFI:HEAD:LastModified", now);
+        b.setRefs (head, "OMFI:HEAD:DefinitionObjects", b.definitions());
+        {
+            const uint8_t toolkit[12] { 2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0 };        // written as Toolkit 2.1.2 writes
+            b.set (head, "OMFI:HEAD:ToolkitVersion", "omfi:Int32Array", toolkit, sizeof (toolkit));
+        }
+        b.setRefs (head, "OMFI:HEAD:IdentificationList", { ident });
+        b.setRefs (head, "OMFI:HEAD:Mobs", mobs);
+        b.setRefs (head, "OMFI:HEAD:PrimaryMobs", { comp });
+        b.setRefs (head, "OMFI:HEAD:MediaData", mediaData);
+
+        // what OMF can't carry
+        if (mixed > 0)
+            report.notes.add (juce::String (mixed) + " track" + (mixed == 1 ? " has" : "s have") + " volume, pan or mute, which OMF doesn't carry: "
+                              "the tracks come in at unity, unpanned");
+        if (stereo > 0)
+            report.notes.add ("Stereo tracks are .L/.R mono track pairs: pan them left and right in the receiving application");
+        if (report.mutedClips > 0)
+            report.notes.add (juce::String (report.mutedClips) + " muted clip" + (report.mutedClips == 1 ? " was" : "s were") + " left out (OMF has no clip mute)");
+        if (! plan.snap.markers.empty())
+            report.notes.add (juce::String ((int) plan.snap.markers.size()) + " marker" + (plan.snap.markers.size() == 1 ? " isn't" : "s aren't")
+                              + " in the OMF (OMF has no markers): File > Export > Markers writes them for the receiving application");
+        if (const auto n = (int) linearXfadeOnly.size(); n > 0)
+            report.notes.add (juce::String (n) + " crossfade" + (n == 1 ? " is" : "s are") + " written as OMF dissolves, which are linear");
+        if (const auto n = (int) sCurves.size(); n > 0)
+            report.notes.add (juce::String (n) + " clip" + (n == 1 ? " has" : "s have") + " S-curve fades, written as equal-power fades (OMF's nearest)");
+        if (report.clippedSamples > 0)
+            report.notes.add (juce::String (report.clippedSamples) + " sample" + (report.clippedSamples == 1 ? " was" : "s were")
+                              + " above full scale and clipped: OMF media is written as 24-bit PCM");
+
+        if (progress && ! progress (0.97)) { error = "cancelled"; return false; }
+        if (! w.finish()) { error = "couldn't write the OMF: " + w.getError(); return false; }
+        if (progress) progress (1.0);
+        return true;
+    }
 }
 
 //==============================================================================
@@ -686,9 +1379,13 @@ bool AafExporter::run (const std::function<bool (double)>& progress)
     std::map<std::pair<juce::String, int>, size_t> mediaOf;
     std::set<juce::String> names;
 
+    const bool isOmf = options.format == AafExportOptions::Format::omf;
+    report.format = isOmf ? "OMF" : "AAF";
+
     for (auto& t : snap->tracks)
         for (auto& c : t.clips)
         {
+            if (isOmf && c.muted) continue;                // OMF has no clip mute: left out
             const auto key = c.source.getFullPathName();
             auto [it, isNew] = sources.try_emplace (key);
             auto& s = it->second;
@@ -730,6 +1427,12 @@ bool AafExporter::run (const std::function<bool (double)>& progress)
                     m.format.rate = rate;
                     m.format.isFloat = resampled || s.isFloat || s.bits > 24;
                     m.format.bits = m.format.isFloat ? 32 : (s.bits <= 16 ? 16 : 24);
+                    if (isOmf)
+                    {
+                        // OMF readers predate floating-point WAV: 16-bit stays 16-bit, the rest is 24-bit
+                        m.format.bits = m.format.isFloat ? 24 : m.format.bits;
+                        m.format.isFloat = false;
+                    }
                     m.offline = s.numChannels == 0 || ch >= s.numChannels;
                     s.media.push_back (media.size());
                     media.push_back (std::move (m));
@@ -829,6 +1532,7 @@ bool AafExporter::run (const std::function<bool (double)>& progress)
                 return fail ("couldn't write " + m.file.getFileName() + " (disk full?)");
             }
             m.frames = wavs[w]->getFrames();
+            report.clippedSamples += wavs[w]->clipped;
             if (! wavs[w]->close()) return fail ("couldn't finish " + m.file.getFileName() + " (disk full?)");
             ++report.mediaFiles;
             report.mediaBytes += m.file.getSize();
@@ -839,259 +1543,18 @@ bool AafExporter::run (const std::function<bool (double)>& progress)
     for (auto& m : media) if (m.offline) ++report.offline;
     if (report.offline > 0)
         report.notes.add (juce::String (report.offline) + " media channel" + (report.offline == 1 ? " was" : "s were")
-                          + " missing; the clips are in the AAF, offline, pointing at " + report.mediaFolder.getFileName());
+                          + " missing; the clips are in the " + report.format + ", offline, pointing at " + report.mediaFolder.getFileName());
 
     //------------------------------------------------------------------------------
-    // 3. the composition
+    // 3. each track's clips in samples, in lanes; 4. the file
+    Plan plan { *snap, media, mediaOf, rate, tcRate, tcFrames, shift, destName, {} };
+    planTracks (plan, sources, isOmf, report);
     try
     {
-        Builder b (rate);
-        for (auto& m : media) b.addMedia (m, options.embedMedia);
-
-        b.dataDef (id::soundData, "Sound");
-        b.dataDef (id::timecodeData, "Timecode");
-        auto comp = b.mob ("CompositionMob", MobId::make(), destName);
-        b.f.set (*comp, "UsageCode", key (id::topLevel));
-
-        // the timecode track first, as editors list it: the session's rate and start
-        auto tcSeg = b.f.create ("Timecode");
-        b.f.setWeak (*tcSeg, "DataDefinition", key (id::timecodeData));
-        b.f.set (*tcSeg, "Start", enc::i64 (tcFrames));
-        b.f.set (*tcSeg, "FPS", enc::u16 (tcRate.nominal));
-        b.f.set (*tcSeg, "Drop", enc::boolean (tcRate.drop));
-        b.timelineSlot (*comp, 1, "TC1", 0, tcRate.num, tcRate.den, tcSeg);
-
-        juce::uint32 slotId = 2, physical = 1;
-        juce::int64 compLength = 0;
-
-        for (auto& t : snap->tracks)
-        {
-            // positions in samples, with fades clamped to the clip
-            std::vector<Placed> clips;
-            for (auto& c : t.clips)
-            {
-                Placed p;
-                p.clip = &c;
-                p.start = samples (c.start + shift);
-                p.end = samples (c.start + c.length + shift);
-                p.offset = juce::jmax ((juce::int64) 0, samples (c.offset));
-                if (p.end <= p.start) continue;
-                const auto len = p.end - p.start;
-                p.fadeIn = juce::jlimit ((juce::int64) 0, len, samples (c.fadeIn));
-                p.fadeOut = juce::jlimit ((juce::int64) 0, len, samples (c.fadeOut));
-                if (p.fadeIn + p.fadeOut > len)
-                {
-                    const double k = (double) len / (double) (p.fadeIn + p.fadeOut);
-                    p.fadeIn = (juce::int64) std::floor ((double) p.fadeIn * k);
-                    p.fadeOut = juce::jmin (len - p.fadeIn, (juce::int64) std::floor ((double) p.fadeOut * k));
-                }
-                const auto& s = sources[c.source.getFullPathName()];
-                p.channels = c.channels;
-                if (p.channels.empty()) for (int k = 0; k < juce::jmax (1, s.numChannels); ++k) p.channels.push_back (k);
-
-                // the gain line over the clip: (0..1, dB), with points no more than 1 dB apart
-                if (! c.line.empty())
-                {
-                    const double a = c.offset, z = c.offset + c.length;
-                    std::vector<std::pair<double, double>> raw { { a, gainline::dbAt (c.line, a) } };
-                    for (auto& pt : c.line) if (pt.t > a && pt.t < z) raw.push_back ({ pt.t, pt.db });
-                    raw.push_back ({ z, gainline::dbAt (c.line, z) });
-                    for (size_t i = 0; i < raw.size(); ++i)
-                    {
-                        if (i > 0)
-                        {
-                            const auto& [t0, d0] = raw[i - 1];
-                            const auto& [t1, d1] = raw[i];
-                            const int steps = juce::jlimit (1, 64, (int) std::ceil (std::abs (d1 - d0)));
-                            for (int k = 1; k < steps; ++k)
-                            {
-                                const double f = (double) k / steps;
-                                p.line.push_back ({ (t0 + (t1 - t0) * f - a) / (z - a), d0 + (d1 - d0) * f });
-                            }
-                        }
-                        p.line.push_back ({ (raw[i].first - a) / (z - a), raw[i].second });
-                    }
-                }
-                clips.push_back (std::move (p));
-            }
-            if (clips.empty()) continue;
-            std::stable_sort (clips.begin(), clips.end(), [] (const Placed& x, const Placed& y) { return x.start != y.start ? x.start < y.start : x.end < y.end; });
-
-            // lanes: a clip goes after the lane's last clip if it starts after it ends, or crossfades with it
-            std::vector<std::vector<Placed>> lanes;
-            for (auto& p : clips)
-            {
-                bool placed = false;
-                for (auto& lane : lanes)
-                {
-                    auto& last = lane.back();
-                    if (last.end <= p.start) { lane.push_back (p); placed = true; break; }
-                    const auto overlap = last.end - p.start;
-                    if (! last.xfadeOut && ! last.clip->muted && ! p.clip->muted && p.end > last.end
-                        && std::abs (last.fadeOut - overlap) <= 1 && std::abs (p.fadeIn - overlap) <= 1)
-                    {
-                        last.fadeOut = overlap;
-                        last.xfadeOut = true;
-                        p.fadeIn = overlap;
-                        p.xfadeFrom = (int) lane.size() - 1;
-                        lane.push_back (p);
-                        placed = true;
-                        ++report.crossfades;
-                        break;
-                    }
-                }
-                if (! placed) lanes.push_back ({ p });
-            }
-
-            ++report.tracks;
-            int channels = 1;
-            for (auto& p : clips) channels = juce::jmax (channels, (int) p.channels.size());
-            if (channels > 2 && std::abs (t.pan) > 1.0e-4)
-                report.notes.addIfNotAlreadyThere ("Pan on tracks with more than two channels isn't carried (" + t.name + ")");
-
-            for (auto& p : clips)
-            {
-                report.clips += 1;
-                if (p.clip->muted) ++report.mutedClips;
-                if (std::abs (p.clip->gainDb) > 1.0e-4) ++report.clipGains;
-                if (! p.line.empty()) ++report.gainLines;
-            }
-
-            for (size_t l = 0; l < lanes.size(); ++l)
-            {
-                auto& lane = lanes[l];
-                for (auto& p : lane)
-                {
-                    if (p.fadeIn > 0 && p.xfadeFrom < 0) ++report.fades;
-                    if (p.fadeOut > 0 && ! p.xfadeOut) ++report.fades;
-                }
-
-                for (int k = 0; k < channels; ++k)
-                {
-                    // the source channel each lane clip plays on this track channel (-1: none)
-                    auto channelFor = [&] (const Placed& p) -> int
-                    {
-                        const int c = (int) p.channels.size();
-                        if (c == channels) return p.channels[(size_t) k];
-                        if (c == 1 && channels == 2) return p.channels[0];      // mono on a stereo track plays on both sides
-                        return k < c ? p.channels[(size_t) k] : -1;
-                    };
-
-                    auto seq = b.component ("Sequence", id::soundData, 0);
-                    juce::int64 cursor = 0, trailing = 0;
-                    int previous = -1;                         // lane index of the last clip on this channel
-                    bool any = false;
-
-                    for (int i = 0; i < (int) lane.size(); ++i)
-                    {
-                        const auto& p = lane[(size_t) i];
-                        const int ch = channelFor (p);
-                        if (ch < 0) continue;
-                        any = true;
-                        const auto& m = media[mediaOf[{ p.clip->source.getFullPathName(), ch }]];
-                        const auto len = p.end - p.start;
-
-                        if (p.xfadeFrom >= 0 && p.xfadeFrom == previous)
-                        {
-                            b.f.append (*seq, "Components", b.transition (p.fadeIn, p.fadeIn / 2, interpolationFor (p.clip->fadeInSpec)));
-                            cursor -= p.fadeIn;
-                        }
-                        else
-                        {
-                            // a clip that crossfades in from a clip missing on this channel just fades in
-                            const auto fin = p.fadeIn;
-                            const auto gap = p.start - cursor + fin;
-                            if (gap > 0) { b.f.append (*seq, "Components", b.filler (gap)); cursor += gap; }
-                            if (fin > 0)
-                            {
-                                b.f.append (*seq, "Components", b.transition (fin, 0, interpolationFor (p.clip->fadeInSpec)));
-                                cursor -= fin;
-                            }
-                        }
-
-                        Ptr segment = b.sourceClip (&m.master, 1, p.offset, len);
-                        if (! p.line.empty()) segment = b.gainLine (segment, len, p.line);
-                        if (std::abs (p.clip->gainDb) > 1.0e-4) segment = b.gain (segment, len, juce::Decibels::decibelsToGain (p.clip->gainDb, -1000.0));
-                        if (p.clip->muted) segment = b.muted (segment, len);
-                        b.f.append (*seq, "Components", segment);
-                        cursor += len;
-                        trailing = 0;
-
-                        // its fade-out, unless the next clip on this channel crossfades from it
-                        bool xfadeNext = false;
-                        for (int j = i + 1; j < (int) lane.size(); ++j)
-                            if (channelFor (lane[(size_t) j]) >= 0) { xfadeNext = lane[(size_t) j].xfadeFrom == i; break; }
-                        if (! xfadeNext && p.fadeOut > 0)
-                        {
-                            b.f.append (*seq, "Components", b.transition (p.fadeOut, p.fadeOut, interpolationFor (p.clip->fadeOutSpec)));
-                            cursor -= p.fadeOut;
-                            trailing = p.fadeOut;
-                        }
-                        previous = i;
-                    }
-                    if (! any) continue;
-                    if (trailing > 0) { b.f.append (*seq, "Components", b.filler (trailing)); cursor += trailing; }
-                    b.f.set (*seq, "Length", enc::i64 (cursor));
-                    compLength = juce::jmax (compLength, cursor);
-
-                    // track level: stereo pairs hard left and right with the session's balance in
-                    // their levels; mono tracks with their pan
-                    // An AAF track's level is what its louder side plays at, so a mono track's level
-                    // takes in the session's pan law
-                    Ptr top = seq;
-                    double level = channels == 1 ? juce::jmax (t.gainL, t.gainR) : t.gain, position = (t.pan + 1.0) * 0.5;
-                    bool panned = channels == 1 && std::abs (t.pan) > 1.0e-4;
-                    if (channels == 2)
-                    {
-                        level = k == 0 ? t.gainL : t.gainR;
-                        position = k == 0 ? 0.0 : 1.0;
-                        panned = true;
-                    }
-                    if (panned) top = b.pan (top, cursor, position);
-                    if (std::abs (level - 1.0) > 1.0e-6) top = b.gain (top, cursor, level);
-
-                    juce::String name = t.name.isNotEmpty() ? t.name : juce::String ("Audio");
-                    if (l > 0) name << " (" << (int) l + 1 << ")";
-                    if (channels == 2) name << (k == 0 ? ".L" : ".R");
-                    else if (channels > 2) name << ".A" << (k + 1);
-
-                    auto slot = b.timelineSlot (*comp, slotId++, name, physical++, rate, 1, top);
-                    if (t.muted) b.f.append (*slot, "TimelineMobAttributeList", b.tagged ("AudioMixerCompMute", 1));
-                    ++report.aafTracks;
-                }
-            }
-        }
-
-        b.f.set (*tcSeg, "Length", enc::i64 ((juce::int64) std::ceil ((double) compLength / rate * tcRate.fps()) + 1));
-
-        // markers
-        if (! snap->markers.empty())
-        {
-            b.dataDef (id::markerData, "DescriptiveMetadata");
-            auto seq = b.component ("Sequence", id::markerData, -1);
-            for (auto& mk : snap->markers)
-            {
-                auto d = b.component ("DescriptiveMarker", id::markerData, mk.length > 0 ? samples (mk.length) : -1);
-                b.f.set (*d, "Position", enc::i64 (samples (mk.start + shift)));
-                b.f.set (*d, "Comment", enc::utf16 (mk.name));
-                juce::MemoryOutputStream rgb;
-                for (auto c : { mk.colour.getRed(), mk.colour.getGreen(), mk.colour.getBlue() }) rgb.writeShort ((short) (c * 257));
-                b.f.set (*d, "CommentMarkerColor", rgb.getMemoryBlock());
-                b.f.append (*seq, "Components", d);
-                ++report.markers;
-            }
-            auto ev = b.f.create ("EventMobSlot");
-            b.f.set (*ev, "SlotID", enc::u32 (slotId++));
-            b.f.set (*ev, "SlotName", enc::utf16 ("Markers"));
-            b.f.set (*ev, "EditRate", enc::rational (rate, 1));
-            b.f.setStrong (*ev, "Segment", seq);
-            b.f.append (*comp, "Slots", ev);
-        }
-
-        if (progress && ! progress (mediaShare)) return fail ("cancelled");
         juce::String error;
-        if (! b.write (dest, options.productVersion, error)) return fail ("couldn't write the AAF: " + error);
-        if (progress) progress (1.0);
+        if (! (isOmf ? writeOmf (plan, options, report, progress, mediaShare, error)
+                     : writeAaf (plan, options, report, progress, mediaShare, error)))
+            return fail (error);
     }
     catch (const std::exception& e)
     {

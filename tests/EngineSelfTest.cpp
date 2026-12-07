@@ -16,6 +16,8 @@
 #include "safety/Safety.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
+#include "exchange/Omf.h"
+#include "exchange/OmfImport.h"
 #include "sync/Mtc.h"
 #include "sync/Chase.h"
 #include "sync/SessionClock.h"
@@ -570,6 +572,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M14Tests.inc"
 #include "M15Tests.inc"
 #include "M16Tests.inc"
+#include "M17Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -662,6 +665,12 @@ int main (int argc, char* argv[])
                 std::cout << "[34] AAF export: round trip through LibAAF, linked and embedded media, null test" << std::endl;
                 monoClipLevelTests (engine, dir);
                 aafExportTests (engine, dir);
+            }
+            if (all || only.contains ("36"))
+            {
+                std::cout << "[36] OMF: Bento container, export, import" << std::endl;
+                omftest::bentoTests (dir);
+                omftest::omfExchangeTests (engine, dir);
             }
         };
         if (! only.isEmpty())
