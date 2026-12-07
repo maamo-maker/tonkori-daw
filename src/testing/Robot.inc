@@ -1120,8 +1120,17 @@ private:
 
     /** Clicks a mixer strip's + button; the menu it builds goes to the hook, and the item is chosen
         afterwards, from the message loop, as when a person picks it. */
+    /** Plug-in editors closed, as a person closes one before opening the next (dozens left open
+        overwhelmed the build Mac's virtual graphics driver). */
+    void closePluginEditors()
+    {
+        for (auto* p : userPlugins())
+            if (p->windowState != nullptr) p->windowState->closeWindowExplicitly();
+    }
+
     void insertFromStrip (bool master, const juce::StringArray& path)
     {
+        closePluginEditors();
         pluginsBefore = pluginsOn (master);
         menuItemRan = false;
         auto* b = findButton (&mc, master ? "mixer.addInsert.master" : "mixer.addInsert");
@@ -1180,7 +1189,11 @@ private:
            [this] { return countMidiClips() == 0 ? juce::String ("no MIDI clip") : juce::String(); }, 1500);
         S ("Play, looping", [this] { playLooping(); },
            [this] { return isPlaying() ? juce::String() : juce::String ("not playing"); }, 800);
-        S ("Show Mixer", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); },
+        S ("Show Mixer", [this]
+           {
+               mc.props().setValue ("tkMixerDocked", false);          // floating, whatever an earlier run left
+               if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
+           },
            [this] { return mc.mixer != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("the mixer isn't showing"); }, 600);
 
         for (bool master : { true, false })
@@ -1216,8 +1229,16 @@ private:
                        return isPlaying() ? juce::String() : juce::String ("playback stopped");
                    }, 500);
 
+        S ("Close the plug-in editors", [this] { closePluginEditors(); }, [] { return juce::String(); }, 300);
         buildWindowSteps();
         buildCommandSteps();
+    }
+
+    juce::String mixerState()
+    {
+        return juce::String ("window ") + (mc.mixerWindow != nullptr ? "open" : "none") + ", showMixer " + (mc.view != nullptr && mc.view->showMixer ? "on" : "off")
+               + ", docked " + (mc.mixerDocked() ? "yes" : "no") + ", mixer " + (mc.mixer != nullptr && mc.mixer->isShowing() ? "showing" : "hidden")
+               + ", in " + (mc.mixer != nullptr && mc.mixer->getParentComponent() == &mc ? "main window" : "its window");
     }
 
     tonkori::ui::TransportPanel* transportPanel()
@@ -1290,8 +1311,8 @@ private:
            [this] { return mc.transportWindow == nullptr ? juce::String() : juce::String ("still open"); }, 500);
         S ("Floating Transport again (Cmd-Opt-1)", [this] { invoke (Cmd::transportWindow); },
            [this] { return transportPanel() != nullptr ? juce::String() : juce::String ("no transport window"); }, 500);
-        S ("Mixer window closes with its close button", [this] { closeWindow (mc.mixerWindow.get()); },
-           [this] { return mc.mixerWindow == nullptr && ! mc.view->showMixer ? juce::String() : juce::String ("still open"); }, 500);
+        S ("Mixer window closes with its close button", [this] { log ("  " + mixerState()); closeWindow (mc.mixerWindow.get()); },
+           [this] { return mc.mixerWindow == nullptr && ! mc.view->showMixer ? juce::String() : "still open: " + mixerState(); }, 500);
         S ("Show Mixer: floating", [this] { invoke (Cmd::toggleMixer); },
            [this] { return mc.mixerWindow != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("not floating"); }, 500);
         S ("Dock Mixer in the Main Window", [this] { invoke (Cmd::dockMixer); },
