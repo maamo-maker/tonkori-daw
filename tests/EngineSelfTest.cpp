@@ -569,6 +569,7 @@ int main (int argc, char* argv[])
         juce::StringArray args;
         for (int i = 0; i < argc; ++i) args.add (argv[i]);
         if (args.contains (tonkori::scan::flag)) return tonkori::scan::runChildScan (args);
+        if (args.contains (crashChildFlag)) return crashChildMain();
     }
     tonkori::EngineProfile::applyGlobal();
 

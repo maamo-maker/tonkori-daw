@@ -399,10 +399,10 @@ index 4ecc96d..be5f0be 100644
     #endif
 diff --git a/modules/tracktion_engine/plugins/external/tracktion_PluginCrashGuard.h b/modules/tracktion_engine/plugins/external/tracktion_PluginCrashGuard.h
 new file mode 100644
-index 0000000..6f37ada
+index 0000000..d8e104f
 --- /dev/null
 +++ b/modules/tracktion_engine/plugins/external/tracktion_PluginCrashGuard.h
-@@ -0,0 +1,233 @@
+@@ -0,0 +1,252 @@
 +/*
 +    ,--.                     ,--.     ,--.  ,--.
 +  ,-'  '-.,--.--.,--,--.,---.|  |,-.,-'  '-.`--' ,---. ,--,--,      Copyright 2024
@@ -419,6 +419,10 @@ index 0000000..6f37ada
 + #include <setjmp.h>
 + #include <signal.h>
 + #include <pthread.h>
++ #if JUCE_MAC
++  #include <sys/syscall.h>
++  #include <unistd.h>
++ #endif
 + #define TRACKTION_PLUGIN_CRASH_GUARD 1
 +#else
 + #define TRACKTION_PLUGIN_CRASH_GUARD 0
@@ -475,6 +479,7 @@ index 0000000..6f37ada
 +            // Came back from the signal handler. abort() on macOS blocks every other signal
 +            // before raising SIGABRT: put this thread's signal mask back as it was.
 +            pthread_sigmask (SIG_SETMASK, &thread.mask, nullptr);
++            leftHandlerStack();
 +            current() = frame.previous;
 +            return false;
 +        }
@@ -561,6 +566,20 @@ index 0000000..6f37ada
 +            }
 +        }
 +    };
++
++    /** macOS keeps a per-thread "on the signal stack" flag that only sigreturn clears; jumping out
++        of the handler leaves it set, and the next fault would then be delivered on the faulting
++        stack (fatal after a stack overflow). Clear it as libc's own siglongjmp does
++        (_sigunaltstack: sigreturn with UC_RESET_ALT_STACK). Linux goes by the stack pointer. */
++    static void leftHandlerStack() noexcept
++    {
++       #if JUCE_MAC
++        _Pragma ("clang diagnostic push")
++        _Pragma ("clang diagnostic ignored \"-Wdeprecated-declarations\"")
++        ::syscall (SYS_sigreturn, nullptr, (int) 0x80000000 /* UC_RESET_ALT_STACK */, 0);
++        _Pragma ("clang diagnostic pop")
++       #endif
++    }
 +
 +    static ThreadState& threadState() noexcept
 +    {

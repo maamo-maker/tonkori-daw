@@ -119,6 +119,29 @@ namespace crasht
     }
 }
 
+static const char* const crashChildFlag = "--tonkori-crash-child";
+
+/** The self-test relaunched as a child: faults in sequence on the main thread. */
+static int crashChildMain()
+{
+    using namespace crasht;
+    te::PluginCrashGuard::installHandlers();
+    const bool segv = ! te::PluginCrashGuard::call ([] { fault (false); });
+    const bool abrt = ! te::PluginCrashGuard::call ([] { fault (true); });
+    stack_t ss {};
+    sigaltstack (nullptr, &ss);
+    std::cout << "bad access caught: " << segv << ", abort caught: " << abrt
+              << ", still marked on the signal stack: " << ((ss.ss_flags & SS_ONSTACK) != 0 ? "yes" : "no") << std::endl;
+    recurseFn = recurse;
+    int got = 0;
+    const bool overflow = ! te::PluginCrashGuard::call ([&got] { got = recurseFn (0); });
+    std::cout << (overflow ? "overflow caught" : "overflow NOT caught") << std::endl;
+    const bool after = ! te::PluginCrashGuard::call ([] { fault (false); });
+    const bool fine = te::PluginCrashGuard::call ([] {});
+    std::cout << "fault after overflow caught: " << after << ", normal call: " << fine << std::endl;
+    return segv && abrt && overflow && after && fine ? 0 : 1;
+}
+
 static void crashGuardTests (te::Engine& engine, const juce::File& dir)
 {
     using namespace crasht;
@@ -153,13 +176,17 @@ static void crashGuardTests (te::Engine& engine, const juce::File& dir)
         check (! aborted && ! afterAbort && sigismember (&mask, SIGSEGV) == 0 && sigismember (&mask, SIGBUS) == 0,
                "After a plug-in aborts, faults on that thread are still caught (its signal mask is restored)");
 
-        recurseFn = recurse;
-        int got = 0;
-        const bool overflowed = ! te::PluginCrashGuard::call ([&got] { got = recurseFn (0); });
-        check (overflowed && te::PluginCrashGuard::lastSignal().load() != 0,
-               "A plug-in overflowing its stack is caught too (the handler runs on its own stack)");
-        bool fine = te::PluginCrashGuard::call ([] {});
-        check (fine, "The thread carries on normally after a stack overflow");
+        // Stack overflow, in a child process (if it weren't caught, it would end this test run):
+        // a bad access, an abort, then the overflow, then another fault, all on one thread.
+        juce::ChildProcess child;
+        const auto exe = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFullPathName();
+        const bool started = child.start (juce::StringArray { exe, crashChildFlag }, juce::ChildProcess::wantStdOut);
+        const auto out = started ? child.readAllProcessOutput() : juce::String();
+        const bool finished = started && child.waitForProcessToFinish (60000);
+        const auto code = finished ? (int) child.getExitCode() : -1;
+        check (code == 0 && out.contains ("overflow caught"),
+               "A plug-in overflowing its stack is caught, after earlier faults on the same thread, and the thread carries on"
+               + (code == 0 ? juce::String() : " (child exit " + juce::String (code) + ": " + out.trim().replace ("\n", " / ") + ")"));
     }
 
     // the safety net's pieces
