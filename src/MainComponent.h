@@ -18,6 +18,7 @@
 #include "ui/ViewState.h"
 #include "ui/FloatingWindow.h"
 #include "ui/TransportPanel.h"
+#include "ui/TotalMixPanel.h"
 #include "ui/Toolbar.h"
 #include "ui/ArrangeView.h"
 #include "ui/Inspector.h"
@@ -117,7 +118,11 @@ namespace Cmd
         // OMF exchange
         importOmf, newFromOmf, exportOmf,
         // floating windows
-        transportWindow, dockMixer
+        transportWindow, dockMixer,
+        // live locate and nudge
+        playFromStart, nudgeByGrid, nudgeBySample, nudgeBy1ms, nudgeBy10ms, nudgeBy100ms, nudgeByFrame, nudgeByBar,
+        // RME TotalMix FX
+        totalMixWindow
     };
 }
 
@@ -204,6 +209,7 @@ private:
                         std::make_unique<tonkori::EngineBehaviour>() };
     te::SelectionManager selectionManager { engine };
     std::unique_ptr<te::Edit> edit;
+    std::unique_ptr<tonkori::BestResampling> bestResampling;      // every audio clip of the session on the best sinc
     std::unique_ptr<te::EditInsertPoint> insertPoint;
     juce::ApplicationCommandManager commandManager;
     juce::TooltipWindow tooltips { this, 600 };
@@ -282,6 +288,10 @@ private:
 
     // The mixer floats in its own window unless docked (View > Dock Mixer); the transport floats.
     std::unique_ptr<tonkori::ui::FloatingWindow> mixerWindow, transportWindow;
+    // RME TotalMix FX over Global OSC: for the app's whole run (View > RME TotalMix FX)
+    std::unique_ptr<tonkori::hw::TotalMixBridge> totalMix;
+    std::unique_ptr<tonkori::ui::FloatingWindow> totalMixWindow;
+    void showTotalMixWindow (bool show);
     std::unique_ptr<tonkori::ui::FloatingLevels> floatingLevels;
     bool transportWanted = false;                         // open: reopened with the next session
     bool mixerDocked() { return props().getBoolValue ("tkMixerDocked", false); }
@@ -391,6 +401,9 @@ private:
     void deleteFades();
     void reverseSelectedClips();
     void nudge (int direction);
+    te::TimeDuration nudgeStep (te::TimePosition at) const;
+    int nudgeSetting() { return props().getIntValue ("tkNudgeBy", 0); }    // order of nudgeByGrid... nudgeByBar
+    void locateLive (te::TimePosition);                     // insert marker and playhead; playback goes on
     void deactivateSelection();
     void loopSelection();
     void ensureLoopRange();

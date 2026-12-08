@@ -1,6 +1,61 @@
 // Included at the end of MainComponent.cpp: the robot tester (see testing/RobotOptions.h).
 // It drives the real app: commands, model edits, plug-ins, windows and the app's own dialogs.
 
+/** A stand-in TotalMix FX for the robot: answers /sendall with a small MADI mixer and keeps
+    every message it gets, so the robot can see what the DAW sent. */
+struct RobotTotalMix : juce::OSCReceiver::Listener<juce::OSCReceiver::RealtimeCallback>
+{
+    juce::OSCReceiver in;
+    juce::OSCSender out;
+    juce::CriticalSection lock;
+    std::vector<std::pair<juce::String, float>> got;
+
+    bool start (int inPort, int outPort)
+    {
+        if (! in.connect (inPort)) return false;
+        in.addListener (this);
+        return out.connect ("127.0.0.1", outPort);
+    }
+    ~RobotTotalMix() override { in.disconnect(); in.removeListener (this); }
+
+    void oscMessageReceived (const juce::OSCMessage& m) override
+    {
+        const auto a = m.getAddressPattern().toString();
+        {
+            const juce::ScopedLock sl (lock);
+            got.emplace_back (a, (! m.isEmpty() && m[0].isFloat32()) ? m[0].getFloat32() : -12345.0f);
+        }
+        if (a == "/sendall") sendState();
+        if (a == "/sendstate")                       // TotalMix answers with its status messages
+        {
+            juce::OSCMessage s { juce::OSCAddressPattern ("/status/dsp") };
+            s.addFloat32 (9.0f);
+            out.send (s);
+        }
+    }
+    void oscBundleReceived (const juce::OSCBundle&) override {}
+
+    void sendState()
+    {
+        auto f = [] (const char* a, float v) { juce::OSCMessage m { juce::OSCAddressPattern (a) }; m.addFloat32 (v); return m; };
+        auto t = [] (const char* a, const char* v) { juce::OSCMessage m { juce::OSCAddressPattern (a) }; m.addString (v); return m; };
+        juce::OSCBundle b;
+        for (auto& m : { t ("/status/device", "MADIface XT (12345678)"), t ("/input/0/name", "MADI 1/2"), f ("/input/0/stereo", 1.0f),
+                         t ("/output/0/name", "AN 1/2"), f ("/output/0/stereo", 1.0f), f ("/output/0/volume", -6.0f), f ("/output/0/loopback", 0.0f),
+                         f ("/mix/in/0/0/fader", -300.0f), f ("/controlroom/mainout", 0.0f), f ("/controlroom/dim", 0.0f) })
+            b.addElement (m);
+        out.send (b);
+    }
+
+    bool received (const juce::String& address, float value)
+    {
+        const juce::ScopedLock sl (lock);
+        for (auto& [a, v] : got) if (a == address && std::abs (v - value) < 1.0e-4f) return true;
+        return false;
+    }
+    void clear() { const juce::ScopedLock sl (lock); got.clear(); }
+};
+
 class Robot : public tonkori::testing::RobotBase, private juce::Timer
 {
 public:
@@ -1231,6 +1286,8 @@ private:
 
         S ("Close the plug-in editors", [this] { closePluginEditors(); }, [] { return juce::String(); }, 300);
         buildWindowSteps();
+        buildLocateSteps();
+        buildTotalMixSteps();
         buildCommandSteps();
     }
 
@@ -1321,6 +1378,215 @@ private:
            [this] { return menuItemRan ? juce::String() : juce::String ("the menu item didn't run"); }, 500);
         S ("Float the Mixer again", [this] { invoke (Cmd::dockMixer); },
            [this] { return mc.mixerWindow != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("not floating"); }, 500);
+    }
+
+    double posBefore = 0, startBefore = 0;
+    te::EditItemID nudgedId;   // by ID, because a track's clips re-sort by start when one moves (and a held Ptr would outlive the session)
+    te::Clip* nudged() { return edit() && nudgedId.isValid() ? te::findClipForID (*edit(), nudgedId) : nullptr; }
+
+    double pos() { return edit() ? edit()->getTransport().getPosition().inSeconds() : -1.0; }
+
+    /** Plays from a point without looping (so a jump can't be mistaken for a loop's wrap). */
+    void playFrom (double seconds)
+    {
+        if (! edit()) return;
+        auto& tr = edit()->getTransport();
+        tr.looping = false;
+        if (tr.isPlaying()) tr.stop (false, false);
+        mc.setInsertMarker (te::TimePosition::fromSeconds (seconds));
+        tr.setPosition (te::TimePosition::fromSeconds (seconds));
+        tr.play (false);
+    }
+
+    te::Clip* firstAudioClip()
+    {
+        for (auto* c : clips()) if (dynamic_cast<te::AudioClipBase*> (c)) return c;
+        return nullptr;
+    }
+
+    /** Going to the top, the end and the markers while playing, and every kind of nudge. */
+    void buildLocateSteps()
+    {
+        auto playingNear = [this] (double lo, double hi)
+        {
+            const auto p = pos();
+            if (! isPlaying()) return juce::String ("stopped");
+            return p >= lo && p < hi ? juce::String() : "at " + juce::String (p, 3) + " s";
+        };
+        S ("Home while playing: to the top, still playing", [this] { playFrom (4.0); juce::Timer::callAfterDelay (300, [this] { invoke (Cmd::insertMarkerToStart); }); },
+           [playingNear] { return playingNear (0.0, 1.0); }, 600);
+        S ("Floating Transport's start while playing", [this] { playFrom (4.0); juce::Timer::callAfterDelay (300, [this] { if (mc.transportWindow == nullptr) invoke (Cmd::transportWindow); clickId ("transport.start"); }); },
+           [playingNear] { return playingNear (0.0, 1.0); }, 700);
+        S ("Play from Session Start while playing", [this] { playFrom (4.0); juce::Timer::callAfterDelay (300, [this] { invoke (Cmd::playFromStart); }); },
+           [playingNear] { return playingNear (0.0, 1.0); }, 600);
+        S ("Play from Session Start while stopped", [this] { if (edit()) edit()->getTransport().stop (false, false); mc.setInsertMarker (te::TimePosition::fromSeconds (3.0)); invoke (Cmd::playFromStart); },
+           [playingNear] { return playingNear (0.0, 1.0); }, 500);
+        S ("End while playing: to the end, still playing", [this] { playFrom (1.0); juce::Timer::callAfterDelay (300, [this] { invoke (Cmd::insertMarkerToEnd); }); },
+           [this, playingNear] { const double end = edit() ? edit()->getLength().inSeconds() : 0.0; return playingNear (end - 0.05, end + 1.0); }, 500);
+
+        // nudge a clip by exactly 10 ms, and back with Undo
+        S ("Nudge by 10 ms: a selected clip moves 10 ms right", [this]
+           {
+               invoke (Cmd::nudgeBy10ms);
+               if (auto* c = firstAudioClip()) { nudgedId = c->itemID; mc.selectionManager.selectOnly (c); startBefore = c->getPosition().getStart().inSeconds(); }
+               invoke (Cmd::nudgeRight);
+           },
+           [this]
+           {
+               auto* c = nudged();
+               const auto moved = c != nullptr ? c->getPosition().getStart().inSeconds() - startBefore : 0.0;
+               return std::abs (moved - 0.010) < 1.0e-6 ? juce::String() : "moved " + juce::String (moved * 1000.0, 4) + " ms";
+           }, 400);
+        S ("Undo puts the nudged clip back exactly", [this] { invoke (Cmd::undo); },
+           [this]
+           {
+               auto* c = nudged();
+               const auto at = c != nullptr ? c->getPosition().getStart().inSeconds() : -1.0;
+               return std::abs (at - startBefore) < 1.0e-9 ? juce::String() : "at " + juce::String (at, 6) + " s, was " + juce::String (startBefore, 6);
+           }, 400);
+        S ("Nudge by 1 frame: a selected clip moves one frame right", [this]
+           {
+               invoke (Cmd::nudgeByFrame);
+               if (auto* c = firstAudioClip()) { nudgedId = c->itemID; mc.selectionManager.selectOnly (c); startBefore = c->getPosition().getStart().inSeconds(); }
+               invoke (Cmd::nudgeRight);
+           },
+           [this]
+           {
+               auto* c = nudged();
+               const auto frame = edit() ? 1.0 / tonkori::tc::rateOf (*edit()).fps() : 0.0;
+               const auto moved = c != nullptr ? c->getPosition().getStart().inSeconds() - startBefore : 0.0;
+               return std::abs (moved - frame) < 1.0e-6 ? juce::String() : "moved " + juce::String (moved * 1000.0, 4) + " ms, a frame is " + juce::String (frame * 1000.0, 4);
+           }, 400);
+        S ("Nudge by 100 ms: the time selection moves", [this]
+           {
+               invoke (Cmd::undo);
+               invoke (Cmd::nudgeBy100ms);
+               mc.selectionManager.deselectAll();
+               mc.view->timeSelection = te::TimeRange (te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (3.0));
+               invoke (Cmd::nudgeRight);
+           },
+           [this]
+           {
+               auto& sel = mc.view->timeSelection;
+               if (! sel) return juce::String ("no selection");
+               return std::abs (sel->getStart().inSeconds() - 1.1) < 1.0e-6 && std::abs (sel->getEnd().inSeconds() - 3.1) < 1.0e-6
+                        ? juce::String() : "selection " + juce::String (sel->getStart().inSeconds(), 4) + " - " + juce::String (sel->getEnd().inSeconds(), 4);
+           }, 400);
+        S ("Nudge with nothing selected, stopped: the insert marker moves", [this]
+           {
+               if (edit()) edit()->getTransport().stop (false, false);
+               mc.view->timeSelection.reset();
+               mc.setInsertMarker (te::TimePosition::fromSeconds (2.0));
+               invoke (Cmd::nudgeRight);
+           },
+           [this] { const auto at = mc.view->insertMarker.inSeconds(); return std::abs (at - 2.1) < 1.0e-6 ? juce::String() : "insert marker at " + juce::String (at, 4); }, 400);
+        S ("Nudge with nothing selected, playing: the playhead jumps back, still playing", [this]
+           {
+               playFrom (3.0);
+               juce::Timer::callAfterDelay (300, [this] { posBefore = pos(); invoke (Cmd::nudgeLeft); });
+           },
+           [this]
+           {
+               const auto at = mc.view->insertMarker.inSeconds();
+               if (! isPlaying()) return juce::String ("stopped");
+               return std::abs (at - (posBefore - 0.1)) < 0.06 ? juce::String() : "insert marker " + juce::String (at, 3) + " s, playhead was " + juce::String (posBefore, 3);
+           }, 500);
+        S ("Nudge back to the grid", [this] { invoke (Cmd::nudgeByGrid); },
+           [this] { return mc.nudgeSetting() == 0 ? juce::String() : juce::String ("not on the grid"); }, 300);
+    }
+
+    std::unique_ptr<RobotTotalMix> fakeTotalMix;
+    te::InputDevice::MonitorMode monitorBefore = te::InputDevice::MonitorMode::automatic;
+
+    te::WaveInputDevice* firstWaveIn()
+    {
+        auto& dm = mc.engine.getDeviceManager();
+        for (int i = 0; i < dm.getNumWaveInDevices(); ++i)
+            if (auto* w = dm.getWaveInDevice (i)) if (w->isEnabled()) return w;
+        return nullptr;
+    }
+
+    /** Arms the first audio track on the first wave input (assigning it first if needed). */
+    void armFirstTrack (bool arm)
+    {
+        auto t = tracks();
+        auto* w = firstWaveIn();
+        if (t.isEmpty() || w == nullptr || edit() == nullptr) return;
+        auto* track = t.getFirst();
+        for (auto* in : edit()->getAllInputDevices())
+            if (&in->getInputDevice() == w)
+            {
+                if (! in->getTargets().contains (track->itemID))
+                    [[maybe_unused]] auto r = in->setTarget (track->itemID, true, nullptr, 0);
+                in->setRecordingEnabled (track->itemID, arm);
+            }
+    }
+
+    /** View > RME TotalMix FX against a stand-in TotalMix: connecting, zero-latency monitoring
+        following the arm button (and putting everything back), and a control room button. */
+    void buildTotalMixSteps()
+    {
+        const int tmIn = 47204, tmOut = 49204;
+        S ("RME TotalMix FX window opens, connected to a stand-in TotalMix", [this, tmIn, tmOut]
+           {
+               if (edit()) edit()->getTransport().stop (false, false);
+               fakeTotalMix = std::make_unique<RobotTotalMix>();
+               if (! fakeTotalMix->start (tmIn, tmOut)) log ("  the stand-in TotalMix couldn't open its port");
+               mc.props().setValue ("tkTmMonitor", true);
+               mc.props().setValue ("tkTmMonitorWhen", 0);
+               mc.props().setValue ("tkTmMonitorMain", true);
+               mc.props().setValue ("tkTmMonitorLevel", 0.0);
+               mc.props().setValue ("tkTmSilenceDaw", true);
+               mc.totalMix->setSettings ("127.0.0.1", tmIn, tmOut);
+               mc.totalMix->setOn (true);
+               if (mc.totalMixWindow == nullptr) invoke (Cmd::totalMixWindow);
+           },
+           [this]
+           {
+               if (mc.totalMixWindow == nullptr || ! mc.totalMixWindow->isShowing()) return juce::String ("no window");
+               auto& c = mc.totalMix->client;
+               return c.isAnswering() && c.hasFullState() && c.model().deviceName() == "MADIface XT (12345678)"
+                        ? juce::String() : "not connected: " + c.stateText();
+           }, 1500);
+        S ("Arming a track: its input raised to 0 dB in TotalMix's Main Out, the DAW's own monitoring off", [this]
+           {
+               if (auto* w = firstWaveIn()) monitorBefore = w->getMonitorMode();
+               fakeTotalMix->clear();
+               armFirstTrack (true);
+           },
+           [this]
+           {
+               auto* w = firstWaveIn();
+               if (! fakeTotalMix->received ("/mix/in/0/0/fader", 0.0f)) return juce::String ("TotalMix got no send");
+               if (w == nullptr || w->getMonitorMode() != te::InputDevice::MonitorMode::off) return juce::String ("the DAW still monitors the input");
+               return mc.totalMix->monitorRoutes().size() == 1 ? juce::String() : juce::String ("no route");
+           }, 900);
+        S ("Playing (Auto Input): playback heard, the input's send put back", [this] { fakeTotalMix->clear(); playFrom (0.0); },
+           [this] { return fakeTotalMix->received ("/mix/in/0/0/fader", -300.0f) && mc.totalMix->monitorRoutes().empty() ? juce::String() : juce::String ("still monitoring the input"); }, 900);
+        S ("Stopped again: the input heard again", [this] { fakeTotalMix->clear(); if (edit()) edit()->getTransport().stop (false, false); },
+           [this] { return fakeTotalMix->received ("/mix/in/0/0/fader", 0.0f) ? juce::String() : juce::String ("no send"); }, 900);
+        S ("Disarming: the send and the DAW's monitoring back as they were", [this] { fakeTotalMix->clear(); armFirstTrack (false); },
+           [this]
+           {
+               auto* w = firstWaveIn();
+               if (! fakeTotalMix->received ("/mix/in/0/0/fader", -300.0f)) return juce::String ("the send wasn't put back");
+               return w != nullptr && w->getMonitorMode() == monitorBefore ? juce::String() : juce::String ("the DAW's input monitoring wasn't restored");
+           }, 900);
+        S ("Control room: Dim from the window", [this] { fakeTotalMix->clear(); clickId ("totalmix.dim"); },
+           [this] { return fakeTotalMix->received ("/controlroom/dim", 1.0f) ? juce::String() : juce::String ("TotalMix got no Dim"); }, 600);
+        S ("Disconnect: off, window closed", [this]
+           {
+               clickId ("totalmix.dim");
+               mc.props().setValue ("tkTmMonitor", false);
+               mc.totalMix->setOn (false);
+               invoke (Cmd::totalMixWindow);
+           },
+           [this]
+           {
+               const bool off = mc.totalMix->client.getState() == tonkori::rme::Client::State::off;
+               fakeTotalMix = nullptr;
+               return off && mc.totalMixWindow == nullptr ? juce::String() : juce::String ("still connected or open");
+           }, 600);
     }
 
     /** Every command in every menu, three times (a clip selected, a time range, nothing), with the

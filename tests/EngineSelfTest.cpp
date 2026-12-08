@@ -573,6 +573,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M15Tests.inc"
 #include "M16Tests.inc"
 #include "M17Tests.inc"
+#include "M18Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -596,6 +597,7 @@ int main (int argc, char* argv[])
 
     {
         te::Engine engine { "TonkoriSelfTest", std::make_unique<HeadlessUI>(), std::make_unique<tonkori::EngineBehaviour>() };
+        tonkori::EngineProfile::applyToEngine (engine);           // 64-bit summing, as the app runs
         engine.getPluginManager().createBuiltInType<LatencyTestPlugin>();
         engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::fx::Format>());
         tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
@@ -671,6 +673,19 @@ int main (int argc, char* argv[])
                 std::cout << "[36] OMF: Bento container, export, import" << std::endl;
                 omftest::bentoTests (dir);
                 omftest::omfExchangeTests (engine, dir);
+            }
+            if (all || only.contains ("37"))
+            {
+                std::cout << "[37] RME TotalMix FX: Global OSC with a fake TotalMix, monitoring, record path, bit-exact loopback" << std::endl;
+                tmtest::faderLawTests();
+                tmtest::clientTests();
+                tmtest::bitExactTests();
+            }
+            if (all || only.contains ("38"))
+            {
+                std::cout << "[38] Engine precision: 64-bit float summing, best sinc resampling" << std::endl;
+                precisiontest::summingTests (engine, dir);
+                precisiontest::resamplingTests (engine, dir);
             }
         };
         if (! only.isEmpty())

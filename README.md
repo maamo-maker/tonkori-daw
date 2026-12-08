@@ -28,9 +28,11 @@ Untouched audio stays bit-identical, so null tests pass. Artifacts can only appe
 
 ## Engine: the Pyramix profile
 
-Pyramix processes in 32-bit floating point. MassCore is Merging's Windows real-time scheduler, not a different "sound". On macOS, Tonkori matches the engine's behaviour:
+Pyramix processes in 32-bit floating point. MassCore is Merging's Windows real-time scheduler, not a different "sound". On macOS, Tonkori matches the engine's behaviour and goes past it where the arithmetic allows:
 
 - **32-bit float** processing end to end, the same format as Pyramix.
+- **64-bit float summing** on every bus and the master (Pro Tools' mix bus has been 64-bit float since HDX; Pyramix sums in 32-bit). Tested: 0.5 + 0.00000001 − 0.5 on three tracks comes out exactly 0.00000001; summed in 32-bit it comes out 0.
+- **Sample-rate conversion on import:** a file at another rate than the session's is converted once, with the 140 dB SRC, into the session's audio folder (32-bit float), so playback never resamples (Settings → Audio, on by default). The engine would otherwise resample plain clips live with 4-point Lagrange interpolation. Measured with a 15 kHz tone from 44.1 to 96 kHz, everything but the tone: −6 dB played live, −149 dB converted. Tempo-synced, warped and pitched clips, which must resample live, use the best sinc filter (−142 dB).
 - **Recording** as 32-bit float WAV at the device rate, up to 384 kHz / DXD. Takes go in `<Session> Audio/`.
 - **Real-time threads joined to Core Audio's audio workgroup** (macOS's mechanism for scheduling helper threads against the device deadline on performance cores), using a spin-based real-time thread pool. This is the counterpart of MassCore's dedicated cores.
 - **Unity path:** master at 0 dB (Tracktion defaults to −3 dB), linear pan law (0 dB at centre), no automatic clip fades. An untouched clip renders **bit-identical**.
@@ -229,6 +231,29 @@ Every mixer strip can show any of the professional scales (View → Meter Scale)
 
 Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable to stereo pairs in **Settings → Audio**). **Settings → Latency & sync** shows what the driver reports (device, safety offset, buffer), the plug-in delay, and a loopback measurement: patch an output to an input with a cable (or TotalMix loopback) and click Measure. Recordings are shifted automatically by the reported latency plus any extra offset found there.
 
+### RME TotalMix FX (View → RME TotalMix FX)
+
+Tonkori talks to TotalMix FX 2.1 or later over its **Global OSC** interface, which addresses every channel directly.
+
+**Setting up TotalMix FX (once):**
+
+1. In TotalMix FX choose **Options → Settings → OSC** and pick a Remote Controller slot. Set it up as follows:
+   - **In Use** ticked.
+   - **Port incoming** 7004, **Port outgoing** 9004.
+   - **Remote Controller Address** 127.0.0.1.
+   - **Compatibility (Mode):** Global OSC.
+   - Under **Details**, tick **Send changes** and **Send status**.
+2. Tick **Options → Enable OSC Control**.
+3. In Tonkori, open **View → RME TotalMix FX** and tick **Connect to TotalMix FX**. The window names the interface and its serial number when it answers.
+
+**What the window does:**
+
+- **Record path:** shows what TotalMix does to the channels you record. It flags an output with Loopback on, which records that output's mix instead of the input, together with the output's EQ and dynamics, which are then recorded too. It also flags EQ, Dynamics or Low Cut on an input, which are recorded only if TotalMix's "EQ+D for Record" option is on. "Clean" means the DAW gets the converters' signal untouched.
+- **Zero-latency monitoring:** armed tracks are heard through TotalMix's hardware mixer instead of through the DAW. Their inputs are raised in the submix of Main Out (and any Phones you tick). This happens when stopped or recording (Auto Input), or whenever armed. Meanwhile the DAW's own monitoring of those inputs is off, so nothing is heard twice. On disarm, every send goes back to exactly what it was. If TotalMix stops answering, nothing is changed until it answers again.
+- **Control room:** Dim, Mono, Speaker B, Talkback, and the Main Out level.
+- **This session:** names a TotalMix snapshot that loads when the session opens.
+- **Verify Bit-Exact Path:** sends a 24-bit pseudo-random signal out of the DAW on an output you choose (an unused one is picked for you). It goes through TotalMix with Loopback on, at unity with that output's processing off, and back into the DAW, where every sample is compared. The result is either bit-exact, a level difference in dB, or the number of samples that changed (processing, dither or a sample-rate mismatch). It also gives the digital round trip in samples next to what the driver reports. Every TotalMix setting the test touches is put back afterwards.
+
 ## Milestones
 
 - **M0, walking skeleton** (build 1): arrangement, transport, recording, audio import, AU/VST3 hosting, device settings, session save/load.
@@ -254,6 +279,7 @@ Inputs open as mono channels, so a MADIface shows 64 separate inputs (switchable
 - **Build 27:** OMF import and export (OMF 2.0, from the specification; not yet tested in other applications). Builds 24 to 26 produced no release (GitHub had no Mac to build on, and a build-script fix), so build 27 is the first with AAF export and timecode sync too.
 - **Build 28:** the OMF reader made safe against damaged files (found by fuzzing it under AddressSanitizer).
 - **Build 29:** floating mixer and transport. Fixes: adding an insert from a mixer strip crashed on a Mac with a large plug-in library (a vendor with more than 28 plug-ins made the insert menu split itself forever); the master took only 4 plug-ins and a track 16 (counting its fader, meter and sends), past which inserting silently did nothing (now 24 and 48, and a full chain says so); the engine's Impulse Response never inserted; menu actions held raw pointers to mixer strips, tracks and sessions that could be gone when chosen. Every command in every menu is now run three times while playing (with a clip selected, a time range, nothing), with the mixer strips' inserts on the master and a track, in every build on the build Mac.
+- **Build 32:** live transport and nudge (Home, End and Play from Session Start jump while playing; nudge by grid, 1 sample, 1/10/100 ms, 1 frame or 1 bar, on clips, the time selection, or the playhead while playing). RME TotalMix FX over Global OSC: record-path check, zero-latency monitoring of armed tracks, control room, session snapshot, bit-exact loopback test. 64-bit float summing; sample-rate conversion on import (140 dB SRC); best sinc for clips the engine resamples live. Fix: the latency test played and recorded the wrong channels when some of the interface's channels were off.
 - **Next:** Claude integration (analysis and processing in the session), then the 3D interface; after that immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.

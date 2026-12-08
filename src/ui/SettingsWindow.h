@@ -53,6 +53,12 @@ namespace tonkori::ui
             outNote.setFont (font (11.5f));
             addAndMakeVisible (outNote);
 
+            convert.setButtonText ("Convert files at another sample rate on import (140 dB SRC, 32-bit float)");
+            convert.setToggleState (props->getBoolValue ("tkConvertOnImport", true), juce::dontSendNotification);
+            convert.setTooltip ("Off: they play at their own rate, resampled live (lower quality on plain clips)");
+            convert.onClick = [this, props] { props->setValue ("tkConvertOnImport", convert.getToggleState()); props->saveIfNeeded(); };
+            addAndMakeVisible (convert);
+
             note.setText ("RME MADIface / Pyramix-style rigs: choose mono inputs so every MADI channel is its own track input. "
                           "Set the sample rate here or in TotalMix; Tonkori follows the device.", juce::dontSendNotification);
             note.setColour (juce::Label::textColourId, colours::textFaint);
@@ -64,13 +70,15 @@ namespace tonkori::ui
         void resized() override
         {
             auto r = getLocalBounds().reduced (12);
-            auto bottom = r.removeFromBottom (74);
+            auto bottom = r.removeFromBottom (106);
             selector.setBounds (r);
             auto row = bottom.removeFromTop (26);
             layoutL.setBounds (row.removeFromLeft (90));
             inLayout.setBounds (row.removeFromLeft (row.getWidth() / 2 - 4)); row.removeFromLeft (8);
             outNote.setBounds (row);
             bottom.removeFromTop (6);
+            convert.setBounds (bottom.removeFromTop (24));
+            bottom.removeFromTop (2);
             note.setBounds (bottom);
         }
 
@@ -79,6 +87,7 @@ namespace tonkori::ui
         juce::AudioDeviceSelectorComponent selector;
         juce::Label layoutL, note, outNote;
         juce::ComboBox inLayout;
+        juce::ToggleButton convert;
     };
 
     //==============================================================================
@@ -242,9 +251,24 @@ namespace tonkori::ui
                 result.setText ("Open an audio device first (Audio tab).", juce::dontSendNotification);
                 return;
             }
+            // the callback numbers only the channels that are on: hardware channel -> that index
+            auto active = [] (const juce::BigInteger& on, int hw)
+            {
+                if (hw < 0 || ! on[hw]) return -1;
+                int n = 0;
+                for (int i = 0; i < hw; ++i) if (on[i]) ++n;
+                return n;
+            };
+            const int o = active (device()->getActiveOutputChannels(), outCh.getSelectedItemIndex());
+            const int i = active (device()->getActiveInputChannels(), inCh.getSelectedItemIndex());
+            if (o < 0 || i < 0)
+            {
+                result.setText ("That " + juce::String (o < 0 ? "output" : "input") + " channel is off: turn it on in the Audio tab first.", juce::dontSendNotification);
+                return;
+            }
             startedAt = juce::Time::getMillisecondCounter();
             if (auto* e = host.getEdit()) e->getTransport().stop (false, false);
-            running = std::make_unique<tonkori::latency::Measurement> (outCh.getSelectedItemIndex(), inCh.getSelectedItemIndex());
+            running = std::make_unique<tonkori::latency::Measurement> (o, i);
             host.getEngine().getDeviceManager().deviceManager.addAudioCallback (running.get());
             result.setText ("Measuring...", juce::dontSendNotification);
             measure.setEnabled (false);

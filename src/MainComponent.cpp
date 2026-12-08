@@ -135,6 +135,13 @@ namespace
             { Cmd::reverseClip,  "Reverse Audio Clip",       "Edit", { KP ('r', 0, 0) } },
             { Cmd::nudgeLeft,    "Nudge Left",               "Edit", { KP (KP::leftKey, 0, 0) } },
             { Cmd::nudgeRight,   "Nudge Right",              "Edit", { KP (KP::rightKey, 0, 0) } },
+            { Cmd::nudgeByGrid,   "Nudge by the Grid",       "Edit", {} },
+            { Cmd::nudgeBySample, "Nudge by 1 Sample",       "Edit", {} },
+            { Cmd::nudgeBy1ms,    "Nudge by 1 ms",           "Edit", {} },
+            { Cmd::nudgeBy10ms,   "Nudge by 10 ms",          "Edit", {} },
+            { Cmd::nudgeBy100ms,  "Nudge by 100 ms",         "Edit", {} },
+            { Cmd::nudgeByFrame,  "Nudge by 1 Frame",        "Edit", {} },
+            { Cmd::nudgeByBar,    "Nudge by 1 Bar",          "Edit", {} },
             { Cmd::deactivate,   "Deactivate Selection",     "Edit", { KP ('0', 0, 0) } },
             { Cmd::spotClip,     "Spot Clip...",             "Edit", { KP ('p', cmdKey | altKey, 0) } },
             { Cmd::heal,         "Heal Separation",          "Edit", { KP ('j', cmdKey, 0) } },
@@ -181,6 +188,7 @@ namespace
             { Cmd::toggleMixer,        "Show/Hide Mixer",         "View", { KP ('m', cmdKey | altKey, 0) } },
             { Cmd::dockMixer,          "Dock Mixer in the Main Window", "View", {} },
             { Cmd::transportWindow,    "Floating Transport",      "View", { KP (KP::numberPad1, cmdKey, 0), KP ('1', cmdKey | altKey, 0) } },
+            { Cmd::totalMixWindow,     "RME TotalMix FX...",      "View", {} },
             { Cmd::toggleInspector,    "Show/Hide Inspector",     "View", { KP ('i', cmdKey | altKey, 0) } },
             { Cmd::videoWindow,        "Show/Hide Video Window",  "View", { KP ('9', cmdKey | altKey, 0) } },
             { Cmd::loudnessWindow,     "Loudness Meter",          "View", { KP ('u', cmdKey | altKey, 0) } },
@@ -203,6 +211,7 @@ namespace
 
             // Transport
             { Cmd::playStop,              "Play from Insert Marker / Stop", "Transport", { KP (KP::spaceKey, 0, 0) } },
+            { Cmd::playFromStart,         "Play from Session Start",        "Transport", { KP (KP::returnKey, shiftKey, 0) } },
             { Cmd::continuePlay,          "Continue Play from Stop Point",  "Transport", { KP (KP::spaceKey, shiftKey, 0) } },
             { Cmd::record,                "Record",                         "Transport", { KP (KP::F9Key, 0, 0) } },
             { Cmd::insertMarkerToStart,   "Move Insert Marker to Beginning","Transport", { KP (KP::homeKey, 0, 0) } },
@@ -244,6 +253,7 @@ MainComponent::MainComponent()
     tonkori::ui::themes::apply (props().getValue ("tkTheme", "Tonkori Night"), lookAndFeel);
     themeWatcher = std::make_unique<tonkori::ui::themes::Watcher> (lookAndFeel, [this] { return props().getValue ("tkTheme", "Tonkori Night"); });
     tonkori::EngineProfile::applyGlobal();
+    tonkori::EngineProfile::applyToEngine (engine);                // 64-bit float summing
 
     addAndMakeVisible (statusBar);
     engine.getDeviceManager().addChangeListener (this);
@@ -339,11 +349,15 @@ MainComponent::MainComponent()
 
     setSize (1480, 900);
     floatingLevels = std::make_unique<tui::FloatingLevels> (*this);   // the other windows above this one while Tonkori is in front
+    totalMix = std::make_unique<tonkori::hw::TotalMixBridge> (engine, props(), [this] { return edit.get(); });
+    totalMix->sessionOpened();
 }
 
 MainComponent::~MainComponent()
 {
     robot = nullptr;
+    totalMixWindow = nullptr;
+    totalMix = nullptr;                  // puts back every TotalMix send it raised, while the session is still here
     statusBar.syncText = nullptr;
     sync = nullptr;                      // before the session and the devices go
     te::ExternalPlugin::crashCallback() = nullptr;
@@ -545,6 +559,7 @@ void MainComponent::loadEdit (const juce::File& requested)
         edit->ensureNumberOfAudioTracks (2);
 
     tonkori::EngineProfile::applyToEdit (*edit);
+    bestResampling = std::make_unique<tonkori::BestResampling> (*edit);
     if (! edit->state.hasProperty (tonkori::tc::ids::rate))       // sessions from before per-session timecode
         tonkori::tc::setRate (*edit, tonkori::tc::defaultRate (&props()), nullptr);
     stopPosition = edit->getTransport().getPosition();
@@ -675,6 +690,7 @@ void MainComponent::buildEditWindow()
         safe->placeMixer();
         if (safe->transportWanted) safe->showTransportWindow (true);
     });
+    if (totalMix) totalMix->sessionOpened();        // its TotalMix snapshot, if it names one
 }
 
 //==============================================================================
@@ -752,6 +768,30 @@ void MainComponent::showTransportWindow (bool show)
         transportWindow->open (520, 230);
     }
     transportWindow->toFront (false);
+    commandManager.commandStatusChanged();
+}
+
+void MainComponent::showTotalMixWindow (bool show)
+{
+    if (! show || totalMix == nullptr)
+    {
+        totalMixWindow = nullptr;
+        commandManager.commandStatusChanged();
+        return;
+    }
+    if (totalMixWindow == nullptr)
+    {
+        auto* panel = new tui::TotalMixPanel (*totalMix, engine, [this] { return edit.get(); });
+        totalMixWindow = std::make_unique<tui::FloatingWindow> ("RME TotalMix FX", "tkTotalMixWindow", props(), commandManager.getKeyMappings(),
+            [safe = juce::Component::SafePointer<MainComponent> (this)]
+            {
+                juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->showTotalMixWindow (false); });
+            });
+        totalMixWindow->setContentOwned (panel, false);
+        totalMixWindow->setResizeLimits (640, 600, 2400, 1600);
+        totalMixWindow->open (680, 720);
+    }
+    totalMixWindow->toFront (false);
     commandManager.commandStatusChanged();
 }
 
@@ -1139,6 +1179,36 @@ void MainComponent::importFile (const juce::File& source, std::optional<te::Time
 
         f = dest;
         statusBar.flashMessage ("Imported " + job.result.source.describe() + " as DXD");
+    }
+
+    // At another rate than the session's: converted once, here, with the 140 dB SRC (as Pyramix
+    // conforms on import). Played as it was, Tracktion would resample it live with 4-point
+    // Lagrange interpolation, whose images reach -21 dB at 15 kHz from 44.1 to 96 kHz.
+    if (props().getBoolValue ("tkConvertOnImport", true))
+    {
+        auto& fm = engine.getAudioFileFormatManager().readFormatManager;
+        const double sessionRate = engine.getDeviceManager().getSampleRate();
+        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+        if (r != nullptr && sessionRate > 0 && std::abs (r->sampleRate - sessionRate) > 0.5)
+        {
+            const auto fileRate = r->sampleRate;
+            r.reset();
+            const auto kHz = [] (double hz) { return juce::String (hz / 1000.0, 1) + " kHz"; };
+            const auto dest = getSessionAudioFolder().getNonexistentChildFile (f.getFileNameWithoutExtension() + " (" + kHz (sessionRate) + ")", ".wav", false);
+            const int to = juce::roundToInt (sessionRate);
+            const bool ok = tonkori::runWithProgress ("Converting " + f.getFileName() + " to " + kHz (sessionRate) + "...",
+                                                      [&] (std::function<bool (double)> progress) { return tonkori::src::resampleFile (f, dest, to, fm, progress); });
+            if (ok)
+            {
+                statusBar.flashMessage ("Converted " + kHz (fileRate) + " to " + kHz (sessionRate) + " on import (140 dB SRC, 32-bit float)");
+                f = dest;
+            }
+            else
+            {
+                dest.deleteFile();
+                statusBar.flashMessage ("Rate conversion cancelled: placed at " + kHz (fileRate) + ", resampled live");
+            }
+        }
     }
 
     te::AudioFile audioFile (engine, f);
@@ -2491,17 +2561,70 @@ void MainComponent::reverseSelectedClips()
         ac->setIsReversed (! ac->getIsReversed());
 }
 
+te::TimeDuration MainComponent::nudgeStep (te::TimePosition at) const
+{
+    auto& ts = edit->tempoSequence;
+    const int by = const_cast<MainComponent*> (this)->nudgeSetting();
+    switch (by)
+    {
+        case 1: return te::TimeDuration::fromSeconds (1.0 / juce::jmax (1.0, view ? view->sampleRate() : 48000.0));
+        case 2: return te::TimeDuration::fromSeconds (0.001);
+        case 3: return te::TimeDuration::fromSeconds (0.010);
+        case 4: return te::TimeDuration::fromSeconds (0.100);
+        case 5: return te::TimeDuration::fromSeconds (1.0 / tonkori::tc::rateOf (*edit).fps());
+        case 6:
+        {
+            auto bb = ts.toBarsAndBeats (at);
+            te::tempo::BarsAndBeats a, b;
+            a.bars = bb.bars; b.bars = bb.bars + 1;
+            return ts.toTime (b) - ts.toTime (a);
+        }
+        default:
+            return view ? (ts.toTime (ts.toBeats (at) + view->gridBeats (at)) - at) : sixteenthAt (at);
+    }
+}
+
+/** Nudge (the arrow keys in the Ableton set): selected clips, else the time selection, else the
+    insert marker (and the playhead, live, while playing), by the amount chosen in Edit > Nudge.
+    Each press is one undo step. */
 void MainComponent::nudge (int direction)
 {
-    for (auto* c : getSelectedClips())
+    if (edit == nullptr) return;
+    auto clips = getSelectedClips();
+    if (! clips.isEmpty())
     {
-        const auto start = c->getPosition().getStart();
-        const auto step = view ? (edit->tempoSequence.toTime (edit->tempoSequence.toBeats (start) + view->gridBeats (start)) - start)
-                               : sixteenthAt (start);
-        auto newStart = direction > 0 ? start + step : start - step;
-        if (newStart < 0_tp) newStart = 0_tp;
-        c->setStart (newStart, false, true);
+        edit->getUndoManager().beginNewTransaction ("Nudge");
+        for (auto* c : clips)
+        {
+            const auto start = c->getPosition().getStart();
+            const auto step = nudgeStep (start);
+            auto newStart = direction > 0 ? start + step : start - step;
+            if (newStart < 0_tp) newStart = 0_tp;
+            c->setStart (newStart, false, true);
+        }
+        return;
     }
+    if (view && view->timeSelection)
+    {
+        const auto r = *view->timeSelection;
+        const auto step = nudgeStep (r.getStart());
+        auto start = direction > 0 ? r.getStart() + step : r.getStart() - step;
+        if (start < 0_tp) start = 0_tp;
+        view->timeSelection = te::TimeRange (start, start + r.getLength());
+        view->changed();
+        return;
+    }
+    auto& t = edit->getTransport();
+    const auto at = t.isPlaying() ? t.getPosition() : insertMarker();
+    const auto step = nudgeStep (at);
+    locateLive (direction > 0 ? at + step : (at - step < 0_tp ? 0_tp : at - step));
+}
+
+void MainComponent::locateLive (te::TimePosition t)
+{
+    if (edit == nullptr) return;
+    setInsertMarker (t);
+    edit->getTransport().setPosition (t);      // playing: the playhead jumps and playback goes on
 }
 
 void MainComponent::deactivateSelection()
@@ -3550,7 +3673,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::follow:        info.setTicked (view->follow); break;
         case Cmd::toggleMixer:   info.setTicked (view->showMixer); break;
         case Cmd::dockMixer:     info.setTicked (mixerDocked()); break;
+        case Cmd::nudgeByGrid: case Cmd::nudgeBySample: case Cmd::nudgeBy1ms: case Cmd::nudgeBy10ms:
+        case Cmd::nudgeBy100ms: case Cmd::nudgeByFrame: case Cmd::nudgeByBar:
+            info.setTicked (nudgeSetting() == (int) (id - Cmd::nudgeByGrid)); break;
         case Cmd::transportWindow: info.setTicked (transportWindow != nullptr); break;
+        case Cmd::totalMixWindow:  info.setTicked (totalMixWindow != nullptr); break;
         case Cmd::toggleInspector: info.setTicked (view->showInspector); break;
         case Cmd::toggleAutoFade:  info.setTicked (fades::isAutoFadeOn (*edit)); break;
         case Cmd::snapToggle:    info.setTicked (view->mode == tui::EditMode::grid); break;
@@ -3677,7 +3804,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::nextSimilar: jumpSimilar (1); break;
         case Cmd::prevSimilar: jumpSimilar (-1); break;
         case Cmd::clearSimilar: if (view) { view->similarHits.clear(); view->currentSimilar = -1; view->changed(); } break;
-        case Cmd::goToStart: setInsertMarker (te::TimePosition()); if (edit) edit->getTransport().setPosition (te::TimePosition()); break;
+        case Cmd::goToStart: locateLive (te::TimePosition()); break;
         case Cmd::importVideo:   importVideo(); break;
         case Cmd::exportStems:   exportStems(); break;
         case Cmd::exportVideo:   exportVideo(); break;
@@ -3708,12 +3835,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             statusBar.flashMessage (edit->getCountInMode() == te::Edit::CountIn::none ? "Count-in OFF" : "Count-in: 1 bar before recording");
             break;
         case Cmd::insertMarkerToEnd:
-        {
-            const auto end = te::TimePosition::fromSeconds (edit->getLength().inSeconds());
-            setInsertMarker (end);
-            if (! edit->getTransport().isPlaying()) edit->getTransport().setPosition (end);
+            locateLive (te::TimePosition::fromSeconds (edit->getLength().inSeconds()));
             break;
-        }
         case Cmd::stopOnly:
             if (edit->getTransport().isPlaying()) playStop();
             break;
@@ -3739,6 +3862,11 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::reverseClip:   reverseSelectedClips(); break;
         case Cmd::nudgeLeft:     nudge (-1); break;
         case Cmd::nudgeRight:    nudge (1); break;
+        case Cmd::nudgeByGrid: case Cmd::nudgeBySample: case Cmd::nudgeBy1ms: case Cmd::nudgeBy10ms:
+        case Cmd::nudgeBy100ms: case Cmd::nudgeByFrame: case Cmd::nudgeByBar:
+            props().setValue ("tkNudgeBy", (int) (info.commandID - Cmd::nudgeByGrid));
+            statusBar.flashMessage ("Nudge: " + juce::String (findCommand (info.commandID)->name).fromFirstOccurrenceOf ("Nudge ", false, false));
+            break;
         case Cmd::deactivate:    deactivateSelection(); break;
         case Cmd::fadeEditor:
             if (auto clips = getSelectedAudioClips(); ! clips.isEmpty())
@@ -3805,6 +3933,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::toggleMixer:     vs.showMixer = ! vs.showMixer; placeMixer(); break;
         case Cmd::dockMixer:       props().setValue ("tkMixerDocked", ! mixerDocked()); vs.showMixer = true; placeMixer(); break;
         case Cmd::transportWindow: showTransportWindow (transportWindow == nullptr); break;
+        case Cmd::totalMixWindow:  showTotalMixWindow (totalMixWindow == nullptr); break;
         case Cmd::toggleInspector: vs.showInspector = ! vs.showInspector; resized(); break;
 
         case Cmd::insertAudioTrack: insertTrack (false); break;
@@ -3819,7 +3948,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::playStop:               playStop(); break;
         case Cmd::continuePlay:           continuePlay(); break;
         case Cmd::record:                 toggleRecord(); break;
-        case Cmd::insertMarkerToStart:    setInsertMarker (0_tp); if (! edit->getTransport().isPlaying()) edit->getTransport().setPosition (0_tp); break;
+        case Cmd::insertMarkerToStart:    locateLive (0_tp); break;      // live: playing goes on from the top
+        case Cmd::playFromStart:          locateLive (0_tp); if (! edit->getTransport().isPlaying()) { stopAt.reset(); edit->getTransport().play (false); } break;
         case Cmd::insertMarkerToPlayhead: setInsertMarker (edit->getTransport().getPosition()); break;
         case Cmd::metronome:              toggleMetronome(); break;
         case Cmd::automationRead:
@@ -3944,7 +4074,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::selectAll, Cmd::clearSelection }); m.addSeparator();
             add (m, { Cmd::splitClip, Cmd::heal });
             sub (m, "Trim", { Cmd::trimStartToCursor, Cmd::trimEndToCursor, Cmd::trimToSelection });
-            sub (m, "Nudge", { Cmd::nudgeLeft, Cmd::nudgeRight });
+            sub (m, "Nudge", { Cmd::nudgeLeft, Cmd::nudgeRight, Cmd::nudgeByGrid, Cmd::nudgeBySample, Cmd::nudgeBy1ms,
+                               Cmd::nudgeBy10ms, Cmd::nudgeBy100ms, Cmd::nudgeByFrame, Cmd::nudgeByBar });
             add (m, { Cmd::insertSilence, Cmd::deleteTime, Cmd::spotClip }); m.addSeparator();
             sub (m, "Source-Destination (Pyramix)", { Cmd::sdSrcIn, Cmd::sdSrcOut, Cmd::sdDstIn, Cmd::sdDstOut, Cmd::sdOverwrite, Cmd::sdInsert, Cmd::sdClear });
             m.addSeparator();
@@ -4037,6 +4168,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::playStop, Cmd::continuePlay, Cmd::stopOnly }); m.addSeparator();
             add (m, { Cmd::loopSelection, Cmd::selectLoopContents, Cmd::setLoopStart, Cmd::setLoopEnd }); m.addSeparator();
             sub (m, "Go To", { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead, Cmd::prevMarker, Cmd::nextMarker });
+            add (m, { Cmd::playFromStart });
             m.addSeparator();
             add (m, { Cmd::automationRead, Cmd::automationWrite }); m.addSeparator();
             add (m, { Cmd::syncSettings }); m.addSeparator();
@@ -4109,7 +4241,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         }
         case 9:   // Window
-            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::transportWindow }); m.addSeparator();
+            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::transportWindow, Cmd::totalMixWindow }); m.addSeparator();
             add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help

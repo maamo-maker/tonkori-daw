@@ -56,6 +56,42 @@ namespace tonkori
         }
     };
 
+    /** Audio clips that Tracktion plays on its real-time player (tempo-synced, warped, pitched,
+        or at another speed) resampled with the best sinc filter (libsamplerate's best) instead of
+        4-point Lagrange, whose images reach audible levels. Plain clips play through the proxy
+        player, which resamples only with Lagrange: those are converted on import instead (140 dB
+        SRC), so they play at the session's rate untouched. A clip given another quality on
+        purpose keeps it. Set without undo: it is the engine's setting, not an edit. */
+    class BestResampling : private juce::ValueTree::Listener
+    {
+    public:
+        explicit BestResampling (te::Edit& edit) : state (edit.state)
+        {
+            upgradeAll (state);
+            state.addListener (this);
+        }
+        ~BestResampling() override { state.removeListener (this); }
+
+        static bool isAudioClip (const juce::ValueTree& v) { return v.hasType (te::IDs::AUDIOCLIP); }
+
+        static void upgrade (juce::ValueTree v)
+        {
+            if (! isAudioClip (v)) return;
+            const auto q = v.getProperty (te::IDs::resamplingQuality).toString();
+            if (q.isEmpty() || q == "lagrange") v.setProperty (te::IDs::resamplingQuality, "sincBest", nullptr);
+        }
+
+        static void upgradeAll (juce::ValueTree v)
+        {
+            upgrade (v);
+            for (auto c : v) upgradeAll (c);
+        }
+
+    private:
+        juce::ValueTree state;
+        void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree& child) override { upgradeAll (child); }
+    };
+
     struct EngineProfile
     {
         static constexpr int recordBitDepth = 32;   // IEEE float WAV
@@ -66,6 +102,18 @@ namespace tonkori
             te::EditPlaybackContext::enableAudioWorkgroup (true);
             te::EditPlaybackContext::setThreadPoolStrategy ((int) tracktion::graph::ThreadPoolStrategy::realTime);
             te::setDefaultPanLaw (te::PanLawLinear);
+        }
+
+        /** 64-bit float summing on every bus and the master (Tracktion sums in 32-bit unless asked):
+            the sum of many tracks keeps double precision until it leaves the mix bus. */
+        static void applyToEngine (te::Engine& engine)
+        {
+            engine.getPropertyStorage().setProperty (te::SettingID::use64Bit, true);
+        }
+
+        static bool sums64Bit (te::Engine& engine)
+        {
+            return (bool) engine.getPropertyStorage().getProperty (te::SettingID::use64Bit, false);
         }
 
         /** Applies recording format to every audio input. Call after device changes too. */
@@ -105,7 +153,7 @@ namespace tonkori
             auto& dm = engine.getDeviceManager();
             const bool wg = (bool) dm.deviceManager.getDeviceAudioWorkgroup();
 
-            return juce::String ("32f engine | rec WAV 32f | ")
+            return juce::String (sums64Bit (engine) ? "32f engine, 64f summing | rec WAV 32f | " : "32f engine | rec WAV 32f | ")
                  + juce::String (juce::SystemStats::getNumCpus()) + " thr"
                  + (wg ? " +workgroup" : "");
         }

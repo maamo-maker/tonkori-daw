@@ -159,6 +159,10 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | 32-bit float end to end, bit-exact unity path (null-tested) | PX | ✓ |
 | DSD64/128/256 import as DXD | PX | ✓ |
 | Real-time threads on Core Audio workgroups (MassCore counterpart) | PX | ✓ |
+| 64-bit float summing on every bus and the master | PT, LG | ✓ (build 32, tested) |
+| Sample-rate conversion on import, 140 dB SRC; best sinc for live-resampled clips | PX, SQ | ✓ (build 32, measured) |
+| RME TotalMix FX: record-path check, zero-latency monitoring of armed tracks, control room, session snapshot | — | ✓ (build 32, Global OSC) |
+| Bit-exact path verification through the interface (loopback), digital round trip | — | ✓ (build 32) |
 | RAVENNA / AES67 via Merging VAD | PX | ✓ (as Core Audio device) |
 
 ## Workflow
@@ -168,6 +172,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Shortcut sets: Ableton Live (default), Pro Tools, Logic Pro, Pyramix; every key editable | LV, PT, LG, PX | ✓ |
 | Menu bar: File, Edit, Clip, Track, Plug-ins, Record, Transport, Markers, View, Window, Help; context menus on clips and tracks | all | ✓ |
 | Latency report, loopback measurement, record offset | PX, RP | ✓ |
+| Live locate (Home, End, Play from Session Start while playing); nudge by grid, sample, ms, frame, bar | PT, PX | ✓ (build 32) |
 | One undo step per gesture | all | ✓ |
 | Inspector: everything numeric and typeable | PX, CB | ✓ |
 | Session templates, track presets | PT, CB | M2 / M3 |
