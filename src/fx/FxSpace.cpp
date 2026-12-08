@@ -255,17 +255,17 @@ namespace tonkori::fx
             for (auto& c : ch) for (auto v : c) peak = juce::jmax (peak, std::abs (v));
             for (auto& c : ch)
                 for (size_t i = 0; i < c.size(); ++i)
-                    if (std::abs (c[i]) > peak * 0.003) { onset = juce::jmin (onset, i); break; }
+                    if (std::abs (c[i]) > peak * 0.003) { onset = std::min (onset, i); break; }
             const size_t cut = onset > (size_t) (rate * 0.001) ? onset - (size_t) (rate * 0.001) : 0;
-            for (auto& c : ch) c.erase (c.begin(), c.begin() + (long) juce::jmin (cut, c.size()));
+            for (auto& c : ch) c.erase (c.begin(), c.begin() + (long) std::min (cut, c.size()));
 
             if (s.reverse) for (auto& c : ch) std::reverse (c.begin(), c.end());
 
-            const size_t len = juce::jmax<size_t> (64, (size_t) (ch[0].size() * juce::jlimit (0.05, 1.0, s.lengthPct * 0.01)));
-            const size_t fade = juce::jmax<size_t> (1, len / 10);
+            const size_t len = std::max<size_t> (64, (size_t) (ch[0].size() * juce::jlimit (0.05, 1.0, s.lengthPct * 0.01)));
+            const size_t fade = std::max<size_t> (1, len / 10);
             for (auto& c : ch)
             {
-                c.resize (juce::jmin (c.size(), len));
+                c.resize (std::min (c.size(), len));
                 for (size_t i = 0; i < fade && i < c.size(); ++i)
                     c[c.size() - 1 - i] *= 0.5 - 0.5 * std::cos (pi * (double) i / (double) fade);
             }

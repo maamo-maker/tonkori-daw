@@ -173,7 +173,7 @@ std::vector<u32> File::refs (u32 object, const char* property) const
     if (b.getSize() < 2) return out;                       // unreadable (a damaged offset) or too large
     const auto* p = static_cast<const char*> (b.getData());
     const auto count = (size_t) integerFrom (juce::MemoryBlock (p, 2), true);
-    const auto n = juce::jmin (count, (b.getSize() - 2) / 4);
+    const auto n = std::min (count, (b.getSize() - 2) / 4);
     out.reserve (n);
     for (size_t i = 0; i < n; ++i)
         out.push_back (bento.resolve (*v, (u32) integerFrom (juce::MemoryBlock (p + 2 + 4 * i, 4), true)));

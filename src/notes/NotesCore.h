@@ -576,7 +576,7 @@ namespace tonkori::notes
                 // feed in the sizes the stretcher asks for, collecting output as it comes
                 for (int fed = 0; fed < len;)
                 {
-                    const int want = juce::jlimit (1, len - fed, (int) juce::jmax ((size_t) 256, off.getSamplesRequired()));
+                    const int want = juce::jlimit (1, len - fed, (int) std::max ((size_t) 256, off.getSamplesRequired()));
                     for (int c = 0; c < nch; ++c) ip[(size_t) c] = source.getReadPointer (c, s0 + fed);
                     fed += want;
                     off.process (ip.data(), (size_t) want, fed >= len);

@@ -71,7 +71,7 @@ namespace cdt
         b.loadFileAsData (y);
         if (x == y) return true;
         why = a.getFileName() + " differs (" + juce::String ((int) x.getSize()) + " vs " + juce::String ((int) y.getSize()) + " bytes)";
-        for (size_t i = 0; i < juce::jmin (x.getSize(), y.getSize()); ++i)
+        for (size_t i = 0; i < std::min (x.getSize(), y.getSize()); ++i)
             if (x[i] != y[i]) { why << ", first at byte " << (int) i; break; }
         return false;
     }
@@ -109,7 +109,7 @@ namespace cdt
     {
         double s = 0;
         for (size_t i = from; i < to; ++i) s += (double) y[i] * y[i];
-        return 10.0 * std::log10 (juce::jmax (1e-30, s / (double) juce::jmax ((size_t) 1, to - from)));
+        return 10.0 * std::log10 (juce::jmax (1e-30, s / (double) std::max ((size_t) 1, to - from)));
     }
 }
 
@@ -127,7 +127,7 @@ static void cdDdpTests (const juce::File& dir)
         std::string a (1000, 'a');
         for (size_t left = 1000000, k = 1; left > 0; ++k)
         {
-            const size_t n = juce::jmin (left, (k * 37) % 999 + 1);
+            const size_t n = std::min (left, (k * 37) % 999 + 1);
             m.update (a.data(), n);
             left -= n;
         }

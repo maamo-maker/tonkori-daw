@@ -260,7 +260,7 @@ juce::MemoryBlock Reader::read (const Value& v, u64 limit) const
     for (auto& s : v.segments)
     {
         if (s.length == 0) continue;
-        if (s.immediate) std::memcpy (d + at, s.bytes.data(), juce::jmin ((size_t) 4, (size_t) s.length));
+        if (s.immediate) std::memcpy (d + at, s.bytes.data(), std::min ((size_t) 4, (size_t) s.length));
         else if (s.length > 0 && ! readAt (s.offset, d + at, s.length)) return {};
         at += s.length;
     }

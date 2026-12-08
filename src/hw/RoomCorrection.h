@@ -64,7 +64,7 @@ namespace tonkori::room
                     const double r = residual (i, p, offset);
                     c += r > 0 ? r * r : 0.25 * r * r;
                 }
-                return c / juce::jmax<size_t> (1, f.size());
+                return c / std::max<size_t> (1, f.size());
             }
             void stats (const std::vector<Peak>& p, double offset, double& rms, double& mx) const
             {
@@ -75,7 +75,7 @@ namespace tonkori::room
                     s += r * r;
                     mx = juce::jmax (mx, std::abs (r));
                 }
-                rms = std::sqrt (s / juce::jmax<size_t> (1, f.size()));
+                rms = std::sqrt (s / std::max<size_t> (1, f.size()));
             }
             void clamp (Peak& k) const
             {

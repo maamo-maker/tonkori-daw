@@ -97,7 +97,7 @@ namespace tmtest
         for (size_t i = 0; i < all.size(); i += 16)
         {
             juce::OSCBundle b;
-            for (size_t k = i; k < juce::jmin (all.size(), i + 16); ++k)
+            for (size_t k = i; k < std::min (all.size(), i + 16); ++k)
             {
                 if (k == i + 3)
                 {

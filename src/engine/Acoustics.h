@@ -369,11 +369,11 @@ namespace tonkori::acoustics
                 }
             }
             inputPeak = peak;
-            if (! loop && pos >= juce::jmax (length, sig.size())) done = true;
+            if (! loop && pos >= std::max (length, sig.size())) done = true;
         }
 
         bool isDone() const                      { return done.load(); }
-        double progress() const                  { const auto total = (double) juce::jmax (length, sig.size()); return total > 0 ? juce::jmin (1.0, pos / total) : 0.0; }
+        double progress() const                  { const auto total = (double) std::max (length, sig.size()); return total > 0 ? juce::jmin (1.0, pos / total) : 0.0; }
         /** The loudest input sample so far (and reset): for "is the microphone connected?". */
         float takeInputPeak()                    { return inputPeak.exchange (0.0f); }
         const std::vector<float>& recording (size_t which = 0) const { static const std::vector<float> none; return which < recorded.size() ? recorded[which] : none; }

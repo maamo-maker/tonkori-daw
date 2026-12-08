@@ -278,7 +278,7 @@ namespace tonkori::cd
                         p.kind = 0x80 + f;
                         p.track = owners[start].first;
                         p.position = juce::jmin (15, owners[start].second);
-                        std::memcpy (p.data, bytes.data() + start, juce::jmin ((size_t) payloadSize, bytes.size() - start));
+                        std::memcpy (p.data, bytes.data() + start, std::min ((size_t) payloadSize, bytes.size() - start));
                         packs.push_back (p);
                         ++count;
                     }
@@ -428,7 +428,7 @@ namespace tonkori::cd
         length += size;
         if (used > 0)
         {
-            const size_t take = juce::jmin ((size_t) 64 - used, size);
+            const size_t take = std::min ((size_t) 64 - used, size);
             std::memcpy (buffer + used, p, take);
             used += take; p += take; size -= take;
             if (used == 64) { block (buffer); used = 0; }

@@ -95,7 +95,7 @@ namespace tonkori::ui
         std::sort (sorted.begin(), sorted.end(), [] (const Entry* a, const Entry* b) { return a->name.compareNatural (b->name) < 0; });
         for (size_t i = 0; i < sorted.size(); i += perMenu)
         {
-            const auto end = juce::jmin (sorted.size(), i + perMenu);
+            const auto end = std::min (sorted.size(), i + perMenu);
             juce::PopupMenu sub;
             for (size_t k = i; k < end; ++k)
             {

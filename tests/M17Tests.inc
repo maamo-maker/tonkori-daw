@@ -22,7 +22,7 @@ namespace omftest
         for (size_t block = tocStart; block < (size_t) tocStart + tocSize; block += 1024)
         {
             size_t p = block;
-            const size_t end = juce::jmin (block + 1024, (size_t) tocStart + tocSize);
+            const size_t end = std::min (block + 1024, (size_t) tocStart + tocSize);
             while (p < end)
             {
                 const int c = d[p];

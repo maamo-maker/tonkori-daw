@@ -260,7 +260,7 @@ namespace tonkori::tempo
         };
         for (int fed = 0; fed < len;)
         {
-            const int want = juce::jlimit (1, len - fed, (int) juce::jmax ((size_t) 1024, rb.getSamplesRequired()));
+            const int want = juce::jlimit (1, len - fed, (int) std::max ((size_t) 1024, rb.getSamplesRequired()));
             for (int c = 0; c < nch; ++c) ip[(size_t) c] = in.getReadPointer (juce::jmin (c, in.getNumChannels() - 1), fed);
             fed += want;
             rb.process (ip.data(), (size_t) want, fed >= len);

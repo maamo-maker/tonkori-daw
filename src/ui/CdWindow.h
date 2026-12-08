@@ -312,7 +312,7 @@ namespace tonkori::ui
         {
             std::vector<tonkori::cd::Issue> items;
             bool empty = true;
-            int preferredHeight() const { return juce::jmax (20, (int) juce::jmax ((size_t) 1, items.size()) * 20 + 4); }
+            int preferredHeight() const { return juce::jmax (20, (int) std::max ((size_t) 1, items.size()) * 20 + 4); }
             void paint (juce::Graphics& g) override
             {
                 g.fillAll (colours::lane);
