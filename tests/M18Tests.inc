@@ -439,3 +439,542 @@ namespace precisiontest
         check (clip != nullptr && clip->getResamplingQuality() == te::ResamplingQuality::sincFast, "A clip given another quality on purpose keeps it (session opened later)");
     }
 }
+
+// Acoustic measurement, room correction, listening-level noise and the clock watch.
+#include "../src/engine/Acoustics.h"
+#include "../src/hw/RoomCorrection.h"
+#include "../src/engine/ClockWatch.h"
+
+namespace roomtest
+{
+    using namespace tonkori;
+    using acoustics::cd;
+
+    static std::vector<double> convolve (const std::vector<double>& a, const std::vector<double>& b)
+    {
+        const int N = acoustics::nextPow2 ((int) (a.size() + b.size()));
+        acoustics::Fft fft (N);
+        std::vector<double> x ((size_t) N, 0.0), y ((size_t) N, 0.0);
+        std::copy (a.begin(), a.end(), x.begin());
+        std::copy (b.begin(), b.end(), y.begin());
+        std::vector<cd> X ((size_t) N / 2 + 1), Y ((size_t) N / 2 + 1);
+        fft.forward (x.data(), X.data());
+        fft.forward (y.data(), Y.data());
+        for (size_t k = 0; k < X.size(); ++k) X[k] *= Y[k];
+        fft.inverse (X.data(), x.data());
+        x.resize (a.size() + b.size() - 1);
+        return x;
+    }
+
+    static void fftTests()
+    {
+        juce::Random rng (77);
+        const int n = 1024;
+        std::vector<double> x ((size_t) n);
+        for (auto& v : x) v = rng.nextDouble() * 2 - 1;
+        acoustics::Fft fft (n);
+        std::vector<cd> X ((size_t) n / 2 + 1);
+        fft.forward (x.data(), X.data());
+        double worst = 0;
+        for (int k = 0; k <= n / 2; k += 37)
+        {
+            cd d;
+            for (int i = 0; i < n; ++i) d += x[(size_t) i] * std::polar (1.0, -2.0 * acoustics::pi * k * i / n);
+            worst = juce::jmax (worst, std::abs (d - X[(size_t) k]));
+        }
+        std::vector<double> back ((size_t) n);
+        fft.inverse (X.data(), back.data());
+        double rt = 0;
+        for (int i = 0; i < n; ++i) rt = juce::jmax (rt, std::abs (back[(size_t) i] - x[(size_t) i]));
+        check (worst < 1e-9 && rt < 1e-12, "Double FFT: matches the direct DFT (" + juce::String (worst, 15) + ") and inverts exactly (" + juce::String (rt, 15) + ")");
+    }
+
+    /** A synthetic room: direct sound 300 samples late, a weak reflection, and four modes. */
+    static std::vector<double> roomIr (double rate, const std::vector<acoustics::Peak>& modes)
+    {
+        std::vector<double> ir ((size_t) (rate * 1.5), 0.0);
+        ir[300] = 0.5;
+        ir[300 + 480] = 0.05;
+        acoustics::filter (ir, modes, rate);
+        return ir;
+    }
+
+    static void roomTests()
+    {
+        const double rate = 48000.0;
+        const auto sweep = acoustics::makeSweep (rate, 3.0, 0.25, 10.0);     // as the Room page measures
+
+        // deconvolution of a plain delay: the impulse where it is, flat across the swept band,
+        // nothing far from it (harmonics and noise would show there)
+        {
+            std::vector<double> d (2000, 0.0);
+            d[500] = 1.0;
+            auto rec = convolve (sweep.signal, d);
+            std::vector<float> recF (rec.begin(), rec.end());
+            auto ir = acoustics::deconvolve (sweep, recF, (int) recF.size());
+            const auto resp = acoustics::Spectrum::of (ir, rate, 500, 400, (int) rate, 24.0);    // a 1 s window: 40 Hz well resolved
+            double flat = 0, flatAt = 0;
+            for (size_t i = 0; i < resp.freq.size(); ++i)
+                if (resp.freq[i] >= 40 && resp.freq[i] <= 15000 && std::abs (resp.db[i] - resp.at (1000.0)) > flat) { flat = std::abs (resp.db[i] - resp.at (1000.0)); flatAt = resp.freq[i]; }
+            double far = 0;
+            for (size_t i = 0; i < ir.size(); ++i) if (i > 500 + 60000) far = juce::jmax (far, std::abs (ir[i]));
+            check (std::abs (acoustics::peakPosition (ir) - 500.0) < 0.1 && flat < 0.1 && 20 * std::log10 (far / std::abs (ir[500])) < -80.0,
+                   "Sweep deconvolution: a 500-sample delay at 500, flat within " + juce::String (flat, 3) + " dB from 40 Hz to 15 kHz (worst at " + juce::String (flatAt, 0) + " Hz), "
+                   + juce::String (20 * std::log10 (far / std::abs (ir[500])), 1) + " dB after 1.25 s");
+        }
+
+        const std::vector<acoustics::Peak> modes { { 45, 9, 5 }, { 72, -7, 6 }, { 110, 6, 4 }, { 180, 5, 3 } };
+        auto ir = roomIr (rate, modes);
+        auto rec = convolve (sweep.signal, ir);
+        rec.resize (sweep.signal.size() + (size_t) (rate * 1.5));
+        std::vector<float> recF (rec.begin(), rec.end());
+        auto sp = room::analyse (sweep, recF);
+        check (std::abs (sp.arrivalMs - 300.0 / rate * 1000.0) < 0.05, "Arrival time: " + juce::String (sp.arrivalMs, 3) + " ms (300 samples = 6.250 ms)");
+
+        // through the sweep, the response is the room's own (smoothed the same way)
+        const auto truth = acoustics::Spectrum::of (ir, rate, 300, (int) (rate * 0.002), (int) (rate * 0.3), 6.0);
+        double dev = 0, devAt = 0;
+        for (size_t i = 0; i < truth.freq.size(); ++i)
+            if (truth.freq[i] >= 25 && truth.freq[i] <= 15000)
+            {
+                const double dd = std::abs ((sp.response.db[i] - sp.response.at (1000.0)) - (truth.db[i] - truth.at (1000.0)));
+                if (dd > dev) { dev = dd; devAt = truth.freq[i]; }
+            }
+        const double at45 = sp.response.at (45.0) - sp.response.at (1000.0);
+        check (dev < 0.5 && at45 > 5.0,
+               "Measured response = the room's own within " + juce::String (dev, 2) + " dB (25 Hz - 15 kHz, worst at " + juce::String (devAt, 0) + " Hz); the 45 Hz mode shows +" + juce::String (at45, 1) + " dB at 1/6 octave");
+
+        room::Target t;
+        t.houseCurve = false;
+        t.highFreq = 500;
+        t.maxBoostDb = 3;
+        const auto f = room::fit (sp.response, t, rate);
+        double worstPeak = 0, worstDip = 0;
+        for (size_t i = 0; i < sp.response.freq.size(); ++i)
+        {
+            const double fr = sp.response.freq[i];
+            if (fr < t.lowFreq || fr > t.highFreq) continue;
+            const double r = room::predictedDb (sp.response, f, fr, rate) - f.offsetDb;
+            worstPeak = juce::jmax (worstPeak, r);
+            worstDip = juce::jmin (worstDip, r);
+        }
+        bool inRange = (int) f.peaks.size() <= 6;
+        for (auto& k : f.peaks) inRange = inRange && k.gainDb <= 3.0 + 1e-9 && k.gainDb >= -12.0 && k.q >= 0.4 && k.q <= 9.9;
+        check (worstPeak < 1.5 && f.rmsAfter < 0.5 * f.rmsBefore && inRange,
+               "Room fit (4 modes, up to 500 Hz): " + juce::String ((int) f.peaks.size()) + " bands, peaks left " + juce::String (worstPeak, 1)
+               + " dB, RMS " + juce::String (f.rmsBefore, 1) + " -> " + juce::String (f.rmsAfter, 1) + " dB, the -7 dB null filled by at most 3 dB (left "
+               + juce::String (worstDip, 1) + " dB)");
+
+        // the correction, applied to the room and measured again
+        auto corrected = ir;
+        acoustics::filter (corrected, f.peaks, rate);
+        auto rec2 = convolve (sweep.signal, corrected);
+        rec2.resize (recF.size());
+        std::vector<float> rec2F (rec2.begin(), rec2.end());
+        auto after = room::analyse (sweep, rec2F);
+        double maxAfter = 0;
+        for (size_t i = 0; i < after.response.freq.size(); ++i)
+            if (after.response.freq[i] >= 20 && after.response.freq[i] <= 500)
+                maxAfter = juce::jmax (maxAfter, after.response.db[i] - f.offsetDb);
+        check (maxAfter < 1.8, "Measured again through the correction: the highest peak below 500 Hz is " + juce::String (maxAfter, 1) + " dB");
+
+        // alignment
+        room::Speaker l, r;
+        l.arrivalMs = 6.25; r.arrivalMs = 6.75; l.levelDb = -20; r.levelDb = -21;
+        const auto a = room::align (l, r);
+        check (std::abs (a.delayMs[0] - 0.5) < 1e-9 && a.delayMs[1] == 0 && std::abs (a.trimDb[0] - -1.0) < 1e-9 && a.trimDb[1] == 0,
+               "Alignment: the nearer speaker waits 0.50 ms, the louder one comes down 1.0 dB");
+
+        // writing into TotalMix's Room EQ, and what goes back
+        rme::Model m;
+        for (int ch : { 0, 1 })
+        {
+            m.set (room::roomEq (ch, "enable"), 0.0);
+            for (int b = 1; b <= 9; ++b)
+            {
+                m.set (room::band (ch, b, "freq"), 100.0 * b);
+                m.set (room::band (ch, b, "gain"), b == 1 ? 2.0 : 0.0);
+                m.set (room::band (ch, b, "q"), 1.0);
+            }
+            m.set (rme::Model::channel ("output", ch) + "delay", 0.0);
+            m.set (rme::Model::channel ("output", ch) + "gain", 0.0);
+        }
+        juce::String why;
+        const auto plan = room::plan (m, 0, f, a.delayMs[0], a.trimDb[0], why);
+        auto value = [&plan] (const juce::String& addr, double& v) { for (auto& c : plan) if (c.address == addr) { v = (double) c.value; return true; } return false; };
+        double v = 0;
+        bool bands = true;
+        for (size_t i = 0; i < f.peaks.size(); ++i)
+            bands = bands && value (room::band (0, (int) i + 2, "gain"), v) && std::abs (v - std::round (f.peaks[i].gainDb * 10) / 10) < 1e-9;
+        const bool untouched = ! value (room::band (0, 1, "gain"), v) && ! value (room::band (0, 8, "freq"), v) && ! value (room::band (0, 9, "freq"), v);
+        const bool rest = value (room::roomEq (0, "enable"), v) && v == 1.0 && value ("/output/0/delay", v) && std::abs (v - 0.5) < 1e-9
+                          && value ("/output/0/gain", v) && std::abs (v - -1.0) < 1e-9;
+        check (why.isEmpty() && bands && untouched && rest,
+               "Room EQ plan: the fitted peaks on bands 2-" + juce::String ((int) f.peaks.size() + 1) + ", bands 1, 8, 9 untouched, delay 0.5 ms, trim -1 dB, Room EQ on");
+        rme::Model copy = m;
+        for (auto& c : plan) copy.set (c.address, c.value);
+        for (auto it = plan.rbegin(); it != plan.rend(); ++it) copy.set (it->address, it->previous);
+        bool back = true;
+        for (auto& c : plan) back = back && copy.get (c.address).toString() == m.get (c.address).toString();
+        check (back, "And every value it writes can go back");
+        rme::Model none;
+        check (room::plan (none, 0, f, 0, 0, why).empty() && why.contains ("no Room EQ"), "An interface without Room EQ: nothing written, and why");
+    }
+
+    static void noiseTests()
+    {
+        const double rate = 48000.0;
+        auto x = acoustics::pinkNoise (1 << 17, rate, 500.0, 2000.0, -20.0);
+        double ss = 0;
+        for (auto v : x) ss += (double) v * v;
+        const double rmsDb = 10.0 * std::log10 (ss / (double) x.size());
+        std::vector<double> d (x.begin(), x.end());
+        acoustics::Fft fft ((int) d.size());
+        std::vector<cd> X (d.size() / 2 + 1);
+        fft.forward (d.data(), X.data());
+        auto band = [&] (double lo, double hi)
+        {
+            double p = 0;
+            for (size_t k = 0; k < X.size(); ++k) { const double fr = k * rate / (double) d.size(); if (fr >= lo && fr < hi) p += std::norm (X[k]); }
+            return 10.0 * std::log10 (juce::jmax (1e-30, p));
+        };
+        const double o1 = band (500, 1000), o2 = band (1000, 2000), outside = band (20, 450) - o1;
+        check (std::abs (rmsDb - -20.0) < 0.01 && std::abs (o1 - o2) < 0.5 && outside < -100.0,
+               "Calibration noise: " + juce::String (rmsDb, 3) + " dBFS RMS, equal power per octave (" + juce::String (o1 - o2, 2)
+               + " dB), nothing outside 500 Hz - 2 kHz");
+    }
+
+    static void clockTests()
+    {
+        auto run = [] (double actualRate, double seconds, int dropoutAt = -1)
+        {
+            audio::ClockWatch w;
+            w.start (48000.0, 256);
+            double t = 0;
+            for (int i = 0; t < seconds; ++i)
+            {
+                if (i == dropoutAt) t += 0.05;              // a buffer's time passes with no audio: lost lock
+                w.feed ((juce::uint64) (t * 1.0e9), 256);
+                t += 256.0 / actualRate;
+            }
+            return w.analyse();
+        };
+        using K = audio::ClockWatch::Status::Kind;
+        const auto ok = run (48000.0 * (1 + 20e-6), 30), slow = run (48000.0 * (1 + 300e-6), 30), wrong = run (44100.0, 30);
+        const auto lost = run (48000.0, 30, 3000), early = run (48000.0, 5);
+        check (ok.kind == K::ok && std::abs (ok.ppm - 20.0) < 0.5, "Clock watch: a crystal 20 ppm apart is steady (" + juce::String (ok.ppm, 2) + " ppm)");
+        check (slow.kind == K::offSpeed && std::abs (slow.ppm - 300.0) < 0.5, "300 ppm: off speed (" + juce::String (slow.ppm, 1) + " ppm)");
+        check (wrong.kind == K::wrongRate && std::abs (wrong.measured - 44100.0) < 1.0, "Set to 48 kHz, clocked at 44.1 kHz: wrong rate (" + juce::String (wrong.measured, 1) + " Hz)");
+        check (lost.kind == K::unstable && lost.jumps == 1, "A 50 ms interruption: unstable, 1 interruption");
+        check (early.kind == K::measuring, "Under 10 s: still measuring");
+    }
+}
+
+// The 64-bit plug-in path and the space processors (Reverb, Space, Halo).
+#include "../src/fx/SpaceDsp.h"
+
+namespace spacetest
+{
+    using namespace tonkori;
+
+    static void setParam (fx::Processor& p, const juce::String& id, float plain)
+    {
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p.apvts.getParameter (id))) rp->setValueNotifyingHost (rp->convertTo0to1 (plain));
+    }
+
+    /** Runs a processor over a stereo signal in blocks (in double, as the host does for these). */
+    static std::vector<std::vector<double>> run (fx::Processor& p, const std::vector<std::vector<double>>& in, int block = 512)
+    {
+        auto out = in;
+        juce::MidiBuffer midi;
+        const int n = (int) in[0].size();
+        for (int i = 0; i < n; i += block)
+        {
+            const int m = juce::jmin (block, n - i);
+            double* ptr[2] { out[0].data() + i, out[1].data() + i };
+            juce::AudioBuffer<double> b (ptr, 2, m);
+            p.processBlock (b, midi);
+        }
+        return out;
+    }
+
+    static std::unique_ptr<fx::Processor> make (const char* id, double rate)
+    {
+        auto p = fx::create (id);
+        p->setPlayConfigDetails (2, 2, rate, 512);
+        p->setProcessingPrecision (juce::AudioProcessor::doublePrecision);
+        p->prepareToPlay (rate, 512);
+        return p;
+    }
+
+    /** T30-based RT60 of a signal (Schroeder backward integration, -5 to -35 dB). */
+    static double rt60 (const std::vector<double>& x, double rate)
+    {
+        std::vector<double> e (x.size() + 1, 0.0);
+        for (size_t i = x.size(); i-- > 0;) e[i] = e[i + 1] + x[i] * x[i];
+        if (e[0] <= 0) return 0;
+        size_t i5 = 0, i35 = 0;
+        for (size_t i = 0; i < x.size(); ++i)
+        {
+            const double db = 10 * std::log10 (e[i] / e[0] + 1e-300);
+            if (i5 == 0 && db <= -5) i5 = i;
+            if (db <= -35) { i35 = i; break; }
+        }
+        return i35 > i5 ? 2.0 * (double) (i35 - i5) / rate : 0.0;
+    }
+
+    static std::vector<double> band (const std::vector<double>& x, double lo, double hi, double rate)
+    {
+        fx::space::Biquad a, b, c, d;
+        a.set (fx::space::Biquad::Kind::highPass, lo, 0.7071, 0, rate); b.set (fx::space::Biquad::Kind::highPass, lo, 0.7071, 0, rate);
+        c.set (fx::space::Biquad::Kind::lowPass, hi, 0.7071, 0, rate);  d.set (fx::space::Biquad::Kind::lowPass, hi, 0.7071, 0, rate);
+        std::vector<double> y (x.size());
+        for (size_t i = 0; i < x.size(); ++i) y[i] = d.process (c.process (b.process (a.process (x[i]))));
+        return y;
+    }
+
+    static void convolverTests()
+    {
+        juce::Random rng (5);
+        std::vector<double> ir (30000), x (60000);
+        for (size_t i = 0; i < ir.size(); ++i) ir[i] = (rng.nextDouble() * 2 - 1) * std::exp (-(double) i / 6000.0);
+        for (auto& v : x) v = rng.nextDouble() * 2 - 1;
+        fx::space::Convolver c;
+        c.prepare (ir);
+        std::vector<double> y (x.size());
+        size_t pos = 0;
+        while (pos < x.size())
+        {
+            const int n = juce::jmin ((int) (x.size() - pos), 1 + rng.nextInt (700));     // ragged blocks, as a host may give
+            c.process (x.data() + pos, y.data() + pos, n);
+            pos += (size_t) n;
+        }
+        double worst = 0, scale = 0;
+        for (size_t t = 0; t < x.size(); t += 97)
+        {
+            double ref = 0;
+            for (size_t k = 0; k < ir.size() && k <= t; ++k) ref += ir[k] * x[t - k];
+            worst = juce::jmax (worst, std::abs (ref - y[t]));
+            scale = juce::jmax (scale, std::abs (ref));
+        }
+        check (worst / scale < 1e-12, "Convolution (30 000 taps, ragged blocks): equal to direct convolution, error "
+                                      + juce::String (20 * std::log10 (worst / scale + 1e-300), 1) + " dB, zero latency");
+    }
+
+    static void reverbTests()
+    {
+        const double rate = 48000.0;
+        auto rv = make ("fx.reverb", rate);
+        setParam (*rv, "mix", 100); setParam (*rv, "decay", 2.0f); setParam (*rv, "lowMult", 1.5f); setParam (*rv, "highMult", 0.5f);
+        setParam (*rv, "early", -60); setParam (*rv, "predelay", 0); setParam (*rv, "lowCut", 10); setParam (*rv, "highCut", 22000);
+        rv->reset();
+        std::vector<std::vector<double>> in (2, std::vector<double> ((size_t) (rate * 6), 0.0));
+        in[0][0] = in[1][0] = 1.0;
+        auto out = run (*rv, in);
+        const double mid = rt60 (band (out[0], 700, 1400, rate), rate);
+        const double low = rt60 (band (out[0], 90, 180, rate), rate);
+        const double high = rt60 (band (out[0], 7000, 12000, rate), rate);
+        check (std::abs (mid - 2.0) < 0.2 && std::abs (low / mid - 1.5) < 0.25 && std::abs (high / mid - 0.5) < 0.12,
+               "Reverb: RT60 " + juce::String (mid, 2) + " s at 1 kHz (set 2.0), lows x" + juce::String (low / mid, 2) + " (set 1.5), highs x"
+               + juce::String (high / mid, 2) + " (set 0.5)");
+        double c = 0, el = 0, er = 0;
+        for (size_t i = (size_t) (rate * 0.2); i < (size_t) (rate * 1.0); ++i) { c += out[0][i] * out[1][i]; el += out[0][i] * out[0][i]; er += out[1][i] * out[1][i]; }
+        check (std::abs (c / std::sqrt (el * er)) < 0.3, "Reverb: left and right tails decorrelated (" + juce::String (c / std::sqrt (el * er), 2) + ")");
+
+        // the most extreme settings, on noise: stays finite and bounded
+        auto wild = make ("fx.reverb", rate);
+        setParam (*wild, "mix", 100); setParam (*wild, "decay", 30); setParam (*wild, "lowMult", 3); setParam (*wild, "highMult", 1.5f);
+        setParam (*wild, "size", 20); setParam (*wild, "diffusion", 100); setParam (*wild, "modulation", 100);
+        wild->reset();
+        juce::Random rng (3);
+        std::vector<std::vector<double>> noise (2, std::vector<double> ((size_t) (rate * 8)));
+        for (auto& ch : noise) for (size_t i = 0; i < ch.size(); ++i) ch[i] = i < (size_t) (rate * 2) ? (rng.nextDouble() * 2 - 1) * 0.5 : 0.0;
+        auto w = run (*wild, noise);
+        double peak = 0; bool finite = true;
+        for (auto& ch : w) for (auto v : ch) { finite = finite && std::isfinite (v); peak = juce::jmax (peak, std::abs (v)); }
+        check (finite && peak < 20.0, "Reverb at its extremes (30 s, lows x3, highs x1.5, smallest size): stable, peak " + juce::String (peak, 2));
+
+        // freeze: the tail holds
+        auto fr = make ("fx.reverb", rate);
+        setParam (*fr, "mix", 100); setParam (*fr, "decay", 3);
+        fr->reset();
+        std::vector<std::vector<double>> burst (2, std::vector<double> ((size_t) (rate * 5), 0.0));
+        for (auto& ch : burst) for (size_t i = 0; i < (size_t) (rate * 0.5); ++i) ch[i] = (rng.nextDouble() * 2 - 1) * 0.3;
+        auto part1 = run (*fr, { std::vector<double> (burst[0].begin(), burst[0].begin() + (long) (rate * 1.0)), std::vector<double> (burst[1].begin(), burst[1].begin() + (long) (rate * 1.0)) });
+        setParam (*fr, "freeze", 1);
+        std::vector<std::vector<double>> silence (2, std::vector<double> ((size_t) (rate * 4), 0.0));
+        auto held = run (*fr, silence);
+        auto rms = [] (const std::vector<double>& v, size_t a, size_t b) { double s = 0; for (size_t i = a; i < b; ++i) s += v[i] * v[i]; return 10 * std::log10 (s / (double) (b - a) + 1e-300); };
+        const double drop = rms (held[0], (size_t) (rate * 0.5), (size_t) (rate * 1.0)) - rms (held[0], (size_t) (rate * 3.5), (size_t) (rate * 4.0));
+        check (std::abs (drop) < 1.0, "Reverb freeze: the tail holds (" + juce::String (drop, 2) + " dB over 3 s)");
+        check (rv->getTailLengthSeconds() > 2.0 && rv->supportsDoublePrecisionProcessing(), "Reverb: reports its tail, and runs in 64-bit");
+    }
+
+    static void hostTests (te::Engine& engine, const juce::File& dir)
+    {
+        // hosted in a session: a 64-bit processor runs in 64-bit, a 32-bit one as before
+        auto src = writeNoise (dir, "sp_src", 48000.0, 1.0, 4, 0.2f);
+        auto e = newEdit (engine, dir, "sphost", 1);
+        auto t = te::getAudioTracks (*e)[0];
+        t->insertWaveClip ("n", src, { { 0_tp, te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        auto addTonkori = [&] (const char* id)
+        {
+            auto proc = fx::create (id);
+            juce::PluginDescription d;
+            proc->fillInPluginDescription (d);
+            auto plug = e->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+            t->pluginList.insertPlugin (plug, 0, nullptr);
+            return dynamic_cast<te::ExternalPlugin*> (plug.get());
+        };
+        auto* rev = addTonkori ("fx.reverb");
+        auto* eq = addTonkori ("eq.parametric");
+        renderTracks (engine, *e, { t }, dir.getChildFile ("sphost.wav"), 48000.0, 1.0);
+        check (rev != nullptr && rev->isProcessingInDoublePrecision() && eq != nullptr && ! eq->isProcessingInDoublePrecision(),
+               "Hosted: a processor that supports 64-bit runs in 64-bit (Reverb), one that doesn't runs in 32-bit (Parametric EQ)");
+    }
+
+    static void spaceTests (const juce::File& dir)
+    {
+        const double rate = 48000.0;
+        // an IR file: left an impulse at 100 samples with a decaying tail, right one at 200
+        juce::AudioBuffer<float> irb (2, 9600);
+        irb.clear();
+        juce::Random rng (8);
+        for (int i = 100; i < 9600; ++i) irb.setSample (0, i, (i == 100 ? 1.0f : 0.0f) + (float) ((rng.nextDouble() * 2 - 1) * 0.1 * std::exp (-(i - 100) / 1500.0)));
+        irb.setSample (1, 200, 1.0f);
+        auto irFile = dir.getChildFile ("space_ir.wav");
+        writeWav (irFile, irb, rate, 32);
+
+        auto sp = make ("fx.space", rate);
+        setParam (*sp, "mix", 100); setParam (*sp, "lowCut", 10); setParam (*sp, "highCut", 22000);
+        fx::spaceLoadForTest (*sp, irFile);
+        std::vector<std::vector<double>> in (2, std::vector<double> (24000, 0.0));
+        in[0][0] = in[1][0] = 1.0;
+        std::vector<std::vector<double>> out;
+        for (int attempt = 0; attempt < 400; ++attempt)
+        {
+            juce::Thread::sleep (10);
+            out = run (*sp, std::vector<std::vector<double>> (2, std::vector<double> (512, 0.0)));     // lets it take the new engine
+            if (fx::spaceWaitForTest (*sp, 1)) break;
+        }
+        sp->reset();
+        out = run (*sp, in);
+        auto peakAt = [] (const std::vector<double>& v) { size_t b = 0; for (size_t i = 0; i < v.size(); ++i) if (std::abs (v[i]) > std::abs (v[b])) b = i; return b; };
+        // leading silence trimmed to 1 ms before the earliest onset (100 - 48 = 52 samples off both)
+        check (peakAt (out[0]) == 48 && peakAt (out[1]) == 148,
+               "Space: an IR file loaded, its silence trimmed to 1 ms, both channels in step (peaks at " + juce::String ((int) peakAt (out[0])) + " and "
+               + juce::String ((int) peakAt (out[1])) + ", expected 48 and 148), zero latency");
+
+        auto builtIn = make ("fx.space", rate);
+        setParam (*builtIn, "mix", 100);
+        bool ready = false;
+        for (int attempt = 0; attempt < 400 && ! ready; ++attempt)
+        {
+            juce::Thread::sleep (10);
+            run (*builtIn, std::vector<std::vector<double>> (2, std::vector<double> (512, 0.0)));
+            ready = fx::spaceWaitForTest (*builtIn, 1);
+        }
+        builtIn->reset();
+        auto o2 = run (*builtIn, in, 256);
+        double e = 0;
+        for (auto v : o2[0]) e += v * v;
+        check (ready && e > 1e-6 && builtIn->getTailLengthSeconds() > 1.0, "Space: the built-in Concert Hall (true stereo) plays, tail " + juce::String (builtIn->getTailLengthSeconds(), 1) + " s");
+    }
+
+    static void haloTests()
+    {
+        const double rate = 48000.0;
+        auto h = make ("fx.halo", rate);
+        setParam (*h, "mix", 100); setParam (*h, "detune", 0); setParam (*h, "low", 60); setParam (*h, "high", 72);
+        setParam (*h, "courses", 8); setParam (*h, "sustain", 3); setParam (*h, "brightness", 70); setParam (*h, "stiffness", 0);
+        h->reset();
+        std::vector<std::vector<double>> in (2, std::vector<double> ((size_t) (rate * 4), 0.0));
+        in[0][0] = in[1][0] = 1.0;
+        auto out = run (*h, in);
+        const auto notes = fx::haloNotesForTest (*h);
+        const std::vector<double> cMajor { 60, 62, 64, 65, 67, 69, 71, 72 };
+        // pitch of each string: the spectrum's peak near it (zero-padded, interpolated)
+        const int N = 1 << 20;
+        std::vector<double> x ((size_t) N, 0.0);
+        for (size_t i = 0; i < out[0].size(); ++i) x[i] = out[0][i] + out[1][i];
+        acoustics::Fft fft (N);
+        std::vector<acoustics::cd> X ((size_t) N / 2 + 1);
+        fft.forward (x.data(), X.data());
+        double worstCents = 0;
+        for (double n : cMajor)
+        {
+            const double f = fx::space::midiHz (n), bin = f * N / rate;
+            int best = (int) bin;
+            for (int k = (int) (bin * 0.985); k <= (int) (bin * 1.015); ++k) if (std::abs (X[(size_t) k]) > std::abs (X[(size_t) best])) best = k;
+            const double a = std::log (std::abs (X[(size_t) best - 1])), b = std::log (std::abs (X[(size_t) best])), c = std::log (std::abs (X[(size_t) best + 1]));
+            const double peak = best + 0.5 * (a - c) / (a - 2 * b + c);
+            worstCents = juce::jmax (worstCents, std::abs (1200.0 * std::log2 (peak * rate / N / f)));
+        }
+        check (notes == cMajor && worstCents < 1.0, "Halo: C major from C4 to C5 on 8 strings, each in tune within " + juce::String (worstCents, 2) + " cents");
+
+        // sustain: one string (A4), its fundamental's decay
+        auto a = make ("fx.halo", rate);
+        setParam (*a, "mix", 100); setParam (*a, "mode", 2); setParam (*a, "detune", 0); setParam (*a, "low", 69); setParam (*a, "high", 69);
+        for (int i = 0; i < 12; ++i) setParam (*a, "n" + juce::String (i), i == 9 ? 1.0f : 0.0f);
+        setParam (*a, "sustain", 2.0f); setParam (*a, "brightness", 40);
+        a->reset();
+        auto ao = run (*a, in);
+        const double rt = rt60 (band (ao[0], 400, 480, rate), rate);
+        check (std::abs (rt - 2.0) < 0.2, "Halo: a string's fundamental decays in " + juce::String (rt, 2) + " s (sustain 2 s)");
+
+        // listen: a C-E-G chord retunes the strings to it
+        auto l = make ("fx.halo", rate);
+        setParam (*l, "mode", 1); setParam (*l, "mix", 100); setParam (*l, "memory", 2);
+        l->reset();
+        std::vector<std::vector<double>> chord (2, std::vector<double> ((size_t) (rate * 3)));
+        for (size_t i = 0; i < chord[0].size(); ++i)
+        {
+            double v = 0;
+            for (double m : { 62.0, 66.0, 69.0 }) v += 0.1 * std::sin (2 * fx::space::pi * fx::space::midiHz (m) * (double) i / rate);   // D major: D, F#, A
+            chord[0][i] = chord[1][i] = v;
+        }
+        run (*l, chord);
+        run (*l, std::vector<std::vector<double>> (2, std::vector<double> (512, 0.0)));          // applies the retune
+        const int heard = fx::haloHeardForTest (*l);
+        bool inKey = true;
+        for (double n : fx::haloNotesForTest (*l)) { const int pc = ((int) std::lround (n)) % 12; inKey = inKey && (pc == 2 || pc == 6 || pc == 9); }
+        check ((heard & (1 << 2)) && (heard & (1 << 6)) && (heard & (1 << 9)) && inKey && ! fx::haloNotesForTest (*l).empty(),
+               "Halo listening: hears D, F# and A in a D major chord and tunes its strings to them");
+
+        // the extremes on noise: stable
+        auto w = make ("fx.halo", rate);
+        setParam (*w, "mix", 100); setParam (*w, "sustain", 30); setParam (*w, "brightness", 100); setParam (*w, "stiffness", 100);
+        setParam (*w, "courses", 24); setParam (*w, "excite", 12); setParam (*w, "low", 24); setParam (*w, "high", 108); setParam (*w, "scale", 8);
+        w->reset();
+        juce::Random rng (11);
+        std::vector<std::vector<double>> noise (2, std::vector<double> ((size_t) (rate * 4)));
+        for (auto& ch : noise) for (size_t i = 0; i < ch.size(); ++i) ch[i] = i < (size_t) (rate * 2) ? (rng.nextDouble() * 2 - 1) * 0.5 : 0.0;
+        auto wo = run (*w, noise);
+        double peak = 0; bool finite = true;
+        for (auto& ch : wo) for (auto v : ch) { finite = finite && std::isfinite (v); peak = juce::jmax (peak, std::abs (v)); }
+        check (finite && peak < 20.0, "Halo at its extremes (24 strings, 30 s sustain, full stiffness): stable, peak " + juce::String (peak, 2));
+    }
+
+    /** The processor base's two paths: the same processor, the same signal, in 32-bit and 64-bit. */
+    static void precisionPathTests()
+    {
+        const double rate = 48000.0;
+        auto f = fx::create ("fx.reverb"), d = fx::create ("fx.reverb");
+        for (auto* p : { f.get(), d.get() }) { p->setPlayConfigDetails (2, 2, rate, 512); setParam (*p, "mix", 50); setParam (*p, "in", 3); }
+        f->setProcessingPrecision (juce::AudioProcessor::singlePrecision); f->prepareToPlay (rate, 512);
+        d->setProcessingPrecision (juce::AudioProcessor::doublePrecision); d->prepareToPlay (rate, 512);
+        juce::Random rng (2);
+        juce::AudioBuffer<float> bf (2, 512);
+        juce::AudioBuffer<double> bd (2, 512);
+        double worst = 0, scale = 0;
+        juce::MidiBuffer midi;
+        for (int blk = 0; blk < 40; ++blk)
+        {
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) { const float v = (float) (rng.nextDouble() * 2 - 1) * 0.3f; bf.setSample (c, i, v); bd.setSample (c, i, v); }
+            f->processBlock (bf, midi);
+            d->processBlock (bd, midi);
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) { worst = juce::jmax (worst, std::abs ((double) bf.getSample (c, i) - bd.getSample (c, i))); scale = juce::jmax (scale, std::abs (bd.getSample (c, i))); }
+        }
+        check (worst / scale < 1e-6, "Processor base: the 64-bit path matches the 32-bit one to float precision (" + juce::String (20 * std::log10 (worst / scale + 1e-300), 1) + " dB)");
+    }
+}

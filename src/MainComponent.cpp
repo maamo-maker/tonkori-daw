@@ -189,6 +189,7 @@ namespace
             { Cmd::dockMixer,          "Dock Mixer in the Main Window", "View", {} },
             { Cmd::transportWindow,    "Floating Transport",      "View", { KP (KP::numberPad1, cmdKey, 0), KP ('1', cmdKey | altKey, 0) } },
             { Cmd::totalMixWindow,     "RME TotalMix FX...",      "View", {} },
+            { Cmd::captureSpace,       "Capture a Space...",      "View", {} },
             { Cmd::toggleInspector,    "Show/Hide Inspector",     "View", { KP ('i', cmdKey | altKey, 0) } },
             { Cmd::videoWindow,        "Show/Hide Video Window",  "View", { KP ('9', cmdKey | altKey, 0) } },
             { Cmd::loudnessWindow,     "Loudness Meter",          "View", { KP ('u', cmdKey | altKey, 0) } },
@@ -290,6 +291,7 @@ MainComponent::MainComponent()
     spectralCache = std::make_unique<tonkori::ui::spectral::Cache> (engine);
     spectralCache->addChangeListener (this);
     engine.getDeviceManager().deviceManager.addAudioCallback (&bgRecorder);
+    engine.getDeviceManager().deviceManager.addAudioCallback (&clockWatch);   // the interface's clock, against the Mac's
     sync = std::make_unique<tonkori::sync::SyncController> (engine, props());
     statusBar.syncText = [this] { return syncStatusText(); };
     bgRecorder.onProblem = [this] (const juce::String& what)
@@ -350,12 +352,18 @@ MainComponent::MainComponent()
     setSize (1480, 900);
     floatingLevels = std::make_unique<tui::FloatingLevels> (*this);   // the other windows above this one while Tonkori is in front
     totalMix = std::make_unique<tonkori::hw::TotalMixBridge> (engine, props(), [this] { return edit.get(); });
+    tonkori::fx::spaceCaptureHook() = [safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        if (safe != nullptr) safe->showCaptureWindow (true);
+    };
     totalMix->sessionOpened();
 }
 
 MainComponent::~MainComponent()
 {
     robot = nullptr;
+    tonkori::fx::spaceCaptureHook() = nullptr;
+    captureWindow = nullptr;
     totalMixWindow = nullptr;
     totalMix = nullptr;                  // puts back every TotalMix send it raised, while the session is still here
     statusBar.syncText = nullptr;
@@ -376,6 +384,7 @@ MainComponent::~MainComponent()
     takeLogWindow = nullptr;
     midiEditorWindow = nullptr;
     engine.getDeviceManager().deviceManager.removeAudioCallback (&bgRecorder);
+    engine.getDeviceManager().deviceManager.removeAudioCallback (&clockWatch);
     bgRecorder.stopRecording();
     if (spectralCache) spectralCache->removeChangeListener (this);
     tonkori::plugins::ui::scanWindow() = nullptr;
@@ -781,17 +790,35 @@ void MainComponent::showTotalMixWindow (bool show)
     }
     if (totalMixWindow == nullptr)
     {
-        auto* panel = new tui::TotalMixPanel (*totalMix, engine, [this] { return edit.get(); });
+        auto* panel = new tui::TotalMixPanel (*totalMix, engine, clockWatch, [this] { return edit.get(); });
         totalMixWindow = std::make_unique<tui::FloatingWindow> ("RME TotalMix FX", "tkTotalMixWindow", props(), commandManager.getKeyMappings(),
             [safe = juce::Component::SafePointer<MainComponent> (this)]
             {
                 juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->showTotalMixWindow (false); });
             });
         totalMixWindow->setContentOwned (panel, false);
-        totalMixWindow->setResizeLimits (640, 600, 2400, 1600);
-        totalMixWindow->open (680, 720);
+        totalMixWindow->setResizeLimits (760, 680, 2400, 1600);
+        totalMixWindow->open (800, 780);
     }
     totalMixWindow->toFront (false);
+    commandManager.commandStatusChanged();
+}
+
+void MainComponent::showCaptureWindow (bool show)
+{
+    if (! show) { captureWindow = nullptr; commandManager.commandStatusChanged(); return; }
+    if (captureWindow == nullptr)
+    {
+        captureWindow = std::make_unique<tui::FloatingWindow> ("Capture a Space", "tkCaptureWindow", props(), commandManager.getKeyMappings(),
+            [safe = juce::Component::SafePointer<MainComponent> (this)]
+            {
+                juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->showCaptureWindow (false); });
+            });
+        captureWindow->setContentOwned (new tui::SpaceCapturePanel (engine), false);
+        captureWindow->setResizeLimits (560, 380, 1600, 1200);
+        captureWindow->open (620, 420);
+    }
+    captureWindow->toFront (false);
     commandManager.commandStatusChanged();
 }
 
@@ -2025,6 +2052,8 @@ void MainComponent::toggleRecord()
     }
     else
     {
+        if (const auto clock = clockWatch.analyse(); clock.isProblem())
+            statusBar.flashMessage ("Clock warning: " + clock.text());      // recording anyway: the user decides
         beginRecordingSnapshot();
         if (! t.isPlaying())
         {
@@ -3678,6 +3707,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             info.setTicked (nudgeSetting() == (int) (id - Cmd::nudgeByGrid)); break;
         case Cmd::transportWindow: info.setTicked (transportWindow != nullptr); break;
         case Cmd::totalMixWindow:  info.setTicked (totalMixWindow != nullptr); break;
+        case Cmd::captureSpace:    info.setTicked (captureWindow != nullptr); break;
         case Cmd::toggleInspector: info.setTicked (view->showInspector); break;
         case Cmd::toggleAutoFade:  info.setTicked (fades::isAutoFadeOn (*edit)); break;
         case Cmd::snapToggle:    info.setTicked (view->mode == tui::EditMode::grid); break;
@@ -3934,6 +3964,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::dockMixer:       props().setValue ("tkMixerDocked", ! mixerDocked()); vs.showMixer = true; placeMixer(); break;
         case Cmd::transportWindow: showTransportWindow (transportWindow == nullptr); break;
         case Cmd::totalMixWindow:  showTotalMixWindow (totalMixWindow == nullptr); break;
+        case Cmd::captureSpace:    showCaptureWindow (captureWindow == nullptr); break;
         case Cmd::toggleInspector: vs.showInspector = ! vs.showInspector; resized(); break;
 
         case Cmd::insertAudioTrack: insertTrack (false); break;
@@ -4241,7 +4272,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         }
         case 9:   // Window
-            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::transportWindow, Cmd::totalMixWindow }); m.addSeparator();
+            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace }); m.addSeparator();
             add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help

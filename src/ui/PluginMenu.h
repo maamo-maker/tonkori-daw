@@ -245,6 +245,8 @@ namespace tonkori::ui
             }
             for (auto& c : tp::effectCategories())
                 if (auto it = byCategory.find (c); it != byCategory.end()) builtIn.addSubMenu (c, it->second);
+            for (auto& [c, sub] : byCategory)                          // a category outside the standard list still shows
+                if (! tp::effectCategories().contains (c)) builtIn.addSubMenu (c, sub);
             builtIn.addSeparator();
         }
         juce::PopupMenu classic;

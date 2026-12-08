@@ -27,6 +27,9 @@ namespace tonkori::fx
             { toneInfoX(),          makeTone },
             { generatorInfoX(),     makeGenerator },
             { reditherInfo(),       makeRedither },
+            { reverbInfo(),         makeReverb },
+            { spaceInfo(),          makeSpace },
+            { haloInfo(),           makeHalo },
         };
         return list;
     }

@@ -100,6 +100,7 @@ namespace tonkori
         static void applyGlobal()
         {
             te::EditPlaybackContext::enableAudioWorkgroup (true);
+            te::ExternalPlugin::useDoublePrecisionWhenSupported() = true;     // plug-ins that can run in 64-bit do
             te::EditPlaybackContext::setThreadPoolStrategy ((int) tracktion::graph::ThreadPoolStrategy::realTime);
             te::setDefaultPanLaw (te::PanLawLinear);
         }

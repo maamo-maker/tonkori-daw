@@ -687,6 +687,24 @@ int main (int argc, char* argv[])
                 precisiontest::summingTests (engine, dir);
                 precisiontest::resamplingTests (engine, dir);
             }
+            if (all || only.contains ("39"))
+            {
+                std::cout << "[39] Measurement: FFT, sweep deconvolution, room correction, calibration noise, clock watch" << std::endl;
+                roomtest::fftTests();
+                roomtest::roomTests();
+                roomtest::noiseTests();
+                roomtest::clockTests();
+            }
+            if (all || only.contains ("40"))
+            {
+                std::cout << "[40] 64-bit plug-ins; Reverb, Space (convolution), Halo (sympathetic strings)" << std::endl;
+                spacetest::convolverTests();
+                spacetest::precisionPathTests();
+                spacetest::reverbTests();
+                spacetest::hostTests (engine, dir);
+                spacetest::spaceTests (dir);
+                spacetest::haloTests();
+            }
         };
         if (! only.isEmpty())
         {

@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "Theme.h"
 #include "../hw/TotalMixBridge.h"
+#include "TotalMixPages.h"
 
 /*  View > RME TotalMix FX: the interface's mixer from inside the DAW.
       Connection     ports, and who answers (the interface and its serial number)
@@ -14,10 +15,10 @@
 
 namespace tonkori::ui
 {
-    class TotalMixPanel : public juce::Component, private juce::Timer
+    class InterfacePage : public juce::Component, private juce::Timer
     {
     public:
-        TotalMixPanel (hw::TotalMixBridge& b, te::Engine& e, std::function<te::Edit*()> currentEdit)
+        InterfacePage (hw::TotalMixBridge& b, te::Engine& e, std::function<te::Edit*()> currentEdit)
             : bridge (b), engine (e), edit (std::move (currentEdit))
         {
             auto label = [this] (juce::Label& l, const juce::String& t, bool heading = false)
@@ -148,7 +149,7 @@ namespace tonkori::ui
             startTimer (200);
         }
 
-        ~TotalMixPanel() override { finishVerify (false); }
+        ~InterfacePage() override { finishVerify (false); }
 
         void paint (juce::Graphics& g) override
         {
@@ -380,7 +381,7 @@ namespace tonkori::ui
             juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOkCancel (juce::MessageBoxIconType::QuestionIcon, "Verify Bit-Exact Path",
                 "For about two seconds, " + name + " plays a test signal, and its record channel carries the loopback instead of the input. "
                 "Everything TotalMix changes for this is put back afterwards.\n\nRun the test on " + name + "?", "Run", "Cancel", this),
-                [safe = juce::Component::SafePointer<TotalMixPanel> (this), ch] (int r)
+                [safe = juce::Component::SafePointer<InterfacePage> (this), ch] (int r)
                 {
                     if (safe != nullptr && r == 1) safe->startVerify (ch);
                 });
@@ -448,5 +449,36 @@ namespace tonkori::ui
             run.reset();
             if (report) startTimer (200);
         }
+    };
+
+    //==============================================================================
+    /** View > RME TotalMix FX: Interface, Room, Headphone Mixes and Clock. */
+    class TotalMixPanel : public juce::Component
+    {
+    public:
+        TotalMixPanel (hw::TotalMixBridge& b, te::Engine& e, audio::ClockWatch& w, std::function<te::Edit*()> currentEdit)
+            : tabs (juce::TabbedButtonBar::TabsAtTop)
+        {
+            interfacePage = new InterfacePage (b, e, currentEdit);
+            roomPage = new RoomPage (b, e, currentEdit);
+            cuePage = new CuePage (b, currentEdit);
+            clockPage = new ClockPage (w);
+            tabs.addTab ("Interface", colours::panel, interfacePage, true);
+            tabs.addTab ("Room", colours::panel, roomPage, true);
+            tabs.addTab ("Headphone Mixes", colours::panel, cuePage, true);
+            tabs.addTab ("Clock", colours::panel, clockPage, true);
+            tabs.setTabBarDepth (28);
+            tabs.setOutline (0);
+            addAndMakeVisible (tabs);
+        }
+
+        void resized() override { tabs.setBounds (getLocalBounds()); }
+        void showTab (int i)    { tabs.setCurrentTabIndex (i); }
+
+        juce::TabbedComponent tabs;
+        InterfacePage* interfacePage = nullptr;
+        RoomPage* roomPage = nullptr;
+        CuePage* cuePage = nullptr;
+        ClockPage* clockPage = nullptr;
     };
 }

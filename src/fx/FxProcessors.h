@@ -28,8 +28,19 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makeTone();           Info toneInfoX();
     std::unique_ptr<Processor> makeGenerator();      Info generatorInfoX();
     std::unique_ptr<Processor> makeRedither();       Info reditherInfo();
+    std::unique_ptr<Processor> makeReverb();         Info reverbInfo();
+    std::unique_ptr<Processor> makeSpace();          Info spaceInfo();
+    std::unique_ptr<Processor> makeHalo();           Info haloInfo();
+
+    /** Space: opens the DAW's space capture (set by the app), and where captured spaces are kept. */
+    std::function<void()>& spaceCaptureHook();
+    juce::File spaceLibraryFolder();
 
     // self-test access
+    std::vector<double> haloNotesForTest (Processor&);
+    int haloHeardForTest (Processor&);
+    bool spaceWaitForTest (Processor&, int ms);
+    void spaceLoadForTest (Processor&, const juce::File&);
     int wordlengthBitsForTest (float);
     juce::String loudnessReportForTest (Processor&);
     void loudnessPumpForTest (Processor&);

@@ -42,9 +42,28 @@ struct RobotTotalMix : juce::OSCReceiver::Listener<juce::OSCReceiver::RealtimeCa
         juce::OSCBundle b;
         for (auto& m : { t ("/status/device", "MADIface XT (12345678)"), t ("/input/0/name", "MADI 1/2"), f ("/input/0/stereo", 1.0f),
                          t ("/output/0/name", "AN 1/2"), f ("/output/0/stereo", 1.0f), f ("/output/0/volume", -6.0f), f ("/output/0/loopback", 0.0f),
-                         f ("/mix/in/0/0/fader", -300.0f), f ("/controlroom/mainout", 0.0f), f ("/controlroom/dim", 0.0f) })
+                         t ("/output/2/name", "Phones"), f ("/output/2/stereo", 1.0f), f ("/output/2/loopback", 0.0f),
+                         f ("/mix/in/0/0/fader", -300.0f), f ("/mix/in/0/2/fader", -300.0f), f ("/controlroom/mainout", 0.0f),
+                         f ("/controlroom/phones1", 2.0f), f ("/controlroom/dim", 0.0f) })
             b.addElement (m);
         out.send (b);
+        // Room EQ on both Main Out channels (bands 1-9, delay, level trim)
+        for (int ch : { 0, 1 })
+        {
+            juce::OSCBundle r;
+            const juce::String base = "/output/" + juce::String (ch) + "/";
+            auto add = [&] (const juce::String& a, float v) { juce::OSCMessage m { juce::OSCAddressPattern (a) }; m.addFloat32 (v); r.addElement (m); };
+            add (base + "roomeq/enable", 0.0f);
+            for (int band = 1; band <= 9; ++band)
+            {
+                add (base + "roomeq/band" + juce::String (band) + "freq", 100.0f * band);
+                add (base + "roomeq/band" + juce::String (band) + "gain", 0.0f);
+                add (base + "roomeq/band" + juce::String (band) + "q", 1.0f);
+            }
+            add (base + "delay", 0.0f);
+            add (base + "gain", 0.0f);
+            out.send (r);
+        }
     }
 
     bool received (const juce::String& address, float value)
@@ -53,7 +72,68 @@ struct RobotTotalMix : juce::OSCReceiver::Listener<juce::OSCReceiver::RealtimeCa
         for (auto& [a, v] : got) if (a == address && std::abs (v - value) < 1.0e-4f) return true;
         return false;
     }
+    /** The last value sent to an address (or -12345 if none). */
+    float last (const juce::String& address)
+    {
+        const juce::ScopedLock sl (lock);
+        for (auto it = got.rbegin(); it != got.rend(); ++it) if (it->first == address) return it->second;
+        return -12345.0f;
+    }
     void clear() { const juce::ScopedLock sl (lock); got.clear(); }
+};
+
+/** A room for the virtual device: each output through its own delay and modes into input 1
+    (input 2 hears the same 6 dB lower), one block late, as a loudspeaker and a microphone would. */
+struct RobotRoom
+{
+    struct Path { tonkori::acoustics::Peak modes[2]; double z[2][2] {}; std::vector<float> line; int delay = 0, pos = 0; float gain = 1; };
+    Path path[2];
+    std::vector<float> fifo;
+    size_t readPos = 0;
+    juce::CriticalSection lock;
+
+    RobotRoom()
+    {
+        path[0].modes[0] = { 60, 9, 5 };  path[0].modes[1] = { 140, 6, 4 };  path[0].delay = 120; path[0].gain = 1.0f;
+        path[1].modes[0] = { 60, 8, 5 };  path[1].modes[1] = { 140, 5, 4 };  path[1].delay = 150; path[1].gain = 0.891f;   // farther, 1 dB lower
+        for (auto& p : path) p.line.assign (1024, 0.0f);
+    }
+
+    float through (Path& p, float x, double rate)
+    {
+        double v = x;
+        for (int m = 0; m < 2; ++m)
+        {
+            const auto k = p.modes[m].coefs (rate);
+            const double y = k.b0 * v + p.z[m][0];
+            p.z[m][0] = k.b1 * v - k.a1 * y + p.z[m][1];
+            p.z[m][1] = k.b2 * v - k.a2 * y;
+            v = y;
+        }
+        p.line[(size_t) p.pos] = (float) v;
+        const float out = p.line[(size_t) ((p.pos - p.delay + 1024) % 1024)];
+        p.pos = (p.pos + 1) % 1024;
+        return out * p.gain;
+    }
+
+    void tap (const float* const* outs, int numOuts, int n, double rate)
+    {
+        const juce::ScopedLock sl (lock);
+        for (int i = 0; i < n; ++i)
+            fifo.push_back (through (path[0], numOuts > 0 ? outs[0][i] : 0.0f, rate) + through (path[1], numOuts > 1 ? outs[1][i] : 0.0f, rate));
+    }
+
+    void source (float* const* ins, int numIns, int n)
+    {
+        const juce::ScopedLock sl (lock);
+        for (int i = 0; i < n; ++i)
+        {
+            const float v = readPos < fifo.size() ? fifo[readPos++] : 0.0f;
+            if (numIns > 0) ins[0][i] = v;
+            if (numIns > 1) ins[1][i] = v * 0.5f;
+        }
+        if (readPos > 65536) { fifo.erase (fifo.begin(), fifo.begin() + (long) readPos); readPos = 0; }
+    }
 };
 
 class Robot : public tonkori::testing::RobotBase, private juce::Timer
@@ -1288,6 +1368,7 @@ private:
         buildWindowSteps();
         buildLocateSteps();
         buildTotalMixSteps();
+        buildSpaceSteps();
         buildCommandSteps();
     }
 
@@ -1496,6 +1577,79 @@ private:
     }
 
     std::unique_ptr<RobotTotalMix> fakeTotalMix;
+    std::shared_ptr<RobotRoom> room;
+    tonkori::ui::TotalMixPanel* totalMixPanel()
+    {
+        return mc.totalMixWindow != nullptr ? dynamic_cast<tonkori::ui::TotalMixPanel*> (mc.totalMixWindow->getContentComponent()) : nullptr;
+    }
+
+    void stopRoom()
+    {
+        const juce::ScopedLock sl (tonkori::audio::VirtualAudioDevice::inputLock());
+        tonkori::audio::VirtualAudioDevice::outputTap() = nullptr;
+        tonkori::audio::VirtualAudioDevice::inputSource() = nullptr;
+    }
+
+    /** A space captured through the simulated room; the three space processors in a playing session. */
+    void buildSpaceSteps()
+    {
+        S ("Capture a Space through the simulated room: a 2-channel IR saved in the library, its direct sound where the room puts it", [this]
+           {
+               auto lib = tonkori::fx::spaceLibraryFolder();
+               lib.getChildFile ("My Room.wav").deleteFile();
+               if (edit()) edit()->getTransport().stop (false, false);
+               if (mc.captureWindow == nullptr) invoke (Cmd::captureSpace);
+               juce::Timer::callAfterDelay (300, [this] { clickId ("capture.start"); });
+           },
+           [this]
+           {
+               auto f = tonkori::fx::spaceLibraryFolder().getChildFile ("My Room.wav");
+               if (! f.existsAsFile()) return juce::String ("no IR saved");
+               juce::AudioFormatManager fm;
+               fm.registerBasicFormats();
+               std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+               if (r == nullptr || r->numChannels != 2) return juce::String ("unreadable or not 2 channels");
+               juce::AudioBuffer<float> b (2, (int) r->lengthInSamples);
+               r->read (&b, 0, (int) r->lengthInSamples, 0, true, true);
+               int at = 0;
+               for (int i = 0; i < b.getNumSamples(); ++i) if (std::abs (b.getSample (0, i)) > std::abs (b.getSample (0, at))) at = i;
+               log ("  IR peak at sample " + juce::String (at) + " (one block of the device + the room's 120-sample delay = 376)");
+               return std::abs (at - 376) <= 3 ? juce::String() : "peak at " + juce::String (at);
+           }, 17000);
+        S ("Capture window closed, room disconnected", [this] { stopRoom(); invoke (Cmd::captureSpace); },
+           [this] { return mc.captureWindow == nullptr ? juce::String() : juce::String ("still open"); }, 400);
+
+        for (auto id : { "fx.reverb", "fx.space", "fx.halo" })
+            S (juce::String ("While playing: ") + id + " on a track, its editor open, running in 64-bit", [this, id]
+               {
+                   playLooping();
+                   auto t = tracks();
+                   if (t.isEmpty() || edit() == nullptr) return;
+                   auto proc = tonkori::fx::create (id);
+                   juce::PluginDescription d;
+                   proc->fillInPluginDescription (d);
+                   auto plug = edit()->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+                   t.getFirst()->pluginList.insertPlugin (plug, 0, nullptr);
+                   spacePlugin = plug;
+                   juce::Timer::callAfterDelay (400, [this] { if (spacePlugin != nullptr) spacePlugin->showWindowExplicitly(); });
+               },
+               [this]
+               {
+                   auto* ext = dynamic_cast<te::ExternalPlugin*> (spacePlugin.get());
+                   const bool wide = ext != nullptr && ext->isProcessingInDoublePrecision();
+                   const bool playing = isPlaying();
+                   if (spacePlugin != nullptr)
+                   {
+                       if (spacePlugin->windowState != nullptr) spacePlugin->windowState->closeWindowExplicitly();
+                       spacePlugin->deleteFromParent();
+                   }
+                   spacePlugin = nullptr;
+                   if (! playing) return juce::String ("stopped playing");
+                   return wide ? juce::String() : juce::String ("not in 64-bit");
+               }, 1500);
+    }
+
+    te::Plugin::Ptr spacePlugin;
     te::InputDevice::MonitorMode monitorBefore = te::InputDevice::MonitorMode::automatic;
 
     te::WaveInputDevice* firstWaveIn()
@@ -1574,6 +1728,88 @@ private:
            }, 900);
         S ("Control room: Dim from the window", [this] { fakeTotalMix->clear(); clickId ("totalmix.dim"); },
            [this] { return fakeTotalMix->received ("/controlroom/dim", 1.0f) ? juce::String() : juce::String ("TotalMix got no Dim"); }, 600);
+        S ("Room correction: both speakers measured through a simulated room (modes, 0.63 ms and 1 dB apart)", [this]
+           {
+               room = std::make_shared<RobotRoom>();
+               {
+                   const juce::ScopedLock sl (tonkori::audio::VirtualAudioDevice::inputLock());
+                   auto r = room;
+                   tonkori::audio::VirtualAudioDevice::outputTap() = [r] (const float* const* o, int no, int n, double rate) { r->tap (o, no, n, rate); };
+                   tonkori::audio::VirtualAudioDevice::inputSource() = [r] (float* const* in, int ni, int n, double) { r->source (in, ni, n); };
+               }
+               if (auto* p = totalMixPanel()) p->showTab (1);
+               clickId ("room.measure");
+           },
+           [this]
+           {
+               auto* p = totalMixPanel();
+               auto* l = p != nullptr ? p->roomPage->measured (0) : nullptr;
+               auto* r = p != nullptr ? p->roomPage->measured (1) : nullptr;
+               if (l == nullptr || r == nullptr) return juce::String ("not measured");
+               const double gap = r->arrivalMs - l->arrivalMs, lvl = l->levelDb - r->levelDb;
+               log ("  arrival L " + juce::String (l->arrivalMs, 3) + " ms, R " + juce::String (r->arrivalMs, 3) + " ms; level difference " + juce::String (lvl, 2) + " dB");
+               int bad = 0, firstBad = -1;
+               for (size_t i = 0; i < l->response.db.size(); ++i) if (! std::isfinite (l->response.db[i])) { ++bad; if (firstBad < 0) firstBad = (int) i; }
+               int badIr = 0;
+               for (auto v : l->ir) if (! std::isfinite (v)) ++badIr;
+               log ("  fit: " + juce::String ((int) l->fitted.peaks.size()) + " bands, max " + juce::String (l->fitted.maxBefore, 2) + " -> " + juce::String (l->fitted.maxAfter, 2)
+                    + " dB; non-finite: response " + juce::String (bad) + (firstBad >= 0 ? " (first at " + juce::String (l->response.freq[(size_t) firstBad], 1) + " Hz)" : juce::String())
+                    + ", IR " + juce::String (badIr) + " of " + juce::String ((int) l->ir.size()));
+               if (std::abs (gap - 30.0 / 48.0) > 0.05) return "arrivals " + juce::String (gap, 3) + " ms apart (expected 0.625)";
+               if (std::abs (lvl - 1.0) > 0.25) return "levels " + juce::String (lvl, 2) + " dB apart (expected 1.0)";
+               // the 60 Hz and 140 Hz modes found and cut; what is left of each within 1.5 dB of the target
+               // (the house curve's +2 dB at 20 Hz stays a dip: the fit doesn't boost dips that small)
+               const tonkori::room::Target t;
+               for (double mode : { 60.0, 140.0 })
+               {
+                   bool cut = false;
+                   for (auto& k : l->fitted.peaks) cut = cut || (std::abs (std::log2 (k.freq / mode)) < 0.2 && k.gainDb < -2.0);
+                   const double left = tonkori::room::predictedDb (l->response, l->fitted, mode, 48000.0) - l->fitted.offsetDb - tonkori::room::targetDb (t, mode);
+                   log ("  " + juce::String (mode, 0) + " Hz mode: " + (cut ? "cut" : "not cut") + ", " + juce::String (left, 2) + " dB left");
+                   if (! cut || std::abs (left) > 1.5) return juce::String (mode, 0) + " Hz mode not corrected";
+               }
+               // nothing but the room at the microphone before the sound arrives
+               double peak = 0, early = 0;
+               for (size_t i = 0; i < l->ir.size(); ++i) peak = juce::jmax (peak, std::abs (l->ir[i]));
+               for (size_t i = 0; i < 300 && i < l->ir.size(); ++i) early = juce::jmax (early, std::abs (l->ir[i]));
+               log ("  before the arrival: " + juce::String (juce::Decibels::gainToDecibels (early / juce::jmax (1.0e-30, peak), -300.0), 1) + " dB");
+               return juce::String();
+           }, 12000);
+        S ("Room correction written into TotalMix's Room EQ: bands, left delayed 0.63 ms, left trimmed 1 dB, Room EQ on", [this]
+           {
+               fakeTotalMix->clear();
+               clickId ("room.write");
+           },
+           [this]
+           {
+               const float en = fakeTotalMix->last ("/output/0/roomeq/enable"), d = fakeTotalMix->last ("/output/0/delay"), g = fakeTotalMix->last ("/output/0/gain");
+               const float b2 = fakeTotalMix->last ("/output/0/roomeq/band2gain");
+               log ("  written: enable " + juce::String (en) + ", band 2 gain " + juce::String (b2) + ", delay " + juce::String (d) + " ms, trim " + juce::String (g) + " dB");
+               if (en != 1.0f || b2 > -0.5f || b2 < -12.5f) return juce::String ("Room EQ bands not written");
+               return std::abs (d - 0.63f) < 0.06f && std::abs (g - -1.0f) < 0.3f ? juce::String() : juce::String ("delay or trim wrong");
+           }, 800);
+        S ("Room correction: put back what TotalMix had", [this] { fakeTotalMix->clear(); clickId ("room.putback"); },
+           [this]
+           {
+               return fakeTotalMix->last ("/output/0/roomeq/enable") == 0.0f && fakeTotalMix->last ("/output/0/delay") == 0.0f
+                        ? juce::String() : juce::String ("not put back");
+           }, 800);
+        S ("Headphone mix: a cue bus for TotalMix's Phones; the armed input goes into the Phones submix at the send level", [this]
+           {
+               if (auto* p = totalMixPanel()) { p->showTab (2); p->cuePage->createForTest ("Singer", 2); }
+               fakeTotalMix->clear();
+               armFirstTrack (true);
+           },
+           [this]
+           {
+               bool bus = false;
+               for (auto* t : tracks()) bus = bus || t->getName() == "Cue: Singer";
+               if (! bus) return juce::String ("no cue bus");
+               const float v = fakeTotalMix->last ("/mix/in/0/2/fader");
+               return v > -64.0f && v <= 6.0f ? juce::String() : "the Phones submix got " + juce::String (v);
+           }, 1200);
+        S ("Headphone mix: disarmed, the Phones submix back as it was", [this] { fakeTotalMix->clear(); armFirstTrack (false); },
+           [this] { return fakeTotalMix->last ("/mix/in/0/2/fader") == -300.0f ? juce::String() : juce::String ("not put back"); }, 1200);
         S ("Disconnect: off, window closed", [this]
            {
                clickId ("totalmix.dim");
@@ -1585,6 +1821,8 @@ private:
            {
                const bool off = mc.totalMix->client.getState() == tonkori::rme::Client::State::off;
                fakeTotalMix = nullptr;
+               if (auto* e = edit())                                   // the cue bus goes (its sends with it)
+                   for (auto* t : tracks()) if (t->getName() == "Cue: Singer") { e->deleteTrack (t); break; }
                return off && mc.totalMixWindow == nullptr ? juce::String() : juce::String ("still connected or open");
            }, 600);
     }

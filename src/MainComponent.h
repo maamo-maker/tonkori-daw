@@ -19,6 +19,8 @@
 #include "ui/FloatingWindow.h"
 #include "ui/TransportPanel.h"
 #include "ui/TotalMixPanel.h"
+#include "ui/SpaceCapture.h"
+#include "engine/ClockWatch.h"
 #include "ui/Toolbar.h"
 #include "ui/ArrangeView.h"
 #include "ui/Inspector.h"
@@ -122,7 +124,9 @@ namespace Cmd
         // live locate and nudge
         playFromStart, nudgeByGrid, nudgeBySample, nudgeBy1ms, nudgeBy10ms, nudgeBy100ms, nudgeByFrame, nudgeByBar,
         // RME TotalMix FX
-        totalMixWindow
+        totalMixWindow,
+        // the Space reverb's room capture
+        captureSpace
     };
 }
 
@@ -292,6 +296,8 @@ private:
     std::unique_ptr<tonkori::hw::TotalMixBridge> totalMix;
     std::unique_ptr<tonkori::ui::FloatingWindow> totalMixWindow;
     void showTotalMixWindow (bool show);
+    std::unique_ptr<tonkori::ui::FloatingWindow> captureWindow;
+    void showCaptureWindow (bool show);
     std::unique_ptr<tonkori::ui::FloatingLevels> floatingLevels;
     bool transportWanted = false;                         // open: reopened with the next session
     bool mixerDocked() { return props().getBoolValue ("tkMixerDocked", false); }
@@ -303,6 +309,7 @@ private:
     void convertToMidi (int kind);   // tonkori::a2m::Kind
     void setSourceDestPoint (int which);
     tonkori::bgrec::Recorder bgRecorder;
+    tonkori::audio::ClockWatch clockWatch;
     struct TransportSample { juce::int64 deviceSample; double seconds; bool playing; };
     std::deque<TransportSample> transportHistory;
     void setBackgroundRecording (bool on);

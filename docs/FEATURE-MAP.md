@@ -77,6 +77,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Channel strips: inserts, pan, fader, peak-hold meter, M/S/R | all | ✓ |
 | Master strip with inserts | all | ✓ |
 | AU / VST3 hosting, built-in EQ, compressor, reverb, delay, etc. | all | ✓ |
+| Algorithmic reverb (FDN, per-band decay, freeze) and zero-latency convolution reverb with your own captured spaces | PX, LG, PT (Altiverb) | ✓ (build 33: Reverb, Space, Capture a Space) |
+| Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Halo, Tonkori original) |
 | Plug-in delay compensation, also when bypassed and across sends | all | ✓ (null-tested) |
 | Out-of-process plug-in scan with validation (open, prepare, process), 4 in parallel | LG (auval), LV, RP | ✓ (crash and hang tested) |
 | Plug-in library: AU/VST3 merged, newest version, categories, favourites, hide, recent | LG, PT, LV | ✓ |
@@ -163,6 +165,11 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Sample-rate conversion on import, 140 dB SRC; best sinc for live-resampled clips | PX, SQ | ✓ (build 32, measured) |
 | RME TotalMix FX: record-path check, zero-latency monitoring of armed tracks, control room, session snapshot | — | ✓ (build 32, Global OSC) |
 | Bit-exact path verification through the interface (loopback), digital round trip | — | ✓ (build 32) |
+| Room correction: speakers measured in the DAW, written into TotalMix FX's Room EQ (bands, delay, level match) | (Sonarworks, Dirac, by other means) | ✓ (build 33, simulated room tested) |
+| Calibrated listening level (pink noise, SPL reference), recalled per session | PX, PT (Dolby) | ✓ (build 33) |
+| Clock watch: the interface's real sample rate against its nominal one, lock losses, warning at record | — | ✓ (build 33) |
+| Headphone mixes from the session into TotalMix submixes, live inputs at zero latency | PT (Cue), CB (Control Room) | ✓ (build 33) |
+| 64-bit float through plug-ins that support double precision (32-bit ones isolated at their edges) | RP, CB | ✓ (build 33, engine patch, tested) |
 | RAVENNA / AES67 via Merging VAD | PX | ✓ (as Core Audio device) |
 
 ## Workflow

@@ -1,0 +1,172 @@
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+@@ -745,7 +745,11 @@
+ 
+     if (isInstancePrepared)
+         if (auto pi = getAudioPluginInstance(); pi != nullptr && pi->getSampleRate() > 0 && pi->getBlockSize() > 0)
+-            guarded ("preparing to play", [&] { pi->prepareToPlay (pi->getSampleRate(), pi->getBlockSize()); });
++        {
++            choosePrecision (*pi);
++            if (guarded ("preparing to play", [&] { pi->prepareToPlay (pi->getSampleRate(), pi->getBlockSize()); }))
++                prepared (*pi, pi->getBlockSize());
++        }
+ 
+     edit.restartPlayback();
+     SelectionManager::refreshAllPropertyPanelsShowing (*this);
+@@ -1201,12 +1205,18 @@
+         // breaks all synths.
+         if (! isInstancePrepared)
+         {
++            choosePrecision (*pi);
+             if (guarded ("preparing to play", [&] { pi->prepareToPlay (info.sampleRate, info.blockSizeSamples); }))
++            {
++                prepared (*pi, info.blockSizeSamples);
+                 isInstancePrepared = true;
++            }
+         }
+         else if (info.sampleRate != lastSampleRate || info.blockSizeSamples != lastBlockSizeSamples)
+         {
+-            guarded ("preparing to play", [&] { pi->prepareToPlay (info.sampleRate, info.blockSizeSamples); });
++            choosePrecision (*pi);
++            if (guarded ("preparing to play", [&] { pi->prepareToPlay (info.sampleRate, info.blockSizeSamples); }))
++                prepared (*pi, info.blockSizeSamples);
+         }
+ 
+         if (hasCrashed())
+@@ -1479,13 +1489,7 @@
+         AudioScratchBuffer asb (std::max (pi->getTotalNumInputChannels(),
+                                           pi->getTotalNumOutputChannels()), fc.bufferNumSamples);
+ 
+-        if (! guarded ("processing audio", [&]
+-                       {
+-                           if (processedBypass)
+-                               pi->processBlockBypassed (asb.buffer, midiBuffer);
+-                           else
+-                               pi->processBlock (asb.buffer, midiBuffer);
+-                       }))
++        if (! guarded ("processing audio", [&] { processBlockAnyPrecision (*pi, asb.buffer, processedBypass); }))
+             midiBuffer.clear();
+     }
+ 
+@@ -1509,6 +1513,62 @@
+     }
+ }
+ 
++bool& ExternalPlugin::useDoublePrecisionWhenSupported()
++{
++    static bool use = false;
++    return use;
++}
++
++void ExternalPlugin::choosePrecision (juce::AudioPluginInstance& pi)
++{
++    const bool wide = useDoublePrecisionWhenSupported() && pi.supportsDoublePrecisionProcessing();
++    pi.setProcessingPrecision (wide ? juce::AudioProcessor::doublePrecision : juce::AudioProcessor::singlePrecision);
++}
++
++void ExternalPlugin::prepared (juce::AudioPluginInstance& pi, int blockSize)
++{
++    const juce::ScopedLock sl (processMutex);
++    const bool wide = pi.isUsingDoublePrecision();
++    if (wide)
++        doubleBuffer.setSize (std::max ({ 2, pi.getTotalNumInputChannels(), pi.getTotalNumOutputChannels() }),
++                              std::max (blockSize, 1024), false, false, true);
++    processesDouble = wide;
++}
++
++void ExternalPlugin::processBlockAnyPrecision (juce::AudioPluginInstance& pi, juce::AudioBuffer<float>& b, bool bypassed)
++{
++    if (! processesDouble.load() || ! pi.isUsingDoublePrecision())
++    {
++        if (bypassed) pi.processBlockBypassed (b, midiBuffer);
++        else          pi.processBlock (b, midiBuffer);
++        return;
++    }
++
++    // 64-bit: widen, process, narrow; in pieces if the block is larger than the one prepared for
++    const int chans = std::min (b.getNumChannels(), doubleBuffer.getNumChannels());
++    const int total = b.getNumSamples(), step = doubleBuffer.getNumSamples();
++    for (int done = 0; done < total; done += step)
++    {
++        const int n = std::min (step, total - done);
++        juce::AudioBuffer<double> d (doubleBuffer.getArrayOfWritePointers(), chans, n);
++        for (int c = 0; c < chans; ++c)
++        {
++            const float* src = b.getReadPointer (c, done);
++            double* dst = d.getWritePointer (c);
++            for (int i = 0; i < n; ++i) dst[i] = (double) src[i];
++        }
++        if (bypassed) pi.processBlockBypassed (d, midiBuffer);
++        else          pi.processBlock (d, midiBuffer);
++        for (int c = 0; c < chans; ++c)
++        {
++            const double* src = d.getReadPointer (c);
++            float* dst = b.getWritePointer (c, done);
++            for (int i = 0; i < n; ++i) dst[i] = (float) src[i];
++        }
++        for (int c = chans; c < b.getNumChannels(); ++c) b.clear (c, done, n);
++    }
++}
++
+ void ExternalPlugin::processPluginBlock (juce::AudioPluginInstance& pluginInstance, const PluginRenderContext& fc, bool processedBypass)
+ {
+     // N.B. The processMutex is already locked by the calling function
+@@ -1521,13 +1581,7 @@
+ 
+     if (dry <= 0.00004f)
+     {
+-        if (! guarded ("processing audio", [&]
+-                       {
+-                           if (processedBypass)
+-                               pluginInstance.processBlockBypassed (asb, midiBuffer);
+-                           else
+-                               pluginInstance.processBlock (asb, midiBuffer);
+-                       }))
++        if (! guarded ("processing audio", [&] { processBlockAnyPrecision (pluginInstance, asb, processedBypass); }))
+         {
+             asb.clear();          // whatever the plug-in left in the block is unusable
+             midiBuffer.clear();
+@@ -1547,13 +1601,7 @@
+         for (int i = 0; i < numChans; ++i)
+             dryAudio.buffer.copyFrom (i, 0, asb, i, 0, fc.bufferNumSamples);
+ 
+-        if (! guarded ("processing audio", [&]
+-                       {
+-                           if (processedBypass)
+-                               pluginInstance.processBlockBypassed (asb, midiBuffer);
+-                           else
+-                               pluginInstance.processBlock (asb, midiBuffer);
+-                       }))
++        if (! guarded ("processing audio", [&] { processBlockAnyPrecision (pluginInstance, asb, processedBypass); }))
+         {
+             asb.clear();          // whatever the plug-in left in the block is unusable
+             midiBuffer.clear();
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
+@@ -230,6 +230,14 @@
+     [[deprecated ("Use getAudioPluginInstance()->getTotalNumInputChannels() instead")]]
+     int getTotalNumInputChannels() const;
+ 
++    //==============================================================================
++    /** Tonkori: a plug-in that can process 64-bit floats does (the samples are widened at its
++        input and narrowed at its output). Set before plug-ins are prepared. */
++    static bool& useDoublePrecisionWhenSupported();
++
++    /** True while this plug-in runs in 64-bit. */
++    bool isProcessingInDoublePrecision() const noexcept   { return processesDouble.load(); }
++
+ private:
+     //==============================================================================
+     juce::CriticalSection processMutex;
+@@ -291,6 +299,11 @@
+     void refreshParameterValues();
+     void updateDebugName();
+     void processPluginBlock (juce::AudioPluginInstance&, const PluginRenderContext&, bool processedBypass);
++    std::atomic<bool> processesDouble { false };
++    juce::AudioBuffer<double> doubleBuffer;          // the 64-bit block, allocated when the plug-in is prepared
++    void choosePrecision (juce::AudioPluginInstance&);
++    void prepared (juce::AudioPluginInstance&, int blockSize);
++    void processBlockAnyPrecision (juce::AudioPluginInstance&, juce::AudioBuffer<float>&, bool bypassed);
+ 
+     std::unique_ptr<juce::PluginDescription> findMatchingPlugin() const;
+ 

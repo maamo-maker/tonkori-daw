@@ -18,6 +18,12 @@ namespace tonkori::audio
             return f;
         }
         static juce::CriticalSection& inputLock() { static juce::CriticalSection c; return c; }
+        /** Sees what the device plays (tests: a loopback through a simulated room into the inputs). */
+        static std::function<void (const float* const* outs, int numOuts, int n, double rate)>& outputTap()
+        {
+            static std::function<void (const float* const*, int, int, double)> f;
+            return f;
+        }
 
     public:
         VirtualAudioDevice() : AudioIODevice ("Virtual Device", "Virtual"), Thread ("Virtual audio device") {}
@@ -115,6 +121,10 @@ namespace tonkori::audio
                         const juce::AudioIODeviceCallbackContext context;
                         callback->audioDeviceIOCallbackWithContext (in.getArrayOfReadPointers(), 2, out.getArrayOfWritePointers(), 2, block, context);
                     }
+                }
+                {
+                    const juce::ScopedLock sl (inputLock());
+                    if (auto& tap = outputTap()) tap (out.getArrayOfReadPointers(), 2, block, rate);
                 }
                 next += period * 1000.0;
                 const auto now = juce::Time::getMillisecondCounterHiRes();

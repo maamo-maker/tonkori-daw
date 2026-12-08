@@ -107,6 +107,10 @@ namespace tonkori::fx
         /** io holds the main channels (after input gain); key the sidechain, or null. */
         virtual void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) = 0;
         virtual void resetState() {}
+        /** 64-bit: a processor that returns true here and overrides the double process() is run
+            by the host in double precision, end to end through its input/output gain and bypass. */
+        virtual bool processesInDouble() const { return false; }
+        virtual void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>* key) { juce::ignoreUnused (io, key); }
         virtual int currentLatency() const { return 0; }
         virtual std::unique_ptr<juce::Component> createPanel() = 0;
         virtual std::vector<Preset> factoryPresets() const { return {}; }
@@ -271,6 +275,7 @@ namespace tonkori::fx
             blockSize = juce::jmax (1, maxBlock);
             mainChannels = juce::jmax (1, getMainBusNumOutputChannels());
             dry.setSize (mainChannels, blockSize, false, true, true);
+            if (processesInDouble()) dryD.setSize (mainChannels, blockSize, false, true, true);
             dryDelay.assign ((size_t) mainChannels, {});
             inGain.reset (rate, 0.02); outGain.reset (rate, 0.02);
             inGain.setCurrentAndTargetValue (gainNow (inOnParam, inParam));
@@ -285,47 +290,55 @@ namespace tonkori::fx
 
         void releaseResources() override {}
 
-        void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override
+        bool supportsDoublePrecisionProcessing() const override { return processesInDouble(); }
+
+        void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override  { runBlock (buffer, dry); }
+        void processBlock (juce::AudioBuffer<double>& buffer, juce::MidiBuffer&) override { runBlock (buffer, dryD); }
+
+        /** The common strip around process(): dry copy, input gain, the processor, output gain,
+            inactive channels, bypass crossfade. The same arithmetic in either precision. */
+        template <typename T>
+        void runBlock (juce::AudioBuffer<T>& buffer, juce::AudioBuffer<T>& dryBuf)
         {
             juce::ScopedNoDenormals nd;
             const int n = buffer.getNumSamples();
             const int ch = juce::jmin (mainChannels, buffer.getNumChannels());
-            if (n > dry.getNumSamples()) { dry.setSize (mainChannels, n, false, true, true); }   // host exceeded maxBlock
+            if (n > dryBuf.getNumSamples() || dryBuf.getNumChannels() < mainChannels) dryBuf.setSize (mainChannels, juce::jmax (n, blockSize), false, true, true);
 
-            juce::AudioBuffer<float> io (buffer.getArrayOfWritePointers(), ch, n);
+            juce::AudioBuffer<T> io (buffer.getArrayOfWritePointers(), ch, n);
 
-            const juce::AudioBuffer<float>* keyPtr = nullptr;
-            juce::AudioBuffer<float> key;
+            const juce::AudioBuffer<T>* keyPtr = nullptr;
+            juce::AudioBuffer<T> key;
             if (info.sidechain && getBusCount (true) > 1 && getBus (true, 1)->isEnabled())
             {
                 const int k0 = getChannelIndexInProcessBlockBuffer (true, 1, 0);
                 const int kn = getBus (true, 1)->getNumberOfChannels();
                 if (kn > 0 && k0 + kn <= buffer.getNumChannels())
                 {
-                    key = juce::AudioBuffer<float> (buffer.getArrayOfWritePointers() + k0, kn, n);
+                    key = juce::AudioBuffer<T> (buffer.getArrayOfWritePointers() + k0, kn, n);
                     keyPtr = &key;
                 }
             }
 
             // dry copy (time-aligned with the processing latency)
-            for (int c = 0; c < ch; ++c) dry.copyFrom (c, 0, io, c, 0, n);
-            delayDry (ch, n);
+            for (int c = 0; c < ch; ++c) dryBuf.copyFrom (c, 0, io, c, 0, n);
+            delayDry (dryBuf, ch, n);
 
             inGain.setTargetValue (gainNow (inOnParam, inParam));
             if (inGain.isSmoothing() || std::abs (inGain.getTargetValue() - 1.0f) > 1e-6f)
-                inGain.applyGain (io, n);
+                applyGain (inGain, io, n);
 
             process (io, keyPtr);
 
             outGain.setTargetValue (gainNow (outOnParam, outParam));
             if (outGain.isSmoothing() || std::abs (outGain.getTargetValue() - 1.0f) > 1e-6f)
-                outGain.applyGain (io, n);
+                applyGain (outGain, io, n);
 
             // inactive channels pass through
             const auto mask = channelMask.load();
             if (mask != 0xffffffff)
                 for (int c = 0; c < ch; ++c)
-                    if ((mask & (1u << (unsigned) juce::jmin (c, 31))) == 0) io.copyFrom (c, 0, dry, c, 0, n);
+                    if ((mask & (1u << (unsigned) juce::jmin (c, 31))) == 0) io.copyFrom (c, 0, dryBuf, c, 0, n);
 
             // bypass: crossfade to the delayed dry signal
             bypassMix.setTargetValue (bypassParam->load() > 0.5f ? 1.0f : 0.0f);
@@ -333,11 +346,11 @@ namespace tonkori::fx
             {
                 for (int i = 0; i < n; ++i)
                 {
-                    const float b = bypassMix.getNextValue();
+                    const T b = (T) bypassMix.getNextValue();
                     for (int c = 0; c < ch; ++c)
                     {
                         auto* d = io.getWritePointer (c);
-                        d[i] = d[i] * (1.0f - b) + dry.getSample (c, i) * b;
+                        d[i] = d[i] * ((T) 1 - b) + dryBuf.getSample (c, i) * b;
                     }
                 }
             }
@@ -384,7 +397,8 @@ namespace tonkori::fx
         juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inGain { 1.0f }, outGain { 1.0f };
         juce::SmoothedValue<float> bypassMix;
         juce::AudioBuffer<float> dry;
-        std::vector<std::vector<float>> dryDelay;
+        juce::AudioBuffer<double> dryD;
+        std::vector<std::vector<double>> dryDelay;           // double: holds either precision exactly
         int dryDelayPos = 0, dryDelayLen = 0, reportedLatency = 0;
         std::atomic<juce::uint32> channelMask { 0xffffffff };
 
@@ -400,7 +414,23 @@ namespace tonkori::fx
             dryDelayPos = 0;
         }
 
-        void delayDry (int ch, int n)
+        template <typename T>
+        static void applyGain (juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative>& g, juce::AudioBuffer<T>& io, int n)
+        {
+            if constexpr (std::is_same_v<T, float>) g.applyGain (io, n);
+            else
+            {
+                if (! g.isSmoothing()) { io.applyGain (0, n, (T) g.getTargetValue()); return; }
+                for (int i = 0; i < n; ++i)
+                {
+                    const T v = (T) g.getNextValue();
+                    for (int c = 0; c < io.getNumChannels(); ++c) io.getWritePointer (c)[i] *= v;
+                }
+            }
+        }
+
+        template <typename T>
+        void delayDry (juce::AudioBuffer<T>& dryBuf, int ch, int n)
         {
             const int L = currentLatency();
             if (L <= 0) return;
@@ -410,13 +440,13 @@ namespace tonkori::fx
             for (int c = 0; c < ch; ++c)
             {
                 auto& line = dryDelay[(size_t) c];
-                auto* d = dry.getWritePointer (c);
+                auto* d = dryBuf.getWritePointer (c);
                 pos = dryDelayPos;
                 for (int i = 0; i < n; ++i)
                 {
-                    line[(size_t) pos] = d[i];
+                    line[(size_t) pos] = (double) d[i];
                     const int rp = pos - L < 0 ? pos - L + len : pos - L;
-                    d[i] = line[(size_t) rp];
+                    d[i] = (T) line[(size_t) rp];
                     pos = pos + 1 == len ? 0 : pos + 1;
                 }
             }
