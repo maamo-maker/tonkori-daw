@@ -182,5 +182,10 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Live locate (Home, End, Play from Session Start while playing); nudge by grid, sample, ms, frame, bar | PT, PX | ✓ (build 32) |
 | One undo step per gesture | all | ✓ |
 | Inspector: everything numeric and typeable | PX, CB | ✓ |
+| Color schemes switched in Settings (eight, Auto by the hour or by macOS appearance), each tested for contrast | LV, PX | ✓ (build 35) |
+| Track colors of equal lightness, tested for separation (CIELAB ΔE) | — | ✓ (build 35) |
+| Bundled interface and numeric type (Instrument Sans, Geist Mono, tabular figures) | — | ✓ (build 35) |
+| Master level as a light along the window, with over marks at their place in the session | — | ✓ (build 35) |
+| Listen Mode: screen dark but for horizon, history, playhead, timecode | — | ✓ (build 35) |
 | Session templates, track presets | PT, CB | M2 / M3 |
 | Action list, scripting, macros | RP, CB | M5 |

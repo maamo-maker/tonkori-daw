@@ -166,7 +166,7 @@ namespace tonkori::ui
             g.setColour (colours::lineStrong);
             g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
 
-            drawTreeMark (g, logoArea.toFloat(), juce::Colour (0xfff5f0e8));
+            drawTreeMark (g, logoArea.toFloat(), colours::text);
 
             // counter well
             g.setColour (colours::bg);
@@ -236,7 +236,7 @@ namespace tonkori::ui
             selection.setBounds (bottom);
         }
 
-        static constexpr int topHeight = 50, totalHeight = 86;
+        static constexpr int topHeight = measure::toolbarTop, totalHeight = measure::toolbarTop + measure::toolbarBottom;   // 53 + 33
 
     private:
         ViewState& vs;

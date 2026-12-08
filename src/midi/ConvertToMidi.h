@@ -110,6 +110,7 @@ namespace tonkori::a2m
         if (newTrack == nullptr) return nullptr;
         newTrack->setName (clip.getName() + " - " + kindName (kind) + " MIDI");
         newTrack->setColour (srcTrack->getColour());
+        newTrack->state.setProperty ("tkColourSlot", srcTrack->state.getProperty ("tkColourSlot", -1), nullptr);
 
         const auto pos = clip.getPosition();
         auto mc = newTrack->insertMIDIClip (clip.getName() + " (" + kindName (kind) + ")", pos.time, nullptr);

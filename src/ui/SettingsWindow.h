@@ -23,6 +23,7 @@ namespace tonkori::ui
         virtual double getPreRoll() = 0;   virtual void setPreRoll (double) = 0;
         virtual double getPostRoll() = 0;  virtual void setPostRoll (double) = 0;
         virtual double getVideoOffsetMs() = 0; virtual void setVideoOffsetMs (double) = 0;
+        virtual juce::String getTheme() = 0;   virtual void setTheme (const juce::String&) = 0;
     };
 
     //==============================================================================
@@ -420,6 +421,142 @@ namespace tonkori::ui
     };
 
     //==============================================================================
+    /** Appearance: the three Auto choices and the eight schemes, each drawn in its own colours with
+        its track clavier and its measured text contrast. Click a row to use it. */
+    class AppearancePage : public juce::Component
+    {
+    public:
+        explicit AppearancePage (SettingsHost& h) : host (h)
+        {
+            for (auto& a : autoPairs()) rows.push_back ({ a.name, nullptr, a.byHour });
+            for (auto& p : palettes()) rows.push_back ({ p.name, &p, false });
+        }
+
+        /** Chooses a row by name (the same as clicking it). */
+        void select (const juce::String& name) { host.setTheme (name); repaint(); }
+        juce::StringArray rowNames() const { juce::StringArray n; for (auto& r : rows) n.add (r.name); return n; }
+
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (colours::panel);
+            const auto current = host.getTheme();
+            auto r = getLocalBounds().reduced (measure::red[4] - 11, 14);
+            auto head = r.removeFromTop (22);
+            g.setFont (font (10.5f, true));
+            g.setColour (colours::textDim);
+            g.drawText ("INTERFACE COLORS", head, juce::Justification::centredLeft);
+            g.setFont (font (11.5f));
+            g.drawText ("Now: " + colours::schemeName, head, juce::Justification::centredRight);
+            r.removeFromTop (6);
+            for (size_t i = 0; i < rows.size(); ++i)
+            {
+                auto& row = rows[i];
+                const bool chosen = current == row.name;
+                auto b = r.removeFromTop (row.pal != nullptr ? 44 : 31).toFloat();
+                r.removeFromTop (row.pal == nullptr && i + 1 < rows.size() && rows[i + 1].pal != nullptr ? 12 : 5);
+                row.bounds = b.toNearestInt();
+                if (row.pal == nullptr) paintAuto (g, row, b, chosen);
+                else paintScheme (g, *row.pal, b, chosen);
+            }
+            r.removeFromTop (6);
+            g.setFont (font (11.0f));
+            g.setColour (colours::textFaint);
+            g.drawFittedText ("Type: Instrument Sans and Geist Mono (SIL Open Font License). Every size comes from the Modulor ladders, "
+                              "red 4 6 10 16 27 43 70 113 183 296 and blue 8 13 20 33 53 86 140 226 366. Record and overs stay vermilion "
+                              "and the meter reference zone stays ochre in every scheme.", r.removeFromTop (44), juce::Justification::topLeft, 3);
+        }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            for (auto& row : rows)
+                if (row.bounds.contains (e.getPosition())) { select (row.name); return; }
+        }
+
+        void mouseMove (const juce::MouseEvent& e) override
+        {
+            bool over = false;
+            for (auto& row : rows) over = over || row.bounds.contains (e.getPosition());
+            setMouseCursor (over ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        }
+
+    private:
+        struct Row { juce::String name; const Palette* pal; bool byHour; juce::Rectangle<int> bounds; };
+        SettingsHost& host;
+        std::vector<Row> rows;
+
+        static void mark (juce::Graphics& g, juce::Rectangle<float> b, bool chosen, juce::Colour ink)
+        {
+            const auto dot = juce::Rectangle<float> (b.getX() + 12, b.getCentreY() - 5, 10, 10);
+            g.setColour (ink);
+            if (chosen) g.fillEllipse (dot); else g.drawEllipse (dot.reduced (0.5f), 1.0f);
+        }
+
+        void paintAuto (juce::Graphics& g, const Row& row, juce::Rectangle<float> b, bool chosen)
+        {
+            g.setColour (colours::panelHi);
+            g.fillRoundedRectangle (b, (float) measure::gutter);
+            g.setColour (chosen ? colours::text : colours::line);
+            g.drawRoundedRectangle (b.reduced (0.5f), (float) measure::gutter, chosen ? 1.5f : 1.0f);
+            mark (g, b, chosen, colours::text);
+            g.setColour (colours::text);
+            g.setFont (fontMedium (13.0f));
+            g.drawText (row.name, b.withTrimmedLeft (32).withWidth (250), juce::Justification::centredLeft);
+            juce::String sub;
+            if (row.byHour)
+            {
+                const auto now = juce::Time::getCurrentTime();
+                sub = "Paper 07:00" + sep() + "Dusk 17:00" + sep() + "Ink 21:30" + sep() + "now " + juce::String (schemeForTime (now.getHours(), now.getMinutes()));
+            }
+            else
+                for (auto& a : autoPairs()) if (row.name == a.name) sub = "Light mode: " + juce::String (a.light) + sep() + "dark mode: " + a.dark;
+            g.setColour (colours::textDim);
+            g.setFont (font (11.5f));
+            g.drawText (sub, b.withTrimmedLeft (290).withTrimmedRight (12), juce::Justification::centredLeft);
+        }
+
+        static void paintScheme (juce::Graphics& g, const Palette& p, juce::Rectangle<float> b, bool chosen)
+        {
+            const juce::Colour bg (p.bg), plate (p.panel), ink (p.text), ink2 (p.textDim), ink3 (p.textFaint), rec (p.record), line (p.line);
+            g.setColour (bg);
+            g.fillRoundedRectangle (b, (float) measure::gutter);
+            g.setColour (chosen ? ink : line);
+            g.drawRoundedRectangle (b.reduced (0.5f), (float) measure::gutter, chosen ? 1.5f : 1.0f);
+            mark (g, b, chosen, ink);
+            auto t = b.withTrimmedLeft (32);
+            g.setColour (ink);
+            g.setFont (fontMedium (14.0f));
+            g.drawText (p.name, t.withWidth (96).withTrimmedBottom (b.getHeight() * 0.42f), juce::Justification::bottomLeft);
+            g.setColour (ink2);
+            g.setFont (font (11.0f));
+            g.drawText (juce::String (p.role) + sep() + p.clavier, t.withWidth (150).withTrimmedTop (b.getHeight() * 0.56f), juce::Justification::topLeft);
+            // the scheme's surfaces and inks
+            float x = b.getX() + 196;
+            for (auto c : { plate, ink, ink2, ink3, rec })
+            {
+                g.setColour (c);
+                g.fillRoundedRectangle (x, b.getCentreY() - 9, 22, 18, 3.0f);
+                g.setColour (line);
+                g.drawRoundedRectangle (x + 0.5f, b.getCentreY() - 8.5f, 21, 17, 3.0f, 1.0f);
+                x += 27;
+            }
+            // its clavier
+            x += 10;
+            for (auto c : p.tracks)
+            {
+                g.setColour (juce::Colour (c));
+                g.fillEllipse (x, b.getCentreY() - 6, 12, 12);
+                x += 16;
+            }
+            // measured contrast (worst case over ground, plate and floor)
+            auto worst = [&] (juce::Colour c) { return juce::jmin (contrastRatio (c, bg), contrastRatio (c, plate), contrastRatio (c, juce::Colour (p.lane))); };
+            g.setColour (ink3);
+            g.setFont (mono (10.5f));
+            g.drawText ("ink " + juce::String (worst (ink), 1) + "  " + juce::String (worst (ink2), 1) + "  " + juce::String (worst (ink3), 1),
+                        b.withTrimmedRight (12), juce::Justification::centredRight);
+        }
+    };
+
+    //==============================================================================
     class SettingsComponent : public juce::TabbedComponent
     {
     public:
@@ -430,8 +567,9 @@ namespace tonkori::ui
             addTab ("Latency & sync", bg, new LatencyPage (h), true);
             addTab ("Shortcuts", bg, new ShortcutsPage (h), true);
             addTab ("Editing & transport", bg, new EditingPage (h), true);
+            addTab ("Appearance", bg, new AppearancePage (h), true);
             setCurrentTabIndex (initialTab);
-            setSize (760, 620);
+            setSize (780, 640);
         }
     };
 }

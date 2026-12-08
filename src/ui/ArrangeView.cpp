@@ -22,8 +22,7 @@ namespace
 
     juce::Colour colourFor (te::Track& t, int index)
     {
-        auto c = t.getColour();
-        return c.isTransparent() || c == juce::Colour() ? colours::trackColour (index) : c;
+        return colours::trackColourFor (t.getColour(), (int) t.state.getProperty ("tkColourSlot", -1), index);
     }
 
     juce::Array<te::InputDeviceInstance*> inputsFor (te::AudioTrack& t)
@@ -498,7 +497,7 @@ private:
             if (r == 7) { vs.edit.getUndoManager().beginNewTransaction ("Mute"); track->setMute (! track->isMuted (false)); }
             if (r == 8) { vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); }
             if (r == 9 && vs.runCommand) { if (! vs.selection.isSelected (track.get())) vs.selection.selectOnly (track.get()); vs.runCommand ("Arm Selected Tracks"); }
-            if (r >= 100) { track->setColour (colours::trackColour (r - 100)); vs.changed(); }
+            if (r >= 100) { track->setColour (colours::trackColour (r - 100)); track->state.setProperty ("tkColourSlot", r - 100, nullptr); vs.changed(); }
         });
     }
 };
@@ -1582,21 +1581,6 @@ public:
 
         drawGrid (g);
 
-        // range selection
-        if (vs.timeSelection)
-        {
-            const float x1 = vs.timeToX (vs.timeSelection->getStart()), x2 = vs.timeToX (vs.timeSelection->getEnd());
-            for (auto& l : ls)
-                if (l.lane == 0 && vs.rangeTracks.contains (l.track->itemID))
-                {
-                    g.setColour (colours::selection);
-                    g.fillRect (x1, (float) l.y, x2 - x1, (float) l.h);
-                }
-            g.setColour (colours::accent.withAlpha (0.8f));
-            g.drawVerticalLine ((int) x1, 0.0f, (float) getHeight());
-            g.drawVerticalLine ((int) x2, 0.0f, (float) getHeight());
-        }
-
         for (auto& l : ls)
         {
             g.setColour (colours::line);
@@ -1612,6 +1596,24 @@ public:
 
             if (l.lane == 0) drawRecording (g, l);
             if (l.lane < 0) drawAutomation (g, l);
+        }
+
+        // range selection: light falling on the plates (drawn over the clips), with lit edges
+        if (vs.timeSelection)
+        {
+            const float x1 = vs.timeToX (vs.timeSelection->getStart()), x2 = vs.timeToX (vs.timeSelection->getEnd());
+            const auto light = colours::selection.withMultipliedAlpha (colours::lightTheme ? 0.7f : 1.0f);
+            for (auto& l : ls)
+                if (l.lane == 0 && vs.rangeTracks.contains (l.track->itemID))
+                {
+                    g.setColour (light);
+                    g.fillRect (x1, (float) l.y, x2 - x1, (float) l.h);
+                    g.setColour (colours::lightEdge.withMultipliedAlpha (0.6f));
+                    g.fillRect (x1, (float) l.y, x2 - x1, 1.5f);
+                }
+            g.setColour (colours::lightEdge);
+            g.drawVerticalLine ((int) x1, 0.0f, (float) getHeight());
+            g.drawVerticalLine ((int) x2, 0.0f, (float) getHeight());
         }
 
         // swipe comp in progress

@@ -52,16 +52,19 @@ public:
         g.fillRect (clipLed.reduced (1.0f, 0.0f));
         r.removeFromTop (2.0f);
 
+        // Perforated, after the Tower of Winds' aluminum skin: each dot lit in its zone's colour
+        // (warm ink up to the -18 dBFS reference, ochre to -3, vermilion above). The hold line is exact.
         const float w = (r.getWidth() - 1.0f) / 2.0f;
+        const float pitch = 3.6f, rad = juce::jlimit (0.8f, 1.4f, w * 0.34f);
         for (int c = 0; c < 2; ++c)
         {
             auto bar = juce::Rectangle<float> (r.getX() + c * (w + 1.0f), r.getY(), w, r.getHeight());
-            const float y = dbToY (level[c], bar);
-            juce::ColourGradient grad (colours::record, bar.getX(), dbToY (0.0f, bar),
-                                       colours::play.darker (0.2f), bar.getX(), bar.getBottom(), false);
-            grad.addColour (1.0 - (dbToY (-6.0f, bar) - bar.getY()) / bar.getHeight(), colours::warn);
-            g.setGradientFill (grad);
-            g.fillRect (bar.withTop (y));
+            const float yLevel = dbToY (level[c], bar), cx = bar.getCentreX();
+            for (float y = bar.getBottom() - rad - 0.5f; y > bar.getY() + rad; y -= pitch)
+            {
+                g.setColour (y >= yLevel ? colours::forLevel (yToDb (y, bar)) : colours::dotOff);
+                g.fillEllipse (cx - rad, y - rad, rad * 2.0f, rad * 2.0f);
+            }
             g.setColour (colours::text);
             g.fillRect (bar.getX(), dbToY (hold[c], bar), w, 1.5f);
         }
@@ -81,6 +84,12 @@ private:
         // 0 dB at 6 % from the top, -60 dB at the bottom, gentle curve for resolution near 0.
         const float norm = juce::jlimit (0.0f, 1.0f, std::pow ((db + 60.0f) / 66.0f, 1.6f));
         return r.getBottom() - norm * r.getHeight();
+    }
+
+    static float yToDb (float y, juce::Rectangle<float> r)
+    {
+        const float norm = juce::jlimit (0.0f, 1.0f, (r.getBottom() - y) / r.getHeight());
+        return std::pow (norm, 1.0f / 1.6f) * 66.0f - 60.0f;
     }
 };
 
@@ -302,7 +311,7 @@ public:
         const bool bus = track && tonkori::routing::isBus (*track);
         g.setColour (sel ? colours::panelHi : (bus ? colours::panel.brighter (0.04f) : colours::panel));
         g.fillRect (getLocalBounds().reduced (1, 0));
-        g.setColour (track ? (bus ? colours::warn : colours::trackColour (index)) : colours::accent);
+        g.setColour (track ? (bus ? colours::warn : colours::trackColourFor (track->getColour(), (int) track->state.getProperty ("tkColourSlot", -1), index)) : colours::accent);
         g.fillRect (1, 0, getWidth() - 2, 3);
         g.setColour (colours::line);
         g.drawVerticalLine (getWidth() - 1, 0.0f, (float) getHeight());
@@ -597,6 +606,7 @@ void showSendMenu (int i)
             if (safe != nullptr && ! safe->gone() && safe->track != nullptr && r >= 100 && r < 110)
             {
                 safe->track->setColour (colours::trackColour (r - 100));
+                safe->track->state.setProperty ("tkColourSlot", r - 100, nullptr);
                 safe->vs.changed();
             }
         });
@@ -646,7 +656,7 @@ void Mixer::rebuild()
 void Mixer::resized()
 {
     auto r = getLocalBounds().withTrimmedTop (1);
-    const int stripW = 92;
+    const int stripW = measure::strip;                                  // 86, blue ladder
     if (master) master->setBounds (r.removeFromRight (stripW + 8).withTrimmedLeft (8));
     addBus.setBounds (r.removeFromRight (54).withSizeKeepingCentre (48, 22).withY (6));
     viewport.setBounds (r);

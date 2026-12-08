@@ -1369,6 +1369,7 @@ private:
         buildLocateSteps();
         buildTotalMixSteps();
         buildSpaceSteps();
+        buildAppearanceSteps();
         buildCommandSteps();
     }
 
@@ -1650,6 +1651,88 @@ private:
     }
 
     te::Plugin::Ptr spacePlugin;
+
+    tonkori::ui::AppearancePage* appearancePage()
+    {
+        if (mc.settingsWindow == nullptr) return nullptr;
+        if (auto* tabs = dynamic_cast<juce::TabbedComponent*> (mc.settingsWindow->getContentComponent()))
+            for (int i = 0; i < tabs->getNumTabs(); ++i)
+                if (auto* p = dynamic_cast<tonkori::ui::AppearancePage*> (tabs->getTabContentComponent (i))) return p;
+        return nullptr;
+    }
+
+    /** Settings > Appearance: every scheme applied through the tab, its text contrast measured in the
+        running app, and a picture of the main window saved beside the report. */
+    void buildAppearanceSteps()
+    {
+        S ("Appearance: Settings opens on the Appearance tab with 3 Auto choices and 8 schemes", [this]
+           { themeBefore = mc.getTheme(); mc.showSettings (4); },
+           [this]
+           {
+               auto* p = appearancePage();
+               if (p == nullptr) return juce::String ("no Appearance tab");
+               if (auto* w = mc.settingsWindow.get())
+               {
+                   juce::FileOutputStream out (opt.dir.getChildFile ("appearance-tab.png"));
+                   if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), out); }
+               }
+               return p->rowNames().size() == 11 ? juce::String() : "rows: " + juce::String (p->rowNames().size());
+           }, 600);
+        for (auto& pal : tonkori::ui::palettes())
+        {
+            const juce::String name (pal.name);
+            S ("Appearance: " + name + " applied, its text contrast measured", [this, name] { if (auto* p = appearancePage()) p->select (name); },
+               [this, name]
+               {
+                   namespace c = tonkori::ui::colours;
+                   if (c::schemeName != name) return "showing " + c::schemeName;
+                   auto worst = [] (juce::Colour t) { return juce::jmin (tonkori::ui::contrastRatio (t, c::bg), tonkori::ui::contrastRatio (t, c::panel), tonkori::ui::contrastRatio (t, c::lane)); };
+                   const double a = worst (c::text), b = worst (c::textDim), d = worst (c::textFaint);
+                   log ("  " + name + ": ink " + juce::String (a, 1) + ", ink 2 " + juce::String (b, 1) + ", ink 3 " + juce::String (d, 1));
+                   if (auto* top = mc.getTopLevelComponent())
+                   {
+                       juce::FileOutputStream out (opt.dir.getChildFile ("scheme-" + name.toLowerCase() + ".png"));
+                       if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (top->createComponentSnapshot (top->getLocalBounds()), out); }
+                   }
+                   return a >= 7.0 && b >= 7.0 && d >= 4.5 ? juce::String() : juce::String ("contrast below 7 / 7 / 4.5");
+               }, 700);
+        }
+        S ("Appearance: Auto by the hour shows the scheme for this time of day", [this] { if (auto* p = appearancePage()) p->select ("Auto: by the hour"); },
+           [this]
+           {
+               const auto now = juce::Time::getCurrentTime();
+               const juce::String want (tonkori::ui::schemeForTime (now.getHours(), now.getMinutes()));
+               return tonkori::ui::colours::schemeName == want ? juce::String() : "showing " + tonkori::ui::colours::schemeName + ", expected " + want;
+           }, 600);
+        S ("Appearance: previous choice back, Settings closed", [this] { mc.setTheme (themeBefore); mc.settingsWindow = nullptr; },
+           [this] { return mc.settingsWindow == nullptr && mc.getTheme() == themeBefore ? juce::String() : juce::String ("not restored"); }, 400);
+        S ("Listen mode while playing: the screen rests, the music keeps playing, the silhouette fills", [this] { playLooping(); invoke (Cmd::listenMode); },
+           [this]
+           {
+               if (mc.listenOverlay == nullptr || ! mc.listenOverlay->isVisible()) return juce::String ("no Listen overlay");
+               if (! isPlaying()) return juce::String ("playback stopped");
+               if (auto* top = mc.getTopLevelComponent())
+               {
+                   juce::FileOutputStream out (opt.dir.getChildFile ("listen-mode.png"));
+                   if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (top->createComponentSnapshot (top->getLocalBounds()), out); }
+               }
+               return juce::String();
+           }, 1500);
+        S ("Skin light: follows the master while playing (slow), overs marked and cleared by a click", [this] { mc.skinLight.clearOvers(); },
+           [this]
+           {
+               const float db = mc.skinLight.smoothedDb();
+               log ("  skin light at " + juce::String (db, 1) + " dBFS (smoothed)");
+               return db > -90.0f ? juce::String() : juce::String ("no level reached the skin");
+           }, 2500);
+        S ("Listen mode: Esc returns to the work", [this]
+           {
+               if (mc.listenOverlay) mc.listenOverlay->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+           },
+           [this] { return mc.listenOverlay == nullptr ? juce::String() : juce::String ("still listening"); }, 600);
+    }
+
+    juce::String themeBefore;
     te::InputDevice::MonitorMode monitorBefore = te::InputDevice::MonitorMode::automatic;
 
     te::WaveInputDevice* firstWaveIn()

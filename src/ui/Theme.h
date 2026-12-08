@@ -1,128 +1,206 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <BinaryData.h>
 
-/*  Tonkori visual language: dark, quiet surfaces; colour only where it carries meaning
-    (blue = selection/active, red = record, green = play, amber = warning). */
+/*  Tonkori visual language: "The Fourth Pavilion" (Le Corbusier, Toyo Ito, Peter Zumthor).
+    Eight schemes in four track claviers; every size from the Modulor ladders; colour only where it
+    has a job (vermilion = record and overs, ochre = the reference zone and warnings).
+    Text colours are tuned so ink and ink 2 reach 7:1 and ink 3 4.6:1 (WCAG) on every surface. */
 namespace tonkori::ui
 {
     //==============================================================================
-    /** An interface colour theme. */
+    /** Measures: two ladders after the Modulor (red from the navel height, blue its double). */
+    namespace measure
+    {
+        inline constexpr int red[]  = { 4, 6, 10, 16, 27, 43, 70, 113, 183, 296 };
+        inline constexpr int blue[] = { 8, 13, 20, 33, 53, 86, 140, 226, 366 };
+        inline constexpr int gutter = 6, hit = 16, roof = 43, ribbon = 27, ruler = 53, plinth = 70, status = 27;
+        inline constexpr int header = 226, inspector = 296, strip = 86, stripNarrow = 70, master = 140, fader = 226, faderTall = 366;
+        inline constexpr int trackCompact = 33, track = 53, trackComfort = 86, trackFocus = 140;
+        inline constexpr int toolbarTop = 53, toolbarBottom = 33;                 // 53 + 33 = 86
+        inline constexpr int mixerDock = 296;
+        /** The ladder value nearest to v (either series). */
+        inline int nearest (int v)
+        {
+            int best = red[0];
+            for (int x : red)  if (std::abs (x - v) < std::abs (best - v)) best = x;
+            for (int x : blue) if (std::abs (x - v) < std::abs (best - v)) best = x;
+            return best;
+        }
+    }
+
+    //==============================================================================
+    /** An interface colour scheme. */
     struct Palette
     {
         const char* name;
+        const char* role;              // when to use it
         bool light;
+        const char* clavier;           // the track-colour set
         juce::uint32 bg, panel, panelHi, lane, laneAlt, line, lineStrong, text, textDim, textFaint,
                      accent, record, play, warn, playhead, gain;
         std::array<juce::uint32, 10> tracks;
+        juce::uint32 lightFill, lightEdge, meterLo, meterRef, dotOff;
     };
 
     inline const std::vector<Palette>& palettes()
     {
         static const std::vector<Palette> p {
-            { "Tonkori Night", false,
-              0xff15171b, 0xff1c1f25, 0xff242830, 0xff1a1d22, 0xff1d2026, 0xff2c3139, 0xff3a404a, 0xffe4e7eb, 0xff8f97a3, 0xff5d6470,
-              0xff4c9aff, 0xffe5484d, 0xff3dd68c, 0xffffb224, 0xfff2f4f7, 0xfff5d76e,
-              { 0xff5b8def, 0xff4fb6a5, 0xffd2a24c, 0xffc9677a, 0xff8f79d9, 0xff6fae5e, 0xffd17f4f, 0xff5aa6c8, 0xffb7739d, 0xff9a9f4f } },
-            { "Lichen", false,     // grey-green stone, sage, a lichen-yellow accent
-              0xff181c19, 0xff1f2420, 0xff28302a, 0xff1c211d, 0xff1f2520, 0xff2f3830, 0xff3e4a40, 0xffe3e8dc, 0xff9aa596, 0xff667064,
-              0xffbcd065, 0xffd4644f, 0xff7fc98a, 0xffe2b74e, 0xfff0f3e6, 0xffe8d98a,
-              { 0xffa3b18a, 0xff7f9c7a, 0xffc9b46a, 0xffb98b6e, 0xff8aa3a0, 0xffbcd065, 0xff9c8fae, 0xff6f8f6a, 0xffcfa58a, 0xff8c9a5b } },
-            { "Grey-Blue", false,  // slate and dusty blue
-              0xff181c22, 0xff1f252d, 0xff283039, 0xff1c2128, 0xff1f252c, 0xff2e3640, 0xff3d4754, 0xffdde4ec, 0xff929eae, 0xff626d7c,
-              0xff82acd4, 0xffe06c6c, 0xff6cc7a2, 0xffe6b766, 0xfff2f5f9, 0xffe9d78c,
-              { 0xff82acd4, 0xff7fb5b0, 0xffc3b07c, 0xffc08a92, 0xff9a93c9, 0xff8db38a, 0xffc99a7a, 0xff6f9dbd, 0xffb08fae, 0xffa3a782 } },
-            { "Tidepool", false,   // petrol and sea-glass
-              0xff0f1a1d, 0xff142226, 0xff1b2d32, 0xff11201f, 0xff132424, 0xff21373b, 0xff2d4a4f, 0xffd8eeee, 0xff8fb3b3, 0xff5b7c7d,
-              0xff4fd1c5, 0xffe86a5c, 0xff69d48c, 0xfff0c05a, 0xffeefcfa, 0xfff0e08c,
-              { 0xff4fd1c5, 0xff5aa6c8, 0xffe0b25c, 0xffe07b6a, 0xff9d8fe0, 0xff74c486, 0xffe08f55, 0xff4f9fd1, 0xffc982b4, 0xffb7c45a } },
-            { "Ochre & Indigo", false,  // unconventional: indigo night with an ochre accent
-              0xff17162a, 0xff1f1d36, 0xff292742, 0xff1b1a2f, 0xff1e1c33, 0xff302d4c, 0xff3f3b5f, 0xffece6d8, 0xffa59fb8, 0xff6e6888,
-              0xffd9a441, 0xffe0605a, 0xff6fcf97, 0xfff2c45a, 0xfffaf3e3, 0xfff0d27a,
-              { 0xffd9a441, 0xff7f8ce0, 0xffc96f5a, 0xff5fb3a8, 0xffb88ad6, 0xff9fbf6a, 0xffe08f55, 0xff6aa6d9, 0xffd47fa6, 0xffc7c26a } },
-            { "Oxblood", false,    // unconventional: oxblood and copper
-              0xff1b1313, 0xff241919, 0xff2f2121, 0xff1f1616, 0xff231818, 0xff3a2828, 0xff4b3434, 0xffefe3dc, 0xffb39e96, 0xff7d6862,
-              0xffd98c5f, 0xffe24f4f, 0xff7fc98a, 0xffe7b65a, 0xfffbf1ea, 0xffeed48a,
-              { 0xffd98c5f, 0xffc9a86a, 0xffa86a6a, 0xff8fa38a, 0xffb58fb8, 0xffd4b48a, 0xff9a7fa6, 0xff7f9cb3, 0xffc78a8a, 0xffa3a06a } },
-            { "Lavender Dusk", false,
-              0xff1b1a22, 0xff23212c, 0xff2c2a37, 0xff1e1d26, 0xff21202a, 0xff33303f, 0xff433f52, 0xffebe7f2, 0xffa29db3, 0xff6f6a82,
-              0xffb9a3e3, 0xffe5677a, 0xff7fd1a8, 0xffeec16b, 0xfff8f5fd, 0xffefdc93,
-              { 0xffb9a3e3, 0xff8fb8e0, 0xffe0bf8a, 0xffe08fa3, 0xff9fd1c0, 0xffc8a3d9, 0xffe0a37f, 0xff7fa3d9, 0xffd99fc8, 0xffb8c48a } },
-            { "Persimmon", false,  // charcoal with a persimmon accent
-              0xff161617, 0xff1e1e20, 0xff28282b, 0xff1a1a1c, 0xff1d1d20, 0xff2e2e32, 0xff3d3d42, 0xffeeeae6, 0xff9d9a96, 0xff6a6865,
-              0xffff7a45, 0xffe5484d, 0xff3dd68c, 0xffffb224, 0xfff7f4f0, 0xfff5d76e,
-              { 0xffff7a45, 0xff5fb3a8, 0xffe8c15a, 0xffd16a8a, 0xff8f86e0, 0xff7fbf6a, 0xffe0a050, 0xff5aa6d8, 0xffc77fb8, 0xffb0b55a } },
-            { "Paper", true,       // light: warm paper, ink-blue accent
-              0xffefebe3, 0xffe6e1d6, 0xffdcd6c8, 0xfff3f0ea, 0xffece8df, 0xffcfc8b8, 0xffb8b09e, 0xff26241f, 0xff5d584e, 0xff8c8678,
-              0xff2f63a3, 0xffc8333a, 0xff1f9a5c, 0xffb7791f, 0xff1f1d19, 0xffa67c00,
-              { 0xff3f6fb5, 0xff2f8f80, 0xffa77d1f, 0xffad4a5f, 0xff6a55b5, 0xff4f8a3f, 0xffb35f2f, 0xff2f80a6, 0xff954f80, 0xff7a7f2f } },
-            { "Moss & Bone", true, // light: bone and moss
-              0xffece9df, 0xffe2ded1, 0xffd7d2c2, 0xfff1eee6, 0xffe9e6dc, 0xffcbc6b4, 0xffb3ad98, 0xff2b2e27, 0xff5e6355, 0xff8a8e80,
-              0xff5f7f3f, 0xffb8433a, 0xff2f8a4f, 0xffa8741f, 0xff22251f, 0xff8f7a1f,
-              { 0xff5f7f3f, 0xff3f7f7a, 0xff9f7f2f, 0xffa0524f, 0xff6a5f9f, 0xff7a8f3f, 0xffa8652f, 0xff3f6f8f, 0xff8f4f7a, 0xff6f6f2f } },
-            { "Fog", true,         // light: fog grey-blue
-              0xffe6eaee, 0xffdce1e7, 0xffd0d7df, 0xffeef1f4, 0xffe6eaef, 0xffc3cbd5, 0xffa9b3bf, 0xff1f2933, 0xff52606d, 0xff7b8794,
-              0xff3d6fa5, 0xffc63d45, 0xff21945d, 0xffb07a1a, 0xff15202b, 0xff9a7a10,
-              { 0xff3d6fa5, 0xff2f8a85, 0xffa1801f, 0xffaa4a62, 0xff6650b0, 0xff4f8a40, 0xffad5f30, 0xff2f7fa8, 0xff944f84, 0xff767b2f } },
+            { "Paper", "Day", true, "Terre",
+              0xFFE6E1D7, 0xFFF3F0E9, 0xFFECE8DF, 0xFFE9E5DC, 0xFFE4E0D7, 0xFFC4C0B7, 0xFFA5A29B, 0xFF1C1D1A, 0xFF494843, 0xFF65635C,
+              0xFF1C1D1A, 0xFFC4432C, 0xFF4F6A3C, 0xFF7C5D21, 0xFF1C1D1A, 0xFF1C1D1A,
+              { 0xFF5C75B9, 0xFF947129, 0xFF608049, 0xFFA16A4B, 0xFF2D8197, 0xFFA56471, 0xFF8A735E, 0xFF6D7982, 0xFF7B7A3E, 0xFF936A8D },
+              0x73FFFDF6, 0x4D1C1D1A, 0xFF3B3C37, 0xFFB0832F, 0x211C1D1A },
+            { "Concrete", "Picture", true, "Sable",
+              0xFFD3D3D3, 0xFFE2E2E2, 0xFFDADADA, 0xFFD7D7D7, 0xFFD2D2D2, 0xFFB3B3B3, 0xFF979797, 0xFF161616, 0xFF3F3F3F, 0xFF5A5A5A,
+              0xFF161616, 0xFFC4432C, 0xFF505D4D, 0xFF73551F, 0xFF161616, 0xFF161616,
+              { 0xFF606B81, 0xFF9B8C74, 0xFF5F6F5C, 0xFFA3887D, 0xFF4E7079, 0xFFA6868A, 0xFF77685B, 0xFF878F96, 0xFF78948A, 0xFF756677 },
+              0x73FFFFFF, 0x4D161616, 0xFF3A3A3A, 0xFFB0832F, 0x21161616 },
+            { "Glass", "Day, cool", true, "Ciel",
+              0xFFDEE4E7, 0xFFEEF2F4, 0xFFE5EAED, 0xFFE2E7EA, 0xFFDDE2E5, 0xFFBBC3C7, 0xFF9DA5AB, 0xFF13202A, 0xFF3D4A54, 0xFF5B656E,
+              0xFF13202A, 0xFFC4432C, 0xFF336F58, 0xFF7E5E22, 0xFF13202A, 0xFF13202A,
+              { 0xFF5B76B3, 0xFF877640, 0xFF3D8469, 0xFF976D62, 0xFF3C7E9E, 0xFF8A6D95, 0xFF75758A, 0xFF687A7E, 0xFF28828E, 0xFF847560 },
+              0x73FFFFFF, 0x4D13202A, 0xFF3B3C37, 0xFFB0832F, 0x2113202A },
+            { "Dusk", "Evening", false, "Terre",
+              0xFF34322D, 0xFF3E3C36, 0xFF393731, 0xFF36342F, 0xFF3B3833, 0xFF484640, 0xFF605D57, 0xFFEDE7DA, 0xFFD3CEC5, 0xFFACA89F,
+              0xFFEDE7DA, 0xFFE0583C, 0xFF9CBA85, 0xFFD19F4D, 0xFFF6EEDC, 0xFFEDE7DA,
+              { 0xFF9DAEF0, 0xFFD1AB69, 0xFF9CBA85, 0xFFDCA586, 0xFF77BACF, 0xFFDFA0AB, 0xFFC3AD98, 0xFFA7B2BB, 0xFFB6B37A, 0xFFCCA4C6 },
+              0x1CFFECC8, 0x57FFECC8, 0xFFEDE7DA, 0xFFD19E4B, 0x17EDE7DA },
+            { "Larch", "Evening, warm", false, "Terre",
+              0xFF2A221B, 0xFF352B22, 0xFF30271F, 0xFF2D241D, 0xFF322922, 0xFF40382F, 0xFF5A5147, 0xFFF2E6D3, 0xFFC9B9A2, 0xFFA19382,
+              0xFFF2E6D3, 0xFFE5543A, 0xFF9CBA85, 0xFFD19E4B, 0xFFF7ECDA, 0xFFF2E6D3,
+              { 0xFF9DAEF0, 0xFFD1AB69, 0xFF9CBA85, 0xFFDCA586, 0xFF77BACF, 0xFFDFA0AB, 0xFFC3AD98, 0xFFA7B2BB, 0xFFB6B37A, 0xFFCCA4C6 },
+              0x1AFFE2B4, 0x52FFE2B4, 0xFFF2E6D3, 0xFFD19E4B, 0x17F2E6D3 },
+            { "Ink", "Night", false, "Terre",
+              0xFF121311, 0xFF1B1C19, 0xFF171815, 0xFF151614, 0xFF1A1B19, 0xFF2A2A27, 0xFF454541, 0xFFE8E4DA, 0xFFAAA69B, 0xFF89857B,
+              0xFFE8E4DA, 0xFFE5543A, 0xFF9CBA85, 0xFFD19E4B, 0xFFF3EBDA, 0xFFE8E4DA,
+              { 0xFF9DAEF0, 0xFFD1AB69, 0xFF9CBA85, 0xFFDCA586, 0xFF77BACF, 0xFFDFA0AB, 0xFFC3AD98, 0xFFA7B2BB, 0xFFB6B37A, 0xFFCCA4C6 },
+              0x16FFF0D4, 0x4DFFF0D4, 0xFFE8E4DA, 0xFFD19E4B, 0x17E8E4DA },
+            { "Slate", "Dark by day", false, "Ciel",
+              0xFF161A1E, 0xFF1F252A, 0xFF1B2025, 0xFF191D21, 0xFF1E2226, 0xFF2D3135, 0xFF474B4F, 0xFFE3E8EB, 0xFFA6B0B7, 0xFF848E96,
+              0xFFE3E8EB, 0xFFE5543A, 0xFF7EBDA3, 0xFFD19E4B, 0xFFEEF3F6, 0xFFE3E8EB,
+              { 0xFF9BAFEA, 0xFFC2AF7C, 0xFF7EBDA3, 0xFFD1A79C, 0xFF81B8D7, 0xFFC4A7CD, 0xFFAEAFC3, 0xFFA3B4B7, 0xFF74BCC6, 0xFFBEAE9A },
+              0x14DCECFF, 0x4DDCECFF, 0xFFE3E8EB, 0xFFD19E4B, 0x17E3E8EB },
+            { "Signal", "High contrast", false, "Vif",
+              0xFF0A0A0A, 0xFF151515, 0xFF111111, 0xFF0D0D0D, 0xFF131313, 0xFF353535, 0xFF686868, 0xFFFFFFFF, 0xFFD6D6D6, 0xFFABABAB,
+              0xFFFFFFFF, 0xFFFF5B3D, 0xFF7DC778, 0xFFD19E4B, 0xFFFFFFFF, 0xFFFFFFFF,
+              { 0xFF9DB3FF, 0xFFE1AE45, 0xFF7DC778, 0xFFFF95C6, 0xFF11C8DF, 0xFFD8A1F8, 0xFFBBBB59, 0xFF81BDE4, 0xFFE3AA7B, 0xFF4FCAA7 },
+              0x1FFFFFFF, 0x8CFFFFFF, 0xFFFFFFFF, 0xFFD19E4B, 0x17FFFFFF },
         };
         return p;
     }
 
-    /** "Auto" pairs: one theme for macOS dark mode, one for light mode. */
-    struct AutoPair { const char* name; const char* dark; const char* light; };
+    /** "Auto" choices: by the hour (Paper, Dusk, Ink), or one scheme each for macOS light and dark mode. */
+    struct AutoPair { const char* name; const char* dark; const char* light; bool byHour; };
     inline const std::vector<AutoPair>& autoPairs()
     {
         static const std::vector<AutoPair> a {
-            { "Auto: Tonkori Night / Paper", "Tonkori Night", "Paper" },
-            { "Auto: Lichen / Moss & Bone", "Lichen", "Moss & Bone" },
-            { "Auto: Grey-Blue / Fog", "Grey-Blue", "Fog" },
+            { "Auto: by the hour", "Ink", "Paper", true },
+            { "Auto: Paper / Ink (follows macOS)", "Ink", "Paper", false },
+            { "Auto: Glass / Slate (follows macOS)", "Slate", "Glass", false },
         };
         return a;
     }
 
+    /** Auto by the hour: Paper 07:00, Dusk 17:00, Ink 21:30. */
+    inline const char* schemeForTime (int hour, int minute)
+    {
+        const int m = hour * 60 + minute;
+        if (m >= 7 * 60 && m < 17 * 60) return "Paper";
+        if (m >= 17 * 60 && m < 21 * 60 + 30) return "Dusk";
+        return "Ink";
+    }
+
+    /** Schemes from before the redesign, mapped to their nearest new scheme. */
+    inline juce::String migrateSchemeName (const juce::String& n)
+    {
+        static const std::pair<const char*, const char*> map[] = {
+            { "Tonkori Night", "Ink" }, { "Lichen", "Dusk" }, { "Grey-Blue", "Slate" }, { "Tidepool", "Slate" },
+            { "Ochre & Indigo", "Ink" }, { "Oxblood", "Larch" }, { "Lavender Dusk", "Dusk" }, { "Persimmon", "Ink" },
+            { "Moss & Bone", "Paper" }, { "Fog", "Glass" },
+            { "Auto: Tonkori Night / Paper", "Auto: Paper / Ink (follows macOS)" }, { "Auto: Lichen / Moss & Bone", "Auto: Paper / Ink (follows macOS)" },
+            { "Auto: Grey-Blue / Fog", "Auto: Glass / Slate (follows macOS)" } };
+        for (auto& [from, to] : map) if (n == from) return to;
+        return n;
+    }
+
     inline const Palette* findPalette (const juce::String& name)
     {
-        for (auto& p : palettes()) if (name == p.name) return &p;
+        const auto n = migrateSchemeName (name);
+        for (auto& p : palettes()) if (n == p.name) return &p;
         return nullptr;
+    }
+
+    /** "  ·  " as a proper UTF-8 string (a bare literal would be read as Latin-1). */
+    inline juce::String sep() { return juce::String (juce::CharPointer_UTF8 ("  \xc2\xb7  ")); }
+
+    /** WCAG 2 contrast ratio between two colours (1 to 21). */
+    inline double contrastRatio (juce::Colour a, juce::Colour b)
+    {
+        auto lum = [] (juce::Colour c)
+        {
+            auto f = [] (float v) { return v <= 0.04045f ? v / 12.92 : std::pow ((v + 0.055) / 1.055, 2.4); };
+            return 0.2126 * f (c.getFloatRed()) + 0.7152 * f (c.getFloatGreen()) + 0.0722 * f (c.getFloatBlue());
+        };
+        const double x = lum (a), y = lum (b);
+        return (juce::jmax (x, y) + 0.05) / (juce::jmin (x, y) + 0.05);
     }
 
     namespace colours
     {
-        // Set by the current theme (applyPalette); read at paint time.
-        inline juce::Colour bg         { 0xff15171b };
-        inline juce::Colour panel      { 0xff1c1f25 };
-        inline juce::Colour panelHi    { 0xff242830 };
-        inline juce::Colour lane       { 0xff1a1d22 };
-        inline juce::Colour laneAlt    { 0xff1d2026 };
-        inline juce::Colour line       { 0xff2c3139 };
-        inline juce::Colour lineStrong { 0xff3a404a };
-        inline juce::Colour text       { 0xffe4e7eb };
-        inline juce::Colour textDim    { 0xff8f97a3 };
-        inline juce::Colour textFaint  { 0xff5d6470 };
-        inline juce::Colour accent     { 0xff4c9aff };
-        inline juce::Colour record     { 0xffe5484d };
-        inline juce::Colour play       { 0xff3dd68c };
-        inline juce::Colour warn       { 0xffffb224 };
-        inline juce::Colour selection  { 0x334c9aff };
-        inline juce::Colour playhead   { 0xfff2f4f7 };
-        inline juce::Colour gain       { 0xfff5d76e };   // clip gain lines
+        // Set by the current scheme (applyPalette); read at paint time.
+        inline juce::Colour bg         { 0xff121311 };
+        inline juce::Colour panel      { 0xff1b1c19 };   // plate: raised surfaces (inspector, menus, dialogs)
+        inline juce::Colour panelHi    { 0xff171815 };   // plate 2: controls
+        inline juce::Colour lane       { 0xff151614 };   // floor
+        inline juce::Colour laneAlt    { 0xff191a17 };
+        inline juce::Colour line       { 0xff2d2e2b };
+        inline juce::Colour lineStrong { 0xff464641 };
+        inline juce::Colour text       { 0xffe8e4da };   // ink
+        inline juce::Colour textDim    { 0xffaaa69b };   // ink 2
+        inline juce::Colour textFaint  { 0xff89857b };   // ink 3
+        inline juce::Colour accent     { 0xffe8e4da };   // active states: ink, never a hue
+        inline juce::Colour record     { 0xffe5543a };   // vermilion: record and overs only
+        inline juce::Colour play       { 0xff93a676 };   // "ok" states
+        inline juce::Colour warn       { 0xffd19e4b };   // ochre
+        inline juce::Colour selection  { 0x16fff0d4 };   // light on things
+        inline juce::Colour lightEdge  { 0x4dfff0d4 };
+        inline juce::Colour playhead   { 0xfff3ebda };
+        inline juce::Colour gain       { 0xffe8e4da };   // clip gain lines
+        inline juce::Colour meterLo    { 0xffe8e4da }, meterRef { 0xffd19e4b }, meterHot { 0xffe5543a }, dotOff { 0x17e8e4da };
         inline bool lightTheme = false;
-        inline std::array<juce::uint32, 10> trackPalette { 0xff5b8def, 0xff4fb6a5, 0xffd2a24c, 0xffc9677a, 0xff8f79d9,
-                                                          0xff6fae5e, 0xffd17f4f, 0xff5aa6c8, 0xffb7739d, 0xff9a9f4f };
+        inline juce::String schemeName { "Ink" };
+        inline std::array<juce::uint32, 10> trackPalette { 0xff8197d0, 0xffd2a65a, 0xff93a676, 0xffc97c57, 0xff96b1c2,
+                                                          0xffd3a095, 0xffae9076, 0xff909ca6, 0xffabab6e, 0xffb58faa };
 
         inline juce::Colour trackColour (int index)
         {
             return juce::Colour (trackPalette[(size_t) (((index % 10) + 10) % 10)]);
         }
 
-        /** Text that reads on a coloured fill (clip headers, markers). */
+        /** A track's colour: its clavier slot (re-mixed for the current scheme), else a custom colour, else its position. */
+        inline juce::Colour trackColourFor (juce::Colour stored, int slot, int index)
+        {
+            if (slot >= 0) return trackColour (slot);
+            return stored.isTransparent() || stored == juce::Colour() ? trackColour (index) : stored;
+        }
+
+        /** Text that reads on a coloured fill (clip headers, markers, lit buttons). */
         inline juce::Colour onFill (juce::Colour fill)
         {
-            return fill.getPerceivedBrightness() > 0.55f ? juce::Colour (0xff15171b) : juce::Colour (0xfff4f4f4);
+            const auto dark = lightTheme ? text : bg, light = lightTheme ? bg : text;
+            return contrastRatio (fill, dark) >= contrastRatio (fill, light) ? dark : light;
+        }
+
+        /** Meter colour for a level in dBFS: warm ink up to the reference (-18), ochre to -3, vermilion above. */
+        inline juce::Colour forLevel (float db)
+        {
+            return db > -3.0f ? meterHot : db > -18.0f ? meterRef : meterLo;
         }
     }
 
-    /** Sets the theme's colours (paint-time colours change at once). */
+    /** Sets the scheme's colours (paint-time colours change at once). */
     inline void applyPalette (const Palette& p)
     {
         using namespace colours;
@@ -131,14 +209,54 @@ namespace tonkori::ui
         text = juce::Colour (p.text); textDim = juce::Colour (p.textDim); textFaint = juce::Colour (p.textFaint);
         accent = juce::Colour (p.accent); record = juce::Colour (p.record); play = juce::Colour (p.play); warn = juce::Colour (p.warn);
         playhead = juce::Colour (p.playhead); gain = juce::Colour (p.gain);
-        selection = accent.withAlpha (p.light ? 0.25f : 0.2f);
+        selection = juce::Colour (p.lightFill); lightEdge = juce::Colour (p.lightEdge);
+        meterLo = juce::Colour (p.meterLo); meterRef = juce::Colour (p.meterRef); meterHot = record; dotOff = juce::Colour (p.dotOff);
         lightTheme = p.light;
+        schemeName = p.name;
         trackPalette = p.tracks;
     }
+
+    //==============================================================================
+    /** The bundled faces: Instrument Sans for the interface, Geist Mono for numbers (both SIL OFL). */
+    struct Typefaces
+    {
+        juce::Typeface::Ptr regular, medium, semibold, condensed, mono, monoMedium;
+        static Typefaces& get()
+        {
+            static Typefaces t;
+            return t;
+        }
+        bool loaded() const { return regular != nullptr && mono != nullptr; }
+    private:
+        Typefaces()
+        {
+            auto load = [] (const char* data, int size) { return juce::Typeface::createSystemTypefaceFor (data, (size_t) size); };
+            regular    = load (BinaryData::InstrumentSansRegular_ttf, BinaryData::InstrumentSansRegular_ttfSize);
+            medium     = load (BinaryData::InstrumentSansMedium_ttf, BinaryData::InstrumentSansMedium_ttfSize);
+            semibold   = load (BinaryData::InstrumentSansSemiBold_ttf, BinaryData::InstrumentSansSemiBold_ttfSize);
+            condensed  = load (BinaryData::InstrumentSansSemiCondensedMedium_ttf, BinaryData::InstrumentSansSemiCondensedMedium_ttfSize);
+            mono       = load (BinaryData::GeistMonoRegular_ttf, BinaryData::GeistMonoRegular_ttfSize);
+            monoMedium = load (BinaryData::GeistMonoMedium_ttf, BinaryData::GeistMonoMedium_ttfSize);
+        }
+    };
 
     inline juce::Font font (float size, bool bold = false)
     {
         return juce::Font (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain));
+    }
+
+    /** Medium weight: names and values that should read a step above body text. */
+    inline juce::Font fontMedium (float size)
+    {
+        auto& t = Typefaces::get();
+        return t.medium != nullptr ? juce::Font (juce::FontOptions (t.medium).withHeight (size)) : font (size);
+    }
+
+    /** Semi-condensed: long names in narrow places, same family. */
+    inline juce::Font fontCondensed (float size)
+    {
+        auto& t = Typefaces::get();
+        return t.condensed != nullptr ? juce::Font (juce::FontOptions (t.condensed).withHeight (size)) : font (size);
     }
 
     inline juce::Font mono (float size, bool bold = false)
@@ -152,6 +270,21 @@ namespace tonkori::ui
     public:
         LookAndFeel() { refreshColours(); }
 
+        /** The interface face for the default sans-serif, the mono face for monospaced text. */
+        juce::Typeface::Ptr getTypefaceForFont (const juce::Font& f) override
+        {
+            auto& t = Typefaces::get();
+            const auto name = f.getTypefaceName();
+            if (name == juce::Font::getDefaultMonospacedFontName() && t.mono != nullptr) return f.isBold() ? t.monoMedium : t.mono;
+            if (name == juce::Font::getDefaultSansSerifFontName() && t.regular != nullptr)
+            {
+                if (f.isBold()) return t.semibold;
+                if (f.getTypefaceStyle() == "Medium") return t.medium;
+                return t.regular;
+            }
+            return LookAndFeel_V4::getTypefaceForFont (f);
+        }
+
         /** Re-reads the theme colours (after applyPalette). */
         void refreshColours()
         {
@@ -161,7 +294,7 @@ namespace tonkori::ui
             setColour (juce::TextButton::buttonColourId, panelHi);
             setColour (juce::TextButton::buttonOnColourId, accent);
             setColour (juce::TextButton::textColourOffId, text);
-            setColour (juce::TextButton::textColourOnId, juce::Colours::white);
+            setColour (juce::TextButton::textColourOnId, bg);
             setColour (juce::ComboBox::backgroundColourId, panelHi);
             setColour (juce::ComboBox::outlineColourId, line);
             setColour (juce::ComboBox::textColourId, text);
@@ -169,25 +302,27 @@ namespace tonkori::ui
             setColour (juce::Label::textColourId, text);
             setColour (juce::TextEditor::backgroundColourId, bg);
             setColour (juce::TextEditor::outlineColourId, line);
-            setColour (juce::TextEditor::focusedOutlineColourId, accent);
+            setColour (juce::TextEditor::focusedOutlineColourId, textDim);
             setColour (juce::TextEditor::textColourId, text);
-            setColour (juce::TextEditor::highlightColourId, accent.withAlpha (0.4f));
-            setColour (juce::CaretComponent::caretColourId, accent);
+            setColour (juce::TextEditor::highlightColourId, text.withAlpha (0.22f));
+            setColour (juce::TextEditor::highlightedTextColourId, text);
+            setColour (juce::CaretComponent::caretColourId, text);
             setColour (juce::PopupMenu::backgroundColourId, panel);
             setColour (juce::PopupMenu::textColourId, text);
-            setColour (juce::PopupMenu::highlightedBackgroundColourId, accent);
+            setColour (juce::PopupMenu::highlightedBackgroundColourId, text.withAlpha (lightTheme ? 0.10f : 0.12f));
+            setColour (juce::PopupMenu::highlightedTextColourId, text);
             setColour (juce::PopupMenu::headerTextColourId, textDim);
             setColour (juce::Slider::trackColourId, accent);
             setColour (juce::Slider::backgroundColourId, line);
             setColour (juce::Slider::thumbColourId, text);
-            setColour (juce::Slider::rotarySliderFillColourId, accent);
+            setColour (juce::Slider::rotarySliderFillColourId, textDim);
             setColour (juce::Slider::rotarySliderOutlineColourId, line);
             setColour (juce::Slider::textBoxTextColourId, text);
             setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
             setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
             setColour (juce::ScrollBar::thumbColourId, lineStrong);
             setColour (juce::ToggleButton::textColourId, text);
-            setColour (juce::ToggleButton::tickColourId, accent);
+            setColour (juce::ToggleButton::tickColourId, text);
             setColour (juce::ToggleButton::tickDisabledColourId, textFaint);
             setColour (juce::TooltipWindow::backgroundColourId, panelHi);
             setColour (juce::TooltipWindow::textColourId, text);
@@ -199,22 +334,67 @@ namespace tonkori::ui
             setColour (juce::TreeView::backgroundColourId, bg);
             setColour (juce::BubbleComponent::backgroundColourId, panelHi);
             setColour (juce::BubbleComponent::outlineColourId, line);
+            setColour (juce::TabbedButtonBar::tabOutlineColourId, line);
+            setColour (juce::TabbedButtonBar::frontOutlineColourId, lineStrong);
+            setColour (juce::TabbedButtonBar::tabTextColourId, textDim);
+            setColour (juce::TabbedButtonBar::frontTextColourId, text);
+            setColour (juce::TabbedComponent::backgroundColourId, panel);
+            setColour (juce::TabbedComponent::outlineColourId, line);
+            setColour (juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
+            setColour (juce::ProgressBar::foregroundColourId, text);
+            setColour (juce::ProgressBar::backgroundColourId, panelHi);
+        }
+
+        /** Buttons are plates: a matte fill and a hairline, rounded on the 6 px gutter; lit (toggled)
+            buttons take their on-colour (ink unless a job colour is given) and text chosen by contrast. */
+        static juce::Colour buttonFill (juce::Button& b, juce::Colour bgColour, bool highlighted, bool down)
+        {
+            auto base = b.getToggleState() ? b.findColour (juce::TextButton::buttonOnColourId) : bgColour;
+            if (! b.isEnabled()) base = base.withMultipliedAlpha (0.4f);
+            const auto towards = colours::lightTheme ? juce::Colours::black : juce::Colours::white;
+            if (down) base = base.interpolatedWith (towards, 0.12f);
+            else if (highlighted) base = base.interpolatedWith (towards, 0.06f);
+            return base;
         }
 
         void drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& bgColour,
                                    bool highlighted, bool down) override
         {
             auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-            const bool on = b.getToggleState();
-            auto base = on ? b.findColour (juce::TextButton::buttonOnColourId) : bgColour;
-            if (! b.isEnabled()) base = base.withMultipliedAlpha (0.4f);
-            if (down) base = base.brighter (0.15f);
-            else if (highlighted) base = base.brighter (0.07f);
-
+            const float radius = juce::jmin ((float) measure::gutter, r.getHeight() * 0.5f);
+            const auto base = buttonFill (b, bgColour, highlighted, down);
             g.setColour (base);
-            g.fillRoundedRectangle (r, 4.0f);
-            g.setColour (on ? base.brighter (0.2f) : colours::line);
-            g.drawRoundedRectangle (r, 4.0f, 1.0f);
+            g.fillRoundedRectangle (r, radius);
+            g.setColour (b.getToggleState() ? base : colours::line);
+            g.drawRoundedRectangle (r, radius, 1.0f);
+        }
+
+        void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool highlighted, bool down) override
+        {
+            const auto fill = buttonFill (b, b.findColour (juce::TextButton::buttonColourId), highlighted, down);
+            auto col = b.getToggleState() ? colours::onFill (fill) : b.findColour (juce::TextButton::textColourOffId);
+            if (! b.getToggleState() && contrastRatio (col, fill) < 3.0) col = colours::onFill (fill);
+            g.setFont (getTextButtonFont (b, b.getHeight()));
+            g.setColour (col.withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.5f));
+            const int yIndent = juce::jmin (4, b.proportionOfHeight (0.3f));
+            const int cornerSize = juce::jmin (b.getHeight(), b.getWidth()) / 2;
+            const int fontHeight = juce::roundToInt (getTextButtonFont (b, b.getHeight()).getHeight() * 0.6f);
+            const int leftIndent = juce::jmin (fontHeight, 2 + cornerSize / (b.isConnectedOnLeft() ? 4 : 2));
+            const int rightIndent = juce::jmin (fontHeight, 2 + cornerSize / (b.isConnectedOnRight() ? 4 : 2));
+            const int textWidth = b.getWidth() - leftIndent - rightIndent;
+            if (textWidth > 0)
+                g.drawFittedText (b.getButtonText(), leftIndent, yIndent, textWidth, b.getHeight() - yIndent * 2, juce::Justification::centred, 2);
+        }
+
+        void drawTabButton (juce::TabBarButton& b, juce::Graphics& g, bool over, bool) override
+        {
+            auto r = b.getActiveArea().toFloat();
+            const bool front = b.isFrontTab();
+            if (front) { g.setColour (colours::panel); g.fillRect (r); }
+            g.setColour (front ? colours::text : (over ? colours::text : colours::textDim));
+            g.setFont (font (12.5f, front));
+            g.drawText (b.getButtonText(), r, juce::Justification::centred, true);
+            if (front) { g.setColour (colours::text); g.fillRect (r.removeFromBottom (2.0f).reduced (r.getWidth() * 0.18f, 0.0f)); }
         }
 
         juce::Font getTextButtonFont (juce::TextButton&, int h) override
@@ -300,7 +480,8 @@ namespace tonkori::ui
         using Drawer = std::function<void (juce::Graphics&, juce::Rectangle<float>, juce::Colour)>;
 
         IconButton (const juce::String& name, Drawer d, juce::Colour onColour = colours::accent)
-            : Button (name), drawer (std::move (d)), onCol (onColour)
+            : Button (name), drawer (std::move (d)), onCol (onColour),
+              role (onColour == colours::accent ? Role::accent : onColour == colours::play ? Role::ok : onColour == colours::record ? Role::record : Role::fixed)
         {
             setWantsKeyboardFocus (false);
         }
@@ -309,6 +490,7 @@ namespace tonkori::ui
         {
             auto r = getLocalBounds().toFloat().reduced (1.0f);
             const bool on = getToggleState();
+            const auto onCol = role == Role::accent ? colours::accent : role == Role::ok ? colours::play : role == Role::record ? colours::record : this->onCol;
             g.setColour (on ? onCol.withAlpha (0.22f) : (hi ? colours::panelHi.brighter (0.06f) : colours::panelHi));
             if (down) g.setColour (colours::panelHi.brighter (0.15f));
             g.fillRoundedRectangle (r, 5.0f);
@@ -318,8 +500,10 @@ namespace tonkori::ui
         }
 
     private:
+        enum class Role { accent, ok, record, fixed };
         Drawer drawer;
         juce::Colour onCol;
+        Role role;
     };
 
     namespace icons

@@ -213,9 +213,34 @@ Right-click an audio clip → **Convert to MIDI** (also in the Clip menu):
 
 The notes land on a new track right under the clip, at the same place on the timeline, with an instrument that plays them at once (Tonkori's synth for melody and harmony, a small drum kit for drums). Swap the instrument from the track's plug-ins. Accuracy is measured in every build's self-test.
 
-## Interface colours
+## Appearance: eight schemes, one measure
 
-**View → Interface Colours**: dark themes (Tonkori Night, Lichen, Grey-Blue, Tidepool, Ochre & Indigo, Oxblood, Lavender Dusk, Persimmon), light themes (Paper, Moss & Bone, Fog), and three **Auto** pairs that follow macOS light / dark mode (Tonkori Night / Paper, Lichen / Moss & Bone, Grey-Blue / Fog). *Surprise me* picks one at random. The change is immediate and remembered.
+**Settings → Appearance** (or **View → Interface Colors**) chooses the scheme. Every row is drawn in its own colors, with its ten track colors and its measured text contrast, so you choose by looking. The change is immediate and remembered.
+
+| Scheme | For | Track colors |
+|---|---|---|
+| Paper | day | Terre (earth pigments) |
+| Concrete | picture work (exact neutral greys, no color cast near video) | Sable (two lightness steps) |
+| Glass | day, cool | Ciel |
+| Dusk | evening | Terre |
+| Larch | evening, warm | Terre |
+| Ink | night | Terre |
+| Slate | dark by day | Ciel |
+| Signal | high contrast | Vif |
+
+**Auto** choices: *by the hour* (Paper from 07:00, Dusk from 17:00, Ink from 21:30, checked every minute), *Paper / Ink* and *Glass / Slate*, which follow macOS light and dark mode. If you had chosen one of the old schemes, Tonkori opens in the nearest new one.
+
+Every scheme is tested in every build: text reaches 7:1 contrast (WCAG AAA), quiet text at least 4.6:1; within a set of track colors all ten have the same lightness (so no track shouts), each is clearly distinct from the others (CIELAB ΔE ≥ 10) and from the record color (ΔE ≥ 25). Vermilion means recording, the top 3 dB of a meter and overs, nothing else.
+
+**Type:** Instrument Sans for the interface, Geist Mono with tabular figures for timecode and numbers, both bundled (SIL Open Font License), so the app looks the same on every Mac.
+
+**Measure:** sizes come from Le Corbusier's Modulor ladders (red 4 6 10 16 27 43 70 113 183 296, blue 8 13 20 33 53 86 140 226 366): track heights 33 / 53 / 86 / 140, track header 226, mixer strip 86, Inspector 296, ruler 53, status bar 27.
+
+**Light, not boxes:** the time selection is a band of light with a lit edge; meters are perforated, the dots lighting in the meter's zones (below −18, to −3, above −3 dBFS) with an exact peak-hold line.
+
+**Skin light:** the 3-pixel line along the top of the window is the master level as light, a 3-second average: ink when quiet, ochre above −18 dBFS. Where the master goes over (above −0.3 dBFS) a vermilion mark stays at that place in the session. Click the line to clear the marks.
+
+**Listen Mode (View → Listen Mode, Ctrl Opt L):** the screen goes dark except for a horizon line, the shape of what has played, the playhead and the timecode, so you listen instead of watching. Transport keys still work. Esc or a click returns.
 
 ## Right-click and zoom
 
@@ -295,6 +320,7 @@ Tonkori talks to TotalMix FX 2.1 or later over its **Global OSC** interface, whi
 - **Build 29:** floating mixer and transport. Fixes: adding an insert from a mixer strip crashed on a Mac with a large plug-in library (a vendor with more than 28 plug-ins made the insert menu split itself forever); the master took only 4 plug-ins and a track 16 (counting its fader, meter and sends), past which inserting silently did nothing (now 24 and 48, and a full chain says so); the engine's Impulse Response never inserted; menu actions held raw pointers to mixer strips, tracks and sessions that could be gone when chosen. Every command in every menu is now run three times while playing (with a clip selected, a time range, nothing), with the mixer strips' inserts on the master and a track, in every build on the build Mac.
 - **Build 32:** live transport and nudge (Home, End and Play from Session Start jump while playing; nudge by grid, 1 sample, 1/10/100 ms, 1 frame or 1 bar, on clips, the time selection, or the playhead while playing). RME TotalMix FX over Global OSC: record-path check, zero-latency monitoring of armed tracks, control room, session snapshot, bit-exact loopback test. 64-bit float summing; sample-rate conversion on import (140 dB SRC); best sinc for clips the engine resamples live. Fix: the latency test played and recorded the wrong channels when some of the interface's channels were off.
 - **Build 33:** room correction measured in the DAW and written into TotalMix FX's Room EQ (bands, delay, level); calibrated listening level, recalled per session; clock watch; headphone mixes driving TotalMix submixes from the session, with zero-latency live inputs; 64-bit plug-in processing for any plug-in that supports it (engine patch). New processors: Reverb (16-line FDN), Space (zero-latency convolution), Halo (sympathetic strings that follow the harmony), and Capture a Space for your own impulse responses. Fixes: the built-in plug-in menu hid any processor whose category wasn't in the standard list.
+- **Build 35:** the design language in code. Eight color schemes and four track-color sets, Auto by the hour or by macOS appearance, a Settings → Appearance page; bundled Instrument Sans and Geist Mono; Modulor measurements; perforated meters; the selection as light; the skin light with over marks; Listen Mode. Each scheme's contrast and each track-color set's lightness and separation are tested in every build.
 - **Next:** Claude integration (analysis and processing in the session), then the 3D interface; after that immersive mixing, stem separation and polyphonic notes, clip launcher, scripting, composer video tools.
 - **M3, launcher:** clip-grid view on the same clips.
 - **M4, decomposition:** stem separation, note objects, the transparent render rule.

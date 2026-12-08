@@ -38,19 +38,39 @@ namespace tonkori::ui::themes
         for (auto* child : c.getChildren()) remap (*child, from, to);
     }
 
-    /** Resolves a stored choice (a theme name or an Auto pair) to the palette to show now. */
-    inline const Palette& resolve (const juce::String& choice)
+    /** Resolves a stored choice (a scheme name or an Auto choice) to the palette to show now. */
+    inline const Palette& resolve (const juce::String& stored)
     {
+        const auto choice = migrateSchemeName (stored);
         for (auto& a : autoPairs())
             if (choice == a.name)
+            {
+                if (a.byHour)
+                {
+                    const auto now = juce::Time::getCurrentTime();
+                    if (auto* p = findPalette (schemeForTime (now.getHours(), now.getMinutes()))) return *p;
+                }
                 if (auto* p = findPalette (juce::Desktop::getInstance().isDarkModeActive() ? a.dark : a.light)) return *p;
+            }
         if (auto* p = findPalette (choice)) return *p;
+        if (auto* p = findPalette ("Ink")) return *p;
         return palettes().front();
     }
 
+    /** The scheme chosen when nothing has been stored yet. */
+    inline juce::String defaultChoice() { return "Auto: by the hour"; }
+
     inline bool isAuto (const juce::String& choice)
     {
-        for (auto& a : autoPairs()) if (choice == a.name) return true;
+        const auto c = migrateSchemeName (choice);
+        for (auto& a : autoPairs()) if (c == a.name) return true;
+        return false;
+    }
+
+    inline bool isByHour (const juce::String& choice)
+    {
+        const auto c = migrateSchemeName (choice);
+        for (auto& a : autoPairs()) if (c == a.name) return a.byHour;
         return false;
     }
 
@@ -62,32 +82,46 @@ namespace tonkori::ui::themes
         const auto after = currentNamedColours();
         laf.refreshColours();
         auto& d = juce::Desktop::getInstance();
+        std::function<void (juce::Component&)> recolourText = [&] (juce::Component& c)
+        {
+            if (auto* te = dynamic_cast<juce::TextEditor*> (&c)) te->applyColourToAllText (te->findColour (juce::TextEditor::textColourId), true);
+            for (auto* child : c.getChildren()) recolourText (*child);
+        };
         for (int i = 0; i < d.getNumComponents(); ++i)
             if (auto* c = d.getComponent (i))
             {
                 remap (*c, before, after);
                 c->sendLookAndFeelChange();
+                recolourText (*c);
                 c->repaint();
             }
     }
 
-    /** Re-applies an Auto theme when macOS switches between light and dark. */
-    class Watcher : private juce::DarkModeSettingListener
+    /** Re-applies an Auto choice when macOS switches between light and dark, or when the hour moves
+        Paper to Dusk to Ink (checked once a minute; nothing repaints unless the scheme changes). */
+    class Watcher : private juce::DarkModeSettingListener, private juce::Timer
     {
     public:
-        Watcher (LookAndFeel& l, std::function<juce::String()> currentChoice) : laf (l), choice (std::move (currentChoice))
+        Watcher (LookAndFeel& l, std::function<juce::String()> currentChoice, std::function<void()> afterChange = {})
+            : laf (l), choice (std::move (currentChoice)), changed (std::move (afterChange))
         {
             juce::Desktop::getInstance().addDarkModeSettingListener (this);
+            startTimer (60 * 1000);
         }
         ~Watcher() override { juce::Desktop::getInstance().removeDarkModeSettingListener (this); }
 
     private:
         LookAndFeel& laf;
         std::function<juce::String()> choice;
-        void darkModeSettingChanged() override
+        std::function<void()> changed;
+        void reapply()
         {
             const auto c = choice();
-            if (isAuto (c)) apply (c, laf);
+            if (! isAuto (c) || colours::schemeName == resolve (c).name) return;
+            apply (c, laf);
+            if (changed) changed();
         }
+        void darkModeSettingChanged() override { reapply(); }
+        void timerCallback() override { reapply(); }
     };
 }

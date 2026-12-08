@@ -19,6 +19,8 @@
 #include "ui/FloatingWindow.h"
 #include "ui/TransportPanel.h"
 #include "ui/TotalMixPanel.h"
+#include "ui/ListenMode.h"
+#include "ui/SkinLight.h"
 #include "ui/SpaceCapture.h"
 #include "engine/ClockWatch.h"
 #include "ui/Toolbar.h"
@@ -126,7 +128,9 @@ namespace Cmd
         // RME TotalMix FX
         totalMixWindow,
         // the Space reverb's room capture
-        captureSpace
+        captureSpace,
+        // the screen rests while you listen
+        listenMode
     };
 }
 
@@ -208,7 +212,9 @@ public:
 private:
     tonkori::ui::LookAndFeel lookAndFeel;
     std::unique_ptr<tonkori::ui::themes::Watcher> themeWatcher;
-    void setTheme (const juce::String& choice);
+    void setTheme (const juce::String& choice) override;
+    juce::String getTheme() override;
+    void themeChanged();
     te::Engine engine { ProjectInfo::projectName, std::make_unique<TonkoriUIBehaviour>(),
                         std::make_unique<tonkori::EngineBehaviour>() };
     te::SelectionManager selectionManager { engine };
@@ -298,6 +304,11 @@ private:
     void showTotalMixWindow (bool show);
     std::unique_ptr<tonkori::ui::FloatingWindow> captureWindow;
     void showCaptureWindow (bool show);
+    void toggleListen();
+    std::unique_ptr<tonkori::ui::ListenOverlay> listenOverlay;
+    tonkori::ui::SkinLight skinLight;
+    te::LevelMeasurer::Client listenClient;
+    te::EditPlaybackContext* listenContext = nullptr;
     std::unique_ptr<tonkori::ui::FloatingLevels> floatingLevels;
     bool transportWanted = false;                         // open: reopened with the next session
     bool mixerDocked() { return props().getBoolValue ("tkMixerDocked", false); }

@@ -299,12 +299,12 @@ namespace tonkori::ui
         //==============================================================================
         int getTrackHeight (const te::Track& t) const
         {
-            return juce::jlimit (36, 400, (int) t.state.getProperty ("tkHeight", 84));
+            return juce::jlimit (33, 366, (int) t.state.getProperty ("tkHeight", 86));   // blue ladder: 33 compact, 86 default
         }
 
         void setTrackHeight (te::Track& t, int h)
         {
-            t.state.setProperty ("tkHeight", juce::jlimit (36, 400, h), nullptr);
+            t.state.setProperty ("tkHeight", juce::jlimit (33, 366, h), nullptr);
             changed();
         }
     };

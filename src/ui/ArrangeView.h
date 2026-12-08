@@ -39,8 +39,8 @@ namespace tonkori::ui
         void fitToSession();
         juce::Rectangle<int> getScreenBoundsOfClip (te::Clip&) const;
 
-        static constexpr int headerWidth = 236;
-        static constexpr int rulerBaseHeight = 54, tempoStripHeight = 38, cdStripHeight = 30;
+        static constexpr int headerWidth = 226;                          // measure::header (blue ladder)
+        static constexpr int rulerBaseHeight = 53, tempoStripHeight = 33, cdStripHeight = 27;   // Modulor ladders (see Theme.h measure)
         /** The CD strip asks for the CD / DDP window (a track index, or -1). */
         std::function<void (int track)> onOpenCdWindow;
         int rulerHeight() const;

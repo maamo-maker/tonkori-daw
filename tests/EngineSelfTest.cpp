@@ -705,6 +705,13 @@ int main (int argc, char* argv[])
                 spacetest::spaceTests (dir);
                 spacetest::haloTests();
             }
+            if (all || only.contains ("41"))
+            {
+                std::cout << "[41] Appearance: eight schemes, contrast, Auto by the hour, Modulor ladders, bundled faces" << std::endl;
+                themetest::schemeTests();
+                themetest::choiceTests();
+                themetest::measureAndTypeTests();
+            }
         };
         if (! only.isEmpty())
         {

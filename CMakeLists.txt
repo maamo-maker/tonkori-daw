@@ -152,7 +152,10 @@ if (APPLE)
 endif()
 
 # Music font for the score view: Bravura (Steinberg, SIL Open Font License, see resources/fonts)
-juce_add_binary_data(TonkoriFonts SOURCES resources/fonts/Bravura.otf)
+# Interface faces: Instrument Sans and Geist Mono (SIL Open Font License, see resources/fonts)
+juce_add_binary_data(TonkoriFonts SOURCES resources/fonts/Bravura.otf
+    resources/fonts/InstrumentSans-Regular.ttf resources/fonts/InstrumentSans-Medium.ttf resources/fonts/InstrumentSans-SemiBold.ttf
+    resources/fonts/InstrumentSansSemiCondensed-Medium.ttf resources/fonts/GeistMono-Regular.ttf resources/fonts/GeistMono-Medium.ttf)
 set_target_properties(TonkoriFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 tonkori_configure(TonkoriDAW)
@@ -177,6 +180,7 @@ if (TONKORI_BUILD_TESTS)
     juce_generate_juce_header(TonkoriSelfTest)
     target_sources(TonkoriSelfTest PRIVATE tests/EngineSelfTest.cpp ${TONKORI_ENGINE_SOURCES})
     tonkori_configure(TonkoriSelfTest)
+    target_link_libraries(TonkoriSelfTest PRIVATE TonkoriFonts)
     # On the Mac the test also scans Apple's Audio Units through the plug-in scan helper code.
     # It also hosts the Tonkori Notes VST3 (live mode, and ARA through the engine, as the app does).
     if (APPLE)

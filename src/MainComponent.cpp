@@ -190,6 +190,7 @@ namespace
             { Cmd::transportWindow,    "Floating Transport",      "View", { KP (KP::numberPad1, cmdKey, 0), KP ('1', cmdKey | altKey, 0) } },
             { Cmd::totalMixWindow,     "RME TotalMix FX...",      "View", {} },
             { Cmd::captureSpace,       "Capture a Space...",      "View", {} },
+            { Cmd::listenMode,         "Listen Mode",             "View", { KP ('l', ctrlKey | altKey, 0) } },
             { Cmd::toggleInspector,    "Show/Hide Inspector",     "View", { KP ('i', cmdKey | altKey, 0) } },
             { Cmd::videoWindow,        "Show/Hide Video Window",  "View", { KP ('9', cmdKey | altKey, 0) } },
             { Cmd::loudnessWindow,     "Loudness Meter",          "View", { KP ('u', cmdKey | altKey, 0) } },
@@ -251,8 +252,14 @@ MainComponent::MainComponent()
     te::ExternalPlugin::crashCallback() = [this] (te::ExternalPlugin& p) { onPluginCrashed (p); };
 
     juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
-    tonkori::ui::themes::apply (props().getValue ("tkTheme", "Tonkori Night"), lookAndFeel);
-    themeWatcher = std::make_unique<tonkori::ui::themes::Watcher> (lookAndFeel, [this] { return props().getValue ("tkTheme", "Tonkori Night"); });
+    juce::Typeface::clearTypefaceCache();                          // the bundled faces from now on
+    tonkori::ui::themes::apply (getTheme(), lookAndFeel);
+    themeWatcher = std::make_unique<tonkori::ui::themes::Watcher> (lookAndFeel, [this] { return getTheme(); },
+                                                                   [this] { themeChanged(); });
+    skinLight.context = [this] { return edit ? edit->getCurrentPlaybackContext() : nullptr; };
+    skinLight.position = [this] { return edit ? edit->getTransport().getPosition().inSeconds() : 0.0; };
+    skinLight.length = [this] { return edit ? edit->getLength().inSeconds() : 1.0; };
+    addAndMakeVisible (skinLight);
     tonkori::EngineProfile::applyGlobal();
     tonkori::EngineProfile::applyToEngine (engine);                // 64-bit float summing
 
@@ -362,6 +369,8 @@ MainComponent::MainComponent()
 MainComponent::~MainComponent()
 {
     robot = nullptr;
+    if (listenOverlay) toggleListen();
+    skinLight.shutdown();
     tonkori::fx::spaceCaptureHook() = nullptr;
     captureWindow = nullptr;
     totalMixWindow = nullptr;
@@ -557,6 +566,9 @@ void MainComponent::loadEdit (const juce::File& requested)
             if (p->windowState != nullptr) p->windowState->closeWindowExplicitly();
     }
 
+    skinLight.detach();                                            // let go of the old session's playback context first
+    if (listenOverlay) toggleListen();
+    skinLight.clearOvers();
     edit = std::move (next);
 
     edit->playInStopEnabled = true;
@@ -1735,14 +1747,62 @@ void MainComponent::openMidiEditor (te::MidiClip& clip, int v)
     else midiEditorWindow->open (clip, view);
 }
 
+juce::String MainComponent::getTheme()
+{
+    return tonkori::ui::migrateSchemeName (props().getValue ("tkTheme", tonkori::ui::themes::defaultChoice()));
+}
+
+void MainComponent::themeChanged()
+{
+    if (auto* w = findParentComponentOfClass<juce::DocumentWindow>()) w->setBackgroundColour (tonkori::ui::colours::bg);
+    if (view) view->changed();
+    menuItemsChanged();
+}
+
+void MainComponent::toggleListen()
+{
+    if (listenOverlay != nullptr)
+    {
+        if (listenContext != nullptr && edit != nullptr && edit->getCurrentPlaybackContext() == listenContext)
+            listenContext->masterLevels.removeClient (listenClient);     // only while that context still exists
+        listenContext = nullptr;
+        listenOverlay = nullptr;
+        commandManager.commandStatusChanged();
+        grabKeyboardFocus();
+        return;
+    }
+    if (edit == nullptr) return;
+    listenContext = edit->getCurrentPlaybackContext();
+    if (listenContext != nullptr) listenContext->masterLevels.addClient (listenClient);
+    tonkori::ui::ListenOverlay::Source src;
+    src.position = [this] { return edit ? edit->getTransport().getPosition().inSeconds() : 0.0; };
+    src.length = [this] { return edit ? juce::jmax (1.0, edit->getLength().inSeconds()) : 1.0; };
+    src.playing = [this] { return edit != nullptr && edit->getTransport().isPlaying(); };
+    src.timecode = [this]
+    {
+        const int s = (int) (edit ? edit->getTransport().getPosition().inSeconds() : 0.0);
+        return juce::String::formatted ("%02d:%02d:%02d", s / 3600, (s / 60) % 60, s % 60);
+    };
+    src.level = [this]
+    {
+        if (listenContext == nullptr || edit == nullptr || edit->getCurrentPlaybackContext() != listenContext) return 0.0f;
+        const float db = juce::jmax (listenClient.getAndClearAudioLevel (0).dB, listenClient.getAndClearAudioLevel (1).dB);
+        return juce::jlimit (0.0f, 1.0f, (db + 48.0f) / 48.0f);
+    };
+    listenOverlay = std::make_unique<tonkori::ui::ListenOverlay> (std::move (src), [this] { if (listenOverlay) toggleListen(); });
+    addAndMakeVisible (*listenOverlay);
+    listenOverlay->setBounds (getLocalBounds());
+    listenOverlay->toFront (true);
+    listenOverlay->grabKeyboardFocus();
+    commandManager.commandStatusChanged();
+}
+
 void MainComponent::setTheme (const juce::String& choice)
 {
     props().setValue ("tkTheme", choice);
     tonkori::ui::themes::apply (choice, lookAndFeel);
-    if (auto* w = findParentComponentOfClass<juce::DocumentWindow>()) w->setBackgroundColour (tonkori::ui::colours::bg);
-    if (view) view->changed();
-    menuItemsChanged();
-    statusBar.flashMessage ("Interface colours: " + choice);
+    themeChanged();
+    statusBar.flashMessage ("Interface colors: " + choice + (tonkori::ui::themes::isAuto (choice) ? " (now " + tonkori::ui::colours::schemeName + ")" : juce::String()));
 }
 
 void MainComponent::convertToMidi (int kindIndex)
@@ -3648,21 +3708,24 @@ void MainComponent::paint (juce::Graphics& g)
 void MainComponent::resized()
 {
     auto r = getLocalBounds();
-    statusBar.setBounds (r.removeFromBottom (26));
+    statusBar.setBounds (r.removeFromBottom (tui::measure::status));
     if (toolbar) toolbar->setBounds (r.removeFromTop (tui::Toolbar::totalHeight));
 
     if (view && mixer && mixer->getParentComponent() == this)
     {
         const bool docked = view->showMixer && mixerWindow == nullptr;
         mixer->setVisible (docked);
-        if (docked) mixer->setBounds (r.removeFromBottom (juce::jmin (300, r.getHeight() / 2)));
+        if (docked) mixer->setBounds (r.removeFromBottom (juce::jmin (tui::measure::mixerDock, r.getHeight() / 2)));
     }
     if (view && inspector)
     {
         inspector->setVisible (view->showInspector);
-        if (view->showInspector) inspector->setBounds (r.removeFromRight (318));
+        if (view->showInspector) inspector->setBounds (r.removeFromRight (tui::measure::inspector));
     }
     if (arrange) arrange->setBounds (r);
+    skinLight.setBounds (0, 0, getWidth(), 3);
+    skinLight.toFront (false);
+    if (listenOverlay) listenOverlay->setBounds (getLocalBounds());
 }
 
 //==============================================================================
@@ -3708,6 +3771,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::transportWindow: info.setTicked (transportWindow != nullptr); break;
         case Cmd::totalMixWindow:  info.setTicked (totalMixWindow != nullptr); break;
         case Cmd::captureSpace:    info.setTicked (captureWindow != nullptr); break;
+        case Cmd::listenMode:      info.setTicked (listenOverlay != nullptr); break;
         case Cmd::toggleInspector: info.setTicked (view->showInspector); break;
         case Cmd::toggleAutoFade:  info.setTicked (fades::isAutoFadeOn (*edit)); break;
         case Cmd::snapToggle:    info.setTicked (view->mode == tui::EditMode::grid); break;
@@ -3965,6 +4029,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::transportWindow: showTransportWindow (transportWindow == nullptr); break;
         case Cmd::totalMixWindow:  showTotalMixWindow (totalMixWindow == nullptr); break;
         case Cmd::captureSpace:    showCaptureWindow (captureWindow == nullptr); break;
+        case Cmd::listenMode:      toggleListen(); break;
         case Cmd::toggleInspector: vs.showInspector = ! vs.showInspector; resized(); break;
 
         case Cmd::insertAudioTrack: insertTrack (false); break;
@@ -4224,24 +4289,17 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::showTempoTrack, Cmd::showCdStrip });
             {
                 namespace th = tonkori::ui;
-                const auto current = props().getValue ("tkTheme", "Tonkori Night");
+                const auto current = getTheme();
                 juce::PopupMenu themesMenu;
-                themesMenu.addSectionHeader ("Dark");
-                for (auto& p : th::palettes()) if (! p.light) themesMenu.addItem (p.name, true, current == p.name, [this, n = juce::String (p.name)] { setTheme (n); });
-                themesMenu.addSectionHeader ("Light");
-                for (auto& p : th::palettes()) if (p.light) themesMenu.addItem (p.name, true, current == p.name, [this, n = juce::String (p.name)] { setTheme (n); });
-                themesMenu.addSectionHeader ("Follow macOS light / dark");
+                themesMenu.addSectionHeader ("Auto");
                 for (auto& a : th::autoPairs()) themesMenu.addItem (a.name, true, current == a.name, [this, n = juce::String (a.name)] { setTheme (n); });
+                themesMenu.addSectionHeader ("Light");
+                for (auto& p : th::palettes()) if (p.light) themesMenu.addItem (juce::String (p.name) + th::sep() + p.role, true, current == p.name, [this, n = juce::String (p.name)] { setTheme (n); });
+                themesMenu.addSectionHeader ("Dark");
+                for (auto& p : th::palettes()) if (! p.light) themesMenu.addItem (juce::String (p.name) + th::sep() + p.role, true, current == p.name, [this, n = juce::String (p.name)] { setTheme (n); });
                 themesMenu.addSeparator();
-                themesMenu.addItem ("Surprise me", [this]
-                {
-                    auto& all = tonkori::ui::palettes();
-                    const auto cur = props().getValue ("tkTheme");
-                    juce::String pick = cur;
-                    while (pick == cur) pick = all[(size_t) juce::Random::getSystemRandom().nextInt ((int) all.size())].name;
-                    setTheme (pick);
-                });
-                m.addSubMenu ("Interface Colours", themesMenu);
+                themesMenu.addItem ("Appearance Settings...", [this] { showSettings (4); });
+                m.addSubMenu ("Interface Colors", themesMenu);
                 m.addSeparator();
             }
             add (m, { Cmd::follow, Cmd::toggleGainLines }); m.addSeparator();
@@ -4273,6 +4331,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         }
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace }); m.addSeparator();
+            add (m, { Cmd::listenMode }); m.addSeparator();
             add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help

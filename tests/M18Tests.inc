@@ -978,3 +978,100 @@ namespace spacetest
         check (worst / scale < 1e-6, "Processor base: the 64-bit path matches the 32-bit one to float precision (" + juce::String (20 * std::log10 (worst / scale + 1e-300), 1) + " dB)");
     }
 }
+
+//==============================================================================
+// [41] Appearance: the eight schemes, their measured contrast, the record colour's uniqueness,
+//      old names, Auto by the hour, the Modulor ladders and the bundled faces.
+#include "ui/Themes.h"
+namespace themetest
+{
+    using namespace tonkori;
+
+    /** sRGB to CIELAB (D65). */
+    static std::array<float, 3> lab (juce::Colour c)
+    {
+        auto lin = [] (float v) { return v <= 0.04045f ? v / 12.92f : std::pow ((v + 0.055f) / 1.055f, 2.4f); };
+        const float r = lin (c.getFloatRed()), g = lin (c.getFloatGreen()), b = lin (c.getFloatBlue());
+        const float x = (0.4124564f * r + 0.3575761f * g + 0.1804375f * b) / 0.95047f, y = 0.2126729f * r + 0.7151522f * g + 0.0721750f * b,
+                    z = (0.0193339f * r + 0.1191920f * g + 0.9503041f * b) / 1.08883f;
+        auto f = [] (float t) { return t > 216.0f / 24389.0f ? std::cbrt (t) : (24389.0f / 27.0f * t + 16.0f) / 116.0f; };
+        return { 116.0f * f (y) - 16.0f, 500.0f * (f (x) - f (y)), 200.0f * (f (y) - f (z)) };
+    }
+    static float deltaE (const std::array<float, 3>& a, const std::array<float, 3>& b) { return std::hypot (a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+
+    static void schemeTests()
+    {
+        const auto& all = ui::palettes();
+        check (all.size() == 8, "eight schemes (" + juce::String ((int) all.size()) + ")");
+        juce::StringArray names;
+        for (auto& p : all)
+        {
+            names.add (p.name);
+            const juce::Colour bg (p.bg), plate (p.panel), floor (p.lane), rec (p.record);
+            auto worst = [&] (juce::uint32 c) { const juce::Colour t (c); return juce::jmin (ui::contrastRatio (t, bg), ui::contrastRatio (t, plate), ui::contrastRatio (t, floor)); };
+            const double a = worst (p.text), b = worst (p.textDim), c = worst (p.textFaint), w = worst (p.warn), ok = worst (p.play);
+            check (a >= 7.0 && b >= 7.0 && c >= 4.5, juce::String (p.name) + ": ink " + juce::String (a, 1) + ", ink 2 " + juce::String (b, 1) + ", ink 3 " + juce::String (c, 1) + " (needs 7 / 7 / 4.5)");
+            check (w >= 4.5 && ok >= 4.5, juce::String (p.name) + ": warning and ok colours readable as text (" + juce::String (w, 1) + ", " + juce::String (ok, 1) + ")");
+            check (ui::contrastRatio (rec, bg) >= 3.0, juce::String (p.name) + ": record colour stands off the ground (" + juce::String (ui::contrastRatio (rec, bg), 1) + ":1)");
+            // vermilion is reserved; tracks are told apart by hue at one lightness (CIELAB)
+            float toRec = 1.0e9f, pairMin = 1.0e9f, lMin = 100, lMax = 0;
+            for (size_t i = 0; i < p.tracks.size(); ++i)
+            {
+                const auto li = lab (juce::Colour (p.tracks[i]));
+                toRec = juce::jmin (toRec, deltaE (li, lab (rec)));
+                lMin = juce::jmin (lMin, li[0]); lMax = juce::jmax (lMax, li[0]);
+                for (size_t j = i + 1; j < p.tracks.size(); ++j) pairMin = juce::jmin (pairMin, deltaE (li, lab (juce::Colour (p.tracks[j]))));
+            }
+            const bool sable = juce::String (p.clavier) == "Sable";
+            check (toRec >= 25.0f, juce::String (p.name) + ": every track colour stays clear of the record vermilion (nearest dE " + juce::String (toRec, 1) + ")");
+            check (pairMin >= (sable ? 7.5f : 10.0f), juce::String (p.name) + ": clavier " + p.clavier + " colours distinct (closest pair dE " + juce::String (pairMin, 1) + ")");
+            check (lMax - lMin <= (sable ? 15.0f : 1.5f), juce::String (p.name) + ": clavier " + p.clavier + " lightness L* " + juce::String (lMin, 1) + " to " + juce::String (lMax, 1)
+                   + (sable ? " (two steps by design)" : " (equal)"));
+        }
+        check (names.joinIntoString (",") == "Paper,Concrete,Glass,Dusk,Larch,Ink,Slate,Signal", "scheme order: " + names.joinIntoString (", "));
+        // Concrete is exactly neutral
+        if (auto* c = ui::findPalette ("Concrete"))
+        {
+            const juce::Colour bg (c->bg), pl (c->panel), tx (c->text);
+            check (bg.getRed() == bg.getGreen() && bg.getGreen() == bg.getBlue() && pl.getRed() == pl.getBlue() && tx.getRed() == tx.getBlue(), "Concrete: grounds and ink are exactly neutral");
+        }
+    }
+
+    static void choiceTests()
+    {
+        check (ui::migrateSchemeName ("Tonkori Night") == "Ink" && ui::findPalette ("Fog") != nullptr && juce::String (ui::findPalette ("Fog")->name) == "Glass",
+               "old scheme names map to the new ones (Tonkori Night = Ink, Fog = Glass)");
+        check (juce::String (ui::schemeForTime (6, 59)) == "Ink" && juce::String (ui::schemeForTime (7, 0)) == "Paper" && juce::String (ui::schemeForTime (16, 59)) == "Paper"
+               && juce::String (ui::schemeForTime (17, 0)) == "Dusk" && juce::String (ui::schemeForTime (21, 29)) == "Dusk" && juce::String (ui::schemeForTime (21, 30)) == "Ink",
+               "Auto by the hour: Paper 07:00, Dusk 17:00, Ink 21:30");
+        const auto& r = ui::themes::resolve ("Auto: by the hour");
+        const auto now = juce::Time::getCurrentTime();
+        check (juce::String (r.name) == ui::schemeForTime (now.getHours(), now.getMinutes()), "Auto by the hour resolves to " + juce::String (r.name) + " now");
+        check (juce::String (ui::themes::resolve ("nonsense").name) == "Ink", "an unknown choice falls back to Ink");
+        ui::applyPalette (*ui::findPalette ("Paper"));
+        check (ui::colours::lightTheme && ui::colours::schemeName == "Paper" && ui::colours::trackColour (0) == juce::Colour (ui::findPalette ("Paper")->tracks[0]), "applying Paper sets the light flag, name and clavier");
+        check (ui::colours::forLevel (-30.0f) == ui::colours::meterLo && ui::colours::forLevel (-10.0f) == ui::colours::meterRef && ui::colours::forLevel (-1.0f) == ui::colours::record,
+               "meter zones: ink to -18, ochre to -3, vermilion above");
+        ui::applyPalette (*ui::findPalette ("Ink"));
+    }
+
+    static void measureAndTypeTests()
+    {
+        bool fib = true;
+        for (int i = 4; i < 9; ++i) fib = fib && std::abs (ui::measure::red[i] - (ui::measure::red[i - 1] + ui::measure::red[i - 2])) <= 1;
+        check (fib && ui::measure::blue[7] == 226 && ui::measure::red[8] == 183, "Modulor ladders: red grows by sums (27 43 70 113 183), blue reaches 226");
+        check (ui::measure::nearest (50) == 53 && ui::measure::nearest (90) == 86 && ui::measure::toolbarTop + ui::measure::toolbarBottom == 86, "sizes snap to the ladders (50 to 53, 90 to 86; toolbar 53 + 33 = 86)");
+        auto& t = ui::Typefaces::get();
+        check (t.loaded() && t.medium != nullptr && t.semibold != nullptr && t.condensed != nullptr && t.monoMedium != nullptr, "bundled faces load (Instrument Sans x4, Geist Mono x2)");
+        if (t.loaded())
+        {
+            check (t.regular->getName() == "Instrument Sans" && t.mono->getName() == "Geist Mono", "faces: " + t.regular->getName() + ", " + t.mono->getName());
+            const juce::Font m (juce::FontOptions (t.mono).withHeight (14.0f));
+            const float zero = juce::GlyphArrangement::getStringWidth (m, "0"), tc = juce::GlyphArrangement::getStringWidth (m, "00:01:47:12"), ones = juce::GlyphArrangement::getStringWidth (m, "11:11:11:11");
+            check (zero > 0 && std::abs (tc - ones) < 0.01f, "Geist Mono figures are tabular (" + juce::String (tc, 2) + " = " + juce::String (ones, 2) + ")");
+            ui::LookAndFeel laf;
+            const auto sans = laf.getTypefaceForFont (ui::font (13.0f)), bold = laf.getTypefaceForFont (ui::font (13.0f, true)), mono = laf.getTypefaceForFont (ui::mono (12.0f));
+            check (sans == t.regular && bold == t.semibold && mono == t.mono, "the look-and-feel gives the interface Instrument Sans (bold = SemiBold) and Geist Mono");
+        }
+    }
+}
