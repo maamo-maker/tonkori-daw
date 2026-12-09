@@ -20,7 +20,7 @@ namespace tonkori::video
         int width = 0, height = 0;
         double fps = 0, durationSec = 0;
         juce::int64 numFrames = 0;
-        juce::String codec, container, pixelFormat, timecode;
+        juce::String codec, profile, container, pixelFormat, timecode;   // profile: "4444 XQ", "DNXHR 444", "Main 10" ...
         bool hasVideo = false;
         std::vector<AudioStreamInfo> audio;
         juce::String describe() const;
@@ -61,7 +61,7 @@ namespace tonkori::video
     enum class Codec
     {
         sameAsSource,
-        proresProxy, proresLT, prores422, proresHQ, prores4444,
+        proresProxy, proresLT, prores422, proresHQ, prores4444, prores4444XQ,
         dnxhrLB, dnxhrSQ, dnxhrHQ, dnxhrHQX, dnxhr444,
         h264, hevc, hevc10
     };
@@ -85,8 +85,10 @@ namespace tonkori::video
         juce::String timecode;        // start timecode written to the file, e.g. "01:00:00:00"
     };
 
-    /** Encodes picture + audio. 'progress' returns false to cancel. */
-    bool exportVideo (const ExportParams&, std::function<bool (double)> progress, juce::String& error);
+    /** Encodes picture + audio. 'progress' returns false to cancel. 'encoderUsed' (if given) receives the encoder
+        that made the picture: ProRes 4444 and 4444 XQ use Apple's own encoder where the Mac offers it (12 bits kept
+        from a deeper source), else FFmpeg's (10 bits). */
+    bool exportVideo (const ExportParams&, std::function<bool (double)> progress, juce::String& error, juce::String* encoderUsed = nullptr);
 
     //==============================================================================
     /** Session state: one picture track per session, stored in the edit. */

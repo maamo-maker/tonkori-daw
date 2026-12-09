@@ -4072,7 +4072,7 @@ void MainComponent::exportVideo()
     auto* aw = new juce::AlertWindow ("Export Video", "Picture: " + info.describe() + "\nAudio: the mix through the master bus.", juce::MessageBoxIconType::NoIcon);
     aw->addComboBox ("codec", codecLabels, "Codec");
     for (int i = 0; i < (int) codecs.size(); ++i) if (codecs[(size_t) i] == V::Codec::proresHQ) aw->getComboBoxComponent ("codec")->setSelectedItemIndex (i);
-    aw->addComboBox ("size", { "Source (" + juce::String (info.width) + "x" + juce::String (info.height) + ")", "UHD 3840 wide", "HD 1920 wide", "1280 wide", "Half size" }, "Resolution");
+    aw->addComboBox ("size", { "Source (" + juce::String (info.width) + "x" + juce::String (info.height) + ")", "8K 7680 wide", "UHD 3840 wide", "HD 1920 wide", "1280 wide", "Half size" }, "Resolution");
     aw->addComboBox ("audio", { "PCM 24-bit", "PCM 32-bit float", "AAC 320 kb/s (MP4)" }, "Audio");
     aw->addComboBox ("container", { "QuickTime .mov", "MXF (DNxHR, OP1a)" }, "DNxHR container");
     const bool hasSel = view->timeSelection.has_value();
@@ -4093,8 +4093,8 @@ void MainComponent::exportVideo()
         const int size = aw->getComboBoxComponent ("size")->getSelectedItemIndex();
         const double aspect = info.height > 0 ? (double) info.width / info.height : 16.0 / 9.0;
         auto widthFor = [&] (int w) { p.width = w; p.height = ((int) std::lround (w / aspect)) & ~1; };
-        if (size == 1) widthFor (3840); else if (size == 2) widthFor (1920); else if (size == 3) widthFor (1280);
-        else if (size == 4) widthFor ((info.width / 2) & ~1);
+        if (size == 1) widthFor (7680); else if (size == 2) widthFor (3840); else if (size == 3) widthFor (1920); else if (size == 4) widthFor (1280);
+        else if (size == 5) widthFor ((info.width / 2) & ~1);
         const int audio = aw->getComboBoxComponent ("audio")->getSelectedItemIndex();
         p.audio = audio == 1 ? V::AudioFormat::pcm32f : (audio == 2 ? V::AudioFormat::aac320 : V::AudioFormat::pcm24);
         const bool useSel = hasSel && aw->getComboBoxComponent ("range")->getSelectedItemIndex() == 1;
@@ -4126,15 +4126,17 @@ void MainComponent::exportVideo()
             struct Job : public juce::ThreadWithProgressWindow
             {
                 Job (V::ExportParams pp) : ThreadWithProgressWindow ("Exporting video...", true, true), params (pp) {}
-                void run() override { ok = V::exportVideo (params, [this] (double x) { setProgress (x); return ! threadShouldExit(); }, error); }
-                V::ExportParams params; bool ok = false; juce::String error;
+                void run() override { ok = V::exportVideo (params, [this] (double x) { setProgress (x); return ! threadShouldExit(); }, error, &encoder); }
+                V::ExportParams params; bool ok = false; juce::String error, encoder;
             };
             Job job (p);
             const bool finished = tonkori::runCancellable (job);
             wav.deleteFile();
             if (! finished) { p.output.deleteFile(); statusBar.flashMessage ("Video export cancelled: the unfinished file was removed"); return; }
             if (! job.ok) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Video export failed", job.error); return; }
-            statusBar.flashMessage ("Exported " + p.output.getFileName() + "  (" + V::codecNames()[(int) p.codec] + ")");
+            const bool deep = job.encoder == "prores_videotoolbox";
+            statusBar.flashMessage ("Exported " + p.output.getFileName() + "  (" + V::codecNames()[(int) p.codec]
+                                    + (p.codec == V::Codec::prores4444 || p.codec == V::Codec::prores4444XQ ? (deep ? ", 12-bit, Apple's encoder" : ", 10-bit") : juce::String()) + ")");
         });
     }), true);
 }

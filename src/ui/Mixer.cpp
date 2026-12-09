@@ -755,14 +755,22 @@ void showSendMenu (int i)
             const te::Selectable::WeakRef weakTrack (safe->track.get());
             auto& edit = safe->vs.edit;
             edit.getUndoManager().beginNewTransaction ("Add send");
+            auto* t = dynamic_cast<te::AudioTrack*> (weakTrack.get());
+            if (t != nullptr && ! t->pluginList.canInsertPlugin() && (r >= 1000 || tonkori::routing::findSend (*t, r - 1) == nullptr))
+            {
+                // a full chain takes no send (and gets no new bus for one)
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Send",
+                    "No room for a send on " + t->getName() + ": it already holds as many plug-ins as a track can. Take one off first.");
+                return;
+            }
             if (r >= 1000)
             {
                 // creating the bus adds a track: the mixer may replace this strip
                 if (auto* b = tonkori::routing::createBus (edit))
-                    if (auto* t = dynamic_cast<te::AudioTrack*> (weakTrack.get()))
-                        tonkori::routing::addSend (*t, tonkori::routing::busNumberOf (*b), r == 1001);
+                    if (auto* tt = dynamic_cast<te::AudioTrack*> (weakTrack.get()))
+                        tonkori::routing::addSend (*tt, tonkori::routing::busNumberOf (*b), r == 1001);
             }
-            else if (auto* t = dynamic_cast<te::AudioTrack*> (weakTrack.get())) tonkori::routing::addSend (*t, r - 1, false);
+            else if (t != nullptr) tonkori::routing::addSend (*t, r - 1, false);
             if (safe != nullptr) safe->rebuildSends();
         });
     }

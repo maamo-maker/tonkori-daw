@@ -97,15 +97,19 @@ namespace tonkori::routing
         return nullptr;
     }
 
+    /** A send from a track to a bus. Nothing (and no send) when the track's chain already holds as many
+        plug-ins as a track can: the engine then refuses the insert without a word. */
     inline te::AuxSendPlugin* addSend (te::Track& t, int bus, bool preFader, float gainDb = 0.0f)
     {
         if (auto* existing = findSend (t, bus)) return existing;
+        if (! t.pluginList.canInsertPlugin()) return nullptr;
         auto p = t.edit.getPluginCache().createNewPlugin (te::AuxSendPlugin::xmlTypeName, {});
         auto* s = dynamic_cast<te::AuxSendPlugin*> (p.get());
         if (s == nullptr) return nullptr;
         s->busNumber = bus;
         const int fi = faderIndex (t);
         t.pluginList.insertPlugin (p, preFader ? fi : fi + 1, nullptr);
+        if (t.pluginList.indexOf (s) < 0) return nullptr;          // not taken: 'p' goes, and so must the pointer
         s->setGainDb (gainDb);
         return s;
     }

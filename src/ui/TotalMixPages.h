@@ -781,8 +781,14 @@ namespace tonkori::ui
                 if (safe == nullptr || r != 1) return;
                 const int idx = aw->getComboBoxComponent ("out")->getSelectedItemIndex();
                 if (idx >= 0 && idx < (int) chans.size())
+                {
                     bridge.createCue (aw->getTextEditorContents ("name").trim().isEmpty() ? juce::String ("Mix") : aw->getTextEditorContents ("name").trim(),
                                       chans[(size_t) idx]);
+                    if (! bridge.lastCueWithoutSend.isEmpty())
+                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Headphone mix",
+                            "No send could go on " + bridge.lastCueWithoutSend.joinIntoString (", ")
+                            + ": each of those tracks already holds as many plug-ins as a track can. Take one off and add the send from its mixer strip.");
+                }
                 refreshRows();
             }), true);
         }

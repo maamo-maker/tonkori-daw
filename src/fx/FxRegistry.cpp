@@ -16,6 +16,8 @@ namespace tonkori::fx
             { bridgeInfo(),        makeBridge },
             { valveInfo(),         makeValve },
             { optoInfo(),          makeOpto },
+            { transientShaperInfo(), makeTransientShaper },
+            { deEsserInfo(),       makeDeEsser },
             { channelStripInfo(),  makeChannelStrip },
             { deskInfo(),          makeDesk },
             { busStripInfo(),      makeBusStrip },

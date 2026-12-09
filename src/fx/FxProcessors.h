@@ -47,6 +47,10 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makeImager();         Info imagerInfo();
     std::unique_ptr<Processor> makeExciter();        Info exciterInfo();
 
+    // build 43: the suite, second part (64-bit throughout)
+    std::unique_ptr<Processor> makeTransientShaper(); Info transientShaperInfo();
+    std::unique_ptr<Processor> makeDeEsser();        Info deEsserInfo();
+
     /** Space: opens the DAW's space capture (set by the app), and where captured spaces are kept. */
     std::function<void()>& spaceCaptureHook();
     juce::File spaceLibraryFolder();

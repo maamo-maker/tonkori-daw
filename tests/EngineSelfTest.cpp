@@ -584,6 +584,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M26Tests.inc"
 #include "M27Tests.inc"
 #include "M28Tests.inc"
+#include "M29Tests.inc"
+#include "M30Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -775,9 +777,20 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("51"))
             {
-                std::cout << "[51] Automation: shapes in a selection, steps on the grid, a segment moved whole, and what plays; a file that reappears" << std::endl;
+                std::cout << "[51] Automation: shapes in a selection, steps on the grid, a segment moved whole, and what plays; a file that reappears; a send on a full chain" << std::endl;
                 autoshapetest::tests (engine, dir);
                 reappeartest::tests (engine, dir);
+                fullchaintest::tests (engine, dir);
+            }
+            if (all || only.contains ("52"))
+            {
+                std::cout << "[52] Video formats: ProRes 4444 XQ, DNxHR 444, HEVC 10-bit, the bits ProRes 4444 keeps, 8K" << std::endl;
+                videoformattest::tests (engine, dir);
+            }
+            if (all || only.contains ("53"))
+            {
+                std::cout << "[53] The suite, second part: Transient Shaper, De-esser" << std::endl;
+                suite2fx::tests();
             }
         };
         if (! only.isEmpty())

@@ -240,6 +240,9 @@ namespace tonkori::hw
             return r;
         }
 
+        /** Tracks the last new headphone mix could not take a send from (their chains were full). */
+        juce::StringArray lastCueWithoutSend;
+
         /** A new headphone mix for TotalMix output 'out' (left channel): a bus playing on the DAW
             output pair of the same number (so TotalMix's own routing carries it there), with
             pre-fader sends from every track at its fader's level (a copy of the mix to start). */
@@ -252,12 +255,13 @@ namespace tonkori::hw
             if (bus == nullptr) return nullptr;
             bus->state.setProperty (cueProp, out, &e->getUndoManager());
             setCueOutput (*bus, out);
+            lastCueWithoutSend.clear();
             for (auto* t : te::getAudioTracks (*e))
                 if (t != bus && ! routing::isBus (*t))
                 {
                     float db = 0.0f;
                     if (auto* vp = t->getVolumePlugin()) db = vp->getVolumeDb();
-                    routing::addSend (*t, routing::busNumberOf (*bus), true, db);
+                    if (routing::addSend (*t, routing::busNumberOf (*bus), true, db) == nullptr) lastCueWithoutSend.add (t->getName());
                 }
             return bus;
         }

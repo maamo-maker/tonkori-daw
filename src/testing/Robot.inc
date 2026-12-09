@@ -1394,6 +1394,20 @@ private:
                    }, 500);
 
         S ("Close the plug-in editors", [this] { closePluginEditors(); }, [] { return juce::String(); }, 300);
+        // the strips are full now (every built-in on each): take them off, so what follows has room for its own
+        S ("Strips emptied of the menu's plug-ins", [this]
+           {
+               auto clear = [] (te::PluginList& list) { for (auto* p : list.getPlugins()) if (tonkori::power::isUserPlugin (p)) p->deleteFromParent(); };
+               if (auto* e = edit()) clear (e->getMasterPluginList());
+               if (! tracks().isEmpty()) clear (tracks().getFirst()->pluginList);
+           },
+           [this]
+           {
+               int left = 0;
+               if (auto* e = edit()) for (auto* p : e->getMasterPluginList().getPlugins()) left += tonkori::power::isUserPlugin (p) ? 1 : 0;
+               if (! tracks().isEmpty()) for (auto* p : tracks().getFirst()->pluginList.getPlugins()) left += tonkori::power::isUserPlugin (p) ? 1 : 0;
+               return left == 0 ? juce::String() : juce::String (left) + " left";
+           }, 500);
         buildWindowSteps();
         buildLocateSteps();
         buildTotalMixSteps();

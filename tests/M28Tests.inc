@@ -23,6 +23,26 @@ namespace reappeartest
     }
 }
 
+#include "model/Routing.h"
+
+namespace fullchaintest
+{
+    /** A send asked of a track whose chain is full: none is made, nothing dangles, the chain is as it was. */
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        auto edit = newEdit (engine, dir, "full-chain", 1);
+        auto* t = te::getAudioTracks (*edit)[0];
+        auto* bus = tonkori::routing::createBus (*edit);
+        int guard = 0;
+        while (t->pluginList.canInsertPlugin() && ++guard < 200)
+            t->pluginList.insertPlugin (edit->getPluginCache().createNewPlugin (te::VolumeAndPanPlugin::xmlTypeName, {}), -1, nullptr);
+        const int before = t->pluginList.size();
+        auto* s = bus != nullptr ? tonkori::routing::addSend (*t, tonkori::routing::busNumberOf (*bus), true, -6.0f) : nullptr;
+        check (bus != nullptr && ! t->pluginList.canInsertPlugin() && s == nullptr && t->pluginList.size() == before && tonkori::routing::findSend (*t, tonkori::routing::busNumberOf (*bus)) == nullptr,
+               "Sends: a track whose chain is full (" + juce::String (before) + " plug-ins) gets no send, and nothing is handed back for one");
+    }
+}
+
 namespace autoshapetest
 {
     inline void tests (te::Engine& engine, const juce::File& dir)

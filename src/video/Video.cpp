@@ -46,7 +46,7 @@ namespace tonkori::video
         if (! hasVideo) return "No picture";
         juce::String s;
         s << width << "x" << height << "  " << juce::String (fps, 3).trimCharactersAtEnd ("0").trimCharactersAtEnd (".")
-          << " fps  " << codec << " (" << pixelFormat << ")  " << container;
+          << " fps  " << codec << (profile.isNotEmpty() ? " " + profile : juce::String()) << " (" << pixelFormat << ")  " << container;
         if (timecode.isNotEmpty()) s << "  TC " << timecode;
         s << "  " << juce::String (durationSec, 2) << " s";
         if (! audio.empty()) s << "  " << (int) audio.size() << " audio stream" << (audio.size() > 1 ? "s" : "");
@@ -212,6 +212,7 @@ namespace tonkori::video
         info.fps = av_q2d (im.frameRate);
         info.codec = juce::String (codec->long_name != nullptr ? codec->long_name : codec->name).replace (" (iCodec Pro)", "");
         if (auto* d = av_get_pix_fmt_name ((AVPixelFormat) vs->codecpar->format)) info.pixelFormat = d;
+        if (auto* pn = avcodec_profile_name (vs->codecpar->codec_id, vs->codecpar->profile)) info.profile = pn;
         if (vs->duration > 0) info.durationSec = vs->duration * av_q2d (vs->time_base);
         info.numFrames = vs->nb_frames > 0 ? vs->nb_frames : (juce::int64) std::llround (info.durationSec * info.fps);
         return v;
@@ -351,7 +352,7 @@ namespace tonkori::video
     juce::StringArray codecNames()
     {
         return { "Same as source (copy picture, new audio)",
-                 "Apple ProRes 422 Proxy", "Apple ProRes 422 LT", "Apple ProRes 422", "Apple ProRes 422 HQ", "Apple ProRes 4444",
+                 "Apple ProRes 422 Proxy", "Apple ProRes 422 LT", "Apple ProRes 422", "Apple ProRes 422 HQ", "Apple ProRes 4444", "Apple ProRes 4444 XQ",
                  "Avid DNxHR LB", "Avid DNxHR SQ", "Avid DNxHR HQ", "Avid DNxHR HQX (10-bit)", "Avid DNxHR 444 (10-bit)",
                  "H.264 (VideoToolbox)", "HEVC / H.265 (VideoToolbox)", "HEVC / H.265 10-bit (VideoToolbox)" };
     }
@@ -373,6 +374,22 @@ namespace tonkori::video
     {
         struct EncoderChoice { const char* name; AVPixelFormat pix; const char* option; const char* value; };
 
+        EncoderChoice encoderFor (Codec c);
+
+        /** The encoders to try, best first. ProRes 4444 and 4444 XQ: Apple's encoder takes 16-bit 4:4:4:4 pictures
+            and keeps 12 bits; FFmpeg's (everywhere, and the fallback where Apple's won't open) takes 10. */
+        std::vector<EncoderChoice> encodersFor (Codec c)
+        {
+            std::vector<EncoderChoice> list;
+           #if JUCE_MAC
+            if (c == Codec::prores4444)   list.push_back ({ "prores_videotoolbox", AV_PIX_FMT_AYUV64, "profile", "4444" });
+            if (c == Codec::prores4444XQ) list.push_back ({ "prores_videotoolbox", AV_PIX_FMT_AYUV64, "profile", "xq" });
+           #endif
+            auto e = encoderFor (c);
+            if (e.name != nullptr) list.push_back (e);
+            return list;
+        }
+
         EncoderChoice encoderFor (Codec c)
         {
             switch (c)
@@ -382,6 +399,7 @@ namespace tonkori::video
                 case Codec::prores422:   return { "prores_ks", AV_PIX_FMT_YUV422P10LE, "profile", "2" };
                 case Codec::proresHQ:    return { "prores_ks", AV_PIX_FMT_YUV422P10LE, "profile", "3" };
                 case Codec::prores4444:  return { "prores_ks", AV_PIX_FMT_YUVA444P10LE, "profile", "4" };
+                case Codec::prores4444XQ: return { "prores_ks", AV_PIX_FMT_YUVA444P10LE, "profile", "5" };
                 case Codec::dnxhrLB:     return { "dnxhd", AV_PIX_FMT_YUV422P, "profile", "dnxhr_lb" };
                 case Codec::dnxhrSQ:     return { "dnxhd", AV_PIX_FMT_YUV422P, "profile", "dnxhr_sq" };
                 case Codec::dnxhrHQ:     return { "dnxhd", AV_PIX_FMT_YUV422P, "profile", "dnxhr_hq" };
@@ -399,12 +417,12 @@ namespace tonkori::video
     bool isEncoderAvailable (Codec c)
     {
         if (c == Codec::sameAsSource) return true;
-        auto e = encoderFor (c);
-        return e.name != nullptr && avcodec_find_encoder_by_name (e.name) != nullptr;
+        for (auto& e : encodersFor (c)) if (avcodec_find_encoder_by_name (e.name) != nullptr) return true;
+        return false;
     }
 
     //==============================================================================
-    bool exportVideo (const ExportParams& p, std::function<bool (double)> progress, juce::String& error)
+    bool exportVideo (const ExportParams& p, std::function<bool (double)> progress, juce::String& error, juce::String* encoderUsed)
     {
         auto src = VideoFile::open (p.source, error);
         if (src == nullptr) return false;
@@ -451,39 +469,50 @@ namespace tonkori::video
         }
         else
         {
-            auto choice = encoderFor (p.codec);
-            const AVCodec* enc = choice.name != nullptr ? avcodec_find_encoder_by_name (choice.name) : nullptr;
-            if (enc == nullptr) { error = juce::String (choice.name != nullptr ? choice.name : "?") + " encoder not available on this system"; return false; }
-
-            venc = avcodec_alloc_context3 (enc);
-            vencGuard.reset (venc);
-            venc->width = outW; venc->height = outH;
-            venc->time_base = av_inv_q (fr);
-            venc->framerate = fr;
-            venc->pix_fmt = encPix = choice.pix;
-            venc->sample_aspect_ratio = srcStream->codecpar->sample_aspect_ratio;
-            venc->color_range = AVCOL_RANGE_MPEG;
-            venc->colorspace = outH >= 720 ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
-            venc->color_primaries = outH >= 720 ? AVCOL_PRI_BT709 : AVCOL_PRI_SMPTE170M;
-            venc->color_trc = outH >= 720 ? AVCOL_TRC_BT709 : AVCOL_TRC_SMPTE170M;
-            venc->thread_count = 0;
-            if (oc->oformat->flags & AVFMT_GLOBALHEADER) venc->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
-
-            AVDictionary* opts = nullptr;
-            av_dict_set (&opts, choice.option, choice.value, 0);
-            if (p.codec == Codec::h264 || p.codec == Codec::hevc || p.codec == Codec::hevc10)
+            // the encoders for this codec, best first: the first that opens makes the picture
+            juce::String lastError;
+            for (auto& choice : encodersFor (p.codec))
             {
-                const double pixelsPerSec = (double) outW * outH * av_q2d (fr);
-                const double bitsPerPixel = p.codec == Codec::h264 ? 0.20 : 0.12;    // ≈ 25 Mb/s at 1080p25 H.264
-                venc->bit_rate = (int64_t) (pixelsPerSec * bitsPerPixel);
-                venc->gop_size = (int) std::ceil (av_q2d (fr));                      // 1 s GOP: scrubbable
-                if (p.codec != Codec::h264) vst->codecpar->codec_tag = MKTAG ('h', 'v', 'c', '1');
-            }
-            if (p.codec >= Codec::dnxhrLB && p.codec <= Codec::dnxhr444) venc->bit_rate = 0;
+                const AVCodec* enc = avcodec_find_encoder_by_name (choice.name);
+                if (enc == nullptr) { lastError = juce::String (choice.name) + " encoder not available on this system"; continue; }
 
-            r = avcodec_open2 (venc, enc, &opts);
-            av_dict_free (&opts);
-            if (r < 0) { error = "Encoder setup failed (" + juce::String (enc->name) + "): " + avErr (r); return false; }
+                venc = avcodec_alloc_context3 (enc);
+                vencGuard.reset (venc);
+                venc->width = outW; venc->height = outH;
+                venc->time_base = av_inv_q (fr);
+                venc->framerate = fr;
+                venc->pix_fmt = encPix = choice.pix;
+                venc->sample_aspect_ratio = srcStream->codecpar->sample_aspect_ratio;
+                venc->color_range = AVCOL_RANGE_MPEG;
+                venc->colorspace = outH >= 720 ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
+                venc->color_primaries = outH >= 720 ? AVCOL_PRI_BT709 : AVCOL_PRI_SMPTE170M;
+                venc->color_trc = outH >= 720 ? AVCOL_TRC_BT709 : AVCOL_TRC_SMPTE170M;
+                venc->thread_count = 0;
+                if (oc->oformat->flags & AVFMT_GLOBALHEADER) venc->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+
+                AVDictionary* opts = nullptr;
+                av_dict_set (&opts, choice.option, choice.value, 0);
+                if (p.codec == Codec::h264 || p.codec == Codec::hevc || p.codec == Codec::hevc10)
+                {
+                    const double pixelsPerSec = (double) outW * outH * av_q2d (fr);
+                    const double bitsPerPixel = p.codec == Codec::h264 ? 0.20 : 0.12;    // ≈ 25 Mb/s at 1080p25 H.264
+                    venc->bit_rate = (int64_t) (pixelsPerSec * bitsPerPixel);
+                    venc->gop_size = (int) std::ceil (av_q2d (fr));                      // 1 s GOP: scrubbable
+                }
+                if (p.codec >= Codec::dnxhrLB && p.codec <= Codec::dnxhr444) venc->bit_rate = 0;
+
+                r = avcodec_open2 (venc, enc, &opts);
+                av_dict_free (&opts);
+                if (r >= 0)
+                {
+                    if (encoderUsed != nullptr) *encoderUsed = enc->name;
+                    break;
+                }
+                lastError = "Encoder setup failed (" + juce::String (enc->name) + "): " + avErr (r);
+                vencGuard.reset();
+                venc = nullptr;
+            }
+            if (venc == nullptr) { error = lastError.isNotEmpty() ? lastError : juce::String ("No encoder for this codec"); return false; }
             avcodec_parameters_from_context (vst->codecpar, venc);
             if (p.codec == Codec::hevc || p.codec == Codec::hevc10) vst->codecpar->codec_tag = MKTAG ('h', 'v', 'c', '1');
             vst->time_base = venc->time_base;
@@ -655,11 +684,18 @@ namespace tonkori::video
                 vframe->format = encPix; vframe->width = outW; vframe->height = outH;
                 av_frame_get_buffer (vframe.get(), 0);
                 sws_scale (sws, sf->data, sf->linesize, 0, sf->height, vframe->data, vframe->linesize);
-                if (encPix == AV_PIX_FMT_YUVA444P10LE && sf->format != AV_PIX_FMT_YUVA444P10LE)
+                const bool sourceHasAlpha = (av_pix_fmt_desc_get ((AVPixelFormat) sf->format)->flags & AV_PIX_FMT_FLAG_ALPHA) != 0;
+                if (encPix == AV_PIX_FMT_YUVA444P10LE && ! sourceHasAlpha)
                     for (int y = 0; y < outH; ++y)
                     {
                         auto* a = (uint16_t*) (vframe->data[3] + y * vframe->linesize[3]);
                         for (int x = 0; x < outW; ++x) a[x] = 1023;
+                    }
+                if (encPix == AV_PIX_FMT_AYUV64 && ! sourceHasAlpha)
+                    for (int y = 0; y < outH; ++y)
+                    {
+                        auto* px = (uint16_t*) (vframe->data[0] + y * vframe->linesize[0]);       // A, Y, U, V per pixel
+                        for (int x = 0; x < outW; ++x) px[4 * x] = 65535;
                     }
                 vframe->pts = i;
 

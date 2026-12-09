@@ -94,6 +94,88 @@ namespace tonkori::fx::ui
     };
 
     //==============================================================================
+    /** The gain a processor applied over the last seconds, written by the audio thread a slice at a time
+        (each slice keeps its lowest and highest gain) and read by the display. */
+    struct GainHistory
+    {
+        static constexpr int slices = 240;
+        std::array<std::atomic<float>, slices> lo {}, hi {};
+        std::atomic<int> head { 0 };
+        double sliceSeconds = 0.0125;                      // 240 slices: three seconds
+
+        // audio thread
+        void prepare (double rate) { perSlice = juce::jmax (1, (int) (rate * sliceSeconds)); count = 0; curLo = 1e9f; curHi = -1e9f; }
+        inline void add (float db) noexcept
+        {
+            curLo = juce::jmin (curLo, db); curHi = juce::jmax (curHi, db);
+            if (++count >= perSlice)
+            {
+                const int h = (head.load (std::memory_order_relaxed) + 1) % slices;
+                lo[(size_t) h].store (curLo, std::memory_order_relaxed); hi[(size_t) h].store (curHi, std::memory_order_relaxed);
+                head.store (h, std::memory_order_release);
+                count = 0; curLo = 1e9f; curHi = -1e9f;
+            }
+        }
+
+    private:
+        int perSlice = 600, count = 0;
+        float curLo = 1e9f, curHi = -1e9f;
+    };
+
+    /** The gain over the last three seconds as a band about the 0 dB line: lifts drawn warm above it, cuts cool below. */
+    class GainTrace : public juce::Component, private juce::Timer
+    {
+    public:
+        /** cutsOnly: the line at the top and the scale below it, for a processor that only ever takes gain away. */
+        GainTrace (GainHistory& h, float rangeDb, juce::String caption, bool cutsOnly = false)
+            : history (h), range (rangeDb), text (std::move (caption)), cuts (cutsOnly) { startTimerHz (30); }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().toFloat().reduced (0.5f);
+            relief::well (g, r, 4.0f, col::lightTheme ? juce::Colour (0xfff3efe4) : juce::Colour (0xff101012));
+            auto plot = r.reduced (8.0f, 6.0f).withTrimmedLeft (22.0f);
+            auto yFor = [&] (float db)
+            {
+                if (cuts) return plot.getY() + juce::jlimit (0.0f, range, -db) / range * plot.getHeight();
+                return plot.getCentreY() - juce::jlimit (-range, range, db) / range * plot.getHeight() * 0.5f;
+            };
+            g.setFont (juce::FontOptions (9.0f));
+            const std::vector<float> marks = cuts ? std::vector<float> { 0.0f, -range * 0.25f, -range * 0.5f, -range * 0.75f, -range }
+                                                  : std::vector<float> { range, range * 0.5f, 0.0f, -range * 0.5f, -range };
+            for (float db : marks)
+            {
+                g.setColour (col::text.withAlpha (db == 0.0f ? 0.35f : 0.12f));
+                g.fillRect (plot.getX(), std::round (yFor (db)), plot.getWidth(), 1.0f);
+                g.setColour (col::textDim.withAlpha (0.8f));
+                g.drawText ((db > 0 ? "+" : "") + juce::String ((int) db), juce::Rectangle<float> (r.getX() + 4.0f, yFor (db) - 5.0f, 22.0f, 10.0f), juce::Justification::centredLeft);
+            }
+            const int head = history.head.load (std::memory_order_acquire);
+            const float dx = plot.getWidth() / (float) GainHistory::slices;
+            const auto warm = juce::Colour (0xffd9a14b), cool = juce::Colour (0xff6fa6c8);
+            for (int k = 0; k < GainHistory::slices; ++k)
+            {
+                const int idx = (head + 1 + k) % GainHistory::slices;
+                const float lo = history.lo[(size_t) idx].load (std::memory_order_relaxed), hi = history.hi[(size_t) idx].load (std::memory_order_relaxed);
+                if (lo > hi) continue;                                   // not written yet
+                const float x = plot.getX() + k * dx;
+                const float zero = yFor (0.0f);
+                if (hi > 0.05f) { g.setColour (warm.withAlpha (0.85f)); g.fillRect (x, yFor (hi), juce::jmax (1.0f, dx), zero - yFor (hi)); }
+                if (lo < -0.05f) { g.setColour (cool.withAlpha (0.85f)); g.fillRect (x, zero, juce::jmax (1.0f, dx), yFor (lo) - zero); }
+            }
+            g.setColour (col::textDim);
+            g.drawText (text, (cuts ? plot.withTrimmedTop (plot.getHeight() - 12.0f) : plot.withHeight (12.0f).translated (0.0f, -2.0f)), juce::Justification::centredRight);
+        }
+
+    private:
+        GainHistory& history;
+        float range;
+        juce::String text;
+        bool cuts = false;
+        void timerCallback() override { repaint(); }
+    };
+
+    //==============================================================================
     /** The magnitude response of an equalizer, 20 Hz to 20 kHz, from a function of frequency. */
     class ResponseView : public juce::Component, private juce::Timer
     {

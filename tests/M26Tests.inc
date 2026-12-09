@@ -212,17 +212,22 @@ namespace formattest
             cd::Options o; o.bits = -64;
             cd::encode (src32, f64, cd::Kind::wav, o);
             const auto a = readBack (engine, f64, dir);
-            ok = ok && maxDiff (source, a.b) == 0.0;
+            const double d64 = maxDiff (source, a.b);
+            ok = ok && d64 == 0.0;
+            juce::String detail = "64-bit float WAV read by " + a.path + ", off by " + juce::String (d64, 9);
             if (a.path == "converted") converted.add ("64-bit float WAV");
             if (cd::available (cd::Kind::opus))
             {
                 auto opus = dir.getChildFile ("fmt-import.opus");
                 cd::encode (src32, opus, cd::Kind::opus, {});
                 const auto b = readBack (engine, opus, dir);
-                ok = ok && b.b.getNumSamples() > 90000 && b.path == "converted";
-                converted.add ("Opus");
+                // macOS reads Ogg Opus itself (in time, as the lossy check shows); elsewhere it is converted
+                ok = ok && b.b.getNumSamples() > 90000 && b.path.isNotEmpty();
+                detail << "; Opus read by " << b.path << ", " << b.b.getNumSamples() << " samples";
+                if (b.path == "converted") converted.add ("Opus");
             }
-            check (ok, "Formats: files the engine can't open are converted on import (" + converted.joinIntoString (", ") + "), and a 64-bit float WAV comes in exactly");
+            check (ok, "Formats: what the engine can't open is converted on import (here: " + (converted.isEmpty() ? juce::String ("nothing needed it") : converted.joinIntoString (", "))
+                           + "), Opus comes in whole, and a 64-bit float WAV comes in exactly (" + detail + ")");
         }
     }
 }
