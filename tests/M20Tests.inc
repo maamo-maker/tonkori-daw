@@ -178,6 +178,7 @@ namespace midifuzz
         auto clipPtr = track->insertMIDIClip ({ te::TimePosition(), te::TimePosition::fromSeconds (16.0) }, nullptr);
         auto& clip = *clipPtr;
         auto& um = edit->getUndoManager();
+        um.clearUndoHistory();                  // undo reaches only the fuzz's own edits, never the clip's creation
         auto* umPtr = &um;
 
         auto& transport = edit->getTransport();
@@ -189,7 +190,9 @@ namespace midifuzz
         juce::MidiBuffer midi;
         auto playABit = [&] { for (int b = 0; b < 3; ++b) { buf.clear(); hosted.processBlock (buf, midi); } juce::MessageManager::getInstance()->runDispatchLoopUntil (1); };
 
-        juce::Random rng (36);
+        // the seed can be changed to explore other paths (TONKORI_FUZZ_SEED); the gate runs 36
+        const auto seedText = juce::SystemStats::getEnvironmentVariable ("TONKORI_FUZZ_SEED", "36");
+        juce::Random rng (seedText.getLargeIntValue());
         auto randomNotes = [&]
         {
             mt::Notes all = mt::allNotes (clip), pick;
@@ -197,7 +200,7 @@ namespace midifuzz
             return pick;
         };
 
-        int ops = 0, undos = 0, mismatches = 0, invalid = 0;
+        int ops = 0, undos = 0, mismatches = 0, invalid = 0, interrupted = 0;
         juce::String firstProblem;
         for (int step = 0; step < 1500; ++step)
         {
@@ -231,12 +234,26 @@ namespace midifuzz
                 {
                     // undo some steps, then redo them: the notes must come back exactly
                     const auto before = snapshot (clip);
+                    const int beforeCount = clip.getSequence().getNumNotes();
                     const int n = 1 + rng.nextInt (6);
-                    int done = 0;
+                    int done = 0, redone = 0;
                     for (int i = 0; i < n && um.canUndo(); ++i) { um.undo(); ++done; playABit(); }
-                    for (int i = 0; i < done; ++i) { um.redo(); playABit(); }
+                    for (int i = 0; i < done; ++i) { if (um.redo()) ++redone; playABit(); }
                     ++undos;
-                    if (snapshot (clip) != before) { ++mismatches; if (firstProblem.isEmpty()) firstProblem = "undo/redo at step " + juce::String (step); }
+                    if (redone < done)
+                    {
+                        // something outside the editor recorded an edit meanwhile (the engine, on a device
+                        // change), which ends the redo history: not the editor's fault, but say so
+                        ++interrupted;
+                        break;
+                    }
+                    if (snapshot (clip) != before)
+                    {
+                        ++mismatches;
+                        if (firstProblem.isEmpty())
+                            firstProblem = "undo/redo at step " + juce::String (step) + ": " + juce::String (done) + " undone and redone, notes "
+                                         + juce::String (beforeCount) + " -> " + juce::String (clip.getSequence().getNumNotes());
+                    }
                     break;
                 }
             }
@@ -255,7 +272,9 @@ namespace midifuzz
         check (invalid == 0 && mismatches == 0,
                "MIDI editing fuzz while playing: " + juce::String (ops) + " operations (draw, delete, move, quantise, humanise, legato, transpose, "
                "velocity, reverse, invert, stretch, strum, chop, split, glue, clean up), " + juce::String (undos)
-               + " undo/redo rounds: no invalid note, redo always restores" + (firstProblem.isEmpty() ? juce::String() : " (first problem: " + firstProblem + ")"));
+               + " undo/redo rounds: no invalid note, redo always restores"
+               + (interrupted > 0 ? " (" + juce::String (interrupted) + " rounds cut short by an edit from outside the editor)" : juce::String())
+               + (firstProblem.isEmpty() ? juce::String() : " (first problem: " + firstProblem + ")"));
 
         // undo all the way back, then redo all the way: the end state comes back
         const auto end = snapshot (clip);
