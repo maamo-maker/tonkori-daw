@@ -2335,14 +2335,19 @@ private:
                if (auto* t = dropTrack()) mc.selectionManager.selectOnly (t);
                renameField = "no dialog";
                invoke (Cmd::rename);
-               juce::Timer::callAfterDelay (40, [this]
+               juce::Timer::callAfterDelay (150, [this]
                {
                    auto* mcm = juce::ModalComponentManager::getInstance();
                    auto* aw = mcm->getNumModalComponents() > 0 ? dynamic_cast<juce::AlertWindow*> (mcm->getModalComponent (0)) : nullptr;
                    auto* ed = aw != nullptr ? aw->getTextEditor ("name") : nullptr;
                    if (ed == nullptr) return;
                    const bool all = ed->getHighlightedRegion().getLength() == ed->getText().length() && ed->getText().isNotEmpty();
-                   renameField = ed->hasKeyboardFocus (true) && all ? juce::String() : juce::String ("focused ") + (ed->hasKeyboardFocus (true) ? "yes" : "no") + ", selected " + (all ? "all" : "not all");
+                   // a window can only take the keyboard while its app is in front: a robot started
+                   // from a script on a build machine may run in the background
+                   const bool canFocus = juce::Process::isForegroundProcess();
+                   if (! canFocus) log ("  the app is in the background here: only the selection is checked");
+                   renameField = (ed->hasKeyboardFocus (true) || ! canFocus) && all ? juce::String()
+                               : juce::String ("focused ") + (ed->hasKeyboardFocus (true) ? "yes" : "no") + ", selected " + (all ? "all" : "not all");
                });
            },
            [this] { return renameField; }, 900);

@@ -242,12 +242,23 @@ namespace tonkori::ui
 
     /** A name field opens ready to type: focused, its text selected; Return confirms, Escape
         cancels (the dialog's buttons carry those keys). Call before the dialog is shown. */
-    inline void focusField (juce::AlertWindow& aw, const juce::String& field)
+    /** The dialog's text field gets the keyboard with its text selected, ready to type over.
+        Tried again for a moment: on the Mac the dialog's window becomes key a little after it shows. */
+    inline void focusField (juce::AlertWindow& aw, const juce::String& field, int attempt = 0)
     {
-        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<juce::AlertWindow> (&aw), field]
+        juce::Timer::callAfterDelay (attempt == 0 ? 0 : 60, [safe = juce::Component::SafePointer<juce::AlertWindow> (&aw), field, attempt]
         {
             if (safe == nullptr) return;
-            if (auto* ed = safe->getTextEditor (field)) { ed->grabKeyboardFocus(); ed->selectAll(); }
+            auto* ed = safe->getTextEditor (field);
+            if (ed == nullptr) return;
+            if (attempt == 0) ed->selectAll();
+            if (! ed->hasKeyboardFocus (true))
+            {
+                safe->toFront (true);
+                ed->grabKeyboardFocus();
+                ed->selectAll();
+            }
+            if (! ed->hasKeyboardFocus (true) && attempt < 8) focusField (*safe, field, attempt + 1);
         });
     }
 

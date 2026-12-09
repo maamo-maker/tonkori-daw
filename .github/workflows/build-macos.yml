@@ -201,26 +201,16 @@ jobs:
           path: ${{ steps.pkg.outputs.zip }}
           retention-days: 30
 
-      - name: Publish release
-        if: github.ref == 'refs/heads/main'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.pkg.outputs.tag }}
-          name: Tonkori DAW ${{ steps.pkg.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          make_latest: true
-          files: |
-            ${{ steps.pkg.outputs.zip }}
-            ${{ steps.pkg.outputs.notes }}
-            ${{ steps.pkg.outputs.dsym }}
-            pluginval.txt
-            auval.txt
-            Tonkori-DAW-Shortcuts.pdf
-            selftest.txt
-            robot.txt
-          body: |
+      - name: Release notes (docs/RELEASE-NOTES.md, then this build's facts)
+        run: |
+          {
+            cat docs/RELEASE-NOTES.md
+            echo
+            echo "---"
+            echo
+            cat <<'NOTES'
             Apple Silicon build for macOS 13 (Ventura) and later.
-            Commit: ${{ github.sha }}
+            Commit: COMMIT_SHA
 
             selftest.txt is the engine test report from this exact build; robot.txt is the robot's report (every File menu function, every menu command and the mixer while playing, 3 minutes of random editing while playing, and the File menu again with freed memory scribbled, on the build machine).
             The .dSYM zip holds this build's symbols: with it, a crash report's addresses read as function names and lines.
@@ -230,3 +220,25 @@ jobs:
 
             First launch: unzip, move "Tonkori DAW" to Applications, open it once.
             If macOS blocks it, go to System Settings → Privacy & Security and click "Open Anyway".
+          NOTES
+          } | sed "s/COMMIT_SHA/${{ github.sha }}/" > release-body.md
+          head -5 release-body.md
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.tag }}
+          name: Tonkori DAW ${{ steps.pkg.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body_path: release-body.md
+          files: |
+            ${{ steps.pkg.outputs.zip }}
+            ${{ steps.pkg.outputs.notes }}
+            ${{ steps.pkg.outputs.dsym }}
+            pluginval.txt
+            auval.txt
+            Tonkori-DAW-Shortcuts.pdf
+            selftest.txt
+            robot.txt
