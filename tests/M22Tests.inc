@@ -625,10 +625,10 @@ namespace newfx
     }
 
     //==============================================================================
-    inline void common()
+    /** For a set of processors: 32-bit and 64-bit agree, the reported latency is the measured one, every preset loads and plays. */
+    inline void common (const std::vector<const char*>& ids, const juce::String& what, int minPresets, const juce::StringArray& allPass = {})
     {
         const double rate = 48000.0;
-        const char* ids[] { "dyn.compressor", "dyn.limiter", "fx.echo", "dyn.bridge", "dyn.valve", "dyn.opto", "eq.passive", "strip.desk" };
 
         // program: tones in bursts, different on each side
         juce::AudioBuffer<float> program (2, (int) (rate * 1.5));
@@ -649,6 +649,9 @@ namespace newfx
             if (juce::String (id) == "dyn.limiter") setP (*p, "gain", 9);
             if (juce::String (id) == "strip.desk") { setP (*p, "cRatio", 4); setP (*p, "cThr", -24); setP (*p, "lfGain", 4); setP (*p, "gRange", 12); setP (*p, "gThr", -20); }
             if (juce::String (id) == "eq.passive") { setP (*p, "lowBoost", 5); setP (*p, "highBoost", 4); }
+            if (juce::String (id) == "master.multiband") { setP (*p, "t1", -24); setP (*p, "t3", -30); setP (*p, "g4", 3); }
+            if (juce::String (id) == "master.imager") { setP (*p, "w1", 0); setP (*p, "w4", 150); }
+            if (juce::String (id) == "master.exciter") { setP (*p, "a2", 60); setP (*p, "a4", 40); }
 
             // 32-bit and 64-bit: the same arithmetic, the same result to 32-bit accuracy
             auto f = run (*p, program, rate);
@@ -667,7 +670,9 @@ namespace newfx
             auto imp = impulse (rate, 0.25, 1000);
             imp.applyGain (0.25f);
             auto out = run (*q, imp, rate);
-            const int measured = peakIndex (out, 0, 0, out.getNumSamples()) - 1000;
+            int measured = peakIndex (out, 0, 0, out.getNumSamples()) - 1000;
+            if (allPass.contains (id))          // a crossover's all-pass spreads an impulse without delaying it: latency is where the output begins
+                for (int i = 0; i < out.getNumSamples(); ++i) if (std::abs (out.getSample (0, i)) > 1.0e-7f) { measured = i - 1000; break; }
             if (measured != q->getLatencySamples()) latency.add (q->info.name + " (says " + juce::String (q->getLatencySamples()) + ", is " + juce::String (measured) + ")");
 
             // every preset loads, runs and gives sound
@@ -683,10 +688,14 @@ namespace newfx
                 if (! fine) presets.add (q->info.name + ": " + pr.name);
             }
         }
-        check (precision.isEmpty(), "New processors: all eight render in 64-bit, and their 32-bit result agrees to 32-bit accuracy" + (precision.isEmpty() ? juce::String() : ": " + precision.joinIntoString (", ")));
-        check (latency.isEmpty(), "New processors: the latency each reports is the latency measured with an impulse" + (latency.isEmpty() ? juce::String() : ": " + latency.joinIntoString (", ")));
-        check (presets.isEmpty() && presetCount >= 40, "New processors: all " + juce::String (presetCount) + " presets load, name only parameters that exist, and play" + (presets.isEmpty() ? juce::String() : ": " + presets.joinIntoString (", ")));
+        check (precision.isEmpty(), what + ": all " + juce::String ((int) ids.size()) + " render in 64-bit, and their 32-bit result agrees to 32-bit accuracy" + (precision.isEmpty() ? juce::String() : ": " + precision.joinIntoString (", ")));
+        check (latency.isEmpty(), what + ": the latency each reports is the latency measured with an impulse" + (latency.isEmpty() ? juce::String() : ": " + latency.joinIntoString (", ")));
+        check (presets.isEmpty() && presetCount >= minPresets, what + ": all " + juce::String (presetCount) + " presets load, name only parameters that exist, and play" + (presets.isEmpty() ? juce::String() : ": " + presets.joinIntoString (", ")));
 
+    }
+
+    inline void slidingMin()
+    {
         // the sliding minimum the limiters stand on keeps working when its sample counter wraps
         {
             fd::SlidingMin s; s.prepare (64);
@@ -712,7 +721,8 @@ namespace newfx
         juce::LookAndFeel::setDefaultLookAndFeel (&lnf);
         modern();
         vintage();
-        common();
+        common ({ "dyn.compressor", "dyn.limiter", "fx.echo", "dyn.bridge", "dyn.valve", "dyn.opto", "eq.passive", "strip.desk" }, "New processors", 40);
+        slidingMin();
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     }
 }

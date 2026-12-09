@@ -468,27 +468,6 @@ namespace tonkori::fx
             return c;
         }
 
-        /** Parameters that glide between blocks, so a turned knob doesn't step the filters. */
-        template <size_t N>
-        struct Glide
-        {
-            std::array<double, N> now {};
-            bool fresh = true;
-            /** True if anything moved (the filters need designing again). */
-            bool towards (const std::array<double, N>& target, double blockSeconds)
-            {
-                if (fresh) { now = target; fresh = false; return true; }
-                const double k = 1.0 - std::exp (-blockSeconds / 0.025);
-                bool moved = false;
-                for (size_t i = 0; i < N; ++i)
-                {
-                    const double next = std::abs (target[i] - now[i]) < 1.0e-4 * (1.0 + std::abs (target[i])) ? target[i] : now[i] + (target[i] - now[i]) * k;
-                    if (next != now[i]) { now[i] = next; moved = true; }
-                }
-                return moved;
-            }
-        };
-
         //==============================================================================
         // Passive EQ
         class PassiveEq : public Wide

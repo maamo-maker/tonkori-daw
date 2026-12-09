@@ -68,7 +68,8 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxUtility.cpp
     src/fx/FxSpace.cpp
     src/fx/FxModern.cpp
-    src/fx/FxVintage.cpp)
+    src/fx/FxVintage.cpp
+    src/fx/FxSuite.cpp)
 
 # LibAAF (GPL-2.0-or-later, pinned in deps.lock): AAF reading for File > Import > AAF.
 set(LIBAAF_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/libaaf)

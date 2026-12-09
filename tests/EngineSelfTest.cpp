@@ -578,6 +578,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M20Tests.inc"
 #include "M21Tests.inc"
 #include "M22Tests.inc"
+#include "M23Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -739,6 +740,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[45] New processors: Compressor, Limiter, Echo, Bridge, Valve, Opto, Passive EQ, Desk" << std::endl;
                 newfx::tests();
+            }
+            if (all || only.contains ("46"))
+            {
+                std::cout << "[46] Suite: the band split, Multiband Dynamics, Imager, Exciter" << std::endl;
+                suitefx::tests();
             }
         };
         if (! only.isEmpty())

@@ -159,6 +159,64 @@ namespace tonkori::fx::ui
     };
 
     //==============================================================================
+    /** Four bands on a frequency axis, their crossovers, and one figure per band as a bar:
+        gain reduction hanging from the top, width or amount rising from the floor, or a
+        value either side of the middle. */
+    class BandView : public juce::Component, private juce::Timer
+    {
+    public:
+        enum class Style { fromTop, fromFloor, centred };
+
+        BandView (std::function<std::array<double, 3>()> crossovers, std::function<std::array<float, 4>()> figures, float low, float high, Style s, juce::String unitText)
+            : xo (std::move (crossovers)), source (std::move (figures)), lo (low), hi (high), style (s), unit (std::move (unitText)) { startTimerHz (24); }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().toFloat().reduced (0.5f).withTrimmedBottom (1.0f);
+            relief::well (g, r, 4.0f, col::bg.darker (0.18f));
+            auto plot = r.reduced (6.0f, 5.0f);
+            auto xFor = [&] (double hz) { return plot.getX() + plot.getWidth() * (float) (std::log (juce::jlimit (20.0, 20000.0, hz) / 20.0) / std::log (1000.0)); };
+            const auto f = xo();
+            const float edges[5] { plot.getX(), xFor (f[0]), xFor (f[1]), xFor (f[2]), plot.getRight() };
+            static const char* names[] { "LOW", "LOW MID", "HIGH MID", "HIGH" };
+            g.setFont (mono (9.0f));
+            for (int b = 0; b < 4; ++b)
+            {
+                auto cell = juce::Rectangle<float> (edges[b], plot.getY(), edges[b + 1] - edges[b], plot.getHeight()).reduced (2.0f, 0.0f);
+                if (cell.getWidth() < 4.0f) continue;
+                const float t = juce::jlimit (0.0f, 1.0f, (shown[(size_t) b] - lo) / (hi - lo));
+                juce::Rectangle<float> bar;
+                if (style == Style::fromTop) bar = cell.withHeight (cell.getHeight() * (1.0f - t));
+                else if (style == Style::fromFloor) bar = cell.withTrimmedTop (cell.getHeight() * (1.0f - t));
+                else { const float y = cell.getY() + cell.getHeight() * (1.0f - t), mid = cell.getCentreY(); bar = cell.withY (juce::jmin (y, mid)).withHeight (std::abs (y - mid)); }
+                g.setColour ((style == Style::fromTop ? col::record : col::accent).withAlpha (0.55f));
+                g.fillRect (bar);
+                g.setColour (col::textFaint);
+                g.drawText (names[b], cell.withHeight (11.0f).translated (0.0f, cell.getHeight() - 12.0f), juce::Justification::centred);
+                g.setColour (col::textDim);
+                g.drawText (juce::String (shown[(size_t) b], std::abs (hi - lo) > 50.0f ? 0 : 1) + unit, cell.withHeight (11.0f).translated (0.0f, 2.0f), juce::Justification::centred);
+            }
+            for (int i = 1; i < 4; ++i) { g.setColour (col::line); g.fillRect (edges[i] - 0.5f, plot.getY(), 1.0f, plot.getHeight()); }
+            if (style == Style::centred) { g.setColour (col::line.withAlpha (0.6f)); g.fillRect (plot.getX(), plot.getCentreY(), plot.getWidth(), 1.0f); }
+        }
+
+    private:
+        std::function<std::array<double, 3>()> xo;
+        std::function<std::array<float, 4>()> source;
+        float lo, hi;
+        Style style;
+        juce::String unit;
+        std::array<float, 4> shown {};
+        std::array<double, 3> lastXo {};
+
+        void timerCallback() override
+        {
+            const auto v = source(); const auto f = xo();
+            if (v != shown || f != lastXo) { shown = v; lastXo = f; repaint(); }
+        }
+    };
+
+    //==============================================================================
     /** A panel of titled sections. Each control is named by its parameter: a choice parameter
         becomes a menu, a switch a button, anything else a knob. A display (needle, curve) sits
         at the right or along the top; bars for level and gain reduction are optional. */

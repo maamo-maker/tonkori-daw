@@ -42,6 +42,11 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makePassiveEq();      Info passiveEqInfo();
     std::unique_ptr<Processor> makeDesk();           Info deskInfo();
 
+    // build 41: the suite (64-bit throughout)
+    std::unique_ptr<Processor> makeMultiband();      Info multibandInfo();
+    std::unique_ptr<Processor> makeImager();         Info imagerInfo();
+    std::unique_ptr<Processor> makeExciter();        Info exciterInfo();
+
     /** Space: opens the DAW's space capture (set by the app), and where captured spaces are kept. */
     std::function<void()>& spaceCaptureHook();
     juce::File spaceLibraryFolder();

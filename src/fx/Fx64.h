@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FxCore.h"
+#include "dsp/Filters.h"
 
 /*  Helpers for processors that render in 64-bit float (build 40's dynamics, echo, vintage set):
     widening a 32-bit block and its key, a double-precision delay ring, small filters. */
@@ -57,6 +58,26 @@ namespace tonkori::fx
             }
             return ch;
         }
+    };
+
+    /** A processor that renders in 64-bit float (a 32-bit block is widened at its edges). */
+    class Wide64 : public Processor
+    {
+    public:
+        Wide64 (const Info& i, Layout l) : Processor (i, std::move (l)) {}
+
+        bool processesInDouble() const override { return true; }
+        void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) override
+        {
+            widen.run (io, key, [this] (juce::AudioBuffer<double>& d, const juce::AudioBuffer<double>* k) { render (d, k); });
+        }
+        void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>* key) override { render (io, key); }
+
+    protected:
+        virtual void render (juce::AudioBuffer<double>&, const juce::AudioBuffer<double>*) = 0;
+        Widen widen;
+        int numCh = 2;
+        float v (const char* id) const { return raw (id); }
     };
 
     /** A delay ring in double precision: whole-sample and interpolated reads. */
@@ -199,4 +220,89 @@ namespace tonkori::fx
         }
         return over > 0.0 ? slope * over : 0.0;
     }
+    /** Parameters that glide between blocks, so a turned knob doesn't step the filters. */
+    template <size_t N>
+    struct Glide
+    {
+        std::array<double, N> now {};
+        bool fresh = true;
+        /** True if anything moved (the filters need designing again). */
+        bool towards (const std::array<double, N>& target, double blockSeconds)
+        {
+            if (fresh) { now = target; fresh = false; return true; }
+            const double k = 1.0 - std::exp (-blockSeconds / 0.025);
+            bool moved = false;
+            for (size_t i = 0; i < N; ++i)
+            {
+                const double next = std::abs (target[i] - now[i]) < 1.0e-4 * (1.0 + std::abs (target[i])) ? target[i] : now[i] + (target[i] - now[i]) * k;
+                if (next != now[i]) { now[i] = next; moved = true; }
+            }
+            return moved;
+        }
+    };
+
+    //==============================================================================
+    /** A Butterworth low-pass or high-pass section by the bilinear transform. Two in a row make a
+        Linkwitz-Riley filter (24 dB per octave); its low and high outputs sum to an all-pass. */
+    inline dsp::Coeffs butterworth (bool highPass, double hz, double rate)
+    {
+        const double w = 2.0 * dsp::pi * juce::jlimit (10.0, rate * 0.45, hz) / rate, cs = std::cos (w), alpha = std::sin (w) * 0.7071067811865476;
+        const double a0 = 1.0 + alpha;
+        dsp::Coeffs c;
+        if (highPass) { c.b0 = (1.0 + cs) * 0.5 / a0; c.b1 = -(1.0 + cs) / a0; c.b2 = c.b0; }
+        else          { c.b0 = (1.0 - cs) * 0.5 / a0; c.b1 = (1.0 - cs) / a0; c.b2 = c.b0; }
+        c.a1 = -2.0 * cs / a0; c.a2 = (1.0 - alpha) / a0;
+        return c;
+    }
+
+    /** Four bands that sum back to the input with a flat magnitude (the sum is an all-pass).
+        The middle split comes first; each side then passes the other side's split as an all-pass,
+        so both sides carry the same phase when they meet again. */
+    struct BandSplit
+    {
+        static constexpr int bands = 4;
+
+        void prepare (int channels) { ch.assign ((size_t) juce::jmax (1, channels), {}); }
+        void reset() { for (auto& c : ch) c = {}; set (f[0], f[1], f[2], fs); }
+
+        /** The three crossovers, kept in order and at least a third of an octave apart. */
+        void set (double f1, double f2, double f3, double rate)
+        {
+            fs = rate;
+            f[0] = juce::jlimit (20.0, rate * 0.2, f1);
+            f[1] = juce::jlimit (f[0] * 1.26, rate * 0.3, f2);
+            f[2] = juce::jlimit (f[1] * 1.26, rate * 0.42, f3);
+            const dsp::Coeffs lp[3] { butterworth (false, f[0], rate), butterworth (false, f[1], rate), butterworth (false, f[2], rate) };
+            const dsp::Coeffs hp[3] { butterworth (true, f[0], rate), butterworth (true, f[1], rate), butterworth (true, f[2], rate) };
+            for (auto& c : ch)
+            {
+                c.mid.set (lp[1], hp[1]); c.lowSide.set (lp[2], hp[2]); c.highSide.set (lp[0], hp[0]);
+                c.low.set (lp[0], hp[0]); c.high.set (lp[2], hp[2]);
+            }
+        }
+        double crossover (int i) const noexcept { return f[(size_t) juce::jlimit (0, 2, i)]; }
+
+        inline void split (int channel, double x, double* band) noexcept
+        {
+            auto& c = ch[(size_t) channel];
+            double lo, hi, a, b;
+            c.mid.run (x, lo, hi);
+            c.lowSide.run (lo, a, b); lo = a + b;
+            c.highSide.run (hi, a, b); hi = a + b;
+            c.low.run (lo, band[0], band[1]);
+            c.high.run (hi, band[2], band[3]);
+        }
+
+    private:
+        struct Xover
+        {
+            dsp::Biquad lp[2], hp[2];
+            void set (const dsp::Coeffs& l, const dsp::Coeffs& h) { lp[0].c = lp[1].c = l; hp[0].c = hp[1].c = h; }
+            inline void run (double x, double& lo, double& hi) noexcept { lo = lp[1].process (lp[0].process (x)); hi = hp[1].process (hp[0].process (x)); }
+        };
+        struct Channel { Xover mid, lowSide, highSide, low, high; };
+        std::vector<Channel> ch;
+        std::array<double, 3> f { 120.0, 800.0, 5000.0 };
+        double fs = 48000.0;
+    };
 }
