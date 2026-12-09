@@ -366,11 +366,135 @@ namespace aitest
                    "Mix figures: the same figures as numbers for Claude and as words for the Local mode");
         }
 
+        // clips, tracks and sends, the loop and the transport, MIDI notes
+        {
+            const double rate = 48000.0;
+            juce::AudioBuffer<float> b (1, (int) (rate * 8.0));
+            for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.25f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / rate));
+            auto file = dir.getChildFile ("ai-clip.wav"); file.deleteFile();
+            {
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (file), rate, 1, 24, {}, 0));
+                w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+            tracks[0]->insertWaveClip ("Take", file, { { te::TimePosition(), te::TimePosition::fromSeconds (8.0) }, {} }, false);
+            edit->getUndoManager().clearUndoHistory();
+
+            auto list = call ("track_clips", "{\"track\":1}", e);
+            check (e.isEmpty() && list["clips"].size() == 1 && list["clips"][0]["name"].toString() == "Take" && list["clips"][0]["kind"].toString() == "audio"
+                       && std::abs ((double) list["clips"][0]["length_seconds"] - 8.0) < 0.001 && std::abs ((double) list["clips"][0]["gain_db"]) < 0.01,
+                   "AI tools: track_clips lists a track's clips with their start, length, gain and fades");
+
+            auto* wave = dynamic_cast<te::AudioClipBase*> (tracks[0]->getClips()[0]);
+            r = call ("set_clip", "{\"track\":1,\"clip\":1,\"start_seconds\":2,\"gain_db\":-6,\"fade_in_ms\":20,\"fade_out_ms\":50,\"name\":\"Verse\",\"mute\":true}", e);
+            const bool moved = e.isEmpty() && wave != nullptr && wave->getName() == "Verse" && std::abs (wave->getPosition().getStart().inSeconds() - 2.0) < 1.0e-6
+                                && std::abs (wave->getGainDB() + 6.0f) < 0.01f && std::abs (wave->getFadeIn().inSeconds() - 0.020) < 1.0e-6
+                                && std::abs (wave->getFadeOut().inSeconds() - 0.050) < 1.0e-6 && wave->isMuted() && std::abs ((double) r["gain_db"] + 6.0) < 0.01
+                                && plan ("set_clip", "{\"track\":1,\"clip\":1,\"gain_db\":-6,\"fade_in_ms\":20}") == "\"Verse\" on Lead Vocal: gain -6.0 dB, fade in 20 ms";
+            edit->getUndoManager().undo();
+            const bool movedBack = wave != nullptr && wave->getName() == "Take" && std::abs (wave->getPosition().getStart().inSeconds()) < 1.0e-6 && std::abs (wave->getGainDB()) < 0.01f
+                                    && wave->getFadeIn().inSeconds() < 1.0e-6 && ! wave->isMuted();
+            check (moved && movedBack, "AI tools: set_clip moves a clip, sets its gain, fades, name and mute; one undo puts all of it back");
+
+            r = call ("split_clip", "{\"track\":1,\"clip\":1,\"time_seconds\":3}", e);
+            list = call ("track_clips", "{\"track\":1}", e);
+            const bool cut = e.isEmpty() && list["clips"].size() == 2 && std::abs ((double) list["clips"][0]["length_seconds"] - 3.0) < 0.001
+                              && std::abs ((double) list["clips"][1]["start_seconds"] - 3.0) < 0.001 && std::abs ((double) list["clips"][1]["length_seconds"] - 5.0) < 0.001;
+            edit->getUndoManager().undo();
+            const bool whole = tracks[0]->getClips().size() == 1 && std::abs (tracks[0]->getClips()[0]->getPosition().getLength().inSeconds() - 8.0) < 1.0e-6;
+            call ("split_clip", "{\"track\":1,\"clip\":1,\"time_seconds\":30}", e);
+            const bool outside = e.contains ("not inside the clip");
+            call ("set_clip", "{\"track\":1,\"clip\":4,\"gain_db\":-3}", e);
+            check (cut && whole && outside && e.contains ("there is no clip 4"),
+                   "AI tools: split_clip cuts at 3 s into a 3 s and a 5 s clip, one undo joins them; a time outside the clip and a clip that isn't there are answered in words");
+
+            call ("split_clip", "{\"track\":1,\"clip\":1,\"time_seconds\":3}", e);
+            r = call ("remove_clip", "{\"track\":1,\"clip\":2}", e);
+            const bool gone = e.isEmpty() && tracks[0]->getClips().size() == 1 && plan ("remove_clip", "{\"track\":1,\"clip\":1}") == "Remove \"Take\" on Lead Vocal";
+            edit->getUndoManager().undo();
+            check (gone && tracks[0]->getClips().size() == 2, "AI tools: remove_clip takes one clip away and one undo brings it back");
+
+            // a track, a bus and a send
+            const int tracksBefore = te::getAudioTracks (*edit).size();
+            r = call ("add_track", "{\"name\":\"Guitar\"}", e);
+            const bool trackAdded = e.isEmpty() && te::getAudioTracks (*edit).size() == tracksBefore + 1 && (int) r["track"] == tracksBefore + 1 && te::getAudioTracks (*edit).getLast()->getName() == "Guitar";
+            edit->getUndoManager().undo();
+            const bool trackUndone = te::getAudioTracks (*edit).size() == tracksBefore;
+            r = call ("add_track", "{\"name\":\"Plate\",\"bus\":true}", e);
+            auto* bus = te::getAudioTracks (*edit).getLast();
+            const bool busAdded = e.isEmpty() && (bool) r["is_bus"] && tonkori::routing::isBus (*bus) && bus->getName() == "Plate";
+            check (trackAdded && trackUndone && busAdded, "AI tools: add_track adds a named track (one undo removes it) or, asked for a bus, a bus");
+
+            r = call ("set_send", "{\"track\":1,\"bus\":\"plate\",\"level_db\":-12}", e);
+            auto* send = tonkori::routing::findSend (*tracks[0], tonkori::routing::busNumberOf (*bus));
+            const bool sent = e.isEmpty() && send != nullptr && std::abs (send->getGainDb() + 12.0f) < 0.05f && std::abs ((double) r["level_db"] + 12.0) < 0.05;
+            r = call ("set_send", "{\"track\":1,\"bus\":\"1\",\"level_db\":-6}", e);
+            int sends = 0;
+            for (auto* pl : tracks[0]->pluginList) sends += dynamic_cast<te::AuxSendPlugin*> (pl) != nullptr;
+            const bool raised = e.isEmpty() && sends == 1 && send != nullptr && std::abs (send->getGainDb() + 6.0f) < 0.05f;
+            edit->getUndoManager().undo();
+            const bool lowered = send != nullptr && std::abs (send->getGainDb() + 12.0f) < 0.05f;
+            o = call ("session_overview", "{}", e);
+            const bool listed = o["tracks"][0]["sends"].size() == 1 && o["tracks"][0]["sends"][0]["bus"].toString() == "Plate" && (bool) o["tracks"][o["tracks"].size() - 1]["is_bus"];
+            call ("set_send", "{\"track\":1,\"bus\":\"Hall\",\"level_db\":-6}", e);
+            check (sent && raised && lowered && listed && e.contains ("no bus called Hall") && e.contains ("Plate"),
+                   "AI tools: set_send sends a track to a bus at -12 dB, changes the same send to -6 (one undo: -12 again), the overview lists it; a bus that isn't there is answered with the buses");
+
+            // the loop and the transport: what is heard, not the session
+            auto& tr = edit->getTransport();
+            r = call ("set_loop", "{\"on\":true,\"start_seconds\":1,\"end_seconds\":3}", e);
+            const bool looped = e.isEmpty() && tr.looping.get() && std::abs (tr.getLoopRange().getStart().inSeconds() - 1.0) < 1.0e-6 && std::abs (tr.getLoopRange().getEnd().inSeconds() - 3.0) < 1.0e-6;
+            call ("set_loop", "{\"on\":true,\"start_seconds\":3,\"end_seconds\":3}", e);
+            const bool refused = e.contains ("end must come after");
+            r = call ("set_loop", "{\"on\":false}", e);
+            const bool loopOff = e.isEmpty() && ! tr.looping.get() && std::abs ((double) r["end_seconds"] - 3.0) < 0.001;
+            r = call ("transport", "{\"action\":\"locate\",\"time_seconds\":2.5}", e);
+            const bool located = e.isEmpty() && std::abs (tr.getPosition().inSeconds() - 2.5) < 0.01;
+            call ("transport", "{\"action\":\"rewind\"}", e);
+            check (looped && refused && loopOff && located && e.contains ("play, stop, locate") && plan ("transport", "{\"action\":\"play\",\"time_seconds\":4}") == "Play from 4.00 s",
+                   "AI tools: set_loop sets the loop and switches it; transport goes to 2.5 s; an action it doesn't have is answered with the three it has");
+
+            // MIDI notes
+            auto midi = tracks[1]->insertMIDIClip ("Riff", { te::TimePosition(), te::TimePosition::fromSeconds (4.0) }, nullptr);
+            edit->getUndoManager().clearUndoHistory();
+            call ("add_midi_note", "{\"track\":2,\"clip\":1,\"pitch\":60,\"start_beats\":0,\"length_beats\":1}", e);
+            call ("add_midi_note", "{\"track\":2,\"clip\":1,\"pitch\":64,\"start_beats\":1,\"length_beats\":0.5,\"velocity\":90}", e);
+            r = call ("add_midi_note", "{\"track\":2,\"clip\":1,\"pitch\":67,\"start_beats\":2,\"length_beats\":2}", e);
+            auto notes = call ("midi_notes", "{\"track\":2,\"clip\":1}", e);
+            bool e4 = false;
+            if (auto* a = notes["notes"].getArray()) for (auto& n : *a) e4 = e4 || ((int) n["pitch"] == 64 && n["name"].toString() == "E4" && std::abs ((double) n["start_beats"] - 1.0) < 0.001 && (int) n["velocity"] == 90);
+            const bool written = e.isEmpty() && (int) r["notes_in_clip"] == 3 && notes["notes"].size() == 3 && e4;
+            r = call ("transpose_midi_clip", "{\"track\":2,\"clip\":1,\"semitones\":12}", e);
+            int lowest = 127;
+            for (auto* n : midi->getSequence().getNotes()) lowest = juce::jmin (lowest, n->getNoteNumber());
+            const bool up = e.isEmpty() && lowest == 72 && (int) r["notes_moved"] == 3;
+            edit->getUndoManager().undo();
+            lowest = 127;
+            for (auto* n : midi->getSequence().getNotes()) lowest = juce::jmin (lowest, n->getNoteNumber());
+            call ("transpose_midi_clip", "{\"track\":2,\"clip\":1,\"semitones\":-48}", e);       // 60 to 12: still in range
+            call ("transpose_midi_clip", "{\"track\":2,\"clip\":1,\"semitones\":-48}", e);       // 12 to -36: refused, nothing moves
+            int afterRefusal = 127;
+            for (auto* n : midi->getSequence().getNotes()) afterRefusal = juce::jmin (afterRefusal, n->getNoteNumber());
+            const bool tooLow = e.contains ("out of the MIDI range") && afterRefusal == 12;
+            edit->getUndoManager().undo();                                                             // the refused call opened an empty step
+            if (midi->getSequence().getNotes().getFirst()->getNoteNumber() != 60) edit->getUndoManager().undo();
+            r = call ("remove_midi_notes", "{\"track\":2,\"clip\":1,\"from_beats\":1}", e);
+            const bool cleared = e.isEmpty() && (int) r["removed"] == 2 && midi->getSequence().getNotes().size() == 1
+                                  && plan ("remove_midi_notes", "{\"track\":2,\"clip\":1,\"pitch\":60}") == "\"Riff\" on Bass: remove the notes of pitch C4";
+            edit->getUndoManager().undo();
+            call ("midi_notes", "{\"track\":1,\"clip\":1}", e);
+            check (written && up && lowest == 60 && tooLow && cleared && midi->getSequence().getNotes().size() == 3 && e.contains ("audio, not MIDI"),
+                   "AI tools: MIDI notes are added and listed, a clip transposed an octave (and back by one undo), notes from beat 1 removed (and back); an audio clip asked for its notes is answered in words ("
+                       + juce::String (written ? "" : "not written; ") + (up ? "" : "not up; ") + (lowest == 60 ? "" : "lowest " + juce::String (lowest) + "; ") + (tooLow ? "" : "not refused; ")
+                       + (cleared ? "" : "not cleared; ") + juce::String (midi->getSequence().getNotes().size()) + " notes; \"" + e + "\")");
+        }
+
         int reads = 0, changes = 0, removes = 0;
         for (auto& t : tools) { reads += t.kind == ai::Tool::Kind::reads; changes += t.kind == ai::Tool::Kind::changes; removes += t.kind == ai::Tool::Kind::removes; }
         std::unique_ptr<te::Edit> none;
         auto closed = ai::dawTools ([&] { return none.get(); });
         closed[0].run ({}, e);
-        check (reads == 2 && changes == 5 && removes == 1 && e == "No session is open.", "AI tools: 2 that read, 5 that change, 1 that removes; with no session open each says so");
+        check (reads == 4 && changes == 13 && removes == 3 && e == "No session is open.",
+               "AI tools: 4 that read, 13 that change, 3 that remove (" + juce::String (reads) + ", " + juce::String (changes) + ", " + juce::String (removes) + "); with no session open each says so");
     }
 }

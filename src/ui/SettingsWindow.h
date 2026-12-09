@@ -65,6 +65,13 @@ namespace tonkori::ui
             convert.onClick = [this, props] { props->setValue ("tkConvertOnImport", convert.getToggleState()); props->saveIfNeeded(); };
             addAndMakeVisible (convert);
 
+            ownProcess.setButtonText ("Start new third-party plug-ins in a process of their own (a crash leaves Tonkori playing)");
+            ownProcess.setToggleState (props->getBoolValue ("tkPluginsOwnProcess", false), juce::dontSendNotification);
+            ownProcess.setTooltip ("Each AU or VST3 then runs in a helper: if it crashes or hangs, the session plays on. "
+                                   "Any insert can be moved in or out from its menu (Run in its own process).");
+            ownProcess.onClick = [this, props] { props->setValue ("tkPluginsOwnProcess", ownProcess.getToggleState()); props->saveIfNeeded(); };
+            addAndMakeVisible (ownProcess);
+
             note.setText ("RME MADIface / Pyramix-style rigs: choose mono inputs so every MADI channel is its own track input. "
                           "Set the sample rate here or in TotalMix; Tonkori follows the device.", juce::dontSendNotification);
             note.setColour (juce::Label::textColourId, colours::textFaint);
@@ -76,7 +83,7 @@ namespace tonkori::ui
         void resized() override
         {
             auto r = getLocalBounds().reduced (12);
-            auto bottom = r.removeFromBottom (106);
+            auto bottom = r.removeFromBottom (132);
             selector.setBounds (r);
             auto row = bottom.removeFromTop (26);
             layoutL.setBounds (row.removeFromLeft (90));
@@ -84,6 +91,7 @@ namespace tonkori::ui
             outNote.setBounds (row);
             bottom.removeFromTop (6);
             convert.setBounds (bottom.removeFromTop (24));
+            ownProcess.setBounds (bottom.removeFromTop (24));
             bottom.removeFromTop (2);
             note.setBounds (bottom);
         }
@@ -93,7 +101,7 @@ namespace tonkori::ui
         juce::AudioDeviceSelectorComponent selector;
         juce::Label layoutL, note, outNote;
         juce::ComboBox inLayout;
-        juce::ToggleButton convert;
+        juce::ToggleButton convert, ownProcess;
     };
 
     //==============================================================================

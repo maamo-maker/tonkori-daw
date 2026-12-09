@@ -4,6 +4,7 @@
 #include <JuceHeader.h>
 #include "midi/MidiTools.h"
 #include "ui/Theme.h"
+#include "ui/Material.h"
 
 namespace te = tracktion;
 
@@ -175,6 +176,42 @@ namespace tonkori::midiedit
         return selected ? c.interpolatedWith (colours::text, 0.55f) : c;
     }
 
+    /** Relief in the editor: the toolbar, ruler and keys are the plate; the rows the notes lie on are the floor;
+        the notes stand on it as small plates; what plays (the playhead) gives light. */
+    namespace look
+    {
+        inline juce::Colour ivory()       { return colours::lightTheme ? juce::Colour (0xfffbf9f3) : juce::Colour (0xffdcd5c5); }
+        inline juce::Colour ebony()       { return juce::Colour (0xff1c1b19); }
+        inline juce::Colour keyInk()      { return juce::Colour (0xff2b2925); }
+        inline void playhead (juce::Graphics& g, float x, float height)
+        {
+            if (relief::on()) relief::glow (g, { x - 0.5f, 0.0f, 1.2f, height }, 0.0f, colours::playhead, 1.5f);
+            g.setColour (colours::playhead.withAlpha (0.9f));
+            g.fillRect (x - 0.5f, 0.0f, 1.2f, height);
+        }
+        /** A note (or a drum hit) standing on the floor: lit along its top, its shadow under it; the selection is its lit edge. */
+        inline void note (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour c, bool selected, float radius = 2.0f)
+        {
+            if (! relief::on())
+            {
+                g.setColour (c); g.fillRoundedRectangle (r, radius);
+                g.setColour (selected ? colours::text : c.darker (0.5f));
+                g.drawRoundedRectangle (r, radius, selected ? 1.4f : 1.0f);
+                return;
+            }
+            // flat, as a small plate is: no gloss, only its lit top edge and the shadow it leaves
+            if (selected) relief::glow (g, r, radius, colours::text, 1.5f);
+            relief::contactShadow (g, r, radius, 1.2f);
+            g.setColour (c);
+            g.fillRoundedRectangle (r, radius);
+            const float inset = juce::jmax (1.0f, radius * 0.7f);
+            g.setColour (juce::Colours::white.withAlpha ((c.getPerceivedBrightness() > 0.5f ? 0.35f : 0.22f) * relief::amount()));
+            g.fillRect (r.getX() + inset, r.getY() + 0.5f, r.getWidth() - 2.0f * inset, 1.0f);
+            g.setColour (selected ? colours::text : c.darker (0.55f).withAlpha (0.7f));
+            g.drawRoundedRectangle (r, radius, selected ? 1.3f : 0.8f);
+        }
+    }
+
     inline juce::Colour clipColour (EditorState& s)
     {
         if (auto* t = s.clip->getTrack()) if (! t->getColour().isTransparent()) return t->getColour();
@@ -190,6 +227,7 @@ namespace tonkori::midiedit
 
         void paint (juce::Graphics& g) override
         {
+            if (relief::on()) { paintRelief (g); return; }
             g.fillAll (colours::panel);
             Geometry geo { s };
             const auto cb = s.clipBeats();
@@ -225,6 +263,54 @@ namespace tonkori::midiedit
             g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
         }
 
+        /** The ruler is a band of the plate: bar numbers printed on it, beats engraved at its foot, the clip's span
+            a lit slot, a shadow joint where it meets the rows. */
+        void paintRelief (juce::Graphics& g)
+        {
+            Geometry geo { s };
+            const float W = (float) getWidth(), H = (float) getHeight();
+            material::fill (g, *this, getLocalBounds(), colours::panel, colours::schemeName);
+            g.setColour (relief::lit (0.8f));
+            g.fillRect (0.0f, 0.0f, W, 1.0f);
+            const auto cb = s.clipBeats();
+            const float x0 = juce::jmax (0.0f, geo.xOf (cb.getStart())), x1 = juce::jmin (W, geo.xOf (cb.getEnd()));
+            if (x1 > x0)
+            {
+                const auto slot = juce::Rectangle<float> (x0, H - 8.0f, x1 - x0, 5.0f);
+                relief::well (g, slot, 2.0f, colours::lightTheme ? colours::bg.interpolatedWith (juce::Colours::black, 0.10f) : juce::Colour (0xff0b0b0a));
+                g.setColour (clipColour (s).withAlpha (0.75f));
+                g.fillRoundedRectangle (slot.reduced (1.5f, 1.5f), 1.0f);
+            }
+            const double bar = s.barBeats();
+            const double b0 = std::floor (geo.beatAt (0) / bar) * bar, b1 = geo.beatAt (W);
+            int step = 1;
+            while (bar * step * s.pxPerBeat < 48) step *= 2;
+            g.setFont (mono (10.5f));
+            for (double b = b0; b <= b1; b += bar)
+            {
+                const int barNo = (int) std::lround (b / bar);
+                const float x = std::floor (geo.xOf (b));
+                if (barNo % step == 0)
+                {
+                    g.setColour (colours::text);
+                    g.drawText (juce::String (barNo + 1), (int) x + 4, 1, 50, (int) H - 11, juce::Justification::centredLeft);
+                    relief::jointV (g, x, H * 0.35f, H * 0.65f - 1.0f);
+                }
+                if (bar * s.pxPerBeat > 60)
+                    for (int k = 1; k < (int) bar; ++k)
+                    {
+                        g.setColour (relief::shade (0.7f));
+                        g.fillRect (std::floor (geo.xOf (b + k)), H - 6.0f, 1.0f, 5.0f);
+                    }
+            }
+            const float ph = geo.xOf (s.playheadEditBeat());
+            relief::glow (g, { ph - 0.5f, 0.0f, 1.5f, H }, 0.0f, colours::playhead, 1.5f);
+            g.setColour (colours::playhead);
+            g.fillRect (ph - 0.5f, 0.0f, 1.5f, H);
+            g.setColour (relief::shade (0.95f));
+            g.fillRect (0.0f, H - 1.0f, W, 1.0f);
+        }
+
         void mouseDown (const juce::MouseEvent& e) override
         {
             anchor = Geometry { s }.beatAt ((float) e.x);
@@ -257,8 +343,75 @@ namespace tonkori::midiedit
     public:
         explicit Keyboard (EditorState& st) : s (st) {}
 
+        static bool isBlack (int p) { const int k = p % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
+
+        /** Keys with relief. Chromatic rows are a keyboard seen from above: the white keys meet at joints (between
+            E and F, B and C, and behind each black key), the black keys stand on them and leave a short shadow. Folded
+            rows (only the scale's or the clip's pitches) are each a key of their own. */
+        void paintRelief (juce::Graphics& g)
+        {
+            const auto rows = s.rows();
+            const int first = topIndex (rows);
+            const float W = (float) getWidth() - 1.0f, H = (float) getHeight(), rh = s.rowH;
+            g.setColour (look::ivory());
+            g.fillRect (0.0f, 0.0f, W, H);
+            const float blackW = std::round (W * 0.60f);
+            auto label = [&] (int p, float y, juce::Colour ink)
+            {
+                if (rh < 9.0f) return;
+                g.setColour (ink);
+                g.setFont (font (juce::jmin (11.0f, rh - 1.0f)));
+                g.drawText (notes::noteName (p), juce::Rectangle<float> (2.0f, y, W - 10.0f, rh), juce::Justification::centredRight);
+            };
+            for (int i = first; i < (int) rows.size(); ++i)
+            {
+                const float y = (float) (i - first) * rh;
+                if (y > H) break;
+                const int p = rows[(size_t) i];
+                const bool black = isBlack (p);
+                if (s.fold)
+                {
+                    // each row a key of its own: ebony or ivory, a joint under each
+                    if (black) { g.setColour (look::ebony()); g.fillRect (0.0f, y, W, rh); }
+                    g.setColour (relief::lit (black ? 0.5f : 1.0f)); g.fillRect (2.0f, y + 1.0f, W - 4.0f, 1.0f);
+                    g.setColour (relief::shade (0.9f)); g.fillRect (0.0f, y + rh - 1.0f, W, 1.0f);
+                    label (p, y, black ? look::ivory() : look::keyInk());
+                }
+                else
+                {
+                    const int k = p % 12;
+                    if (black)
+                    {
+                        // behind the black key the two white keys meet
+                        g.setColour (relief::shade (0.9f)); g.fillRect (blackW, std::floor (y + rh * 0.5f), W - blackW, 1.0f);
+                        g.setColour (relief::lit (1.0f));   g.fillRect (blackW, std::floor (y + rh * 0.5f) + 1.0f, W - blackW, 1.0f);
+                    }
+                    else if (k == 5 || k == 0)
+                    {
+                        // F over E and C over B meet across the whole key
+                        g.setColour (relief::shade (0.9f)); g.fillRect (0.0f, std::floor (y + rh) - 1.0f, W, 1.0f);
+                        g.setColour (relief::lit (1.0f));   g.fillRect (0.0f, std::floor (y + rh), W, 1.0f);
+                    }
+                    if (k == 0) label (p, y, look::keyInk().withAlpha (0.8f));
+                }
+                if (s.scale.type != 0 && s.inScale (p))
+                    relief::lamp (g, juce::Rectangle<float> (3.0f, juce::jmin (5.0f, rh - 3.0f)).withCentre ({ W - 4.0f, y + rh * 0.5f }), colours::accent, true);
+            }
+            if (! s.fold)
+                for (int i = first; i < (int) rows.size(); ++i)
+                {
+                    const float y = (float) (i - first) * rh;
+                    if (y > H) break;
+                    if (! isBlack (rows[(size_t) i])) continue;
+                    relief::raised (g, { 0.0f, y + 0.5f, blackW, rh - 1.0f }, 1.5f, look::ebony(), 0.8f);   // the black keys stand on the white
+                }
+            g.setColour (relief::shade (0.95f));
+            g.fillRect (W, 0.0f, 1.0f, H);                                          // the joint where the keys meet the rows
+        }
+
         void paint (juce::Graphics& g) override
         {
+            if (relief::on()) { paintRelief (g); return; }
             g.fillAll (colours::panel);
             const auto rows = s.rows();
             const int first = topIndex (rows);
@@ -370,6 +523,12 @@ namespace tonkori::midiedit
                     g.setColour (isBar ? colours::lineStrong : isBeat ? colours::line : colours::line.withAlpha (0.45f));
                     g.drawVerticalLine ((int) geo.xOf (b), 0.0f, (float) getHeight());
                 }
+            // the keys and the ruler are the plate: they shade the rows beside and under them
+            if (relief::on())
+            {
+                relief::cast (g, getLocalBounds().toFloat(), relief::From::left, 8.0f, 0.75f);
+                relief::cast (g, getLocalBounds().toFloat(), relief::From::above, 7.0f, 0.75f);
+            }
             // ghosts: other MIDI clips on the same track
             if (s.ghosts)
                 if (auto* ct = dynamic_cast<te::ClipTrack*> (s.clip->getTrack()))
@@ -392,10 +551,7 @@ namespace tonkori::midiedit
                 if (r.getRight() < 0 || r.getX() > getWidth() || r.getBottom() < 0 || r.getY() > getHeight()) continue;
                 const bool sel = s.isSelected (n);
                 const auto c = noteColour (n->getVelocity(), base, sel);
-                g.setColour (c);
-                g.fillRoundedRectangle (r.reduced (0.5f, 1.0f), 2.0f);
-                g.setColour (sel ? colours::text : c.darker (0.5f));
-                g.drawRoundedRectangle (r.reduced (0.5f, 1.0f), 2.0f, sel ? 1.4f : 1.0f);
+                look::note (g, r.reduced (0.5f, 1.0f), c, sel);
                 // velocity bar inside the note
                 g.setColour (juce::Colours::black.withAlpha (0.25f));
                 g.fillRect (r.getX() + 2, r.getBottom() - 3.0f, (r.getWidth() - 4) * (float) n->getVelocity() / 127.0f, 1.5f);
@@ -415,8 +571,7 @@ namespace tonkori::midiedit
                 g.drawRect (marquee, 1.0f);
             }
             // playhead
-            g.setColour (colours::playhead.withAlpha (0.9f));
-            g.fillRect (geo.xOf (s.playheadEditBeat()) - 0.5f, 0.0f, 1.2f, (float) getHeight());
+            look::playhead (g, geo.xOf (s.playheadEditBeat()), (float) getHeight());
         }
 
         //==============================================================================
@@ -685,6 +840,12 @@ namespace tonkori::midiedit
         {
             Geometry geo { s };
             g.fillAll (colours::bg);
+            if (relief::on())
+            {
+                // a second floor under the rows: a shadow joint across its top, the plate's shade along its left
+                relief::cast (g, getLocalBounds().toFloat(), relief::From::left, 8.0f, 0.75f);
+                relief::jointH (g, 0.0f, 0.0f, (float) getWidth());
+            }
             g.setColour (colours::line);
             for (float f : { 0.25f, 0.5f, 0.75f }) g.drawHorizontalLine ((int) yOf ((int) (f * 16383)), 0.0f, (float) getWidth());
             const auto base = clipColour (s);
@@ -698,7 +859,8 @@ namespace tonkori::midiedit
                     const auto c = noteColour (n->getVelocity(), base, s.isSelected (n));
                     g.setColour (c);
                     g.fillRect (x - 1.0f, y, 2.5f, (float) getHeight() - 4 - y);
-                    g.fillEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f);
+                    if (relief::on()) relief::knob (g, { x + 0.25f, y }, 3.6f, 0.0f);       // each velocity a small cap on its stem
+                    else g.fillEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f);
                 }
             }
             else
@@ -730,8 +892,11 @@ namespace tonkori::midiedit
                 g.setColour (colours::text.withAlpha (0.7f));
                 g.drawLine (juce::Line<float> (lineStart, lineEnd), 1.2f);
             }
-            g.setColour (colours::lineStrong);
-            g.drawHorizontalLine (0, 0.0f, (float) getWidth());
+            if (! relief::on())
+            {
+                g.setColour (colours::lineStrong);
+                g.drawHorizontalLine (0, 0.0f, (float) getWidth());
+            }
         }
 
         void mouseDown (const juce::MouseEvent& e) override

@@ -73,6 +73,7 @@ namespace tonkori::ui
         // Panels
         bool showInspector = true;
         bool showMixer = false;
+        bool consoleView = false;   // View > Classic Console: long strips with EQ and dynamics modules
         bool showTempo = true;      // tempo / metre strip under the ruler
         bool showCd = false;        // CD strip (PQ code) under it
 

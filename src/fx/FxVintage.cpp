@@ -605,7 +605,10 @@ namespace tonkori::fx
         class Desk : public Wide
         {
         public:
-            Desk() : Wide (info(), layout()) {}
+            /** The whole channel, or one of its two modules on its own (the Classic Console's EQ and dynamics slots). */
+            enum class Part { all, eq, dyn };
+            explicit Desk (Part p = Part::all) : Wide (info (p), layout (p)), part (p) {}
+            const Part part;
 
             // From published figures for large consoles of the late 1970s: a channel compressor from 1:1 to limiting
             // with a soft knee, attack of 30 ms or 3 ms for 20 dB, release 0.1 to 4 s and make-up set by ratio and
@@ -646,18 +649,35 @@ namespace tonkori::fx
             static double ratioOf (double knob) noexcept { return knob >= 19.95 ? 100.0 : knob; }
             static double makeupDb (double thr, double ratio, double knee) noexcept { return -0.5 * kneeGain (0.0, thr, ratio, knee); }
 
-            static Info info()
+            static Info info (Part part = Part::all)
             {
+                if (part == Part::eq)
+                {
+                    Info i { "strip.deskEq", "Desk EQ", "EQ", "Tonkori original",
+                             "The Desk's equalizer on its own (the Classic Console's EQ module): filters and four bands whose outer bands are shelves or bells" };
+                    i.width = 760; i.height = 400;
+                    return i;
+                }
+                if (part == Part::dyn)
+                {
+                    Info i { "strip.deskDyn", "Desk Dynamics", "Dynamics", "Tonkori original",
+                             "The Desk's dynamics on their own (the Classic Console's dynamics module): compressor, and gate or expander" };
+                    i.width = 600; i.height = 300;
+                    return i;
+                }
                 Info i { "strip.desk", "Desk", "Channel Strip & Console", "Tonkori original",
                          "A console channel after late-1970s desks: filters, four-band equalizer, compressor and gate or expander, in either order" };
                 i.width = 1100; i.height = 468;
                 return i;
             }
 
-            static Layout layout()
+            static Layout layout (Part part = Part::all)
             {
                 Layout l;
+                const bool eq = part != Part::dyn, dyn = part != Part::eq;
                 auto gain = [&] (const char* id, const char* name) { l.add (floatParam (id, name, { -15.0f, 15.0f, 0.1f }, 0.0f, dbText, "dB")); };
+                if (eq)
+                {
                 l.add (floatParam ("hp", "High-pass", logRange (16.0f, 350.0f, 80.0f), 16.0f, [] (float x, int n) { return x <= 16.5f ? juce::String ("Off") : hzText (x, n); }, "Hz"));
                 l.add (floatParam ("lp", "Low-pass", logRange (3000.0f, 22000.0f, 9000.0f), 22000.0f, [] (float x, int n) { return x >= 21900.0f ? juce::String ("Off") : hzText (x, n); }, "Hz"));
                 gain ("lfGain", "Low gain");
@@ -672,6 +692,9 @@ namespace tonkori::fx
                 gain ("hfGain", "High gain");
                 l.add (floatParam ("hfFreq", "High frequency", logRange (1500.0f, 16000.0f, 5000.0f), 8000.0f, hzText, "Hz"));
                 l.add (boolParam ("hfBell", "High bell", false));
+                }
+                if (dyn)
+                {
                 l.add (floatParam ("cRatio", "Compressor ratio", logRange (1.0f, 20.0f, 4.0f), 1.0f, [] (float x, int n) { return x >= 19.95f ? juce::String ("inf : 1") : ratioText (x, n); }));
                 l.add (floatParam ("cThr", "Compressor threshold", { -40.0f, 0.0f, 0.1f }, -18.0f, dbText, "dB"));
                 l.add (floatParam ("cRel", "Compressor release", logRange (100.0f, 4000.0f, 600.0f), 300.0f, msText, "ms"));
@@ -682,7 +705,8 @@ namespace tonkori::fx
                 l.add (floatParam ("gRel", "Gate release", logRange (100.0f, 4000.0f, 600.0f), 300.0f, msText, "ms"));
                 l.add (boolParam ("gFast", "Gate fast attack", false));
                 l.add (boolParam ("gGate", "Gate (not expander)", false));
-                l.add (boolParam ("dynFirst", "Dynamics before the equalizer", false));
+                }
+                if (part == Part::all) l.add (boolParam ("dynFirst", "Dynamics before the equalizer", false));
                 return l;
             }
 
@@ -702,22 +726,27 @@ namespace tonkori::fx
             void render (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
-                const auto p = values();
-                if (glide.towards ({ p.hp, p.lp, p.lfGain, p.lfHz, p.lfBell, p.lmGain, p.lmHz, p.lmQ, p.hmGain, p.hmHz, p.hmQ, p.hfGain, p.hfHz, p.hfBell }, n / sampleRate))
+                const bool hasEq = part != Part::dyn, hasDyn = part != Part::eq;
+                if (hasEq)
                 {
-                    const auto& g = glide.now;
-                    const auto set = design ({ g[0], g[1], g[2], g[3], p.lfBell, g[5], g[6], g[7], g[8], g[9], g[10], g[11], g[12], p.hfBell }, sampleRate);
-                    for (int c = 0; c < ch; ++c) for (size_t k = 0; k < 7; ++k) filters[(size_t) c][k].c = set.c[k];
+                    const auto p = values();
+                    if (glide.towards ({ p.hp, p.lp, p.lfGain, p.lfHz, p.lfBell, p.lmGain, p.lmHz, p.lmQ, p.hmGain, p.hmHz, p.hmQ, p.hfGain, p.hfHz, p.hfBell }, n / sampleRate))
+                    {
+                        const auto& g = glide.now;
+                        const auto set = design ({ g[0], g[1], g[2], g[3], p.lfBell, g[5], g[6], g[7], g[8], g[9], g[10], g[11], g[12], p.hfBell }, sampleRate);
+                        for (int c = 0; c < ch; ++c) for (size_t k = 0; k < 7; ++k) filters[(size_t) c][k].c = set.c[k];
+                    }
                 }
-                const bool dynFirst = v ("dynFirst") > 0.5f;
-                const double ratio = ratioOf (v ("cRatio")), thr = v ("cThr"), knee = v ("cHard") > 0.5f ? 0.0 : softKneeDb;
+                const bool dynFirst = part == Part::all && v ("dynFirst") > 0.5f;
+                const double ratio = hasDyn ? ratioOf (v ("cRatio")) : 1.0, thr = hasDyn ? (double) v ("cThr") : 0.0,
+                             knee = hasDyn && v ("cHard") > 0.5f ? 0.0 : softKneeDb;
                 const double makeup = dbToGain (makeupDb (thr, ratio, knee));
                 // attack and opening are rates (so many dB in so many ms): a bigger step takes longer, as the program asks
-                const double attackStep = attackDb / ((v ("cFast") > 0.5f ? fastAttackMs : attackMs) * 0.001 * sampleRate);
-                const double openStep = openDb / ((v ("gFast") > 0.5f ? fastOpenMs : openMs) * 0.001 * sampleRate);
-                const double cRelC = coefFor (v ("cRel"), sampleRate), gRelC = coefFor (v ("gRel"), sampleRate);
-                const double gThr = v ("gThr"), range = v ("gRange");
-                const bool isGate = v ("gGate") > 0.5f, gateOn = range > 0.05, compOn = ratio > 1.001;
+                const double attackStep = attackDb / ((hasDyn && v ("cFast") > 0.5f ? fastAttackMs : attackMs) * 0.001 * sampleRate);
+                const double openStep = openDb / ((hasDyn && v ("gFast") > 0.5f ? fastOpenMs : openMs) * 0.001 * sampleRate);
+                const double cRelC = coefFor (hasDyn ? (double) v ("cRel") : 300.0, sampleRate), gRelC = coefFor (hasDyn ? (double) v ("gRel") : 300.0, sampleRate);
+                const double gThr = hasDyn ? (double) v ("gThr") : -40.0, range = hasDyn ? (double) v ("gRange") : 0.0;
+                const bool isGate = hasDyn && v ("gGate") > 0.5f, gateOn = range > 0.05, compOn = ratio > 1.001;
                 const int hold = (int) (holdMs * 0.001 * sampleRate);
                 const double followC = coefFor (followMs, sampleRate);      // the level is held between the peaks of a wave, so the rates above are met
                 float inPk = 0, outPk = 0, grMin = 0, gateMin = 0;
@@ -730,8 +759,12 @@ namespace tonkori::fx
                         auto& f = filters[(size_t) c];
                         const double in = io.getReadPointer (c)[i];
                         inPk = juce::jmax (inPk, (float) std::abs (in));
-                        double y = f[2].process (f[1].process (f[0].process (in)));
-                        if (! dynFirst) y = f[6].process (f[5].process (f[4].process (f[3].process (y))));
+                        double y = in;
+                        if (hasEq)
+                        {
+                            y = f[2].process (f[1].process (f[0].process (y)));
+                            if (! dynFirst) y = f[6].process (f[5].process (f[4].process (f[3].process (y))));
+                        }
                         x[c] = y; top = juce::jmax (top, std::abs (y));
                     }
                     double g = 0.0;
@@ -775,6 +808,23 @@ namespace tonkori::fx
 
             std::unique_ptr<juce::Component> createPanel() override
             {
+                if (part == Part::eq)
+                {
+                    auto panel = std::make_unique<SectionPanel> (*this, std::vector<SectionPanel::Spec> {
+                        { "Filters", { { "hp", "High-pass" }, { "lp", "Low-pass" } } },
+                        { "Low", { { "lfGain", "Gain" }, { "lfFreq", "Freq" }, { "lfBell", "Bell" } } },
+                        { "Low mid", { { "lmGain", "Gain" }, { "lmFreq", "Freq" }, { "lmQ", "Q" } } },
+                        { "High mid", { { "hmGain", "Gain" }, { "hmFreq", "Freq" }, { "hmQ", "Q" } } },
+                        { "High", { { "hfGain", "Gain" }, { "hfFreq", "Freq" }, { "hfBell", "Bell" } } } }, std::vector<int> { 5 }, &meters);
+                    panel->setDisplay (std::make_unique<ResponseView> ([this] (double hz) { return responseDb (design (values(), sampleRate), hz, sampleRate); }, 18.0f),
+                                       SectionPanel::Display::top, 130);
+                    return panel;
+                }
+                if (part == Part::dyn)
+                    return std::make_unique<SectionPanel> (*this, std::vector<SectionPanel::Spec> {
+                        { "Compressor", { { "cRatio", "Ratio" }, { "cThr", "Threshold" }, { "cRel", "Release" }, { "cFast", "Fast" }, { "cHard", "Hard" } } },
+                        { "Gate / expander", { { "gThr", "Threshold" }, { "gRange", "Range" }, { "gRel", "Release" }, { "gFast", "Fast" }, { "gGate", "Gate" } } } },
+                        std::vector<int> { 2 }, &meters);
                 auto panel = std::make_unique<SectionPanel> (*this, std::vector<SectionPanel::Spec> {
                     { "Filters", { { "hp", "High-pass" }, { "lp", "Low-pass" } } },
                     { "Low", { { "lfGain", "Gain" }, { "lfFreq", "Freq" }, { "lfBell", "Bell" } } },
@@ -790,6 +840,21 @@ namespace tonkori::fx
             }
 
             std::vector<Preset> factoryPresets() const override
+            {
+                auto all = allPresets();
+                if (part == Part::all) return all;
+                // a module keeps the presets' settings that are its own, and the presets that still say something
+                std::vector<Preset> out;
+                for (auto& pr : all)
+                {
+                    Preset q { pr.name, {} };
+                    for (auto& kv : pr.values) if (apvts.getParameter (kv.first) != nullptr) q.values.insert (kv);
+                    if (! q.values.empty()) out.push_back (q);
+                }
+                return out;
+            }
+
+            std::vector<Preset> allPresets() const
             {
                 return {
                     { "Vocal", { { "hp", 90 }, { "lmGain", -2.5f }, { "lmFreq", 350 }, { "hmGain", 2.5f }, { "hmFreq", 3500 }, { "hfGain", 2 }, { "hfFreq", 10000 }, { "cRatio", 3 }, { "cThr", -20 }, { "cRel", 250 } } },
@@ -815,6 +880,10 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makeOpto()        { return std::make_unique<Opto>(); }
     std::unique_ptr<Processor> makePassiveEq()   { return std::make_unique<PassiveEq>(); }
     std::unique_ptr<Processor> makeDesk()        { return std::make_unique<Desk>(); }
+    std::unique_ptr<Processor> makeDeskEq()      { return std::make_unique<Desk> (Desk::Part::eq); }
+    std::unique_ptr<Processor> makeDeskDyn()     { return std::make_unique<Desk> (Desk::Part::dyn); }
+    Info deskEqInfo()                            { return Desk::info (Desk::Part::eq); }
+    Info deskDynInfo()                           { return Desk::info (Desk::Part::dyn); }
     Info bridgeInfo()                            { return Bridge::info(); }
     Info valveInfo()                             { return Valve::info(); }
     Info optoInfo()                              { return Opto::info(); }

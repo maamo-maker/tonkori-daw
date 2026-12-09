@@ -4,6 +4,8 @@
 #include "../plugins/PluginUI.h"
 #include "../fx/FxCore.h"
 
+#include "../plugins/Sandbox.h"
+
 namespace te = tracktion;
 
 namespace tonkori::ui
@@ -533,6 +535,10 @@ namespace tonkori::ui
         });
     }
 
+    using tonkori::sandbox::runsInOwnProcess;
+    using tonkori::sandbox::canRunInOwnProcess;
+    using tonkori::sandbox::setOwnProcess;
+
     inline void showPluginSlotMenu (te::Plugin& p, juce::Component* target, std::function<void()> onChange = {})
     {
         juce::PopupMenu m;
@@ -541,6 +547,14 @@ namespace tonkori::ui
         m.addItem (1, pluginWindowShowing (p) ? "Close editor" : "Open editor");
         m.addItem (4, "Reload editor (if it shows nothing)", p.windowState != nullptr);
         m.addItem (2, "Bypass", true, ! p.isEnabled());
+        if (canRunInOwnProcess (p))
+        {
+            m.addSeparator();
+            m.addItem (5, "Run in its own process (a crash leaves Tonkori playing)", true, runsInOwnProcess (p));
+            if (auto* ext = dynamic_cast<te::ExternalPlugin*> (&p))
+                if (auto* r = dynamic_cast<tonkori::sandbox::RemoteInstance*> (ext->getAudioPluginInstance()); r != nullptr && r->hasStopped())
+                    m.addItem (6, "Restart it (" + r->howItStopped() + ")");
+        }
         m.addSeparator();
         m.addItem (3, "Remove");
         // weakly: chosen after the menu closes, when the plug-in or the session may be gone
@@ -554,6 +568,15 @@ namespace tonkori::ui
             if (r == 4) reloadPluginWindow (*ptr);
             if (r == 2) toggleBypass (*ptr);
             if (r == 3) { tonkori::safety::note ("Remove plug-in " + ptr->getName()); ptr->edit.getUndoManager().beginNewTransaction ("Remove plugin"); ptr->deleteFromParent(); }
+            if (r == 5)
+            {
+                const bool own = ! runsInOwnProcess (*ptr);
+                ptr->edit.getUndoManager().beginNewTransaction (own ? "Run " + ptr->getName() + " in its own process" : "Run " + ptr->getName() + " inside Tonkori");
+                setOwnProcess (*ptr, own);
+            }
+            if (r == 6)
+                if (auto* ext = dynamic_cast<te::ExternalPlugin*> (ptr.get()))
+                    if (auto* rem = dynamic_cast<tonkori::sandbox::RemoteInstance*> (ext->getAudioPluginInstance())) { rem->restart(); ptr->edit.restartPlayback(); }
             if (onChange) onChange();
         });
     }

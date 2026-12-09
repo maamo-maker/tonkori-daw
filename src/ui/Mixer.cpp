@@ -7,6 +7,8 @@
 #include "LoudnessMeter.h"
 #include "ProMeters.h"
 #include "../model/Routing.h"
+#include "Console.h"
+#include "Logo.h"
 
 namespace tonkori::ui
 {
@@ -254,6 +256,216 @@ private:
 };
 
 //==============================================================================
+//==============================================================================
+/** One module of a long strip (Classic Console): IN, the processor's name (its menu swaps it for any processor
+    of the roster), and its main knobs in pairs, each pair a band in its pigment. */
+class ConsoleModule : public juce::Component
+{
+public:
+    ConsoleModule (ViewState& v, te::AudioTrack& t, console::Slot s) : vs (v), track (&t), slot (s)
+    {
+        in.setButtonText ("IN");
+        in.setWantsKeyboardFocus (false);
+        in.setTooltip ("Switch the module in or out");
+        in.setColour (juce::TextButton::buttonOnColourId, s == console::Slot::eq ? console::pigment::ultramarine() : console::pigment::umber());
+        in.onClick = [this] { toggleIn(); };
+        addAndMakeVisible (in);
+        name.setWantsKeyboardFocus (false);
+        name.getProperties().set ("tkBay", true);
+        name.onClick = [this] { showMenu(); };
+        addAndMakeVisible (name);
+        setComponentID (s == console::Slot::eq ? "console.eq" : "console.dyn");
+        getProperties().set ("track", t.itemID.toString());
+        update();
+    }
+
+    te::AudioTrack* getTrack() const { return dynamic_cast<te::AudioTrack*> (track.get()); }
+    te::Plugin* plugin() const { auto* t = getTrack(); return t != nullptr ? console::moduleOf (*t, slot) : nullptr; }
+
+    void update()
+    {
+        auto* p = plugin();
+        juce::String sig;
+        if (p != nullptr)
+        {
+            auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
+            sig = p->itemID.toString() + console::processorIdOf (*p) + (ext != nullptr && ext->getAudioPluginInstance() != nullptr ? "+" : "-");
+        }
+        if (sig != shownSig) { shownSig = sig; rebuild(); }
+        // the knobs follow the parameters (automation, the plug-in's window, the Assistant), unless held
+        for (int k = 0; k < knobs.size(); ++k)
+            if (! knobs[k]->isMouseButtonDown())
+                if (auto* rp = live (k))
+                    if (std::abs (knobs[k]->getValue() - rp->getValue()) > 1.0e-6)
+                        knobs[k]->setValue (rp->getValue(), juce::dontSendNotification);
+        in.setVisible (p != nullptr);
+        in.setToggleState (p != nullptr && p->isEnabled(), juce::dontSendNotification);
+        if (const bool on = p != nullptr && p->isEnabled(); on != shownOn) { shownOn = on; repaint(); }
+    }
+
+    /** The module's height: its header, and with full its knobs. */
+    int heightFor (bool full) const { return textRoom (18) + (full && ! knobs.isEmpty() ? 6 + ((knobs.size() + 1) / 2) * rowH() : 0); }
+    void setFull (bool f) { full = f; for (auto* k : knobs) k->setVisible (full); resized(); repaint(); }
+
+    void toggleIn()
+    {
+        if (auto* p = plugin())
+        {
+            vs.edit.getUndoManager().beginNewTransaction ((p->isEnabled() ? "Switch out " : "Switch in ") + p->getName());
+            p->setEnabled (! p->isEnabled());
+            update();
+        }
+    }
+
+    /** Puts another processor of the roster in this slot (one undo step). */
+    bool choose (const juce::String& id)
+    {
+        auto* t = getTrack();
+        if (t == nullptr) return false;
+        juce::String newName = id;
+        for (auto& e : fx::catalogue()) if (e.info.id == id) newName = e.info.name;
+        vs.edit.getUndoManager().beginNewTransaction ("Classic Console: " + console::slotTitle (slot) + " is now " + newName);
+        const bool ok = console::swap (*t, slot, id) != nullptr;
+        update();
+        return ok;
+    }
+
+    juce::Slider* knob (const juce::String& id) { for (int i = 0; i < knobs.size(); ++i) if (knobIds[i] == id) return knobs[i]; return nullptr; }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        auto head = r.removeFromTop (textRoom (18));
+        in.setBounds (head.removeFromLeft (26));
+        head.removeFromLeft (3);
+        name.setBounds (head);
+        if (! full) return;
+        r.removeFromTop (6);
+        const int cw = r.getWidth() / 2, kh = rowH();
+        for (int i = 0; i < knobs.size(); ++i)
+        {
+            const auto cell = juce::Rectangle<int> (r.getX() + (i % 2) * cw, r.getY() + (i / 2) * kh, cw, kh);
+            knobs[i]->setBounds (cell.withHeight (kh - textRoom (10)).withSizeKeepingCentre (kh - textRoom (10), kh - textRoom (10)));
+        }
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        if (! full) return;
+        g.setFont (font (9.0f));
+        for (int i = 0; i < knobs.size(); ++i)
+        {
+            const auto k = knobs[i]->getBounds();
+            g.setColour (shownOn ? colours::textDim : colours::textFaint);
+            g.drawFittedText (labels[i], juce::Rectangle<int> (k.getCentreX() - getWidth() / 4, k.getBottom() - 1, getWidth() / 2, textRoom (10)), juce::Justification::centredTop, 1, 0.8f);
+        }
+    }
+
+private:
+    ViewState& vs;
+    te::Selectable::WeakRef track;
+    const console::Slot slot;
+    juce::TextButton in, name;
+    juce::OwnedArray<juce::Slider> knobs;
+    juce::StringArray knobIds, labels;
+    juce::Array<int> paramIndex;                          // each knob's parameter, by its index in the plug-in
+    te::Plugin* shownPlugin = nullptr;                    // what the knobs were made for: compared, never followed,
+    te::EditItemID shownId;                               // so a module taken away (Undo, Remove) is never reached through them
+    juce::AudioPluginInstance* shownInstance = nullptr;
+    juce::String shownSig;
+    bool shownOn = false, full = true;
+
+    static int rowH() { return textRoom (27) + textRoom (10); }
+
+    /** A knob's parameter, if the module the knobs were made for is still there with the same instance. The knobs
+        hold no listener on the plug-in, so nothing of theirs outlives it. */
+    juce::RangedAudioParameter* live (int k) const
+    {
+        auto* p = plugin();
+        if (p == nullptr || p != shownPlugin || p->itemID != shownId || ! juce::isPositiveAndBelow (k, paramIndex.size())) return nullptr;
+        auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
+        auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
+        if (inst == nullptr || inst != shownInstance) return nullptr;
+        return dynamic_cast<juce::RangedAudioParameter*> (inst->getParameters()[paramIndex[k]]);
+    }
+
+    void rebuild()
+    {
+        knobs.clear();
+        knobIds.clear(); labels.clear(); paramIndex.clear();
+        auto* p = plugin();
+        shownPlugin = p;
+        shownId = p != nullptr ? p->itemID : te::EditItemID();
+        name.setButtonText (p != nullptr ? p->getName() : "+ " + console::slotTitle (slot));
+        name.setTooltip (p != nullptr ? "The " + console::slotTitle (slot) + " module: click for its window, or another processor in its place"
+                                      : "Put an " + console::slotTitle (slot) + " processor in this slot");
+        auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
+        auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
+        shownInstance = inst;
+        if (inst != nullptr)
+            for (auto& spec : console::knobsFor (console::processorIdOf (*p), inst))
+                for (int i = 0; i < inst->getParameters().size(); ++i)
+                    if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (inst->getParameters()[i]); rp != nullptr && rp->getParameterID() == spec.id)
+                    {
+                        // the knob turns the parameter's normalised value; its text is the parameter's own
+                        const int k = knobs.size();
+                        auto* knob = knobs.add (new juce::Slider (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox));
+                        knob->setRange (0.0, 1.0, 0.0);
+                        knob->setValue (rp->getValue(), juce::dontSendNotification);
+                        knob->getProperties().set ("tkBand", (juce::int64) spec.colour.getARGB());
+                        knob->setPopupDisplayEnabled (true, true, getTopLevelComponent());
+                        knob->setTooltip (rp->getName (40));
+                        knob->setWantsKeyboardFocus (false);
+                        knob->setDoubleClickReturnValue (true, rp->getDefaultValue());
+                        knob->textFromValueFunction = [this, k] (double v) { if (auto* r = live (k)) return r->getText ((float) v, 24) + (r->getLabel().isNotEmpty() ? " " + r->getLabel() : juce::String()); return juce::String (v, 2); };
+                        knob->onDragStart = [this, k] { if (auto* r = live (k)) r->beginChangeGesture(); };
+                        knob->onDragEnd = [this, k] { if (auto* r = live (k)) r->endChangeGesture(); };
+                        knob->onValueChange = [this, k] { if (auto* r = live (k)) r->setValueNotifyingHost ((float) knobs[k]->getValue()); };
+                        knob->setComponentID ("console.knob." + spec.id);
+                        addChildComponent (knob);
+                        knob->setVisible (full);
+                        knobIds.add (spec.id); labels.add (spec.label); paramIndex.add (i);
+                    }
+        resized();
+        repaint();
+        if (auto* strip = getParentComponent()) strip->resized();          // the strip makes room for the knobs it now has
+    }
+
+    void showMenu()
+    {
+        juce::PopupMenu m;
+        auto* p = plugin();
+        const juce::String current = p != nullptr ? console::processorIdOf (*p) : juce::String();
+        if (p != nullptr)
+        {
+            m.addItem ("Open " + p->getName(), [pp = te::Plugin::Ptr (p)] { tonkori::ui::showPluginWindow (*pp); });
+            m.addItem (p->isEnabled() ? "Switch out" : "Switch in", [safe = juce::Component::SafePointer<ConsoleModule> (this)] { if (safe != nullptr) safe->toggleIn(); });
+            m.addSeparator();
+        }
+        juce::PopupMenu others;
+        std::map<juce::String, juce::PopupMenu> byCategory;
+        const auto own = slot == console::Slot::eq ? juce::String ("EQ") : juce::String ("Dynamics");
+        for (auto& c : console::choicesFor (slot))
+        {
+            auto pick = [safe = juce::Component::SafePointer<ConsoleModule> (this), id = c.id] { if (safe != nullptr) safe->choose (id); };
+            if (c.category == own) m.addItem (juce::PopupMenu::Item (c.name).setTicked (c.id == current).setAction (pick));
+            else byCategory[c.category].addItem (juce::PopupMenu::Item (c.name).setTicked (c.id == current).setAction (pick));
+        }
+        for (auto& [category, sub] : byCategory) others.addSubMenu (category, sub);
+        m.addSubMenu ("Any processor", others);
+        if (p != nullptr)
+        {
+            m.addSeparator();
+            m.addItem ("Remove from this strip", [this, pp = te::Plugin::Ptr (p)]
+            {
+                vs.edit.getUndoManager().beginNewTransaction ("Classic Console: remove " + pp->getName());
+                pp->deleteFromParent();
+            });
+        }
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name));
+    }
+};
+
 class ChannelStrip : public juce::Component
 {
 public:
@@ -270,8 +482,8 @@ public:
 
         fader.setSliderStyle (juce::Slider::LinearVertical);
         fader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-        fader.setRange (-96.0, 6.0, 0.1);
-        fader.setSkewFactorFromMidPoint (-12.0);
+        fader.setNormalisableRange (faderlaw::range());            // the Tonkori fader: 0 dB at three quarters of the travel
+        fader.getProperties().set ("tkFader", t == nullptr ? "master" : tonkori::routing::isBus (*t) ? "bus" : "channel");
         fader.setDoubleClickReturnValue (true, 0.0);
         fader.onDragStart = [this] { vs.edit.getUndoManager().beginNewTransaction ("Fader"); };
         fader.onValueChange = [this] { if (auto* vp = volumePlugin()) vp->setVolumeDb ((float) fader.getValue()); };
@@ -376,11 +588,23 @@ public:
         for (auto* b : { &addInsert, &addSend, &output }) b->getProperties().set ("tkBay", true);
         name.setInterceptsMouseClicks (true, true);
 
+        if (vs.consoleView && track != nullptr)
+        {
+            console = true;
+            eqModule = std::make_unique<ConsoleModule> (vs, *track, console::Slot::eq);
+            dynModule = std::make_unique<ConsoleModule> (vs, *track, console::Slot::dyn);
+            addAndMakeVisible (*eqModule);
+            addAndMakeVisible (*dynModule);
+        }
+
         rebuildInserts();
         update();
     }
 
     te::AudioTrack* getTrack() const { return track; }
+    bool isConsole() const { return console; }
+    ConsoleModule* module (console::Slot s) const { return s == console::Slot::eq ? eqModule.get() : dynModule.get(); }
+    juce::Rectangle<int> faderBounds() const { return fader.getBounds(); }
 
     int numInserts() const { return inserts.size(); }
     int numSends() const   { return sendSliders.size(); }
@@ -437,6 +661,8 @@ public:
             output.setButtonText ("> " + tonkori::routing::currentDestination (*track));
         }
         meter.update();
+        if (eqModule) eqModule->update();
+        if (dynModule) dynModule->update();
     }
 
     void paint (juce::Graphics& g) override
@@ -458,8 +684,10 @@ public:
         }
 
         // the scribble strip: a band of the track's colour let into the plate, its name written on it
+        // (on a long strip it sits by the fader, where the eye is while riding it; a narrow band of the colour stays on top)
         const auto strip = scribble.toFloat();
         relief::well (g, strip, 3.0f, scribbleColour());
+        if (console) relief::well (g, topBand.toFloat(), 2.5f, scribbleColour());
         if (track && tonkori::power::isFrozen (*track))
         {
             g.setColour (colours::lightEdge.withAlpha (0.95f));          // frozen: a cold line under the name
@@ -477,7 +705,8 @@ public:
         if (fader.isVisible() && scale.getWidth() > 6)
         {
             struct Mark { double db; const char* text; };
-            static const Mark marks[] { { 6.0, "6" }, { 0.0, "0" }, { -6.0, "6" }, { -12.0, "12" }, { -24.0, "24" }, { -48.0, "48" } };
+            // the figures a console prints beside its fader: the law's own steps, and the bottom, -inf
+            static const Mark marks[] { { 6.0, "6" }, { 0.0, "0" }, { -10.0, "10" }, { -20.0, "20" }, { -30.0, "30" }, { -40.0, "40" }, { -60.0, "60" }, { -96.0, "\xe2\x88\x9e" } };
             const auto f = mono (8.5f / textScale * juce::jmin (1.15f, textScale));
             g.setFont (f);
             const float right = (float) scale.getRight();
@@ -489,12 +718,13 @@ public:
                 const bool unity = m.db == 0.0;
                 g.setColour (unity ? colours::text : colours::textFaint);
                 g.fillRect (right - (unity ? 6.0f : 4.0f), y - 0.5f, unity ? 6.0f : 4.0f, unity ? 1.5f : 1.0f);
-                if (! unity && (y - lastFigure < 12.0f || ! roomy && m.db != -12.0 && m.db != -48.0)) continue;     // a short fader keeps 0, 12, 48
+                if (! unity && (y - lastFigure < 12.0f || ! roomy && m.db != -10.0 && m.db != -30.0)) continue;     // a short fader keeps 0, 10, 30
                 lastFigure = y;
-                g.drawText (m.text, juce::Rectangle<float> ((float) scale.getX(), y - 6.0f, (float) scale.getWidth() - 7.0f, 12.0f), juce::Justification::centredRight, false);
+                g.drawText (juce::String (juce::CharPointer_UTF8 (m.text)), juce::Rectangle<float> ((float) scale.getX(), y - 6.0f, (float) scale.getWidth() - 7.0f, 12.0f),
+                            juce::Justification::centredRight, false);
             }
             if (roomy)
-            for (double db : { 3.0, -3.0, -9.0, -18.0, -36.0, -72.0 })       // unnumbered ticks between
+            for (double db : { 3.0, -5.0, -15.0, -25.0, -50.0 })       // unnumbered ticks between
             {
                 g.setColour (colours::textFaint.withMultipliedAlpha (0.6f));
                 g.fillRect (right - 2.5f, (float) fader.getY() + (float) fader.getPositionOfValue (db) - 0.5f, 2.5f, 1.0f);
@@ -547,6 +777,7 @@ public:
 
     void resized() override
     {
+        if (console) { resizedLong(); return; }
         auto r = getLocalBounds().reduced (6, 5);
         joints.clear();
         scribble = r.removeFromTop (textRoom (20));
@@ -636,9 +867,93 @@ public:
         fader.setBounds (r);
     }
 
+    /** A long strip: its colour on top, the EQ and dynamics modules, inserts, sends and output, pan; then the long
+        fader with its meter and scale, the level, the name on its scribble strip, and M, S, R. The fader keeps its
+        length first; the modules show their knobs when there is room, their headers when not. */
+    void resizedLong()
+    {
+        auto r = getLocalBounds().reduced (6, 5);
+        joints.clear();
+        topBand = r.removeFromTop (6);
+        r.removeFromTop (7);
+        const int slotH = textRoom (18), rowH = textRoom (16), faderMin = 190;
+        const int bottomH = textRoom (22) + 4 + textRoom (20) + 4 + textRoom (16) + 2 + 4;
+        int budget = r.getHeight() - bottomH - faderMin - (38 + 4);
+        const int lowerH = (juce::jmax (sendRows, sendSliders.size()) + 1) * (rowH + 2) + 3 + rowH + 5;
+        const int fullModules = eqModule->heightFor (true) + dynModule->heightFor (true) + 14;
+        const bool full = budget - fullModules - (slotH + 2 + 5) >= 0;
+        eqModule->setFull (full);
+        dynModule->setFull (full);
+        for (auto* m : { eqModule.get(), dynModule.get() })
+        {
+            const int h = m->heightFor (full);
+            m->setBounds (r.removeFromTop (h));
+            r.removeFromTop (7);
+            joints.add (r.getY() - 4);
+            budget -= h + 7;
+        }
+
+        const int rowsWanted = juce::jmax (insertRows, inserts.size()) + 1;
+        int rows = juce::jlimit (1, rowsWanted, (budget - 5) / (slotH + 2));
+        const bool showLower = budget - 5 - rowsWanted * (slotH + 2) >= lowerH;
+        if (showLower) rows = rowsWanted;
+        const int shownInserts = juce::jmin (inserts.size(), rows - 1);
+        hiddenInserts = inserts.size() - shownInserts;
+        for (int i = 0; i < inserts.size(); ++i)
+        {
+            inserts[i]->setVisible (i < shownInserts);
+            if (i < shownInserts) { inserts[i]->setBounds (r.removeFromTop (slotH)); r.removeFromTop (2); }
+        }
+        addInsert.setButtonText (hiddenInserts > 0 ? juce::String (hiddenInserts) + " more" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")) : juce::String ("+"));
+        addInsert.setBounds (r.removeFromTop (slotH));
+        r.removeFromTop (juce::jmax (0, rows - 1 - shownInserts) * (slotH + 2));
+        r.removeFromTop (5);
+        joints.add (r.getY() - 3);
+
+        for (auto* sl : sendSliders) sl->setVisible (showLower);
+        addSend.setVisible (showLower);
+        output.setVisible (showLower);
+        if (showLower)
+        {
+            for (auto* sl : sendSliders) { sl->setBounds (r.removeFromTop (rowH)); r.removeFromTop (2); }
+            addSend.setBounds (r.removeFromTop (rowH));
+            r.removeFromTop (juce::jmax (0, sendRows - sendSliders.size()) * (rowH + 2));
+            r.removeFromTop (3);
+            output.setBounds (r.removeFromTop (rowH));
+            r.removeFromTop (5);
+            joints.add (r.getY() - 3);
+        }
+
+        auto panRow = r.removeFromTop (38);
+        pan.setBounds (panRow.withSizeKeepingCentre (38, 38));
+        r.removeFromTop (4);
+        joints.add (r.getY() - 3);
+
+        auto buttons = r.removeFromBottom (textRoom (22));
+        const int bw = (buttons.getWidth() - 4) / 3;
+        mute.setBounds (buttons.removeFromLeft (bw)); buttons.removeFromLeft (2);
+        solo.setBounds (buttons.removeFromLeft (bw)); buttons.removeFromLeft (2);
+        arm.setBounds (buttons);
+        r.removeFromBottom (4);
+        scribble = r.removeFromBottom (textRoom (20));
+        name.setBounds (scribble.reduced (3, 1));
+        r.removeFromBottom (4);
+        readout = r.removeFromBottom (textRoom (16)).reduced (juce::jmax (0, (r.getWidth() - 56) / 2), 0);
+        db.setBounds (readout);
+        r.removeFromBottom (2);
+        r.removeFromTop (2);
+        meter.setBounds (r.removeFromRight (16).reduced (0, 2));
+        r.removeFromRight (3);
+        scale = r.removeFromLeft (juce::roundToInt (17.0f * juce::jmin (1.15f, textScale)));
+        fader.setBounds (r);
+    }
+
 private:
     ViewState& vs;
     using Safe = juce::Component::SafePointer<ChannelStrip>;
+    bool console = false;
+    std::unique_ptr<ConsoleModule> eqModule, dynModule;
+    juce::Rectangle<int> topBand;
 
     /** Rebuilds the insert slots later, if this strip is still there (menus call it after closing). */
     std::function<void()> rebuildLater()
@@ -805,7 +1120,13 @@ void showSendMenu (int i)
     juce::Array<te::Plugin*> currentPlugins() const
     {
         if (gone()) return {};
-        if (track) return userPlugins (*track);
+        if (track)
+        {
+            auto list = userPlugins (*track);
+            if (console)                               // a long strip shows its modules in their own sections, not again as inserts
+                list.removeIf ([] (te::Plugin* p) { return p->state.hasProperty (console::slotProp); });
+            return list;
+        }
         juce::Array<te::Plugin*> r;
         for (auto* p : vs.edit.getMasterPluginList()) r.add (p);
         return r;
@@ -931,16 +1252,41 @@ void Mixer::paint (juce::Graphics& g)
         relief::cast (g, getLocalBounds().toFloat().withTrimmedTop (1.0f), relief::From::above, 7.0f, 0.8f);
         g.setColour (relief::lit (1.2f));
         g.fillRect (0.0f, 0.0f, (float) getWidth(), 1.0f);
-        return;
     }
-    g.setColour (colours::lineStrong);
-    g.drawHorizontalLine (0, 0.0f, (float) getWidth());
+    else
+    {
+        g.setColour (colours::lineStrong);
+        g.drawHorizontalLine (0, 0.0f, (float) getWidth());
+    }
+    paintBadge (g);
+}
+
+/** The console's badge, where a desk carries its maker's: a small plate by the master with the tree mark cut into
+    it and the name under it. Only on the Classic Console, and only where there is room for it. */
+void Mixer::paintBadge (juce::Graphics& g)
+{
+    if (! vs.consoleView || badge.getHeight() < 70) return;
+    const auto plate = badge.toFloat();
+    relief::raised (g, plate, 3.0f, colours::panel, 1.2f);
+    auto inner = plate.reduced (8.0f, 9.0f);
+    const auto words = inner.removeFromBottom (11.0f).withX (plate.getX() + 2.0f).withWidth (plate.getWidth() - 4.0f);
+    inner.removeFromBottom (5.0f);
+    const auto ink = colours::text.withAlpha (colours::lightTheme ? 0.72f : 0.62f);
+    const auto mark = juce::Rectangle<float> (treeMarkWidth, treeMarkHeight).withCentre (inner.getCentre())
+                          * juce::jmin (inner.getWidth() / treeMarkWidth, inner.getHeight() / treeMarkHeight);
+    drawPluginMark (g, mark.withCentre (inner.getCentre()), ink, relief::on() ? relief::amount() : 0.0f);
+    g.setColour (ink);
+    g.setFont (juce::Font (juce::FontOptions (7.0f, juce::Font::bold)).withExtraKerningFactor (0.16f));
+    g.drawFittedText ("TONKORI", words.toNearestInt(), juce::Justification::centred, 1, 0.7f);
 }
 
 void Mixer::rebuild()
 {
     channelStrips.clear();
     shown = te::getAudioTracks (vs.edit);
+    shownConsole = vs.consoleView;
+    if (vs.consoleView)
+        for (auto* t : shown) console::preload (*t);              // a track added in the console view gets its modules (in the step that added it)
     for (int i = 0; i < shown.size(); ++i)
     {
         strips.addAndMakeVisible (channelStrips.add (new ChannelStrip (vs, shown[i], i)));
@@ -953,14 +1299,17 @@ void Mixer::rebuild()
         addAndMakeVisible (*master);
     }
     resized();
+    repaint();                                  // the badge comes and goes with the console
 }
 
 void Mixer::resized()
 {
     auto r = getLocalBounds().withTrimmedTop (1);
-    const int stripW = measure::strip;                                  // 86, blue ladder
+    const int stripW = vs.consoleView ? measure::strip + 18 : measure::strip;     // 86, blue ladder; a long strip is 104
     if (master) master->setBounds (r.removeFromRight (measure::red[7] + 8).withTrimmedLeft (8));        // 113, red ladder: room for the VU
-    addBus.setBounds (r.removeFromRight (54).withSizeKeepingCentre (48, 22).withY (6));
+    auto column = r.removeFromRight (vs.consoleView ? 64 : 54);
+    addBus.setBounds (column.withSizeKeepingCentre (48, 22).withY (6));
+    badge = column.withTrimmedTop (40).withTrimmedBottom (14).removeFromBottom (juce::jmin (112, column.getHeight() - 60)).reduced (5, 0);
     viewport.setBounds (r);
     strips.setSize (juce::jmax (r.getWidth(), channelStrips.size() * stripW), r.getHeight() - (channelStrips.size() * stripW > r.getWidth() ? 8 : 0));
     for (int i = 0; i < channelStrips.size(); ++i)
@@ -970,11 +1319,22 @@ void Mixer::resized()
 void Mixer::timerCallback()
 {
     if (! isShowing()) return;
-    if (te::getAudioTracks (vs.edit) != shown) rebuild();
+    if (te::getAudioTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
     for (auto* s : channelStrips) s->update();
     if (master) master->update();
     int ins = 0, sends = 0;
     for (auto* s : channelStrips) { ins = juce::jmax (ins, s->numInserts()); sends = juce::jmax (sends, s->numSends()); }
     for (auto* s : channelStrips) s->setRows (ins, sends);
+}
+
+bool chooseForModule (juce::Component& module, const juce::String& processorId)
+{
+    if (auto* m = dynamic_cast<ConsoleModule*> (&module)) return m->choose (processorId);
+    return false;
+}
+
+void toggleModule (juce::Component& module)
+{
+    if (auto* m = dynamic_cast<ConsoleModule*> (&module)) m->toggleIn();
 }
 }

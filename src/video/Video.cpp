@@ -502,6 +502,9 @@ namespace tonkori::video
 
                 AVDictionary* opts = nullptr;
                 av_dict_set (&opts, choice.option, choice.value, 0);
+                // Apple's encoders: where the Mac has no hardware for the format (or it is busy), Apple's own software encoder
+                // does the work instead of the session failing ("cannot create compression session", seen on the build Mac for ProRes)
+                if (juce::String (choice.name).endsWith ("_videotoolbox")) av_dict_set (&opts, "allow_sw", "1", 0);
                 if (p.codec == Codec::h264 || p.codec == Codec::hevc || p.codec == Codec::hevc10)
                 {
                     const double pixelsPerSec = (double) outW * outH * av_q2d (fr);

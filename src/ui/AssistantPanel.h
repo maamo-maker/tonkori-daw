@@ -19,6 +19,10 @@ namespace tonkori::ui
             std::function<juce::String()> key;                            // the keychain's, unless a test says otherwise
             ai::Transport transport;                                      // HTTPS, unless a test says otherwise
             std::function<void (std::function<void (const juce::String&)>)> measure;     // Local: measure the mix, then call back with the figures
+            // Local: a chain for the master, proposed from the mix as measured (for one of the targets), and applied only on request
+            std::function<juce::StringArray()> masterTargets;
+            std::function<void (int target, std::function<void (const juce::String& text, const juce::StringArray& plan)>)> proposeMaster;
+            std::function<void (std::function<void (const juce::String& report)>)> applyMaster;
         };
 
         AssistantPanel (juce::PropertiesFile& p, Host h) : props (p), host (std::move (h)), link (std::make_shared<Link>())
@@ -98,7 +102,20 @@ namespace tonkori::ui
                 append ("Local", "Measuring" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
                 host.measure ([safe = juce::Component::SafePointer<AssistantPanel> (this)] (const juce::String& figures) { if (safe != nullptr) safe->append ("Local", figures); });
             };
-            for (auto* c : std::initializer_list<juce::Component*> { &send, &fresh, &sent, &measure }) addAndMakeVisible (c);
+            master.setComponentID ("assistant.master");
+            master.setButtonText ("Master" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
+            master.setTooltip ("Proposes a chain for the master from the mix as measured on this Mac: tone, peaks and level. Nothing changes until you press Apply.");
+            master.onClick = [this]
+            {
+                if (! host.masterTargets || ! host.proposeMaster) return;
+                juce::PopupMenu m;
+                m.addSectionHeader ("Propose a master for");
+                int id = 0;
+                for (auto& name : host.masterTargets()) m.addItem (++id, name);
+                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&master),
+                                 [safe = juce::Component::SafePointer<AssistantPanel> (this)] (int chosen) { if (safe != nullptr && chosen > 0) safe->proposeMaster (chosen - 1); });
+            };
+            for (auto* c : std::initializer_list<juce::Component*> { &send, &fresh, &sent, &measure, &master }) addAndMakeVisible (c);
 
             makeConversation();
             refresh();
@@ -124,12 +141,44 @@ namespace tonkori::ui
         // for the robot
         bool isBusy() const noexcept { return busy; }
         bool planShowing() const { return apply.isVisible(); }
+        juce::String planWords() const { return planText.getText(); }
         juce::String transcriptText() const { return transcript.getText(); }
         int requestsMade() const { return link->talk->requestsMade(); }
         void sendText (const juce::String& text) { input.setText (text, false); sendOrStop(); }
+
+        /** Local: measures the mix and shows a chain for the master as a plan (Apply carries it out, Don't leaves all as it is). */
+        void proposeMaster (int target)
+        {
+            if (! host.proposeMaster || busy || mode() < ai::Mode::local) return;
+            append ("Local", "Measuring" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
+            host.proposeMaster (target, [safe = juce::Component::SafePointer<AssistantPanel> (this)] (const juce::String& text, const juce::StringArray& plan)
+            {
+                if (safe == nullptr) return;
+                safe->append ("Local", text);
+                if (plan.isEmpty()) return;
+                safe->localPlan = true;
+                safe->planLines = 1;
+                for (auto& line : plan) safe->planLines += juce::jmax (1, (int) std::ceil ((double) line.length() / 72.0));    // long lines wrap
+                const auto dot = juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa2 "));
+                safe->planText.setText ("For the master, after what is there:\n" + dot + plan.joinIntoString ("\n" + dot), juce::dontSendNotification);
+                safe->showPlanControls (true);
+            });
+        }
+        bool localPlanShowing() const { return localPlan && planShowing(); }
+
         void decide (bool yes)
         {
             if (! planShowing()) return;
+            if (localPlan)
+            {
+                // a plan made on this Mac: nothing is waiting on another thread
+                localPlan = false;
+                showPlanControls (false);
+                if (! yes) { append ("You", "Don't."); return; }
+                if (host.applyMaster)
+                    host.applyMaster ([safe = juce::Component::SafePointer<AssistantPanel> (this)] (const juce::String& report) { if (safe != nullptr) safe->append ("Local", report); });
+                return;
+            }
             link->approved = yes;
             showPlanControls (false);
             if (! yes) append ("You", "Don't.");
@@ -163,13 +212,14 @@ namespace tonkori::ui
             send.setBounds (bottom.removeFromRight (72)); bottom.removeFromRight (6);
             fresh.setBounds (bottom.removeFromLeft (52)); bottom.removeFromLeft (6);
             sent.setBounds (bottom.removeFromLeft (112)); bottom.removeFromLeft (6);
-            measure.setBounds (bottom.removeFromLeft (126));
+            measure.setBounds (bottom.removeFromLeft (126)); bottom.removeFromLeft (6);
+            master.setBounds (bottom.removeFromLeft (84));
             r.removeFromBottom (6);
             input.setBounds (r.removeFromBottom (64));
             r.removeFromBottom (6);
             if (planShowing())
             {
-                auto plan = r.removeFromBottom (juce::jlimit (64, 180, 34 + 18 * planLines));
+                auto plan = r.removeFromBottom (juce::jlimit (64, 240, 34 + 18 * planLines));
                 auto buttons = plan.removeFromBottom (26);
                 deny.setBounds (buttons.removeFromRight (72)); buttons.removeFromRight (6);
                 apply.setBounds (buttons.removeFromRight (72));
@@ -196,12 +246,12 @@ namespace tonkori::ui
         std::shared_ptr<Link> link;
         juce::OwnedArray<juce::TextButton> modes;
         juce::Label blurb, keyState, planText;
-        juce::TextButton setKey, removeKey, apply, deny, send, fresh, sent, measure;
+        juce::TextButton setKey, removeKey, apply, deny, send, fresh, sent, measure, master;
         juce::ToggleButton askFirst;
         juce::ComboBox model;
         juce::TextEditor transcript, input;
         juce::StringArray logLines;
-        bool busy = false;
+        bool busy = false, localPlan = false;
         int planLines = 1;
 
         void change (const std::function<void (ai::Settings&)>& edit)
@@ -229,6 +279,9 @@ namespace tonkori::ui
             input.setEnabled (s.mode >= ai::Mode::advise);
             measure.setVisible (host.measure != nullptr);
             measure.setEnabled (s.mode >= ai::Mode::local && ! busy);
+            master.setVisible (host.proposeMaster != nullptr);
+            master.setEnabled (s.mode >= ai::Mode::local && ! busy);
+            if (s.mode < ai::Mode::local && localPlan) { localPlan = false; showPlanControls (false); }      // turned off: the proposal goes with it
             resized();
         }
 

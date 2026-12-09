@@ -71,6 +71,7 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxVintage.cpp
     src/fx/FxSuite.cpp
     src/fx/FxSuite2.cpp
+    src/fx/FxMatch.cpp
     src/ai/AiPlatform.cpp
     src/engine/AudioCodec.cpp)
 if (APPLE)

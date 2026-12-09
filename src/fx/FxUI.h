@@ -17,6 +17,38 @@ namespace tonkori::fx::ui
     //==============================================================================
     /** Rotary control with its name above and the value below (double-click the value to type,
         double-click the knob to reset, Option-drag in steps of 0.1, Option-Command-drag in 0.01). */
+    /** Keeps a control showing its parameter when something moved the parameter without announcing it: the engine's
+        automation, and the Assistant, set a Tonkori processor's parameter directly (FxCore.h, Mirrored). Looked at
+        fifteen times a second; a control being held by the mouse is left alone. */
+    class ParamWatch : private juce::Timer
+    {
+    public:
+        ParamWatch (juce::AudioProcessorParameter* p, std::function<void (float normalised)> show) : param (p), onChange (std::move (show))
+        {
+            if (param != nullptr) { last = param->getValue(); startTimerHz (15); }
+        }
+        ~ParamWatch() override { stopTimer(); }
+
+    private:
+        juce::AudioProcessorParameter* param;
+        std::function<void (float)> onChange;
+        float last = 0.0f;
+
+        void timerCallback() override
+        {
+            const float v = param->getValue();
+            if (v != last) { last = v; if (onChange) onChange (v); }
+        }
+    };
+
+    /** A slider shown at its parameter's value (without telling the parameter, which already has it). */
+    inline void showOnSlider (juce::Slider& slider, juce::AudioProcessorParameter* param, float normalised)
+    {
+        if (slider.isMouseButtonDown()) return;
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (param))
+            slider.setValue (rp->convertFrom0to1 (normalised), juce::dontSendNotification);
+    }
+
     class Knob : public juce::Component
     {
     public:
@@ -57,6 +89,7 @@ namespace tonkori::fx::ui
             };
             addAndMakeVisible (value);
             refresh();
+            watch = std::make_unique<ParamWatch> (param, [this] (float v) { showOnSlider (slider, param, v); refresh(); });
         }
 
         void refresh()
@@ -79,6 +112,7 @@ namespace tonkori::fx::ui
         juce::Colour colour;
         juce::Label name, value;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
+        std::unique_ptr<ParamWatch> watch;
     };
 
     /** Vertical fader with the value under it (graphic EQ bands, trims). */
@@ -110,6 +144,7 @@ namespace tonkori::fx::ui
             };
             addAndMakeVisible (value);
             refresh();
+            watch = std::make_unique<ParamWatch> (param, [this] (float v) { showOnSlider (slider, param, v); refresh(); });
         }
 
         void refresh() { if (param != nullptr) value.setText (param->getCurrentValueAsText().replace (" dB", ""), juce::dontSendNotification); }
@@ -128,6 +163,7 @@ namespace tonkori::fx::ui
         juce::AudioProcessorParameter* param;
         juce::Label name, value;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
+        std::unique_ptr<ParamWatch> watch;
     };
 
     class Toggle : public juce::TextButton
@@ -142,9 +178,11 @@ namespace tonkori::fx::ui
             setColour (juce::TextButton::textColourOffId, col::textDim);
             setColour (juce::TextButton::textColourOnId, juce::Colours::white);
             attachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, paramId, *this);
+            watch = std::make_unique<ParamWatch> (p.apvts.getParameter (paramId), [this] (float v) { if (! isMouseButtonDown()) setToggleState (v >= 0.5f, juce::dontSendNotification); });
         }
     private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> attachment;
+        std::unique_ptr<ParamWatch> watch;
     };
 
     class Choice : public juce::ComboBox
@@ -155,9 +193,12 @@ namespace tonkori::fx::ui
             if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (p.apvts.getParameter (paramId)))
                 addItemList (c->choices, 1);
             attachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (p.apvts, paramId, *this);
+            auto* choice = dynamic_cast<juce::AudioParameterChoice*> (p.apvts.getParameter (paramId));
+            watch = std::make_unique<ParamWatch> (choice, [this, choice] (float) { if (choice != nullptr && ! isPopupActive()) setSelectedItemIndex (choice->getIndex(), juce::dontSendNotification); });
         }
     private:
         std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> attachment;
+        std::unique_ptr<ParamWatch> watch;
     };
 
     /** A titled panel; children are laid out by the owner. */
@@ -415,11 +456,13 @@ namespace tonkori::fx::ui
                 s.textFromValueFunction = [] (double v) { return dbText ((float) v, 2); };
                 s.valueFromTextFunction = [] (const juce::String& t) { return t.retainCharacters ("-+.0123456789").getDoubleValue(); };
                 addAndMakeVisible (s);
+                watch = std::make_unique<ParamWatch> (param, [this] (float v) { showOnSlider (s, param, v); });
             }
             void resized() override { s.setBounds (getLocalBounds()); }
             juce::AudioProcessorParameter* param;
             tonkori::ui::FineSlider s;
             std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> a;
+            std::unique_ptr<ParamWatch> watch;
         };
         InlineGain inKnob, outKnob;
         juce::OwnedArray<juce::TextButton> slots;

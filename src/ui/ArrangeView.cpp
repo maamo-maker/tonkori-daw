@@ -10,6 +10,7 @@
 #include "PluginMenu.h"
 #include "../model/ClipFades.h"
 #include "../model/GainLine.h"
+#include "../model/ClipEnvelopes.h"
 #include "../model/Takes.h"
 #include "../model/Overwrite.h"
 #include "../model/Stretch.h"
@@ -280,8 +281,7 @@ public:
 
         volume.setSliderStyle (juce::Slider::LinearHorizontal);
         volume.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-        volume.setRange (-96.0, 6.0, 0.1);
-        volume.setSkewFactorFromMidPoint (-12.0);
+        volume.setNormalisableRange (faderlaw::range());             // the same law as the mixer's faders
         volume.setDoubleClickReturnValue (true, 0.0);
         volume.setTooltip ("Volume (double-click: 0 dB)");
         volume.onDragStart = [this] { vs.edit.getUndoManager().beginNewTransaction ("Volume"); };
@@ -2063,6 +2063,7 @@ public:
             case Zone::split:                         setMouseCursor (C::CopyingCursor); break;
             case Zone::gainLine:                      setMouseCursor (C::UpDownResizeCursor); break;
             case Zone::gainPoint:                     setMouseCursor (C::PointingHandCursor); break;
+            case Zone::envPoint:                      setMouseCursor (C::PointingHandCursor); break;
             case Zone::xfade:                         setMouseCursor (C::PointingHandCursor); break;
             case Zone::video:                         setMouseCursor (C::DraggingHandCursor); break;
             default:                                  setMouseCursor (C::IBeamCursor); break;
@@ -2127,6 +2128,32 @@ public:
             drag.type = DragType::video;
             drag.videoStart = vs.video.start;
             return;
+        }
+
+        if ((hit.zone == Zone::envPoint || hit.zone == Zone::envLine) && hit.clip != nullptr)
+        {
+            auto prm = tonkori::clipenv::shownParam (*hit.clip);
+            um.beginNewTransaction ("Clip envelope");
+            auto env = prm != nullptr ? tonkori::clipenv::envelopeFor (*hit.clip, *prm, hit.zone == Zone::envLine) : nullptr;     // the first point makes it
+            if (env != nullptr && prm != nullptr)
+            {
+                vs.selection.selectOnly (hit.clip);
+                if (hit.zone == Zone::envPoint && e.mods.isAltDown())
+                {
+                    tonkori::clipenv::removePoint (*hit.clip, *env, hit.point);       // Option-click takes a point away
+                    vs.changed();
+                    return;
+                }
+                if (hit.zone == Zone::envLine)
+                {
+                    const auto r = clipRect (*hit.clip, lanes()[(size_t) hit.row]);
+                    hit.point = tonkori::clipenv::addPoint (*hit.clip, *env, *prm, vs.xToTime (e.x), envValue (*prm, e.position.y, waveArea (r)));
+                }
+                drag.type = DragType::envPoint;
+                drag.envIndex = hit.point;
+                vs.changed();
+                return;
+            }
         }
 
         if (hit.zone == Zone::gainPoint && drag.audioClip)
@@ -2282,6 +2309,27 @@ public:
             {
                 auto edge = vs.snap (time);
                 tonkori::stretch::tceTrim (*drag.audioClip, drag.original, drag.originalRatio, edge, drag.type == DragType::tceEnd);
+                vs.changed();
+                break;
+            }
+            case DragType::envPoint:
+            {
+                auto env = tonkori::clipenv::shown (*drag.clip);
+                auto prm = tonkori::clipenv::shownParam (*drag.clip);
+                const int li = laneIndexOfClip (drag.clip);
+                if (env == nullptr || prm == nullptr || li < 0 || drag.envIndex < 0) break;
+                auto& curve = tonkori::clipenv::curveOf (*env);
+                if (drag.envIndex >= curve.getNumPoints()) break;
+                const auto area = waveArea (clipRect (*drag.clip, lanes()[(size_t) li]));
+                // Shift: up and down only; the point stays between its neighbours and inside the clip
+                auto t = e.mods.isShiftDown() ? tonkori::clipenv::timelineTime (*drag.clip, curve.getPointPosition (drag.envIndex)) : vs.snap (time);
+                const auto cr = drag.clip->getPosition().time;
+                t = juce::jlimit (cr.getStart(), cr.getEnd(), t);
+                if (drag.envIndex > 0)
+                    t = juce::jmax (t, tonkori::clipenv::timelineTime (*drag.clip, curve.getPointPosition (drag.envIndex - 1)) + te::TimeDuration::fromSeconds (1.0e-4));
+                if (drag.envIndex + 1 < curve.getNumPoints())
+                    t = juce::jmin (t, tonkori::clipenv::timelineTime (*drag.clip, curve.getPointPosition (drag.envIndex + 1)) - te::TimeDuration::fromSeconds (1.0e-4));
+                drag.envIndex = tonkori::clipenv::movePoint (*drag.clip, *env, *prm, drag.envIndex, t, envValue (*prm, e.position.y, area));
                 vs.changed();
                 break;
             }
@@ -2590,6 +2638,17 @@ public:
         return {};
     }
 
+    /** Where a value at a time sits on a clip's envelope, on screen (for the robot). */
+    std::optional<juce::Point<int>> screenPointOfClipEnvelope (te::Clip& c, te::TimePosition t, float value) const
+    {
+        auto prm = tonkori::clipenv::shownParam (c);
+        auto ls = lanes();
+        const int li = laneIndexOfClip (&c);
+        if (prm == nullptr || li < 0) return {};
+        const auto area = waveArea (clipRect (c, ls[(size_t) li]));
+        return localPointToGlobal (juce::Point<float> (vs.timeToX (t), envY (*prm, value, area)).roundToInt());
+    }
+
     juce::Rectangle<int> screenBoundsOf (te::Clip& c) const
     {
         auto ls = lanes();
@@ -2603,11 +2662,11 @@ private:
     ArrangeView& owner;
     std::map<te::EditItemID, std::pair<juce::File, std::unique_ptr<te::SmartThumbnail>>> thumbs;
 
-    enum class Zone { none, body, range, trimStart, trimEnd, fadeIn, fadeOut, split, gainLine, gainPoint, xfade, video };
+    enum class Zone { none, body, range, trimStart, trimEnd, fadeIn, fadeOut, split, gainLine, gainPoint, xfade, video, envLine, envPoint };
     struct Hit { te::Clip* clip = nullptr; Zone zone = Zone::none; int point = -1; int row = -1; te::Clip* other = nullptr; };
     Hit hover;
 
-    enum class DragType { none, move, trimStart, trimEnd, tceStart, tceEnd, fade, fadeShape, range, swipe, gainPoint, gainAll, video };
+    enum class DragType { none, move, trimStart, trimEnd, tceStart, tceEnd, fade, fadeShape, range, swipe, gainPoint, gainAll, video, envPoint };
     struct Moving { te::EditItemID id; te::ClipPosition pos; int lane; };
     struct DragState
     {
@@ -2629,6 +2688,7 @@ private:
         te::TimeRange swipeRange;
         std::vector<tonkori::gainline::Point> gainStart;
         double videoStart = 0;
+        int envIndex = -1;                         // the clip envelope's point being dragged
     } drag;
 
     bool isDragged (te::Clip* c) const
@@ -2707,6 +2767,25 @@ private:
                 const float edge = juce::jmin (7.0f, r.getWidth() * 0.2f);
                 if (p.x < r.getX() + edge)     { h.zone = Zone::trimStart; return h; }
                 if (p.x > r.getRight() - edge) { h.zone = Zone::trimEnd; return h; }
+
+                // The clip envelope drawn on the clip (Clip > Clip envelope): its points first, then its line.
+                if (auto prm = tonkori::clipenv::shownParam (*c))
+                {
+                    const auto area = waveArea (r);
+                    auto env = tonkori::clipenv::shown (*c);                  // none yet: the line is the parameter's own value
+                    if (env != nullptr)
+                    {
+                        auto& curve = tonkori::clipenv::curveOf (*env);
+                        for (int i = 0; i < curve.getNumPoints(); ++i)
+                        {
+                            const float px = vs.timeToX (tonkori::clipenv::timelineTime (*c, curve.getPointPosition (i)));
+                            const float py = envY (*prm, curve.getPointValue (i), area);
+                            if (std::abs (p.x - px) <= 5.0f && std::abs (p.y - py) <= 5.0f) { h.zone = Zone::envPoint; h.point = i; return h; }
+                        }
+                    }
+                    const float v = env != nullptr ? tonkori::clipenv::valueAt (*c, *env, *prm, vs.xToTime (p.x)) : prm->getCurrentBaseValue();
+                    if (std::abs (p.y - envY (*prm, v, area)) <= 4.0f) { h.zone = Zone::envLine; return h; }
+                }
 
                 // Gain line (when shown): points first, then the line itself.
                 if (ac != nullptr && tonkori::gainline::isShown (vs.edit))
@@ -2960,6 +3039,8 @@ private:
         if (ac != nullptr && ! isTake && tonkori::gainline::isShown (vs.edit))
             drawGainLine (g, c, wave, alpha);
 
+        if (! isTake) drawClipEnvelope (g, c, wave, alpha);
+
         g.setColour (selected ? colours::text : base.withAlpha (0.8f * alpha));
         g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, selected ? 1.6f : 1.0f);
         if (relief::on() && alpha > 0.9f && whole.getWidth() > 8.0f)
@@ -3134,6 +3215,63 @@ private:
         }
         else if (! ovOut.valid && hasOut) drawSide (false, c.getFadeOut(), specOut, true, false);
         if (! on && hasOut) drawSide (false, c.getFadeOut(), specOut, false, false);
+    }
+
+    // A clip envelope's value on the clip: the parameter's range from the clip's foot to its top.
+    static float envY (te::AutomatableParameter& p, float value, juce::Rectangle<float> area)
+    {
+        const auto range = p.getValueRange();
+        const float n = range.getLength() > 0.0f ? (value - range.getStart()) / range.getLength() : 0.0f;
+        return area.getBottom() - 3.0f - juce::jlimit (0.0f, 1.0f, n) * (area.getHeight() - 6.0f);
+    }
+    static float envValue (te::AutomatableParameter& p, float y, juce::Rectangle<float> area)
+    {
+        const auto range = p.getValueRange();
+        const float n = juce::jlimit (0.0f, 1.0f, (area.getBottom() - 3.0f - y) / juce::jmax (1.0f, area.getHeight() - 6.0f));
+        return range.getStart() + n * range.getLength();
+    }
+
+    /** The clip's own envelope (when one is shown on it): a line in the light of what is on, its points as small caps,
+        the parameter's name at its start, and the value beside a point under the pointer. */
+    void drawClipEnvelope (juce::Graphics& g, te::Clip& c, juce::Rectangle<float> wave, float alpha)
+    {
+        auto env = tonkori::clipenv::shown (c);
+        auto prm = tonkori::clipenv::shownParam (c);
+        if (prm == nullptr || wave.getHeight() < 12.0f) return;
+        const auto colour = colours::accent.interpolatedWith (colours::warn, 0.35f);
+        const float x0 = juce::jmax (0.0f, wave.getX()), x1 = juce::jmin ((float) getWidth(), wave.getRight());
+        juce::Path p;
+        for (float x = x0; x <= x1; x += 2.0f)
+        {
+            const float v = env != nullptr ? tonkori::clipenv::valueAt (c, *env, *prm, vs.xToTime (x)) : prm->getCurrentBaseValue();
+            const float y = envY (*prm, v, wave);
+            if (x == x0) p.startNewSubPath (x, y); else p.lineTo (x, y);
+        }
+        const bool hovered = hover.clip == &c && (hover.zone == Zone::envLine || hover.zone == Zone::envPoint);
+        const int points = env != nullptr ? tonkori::clipenv::curveOf (*env).getNumPoints() : 0;
+        g.setColour (colour.withAlpha ((points == 0 ? 0.5f : 0.95f) * alpha));
+        g.strokePath (p, juce::PathStrokeType (hovered ? 2.0f : 1.5f));
+        g.setFont (font (9.5f));
+        g.setColour (colour.withAlpha (0.9f * alpha));
+        const auto label = (prm->getPlugin() != nullptr && dynamic_cast<te::VolumeAndPanPlugin*> (prm->getPlugin()) == nullptr ? prm->getPlugin()->getName() + ": " : juce::String())
+                           + prm->getParameterName();
+        g.drawText (label, juce::Rectangle<float> (x0 + 4.0f, wave.getY() + 1.0f, juce::jmax (0.0f, x1 - x0 - 8.0f), 12.0f), juce::Justification::centredRight, true);
+        if (env == nullptr) return;
+        auto& curve = tonkori::clipenv::curveOf (*env);
+        for (int i = 0; i < curve.getNumPoints(); ++i)
+        {
+            const float px = vs.timeToX (tonkori::clipenv::timelineTime (c, curve.getPointPosition (i)));
+            if (px < wave.getX() - 4 || px > wave.getRight() + 4) continue;
+            const float py = envY (*prm, curve.getPointValue (i), wave);
+            const bool hot = (hover.clip == &c && hover.zone == Zone::envPoint && hover.point == i) || (drag.type == DragType::envPoint && drag.clip == &c && drag.envIndex == i);
+            if (relief::on()) relief::knob (g, { px, py }, hot ? 4.5f : 3.6f, 0.0f);
+            else { g.setColour (colour); g.fillEllipse (px - 3.5f, py - 3.5f, 7.0f, 7.0f); }
+            if (hot)
+            {
+                g.setColour (colours::text);
+                g.drawText (prm->valueToString (curve.getPointValue (i)), (int) px + 7, (int) py - 15, 90, 12, juce::Justification::left);
+            }
+        }
     }
 
     void drawGainLine (juce::Graphics& g, te::Clip& c, juce::Rectangle<float> wave, float alpha)
@@ -3899,6 +4037,32 @@ private:
             m.addItem (10, "Rename...");
             m.addItem (7, "Split here");
             m.addItem (8, "Spot...");
+            {
+                // Live's clip envelopes: a curve of the clip's own on any parameter of its track (items 1000 and up)
+                juce::PopupMenu envMenu;
+                const auto targets = tonkori::clipenv::targetsFor (*hit.clip);
+                const auto shownKey = hit.clip->state[tonkori::clipenv::shownProp].toString();
+                juce::String group;
+                juce::PopupMenu sub;
+                auto flush = [&]
+                {
+                    if (group.isEmpty()) return;
+                    if (group == "Mixer") { for (auto it = juce::PopupMenu::MenuItemIterator (sub); it.next();) envMenu.addItem (it.getItem()); }
+                    else envMenu.addSubMenu (group, sub);
+                    sub = {};
+                };
+                for (int i = 0; i < (int) targets.size() && i < 900; ++i)
+                {
+                    if (targets[(size_t) i].group != group) { flush(); group = targets[(size_t) i].group; }
+                    const bool has = tonkori::clipenv::envelopeFor (*hit.clip, *targets[(size_t) i].param, false) != nullptr;
+                    sub.addItem (1000 + i, targets[(size_t) i].name + (has ? "  (has one)" : ""), true, tonkori::clipenv::keyOf (*targets[(size_t) i].param) == shownKey);
+                }
+                flush();
+                envMenu.addSeparator();
+                envMenu.addItem (998, "Hide the envelope", shownKey.isNotEmpty());
+                envMenu.addItem (999, "Remove this envelope", tonkori::clipenv::shown (*hit.clip) != nullptr);
+                m.addSubMenu ("Clip envelope", envMenu);
+            }
             if (ac)
             {
                 m.addSeparator();
@@ -4001,6 +4165,17 @@ private:
             auto& um = vs.edit.getUndoManager();
             um.beginNewTransaction ("Clip menu");
 
+            if (r >= 1000 && clip != nullptr)
+            {
+                const auto targets = tonkori::clipenv::targetsFor (*clip);
+                if (r - 1000 < (int) targets.size())
+                {
+                    tonkori::clipenv::show (*clip, targets[(size_t) (r - 1000)].param.get());
+                    vs.selection.selectOnly (clip);
+                    vs.changed();
+                }
+                return;
+            }
             switch (r)
             {
                 case 1: if (ac && safe->owner.onOpenFadeEditor) safe->owner.onOpenFadeEditor (*ac, true, screen); break;
@@ -4012,6 +4187,17 @@ private:
                 case 7: if (clip) { te::SelectableList l; l.add (clip); vs.selection.select (te::splitClips (l, clickTime)); } break;
                 case 8: if (clip && safe->owner.onSpotClip) safe->owner.onSpotClip (*clip); break;
                 case 9: if (clip) clip->removeFromParent(); break;
+                case 998: if (clip) { tonkori::clipenv::show (*clip, nullptr); vs.changed(); } break;
+                case 999:
+                    if (clip)
+                        if (auto env = tonkori::clipenv::shown (*clip))
+                        {
+                            vs.edit.getUndoManager().beginNewTransaction ("Remove clip envelope");
+                            tonkori::clipenv::remove (*clip, *env);
+                            tonkori::clipenv::show (*clip, nullptr);
+                            vs.changed();
+                        }
+                    break;
                 case 10: if (vs.runCommand) vs.runCommand ("Rename"); break;
                 case 11: if (vs.runCommand) vs.runCommand ("Crossfade Editor..."); break;
                 case 12: if (vs.runCommand) vs.runCommand ("Clip Gain +1 dB"); break;
@@ -4193,6 +4379,11 @@ juce::Rectangle<int> ArrangeView::getScreenBoundsOfClip (te::Clip& c) const
 std::optional<juce::Point<int>> ArrangeView::getScreenPointOfAutomation (te::AutomatableParameter& p, te::TimePosition t, float value) const
 {
     return canvas->screenPointOf (p, t, value);
+}
+
+std::optional<juce::Point<int>> ArrangeView::getScreenPointOfClipEnvelope (te::Clip& c, te::TimePosition t, float value) const
+{
+    return canvas->screenPointOfClipEnvelope (c, t, value);
 }
 
 void ArrangeView::changeListenerCallback (juce::ChangeBroadcaster*)

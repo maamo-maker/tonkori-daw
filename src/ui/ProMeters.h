@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "Theme.h"
+#include "Material.h"
 #include "../engine/Meters.h"
 
 namespace te = tracktion;
@@ -200,6 +201,29 @@ namespace tonkori::ui
     }
 
     //==============================================================================
+    /** What the instruments of the bridge share (relief rule 4: what is on gives light, what is off is a dark
+        aperture): each is a window let into the plate, dark behind its glass in every scheme, and what it
+        shows is drawn in light. With relief off they are the flat panels they were. */
+    namespace bridge
+    {
+        inline juce::Colour glass()  { return colours::lightTheme ? colours::bg.interpolatedWith (juce::Colours::black, 0.72f) : juce::Colour (0xff070706); }
+        inline juce::Colour light()  { return colours::lightTheme ? juce::Colour (0xfff1ede2) : colours::meterLo; }
+        /** Ink for what is printed on the glass (the scheme's own text colour when relief is off). */
+        inline juce::Colour ink (float alpha) { return (relief::on() ? light() : colours::text).withAlpha (alpha); }
+        inline void window (juce::Graphics& g, juce::Rectangle<float> r, float radius = 4.0f)
+        {
+            if (relief::on()) relief::well (g, r.withTrimmedBottom (1.0f), radius, glass());
+            else { g.setColour (colours::bg); g.fillRoundedRectangle (r, radius); }
+        }
+        /** A small window for figures (as under the mixer's faders): pale by day, dark by night. */
+        inline void figures (juce::Graphics& g, juce::Rectangle<float> r)
+        {
+            if (! relief::on()) return;
+            relief::well (g, r.withTrimmedBottom (1.0f), 3.0f, colours::lightTheme ? colours::bg.interpolatedWith (juce::Colours::black, 0.04f) : juce::Colour (0xff0b0b0a));
+        }
+    }
+
+    //==============================================================================
     /** Stereo bar meter in the chosen scale, with peak hold and an over light; used in mixer strips. */
     class BarMeter : public juce::Component
     {
@@ -257,6 +281,17 @@ namespace tonkori::ui
 
         void mouseDown (const juce::MouseEvent&) override { peak[0].over = peak[1].over = false; repaint(); }
 
+        /** Where a level sits on the bars, from the component's top (for a scale printed beside them). */
+        float yForDb (float db) const
+        {
+            auto r = getLocalBounds().toFloat();
+            if (relief::on()) { r = r.withTrimmedBottom (1.0f).reduced (2.0f, 2.0f); r.removeFromTop (6.0f); }
+            else r.removeFromTop (7.0f);
+            if (hub == nullptr) return r.getBottom();
+            const auto range = scaleRange (hub->scale, hub->referenceDbfs);
+            return r.getBottom() - juce::jlimit (0.0f, 1.0f, (db - range.getStart()) / range.getLength()) * r.getHeight();
+        }
+
         /** With relief: a window in the plate. Behind it two columns of lamps, 2 px each: lit in
             the scheme's light up to the reference zone, ochre to the scale's 0, vermilion above;
             dark where the signal is not. The over lamp sits above; the hold is one bright lamp. */
@@ -304,30 +339,104 @@ namespace tonkori::ui
     };
 
     //==============================================================================
-    /** An analogue VU face: -20 ... +3 VU, red above 0, needle with the IEC ballistics. */
+    /** An analogue VU face: -20 ... +3 VU, red above 0, needle with the IEC ballistics.
+        With relief it is the mixer's VU at full size: a lit card in a window, its needle behind the glass. */
     class NeedleVU : public juce::Component
     {
     public:
         NeedleVU (const juce::String& n) : name (n) {}
         float vuValue = -30.0f;   // in VU (dB relative to the reference)
 
+        /** A VU's deflection follows the voltage, not the decibels: 0 at -20 VU, 1 at +3 VU. */
+        static float travel (float vu, float below = -22.0f, float above = 3.5f)
+        {
+            const float lin = juce::Decibels::decibelsToGain (juce::jlimit (below, above, vu));
+            const float lo = juce::Decibels::decibelsToGain (-20.0f), hi = juce::Decibels::decibelsToGain (3.0f);
+            return (lin - lo) / (hi - lo);
+        }
+
         void paint (juce::Graphics& g) override
+        {
+            if (! relief::on()) { paintFlat (g); return; }
+            auto window = getLocalBounds().toFloat().reduced (2.0f, 2.0f).withTrimmedBottom (1.0f);
+            relief::well (g, window, 5.0f, juce::Colours::black);
+            const auto card = window.reduced (3.0f);
+            // the card, lit from above (by day: paper; by night: a lamp behind it)
+            const auto top = colours::lightTheme ? juce::Colour (0xfffbf8ef) : juce::Colour (0xffe9dfc6);
+            const auto bottom = colours::lightTheme ? juce::Colour (0xffe9e4d6) : juce::Colour (0xffbfb292);
+            g.setGradientFill (juce::ColourGradient (top, 0.0f, card.getY(), bottom, 0.0f, card.getBottom(), false));
+            g.fillRoundedRectangle (card, 3.0f);
+
+            g.saveState();
+            g.reduceClipRegion (card.toNearestInt());
+            const juce::Colour ink (0xff23221f), red (0xffc4432c);
+            const float h = card.getHeight();
+            const float radius = juce::jmin (h * 0.92f, card.getWidth() * 0.78f);
+            const juce::Point<float> pivot (card.getCentreX(), card.getBottom() + h * 0.18f);
+            // the sweep is as wide as the card lets the figures at its ends be read
+            const float sweep = std::asin (juce::jlimit (0.30f, 0.62f, (card.getWidth() * 0.5f - 17.0f) / (radius + 11.0f)));
+            auto angleFor = [sweep] (float v) { return juce::jmap (travel (v, -24.0f, 3.6f), -sweep, sweep); };
+            auto at = [&] (float a, float rad) { return pivot + juce::Point<float> (std::sin (a) * rad, -std::cos (a) * rad); };
+
+            juce::Path arc, hot;
+            arc.addCentredArc (pivot.x, pivot.y, radius, radius, 0.0f, angleFor (-20.0f), angleFor (0.0f), true);
+            hot.addCentredArc (pivot.x, pivot.y, radius + 1.5f, radius + 1.5f, 0.0f, angleFor (0.0f), angleFor (3.0f), true);
+            g.setColour (ink);
+            g.strokePath (arc, juce::PathStrokeType (1.2f));
+            g.setColour (red);
+            g.strokePath (hot, juce::PathStrokeType (4.0f));
+            const auto figures = juce::Font (juce::FontOptions (juce::Font::getDefaultSansSerifFontName(), juce::jlimit (8.0f, 11.0f, h * 0.075f), juce::Font::plain));
+            g.setFont (figures);
+            for (int v : { -20, -10, -7, -5, -3, -2, -1, 0, 1, 2, 3 })
+            {
+                const float a = angleFor ((float) v);
+                const bool major = v == -20 || v == -10 || v == -7 || v == -5 || v == -3 || v == 0 || v == 3;
+                g.setColour (v > 0 ? red : ink);
+                g.drawLine ({ at (a, radius), at (a, radius + (major ? 7.0f : 4.0f)) }, major ? 1.2f : 0.9f);
+                if (major)
+                    g.drawText (juce::String (std::abs (v)), juce::Rectangle<float> (20.0f, 12.0f).withCentre (at (a, radius + 14.0f)), juce::Justification::centred);
+            }
+            g.setColour (ink.withAlpha (0.8f));
+            g.setFont (figures.withHeight (figures.getHeight() + 4.0f));
+            g.drawText ("VU", card.withTrimmedTop (h * 0.52f).withHeight (18.0f), juce::Justification::centred);
+            g.setColour (ink.withAlpha (0.55f));
+            g.setFont (figures.withHeight (figures.getHeight() - 0.5f));
+            g.drawText (name, card.withTrimmedTop (h * 0.52f + 18.0f).withHeight (12.0f), juce::Justification::centred);
+
+            // the needle and the shadow it throws on the card
+            const float a = angleFor (vuValue);
+            g.setColour (juce::Colours::black.withAlpha (0.16f));
+            g.drawLine ({ at (a, h * 0.10f).translated (2.0f, 2.0f), at (a, radius + 6.0f).translated (2.0f, 2.0f) }, 1.8f);
+            g.setColour (juce::Colour (0xff161513));
+            g.drawLine ({ at (a, h * 0.10f), at (a, radius + 6.0f) }, 1.4f);
+            g.restoreState();
+
+            // the cover over the pivot, and the glass
+            auto cover = card.withTop (card.getBottom() - h * 0.14f);
+            g.setColour (juce::Colour (0xff1b1a18));
+            g.fillRoundedRectangle (cover, 2.5f);
+            g.fillRect (cover.withHeight (4.0f));
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.16f * relief::amount()), 0.0f, card.getY(),
+                                                      juce::Colours::white.withAlpha (0.0f), 0.0f, card.getY() + h * 0.45f, false));
+            g.fillRoundedRectangle (card, 3.0f);
+            g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.30f * relief::amount()), 0.0f, card.getY(),
+                                                      juce::Colours::black.withAlpha (0.0f), 0.0f, card.getY() + 7.0f, false));
+            g.fillRoundedRectangle (card.withHeight (10.0f), 3.0f);           // the window's upper edge shades the card
+        }
+
+        /** Relief off: the face as it was, with the needle kept inside it. */
+        void paintFlat (juce::Graphics& g)
         {
             auto r = getLocalBounds().toFloat().reduced (4.0f);
             g.setColour (juce::Colour (0xfff2e6c9));
             g.fillRoundedRectangle (r, 6.0f);
+            g.saveState();
+            g.reduceClipRegion (r.toNearestInt());
             const auto centre = juce::Point<float> (r.getCentreX(), r.getBottom() + r.getHeight() * 0.30f);
             const float radius = juce::jmin (r.getHeight() * 0.95f, r.getWidth() * 0.80f);
-            auto angleFor = [] (float vu)
-            {
-                // VU scale is a volume-unit scale: position follows the needle current (linear voltage)
-                const float lin = juce::Decibels::decibelsToGain (juce::jlimit (-22.0f, 3.5f, vu));
-                const float pos = (lin - juce::Decibels::decibelsToGain (-20.0f)) / (juce::Decibels::decibelsToGain (3.0f) - juce::Decibels::decibelsToGain (-20.0f));
-                return juce::jmap (pos, -0.65f, 0.65f);
-            };
+            auto angleFor = [] (float vu) { return juce::jmap (travel (vu), -0.65f, 0.65f); };
             auto pointAt = [&] (float a, float rad) { return centre + juce::Point<float> (std::sin (a) * rad, -std::cos (a) * rad); };
 
-            // arc and marks
             juce::Path arc;
             arc.addCentredArc (centre.x, centre.y, radius * 0.78f, radius * 0.78f, 0.0f, angleFor (-20.0f), angleFor (0.0f), true);
             g.setColour (juce::Colour (0xff2a2a2a));
@@ -354,10 +463,10 @@ namespace tonkori::ui
             g.setFont (font (10.0f));
             g.drawText (name, r.withTrimmedTop (r.getHeight() * 0.82f).withHeight (14.0f), juce::Justification::centred);
 
-            // needle
             const float a = angleFor (vuValue);
             g.setColour (juce::Colours::black);
             g.drawLine (juce::Line<float> (pointAt (a, radius * 0.35f), pointAt (a, radius * 0.9f)), 1.6f);
+            g.restoreState();
         }
 
     private:
@@ -372,6 +481,68 @@ namespace tonkori::ui
         void setSource (std::shared_ptr<tm::MeterCore> c) { core = std::move (c); }
 
         void paint (juce::Graphics& g) override
+        {
+            if (! relief::on()) { paintFlat (g); return; }
+            auto r = getLocalBounds().toFloat();
+            auto corrArea = r.removeFromBottom (30.0f);
+            bridge::window (g, r);
+            const auto c = r.getCentre();
+            const float half = juce::jmin (r.getWidth(), r.getHeight()) * 0.44f;
+            // the axes, engraved on the glass: mid upright, side across, left and right on the diagonals
+            g.setColour (bridge::ink (0.16f));
+            g.fillRect (c.x - 0.5f, c.y - half, 1.0f, half * 2.0f);
+            g.fillRect (c.x - half, c.y - 0.5f, half * 2.0f, 1.0f);
+            g.setColour (bridge::ink (0.09f));
+            g.drawLine (c.x - half * 0.7f, c.y - half * 0.7f, c.x + half * 0.7f, c.y + half * 0.7f, 1.0f);
+            g.drawLine (c.x + half * 0.7f, c.y - half * 0.7f, c.x - half * 0.7f, c.y + half * 0.7f, 1.0f);
+            g.setFont (font (10.0f));
+            g.setColour (bridge::ink (0.5f));
+            g.drawText ("M", juce::Rectangle<float> (c.x - 8.0f, r.getY() + 5.0f, 16.0f, 12.0f), juce::Justification::centred);
+            g.drawText ("L", juce::Rectangle<float> (c.x - half * 0.75f - 15.0f, c.y - half * 0.75f - 13.0f, 14.0f, 12.0f), juce::Justification::centred);
+            g.drawText ("R", juce::Rectangle<float> (c.x + half * 0.75f + 1.0f, c.y - half * 0.75f - 13.0f, 14.0f, 12.0f), juce::Justification::centred);
+
+            const float v = core ? core->correlation.load() : 0.0f;
+            if (core != nullptr)
+            {
+                // the trace is the light in this window: pale while the two sides agree, vermilion when they oppose
+                const int w = core->scopeWrite.load (std::memory_order_acquire);
+                const int n = 1024;
+                g.saveState();
+                g.reduceClipRegion (r.reduced (3.0f).toNearestInt());
+                g.setColour ((v < -0.1f ? colours::record : bridge::light()).withAlpha (0.62f));
+                for (int i = 0; i < n; ++i)
+                {
+                    const int idx = (w - n + i + tm::MeterCore::scopeSize) & (tm::MeterCore::scopeSize - 1);
+                    const float l = core->scopeL[(size_t) idx], rr = core->scopeR[(size_t) idx];
+                    const float side = (l - rr) * 0.7071f, mid = (l + rr) * 0.7071f;
+                    g.fillRect (c.x + side * half - 0.6f, c.y - mid * half - 0.6f, 1.3f, 1.3f);
+                }
+                g.restoreState();
+            }
+
+            // correlation: a slot from -1 to +1 with one lamp travelling in it; the figures are printed on the plate under it
+            corrArea.removeFromTop (6.0f);
+            auto slot = corrArea.removeFromTop (8.0f);
+            relief::well (g, slot.withTrimmedBottom (1.0f), 3.0f, bridge::glass());
+            const auto track = slot.withTrimmedBottom (1.0f).reduced (3.0f, 2.0f);
+            const float x = track.getX() + (juce::jlimit (-1.0f, 1.0f, v) + 1.0f) * 0.5f * track.getWidth();
+            g.setColour (bridge::ink (0.22f));
+            g.fillRect (track.getCentreX() - 0.5f, track.getY(), 1.0f, track.getHeight());                 // 0: the two sides unrelated
+            const bool opposed = v < -0.1f;                     // a hair below 0 is two unrelated sides, not opposition
+            const auto lampColour = opposed ? colours::record : bridge::light();
+            g.setColour (lampColour.withAlpha (0.35f));
+            g.fillRect (juce::Rectangle<float> (juce::jmin (x, track.getCentreX()), track.getY(), std::abs (x - track.getCentreX()), track.getHeight()));
+            relief::lamp (g, juce::Rectangle<float> (7.0f, track.getHeight()).withCentre ({ x, track.getCentreY() }), lampColour, true);
+            g.setFont (font (9.5f));
+            g.setColour (colours::textFaint);
+            g.drawText ("-1", corrArea, juce::Justification::centredLeft);
+            g.drawText ("+1", corrArea, juce::Justification::centredRight);
+            g.setColour (opposed ? colours::record : colours::textDim);
+            g.drawText ("correlation " + juce::String (v, 2), corrArea, juce::Justification::centred);
+        }
+
+        /** Relief off: as it was. */
+        void paintFlat (juce::Graphics& g)
         {
             auto r = getLocalBounds().toFloat();
             auto corrArea = r.removeFromBottom (18.0f);
@@ -404,7 +575,6 @@ namespace tonkori::ui
                 }
             }
 
-            // correlation: -1 ... +1
             auto bar = corrArea.reduced (0, 4);
             g.setColour (colours::bg);
             g.fillRoundedRectangle (bar, 3.0f);
@@ -459,6 +629,52 @@ namespace tonkori::ui
         }
 
         void paint (juce::Graphics& g) override
+        {
+            if (! relief::on()) { paintFlat (g); return; }
+            auto r = getLocalBounds().toFloat();
+            bridge::window (g, r);
+            auto plot = r.withTrimmedBottom (1.0f).reduced (8.0f, 8.0f).withTrimmedBottom (14.0f).withTrimmedLeft (22.0f);
+            const float bw = plot.getWidth() / numBands;
+            auto y = [&] (float db) { return plot.getBottom() - juce::jlimit (0.0f, 1.0f, (db + 80.0f) / 80.0f) * plot.getHeight(); };
+            // the levels, engraved: a hairline and its figure every 12 dB
+            g.setFont (mono (9.0f));
+            for (int d : { 0, -12, -24, -36, -48, -60, -72 })
+            {
+                const float yy = std::floor (y ((float) d)) + 0.5f;
+                g.setColour (bridge::ink (d == 0 ? 0.20f : 0.09f));
+                g.fillRect (plot.getX(), yy, plot.getWidth(), 1.0f);
+                g.setColour (bridge::ink (0.42f));
+                g.drawText (juce::String (d), juce::Rectangle<float> (r.getX() + 4.0f, yy - 6.0f + (d == 0 ? 5.0f : 0.0f), 22.0f, 12.0f), juce::Justification::centredRight);
+            }
+            // 31 columns of lamps: lit to the band's level, the peak held as one bright lamp above
+            const auto lit = bridge::light().withMultipliedAlpha (0.80f);
+            const float pitch = 3.0f;
+            for (int b = 0; b < numBands; ++b)
+            {
+                const float x = plot.getX() + (float) b * bw + 1.0f, w = bw - 2.0f;
+                const float top = y (level[(size_t) b]);
+                if (top < plot.getBottom() - 1.0f)
+                {
+                    g.setColour (lit);
+                    g.fillRect (x, top, w, plot.getBottom() - top);
+                }
+                if (hold[(size_t) b] > -79.0f)
+                {
+                    g.setColour (bridge::light());
+                    g.fillRect (x, y (hold[(size_t) b]) - 1.0f, w, 2.0f);
+                }
+            }
+            g.setColour (bridge::glass());                                   // the gaps between the lamps
+            for (float yy = plot.getBottom() - pitch; yy > plot.getY() - 2.0f; yy -= pitch) g.fillRect (plot.getX(), yy, plot.getWidth(), 1.0f);
+            g.setColour (bridge::ink (0.45f));
+            g.setFont (font (9.5f));
+            const char* labels[] = { "31", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k" };
+            for (int i = 0; i < 10; ++i)
+                g.drawText (labels[i], juce::Rectangle<float> (plot.getX() + (float) (2 + i * 3) * bw - 10.0f, plot.getBottom() + 2.0f, bw + 20.0f, 11.0f), juce::Justification::centred);
+        }
+
+        /** Relief off: as it was. */
+        void paintFlat (juce::Graphics& g)
         {
             auto r = getLocalBounds().toFloat();
             g.setColour (colours::bg);
@@ -534,17 +750,37 @@ namespace tonkori::ui
             int x = 4;
             for (auto& st : strips)
             {
-                st->bar.setBounds (x + (stripWidth - 26) / 2, 18, 26, getHeight() - 40);
+                if (relief::on()) st->bar.setBounds (x + (stripWidth - 4 - 26) / 2, 28, 26, getHeight() - 28 - 30);
+                else st->bar.setBounds (x + (stripWidth - 26) / 2, 18, 26, getHeight() - 40);
                 x += stripWidth;
             }
         }
 
         void paint (juce::Graphics& g) override
         {
+            if (shownRelief != relief::on()) { shownRelief = relief::on(); resized(); }
             int x = 4;
             for (auto& st : strips)
             {
                 auto col = juce::Rectangle<int> (x, 0, stripWidth - 4, getHeight());
+                x += stripWidth;
+                if (relief::on())
+                {
+                    // each track a plate standing on the floor: its name on a band of its colour, its meter a window, its peak in figures
+                    const auto plate = col.toFloat().withTrimmedTop (1.0f).withTrimmedBottom (5.0f);
+                    relief::raised (g, plate, 3.0f, colours::panel, 1.5f);
+                    const auto band = juce::Rectangle<float> (plate.getX() + 3.0f, plate.getY() + 4.0f, plate.getWidth() - 6.0f, 17.0f);
+                    relief::well (g, band, 3.0f, st->colour);
+                    g.setColour (colours::onFill (st->colour));
+                    g.setFont (font (10.0f));
+                    g.drawFittedText (st->name, band.toNearestInt().reduced (2, 0), juce::Justification::centred, 1, 0.8f);
+                    const auto figures = juce::Rectangle<float> (plate.getX() + 5.0f, plate.getBottom() - 21.0f, plate.getWidth() - 10.0f, 16.0f);
+                    bridge::figures (g, figures);
+                    g.setFont (mono (10.0f));
+                    g.setColour (st->max >= 1.0f ? colours::record : colours::textDim);
+                    g.drawText (st->max > 0.0f ? juce::String (juce::Decibels::gainToDecibels (st->max, -120.0f), 1) : juce::String ("-"), figures.withTrimmedBottom (1.0f), juce::Justification::centred);
+                    continue;
+                }
                 g.setColour (colours::panelHi.withAlpha (0.4f));
                 g.fillRoundedRectangle (col.toFloat(), 4.0f);
                 g.setColour (st->colour);
@@ -555,7 +791,6 @@ namespace tonkori::ui
                 g.setFont (mono (10.0f));
                 g.setColour (st->max >= 1.0f ? colours::record : colours::textDim);
                 g.drawText (juce::String (juce::Decibels::gainToDecibels (st->max, -120.0f), 1), col.removeFromBottom (18), juce::Justification::centred);
-                x += stripWidth;
             }
         }
 
@@ -566,6 +801,7 @@ namespace tonkori::ui
         struct Strip { juce::String name; te::LevelMeasurer* measurer = nullptr; juce::Colour colour; BarMeter bar; float max = 0; };
         MeterHub& hub;
         std::vector<std::unique_ptr<Strip>> strips;
+        bool shownRelief = relief::on();
     };
 
     /** The meter bridge: the master's needles, bars, goniometer and spectrum, and every track and bus. */
@@ -591,6 +827,8 @@ namespace tonkori::ui
             readout.setFont (mono (12.0f));
             readout.setColour (juce::Label::textColourId, colours::text);
             readout.setJustificationType (juce::Justification::centredLeft);
+            readout.setBorderSize ({ 0, 8, 0, 8 });
+            readout.setInterceptsMouseClicks (false, false);           // a click on the figures resets them, as anywhere on the plate
             setSize (1000, getTracks ? 660 : 420);
             startTimerHz (30);
         }
@@ -598,12 +836,14 @@ namespace tonkori::ui
         void resized() override
         {
             auto r = getLocalBounds().reduced (10);
+            floorTop = getHeight();
             if (getTracks)
             {
                 auto t = r.removeFromBottom (230);
                 tracksView.setBounds (t);
                 tracks.setSize (juce::jmax (t.getWidth(), tracks.idealWidth()), t.getHeight() - 10);
                 r.removeFromBottom (10);
+                floorTop = t.getY() - 6;
             }
             auto top = r.removeFromTop (26);
             scaleBox.setBounds (top.removeFromLeft (220));
@@ -621,11 +861,45 @@ namespace tonkori::ui
             gonio.setBounds (left);
             r.removeFromLeft (10);
             bars.setBounds (r.removeFromLeft (40));
-            r.removeFromLeft (10);
+            scaleArea = r.removeFromLeft (34);                   // the bars' scale, printed on the plate beside them
+            r.removeFromLeft (6);
             spectrum.setBounds (r);
         }
 
-        void paint (juce::Graphics& g) override { g.fillAll (colours::panel); }
+        void paint (juce::Graphics& g) override
+        {
+            if (! relief::on()) g.fillAll (colours::panel);
+            else
+            {
+                // the instruments are windows in one plate; under it the tracks stand on the floor, in the plate's shade
+                const auto plate = getLocalBounds().withBottom (floorTop), floor = getLocalBounds().withTop (floorTop);
+                material::fill (g, *this, plate, colours::panel, colours::schemeName);
+                g.setColour (relief::lit (0.8f));
+                g.fillRect (0.0f, 0.0f, (float) getWidth(), 1.0f);
+                if (! floor.isEmpty())
+                {
+                    material::fill (g, *this, floor, colours::bg, colours::schemeName);
+                    g.setColour (relief::shade (0.95f));
+                    g.fillRect (0.0f, (float) floorTop, (float) getWidth(), 1.0f);
+                    relief::cast (g, floor.toFloat().withTrimmedTop (1.0f), relief::From::above, 9.0f, 0.9f);
+                }
+                bridge::figures (g, readout.getBounds().toFloat().withTrimmedTop (2.0f).withTrimmedBottom (2.0f));
+            }
+            // the scale of the bars, in the chosen scale's own figures
+            g.setFont (mono (9.0f));
+            float lastY = -100.0f;
+            for (auto& [db, label] : scaleMarks (hub.scale, hub.referenceDbfs))
+            {
+                const float y = (float) bars.getY() + bars.yForDb (db);
+                if (y < (float) bars.getY() + 4.0f || y > (float) bars.getBottom() - 2.0f) continue;
+                const bool zero = std::abs (db - tm::scaleZeroDbfs (hub.scale, hub.referenceDbfs)) < 0.01f;
+                g.setColour (zero ? colours::text : colours::textFaint);
+                g.fillRect ((float) scaleArea.getX() + 2.0f, y - 0.5f, zero ? 6.0f : 4.0f, zero ? 1.5f : 1.0f);
+                if (std::abs (y - lastY) < 11.0f) continue;
+                lastY = y;
+                g.drawText (label, juce::Rectangle<float> ((float) scaleArea.getX() + 10.0f, y - 6.0f, (float) scaleArea.getWidth() - 10.0f, 12.0f), juce::Justification::centredLeft, false);
+            }
+        }
 
     private:
         MeterHub& hub;
@@ -639,10 +913,15 @@ namespace tonkori::ui
         SpectrumView spectrum;
         juce::ComboBox scaleBox, refBox;
         juce::Label readout;
+        juce::Rectangle<int> scaleArea;
+        int floorTop = 0;
         float maxSample = 0, maxTrue = 0;
+        tm::Scale shownScale = tm::Scale::digitalPeak;
+        float shownReference = 0.0f;
 
         void timerCallback() override
         {
+            if (shownScale != hub.scale || std::abs (shownReference - hub.referenceDbfs) > 0.01f) { shownScale = hub.scale; shownReference = hub.referenceDbfs; repaint(); }
             auto core = hub.coreFor (getMaster ? getMaster() : nullptr, true);
             bars.setSource (core, &hub);
             gonio.setSource (core);

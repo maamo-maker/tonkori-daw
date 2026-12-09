@@ -97,9 +97,18 @@ namespace tonkori::midiedit
 
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (colours::panel);
-            g.setColour (colours::lineStrong);
-            g.drawHorizontalLine (toolbarH, 0.0f, (float) getWidth());
+            if (! relief::on())
+            {
+                g.fillAll (colours::panel);
+                g.setColour (colours::lineStrong);
+                g.drawHorizontalLine (toolbarH, 0.0f, (float) getWidth());
+                return;
+            }
+            // the toolbar is the plate's top band, lit along its edge, a shadow joint under it
+            material::fill (g, *this, getLocalBounds(), colours::panel, colours::schemeName);
+            g.setColour (relief::lit (0.8f));
+            g.fillRect (0, 0, getWidth(), 1);
+            relief::jointH (g, 0.0f, (float) toolbarH - 1.0f, (float) getWidth());
         }
 
         void resized() override

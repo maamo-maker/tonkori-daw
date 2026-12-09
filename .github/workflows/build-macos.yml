@@ -198,6 +198,7 @@ jobs:
         id: installer
         continue-on-error: true
         run: |
+          set -o pipefail      # a check that fails inside the braces below must fail this step (the shell here is "bash -e" only)
           APP=$(find build -name "Tonkori DAW.app" -type d -maxdepth 4 | head -1)
           VERSION=$(grep -m1 "project(TonkoriDAW VERSION" CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
           OUT="Tonkori-DAW-${VERSION}-build${{ github.run_number }}-Installer.pkg"

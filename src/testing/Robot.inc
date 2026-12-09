@@ -1064,12 +1064,19 @@ private:
                s.ltcChannel = 0;
                s.offsetSeconds = 0;
                mc.sync->setSettings (s);
+               // the error is read every 100 ms from two seconds in: one reading can catch a stalled machine, their median cannot
+               chaseErrors = std::make_shared<std::vector<double>>();
+               for (int k = 20; k < 39; ++k)
+                   juce::Timer::callAfterDelay (k * 100, [this, keep = chaseErrors] { if (mc.sync != nullptr) keep->push_back (mc.sync->getStatus().errorMs); });
            },
            [this]
            {
                const auto st = mc.sync->getStatus();
                auto& t = mc.edit->getTransport();
                juce::String result;
+               auto errors = chaseErrors != nullptr ? *chaseErrors : std::vector<double>();
+               std::sort (errors.begin(), errors.end());
+               const double median = errors.empty() ? st.errorMs : errors[errors.size() / 2];
                if (! st.haveIncoming) result = "no LTC read";
                else if (st.state != tonkori::sync::Chase::State::locked || ! t.isPlaying())
                    result = "not locked (state " + juce::String ((int) st.state) + ", playing " + juce::String ((int) t.isPlaying()) + ")";
@@ -1078,10 +1085,13 @@ private:
                    // where it plays against where the LTC says it should
                    const double expected = st.incoming - 3600.0;
                    const double at = t.getPosition().inSeconds();
-                   if (std::abs (st.errorMs) > 20.0 || std::abs (at - expected) > 0.25)
-                       result = "locked " + juce::String (st.errorMs, 1) + " ms off; at " + juce::String (at, 3) + " s, LTC says " + juce::String (expected, 3);
+                   if (std::abs (median) > 10.0 || std::abs (at - expected) > 0.25)
+                       result = "locked " + juce::String (median, 1) + " ms off (median of " + juce::String ((int) errors.size()) + " readings); at " + juce::String (at, 3) + " s, LTC says " + juce::String (expected, 3);
                }
-               log ("  LTC chase: incoming " + juce::String (st.incoming - 3600.0, 3) + " s, error " + juce::String (st.errorMs, 2) + " ms, relocks " + juce::String (st.relocks));
+               log ("  LTC chase: incoming " + juce::String (st.incoming - 3600.0, 3) + " s, error now " + juce::String (st.errorMs, 2) + " ms, median " + juce::String (median, 2)
+                    + " ms over " + juce::String ((int) errors.size()) + " readings (" + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1))
+                    + "), relocks " + juce::String (st.relocks));
+               chaseErrors = nullptr;
                {
                    const juce::ScopedLock sl (tonkori::audio::VirtualAudioDevice::inputLock());
                    tonkori::audio::VirtualAudioDevice::inputSource() = nullptr;
@@ -1761,6 +1771,72 @@ private:
                const int n = allById ("automation.lane.param").size();
                return tonkori::automation::onClips() && n == 2 ? juce::String() : juce::String (n) + " lane headers" + (tonkori::automation::onClips() ? "" : ", and the switch is off");
            }, 500);
+
+        // a clip's own envelope (Clip > Clip envelope > Pan): drawn on the clip, a point added on its line and dragged down
+        S ("Clip envelope: the first piece shows a pan envelope of its own, drawn on it", [this]
+           {
+               auto p = splitPieces();
+               auto* t = autoTrack();
+               if (p.isEmpty() || t == nullptr) return;
+               tonkori::clipenv::show (*p[0], t->getVolumePlugin()->panParam.get());
+               mc.view->changed();
+           },
+           [this]
+           {
+               auto p = splitPieces();
+               if (p.isEmpty()) return juce::String ("no pieces");
+               auto prm = tonkori::clipenv::shownParam (*p[0]);
+               if (prm == nullptr) return juce::String ("nothing shown");
+               const auto s = mc.arrange->getScreenPointOfClipEnvelope (*p[0], p[0]->getPosition().getStart() + te::TimeDuration::fromSeconds (0.5), prm->getCurrentBaseValue());
+               return s && mc.arrange->getScreenBoundsOfClip (*p[0]).contains (*s) ? juce::String() : juce::String ("the line is not on the clip");
+           }, 500);
+        S ("Clip envelope: a press on its line adds a point there, and a drag takes it towards the left", [this]
+           {
+               auto p = splitPieces();
+               auto* canvas = autoCanvas();
+               auto prm = p.isEmpty() ? nullptr : tonkori::clipenv::shownParam (*p[0]);
+               if (canvas == nullptr || prm == nullptr) return;
+               const auto t = p[0]->getPosition().getStart() + te::TimeDuration::fromSeconds (0.6);
+               const auto s = mc.arrange->getScreenPointOfClipEnvelope (*p[0], t, prm->getCurrentBaseValue());
+               if (! s) return;
+               autoDown = canvas->getLocalPoint (nullptr, *s).toFloat();
+               const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier);    // Shift: up and down only
+               canvas->mouseDown (autoEvent (*canvas, autoDown, mods));
+               const auto to = mc.arrange->getScreenPointOfClipEnvelope (*p[0], t, prm->getValueRange().getStart() + prm->getValueRange().getLength() * 0.75f);
+               const auto local = to ? canvas->getLocalPoint (nullptr, *to).toFloat() : autoDown;
+               for (int k = 1; k <= 6; ++k) canvas->mouseDrag (autoEvent (*canvas, autoDown + (local - autoDown) * (k / 6.0f), mods));
+               autoLast = local;
+               autoRelease();
+           },
+           [this]
+           {
+               auto p = splitPieces();
+               if (p.isEmpty()) return juce::String ("no pieces");
+               auto env = tonkori::clipenv::shown (*p[0]);
+               auto prm = tonkori::clipenv::shownParam (*p[0]);
+               if (env == nullptr || prm == nullptr) return juce::String ("no envelope was made");
+               auto& c = tonkori::clipenv::curveOf (*env);
+               const float pan = c.getNumPoints() == 1 ? c.getPointValue (0) : -9.0f;
+               const double at = c.getNumPoints() == 1 ? tonkori::clipenv::timelineTime (*p[0], c.getPointPosition (0)).inSeconds() - p[0]->getPosition().getStart().inSeconds() : -1.0;
+               return c.getNumPoints() == 1 && std::abs (pan - (prm->getValueRange().getStart() + prm->getValueRange().getLength() * 0.75f)) < 0.06f && std::abs (at - 0.6) < 0.05
+                          ? juce::String() : juce::String (c.getNumPoints()) + " points; pan " + juce::String (pan, 2) + " at " + juce::String (at, 2) + " s into the clip";
+           }, 500);
+        S ("Clip envelope: photographed", [this] { screenshot ("clip-envelope"); }, [] { return juce::String(); }, 300);
+        S ("Clip envelope: Undo takes the point away, and the envelope is hidden again", [this]
+           {
+               invoke (Cmd::undo);
+               auto p = splitPieces();
+               if (! p.isEmpty()) tonkori::clipenv::show (*p[0], nullptr);
+               mc.view->changed();
+           },
+           [this]
+           {
+               auto p = splitPieces();
+               if (p.isEmpty()) return juce::String ("no pieces");
+               auto* t = autoTrack();
+               auto env = t != nullptr ? tonkori::clipenv::envelopeFor (*p[0], *t->getVolumePlugin()->panParam, false) : nullptr;
+               return (env == nullptr || tonkori::clipenv::curveOf (*env).getNumPoints() == 0) && tonkori::clipenv::shownParam (*p[0]) == nullptr ? juce::String() : juce::String ("a point or the envelope is still there");
+           }, 500);
     }
 
     int overlayIndex = -1;
@@ -2315,6 +2391,7 @@ private:
     }
 
     te::Plugin::Ptr spacePlugin;
+    std::shared_ptr<std::vector<double>> chaseErrors;
 
     tonkori::ui::AppearancePage* appearancePage()
     {
@@ -3165,10 +3242,164 @@ private:
            [this] { screenshot ("shot-ink-flat"); tonkori::ui::relief::amount() = reliefBefore; mc.rebuildInterface(); return juce::String(); }, 1300);
         S ("Photograph: the mixer docked", [this] { invoke (Cmd::dockMixer); },
            [this] { screenshot ("shot-ink-docked"); return juce::String(); }, 1300);
+        buildConsoleSteps();
+        buildWindowShots();
         S ("Theme back; close", [this] { mc.setTheme (themeBefore); invoke (Cmd::save); },
            [this] { return juce::String(); }, 800);
     }
     float reliefBefore = 1.0f;
+
+    /** The Classic Console: on, its modules preloaded and switched out; one switched in and turned; one swapped and undone; off. */
+    juce::Component* consoleModule (te::AudioTrack* t, const char* which)
+    {
+        if (t == nullptr) return nullptr;
+        for (auto* c : allById (which)) if (c->getProperties()["track"].toString() == t->itemID.toString() && c->isShowing()) return c;
+        return nullptr;
+    }
+    juce::String moduleId (te::AudioTrack* t, tonkori::console::Slot s)
+    {
+        auto* p = t != nullptr ? tonkori::console::moduleOf (*t, s) : nullptr;
+        return p != nullptr ? tonkori::console::processorIdOf (*p) : juce::String ("none");
+    }
+    void buildConsoleSteps()
+    {
+        namespace cs = tonkori::console;
+        S ("Classic Console: on; every channel gets an EQ and a dynamics module at the head of its chain, switched out", [this]
+           {
+               mc.setTheme ("Ink");
+               mc.props().setValue ("tkMixerDocked", false);            // floating, as tall as the screen lets it be
+               mc.placeMixer();
+               if (mc.view->consoleView) invoke (Cmd::classicConsole);   // left on by an earlier run: off first, so turning it on sizes the window
+               invoke (Cmd::classicConsole);
+           },
+           [this]
+           {
+               juce::StringArray wrong;
+               for (auto* t : tracks())
+               {
+                   auto* eq = cs::moduleOf (*t, cs::Slot::eq);
+                   auto* dyn = cs::moduleOf (*t, cs::Slot::dyn);
+                   if (eq == nullptr || dyn == nullptr || eq->isEnabled() || dyn->isEnabled() || t->pluginList.indexOf (eq) != 0 || t->pluginList.indexOf (dyn) != 1)
+                       wrong.add (t->getName());
+               }
+               return wrong.isEmpty() && consoleModule (tracks().getFirst(), "console.eq") != nullptr ? juce::String() : "not as asked on: " + wrong.joinIntoString (", ");
+           }, 1500);
+        S ("Photograph: the Classic Console, Ink", [] {}, [this] { screenshot ("console-ink"); return juce::String(); }, 600);
+        S ("Classic Console: the Lead Vocal's EQ switched in, and its HF knob turned to +6 dB", [this]
+           {
+               auto* m = consoleModule (tracks().getFirst(), "console.eq");
+               if (m == nullptr) return;
+               tonkori::ui::toggleModule (*m);
+               // the knob turns the parameter's normalised value: +6 dB on the Desk EQ's -15..+15 dB range
+               auto* plug = cs::moduleOf (*tracks().getFirst(), cs::Slot::eq);
+               auto* ext = dynamic_cast<te::ExternalPlugin*> (plug);
+               float to = 0.7f;
+               if (auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr)
+                   for (auto* prm : inst->getParameters())
+                       if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm); rp != nullptr && rp->getParameterID() == "hfGain") to = rp->convertTo0to1 (6.0f);
+               for (auto* c : allById ("console.knob.hfGain"))
+                   if (m->isParentOf (c)) if (auto* k = dynamic_cast<juce::Slider*> (c)) k->setValue (to, juce::sendNotificationSync);
+           },
+           [this]
+           {
+               auto* p = cs::moduleOf (*tracks().getFirst(), cs::Slot::eq);
+               auto* ext = dynamic_cast<te::ExternalPlugin*> (p);
+               auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
+               float hf = -99.0f;
+               if (inst != nullptr) for (auto* prm : inst->getParameters()) if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm); rp != nullptr && rp->getParameterID() == "hfGain") hf = rp->convertFrom0to1 (rp->getValue());
+               return p != nullptr && p->isEnabled() && std::abs (hf - 6.0f) < 0.05f ? juce::String() : "in " + juce::String (p != nullptr && p->isEnabled() ? "yes" : "no") + ", HF " + juce::String (hf, 2);
+           }, 900);
+        S ("Classic Console: the Lead Vocal's dynamics slot given the Opto Leveler, in the same place and still switched out", [this]
+           {
+               if (auto* m = consoleModule (tracks().getFirst(), "console.dyn")) tonkori::ui::chooseForModule (*m, "dyn.opto");
+           },
+           [this]
+           {
+               auto* t = tracks().getFirst();
+               auto* p = cs::moduleOf (*t, cs::Slot::dyn);
+               return moduleId (t, cs::Slot::dyn) == "dyn.opto" && t->pluginList.indexOf (p) == 1 && ! p->isEnabled() ? juce::String() : "the slot holds " + moduleId (t, cs::Slot::dyn);
+           }, 900);
+        S ("Photograph: the Classic Console, Paper", [this] { mc.setTheme ("Paper"); }, [this] { screenshot ("console-paper"); return juce::String(); }, 1300);
+        S ("Classic Console: one Undo puts the Desk Dynamics back", [this] { invoke (Cmd::undo); },
+           [this] { return moduleId (tracks().getFirst(), cs::Slot::dyn) == "strip.deskDyn" ? juce::String() : "the slot holds " + moduleId (tracks().getFirst(), cs::Slot::dyn); }, 900);
+        S ("Classic Console: off; the mixer has its usual strips, and the modules stay on as inserts", [this] { mc.setTheme ("Ink"); invoke (Cmd::classicConsole); },
+           [this]
+           {
+               return ! mc.view->consoleView && consoleModule (tracks().getFirst(), "console.eq") == nullptr && moduleId (tracks().getFirst(), cs::Slot::eq) == "strip.deskEq"
+                          ? juce::String() : juce::String ("still a console, or the modules went");
+           }, 1200);
+    }
+
+    /** One window's content as a picture (window-<name>.png in the run's folder). */
+    void windowShot (const juce::String& name, juce::Component* w)
+    {
+        if (w == nullptr) { log ("    no window for " + name); return; }
+        juce::FileOutputStream o (opt.dir.getChildFile ("window-" + name + ".png"));
+        if (o.openedOk()) { o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), o); }
+    }
+
+    /** Every tool window, opened on the shots session and photographed in Ink and in Paper. */
+    void buildWindowShots()
+    {
+        S ("Windows: a MIDI clip with a phrase in it, two markers", [this]
+           {
+               transaction ("window shots");
+               edit()->ensureNumberOfAudioTracks (tracks().size() + 1);
+               auto* t = tracks().getLast();
+               t->setName ("Piano");
+               if (auto m = t->insertMIDIClip ("Phrase", { 0_tp, te::TimePosition::fromSeconds (8.0) }, nullptr))
+               {
+                   const int pitches[] { 60, 64, 67, 72, 71, 67, 64, 62, 60, 65, 69, 72, 74, 72, 69, 65 };
+                   for (int i = 0; i < 16; ++i)
+                       m->getSequence().addNote (pitches[i], te::BeatPosition::fromBeats (i * 0.5), te::BeatDuration::fromBeats (i % 4 == 3 ? 0.25 : 0.5), 60 + (i * 7) % 60, 0, &edit()->getUndoManager());
+                   m->getSequence().addNote (48, te::BeatPosition::fromBeats (0.0), te::BeatDuration::fromBeats (4.0), 80, 0, &edit()->getUndoManager());
+                   m->getSequence().addNote (53, te::BeatPosition::fromBeats (4.0), te::BeatDuration::fromBeats (4.0), 80, 0, &edit()->getUndoManager());
+                   shotMidiClip = m->itemID;
+               }
+               edit()->getMarkerManager().createMarker (-1, te::TimePosition::fromSeconds (1.0), te::TimeDuration::fromSeconds (0.5), nullptr);
+               edit()->getMarkerManager().createMarker (-1, te::TimePosition::fromSeconds (4.0), te::TimeDuration::fromSeconds (0.5), nullptr);
+           },
+           [this] { return edit() != nullptr && te::findClipForID (*edit(), shotMidiClip) != nullptr ? juce::String() : juce::String ("no MIDI clip"); }, 700);
+        for (auto* scheme : { "Ink", "Paper" })
+        {
+            const juce::String tag = juce::String (scheme).toLowerCase();
+            S (juce::String ("Windows, ") + scheme + ": the Meter Bridge", [this, scheme]
+               {
+                   mc.setTheme (scheme);
+                   mc.meterBridgeWindow = nullptr;
+                   mc.showMeterBridge();
+               },
+               [this, tag] { windowShot ("meter-bridge-" + tag, mc.meterBridgeWindow.get()); return mc.meterBridgeWindow != nullptr ? juce::String() : juce::String ("not open"); }, 1500);
+            S (juce::String ("Windows, ") + scheme + ": the MIDI editor", [this]
+               {
+                   mc.midiEditorWindow = nullptr;
+                   if (auto* m = dynamic_cast<te::MidiClip*> (te::findClipForID (*edit(), shotMidiClip))) mc.openMidiEditor (*m, 0);
+               },
+               [this, tag] { windowShot ("midi-editor-" + tag, mc.midiEditorWindow.get()); return mc.midiEditorWindow != nullptr ? juce::String() : juce::String ("not open"); }, 1200);
+            S (juce::String ("Windows, ") + scheme + ": Loudness, Markers, Power, Assistant, Take Log", [this]
+               {
+                   mc.loudnessWindow = nullptr; mc.markerWindow = nullptr; mc.powerWindow = nullptr; mc.assistantWindow = nullptr; mc.takeLogWindow = nullptr;
+                   mc.showLoudness(); mc.showMarkerList(); mc.showPowerWindow(); mc.showAssistantWindow(); mc.showTakeLog();
+               },
+               [this, tag]
+               {
+                   windowShot ("loudness-" + tag, mc.loudnessWindow.get());
+                   windowShot ("markers-" + tag, mc.markerWindow.get());
+                   windowShot ("power-" + tag, mc.powerWindow.get());
+                   windowShot ("assistant-" + tag, mc.assistantWindow.get());
+                   windowShot ("take-log-" + tag, mc.takeLogWindow.get());
+                   return mc.loudnessWindow != nullptr && mc.markerWindow != nullptr && mc.powerWindow != nullptr && mc.assistantWindow != nullptr && mc.takeLogWindow != nullptr
+                              ? juce::String() : juce::String ("a window did not open");
+               }, 1800);
+            S (juce::String ("Windows, ") + scheme + ": closed again", [this]
+               {
+                   mc.meterBridgeWindow = nullptr; mc.midiEditorWindow = nullptr;
+                   mc.loudnessWindow = nullptr; mc.markerWindow = nullptr; mc.powerWindow = nullptr; mc.assistantWindow = nullptr; mc.takeLogWindow = nullptr;
+               },
+               [] { return juce::String(); }, 300);
+        }
+    }
+    te::EditItemID shotMidiClip;
 
     //==============================================================================
     // Build 37: power (freeze, buffer modes, CPU per plug-in, the Power window)
@@ -3202,6 +3433,14 @@ private:
     void aiPlay (std::vector<tonkori::ai::Response> script) { const juce::ScopedLock sl (aiLock); aiScript = std::move (script); aiBodies.clear(); }
     int aiSent() { const juce::ScopedLock sl (aiLock); return aiBodies.size(); }
     float aiFader() { auto* vp = tracks().isEmpty() ? nullptr : tracks().getFirst()->getVolumePlugin(); return vp != nullptr ? vp->getVolumeDb() : 0.0f; }
+
+    juce::int64 firstExportSize = 0;
+    int aiClipsBefore = 0;
+    double aiCutAt = 0.0;
+    juce::String aiCutPlan;
+    juce::File exportsFolder() { return mc.getSessionsFolder().getParentDirectory().getChildFile ("Exports"); }
+    int masterBefore = 0;
+    int masterInserts() { return edit() != nullptr ? tonkori::ai::daw::inserts (edit()->getMasterPluginList()).size() : -1; }
 
     /** The Assistant steps on their own (a short run): a session with two tracks and audio, then the steps. */
     void buildAssistantScript()
@@ -3340,6 +3579,97 @@ private:
                if (a == nullptr || a->isBusy()) return juce::String ("still busy");
                return std::abs (aiFader() - aiFaderBefore) < 0.05f && a->transcriptText().contains ("Left as it was") ? juce::String() : "fader at " + juce::String (aiFader(), 1);
            }, 1200);
+        // the newer tools, through the same door: a clip cut in two, and the mix written to a file
+        S ("Assistant, Act: Claude asks to cut a clip in two; the plan names the clip and the time, and nothing is cut yet", [this]
+           {
+               // the first clip of track 1, cut in its middle (whatever the session holds)
+               auto clips = tonkori::ai::daw::clipsInOrder (*tracks().getFirst());
+               aiClipsBefore = clips.size();
+               if (clips.isEmpty()) return;
+               const auto r = clips[0]->getPosition().time;
+               aiCutAt = std::round ((r.getStart().inSeconds() + r.getLength().inSeconds() * 0.5) * 1000.0) / 1000.0;
+               aiCutPlan = "\"" + clips[0]->getName() + "\" on " + tracks().getFirst()->getName() + ": cut at " + juce::String (aiCutAt, 3) + " s";
+               aiPlay ({ aiAnswer ("[{\"type\":\"tool_use\",\"id\":\"toolu_s\",\"name\":\"split_clip\",\"input\":{\"track\":1,\"clip\":1,\"time_seconds\":"
+                                   + juce::String (aiCutAt, 3) + "}}]", "tool_use"),
+                         aiWords ("Cut in the middle.") });
+               if (auto* a = assistant()) a->sendText ("Cut the first clip in the middle");
+           },
+           [this]
+           {
+               auto* a = assistant();
+               if (a == nullptr || ! a->planShowing()) return juce::String ("no plan showing");
+               return a->planWords().contains (aiCutPlan) && tracks().getFirst()->getClips().size() == aiClipsBefore ? juce::String() : "plan: " + a->planWords();
+           }, 900);
+        S ("Assistant: Apply cuts it in two there", [this] { if (auto* a = assistant()) a->decide (true); },
+           [this]
+           {
+               auto* a = assistant();
+               if (a == nullptr || a->isBusy()) return juce::String ("still busy");
+               auto clips = tonkori::ai::daw::clipsInOrder (*tracks().getFirst());
+               bool cutThere = false;
+               juce::StringArray starts;
+               for (auto* c : clips)
+               {
+                   cutThere = cutThere || std::abs (c->getPosition().getStart().inSeconds() - aiCutAt) < 1.0e-3;
+                   starts.add (juce::String (c->getPosition().getStart().inSeconds(), 3));
+               }
+               const bool said = a->transcriptText().contains ("Cut in the middle");
+               return clips.size() == aiClipsBefore + 1 && cutThere && said ? juce::String()
+                    : juce::String (clips.size()) + " clips (were " + juce::String (aiClipsBefore) + "), starting at " + starts.joinIntoString (", ") + "; cut wanted at "
+                          + juce::String (aiCutAt, 3) + (said ? "" : "; Claude's words missing");
+           }, 1200);
+        S ("Assistant: one Undo joins the clip again", [this] { invoke (Cmd::undo); },
+           [this] { return tracks().getFirst()->getClips().size() == aiClipsBefore ? juce::String() : juce::String (tracks().getFirst()->getClips().size()) + " clips"; }, 500);
+        S ("Assistant, Act: Claude asks to export the mix; the plan says what and where, and no file is written yet", [this]
+           {
+               exportsFolder().getChildFile ("Robot Mix.wav").deleteFile();
+               exportsFolder().getChildFile ("Robot Mix 2.wav").deleteFile();
+               aiPlay ({ aiAnswer ("[{\"type\":\"tool_use\",\"id\":\"toolu_x\",\"name\":\"export_mix\",\"input\":{\"name\":\"../Robot Mix\",\"bits\":24}}]", "tool_use"),
+                         aiWords ("The mix is in the Exports folder.") });
+               if (auto* a = assistant()) a->sendText ("Export the mix as a 24-bit WAV called Robot Mix");
+           },
+           [this]
+           {
+               auto* a = assistant();
+               if (a == nullptr || ! a->planShowing()) return juce::String ("no plan showing");
+               return a->planWords().contains ("Export the mix (the whole session) as 24-bit WAV to the Exports folder") && ! exportsFolder().getChildFile ("Robot Mix.wav").existsAsFile()
+                          ? juce::String() : "plan: " + a->planWords();
+           }, 900);
+        S ("Assistant: Apply writes a 24-bit WAV of the session's length into the Exports folder (the name cannot leave it), and Claude is told its loudness", [this] { if (auto* a = assistant()) a->decide (true); },
+           [this]
+           {
+               auto* a = assistant();
+               if (a == nullptr || a->isBusy()) return juce::String ("still busy");
+               const auto f = exportsFolder().getChildFile ("Robot Mix.wav");
+               if (! f.existsAsFile()) return juce::String ("no file in the Exports folder");
+               if (exportsFolder().getParentDirectory().getChildFile ("Robot Mix.wav").existsAsFile()) return juce::String ("the file left the Exports folder");
+               std::unique_ptr<juce::AudioFormatReader> r (mc.engine.getAudioFileFormatManager().readFormatManager.createReaderFor (f));
+               if (r == nullptr) return juce::String ("the file does not open");
+               const double seconds = (double) r->lengthInSamples / r->sampleRate;
+               const juce::ScopedLock sl (aiLock);
+               const bool told = aiBodies.size() >= 2 && aiBodies[aiBodies.size() - 1].contains ("integrated_lufs") && aiBodies[aiBodies.size() - 1].contains ("Robot Mix.wav");
+               log ("    " + f.getFileName() + ": " + juce::String (seconds, 2) + " s, " + juce::String ((int) r->bitsPerSample) + " bit, " + juce::String ((int) r->numChannels) + " ch");
+               return r->bitsPerSample == 24 && std::abs (seconds - edit()->getLength().inSeconds()) < 0.05 && told ? juce::String()
+                    : juce::String (seconds, 2) + " s at " + juce::String ((int) r->bitsPerSample) + " bit" + (told ? "" : "; Claude was not told");
+           }, 12000);
+        S ("Assistant: exported again under the same name, the first file stays and the second gets a number", [this]
+           {
+               firstExportSize = exportsFolder().getChildFile ("Robot Mix.wav").getSize();
+               juce::String error;
+               for (auto& t : mc.assistantTools())
+                   if (t.name == "export_mix")
+                   {
+                       const auto r = t.run (juce::JSON::parse ("{\"name\":\"Robot Mix\",\"bits\":16}"), error);
+                       log ("    export_mix again: " + (error.isNotEmpty() ? "error \"" + error + "\"" : juce::JSON::toString (r, true)));
+                   }
+           },
+           [this]
+           {
+               const auto second = exportsFolder().getChildFile ("Robot Mix 2.wav");
+               std::unique_ptr<juce::AudioFormatReader> r (second.existsAsFile() ? mc.engine.getAudioFileFormatManager().readFormatManager.createReaderFor (second) : nullptr);
+               return r != nullptr && r->bitsPerSample == 16 && exportsFolder().getChildFile ("Robot Mix.wav").getSize() == firstExportSize ? juce::String()
+                    : juce::String (second.existsAsFile() ? "the second file is not 16 bit, or the first changed" : "no second file");
+           }, 12000);
         S ("Assistant, Advise: Claude is handed only the tools that read", [this]
            {
                aiPlay ({ aiWords ("There are tracks.") });
@@ -3353,8 +3683,23 @@ private:
                juce::StringArray names;
                if (auto* t = body["tools"].getArray()) for (auto& tool : *t) names.add (tool["name"].toString());
                names.sort (true);
-               return names.joinIntoString (",") == "measure_mix,plugin_parameters,session_overview" && ! aiBodies[0].contains ("robot-key") ? juce::String() : "tools: " + names.joinIntoString (",");
+               return names.joinIntoString (",") == "measure_mix,midi_notes,plugin_parameters,propose_master,session_overview,track_clips" && ! aiBodies[0].contains ("robot-key") ? juce::String() : "tools: " + names.joinIntoString (",");
            }, 900);
+        S ("Assistant, Advise: Claude asks for a master proposal and is handed the chain, with nothing changed", [this]
+           {
+               masterBefore = masterInserts();
+               aiPlay ({ aiAnswer ("[{\"type\":\"tool_use\",\"id\":\"toolu_m\",\"name\":\"propose_master\",\"input\":{\"target\":\"streaming\"}}]", "tool_use"),
+                         aiWords ("A limiter would do it.") });
+               if (auto* a = assistant()) a->sendText ("What would you put on the master for streaming?");
+           },
+           [this]
+           {
+               const juce::ScopedLock sl (aiLock);
+               if (aiBodies.size() < 2) return juce::String (aiBodies.size()) + " requests";
+               const auto& back = aiBodies[1];                            // the second request carries the tool's result
+               return back.contains ("Limiter") && back.contains ("Ceiling") && back.contains ("integrated_lufs") && masterInserts() == masterBefore ? juce::String()
+                    : juce::String ("the result lacks the chain or its figures, or the master changed");
+           }, 9000);
         S ("Assistant, Local: Measure the mix gives figures and contacts nobody", [this]
            {
                aiPlay ({});
@@ -3362,6 +3707,40 @@ private:
                if (auto* a = assistant()) if (auto* b = findButton (a, "assistant.measure")) b->triggerClick();
            },
            [this] { auto* a = assistant(); return a != nullptr && aiSent() == 0 && a->transcriptText().contains ("LUFS integrated") ? juce::String() : juce::String ("no figures, or a request was made"); }, 6000);
+        // Local: a chain for the master, proposed from the mix as measured; nothing changes until Apply; then it is measured again
+        S ("Assistant, Local: Master for streaming shows a plan, changes nothing yet and contacts nobody", [this]
+           {
+               masterBefore = masterInserts();
+               if (auto* a = assistant()) a->proposeMaster (0);
+           },
+           [this]
+           {
+               auto* a = assistant();
+               if (a == nullptr) return juce::String ("no window");
+               const auto said = a->transcriptText();
+               return a->localPlanShowing() && said.contains ("Target: Streaming") && masterInserts() == masterBefore && aiSent() == 0 ? juce::String()
+                    : juce::String (a->localPlanShowing() ? "" : "no plan; ") + (masterInserts() == masterBefore ? "" : "the master changed already; ") + (aiSent() == 0 ? "" : "a request was made");
+           }, 8000);
+        S ("Assistant, Local: Don't leaves the master as it was", [this] { if (auto* a = assistant()) a->decide (false); },
+           [this] { auto* a = assistant(); return a != nullptr && ! a->planShowing() && masterInserts() == masterBefore ? juce::String() : juce::String ("the plan stayed, or the master changed"); }, 400);
+        S ("Assistant, Local: proposed again and applied, the chain is on the master and the mix measures at the target", [this]
+           {
+               if (auto* a = assistant()) a->proposeMaster (0);
+               juce::Timer::callAfterDelay (6000, [this] { if (auto* a = assistant()) if (a->localPlanShowing()) a->decide (true); });
+           },
+           [this]
+           {
+               auto* a = assistant();
+               if (a == nullptr) return juce::String ("no window");
+               const auto said = a->transcriptText().fromLastOccurrenceOf ("Measured again", false, false);
+               const double lufs = said.fromFirstOccurrenceOf ("): ", false, false).getDoubleValue();
+               const double peak = said.fromFirstOccurrenceOf ("true peak ", false, false).getDoubleValue();
+               log ("    measured again: " + juce::String (lufs, 1) + " LUFS, true peak " + juce::String (peak, 1) + " dBTP; master inserts " + juce::String (masterInserts()));
+               return said.isNotEmpty() && masterInserts() > masterBefore && std::abs (lufs + 14.0) <= 0.5 && peak <= -0.8 && aiSent() == 0 ? juce::String()
+                    : "measured " + juce::String (lufs, 1) + " LUFS, peak " + juce::String (peak, 1) + ", inserts " + juce::String (masterInserts());
+           }, 30000);
+        S ("Assistant, Local: one Undo takes the whole chain off the master", [this] { invoke (Cmd::undo); },
+           [this] { return masterInserts() == masterBefore ? juce::String() : juce::String (masterInserts()) + " inserts on the master, were " + juce::String (masterBefore); }, 700);
         S ("Assistant: photographed in Act", [this]
            {
                auto* a = assistant();
@@ -3503,7 +3882,7 @@ private:
         static const std::set<juce::CommandID> skip { Cmd::burnCd, Cmd::revealSession, Cmd::fullScreen,   // the system's, not ours
                                                       Cmd::pluginScanNew, Cmd::pluginRescanAll, Cmd::pluginRetryFailed,   // scans every plug-in on the machine
                                                       Cmd::closeSession, Cmd::revertToSaved };            // last, below
-        static const std::set<juce::CommandID> twice { Cmd::record, Cmd::engineOnOff, Cmd::recLock, Cmd::bgRecToggle, Cmd::automationFollowsClips, Cmd::envelopesOnClips,
+        static const std::set<juce::CommandID> twice { Cmd::record, Cmd::engineOnOff, Cmd::recLock, Cmd::bgRecToggle, Cmd::automationFollowsClips, Cmd::envelopesOnClips, Cmd::classicConsole,
                                                        Cmd::preRollToggle, Cmd::postRollToggle };   // back as they were
         const char* passes[] { "clip selected", "time range selected", "nothing selected" };
         for (int pass = 0; pass < 3; ++pass)

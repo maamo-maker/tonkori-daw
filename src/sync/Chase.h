@@ -52,6 +52,7 @@ namespace tonkori::sync
         bool incomingRunning = false;
         double error = 0;                   // transport minus timecode, smoothed, while locked
         int relocks = 0;                    // relocations while playing (not counting the trim)
+        int fineTrims = 0;                  // later corrections of an offset that stood still (see update)
 
         void reset()
         {
@@ -60,6 +61,7 @@ namespace tonkori::sync
             parked = false;
             state = State::parked;
             errN = 0;
+            steady.clear();
         }
 
         /** A reading from MTC or LTC. Running readings move forward; parked ones are a position
@@ -126,11 +128,13 @@ namespace tonkori::sync
                 return;
             }
 
-            if (state == State::cueing || state == State::parked) { state = State::locked; settleUntil = now + settle; errN = 0; trims = 0; }
+            if (state == State::cueing || state == State::parked) { state = State::locked; settleUntil = now + settle; errN = 0; trims = 0; steady.clear(); }
             state = now - lastAt > 4.0 * settings.frameSeconds ? State::freewheel : State::locked;
             if (now < settleUntil) return;
 
             const double e = t.position() - target;
+            steady.push_back ({ e, now });
+            while (! steady.empty() && now - steady.front().at > steadyWindow) steady.pop_front();
             errAvg = errN == 0 ? e : errAvg + (e - errAvg) * 0.25;
             ++errN;
             error = errAvg;
@@ -155,8 +159,28 @@ namespace tonkori::sync
                 pending = Pending::locate;
                 settleUntil = now + settle;
                 errN = 0;
+                steady.clear();
             }
-            else trims = maxTrims;
+            else
+            {
+                trims = maxTrims;
+                // The trims after a start can be spent on readings that a hiccup spoiled (a late audio block, a stalled
+                // machine), leaving it anywhere inside a frame, where the rule above would leave it for good. So an offset
+                // that then stands still is corrected once more: more than a quarter of a frame out, for a second and a
+                // half, without wandering (jitter) and without sliding (a clock running fast or slow is left to the frame rule).
+                double median = 0, spread = 0, slide = 0;
+                if (steadyOffset (now, median, spread, slide)
+                    && std::abs (median) > juce::jmax (0.003, 0.25 * settings.frameSeconds)
+                    && spread < 0.25 * settings.frameSeconds && std::abs (slide) < 0.0015)
+                {
+                    t.locate (juce::jmax (0.0, target + locateLead));
+                    ++fineTrims;
+                    pending = Pending::locate;
+                    settleUntil = now + settle;
+                    errN = 0;
+                    steady.clear();
+                }
+            }
         }
 
         /** The learned delays (for the status display and the tests). */
@@ -166,6 +190,26 @@ namespace tonkori::sync
     private:
         struct Obs { double tc, at; };
         std::deque<Obs> recent;
+        struct Err { double e, at; };
+        std::deque<Err> steady;                             // the error itself, unsmoothed, over the last second and a half
+        static constexpr double steadyWindow = 1.5;
+
+        /** The error over the window, once the window is full: its median, how far the middle three fifths of the
+            readings spread, and how far it slid from the window's first half to its second. */
+        bool steadyOffset (double now, double& median, double& spread, double& slide) const
+        {
+            if (steady.size() < 20 || now - steady.front().at < steadyWindow * 0.95) return false;
+            std::vector<double> v;
+            v.reserve (steady.size());
+            double a = 0, b = 0;
+            const size_t half = steady.size() / 2;
+            for (size_t i = 0; i < steady.size(); ++i) { v.push_back (steady[i].e); (i < half ? a : b) += steady[i].e; }
+            std::sort (v.begin(), v.end());
+            median = v[v.size() / 2];
+            spread = v[v.size() * 4 / 5] - v[v.size() / 5];
+            slide = b / (double) (steady.size() - half) - a / (double) half;
+            return true;
+        }
         double lastAt = -1.0e9, parkedTc = 0, cueTarget = 0, settleUntil = 0, errAvg = 0;
         double playLead = 0.0, locateLead = 0.0;
         int errN = 0;

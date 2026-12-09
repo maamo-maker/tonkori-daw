@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "model/ClipFades.h"
 #include "model/GainLine.h"
+#include "plugins/Sandbox.h"
 
 namespace te = tracktion;
 
@@ -25,6 +26,13 @@ namespace tonkori
     public:
         int getNumberOfCPUsToUseForAudio() override     { return juce::jmax (1, juce::SystemStats::getNumCpus()); }
         bool autoAddClipEdgeFades() override            { return false; }
+
+        /** A plug-in that runs in its own process is not in the scanned list: its description wraps the real one. */
+        std::unique_ptr<juce::PluginDescription> findDescriptionForFileOrIDInEdit (te::Edit& e, const juce::String& id) override
+        {
+            if (auto d = tonkori::sandbox::findWrapped (id)) return d;
+            return te::EngineBehaviour::findDescriptionForFileOrIDInEdit (e, id);
+        }
         bool shouldOpenAudioInputByDefault() override   { return true; }
 
         // The engine's defaults (16 on a track, counting its fader, meter and sends; 4 on the master)

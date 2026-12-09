@@ -40,6 +40,8 @@ namespace synctest
     struct SimTransport : Chase::Transport
     {
         double now = 0, pos = 0, ppm = 0, block = 256.0 / 48000.0, heard = 0;
+        double wobble = 0;                  // how far a reading of the position may be off either way (a stalled machine, a late block)
+        juce::Random wobbles { 7 };
         bool playing = false;
         struct Cmd { double due; int what; double arg; };
         std::vector<Cmd> cmds;
@@ -47,7 +49,7 @@ namespace synctest
         double due() const { return (std::floor (now / block) + 2.0) * block; }
         double heardAt = 0;
         // the engine's audible time steps once per block; the controller extends it by the time since that block
-        double position() override { return playing ? heard + (now - heardAt) : heard; }
+        double position() override { return (playing ? heard + (now - heardAt) : heard) + (wobble > 0 ? (wobbles.nextDouble() * 2.0 - 1.0) * wobble : 0.0); }
         bool isPlaying() override { return playing || std::any_of (cmds.begin(), cmds.end(), [] (const Cmd& c) { return c.what == 1; }); }
         void play() override { cmds.push_back ({ due(), 1, 0 }); }
         void stop() override { cmds.erase (std::remove_if (cmds.begin(), cmds.end(), [] (const Cmd& c) { return c.what == 1; }), cmds.end()); playing = false; }
@@ -87,12 +89,14 @@ namespace synctest
         double dropoutAt = -1, dropoutFor = 0;
         double jumpAt = -1, jumpBy = 0;
         double stopAt = -1;
+        double nudgeAt = -1, nudgeBy = 0;   // the transport is put off by this much, once, after it has locked (its trims spent)
+        double wobble = 0;                  // readings of the transport's position that jitter by this much
     };
 
     struct Result
     {
-        double lockTime = -1, maxErr = 0, meanErr = 0;
-        int relocks = 0, stops = 0;
+        double lockTime = -1, maxErr = 0, meanErr = 0, lateErr = 0;      // lateErr: the largest in the last four seconds of running
+        int relocks = 0, stops = 0, fineTrims = 0;
         bool stoppedAtEnd = false;
         double parkedError = 0;
         juce::String text() const
@@ -110,6 +114,8 @@ namespace synctest
         c.settings.frameSeconds = 1.0 / s.rateFps;
         SimTransport t;
         t.ppm = s.ppm;
+        t.wobble = s.wobble;
+        bool nudged = false;
         juce::Random rnd (42);
         Result r;
         const double step = 0.001, interval = s.ltc ? 1.0 / s.rateFps : 0.25 / s.rateFps;
@@ -123,6 +129,7 @@ namespace synctest
         for (double now = 0; now < end; now += step)
         {
             t.advance (step);
+            if (s.nudgeAt > 0 && now >= s.nudgeAt && ! nudged) { nudged = true; t.pos += s.nudgeBy; }
             const bool running = now >= s.runFrom && now < s.runFrom + s.runFor && ! (s.stopAt > 0 && now >= s.stopAt);
             if (s.jumpAt > 0 && now >= s.jumpAt && ! jumped) { jumped = true; jump = s.jumpBy; }
             const double sourceTc = s.startTc + jump + (now - s.runFrom);
@@ -156,12 +163,14 @@ namespace synctest
             if (running && now > s.runFrom + 2.0 && ! settling && t.playing)
             {
                 r.maxErr = juce::jmax (r.maxErr, std::abs (err));
+                if (now > s.runFrom + s.runFor - 4.0) r.lateErr = juce::jmax (r.lateErr, std::abs (err));
                 sumErr += std::abs (err);
                 ++nErr;
             }
         }
         r.meanErr = nErr > 0 ? sumErr / nErr : 1.0;
         r.relocks = c.relocks;
+        r.fineTrims = c.fineTrims;
         r.stoppedAtEnd = ! t.playing;
         if (s.stopAt > 0) r.parkedError = t.pos - (s.startTc + jump + (s.stopAt - s.runFrom) - s.sessionStart + s.offset);
         return r;
@@ -307,6 +316,22 @@ static void syncTests (const juce::File& dir)
         r = runChase (drift);
         check (r.relocks >= 2 && r.maxErr < 0.04 + 0.012,
                "Chase with the transport clock 3000 ppm fast: relocates whenever it drifts a frame, never further (" + r.text() + ")");
+
+        // an offset that stands still inside a frame (the trims after the start spent on spoiled readings): corrected, once
+        Scenario nudged;
+        nudged.nudgeAt = 4.0; nudged.nudgeBy = 0.025; nudged.runFor = 14.0;
+        r = runChase (nudged);
+        check (r.fineTrims == 1 && r.relocks == 0 && r.maxErr > 0.02 && r.lateErr < 0.006,
+               "Chase: put 25 ms off after locking (inside a frame, where it used to stay for good), it corrects itself once and is back within 6 ms ("
+               + r.text() + ", " + juce::String (r.fineTrims) + " fine trim, late error " + juce::String (r.lateErr * 1000.0, 1) + " ms)");
+        // position readings that jitter by 15 ms either way, the true position right: nothing is moved
+        Scenario shaky;
+        shaky.wobble = 0.015; shaky.runFor = 14.0;
+        r = runChase (shaky);
+        check (r.fineTrims == 0 && r.relocks == 0 && r.maxErr < 0.012,
+               "Chase: readings of the position that jitter 15 ms either way move nothing (" + r.text() + ", " + juce::String (r.fineTrims) + " fine trims)");
+        // and a clock that runs fast is still left to the frame rule (tested above): no fine trims on a slide
+        check (runChase (drift).fineTrims == 0, "Chase: a sliding error (a fast clock) gets no fine trims, only the relocation at a frame");
 
         Scenario gap;
         gap.dropoutAt = 5.0; gap.dropoutFor = 0.3;

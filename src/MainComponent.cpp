@@ -187,6 +187,7 @@ namespace
             { Cmd::follow,             "Follow Playhead",         "View", { KP ('f', cmdKey | shiftKey, 0) } },
             { Cmd::toggleMixer,        "Show/Hide Mixer",         "View", { KP ('m', cmdKey | altKey, 0) } },
             { Cmd::dockMixer,          "Dock Mixer in the Main Window", "View", {} },
+            { Cmd::classicConsole,     "Classic Console",         "View", {} },
             { Cmd::transportWindow,    "Floating Transport",      "View", { KP (KP::numberPad1, cmdKey, 0), KP ('1', cmdKey | altKey, 0) } },
             { Cmd::totalMixWindow,     "RME TotalMix FX...",      "View", {} },
             { Cmd::captureSpace,       "Capture a Space...",      "View", {} },
@@ -311,6 +312,13 @@ MainComponent::MainComponent()
     engine.getPluginManager().knownPluginList.setCustomScanner (std::make_unique<tonkori::scan::OutOfProcessScanner>());
     // Tonkori's own processors: hosted through their own plug-in format, always in the list.
     engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::fx::Format>());
+    engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::sandbox::Format>());
+    tonkori::sandbox::RemoteInstance::onStopped() = [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& name)
+    {
+        if (safe != nullptr)
+            safe->statusBar.flashMessage (name + " stopped in its own process; Tonkori plays on and the insert lets the sound through. Restart it from its menu or its window.");
+        tonkori::safety::note ("Plug-in in its own process stopped: " + name);
+    };
     // the engine ships this one without registering it (Tonkori Built-in > Engine classics > Impulse response)
     engine.getPluginManager().createBuiltInType<te::ImpulseResponsePlugin>();
     tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
@@ -645,6 +653,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     view->fpsIndex = fps;
     view->showInspector = showInspector;
     view->showMixer = showMixer;
+    view->consoleView = props().getBoolValue ("tkConsoleView", false);
     view->insertMarker = stopPosition;
     view->showCd = tonkori::cdlayout::find (*edit).isValid();
     view->addChangeListener (this);
@@ -782,6 +791,30 @@ void MainComponent::buildEditWindow()
 
 //==============================================================================
 // Floating mixer and transport
+
+void MainComponent::setClassicConsole (bool on)
+{
+    if (view == nullptr || edit == nullptr) return;
+    view->consoleView = on;
+    props().setValue ("tkConsoleView", on);
+    if (on)
+    {
+        // every channel gets its EQ and dynamics modules, switched out (nothing sounds different): one undo step
+        edit->getUndoManager().beginNewTransaction ("Classic Console: EQ and dynamics on every channel");
+        int modules = 0;
+        for (auto* t : te::getAudioTracks (*edit)) modules += tonkori::console::preload (*t);
+        view->showMixer = true;
+        placeMixer();
+        if (mixerWindow != nullptr && mixerWindow->getHeight() < 760)
+            if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+                mixerWindow->setSize (juce::jmax (mixerWindow->getWidth(), juce::jmin (juce::roundToInt (d->userBounds.getWidth()) - 40, 104 * (te::getAudioTracks (*edit).size() + 1) + 140)),
+                                      juce::jmin (juce::roundToInt (d->userBounds.getHeight()) - 60, 900));
+        statusBar.flashMessage ("Classic Console: long strips" + (modules > 0 ? ", each with an EQ and a dynamics module (press IN to hear them)" : juce::String()));
+    }
+    else statusBar.flashMessage ("Mixer: the usual strips");
+    view->changed();
+    menuItemsChanged();
+}
 
 void MainComponent::placeMixer()
 {
@@ -1478,7 +1511,9 @@ bool MainComponent::importFile (const juce::File& source, std::optional<te::Time
 bool MainComponent::isUntouched (te::AudioTrack& t)
 {
     if (! t.getClips().isEmpty() || tonkori::routing::isBus (t)) return false;
-    for (auto* p : t.pluginList.getPlugins()) if (tonkori::power::isUserPlugin (p)) return false;
+    // the Classic Console's modules, as preloaded (switched out), are the strip's furniture, not something put on the track
+    for (auto* p : t.pluginList.getPlugins())
+        if (tonkori::power::isUserPlugin (p) && ! (p->state.hasProperty (tonkori::console::slotProp) && ! p->isEnabled())) return false;
     const auto n = t.getName().trim();
     return n.isEmpty() || ((n.startsWith ("Track ") || n.startsWith ("Audio ") || n.startsWith ("Audio Track ")) && n.getTrailingIntValue() > 0);
 }
@@ -2594,35 +2629,111 @@ void MainComponent::showAssistantWindow()
         tonkori::ui::AssistantPanel::Host host;
         host.transport = assistantTransport;
         host.key = assistantKey;
-        host.tools = [this]
-        {
-            auto tools = tonkori::ai::dawTools ([this] { return edit.get(); });
-            tonkori::ai::Tool m;
-            m.name = "measure_mix";
-            m.description = "Renders the loop (if the loop is on) or the whole session through the master and measures it on this Mac: integrated and short-term loudness (LUFS), loudness range, "
-                            "true peak, sample peak, crest factor, left-right correlation, and the RMS level of ten octaves from 31.5 Hz to 16 kHz. Takes a few seconds. No audio is sent anywhere, only these numbers.";
-            m.kind = tonkori::ai::Tool::Kind::reads;
-            m.inputSchema = tonkori::ai::schema ({});
-            m.run = [this] (const juce::var&, juce::String& error) -> juce::var
-            {
-                tonkori::mix::Figures f; juce::String what;
-                if (! measureMix (f, what, error)) return {};
-                auto v = tonkori::mix::toVar (f);
-                v.getDynamicObject()->setProperty ("measured", what);
-                return v;
-            };
-            tools.push_back (m);
-            return tools;
-        };
+        host.tools = [this] { return assistantTools(); };
         host.measure = [this] (std::function<void (const juce::String&)> done)
         {
             tonkori::mix::Figures f; juce::String what, error;
             done (measureMix (f, what, error) ? tonkori::mix::describe (f, what) : error);
         };
+        host.masterTargets = []
+        {
+            juce::StringArray names;
+            for (auto& t : tonkori::master::targets()) names.add (t.name);
+            return names;
+        };
+        host.proposeMaster = [this] (int target, std::function<void (const juce::String&, const juce::StringArray&)> done)
+        {
+            tonkori::mix::Figures f; juce::String what, error;
+            masterProposal = {};
+            if (! measureMix (f, what, error)) { done (error, {}); return; }
+            const auto& all = tonkori::master::targets();
+            masterProposal = tonkori::master::propose (f, all[(size_t) juce::jlimit (0, (int) all.size() - 1, target)]);
+            done ("Looked at " + what + ". " + masterProposal.text(), masterProposal.planLines());
+        };
+        host.applyMaster = [this] (std::function<void (const juce::String&)> done) { done (applyMasterProposal()); };
         assistantWindow = std::make_unique<ToolWindow> ("Assistant", new tonkori::ui::AssistantPanel (props(), host), true, commandManager.getKeyMappings());
     }
     assistantWindow->setVisible (true);
     assistantWindow->toFront (true);
+}
+
+bool MainComponent::setProcessorSettings (te::Plugin& plugin, const tonkori::master::Step& step)
+{
+    auto* ext = dynamic_cast<te::ExternalPlugin*> (&plugin);
+    auto* proc = ext != nullptr ? dynamic_cast<tonkori::fx::Processor*> (ext->getAudioPluginInstance()) : nullptr;
+    if (proc == nullptr) return false;
+    bool all = true;
+    for (auto& [id, value] : step.set)
+    {
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (proc->apvts.getParameter (id));
+        if (ranged == nullptr) { all = false; continue; }
+        ranged->setValueNotifyingHost (ranged->convertTo0to1 (value));
+    }
+    // into the session's copy of the plug-in at once. The chain is one undo step, its insertion; these settings are part
+    // of what was inserted (and of what a Redo brings back), not steps of their own
+    ext->flushPluginStateToValueTree();
+    return all;
+}
+
+juce::String MainComponent::applyMasterProposal()
+{
+    namespace ms = tonkori::master;
+    if (edit == nullptr) return "No session is open.";
+    if (masterProposal.steps.empty()) return "There is nothing to apply.";
+    auto& list = edit->getMasterPluginList();
+    if (list.size() + (int) masterProposal.steps.size() > engine.getEngineBehaviour().getEditLimits().maxNumMasterPlugins)
+        return "The master's chain has no room for " + juce::String ((int) masterProposal.steps.size()) + " more processors.";
+
+    edit->getUndoManager().beginNewTransaction ("Assistant: master chain");
+    std::vector<te::Plugin::Ptr> made;
+    juce::StringArray names;
+    for (auto& step : masterProposal.steps)
+    {
+        auto proc = tonkori::fx::create (step.processor);
+        if (proc == nullptr) return "There is no processor " + step.processor + ".";
+        juce::PluginDescription d;
+        proc->fillInPluginDescription (d);
+        auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+        if (p == nullptr) return proc->info.name + " could not be made.";
+        setProcessorSettings (*p, step);                              // set before it goes in: what is inserted is the processor as proposed
+        int at = -1;                                                  // after the inserts already there, before the master's fader
+        const auto all = list.getPlugins();
+        for (int i = 0; i < all.size(); ++i) if (dynamic_cast<te::VolumeAndPanPlugin*> (all[i].get()) != nullptr) { at = i; break; }
+        list.insertPlugin (p, at, nullptr);
+        if (! list.getPlugins().contains (p)) return "The master's chain did not take " + proc->info.name + ".";
+        made.push_back (p);
+        names.add (proc->info.name);
+    }
+
+    // measured again with the chain in place; the limiter's gain trimmed until the loudness is where it was asked to be
+    juce::String report = "On the master now: " + names.joinIntoString (", ") + ". One Undo takes " + (names.size() == 1 ? "it" : "them") + " away.";
+    tonkori::mix::Figures f; juce::String what, error;
+    int trims = 0;
+    for (;;)
+    {
+        if (! measureMix (f, what, error)) return report + " It could not be measured again (" + error + ")";
+        if (trims >= 3 || ! ms::trim (masterProposal, f.loud.integrated)) break;
+        ++trims;
+        for (size_t i = 0; i < masterProposal.steps.size() && i < made.size(); ++i)
+            if (masterProposal.steps[i].processor == "dyn.limiter") setProcessorSettings (*made[i], masterProposal.steps[i]);
+    }
+    auto d1 = [] (double v) { return juce::String (v, 1); };
+    report << "\nMeasured again (" << what << "): " << d1 (f.loud.integrated) << " LUFS integrated, true peak " << d1 (f.loud.truePeakDb) << " dBTP, crest "
+           << d1 (f.crestDb) << " dB, loudness range " << d1 (f.loud.lra) << " LU.";
+    if (masterProposal.target.setsLevel)
+    {
+        if (auto* l = masterProposal.find ("dyn.limiter"))
+        {
+            const double g = (double) l->value ("gain") + (double) l->value ("in");
+            report << (trims > 0 ? "\nThe limiter's gain was trimmed " + juce::String (trims) + (trims == 1 ? " time" : " times") + ", to " + ms::signedDb (g) + "."
+                                 : "\nThe limiter's gain needed no trim (" + ms::signedDb (g) + ").");
+        }
+        const double off = f.loud.integrated - masterProposal.target.lufs;
+        if (std::abs (off) > 0.5) report << "\nThat is " << d1 (std::abs (off)) << " LU " << (off < 0.0 ? "under" : "over") << " the target: the limiter cannot give more without doing harm.";
+    }
+    masterProposal = {};
+    if (view) view->changed();
+    return report;
 }
 
 bool MainComponent::measureMix (tonkori::mix::Figures& f, juce::String& what, juce::String& error)
@@ -2641,6 +2752,169 @@ bool MainComponent::measureMix (tonkori::mix::Figures& f, juce::String& what, ju
     out.deleteFile();
     if (! ok) { error = "Stopped."; return false; }
     return true;
+}
+
+/** Everything the Assistant can be handed: the session's own tools, and those that need the whole app (measuring, proposing a master, exporting). */
+std::vector<tonkori::ai::Tool> MainComponent::assistantTools()
+{
+    auto tools = tonkori::ai::dawTools ([this] { return edit.get(); });
+    tonkori::ai::Tool m;
+    m.name = "measure_mix";
+    m.description = "Renders the loop (if the loop is on) or the whole session through the master and measures it on this Mac: integrated and short-term loudness (LUFS), loudness range, "
+                    "true peak, sample peak, crest factor, left-right correlation, and the RMS level of ten octaves from 31.5 Hz to 16 kHz. Takes a few seconds. No audio is sent anywhere, only these numbers.";
+    m.kind = tonkori::ai::Tool::Kind::reads;
+    m.inputSchema = tonkori::ai::schema ({});
+    m.run = [this] (const juce::var&, juce::String& error) -> juce::var
+    {
+        tonkori::mix::Figures f; juce::String what;
+        if (! measureMix (f, what, error)) return {};
+        auto v = tonkori::mix::toVar (f);
+        v.getDynamicObject()->setProperty ("measured", what);
+        return v;
+    };
+    tools.push_back (m);
+
+    tonkori::ai::Tool pm;
+    pm.name = "propose_master";
+    pm.description = "Measures the mix on this Mac (as measure_mix does) and returns the chain Tonkori's own mastering Assistant would put on the master for a target: "
+                     "each processor, why, and its settings by parameter name. Nothing is changed. To carry it out, use add_insert on track 0 and set_plugin_parameter, "
+                     "then measure_mix again and trim the Limiter's gain. Targets: streaming (-14 LUFS), loud (-9 LUFS), broadcast (-23 LUFS, EBU R 128), tone (tone and peaks only, the level stays).";
+    pm.kind = tonkori::ai::Tool::Kind::reads;
+    pm.inputSchema = tonkori::ai::schema ({ { "target", "string", "streaming, loud, broadcast or tone", true } });
+    pm.run = [this] (const juce::var& in, juce::String& error) -> juce::var
+    {
+        namespace ms = tonkori::master;
+        const auto wanted = in["target"].toString().trim().toLowerCase();
+        int which = -1;
+        const char* keys[] { "streaming", "loud", "broadcast", "tone" };
+        for (int i = 0; i < 4; ++i) if (wanted.startsWith (keys[i])) which = i;
+        if (which < 0) { error = "The target is one of: streaming, loud, broadcast, tone."; return {}; }
+        tonkori::mix::Figures f; juce::String what;
+        if (! measureMix (f, what, error)) return {};
+        const auto p = ms::propose (f, ms::targets()[(size_t) which]);
+        juce::Array<juce::var> steps, notes;
+        for (auto& step : p.steps)
+        {
+            auto proc = tonkori::fx::create (step.processor);
+            juce::Array<juce::var> settings;
+            if (proc != nullptr)
+                for (auto& [id, value] : step.set)
+                    if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (proc->apvts.getParameter (id)))
+                        settings.add (tonkori::ai::object ({ { "parameter", rp->getName (64) }, { "value", rp->getText (rp->convertTo0to1 (value), 32) } }));
+            steps.add (tonkori::ai::object ({ { "processor", proc != nullptr ? proc->info.name : step.processor }, { "what_and_why", step.line }, { "settings", juce::var (settings) } }));
+        }
+        for (auto& n : p.notes) notes.add (n);
+        return tonkori::ai::object ({ { "measured", what }, { "figures", tonkori::mix::toVar (f) }, { "target", juce::String (p.target.name) },
+                                      { "steps", juce::var (steps) }, { "notes", juce::var (notes) } });
+    };
+    tools.push_back (pm);
+
+    tonkori::ai::Tool ex;
+    ex.name = "export_mix";
+    ex.description = "Write the mix through the master to an audio file in the Exports folder on this Mac, at the session's sample rate: the whole session, or the loop when range is loop. "
+                     "It never writes over a file that is there (a number is added to the name). Returns the file's name and folder, its length and its loudness.";
+    ex.kind = tonkori::ai::Tool::Kind::changes;
+    ex.inputSchema = tonkori::ai::schema ({ { "format", "string", "wav (the default), flac or aiff" }, { "bits", "integer", "16, 24 (the default) or 32" },
+                                            { "range", "string", "session (the default) or loop" }, { "name", "string", "The file's name without extension (the session's name if left out)" } });
+    auto exportFormat = [] (const juce::var& in, tonkori::codec::Kind& kind) -> bool
+    {
+        const auto f = in.getProperty ("format", "wav").toString().trim().toLowerCase();
+        if (f == "wav" || f.isEmpty()) { kind = tonkori::codec::Kind::wav; return true; }
+        if (f == "flac") { kind = tonkori::codec::Kind::flac; return true; }
+        if (f == "aiff" || f == "aif") { kind = tonkori::codec::Kind::aiff; return true; }
+        return false;
+    };
+    ex.run = [this, exportFormat] (const juce::var& in, juce::String& error) -> juce::var
+    {
+        if (edit == nullptr) { error = "No session is open."; return {}; }
+        tonkori::codec::Kind kind {};
+        if (! exportFormat (in, kind)) { error = "The format is one of: wav, flac, aiff."; return {}; }
+        const int bits = (int) in.getProperty ("bits", 24);
+        if (bits != 16 && bits != 24 && bits != 32) { error = "The word length is 16, 24 or 32 bits."; return {}; }
+        auto& tr = edit->getTransport();
+        const bool loop = in.getProperty ("range", "session").toString().trim().equalsIgnoreCase ("loop");
+        if (loop && tr.getLoopRange().getLength().inSeconds() < 0.2) { error = "There is no loop set. Use set_loop first, or export the session."; return {}; }
+        const te::TimeRange range = loop ? tr.getLoopRange() : te::TimeRange (te::TimePosition(), te::TimePosition() + edit->getLength());
+        tonkori::loudness::Result lr {};
+        lr.complete = false;                                           // until it has been measured
+        const auto f = exportMixNow (range, in["name"].toString(), kind, bits, error, &lr);
+        if (! f.existsAsFile()) return {};
+        auto out = tonkori::ai::object ({ { "file", f.getFileName() }, { "folder", f.getParentDirectory().getFullPathName() }, { "seconds", std::round (range.getLength().inSeconds() * 100.0) / 100.0 } });
+        if (lr.complete)
+        {
+            out.getDynamicObject()->setProperty ("integrated_lufs", std::round (lr.integrated * 10.0) / 10.0);
+            out.getDynamicObject()->setProperty ("true_peak_dbtp", std::round (lr.truePeakDb * 10.0) / 10.0);
+        }
+        return out;
+    };
+    ex.describe = [this, exportFormat] (const juce::var& in)
+    {
+        tonkori::codec::Kind kind {};
+        const bool known = exportFormat (in, kind);
+        const bool loop = in.getProperty ("range", "session").toString().trim().equalsIgnoreCase ("loop");
+        const auto name = in["name"].toString().trim();
+        return "Export the mix (" + juce::String (loop ? "the loop" : "the whole session") + ") as " + juce::String ((int) in.getProperty ("bits", 24)) + "-bit "
+               + (known ? tonkori::codec::formatFor (kind).extension.toUpperCase() : in["format"].toString()) + " to the Exports folder"
+               + (name.isNotEmpty() ? ", named \"" + name + "\"" : juce::String());
+    };
+    tools.push_back (ex);
+    return tools;
+}
+
+juce::File MainComponent::exportMixNow (te::TimeRange range, juce::String name, tonkori::codec::Kind kind, int bits, juce::String& error, tonkori::loudness::Result* measured)
+{
+    namespace cd = tonkori::codec;
+    if (edit == nullptr) { error = "No session is open."; return {}; }
+    if (range.getLength().inSeconds() < 0.2) { error = "There is nothing to export yet."; return {}; }
+    if (! cd::available (kind)) { error = "This build cannot write that format."; return {}; }
+    const auto& fmt = cd::formatFor (kind);
+    cd::Options o;
+    if (fmt.lossy) o.kbps = fmt.bitRates.empty() ? 0 : fmt.bitRates.front();
+    else o.bits = std::find (fmt.resolutions.begin(), fmt.resolutions.end(), bits) != fmt.resolutions.end() ? bits : fmt.resolutions.front();
+    const double sessionRate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
+    const int outRate = fmt.lossy ? cd::rateFor (kind, juce::roundToInt (sessionRate)) : juce::roundToInt (sessionRate);
+    const int targetRate = outRate != juce::roundToInt (sessionRate) ? outRate : 0;
+    const int renderBits = ! fmt.lossy && (o.bits == 16 || o.bits == 24) ? o.bits : 32;        // dithered at the render, as Export Mix does
+    const auto shape = (tonkori::dither::Shape) juce::jlimit (0, 5, props().getIntValue ("tkExportDither", 1));
+    o.title = exportName();
+    o.description = edit->getName();
+    o.timeReference = (juce::int64) std::llround ((tonkori::tc::startSeconds (*edit) + range.getStart().inSeconds()) * outRate);
+
+    // a name is a name: nothing in it can leave the Exports folder
+    name = juce::File::createLegalFileName (name.trim()).trim().substring (0, 120);
+    while (name.startsWithChar ('.')) name = name.substring (1);
+    if (name.endsWithIgnoreCase ("." + fmt.extension)) name = name.dropLastCharacters (fmt.extension.length() + 1);
+    if (name.isEmpty()) name = juce::File::createLegalFileName (exportName());
+    auto folder = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
+    if (! folder.createDirectory()) { error = "The Exports folder could not be made."; return {}; }
+    auto f = folder.getChildFile (name + "." + fmt.extension);
+    for (int n = 2; f.exists(); ++n) f = folder.getChildFile (name + " " + juce::String (n) + "." + fmt.extension);      // "Mix 2", as the Finder names a second copy
+
+    const auto temp = f.getSiblingFile (f.getFileNameWithoutExtension() + ".mix-render.wav");
+    auto rendered = renderRange (range, temp, renderBits, te::getAllTracks (*edit), true, shape, targetRate);
+    if (! rendered.existsAsFile()) { error = tonkori::progressWasCancelled() ? "Stopped: no file was written." : "The mix could not be rendered."; return {}; }
+    juce::Result written = juce::Result::ok();
+    const bool finished = tonkori::runWithProgress ("Writing " + f.getFileName() + "...", [&] (std::function<bool (double)> progress)
+    {
+        written = cd::encode (rendered, f, kind, o, progress);
+        return written.wasOk();
+    });
+    rendered.deleteFile();
+    if (! finished)
+    {
+        f.deleteFile();
+        error = tonkori::progressWasCancelled() ? juce::String ("Stopped: no file was written.") : "The file could not be written: " + written.getErrorMessage();
+        return {};
+    }
+    if (measured != nullptr) measured->complete = false;
+    if (measured != nullptr && readableHere (f))
+        tonkori::runWithProgress ("Measuring the loudness of " + f.getFileName() + "...", [&] (std::function<bool (double)> progress)
+        {
+            *measured = tonkori::loudness::analyse (f, engine.getAudioFileFormatManager().readFormatManager, progress);
+            return measured->complete;
+        });
+    statusBar.flashMessage ("Exported " + f.getFileName());
+    return f;
 }
 
 void MainComponent::showMeterBridge()
@@ -4556,6 +4830,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::follow:        info.setTicked (view->isFollowing()); break;
         case Cmd::toggleMixer:   info.setTicked (view->showMixer); break;
         case Cmd::dockMixer:     info.setTicked (mixerDocked()); break;
+        case Cmd::classicConsole: info.setTicked (view->consoleView); break;
         case Cmd::nudgeByGrid: case Cmd::nudgeBySample: case Cmd::nudgeBy1ms: case Cmd::nudgeBy10ms:
         case Cmd::nudgeBy100ms: case Cmd::nudgeByFrame: case Cmd::nudgeByBar:
             info.setTicked (nudgeSetting() == (int) (id - Cmd::nudgeByGrid)); break;
@@ -4864,6 +5139,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             break;
         case Cmd::toggleMixer:     vs.showMixer = ! vs.showMixer; placeMixer(); break;
         case Cmd::dockMixer:       props().setValue ("tkMixerDocked", ! mixerDocked()); vs.showMixer = true; placeMixer(); break;
+        case Cmd::classicConsole:  setClassicConsole (! vs.consoleView); break;
         case Cmd::transportWindow: showTransportWindow (transportWindow == nullptr); break;
         case Cmd::totalMixWindow:  showTotalMixWindow (totalMixWindow == nullptr); break;
         case Cmd::captureSpace:    showCaptureWindow (captureWindow == nullptr); break;
@@ -5221,7 +5497,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         }
         case 9:   // Window
-            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow }); m.addSeparator();
+            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::classicConsole, Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
             {
                 juce::PopupMenu sizes;

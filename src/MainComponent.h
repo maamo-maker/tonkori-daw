@@ -50,6 +50,9 @@
 #include "ui/AssistantPanel.h"
 #include "ai/AiDawTools.h"
 #include "engine/MixAnalysis.h"
+#include "engine/MasterAssistant.h"
+#include "ui/Console.h"
+#include "model/ClipEnvelopes.h"
 #include "model/Silence.h"
 #include "engine/AudioCodec.h"
 #include "model/Timecode.h"
@@ -157,7 +160,9 @@ namespace Cmd
         // automation goes with its clip when the clip moves or is copied
         automationFollowsClips,
         // a track whose lanes are folded shows its first lane over its clips
-        envelopesOnClips
+        envelopesOnClips,
+        // the mixer as long strips, each with EQ and dynamics modules
+        classicConsole
     };
 }
 
@@ -332,6 +337,14 @@ private:
     bool importingAsOneStep = false;
     /** Renders the loop (if on) or the whole session through the master and measures it. False: error says why. */
     bool measureMix (tonkori::mix::Figures&, juce::String& what, juce::String& error);
+    std::vector<tonkori::ai::Tool> assistantTools();
+    /** The mix written into the Exports folder with no dialog (the Assistant's export_mix): never over a file that is there. */
+    juce::File exportMixNow (te::TimeRange, juce::String name, tonkori::codec::Kind, int bits, juce::String& error, tonkori::loudness::Result* measured = nullptr);
+    /** The mastering Assistant (Local): the chain last proposed for the master, and carrying it out (one undo step,
+        then measured again and the limiter trimmed to the target). */
+    tonkori::master::Proposal masterProposal;
+    juce::String applyMasterProposal();
+    bool setProcessorSettings (te::Plugin&, const tonkori::master::Step&);
     std::unique_ptr<ToolWindow> assistantWindow;
     tonkori::ai::Transport assistantTransport;             // a robot's scripted Claude; empty: HTTPS
     std::function<juce::String()> assistantKey;            // a robot's; empty: the keychain
@@ -382,6 +395,8 @@ private:
     bool transportWanted = false;                         // open: reopened with the next session
     bool mixerDocked() { return props().getBoolValue ("tkMixerDocked", false); }
     void placeMixer();
+    /** View > Classic Console: long strips; turning it on puts EQ and dynamics modules (switched out) on every channel. */
+    void setClassicConsole (bool on);
     void showTransportWindow (bool show);
     void showMeterBridge();
     std::unique_ptr<tonkori::ui::spectral::Cache> spectralCache;

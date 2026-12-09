@@ -180,9 +180,8 @@ namespace tonkori::ui::relief
     }
 
     /** A fader cap: a block with a finger dip across it and an index line, standing tallest. */
-    inline void faderCap (juce::Graphics& g, juce::Rectangle<float> cap)
+    inline void faderCap (juce::Graphics& g, juce::Rectangle<float> cap, juce::Colour base = capColour())
     {
-        const auto base = capColour();
         const float radius = 2.5f;
         if (! on())
         {

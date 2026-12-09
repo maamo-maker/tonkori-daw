@@ -51,7 +51,8 @@ namespace tonkori::fx
                 l.add (floatParam ("sustain", "Sustain", { -100.0f, 100.0f, 0.1f }, 0.0f, pctText, "%"));
                 l.add (floatParam ("focus", "Attack length", logRange (1.0f, 40.0f, 8.0f), 8.0f, msText, "ms"));
                 l.add (floatParam ("length", "Sustain length", logRange (40.0f, 1500.0f, 250.0f), 250.0f, msText, "ms"));
-                l.add (floatParam ("out", "Output", { -18.0f, 18.0f, 0.01f }, 0.0f, dbText, "dB"));
+                // (its output level is the Out gain every Tonkori processor has in its header: a parameter of its own with the
+                // same id, as builds 43 to 45 had, drove that one too, and the gain was applied twice)
                 l.add (floatParam ("mix", "Mix", { 0.0f, 100.0f, 0.1f }, 100.0f, pctText, "%"));
                 return l;
             }
@@ -75,7 +76,6 @@ namespace tonkori::fx
             {
                 const int n = io.getNumSamples(), chans = juce::jmin (numCh, io.getNumChannels());
                 const double a = v ("attack") * 0.01, s = v ("sustain") * 0.01, mix = v ("mix") * 0.01;
-                const double out = dsp::dbToGain (v ("out"));
                 // onset: a fast and a slow rise, the same fall; the gap while they part is the attack
                 onFast.set (0.1, 60.0, sampleRate);
                 onSlow.set (v ("focus"), 60.0, sampleRate);
@@ -100,7 +100,7 @@ namespace tonkori::fx
                     for (int c = 0; c < chans; ++c)
                     {
                         const double x = io.getSample (c, i);
-                        io.setSample (c, i, (x * (1.0 - mix) + x * g * mix) * out);
+                        io.setSample (c, i, x * (1.0 - mix) + x * g * mix);
                     }
                     history.add ((float) (smooth * mix));
                 }
@@ -111,7 +111,7 @@ namespace tonkori::fx
                 auto panel = std::make_unique<SectionPanel> (*this, std::vector<SectionPanel::Spec> {
                     { "Attack", { { "attack", "Attack" }, { "focus", "Length" } } },
                     { "Sustain", { { "sustain", "Sustain" }, { "length", "Length" } } },
-                    { "Output", { { "out", "Output" }, { "mix", "Mix" } } } });
+                    { "Mix", { { "mix", "Mix" } } } });
                 panel->setDisplay (std::make_unique<GainTrace> (history, 18.0f, "GAIN"), SectionPanel::Display::top, 130);
                 return panel;
             }

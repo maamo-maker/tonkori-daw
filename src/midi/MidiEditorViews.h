@@ -33,14 +33,24 @@ namespace tonkori::midiedit
 
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (colours::panel);
+            if (relief::on()) material::fill (g, *this, getLocalBounds(), colours::panel, colours::schemeName);
+            else g.fillAll (colours::panel);
             const auto rows = drumRows (s);
             for (int i = scrollRows; i < (int) rows.size(); ++i)
             {
                 const float y = (float) (i - scrollRows) * drumRowH;
                 if (y > getHeight()) break;
-                g.setColour (i % 2 ? colours::panel : colours::panelHi);
-                g.fillRect (0.0f, y, (float) getWidth(), drumRowH);
+                if (relief::on())
+                {
+                    // each drum a pad on the plate: lit along its top, a joint under it
+                    g.setColour (relief::lit (0.8f)); g.fillRect (0.0f, y, (float) getWidth() - 1.0f, 1.0f);
+                    g.setColour (relief::shade (0.8f)); g.fillRect (0.0f, y + drumRowH - 1.0f, (float) getWidth() - 1.0f, 1.0f);
+                }
+                else
+                {
+                    g.setColour (i % 2 ? colours::panel : colours::panelHi);
+                    g.fillRect (0.0f, y, (float) getWidth(), drumRowH);
+                }
                 g.setColour (colours::text);
                 g.setFont (font (11.5f));
                 g.drawText (mt::gmDrumName (rows[(size_t) i]), juce::Rectangle<float> (8, y, (float) getWidth() - 40, drumRowH), juce::Justification::centredLeft, true);
@@ -48,6 +58,7 @@ namespace tonkori::midiedit
                 g.setFont (mono (9.5f));
                 g.drawText (notes::noteName (rows[(size_t) i]), juce::Rectangle<float> ((float) getWidth() - 36, y, 32, drumRowH), juce::Justification::centredRight);
             }
+            if (relief::on()) { g.setColour (relief::shade (0.95f)); g.fillRect ((float) getWidth() - 1.0f, 0.0f, 1.0f, (float) getHeight()); }
         }
 
         void mouseDown (const juce::MouseEvent& e) override
@@ -145,19 +156,25 @@ namespace tonkori::midiedit
                 g.setColour (isBar ? colours::lineStrong : isBeat ? colours::line : colours::line.withAlpha (0.4f));
                 g.drawVerticalLine ((int) geo.xOf (b), 0.0f, (float) getHeight());
             }
+            if (relief::on()) relief::cast (g, getLocalBounds().toFloat(), relief::From::left, 8.0f, 0.75f);
             const auto base = clipColour (s);
             for (auto* n : s.seq().getNotes())
             {
                 const auto r = hitRect (n, rows);
                 if (r.isEmpty()) continue;
                 const auto c = noteColour (n->getVelocity(), base, s.isSelected (n));
+                if (relief::on())
+                {
+                    // a hit is a plate on the floor; its velocity is how much of it is lit
+                    look::note (g, r, c.withAlpha (0.45f + 0.55f * (float) n->getVelocity() / 127.0f), s.isSelected (n), 3.0f);
+                    continue;
+                }
                 g.setColour (c.withAlpha (0.35f + 0.65f * (float) n->getVelocity() / 127.0f));
                 g.fillRoundedRectangle (r, 3.0f);
                 g.setColour (s.isSelected (n) ? colours::text : c.brighter (0.3f));
                 g.drawRoundedRectangle (r, 3.0f, 1.0f);
             }
-            g.setColour (colours::playhead.withAlpha (0.9f));
-            g.fillRect (geo.xOf (s.playheadEditBeat()) - 0.5f, 0.0f, 1.2f, (float) getHeight());
+            look::playhead (g, geo.xOf (s.playheadEditBeat()), (float) getHeight());
         }
 
         void mouseDown (const juce::MouseEvent& e) override

@@ -41,6 +41,8 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makeOpto();           Info optoInfo();
     std::unique_ptr<Processor> makePassiveEq();      Info passiveEqInfo();
     std::unique_ptr<Processor> makeDesk();           Info deskInfo();
+    std::unique_ptr<Processor> makeDeskEq();         Info deskEqInfo();          // the Desk's two modules on their own (Classic Console)
+    std::unique_ptr<Processor> makeDeskDyn();        Info deskDynInfo();
 
     // build 41: the suite (64-bit throughout)
     std::unique_ptr<Processor> makeMultiband();      Info multibandInfo();
@@ -51,6 +53,18 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makeTransientShaper(); Info transientShaperInfo();
     std::unique_ptr<Processor> makeDeEsser();        Info deEsserInfo();
     std::unique_ptr<Processor> makeDynamicEq();      Info dynamicEqInfo();
+
+    // build 46: the suite's last (64-bit throughout)
+    std::unique_ptr<Processor> makeMatchEq();        Info matchEqInfo();
+    /** Match EQ, as its panel's buttons do it (for the Assistant and the self-test). Slot 0 is the source (what passes
+        through), 1 the reference (what arrives at the key input); -1 stops hearing. */
+    void matchEqCapture (Processor&, int slot);
+    void matchEqReferenceFile (Processor&, const juce::File&);
+    bool matchEqWait (Processor&, int ms);
+    double matchEqCorrectionDb (Processor&, double hz);
+    double matchEqSeconds (Processor&, int slot);
+    juce::String matchEqStatus (Processor&);
+    int matchEqFiltersTaken (Processor&);
 
     /** Space: opens the DAW's space capture (set by the app), and where captured spaces are kept. */
     std::function<void()>& spaceCaptureHook();

@@ -304,6 +304,7 @@ namespace tonkori::ui
 }   // namespace tonkori::ui
 
 #include "Relief.h"      // depth: one light from above, three heights, shadow joints, lit apertures
+#include "FaderLaw.h"    // the Tonkori fader: its law, its cap, what its colour says
 
 namespace tonkori::ui
 {
@@ -616,6 +617,40 @@ namespace tonkori::ui
             g.drawRect (0, 0, w, h);
         }
 
+        /** A table's header is a band of the plate over the rows: lit along its top, a shadow joint under it,
+            the columns parted by engraved joints. */
+        void drawTableHeaderBackground (juce::Graphics& g, juce::TableHeaderComponent& h) override
+        {
+            if (! relief::on()) { LookAndFeel_V4::drawTableHeaderBackground (g, h); return; }
+            const float w = (float) h.getWidth(), ht = (float) h.getHeight();
+            g.fillAll (colours::panel);
+            g.setColour (relief::lit (0.8f));
+            g.fillRect (0.0f, 0.0f, w, 1.0f);
+            g.setColour (relief::shade (0.95f));
+            g.fillRect (0.0f, ht - 1.0f, w, 1.0f);
+        }
+
+        void drawTableHeaderColumn (juce::Graphics& g, juce::TableHeaderComponent& h, const juce::String& name, int id, int w, int ht,
+                                    bool over, bool down, int flags) override
+        {
+            if (! relief::on()) { LookAndFeel_V4::drawTableHeaderColumn (g, h, name, id, w, ht, over, down, flags); return; }
+            if (over || down) { g.setColour (colours::text.withAlpha (down ? 0.10f : 0.05f)); g.fillRect (0, 1, w, ht - 2); }
+            auto area = juce::Rectangle<int> (0, 0, w, ht - 1).reduced (8, 0);
+            if ((flags & (juce::TableHeaderComponent::sortedForwards | juce::TableHeaderComponent::sortedBackwards)) != 0)
+            {
+                auto arrow = area.removeFromRight (10).toFloat().withSizeKeepingCentre (7.0f, 4.0f);
+                juce::Path p;
+                if ((flags & juce::TableHeaderComponent::sortedForwards) != 0) p.addTriangle (arrow.getX(), arrow.getBottom(), arrow.getRight(), arrow.getBottom(), arrow.getCentreX(), arrow.getY());
+                else p.addTriangle (arrow.getX(), arrow.getY(), arrow.getRight(), arrow.getY(), arrow.getCentreX(), arrow.getBottom());
+                g.setColour (colours::textDim);
+                g.fillPath (p);
+            }
+            g.setColour (colours::textDim);
+            g.setFont (font (11.5f, true));
+            g.drawFittedText (name, area, juce::Justification::centredLeft, 1);
+            relief::jointV (g, (float) w - 2.0f, 5.0f, (float) ht - 11.0f);
+        }
+
         /** A text field is a window in the plate. */
         void fillTextEditorBackground (juce::Graphics& g, int w, int h, juce::TextEditor& ed) override
         {
@@ -667,6 +702,13 @@ namespace tonkori::ui
                 return;
             }
 
+            if (style == juce::Slider::LinearVertical && faderlaw::isTonkoriFader (s))
+            {
+                faderlaw::draw (g, { (float) x, (float) y, (float) w, (float) h }, pos, (float) s.getPositionOfValue (0.0),
+                                faderlaw::roleOf (s), s.isMouseButtonDown());
+                return;
+            }
+
             if (style == juce::Slider::LinearVertical)
             {
                 // Fader: groove + cap
@@ -694,14 +736,24 @@ namespace tonkori::ui
             LookAndFeel_V4::drawLinearSlider (g, x, y, w, h, pos, 0, 0, style, s);
         }
 
+        int getSliderThumbRadius (juce::Slider& s) override
+        {
+            if (s.getSliderStyle() == juce::Slider::LinearVertical && faderlaw::isTonkoriFader (s))
+                return juce::roundToInt (faderlaw::capHeight ((float) s.getWidth()) * 0.5f);
+            return LookAndFeel_V4::getSliderThumbRadius (s);
+        }
+
         void drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos,
-                               float startAngle, float endAngle, juce::Slider&) override
+                               float startAngle, float endAngle, juce::Slider& slider) override
         {
             auto r = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (2.0f);
             const float radius = juce::jmin (r.getWidth(), r.getHeight()) * 0.5f;
             const auto c = r.getCentre();
             const float angle = startAngle + pos * (endAngle - startAngle);
             const float mid = startAngle + 0.5f * (endAngle - startAngle);
+            // a knob that belongs to a band (the console's modules) wears its pigment: faint in the ring, full where it is turned
+            const bool banded = slider.getProperties().contains ("tkBand");
+            const auto band = banded ? juce::Colour ((juce::uint32) (juce::int64) slider.getProperties()["tkBand"]) : colours::accent;
 
             if (relief::on())
             {
@@ -709,10 +761,10 @@ namespace tonkori::ui
                 const float ring = radius - 1.2f;
                 juce::Path track, val;
                 track.addCentredArc (c.x, c.y, ring, ring, 0, startAngle, endAngle, true);
-                g.setColour (relief::shade (0.9f).interpolatedWith (colours::line, 0.5f));
+                g.setColour (banded ? band.withAlpha (0.38f) : relief::shade (0.9f).interpolatedWith (colours::line, 0.5f));
                 g.strokePath (track, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
                 val.addCentredArc (c.x, c.y, ring, ring, 0, juce::jmin (mid, angle), juce::jmax (mid, angle), true);
-                g.setColour (colours::accent);
+                g.setColour (band);
                 g.strokePath (val, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
                 relief::knob (g, c, juce::jmax (4.0f, radius - 4.5f), angle);
                 return;

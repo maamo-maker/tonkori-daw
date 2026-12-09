@@ -4,6 +4,7 @@
 #include "PluginLibrary.h"
 #include "../safety/Safety.h"
 #include "../PluginScanner.h"
+#include "Sandbox.h"
 #include "../testing/RobotOptions.h"
 
 namespace te = tracktion;
@@ -139,7 +140,10 @@ namespace tonkori::plugins
                 return {};
             }
             tonkori::safety::note ("Loading plug-in " + e.name + " (" + e.preferred.pluginFormatName + ")");
-            auto p = edit.getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, e.preferred);
+            // Settings > Plug-ins: third-party plug-ins can start in a process of their own
+            const bool own = props().getBoolValue ("tkPluginsOwnProcess", false) && TONKORI_SANDBOX
+                             && e.preferred.pluginFormatName != tonkori::fx::formatName && ! tonkori::sandbox::isWrapped (e.preferred);
+            auto p = edit.getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, own ? tonkori::sandbox::wrap (e.preferred) : e.preferred);
             if (p != nullptr)
             {
                 prefs.noteUsed (e.key);

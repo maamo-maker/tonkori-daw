@@ -160,7 +160,13 @@ namespace tonkori::ui
                 return;
             }
 
-            g.fillAll (colours::panel);
+            if (relief::on())
+            {
+                g.fillAll (colours::panel);
+                g.setColour (relief::lit (0.8f));
+                g.fillRect (0, 0, getWidth(), 1);
+            }
+            else g.fillAll (colours::panel);
             auto top = r.removeFromTop (24);
             reset.setBounds (top.removeFromRight (64));
             top.removeFromRight (6);
@@ -172,10 +178,19 @@ namespace tonkori::ui
 
             const double integ = stats.integrated();
             auto big = r.removeFromTop (70);
+            // with relief the figures are read through windows in the plate: pale by day, dark by night
+            const auto figureGlass = colours::lightTheme ? colours::bg.interpolatedWith (juce::Colours::black, 0.04f) : juce::Colour (0xff0b0b0a);
+            auto figureArea = big.removeFromLeft (big.getWidth() / 2);
+            if (relief::on())
+            {
+                const auto window = figureArea.withTrimmedRight (8).reduced (0, 6).toFloat();
+                relief::well (g, window.withTrimmedBottom (1.0f), 4.0f, figureGlass);
+                figureArea = window.toNearestInt().withTrimmedLeft (14);
+            }
             g.setFont (mono (38.0f));
             const double delta = std::isfinite (integ) ? integ - targetLufs() : 0.0;
             g.setColour (! std::isfinite (integ) ? colours::textFaint : (std::abs (delta) <= 1.0 ? colours::play : colours::warn));
-            g.drawText (fmt (integ), big.removeFromLeft (big.getWidth() / 2), juce::Justification::centredLeft);
+            g.drawText (fmt (integ), figureArea, juce::Justification::centredLeft);
             g.setFont (font (12.0f));
             g.setColour (colours::textDim);
             g.drawText ("LUFS integrated" + (std::isfinite (integ) ? "   " + juce::String (delta >= 0 ? "+" : "") + juce::String (delta, 1) + " LU to target" : juce::String()),
@@ -183,7 +198,8 @@ namespace tonkori::ui
 
             auto cell = [&] (juce::Rectangle<int> c, const juce::String& k, const juce::String& v, juce::Colour col)
             {
-                g.setColour (colours::bg); g.fillRoundedRectangle (c.toFloat().reduced (2), 3);
+                if (relief::on()) relief::well (g, c.toFloat().reduced (3.0f, 2.0f).withTrimmedBottom (1.0f), 3.0f, figureGlass);
+                else { g.setColour (colours::bg); g.fillRoundedRectangle (c.toFloat().reduced (2), 3); }
                 g.setColour (colours::textFaint); g.setFont (font (10.5f));
                 g.drawText (k, c.reduced (8, 4).removeFromTop (12), juce::Justification::left);
                 g.setColour (col); g.setFont (mono (17.0f));

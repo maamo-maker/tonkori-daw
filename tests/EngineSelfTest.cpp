@@ -22,6 +22,7 @@
 #include "sync/Chase.h"
 #include "sync/SessionClock.h"
 #include "fx/FxCore.h"
+#include "plugins/Sandbox.h"
 #include "model/FadeSpec.h"
 #include "model/GainLine.h"
 #include "model/Timecode.h"
@@ -586,6 +587,12 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M28Tests.inc"
 #include "M29Tests.inc"
 #include "M30Tests.inc"
+#include "M31Tests.inc"
+#include "M32Tests.inc"
+#include "M33Tests.inc"
+#include "M34Tests.inc"
+#include "M35Tests.inc"
+#include "M36Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -597,6 +604,15 @@ int main (int argc, char* argv[])
         juce::StringArray args;
         for (int i = 0; i < argc; ++i) args.add (argv[i]);
         if (args.contains (tonkori::scan::flag)) return tonkori::scan::runChildScan (args);
+        // a plug-in in its own process: the self-test is its own helper, as the app is
+        for (auto& a : args)
+            if (a.startsWith ("--" + tonkori::sandbox::uid + ":"))
+            {
+                tonkori::sandbox::Worker worker;
+                if (! worker.connect (args.joinIntoString (" "))) return 1;
+                juce::MessageManager::getInstance()->runDispatchLoop();
+                return 0;
+            }
         if (args.contains (crashChildFlag)) return crashChildMain();
         if (const int i = args.indexOf (reporttest::childFlag); i >= 0) return reporttest::childMain (args[i + 1]);
     }
@@ -613,6 +629,7 @@ int main (int argc, char* argv[])
         tonkori::EngineProfile::applyToEngine (engine);           // 64-bit summing, as the app runs
         engine.getPluginManager().createBuiltInType<LatencyTestPlugin>();
         engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::fx::Format>());
+        engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::sandbox::Format>());
         tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
 
         // CI machines have no sound card: give the engine a virtual stereo output so
@@ -793,6 +810,36 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[53] The suite, second part: Transient Shaper, De-esser, Dynamic EQ" << std::endl;
                 suite2fx::tests();
+            }
+            if (all || only.contains ("54"))
+            {
+                std::cout << "[54] Match EQ: a known difference found; amount, range, limits, smoothing; no latency; a reference from a file; the state; no click" << std::endl;
+                matchfx::tests (dir);
+            }
+            if (all || only.contains ("55"))
+            {
+                std::cout << "[55] The mastering Assistant: what it proposes from figures (level, peaks, tone), and the proposal carried out on a mix" << std::endl;
+                masterassist::tests (engine, dir);
+            }
+            if (all || only.contains ("56"))
+            {
+                std::cout << "[56] Parameters set from the engine's side (automation, the Assistant): heard, shown, saved, in every processor" << std::endl;
+                hostparams::tests (engine, dir);
+            }
+            if (all || only.contains ("57"))
+            {
+                std::cout << "[57] Classic Console: the fader's law; the Desk's EQ and dynamics as modules; preloaded, switched in, swapped, undone, saved" << std::endl;
+                consoletest::tests (engine, dir);
+            }
+            if (all || only.contains ("58"))
+            {
+                std::cout << "[58] Clip envelopes: a curve of the clip's own on any parameter of its track; heard, moved, split, undone, saved" << std::endl;
+                clipenvtest::tests (engine, dir);
+            }
+            if (all || only.contains ("59"))
+            {
+                std::cout << "[59] Plug-ins in a process of their own: the same sound, parameters both ways, settings, a session, a crash and a hang survived" << std::endl;
+                sandboxtest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

@@ -53,31 +53,79 @@ namespace tonkori::fx
         return r;
     }
 
-    inline std::unique_ptr<juce::AudioParameterFloat> floatParam (const juce::String& id, const juce::String& name,
-                                                                  juce::NormalisableRange<float> range, float def,
-                                                                  std::function<juce::String (float, int)> text = {},
-                                                                  const juce::String& label = {})
+    //==============================================================================
+    /** The value the DSP reads. Every Tonkori parameter keeps it current itself, whoever sets it and on whichever thread:
+        a knob, a preset, the engine's automation, the Assistant.
+
+        The value-tree state keeps a copy of its own for getRawParameterValue(), but that copy follows only changes that
+        are announced to the parameter's listeners. The engine sets a hosted parameter with setValue() and announces
+        nothing (to a VST3 or an Audio Unit that is the whole message; here the "plug-in" is the processor itself), so
+        an automation lane on one of these processors moved the lane's figures and not the sound. */
+    struct Mirrored
+    {
+        std::atomic<float> live { 0.0f };
+    };
+
+    class FloatParam final : public juce::AudioParameterFloat, public Mirrored
+    {
+    public:
+        FloatParam (const juce::ParameterID& id, const juce::String& name, juce::NormalisableRange<float> range, float def,
+                    const juce::AudioParameterFloatAttributes& attrs)
+            : juce::AudioParameterFloat (id, name, std::move (range), def, attrs) { live.store (get()); }
+    private:
+        void valueChanged (float newValue) override { live.store (newValue, std::memory_order_relaxed); }
+    };
+
+    class BoolParam final : public juce::AudioParameterBool, public Mirrored
+    {
+    public:
+        BoolParam (const juce::ParameterID& id, const juce::String& name, bool def) : juce::AudioParameterBool (id, name, def) { live.store (def ? 1.0f : 0.0f); }
+    private:
+        void valueChanged (bool newValue) override { live.store (newValue ? 1.0f : 0.0f, std::memory_order_relaxed); }
+    };
+
+    class ChoiceParam final : public juce::AudioParameterChoice, public Mirrored
+    {
+    public:
+        ChoiceParam (const juce::ParameterID& id, const juce::String& name, const juce::StringArray& choices, int def)
+            : juce::AudioParameterChoice (id, name, choices, def) { live.store ((float) getIndex()); }
+    private:
+        void valueChanged (int newValue) override { live.store ((float) newValue, std::memory_order_relaxed); }
+    };
+
+    /** The atomic the DSP reads for a parameter: its own live value (see Mirrored), or the state's copy for a parameter
+        that is not one of these. */
+    inline std::atomic<float>* liveValue (const juce::AudioProcessorValueTreeState& s, const juce::String& id)
+    {
+        if (auto* m = dynamic_cast<Mirrored*> (s.getParameter (id))) return &m->live;
+        return s.getRawParameterValue (id);
+    }
+
+    inline std::unique_ptr<FloatParam> floatParam (const juce::String& id, const juce::String& name,
+                                                   juce::NormalisableRange<float> range, float def,
+                                                   std::function<juce::String (float, int)> text = {},
+                                                   const juce::String& label = {})
     {
         auto attrs = juce::AudioParameterFloatAttributes().withLabel (label);
         if (text) attrs = attrs.withStringFromValueFunction (text);
-        return std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { id, 1 }, name, range, def, attrs);
+        return std::make_unique<FloatParam> (juce::ParameterID { id, 1 }, name, range, def, attrs);
     }
 
-    inline std::unique_ptr<juce::AudioParameterFloat> dbParam (const juce::String& id, const juce::String& name,
-                                                               float lo, float hi, float def)
+    inline std::unique_ptr<FloatParam> dbParam (const juce::String& id, const juce::String& name,
+                                                float lo, float hi, float def)
     {
         return floatParam (id, name, { lo, hi, 0.01f }, def, dbText, "dB");
     }
 
-    inline std::unique_ptr<juce::AudioParameterBool> boolParam (const juce::String& id, const juce::String& name, bool def)
+    inline std::unique_ptr<BoolParam> boolParam (const juce::String& id, const juce::String& name, bool def)
     {
-        return std::make_unique<juce::AudioParameterBool> (juce::ParameterID { id, 1 }, name, def);
+        return std::make_unique<BoolParam> (juce::ParameterID { id, 1 }, name, def);
     }
 
-    inline std::unique_ptr<juce::AudioParameterChoice> choiceParam (const juce::String& id, const juce::String& name,
-                                                                    const juce::StringArray& choices, int def)
+    inline std::unique_ptr<ChoiceParam> choiceParam (const juce::String& id, const juce::String& name,
+                                                     const juce::StringArray& choices, int def)
     {
-        return std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, 1 }, name, choices, def);
+        return std::make_unique<ChoiceParam> (juce::ParameterID { id, 1 }, name, choices, def);
     }
 
     //==============================================================================
@@ -90,11 +138,11 @@ namespace tonkori::fx
               info (i),
               apvts (*this, nullptr, "TonkoriFX", addCommon (std::move (layout)))
         {
-            bypassParam = apvts.getRawParameterValue ("bypass");
-            inParam = apvts.getRawParameterValue ("in");
-            outParam = apvts.getRawParameterValue ("out");
-            inOnParam = apvts.getRawParameterValue ("inOn");
-            outOnParam = apvts.getRawParameterValue ("outOn");
+            bypassParam = liveValue (apvts, "bypass");
+            inParam = liveValue (apvts, "in");
+            outParam = liveValue (apvts, "out");
+            inOnParam = liveValue (apvts, "inOn");
+            outOnParam = liveValue (apvts, "outOn");
             apvts.state.setProperty ("channelMask", (juce::int64) 0xffffffff, nullptr);
         }
 
@@ -122,11 +170,11 @@ namespace tonkori::fx
         /** A parameter's value; 0 for an id the processor doesn't have (a programming error, never a crash). */
         float raw (const char* id) const
         {
-            if (auto* p = apvts.getRawParameterValue (id)) return p->load();
+            if (auto* p = liveValue (apvts, id)) return p->load();
             jassertfalse;
             return 0.0f;
         }
-        std::atomic<float>* rawPtr (const char* id) const { return apvts.getRawParameterValue (id); }
+        std::atomic<float>* rawPtr (const char* id) const { return liveValue (apvts, id); }
         int numMainChannels() const noexcept { return mainChannels; }
         double rate() const noexcept { return sampleRate; }
 
@@ -363,6 +411,11 @@ namespace tonkori::fx
         void getStateInformation (juce::MemoryBlock& mb) override
         {
             auto s = apvts.copyState();
+            // each value from the parameter itself: the state's own copy does not hear what the engine sets (see Mirrored)
+            for (auto* p : getParameters())
+                if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+                    if (auto child = s.getChildWithProperty ("id", rp->getParameterID()); child.isValid())
+                        child.setProperty ("value", rp->convertFrom0to1 (rp->getValue()), nullptr);
             s.setProperty ("tkVersion", 1, nullptr);
             juce::ValueTree extra ("Extra");
             writeExtraState (extra);
@@ -379,6 +432,14 @@ namespace tonkori::fx
                 if (t.hasType (apvts.state.getType()))
                 {
                     apvts.replaceState (t);
+                    // and each parameter told its value outright: the state compares with its own copy, which may be behind
+                    for (auto* p : getParameters())
+                        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+                            if (auto child = apvts.state.getChildWithProperty ("id", rp->getParameterID()); child.isValid() && child.hasProperty ("value"))
+                            {
+                                const float wanted = rp->convertTo0to1 ((float) (double) child["value"]);
+                                if (std::abs (wanted - rp->getValue()) > 1.0e-7f) rp->setValueNotifyingHost (wanted);
+                            }
                     channelMask = (juce::uint32) (juce::int64) apvts.state.getProperty ("channelMask", (juce::int64) 0xffffffff);
                     readExtraState (apvts.state.getChildWithName ("Extra"));
                 }

@@ -80,12 +80,12 @@ namespace tonkori::fx
         void bind (juce::AudioProcessorValueTreeState& s, const BandSpec& b)
         {
             spec = b;
-            on = s.getRawParameterValue (b.prefix + "on");
-            type = s.getRawParameterValue (b.prefix + "type");
-            freq = s.getRawParameterValue (b.prefix + "freq");
-            gain = s.getRawParameterValue (b.prefix + "gain");
-            q = s.getRawParameterValue (b.prefix + "q");
-            slope = s.getRawParameterValue (b.prefix + "slope");
+            on = liveValue (s, b.prefix + "on");
+            type = liveValue (s, b.prefix + "type");
+            freq = liveValue (s, b.prefix + "freq");
+            gain = liveValue (s, b.prefix + "gain");
+            q = liveValue (s, b.prefix + "q");
+            slope = liveValue (s, b.prefix + "slope");
         }
 
         BandValues read() const

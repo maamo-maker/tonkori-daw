@@ -26,6 +26,17 @@ public:
             return;
         }
 
+        // A plug-in in a process of its own: host it, no window of our own, until the session lets it go.
+        if (commandLine.contains ("--" + tonkori::sandbox::uid + ":"))
+        {
+           #if JUCE_MAC
+            juce::Process::setDockIconVisible (false);
+           #endif
+            helper = std::make_unique<tonkori::sandbox::Worker>();
+            if (! helper->connect (commandLine)) { helper = nullptr; quit(); }
+            return;
+        }
+
         tonkori::testing::robotOptions().parse (getCommandLineParameterArray());
         mainWindow = std::make_unique<MainWindow> (*this);
         if (! tonkori::testing::robotActive()) importFromCommandLine (commandLine);
@@ -33,7 +44,7 @@ public:
 
     void anotherInstanceStarted (const juce::String& commandLine) override
     {
-        if (! commandLine.contains (tonkori::scan::flag)) importFromCommandLine (commandLine);
+        if (! commandLine.contains (tonkori::scan::flag) && ! commandLine.contains ("--" + tonkori::sandbox::uid + ":")) importFromCommandLine (commandLine);
     }
 
     void importFromCommandLine (const juce::String& commandLine)
@@ -55,7 +66,7 @@ public:
         }
     }
 
-    void shutdown() override { mainWindow = nullptr; }
+    void shutdown() override { mainWindow = nullptr; helper = nullptr; }
 
     void systemRequestedQuit() override
     {
@@ -123,6 +134,7 @@ private:
     };
 
     std::unique_ptr<MainWindow> mainWindow;
+    std::unique_ptr<tonkori::sandbox::Worker> helper;          // when this copy hosts a plug-in for another
 };
 
 START_JUCE_APPLICATION (TonkoriApplication)
