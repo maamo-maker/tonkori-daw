@@ -2,6 +2,7 @@
 
 #include "FxCore.h"
 #include "../ui/Theme.h"
+#include "../ui/Logo.h"
 
 /*  Shared look and controls of the Tonkori processors: the common header (bypass, in/out
     gain, channels, quick presets, presets, reset, scale), knobs with a typed value, toggles,
@@ -354,7 +355,13 @@ namespace tonkori::fx::ui
             g.fillRect (h);
             g.setColour (col::line);
             g.drawHorizontalLine (juce::roundToInt (h.getBottom()) - 1, 0.0f, (float) getWidth());
+            // the Tonkori tree, at the left of the header, the height of its two lines
+            const auto mark = juce::Rectangle<float> (12.0f, 9.0f, markWidth - 8.0f, (float) headerHeight - 18.0f);
+            tonkori::ui::drawPluginMark (g, mark.transformedBy (juce::AffineTransform::scale (scale)), col::text.withAlpha (0.82f),
+                                         tonkori::ui::relief::on() ? tonkori::ui::relief::amount() : 0.0f);
         }
+
+        static constexpr float markWidth = 48.0f;
 
         void resized() override
         {
@@ -362,7 +369,7 @@ namespace tonkori::fx::ui
             auto layoutAt = [&] (juce::Component& c, juce::Rectangle<int> r) { c.setTransform (s); c.setBounds (r); };
 
             const int W = proc.info.width;
-            auto top = juce::Rectangle<int> (0, 0, W, headerHeight).reduced (10, 6);
+            auto top = juce::Rectangle<int> (0, 0, W, headerHeight).reduced (10, 6).withTrimmedLeft ((int) markWidth);
             auto line1 = top.removeFromTop (26);
             auto line2 = top.withTrimmedTop (4);
 

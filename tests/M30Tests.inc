@@ -174,9 +174,78 @@ namespace suite2fx
             }
         }
 
+        // ===== Dynamic EQ
+        {
+            // at rest: nothing at all
+            {
+                auto p = make ("eq.dynamic");
+                auto in = suitefx::twoTones (rate, 0.5, 300, -9, 7000, -9);
+                auto out = run (*p, in, rate);
+                double diff = 0;
+                for (int i = 0; i < in.getNumSamples(); ++i) diff = juce::jmax (diff, (double) std::abs (out.getSample (0, i) - in.getSample (0, i)));
+                check (diff == 0.0, "Dynamic EQ: at rest it is the input, bit for bit (largest difference " + juce::String (diff, 9) + ")");
+            }
+            // a fixed bell: the shape the equalizers make
+            {
+                auto p = make ("eq.dynamic");
+                setP (*p, "f2", 1000); setP (*p, "q2", 1.0f); setP (*p, "g2", 6.0f);
+                const double centre = gainAt (*p, 1000, rate), far = gainAt (*p, 60, rate);
+                const double want = fd::gainToDb (fd::design (fd::Shape::bell, 1000, 1.0, 6.0, rate).magnitude (2000, rate));
+                const double octave = gainAt (*p, 2000, rate);
+                check (std::abs (centre - 6.0) < 0.05 && std::abs (far) < 0.05 && std::abs (octave - want) < 0.05,
+                       "Dynamic EQ: a fixed 6 dB bell at 1 kHz is " + f2 (centre) + " dB there, " + f2 (octave) + " an octave up (" + f2 (want) + " designed), " + f2 (far) + " at 60 Hz");
+            }
+            // the moving part: a 3 kHz band down 9 dB while it is loud, the rest left alone
+            auto loud = suitefx::twoTones (rate, 1.0, 300, -12, 3000, -12);
+            const int a = (int) (0.6 * rate), b = (int) (1.0 * rate) - 1;
+            {
+                auto p = make ("eq.dynamic");
+                setP (*p, "f3", 3000); setP (*p, "q3", 2.0f); setP (*p, "t3", -30); setP (*p, "d3", -9);
+                auto out = run (*p, loud, rate);
+                const double band = toneDb (out, 0, a, b, 3000, rate) - toneDb (loud, 0, a, b, 3000, rate);
+                const double rest = toneDb (out, 0, a, b, 300, rate) - toneDb (loud, 0, a, b, 300, rate);
+                check (std::abs (band + 9.0) < 0.2 && std::abs (rest) < 0.2,
+                       "Dynamic EQ: a band 18 dB over its threshold moves down its full 9 dB (" + f2 (-band) + ") and 300 Hz beside it moves " + f2 (rest) + " dB");
+                auto soft = suitefx::twoTones (rate, 1.0, 300, -12, 3000, -42);
+                auto outSoft = run (*p, soft, rate);
+                const double still = toneDb (outSoft, 0, a, b, 3000, rate) - toneDb (soft, 0, a, b, 3000, rate);
+                check (std::abs (still) < 0.05, "Dynamic EQ: 12 dB under its threshold the band stays where it is (" + f2 (still) + " dB)");
+                // part way: 6 dB over the threshold moves it three quarters of that (the band alone, so nothing else adds to its level)
+                auto mid = sine (3000, juce::Decibels::decibelsToGain (-24.0f), rate, 1.0);
+                auto outMid = run (*p, mid, rate);
+                const double part = toneDb (outMid, 0, a, b, 3000, rate) - toneDb (mid, 0, a, b, 3000, rate);
+                check (std::abs (part + 4.5) < 0.4, "Dynamic EQ: 6 dB over its threshold it moves part of the way (" + f2 (-part) + " dB of 4.5)");
+            }
+            {
+                auto p = make ("eq.dynamic");
+                setP (*p, "f3", 3000); setP (*p, "q3", 2.0f); setP (*p, "t3", -30); setP (*p, "d3", 6);
+                auto out = run (*p, loud, rate);
+                const double band = toneDb (out, 0, a, b, 3000, rate) - toneDb (loud, 0, a, b, 3000, rate);
+                check (std::abs (band - 6.0) < 0.2, "Dynamic EQ: a positive range lifts the band when it is loud (" + f2 (band) + " dB of 6)");
+            }
+            {
+                auto p = make ("eq.dynamic");
+                setP (*p, "type1", 1); setP (*p, "f1", 200); setP (*p, "t1", -30); setP (*p, "d1", -6);
+                auto low = suitefx::twoTones (rate, 1.0, 40, -12, 4000, -12);
+                auto out = run (*p, low, rate);
+                const double bottom = toneDb (out, 0, a, b, 40, rate) - toneDb (low, 0, a, b, 40, rate);
+                const double top = toneDb (out, 0, a, b, 4000, rate) - toneDb (low, 0, a, b, 4000, rate);
+                check (std::abs (bottom + 6.0) < 0.3 && std::abs (top) < 0.2,
+                       "Dynamic EQ: a low shelf at 200 Hz takes 40 Hz down " + f2 (-bottom) + " dB of 6 while 4 kHz moves " + f2 (top));
+                // part way over, on a low tone, the gain must not ripple with the tone: no harmonics made
+                setP (*p, "t1", -18);
+                auto bass = sine (40, juce::Decibels::decibelsToGain (-12.0f), rate, 1.0);
+                auto outB = run (*p, bass, rate);
+                const double fund = toneDb (outB, 0, a, b, 40, rate);
+                const double h2 = toneDb (outB, 0, a, b, 80, rate) - fund, h3 = toneDb (outB, 0, a, b, 120, rate) - fund;
+                check (juce::jmax (h2, h3) < -80.0,
+                       "Dynamic EQ: a 40 Hz tone part way over the threshold comes out clean (second harmonic " + f1 (h2) + " dB, third " + f1 (h3) + " dB)");
+            }
+        }
+
         // pictures of the two panels after some music, when asked for (TONKORI_PANEL_SHOTS=folder)
         if (auto folder = juce::SystemStats::getEnvironmentVariable ("TONKORI_PANEL_SHOTS", {}); folder.isNotEmpty())
-            for (auto* id : { "dyn.transient", "dyn.deesser" })
+            for (auto* id : { "dyn.transient", "dyn.deesser", "eq.dynamic" })
             {
                 auto p = make (id);
                 juce::AudioBuffer<float> music;
@@ -184,6 +253,12 @@ namespace suite2fx
                 {
                     setP (*p, "attack", 55); setP (*p, "sustain", -40);
                     music = bursts (rate, -8.0, 0.09, { 0.1, 0.5, 0.9, 1.3, 1.7, 2.1, 2.5 }, 3.0);
+                }
+                else if (juce::String (id) == "eq.dynamic")
+                {
+                    setP (*p, "g2", 2.5f); setP (*p, "f2", 700); setP (*p, "f3", 3000); setP (*p, "q3", 2.0f); setP (*p, "t3", -30); setP (*p, "d3", -7);
+                    setP (*p, "g4", 1.5f);
+                    music = suitefx::twoTones (rate, 1.0, 300, -14, 3000, -12);
                 }
                 else
                 {
@@ -198,7 +273,7 @@ namespace suite2fx
                 }
                 run (*p, music, rate);
                 std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
-                ed->setSize (p->info.width, p->info.height);
+                // the editor sizes itself (the panel plus its header)
                 auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
                 juce::File f (folder + "/" + juce::String (id) + ".png");
                 f.deleteFile();
@@ -206,8 +281,31 @@ namespace suite2fx
                 juce::PNGImageFormat().writeImageToStream (img, os);
             }
 
+        // every Tonkori processor carries the Tonkori tree at the left of its header
+        {
+            juce::StringArray without;
+            int checked = 0;
+            for (auto& e : fx::catalogue())
+            {
+                auto p = e.create();
+                std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
+                if (ed == nullptr) { without.add (e.info.name + " (no editor)"); continue; }
+                auto img = ed->createComponentSnapshot ({ 0, 0, 60, 66 }, true, 1.0f);
+                const auto bg = img.getPixelAt (58, 3);
+                int ink = 0;
+                for (int y = 8; y < 58; ++y)
+                    for (int x = 10; x < 50; ++x)
+                        if (std::abs (img.getPixelAt (x, y).getBrightness() - bg.getBrightness()) > 0.3f) ++ink;
+                ++checked;
+                if (ink < 300) without.add (e.info.name + " (" + juce::String (ink) + " px)");
+            }
+            check (without.isEmpty() && checked == (int) fx::catalogue().size(),
+                   "Every Tonkori processor shows the Tonkori tree in its header (" + juce::String (checked) + " checked"
+                       + (without.isEmpty() ? juce::String (")") : "; missing on " + without.joinIntoString (", ") + ")"));
+        }
+
         // both: the presets load, and a 64-bit pass agrees with a 32-bit one
-        for (auto* id : { "dyn.transient", "dyn.deesser" })
+        for (auto* id : { "dyn.transient", "dyn.deesser", "eq.dynamic" })
         {
             auto p = make (id);
             check (p != nullptr && p->factoryPresets().size() >= 5 && p->processesInDouble(), juce::String ("Suite: ") + id + " is 64-bit and has its presets");

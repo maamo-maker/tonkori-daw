@@ -81,7 +81,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Channel strips: inserts, pan, fader, peak-hold meter, M/S/R | all | ✓ |
 | Master strip with inserts | all | ✓ |
 | AU / VST3 hosting, built-in EQ, compressor, reverb, delay, etc. | all | ✓ |
-| Mixing and mastering suite, 64-bit: Multiband Dynamics, Imager, Exciter (build 41); Transient Shaper, De-esser (build 43); match EQ and dynamic EQ to come | iZotope Ozone / Neutron, FabFilter | ✓ (tested by measurement) |
+| Mixing and mastering suite, 64-bit: Multiband Dynamics, Imager, Exciter (build 41); Transient Shaper, De-esser (build 43); Dynamic EQ (build 44); match EQ to come | iZotope Ozone / Neutron, FabFilter | ✓ (tested by measurement) |
 | Algorithmic reverb (FDN, per-band decay, freeze) and zero-latency convolution reverb with your own captured spaces | PX, LG, PT (Altiverb) | ✓ (build 33: Reverb, Space, Capture a Space) |
 | Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Halo, Tonkori original) |
 | Plug-in delay compensation, also when bypassed and across sends | all | ✓ (null-tested) |

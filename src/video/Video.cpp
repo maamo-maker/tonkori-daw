@@ -414,6 +414,9 @@ namespace tonkori::video
         }
     }
 
+    namespace { juce::String& fallbackReason() { thread_local juce::String why; return why; } }
+    juce::String lastEncoderFallback() { return fallbackReason(); }
+
     bool isEncoderAvailable (Codec c)
     {
         if (c == Codec::sameAsSource) return true;
@@ -471,10 +474,17 @@ namespace tonkori::video
         {
             // the encoders for this codec, best first: the first that opens makes the picture
             juce::String lastError;
+            fallbackReason().clear();
             for (auto& choice : encodersFor (p.codec))
             {
                 const AVCodec* enc = avcodec_find_encoder_by_name (choice.name);
-                if (enc == nullptr) { lastError = juce::String (choice.name) + " encoder not available on this system"; continue; }
+                if (enc == nullptr)
+                {
+                    lastError = juce::String (choice.name) + " encoder not available on this system";
+                    if (fallbackReason().isNotEmpty()) fallbackReason() << "; ";
+                    fallbackReason() << choice.name << " declined: not in this build";
+                    continue;
+                }
 
                 venc = avcodec_alloc_context3 (enc);
                 vencGuard.reset (venc);
@@ -509,6 +519,8 @@ namespace tonkori::video
                     break;
                 }
                 lastError = "Encoder setup failed (" + juce::String (enc->name) + "): " + avErr (r);
+                if (fallbackReason().isNotEmpty()) fallbackReason() << "; ";
+                fallbackReason() << enc->name << " declined: " << avErr (r);
                 vencGuard.reset();
                 venc = nullptr;
             }

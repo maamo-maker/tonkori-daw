@@ -13,6 +13,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "NotesCore.h"
+#include "ui/Logo.h"
 
 using namespace juce;
 namespace tn = tonkori::notes;
@@ -1329,7 +1330,13 @@ public:
         if (auto* ev = getARAEditorView()) ev->removeListener (this);
     }
 
-    void paint (Graphics& g) override { g.fillAll (theme::panel); }
+    void paint (Graphics& g) override
+    {
+        g.fillAll (theme::panel);
+        // the Tonkori tree: at the left of the toolbar, or above the live controls
+        if (isARAEditorView()) tonkori::ui::drawPluginMark (g, { 8.0f, 6.0f, 22.0f, 52.0f }, theme::text.withAlpha (0.82f), 1.0f);
+        else                   tonkori::ui::drawPluginMark (g, { 16.0f, 14.0f, 36.0f, 40.0f }, theme::text.withAlpha (0.82f), 1.0f);
+    }
 
     void resized() override
     {
@@ -1337,7 +1344,7 @@ public:
         if (! isARAEditorView())
         {
             auto a = r.reduced (16);
-            liveHint.setBounds (a.removeFromTop (48));
+            liveHint.setBounds (a.removeFromTop (48).withTrimmedLeft (46));
             for (int i = 0; i < liveLabels.size(); ++i)
             {
                 auto row = a.removeFromTop (34);
@@ -1347,7 +1354,7 @@ public:
             }
             return;
         }
-        auto bar = r.removeFromTop (34).reduced (6, 4);
+        auto bar = r.removeFromTop (34).reduced (6, 4).withTrimmedLeft (30);
         for (auto* b : tools) b->setBounds (bar.removeFromLeft (b->getButtonText().length() * 7 + 20)), bar.removeFromLeft (2);
         bar.removeFromLeft (10);
         key.setBounds (bar.removeFromLeft (56)); bar.removeFromLeft (4);
@@ -1355,7 +1362,7 @@ public:
         snap.setBounds (bar.removeFromLeft (70));
         redoB.setBounds (bar.removeFromRight (50)); bar.removeFromRight (4);
         undoB.setBounds (bar.removeFromRight (50));
-        auto bar2 = r.removeFromTop (30).reduced (6, 3);
+        auto bar2 = r.removeFromTop (30).reduced (6, 3).withTrimmedLeft (30);
         correct.setBounds (bar2.removeFromLeft (110)); bar2.removeFromLeft (4);
         centreAmt.setBounds (bar2.removeFromLeft (90)); bar2.removeFromLeft (4);
         driftAmt.setBounds (bar2.removeFromLeft (90)); bar2.removeFromLeft (16);

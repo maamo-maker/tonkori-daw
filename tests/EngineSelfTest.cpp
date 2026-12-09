@@ -789,7 +789,7 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("53"))
             {
-                std::cout << "[53] The suite, second part: Transient Shaper, De-esser" << std::endl;
+                std::cout << "[53] The suite, second part: Transient Shaper, De-esser, Dynamic EQ" << std::endl;
                 suite2fx::tests();
             }
         };

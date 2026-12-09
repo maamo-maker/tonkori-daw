@@ -193,6 +193,7 @@ namespace videoformattest
                     const bool okDepth = apple ? e < 0.8 : (e > 0.9 && e < 2.0);
                     const juce::String name = codec == V::Codec::prores4444 ? "ProRes 4444" : "ProRes 4444 XQ";
                     std::cout << "        " << name << " from 16 bits (" << used << "): " << juce::String (e, 3) << " steps of 12 bits from the source, decoded as " << fmt << std::endl;
+                    if (V::lastEncoderFallback().isNotEmpty()) std::cout << "          passed over: " << V::lastEncoderFallback() << std::endl;
                     check (ok && okDepth,
                            "Video formats: " + name + " from a 16-bit source keeps " + juce::String (apple ? "12 bits (Apple's encoder" : "10 bits (FFmpeg's encoder; Apple's is used where the Mac offers it")
                                + "): " + juce::String (e, 2) + " steps of 12 bits from the source" + (ok ? juce::String() : " (" + err + ")"));

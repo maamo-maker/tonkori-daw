@@ -10,6 +10,7 @@ namespace tonkori::fx
             { graphicEqInfo(),     makeGraphicEq },
             { precisionEqInfo(),   makePrecisionEq },
             { passiveEqInfo(),     makePassiveEq },
+            { dynamicEqInfo(),     makeDynamicEq },
             { dynamicsInfo(),      makeDynamics },
             { compressorInfo(),    makeCompressor },
             { limiterInfo(),       makeLimiter },

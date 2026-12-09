@@ -263,6 +263,26 @@ static void notesPluginTests (te::Engine& engine, const juce::File& dir)
         check (inst != nullptr, "Notes plug-in: loads (" + err + ")");
         if (inst != nullptr)
         {
+            // its editor opens; when asked (TONKORI_NOTES_SHOW=seconds) it stays on screen that long, for a picture taken from outside
+            // (a hosted plug-in draws in its own window, which the host cannot read back)
+            if (std::unique_ptr<juce::AudioProcessorEditor> ed (inst->createEditorIfNeeded()); ed != nullptr)
+            {
+                check (ed->getWidth() > 0 && ed->getHeight() > 0, "Notes plug-in: its editor opens (" + juce::String (ed->getWidth()) + " x " + juce::String (ed->getHeight()) + ")");
+                if (const int secs = juce::SystemStats::getEnvironmentVariable ("TONKORI_NOTES_SHOW", "0").getIntValue(); secs > 0)
+                {
+                    auto w = std::make_unique<juce::DocumentWindow> ("Tonkori Notes", juce::Colours::black, 0, true);
+                    w->setUsingNativeTitleBar (false);
+                    w->setContentNonOwned (ed.get(), true);
+                    w->setTopLeftPosition (0, 0);
+                    w->setVisible (true);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (secs * 1000);
+                    w->setVisible (false);
+                    w->clearContentComponent();
+                    w.reset();
+                }
+                inst->editorBeingDeleted (ed.get());
+            }
+            else check (false, "Notes plug-in: its editor opens");
             const double fs = 48000.0;
             inst->setPlayConfigDetails (2, 2, fs, 512);
             if (auto* k = paramNamed (*inst, "Key"))   k->setValueNotifyingHost (9.0f / 11.0f);    // A

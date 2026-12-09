@@ -1,9 +1,9 @@
 #pragma once
 
-#include <JuceHeader.h>
+#include <juce_gui_basics/juce_gui_basics.h>
 
 /*  Tree Mountain Studios tree mark (the logo without its wordmark), traced to a vector.
-    Source: resources/tree-mark.svg. Used as the app icon and in the toolbar. */
+    Source: resources/tree-mark.svg. Used as the app icon, in the toolbar, and on every Tonkori plug-in. */
 
 namespace tonkori::ui
 {
@@ -19,6 +19,23 @@ namespace tonkori::ui
     }
 
     inline constexpr float treeMarkWidth = 1152.0f, treeMarkHeight = 1404.0f;
+
+    /** The mark as it sits on a plug-in's header: cut a hair into the plate (a shadow above, a light edge below)
+        when the light falls from above, flat otherwise. */
+    inline void drawPluginMark (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour ink, float relief)
+    {
+        const auto t = juce::RectanglePlacement (juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yMid)
+                           .getTransformToFit ({ 0.0f, 0.0f, treeMarkWidth, treeMarkHeight }, area);
+        if (relief > 0.0f)
+        {
+            g.setColour (juce::Colours::white.withAlpha (0.10f * relief));
+            g.fillPath (treeMarkPath(), t.translated (0.0f, 0.8f));
+            g.setColour (juce::Colours::black.withAlpha (0.45f * relief));
+            g.fillPath (treeMarkPath(), t.translated (0.0f, -0.6f));
+        }
+        g.setColour (ink);
+        g.fillPath (treeMarkPath(), t);
+    }
 
     /** Fills the tree mark into an area (aspect kept, centred), in one colour. */
     inline void drawTreeMark (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour)

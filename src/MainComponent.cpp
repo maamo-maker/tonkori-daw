@@ -4126,8 +4126,8 @@ void MainComponent::exportVideo()
             struct Job : public juce::ThreadWithProgressWindow
             {
                 Job (V::ExportParams pp) : ThreadWithProgressWindow ("Exporting video...", true, true), params (pp) {}
-                void run() override { ok = V::exportVideo (params, [this] (double x) { setProgress (x); return ! threadShouldExit(); }, error, &encoder); }
-                V::ExportParams params; bool ok = false; juce::String error, encoder;
+                void run() override { ok = V::exportVideo (params, [this] (double x) { setProgress (x); return ! threadShouldExit(); }, error, &encoder); fallback = V::lastEncoderFallback(); }
+                V::ExportParams params; bool ok = false; juce::String error, encoder, fallback;
             };
             Job job (p);
             const bool finished = tonkori::runCancellable (job);
@@ -4136,7 +4136,9 @@ void MainComponent::exportVideo()
             if (! job.ok) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Video export failed", job.error); return; }
             const bool deep = job.encoder == "prores_videotoolbox";
             statusBar.flashMessage ("Exported " + p.output.getFileName() + "  (" + V::codecNames()[(int) p.codec]
-                                    + (p.codec == V::Codec::prores4444 || p.codec == V::Codec::prores4444XQ ? (deep ? ", 12-bit, Apple's encoder" : ", 10-bit") : juce::String()) + ")");
+                                    + (p.codec == V::Codec::prores4444 || p.codec == V::Codec::prores4444XQ
+                                         ? (deep ? ", 12-bit, Apple's encoder" : ", 10-bit" + (job.fallback.isNotEmpty() ? " (Apple's encoder: " + job.fallback.fromFirstOccurrenceOf ("declined: ", false, false) + ")" : juce::String()))
+                                         : juce::String()) + ")");
         });
     }), true);
 }

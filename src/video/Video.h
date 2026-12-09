@@ -90,6 +90,10 @@ namespace tonkori::video
         from a deeper source), else FFmpeg's (10 bits). */
     bool exportVideo (const ExportParams&, std::function<bool (double)> progress, juce::String& error, juce::String* encoderUsed = nullptr);
 
+    /** Why a better encoder was passed over in the last export on this thread (empty when none was), e.g. why
+        Apple's ProRes encoder declined and FFmpeg's made the file. */
+    juce::String lastEncoderFallback();
+
     //==============================================================================
     /** Session state: one picture track per session, stored in the edit. */
     struct SessionVideo
