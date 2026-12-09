@@ -199,7 +199,7 @@ namespace tonkori::ai
                 rq.headers.set ("Content-Type", "application/json");
                 rq.headers.set ("anthropic-version", apiVersion);
                 rq.headers.set ("Authorization", "Bearer " + key);
-                rq.body = juce::JSON::toString (object ({ { "model", s.model }, { "max_tokens", s.maxTokens }, { "system", systemPrompt() },
+                rq.body = juce::JSON::toString (object ({ { "model", s.model }, { "max_tokens", s.maxTokens }, { "system", array ({ object ({ { "type", "text" }, { "text", systemPrompt() } }) }) },
                                                           { "tools", toolList (s.mode) }, { "messages", juce::var (messages) } }), true);
                 note ("sent " + juce::String (rq.body.getNumBytesAsUTF8()) + " bytes to " + s.model + " (" + juce::String (messages.size()) + " messages, mode " + modeName (s.mode) + ")");
                 if (host.log) host.log (">> " + rq.body);

@@ -153,6 +153,7 @@ public:
         if (opt.mode == "filemenu") buildFileMenuScript();
         if (opt.mode == "menus") buildMenusScript();
         if (opt.mode == "shots") buildShotsScript();
+        if (opt.mode == "assistant") buildAssistantScript();
         started = now();
         startTimer (opt.stepMs);
     }
@@ -520,7 +521,7 @@ private:
         if (busy) return;                                        // inside an action's nested loop
         const juce::ScopedValueSetter<bool> guard (busy, true);
 
-        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots") { fileMenuTick(); return; }
+        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant") { fileMenuTick(); return; }
 
         if ((now() - started) / 1000.0 > opt.seconds) { finish(); return; }
         chaosStep();
@@ -533,7 +534,7 @@ private:
         stopTimer();
         juce::String summary;
         summary << "robot " << opt.mode << " done: " << steps << " actions in " << juce::String ((now() - started) / 1000.0, 1) << " s";
-        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots") summary << ", " << passes << " passed, " << failures << " failed";
+        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant") summary << ", " << passes << " passed, " << failures << " failed";
         log (summary);
         for (auto& [k, n] : counts) log ("  " + juce::String (n).paddedLeft (' ', 5) + "  " + k);
         report.add (summary);
@@ -1398,6 +1399,8 @@ private:
         buildAppearanceSteps();
         buildBuild36Steps();
         buildPowerSteps();
+        buildAssistantSteps();
+        buildSilenceSteps();
         buildCommandSteps();
     }
 
@@ -2474,6 +2477,169 @@ private:
     te::Plugin::Ptr freezePlugin;
     te::AudioTrack* freezeTrack() { return edit() ? dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit(), freezeTrackId)) : nullptr; }
     bool frozenNow() { auto* t = freezeTrack(); return t != nullptr && tonkori::power::isFrozen (*t); }
+
+    //==============================================================================
+    // AI: the Assistant window against a scripted Claude (no network, no keychain)
+    juce::CriticalSection aiLock;
+    std::vector<tonkori::ai::Response> aiScript;
+    juce::StringArray aiBodies;
+    float aiFaderBefore = 0.0f;
+
+    tonkori::ui::AssistantPanel* assistant() const
+    {
+        return mc.assistantWindow != nullptr ? dynamic_cast<tonkori::ui::AssistantPanel*> (mc.assistantWindow->getContentComponent()) : nullptr;
+    }
+    static tonkori::ai::Response aiAnswer (const juce::String& content, const char* stop)
+    {
+        return { 200, "{\"id\":\"msg_r\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"m\",\"content\":" + content + ",\"stop_reason\":\"" + stop
+                          + "\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}", {} };
+    }
+    static tonkori::ai::Response aiWords (const juce::String& text) { return aiAnswer ("[{\"type\":\"text\",\"text\":\"" + text + "\"}]", "end_turn"); }
+    static tonkori::ai::Response aiFader (double db)
+    {
+        return aiAnswer ("[{\"type\":\"tool_use\",\"id\":\"toolu_r\",\"name\":\"set_track\",\"input\":{\"track\":1,\"fader_db\":" + juce::String (db, 1) + "}}]", "tool_use");
+    }
+    void aiPlay (std::vector<tonkori::ai::Response> script) { const juce::ScopedLock sl (aiLock); aiScript = std::move (script); aiBodies.clear(); }
+    int aiSent() { const juce::ScopedLock sl (aiLock); return aiBodies.size(); }
+    float aiFader() { auto* vp = tracks().isEmpty() ? nullptr : tracks().getFirst()->getVolumePlugin(); return vp != nullptr ? vp->getVolumeDb() : 0.0f; }
+
+    /** The Assistant steps on their own (a short run): a session with two tracks and audio, then the steps. */
+    void buildAssistantScript()
+    {
+        S ("New Session", [this] { answer (sessions().getChildFile ("Assistant")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("Assistant") ? juce::String() : juce::String ("no session"); }, 1000);
+        S ("Two tracks with audio", [this]
+           {
+               transaction ("assistant");
+               edit()->ensureNumberOfAudioTracks (2);
+               auto all = tracks();
+               all[0]->setName ("Lead Vocal"); all[1]->setName ("Bass");
+               all[0]->insertWaveClip ("Vox", tone, { { 0_tp, te::TimePosition::fromSeconds (4.0) }, {} }, false);
+               all[1]->insertWaveClip ("Bass", mono, { { 0_tp, te::TimePosition::fromSeconds (4.0) }, {} }, false);
+           },
+           [this] { return tracks().size() >= 2 ? juce::String() : juce::String ("no tracks"); }, 600);
+        buildAssistantSteps();
+        buildSilenceSteps();
+    }
+
+    //==============================================================================
+    // Remove Silence on a clip of sixteen drum hits with 200 ms of nothing between them
+    te::EditItemID silenceTrackId;
+    te::AudioTrack* silenceTrack() { return edit() != nullptr ? dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit(), silenceTrackId)) : nullptr; }
+
+    void buildSilenceSteps()
+    {
+        S ("Remove Silence: a clip of drum hits, selected", [this]
+           {
+               transaction ("silence track");
+               edit()->ensureNumberOfAudioTracks (tracks().size() + 1);
+               auto* t = tracks().getLast();
+               t->setName ("Robot Silence");
+               silenceTrackId = t->itemID;
+               if (auto c = t->insertWaveClip ("Hits", drums, { { 0_tp, te::TimePosition::fromSeconds (4.0) }, {} }, false)) mc.selectionManager.selectOnly (c.get());
+           },
+           [this] { auto* t = silenceTrack(); return t != nullptr && t->getClips().size() == 1 ? juce::String() : juce::String ("no clip"); }, 600);
+        S ("Remove Silence cuts it into its sixteen hits, behind a progress window", [this]
+           {
+               tonkori::silence::Options o; o.thresholdDb = -45; o.minSilenceMs = 100; o.prePadMs = 5; o.postPadMs = 20; o.fadeMs = 3;
+               mc.runRemoveSilence (o);
+           },
+           [this]
+           {
+               auto* t = silenceTrack();
+               if (t == nullptr) return juce::String ("no track");
+               return t->getClips().size() == 16 && mc.statusBar.lastMessage().contains ("16 pieces kept") ? juce::String() : juce::String (t->getClips().size()) + " clips; " + mc.statusBar.lastMessage();
+           }, 1200);
+        S ("Remove Silence: one Undo brings the clip back", [this] { invoke (Cmd::undo); },
+           [this] { auto* t = silenceTrack(); return t != nullptr && t->getClips().size() == 1 ? juce::String() : juce::String ("not one clip"); }, 500);
+    }
+
+    void buildAssistantSteps()
+    {
+        namespace ai = tonkori::ai;
+        S ("Assistant: the window opens with AI off", [this]
+           {
+               mc.assistantWindow = nullptr;
+               mc.props().setValue ("tkAiMode", 0);
+               mc.assistantKey = [] { return juce::String ("robot-key"); };
+               mc.assistantTransport = [this] (const ai::Request& rq, const std::function<bool()>&)
+               {
+                   const juce::ScopedLock sl (aiLock);
+                   aiBodies.add (rq.body);
+                   const int i = aiBodies.size() - 1;
+                   return i < (int) aiScript.size() ? aiScript[(size_t) i] : aiWords ("Done.");
+               };
+               aiPlay ({ aiWords ("Hello.") });
+               invoke (Cmd::assistantWindow);
+           },
+           [this] { auto* a = assistant(); return a != nullptr && a->isShowing() && a->mode() == ai::Mode::off ? juce::String() : juce::String ("not open, or not off"); }, 600);
+        S ("Assistant, Off: asking sends nothing", [this] { if (auto* a = assistant()) a->sendText ("How many tracks are there?"); },
+           [this] { auto* a = assistant(); return a != nullptr && aiSent() == 0 && ! a->isBusy() ? juce::String() : "requests: " + juce::String (aiSent()); }, 500);
+        S ("Assistant, Act: Claude asks to move a fader and the plan waits for a click", [this]
+           {
+               aiFaderBefore = aiFader();
+               aiPlay ({ aiFader (-9.0), aiWords ("Track 1 is down to -9 dB.") });
+               if (auto* a = assistant()) { a->setMode (ai::Mode::act); a->sendText ("Bring track 1 down to -9"); }
+           },
+           [this]
+           {
+               auto* a = assistant();
+               if (a == nullptr || ! a->planShowing()) return juce::String ("no plan showing");
+               return std::abs (aiFader() - aiFaderBefore) < 0.01f ? juce::String() : juce::String ("the fader moved before the click");
+           }, 900);
+        S ("Assistant: Apply moves the fader, and Claude says so", [this] { if (auto* a = assistant()) a->decide (true); },
+           [this]
+           {
+               auto* a = assistant();
+               if (a == nullptr || a->isBusy()) return juce::String ("still busy");
+               if (std::abs (aiFader() + 9.0f) > 0.1f) return "fader at " + juce::String (aiFader(), 1);
+               return aiSent() == 2 && a->transcriptText().contains ("down to -9 dB") ? juce::String() : juce::String ("the exchange didn't finish");
+           }, 1200);
+        S ("Assistant: one Undo puts the fader back", [this] { invoke (Cmd::undo); },
+           [this] { return std::abs (aiFader() - aiFaderBefore) < 0.05f ? juce::String() : "fader at " + juce::String (aiFader(), 1); }, 500);
+        S ("Assistant: another change is proposed", [this] { aiPlay ({ aiFader (-20.0), aiWords ("Left as it was.") }); if (auto* a = assistant()) a->sendText ("Now to -20"); },
+           [this] { auto* a = assistant(); return a != nullptr && a->planShowing() ? juce::String() : juce::String ("no plan showing"); }, 900);
+        S ("Assistant: Don't leaves the fader alone", [this] { if (auto* a = assistant()) a->decide (false); },
+           [this]
+           {
+               auto* a = assistant();
+               if (a == nullptr || a->isBusy()) return juce::String ("still busy");
+               return std::abs (aiFader() - aiFaderBefore) < 0.05f && a->transcriptText().contains ("Left as it was") ? juce::String() : "fader at " + juce::String (aiFader(), 1);
+           }, 1200);
+        S ("Assistant, Advise: Claude is handed only the tools that read", [this]
+           {
+               aiPlay ({ aiWords ("There are tracks.") });
+               if (auto* a = assistant()) { a->setMode (ai::Mode::advise); a->sendText ("What is in this session?"); }
+           },
+           [this]
+           {
+               const juce::ScopedLock sl (aiLock);
+               if (aiBodies.isEmpty()) return juce::String ("nothing was sent");
+               const auto body = juce::JSON::parse (aiBodies[0]);
+               juce::StringArray names;
+               if (auto* t = body["tools"].getArray()) for (auto& tool : *t) names.add (tool["name"].toString());
+               names.sort (true);
+               return names.joinIntoString (",") == "measure_mix,plugin_parameters,session_overview" && ! aiBodies[0].contains ("robot-key") ? juce::String() : "tools: " + names.joinIntoString (",");
+           }, 900);
+        S ("Assistant, Local: Measure the mix gives figures and contacts nobody", [this]
+           {
+               aiPlay ({});
+               if (auto* a = assistant()) a->setMode (ai::Mode::local);
+               if (auto* a = assistant()) if (auto* b = findButton (a, "assistant.measure")) b->triggerClick();
+           },
+           [this] { auto* a = assistant(); return a != nullptr && aiSent() == 0 && a->transcriptText().contains ("LUFS integrated") ? juce::String() : juce::String ("no figures, or a request was made"); }, 6000);
+        S ("Assistant: photographed in Act", [this]
+           {
+               auto* a = assistant();
+               if (a == nullptr) return;
+               a->setMode (ai::Mode::act);
+               juce::FileOutputStream o (opt.dir.getChildFile ("assistant.png"));
+               if (o.openedOk()) { o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (a->createComponentSnapshot (a->getLocalBounds()), o); }
+           },
+           [this] { return opt.dir.getChildFile ("assistant.png").existsAsFile() ? juce::String() : juce::String ("no picture"); }, 400);
+        S ("Assistant: back to Off, and the window closes", [this] { if (auto* a = assistant()) a->setMode (ai::Mode::off); invoke (Cmd::assistantWindow); },
+           [this] { return mc.assistantWindow != nullptr && ! mc.assistantWindow->isVisible() && mc.props().getIntValue ("tkAiMode", -1) == 0 ? juce::String() : juce::String ("still open, or not off"); }, 500);
+    }
 
     void buildPowerSteps()
     {

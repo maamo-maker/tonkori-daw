@@ -46,6 +46,10 @@
 #include "model/TrackOrder.h"
 #include "engine/Power.h"
 #include "ui/PowerPanel.h"
+#include "ui/AssistantPanel.h"
+#include "ai/AiDawTools.h"
+#include "engine/MixAnalysis.h"
+#include "model/Silence.h"
 #include "model/Overwrite.h"
 #include "model/Crossfade.h"
 #include "model/Stretch.h"
@@ -140,7 +144,11 @@ namespace Cmd
         // a dropped clip replaces what it lands on
         overwriteOnDrop,
         // power: freeze, buffer modes, the Power window
-        freezeTrack, bufferTracking, bufferMixing, powerWindow
+        freezeTrack, bufferTracking, bufferMixing, powerWindow,
+        // AI: the Assistant window (its mode is Off until chosen there)
+        assistantWindow,
+        // clips: cut at the silences
+        removeSilence
     };
 }
 
@@ -294,6 +302,15 @@ private:
     void setFrozen (te::AudioTrack&, bool);
     void setBufferMode (bool mixing);
     void showPowerWindow();
+    void showAssistantWindow();
+    /** Clip > Remove Silence: asks for the settings, then cuts the selected audio clips at their silences. */
+    void removeSilence();
+    void runRemoveSilence (const tonkori::silence::Options&);
+    /** Renders the loop (if on) or the whole session through the master and measures it. False: error says why. */
+    bool measureMix (tonkori::mix::Figures&, juce::String& what, juce::String& error);
+    std::unique_ptr<ToolWindow> assistantWindow;
+    tonkori::ai::Transport assistantTransport;             // a robot's scripted Claude; empty: HTTPS
+    std::function<juce::String()> assistantKey;            // a robot's; empty: the keychain
     bool monitoringInInterface() const;
 
     // CD mastering: the CD / DDP window, DDP, WAV + cue, CD-R (MainCd.inc)

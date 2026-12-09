@@ -162,7 +162,7 @@ target_sources(TonkoriDAW PRIVATE
 if (APPLE)
     target_sources(TonkoriDAW PRIVATE src/platform/CdBurner.mm src/platform/MacFiles.mm)
     set_source_files_properties(src/platform/CdBurner.mm src/platform/MacFiles.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-deprecated-declarations")
-    target_link_libraries(TonkoriDAW PRIVATE "-framework DiscRecording" "-framework DiscRecordingUI")
+    target_link_libraries(TonkoriDAW PRIVATE "-framework DiscRecording" "-framework DiscRecordingUI" "-framework Security")
 endif()
 
 # Music font for the score view: Bravura (Steinberg, SIL Open Font License, see resources/fonts)
@@ -198,6 +198,7 @@ if (TONKORI_BUILD_TESTS)
     # On the Mac the test also scans Apple's Audio Units through the plug-in scan helper code.
     # It also hosts the Tonkori Notes VST3 (live mode, and ARA through the engine, as the app does).
     if (APPLE)
+        target_link_libraries(TonkoriSelfTest PRIVATE "-framework Security")
         target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_AU=1)
     else()
         target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_AU=0)

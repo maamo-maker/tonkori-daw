@@ -580,6 +580,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M22Tests.inc"
 #include "M23Tests.inc"
 #include "M24Tests.inc"
+#include "M25Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -752,6 +753,11 @@ int main (int argc, char* argv[])
                 std::cout << "[47] AI: modes, the request, the tool exchange, approvals, errors (against a scripted Claude)" << std::endl;
                 aitest::tests (dir);
                 aitest::dawTests (engine, dir);
+            }
+            if (all || only.contains ("48"))
+            {
+                std::cout << "[48] Remove Silence: finding the sounds, cutting a clip, undo, closing gaps, presets" << std::endl;
+                silencetest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

@@ -10,6 +10,7 @@
 
 #include "ai/AiCore.h"
 #include "ai/AiDawTools.h"
+#include "engine/MixAnalysis.h"
 
 namespace aitest
 {
@@ -105,7 +106,7 @@ namespace aitest
             const auto* tools = body["tools"].getArray();
             const bool request = rq.url == "https://api.anthropic.com/v1/messages" && rq.headers["Authorization"] == "Bearer sk-test-KEY-123"
                                   && rq.headers["anthropic-version"] == "2026-10-21" && rq.headers["Content-Type"] == "application/json"
-                                  && body["model"].toString() == "claude-sonnet-5-5" && (int) body["max_tokens"] > 0 && body["system"].toString().length() > 100
+                                  && body["model"].toString() == "claude-sonnet-5-5" && (int) body["max_tokens"] > 0 && body["system"][0]["type"].toString() == "text" && body["system"][0]["text"].toString().length() > 100
                                   && body["messages"][0]["role"].toString() == "user" && body["messages"][0]["content"].toString() == "How many tracks?";
             check (why.isEmpty() && request && r.said.contains ("Claude: Three tracks."), "AI: the request goes to the documented endpoint with the documented headers and body, and the answer is shown");
             bool leaked = rq.body.contains ("sk-test");
@@ -285,6 +286,34 @@ namespace aitest
         const bool removed = e.isEmpty() && r["removed"].toString() == "Compressor" && ai::daw::inserts (tracks[0]->pluginList).isEmpty();
         call ("remove_insert", "{\"track\":7,\"slot\":1}", e);
         check (bypassed && marked && removed && e.contains ("no track 7"), "AI tools: bypass, a marker at 12.5 s, and removing the insert all show in the session; a track that isn't there is answered in words");
+
+        // the mix's figures: a file with known content
+        {
+            const double rate = 48000.0;
+            juce::AudioBuffer<float> b (2, (int) (rate * 8.0));
+            for (int i = 0; i < b.getNumSamples(); ++i)
+            {
+                const double t = i / rate;
+                const float tone = 0.1f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 1000.0 * t), low = 0.05f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 63.0 * t);
+                b.setSample (0, i, tone + low); b.setSample (1, i, tone - low);      // 1 kHz in the middle, 63 Hz out of phase
+            }
+            auto file = dir.getChildFile ("mix-figures.wav"); file.deleteFile();
+            {
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (file), rate, 2, 32, {}, 0));
+                w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            }
+            juce::AudioFormatManager fm; fm.registerBasicFormats();
+            const auto f = tonkori::mix::analyse (file, fm);
+            // 1 kHz at 0.1 peak is -23.0 dBFS RMS; 63 Hz at 0.05 is -29.0; correlation = (0.005 - 0.00125) / (0.005 + 0.00125) = 0.6
+            check (f.complete && std::abs (f.octaveDb[5] + 23.0) < 0.3 && std::abs (f.octaveDb[1] + 29.0) < 0.3 && f.octaveDb[8] < -80.0
+                       && std::abs (f.correlation - 0.6) < 0.01 && std::abs (f.loud.integrated + 20.0) < 0.5 && std::abs (f.seconds - 8.0) < 0.01 && f.crestDb > 3.0 && f.crestDb < 6.5,
+                   "Mix figures: a 1 kHz tone and an out-of-phase 63 Hz tone read " + juce::String (f.octaveDb[5], 1) + " and " + juce::String (f.octaveDb[1], 1)
+                       + " dBFS in their octaves, correlation " + juce::String (f.correlation, 2) + ", " + juce::String (f.loud.integrated, 1) + " LUFS");
+            const auto v = tonkori::mix::toVar (f);
+            check (v["octaves"].size() == 10 && std::abs ((double) v["left_right_correlation"] - 0.6) < 0.01 && tonkori::mix::describe (f, "the test file").contains ("63 -6."),
+                   "Mix figures: the same figures as numbers for Claude and as words for the Local mode");
+        }
 
         int reads = 0, changes = 0, removes = 0;
         for (auto& t : tools) { reads += t.kind == ai::Tool::Kind::reads; changes += t.kind == ai::Tool::Kind::changes; removes += t.kind == ai::Tool::Kind::removes; }

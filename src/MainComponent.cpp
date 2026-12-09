@@ -197,6 +197,8 @@ namespace
             { Cmd::bufferTracking,     "Tracking Buffer (lowest latency)", "Transport", {} },
             { Cmd::bufferMixing,       "Mixing Buffer (most plug-ins)",    "Transport", {} },
             { Cmd::powerWindow,        "Power...",                "View", {} },
+            { Cmd::assistantWindow,    "Assistant...",            "View", {} },
+            { Cmd::removeSilence,      "Remove Silence...",       "Edit", {} },
             { Cmd::textSmaller,        "Smaller Text",            "View", { KP ('-', ctrlKey | altKey, 0) } },
             { Cmd::toggleInspector,    "Show/Hide Inspector",     "View", { KP ('i', cmdKey | altKey, 0) } },
             { Cmd::videoWindow,        "Show/Hide Video Window",  "View", { KP ('9', cmdKey | altKey, 0) } },
@@ -439,6 +441,7 @@ MainComponent::~MainComponent()
     insertPoint = nullptr;
     freezeGuard = nullptr;                  // it listens to the session: before the session goes
     powerWindow = nullptr;
+    assistantWindow = nullptr;              // its tools reach into the session
     edit = nullptr;
     {
         // temporary files go at quit, but a frozen track's audio stays (in its session's folder
@@ -2240,6 +2243,165 @@ void MainComponent::showPowerWindow()
     }
     powerWindow->setVisible (true);
     powerWindow->toFront (true);
+}
+
+void MainComponent::removeSilence()
+{
+    namespace sl = tonkori::silence;
+    if (edit == nullptr) return;
+    if (getSelectedAudioClips().isEmpty()) { statusBar.flashMessage ("Remove Silence: select an audio clip first"); return; }
+
+    auto& p = props();
+    sl::Options last;
+    last.thresholdDb = p.getDoubleValue ("tkSilenceThr", last.thresholdDb); last.minSilenceMs = p.getDoubleValue ("tkSilenceMin", last.minSilenceMs);
+    last.prePadMs = p.getDoubleValue ("tkSilencePre", last.prePadMs); last.postPadMs = p.getDoubleValue ("tkSilencePost", last.postPadMs);
+    last.fadeMs = p.getDoubleValue ("tkSilenceFade", last.fadeMs); last.closeGaps = p.getBoolValue ("tkSilenceClose", false);
+
+    auto* aw = new juce::AlertWindow ("Remove Silence",
+                                      "Cuts the selected clips at their silences. The audio files are not changed, and one Undo brings the clips back.",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    juce::StringArray names { "As last time" };
+    for (auto& pr : sl::presets()) names.add (pr.name);
+    aw->addComboBox ("preset", names, "Preset");
+    aw->addTextEditor ("thr", juce::String (last.thresholdDb, 1), "Silence is below (dB)");
+    aw->addTextEditor ("min", juce::String (last.minSilenceMs, 0), "And lasts at least (ms)");
+    aw->addTextEditor ("pre", juce::String (last.prePadMs, 0), "Keep before each sound (ms)");
+    aw->addTextEditor ("post", juce::String (last.postPadMs, 0), "Keep after each sound (ms)");
+    aw->addTextEditor ("fade", juce::String (last.fadeMs, 0), "Fade at each cut (ms)");
+    aw->addComboBox ("gaps", { "Leave the gaps", "Close the gaps" }, "Afterwards");
+    aw->getComboBoxComponent ("gaps")->setSelectedItemIndex (last.closeGaps ? 1 : 0, juce::dontSendNotification);
+    auto fill = [aw] (const sl::Options& o)
+    {
+        aw->getTextEditor ("thr")->setText (juce::String (o.thresholdDb, 1)); aw->getTextEditor ("min")->setText (juce::String (o.minSilenceMs, 0));
+        aw->getTextEditor ("pre")->setText (juce::String (o.prePadMs, 0)); aw->getTextEditor ("post")->setText (juce::String (o.postPadMs, 0));
+        aw->getTextEditor ("fade")->setText (juce::String (o.fadeMs, 0));
+        aw->getComboBoxComponent ("gaps")->setSelectedItemIndex (o.closeGaps ? 1 : 0, juce::dontSendNotification);
+    };
+    aw->getComboBoxComponent ("preset")->onChange = [aw, fill, last]
+    {
+        const int i = aw->getComboBoxComponent ("preset")->getSelectedItemIndex();
+        fill (i <= 0 ? last : sl::presets()[(size_t) juce::jmin (i - 1, (int) sl::presets().size() - 1)].o);
+    };
+    aw->addButton ("Remove Silence", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
+    {
+        if (r == 0 || edit == nullptr) return;
+        sl::Options o;
+        o.thresholdDb = juce::jlimit (-90.0, 0.0, aw->getTextEditorContents ("thr").getDoubleValue());
+        o.minSilenceMs = juce::jlimit (10.0, 60000.0, aw->getTextEditorContents ("min").getDoubleValue());
+        o.prePadMs = juce::jlimit (0.0, 5000.0, aw->getTextEditorContents ("pre").getDoubleValue());
+        o.postPadMs = juce::jlimit (0.0, 5000.0, aw->getTextEditorContents ("post").getDoubleValue());
+        o.fadeMs = juce::jlimit (0.0, 500.0, aw->getTextEditorContents ("fade").getDoubleValue());
+        o.closeGaps = aw->getComboBoxComponent ("gaps")->getSelectedItemIndex() == 1;
+        auto& pp = props();
+        pp.setValue ("tkSilenceThr", o.thresholdDb); pp.setValue ("tkSilenceMin", o.minSilenceMs); pp.setValue ("tkSilencePre", o.prePadMs);
+        pp.setValue ("tkSilencePost", o.postPadMs); pp.setValue ("tkSilenceFade", o.fadeMs); pp.setValue ("tkSilenceClose", o.closeGaps);
+        runRemoveSilence (o);
+    }), true);
+}
+
+void MainComponent::runRemoveSilence (const tonkori::silence::Options& o)
+{
+    namespace sl = tonkori::silence;
+    if (edit == nullptr) return;
+
+    // what to read, gathered here; the reading happens behind a progress window (Cancel, Esc); the cutting back here
+    struct Job { te::EditItemID clip; sl::Span span; std::vector<juce::Range<double>> sounds; };
+    std::vector<Job> jobs;
+    sl::Outcome out;
+    for (auto* c : getSelectedAudioClips())
+    {
+        auto* w = dynamic_cast<te::WaveAudioClip*> (c);
+        if (w == nullptr || ! sl::canCut (*w)) { ++out.skipped; continue; }
+        jobs.push_back ({ w->itemID, sl::spanOf (*w), {} });
+    }
+    if (jobs.empty()) { statusBar.flashMessage ("Remove Silence: stretched, looped and reversed clips are left alone"); return; }
+
+    auto& fm = engine.getAudioFileFormatManager().readFormatManager;
+    const bool found = tonkori::runWithProgress ("Finding the silences...", [&] (std::function<bool (double)> progress)
+    {
+        for (size_t i = 0; i < jobs.size(); ++i)
+        {
+            bool stopped = false, unreadable = false;
+            jobs[i].sounds = sl::soundIn (jobs[i].span, fm, o, [&] (double p) { return progress (((double) i + p) / (double) jobs.size()); }, stopped, unreadable);
+            if (stopped) return false;
+            if (unreadable) jobs[i].clip = {};
+        }
+        return true;
+    });
+    if (! found) { cancelledSo ("Remove Silence"); return; }
+
+    edit->getUndoManager().beginNewTransaction ("Remove Silence");
+    for (auto& j : jobs)
+    {
+        auto* w = j.clip.isValid() ? dynamic_cast<te::WaveAudioClip*> (te::findClipForID (*edit, j.clip)) : nullptr;
+        if (w == nullptr) { ++out.skipped; continue; }
+        sl::apply (*w, j.span, j.sounds, o, out);
+    }
+    te::SelectableList kept;
+    for (auto* c : out.kept) kept.add (c);
+    selectionManager.select (kept);
+    statusBar.flashMessage ("Remove Silence: " + juce::String (out.removedSeconds, 1) + " s removed, " + juce::String (out.pieces) + (out.pieces == 1 ? " piece" : " pieces") + " kept"
+                                + (out.skipped > 0 ? "; " + juce::String (out.skipped) + " left alone (stretched, looped, reversed or unreadable)" : juce::String())
+                                + ". One Undo brings it back");
+}
+
+void MainComponent::showAssistantWindow()
+{
+    if (hideIfShowing (assistantWindow.get())) return;
+    if (assistantWindow == nullptr)
+    {
+        tonkori::ui::AssistantPanel::Host host;
+        host.transport = assistantTransport;
+        host.key = assistantKey;
+        host.tools = [this]
+        {
+            auto tools = tonkori::ai::dawTools ([this] { return edit.get(); });
+            tonkori::ai::Tool m;
+            m.name = "measure_mix";
+            m.description = "Renders the loop (if the loop is on) or the whole session through the master and measures it on this Mac: integrated and short-term loudness (LUFS), loudness range, "
+                            "true peak, sample peak, crest factor, left-right correlation, and the RMS level of ten octaves from 31.5 Hz to 16 kHz. Takes a few seconds. No audio is sent anywhere, only these numbers.";
+            m.kind = tonkori::ai::Tool::Kind::reads;
+            m.inputSchema = tonkori::ai::schema ({});
+            m.run = [this] (const juce::var&, juce::String& error) -> juce::var
+            {
+                tonkori::mix::Figures f; juce::String what;
+                if (! measureMix (f, what, error)) return {};
+                auto v = tonkori::mix::toVar (f);
+                v.getDynamicObject()->setProperty ("measured", what);
+                return v;
+            };
+            tools.push_back (m);
+            return tools;
+        };
+        host.measure = [this] (std::function<void (const juce::String&)> done)
+        {
+            tonkori::mix::Figures f; juce::String what, error;
+            done (measureMix (f, what, error) ? tonkori::mix::describe (f, what) : error);
+        };
+        assistantWindow = std::make_unique<ToolWindow> ("Assistant", new tonkori::ui::AssistantPanel (props(), host), true, commandManager.getKeyMappings());
+    }
+    assistantWindow->setVisible (true);
+    assistantWindow->toFront (true);
+}
+
+bool MainComponent::measureMix (tonkori::mix::Figures& f, juce::String& what, juce::String& error)
+{
+    if (edit == nullptr) { error = "No session is open."; return false; }
+    auto& tr = edit->getTransport();
+    te::TimeRange range (te::TimePosition(), te::TimePosition() + edit->getLength());
+    what = "the whole session";
+    if (tr.looping.get() && tr.getLoopRange().getLength().inSeconds() > 0.5) { range = tr.getLoopRange(); what = "the loop"; }
+    if (range.getLength().inSeconds() < 0.2) { error = "There is nothing to measure yet."; return false; }
+    const auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tonkori-measure-" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)) + ".wav");
+    const auto out = renderRange (range, temp, 32, te::getAllTracks (*edit), true);
+    if (! out.existsAsFile()) { error = tonkori::progressWasCancelled() ? "Stopped." : "The mix could not be rendered."; return false; }
+    auto& fm = engine.getAudioFileFormatManager().readFormatManager;
+    const bool ok = tonkori::runWithProgress ("Measuring the mix...", [&] (std::function<bool (double)> progress) { f = tonkori::mix::analyse (out, fm, progress); return f.complete; });
+    out.deleteFile();
+    if (! ok) { error = "Stopped."; return false; }
+    return true;
 }
 
 void MainComponent::showMeterBridge()
@@ -4165,6 +4327,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             break;
         }
         case Cmd::powerWindow:     info.setTicked (powerWindow != nullptr && powerWindow->isVisible()); break;
+        case Cmd::assistantWindow: info.setTicked (assistantWindow != nullptr && assistantWindow->isVisible()); break;
         case Cmd::textSmaller:     info.setActive (getTextSizeStep() > 0); break;
         case Cmd::toggleInspector: info.setTicked (view->showInspector); break;
         case Cmd::toggleAutoFade:  info.setTicked (fades::isAutoFadeOn (*edit)); break;
@@ -4277,6 +4440,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::bufferTracking:  setBufferMode (false); break;
         case Cmd::bufferMixing:    setBufferMode (true); break;
         case Cmd::powerWindow:     showPowerWindow(); break;
+        case Cmd::assistantWindow: showAssistantWindow(); break;
+        case Cmd::removeSilence:   removeSilence(); break;
         case Cmd::sdSrcIn:  setSourceDestPoint (0); break;
         case Cmd::sdSrcOut: setSourceDestPoint (1); break;
         case Cmd::sdDstIn:  setSourceDestPoint (2); break;
@@ -4598,7 +4763,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 2:   // Clip
         {
-            add (m, { Cmd::rename, Cmd::deactivate, Cmd::reverseClip }); m.addSeparator();
+            add (m, { Cmd::rename, Cmd::deactivate, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
             add (m, { Cmd::overwriteOnDrop }); m.addSeparator();
             juce::PopupMenu fadesMenu;
             add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();
@@ -4751,7 +4916,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         }
         case 9:   // Window
-            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow }); m.addSeparator();
+            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
             {
                 juce::PopupMenu sizes;

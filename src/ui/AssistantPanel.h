@@ -1,0 +1,366 @@
+#pragma once
+
+#include "../ai/AiCore.h"
+#include "Theme.h"
+
+/*  Window > Assistant: the AI mode (Off, Local, Advise, Act), the key, the model, and the
+    conversation. Claude's side runs on a worker thread; tools run on the message thread and
+    changes wait for a click on the plan. Closing the window or turning the mode down stops
+    an exchange where it stands. */
+
+namespace tonkori::ui
+{
+    class AssistantPanel : public juce::Component
+    {
+    public:
+        struct Host
+        {
+            std::function<std::vector<ai::Tool>()> tools;                 // the DAW's
+            std::function<juce::String()> key;                            // the keychain's, unless a test says otherwise
+            ai::Transport transport;                                      // HTTPS, unless a test says otherwise
+            std::function<void (std::function<void (const juce::String&)>)> measure;     // Local: measure the mix, then call back with the figures
+        };
+
+        AssistantPanel (juce::PropertiesFile& p, Host h) : props (p), host (std::move (h)), link (std::make_shared<Link>())
+        {
+            setComponentID ("assistant.panel");
+            link->settings = ai::loadSettings (props);
+            link->panel = this;
+            if (! host.key) host.key = [] { return ai::keys::load(); };
+
+            for (int i = 0; i < 4; ++i)
+            {
+                auto* b = modes.add (new juce::TextButton (ai::modeName ((ai::Mode) i)));
+                b->setComponentID ("assistant.mode." + ai::modeName ((ai::Mode) i).toLowerCase());
+                b->setClickingTogglesState (true);
+                b->setRadioGroupId (4101);
+                b->setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < 3 ? juce::Button::ConnectedOnRight : 0));
+                b->setTooltip (ai::modeBlurb ((ai::Mode) i));
+                b->onClick = [this, i] { if (modes[i]->getToggleState()) setMode ((ai::Mode) i); };
+                addAndMakeVisible (b);
+            }
+            blurb.setColour (juce::Label::textColourId, colours::textDim);
+            blurb.setFont (font (12.5f));
+            addAndMakeVisible (blurb);
+
+            keyState.setColour (juce::Label::textColourId, colours::textDim);
+            keyState.setFont (font (12.5f));
+            addAndMakeVisible (keyState);
+            setKey.setButtonText ("Set key" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
+            setKey.onClick = [this] { askForKey(); };
+            removeKey.setButtonText ("Remove");
+            removeKey.onClick = [this] { ai::keys::remove(); refresh(); };
+            for (auto& m : ai::modelChoices()) model.addItem (m.name, model.getNumItems() + 1);
+            model.setEditableText (true);
+            model.setTooltip ("The Claude model. Pick one, or type a model's identifier.");
+            model.onChange = [this]
+            {
+                auto id = model.getText().trim();
+                for (auto& m : ai::modelChoices()) if (id == m.name) id = m.id;
+                change ([&] (ai::Settings& s) { if (id.isNotEmpty()) s.model = id; });
+            };
+            askFirst.setButtonText ("Ask before changes");
+            askFirst.setTooltip ("Show each change as a plan and wait for a click. Removals always ask.");
+            askFirst.onClick = [this] { change ([&] (ai::Settings& s) { s.askBeforeChanges = askFirst.getToggleState(); }); };
+            for (auto* c : std::initializer_list<juce::Component*> { &setKey, &removeKey, &model, &askFirst }) addAndMakeVisible (c);
+
+            transcript.setMultiLine (true); transcript.setReadOnly (true); transcript.setScrollbarsShown (true); transcript.setCaretVisible (false);
+            transcript.setFont (font (13.5f));
+            transcript.setComponentID ("assistant.transcript");
+            addAndMakeVisible (transcript);
+
+            planText.setColour (juce::Label::textColourId, colours::text);
+            planText.setFont (font (13.0f));
+            planText.setJustificationType (juce::Justification::topLeft);
+            apply.setButtonText ("Apply"); apply.setComponentID ("assistant.apply");
+            deny.setButtonText ("Don't"); deny.setComponentID ("assistant.deny");
+            apply.onClick = [this] { decide (true); };
+            deny.onClick = [this] { decide (false); };
+            for (auto* c : std::initializer_list<juce::Component*> { &planText, &apply, &deny }) addChildComponent (c);
+
+            input.setMultiLine (true); input.setReturnKeyStartsNewLine (false);
+            input.setFont (font (13.5f));
+            input.setTextToShowWhenEmpty ("Ask about the session, or say what you want done", colours::textFaint);
+            input.onReturnKey = [this] { sendOrStop(); };
+            input.setComponentID ("assistant.input");
+            addAndMakeVisible (input);
+            send.onClick = [this] { sendOrStop(); };
+            send.setComponentID ("assistant.send");
+            fresh.setButtonText ("New"); fresh.setTooltip ("Start a new conversation");
+            fresh.onClick = [this] { if (! busy) { link->talk->clear(); transcript.clear(); logLines.clear(); } };
+            sent.setButtonText ("What was sent"); sent.setTooltip ("Everything this conversation sent to Claude and received, word for word");
+            sent.onClick = [this] { showLog(); };
+            measure.setComponentID ("assistant.measure");
+            measure.setButtonText ("Measure the mix"); measure.setTooltip ("Loudness, true peak, tonal balance and width of the loop or the whole session, measured on this Mac");
+            measure.onClick = [this]
+            {
+                if (! host.measure) return;
+                append ("Local", "Measuring" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
+                host.measure ([safe = juce::Component::SafePointer<AssistantPanel> (this)] (const juce::String& figures) { if (safe != nullptr) safe->append ("Local", figures); });
+            };
+            for (auto* c : std::initializer_list<juce::Component*> { &send, &fresh, &sent, &measure }) addAndMakeVisible (c);
+
+            makeConversation();
+            refresh();
+            setSize (560, 680);
+        }
+
+        ~AssistantPanel() override
+        {
+            link->gone = true; link->stop = true;
+            link->decided.signal();
+        }
+
+        //==============================================================================
+        ai::Mode mode() const { const juce::ScopedLock sl (link->lock); return link->settings.mode; }
+
+        void setMode (ai::Mode m)
+        {
+            change ([m] (ai::Settings& s) { s.mode = m; });
+            if (m < ai::Mode::advise && busy) { link->stop = true; link->decided.signal(); }       // turning it down stops what is running
+            refresh();
+        }
+
+        // for the robot
+        bool isBusy() const noexcept { return busy; }
+        bool planShowing() const { return apply.isVisible(); }
+        juce::String transcriptText() const { return transcript.getText(); }
+        int requestsMade() const { return link->talk->requestsMade(); }
+        void sendText (const juce::String& text) { input.setText (text, false); sendOrStop(); }
+        void decide (bool yes)
+        {
+            if (! planShowing()) return;
+            link->approved = yes;
+            showPlanControls (false);
+            if (! yes) append ("You", "Don't.");
+            link->decided.signal();
+        }
+
+        void paint (juce::Graphics& g) override { g.fillAll (colours::panel); }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (12);
+            auto top = r.removeFromTop (26);
+            const int w = juce::jmin (88, top.getWidth() / 4);
+            for (auto* b : modes) b->setBounds (top.removeFromLeft (w));
+            r.removeFromTop (4);
+            blurb.setBounds (r.removeFromTop (20));
+            r.removeFromTop (4);
+            auto keys = r.removeFromTop (24);
+            const bool claude = mode() >= ai::Mode::advise;
+            for (auto* c : std::initializer_list<juce::Component*> { &keyState, &setKey, &removeKey, &model }) c->setVisible (claude);
+            askFirst.setVisible (mode() == ai::Mode::act);
+            setKey.setBounds (keys.removeFromRight (84)); keys.removeFromRight (4);
+            removeKey.setBounds (keys.removeFromRight (70)); keys.removeFromRight (8);
+            model.setBounds (keys.removeFromRight (180)); keys.removeFromRight (8);
+            keyState.setBounds (keys);
+            r.removeFromTop (4);
+            askFirst.setBounds (r.removeFromTop (22).removeFromLeft (190));
+            r.removeFromTop (6);
+
+            auto bottom = r.removeFromBottom (26);
+            send.setBounds (bottom.removeFromRight (72)); bottom.removeFromRight (6);
+            fresh.setBounds (bottom.removeFromLeft (52)); bottom.removeFromLeft (6);
+            sent.setBounds (bottom.removeFromLeft (112)); bottom.removeFromLeft (6);
+            measure.setBounds (bottom.removeFromLeft (126));
+            r.removeFromBottom (6);
+            input.setBounds (r.removeFromBottom (64));
+            r.removeFromBottom (6);
+            if (planShowing())
+            {
+                auto plan = r.removeFromBottom (juce::jlimit (64, 180, 34 + 18 * planLines));
+                auto buttons = plan.removeFromBottom (26);
+                deny.setBounds (buttons.removeFromRight (72)); buttons.removeFromRight (6);
+                apply.setBounds (buttons.removeFromRight (72));
+                planText.setBounds (plan);
+                r.removeFromBottom (6);
+            }
+            transcript.setBounds (r);
+        }
+
+    private:
+        /** What the worker thread and the window share; it outlives the window if a request is still in the air. */
+        struct Link
+        {
+            juce::CriticalSection lock;
+            ai::Settings settings;
+            std::atomic<bool> stop { false }, gone { false }, approved { false };
+            juce::WaitableEvent decided;
+            std::unique_ptr<ai::Conversation> talk;
+            juce::Component::SafePointer<AssistantPanel> panel;           // message thread only
+        };
+
+        juce::PropertiesFile& props;
+        Host host;
+        std::shared_ptr<Link> link;
+        juce::OwnedArray<juce::TextButton> modes;
+        juce::Label blurb, keyState, planText;
+        juce::TextButton setKey, removeKey, apply, deny, send, fresh, sent, measure;
+        juce::ToggleButton askFirst;
+        juce::ComboBox model;
+        juce::TextEditor transcript, input;
+        juce::StringArray logLines;
+        bool busy = false;
+        int planLines = 1;
+
+        void change (const std::function<void (ai::Settings&)>& edit)
+        {
+            ai::Settings now;
+            { const juce::ScopedLock sl (link->lock); edit (link->settings); now = link->settings; }
+            ai::saveSettings (props, now);
+        }
+
+        void refresh()
+        {
+            ai::Settings s;
+            { const juce::ScopedLock sl (link->lock); s = link->settings; }
+            for (int i = 0; i < 4; ++i) modes[i]->setToggleState (i == (int) s.mode, juce::dontSendNotification);
+            blurb.setText (ai::modeBlurb (s.mode), juce::dontSendNotification);
+            const bool has = s.mode >= ai::Mode::advise && host.key().isNotEmpty();
+            keyState.setText (has ? (ai::keys::kept() ? "API key: in the keychain" : "API key: held for this run") : "No API key yet", juce::dontSendNotification);
+            removeKey.setEnabled (has);
+            juce::String shown = s.model;
+            for (auto& m : ai::modelChoices()) if (s.model == m.id) shown = m.name;
+            model.setText (shown, juce::dontSendNotification);
+            askFirst.setToggleState (s.askBeforeChanges, juce::dontSendNotification);
+            send.setButtonText (busy ? "Stop" : "Send");
+            send.setEnabled (busy || s.mode >= ai::Mode::advise);
+            input.setEnabled (s.mode >= ai::Mode::advise);
+            measure.setVisible (host.measure != nullptr);
+            measure.setEnabled (s.mode >= ai::Mode::local && ! busy);
+            resized();
+        }
+
+        void makeConversation()
+        {
+            std::weak_ptr<Link> w = link;
+            ai::Conversation::Host ch;
+            ch.settings = [w] { if (auto l = w.lock()) { const juce::ScopedLock sl (l->lock); return l->settings; } return ai::Settings(); };
+            ch.apiKey = host.key;
+            ch.cancelled = [w] { auto l = w.lock(); return l == nullptr || l->stop.load() || l->gone.load(); };
+            ch.say = [w] (const juce::String& who, const juce::String& text)
+            {
+                juce::MessageManager::callAsync ([w, who, text] { if (auto l = w.lock()) if (auto* p = l->panel.getComponent()) p->append (who, text); });
+            };
+            ch.log = [w] (const juce::String& line)
+            {
+                juce::MessageManager::callAsync ([w, line] { if (auto l = w.lock()) if (auto* p = l->panel.getComponent()) p->logLine (line); });
+            };
+            ch.runTool = [w] (const ai::Tool& t, const juce::var& in, juce::String& error) -> juce::var
+            {
+                struct Out { juce::var result; juce::String error; juce::WaitableEvent done; };
+                auto l = w.lock();
+                if (l == nullptr || l->gone) { error = "The Assistant window was closed."; return {}; }
+                auto out = std::make_shared<Out>();
+                juce::MessageManager::callAsync ([w, out, run = t.run, in]
+                {
+                    auto l2 = w.lock();
+                    if (l2 != nullptr && ! l2->gone && run) out->result = run (in, out->error);
+                    else out->error = "The Assistant window was closed.";
+                    out->done.signal();
+                });
+                while (! out->done.wait (100)) if (l->gone) { error = "The Assistant window was closed."; return {}; }
+                error = out->error;
+                return out->result;
+            };
+            ch.approve = [w] (const juce::StringArray& plan)
+            {
+                auto l = w.lock();
+                if (l == nullptr || l->gone) return false;
+                l->decided.reset(); l->approved = false;
+                juce::MessageManager::callAsync ([w, plan] { if (auto l2 = w.lock()) if (auto* p = l2->panel.getComponent()) p->showPlan (plan); });
+                while (! l->decided.wait (100)) if (l->stop || l->gone) return false;
+                return l->approved.load();
+            };
+            link->talk = std::make_unique<ai::Conversation> (host.tools ? host.tools() : std::vector<ai::Tool>(), host.transport ? host.transport : ai::httpsTransport(), ch);
+        }
+
+        void sendOrStop()
+        {
+            if (busy) { link->stop = true; link->decided.signal(); return; }
+            const auto text = input.getText().trim();
+            if (text.isEmpty() || mode() < ai::Mode::advise) return;
+            input.clear();
+            append ("You", text);
+            busy = true; link->stop = false;
+            refresh();
+            std::thread ([l = link, text]
+            {
+                const auto why = l->talk->ask (text);
+                juce::MessageManager::callAsync ([l, why] { if (auto* p = l->panel.getComponent()) p->finished (why); });
+            }).detach();
+        }
+
+        void finished (const juce::String& why)
+        {
+            busy = false;
+            showPlanControls (false);
+            if (why.isNotEmpty()) append ("Tonkori", why);
+            refresh();
+        }
+
+        void append (const juce::String& who, const juce::String& text)
+        {
+            transcript.moveCaretToEnd();
+            transcript.setColour (juce::TextEditor::textColourId, who == "You" ? colours::accent : colours::textDim);
+            transcript.insertTextAtCaret ((transcript.isEmpty() ? "" : "\n\n") + who + "\n");
+            transcript.setColour (juce::TextEditor::textColourId, colours::text);
+            transcript.insertTextAtCaret (text);
+            transcript.moveCaretToEnd();
+        }
+
+        void logLine (const juce::String& line)
+        {
+            logLines.add (line.length() > 60000 ? line.substring (0, 60000) + " ..." : line);
+            while (logLines.size() > 400) logLines.remove (0);
+        }
+
+        void showPlan (const juce::StringArray& plan)
+        {
+            planLines = plan.size();
+            planText.setText ("Claude wants to:\n" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa2 ")) + plan.joinIntoString ("\n" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa2 "))), juce::dontSendNotification);
+            showPlanControls (true);
+        }
+        void showPlanControls (bool on)
+        {
+            for (auto* c : std::initializer_list<juce::Component*> { &planText, &apply, &deny }) c->setVisible (on);
+            resized();
+        }
+
+        void askForKey()
+        {
+            auto* aw = new juce::AlertWindow ("Anthropic API key",
+                                              "Paste the key from the Anthropic Console. It is kept in this Mac's keychain, sent only to api.anthropic.com, and written to no file.",
+                                              juce::MessageBoxIconType::NoIcon, this);
+            aw->addTextEditor ("key", {}, {}, true);
+            aw->addButton ("Keep", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            focusField (*aw, "key");
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<AssistantPanel> (this), aw] (int r)
+            {
+                const auto key = aw->getTextEditorContents ("key").trim();
+                if (r == 1 && key.isNotEmpty() && safe != nullptr)
+                {
+                    if (! ai::keys::save (key)) safe->append ("Tonkori", "The keychain did not take the key.");
+                    safe->refresh();
+                }
+            }), true);
+        }
+
+        void showLog()
+        {
+            auto* view = new juce::TextEditor();
+            view->setMultiLine (true); view->setReadOnly (true); view->setScrollbarsShown (true);
+            view->setFont (mono (12.0f));
+            view->setText (logLines.isEmpty() ? juce::String ("Nothing has been sent in this conversation.") : logLines.joinIntoString ("\n\n"));
+            view->setSize (760, 520);
+            juce::DialogWindow::LaunchOptions o;
+            o.content.setOwned (view);
+            o.dialogTitle = "What was sent to Claude, and what came back";
+            o.dialogBackgroundColour = colours::panel;
+            o.escapeKeyTriggersCloseButton = true; o.useNativeTitleBar = true; o.resizable = true;
+            o.launchAsync();
+        }
+    };
+}
