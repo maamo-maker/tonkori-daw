@@ -751,6 +751,7 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[47] AI: modes, the request, the tool exchange, approvals, errors (against a scripted Claude)" << std::endl;
                 aitest::tests (dir);
+                aitest::dawTests (engine, dir);
             }
         };
         if (! only.isEmpty())

@@ -9,6 +9,7 @@
 //   - errors (401, no network, unreadable answer, unknown tool, too many steps) leave no half-told story
 
 #include "ai/AiCore.h"
+#include "ai/AiDawTools.h"
 
 namespace aitest
 {
@@ -209,5 +210,87 @@ namespace aitest
             check (held && ai::keys::load().isEmpty() && ! file.loadFileAsString().contains ("sk-"), "AI: the key is kept apart from the settings (here, for this run only) and can be removed");
            #endif
         }
+    }
+    //==============================================================================
+    /** The DAW's own tools, run directly on a session. */
+    inline void dawTests (te::Engine& engine, const juce::File& dir)
+    {
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile ("ai.tki"));
+        edit->ensureNumberOfAudioTracks (2);
+        auto tracks = te::getAudioTracks (*edit);
+        tracks[0]->setName ("Lead Vocal"); tracks[1]->setName ("Bass");
+        edit->getUndoManager().clearUndoHistory();
+        auto tools = ai::dawTools ([&] { return edit.get(); });
+        auto call = [&] (const char* name, const juce::String& json, juce::String& error) -> juce::var
+        {
+            error.clear();
+            for (auto& t : tools) if (t.name == name) return t.run (juce::JSON::parse (json), error);
+            error = "no such tool";
+            return {};
+        };
+        auto plan = [&] (const char* name, const juce::String& json) { for (auto& t : tools) if (t.name == name) return t.describe (juce::JSON::parse (json)); return juce::String(); };
+        juce::String e;
+
+        auto o = call ("session_overview", "{}", e);
+        check (e.isEmpty() && o["tracks"].size() == 2 && o["tracks"][0]["name"].toString() == "Lead Vocal" && (int) o["tracks"][1]["number"] == 2
+                   && std::abs ((double) o["tracks"][0]["fader_db"]) < 0.01 && (double) o["tempo_bpm"] > 0 && o["master_inserts"].size() == 0,
+               "AI tools: the session overview lists the tracks with their names, numbers and faders");
+
+        const auto before = edit->getUndoManager().getNumActionsInCurrentTransaction();
+        juce::ignoreUnused (before);
+        auto r = call ("set_track", "{\"track\":1,\"fader_db\":-6,\"name\":\"Vox\",\"mute\":true}", e);
+        auto* vol = tracks[0]->getVolumePlugin();
+        const bool set = e.isEmpty() && tracks[0]->getName() == "Vox" && std::abs (vol->getVolumeDb() + 6.0f) < 0.05f && tracks[0]->isMuted (false)
+                          && plan ("set_track", "{\"track\":1,\"fader_db\":-6}") == "Vox: fader to -6.0 dB";
+        edit->getUndoManager().undo();
+        const bool undone = tracks[0]->getName() == "Lead Vocal" && std::abs (vol->getVolumeDb()) < 0.05f && ! tracks[0]->isMuted (false);
+        check (set && undone, "AI tools: set_track renames, moves the fader and mutes; one undo puts all three back (" + tracks[0]->getName() + ", "
+                                  + juce::String (vol->getVolumeDb(), 1) + " dB" + (tracks[0]->isMuted (false) ? ", muted" : "") + ")");
+
+        r = call ("add_insert", "{\"track\":1,\"processor\":\"compressor\"}", e);
+        const auto chain = tracks[0]->pluginList.getPlugins();
+        int compAt = -1, volAt = -1;
+        for (int i = 0; i < chain.size(); ++i) { if (chain[i]->getName() == "Compressor") compAt = i; if (dynamic_cast<te::VolumeAndPanPlugin*> (chain[i].get()) != nullptr) volAt = i; }
+        const bool added = e.isEmpty() && (int) r["slot"] == 1 && compAt >= 0 && compAt < volAt;
+        call ("add_insert", "{\"track\":1,\"processor\":\"Flux Capacitor\"}", e);
+        check (added && e.contains ("no processor called Flux Capacitor") && e.contains ("Limiter"), "AI tools: add_insert puts a Compressor before the fader; a name that doesn't exist is answered with the list of those that do");
+
+        auto params = call ("plugin_parameters", "{\"track\":1,\"slot\":1}", e);
+        bool hasThreshold = false;
+        if (auto* a = params["parameters"].getArray()) for (auto& prm : *a) hasThreshold = hasThreshold || prm["name"].toString() == "Threshold";
+        r = call ("set_plugin_parameter", "{\"track\":1,\"slot\":1,\"parameter\":\"threshold\",\"value\":\"-30\"}", e);
+        const auto now = r["now"].toString();
+        call ("set_plugin_parameter", "{\"track\":1,\"slot\":1,\"parameter\":\"sparkle\",\"value\":\"1\"}", e);
+        check (hasThreshold && now.startsWith ("-30") && e.contains ("no parameter called sparkle"), "AI tools: a Compressor's parameters are listed; its threshold set to -30 reads back \"" + now + "\"");
+
+        // both of these undo, too
+        auto* comp = ai::daw::inserts (tracks[0]->pluginList).getFirst();
+        auto thresholdText = [&] { for (auto* a : comp->getAutomatableParameters()) if (a->getParameterName() == "Threshold") return a->getCurrentValueAsString(); return juce::String(); };
+        call ("set_plugin_parameter", "{\"track\":1,\"slot\":1,\"parameter\":\"Threshold\",\"value\":\"-12\"}", e);
+        const auto at12 = thresholdText();
+        edit->getUndoManager().undo();
+        const auto backTo30 = thresholdText();
+        call ("bypass_insert", "{\"track\":1,\"slot\":1,\"bypassed\":true}", e);
+        const bool wasOff = ! comp->isEnabled();
+        edit->getUndoManager().undo();
+        check (at12.startsWith ("-12") && backTo30.startsWith ("-30") && wasOff && comp->isEnabled(), "AI tools: a parameter change and a bypass each undo (" + at12 + " back to " + backTo30 + ")");
+
+        r = call ("bypass_insert", "{\"track\":1,\"slot\":1,\"bypassed\":true}", e);
+        const bool bypassed = e.isEmpty() && (bool) r["bypassed"];
+        r = call ("add_marker", "{\"time_seconds\":12.5,\"name\":\"Chorus\"}", e);
+        o = call ("session_overview", "{}", e);
+        const bool marked = o["markers"].size() == 1 && o["markers"][0]["name"].toString() == "Chorus" && std::abs ((double) o["markers"][0]["time_seconds"] - 12.5) < 0.01
+                             && o["tracks"][0]["inserts"].size() == 1 && (bool) o["tracks"][0]["inserts"][0]["bypassed"];
+        r = call ("remove_insert", "{\"track\":1,\"slot\":1}", e);
+        const bool removed = e.isEmpty() && r["removed"].toString() == "Compressor" && ai::daw::inserts (tracks[0]->pluginList).isEmpty();
+        call ("remove_insert", "{\"track\":7,\"slot\":1}", e);
+        check (bypassed && marked && removed && e.contains ("no track 7"), "AI tools: bypass, a marker at 12.5 s, and removing the insert all show in the session; a track that isn't there is answered in words");
+
+        int reads = 0, changes = 0, removes = 0;
+        for (auto& t : tools) { reads += t.kind == ai::Tool::Kind::reads; changes += t.kind == ai::Tool::Kind::changes; removes += t.kind == ai::Tool::Kind::removes; }
+        std::unique_ptr<te::Edit> none;
+        auto closed = ai::dawTools ([&] { return none.get(); });
+        closed[0].run ({}, e);
+        check (reads == 2 && changes == 5 && removes == 1 && e == "No session is open.", "AI tools: 2 that read, 5 that change, 1 that removes; with no session open each says so");
     }
 }
