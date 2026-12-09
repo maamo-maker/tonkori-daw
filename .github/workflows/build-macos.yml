@@ -64,7 +64,9 @@ jobs:
           TONKORI_REQUIRE_NOTES_PLUGIN: "1"
         run: |
           T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
-          "$T" 2>&1 | grep -vE "MIDI|^Audio|Rebuilding|Wave |Default Wave|Settings file|Creating Default|Cleaning up" | tee selftest.txt
+          # drop the engine's device chatter, never a test's own line (those start with spaces or "[")
+          "$T" 2>&1 | grep -vE "^(MIDI|Audio|Rebuilding|Wave |Default Wave|Settings file|Creating Default|Cleaning up)" | tee selftest.txt
+          echo "== failed checks:"; grep -E "^  FAIL" selftest.txt || echo "(none)"
           grep -q "ALL PASS" selftest.txt
 
       - name: Validate Tonkori Notes (Apple auval, pluginval)
