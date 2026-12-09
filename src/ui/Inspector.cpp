@@ -576,6 +576,13 @@ Inspector::~Inspector()
 void Inspector::paint (juce::Graphics& g)
 {
     material::fill (g, *this, getLocalBounds(), colours::panel, colours::schemeName);
+    if (relief::on())
+    {
+        relief::jointV (g, 0.0f, 0.0f, (float) getHeight());          // a plate beside the floor: a shadow joint, its edge lit
+        g.setGradientFill (juce::ColourGradient (relief::lit (0.5f), 2.0f, 0.0f, relief::lit (0.0f), 9.0f, 0.0f, false));
+        g.fillRect (2.0f, 0.0f, 7.0f, (float) getHeight());
+        return;
+    }
     g.setColour (colours::lineStrong);
     g.drawVerticalLine (0, 0.0f, (float) getHeight());
 }

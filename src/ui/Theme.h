@@ -301,6 +301,12 @@ namespace tonkori::ui
         return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), size * textScale, bold ? juce::Font::bold : juce::Font::plain));
     }
 
+}   // namespace tonkori::ui
+
+#include "Relief.h"      // depth: one light from above, three heights, shadow joints, lit apertures
+
+namespace tonkori::ui
+{
     //==============================================================================
     class LookAndFeel : public juce::LookAndFeel_V4
     {
@@ -397,13 +403,37 @@ namespace tonkori::ui
         void drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour& bgColour,
                                    bool highlighted, bool down) override
         {
-            auto r = b.getLocalBounds().toFloat().reduced (0.5f);
-            const float radius = juce::jmin ((float) measure::gutter, r.getHeight() * 0.5f);
             const auto base = buttonFill (b, bgColour, highlighted, down);
-            g.setColour (base);
-            g.fillRoundedRectangle (r, radius);
-            g.setColour (b.getToggleState() ? base : colours::line);
-            g.drawRoundedRectangle (r, radius, 1.0f);
+            if (! relief::on())
+            {
+                auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+                const float radius = juce::jmin ((float) measure::gutter, r.getHeight() * 0.5f);
+                g.setColour (base);
+                g.fillRoundedRectangle (r, radius);
+                g.setColour (b.getToggleState() ? base : colours::line);
+                g.drawRoundedRectangle (r, radius, 1.0f);
+                return;
+            }
+            // A button stands on its plate (lit along the top, a short shadow under it); pushed, it
+            // sits flush; on, it is a lamp: its colour, sunk, giving a little light around itself.
+            auto r = b.getLocalBounds().toFloat().reduced (1.5f, 1.0f).withTrimmedBottom (1.5f);
+            const float radius = juce::jmin ((float) measure::gutter - 1.0f, r.getHeight() * 0.5f);
+            if (b.getProperties().contains ("tkBay") && ! b.getToggleState())
+            {
+                // an empty bay or a read-out: an aperture in the plate, lighter under the pointer
+                auto bay = b.getLocalBounds().toFloat().reduced (0.5f, 0.5f).withTrimmedBottom (1.0f);
+                auto fill = colours::bg.interpolatedWith (juce::Colours::black, colours::lightTheme ? 0.03f : 0.18f);
+                if (highlighted || down) fill = fill.interpolatedWith (colours::text, down ? 0.10f : 0.05f);
+                relief::well (g, bay, juce::jmin (4.0f, bay.getHeight() * 0.5f), fill);
+                return;
+            }
+            if (b.getToggleState())
+            {
+                relief::glow (g, r, radius, base, 1.5f);
+                relief::pressed (g, r, radius, base);
+            }
+            else if (down) relief::pressed (g, r.translated (0.0f, 1.0f), radius, relief::turn (relief::controlFill (base), -0.6f));
+            else           relief::raised (g, r, radius, relief::controlFill (base), b.getHeight() > 24 ? 1.25f : 1.0f);
         }
 
         void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool highlighted, bool down) override
@@ -484,18 +514,54 @@ namespace tonkori::ui
             g.drawRect (0, 0, w, h);
         }
 
+        /** A text field is a window in the plate. */
+        void fillTextEditorBackground (juce::Graphics& g, int w, int h, juce::TextEditor& ed) override
+        {
+            if (! relief::on() || ed.getHeight() < 14)
+            { LookAndFeel_V4::fillTextEditorBackground (g, w, h, ed); return; }
+            relief::well (g, juce::Rectangle<float> (0.0f, 0.0f, (float) w, (float) h - 1.0f), 3.0f, ed.findColour (juce::TextEditor::backgroundColourId));
+        }
+
+        void drawTextEditorOutline (juce::Graphics& g, int w, int h, juce::TextEditor& ed) override
+        {
+            if (! relief::on()) { LookAndFeel_V4::drawTextEditorOutline (g, w, h, ed); return; }
+            if (ed.hasKeyboardFocus (true) && ! ed.isReadOnly())
+            {
+                g.setColour (ed.findColour (juce::TextEditor::focusedOutlineColourId));
+                g.drawRoundedRectangle (juce::Rectangle<float> (0.5f, 0.5f, (float) w - 1.0f, (float) h - 2.0f), 3.0f, 1.2f);
+            }
+        }
+
+        /** A pop-up selector is a key with a chevron. */
+        void drawComboBox (juce::Graphics& g, int w, int h, bool down, int, int, int, int, juce::ComboBox& box) override
+        {
+            if (! relief::on()) { LookAndFeel_V4::drawComboBox (g, w, h, down, 0, 0, 0, 0, box); return; }
+            auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) w, (float) h).reduced (1.0f, 1.0f).withTrimmedBottom (1.5f);
+            const float radius = juce::jmin (5.0f, r.getHeight() * 0.5f);
+            const auto fill = relief::controlFill (box.findColour (juce::ComboBox::backgroundColourId));
+            if (down) relief::pressed (g, r.translated (0.0f, 1.0f), radius, relief::turn (fill, -0.6f));
+            else      relief::raised (g, r, radius, box.isMouseOver (true) ? relief::turn (fill, 0.6f) : fill);
+            juce::Path chevron;
+            const float cx = r.getRight() - 12.0f, cy = r.getCentreY() + (down ? 1.0f : 0.0f);
+            chevron.startNewSubPath (cx - 4.0f, cy - 2.0f);
+            chevron.lineTo (cx, cy + 2.0f);
+            chevron.lineTo (cx + 4.0f, cy - 2.0f);
+            g.setColour (box.findColour (juce::ComboBox::arrowColourId).withAlpha (box.isEnabled() ? 0.9f : 0.3f));
+            g.strokePath (chevron, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+
         void drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float, float,
                                juce::Slider::SliderStyle style, juce::Slider& s) override
         {
             if (style == juce::Slider::LinearHorizontal || style == juce::Slider::LinearBar)
             {
                 auto r = juce::Rectangle<float> ((float) x, (float) y + (float) h * 0.5f - 2.0f, (float) w, 4.0f);
-                g.setColour (colours::line);
-                g.fillRoundedRectangle (r, 2.0f);
-                g.setColour (s.findColour (juce::Slider::trackColourId).withMultipliedAlpha (s.isEnabled() ? 1.0f : 0.4f));
-                g.fillRoundedRectangle (r.withRight (pos), 2.0f);
-                g.setColour (colours::text);
-                g.fillEllipse (pos - 5.0f, (float) y + (float) h * 0.5f - 5.0f, 10.0f, 10.0f);
+                if (relief::on()) relief::well (g, r, 2.0f, colours::bg.interpolatedWith (juce::Colours::black, colours::lightTheme ? 0.10f : 0.35f));
+                else { g.setColour (colours::line); g.fillRoundedRectangle (r, 2.0f); }
+                g.setColour (s.findColour (juce::Slider::trackColourId).withMultipliedAlpha (s.isEnabled() ? (relief::on() ? 0.85f : 1.0f) : 0.4f));
+                g.fillRoundedRectangle (r.withRight (pos).reduced (0.0f, relief::on() ? 1.0f : 0.0f), 1.5f);     // the lit part of the slot
+                if (relief::on()) relief::knob (g, { pos, (float) y + (float) h * 0.5f }, 6.0f, 0.0f);
+                else { g.setColour (colours::text); g.fillEllipse (pos - 5.0f, (float) y + (float) h * 0.5f - 5.0f, 10.0f, 10.0f); }
                 return;
             }
 
@@ -503,6 +569,13 @@ namespace tonkori::ui
             {
                 // Fader: groove + cap
                 const float cx = (float) x + (float) w * 0.5f;
+                if (relief::on())
+                {
+                    relief::slot (g, cx, (float) y - 4.0f, (float) h + 8.0f);
+                    const float capW = juce::jmin (28.0f, (float) w - 4.0f);
+                    relief::faderCap (g, { cx - capW * 0.5f, pos - 11.0f, capW, 22.0f });
+                    return;
+                }
                 g.setColour (colours::bg);
                 g.fillRoundedRectangle (cx - 2.5f, (float) y, 5.0f, (float) h, 2.5f);
                 g.setColour (colours::line);
@@ -528,6 +601,20 @@ namespace tonkori::ui
             const float angle = startAngle + pos * (endAngle - startAngle);
             const float mid = startAngle + 0.5f * (endAngle - startAngle);
 
+            if (relief::on())
+            {
+                // a turned cap inside a fine ring: the ring is dark, and lit from the centre to the value
+                const float ring = radius - 1.2f;
+                juce::Path track, val;
+                track.addCentredArc (c.x, c.y, ring, ring, 0, startAngle, endAngle, true);
+                g.setColour (relief::shade (0.9f).interpolatedWith (colours::line, 0.5f));
+                g.strokePath (track, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                val.addCentredArc (c.x, c.y, ring, ring, 0, juce::jmin (mid, angle), juce::jmax (mid, angle), true);
+                g.setColour (colours::accent);
+                g.strokePath (val, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                relief::knob (g, c, juce::jmax (4.0f, radius - 4.5f), angle);
+                return;
+            }
             juce::Path track;
             track.addCentredArc (c.x, c.y, radius - 2, radius - 2, 0, startAngle, endAngle, true);
             g.setColour (colours::line);
@@ -562,6 +649,30 @@ namespace tonkori::ui
             auto r = getLocalBounds().toFloat().reduced (1.0f);
             const bool on = getToggleState();
             const auto onCol = role == Role::accent ? colours::accent : role == Role::ok ? colours::play : role == Role::record ? colours::record : this->onCol;
+            if (relief::on())
+            {
+                // a transport key: tall, standing on the roof; held down and lit from inside when on
+                r = r.reduced (1.0f, 0.5f).withTrimmedBottom (2.0f);
+                const auto plate = relief::controlFill (colours::panelHi);
+                if (on)
+                {
+                    const auto fill = plate.interpolatedWith (onCol, 0.26f);
+                    relief::glow (g, r.translated (0.0f, 1.0f), 5.0f, onCol.withMultipliedAlpha (0.55f), 2.0f);
+                    relief::pressed (g, r.translated (0.0f, 1.0f), 5.0f, fill);
+                    drawer (g, r.translated (0.0f, 1.0f).reduced (r.getHeight() * 0.27f), onCol);
+                }
+                else if (down)
+                {
+                    relief::pressed (g, r.translated (0.0f, 1.0f), 5.0f, relief::turn (plate, -0.6f));
+                    drawer (g, r.translated (0.0f, 1.0f).reduced (r.getHeight() * 0.27f), colours::text);
+                }
+                else
+                {
+                    relief::raised (g, r, 5.0f, hi ? relief::turn (plate, 0.6f) : plate, 1.5f);
+                    drawer (g, r.reduced (r.getHeight() * 0.27f), colours::text);
+                }
+                return;
+            }
             g.setColour (on ? onCol.withAlpha (0.22f) : (hi ? colours::panelHi.brighter (0.06f) : colours::panelHi));
             if (down) g.setColour (colours::panelHi.brighter (0.15f));
             g.fillRoundedRectangle (r, 5.0f);

@@ -28,6 +28,7 @@ namespace tonkori::ui
         virtual int getTextSizeStep() = 0;     virtual void setTextSizeStep (int) = 0;        // 0..3: Standard, Large, Larger, Largest
         virtual int getZoomStep() = 0;         virtual void setZoomStep (int) = 0;            // 0..3: 100, 110, 125, 150 %
         virtual int getMaterialStep() = 0;     virtual void setMaterialStep (int) = 0;        // 0..2: Off, Subtle, Present
+        virtual int getReliefStep() = 0;       virtual void setReliefStep (int) = 0;          // 0..2: Flat, Soft, Full
     };
 
     //==============================================================================
@@ -493,6 +494,7 @@ namespace tonkori::ui
                     if (o.group == 0) host.setTextSizeStep (o.step);
                     if (o.group == 1) host.setZoomStep (o.step);
                     if (o.group == 2) host.setMaterialStep (o.step);
+                    if (o.group == 3) host.setReliefStep (o.step);
                     repaint();
                     return;
                 }
@@ -512,6 +514,7 @@ namespace tonkori::ui
             if (group == 0) host.setTextSizeStep (step);
             if (group == 1) host.setZoomStep (step);
             if (group == 2) host.setMaterialStep (step);
+            if (group == 3) host.setReliefStep (step);
             repaint();
         }
 
@@ -579,6 +582,22 @@ namespace tonkori::ui
                        material::strength() = keep;
                        gg.setFont (font (12.5f));
                    }, textRoom (33));
+
+            group ("RELIEF", 3, 3, host.getReliefStep(),
+                   [] (int i) { return juce::String (relief::stepName (i)); },
+                   [] (juce::Graphics& gg, juce::Rectangle<int> b, int i)
+                   {
+                       // a key and a knob at this depth
+                       const float keep = relief::amount();
+                       relief::amount() = relief::steps()[(size_t) i];
+                       auto sw = b.removeFromRight (86).reduced (6, 6).toFloat();
+                       auto key = sw.removeFromLeft (40.0f).reduced (0.0f, 1.0f);
+                       if (relief::on()) relief::raised (gg, key.withTrimmedBottom (2.0f), 4.0f, relief::controlFill (colours::panelHi));
+                       else { gg.setColour (colours::panelHi); gg.fillRoundedRectangle (key, 4.0f); gg.setColour (colours::line); gg.drawRoundedRectangle (key.reduced (0.5f), 4.0f, 1.0f); }
+                       relief::knob (gg, sw.getCentre().translated (4.0f, -1.0f), juce::jmin (9.0f, sw.getHeight() * 0.5f - 1.0f), 0.6f);
+                       relief::amount() = keep;
+                       gg.setFont (font (12.5f));
+                   }, textRoom (31));
 
             g.setFont (font (11.0f));
             g.setColour (colours::textFaint);
@@ -672,7 +691,7 @@ namespace tonkori::ui
             addTab ("Editing & transport", bg, new EditingPage (h), true);
             addTab ("Appearance", bg, new AppearancePage (h), true);
             setCurrentTabIndex (initialTab);
-            setSize (980, 680);
+            setSize (980, 760);
         }
     };
 }

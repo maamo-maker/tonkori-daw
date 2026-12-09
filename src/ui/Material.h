@@ -241,7 +241,7 @@ namespace tonkori::ui::material
             if (kind == Kind::none || s == Strength::off) return img;
             const auto f = field (kind);
             // a light veil reads on dark surfaces, a dark one on light; both kept faint
-            const float base = (s == Strength::present ? 0.09f : 0.05f) * (darkSurface ? 1.15f : 1.0f);
+            const float base = (s == Strength::present ? 0.085f : 0.034f) * (darkSurface ? 1.15f : 1.0f);
             juce::Image::BitmapData data (img, juce::Image::BitmapData::writeOnly);
             for (int y = 0; y < n; ++y)
                 for (int x = 0; x < n; ++x)

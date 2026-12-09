@@ -287,11 +287,31 @@ public:
     void paint (juce::Graphics& g) override
     {
         const bool selected = track && vs.selection.isSelected (track.get());
-        material::fill (g, *this, getLocalBounds(), selected ? colours::panelHi : colours::panel, colours::schemeName);
-        g.setColour (track ? colourFor (*track, index) : colours::accent);
-        g.fillRect (0, 0, 4, getHeight());
-        g.setColour (colours::line);
-        g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
+        if (relief::on())
+        {
+            // a plate per track: lit along its top, a shadow joint to the next; its colour is a
+            // band let into the left edge; the selected one stands in the light
+            material::fill (g, *this, getLocalBounds(), colours::panel, colours::schemeName);
+            if (selected) { g.setColour (colours::selection.withMultipliedAlpha (1.6f)); g.fillRect (getLocalBounds()); }
+            g.setColour (relief::lit (selected ? 1.6f : 0.9f));
+            g.fillRect (5.0f, 0.0f, (float) getWidth() - 5.0f, 1.0f);
+            relief::jointH (g, 5.0f, (float) getHeight() - 1.0f, (float) getWidth() - 5.0f);
+            const auto band = juce::Rectangle<float> (0.0f, 0.0f, 5.0f, (float) getHeight());
+            g.setColour (track ? colourFor (*track, index) : colours::accent);
+            g.fillRect (band);
+            g.setGradientFill (juce::ColourGradient (relief::shade (0.55f), 0.0f, 0.0f, relief::shade (0.0f), 0.0f, 5.0f, false));
+            g.fillRect (band.withHeight (5.0f));
+            g.setColour (relief::shade (0.8f));
+            g.fillRect (5.0f, 0.0f, 1.0f, (float) getHeight());
+        }
+        else
+        {
+            material::fill (g, *this, getLocalBounds(), selected ? colours::panelHi : colours::panel, colours::schemeName);
+            g.setColour (track ? colourFor (*track, index) : colours::accent);
+            g.fillRect (0, 0, 4, getHeight());
+            g.setColour (colours::line);
+            g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
+        }
         g.setColour (colours::textFaint);
         g.setFont (mono (10.0f));
         g.drawText (isBus ? juce::String ("BUS") : juce::String (index + 1), getWidth() - 34, 4, 28, 14, juce::Justification::centredRight);
@@ -980,6 +1000,8 @@ public:
         auto loopStrip = getLocalBounds().removeFromTop (12);
         g.setColour (colours::bg);
         g.fillRect (loopStrip);
+        relief::cast (g, loopStrip.toFloat(), relief::From::above, 5.0f, 0.9f);          // the loop strip is a slot under the toolbar's edge
+        if (relief::on()) { g.setColour (relief::lit (0.9f)); g.fillRect (0.0f, 12.0f, (float) getWidth(), 1.0f); }
 
         auto& t = vs.edit.getTransport();
         const auto loop = t.getLoopRange();
@@ -1758,6 +1780,9 @@ public:
         }
 
         drawGrid (g);
+        // the floor lies below the plates around it: the ruler and the track headers shade its edges
+        relief::cast (g, getLocalBounds().toFloat(), relief::From::above, 9.0f, 0.9f);
+        relief::cast (g, getLocalBounds().toFloat(), relief::From::left, 7.0f, 0.7f);
 
         for (auto& l : ls)
         {
@@ -2667,8 +2692,16 @@ private:
 
         auto clipArea = r.withRight (juce::jmin (r.getRight(), (float) getWidth() + 4.0f)).withLeft (juce::jmax (r.getX(), -4.0f));
 
+        if (relief::on() && alpha > 0.9f)
+        {
+            // a clip lies on its lane: it leaves a short shadow under itself (a selected one is lifted)
+            juce::Graphics::ScopedSaveState ss (g);
+            g.excludeClipRegion (clipArea.toNearestInt());
+            relief::contactShadow (g, clipArea, 3.0f, selected ? 4.0f : 2.0f);
+        }
         g.setColour (base.withAlpha (0.28f * alpha));
         g.fillRoundedRectangle (clipArea, 3.0f);
+        const auto whole = clipArea;
 
         const bool showHeader = r.getHeight() > 34;
         auto wave = r;
@@ -2726,6 +2759,13 @@ private:
 
         g.setColour (selected ? colours::text : base.withAlpha (0.8f * alpha));
         g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, selected ? 1.6f : 1.0f);
+        if (relief::on() && alpha > 0.9f && whole.getWidth() > 8.0f)
+        {
+            g.setColour (relief::lit (colours::lightTheme ? 0.7f : 2.2f));          // its upper edge catches the light
+            g.fillRect (whole.getX() + 2.5f, whole.getY() + 1.0f, whole.getWidth() - 5.0f, 1.0f);
+            g.setColour (relief::shade (0.5f));
+            g.fillRect (whole.getX() + 2.5f, whole.getBottom() - 2.0f, whole.getWidth() - 5.0f, 1.0f);
+        }
 
         // Hover affordances (Smart Tool)
         if (hover.clip == &c && ac != nullptr)

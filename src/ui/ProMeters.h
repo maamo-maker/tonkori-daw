@@ -226,6 +226,7 @@ namespace tonkori::ui
         void paint (juce::Graphics& g) override
         {
             auto r = getLocalBounds().toFloat();
+            if (relief::on()) { paintWindow (g); return; }
             g.setColour (colours::bg);
             g.fillRoundedRectangle (r, 2.0f);
             auto led = r.removeFromTop (5.0f);
@@ -255,6 +256,44 @@ namespace tonkori::ui
         }
 
         void mouseDown (const juce::MouseEvent&) override { peak[0].over = peak[1].over = false; repaint(); }
+
+        /** With relief: a window in the plate. Behind it two columns of lamps, 2 px each: lit in
+            the scheme's light up to the reference zone, ochre to the scale's 0, vermilion above;
+            dark where the signal is not. The over lamp sits above; the hold is one bright lamp. */
+        void paintWindow (juce::Graphics& g)
+        {
+            auto r = getLocalBounds().toFloat().withTrimmedBottom (1.0f);
+            relief::well (g, r, 2.5f, colours::lightTheme ? colours::bg.interpolatedWith (juce::Colours::black, 0.72f) : juce::Colour (0xff070706));
+            r = r.reduced (2.0f, 2.0f);
+            const bool over = peak[0].over || peak[1].over;
+            relief::lamp (g, r.removeFromTop (4.0f).reduced (0.5f, 0.0f), colours::record, over);
+            r.removeFromTop (2.0f);
+            if (hub == nullptr) return;
+            const auto range = scaleRange (hub->scale, hub->referenceDbfs);
+            const float zero = tm::scaleZeroDbfs (hub->scale, hub->referenceDbfs);
+            const float w = (r.getWidth() - 1.0f) / 2.0f;
+            auto y = [&] (float db) { return r.getBottom() - juce::jlimit (0.0f, 1.0f, (db - range.getStart()) / range.getLength()) * r.getHeight(); };
+            const float yRef = y (zero - 8.0f), yZero = y (zero);
+            const auto lo = (colours::lightTheme ? juce::Colour (0xfff1ede2) : colours::meterLo).withMultipliedAlpha (0.82f);     // the hold lamp is the brightest
+            const auto dark = juce::Colours::white.withAlpha (0.07f);
+            const float pitch = 3.0f;
+            for (int c = 0; c < 2; ++c)
+            {
+                const float x = r.getX() + (float) c * (w + 1.0f);
+                const float top = y (value[c]), hold = y (peak[c].holdDb);
+                for (float yy = r.getBottom() - 2.0f; yy >= r.getY(); yy -= pitch)
+                {
+                    const bool lit = yy + 1.0f >= top;
+                    const bool isHold = std::abs (yy - hold) < pitch * 0.5f && peak[c].holdDb > range.getStart();
+                    const auto zone = yy < yZero ? colours::record : (yy < yRef ? colours::meterRef : lo);
+                    g.setColour (isHold ? zone.withAlpha (1.0f) : (lit ? zone : dark));
+                    g.fillRect (x, yy, w, 2.0f);
+                }
+            }
+            // the scale's 0, marked on the glass
+            g.setColour (colours::meterRef.withAlpha (0.9f));
+            g.fillRect (r.getX() - 1.0f, yZero - 0.5f, r.getWidth() + 2.0f, 1.0f);
+        }
 
     private:
         std::shared_ptr<tm::MeterCore> core;

@@ -97,6 +97,101 @@ private:
 };
 
 //==============================================================================
+/** The master's VU: one needle behind glass (the louder side), with the standard's ballistics.
+    The one instrument on the desk that is an object: a lit card in a window, nothing more. */
+class VuWindow : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    VuWindow() { setTooltip ("VU (the louder side). 0 VU is the reference level: View > Meter Scale > Reference Level"); }
+
+    void setSource (std::shared_ptr<tm::MeterCore> c, MeterHub* h) { core = std::move (c); hub = h; }
+
+    void update()
+    {
+        float v = -40.0f;
+        if (core != nullptr && hub != nullptr)
+            v = juce::Decibels::gainToDecibels (juce::jmax (core->vu[0].load(), core->vu[1].load()), -60.0f) - hub->referenceDbfs;
+        if (std::abs (v - vu) > 0.02f) { vu = v; repaint(); }
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        auto window = getLocalBounds().toFloat().reduced (0.5f).withTrimmedBottom (1.0f);
+        relief::well (g, window, 4.0f, juce::Colours::black);
+        auto card = window.reduced (2.0f);
+        // the card, lit from above (by day: paper; by night: a lamp behind it)
+        const auto top = colours::lightTheme ? juce::Colour (0xfffbf8ef) : juce::Colour (0xffe9dfc6);
+        const auto bottom = colours::lightTheme ? juce::Colour (0xffe9e4d6) : juce::Colour (0xffbfb292);
+        g.setGradientFill (juce::ColourGradient (top, 0.0f, card.getY(), bottom, 0.0f, card.getBottom(), false));
+        g.fillRoundedRectangle (card, 2.5f);
+
+        g.saveState();
+        g.reduceClipRegion (card.toNearestInt());
+        const juce::Colour ink (0xff23221f), red (0xffc4432c);
+        const juce::Point<float> pivot (card.getCentreX(), card.getBottom() + card.getHeight() * 0.40f);
+        const float radius = card.getHeight() * 0.94f;
+        auto angleFor = [] (float v)
+        {
+            // a VU's deflection follows the voltage, not the decibels
+            const float lin = juce::Decibels::decibelsToGain (juce::jlimit (-24.0f, 3.6f, v));
+            const float lo = juce::Decibels::decibelsToGain (-20.0f), hi = juce::Decibels::decibelsToGain (3.0f);
+            return juce::jmap ((lin - lo) / (hi - lo), -0.62f, 0.62f);
+        };
+        auto at = [&] (float a, float rad) { return pivot + juce::Point<float> (std::sin (a) * rad, -std::cos (a) * rad); };
+
+        juce::Path arc, hot;
+        arc.addCentredArc (pivot.x, pivot.y, radius, radius, 0.0f, angleFor (-20.0f), angleFor (0.0f), true);
+        hot.addCentredArc (pivot.x, pivot.y, radius + 1.0f, radius + 1.0f, 0.0f, angleFor (0.0f), angleFor (3.0f), true);
+        g.setColour (ink);
+        g.strokePath (arc, juce::PathStrokeType (1.0f));
+        g.setColour (red);
+        g.strokePath (hot, juce::PathStrokeType (3.0f));
+        const auto figures = juce::Font (juce::FontOptions (juce::Font::getDefaultSansSerifFontName(), juce::jlimit (7.0f, 9.5f, card.getHeight() * 0.15f), juce::Font::plain));
+        g.setFont (figures);
+        for (int v : { -20, -10, -7, -5, -3, -2, -1, 0, 1, 2, 3 })
+        {
+            const float a = angleFor ((float) v);
+            const bool major = v == -20 || v == -10 || v == -5 || v == 0 || v == 3;
+            g.setColour (v > 0 ? red : ink);
+            g.drawLine ({ at (a, radius), at (a, radius + (major ? 5.0f : 3.0f)) }, major ? 1.1f : 0.8f);
+            if (major)
+                g.drawText (juce::String (std::abs (v)), juce::Rectangle<float> (18.0f, 10.0f).withCentre (at (a, radius + 10.5f)), juce::Justification::centred);
+        }
+        g.setColour (ink.withAlpha (0.75f));
+        g.setFont (figures.withHeight (figures.getHeight() + 1.0f));
+        g.drawText ("VU", card.withTrimmedTop (card.getHeight() * 0.60f).withHeight (11.0f), juce::Justification::centred);
+
+        // the needle and the shadow it throws on the card
+        const float a = angleFor (vu);
+        g.setColour (juce::Colours::black.withAlpha (0.16f));
+        g.drawLine ({ at (a, radius * 0.2f).translated (1.5f, 1.5f), at (a, radius + 4.0f).translated (1.5f, 1.5f) }, 1.4f);
+        g.setColour (juce::Colour (0xff161513));
+        g.drawLine ({ at (a, radius * 0.2f), at (a, radius + 4.0f) }, 1.1f);
+        g.restoreState();
+
+        // the cover over the pivot, and the glass
+        auto cover = card.withTop (card.getBottom() - card.getHeight() * 0.20f);
+        g.setColour (juce::Colour (0xff1b1a18));
+        g.fillRoundedRectangle (cover, 2.0f);
+        g.fillRect (cover.withHeight (3.0f));
+        if (relief::on())
+        {
+            g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.16f * relief::amount()), 0.0f, card.getY(),
+                                                      juce::Colours::white.withAlpha (0.0f), 0.0f, card.getY() + card.getHeight() * 0.45f, false));
+            g.fillRoundedRectangle (card, 2.5f);
+            g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.30f * relief::amount()), 0.0f, card.getY(),
+                                                      juce::Colours::black.withAlpha (0.0f), 0.0f, card.getY() + 5.0f, false));
+            g.fillRoundedRectangle (card.withHeight (8.0f), 2.5f);           // the window's upper edge shades the card
+        }
+    }
+
+private:
+    std::shared_ptr<tm::MeterCore> core;
+    MeterHub* hub = nullptr;
+    float vu = -40.0f;
+};
+
+//==============================================================================
 /** One send: bus name and level in a bar; drag sideways for level, double-click for 0 dB. */
 class SendRow : public juce::Component, public juce::SettableTooltipClient
 {
@@ -111,14 +206,13 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        auto r = getLocalBounds().toFloat();
-        g.setColour (colours::bg);
-        g.fillRoundedRectangle (r, 2.0f);
+        auto r = getLocalBounds().toFloat().withTrimmedBottom (relief::on() ? 1.0f : 0.0f);
+        relief::well (g, r, 2.5f, colours::bg.interpolatedWith (juce::Colours::black, colours::lightTheme ? 0.04f : 0.25f));
         if (send == nullptr) return;
         const float db = send->getGainDb();
         const float frac = juce::jlimit (0.0f, 1.0f, (float) (std::pow (juce::Decibels::decibelsToGain ((double) db), 0.25) / std::pow (2.0, 0.25)));
         g.setColour ((send->isMute() ? colours::textFaint : colours::warn).withAlpha (0.45f));
-        g.fillRoundedRectangle (r.withWidth (r.getWidth() * frac), 2.0f);
+        g.fillRoundedRectangle (r.reduced (1.0f).withWidth ((r.getWidth() - 2.0f) * frac), 2.0f);
         // the level keeps its room on the right; the bus name fits in what is left (never under it)
         const auto level = send->isMute() ? juce::String ("mute") : (db <= -95.0f ? juce::String ("-inf") : juce::String (db, 1));
         auto area = getLocalBounds().reduced (4, 0);
@@ -257,8 +351,14 @@ public:
         addInsert.onClick = [this]
         {
             if (gone()) return;
-            if (track) showAddPluginMenu (*track, &addInsert, rebuildLater());
-            else showAddMasterPluginMenu (vs.edit, &addInsert, rebuildLater());
+            auto add = [safe = Safe (this)]
+            {
+                if (safe == nullptr || safe->gone()) return;
+                if (safe->track) showAddPluginMenu (*safe->track, &safe->addInsert, safe->rebuildLater());
+                else showAddMasterPluginMenu (safe->vs.edit, &safe->addInsert, safe->rebuildLater());
+            };
+            if (hiddenInserts > 0) showInsertListMenu (currentPlugins(), &addInsert, add, rebuildLater());      // a short mixer: all of them, and Add
+            else add();
         };
         addAndMakeVisible (addInsert);
 
@@ -267,12 +367,31 @@ public:
             loudness = std::make_unique<LoudnessMeter> (*vs.loudness, true);
             addAndMakeVisible (*loudness);
         }
+        if (track == nullptr)
+        {
+            vu = std::make_unique<VuWindow>();
+            addAndMakeVisible (*vu);
+        }
+        // empty bays and read-outs are apertures in the plate, not keys standing on it
+        for (auto* b : { &addInsert, &addSend, &output }) b->getProperties().set ("tkBay", true);
+        name.setInterceptsMouseClicks (true, true);
 
         rebuildInserts();
         update();
     }
 
     te::AudioTrack* getTrack() const { return track; }
+
+    int numInserts() const { return inserts.size(); }
+    int numSends() const   { return sendSliders.size(); }
+    /** Rows to keep for inserts and sends (the fullest strip's), so sections align across strips. */
+    void setRows (int insertsToKeep, int sendsToKeep)
+    {
+        if (insertsToKeep == insertRows && sendsToKeep == sendRows) return;
+        insertRows = insertsToKeep; sendRows = sendsToKeep;
+        resized();
+        repaint();
+    }
 
     void update()
     {
@@ -300,7 +419,13 @@ public:
                 meter.setSource (nullptr, vs.meters);
         }
         else if (auto* ctx = vs.edit.getCurrentPlaybackContext())
-            meter.setSource (vs.meters ? vs.meters->coreFor (&ctx->masterLevels, true) : nullptr, vs.meters);
+        {
+            auto core = vs.meters ? vs.meters->coreFor (&ctx->masterLevels, true) : nullptr;
+            meter.setSource (core, vs.meters);
+            if (vu) { vu->setSource (core, vs.meters); vu->update(); }
+        }
+        if (const auto ink = colours::onFill (scribbleColour()); name.findColour (juce::Label::textColourId) != ink)
+            name.setColour (juce::Label::textColourId, ink);
 
         if (pluginSignature() != shownSignature) rebuildInserts();
         else for (auto* sl : inserts) sl->update();          // bypass and open window, as they change
@@ -319,19 +444,74 @@ public:
         if (gone()) { g.fillAll (colours::panel); return; }
         const bool sel = track && vs.selection.isSelected (track);
         const bool bus = track && tonkori::routing::isBus (*track);
-        material::fill (g, *this, getLocalBounds().reduced (1, 0), sel ? colours::panelHi : (bus ? colours::panel.brighter (0.04f) : colours::panel),
-                        colours::schemeName);
-        g.setColour (track ? (bus ? colours::warn : colours::trackColourFor (track->getColour(), (int) track->state.getProperty ("tkColourSlot", -1), index)) : colours::accent);
-        g.fillRect (1, 0, getWidth() - 2, 3);
+        const float W = (float) getWidth(), H = (float) getHeight();
+        material::fill (g, *this, getLocalBounds(), bus ? colours::panel.interpolatedWith (colours::warn, 0.035f) : colours::panel, colours::schemeName);
+        if (sel) { g.setColour (colours::selection); g.fillRect (getLocalBounds()); }            // the selection is light on the plate
+        if (relief::on())
+        {
+            // the plate itself: lit along its top and its left edge, turning away towards the right
+            g.setColour (relief::lit (0.8f)); g.fillRect (0.0f, 0.0f, W, 1.0f);
+            g.setGradientFill (juce::ColourGradient (relief::lit (0.55f), 0.0f, 0.0f, relief::lit (0.0f), 7.0f, 0.0f, false));
+            g.fillRect (0.0f, 0.0f, 7.0f, H);
+            g.setGradientFill (juce::ColourGradient (relief::shade (0.0f), W - 9.0f, 0.0f, relief::shade (0.30f), W, 0.0f, false));
+            g.fillRect (W - 9.0f, 0.0f, 9.0f, H);
+        }
+
+        // the scribble strip: a band of the track's colour let into the plate, its name written on it
+        const auto strip = scribble.toFloat();
+        relief::well (g, strip, 3.0f, scribbleColour());
         if (track && tonkori::power::isFrozen (*track))
         {
-            g.setColour (colours::lightEdge.withAlpha (0.9f));          // frozen: a cold line under the colour band
-            g.fillRect (1, 3, getWidth() - 2, 2);
+            g.setColour (colours::lightEdge.withAlpha (0.95f));          // frozen: a cold line under the name
+            g.fillRect (strip.getX() + 3.0f, strip.getBottom() - 2.0f, strip.getWidth() - 6.0f, 2.0f);
         }
-        // the dividers keep an ondulatoire rhythm (La Tourette's glazing), not an even beat
+
+        // parts meet at shadow joints
+        for (int y : joints) relief::jointH (g, 6.0f, (float) y, W - 12.0f);
+
+        // the level, in a small window under the fader
+        if (relief::on() && ! readout.isEmpty())
+            relief::well (g, readout.toFloat().withTrimmedBottom (1.0f), 3.0f, colours::lightTheme ? colours::bg.interpolatedWith (juce::Colours::black, 0.04f) : juce::Colour (0xff0b0b0a));
+
+        // the fader's scale, printed on the plate beside its slot (figures below 0 are cuts)
+        if (fader.isVisible() && scale.getWidth() > 6)
+        {
+            struct Mark { double db; const char* text; };
+            static const Mark marks[] { { 6.0, "6" }, { 0.0, "0" }, { -6.0, "6" }, { -12.0, "12" }, { -24.0, "24" }, { -48.0, "48" } };
+            const auto f = mono (8.5f / textScale * juce::jmin (1.15f, textScale));
+            g.setFont (f);
+            const float right = (float) scale.getRight();
+            float lastFigure = -100.0f;
+            const bool roomy = fader.getHeight() > 170;
+            for (auto& m : marks)
+            {
+                const float y = (float) fader.getY() + (float) fader.getPositionOfValue (m.db);
+                const bool unity = m.db == 0.0;
+                g.setColour (unity ? colours::text : colours::textFaint);
+                g.fillRect (right - (unity ? 6.0f : 4.0f), y - 0.5f, unity ? 6.0f : 4.0f, unity ? 1.5f : 1.0f);
+                if (! unity && (y - lastFigure < 12.0f || ! roomy && m.db != -12.0 && m.db != -48.0)) continue;     // a short fader keeps 0, 12, 48
+                lastFigure = y;
+                g.drawText (m.text, juce::Rectangle<float> ((float) scale.getX(), y - 6.0f, (float) scale.getWidth() - 7.0f, 12.0f), juce::Justification::centredRight, false);
+            }
+            if (roomy)
+            for (double db : { 3.0, -3.0, -9.0, -18.0, -36.0, -72.0 })       // unnumbered ticks between
+            {
+                g.setColour (colours::textFaint.withMultipliedAlpha (0.6f));
+                g.fillRect (right - 2.5f, (float) fader.getY() + (float) fader.getPositionOfValue (db) - 0.5f, 2.5f, 1.0f);
+            }
+        }
+
+        // strips meet at a shadow joint; its width keeps an ondulatoire rhythm (La Tourette's glazing)
         const float w = track ? material::mullionWeight (index) : 1.0f;
-        g.setColour (colours::lineStrong.withMultipliedAlpha (0.45f + 0.55f * w));
-        g.fillRect ((float) getWidth() - (w >= 1.0f ? 2.0f : 1.0f), 0.0f, w >= 1.0f ? 2.0f : 1.0f, (float) getHeight());
+        relief::jointV (g, W - (w >= 1.0f ? 2.0f : 1.0f), 0.0f, H, w >= 1.0f ? 2.0f : 1.0f);
+    }
+
+    /** The colour of the strip's name band: the track's colour, ochre for a bus, ink-grey for the master. */
+    juce::Colour scribbleColour() const
+    {
+        if (gone() || ! track) return colours::panel.interpolatedWith (colours::text, colours::lightTheme ? 0.80f : 0.72f);
+        if (tonkori::routing::isBus (*track)) return colours::warn;
+        return colours::trackColourFor (track->getColour(), (int) track->state.getProperty ("tkColourSlot", -1), index);
     }
 
     void mouseDown (const juce::MouseEvent&) override { if (track) vs.selection.selectOnly (track); }
@@ -367,45 +547,92 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced (5, 4);
-        r.removeFromTop (2);
-        name.setBounds (r.removeFromTop (18));
-        r.removeFromTop (3);
+        auto r = getLocalBounds().reduced (6, 5);
+        joints.clear();
+        scribble = r.removeFromTop (textRoom (20));
+        name.setBounds (scribble.reduced (3, 1));
+        r.removeFromTop (6);
 
-        for (auto* b : inserts) { b->setBounds (r.removeFromTop (18)); r.removeFromTop (2); }
-        addInsert.setBounds (r.removeFromTop (18));
+        // The fader comes first: it keeps at least faderMin. What is left above it goes to the
+        // sections, in this order: inserts, then sends and output (the master: its VU, then its
+        // loudness figures). A short mixer (docked) shows fewer insert rows and says how many more.
+        const int slotH = textRoom (18), rowH = textRoom (16), faderMin = 124;
+        const int buttonsH = track ? textRoom (22) + 4 : 0;
+        const int below = 42 + 4 + buttonsH + textRoom (16) + 2 + 4 + faderMin;
+        int budget = r.getHeight() - below;
+
+        const int rowsWanted = juce::jmax (insertRows, inserts.size()) + 1;                // the inserts and the empty bay
+        const int vuH = vu ? juce::jmin (64, juce::roundToInt (r.getWidth() * 0.6f)) + 6 : 0;
+        const int lowerH = track ? (juce::jmax (sendRows, sendSliders.size()) + 1) * (rowH + 2) + 3 + rowH + 5
+                                 : (loudness ? textRoom (56) + 5 : 0);
+        const bool showVu = vu && budget >= vuH + (slotH + 2) + 5;
+        if (showVu) budget -= vuH;
+        int rows = juce::jlimit (1, rowsWanted, (budget - 5) / (slotH + 2));
+        const bool showLower = lowerH > 0 && budget - 5 - rowsWanted * (slotH + 2) >= lowerH;
+        if (showLower) rows = rowsWanted;
+
+        if (vu) vu->setVisible (showVu);
+        if (showVu) { vu->setBounds (r.removeFromTop (vuH - 6)); r.removeFromTop (6); }
+
+        // inserts: as many as fit above the bay; the bay says how many it holds back
+        const int shownInserts = juce::jmin (inserts.size(), rows - 1);
+        hiddenInserts = inserts.size() - shownInserts;
+        for (int i = 0; i < inserts.size(); ++i)
+        {
+            inserts[i]->setVisible (i < shownInserts);
+            if (i < shownInserts) { inserts[i]->setBounds (r.removeFromTop (slotH)); r.removeFromTop (2); }
+        }
+        addInsert.setButtonText (hiddenInserts > 0 ? juce::String (hiddenInserts) + " more" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")) : juce::String ("+"));
+        addInsert.setTooltip (hiddenInserts > 0 ? "The other inserts on this channel, and Add (a taller mixer shows them all)" : "Add insert");
+        addInsert.setBounds (r.removeFromTop (slotH));
+        r.removeFromTop (juce::jmax (0, rows - 1 - shownInserts) * (slotH + 2));
+        r.removeFromTop (5);
+        joints.add (r.getY() - 3);
+
+        for (auto* sl : sendSliders) sl->setVisible (showLower);
+        addSend.setVisible (track && showLower);
+        output.setVisible (track && showLower);
+        if (loudness) loudness->setVisible (showLower);
+        if (showLower)
+        {
+            if (track)
+            {
+                for (auto* sl : sendSliders) { sl->setBounds (r.removeFromTop (rowH)); r.removeFromTop (2); }
+                addSend.setBounds (r.removeFromTop (rowH));
+                r.removeFromTop (juce::jmax (0, sendRows - sendSliders.size()) * (rowH + 2));
+                r.removeFromTop (3);
+                output.setBounds (r.removeFromTop (rowH));
+                r.removeFromTop (5);
+            }
+            else if (loudness)
+            {
+                loudness->setBounds (r.removeFromTop (textRoom (56)));
+                r.removeFromTop (5);
+            }
+            joints.add (r.getY() - 3);
+        }
+
+        auto panRow = r.removeFromTop (38);
+        pan.setBounds (panRow.withSizeKeepingCentre (38, 38));
         r.removeFromTop (4);
+        joints.add (r.getY() - 3);
 
         if (track)
         {
-            for (auto* sl : sendSliders) { sl->setBounds (r.removeFromTop (16)); r.removeFromTop (2); }
-            addSend.setBounds (r.removeFromTop (16));
-            r.removeFromTop (3);
-            output.setBounds (r.removeFromTop (16));
-            r.removeFromTop (3);
-        }
-        else if (loudness)
-        {
-            loudness->setBounds (r.removeFromTop (56));
-            r.removeFromTop (4);
-        }
-
-        auto panRow = r.removeFromTop (30);
-        pan.setBounds (panRow.withSizeKeepingCentre (30, 30));
-        r.removeFromTop (2);
-
-        if (track)
-        {
-            auto buttons = r.removeFromBottom (20);
+            auto buttons = r.removeFromBottom (textRoom (22));
             const int bw = (buttons.getWidth() - 4) / 3;
             mute.setBounds (buttons.removeFromLeft (bw)); buttons.removeFromLeft (2);
             solo.setBounds (buttons.removeFromLeft (bw)); buttons.removeFromLeft (2);
             arm.setBounds (buttons);
-            r.removeFromBottom (3);
+            r.removeFromBottom (4);
         }
-        db.setBounds (r.removeFromBottom (16));
-        meter.setBounds (r.removeFromRight (14).reduced (0, 4));
-        r.removeFromRight (2);
+        readout = r.removeFromBottom (textRoom (16)).reduced (juce::jmax (0, (r.getWidth() - 52) / 2), 0);
+        db.setBounds (readout);
+        r.removeFromBottom (2);
+        r.removeFromTop (4);
+        meter.setBounds (r.removeFromRight (track ? 14 : 22).reduced (0, 2));
+        r.removeFromRight (3);
+        scale = r.removeFromLeft (juce::roundToInt (15.0f * juce::jmin (1.15f, textScale)));
         fader.setBounds (r);
     }
 
@@ -436,6 +663,10 @@ private:
     int index;
     tonkori::ui::ReorderDrag<ChannelStrip> reorder;
     bool shownFrozen = false;
+    std::unique_ptr<VuWindow> vu;
+    int insertRows = 0, sendRows = 0, hiddenInserts = 0;
+    juce::Rectangle<int> scribble, scale, readout;
+    juce::Array<int> joints;
 
     bool gone() const { return ! track.master && track.get() == nullptr; }
     juce::Label name, db;
@@ -686,6 +917,14 @@ Mixer::~Mixer() = default;
 void Mixer::paint (juce::Graphics& g)
 {
     material::fill (g, *this, getLocalBounds(), colours::bg, colours::schemeName);
+    if (relief::on())
+    {
+        // the desk's front edge catches the light; the floor between the strips and the master is sunk
+        relief::cast (g, getLocalBounds().toFloat().withTrimmedTop (1.0f), relief::From::above, 7.0f, 0.8f);
+        g.setColour (relief::lit (1.2f));
+        g.fillRect (0.0f, 0.0f, (float) getWidth(), 1.0f);
+        return;
+    }
     g.setColour (colours::lineStrong);
     g.drawHorizontalLine (0, 0.0f, (float) getWidth());
 }
@@ -712,7 +951,7 @@ void Mixer::resized()
 {
     auto r = getLocalBounds().withTrimmedTop (1);
     const int stripW = measure::strip;                                  // 86, blue ladder
-    if (master) master->setBounds (r.removeFromRight (stripW + 8).withTrimmedLeft (8));
+    if (master) master->setBounds (r.removeFromRight (measure::red[7] + 8).withTrimmedLeft (8));        // 113, red ladder: room for the VU
     addBus.setBounds (r.removeFromRight (54).withSizeKeepingCentre (48, 22).withY (6));
     viewport.setBounds (r);
     strips.setSize (juce::jmax (r.getWidth(), channelStrips.size() * stripW), r.getHeight() - (channelStrips.size() * stripW > r.getWidth() ? 8 : 0));
@@ -726,5 +965,8 @@ void Mixer::timerCallback()
     if (te::getAudioTracks (vs.edit) != shown) rebuild();
     for (auto* s : channelStrips) s->update();
     if (master) master->update();
+    int ins = 0, sends = 0;
+    for (auto* s : channelStrips) { ins = juce::jmax (ins, s->numInserts()); sends = juce::jmax (sends, s->numSends()); }
+    for (auto* s : channelStrips) s->setRows (ins, sends);
 }
 }

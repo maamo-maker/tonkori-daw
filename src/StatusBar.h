@@ -55,6 +55,12 @@ public:
     {
         namespace c = tonkori::ui::colours;
         tonkori::ui::material::fill (g, *this, getLocalBounds(), c::lightTheme ? c::panel.darker (0.06f) : c::bg.darker (0.15f), c::schemeName);
+        if (tonkori::ui::relief::on())
+        {
+            // the plinth: its front edge catches the light
+            tonkori::ui::relief::jointH (g, 0.0f, 0.0f, (float) getWidth());
+            return;
+        }
         g.setColour (c::lineStrong);
         g.drawHorizontalLine (0, 0.0f, (float) getWidth());
     }

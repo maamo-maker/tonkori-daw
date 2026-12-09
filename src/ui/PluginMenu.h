@@ -417,24 +417,43 @@ namespace tonkori::ui
             auto r = getLocalBounds().toFloat().reduced (0.5f);
             const float radius = std::min (4.0f, r.getHeight() * 0.5f);
             const bool crashed = name.endsWith ("(crashed)") || name.endsWith ("(missing)");
-            g.setColour (enabled ? c::accent.withAlpha (isMouseOver() ? 0.30f : 0.20f) : c::panelHi.withAlpha (isMouseOver() ? 1.0f : 0.8f));
-            g.fillRoundedRectangle (r, radius);
-            if (showing)
-            {
-                g.setColour (c::lightEdge);
-                g.drawRoundedRectangle (r, radius, 1.2f);
-                g.fillRect (r.getX() + radius, r.getY(), r.getWidth() - 2.0f * radius, 2.0f);       // its window is open: lit along the top
-            }
-
             auto dot = dotArea().toFloat();
             const float d = std::min (dot.getHeight(), dot.getWidth()) * (chip ? 0.42f : 0.46f);
             auto circle = juce::Rectangle<float> (d, d).withCentre (dot.getCentre());
-            if (enabled) { g.setColour (crashed ? c::record : c::text.withAlpha (0.85f)); g.fillEllipse (circle); }
-            else         { g.setColour (c::textFaint); g.drawEllipse (circle, 1.2f); }
+            if (relief::on())
+            {
+                // In circuit: a module standing in its bay, its pilot lamp lit. Bypassed or frozen:
+                // the bay with the module sunk back and the lamp dark.
+                r = getLocalBounds().toFloat().reduced (0.5f, 0.5f).withTrimmedBottom (1.5f);
+                const bool in = enabled && ! frozen;
+                const auto plate = relief::controlFill (c::panelHi);
+                if (in) relief::raised (g, r, radius, isMouseOver() ? relief::turn (plate, 0.7f) : plate);
+                else    relief::well (g, r, radius, c::bg.interpolatedWith (juce::Colours::black, c::lightTheme ? 0.03f : 0.18f));
+                if (showing)
+                {
+                    g.setColour (c::lightEdge.withMultipliedAlpha (1.6f));
+                    g.fillRect (r.getX() + radius, r.getY(), r.getWidth() - 2.0f * radius, 1.5f);   // its window is open: lit along the top
+                }
+                circle = circle.withSizeKeepingCentre (d * 0.78f, d * 0.78f).translated (0.0f, -0.5f);
+                relief::lamp (g, circle, crashed ? c::record : c::play, in || crashed);
+            }
+            else
+            {
+                g.setColour (enabled ? c::accent.withAlpha (isMouseOver() ? 0.30f : 0.20f) : c::panelHi.withAlpha (isMouseOver() ? 1.0f : 0.8f));
+                g.fillRoundedRectangle (r, radius);
+                if (showing)
+                {
+                    g.setColour (c::lightEdge);
+                    g.drawRoundedRectangle (r, radius, 1.2f);
+                    g.fillRect (r.getX() + radius, r.getY(), r.getWidth() - 2.0f * radius, 2.0f);       // its window is open: lit along the top
+                }
+                if (enabled) { g.setColour (crashed ? c::record : c::text.withAlpha (0.85f)); g.fillEllipse (circle); }
+                else         { g.setColour (c::textFaint); g.drawEllipse (circle, 1.2f); }
+            }
 
             g.setColour (crashed ? c::record : (enabled && ! frozen ? c::text : c::textFaint));
             g.setFont (tonkori::ui::font (chip ? 10.5f : 11.0f, enabled && ! frozen));
-            auto text = getLocalBounds().withTrimmedLeft (dotArea().getRight()).withTrimmedRight (4);
+            auto text = getLocalBounds().withTrimmedLeft (dotArea().getRight()).withTrimmedRight (4).withTrimmedBottom (relief::on() ? 1 : 0);
             g.drawFittedText (frozen ? name + " (frozen)" : name, text, juce::Justification::centredLeft, 1, 0.72f);     // long plug-in names squeeze before they cut
 
             // its share of the audio deadline, as a line along the foot: full width at 25 %
@@ -442,7 +461,7 @@ namespace tonkori::ui
             {
                 const float w = juce::jlimit (1.0f, r.getWidth() - 2.0f * radius, (r.getWidth() - 2.0f * radius) * cpu / 0.25f);
                 g.setColour (cpu > 0.25f ? c::record : (cpu > 0.10f ? c::warn : c::textDim.withAlpha (0.7f)));
-                g.fillRect (r.getX() + radius, r.getBottom() - 2.0f, w, 1.5f);
+                g.fillRect (r.getX() + radius, r.getBottom() - 2.5f, w, 1.5f);
             }
         }
 
@@ -485,6 +504,31 @@ namespace tonkori::ui
                         + ": click opens or closes its window; the dot (or Command-click) bypasses; right-click for more");
         }
     };
+
+    /** Every insert of a chain in one menu: an item opens or closes that plug-in's window (ticked
+        while open); a submenu bypasses; then Add. For places too small to show the slots. */
+    inline void showInsertListMenu (juce::Array<te::Plugin*> plugins, juce::Component* target, std::function<void()> add, std::function<void()> changed = {})
+    {
+        juce::PopupMenu m, bypass;
+        juce::Array<te::Plugin::Ptr> keep;
+        for (int i = 0; i < plugins.size(); ++i)
+        {
+            keep.add (plugins[i]);
+            m.addItem (100 + i, slotName (*plugins[i]), true, pluginWindowShowing (*plugins[i]));
+            bypass.addItem (200 + i, plugins[i]->getName(), true, ! plugins[i]->isEnabled());
+        }
+        if (! plugins.isEmpty()) { m.addSubMenu ("Bypass", bypass); m.addSeparator(); }
+        m.addItem (1, "Add plug-in" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target), [keep, add, changed] (int r)
+        {
+            if (r == 0) return;
+            if (r == 1) { if (add) add(); return; }
+            const int i = r >= 200 ? r - 200 : r - 100;
+            if (! juce::isPositiveAndBelow (i, keep.size()) || keep[i]->getOwnerList() == nullptr) return;
+            if (r >= 200) toggleBypass (*keep[i]); else togglePluginWindow (*keep[i]);
+            if (changed) changed();
+        });
+    }
 
     inline void showPluginSlotMenu (te::Plugin& p, juce::Component* target, std::function<void()> onChange = {})
     {

@@ -142,8 +142,9 @@ namespace tonkori::ui
 
             if (compact)
             {
-                g.setColour (colours::bg);
-                g.fillRoundedRectangle (getLocalBounds().toFloat(), 3.0f);
+                if (relief::on()) relief::well (g, getLocalBounds().toFloat().withTrimmedBottom (1.0f), 3.0f, colours::lightTheme ? colours::bg.interpolatedWith (juce::Colours::black, 0.04f) : juce::Colour (0xff0b0b0a));
+                else { g.setColour (colours::bg); g.fillRoundedRectangle (getLocalBounds().toFloat(), 3.0f); }
+                r = getLocalBounds().reduced (5, 3);
                 g.setFont (mono (10.0f));
                 auto line = [&] (const juce::String& k, const juce::String& v, juce::Colour c)
                 {

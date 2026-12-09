@@ -152,6 +152,7 @@ public:
         buildActions();
         if (opt.mode == "filemenu") buildFileMenuScript();
         if (opt.mode == "menus") buildMenusScript();
+        if (opt.mode == "shots") buildShotsScript();
         started = now();
         startTimer (opt.stepMs);
     }
@@ -519,7 +520,7 @@ private:
         if (busy) return;                                        // inside an action's nested loop
         const juce::ScopedValueSetter<bool> guard (busy, true);
 
-        if (opt.mode == "filemenu" || opt.mode == "menus") { fileMenuTick(); return; }
+        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots") { fileMenuTick(); return; }
 
         if ((now() - started) / 1000.0 > opt.seconds) { finish(); return; }
         chaosStep();
@@ -532,7 +533,7 @@ private:
         stopTimer();
         juce::String summary;
         summary << "robot " << opt.mode << " done: " << steps << " actions in " << juce::String ((now() - started) / 1000.0, 1) << " s";
-        if (opt.mode == "filemenu" || opt.mode == "menus") summary << ", " << passes << " passed, " << failures << " failed";
+        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots") summary << ", " << passes << " passed, " << failures << " failed";
         log (summary);
         for (auto& [k, n] : counts) log ("  " + juce::String (n).paddedLeft (' ', 5) + "  " + k);
         report.add (summary);
@@ -2398,6 +2399,74 @@ private:
            },
            [this] { return dropTrack() == nullptr ? juce::String() : juce::String ("still there"); }, 600);
     }
+
+    //==============================================================================
+    // "--robot shots": a small, mixed session with the mixer open, photographed in a dark and a
+    // light scheme (the mixer floating, then docked). For looking at the design; a minute's run.
+    void buildShotsScript()
+    {
+        S ("New Session", [this] { answer (sessions().getChildFile ("Shots")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("Shots") ? juce::String() : juce::String ("no session"); }, 1000);
+        S ("Six tracks and a bus, with clips, inserts and sends", [this]
+           {
+               namespace rt = tonkori::routing;
+               transaction ("shots");
+               edit()->ensureNumberOfAudioTracks (6);
+               const char* names[] { "Lead Vocal", "Guitar", "Bass", "Drums", "Keys", "Room" };
+               const double starts[] { 0.5, 0.0, 1.0, 0.0, 2.0, 0.0 }, lens[] { 5.0, 3.5, 4.5, 6.0, 3.0, 6.0 };
+               const float levels[] { -3.0f, -8.5f, -6.0f, -2.0f, -11.0f, -18.0f }, pans[] { 0.0f, -0.45f, 0.0f, 0.1f, 0.5f, -0.2f };
+               collectPluginChoices();
+               auto all = tracks();
+               for (int i = 0; i < 6 && i < all.size(); ++i)
+               {
+                   auto* t = all[i];
+                   t->setName (names[i]);
+                   t->insertWaveClip (names[i], i == 3 ? drums : (i == 2 ? mono : tone),
+                                      { { te::TimePosition::fromSeconds (starts[i]), te::TimePosition::fromSeconds (starts[i] + lens[i]) }, {} }, false);
+                   if (i == 1) t->insertWaveClip ("Guitar dbl", tone, { { te::TimePosition::fromSeconds (4.2), te::TimePosition::fromSeconds (6.0) }, {} }, false);
+                   if (auto* vp = t->getVolumePlugin()) { vp->setVolumeDb (levels[i]); vp->setPan (pans[i]); }
+                   const int inserts = i == 0 ? 3 : (i == 3 ? 2 : (i == 5 ? 0 : 1));
+                   for (int k = 0; k < inserts && k < (int) pluginChoices.size(); ++k)
+                       if (auto pl = createPlugin (pluginChoices[(size_t) ((i + k * 3) % juce::jmin (9, (int) pluginChoices.size()))]))
+                           t->pluginList.insertPlugin (pl, tonkori::ui::insertIndexFor (*t), nullptr);
+               }
+               if (auto* bus = rt::createBus (*edit(), "Reverb"))
+               {
+                   juce::ignoreUnused (bus);
+                   const int b = rt::busNumberOf (*bus);
+                   rt::addSend (*all[0], b, false, -9.0f);
+                   rt::addSend (*all[3], b, false, -14.0f);
+                   rt::addSend (*all[4], b, true, -6.0f);
+               }
+               if (auto* p0 = all[0]->pluginList[1]) p0->setEnabled (false);          // one bypassed insert
+               all[5]->setMute (true);
+               mc.selectionManager.selectOnly (all[1]);
+               for (auto* t : tracks()) mc.view->setTrackHeight (*t, t == all[0] ? 104 : 70);
+               mc.view->viewStart = 0.0;
+               mc.view->pixelsPerSecond = 110.0;
+               mc.view->changed();
+           },
+           [this] { return tracks().size() >= 7 ? juce::String() : "tracks: " + juce::String (tracks().size()); }, 900);
+        S ("Play; the mixer floating at a good size", [this]
+           {
+               playLooping();
+               themeBefore = mc.getTheme();
+               mc.props().setValue ("tkMixerDocked", false);
+               if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
+               if (mc.mixerWindow != nullptr) mc.mixerWindow->setSize (86 * 7 + 121 + 70, 620);
+           },
+           [this] { return mc.mixerWindow != nullptr ? juce::String() : juce::String ("no mixer window"); }, 1800);
+        for (auto* scheme : { "Ink", "Paper", "Slate", "Concrete" })
+            S (juce::String ("Photograph: ") + scheme, [this, scheme] { mc.setTheme (scheme); },
+               [this, scheme] { screenshot (juce::String ("shot-") + juce::String (scheme).toLowerCase()); return juce::String(); }, 1300);
+        S ("Photograph: Ink, flat (as build 39)", [this] { mc.setTheme ("Ink"); reliefBefore = tonkori::ui::relief::amount(); tonkori::ui::relief::amount() = 0.0f; mc.rebuildInterface(); },
+           [this] { screenshot ("shot-ink-flat"); tonkori::ui::relief::amount() = reliefBefore; mc.rebuildInterface(); return juce::String(); }, 1300);
+        S ("Photograph: the mixer docked", [this] { invoke (Cmd::dockMixer); },
+           [this] { screenshot ("shot-ink-docked"); return juce::String(); }, 1300);
+        S ("Theme back; close", [this] { mc.setTheme (themeBefore); invoke (Cmd::save); },
+           [this] { return juce::String(); }, 800);
+    }
+    float reliefBefore = 1.0f;
 
     //==============================================================================
     // Build 37: power (freeze, buffer modes, CPU per plug-in, the Power window)

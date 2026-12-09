@@ -383,6 +383,9 @@ MainComponent::MainComponent()
 
 MainComponent::~MainComponent()
 {
+    // The menu bar model (a base class) outlives the command manager (a member) and would reach
+    // for it from its destructor: let go now.
+    setApplicationCommandManagerToWatch (nullptr);
     robot = nullptr;
     if (listenOverlay) toggleListen();
     skinLight.shutdown();
@@ -1936,6 +1939,20 @@ void MainComponent::applyReadingPrefs()
     static const float zooms[] { 1.0f, 1.1f, 1.25f, 1.5f };
     juce::Desktop::getInstance().setGlobalScaleFactor (zooms[juce::jlimit (0, 3, props().getIntValue ("tkUiZoom", 0))]);
     tu::material::strength() = (tu::material::Strength) juce::jlimit (0, 2, props().getIntValue ("tkMaterial", 1));
+    tu::relief::amount() = tu::relief::steps()[(size_t) juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2))];
+}
+
+int MainComponent::getReliefStep() { return juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2)); }
+
+/** Depth: Flat (as before build 40), Soft, Full. Layouts keep room for shadows, so every panel is made again. */
+void MainComponent::setReliefStep (int step)
+{
+    step = juce::jlimit (0, 2, step);
+    if (step == getReliefStep()) return;
+    props().setValue ("tkRelief", step);
+    applyReadingPrefs();
+    rebuildInterface();
+    statusBar.flashMessage ("Relief: " + juce::String (tonkori::ui::relief::stepName (step)));
 }
 
 int MainComponent::getTextSizeStep()  { return juce::jlimit (0, 3, props().getIntValue ("tkTextSize", 1)); }

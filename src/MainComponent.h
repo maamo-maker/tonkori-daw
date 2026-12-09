@@ -231,6 +231,8 @@ private:
     void setZoomStep (int) override;
     int getMaterialStep() override;
     void setMaterialStep (int) override;
+    int getReliefStep() override;
+    void setReliefStep (int) override;
     void applyReadingPrefs();               // text size, zoom and material, from the preferences
     void rebuildInterface();                // after a text size change: every panel made again at the new size
     te::Engine engine { ProjectInfo::projectName, std::make_unique<TonkoriUIBehaviour>(),

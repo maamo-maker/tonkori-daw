@@ -162,8 +162,19 @@ namespace tonkori::ui
         void paint (juce::Graphics& g) override
         {
             material::fill (g, *this, getLocalBounds(), colours::panel, colours::schemeName);
-            g.setColour (colours::line);
-            g.drawHorizontalLine (topHeight, 0.0f, (float) getWidth());
+            if (relief::on())
+            {
+                // the roof: lit along its upper edge; the ribbon below it is one step down
+                g.setColour (relief::lit (1.0f));
+                g.fillRect (0.0f, 0.0f, (float) getWidth(), 1.0f);
+                relief::jointH (g, 0.0f, (float) topHeight, (float) getWidth());
+                relief::cast (g, { 0.0f, (float) topHeight + 2.0f, (float) getWidth(), 8.0f }, relief::From::above, 6.0f, 0.5f);
+            }
+            else
+            {
+                g.setColour (colours::line);
+                g.drawHorizontalLine (topHeight, 0.0f, (float) getWidth());
+            }
             // the lower edge is a perforated screen (Zumthor's Kolumba): light comes through it
             // while the session plays, warm while it records
             const auto light = transportGlow == 2 ? colours::record : colours::lightEdge;
@@ -173,14 +184,24 @@ namespace tonkori::ui
             drawTreeMark (g, logoArea.toFloat(), colours::text);
 
             // counter well
-            g.setColour (colours::bg);
-            g.fillRoundedRectangle (counterWell.toFloat(), 5.0f);
-            g.setColour (colours::line);
-            g.drawRoundedRectangle (counterWell.toFloat(), 5.0f, 1.0f);
+            if (relief::on())
+            {
+                // the counter is a window: the figures are lit inside it
+                relief::well (g, counterWell.toFloat().withTrimmedBottom (1.0f), 5.0f, colours::lightTheme ? colours::bg.interpolatedWith (juce::Colours::black, 0.05f) : juce::Colour (0xff090908));
+                auto sep = [&] (juce::Component& c) { relief::jointV (g, (float) c.getX() - 8.0f, 9.0f, (float) topHeight - 18.0f); };
+                sep (loop); sep (click);
+            }
+            else
+            {
+                g.setColour (colours::bg);
+                g.fillRoundedRectangle (counterWell.toFloat(), 5.0f);
+                g.setColour (colours::line);
+                g.drawRoundedRectangle (counterWell.toFloat(), 5.0f, 1.0f);
 
-            auto sep = [&] (juce::Component& c) { g.drawVerticalLine (c.getX() - 8, 8.0f, (float) topHeight - 8); };
-            g.setColour (colours::line);
-            sep (loop); sep (click);
+                auto sep = [&] (juce::Component& c) { g.drawVerticalLine (c.getX() - 8, 8.0f, (float) topHeight - 8); };
+                g.setColour (colours::line);
+                sep (loop); sep (click);
+            }
         }
 
         /** Right-click anywhere on the toolbar: tools, modes, grid, transport options, settings. */
