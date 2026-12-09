@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>Tonkori DAW @VERSION@ (build @BUILD@)</title>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64" rootVolumeOnly="true"/>
+    <volume-check>
+        <allowed-os-versions><os-version min="13.0"/></allowed-os-versions>
+    </volume-check>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="app"/>
+        <line choice="notes-au"/>
+        <line choice="notes-vst3"/>
+        <line choice="documents"/>
+    </choices-outline>
+    <choice id="app" title="Tonkori DAW" description="The DAW, with its shortcut booklet, fonts and built-in spaces. Installed in Applications.">
+        <pkg-ref id="com.tonkori.daw.app"/>
+    </choice>
+    <choice id="notes-au" title="Tonkori Notes (Audio Unit)" description="Note editing (ARA 2) and live pitch correction, for Logic, GarageBand and other Audio Unit hosts.">
+        <pkg-ref id="com.tonkori.daw.notes.au"/>
+    </choice>
+    <choice id="notes-vst3" title="Tonkori Notes (VST3)" description="The same plug-in for VST3 hosts (Cubase, Reaper, Live, Studio One and others).">
+        <pkg-ref id="com.tonkori.daw.notes.vst3"/>
+    </choice>
+    <choice id="documents" title="Booklet, release notes and test reports" description="The shortcut booklet (PDF), this build's release notes and its test reports. Installed in Users / Shared / Tonkori DAW.">
+        <pkg-ref id="com.tonkori.daw.documents"/>
+    </choice>
+    <pkg-ref id="com.tonkori.daw.app" version="@VERSION@.@BUILD@" onConclusion="none">app.pkg</pkg-ref>
+    <pkg-ref id="com.tonkori.daw.notes.au" version="@VERSION@.@BUILD@" onConclusion="none">notes-au.pkg</pkg-ref>
+    <pkg-ref id="com.tonkori.daw.notes.vst3" version="@VERSION@.@BUILD@" onConclusion="none">notes-vst3.pkg</pkg-ref>
+    <pkg-ref id="com.tonkori.daw.documents" version="@VERSION@.@BUILD@" onConclusion="none">documents.pkg</pkg-ref>
+</installer-gui-script>

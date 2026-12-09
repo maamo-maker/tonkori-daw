@@ -53,28 +53,52 @@ namespace tonkori::plugins::bundled
     }
    #endif
 
-    /** Installs or updates the bundled plug-ins. Returns the installed paths that changed. */
-    inline juce::StringArray installOrUpdate()
+    /** The plug-in folder for every user (where the installer puts Tonkori Notes). */
+    inline juce::File systemPluginDir (const juce::String& folder)
+    {
+        return juce::File ("/Library/Audio/Plug-Ins").getChildFile (folder);
+    }
+
+    /** Installs or updates the bundled plug-ins in the user's folders, unless the installer has put the same
+        build in the folders for every user: then a copy of the user's own would only be a duplicate for the
+        hosts to find, and an earlier one of ours is taken away. Roots are parameters for the self-test.
+        Returns the paths that changed. */
+    inline juce::StringArray installOrUpdate (const juce::File& src, std::function<juce::File (const juce::String&)> userDir,
+                                              std::function<juce::File (const juce::String&)> systemDir)
     {
         juce::StringArray changed;
-       #if JUCE_MAC
-        const auto src = bundledDir();
         if (! src.isDirectory()) return changed;
         for (const auto& it : items())
         {
             const auto from = src.getChildFile (it.folder).getChildFile (it.bundleName);
             if (! from.isDirectory()) continue;
-            const auto to = userPluginDir (it.folder).getChildFile (it.bundleName);
+            const auto to = userDir (it.folder).getChildFile (it.bundleName);
+            const auto system = systemDir (it.folder).getChildFile (it.bundleName);
+            if (system.isDirectory() && sameBuild (from, system))
+            {
+                if (to.isDirectory() && to.deleteRecursively()) changed.add ("removed " + to.getFullPathName());
+                continue;
+            }
             if (to.isDirectory() && sameBuild (from, to)) continue;
             to.getParentDirectory().createDirectory();
             to.deleteRecursively();
             if (from.copyDirectoryTo (to))
             {
+               #if JUCE_MAC
                 removeQuarantine (to);
+               #endif
                 changed.add (to.getFullPathName());
             }
         }
-       #endif
         return changed;
+    }
+
+    inline juce::StringArray installOrUpdate()
+    {
+       #if JUCE_MAC
+        return installOrUpdate (bundledDir(), userPluginDir, systemPluginDir);
+       #else
+        return {};
+       #endif
     }
 }

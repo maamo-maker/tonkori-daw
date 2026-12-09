@@ -1337,6 +1337,35 @@ private:
 
     void buildMenusScript()
     {
+        // the menu bar: a key that isn't held with Command must not become macOS's key equivalent (it would be taken
+        // from a text box in a Save dialog: a plain arrow would run Nudge instead of moving the caret)
+        S ("Menu bar: the keys a text box needs (arrows, Home, End, Return, Esc) are not given to macOS; every other shortcut is", [] {},
+           [this]
+           {
+               int given = 0, withheld = 0;
+               juce::StringArray wrong;
+               const auto names = mc.getMenuBarNames();
+               for (int i = 0; i < names.size(); ++i)
+               {
+                   auto menu = mc.getMenuForIndex (i, names[i]);
+                   for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+                   {
+                       auto& item = it.getItem();
+                       if (item.itemID == 0 || item.subMenu != nullptr) continue;
+                       const auto keys = mc.commandManager.getKeyMappings()->getKeyPressesAssignedToCommand (item.itemID);
+                       if (keys.isEmpty()) continue;
+                       const bool safe = tonkori::keys::menuBarMayTake (keys[0]);
+                       // an item with the command manager behind it becomes a key equivalent of the menu bar on macOS
+                       if (item.commandManager != nullptr) { if (safe) ++given; else wrong.add (item.text + " (" + keys[0].getTextDescription() + ") would be the menu bar's key"); }
+                       else if (safe) wrong.add (item.text + " (" + keys[0].getTextDescription() + ") lost its place as the menu bar's key");
+                       else if (item.action) ++withheld;
+                       else wrong.add (item.text + " lost its action");
+                   }
+               }
+               log ("    " + juce::String (given) + " shortcuts are the menu bar's own, " + juce::String (withheld) + " are withheld from it");
+               return wrong.isEmpty() && given > 40 && withheld >= 5 ? juce::String()
+                    : juce::String (given) + " given, " + juce::String (withheld) + " withheld; " + wrong.joinIntoString ("; ");
+           }, 100);
         S ("A studio-sized plug-in library (300, one vendor with 120)", [this] { fakeLibrary(); },
            [this]
            {
@@ -1585,9 +1614,160 @@ private:
            [this] { const int n = allById ("automation.lane.param").size(); return n == 0 ? juce::String() : juce::String (n) + " lane headers still showing"; }, 400);
         S ("Automation: and brings them back, the same two", [this] { if (auto* b = autoButton()) b->triggerClick(); },
            [this] { const int n = allById ("automation.lane.param").size(); return n == 2 ? juce::String() : juce::String (n) + " lane headers"; }, 400);
+        // a clip moved takes its automation along (Edit > Automation Moves with Clips, on)
+        S ("Automation: the second piece dragged 1 s later takes its volume automation along", [this]
+           {
+               auto p = splitPieces();
+               auto* vol = autoVol();
+               auto* canvas = autoCanvas();
+               if (p.size() < 2 || vol == nullptr || canvas == nullptr) return;
+               mc.view->mode = tui::EditMode::slip;
+               mc.selectionManager.deselectAll();
+               tonkori::automation::followsClips() = true;                // Edit > Automation Moves with Clips, as it starts
+               carriedBefore = tonkori::automation::valueAt (*vol, te::TimePosition::fromSeconds (4.5));
+               carriedStart = p[1]->getPosition().getStart().inSeconds();
+               const auto r = mc.arrange->getScreenBoundsOfClip (*p[1]);
+               const auto at = canvas->getLocalPoint (nullptr, juce::Point<int> (r.getCentreX(), r.getBottom() - 8)).toFloat();
+               autoDown = at;
+               const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+               canvas->mouseDown (autoEvent (*canvas, at, mods));
+               const float dx = (float) mc.view->pixelsPerSecond * 1.0f;
+               for (int k = 1; k <= 8; ++k) canvas->mouseDrag (autoEvent (*canvas, at + juce::Point<float> (dx * k / 8.0f, 0.0f), mods));
+               autoLast = at + juce::Point<float> (dx, 0.0f);
+               autoRelease();
+           },
+           [this]
+           {
+               auto p = splitPieces();
+               auto* vol = autoVol();
+               if (p.size() < 2 || vol == nullptr) return juce::String ("no pieces");
+               const double moved = p[1]->getPosition().getStart().inSeconds() - carriedStart;
+               const float now = tonkori::automation::valueAt (*vol, te::TimePosition::fromSeconds (4.5 + moved));
+               return std::abs (moved - 1.0) < 0.05 && std::abs (now - carriedBefore) < 0.01f ? juce::String()
+                    : "moved " + juce::String (moved, 3) + " s; volume at its 4.5 s was " + juce::String (carriedBefore, 3) + ", now " + juce::String (now, 3);
+           }, 500);
+        S ("Automation: one Undo puts the piece and its automation back", [this] { invoke (Cmd::undo); },
+           [this]
+           {
+               auto p = splitPieces();
+               auto* vol = autoVol();
+               if (p.size() < 2 || vol == nullptr) return juce::String ("no pieces");
+               const float now = tonkori::automation::valueAt (*vol, te::TimePosition::fromSeconds (4.5));
+               return std::abs (p[1]->getPosition().getStart().inSeconds() - carriedStart) < 1e-6 && std::abs (now - carriedBefore) < 1e-4f ? juce::String()
+                    : "piece at " + juce::String (p[1]->getPosition().getStart().inSeconds(), 3) + ", volume " + juce::String (now, 3);
+           }, 400);
+
+        // the envelope over the clips: with the lanes folded away (A), the track's first lane is drawn on its clips and worked there
+        S ("Automation on the clips: lanes folded, the volume line lies over the track's clips", [this]
+           {
+               tonkori::automation::onClips() = true;                     // View > Envelopes on Clips, as it starts
+               mc.selectionManager.deselectAll();
+               if (auto* b = autoButton()) b->triggerClick();
+           },
+           [this]
+           {
+               auto p = splitPieces();
+               auto* vol = autoVol();
+               if (p.isEmpty() || vol == nullptr) return juce::String ("no pieces");
+               if (allById ("automation.lane.param").size() != 0) return juce::String ("the lanes are still unfolded");
+               const auto s = mc.arrange->getScreenPointOfAutomation (*vol, te::TimePosition::fromSeconds (1.0),
+                                                                      tonkori::automation::valueAt (*vol, te::TimePosition::fromSeconds (1.0)));
+               if (! s) return juce::String ("the line is not on screen");
+               return mc.arrange->getScreenBoundsOfClip (*p[0]).contains (*s) ? juce::String() : juce::String ("the line is not on the clip");
+           }, 500);
+        S ("Automation on the clips: photographed", [this] { screenshot ("automation-on-clips"); }, [] { return juce::String(); }, 300);
+        S ("Automation on the clips: a point taken there and raised lifts the fader, and the clip stays where it is", [this]
+           {
+               auto p = splitPieces();
+               auto* vol = autoVol();
+               if (p.isEmpty() || vol == nullptr) return;
+               overlayIndex = -1;
+               auto& c = vol->getCurve();
+               for (int i = 0; i < c.getNumPoints(); ++i)
+                   if (c.getPointTime (i).inSeconds() > 0.4 && c.getPointTime (i).inSeconds() < 2.6) { overlayIndex = i; break; }
+               if (overlayIndex < 0) return;
+               overlayBefore = c.getPointValue (overlayIndex);
+               carriedStart = p[0]->getPosition().getStart().inSeconds();
+               autoCount = c.getNumPoints();
+               autoPress (*vol, c.getPointTime (overlayIndex).inSeconds(), overlayBefore, {}, 0, -14);
+               autoRelease();
+           },
+           [this]
+           {
+               auto p = splitPieces();
+               auto* vol = autoVol();
+               if (p.isEmpty() || vol == nullptr || overlayIndex < 0) return juce::String ("no point to take");
+               auto& c = vol->getCurve();
+               const float now = c.getPointValue (overlayIndex);
+               if (c.getNumPoints() != autoCount) return juce::String (c.getNumPoints()) + " points, were " + juce::String (autoCount);
+               if (std::abs (p[0]->getPosition().getStart().inSeconds() - carriedStart) > 1e-9) return juce::String ("the clip moved");
+               return now > overlayBefore + 0.01f ? juce::String() : "the point was " + juce::String (overlayBefore, 3) + ", is " + juce::String (now, 3);
+           }, 400);
+        S ("Automation on the clips: one Undo puts the point back", [this] { invoke (Cmd::undo); },
+           [this]
+           {
+               auto* vol = autoVol();
+               if (vol == nullptr || overlayIndex < 0 || overlayIndex >= vol->getCurve().getNumPoints()) return juce::String ("no point");
+               const float now = vol->getCurve().getPointValue (overlayIndex);
+               return std::abs (now - overlayBefore) < 1e-4f ? juce::String() : "the point is " + juce::String (now, 3) + ", was " + juce::String (overlayBefore, 3);
+           }, 400);
+        S ("Automation on the clips: a press on the clip away from the line takes the clip, not the envelope", [this]
+           {
+               auto p = splitPieces();
+               auto* vol = autoVol();
+               auto* canvas = autoCanvas();
+               if (p.isEmpty() || vol == nullptr || canvas == nullptr) return;
+               autoCount = vol->getCurve().getNumPoints();
+               mc.selectionManager.deselectAll();
+               const auto line = autoLocal (*canvas, *vol, 2.0, tonkori::automation::valueAt (*vol, te::TimePosition::fromSeconds (2.0)));
+               const auto r = canvas->getLocalArea (nullptr, mc.arrange->getScreenBoundsOfClip (*p[0])).toFloat();
+               // the lower half of the clip (the Smart Tool's move zone), and at least 14 px from the line
+               float y = r.getBottom() - 10.0f;
+               if (std::abs (y - line.y) < 14.0f) y = r.getBottom() - 26.0f;
+               const auto at = juce::Point<float> (line.x, y);
+               autoDown = at;
+               canvas->mouseDown (autoEvent (*canvas, at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier)));
+               autoLast = at;
+               autoRelease();
+           },
+           [this]
+           {
+               auto p = splitPieces();
+               auto* vol = autoVol();
+               if (p.isEmpty() || vol == nullptr) return juce::String ("no pieces");
+               if (vol->getCurve().getNumPoints() != autoCount) return juce::String ("the envelope took the press: ") + juce::String (vol->getCurve().getNumPoints()) + " points, were " + juce::String (autoCount);
+               return mc.selectionManager.isSelected (p[0]) ? juce::String() : juce::String ("the clip was not selected");
+           }, 400);
+        S ("Automation on the clips: View > Envelopes on Clips off takes the line off the clips", [this]
+           {
+               mc.selectionManager.deselectAll();
+               invoke (Cmd::envelopesOnClips);
+           },
+           [this]
+           {
+               auto* vol = autoVol();
+               if (vol == nullptr) return juce::String ("no volume");
+               const bool off = ! tonkori::automation::onClips();
+               const auto s = mc.arrange->getScreenPointOfAutomation (*vol, te::TimePosition::fromSeconds (1.0), 0.5f);
+               return off && ! s ? juce::String() : juce::String (off ? "the line is still on the clips" : "the switch did not turn off");
+           }, 400);
+        S ("Automation on the clips: on again, and A unfolds the same two lanes", [this]
+           {
+               invoke (Cmd::envelopesOnClips);
+               if (auto* b = autoButton()) b->triggerClick();
+           },
+           [this]
+           {
+               const int n = allById ("automation.lane.param").size();
+               return tonkori::automation::onClips() && n == 2 ? juce::String() : juce::String (n) + " lane headers" + (tonkori::automation::onClips() ? "" : ", and the switch is off");
+           }, 500);
     }
 
-    float autoStart = 0;
+    int overlayIndex = -1;
+    float overlayBefore = 0;
+
+    float autoStart = 0, carriedBefore = 0;
+    double carriedStart = 0;
     int autoCount = 0;
     std::pair<float, float> autoNorms;
     juce::Point<float> autoDown;
@@ -2074,6 +2254,64 @@ private:
                    if (! playing) return juce::String ("stopped playing");
                    return wide ? juce::String() : juce::String ("not in 64-bit");
                }, 1500);
+
+        // the keys the menu bar no longer takes (arrows, Home, End, Return, Esc): a plug-in's window runs their commands
+        // while Tonkori has the keyboard there, and leaves them to the plug-in once the plug-in's own view has it
+        S ("A plug-in window open", [this]
+           {
+               auto t = tracks();
+               if (t.isEmpty() || edit() == nullptr) return;
+               auto proc = tonkori::fx::create ("dyn.compressor");
+               juce::PluginDescription d;
+               proc->fillInPluginDescription (d);
+               auto plug = edit()->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+               t.getFirst()->pluginList.insertPlugin (plug, 0, nullptr);
+               spacePlugin = plug;
+               juce::Timer::callAfterDelay (300, [this] { if (spacePlugin != nullptr) spacePlugin->showWindowExplicitly(); });
+           },
+           [this] { return pluginWindow() != nullptr ? juce::String() : juce::String ("no window"); }, 900);
+        S ("Home pressed in the plug-in's window, the keyboard with Tonkori's part of it, moves the insert marker to the start", [this]
+           {
+               tonkori::keys::hostHasKeyboardForTests() = true;
+               mc.setInsertMarker (te::TimePosition::fromSeconds (5.0));
+               juce::Component::unfocusAllComponents();
+               if (auto* w = pluginWindow())
+                   if (auto* peer = w->getPeer()) peer->handleKeyPress (juce::KeyPress (juce::KeyPress::homeKey));
+           },
+           [this]
+           {
+               const double at = mc.insertMarker().inSeconds();
+               // Space and the letters are not this window's business: they are still the menu bar's keys
+               const bool leavesSpace = pluginWindow() != nullptr
+                                         && ! tonkori::keys::PluginWindowKeys::instance().keyPressed (juce::KeyPress (juce::KeyPress::spaceKey), pluginWindow())
+                                         && ! tonkori::keys::PluginWindowKeys::instance().keyPressed (juce::KeyPress ('s'), pluginWindow());
+               if (! leavesSpace) return juce::String ("the window took Space or a letter");
+               return at < 0.001 ? juce::String() : "the insert marker is at " + juce::String (at, 3) + " s";
+           }, 500);
+        S ("Home pressed there once the plug-in's own view has the keyboard is left to the plug-in", [this]
+           {
+               tonkori::keys::hostHasKeyboardForTests() = false;
+               mc.setInsertMarker (te::TimePosition::fromSeconds (5.0));
+               if (auto* w = pluginWindow())
+                   if (auto* peer = w->getPeer()) peer->handleKeyPress (juce::KeyPress (juce::KeyPress::homeKey));
+           },
+           [this]
+           {
+               const double at = mc.insertMarker().inSeconds();
+               tonkori::keys::hostHasKeyboardForTests().reset();
+               if (spacePlugin != nullptr)
+               {
+                   if (spacePlugin->windowState != nullptr) spacePlugin->windowState->closeWindowExplicitly();
+                   spacePlugin->deleteFromParent();
+               }
+               spacePlugin = nullptr;
+               return std::abs (at - 5.0) < 0.001 ? juce::String() : "the insert marker went to " + juce::String (at, 3) + " s";
+           }, 500);
+    }
+
+    juce::Component* pluginWindow()
+    {
+        return spacePlugin != nullptr && spacePlugin->windowState != nullptr ? spacePlugin->windowState->pluginWindow.get() : nullptr;
     }
 
     te::Plugin::Ptr spacePlugin;
@@ -2517,6 +2755,72 @@ private:
                pointer (*canvases.getFirst(), { mc.view->timeToX (te::TimePosition::fromSeconds (8.0)), y });          // between A and X
            },
            [this] { const auto p = pos(); return isPlaying() && p >= 7.9 && p < 9.5 ? juce::String() : "at " + juce::String (p, 2) + (isPlaying() ? "" : ", stopped"); }, 500);
+
+        // stopped (the case that didn't start where it was clicked): a click, then Play, starts there; with the
+        // loop on as well; a click past the loop's end starts at the loop's start
+        auto clickEmptyAt = [this] (double sec)
+        {
+            auto canvases = allById ("arrange.canvas");
+            auto* t = dropTrack();
+            if (canvases.isEmpty() || t == nullptr) return;
+            juce::Component* h = nullptr;
+            for (auto* c : allById ("arrange.header")) if (trackIdOf (c) == t->itemID.toString()) h = c;
+            if (h == nullptr) return;
+            const float y = (float) canvases.getFirst()->getLocalPoint (nullptr, h->getScreenBounds().getCentre()).y;
+            pointer (*canvases.getFirst(), { mc.view->timeToX (te::TimePosition::fromSeconds (sec)), y });
+        };
+        auto playedFrom = [this] (double lo, double hi) { const auto p = pos(); return isPlaying() && p >= lo && p < hi ? juce::String() : "at " + juce::String (p, 2) + (isPlaying() ? "" : ", stopped"); };
+        S ("Stopped: a click in the empty timeline, then Play, plays from there", [this, clickEmptyAt]
+           {
+               if (edit()) { edit()->getTransport().stop (false, false); edit()->getTransport().looping = false; }
+               mc.view->timeSelection.reset();
+               // pre-roll would start Play two seconds before the click, as it should: off for these steps (a robot run
+               // before this one can have left it on in the settings; that was the one failure seen here, "at 6.53")
+               mc.preRollOn = mc.postRollOn = false;
+               clickEmptyAt (8.0);
+               log ("    after the click: insert marker " + juce::String (mc.insertMarker().inSeconds(), 3) + " s, transport " + juce::String (pos(), 3) + " s, "
+                    + (mc.view->timeSelection ? "a time selection" : "no time selection"));
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); });
+           },
+           [playedFrom] { return playedFrom (7.95, 9.2); }, 700);
+        S ("Stopped: a click on a clip, then Play, plays from there", [this, clickEmptyAt]
+           {
+               if (edit()) edit()->getTransport().stop (false, false);
+               mc.view->timeSelection.reset();
+               clickEmptyAt (3.0);                                        // inside the clip A (0 to 6 s)
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); });
+           },
+           [playedFrom] { return playedFrom (2.95, 4.2); }, 700);
+        S ("Stopped, pre-roll on: a click, then Play, starts the pre-roll's length before the click", [this, clickEmptyAt]
+           {
+               if (edit()) edit()->getTransport().stop (false, false);
+               mc.view->timeSelection.reset();
+               mc.preRollOn = true;
+               clickEmptyAt (8.0);
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); });
+           },
+           [this, playedFrom]
+           {
+               mc.preRollOn = false;
+               const double from = juce::jmax (0.0, 8.0 - mc.preRollSeconds);
+               return playedFrom (from - 0.05, from + 1.2);
+           }, 700);
+        S ("Stopped, loop on: a click inside the loop, then Play, plays from there", [this, clickEmptyAt]
+           {
+               if (edit()) { auto& t = edit()->getTransport(); t.stop (false, false); t.setLoopRange ({ te::TimePosition::fromSeconds (10.0), te::TimePosition::fromSeconds (14.0) }); t.looping = true; }
+               mc.view->timeSelection.reset();
+               clickEmptyAt (11.5);
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); });
+           },
+           [playedFrom] { return playedFrom (11.45, 12.7); }, 700);
+        S ("Stopped, loop on: a click past the loop's end, then Play, plays from the loop's start", [this, clickEmptyAt]
+           {
+               if (edit()) edit()->getTransport().stop (false, false);
+               mc.view->timeSelection.reset();
+               clickEmptyAt (15.0);
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); });
+           },
+           [this, playedFrom] { auto r = playedFrom (9.95, 11.2); if (edit()) edit()->getTransport().looping = false; return r; }, 700);
 
         // Play starts at the loop's start while a loop is on, whatever is selected (1.4)
         S ("Loop on: Play starts at the loop's start, not the selection or the insert marker", [this]
@@ -3199,7 +3503,8 @@ private:
         static const std::set<juce::CommandID> skip { Cmd::burnCd, Cmd::revealSession, Cmd::fullScreen,   // the system's, not ours
                                                       Cmd::pluginScanNew, Cmd::pluginRescanAll, Cmd::pluginRetryFailed,   // scans every plug-in on the machine
                                                       Cmd::closeSession, Cmd::revertToSaved };            // last, below
-        static const std::set<juce::CommandID> twice { Cmd::record, Cmd::engineOnOff, Cmd::recLock, Cmd::bgRecToggle };   // back as they were
+        static const std::set<juce::CommandID> twice { Cmd::record, Cmd::engineOnOff, Cmd::recLock, Cmd::bgRecToggle, Cmd::automationFollowsClips, Cmd::envelopesOnClips,
+                                                       Cmd::preRollToggle, Cmd::postRollToggle };   // back as they were
         const char* passes[] { "clip selected", "time range selected", "nothing selected" };
         for (int pass = 0; pass < 3; ++pass)
             for (auto& d : commandTable())

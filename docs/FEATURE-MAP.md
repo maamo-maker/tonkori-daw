@@ -81,7 +81,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Channel strips: inserts, pan, fader, peak-hold meter, M/S/R | all | ✓ |
 | Master strip with inserts | all | ✓ |
 | AU / VST3 hosting, built-in EQ, compressor, reverb, delay, etc. | all | ✓ |
-| Mixing and mastering suite, 64-bit: Multiband Dynamics, Imager, Exciter (build 41); Transient Shaper, De-esser (build 43); Dynamic EQ (build 44); match EQ to come | iZotope Ozone / Neutron, FabFilter | ✓ (tested by measurement) |
+| Mixing and mastering suite, 64-bit: Multiband Dynamics, Imager, Exciter (build 41); Transient Shaper, De-esser (build 43); Dynamic EQ (build 45); match EQ to come | iZotope Ozone / Neutron, FabFilter | ✓ (tested by measurement) |
 | Algorithmic reverb (FDN, per-band decay, freeze) and zero-latency convolution reverb with your own captured spaces | PX, LG, PT (Altiverb) | ✓ (build 33: Reverb, Space, Capture a Space) |
 | Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Halo, Tonkori original) |
 | Plug-in delay compensation, also when bypassed and across sends | all | ✓ (null-tested) |
@@ -100,7 +100,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Automation lanes: device and parameter chooser, the A button folds and unfolds them, read / touch write | PT, PX, CB, LV | ✓ (lanes; build 43 redrawn) |
 | Automation editing: click the line for a point, drag a segment whole, Option / Option-Command fine moves, typed values, curves, pencil in grid steps | LV, PT | ✓ (build 43, tested with the pointer) |
 | Automation shapes in a selection: rise, fall, S-curve, sine, triangle, square, saw, 1 to 8 cycles or one per beat | LV | ✓ (build 43; a square on the volume plays as drawn) |
-| Clip envelopes (automation that moves with a clip), envelopes drawn over the clips | LV | M3 |
+| Automation moves with its clips (moved or copied; fader and pan across tracks); envelopes drawn over the clips when the lanes are folded, worked there as in a lane | LV, PT, RP | ✓ (build 45, tested with the pointer) |
+| A curve stored in the clip itself (clip envelope apart from the track's) | LV | M3 |
 | Sidechain | all | M3 |
 | VCA faders | PT, CB | M3 |
 | Every track the same object, any routing | RP | M3 (spine) |

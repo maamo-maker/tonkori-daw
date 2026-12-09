@@ -199,6 +199,8 @@ namespace
             { Cmd::powerWindow,        "Power...",                "View", {} },
             { Cmd::assistantWindow,    "Assistant...",            "View", {} },
             { Cmd::removeSilence,      "Remove Silence...",       "Edit", {} },
+            { Cmd::automationFollowsClips, "Automation Moves with Clips", "Edit", {} },
+            { Cmd::envelopesOnClips,   "Envelopes on Clips",      "View", {} },
             { Cmd::textSmaller,        "Smaller Text",            "View", { KP ('-', ctrlKey | altKey, 0) } },
             { Cmd::toggleInspector,    "Show/Hide Inspector",     "View", { KP ('i', cmdKey | altKey, 0) } },
             { Cmd::videoWindow,        "Show/Hide Video Window",  "View", { KP ('9', cmdKey | altKey, 0) } },
@@ -269,6 +271,8 @@ MainComponent::MainComponent()
     juce::Typeface::clearTypefaceCache();                          // the bundled faces from now on
     applyReadingPrefs();                                           // text size, interface zoom, material
     tonkori::ui::themes::apply (getTheme(), lookAndFeel);
+    tonkori::automation::followsClips() = props().getBoolValue ("tkAutomationFollowsClips", true);
+    tonkori::automation::onClips() = props().getBoolValue ("tkEnvelopesOnClips", true);
     themeWatcher = std::make_unique<tonkori::ui::themes::Watcher> (lookAndFeel, [this] { return getTheme(); },
                                                                    [this] { themeChanged(); });
     skinLight.context = [this] { return edit ? edit->getCurrentPlaybackContext() : nullptr; };
@@ -345,6 +349,7 @@ MainComponent::MainComponent()
     commandManager.setFirstCommandTarget (this);
     applyKeyProfile (keyProfile, true);
     addKeyListener (commandManager.getKeyMappings());
+    tonkori::keys::appShortcuts() = commandManager.getKeyMappings();     // plug-in windows run the keys the menu bar leaves alone
     startTimerHz (30);
     setWantsKeyboardFocus (true);
 
@@ -388,6 +393,7 @@ MainComponent::~MainComponent()
     // The menu bar model (a base class) outlives the command manager (a member) and would reach
     // for it from its destructor: let go now.
     setApplicationCommandManagerToWatch (nullptr);
+    tonkori::keys::appShortcuts() = nullptr;                     // (plug-in windows still open must not reach for it)
     robot = nullptr;
     if (listenOverlay) toggleListen();
     skinLight.shutdown();
@@ -2739,9 +2745,17 @@ void MainComponent::checkForNewPlugins()
     const auto changed = tonkori::plugins::bundled::installOrUpdate();
     if (! changed.isEmpty())
     {
+        juce::StringArray paths;
+        bool removedOnly = true;
+        for (auto c : changed)
+        {
+            removedOnly = removedOnly && c.startsWith ("removed ");
+            paths.add (c.fromFirstOccurrenceOf ("removed ", false, false).isNotEmpty() ? c.fromFirstOccurrenceOf ("removed ", false, false) : c);
+        }
         for (auto& d : pluginService->list().getTypes())
-            if (changed.contains (d.fileOrIdentifier)) pluginService->list().removeType (d);
-        statusBar.flashMessage ("Tonkori Notes (AU + VST3, ARA) installed in your plug-in folders: adding it to the plug-in list");
+            if (paths.contains (d.fileOrIdentifier)) pluginService->list().removeType (d);
+        statusBar.flashMessage (removedOnly ? juce::String ("Tonkori Notes: the installer's copy is used; your own earlier copy was taken away")
+                                            : juce::String ("Tonkori Notes (AU + VST3, ARA) installed in your plug-in folders: adding it to the plug-in list"));
         tonkori::plugins::ui::showScanWindow (tonkori::plugins::Service::ScanMode::newOnly);
         return;
     }
@@ -2797,16 +2811,16 @@ void MainComponent::playStop()
         return;
     }
 
-    // With the loop on, playback starts at the loop's start, whatever is selected (a clicked
-    // clip only moves the insert marker). Otherwise, as Pro Tools: a time selection plays from its
-    // start (minus pre-roll) to its end (plus post-roll); without one, playback starts at the
-    // insert marker (minus pre-roll) and runs on.
+    // Playback starts where you last clicked (the insert marker). With the loop on it starts there when
+    // the click is inside the loop, and goes round; a click outside it starts at the loop's start (the
+    // engine plays only inside a loop that is on). Otherwise, as Pro Tools: a time selection plays from
+    // its start (minus pre-roll) to its end (plus post-roll); without one, from the insert marker on.
     auto start = insertMarker();
     stopAt.reset();
     if (view) view->followPaused = false;                        // Play follows the playhead again
     if (t.looping.get() && t.getLoopRange().getLength() > te::TimeDuration())
     {
-        t.setPosition (t.getLoopRange().getStart());
+        t.setPosition (t.getLoopRange().contains (start) ? start : t.getLoopRange().getStart());
         t.play (false);
         return;
     }
@@ -4534,6 +4548,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::cdWindow:        info.setTicked (cdWindow && cdWindow->isVisible()); break;
         case Cmd::burnCd:          info.setActive (tonkori::cdburn::isAvailable()); break;
         case Cmd::automationWrite: info.setTicked (edit->getAutomationRecordManager().isWritingAutomation()); break;
+        case Cmd::automationFollowsClips: info.setTicked (tonkori::automation::followsClips()); break;
+        case Cmd::envelopesOnClips: info.setTicked (tonkori::automation::onClips()); break;
         case Cmd::loopSelection: info.setTicked (t.looping.get()); break;
         case Cmd::punch:         info.setTicked (edit->recordingPunchInOut.get()); break;
         case Cmd::zoomBack:      info.setActive (previousView.has_value()); break;
@@ -4679,6 +4695,21 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::powerWindow:     showPowerWindow(); break;
         case Cmd::assistantWindow: showAssistantWindow(); break;
         case Cmd::removeSilence:   removeSilence(); break;
+        case Cmd::automationFollowsClips:
+            tonkori::automation::followsClips() = ! tonkori::automation::followsClips();
+            props().setValue ("tkAutomationFollowsClips", tonkori::automation::followsClips());
+            statusBar.flashMessage (tonkori::automation::followsClips() ? "Automation moves with clips: moving or copying a clip takes its automation along"
+                                                                        : "Automation stays put when clips move");
+            menuItemsChanged();
+            break;
+        case Cmd::envelopesOnClips:
+            tonkori::automation::onClips() = ! tonkori::automation::onClips();
+            props().setValue ("tkEnvelopesOnClips", tonkori::automation::onClips());
+            statusBar.flashMessage (tonkori::automation::onClips() ? "Envelopes on clips: a track with its lanes folded (A) shows its first lane over its clips"
+                                                                   : "Envelopes on clips off: folded lanes are out of sight");
+            menuItemsChanged();
+            if (view != nullptr) view->changed();
+            break;
         case Cmd::sdSrcIn:  setSourceDestPoint (0); break;
         case Cmd::sdSrcOut: setSourceDestPoint (1); break;
         case Cmd::sdDstIn:  setSourceDestPoint (2); break;
@@ -4942,12 +4973,45 @@ void MainComponent::noteRecentSession (const juce::File& f)
     props().setValue ("tkRecentSessions", files.joinIntoString ("\n"));
 }
 
+bool MainComponent::shortcutIsMenuSafe (const juce::KeyPress& k)
+{
+    // the keys a text box needs (arrows, Home, End, Return, Esc), without Command or Ctrl, are not handed to the
+    // menu bar: macOS would give them to it before the name box of a Save dialog saw them (ui/MenuKeys.h)
+    return tonkori::keys::menuBarMayTake (k);
+}
+
+void MainComponent::addMenuCommand (juce::PopupMenu& menu, juce::CommandID id)
+{
+    const auto keys = commandManager.getKeyMappings()->getKeyPressesAssignedToCommand (id);
+    if (keys.isEmpty() || shortcutIsMenuSafe (keys[0]))
+    {
+        menu.addCommandItem (&commandManager, id);
+        return;
+    }
+    // the same item, run the same way, but its key is not handed to macOS as the menu bar's own: it is one a text
+    // box needs (the key still works in all of Tonkori's own windows, which take it before the menu bar would)
+    juce::ApplicationCommandInfo info (id);
+    auto* target = commandManager.getTargetForCommand (id, info);
+    juce::PopupMenu::Item item (info.shortName.isNotEmpty() ? info.shortName : commandManager.getNameOfCommand (id));
+    item.itemID = (int) id;
+    item.isEnabled = target != nullptr && (info.flags & juce::ApplicationCommandInfo::isDisabled) == 0;
+    item.isTicked = (info.flags & juce::ApplicationCommandInfo::isTicked) != 0;
+    item.shortcutKeyDescription = keys[0].getTextDescriptionWithIcons();
+    item.action = [this, id]
+    {
+        juce::ApplicationCommandTarget::InvocationInfo inv (id);
+        inv.invocationMethod = juce::ApplicationCommandTarget::InvocationInfo::fromMenu;
+        commandManager.invoke (inv, true);
+    };
+    menu.addItem (std::move (item));
+}
+
 juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 {
     juce::PopupMenu m;
     auto add = [&] (juce::PopupMenu& menu, std::initializer_list<juce::CommandID> ids)
     {
-        for (auto id : ids) menu.addCommandItem (&commandManager, id);
+        for (auto id : ids) addMenuCommand (menu, id);
     };
     auto sub = [&] (juce::PopupMenu& menu, const juce::String& name, std::initializer_list<juce::CommandID> ids)
     {
@@ -5088,7 +5152,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Go To", { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead, Cmd::prevMarker, Cmd::nextMarker });
             add (m, { Cmd::playFromStart });
             m.addSeparator();
-            add (m, { Cmd::automationRead, Cmd::automationWrite }); m.addSeparator();
+            add (m, { Cmd::automationRead, Cmd::automationWrite, Cmd::automationFollowsClips, Cmd::envelopesOnClips }); m.addSeparator();
             add (m, { Cmd::syncSettings }); m.addSeparator();
             add (m, { Cmd::bufferTracking, Cmd::bufferMixing }); m.addSeparator();
             add (m, { Cmd::engineOnOff });

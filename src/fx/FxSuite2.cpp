@@ -359,7 +359,8 @@ namespace tonkori::fx
                 {
                     if (raw (id ("on", b).toRawUTF8()) < 0.5f) continue;
                     const int type = (int) raw (id ("type", b).toRawUTF8());
-                    const double f = raw (id ("f", b).toRawUTF8()), q = raw (id ("q", b).toRawUTF8()), g = raw (id ("g", b).toRawUTF8());
+                    const double f = raw (id ("f", b).toRawUTF8()), q = raw (id ("q", b).toRawUTF8()), g0 = raw (id ("g", b).toRawUTF8());
+                    const double g = std::abs (g0) < 0.005 ? 0.0 : g0;
                     if (g != 0.0) h *= at (dsp::design (shapeOf (type), f, q, g, sampleRate), hz, sampleRate);
                     const double moving = bands[(size_t) b].shown.load();
                     if (moving != 0.0)
@@ -378,8 +379,11 @@ namespace tonkori::fx
                     auto& band = bands[(size_t) b];
                     const bool on = v (id ("on", b).toRawUTF8()) > 0.5f;
                     const int type = (int) v (id ("type", b).toRawUTF8());
-                    const double f = v (id ("f", b).toRawUTF8()), q = v (id ("q", b).toRawUTF8()), g = v (id ("g", b).toRawUTF8());
-                    const double thr = v (id ("t", b).toRawUTF8()), range = v (id ("d", b).toRawUTF8());
+                    // a knob at 0 dB can read a hair off it (the parameter's 0.01 steps, rounded differently on Apple
+                    // Silicon): anything under half a step is 0, so a band at rest is not there at all
+                    auto snap = [] (double x) { return std::abs (x) < 0.005 ? 0.0 : x; };
+                    const double f = v (id ("f", b).toRawUTF8()), q = v (id ("q", b).toRawUTF8()), g = snap (v (id ("g", b).toRawUTF8()));
+                    const double thr = v (id ("t", b).toRawUTF8()), range = snap (v (id ("d", b).toRawUTF8()));
                     const Key key { on, type, f, q, g };
                     if (! (key == band.key))
                     {

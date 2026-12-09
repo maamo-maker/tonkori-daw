@@ -777,10 +777,12 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("51"))
             {
-                std::cout << "[51] Automation: shapes in a selection, steps on the grid, a segment moved whole, and what plays; a file that reappears; a send on a full chain" << std::endl;
+                std::cout << "[51] Automation: shapes in a selection, steps on the grid, a segment moved whole, and what plays; a file that reappears; a send on a full chain; Tonkori Notes beside the installer's; the keys the menu bar may take" << std::endl;
                 autoshapetest::tests (engine, dir);
                 reappeartest::tests (engine, dir);
                 fullchaintest::tests (engine, dir);
+                bundledtest::tests (dir);
+                menukeystest::tests();
             }
             if (all || only.contains ("52"))
             {

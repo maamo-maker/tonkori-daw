@@ -14,6 +14,7 @@
 #include "dsd/DsdDecoder.h"
 #include "model/ClipFades.h"
 #include "ui/Theme.h"
+#include "ui/MenuKeys.h"
 #include "ui/Themes.h"
 #include "ui/ViewState.h"
 #include "ui/FloatingWindow.h"
@@ -152,7 +153,11 @@ namespace Cmd
         // AI: the Assistant window (its mode is Off until chosen there)
         assistantWindow,
         // clips: cut at the silences
-        removeSilence
+        removeSilence,
+        // automation goes with its clip when the clip moves or is copied
+        automationFollowsClips,
+        // a track whose lanes are folded shows its first lane over its clips
+        envelopesOnClips
     };
 }
 
@@ -176,7 +181,11 @@ public:
                     + "\nIts settings are kept in the session; it plays through bypassed.");
                 return {};
             }
-        return ExtendedUIBehaviour::createPluginWindow (pws);
+        auto window = ExtendedUIBehaviour::createPluginWindow (pws);
+        // the arrows, Home, End, Return and Esc are no longer the menu bar's own keys (ui/MenuKeys.h): a plug-in's window
+        // runs their commands itself while the keyboard is with Tonkori's part of it, and leaves them to the plug-in otherwise
+        if (window != nullptr) window->addKeyListener (&tonkori::keys::PluginWindowKeys::instance());
+        return window;
     }
 };
 
@@ -214,6 +223,9 @@ public:
     // MenuBarModel
     juce::StringArray getMenuBarNames() override;
     juce::PopupMenu getMenuForIndex (int, const juce::String&) override;
+    /** A command in the menu bar; its key becomes the menu bar's own only when held with Command (see the .cpp). */
+    void addMenuCommand (juce::PopupMenu&, juce::CommandID);
+    static bool shortcutIsMenuSafe (const juce::KeyPress&);
     void menuItemSelected (int, int) override {}
 
     // SettingsHost

@@ -293,4 +293,42 @@ namespace tonkori::automation
         }
         return fromNorm (p, 0.5f * (a + b));
     }
+    //==============================================================================
+    /** Edit > Automation Moves with Clips (on unless turned off; kept in the app's settings by the app). */
+    inline bool& followsClips() { static bool on = true; return on; }
+
+    /** View > Envelopes on Clips: a track whose lanes are folded shows its first lane over its clips. */
+    inline bool& onClips() { static bool on = true; return on; }
+
+    /** Automation that goes with a clip: the points of 'from' (on 'src') land 'by' later (on 'dst', which may be the
+        same parameter), moved or copied. The curve around the old place and around the new one keeps its value;
+        what was where it lands is replaced. Returns the number of points carried (0: nothing there to carry). */
+    inline int carry (te::AutomatableParameter& src, te::AutomatableParameter& dst, te::TimeRange from, te::TimeDuration by, bool copy, juce::UndoManager* um)
+    {
+        auto& sc = src.getCurve();
+        if (sc.getNumPoints() == 0) return 0;
+        struct P { te::TimePosition t; float v, c; };
+        std::vector<P> pts;
+        for (int i = 0; i < sc.getNumPoints(); ++i)
+            if (from.containsInclusive (sc.getPointTime (i))) pts.push_back ({ sc.getPointTime (i), sc.getPointValue (i), sc.getPointCurve (i) });
+        const float startV = valueAt (src, from.getStart()), endV = valueAt (src, from.getEnd());
+
+        const auto eps = te::TimeDuration::fromSeconds (0.001);
+        auto clear = [&] (te::AutomatableParameter& p, te::TimeRange r)
+        {
+            auto& c = p.getCurve();
+            const float before = valueAt (p, r.getStart() - eps - eps), after = valueAt (p, r.getEnd() + eps + eps);
+            c.removePointsInRegion ({ r.getStart() - eps * 1.5, r.getEnd() + eps * 1.5 }, um);
+            if (r.getStart() > te::TimePosition() + eps) addPoint (p, r.getStart() - eps, before, um);
+            addPoint (p, r.getEnd() + eps, after, um);
+        };
+        if (! copy) clear (src, from);
+        const te::TimeRange to (from.getStart() + by, from.getEnd() + by);
+        clear (dst, to);
+        addPoint (dst, to.getStart(), startV, um);
+        for (auto& q : pts)
+            if (q.t > from.getStart() && q.t < from.getEnd()) addPoint (dst, q.t + by, q.v, um, q.c);
+        addPoint (dst, to.getEnd(), endV, um);
+        return (int) pts.size() + 2;
+    }
 }

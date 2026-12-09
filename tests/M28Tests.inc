@@ -43,6 +43,114 @@ namespace fullchaintest
     }
 }
 
+#include "ui/MenuKeys.h"
+
+namespace menukeystest
+{
+    /** Which shortcuts the macOS menu bar may take for itself (ui/MenuKeys.h): never a key a text box needs, unless it is
+        held with Command or Ctrl. The left arrow was "Nudge Left" in the menu bar, and so never moved the caret in the name
+        box of a Save dialog. */
+    inline void tests()
+    {
+        using K = juce::KeyPress;
+        using M = juce::ModifierKeys;
+        namespace tk = tonkori::keys;
+        int wrong = 0, cases = 0;
+        juce::StringArray said;
+        auto must = [&] (const K& k, bool menuMayTake)
+        {
+            ++cases;
+            if (tk::menuBarMayTake (k) != menuMayTake) { ++wrong; said.add (k.getTextDescription()); }
+        };
+        // what a text box needs: plain, with Shift (selecting) and with Option (by the word)
+        for (int code : { K::leftKey, K::rightKey, K::upKey, K::downKey, K::homeKey, K::endKey, K::pageUpKey, K::pageDownKey,
+                          K::returnKey, K::tabKey, K::escapeKey, K::backspaceKey, K::deleteKey })
+        {
+            must (K (code), false);
+            must (K (code, M::shiftModifier, 0), false);
+            must (K (code, M::altModifier, 0), false);
+            must (K (code, M::commandModifier, 0), true);
+            must (K (code, M::ctrlModifier | M::shiftModifier, 0), true);
+        }
+        // what reaches a text box before the menu bar anyway, and what a text box has no use for
+        for (int code : { (int) K::spaceKey, (int) 's', (int) 'm', (int) '1', (int) '+', K::F1Key, K::F9Key })
+        {
+            must (K (code), true);
+            must (K (code, M::shiftModifier, 0), true);
+            must (K (code, M::commandModifier | M::altModifier, 0), true);
+        }
+        must (K(), true);                                    // a command with no key at all
+        check (wrong == 0, juce::String ("Menu bar keys: the arrows, Home, End, Page Up/Down, Return, Tab, Esc and Delete are withheld from the macOS menu bar ")
+                           + "unless held with Command or Ctrl (plain, with Shift, with Option); Space, letters, digits and function keys are not ("
+                           + (wrong == 0 ? juce::String (cases) + " cases" : juce::String (wrong) + " wrong: " + said.joinIntoString (", ")) + ")");
+
+        // a plug-in's window: takes only the withheld keys, only while the host has the keyboard there
+        struct Count : juce::KeyListener { int n = 0; bool keyPressed (const K&, juce::Component*) override { ++n; return true; } } app;
+        auto& win = tk::PluginWindowKeys::instance();
+        auto* before = tk::appShortcuts();
+        tk::appShortcuts() = &app;
+        tk::hostHasKeyboardForTests() = true;
+        const bool takesHome = win.keyPressed (K (K::homeKey), nullptr), takesAltLeft = win.keyPressed (K (K::leftKey, M::altModifier, 0), nullptr);
+        const bool leavesSpace = ! win.keyPressed (K (K::spaceKey), nullptr), leavesCmdLeft = ! win.keyPressed (K (K::leftKey, M::commandModifier, 0), nullptr);
+        const int ran = app.n;
+        tk::hostHasKeyboardForTests() = false;
+        const bool leavesToPlugin = ! win.keyPressed (K (K::homeKey), nullptr) && ! win.keyPressed (K (K::leftKey), nullptr) && app.n == ran;
+        tk::hostHasKeyboardForTests().reset();
+        const bool noFocusNoKey = ! win.keyPressed (K (K::homeKey), nullptr);       // no window to ask: nothing taken
+        tk::appShortcuts() = nullptr;
+        tk::hostHasKeyboardForTests() = true;
+        const bool noAppNoKey = ! win.keyPressed (K (K::homeKey), nullptr);         // the DAW gone: nothing taken
+        tk::hostHasKeyboardForTests().reset();
+        tk::appShortcuts() = before;
+        check (takesHome && takesAltLeft && leavesSpace && leavesCmdLeft && ran == 2 && leavesToPlugin && noFocusNoKey && noAppNoKey,
+               juce::String ("Plug-in window keys: Home and Option-Left run their commands while Tonkori has the keyboard there (") + juce::String (ran)
+               + " of 2); Space and Command-Left stay the menu bar's (" + (leavesSpace && leavesCmdLeft ? "yes" : "no")
+               + "); with the keyboard in the plug-in's own view they are left to the plug-in (" + (leavesToPlugin ? "yes" : "no") + ")");
+    }
+}
+
+#include "plugins/BundledPlugins.h"
+
+namespace bundledtest
+{
+    /** Tonkori Notes from inside the app: installed for the user, unless the installer put the same build in the
+        folders for every user (then a user copy would only be a duplicate, and an earlier one of ours goes). */
+    inline void tests (const juce::File& dir)
+    {
+        namespace bp = tonkori::plugins::bundled;
+        auto root = dir.getChildFile ("bundled"); root.deleteRecursively();
+        auto makeBundle = [] (const juce::File& b, const juce::String& build)
+        {
+            b.getChildFile ("Contents/MacOS").createDirectory();
+            b.getChildFile ("Contents/Info.plist").replaceWithText ("<plist>" + build + "</plist>");
+            b.getChildFile ("Contents/MacOS/Tonkori Notes").replaceWithText ("binary " + build);
+        };
+        auto src = root.getChildFile ("app"), user = root.getChildFile ("user"), system = root.getChildFile ("system");
+        for (auto& it : bp::items()) makeBundle (src.getChildFile (it.folder).getChildFile (it.bundleName), "44");
+        auto userDir = [user] (const juce::String& f) { return user.getChildFile (f); };
+        auto systemDir = [system] (const juce::String& f) { return system.getChildFile (f); };
+
+        // no installer copy: the user gets one
+        auto changed = bp::installOrUpdate (src, userDir, systemDir);
+        const bool installed = changed.size() == 2 && user.getChildFile ("VST3/Tonkori Notes.vst3/Contents/Info.plist").loadFileAsString().contains ("44");
+        // the installer then puts the same build for every user: the user's copy goes
+        for (auto& it : bp::items()) makeBundle (system.getChildFile (it.folder).getChildFile (it.bundleName), "44");
+        changed = bp::installOrUpdate (src, userDir, systemDir);
+        const bool removed = changed.size() == 2 && changed[0].startsWith ("removed ") && ! user.getChildFile ("VST3/Tonkori Notes.vst3").exists()
+                             && ! user.getChildFile ("Components/Tonkori Notes.component").exists();
+        // and nothing more happens next time
+        const bool quiet = bp::installOrUpdate (src, userDir, systemDir).isEmpty();
+        // an app newer than the installer's copy installs its own again
+        for (auto& it : bp::items()) makeBundle (src.getChildFile (it.folder).getChildFile (it.bundleName), "45");
+        changed = bp::installOrUpdate (src, userDir, systemDir);
+        const bool newer = changed.size() == 2 && user.getChildFile ("Components/Tonkori Notes.component/Contents/Info.plist").loadFileAsString().contains ("45");
+        check (installed && removed && quiet && newer,
+               juce::String ("Tonkori Notes: installed for the user with no installer copy (") + (installed ? "yes" : "no") + "); left to the installer's copy of the same build, the user's taken away ("
+                   + (removed ? "yes" : "no") + "); then nothing (" + (quiet ? "yes" : "no") + "); a newer app installs its own again (" + (newer ? "yes" : "no") + ")");
+        root.deleteRecursively();
+    }
+}
+
 namespace autoshapetest
 {
     inline void tests (te::Engine& engine, const juce::File& dir)
@@ -165,6 +273,30 @@ namespace autoshapetest
             au::setLaneKeys (*t, {});
             au::toggleLanes (*t);
             check (au::lanes (*t).size() == 1 && au::lanes (*t)[0] == vol, "A button: with nothing automated, it opens the volume");
+        }
+
+        // automation that goes with a clip
+        {
+            c.clear (um); vol->getCurve().clear (um);
+            au::addPoint (*pan, sec (0.0), au::fromNorm (*pan, 0.5f), um);
+            au::addPoint (*pan, sec (2.0), au::fromNorm (*pan, 0.5f), um);
+            au::addPoint (*pan, sec (2.5), au::fromNorm (*pan, 0.9f), um);           // inside the clip (2 to 4 s): a lift to 0.9
+            au::addPoint (*pan, sec (3.5), au::fromNorm (*pan, 0.1f), um);           // and a dip to 0.1
+            au::addPoint (*pan, sec (4.0), au::fromNorm (*pan, 0.5f), um);
+            au::addPoint (*pan, sec (12.0), au::fromNorm (*pan, 0.3f), um);          // what is around where it lands
+            const double atLift = normAt (*pan, 2.5), atDip = normAt (*pan, 3.5);
+            const double landBefore = normAt (*pan, 7.0), landAfter = normAt (*pan, 11.0);
+            const int n = au::carry (*pan, *pan, { sec (2.0), sec (4.0) }, te::TimeDuration::fromSeconds (6.0), false, um);
+            check (n > 0 && near (normAt (*pan, 8.5), (float) atLift) && near (normAt (*pan, 9.5), (float) atDip),
+                   "Clip automation: moved 6 s later, the lift and the dip land with it (" + juce::String (normAt (*pan, 8.5), 2) + ", " + juce::String (normAt (*pan, 9.5), 2) + ")");
+            check (near (normAt (*pan, 3.0), 0.5f) && near (normAt (*pan, 2.5), 0.5f),
+                   "Clip automation: where the clip was, the curve runs on as around it (" + juce::String (normAt (*pan, 3.0), 2) + ")");
+            check (near (normAt (*pan, 7.0), (float) landBefore, 0.005f) && near (normAt (*pan, 11.0), (float) landAfter, 0.005f),
+                   "Clip automation: the curve around where it lands is as it was (" + juce::String (normAt (*pan, 7.0), 3) + " and " + juce::String (normAt (*pan, 11.0), 3) + ")");
+            const int nc = au::carry (*pan, *pan, { sec (8.0), sec (10.0) }, te::TimeDuration::fromSeconds (-7.0), true, um);
+            check (nc > 0 && near (normAt (*pan, 1.5), (float) atLift) && near (normAt (*pan, 2.5), (float) atDip) && near (normAt (*pan, 8.5), (float) atLift),
+                   "Clip automation: copied back to 1 s, it is in both places");
+            c.clear (um);
         }
 
         // what is drawn is what plays: a square on the volume, -6 dBFS against silence (pan back in the centre)
