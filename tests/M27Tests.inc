@@ -36,3 +36,45 @@ namespace namestest
         check (kick && vox && kick->colour == 4 && vox->colour == 7, "Names: the track takes its family's color (drums, voices), as in the templates");
     }
 }
+
+namespace finetest
+{
+    inline void tests()
+    {
+        tonkori::ui::FineSlider k;
+        k.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        k.setRange (-60.0, 12.0, 0.0);
+        k.setValue (-3.0, juce::dontSendNotification);
+        k.setSize (60, 60);
+        int starts = 0, ends = 0;
+        k.onDragStart = [&] { ++starts; };
+        k.onDragEnd = [&] { ++ends; };
+        auto source = juce::Desktop::getInstance().getMainMouseSource();
+        auto drag = [&] (juce::ModifierKeys m, float up)
+        {
+            const juce::Point<float> from (30, 30), to (30, 30 - up);
+            auto ev = [&] (juce::Point<float> p, bool dragged)
+            {
+                return juce::MouseEvent (source, p, m.withFlags (juce::ModifierKeys::leftButtonModifier), juce::MouseInputSource::defaultPressure, 0.0f, 0.0f, 0.0f, 0.0f,
+                                         &k, &k, juce::Time::getCurrentTime(), from, juce::Time::getCurrentTime(), 1, dragged);
+            };
+            k.mouseDown (ev (from, false));
+            const double afterClick = k.getValue();
+            k.mouseDrag (ev (to, true));
+            k.mouseUp (ev (to, true));
+            return std::pair<double, double> { afterClick, k.getValue() };
+        };
+        const auto tenth = drag (juce::ModifierKeys (juce::ModifierKeys::altModifier), 40.0f);                                  // 10 steps
+        const double after1 = tenth.second;
+        const auto hundredth = drag (juce::ModifierKeys (juce::ModifierKeys::altModifier | juce::ModifierKeys::commandModifier), 40.0f);
+        check (std::abs (tenth.first + 3.0) < 1e-9 && std::abs (after1 + 2.0) < 1e-9 && std::abs (hundredth.first - after1) < 1e-9 && std::abs (hundredth.second + 1.9) < 1e-9
+                   && starts == 2 && ends == 2,
+               "Knobs: Option-drag moves in steps of 0.1 (-3.0 up 40 px is " + juce::String (after1, 2) + "), Option-Command-drag in 0.01 (then " + juce::String (hundredth.second, 2)
+                   + "); the click itself moves nothing; each drag is one gesture");
+        k.setSliderStyle (juce::Slider::LinearVertical);
+        k.setRange (0.0, 1.0, 0.1);
+        k.setValue (0.5, juce::dontSendNotification);
+        const auto coarse = drag (juce::ModifierKeys (juce::ModifierKeys::altModifier | juce::ModifierKeys::commandModifier), 8.0f);    // 2 steps of 0.01, on a control that only takes 0.1
+        check (std::abs (coarse.second - 0.5) < 1e-9 || std::abs (coarse.second - 0.6) < 1e-9, "Knobs: a control with its own coarser resolution keeps it");
+    }
+}

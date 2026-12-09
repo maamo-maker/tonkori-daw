@@ -138,7 +138,7 @@ namespace tonkori::ui
             te::AutomatableParameter::Ptr param;
             juce::UndoManager& undo;
             juce::Label name, value;
-            juce::Slider slider;
+            tonkori::ui::FineSlider slider;
         };
 
         te::Plugin::Ptr plugin;

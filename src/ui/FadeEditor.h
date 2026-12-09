@@ -335,7 +335,7 @@ namespace tonkori::ui
         juce::Label title, lengthLabel, shapeLabel, paramLabel, pointsLabel, specLabel;
         juce::TextEditor length, points, specText;
         juce::ComboBox shape, interp, presets;
-        juce::Slider param;
+        tonkori::ui::FineSlider param;
         FadeCurveView curve;
 
         void updateControls (te::TimeDuration len)

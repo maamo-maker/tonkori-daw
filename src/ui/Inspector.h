@@ -21,6 +21,8 @@ namespace tonkori::ui
 
         /** Brings the fade editor for the selected clip into view. */
         void focusFades (bool fadeIn);
+        /** Brings the selected clip's gain and warp into view (a double-click on the clip). */
+        void focusGainAndWarp();
 
     private:
         ViewState& vs;

@@ -80,7 +80,7 @@ namespace tonkori::ui
         te::Engine& engine;
         juce::Label heading, srcL, micLL, micRL, sweepL, tailL, nameL, status;
         juce::ComboBox source, micL, micR, sweepLen, tailLen;
-        juce::Slider level;
+        tonkori::ui::FineSlider level;
         juce::TextEditor name;
         juce::TextButton capture;
         juce::String shown;

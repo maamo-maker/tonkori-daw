@@ -15,7 +15,7 @@ namespace tonkori::fx::ui
 
     //==============================================================================
     /** Rotary control with its name above and the value below (double-click the value to type,
-        double-click the knob to reset, Alt-drag for fine). */
+        double-click the knob to reset, Option-drag in steps of 0.1, Option-Command-drag in 0.01). */
     class Knob : public juce::Component
     {
     public:
@@ -71,7 +71,7 @@ namespace tonkori::fx::ui
             slider.setBounds (r.reduced (2));
         }
 
-        juce::Slider slider;
+        tonkori::ui::FineSlider slider;
 
     private:
         juce::AudioProcessorParameter* param;
@@ -121,7 +121,7 @@ namespace tonkori::fx::ui
             slider.setBounds (r);
         }
 
-        juce::Slider slider;
+        tonkori::ui::FineSlider slider;
 
     private:
         juce::AudioProcessorParameter* param;
@@ -411,7 +411,7 @@ namespace tonkori::fx::ui
             }
             void resized() override { s.setBounds (getLocalBounds()); }
             juce::AudioProcessorParameter* param;
-            juce::Slider s;
+            tonkori::ui::FineSlider s;
             std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> a;
         };
         InlineGain inKnob, outKnob;

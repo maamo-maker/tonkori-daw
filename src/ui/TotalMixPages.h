@@ -222,7 +222,7 @@ namespace tonkori::ui
         juce::Label hMeasure, hLevel, micL, spkL, levelL, upToL, boostL, refL, readsL, sessionL, result, levelStatus;
         juce::ComboBox mic, speakers, upTo, boost, reference, listen;
         juce::ToggleButton house;
-        juce::Slider sweepLevel;
+        tonkori::ui::FineSlider sweepLevel;
         juce::TextButton measure, write, verify, onOff, putBack, noiseL, noiseR, calibrate;
         juce::TextEditor reads;
         ResponseGraph graph;

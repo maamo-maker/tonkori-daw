@@ -685,6 +685,12 @@ void MainComponent::buildEditWindow()
         jassertfalse;
     };
     view->openMidiEditor = [this] (te::MidiClip& c, int v) { openMidiEditor (c, v); };
+    view->showClipInInspector = [this] (te::AudioClipBase& c)
+    {
+        selectionManager.selectOnly (&c);
+        if (! view->showInspector) { view->showInspector = true; resized(); }
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr && safe->inspector) safe->inspector->focusGainAndWarp(); });
+    };
     view->addCommandItem = [this] (juce::PopupMenu& m, const juce::String& name)
     {
         for (auto& d : commandTable())

@@ -6,6 +6,7 @@
 #include "../model/Stretch.h"
 #include "../model/GainLine.h"
 #include "../model/Routing.h"
+#include "../model/TempoWarp.h"
 
 namespace tonkori::ui
 {
@@ -106,6 +107,23 @@ namespace
             lenL = makeLabel (owned, *this, "Length");   length = makeField (owned, *this);
             offL = makeLabel (owned, *this, "Offset");   offset = makeField (owned, *this);
             gainL = makeLabel (owned, *this, "Gain");    gain = makeField (owned, *this);
+            gainKnob.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+            gainKnob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+            gainKnob.setRange (-48.0, 24.0, 0.1);
+            gainKnob.setSkewFactorFromMidPoint (0.0);                 // 0 dB at the top
+            gainKnob.setDoubleClickReturnValue (true, 0.0);
+            gainKnob.setMouseDragSensitivity (260);
+            gainKnob.setTooltip ("Clip gain: drag, Option-drag in steps of 0.1, Option-Command-drag in 0.01, double-click for 0 dB; or type the figure beside it");
+            gainKnob.setComponentID ("inspector.clipGainKnob");
+            gainKnob.onDragStart = [this] { tx ("Clip gain"); knobDragging = true; };
+            gainKnob.onDragEnd = [this] { knobDragging = false; };
+            gainKnob.onValueChange = [this]
+            {
+                if (! knobDragging) tx ("Clip gain");                    // a double-click back to 0 dB, or the keyboard: a step of its own
+                for (auto* c : clips()) c->setGainDB ((float) gainKnob.getValue());
+                if (! gain->hasKeyboardFocus (true)) gain->setText (gainText ((float) gainKnob.getValue()), false);
+            };
+            addAndMakeVisible (gainKnob);
 
             mute = makeToggle (owned, *this, "Mute");
             reverse = makeToggle (owned, *this, "Reverse");
@@ -173,6 +191,25 @@ namespace
             resetStretch = makeToggle (owned, *this, "Reset time & pitch");
             resetStretch->onClick = [this] { tx ("Reset stretch"); for (auto* c : clips()) tonkori::stretch::reset (*c); refresh(); };
 
+            // Warp: this clip's own (a piece of a split clip keeps what the whole had, and changes on its own)
+            warpTitle = makeLabel (owned, *this, "WARP", true);
+            warpInfo = makeLabel (owned, *this, "");
+            warpTransients = makeToggle (owned, *this, "At transients");
+            warpQuantize = makeToggle (owned, *this, "To the grid");
+            warpClear = makeToggle (owned, *this, "Clear warp");
+            warpFollow = makeToggle (owned, *this, "Follow session tempo");
+            warpFollow->setClickingTogglesState (false);
+            warpFollow->setColour (juce::TextButton::buttonOnColourId, colours::accent);
+            warpTransients->setTooltip ("A warp marker at each attack in this clip");
+            warpQuantize->setTooltip ("Moves this clip's warp markers onto the grid");
+            warpClear->setTooltip ("Removes this clip's warp: it plays as recorded");
+            warpFollow->setTooltip ("Stretches this clip to follow the session's tempo");
+            auto warp = [this] (int action) { if (vs.warpAction) for (auto* c : clips()) vs.warpAction (*c, action); refresh(); };
+            warpTransients->onClick = [warp] { warp (62); };
+            warpQuantize->onClick = [warp] { warp (63); };
+            warpClear->onClick = [warp] { warp (65); };
+            warpFollow->onClick = [warp] { warp (61); };
+
             // Gain line
             gainTitle = makeLabel (owned, *this, "CLIP GAIN LINE", true);
             gainInfo = makeLabel (owned, *this, "");
@@ -214,7 +251,23 @@ namespace
             set (end, vs.format (pos.getEnd()));
             set (length, vs.formatDuration (pos.getLength()));
             set (offset, vs.formatDuration (pos.getOffset()));
-            set (gain, c->getGainDB() <= -99.0f ? juce::String ("-inf dB") : juce::String (c->getGainDB(), 2) + " dB");
+            set (gain, gainText (c->getGainDB()));
+            if (! gainKnob.isMouseButtonDown()) gainKnob.setValue (juce::jlimit (-48.0, 24.0, (double) c->getGainDB()), juce::dontSendNotification);
+            {
+                // the warp markers that fall inside this clip (a piece of a split clip shows its own share)
+                const auto all = tonkori::tempo::markers (*c);
+                const auto pos = c->getPosition();
+                const double from = pos.getOffset().inSeconds(), to = from + pos.getLength().inSeconds();
+                int inside = 0;
+                for (auto& m : all) if (m.target >= from - 1e-6 && m.target <= to + 1e-6) ++inside;
+                warpInfo->setText (c->getAutoTempo() ? juce::String ("Follows the session's tempo.")
+                                   : inside == 0 ? juce::String ("Plays as recorded. Double-click along the clip's foot to place a marker, or use the buttons.")
+                                                 : juce::String (inside) + " warp marker" + (inside > 1 ? "s" : "") + " in this clip" + (all.size() > (size_t) inside ? " (" + juce::String ((int) all.size()) + " in the clip it was split from)" : juce::String()) + ".",
+                                   juce::dontSendNotification);
+                warpFollow->setToggleState (c->getAutoTempo(), juce::dontSendNotification);
+                warpQuantize->setEnabled (inside > 0);
+                warpClear->setEnabled (! all.empty() || c->getAutoTempo());
+            }
             mute->setToggleState (c->isMuted(), juce::dontSendNotification);
             reverse->setToggleState (c->getIsReversed(), juce::dontSendNotification);
             fadesOn->setToggleState (fades::areFadesOn (*c), juce::dontSendNotification);
@@ -229,7 +282,17 @@ namespace
             if (! fadeOut.isMouseOverOrDragging (true) && ! fadeOut.hasKeyboardFocus (true)) fadeOut.refresh();
         }
 
-        int idealHeight() const { return 40 + 6 * 28 + 34 + 16 + fadeIn.getIdealHeight() + 14 + fadeOut.getIdealHeight() + 20 + 22 + 4 * 28 + 16 + 22 + 40 + 30; }
+        int idealHeight() const { return 40 + 6 * 28 + gainRowH - 24 + 34 + 16 + fadeIn.getIdealHeight() + 14 + fadeOut.getIdealHeight() + 20 + 22 + 4 * 28 + 16
+                                         + 22 + 40 + 2 * 28 + 16 + 22 + 40 + 30; }
+
+        /** Where the gain row begins (for the Inspector to scroll to). */
+        int gainTop() const { return gainL->getY(); }
+
+        /** After a double-click on the clip: the gain figure takes the keyboard, ready to type. */
+        void flashGainAndWarp() { gain->grabKeyboardFocus(); }
+
+        static juce::String gainText (float db) { return db <= -99.0f ? juce::String ("-inf dB") : (db > 0 ? "+" : "") + juce::String (db, 1) + " dB"; }
+        static constexpr int gainRowH = 56;
 
         void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) inspectorMenu (vs, "clip"); }
 
@@ -242,12 +305,31 @@ namespace
             f.labelled (*endL, *end);
             f.labelled (*lenL, *length);
             f.labelled (*offL, *offset);
-            f.labelled (*gainL, *gain);
+            {
+                // the knob, and the figure beside it
+                auto r = f.row (gainRowH);
+                gainL->setBounds (r.removeFromLeft (Form::labelW).withHeight (24));
+                gainKnob.setBounds (r.removeFromLeft (gainRowH));
+                r.removeFromLeft (8);
+                gain->setBounds (r.withSizeKeepingCentre (r.getWidth(), 24));
+            }
             auto toggles = f.row (26);
             const int w = (toggles.getWidth() - 8) / 3;
             mute->setBounds (toggles.removeFromLeft (w)); toggles.removeFromLeft (4);
             reverse->setBounds (toggles.removeFromLeft (w)); toggles.removeFromLeft (4);
             fadesOn->setBounds (toggles);
+            f.space (12);
+            // the clip's own warp, beside its gain: what a double-click on the clip brings into view
+            warpTitle->setBounds (f.row (18));
+            warpInfo->setBounds (f.row (36));
+            {
+                auto wr = f.row (24);
+                const int w3 = (wr.getWidth() - 8) / 3;
+                warpTransients->setBounds (wr.removeFromLeft (w3)); wr.removeFromLeft (4);
+                warpQuantize->setBounds (wr.removeFromLeft (w3)); wr.removeFromLeft (4);
+                warpClear->setBounds (wr);
+            }
+            warpFollow->setBounds (f.row (24));
             f.space (12);
             fadeIn.setBounds (f.row (fadeIn.getIdealHeight()));
             f.space (10);
@@ -281,7 +363,10 @@ namespace
         juce::Label *title, *nameL, *startL, *endL, *lenL, *offL, *gainL;
         Field *name, *start, *end, *length, *offset, *gain;
         juce::TextButton *mute, *reverse, *fadesOn, *resetStretch, *clearGain, *showGain;
-        juce::Label *stretchTitle, *algoL, *stretchL, *pitchL, *gainTitle, *gainInfo;
+        juce::TextButton *warpTransients, *warpQuantize, *warpClear, *warpFollow;
+        juce::Label *stretchTitle, *algoL, *stretchL, *pitchL, *gainTitle, *gainInfo, *warpTitle, *warpInfo;
+        tonkori::ui::FineSlider gainKnob;
+        bool knobDragging = false;
         Field *stretch, *pitch;
         juce::ComboBox algo;
         FadeEditorPanel fadeIn, fadeOut;
@@ -654,6 +739,16 @@ void Inspector::rebuild (bool force)
 void Inspector::timerCallback()
 {
     rebuild (false);
+}
+
+void Inspector::focusGainAndWarp()
+{
+    rebuild (false);
+    if (auto* c = dynamic_cast<ClipPanel*> (content.get()))
+    {
+        viewport.setViewPosition (0, juce::jmax (0, c->gainTop() - 10));
+        c->flashGainAndWarp();
+    }
 }
 
 void Inspector::focusFades (bool fadeIn)

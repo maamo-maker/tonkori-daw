@@ -1417,6 +1417,75 @@ private:
         S ("New Session (empty)", [this] { mc.props().setValue ("tkNewSessionFrom", "Empty session"); answer (sessions().getChildFile ("Robot Drop")); invoke (Cmd::newSet); },
            [this] { return current().getFileName().startsWith ("Robot Drop") ? juce::String() : juce::String ("no session"); }, 2000);
         buildDropSteps();
+        buildSplitInspectorSteps();
+    }
+
+    //==============================================================================
+    // A split clip, double-clicked: its own gain (knob and figure) in the Inspector
+    te::EditItemID splitTrackId;
+    juce::Array<te::Clip*> splitPieces()
+    {
+        juce::Array<te::Clip*> out;
+        if (auto* t = edit() != nullptr ? dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit(), splitTrackId)) : nullptr)
+            for (auto* c : t->getClips()) out.add (c);
+        return out;
+    }
+    float gainOf (int piece) { auto p = splitPieces(); auto* a = piece < p.size() ? dynamic_cast<te::AudioClipBase*> (p[piece]) : nullptr; return a != nullptr ? a->getGainDB() : -999.0f; }
+
+    void buildSplitInspectorSteps()
+    {
+        S ("Split clip: a clip, split at 3 s", [this]
+           {
+               transaction ("split clip");
+               edit()->ensureNumberOfAudioTracks (tracks().size() + 1);
+               auto* t = tracks().getLast();
+               t->setName ("Robot Split");
+               splitTrackId = t->itemID;
+               if (auto c = t->insertWaveClip ("Whole", tone, { { 0_tp, te::TimePosition::fromSeconds (6.0) }, {} }, false))
+               {
+                   te::SelectableList l; l.add (c.get());
+                   te::splitClips (l, te::TimePosition::fromSeconds (3.0));
+               }
+               mc.view->viewStart = 0.0; mc.view->pixelsPerSecond = 80.0;
+               if (mc.view->showInspector) invoke (Cmd::toggleInspector);         // hidden: the double-click must bring it
+               mc.view->changed();
+           },
+           [this] { return splitPieces().size() == 2 && ! mc.view->showInspector ? juce::String() : juce::String (splitPieces().size()) + " pieces"; }, 700);
+        S ("Split clip: a double-click on the second piece opens its gain in the Inspector", [this]
+           {
+               auto canvases = allById ("arrange.canvas");
+               auto p = splitPieces();
+               if (canvases.isEmpty() || p.size() < 2) return;
+               auto* canvas = canvases.getFirst();
+               const auto screen = mc.arrange->getScreenBoundsOfClip (*p[1]);
+               const auto at = canvas->getLocalPoint (nullptr, screen.getCentre()).toFloat();
+               auto source = juce::Desktop::getInstance().getMainMouseSource();
+               canvas->mouseDoubleClick (juce::MouseEvent (source, at, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), juce::MouseInputSource::defaultPressure, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                           canvas, canvas, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 2, false));
+           },
+           [this]
+           {
+               auto p = splitPieces();
+               auto knobs = allById ("inspector.clipGainKnob");
+               if (! mc.view->showInspector) return juce::String ("the Inspector stayed hidden");
+               if (p.size() < 2 || ! mc.selectionManager.isSelected (p[1]) || mc.selectionManager.isSelected (p[0])) return juce::String ("the second piece is not the one selected");
+               return ! knobs.isEmpty() && knobs.getFirst()->isShowing() ? juce::String() : juce::String ("no gain knob showing");
+           }, 800);
+        S ("Split clip: photographed", [this]
+           {
+               if (mc.inspector == nullptr) return;
+               juce::FileOutputStream o (opt.dir.getChildFile ("inspector-split.png"));
+               if (o.openedOk()) { o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (mc.inspector->createComponentSnapshot (mc.inspector->getLocalBounds()), o); }
+           },
+           [this] { return opt.dir.getChildFile ("inspector-split.png").existsAsFile() ? juce::String() : juce::String ("no picture"); }, 300);
+        S ("Split clip: the knob turns the second piece down 6 dB and leaves the first alone", [this]
+           {
+               auto knobs = allById ("inspector.clipGainKnob");
+               if (auto* k = knobs.isEmpty() ? nullptr : dynamic_cast<juce::Slider*> (knobs.getFirst())) k->setValue (-6.0, juce::sendNotificationSync);
+           },
+           [this] { return std::abs (gainOf (1) + 6.0f) < 0.05f && std::abs (gainOf (0)) < 0.05f ? juce::String() : "gains " + juce::String (gainOf (0), 1) + ", " + juce::String (gainOf (1), 1); }, 500);
+        S ("Split clip: one Undo puts the piece's gain back", [this] { invoke (Cmd::undo); },
+           [this] { return std::abs (gainOf (1)) < 0.05f && splitPieces().size() == 2 ? juce::String() : "gain " + juce::String (gainOf (1), 1); }, 500);
     }
 
     void buildDropSteps()

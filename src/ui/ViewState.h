@@ -101,6 +101,12 @@ namespace tonkori::ui
         /** Runs a menu command by its name (the names in the menu bar), e.g. "Crossfade Editor...". */
         std::function<void (const juce::String& commandName)> runCommand;
 
+        /** Warp actions on an audio clip (the clip menu's): 61 follow session tempo, 62 markers at transients,
+            63 quantize to grid, 65 clear, 66 quantize halfway. Set by the arrange view. */
+        std::function<void (te::AudioClipBase&, int action)> warpAction;
+        /** Double-click on an audio clip: its own gain and warp, in the Inspector (wired by the main window). */
+        std::function<void (te::AudioClipBase&)> showClipInInspector;
+
         /** Opens the MIDI editor on a clip: 0 piano roll, 1 drums, 2 score. */
         std::function<void (te::MidiClip&, int view)> openMidiEditor;
 

@@ -768,8 +768,9 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("50"))
             {
-                std::cout << "[50] Names: a track's name from a dropped file's name" << std::endl;
+                std::cout << "[50] Names from dropped files; knobs' fine steps" << std::endl;
                 namestest::tests();
+                finetest::tests();
             }
         };
         if (! only.isEmpty())

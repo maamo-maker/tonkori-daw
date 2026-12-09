@@ -670,7 +670,7 @@ private:
 
     bool gone() const { return ! track.master && track.get() == nullptr; }
     juce::Label name, db;
-    juce::Slider fader, pan;
+    tonkori::ui::FineSlider fader, pan;
     juce::TextButton mute { "M" }, solo { "S" }, arm { "R" }, addInsert, addSend, output;
     juce::OwnedArray<InsertSlot> inserts;
     juce::OwnedArray<SendRow> sendSliders;

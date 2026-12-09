@@ -244,7 +244,7 @@ namespace tonkori::ui
         juce::Label title, lengthCaption, lengthField, spliceCaption, spliceField, outCaption, inCaption;
         juce::TextButton pre { "Pre" }, centre { "Centre" }, post { "Post" }, coherent, audition;
         juce::ToggleButton linked;
-        juce::Slider align;
+        tonkori::ui::FineSlider align;
         juce::ComboBox outShape, inShape;
 
         struct StopTimer : public juce::Timer

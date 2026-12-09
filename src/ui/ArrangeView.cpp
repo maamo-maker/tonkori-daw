@@ -132,6 +132,29 @@ inline void runWarp (te::AudioClipBase& clip, std::function<void()> done = {})
     (new Job (plan, clip.edit.engine.getAudioFileFormatManager().readFormatManager, te::Clip::Ptr (&clip), done))->launchThread();
 }
 
+/** The clip menu's warp actions, also reached from the Inspector: 61 follow session tempo, 62 markers at
+    transients, 63 quantize to the grid, 65 clear, 66 quantize halfway. One undo step each. */
+inline void warpAction (tonkori::ui::ViewState& vs, te::AudioClipBase& a, int r)
+{
+    if (r == 61)
+    {
+        vs.edit.getUndoManager().beginNewTransaction ("Follow session tempo");
+        if (a.getAutoTempo()) a.setAutoTempo (false);
+        else tonkori::tempo::followSessionTempo (a, vs.edit.tempoSequence.getBpmAt (a.getPosition().getStart()));
+        vs.changed();
+        return;
+    }
+    vs.edit.getUndoManager().beginNewTransaction ("Warp");
+    if (r == 62) tonkori::tempo::addMarkersAtTransients (a);
+    if (r == 63 || r == 66)
+    {
+        const double gridBeats = juce::jmax (1.0 / 16.0, vs.gridBeats (a.getPosition().getStart()).inBeats());
+        tonkori::tempo::quantiseMarkers (a, gridBeats, r == 66 ? 0.5 : 1.0);
+    }
+    if (r == 65) { tonkori::tempo::clearWarp (a); vs.changed(); return; }
+    runWarp (a, [&vs, alive = vs.alive()] { if (! alive.expired()) vs.changed(); });
+}
+
 /** Detects a clip's tempo and offers what to do with it. */
 inline void detectTempoFor (te::AudioClipBase& clip, ViewState& vs)
 {
@@ -506,7 +529,7 @@ private:
     juce::String chipSignature;
     bool chipsShown = false;
     juce::Rectangle<int> fxInNameRow;
-    juce::Slider volume, pan;
+    tonkori::ui::FineSlider volume, pan;
     bool resizing = false, isBus = false;
     int startHeight = 0;
     ReorderDrag<TrackHeader> reorder;
@@ -2373,10 +2396,12 @@ public:
 
         if (vs.mode == EditMode::spot && owner.onSpotClip) { owner.onSpotClip (*hit.clip); return; }
 
-        // Pro Tools selector double-click: select the clip's time range.
+        // Pro Tools selector double-click: select the clip's time range; and an audio clip (a piece of a split
+        // one too) opens its own gain and warp in the Inspector
         vs.timeSelection = hit.clip->getPosition().time;
         vs.rangeTracks = { hit.clip->getTrack()->itemID };
         vs.changed();
+        if (auto* ac = dynamic_cast<te::AudioClipBase*> (hit.clip); ac != nullptr && vs.showClipInInspector) vs.showClipInInspector (*ac);
     }
 
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
@@ -3496,31 +3521,16 @@ private:
                 case 70: if (ac) tonkori::ui::showTimePitchDialog (*ac, [&vs = vs, alive = vs.alive()] { if (! alive.expired()) vs.changed(); }); break;
                 case 71: if (ac) { tonkori::timepitch::restore (*ac); vs.changed(); } break;
                 case 60: if (auto* a = dynamic_cast<te::AudioClipBase*> (clip)) detectTempoFor (*a, vs); break;
-                case 61:
-                    if (auto* a = dynamic_cast<te::AudioClipBase*> (clip))
-                    {
-                        vs.edit.getUndoManager().beginNewTransaction ("Follow session tempo");
-                        if (a->getAutoTempo()) a->setAutoTempo (false);
-                        else tonkori::tempo::followSessionTempo (*a, vs.edit.tempoSequence.getBpmAt (a->getPosition().getStart()));
-                    }
+                case 61: case 62: case 63: case 65: case 66:
+                    if (auto* a = dynamic_cast<te::AudioClipBase*> (clip)) warpAction (vs, *a, r);
                     break;
-                case 62: case 63: case 64: case 65: case 66:
+                case 64:
                     if (auto* a = dynamic_cast<te::AudioClipBase*> (clip))
                     {
                         vs.edit.getUndoManager().beginNewTransaction ("Warp");
-                        if (r == 62) tonkori::tempo::addMarkersAtTransients (*a);
-                        if (r == 63 || r == 66)
-                        {
-                            const double gridBeats = juce::jmax (1.0 / 16.0, vs.gridBeats (a->getPosition().getStart()).inBeats());
-                            tonkori::tempo::quantiseMarkers (*a, gridBeats, r == 66 ? 0.5 : 1.0);
-                        }
-                        if (r == 64)
-                        {
-                            const auto pos = a->getPosition();
-                            const double w = clickTime.inSeconds() - pos.getStart().inSeconds() + pos.getOffset().inSeconds();
-                            tonkori::tempo::addMarker (*a, tonkori::tempo::sourceOfWarped (tonkori::tempo::markers (*a), w), &vs.edit.getUndoManager());
-                        }
-                        if (r == 65) { tonkori::tempo::clearWarp (*a); break; }
+                        const auto pos = a->getPosition();
+                        const double w = clickTime.inSeconds() - pos.getStart().inSeconds() + pos.getOffset().inSeconds();
+                        tonkori::tempo::addMarker (*a, tonkori::tempo::sourceOfWarped (tonkori::tempo::markers (*a), w), &vs.edit.getUndoManager());
                         runWarp (*a, [&vs = vs, alive = vs.alive()] { if (! alive.expired()) vs.changed(); });
                     }
                     break;
@@ -3574,6 +3584,7 @@ private:
 //==============================================================================
 ArrangeView::ArrangeView (ViewState& v) : vs (v)
 {
+    vs.warpAction = [&vs = vs] (te::AudioClipBase& a, int action) { warpAction (vs, a, action); };
     ruler = std::make_unique<Ruler> (vs);
     ruler->setComponentID ("arrange.ruler");
     headers = std::make_unique<TrackHeaderList> (vs);

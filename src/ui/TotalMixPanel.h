@@ -218,7 +218,7 @@ namespace tonkori::ui
         std::array<juce::ToggleButton, 4> phones;
         juce::TextEditor host, inPort, outPort, path;
         juce::ComboBox when, snapshot, output;
-        juce::Slider level, mainLevel;
+        tonkori::ui::FineSlider level, mainLevel;
         juce::TextButton dim, monoButton, speakerB, talkback, loadNow, verify;
         bool settingFromModel = false;
         juce::String outputsShown;

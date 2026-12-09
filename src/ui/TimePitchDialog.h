@@ -134,7 +134,7 @@ namespace tonkori::ui
         std::function<void()> done;
         double baseLength = 1.0;
         juce::Label lenL, secL, tempoL, pitchL, centsL, qualL, locL, locLeft, locRight;
-        juce::Slider percent, semis, cents, loc;
+        tonkori::ui::FineSlider percent, semis, cents, loc;
         juce::TextEditor seconds, tempoFrom, tempoTo;
         juce::ToggleButton formants;
         juce::ComboBox quality;

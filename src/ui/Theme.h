@@ -308,6 +308,108 @@ namespace tonkori::ui
 namespace tonkori::ui
 {
     //==============================================================================
+    /** Every knob and fader in the app. Beyond a plain slider: Option-drag moves the value in steps of
+        0.1, Option-Command-drag in steps of 0.01 (where the control's own resolution allows), starting
+        from where it was, so the value never jumps on the click. A small read-out follows the drag. */
+    class FineSlider : public juce::Slider
+    {
+    public:
+        using juce::Slider::Slider;
+
+        static constexpr float pixelsPerStep = 4.0f;
+
+        /** The step a drag takes with these keys held: 0.1 with Option, 0.01 with Option and Command, 0 otherwise. */
+        static double stepFor (const juce::ModifierKeys& m)
+        {
+            if (! m.isAltDown()) return 0.0;
+            return m.isCommandDown() ? 0.01 : 0.1;
+        }
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            fineStep = isEnabled() && e.mods.isLeftButtonDown() ? stepFor (e.mods) : 0.0;
+            if (fineStep <= 0.0) { juce::Slider::mouseDown (e); return; }
+            startValue = getValue();
+            startPos = e.position;
+            notification = std::make_unique<juce::Slider::ScopedDragNotification> (*this);       // a gesture, for automation and undo
+            showReadout();
+        }
+
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (fineStep <= 0.0) { juce::Slider::mouseDrag (e); return; }
+            // the step can change mid-drag (press or let go of Command); the value carries on from where it is
+            const double now = stepFor (e.mods);
+            if (now > 0.0 && now != fineStep) { startValue = getValue(); startPos = e.position; fineStep = now; }
+            const auto d = e.position - startPos;
+            const bool horizontal = getSliderStyle() == LinearHorizontal || getSliderStyle() == LinearBar;
+            const bool vertical = getSliderStyle() == LinearVertical || getSliderStyle() == LinearBarVertical;
+            const float travel = horizontal ? d.x : vertical ? -d.y : d.x - d.y;
+            const double steps = std::trunc (travel / pixelsPerStep);
+            setValue (startValue + steps * fineStep, juce::sendNotificationSync);
+            showReadout();
+        }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (fineStep <= 0.0) { juce::Slider::mouseUp (e); return; }
+            fineStep = 0.0;
+            notification = nullptr;
+            readout = nullptr;
+        }
+
+        void mouseDoubleClick (const juce::MouseEvent& e) override
+        {
+            if (stepFor (e.mods) > 0.0) return;                 // a quick second Option-click is still a fine drag, not a reset
+            juce::Slider::mouseDoubleClick (e);
+        }
+
+        bool isFineDragging() const noexcept { return fineStep > 0.0; }
+
+    private:
+        double fineStep = 0.0, startValue = 0.0;
+        juce::Point<float> startPos;
+        std::unique_ptr<juce::Slider::ScopedDragNotification> notification;
+
+        struct Readout : public juce::Component
+        {
+            juce::String text;
+            void paint (juce::Graphics& g) override
+            {
+                auto r = getLocalBounds().toFloat().reduced (0.5f);
+                g.setColour (juce::Colour (0xee17171a));
+                g.fillRoundedRectangle (r, 3.0f);
+                g.setColour (juce::Colours::white.withAlpha (0.92f));
+                g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain)));
+                g.drawText (text, getLocalBounds(), juce::Justification::centred);
+            }
+        };
+        std::unique_ptr<Readout> readout;
+
+        void showReadout()
+        {
+            auto* top = getTopLevelComponent();
+            if (top == nullptr) return;
+            if (readout == nullptr)
+            {
+                readout = std::make_unique<Readout>();
+                readout->setInterceptsMouseClicks (false, false);
+                readout->setAlwaysOnTop (true);
+                top->addAndMakeVisible (*readout);
+            }
+            const double v = getValue();
+            const int decimals = fineStep < 0.05 ? 2 : 1;
+            readout->text = getTextFromValue (v);
+            if (readout->text.isEmpty() || readout->text == juce::String (v)) readout->text = juce::String (v, decimals);
+            readout->text << (fineStep < 0.05 ? "   0.01" : "   0.1");
+            const auto at = top->getLocalArea (this, getLocalBounds());
+            const int w = juce::jmax (90, readout->text.length() * 7 + 12);
+            readout->setBounds (juce::Rectangle<int> (w, 18).withCentre ({ at.getCentreX(), at.getY() - 12 }).constrainedWithin (top->getLocalBounds()));
+            readout->repaint();
+        }
+    };
+
+    //==============================================================================
     class LookAndFeel : public juce::LookAndFeel_V4
     {
     public:
