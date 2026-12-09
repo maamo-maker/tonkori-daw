@@ -287,6 +287,27 @@ namespace aitest
         call ("remove_insert", "{\"track\":7,\"slot\":1}", e);
         check (bypassed && marked && removed && e.contains ("no track 7"), "AI tools: bypass, a marker at 12.5 s, and removing the insert all show in the session; a track that isn't there is answered in words");
 
+        // Undo after an autosave. A save or autosave snapshots every plug-in's settings into the session; the engine wrote that
+        // snapshot through the undo history, so it became the newest undo step and the next Undo undid it instead of the last edit.
+        {
+            call ("add_insert", "{\"track\":2,\"processor\":\"Compressor\"}", e);
+            auto* plug = dynamic_cast<te::ExternalPlugin*> (ai::daw::inserts (tracks[1]->pluginList).getFirst());
+            auto nudge = [&] (float v) { if (plug != nullptr) if (auto* inst = plug->getAudioPluginInstance()) for (auto* prm : inst->getParameters()) if (prm->getName (32) == "Threshold") prm->setValueNotifyingHost (v); };
+            nudge (0.3f);
+            edit->flushState();
+            edit->getUndoManager().clearUndoHistory();
+            nudge (0.6f);                                             // a knob turned since the last snapshot
+            edit->getUndoManager().beginNewTransaction ("Rename");
+            tracks[1]->setName ("Renamed");
+            edit->getUndoManager().beginNewTransaction();             // (the engine closes a transaction a moment after any edit)
+            edit->flushState();                                       // what an autosave or a save does
+            const auto wouldUndo = edit->getUndoManager().getUndoDescription();
+            edit->getUndoManager().undo();
+            check (plug != nullptr && wouldUndo == "Rename" && tracks[1]->getName() == "Bass",
+                   "Undo after an autosave undoes the last edit, not the autosave's snapshot of the plug-ins (would undo \"" + wouldUndo + "\"; the track is \"" + tracks[1]->getName() + "\")");
+            for (auto* p2 : ai::daw::inserts (tracks[1]->pluginList)) p2->deleteFromParent();
+        }
+
         // the mix's figures: a file with known content
         {
             const double rate = 48000.0;

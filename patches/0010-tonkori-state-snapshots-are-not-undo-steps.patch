@@ -1,0 +1,27 @@
+--- a/modules/tracktion_engine/plugins/tracktion_Plugin.cpp
++++ b/modules/tracktion_engine/plugins/tracktion_Plugin.cpp
+@@ -995,7 +995,9 @@
+ 
+     if (windowState->lastWindowBounds && ! windowState->lastWindowBounds->isEmpty())
+     {
+-        auto um = getUndoManager();
++        // Tonkori: a snapshot of where a plug-in's window is, taken at every save and autosave,
++        // is not something the user did: it must not become an undo step
++        juce::UndoManager* um = nullptr;
+ 
+         state.setProperty (IDs::windowX, windowState->lastWindowBounds->getX(), um);
+         state.setProperty (IDs::windowY, windowState->lastWindowBounds->getY(), um);
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+@@ -1061,7 +1061,10 @@
+ {
+     Plugin::flushPluginStateToValueTree();
+ 
+-    auto* um = getUndoManager();
++    // Tonkori: a snapshot of a plug-in's settings, taken at every save and autosave, is not
++    // something the user did. Written through the undo history it became the newest undo step,
++    // so the next Undo after an autosave undid the snapshot instead of the last edit.
++    juce::UndoManager* um = nullptr;
+ 
+     if (desc.fileOrIdentifier.isNotEmpty())
+     {

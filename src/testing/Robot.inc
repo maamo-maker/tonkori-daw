@@ -2518,7 +2518,9 @@ private:
                all[1]->insertWaveClip ("Bass", mono, { { 0_tp, te::TimePosition::fromSeconds (4.0) }, {} }, false);
            },
            [this] { return tracks().size() >= 2 ? juce::String() : juce::String ("no tracks"); }, 600);
+        if (juce::SystemStats::getEnvironmentVariable ("TONKORI_ROBOT_WITH_POWER", {}).isNotEmpty()) buildPowerSteps();
         buildAssistantSteps();
+        buildToolUndoSteps();
         buildSilenceSteps();
     }
 
@@ -2552,6 +2554,32 @@ private:
            }, 1200);
         S ("Remove Silence: one Undo brings the clip back", [this] { invoke (Cmd::undo); },
            [this] { auto* t = silenceTrack(); return t != nullptr && t->getClips().size() == 1 ? juce::String() : juce::String ("not one clip"); }, 500);
+    }
+
+    /** A fader moved by the Assistant's tool and undone, at many paces, with the mixer and the headers watching. */
+    void buildToolUndoSteps()
+    {
+        S ("Tool undo: the mixer is showing, and it plays", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); playLooping(); },
+           [this] { return isPlaying() ? juce::String() : juce::String ("not playing"); }, 600);
+        const int waits[] { 20, 45, 70, 110, 160, 230, 320, 450, 600, 35, 90, 140, 200, 280, 380, 520 };
+        for (int w : waits)
+        {
+            S ("Tool undo: the Assistant's tool moves track 1's fader to -9 (then " + juce::String (w) + " ms)", [this]
+               {
+                   aiFaderBefore = aiFader();
+                   juce::String error;
+                   for (auto& t : tonkori::ai::dawTools ([this] { return edit(); }))
+                       if (t.name == "set_track") t.run (juce::JSON::parse ("{\"track\":1,\"fader_db\":-9}"), error);
+               },
+               [this] { return std::abs (aiFader() + 9.0f) < 0.1f ? juce::String() : "fader at " + juce::String (aiFader(), 1); }, w);
+            S ("Tool undo: Undo puts it back (after " + juce::String (w) + " ms)", [this]
+               {
+                   auto& um = edit()->getUndoManager();
+                   log ("  undo is " + juce::String (um.canUndo() ? "ready: " : "not ready: ") + um.getUndoDescription());
+                   invoke (Cmd::undo);
+               },
+               [this] { return std::abs (aiFader() - aiFaderBefore) < 0.05f ? juce::String() : "fader at " + juce::String (aiFader(), 1) + ", was " + juce::String (aiFaderBefore, 1); }, w);
+        }
     }
 
     void buildAssistantSteps()
@@ -2595,7 +2623,12 @@ private:
                if (std::abs (aiFader() + 9.0f) > 0.1f) return "fader at " + juce::String (aiFader(), 1);
                return aiSent() == 2 && a->transcriptText().contains ("down to -9 dB") ? juce::String() : juce::String ("the exchange didn't finish");
            }, 1200);
-        S ("Assistant: one Undo puts the fader back", [this] { invoke (Cmd::undo); },
+        S ("Assistant: one Undo puts the fader back", [this]
+           {
+               auto& um = edit()->getUndoManager();
+               log ("  undo is " + juce::String (um.canUndo() ? "ready: " : "not ready: ") + um.getUndoDescription() + (um.isPerformingUndoRedo() ? " (busy)" : ""));
+               invoke (Cmd::undo);
+           },
            [this] { return std::abs (aiFader() - aiFaderBefore) < 0.05f ? juce::String() : "fader at " + juce::String (aiFader(), 1); }, 500);
         S ("Assistant: another change is proposed", [this] { aiPlay ({ aiFader (-20.0), aiWords ("Left as it was.") }); if (auto* a = assistant()) a->sendText ("Now to -20"); },
            [this] { auto* a = assistant(); return a != nullptr && a->planShowing() ? juce::String() : juce::String ("no plan showing"); }, 900);
