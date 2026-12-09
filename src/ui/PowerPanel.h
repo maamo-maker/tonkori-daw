@@ -49,7 +49,7 @@ namespace tonkori::ui
             r.removeFromTop (4);
             g.setFont (font (12.5f));
             g.setColour (colours::textDim);
-            g.drawText ("Buffer", r.removeFromTop (18), juce::Justification::centredLeft);
+            g.drawText (bufferLine, r.removeFromTop (18), juce::Justification::centredLeft);
             r.removeFromTop (34);                                                     // the two buttons
             g.setColour (colours::text);
             g.drawFittedText (monitorLine, r.removeFromTop (34), juce::Justification::topLeft, 2);
@@ -108,7 +108,7 @@ namespace tonkori::ui
         juce::PropertiesFile& props;
         Host host;
         juce::TextButton tracking, mixing;
-        juce::String monitorLine, systemLine;
+        juce::String monitorLine, systemLine, bufferLine = "Buffer";
         static constexpr int tableTop = 12 + 22 + 4 + 18 + 34 + 34 + 34 + 6 + 22;     // the rows start here (as paint lays out)
 
         struct Row { te::EditItemID id; juce::String name, heaviest; double cpu = 0; bool frozen = false; };
@@ -137,6 +137,7 @@ namespace tonkori::ui
             auto* d = power::device (engine);
             const double rate = d != nullptr ? d->getCurrentSampleRate() : 48000.0;
             auto label = [rate] (const char* what, int n) { return juce::String (what) + "  " + juce::String (n) + "  (" + juce::String (power::latencyMs (n, rate), 1) + " ms)"; };
+            bufferLine = "Buffer: now " + juce::String (now) + " samples (" + juce::String (power::latencyMs (now, rate), 1) + " ms each way)";
             tracking.setButtonText (label ("Tracking", b.tracking));
             mixing.setButtonText (label ("Mixing", b.mixing));
             tracking.setToggleState (now == b.tracking, juce::dontSendNotification);

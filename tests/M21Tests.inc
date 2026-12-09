@@ -21,6 +21,7 @@ namespace powertest
             const auto c = pw::chooseBuffers ({ 512 }, 64, 2048);
             check (c.tracking == 512 && c.mixing == 512, "Buffers: one size means one mode");
             check (std::abs (pw::latencyMs (2048, 48000.0) - 42.667) < 0.01, "Buffers: 2048 samples at 48 kHz is 42.7 ms");
+            check (pw::percent (0.544411) == "54 %" && pw::percent (0.0423) == "4.2 %", "CPU figures read 54 % and 4.2 % (got " + pw::percent (0.544411) + ", " + pw::percent (0.0423) + ")");
         }
 
         // read-ahead

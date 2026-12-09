@@ -481,7 +481,7 @@ namespace tonkori::ui
             name = slotName (*plugin);
             frozen = plugin->isFrozen();
             cpu = (float) plugin->getCpuUsage();
-            setTooltip (plugin->getName() + (frozen ? juce::String (" (frozen with its track)") : "  " + juce::String (cpu * 100.0f, cpu < 0.1f ? 1 : 0) + " % of the audio time")
+            setTooltip (plugin->getName() + (frozen ? juce::String (" (frozen with its track)") : "  " + (cpu < 0.1f ? juce::String (cpu * 100.0f, 1) : juce::String (juce::roundToInt (cpu * 100.0f))) + " % of the audio time")
                         + ": click opens or closes its window; the dot (or Command-click) bypasses; right-click for more");
         }
     };

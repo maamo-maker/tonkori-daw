@@ -110,7 +110,11 @@ namespace tonkori::power
         return best;
     }
 
-    inline juce::String percent (double share) { return juce::String (share * 100.0, share < 0.1 ? 1 : 0) + " %"; }
+    /** "4.2 %" below 10 %, "54 %" above (juce::String with 0 decimals would print them all). */
+    inline juce::String percent (double share)
+    {
+        return (share < 0.1 ? juce::String (share * 100.0, 1) : juce::String (juce::roundToInt (share * 100.0))) + " %";
+    }
 
     //==============================================================================
     // Freeze
