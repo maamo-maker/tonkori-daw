@@ -577,6 +577,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M19Tests.inc"
 #include "M20Tests.inc"
 #include "M21Tests.inc"
+#include "M22Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -733,6 +734,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[44] Power: buffer modes, read-ahead, freeze (null test, unfreeze on edit), CPU per plug-in" << std::endl;
                 powertest::tests (engine, dir);
+            }
+            if (all || only.contains ("45"))
+            {
+                std::cout << "[45] New processors: Compressor, Limiter, Echo, Bridge, Valve, Opto, Passive EQ, Desk" << std::endl;
+                newfx::tests();
             }
         };
         if (! only.isEmpty())

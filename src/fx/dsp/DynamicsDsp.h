@@ -168,8 +168,9 @@ namespace tonkori::fx::dsp
     /** Sliding minimum over a fixed window (monotonic deque in a ring). */
     struct SlidingMin
     {
-        std::vector<std::pair<int, double>> q;   // (index, value), ring
-        int head = 0, tail = 0, cap = 1, window = 1, index = 0;
+        std::vector<std::pair<juce::uint32, double>> q;   // (index, value), ring
+        int head = 0, tail = 0, cap = 1, window = 1;
+        juce::uint32 index = 0;                           // wraps (every 12 hours at 48 kHz); ages are compared modulo 2^32
 
         void prepare (int win)
         {
@@ -184,7 +185,7 @@ namespace tonkori::fx::dsp
             while (tail != head && q[(size_t) ((tail - 1) & (cap - 1))].second >= v) tail = (tail - 1) & (cap - 1);
             q[(size_t) tail] = { index, v };
             tail = (tail + 1) & (cap - 1);
-            while (q[(size_t) head].first <= index - window) head = (head + 1) & (cap - 1);
+            while ((juce::uint32) (index - q[(size_t) head].first) >= (juce::uint32) window) head = (head + 1) & (cap - 1);
             ++index;
             return q[(size_t) head].second;
         }

@@ -32,6 +32,16 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makeSpace();          Info spaceInfo();
     std::unique_ptr<Processor> makeHalo();           Info haloInfo();
 
+    // build 40 (64-bit throughout)
+    std::unique_ptr<Processor> makeCompressor();     Info compressorInfo();
+    std::unique_ptr<Processor> makeLimiter();        Info limiterInfo();
+    std::unique_ptr<Processor> makeEcho();           Info echoInfo();
+    std::unique_ptr<Processor> makeBridge();         Info bridgeInfo();
+    std::unique_ptr<Processor> makeValve();          Info valveInfo();
+    std::unique_ptr<Processor> makeOpto();           Info optoInfo();
+    std::unique_ptr<Processor> makePassiveEq();      Info passiveEqInfo();
+    std::unique_ptr<Processor> makeDesk();           Info deskInfo();
+
     /** Space: opens the DAW's space capture (set by the app), and where captured spaces are kept. */
     std::function<void()>& spaceCaptureHook();
     juce::File spaceLibraryFolder();
@@ -44,6 +54,13 @@ namespace tonkori::fx
     int wordlengthBitsForTest (float);
     juce::String loudnessReportForTest (Processor&);
     void loudnessPumpForTest (Processor&);
+
+    double compressorAutoMakeupForTest (double thr, double ratio, double knee);
+    double limiterLoudnessForTest (Processor&);
+    double limiterTruePeakForTest (Processor&);
+    /** The magnitude (dB) of the Passive EQ and the Desk's EQ and filters at a frequency, from their parameters as set. */
+    double passiveEqResponseForTest (Processor&, double hz);
+    double deskResponseForTest (Processor&, double hz);
 
     /** GCC-PHAT lag used by the Spot Aligner's Learn (exposed for the self-test). */
     double spotLagForTest (const float* spot, const float* main, int n, double rate, double& confidence);
