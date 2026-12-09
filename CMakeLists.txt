@@ -69,7 +69,11 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxSpace.cpp
     src/fx/FxModern.cpp
     src/fx/FxVintage.cpp
-    src/fx/FxSuite.cpp)
+    src/fx/FxSuite.cpp
+    src/ai/AiPlatform.cpp)
+if (APPLE)
+    list(APPEND TONKORI_ENGINE_SOURCES src/platform/Keychain.cpp)      # the AI key's one home (no JUCE in that file)
+endif()
 
 # LibAAF (GPL-2.0-or-later, pinned in deps.lock): AAF reading for File > Import > AAF.
 set(LIBAAF_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/libaaf)

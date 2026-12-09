@@ -579,6 +579,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M21Tests.inc"
 #include "M22Tests.inc"
 #include "M23Tests.inc"
+#include "M24Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -745,6 +746,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[46] Suite: the band split, Multiband Dynamics, Imager, Exciter" << std::endl;
                 suitefx::tests();
+            }
+            if (all || only.contains ("47"))
+            {
+                std::cout << "[47] AI: modes, the request, the tool exchange, approvals, errors (against a scripted Claude)" << std::endl;
+                aitest::tests (dir);
             }
         };
         if (! only.isEmpty())
