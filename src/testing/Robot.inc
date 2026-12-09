@@ -154,6 +154,7 @@ public:
         if (opt.mode == "menus") buildMenusScript();
         if (opt.mode == "shots") buildShotsScript();
         if (opt.mode == "assistant") buildAssistantScript();
+        if (opt.mode == "templates") buildTemplateSteps();
         started = now();
         startTimer (opt.stepMs);
     }
@@ -521,7 +522,7 @@ private:
         if (busy) return;                                        // inside an action's nested loop
         const juce::ScopedValueSetter<bool> guard (busy, true);
 
-        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant") { fileMenuTick(); return; }
+        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates") { fileMenuTick(); return; }
 
         if ((now() - started) / 1000.0 > opt.seconds) { finish(); return; }
         chaosStep();
@@ -534,7 +535,7 @@ private:
         stopTimer();
         juce::String summary;
         summary << "robot " << opt.mode << " done: " << steps << " actions in " << juce::String ((now() - started) / 1000.0, 1) << " s";
-        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant") summary << ", " << passes << " passed, " << failures << " failed";
+        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates") summary << ", " << passes << " passed, " << failures << " failed";
         log (summary);
         for (auto& [k, n] : counts) log ("  " + juce::String (n).paddedLeft (' ', 5) + "  " + k);
         report.add (summary);
@@ -1402,6 +1403,46 @@ private:
         buildAssistantSteps();
         buildSilenceSteps();
         buildCommandSteps();
+        buildTemplateSteps();
+    }
+
+    //==============================================================================
+    // File > New Session from each of Tonkori's templates, through the dialog and the file chooser
+    void buildTemplateSteps()
+    {
+        namespace tp = tonkori::templates;
+        for (auto& t : tp::all())
+        {
+            const juce::String name (t.name);
+            S ("New Session from the " + name + " template", [this, name]
+               {
+                   if (edit() != nullptr) edit()->getTransport().stop (false, false);
+                   mc.props().setValue ("tkNewSessionFrom", name);
+                   answer (sessions().getChildFile ("Robot " + name.replace ("/", "-")));
+                   invoke (Cmd::newSet);
+               },
+               [this, &t, name]
+               {
+                   if (edit() == nullptr || ! current().getFileName().startsWith ("Robot " + name.replace ("/", "-"))) return juce::String ("not opened: ") + current().getFileName();
+                   auto all = tracks();
+                   int buses = 0, plain = 0, named = 0, inserts = 0;
+                   for (auto* tr : all) { if (tonkori::routing::isBus (*tr)) ++buses; else ++plain; }
+                   for (auto& spec : t.tracks) for (auto* tr : all) if (tr->getName() == spec.name) { ++named; break; }
+                   for (auto* tr : all) for (auto* pl : tr->pluginList.getPlugins()) if (dynamic_cast<te::ExternalPlugin*> (pl) != nullptr) ++inserts;
+                   int wantInserts = 0;
+                   for (auto& b : t.buses) wantInserts += (int) b.inserts.size();
+                   for (auto& tr : t.tracks) wantInserts += (int) tr.inserts.size();
+                   const bool masterOk = (int) t.master.size() <= edit()->getMasterPluginList().size();
+                   const int markers = edit()->getMarkerManager().getMarkers().size();
+                   const bool saved = current().existsAsFile();
+                   if (plain != (int) t.tracks.size() || buses != (int) t.buses.size() || named != (int) t.tracks.size() || inserts != wantInserts || ! masterOk
+                       || markers != (int) t.markers.size() || ! saved || std::abs (mc.meterHub->referenceDbfs - t.meterReference) > 0.01f)
+                       return "tracks " + juce::String (plain) + "/" + juce::String ((int) t.tracks.size()) + ", buses " + juce::String (buses) + "/" + juce::String ((int) t.buses.size())
+                              + ", named " + juce::String (named) + ", inserts " + juce::String (inserts) + "/" + juce::String (wantInserts) + ", markers " + juce::String (markers)
+                              + ", reference " + juce::String (mc.meterHub->referenceDbfs, 1) + (saved ? "" : ", not saved");
+                   return edit()->getUndoManager().canUndo() ? "a stray undo step (\"" + edit()->getUndoManager().getUndoDescription() + "\")" : juce::String();
+               }, 2500);
+        }
     }
 
     juce::String mixerState()
@@ -2484,6 +2525,7 @@ private:
     std::vector<tonkori::ai::Response> aiScript;
     juce::StringArray aiBodies;
     float aiFaderBefore = 0.0f;
+    juce::String aiUndoWas;
 
     tonkori::ui::AssistantPanel* assistant() const
     {
@@ -2626,10 +2668,11 @@ private:
         S ("Assistant: one Undo puts the fader back", [this]
            {
                auto& um = edit()->getUndoManager();
-               log ("  undo is " + juce::String (um.canUndo() ? "ready: " : "not ready: ") + um.getUndoDescription() + (um.isPerformingUndoRedo() ? " (busy)" : ""));
+               aiUndoWas = (um.canUndo() ? "undo was \"" : "nothing to undo \"") + um.getUndoDescription() + "\"";
+               log ("  " + aiUndoWas);
                invoke (Cmd::undo);
            },
-           [this] { return std::abs (aiFader() - aiFaderBefore) < 0.05f ? juce::String() : "fader at " + juce::String (aiFader(), 1); }, 500);
+           [this] { return std::abs (aiFader() - aiFaderBefore) < 0.05f ? juce::String() : "fader at " + juce::String (aiFader(), 1) + "; " + aiUndoWas; }, 500);
         S ("Assistant: another change is proposed", [this] { aiPlay ({ aiFader (-20.0), aiWords ("Left as it was.") }); if (auto* a = assistant()) a->sendText ("Now to -20"); },
            [this] { auto* a = assistant(); return a != nullptr && a->planShowing() ? juce::String() : juce::String ("no plan showing"); }, 900);
         S ("Assistant: Don't leaves the fader alone", [this] { if (auto* a = assistant()) a->decide (false); },

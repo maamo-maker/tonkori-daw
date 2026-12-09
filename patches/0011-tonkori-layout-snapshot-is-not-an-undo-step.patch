@@ -1,0 +1,38 @@
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+@@ -1100,18 +1100,22 @@
+         else
+             state.removeProperty (IDs::state, um);
+ 
+-        flushBusesLayoutToValueTree();
++        flushBusesLayoutToValueTree (um);      // Tonkori: part of the snapshot, so outside the undo history too
+     }
+ }
+ 
+ void ExternalPlugin::flushBusesLayoutToValueTree()
+ {
++    flushBusesLayoutToValueTree (getUndoManager());
++}
++
++void ExternalPlugin::flushBusesLayoutToValueTree (juce::UndoManager* um)
++{
+     const juce::ScopedValueSetter<bool> svs (isFlushingLayoutToState, true);
+ 
+     // Save buses layout
+     if (auto ap = getAudioPluginInstance())
+     {
+-        auto* um = getUndoManager();
+ 
+         auto mb = createBusesLayoutProperty (ap->getBusesLayout());
+ 
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
+@@ -67,6 +67,8 @@
+ 
+     /** Writes the current bus layout to the plugin's ValueTree state. */
+     void flushBusesLayoutToValueTree();
++    /** Tonkori: the same, through the given undo manager (null for a snapshot that is not an edit). */
++    void flushBusesLayoutToValueTree (juce::UndoManager*);
+ 
+     void restorePluginStateFromValueTree (const juce::ValueTree&) override;
+ 

@@ -7,3 +7,5 @@ rubberband https://github.com/breakfastquay/rubberband.git 1d95888bec3ae0a17c0c4
 ARA_API https://github.com/Celemony/ARA_API.git 65ec5c43b943a48cb5446f448a0492db6af8534b
 ARA_Library https://github.com/Celemony/ARA_Library.git d18a6a5e489816316be84a9de0eaf7307bc1abe4
 libaaf https://github.com/agfline/LibAAF.git 7925dff4026be06b4edfacdfe458887c2d6503ca
+opus https://github.com/xiph/opus.git 5ec2f3c915d0529b94a3a302969c673531654824
+lame https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz sha256:ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e

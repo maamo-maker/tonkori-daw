@@ -50,6 +50,9 @@
 #include "ai/AiDawTools.h"
 #include "engine/MixAnalysis.h"
 #include "model/Silence.h"
+#include "engine/AudioCodec.h"
+#include "model/Timecode.h"
+#include "model/Templates.h"
 #include "model/Overwrite.h"
 #include "model/Crossfade.h"
 #include "model/Stretch.h"
@@ -306,6 +309,8 @@ private:
     /** Clip > Remove Silence: asks for the settings, then cuts the selected audio clips at their silences. */
     void removeSilence();
     void runRemoveSilence (const tonkori::silence::Options&);
+    /** Whether the engine opens this file itself (otherwise import converts it through FFmpeg). */
+    bool readableHere (const juce::File&);
     /** Renders the loop (if on) or the whole session through the master and measures it. False: error says why. */
     bool measureMix (tonkori::mix::Figures&, juce::String& what, juce::String& error);
     std::unique_ptr<ToolWindow> assistantWindow;

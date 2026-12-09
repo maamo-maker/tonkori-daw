@@ -581,6 +581,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M23Tests.inc"
 #include "M24Tests.inc"
 #include "M25Tests.inc"
+#include "M26Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -758,6 +759,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[48] Remove Silence: finding the sounds, cutting a clip, undo, closing gaps, presets" << std::endl;
                 silencetest::tests (engine, dir);
+            }
+            if (all || only.contains ("49"))
+            {
+                std::cout << "[49] Audio formats: every format written and read back" << std::endl;
+                formattest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

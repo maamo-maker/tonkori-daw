@@ -306,6 +306,22 @@ namespace aitest
             check (plug != nullptr && wouldUndo == "Rename" && tracks[1]->getName() == "Bass",
                    "Undo after an autosave undoes the last edit, not the autosave's snapshot of the plug-ins (would undo \"" + wouldUndo + "\"; the track is \"" + tracks[1]->getName() + "\")");
             for (auto* p2 : ai::daw::inserts (tracks[1]->pluginList)) p2->deleteFromParent();
+
+            // and a plug-in inserted without an undo step, first snapshotted after an edit: its bus layout is part of the snapshot
+            auto proc = tonkori::fx::create ("eq.passive");
+            juce::PluginDescription d; proc->fillInPluginDescription (d);
+            auto fresh = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+            tracks[1]->pluginList.insertPlugin (fresh, 0, nullptr);
+            edit->getUndoManager().clearUndoHistory();
+            edit->getUndoManager().beginNewTransaction ("Rename");
+            tracks[1]->setName ("Renamed again");
+            edit->getUndoManager().beginNewTransaction();
+            edit->flushState();
+            const auto would2 = edit->getUndoManager().getUndoDescription();
+            edit->getUndoManager().undo();
+            check (would2 == "Rename" && tracks[1]->getName() == "Bass" && fresh->state.hasProperty (te::IDs::layout),
+                   "Undo after the first snapshot of a new plug-in undoes the last edit, not the plug-in's bus layout (would undo \"" + would2 + "\")");
+            fresh->deleteFromParent();
         }
 
         // the mix's figures: a file with known content

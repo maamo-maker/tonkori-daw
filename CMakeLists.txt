@@ -70,7 +70,8 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxModern.cpp
     src/fx/FxVintage.cpp
     src/fx/FxSuite.cpp
-    src/ai/AiPlatform.cpp)
+    src/ai/AiPlatform.cpp
+    src/engine/AudioCodec.cpp)
 if (APPLE)
     list(APPEND TONKORI_ENGINE_SOURCES src/platform/Keychain.cpp)      # the AI key's one home (no JUCE in that file)
 endif()
@@ -134,6 +135,8 @@ function(tonkori_configure target)
         ${FFMPEG_DIR}/lib/libswscale.a
         ${FFMPEG_DIR}/lib/libswresample.a
         ${FFMPEG_DIR}/lib/libavutil.a
+        ${CMAKE_CURRENT_SOURCE_DIR}/libs/codec-deps/lib/libmp3lame.a
+        ${CMAKE_CURRENT_SOURCE_DIR}/libs/codec-deps/lib/libopus.a
         tonkori_libaaf
         z)
     if (APPLE)

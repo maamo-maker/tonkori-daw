@@ -645,6 +645,8 @@ void MainComponent::loadEdit (const juce::File& requested)
 
     view->loudness = &loudnessHub;
     view->meters = meterHub.get();
+    if (meterHub != nullptr && edit->state.hasProperty (tonkori::templates::meterReferenceId))        // a session that keeps its own reference level
+        meterHub->setReference ((float) (double) edit->state[tonkori::templates::meterReferenceId]);
     view->spectralCache = spectralCache.get();
     view->waveMode = (tonkori::ui::spectral::Mode) juce::jlimit (0, 2, props().getIntValue ("tkWaveColours", 1));
     loudnessHub.setEdit (edit.get());
@@ -884,17 +886,52 @@ void MainComponent::showCaptureWindow (bool show)
 
 void MainComponent::newSession()
 {
-    chooser = makeChooser ("New session", getSessionsFolder(), "*" + tonkori::session::extension);
-    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                            | juce::FileBrowserComponent::warnAboutOverwriting,
-                          [this] (const juce::FileChooser& fc)
-                          {
-                              auto f = fc.getResult();
-                              if (f == juce::File()) return;
-                              f = f.withFileExtension (tonkori::session::extension);
-                              f.deleteFile();
-                              loadEdit (f);
-                          });
+    // what to start from: an empty session, one of Tonkori's templates, or one of yours
+    namespace tp = tonkori::templates;
+    const auto own = tonkori::session::templates();
+    juce::StringArray names { "Empty session" }, blurbs { "Nothing set up: tracks as you add them." };
+    for (auto& t : tp::all()) { names.add (t.name); blurbs.add (t.blurb); }
+    for (auto& f : own) { names.add (f.getFileNameWithoutExtension() + " (yours)"); blurbs.add ("Your template, saved with File > Save as Template."); }
+
+    auto* aw = new juce::AlertWindow ("New Session", blurbs[0], juce::MessageBoxIconType::NoIcon, this);
+    aw->addComboBox ("from", names, "Start from");
+    auto* box = aw->getComboBoxComponent ("from");
+    box->setSelectedItemIndex (juce::jlimit (0, names.size() - 1, names.indexOf (props().getValue ("tkNewSessionFrom", "Empty session"))), juce::dontSendNotification);
+    aw->setMessage (blurbs[box->getSelectedItemIndex()]);
+    box->onChange = [aw, box, blurbs] { aw->setMessage (blurbs[juce::jmax (0, box->getSelectedItemIndex())]); };
+    aw->addButton ("Choose File...", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, names, own] (int r)
+    {
+        const int choice = juce::jmax (0, aw->getComboBoxComponent ("from")->getSelectedItemIndex());
+        if (r == 0) return;
+        props().setValue ("tkNewSessionFrom", names[choice]);
+        const int builtIn = choice - 1, yours = choice - 1 - (int) tp::all().size();
+        const auto suggested = choice == 0 ? juce::String ("Untitled") : names[choice].upToFirstOccurrenceOf (" (yours)", false, false).replace ("/", "-");
+        chooser = makeChooser ("New session", getSessionsFolder().getChildFile (suggested + tonkori::session::extension), "*" + tonkori::session::extension);
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [this, builtIn, yours, own] (const juce::FileChooser& fc)
+                              {
+                                  auto f = fc.getResult();
+                                  if (f == juce::File()) return;
+                                  f = f.withFileExtension (tonkori::session::extension);
+                                  if (yours >= 0 && yours < own.size())
+                                  {
+                                      if (tonkori::session::newFromTemplate (own[yours], f)) loadEdit (f);
+                                      return;
+                                  }
+                                  f.deleteFile();
+                                  loadEdit (f);
+                                  if (builtIn >= 0 && builtIn < (int) tp::all().size() && edit != nullptr)
+                                  {
+                                      tp::build (*edit, tp::all()[(size_t) builtIn], [] (int slot) { return tonkori::ui::colours::trackColour (slot); });
+                                      if (meterHub != nullptr) meterHub->setReference (tp::all()[(size_t) builtIn].meterReference);
+                                      edit->getUndoManager().clearUndoHistory();
+                                      saveWithBackup();
+                                      statusBar.flashMessage ("New session from the " + juce::String (tp::all()[(size_t) builtIn].name) + " template");
+                                  }
+                              });
+    }), true);
 }
 
 void MainComponent::openSession()
@@ -1261,7 +1298,7 @@ void MainComponent::importAudio()
 {
     if (edit == nullptr) return;
 
-    auto wildcard = engine.getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats() + ";*.dsf;*.dff";
+    auto wildcard = engine.getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats() + ";*.dsf;*.dff;*.opus;*.oga;*.w64;*.caf;*.m4a;*.mp3;*.aac;*.flac;*.aif;*.aiff;*.aifc;*.ogg;*.rf64;*.bw64";
     chooser = makeChooser ("Import audio or DSD", juce::File::getSpecialLocation (juce::File::userMusicDirectory), wildcard);
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
@@ -1296,6 +1333,13 @@ void MainComponent::importFiles (const juce::StringArray& paths, std::optional<t
             return;
         }
     }
+}
+
+bool MainComponent::readableHere (const juce::File& f)
+{
+    if (tonkori::codec::preferDecoding (f) && tonkori::codec::canDecode (f)) return false;      // gapless through FFmpeg
+    std::unique_ptr<juce::AudioFormatReader> r (engine.getAudioFileFormatManager().readFormatManager.createReaderFor (f));
+    return r != nullptr && r->lengthInSamples > 0 && r->sampleRate > 0;
 }
 
 bool MainComponent::importFile (const juce::File& source, std::optional<te::TimePosition> at, te::AudioTrack* explicitTrack)
@@ -1338,6 +1382,25 @@ bool MainComponent::importFile (const juce::File& source, std::optional<te::Time
 
         f = dest;
         statusBar.flashMessage ("Imported " + job.result.source.describe() + " as DXD");
+    }
+    else if (! readableHere (source) && tonkori::codec::canDecode (source))
+    {
+        // a file the engine can't open itself (Opus, BW64, 64-bit float WAV, ...): converted once to a 32-bit float WAV at its own rate
+        auto dest = getSessionAudioFolder().getNonexistentChildFile (source.getFileNameWithoutExtension(), ".wav", false);
+        juce::Result result = juce::Result::ok();
+        const bool finished = tonkori::runWithProgress ("Converting " + source.getFileName() + "...", [&] (std::function<bool (double)> progress)
+        {
+            result = tonkori::codec::decodeToWav (source, dest, progress);
+            return result.wasOk();
+        });
+        if (! finished)
+        {
+            dest.deleteFile();
+            if (tonkori::progressWasCancelled()) { cancelledSo ("Import of " + source.getFileName()); return false; }
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Import failed", result.getErrorMessage());
+            return true;
+        }
+        f = dest;
     }
 
     // At another rate than the session's: converted once, here, with the 140 dB SRC (as Pyramix
@@ -1398,6 +1461,7 @@ bool MainComponent::importFile (const juce::File& source, std::optional<te::Time
 
 void MainComponent::exportAudio()
 {
+    namespace cd = tonkori::codec;
     if (edit == nullptr) return;
 
     const auto length = edit->getLength();
@@ -1408,59 +1472,116 @@ void MainComponent::exportAudio()
     }
 
     const bool hasRange = view && view->timeSelection.has_value();
-    auto* aw = new juce::AlertWindow ("Export Audio", "Renders through the master bus at "
-                                        + juce::String (engine.getDeviceManager().getSampleRate() / 1000.0, 1) + " kHz, then converts the rate if you choose another.",
-                                      juce::MessageBoxIconType::NoIcon);
-    aw->addComboBox ("format", { "WAV 32-bit float", "WAV 24-bit", "WAV 16-bit" }, "Format");
-    aw->addComboBox ("dither", tonkori::dither::shapeNames(), "Dither (24 / 16-bit)");
+    const double sessionRate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
+    auto* aw = new juce::AlertWindow ("Export Mix", "Renders through the master bus at " + juce::String (sessionRate / 1000.0, 1)
+                                        + " kHz, converts the rate if you choose another, then writes the format.", juce::MessageBoxIconType::NoIcon);
+
+    // only the formats this build can write
+    std::vector<cd::Kind> kinds;
+    juce::StringArray names;
+    for (auto& f : cd::formats()) if (cd::available (f.kind)) { kinds.push_back (f.kind); names.add (f.name); }
+    aw->addComboBox ("format", names, "Format");
+    aw->addComboBox ("quality", {}, "Resolution");
+    aw->addComboBox ("dither", tonkori::dither::shapeNames(), "Dither (16 and 24-bit)");
     aw->getComboBoxComponent ("dither")->setSelectedItemIndex (props().getIntValue ("tkExportDither", 1), juce::dontSendNotification);
     aw->addComboBox ("range", hasRange ? juce::StringArray { "Time selection", "Whole session" } : juce::StringArray { "Whole session" }, "Range");
-    static const int exportRates[] { 0, 44100, 48000, 88200, 96000, 176400, 192000 };
-    aw->addComboBox ("rate", { "Session rate (" + juce::String (engine.getDeviceManager().getSampleRate() / 1000.0, 1) + " kHz)",
-                               "44.1 kHz", "48 kHz", "88.2 kHz", "96 kHz", "176.4 kHz", "192 kHz" }, "Sample rate (converted after the mix, 140 dB SRC)");
-    aw->getComboBoxComponent ("rate")->setSelectedItemIndex (juce::jlimit (0, 6, props().getIntValue ("tkExportRate", 0)), juce::dontSendNotification);
+    static const int exportRates[] { 0, 44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000 };
+    aw->addComboBox ("rate", { "Session rate (" + juce::String (sessionRate / 1000.0, 1) + " kHz)", "44.1 kHz", "48 kHz", "88.2 kHz", "96 kHz",
+                               "176.4 kHz", "192 kHz", "352.8 kHz (DXD)", "384 kHz" }, "Sample rate (converted after the mix, 140 dB SRC)");
+    aw->getComboBoxComponent ("rate")->setSelectedItemIndex (juce::jlimit (0, 8, props().getIntValue ("tkExportRate", 0)), juce::dontSendNotification);
+
+    // the second list follows the format: word lengths for lossless, bit rates for lossy
+    auto fillQuality = [aw, kinds]
+    {
+        const int fi = juce::jlimit (0, (int) kinds.size() - 1, aw->getComboBoxComponent ("format")->getSelectedItemIndex());
+        const auto& f = cd::formatFor (kinds[(size_t) fi]);
+        auto* q = aw->getComboBoxComponent ("quality");
+        q->clear (juce::dontSendNotification);
+        if (f.lossy) for (int k : f.bitRates) q->addItem (juce::String (k) + " kb/s", q->getNumItems() + 1);
+        else for (int b : f.resolutions) q->addItem (cd::resolutionName (b), q->getNumItems() + 1);
+        q->setSelectedItemIndex (0, juce::dontSendNotification);
+        aw->getComboBoxComponent ("rate")->setEnabled (! f.lossy || f.rates.size() > 1);
+    };
+    const auto lastName = props().getValue ("tkExportFormat", "WAV (BWF)");
+    aw->getComboBoxComponent ("format")->setSelectedItemIndex (juce::jmax (0, names.indexOf (lastName)), juce::dontSendNotification);
+    fillQuality();
+    {
+        auto* q = aw->getComboBoxComponent ("quality");
+        const auto lastQuality = props().getValue ("tkExportQuality");
+        for (int i = 0; i < q->getNumItems(); ++i) if (q->getItemText (i) == lastQuality) q->setSelectedItemIndex (i, juce::dontSendNotification);
+    }
+    aw->getComboBoxComponent ("format")->onChange = fillQuality;
     aw->addButton ("Choose File...", 1, KP (KP::returnKey));
     aw->addButton ("Cancel", 0, KP (KP::escapeKey));
 
-    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, hasRange] (int r)
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, hasRange, kinds, sessionRate] (int r)
     {
-        const int choice = aw->getComboBoxComponent ("format")->getSelectedItemIndex();
+        if (r == 0 || edit == nullptr || kinds.empty()) return;
+        const int fi = juce::jlimit (0, (int) kinds.size() - 1, aw->getComboBoxComponent ("format")->getSelectedItemIndex());
+        const auto kind = kinds[(size_t) fi];
+        const auto& fmt = cd::formatFor (kind);
+        const int qi = juce::jmax (0, aw->getComboBoxComponent ("quality")->getSelectedItemIndex());
         const int ditherIdx = aw->getComboBoxComponent ("dither")->getSelectedItemIndex();
-        const int rateIdx = juce::jlimit (0, 6, aw->getComboBoxComponent ("rate")->getSelectedItemIndex());
+        const int rateIdx = juce::jlimit (0, 8, aw->getComboBoxComponent ("rate")->getSelectedItemIndex());
         const bool useRange = hasRange && aw->getComboBoxComponent ("range")->getSelectedItemIndex() == 0;
-        if (r == 0 || edit == nullptr) return;
         props().setValue ("tkExportDither", ditherIdx);
         props().setValue ("tkExportRate", rateIdx);
-        const int targetRate = exportRates[rateIdx];
-        const auto shape = (tonkori::dither::Shape) juce::jlimit (0, 5, ditherIdx);
+        props().setValue ("tkExportFormat", fmt.name);
+        props().setValue ("tkExportQuality", aw->getComboBoxComponent ("quality")->getText());
 
-        const int bits = choice == 0 ? 32 : (choice == 1 ? 24 : 16);
-        const te::TimeRange range = useRange ? *view->timeSelection
-                                             : te::TimeRange (0_tp, te::TimePosition::fromSeconds (edit->getLength().inSeconds()));
+        cd::Options o;
+        if (fmt.lossy) o.kbps = fmt.bitRates[(size_t) juce::jlimit (0, (int) fmt.bitRates.size() - 1, qi)];
+        else o.bits = fmt.resolutions[(size_t) juce::jlimit (0, (int) fmt.resolutions.size() - 1, qi)];
+        const int chosenRate = exportRates[rateIdx] > 0 ? exportRates[rateIdx] : juce::roundToInt (sessionRate);
+        const int outRate = fmt.lossy ? cd::rateFor (kind, chosenRate) : chosenRate;
+        const int targetRate = outRate != juce::roundToInt (sessionRate) ? outRate : 0;
+        // the render's word length: 16 and 24-bit are dithered there; everything else is rendered in float
+        const int renderBits = ! fmt.lossy && (o.bits == 16 || o.bits == 24) ? o.bits : 32;
+        const auto shape = (tonkori::dither::Shape) juce::jlimit (0, 5, ditherIdx);
+        const te::TimeRange range = useRange ? *view->timeSelection : te::TimeRange (0_tp, te::TimePosition::fromSeconds (edit->getLength().inSeconds()));
+        o.title = exportName();
+        o.description = edit->getName();
+        o.timeReference = (juce::int64) std::llround ((tonkori::tc::startSeconds (*edit) + range.getStart().inSeconds()) * outRate);
+
         auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
         start.createDirectory();
-
-        chooser = makeChooser ("Export audio", start.getChildFile (exportName() + ".wav"), "*.wav");
-        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
-                                | juce::FileBrowserComponent::warnAboutOverwriting,
-                              [this, bits, range, shape, targetRate] (const juce::FileChooser& fc)
+        chooser = makeChooser ("Export mix", start.getChildFile (exportName() + "." + fmt.extension), "*." + fmt.extension);
+        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                              [this, kind, fmt, o, renderBits, range, shape, targetRate] (const juce::FileChooser& fc)
                               {
-                                  auto f = fc.getResult().withFileExtension ("wav");
+                                  auto f = fc.getResult().withFileExtension (fmt.extension);
                                   if (f == juce::File() || edit == nullptr) return;
-                                  auto out = renderRange (range, f, bits, te::getAllTracks (*edit), true, shape, targetRate);
-                                  if (! out.existsAsFile())
+                                  const auto temp = f.getSiblingFile (f.getFileNameWithoutExtension() + ".mix-render.wav");
+                                  auto rendered = renderRange (range, temp, renderBits, te::getAllTracks (*edit), true, shape, targetRate);
+                                  if (! rendered.existsAsFile())
                                   {
                                       statusBar.flashMessage (tonkori::progressWasCancelled() ? "Export cancelled: no file written" : "Export failed");
                                       return;
                                   }
-                                  tonkori::loudness::Result lr {};
-                                  tonkori::runWithProgress ("Measuring the loudness of " + out.getFileName() + "...", [&] (std::function<bool (double)> progress)
+                                  juce::Result written = juce::Result::ok();
+                                  const bool finished = tonkori::runWithProgress ("Writing " + f.getFileName() + "...", [&] (std::function<bool (double)> progress)
                                   {
-                                      lr = tonkori::loudness::analyse (out, engine.getAudioFileFormatManager().readFormatManager, progress);
-                                      return lr.complete;
+                                      written = tonkori::codec::encode (rendered, f, kind, o, progress);
+                                      return written.wasOk();
                                   });
+                                  rendered.deleteFile();
+                                  if (! finished)
+                                  {
+                                      f.deleteFile();
+                                      if (tonkori::progressWasCancelled()) statusBar.flashMessage ("Export cancelled: no file written");
+                                      else juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Export failed", written.getErrorMessage());
+                                      return;
+                                  }
+                                  tonkori::loudness::Result lr {};
+                                  const auto measurable = readableHere (f) ? f : juce::File();
+                                  if (measurable.existsAsFile())
+                                      tonkori::runWithProgress ("Measuring the loudness of " + f.getFileName() + "...", [&] (std::function<bool (double)> progress)
+                                      {
+                                          lr = tonkori::loudness::analyse (measurable, engine.getAudioFileFormatManager().readFormatManager, progress);
+                                          return lr.complete;
+                                      });
                                   // a cancelled measurement keeps the file: the export itself finished
-                                  statusBar.flashMessage ("Exported " + out.getFileName() + (lr.complete ? ":  " + tonkori::loudness::describe (lr) : juce::String ("  (loudness not measured)")));
+                                  statusBar.flashMessage ("Exported " + f.getFileName() + (lr.complete && measurable.existsAsFile() ? ":  " + tonkori::loudness::describe (lr) : juce::String()));
                               });
     }), true);
 }
@@ -4907,7 +5028,11 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 scales.addSeparator();
                 for (float r : { -18.0f, -20.0f, -14.0f, -12.0f, -9.0f })
                     refs.addItem ("0 VU / alignment = " + juce::String ((int) r) + " dBFS" + (r == -18.0f ? "  (EBU R68)" : r == -20.0f ? "  (SMPTE RP155)" : ""),
-                                  true, std::abs (meterHub->referenceDbfs - r) < 0.1f, [this, r] { meterHub->setReference (r); });
+                                  true, std::abs (meterHub->referenceDbfs - r) < 0.1f, [this, r]
+                                  {
+                                      meterHub->setReference (r);
+                                      if (edit != nullptr && edit->state.hasProperty (tonkori::templates::meterReferenceId)) edit->state.setProperty (tonkori::templates::meterReferenceId, r, nullptr);
+                                  });
                 scales.addSubMenu ("Reference Level", refs);
                 m.addSubMenu ("Meter Scale", scales);
                 m.addSeparator();
