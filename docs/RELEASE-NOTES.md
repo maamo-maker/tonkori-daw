@@ -1,95 +1,56 @@
-# What's new
+# What's new in build 40
 
-This release holds builds 36 to 39. Builds 36 and 37 stopped on the build Mac at two self-test checks that pass on Linux. Build 38 fixed those, and it is the first release with all of the below.
+Three things: the interface has relief, there are eight new processors that run in 64-bit float from input to output, and a crash at quit is fixed. Each item says **Fixed**, **Built** or **Deferred**, and how it is tested. "Self-test" is the engine test run on every build; "robot" means the app is driven with real mouse events, commands and dialogs on the build Mac.
 
-Build 39: the Rename field (Option+R) now takes the keyboard even when macOS makes the dialog's window key a moment late. The robot checks the selection when the app runs in the background on the build machine.
+Notes for builds 36 to 39 are in `docs/RELEASE-NOTES-BUILD39.md`.
 
-Robots on the build Mac, build 38. No crash in any run:
-- the File menu robot, with freed memory scribbled: 47 of 47
-- the chaos robot: 2,338 random actions while playing
-- the menus robot: 751 of 752. Rename's field wasn't focused there, because a robot started from a script runs the app in the background
-- the plain File menu robot: 46 of 47. Its one miss was a timing check: the LTC chase locked 22.5 ms off on the build machine. The same check passed in the scribbled run.
-
-## Build 36: stability first
-
-Stability first, as the brief asks. Each item says **Fixed**, **Built** or **Deferred**, and how it is tested. "Self-test" is the engine test run on every build; "robot" means the app is driven with real mouse events, commands and dialogs on the build Mac, and the File-menu robot runs again with freed memory scribbled.
-
-## Crashes (from the audit of build 35)
+## Fixed
 
 | Item | Status | Test |
 |---|---|---|
-| File > Close Session used freed memory (A1) | **Fixed** | File-menu robot with freed memory poisoned: 47 of 47 |
-| Mac crash reports had no stack (A2) | **Fixed**: the stack is read from the signal's registers, on any thread | Self-test 42: deliberate crashes on the main thread, a worker thread, a stack overflow and an abort |
-| A plug-in crashing while its window closes or while it unloads took the app down (A3) | **Fixed** (engine patch 0009): contained like any other plug-in crash | Self-test, crash guard |
-| Save As reloaded every plug-in (A4) | **Fixed**: the session is written to the new place; nothing reloads | File-menu robot |
-| Reports had no build number and no clicks (A5) | **Fixed**: build, commit, thread name, last clicks; macOS writes its own report as well; a dSYM file with each release | Self-test 42 |
-| Insert palette, Plug-in Manager and scanner could act on a closed session or a rebuilt list (A6 to A8) | **Fixed** | Menus robot: 300-plug-in library, every insert while playing |
-| Clean-quit marker removed before shutdown finished (A9) | **Fixed**: removed last | — |
-| Freezes left no trace | **Built**: a watchdog writes a freeze report with the interface thread's stack after 10 s; if it recovers, the report is kept as a stall | Self-test 42 |
-| Track input menu, warp jobs and "Load anyway?" held objects that could be gone (B6, B8) | **Fixed** | Menus robot |
+| Quitting could crash: the menu bar reached for the command manager after it was gone (in build 39 too) | **Fixed**: the menu bar lets go first | Quit with freed memory poisoned, three runs; robots |
+| The limiters' look-ahead counted samples in a 32-bit signed number, which overflows after 12 hours at 48 kHz (93 minutes at 384 kHz); past that their gain could be wrong | **Fixed**: the counter may wrap | Self-test 45, across the wrap |
 
-## Section 1: bugs and stability
+## Built: the look
+
+Four rules, from the architects named in the brief: one light, from above (Le Corbusier); three heights only, floor, plate and control, with shadow joints between them (Zumthor); what is on gives light (Ito); nothing that doesn't carry information (Maeda).
 
 | Item | Status | Test |
 |---|---|---|
-| 1.1 Plug-in window blank on reopen | **Fixed**: closing a plug-in window now hides it and keeps its editor alive, as Logic and Pyramix do (instant reopen, same page). Right-click > Reload editor rebuilds one that draws nothing | Robot opens and closes windows from the strip and the header. Confirm with the plug-in where you saw it |
-| 1.2 Drag-zoom jitter | **Fixed**: a zoom or scroll while playing pauses Follow until Play or the Follow button | Robot |
-| 1.3 Clip overwrite on drag | **Built**: a dropped clip overwrites what it lands on; hold Command at the release to put it on a take lane instead; Edit > Overwrite on Drop turns it off per session; one undo step | Self-test 43 (every overlap and its undo); robot drags clips with the pointer |
-| 1.4 Playback start with a loop on | **Fixed**: Play starts at the loop's start | Robot |
-| 1.5 Crash recovery | **Built**: autosave is written in the background (playback no longer pauses); 20 timestamped autosaves kept; recovery offers the newest; File > Backups lists them | Robot |
-| 1.6 MIDI editor audit | **Fixed**: a note removed during a drag (Cmd+Z mid-drag) is let go at once. 1,500 fuzzed edits with undo and redo while playing: no invalid note | Self-test 43 |
+| Relief | **Built**: Settings > Appearance > Relief (Flat, Soft, Full; Full to begin with). Buttons stand, press in and light; faders ride in slots with caps you can read from the side; knobs have a body and a mark; fields and read-outs are wells | Robot screenshots in every scheme, and flat |
+| Mixer | **Built**: strips are plates divided by shadow joints; a scribble strip in the track's color; a printed fader scale; lamp meters; a VU needle on the master, zeroed on the session's reference level; inserts are modules with a pilot lamp and each plug-in's CPU; a short mixer keeps its faders and folds the inserts into "n more…" | Robot screenshots, docked and full |
+| Arrange | **Built**: track headers as plates, the ruler and toolbar cast a shadow onto the timeline, clips sit on it with a lit upper edge | Robot screenshots |
+| Meter Bridge, MIDI editor and the other tool windows | **Deferred** to the next build: they use the new controls but have not been composed yet | — |
 
-## Section 2: workflow
+## Built: eight processors, 64-bit
 
-| Item | Status | Test |
+All eight are in the Plug-ins menu under **Tonkori Built-in**. They render in 64-bit float; a 32-bit host block is widened at their edges and gives the same result to 32-bit accuracy (self-test 45, all eight). Each reports its latency, measured with an impulse (self-test 45). 49 presets.
+
+| Processor | What it is | Test (self-test 45) |
 |---|---|---|
-| 2.1 Rename on Option+R | **Built**: the name is selected, ready to type; Enter keeps, Esc cancels | Robot |
-| 2.2 Title bar | **Built**: the session's name, "Edited" while unsaved; on the Mac the file's icon in the title bar | Robot |
-| 2.3 Click to locate while playing | **Built**: the ruler and empty timeline; playback carries on from there | Robot (pointer) |
-| 2.4 Track reorder | **Built**: drag a track header or a mixer strip; both views follow; one undo step | Self-test 43; robot drags in both views |
-| 2.5 Plug-in bypass on strip and header | **Built**: inserts on the track header (chips on tall tracks, an FX menu on short ones); the dot bypasses; the name opens and closes the window | Robot |
+| **Compressor** (brief 4.1) | Transparent: threshold, ratio, knee, attack, release (or automatic), RMS or peak, key input with high-pass and listen, look-ahead to 20 ms, automatic make-up, parallel mix, stereo link, a curve with the level on it | Curve and knee to 0.02 dB; release 199 ms for 200; automatic 202 ms after a peak, 937 ms after sustained level; look-ahead overshoot 0.1 dB against 12 dB without; key ducks 22.7 dB |
+| **Limiter** (4.2) | True peak with look-ahead; loudness of what leaves it (integrated, short-term, momentary, range, true peak) | Ceiling -1 dBTP held on seven kinds of material that peak between samples, read at 16 points per sample: worst -1.06; its own read-out agrees; under the ceiling the signal passes untouched; -19.99 LUFS for a -20 dBFS stereo sine |
+| **Echo** (4.3) | Free time or tempo (1/32 to a bar, dotted and triplet), ping-pong, low and high cut in the repeats, digital or tape (wow, flutter, saturation; the time glides as tape speed would) | 100 ms is 4,800 samples to the sample; ping-pong alternates; 120 bpm quarter is 500 ms; tape at 95 % feedback stays bounded |
+| **Bridge Compressor** (4.5) | Diode-bridge compressor and limiter after late-1960s console designs: five stepped ratios, 5 ms attack, recovery of 400 ms, 800 ms, 1.5 s or automatic, a limiter after it, a tone that thickens as it works | Ratios 1.50, 2.00, 3.00, 4.00, 6.00; recoveries within 1.3 %; second harmonic 0.031 % and 0.18 % against the published 0.03 % and 0.2 % |
+| **Valve Limiter** (4.5) | Variable-mu after 1950s designs: six time constants, two following the program; no ratio (the curve steepens with level); stereo, dual or mid-side | Positions 1 to 4 release in 0.30, 0.80, 2.00, 5.00 s; attacks 0.19 and 0.79 ms; position 6: 0.30 s after a peak, half the reduction still there 15.8 s after 25 s of program |
+| **Opto Leveler** (4.5) | Light-cell leveling amplifier after early-1960s designs: peak reduction and gain; a release that remembers how hard it has worked | Half released in 71 ms (published: about 60); the rest in 0.5 s after a phrase, 3 s after 30 s of level (published: 0.5 to 5 s); 2.9:1 |
+| **Passive EQ** (4.5) | After 1950s program equalizers: low boost and cut that overlap without cancelling, a high peak with bandwidth, a high cut; the curve drawn | Ranges 13.5, 17.5, 18.0 and 15.9 dB against the published 13.5, 17.5, 18 and 16; boost and cut together lift the bottom and dip above it; the drawn curve matches the audio to 0.01 dB |
+| **Desk** (4.5) | A console channel after late-1970s desks: filters, four-band equalizer, compressor, gate or expander, in either order | Slopes 18 and 12 dB per octave; attack 27.8 ms for 20 dB (published 30), 2.8 ms fast (3); gate shuts by its range; as inserted it changes nothing |
 
-## Also asked for during this build
+**How the vintage set was made.** `docs/RESEARCH-VINTAGE.md` lists every source read, the figure taken from it, the figure the model measures, and the numbers that are this design's own because nothing was published. No circuit, code, panel or product name is copied; none of those names appears in the app.
 
-| Item | Status | Test |
-|---|---|---|
-| Larger text | **Built**: View > Text Size (four sizes, all windows), Ctrl+Option+= and Ctrl+Option+−; Settings > Appearance adds interface zoom | Robot screenshots at every size |
-| The control that opens a window closes it | **Built** for plug-in windows (strip, header), the Meter Bridge, Take Log, Plug-in Manager, Settings and the MIDI editor | Robot |
-| Texture | **Built**: Settings > Appearance > Material (Off, Subtle, Present): concrete, washi, reeded glass, lime, larch, charred wood and strata, each scheme with its own | Robot screenshots |
-| Cancel on long jobs | **Built**: renders, exports (mix, stems, clips, MIDI, video, CD image, DDP, AAF and OMF), import conversion, loudness measurement, time and pitch; Esc works too; nothing half-written is left. The room measurement, space capture and latency test use their start button as Stop | Robot presses Cancel on an export, a stems export and an import conversion |
+**Limits worth knowing.**
+- Limiter: the ceiling is kept back 0.1 dB, and the detector adds 48 samples to the look-ahead. Against a far longer estimator than any meter uses (512 samples, 32 points per sample), material with strong energy in the top 5 % of the band (clipped white noise, a tone at 0.49 of the sample rate) reads up to 0.4 dB over; no converter reconstructs that band the ideal way. Tones up to 0.46 of the sample rate, squares and full-scale alternating samples hold.
+- Bridge, Valve, Opto, Desk: the originals' attack and recovery figures are used as time constants (63 % in the quoted time); the makers did not say which convention they used.
+- Passive EQ and Desk: the originals' equalizer curves were not traced; the ranges are theirs, the corner placement is this design's.
 
 ## Deferred
 
-| Item | Reason |
-|---|---|
-| 3.1 Audio formats, 3.2 Video formats | The brief puts stability first. Each format needs a round-trip test with real files. Build 37 or later |
-| 4.x New 64-bit plug-ins | Each needs its own null, latency and 32/64-bit tests. After the power work (build 37) |
-| 5 Mixer design | Not yet decided. The mixer has the new material, readable sizes and drag-to-reorder |
-| Plug-ins in a separate process | The full answer to third-party crashes, and a large change of its own. Contained in-process for now |
-| Power (MADIface, freeze, per-plug-in CPU, buffer modes) | Asked for during this build; next, as build 37 |
-
-
-## Build 37: power
-
-Asked for during build 36: use the MADIface Pro for extra processing if allowed, and get the most power out of the DAW in every sense.
-
-## The MADIface Pro
-
-RME's TotalMix FX chart lists the MADIface Pro as "no Dynamics". Its product page names 3-band parametric EQs and reverb/echo as its processing. RME offers no way to run other code on the interface. Routing a track through its EQ and back (Loopback) is allowed, but it costs a round trip of latency to save an EQ that uses almost no CPU on the M1 Max. So it can't take plug-ins off the Mac.
-
-What it does carry, and what Tonkori already gives it: zero-latency monitoring of armed tracks, headphone mixes, and Room EQ. Because the interface carries the monitoring, the Mac can run its largest buffer while you record. That is the MADIface's real contribution to power, and it is what the buffer modes below use.
-
-## Built
-
-| Item | What it does | Test |
+| Item | Why | When |
 |---|---|---|
-| Freeze | Track > Freeze Selected Tracks, the track header and mixer strip menus, or the Power window. A track's plug-ins up to its fader render once to a 32-bit float file and switch off; its fader, pan and sends stay live. The header gets a frost mark and the strip a cold line. Editing a frozen track's clips unfreezes it, and the status bar says so. Cancel during the render leaves the track live. Frozen tracks stay frozen after a relaunch (their files are kept; ones unused for 60 days go) | Self-test 44: the frozen track nulls against its live render, bit for bit; robot: freeze, unfreeze on edit, Cancel |
-| Buffer modes | Transport > Tracking Buffer (lowest latency) / Mixing Buffer (most plug-ins), also in the Power window. Sizes come from what the device offers (Tracking 64, Mixing up to 2048). With monitoring in TotalMix FX, Mixing is safe while recording; without it, the status bar warns about the latency | Self-test 44; robot switches both ways |
-| CPU per plug-in | A line under each insert slot and chip, full width at 25 % of the audio time, amber above 10 %, red above 25 %; the figure is in its tooltip | Self-test 44; robot |
-| Power window | Window > Power: buffer mode, whether monitoring is in the interface, cores and read-ahead, then every track by CPU with its heaviest plug-in and a Freeze button | Robot |
-| Read-ahead | Audio files are read 15 s ahead on a 16 GB Mac and 30 s on 32 GB or more (the engine's default is 6 s), so a slow or external drive stalls nothing | Self-test 44 |
-
-## Already in place (earlier builds)
-
-Real-time audio threads in Core Audio's workgroup (macOS schedules them on the performance cores), every core on audio, 64-bit summing and 64-bit plug-ins where they support it, offline renders on all cores, the Mac kept awake for audio, and best sinc resampling.
-
+| 4.4 Silence Remover | It belongs on clips, not in an insert: a command that cuts a clip at its silences, non-destructive, one undo step. Not started | Next build |
+| Mixing and mastering suite with an Assistant (asked for on 9 December) | Multiband dynamics, imager, exciter, match EQ, transient shaper, de-esser, dynamic EQ, and an Assistant that measures the mix and proposes a chain. Design only so far | Next build, mastering first |
+| 3.1 and 3.2 audio and video formats | Export is still WAV only; ProRes 4444 XQ and 12-bit are missing. Each format needs its encoder in the build and a round-trip test | After the suite |
+| Meter Bridge, MIDI editor, tool windows in relief | See above | Next build |
+| Plug-ins in a separate process | Still the largest stability item left; no change | Not scheduled |
+| LTC chase timing on the build Mac | One timing check has read 22.5 ms and 37.7 ms off in two robot runs there and passes everywhere else; not understood yet | Open |

@@ -509,6 +509,9 @@ namespace tonkori::ui
         while open); a submenu bypasses; then Add. For places too small to show the slots. */
     inline void showInsertListMenu (juce::Array<te::Plugin*> plugins, juce::Component* target, std::function<void()> add, std::function<void()> changed = {})
     {
+        // a robot waiting for the add menu takes this list's "Add plug-in…" at once (the same call the item makes)
+        if (insertMenuHook()) { if (add) add(); return; }
+
         juce::PopupMenu m, bypass;
         juce::Array<te::Plugin::Ptr> keep;
         for (int i = 0; i < plugins.size(); ++i)
