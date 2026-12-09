@@ -43,6 +43,8 @@
 #include "PluginScanner.h"
 #include "model/GainLine.h"
 #include "model/Takes.h"
+#include "model/TrackOrder.h"
+#include "model/Overwrite.h"
 #include "model/Crossfade.h"
 #include "model/Stretch.h"
 #include "model/Routing.h"
@@ -130,7 +132,11 @@ namespace Cmd
         // the Space reverb's room capture
         captureSpace,
         // the screen rests while you listen
-        listenMode
+        listenMode,
+        // reading: text size
+        textLarger, textSmaller,
+        // a dropped clip replaces what it lands on
+        overwriteOnDrop
     };
 }
 
@@ -215,6 +221,14 @@ private:
     void setTheme (const juce::String& choice) override;
     juce::String getTheme() override;
     void themeChanged();
+    int getTextSizeStep() override;
+    void setTextSizeStep (int) override;
+    int getZoomStep() override;
+    void setZoomStep (int) override;
+    int getMaterialStep() override;
+    void setMaterialStep (int) override;
+    void applyReadingPrefs();               // text size, zoom and material, from the preferences
+    void rebuildInterface();                // after a text size change: every panel made again at the new size
     te::Engine engine { ProjectInfo::projectName, std::make_unique<TonkoriUIBehaviour>(),
                         std::make_unique<tonkori::EngineBehaviour>() };
     te::SelectionManager selectionManager { engine };
@@ -307,6 +321,8 @@ private:
     void toggleListen();
     std::unique_ptr<tonkori::ui::ListenOverlay> listenOverlay;
     tonkori::ui::SkinLight skinLight;
+    std::unique_ptr<tonkori::safety::Watchdog> watchdog;            // freeze reports
+    std::unique_ptr<tonkori::safety::ClickRecorder> clickRecorder;  // every click, as a breadcrumb
     te::LevelMeasurer::Client listenClient;
     te::EditPlaybackContext* listenContext = nullptr;
     std::unique_ptr<tonkori::ui::FloatingLevels> floatingLevels;
@@ -377,13 +393,23 @@ private:
     static juce::File getSessionsFolder();
     juce::File getSessionAudioFolder() const;
     void loadEdit (const juce::File&);
+    bool saveSessionAsFile (const juce::File&);
+    bool hideIfShowing (juce::DocumentWindow*);
+    void updateWindowTitle();
+    /** After a job: if its progress window was cancelled, says so in the status bar and returns true. */
+    bool cancelledSo (const juce::String& what);
+    /** The name exports start from: the session's name, else its file's name. */
+    juce::String exportName() const;
+    int titleTicks = 0;
+    int lastMidiEditorView = 0;
     void buildEditWindow();
     void newSession();
     void openSession();
     void saveSessionAs();
     void exportAudio();
     void importAudio();
-    void importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
+    /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
+    bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
     void showPluginList();
 
     // Transport (Live semantics)
@@ -462,13 +488,14 @@ private:
 
     // Crash containment, autosave, recovery (MainSafety.inc)
     void onPluginCrashed (te::ExternalPlugin&);
-    void autosaveNow();
+    void autosaveNow (bool askPlugins = true);
     void autosaveIfDue();
     void checkDiskSpace();
     double lastDiskCheck = 0;
     bool diskWarned = false;
     void offerRecoveryIfNeeded (const tonkori::safety::LastRun&);
     double lastAutosave = 0;
+    juce::ThreadPool autosaveWriter { juce::ThreadPoolOptions{}.withThreadName ("Tonkori autosave").withNumberOfThreads (1) };
     static constexpr double autosaveIntervalMs = 60000.0;
 
     friend class Robot;

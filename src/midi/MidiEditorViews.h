@@ -166,6 +166,7 @@ namespace tonkori::midiedit
             if (e.mods.isPopupMenu()) { if (onContextMenu) onContextMenu (e); return; }
             const auto rows = drumRows (s);
             hit = noteAt (e.position, rows);
+            hitRemovals = s.removals;
             painting = false; velocityDrag = false;
             if (e.mods.isShiftDown() && hit) { if (s.isSelected (hit)) s.selected.erase (hit); else s.selected.insert (hit); s.changed(); hit = nullptr; return; }
             if (hit) { startVel = hit->getVelocity(); s.begin ("Drum hit"); return; }
@@ -177,6 +178,7 @@ namespace tonkori::midiedit
         void mouseDrag (const juce::MouseEvent& e) override
         {
             const auto rows = drumRows (s);
+            if (hit != nullptr && hitRemovals != s.removals) hit = nullptr;      // removed under the pointer (an undo): let go
             if (hit)
             {
                 if (std::abs (e.getDistanceFromDragStartY()) > 3) velocityDrag = true;
@@ -188,6 +190,7 @@ namespace tonkori::midiedit
 
         void mouseUp (const juce::MouseEvent&) override
         {
+            if (hit != nullptr && hitRemovals != s.removals) hit = nullptr;
             if (hit && ! velocityDrag) s.seq().removeNote (*hit, s.um());
             hit = nullptr;
         }
@@ -214,6 +217,7 @@ namespace tonkori::midiedit
     private:
         EditorState& s;
         te::MidiNote* hit = nullptr;
+        int hitRemovals = 0;
         int startVel = 100;
         bool painting = false, velocityDrag = false;
 

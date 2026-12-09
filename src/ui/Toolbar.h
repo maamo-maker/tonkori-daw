@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "Theme.h"
+#include "Material.h"
 #include "Logo.h"
 #include "ViewState.h"
 #include "../model/ClipFades.h"
@@ -160,11 +161,14 @@ namespace tonkori::ui
 
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (colours::panel);
+            material::fill (g, *this, getLocalBounds(), colours::panel, colours::schemeName);
             g.setColour (colours::line);
             g.drawHorizontalLine (topHeight, 0.0f, (float) getWidth());
-            g.setColour (colours::lineStrong);
-            g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
+            // the lower edge is a perforated screen (Zumthor's Kolumba): light comes through it
+            // while the session plays, warm while it records
+            const auto light = transportGlow == 2 ? colours::record : colours::lightEdge;
+            material::perforatedRule (g, { 0.0f, (float) getHeight() - 3.0f, (float) getWidth(), 3.0f }, colours::lineStrong,
+                                      light, transportGlow == 0 ? 0.0f : (transportGlow == 2 ? 0.55f : 0.45f));
 
             drawTreeMark (g, logoArea.toFloat(), colours::text);
 
@@ -264,7 +268,14 @@ namespace tonkori::ui
         }
 
         void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }
-        void timerCallback() override { refreshTransport(); }
+        void timerCallback() override
+        {
+            refreshTransport();
+            auto& t = vs.edit.getTransport();
+            const int glow = t.isRecording() ? 2 : (t.isPlaying() ? 1 : 0);
+            if (glow != transportGlow) { transportGlow = glow; repaint (0, getHeight() - 3, getWidth(), 3); }
+        }
+        int transportGlow = 0;
 
         void refresh()
         {
@@ -272,7 +283,9 @@ namespace tonkori::ui
             for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setToggleState ((int) vs.mode == i, juce::dontSendNotification);
             grid.setSelectedItemIndex (vs.gridIndex, juce::dontSendNotification);
             triplet.setToggleState (vs.triplet, juce::dontSendNotification);
-            follow.setToggleState (vs.follow, juce::dontSendNotification);
+            follow.setToggleState (vs.isFollowing(), juce::dontSendNotification);
+            follow.setTooltip (vs.followPaused ? "Follow paused: you moved the view while playing. Click (or press Play) to follow again"
+                                               : "Follow playhead (Cmd+Shift+F)");
             inspectorBtn.setToggleState (vs.showInspector, juce::dontSendNotification);
             mixerBtn.setToggleState (vs.showMixer, juce::dontSendNotification);
 

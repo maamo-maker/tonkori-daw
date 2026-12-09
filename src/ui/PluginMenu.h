@@ -19,6 +19,65 @@ namespace tonkori::ui
         return r;
     }
 
+    //==============================================================================
+    // Plug-in windows: the control that opens one closes it again.
+    // Closing hides the window and keeps the plug-in's editor alive, as Logic and Pyramix do:
+    // reopening is instant, the editor keeps its own state (page, zoom, scroll), and the editor
+    // is never torn down and rebuilt while audio runs (a blank window on reopen, with some
+    // plug-ins). It is destroyed when the plug-in is removed or the session closes.
+
+    inline bool pluginWindowShowing (const te::Plugin& p)
+    {
+        return p.windowState != nullptr && p.windowState->isWindowShowing();
+    }
+
+    inline bool keepPluginEditors (te::Engine& e)
+    {
+        return ! e.getPropertyStorage().getPropertiesFile().getBoolValue ("tkPluginWindowsDestroyOnClose", false);
+    }
+
+    inline void hidePluginWindow (te::Plugin& p)
+    {
+        if (p.windowState == nullptr || p.windowState->pluginWindow == nullptr) return;
+        tonkori::safety::note ("Close plug-in window: " + p.getName());
+        if (keepPluginEditors (p.edit.engine))
+            p.windowState->pluginWindow->setVisible (false);
+        else
+            p.windowState->closeWindowExplicitly();
+    }
+
+    inline void showPluginWindow (te::Plugin& p)
+    {
+        tonkori::safety::note ("Open plug-in window: " + p.getName());
+        p.showWindowExplicitly();
+    }
+
+    /** Shows the window, or hides it if it is showing (a minimised one comes back instead). */
+    inline void togglePluginWindow (te::Plugin& p)
+    {
+        if (p.windowState != nullptr && p.windowState->pluginWindow != nullptr)
+            if (auto* rw = dynamic_cast<juce::ResizableWindow*> (p.windowState->pluginWindow.get()))
+                if (rw->isVisible() && rw->isMinimised()) { rw->setMinimised (false); rw->toFront (true); return; }
+        if (pluginWindowShowing (p)) hidePluginWindow (p);
+        else showPluginWindow (p);
+    }
+
+    /** Tears the editor down and builds it again (a plug-in that drew nothing, or misdrew). */
+    inline void reloadPluginWindow (te::Plugin& p)
+    {
+        if (p.windowState == nullptr) return;
+        tonkori::safety::note ("Reload plug-in window: " + p.getName());
+        p.windowState->hideWindowForShutdown();
+        juce::Timer::callAfterDelay (120, [ptr = te::Plugin::Ptr (&p)] { if (ptr->windowState != nullptr) ptr->showWindowExplicitly(); });
+    }
+
+    inline void toggleBypass (te::Plugin& p)
+    {
+        p.edit.getUndoManager().beginNewTransaction ((p.isEnabled() ? "Bypass " : "Enable ") + p.getName());
+        p.setEnabled (! p.isEnabled());
+        tonkori::safety::note ((p.isEnabled() ? "Enable " : "Bypass ") + p.getName());
+    }
+
     inline int insertIndexFor (te::Track& t)
     {
         int i = 0;
@@ -147,15 +206,23 @@ namespace tonkori::ui
             return { l != nullptr ? e : nullptr, l };
         };
 
-        auto insertEntry = [targetNow, insertIndex, onAdded] (const tp::Entry& e)
+        // a plug-in that crashed before asks first; if the answer is yes, the same insert runs again
+        auto insertEntry = std::make_shared<std::function<void (const tp::Entry&)>>();
+        *insertEntry = [targetNow, insertIndex, onAdded, weakSelf = std::weak_ptr<std::function<void (const tp::Entry&)>> (insertEntry)] (const tp::Entry& e)
         {
             auto [ed, list] = targetNow();
             if (list == nullptr || ! roomIn (*list)) return;
+            auto retry = [self = weakSelf.lock(), key = e.key]
+            {
+                if (self != nullptr)
+                    if (auto* s = tp::Service::get()) if (auto* x = s->find (key)) (*self) (*x);
+            };
             if (auto* s = tp::Service::get())
-                if (s->insert (*ed, *list, insertIndex(), e) != nullptr && onAdded) onAdded();
+                if (s->insert (*ed, *list, insertIndex(), e, retry) != nullptr && onAdded) onAdded();
         };
+        std::function<void (const tp::Entry&)> insertFn = [insertEntry] (const tp::Entry& e) { (*insertEntry) (e); };
         juce::PopupMenu m;
-        m.addItem ("Search Plug-ins...", [insertEntry] { tp::ui::showSearch (false, insertEntry); });
+        m.addItem ("Search Plug-ins...", [insertFn] { tp::ui::showSearch (false, insertFn); });
         m.addSeparator();
 
         if (service != nullptr && ! service->entries().empty())
@@ -168,7 +235,7 @@ namespace tonkori::ui
             if (! recent.empty())
             {
                 m.addSectionHeader ("Recently used");
-                addEntries (m, recent, insertEntry, true);
+                addEntries (m, recent, insertFn, true);
                 m.addSeparator();
             }
 
@@ -178,7 +245,7 @@ namespace tonkori::ui
                 if (e.favourite && ! e.hidden && e.kind != tp::Kind::instrument) favs.push_back (&e);
             juce::PopupMenu favMenu;
             if (favs.empty()) favMenu.addItem ("Right-click any plug-in in Search or the Manager to add it", false, false, nullptr);
-            else addEntries (favMenu, favs, insertEntry, true);
+            else addEntries (favMenu, favs, insertFn, true);
             m.addSubMenu (juce::String::charToString (0x2605) + " Favourites", favMenu);
             m.addSeparator();
 
@@ -186,7 +253,7 @@ namespace tonkori::ui
             for (auto& [category, entries] : service->byCategory (tp::Kind::effect))
             {
                 juce::PopupMenu sub;
-                addEntries (sub, entries, insertEntry, true);
+                addEntries (sub, entries, insertFn, true);
                 m.addSubMenu (category + "  (" + juce::String ((int) entries.size()) + ")", sub);
             }
             m.addSeparator();
@@ -199,7 +266,7 @@ namespace tonkori::ui
             for (auto& [vendor, entries] : byVendor)
             {
                 juce::PopupMenu sub;
-                addEntries (sub, entries, insertEntry, false);
+                addEntries (sub, entries, insertFn, false);
                 vendors.addSubMenu (vendor + "  (" + juce::String ((int) entries.size()) + ")", sub);
             }
             m.addSubMenu ("By Vendor", vendors);
@@ -209,7 +276,7 @@ namespace tonkori::ui
             for (auto& [category, entries] : service->byCategory (tp::Kind::instrument))
             {
                 juce::PopupMenu sub;
-                addEntries (sub, entries, insertEntry, true);
+                addEntries (sub, entries, insertFn, true);
                 inst.addSubMenu (category + "  (" + juce::String ((int) entries.size()) + ")", sub);
             }
             if (inst.getNumItems() > 0) m.addSubMenu ("Instruments", inst);
@@ -236,6 +303,7 @@ namespace tonkori::ui
                     proc->fillInPluginDescription (d);
                     if (auto p = ed->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
                     {
+                        tonkori::safety::note ("Insert built-in " + d.name);
                         ed->getUndoManager().beginNewTransaction ("Insert " + d.name);
                         list->insertPlugin (p, insertIndex(), nullptr);
                         p->showWindowExplicitly();
@@ -259,6 +327,7 @@ namespace tonkori::ui
                 if (list == nullptr || ! roomIn (*list)) return;
                 if (auto p = ed->getPluginCache().createNewPlugin (type, {}))
                 {
+                    tonkori::safety::note ("Insert engine plug-in " + type);
                     ed->getUndoManager().beginNewTransaction ("Insert plugin");
                     list->insertPlugin (p, insertIndex(), nullptr);
                     p->showWindowExplicitly();
@@ -272,6 +341,7 @@ namespace tonkori::ui
         m.addItem ("Plug-in Manager...", [] { tp::ui::showManager(); });
         m.addItem ("Scan for New Plug-ins...", [] { tp::ui::showScanWindow (tp::Service::ScanMode::newOnly); });
 
+        tonkori::safety::note ("Insert menu opened");
         if (auto& hook = insertMenuHook()) { hook (m); return; }
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (target));
     }
@@ -307,12 +377,106 @@ namespace tonkori::ui
         return p.getName();
     }
 
+    //==============================================================================
+    /** One insert, as a slot (mixer strip) or a chip (track header): the dot bypasses, the name
+        opens the editor and closes it again; right-click for the rest. A lit edge means its
+        window is open; a hollow dot, bypassed. Command-click the name also bypasses. */
+    class InsertSlot : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        explicit InsertSlot (te::Plugin& p, bool compactChip = false) : plugin (&p), chip (compactChip)
+        {
+            setWantsKeyboardFocus (false);
+            setRepaintsOnMouseActivity (true);
+            setComponentID ("insert." + p.getName());
+            setTooltip (p.getName() + ": click opens or closes its window; the dot (or Command-click) bypasses; right-click for more");
+            remember();
+        }
+
+        std::function<void (InsertSlot&)> onRightClick;
+        std::function<void()> onChanged;
+        te::Plugin* getPlugin() const { return plugin.get(); }
+
+        /** Repaints if the plug-in's state changed (called from the owner's timer). */
+        void update()
+        {
+            if (plugin == nullptr) return;
+            if (plugin->isEnabled() != enabled || pluginWindowShowing (*plugin) != showing || slotName (*plugin) != name)
+            {
+                remember();
+                repaint();
+            }
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            namespace c = tonkori::ui::colours;
+            auto r = getLocalBounds().toFloat().reduced (0.5f);
+            const float radius = std::min (4.0f, r.getHeight() * 0.5f);
+            const bool crashed = name.endsWith ("(crashed)") || name.endsWith ("(missing)");
+            g.setColour (enabled ? c::accent.withAlpha (isMouseOver() ? 0.30f : 0.20f) : c::panelHi.withAlpha (isMouseOver() ? 1.0f : 0.8f));
+            g.fillRoundedRectangle (r, radius);
+            if (showing)
+            {
+                g.setColour (c::lightEdge);
+                g.drawRoundedRectangle (r, radius, 1.2f);
+                g.fillRect (r.getX() + radius, r.getY(), r.getWidth() - 2.0f * radius, 2.0f);       // its window is open: lit along the top
+            }
+
+            auto dot = dotArea().toFloat();
+            const float d = std::min (dot.getHeight(), dot.getWidth()) * (chip ? 0.42f : 0.46f);
+            auto circle = juce::Rectangle<float> (d, d).withCentre (dot.getCentre());
+            if (enabled) { g.setColour (crashed ? c::record : c::text.withAlpha (0.85f)); g.fillEllipse (circle); }
+            else         { g.setColour (c::textFaint); g.drawEllipse (circle, 1.2f); }
+
+            g.setColour (crashed ? c::record : (enabled ? c::text : c::textFaint));
+            g.setFont (tonkori::ui::font (chip ? 10.5f : 11.0f, enabled));
+            auto text = getLocalBounds().withTrimmedLeft (dotArea().getRight()).withTrimmedRight (4);
+            g.drawFittedText (name, text, juce::Justification::centredLeft, 1, 0.72f);     // long plug-in names squeeze before they cut
+        }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (plugin == nullptr || ! getLocalBounds().contains (e.getPosition()) || e.mouseWasDraggedSinceMouseDown()) return;
+            if (e.mods.isPopupMenu()) { if (onRightClick) onRightClick (*this); return; }
+            click (dotArea().contains (e.getPosition()) || e.mods.isCommandDown());
+        }
+
+        /** A click: on the dot (or with Command) bypasses, on the name opens or closes the window. */
+        void click (bool bypass)
+        {
+            if (plugin == nullptr) return;
+            te::Plugin::Ptr keep (plugin.get());
+            if (bypass) toggleBypass (*keep);
+            else togglePluginWindow (*keep);
+            update();
+            if (onChanged) onChanged();
+        }
+
+        bool isChip() const { return chip; }
+
+    private:
+        te::Plugin::Ptr plugin;
+        bool chip = false, enabled = true, showing = false;
+        juce::String name;
+
+        juce::Rectangle<int> dotArea() const { return getLocalBounds().removeFromLeft (std::max (12, getHeight())); }
+
+        void remember()
+        {
+            enabled = plugin->isEnabled();
+            showing = pluginWindowShowing (*plugin);
+            name = slotName (*plugin);
+        }
+    };
+
     inline void showPluginSlotMenu (te::Plugin& p, juce::Component* target, std::function<void()> onChange = {})
     {
         juce::PopupMenu m;
         if (auto* ext = dynamic_cast<te::ExternalPlugin*> (&p); ext != nullptr && ext->getAudioPluginInstance() == nullptr)
             m.addItem (-1, "Not loaded: " + (ext->getLoadError().isNotEmpty() ? ext->getLoadError() : juce::String ("plug-in not found on this Mac")), false, false);
-        m.addItem (1, "Open editor");
+        m.addItem (1, pluginWindowShowing (p) ? "Close editor" : "Open editor");
+        m.addItem (4, "Reload editor (if it shows nothing)", p.windowState != nullptr);
         m.addItem (2, "Bypass", true, ! p.isEnabled());
         m.addSeparator();
         m.addItem (3, "Remove");
@@ -323,9 +487,10 @@ namespace tonkori::ui
             auto* plugin = dynamic_cast<te::Plugin*> (weakPlugin.get());
             if (r == 0 || plugin == nullptr || weakEdit.get() == nullptr) return;
             te::Plugin::Ptr ptr (plugin);
-            if (r == 1) ptr->showWindowExplicitly();
-            if (r == 2) ptr->setEnabled (! ptr->isEnabled());
-            if (r == 3) { ptr->edit.getUndoManager().beginNewTransaction ("Remove plugin"); ptr->deleteFromParent(); }
+            if (r == 1) togglePluginWindow (*ptr);
+            if (r == 4) reloadPluginWindow (*ptr);
+            if (r == 2) toggleBypass (*ptr);
+            if (r == 3) { tonkori::safety::note ("Remove plug-in " + ptr->getName()); ptr->edit.getUndoManager().beginNewTransaction ("Remove plugin"); ptr->deleteFromParent(); }
             if (onChange) onChange();
         });
     }

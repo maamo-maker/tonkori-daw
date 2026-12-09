@@ -252,7 +252,7 @@ namespace tonkori::plugins::ui
     private:
         enum { colFav = 1, colName, colVendor, colCategory, colType, colFormats, colUses, colStatus };
 
-        struct Row { const Entry* entry = nullptr; juce::String failedId; };
+        struct Row { std::optional<Entry> entry; juce::String failedId; };   // copies: the library list is rebuilt on every change
 
         Service& service;
         juce::TextEditor search;
@@ -272,7 +272,7 @@ namespace tonkori::plugins::ui
             if (f == 6)
             {
                 for (auto& id : service.list().getBlacklistedFiles())
-                    if (q.isEmpty() || id.containsIgnoreCase (q)) rows.push_back ({ nullptr, id });
+                    if (q.isEmpty() || id.containsIgnoreCase (q)) rows.push_back ({ std::nullopt, id });
             }
             else
             {
@@ -283,7 +283,7 @@ namespace tonkori::plugins::ui
                     if (f == 4 && ! e.favourite) continue;
                     if (f == 5 && ! e.hidden) continue;
                     if (q.isNotEmpty() && ! matches (e, q)) continue;
-                    rows.push_back ({ &e, {} });
+                    rows.push_back ({ e, {} });
                 }
                 sortRows();
             }
@@ -336,7 +336,7 @@ namespace tonkori::plugins::ui
             if (row >= (int) rows.size()) return;
             auto& r = rows[(size_t) row];
             g.setFont (font (13.0f));
-            if (r.entry == nullptr)
+            if (! r.entry.has_value())
             {
                 g.setColour (colours::record);
                 if (col == colName) g.drawText (juce::File::isAbsolutePath (r.failedId) ? juce::File (r.failedId).getFileName() : r.failedId,
@@ -367,8 +367,8 @@ namespace tonkori::plugins::ui
 
         void cellClicked (int row, int col, const juce::MouseEvent& ev) override
         {
-            if (row >= (int) rows.size() || rows[(size_t) row].entry == nullptr) return;
-            auto& e = *rows[(size_t) row].entry;
+            if (row >= (int) rows.size() || ! rows[(size_t) row].entry.has_value()) return;
+            const auto e = *rows[(size_t) row].entry;
             if (ev.mods.isPopupMenu()) { showEntryMenu (e); return; }
             if (col == colFav) service.toggleFavourite (e.key);
         }
@@ -430,13 +430,13 @@ namespace tonkori::plugins::ui
         juce::TextEditor box;
         juce::ListBox list;
         juce::Label hint;
-        std::vector<const Entry*> results;
+        std::vector<Entry> results;          // copies: the library list is rebuilt on every change
 
         void update()
         {
-            results = search (service.entries(), box.getText(), instrumentsOnly, false);
-            if (! instrumentsOnly)
-                results.erase (std::remove_if (results.begin(), results.end(), [] (const Entry* e) { return e->kind == Kind::instrument; }), results.end());
+            results.clear();
+            for (auto* e : search (service.entries(), box.getText(), instrumentsOnly, false))
+                if (instrumentsOnly || e->kind != Kind::instrument) results.push_back (*e);
             list.updateContent();
             list.selectRow (0);
             list.repaint();
@@ -445,7 +445,7 @@ namespace tonkori::plugins::ui
         void choose (int row)
         {
             if (row < 0 || row >= (int) results.size()) return;
-            const auto key = results[(size_t) row]->key;
+            const auto key = results[(size_t) row].key;
             auto cb = onChoose;
             close();
             // run after this window's call stack has unwound (the callback may open another window)
@@ -473,7 +473,7 @@ namespace tonkori::plugins::ui
         void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected) override
         {
             if (row >= (int) results.size()) return;
-            auto& e = *results[(size_t) row];
+            const auto& e = results[(size_t) row];
             g.fillAll (selected ? colours::accent.withAlpha (0.35f) : (row % 2 ? colours::laneAlt : colours::lane));
             g.setColour (e.favourite ? colours::warn : colours::text);
             g.setFont (font (14.0f, true));
@@ -489,7 +489,10 @@ namespace tonkori::plugins::ui
         void listBoxItemClicked (int row, const juce::MouseEvent& ev) override
         {
             if (ev.mods.isPopupMenu() && row < (int) results.size())
-                showEntryMenu (*results[(size_t) row], [this] { update(); });
+            {
+                const auto e = results[(size_t) row];
+                showEntryMenu (e, [safe = juce::Component::SafePointer<SearchComponent> (this)] { if (safe != nullptr) safe->update(); });
+            }
         }
     };
 

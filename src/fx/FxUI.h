@@ -505,6 +505,7 @@ namespace tonkori::fx::ui
                 aw->addTextEditor ("name", "My preset");
                 aw->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
                 aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+                tonkori::ui::focusField (*aw, "name");
                 aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
                 {
                     if (r == 1) proc.saveUserPreset (aw->getTextEditorContents ("name").trim());

@@ -142,9 +142,10 @@ namespace tonkori::ui
                 bt.onClick = std::move (f);
                 addAndMakeVisible (bt);
             };
-            button (measure, "Measure Speakers", "room.measure", [this] { startMeasure (false); });
+            // the button that starts a measurement stops it (Esc too): its sweeps are loud
+            button (measure, "Measure Speakers", "room.measure", [this] { if (stage != Stage::idle) stopByUser(); else startMeasure (false); });
             button (write, "Write to Room EQ", "room.write", [this] { writeCorrection(); });
-            button (verify, "Measure Again", "room.verify", [this] { startMeasure (true); });
+            button (verify, "Measure Again", "room.verify", [this] { if (stage != Stage::idle) stopByUser(); else startMeasure (true); });
             button (onOff, "Room EQ On", "room.onoff", [this] { toggleRoomEq(); });
             button (putBack, "Put Back Previous", "room.putback", [this] { putBackPrevious(); });
             onOff.setClickingTogglesState (false);
@@ -317,8 +318,31 @@ namespace tonkori::ui
             if (afterCorrection) hasAfter = { false, false }; else has = { false, false };
             stage = Stage::settle;
             stageStart = juce::Time::getMillisecondCounter();
-            say (juce::String (verifying ? "Measuring with the correction" : "Measuring the bare room") + ": left speaker...");
+            say (juce::String (verifying ? "Measuring with the correction" : "Measuring the bare room") + ": left speaker...  (Stop or Esc to stop)");
+            showRunning (true);
             startTimer (30);
+        }
+
+        /** While measuring, the button that started it reads Stop and the other waits. */
+        void showRunning (bool running)
+        {
+            auto& started = verifying ? verify : measure;
+            auto& other = verifying ? measure : verify;
+            started.setButtonText (running ? "Stop" : (verifying ? "Measure Again" : "Measure Speakers"));
+            other.setEnabled (! running);
+            if (running) grabKeyboardFocus();
+        }
+
+        void stopByUser()
+        {
+            cancelMeasure();
+            say ("Measurement stopped. Nothing was changed in TotalMix.", colours::textDim);
+        }
+
+        bool keyPressed (const juce::KeyPress& k) override
+        {
+            if (k == juce::KeyPress::escapeKey && stage != Stage::idle) { stopByUser(); return true; }
+            return false;
         }
 
         void step()
@@ -383,6 +407,7 @@ namespace tonkori::ui
             for (auto it = roomOff.rbegin(); it != roomOff.rend(); ++it) bridge.client.send (it->address, it->previous);
             roomOff.clear();
             stage = Stage::idle;
+            showRunning (false);
             startTimer (100);
         }
 
@@ -391,6 +416,7 @@ namespace tonkori::ui
             for (auto it = roomOff.rbegin(); it != roomOff.rend(); ++it) bridge.client.send (it->address, it->previous);
             roomOff.clear();
             stage = Stage::idle;
+            showRunning (false);
             startTimer (100);
             if (verifying) showVerified (note); else refit (note);
         }
@@ -749,6 +775,7 @@ namespace tonkori::ui
             }
             aw->addButton ("Create", 1, juce::KeyPress (juce::KeyPress::returnKey));
             aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            tonkori::ui::focusField (*aw, "name");
             aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, chans, safe = juce::Component::SafePointer<CuePage> (this)] (int r)
             {
                 if (safe == nullptr || r != 1) return;

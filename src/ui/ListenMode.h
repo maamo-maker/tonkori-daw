@@ -5,6 +5,7 @@
 // Esc, the Listen Mode key again, or a click returns to the work.
 
 #include "Theme.h"
+#include "Material.h"
 
 namespace tonkori::ui
 {
@@ -30,7 +31,15 @@ namespace tonkori::ui
         void paint (juce::Graphics& g) override
         {
             const auto field = juce::Colour (0xff0b0b0a), ink = juce::Colour (0xffe8e4da);
-            g.fillAll (field);
+            // the room you listen in: charred formwork with a few points of light (Bruder Klaus)
+            if (material::strength() == material::Strength::off) g.fillAll (field);
+            else
+            {
+                g.setColour (field);
+                g.fillAll();
+                g.setTiledImageFill (material::tile (material::Kind::charred, true, material::Strength::present), 0, 0, 1.0f);
+                g.fillAll();
+            }
             auto r = getLocalBounds().toFloat();
             const float y = r.getCentreY(), x0 = r.getX() + r.getWidth() * 0.08f, x1 = r.getRight() - r.getWidth() * 0.08f;
             const double len = juce::jmax (1.0, src.length ? src.length() : 1.0), pos = src.position ? src.position() : 0.0;

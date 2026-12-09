@@ -59,6 +59,24 @@ namespace tonkori::session
         for (auto c : v) forEachSource (c, f);
     }
 
+    /** Points every audio reference that resolves to an existing file at its full path (without
+        undo: it changes how the file is named, not which file). Used before the session moves to
+        another folder, where paths relative to the old one would no longer resolve. */
+    inline int makeSourcesAbsolute (te::Edit& edit)
+    {
+        int changed = 0;
+        forEachSource (edit.state, [&] (juce::ValueTree& v, const juce::Identifier& id)
+        {
+            const auto src = v.getProperty (id).toString();
+            if (src.isEmpty() || juce::File::isAbsolutePath (src)) return;
+            const auto file = te::SourceFileReference::findFileFromString (edit, src);
+            if (! file.existsAsFile()) return;
+            v.setProperty (id, file.getFullPathName(), nullptr);
+            ++changed;
+        });
+        return changed;
+    }
+
     /** Writes the session to another file and keeps working on this one. With media, the audio is
         copied into "Audio Files" beside the copy and the copy points there (collect / consolidate). */
     inline bool saveCopy (te::Edit& edit, const juce::File& dest, bool withMedia, int* filesCopied = nullptr)

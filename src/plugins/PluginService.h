@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "PluginLibrary.h"
 #include "../safety/Safety.h"
+#include "../PluginScanner.h"
 #include "../testing/RobotOptions.h"
 
 namespace te = tracktion;
@@ -117,19 +118,25 @@ namespace tonkori::plugins
         }
 
         //==============================================================================
-        /** Creates the plug-in (not yet inserted) and remembers it as recently used. */
-        te::Plugin::Ptr create (te::Edit& edit, const Entry& e)
+        /** Creates the plug-in (not yet inserted) and remembers it as recently used. A plug-in that
+            crashed before isn't created: the question whether to load it anyway is asked (without
+            stopping everything else), and retry runs if the answer is yes. */
+        te::Plugin::Ptr create (te::Edit& edit, const Entry& e, std::function<void()> retry = {})
         {
-            // A plug-in that crashed before: ask first
             tonkori::safety::Quarantine q (engine.getPropertyStorage().getPropertiesFile());
             const auto id = e.preferred.createIdentifierString();
             if (q.contains (id) && ! tonkori::testing::robotActive())
             {
-                if (! juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::WarningIcon, "Load " + e.name + "?",
-                        e.name + " crashed before: " + q.find (id) + ".\n\nTonkori DAW switches a plug-in off if it crashes, but it can't "
-                        "protect against every kind of failure. Load it anyway?", "Load", "Cancel", nullptr, nullptr))
-                    return {};
-                q.remove (id);
+                juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::WarningIcon, "Load " + e.name + "?",
+                    e.name + " crashed before: " + q.find (id) + ".\n\nTonkori DAW switches a plug-in off if it crashes, but it can't "
+                    "protect against every kind of failure. Load it anyway?", "Load", "Cancel", nullptr,
+                    juce::ModalCallbackFunction::create ([id, retry] (int r)
+                    {
+                        if (r == 0) return;
+                        if (auto* s = Service::get()) tonkori::safety::Quarantine (s->engine.getPropertyStorage().getPropertiesFile()).remove (id);
+                        if (retry) retry();
+                    }));
+                return {};
             }
             tonkori::safety::note ("Loading plug-in " + e.name + " (" + e.preferred.pluginFormatName + ")");
             auto p = edit.getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, e.preferred);
@@ -142,9 +149,9 @@ namespace tonkori::plugins
         }
 
         /** Inserts e into list at index, opens its editor, one undo step. */
-        te::Plugin::Ptr insert (te::Edit& edit, te::PluginList& pluginList, int index, const Entry& e)
+        te::Plugin::Ptr insert (te::Edit& edit, te::PluginList& pluginList, int index, const Entry& e, std::function<void()> retry = {})
         {
-            auto p = create (edit, e);
+            auto p = create (edit, e, std::move (retry));
             if (p == nullptr) return {};
             edit.getUndoManager().beginNewTransaction ("Insert " + e.name);
             pluginList.insertPlugin (p, index, nullptr);
@@ -215,9 +222,33 @@ namespace tonkori::plugins
                 for (auto& f : retry) list().removeFromBlacklist (f);
             }
 
+            // The work list is made here, on the message thread: the plug-in list is only ever read
+            // or changed on this thread (four scan helpers used to change it at once, unlocked).
+            std::vector<ScanJob> jobs;
+            int total = 0;
+            for (auto* f : scannableFormats())
+            {
+                juce::StringArray ids;
+                if (mode == ScanMode::retryFailed) { for (auto& id : retry) if (f->fileMightContainThisPluginType (id)) ids.add (id); }
+                else if (mode == ScanMode::newOnly) ids = newCandidates (*f);
+                else ids = f->searchPathsForPlugins (f->getDefaultLocationsToSearch(), true, false);
+                total += ids.size();
+                jobs.push_back ({ f, ids });
+            }
+            scan.total = total;
+
             scan.running = true;
-            worker = std::make_unique<ScanThread> (*this, mode, retry);
+            worker = std::make_unique<ScanThread> (*this, std::move (jobs));
             worker->startThread();
+        }
+
+        /** A helper's result, applied on the message thread. */
+        void applyScanResult (const juce::String& id, bool ok, const juce::Array<juce::PluginDescription>& found)
+        {
+            JUCE_ASSERT_MESSAGE_THREAD
+            if (! ok) { list().addToBlacklist (id); return; }
+            list().removeFromBlacklist (id);
+            for (auto& d : found) list().addType (d);
         }
 
         void cancelScan()
@@ -227,6 +258,8 @@ namespace tonkori::plugins
             worker.reset();
             scan.running = false;
         }
+
+        struct ScanJob { juce::AudioPluginFormat* format; juce::StringArray ids; };
 
         juce::File deadMansPedal() const
         {
@@ -251,42 +284,24 @@ namespace tonkori::plugins
         class ScanThread : public juce::Thread
         {
         public:
-            ScanThread (Service& s, ScanMode m, juce::StringArray r)
-                : juce::Thread ("Tonkori plug-in scan"), owner (s), mode (m), retry (std::move (r)) {}
+            ScanThread (Service& s, std::vector<ScanJob> j)
+                : juce::Thread ("Tonkori plug-in scan"), owner (s), jobs (std::move (j)) {}
 
             void run() override
             {
                 auto& st = owner.scan;
-                const bool newOnly = mode != ScanMode::everything;
-
-                // Count the work first so the bar is honest across both formats.
-                struct Job { juce::AudioPluginFormat* format; juce::StringArray ids; };
-                std::vector<Job> jobs;
-                int total = 0;
-                for (auto* f : owner.scannableFormats())
-                {
-                    juce::StringArray ids;
-                    if (mode == ScanMode::retryFailed)
-                    {
-                        for (auto& id : retry) if (f->fileMightContainThisPluginType (id)) ids.add (id);
-                    }
-                    else if (mode == ScanMode::newOnly) ids = owner.newCandidates (*f);
-                    else ids = f->searchPathsForPlugins (f->getDefaultLocationsToSearch(), true, false);
-                    total += ids.size();
-                    jobs.push_back ({ f, ids });
-                }
-                st.total = total;
-
                 for (auto& job : jobs)
                 {
                     if (threadShouldExit() || st.cancelled || job.ids.isEmpty()) continue;
 
-                    // Four helpers at once: each opens a plug-in in its own process.
+                    // Four helpers at once: each opens a plug-in in its own process. Results go to
+                    // the message thread; nothing here touches the plug-in list.
                     std::atomic<int> next { 0 };
                     juce::ThreadPool pool (juce::ThreadPoolOptions{}.withNumberOfThreads (4));
                     for (int w = 0; w < 4; ++w)
-                        pool.addJob ([this, &st, &job, &next, newOnly]
+                        pool.addJob ([this, &st, &job, &next]
                         {
+                            tonkori::scan::OutOfProcessScanner scanner;
                             for (;;)
                             {
                                 if (threadShouldExit() || st.cancelled) return;
@@ -297,9 +312,16 @@ namespace tonkori::plugins
                                 { const juce::ScopedLock sl (st.lock); st.current = label; }
 
                                 juce::OwnedArray<juce::PluginDescription> found;
-                                owner.list().scanAndAddFile (id, newOnly, found, *job.format);
+                                const bool ok = scanner.findPluginTypesFor (*job.format, found, id);
+                                if (threadShouldExit() || st.cancelled) return;
+                                juce::Array<juce::PluginDescription> copies;
+                                for (auto* d : found) copies.add (*d);
+                                juce::MessageManager::callAsync ([id, ok, copies]
+                                {
+                                    if (auto* s = Service::get()) s->applyScanResult (id, ok, copies);
+                                });
 
-                                if (owner.list().getBlacklistedFiles().contains (id))
+                                if (! ok)
                                 {
                                     ++st.failed;
                                     const juce::ScopedLock sl (st.lock);
@@ -329,8 +351,7 @@ namespace tonkori::plugins
 
         private:
             Service& owner;
-            ScanMode mode;
-            juce::StringArray retry;
+            std::vector<ScanJob> jobs;
         };
 
         std::unique_ptr<ScanThread> worker;

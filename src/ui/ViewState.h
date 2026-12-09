@@ -39,8 +39,13 @@ namespace tonkori::ui
     public:
         ViewState (te::Edit& e, te::SelectionManager& sm) : edit (e), selection (sm) {}
 
+        std::shared_ptr<int> lifetime = std::make_shared<int> (0);
         te::Edit& edit;
         te::SelectionManager& selection;
+
+        /** For callbacks that run later (menus, background jobs): expired once this view, and
+            the session it shows, are gone. */
+        std::weak_ptr<int> alive() const { return lifetime; }
 
         // Horizontal view
         double viewStart = 0.0;            // seconds at the left edge of the arrangement
@@ -53,6 +58,7 @@ namespace tonkori::ui
         int gridIndex = 4;                 // 1/16
         bool triplet = false;
         bool follow = true;
+        bool followPaused = false;         // a manual zoom or scroll while playing: until Play or Follow again
 
         // Time display
         TimeFormat timeFormat = TimeFormat::barsBeats;
@@ -136,8 +142,19 @@ namespace tonkori::ui
             const double anchorTime = viewStart + anchorX / pixelsPerSecond;
             pixelsPerSecond = newPps;
             viewStart = juce::jmax (0.0, anchorTime - anchorX / pixelsPerSecond);
+            userMovedView();
             changed();
         }
+
+        /** A zoom or scroll by hand: while the session plays or records, the view stays where it
+            was put (follow pauses) until Play is pressed again or Follow is clicked. */
+        void userMovedView()
+        {
+            auto& t = edit.getTransport();
+            if (follow && (t.isPlaying() || t.isRecording())) followPaused = true;
+        }
+
+        bool isFollowing() const { return follow && ! followPaused; }
 
         //==============================================================================
         bool isSnapping() const     { return mode == EditMode::grid; }

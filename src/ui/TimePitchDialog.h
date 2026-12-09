@@ -173,6 +173,7 @@ namespace tonkori::ui
                 void threadComplete (bool cancelled) override
                 {
                     if (auto* a = dynamic_cast<te::AudioClipBase*> (clip.get()); a != nullptr && ok && ! cancelled) timepitch::finish (*a, plan, previous);
+                    else if (plan.dest != plan.original) plan.dest.deleteFile();      // cancelled or failed: the clip is as it was, the half-made file goes
                     if (done) done();
                     delete this;
                 }

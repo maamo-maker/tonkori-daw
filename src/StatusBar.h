@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "EngineProfile.h"
 #include "ui/Theme.h"
+#include "ui/Material.h"
 
 namespace te = tracktion;
 
@@ -17,15 +18,21 @@ public:
     {
         for (auto* l : { &timeLabel, &deviceLabel, &cpuLabel })
         {
-            l->setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::plain));
             l->setColour (juce::Label::textColourId, tonkori::ui::colours::text);
             l->setInterceptsMouseClicks (false, false);
             addAndMakeVisible (*l);
         }
-
-        timeLabel.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 17.0f, juce::Font::bold));
+        refreshFonts();
         cpuLabel.setJustificationType (juce::Justification::centredRight);
         startTimerHz (30);
+    }
+
+    /** After a text size change. */
+    void refreshFonts()
+    {
+        for (auto* l : { &deviceLabel, &cpuLabel }) l->setFont (tonkori::ui::mono (12.0f));
+        timeLabel.setFont (tonkori::ui::mono (15.5f, true));
+        resized();
     }
 
     void setEdit (te::Edit* e) { edit = e; }
@@ -35,6 +42,9 @@ public:
     void setInsertMarkerSource (const te::TimePosition* m) { insertMarker = m; }
 
     /** Shows a short confirmation in place of the device line for ~3 s. */
+    /** The last flashed message (the robot reads it). */
+    const juce::String& lastMessage() const { return message; }
+
     void flashMessage (const juce::String& m)
     {
         message = m;
@@ -44,7 +54,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         namespace c = tonkori::ui::colours;
-        g.fillAll (c::lightTheme ? c::panel.darker (0.06f) : c::bg.darker (0.15f));
+        tonkori::ui::material::fill (g, *this, getLocalBounds(), c::lightTheme ? c::panel.darker (0.06f) : c::bg.darker (0.15f), c::schemeName);
         g.setColour (c::lineStrong);
         g.drawHorizontalLine (0, 0.0f, (float) getWidth());
     }

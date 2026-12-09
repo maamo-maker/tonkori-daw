@@ -42,6 +42,10 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Take lanes and swipe comping, equal-power comp crossfades | PT, CB, LV | ✓ |
 | Heal separation, trim to cursor / selection | PT | ✓ |
 | Source–destination 2-, 3- and 4-point editing (overwrite / insert, backtimed, fit) | PX | ✓ (sample-exact, tested) |
+| A dropped clip overwrites what it lands on; Command at the drop puts it on a take lane instead; one undo step | PT, PX | ✓ (build 36, tested with the pointer) |
+| Click the ruler or the empty timeline while playing: playback carries on from there | PT, LV | ✓ (build 36) |
+| Track order by dragging a header or a mixer strip; both views follow; one undo step | all | ✓ (build 36) |
+| MIDI editor: a note removed mid-gesture (Cmd+Z during a drag) is let go at once | — | ✓ (build 36, tested) |
 | Edit groups, VCA | PT, CB | M3 |
 | Strip silence, Tab-to-transient, hitpoints | PT, CB | M3 |
 | Clip groups | PT | M3 |
@@ -87,6 +91,10 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Generic editors for built-in plug-ins; missing plug-ins flagged | all | ✓ |
 | Plug-in crash containment: a faulting plug-in is switched off, the session plays on | (Bitwig sandboxing, by other means) | ✓ (crash-tested in every hosting call, during playback) |
 | Crashed-plug-in quarantine, autosave and recovery, crash reports | PT, LV | ✓ |
+| Autosave in the background (no pause in playback), twenty timestamped autosaves kept, recovery offers the newest | PT | ✓ (build 36) |
+| Crash reports with a readable stack from any thread, the thread's name, the build and commit, the last clicks; freeze reports; symbols published per build | — | ✓ (build 36, deliberate crashes tested) |
+| Plug-in windows: the control that opens one closes it; closed editors kept alive (instant, same page on reopen); Reload editor | LG, PX | ✓ (build 36) |
+| Inserts on the track header (chips, or an FX menu on short tracks); dot bypasses, name opens and closes the window | PT, LG | ✓ (build 36) |
 | Sends (pre/post fader), buses, subgroups, hardware outputs | all | ✓ |
 | Automation: read / write / touch / latch, lanes | PT, PX, CB | M3 |
 | Sidechain | all | M3 |
@@ -187,5 +195,11 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Bundled interface and numeric type (Instrument Sans, Geist Mono, tabular figures) | — | ✓ (build 35) |
 | Master level as a light along the window, with over marks at their place in the session | — | ✓ (build 35) |
 | Listen Mode: screen dark but for horizon, history, playhead, timecode | — | ✓ (build 35) |
+| Text size (four steps, all windows) and interface zoom | LG, PX | ✓ (build 36) |
+| Surface material (Off, Subtle, Present): concrete, washi, reeded glass, lime, larch, charred wood, strata, per scheme | — | ✓ (build 36) |
+| Window title: session name, Edited while unsaved; on the Mac the file's icon in the title bar | all | ✓ (build 36) |
+| Rename with Opt R: the name selected, ready to type | PT, LG | ✓ (build 36) |
+| Cancel (or Esc) on every long job: renders, exports, CD/DDP, AAF/OMF, import conversion, time and pitch; nothing half-written is left | all | ✓ (build 36, the robot presses Cancel) |
+| A zoom or scroll while playing pauses Follow until Play | LG, PT | ✓ (build 36) |
 | Session templates, track presets | PT, CB | M2 / M3 |
 | Action list, scripting, macros | RP, CB | M5 |

@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "Theme.h"
+#include "Material.h"
 #include "KeyProfiles.h"
 #include "../engine/LatencyProbe.h"
 
@@ -24,6 +25,9 @@ namespace tonkori::ui
         virtual double getPostRoll() = 0;  virtual void setPostRoll (double) = 0;
         virtual double getVideoOffsetMs() = 0; virtual void setVideoOffsetMs (double) = 0;
         virtual juce::String getTheme() = 0;   virtual void setTheme (const juce::String&) = 0;
+        virtual int getTextSizeStep() = 0;     virtual void setTextSizeStep (int) = 0;        // 0..3: Standard, Large, Larger, Largest
+        virtual int getZoomStep() = 0;         virtual void setZoomStep (int) = 0;            // 0..3: 100, 110, 125, 150 %
+        virtual int getMaterialStep() = 0;     virtual void setMaterialStep (int) = 0;        // 0..2: Off, Subtle, Present
     };
 
     //==============================================================================
@@ -113,7 +117,11 @@ namespace tonkori::ui
             addAndMakeVisible (inCh);
 
             measure.setButtonText ("Measure round trip");
-            measure.onClick = [this] { startMeasurement(); };
+            measure.onClick = [this]
+            {
+                if (running) { stopMeasurement(); result.setText ("Measurement stopped.", juce::dontSendNotification); }   // the same button stops it
+                else startMeasurement();
+            };
             addAndMakeVisible (measure);
             apply.setButtonText ("Use measured offset");
             apply.setEnabled (false);
@@ -271,8 +279,15 @@ namespace tonkori::ui
             if (auto* e = host.getEdit()) e->getTransport().stop (false, false);
             running = std::make_unique<tonkori::latency::Measurement> (o, i);
             host.getEngine().getDeviceManager().deviceManager.addAudioCallback (running.get());
-            result.setText ("Measuring...", juce::dontSendNotification);
-            measure.setEnabled (false);
+            result.setText ("Measuring...  (Stop or Esc to stop)", juce::dontSendNotification);
+            measure.setButtonText ("Stop");
+            grabKeyboardFocus();
+        }
+
+        bool keyPressed (const juce::KeyPress& k) override
+        {
+            if (k == juce::KeyPress::escapeKey && running) { stopMeasurement(); result.setText ("Measurement stopped.", juce::dontSendNotification); return true; }
+            return false;
         }
 
         void stopMeasurement()
@@ -280,7 +295,7 @@ namespace tonkori::ui
             if (! running) return;
             host.getEngine().getDeviceManager().deviceManager.removeAudioCallback (running.get());
             running.reset();
-            measure.setEnabled (true);
+            measure.setButtonText ("Measure round trip");
         }
 
         void timerCallback() override
@@ -441,6 +456,8 @@ namespace tonkori::ui
             g.fillAll (colours::panel);
             const auto current = host.getTheme();
             auto r = getLocalBounds().reduced (measure::red[4] - 11, 14);
+            paintOptions (g, r.removeFromRight (measure::red[8] - 26));
+            r.removeFromRight (measure::red[3]);
             auto head = r.removeFromTop (22);
             g.setFont (font (10.5f, true));
             g.setColour (colours::textDim);
@@ -470,19 +487,105 @@ namespace tonkori::ui
         {
             for (auto& row : rows)
                 if (row.bounds.contains (e.getPosition())) { select (row.name); return; }
+            for (auto& o : options)
+                if (o.bounds.contains (e.getPosition()))
+                {
+                    if (o.group == 0) host.setTextSizeStep (o.step);
+                    if (o.group == 1) host.setZoomStep (o.step);
+                    if (o.group == 2) host.setMaterialStep (o.step);
+                    repaint();
+                    return;
+                }
         }
 
         void mouseMove (const juce::MouseEvent& e) override
         {
             bool over = false;
             for (auto& row : rows) over = over || row.bounds.contains (e.getPosition());
+            for (auto& o : options) over = over || o.bounds.contains (e.getPosition());
             setMouseCursor (over ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        }
+
+        /** For the robot: chooses an option (group 0 text size, 1 zoom, 2 material). */
+        void chooseOption (int group, int step)
+        {
+            if (group == 0) host.setTextSizeStep (step);
+            if (group == 1) host.setZoomStep (step);
+            if (group == 2) host.setMaterialStep (step);
+            repaint();
         }
 
     private:
         struct Row { juce::String name; const Palette* pal; bool byHour; juce::Rectangle<int> bounds; };
+        struct Option { int group, step; juce::Rectangle<int> bounds; };
         SettingsHost& host;
         std::vector<Row> rows;
+        std::vector<Option> options;
+
+        /** Text size (each choice drawn at its own size), interface zoom, material (each with a
+            swatch of the current scheme's surface at that strength). */
+        void paintOptions (juce::Graphics& g, juce::Rectangle<int> r)
+        {
+            options.clear();
+            auto group = [&] (const juce::String& title, int index, int count, int chosen, std::function<juce::String (int)> label,
+                              std::function<void (juce::Graphics&, juce::Rectangle<int>, int)> extra, int rowH)
+            {
+                g.setFont (font (10.5f, true));
+                g.setColour (colours::textDim);
+                g.drawText (title, r.removeFromTop (22), juce::Justification::centredLeft);
+                r.removeFromTop (4);
+                for (int i = 0; i < count; ++i)
+                {
+                    auto b = r.removeFromTop (rowH);
+                    r.removeFromTop (4);
+                    const bool on = i == chosen;
+                    g.setColour (colours::panelHi);
+                    g.fillRoundedRectangle (b.toFloat(), (float) measure::gutter);
+                    g.setColour (on ? colours::text : colours::line);
+                    g.drawRoundedRectangle (b.toFloat().reduced (0.5f), (float) measure::gutter, on ? 1.5f : 1.0f);
+                    mark (g, b.toFloat(), on, colours::text);
+                    auto text = b.withTrimmedLeft (32);
+                    if (extra) extra (g, text, i);
+                    g.setColour (colours::text);
+                    g.drawText (label (i), text, juce::Justification::centredLeft, true);
+                    options.push_back ({ index, i, b });
+                }
+                r.removeFromTop (14);
+            };
+
+            group ("TEXT SIZE", 0, 4, host.getTextSizeStep(),
+                   [] (int i) { return juce::String (textScaleName (i)); },
+                   [] (juce::Graphics& gg, juce::Rectangle<int>, int i)
+                   {
+                       // each choice at its own size: the size is the label
+                       gg.setFont (juce::Font (juce::FontOptions (13.0f * textScaleSteps()[(size_t) i])));
+                   }, textRoom (31));
+
+            group ("INTERFACE ZOOM", 1, 4, host.getZoomStep(),
+                   [] (int i) { static const char* z[] { "100 %", "110 %", "125 %", "150 %" }; return juce::String (z[i]) + (i == 0 ? "  (actual size)" : ""); },
+                   [] (juce::Graphics& gg, juce::Rectangle<int>, int) { gg.setFont (font (12.5f)); }, textRoom (27));
+
+            group ("MATERIAL", 2, 3, host.getMaterialStep(),
+                   [] (int i) { static const char* m[] { "Off", "Subtle", "Present" }; return juce::String (m[i]); },
+                   [this] (juce::Graphics& gg, juce::Rectangle<int> b, int i)
+                   {
+                       // the current scheme's surface at this strength
+                       const auto keep = material::strength();
+                       material::strength() = (material::Strength) i;
+                       auto sw = b.removeFromRight (86).reduced (4, 5);
+                       juce::Graphics::ScopedSaveState ss (gg);
+                       gg.reduceClipRegion (sw);
+                       material::fill (gg, *this, sw, colours::panel, colours::schemeName);
+                       material::strength() = keep;
+                       gg.setFont (font (12.5f));
+                   }, textRoom (33));
+
+            g.setFont (font (11.0f));
+            g.setColour (colours::textFaint);
+            g.drawFittedText ("Material: " + material::describe (material::kindForScheme (colours::schemeName))
+                              + " in " + colours::schemeName + ". On the frame only (toolbar, headers, Inspector, mixer, status bar), "
+                              "never on waveforms, meters or numbers.", r.removeFromTop (70), juce::Justification::topLeft, 5);
+        }
 
         static void mark (juce::Graphics& g, juce::Rectangle<float> b, bool chosen, juce::Colour ink)
         {
@@ -569,7 +672,7 @@ namespace tonkori::ui
             addTab ("Editing & transport", bg, new EditingPage (h), true);
             addTab ("Appearance", bg, new AppearancePage (h), true);
             setCurrentTabIndex (initialTab);
-            setSize (780, 640);
+            setSize (980, 680);
         }
     };
 }

@@ -2,6 +2,7 @@
 #include "Theme.h"
 #include "FadeEditor.h"
 #include "PluginMenu.h"
+#include "Material.h"
 #include "../model/Stretch.h"
 #include "../model/GainLine.h"
 #include "../model/Routing.h"
@@ -574,7 +575,7 @@ Inspector::~Inspector()
 
 void Inspector::paint (juce::Graphics& g)
 {
-    g.fillAll (colours::panel);
+    material::fill (g, *this, getLocalBounds(), colours::panel, colours::schemeName);
     g.setColour (colours::lineStrong);
     g.drawVerticalLine (0, 0.0f, (float) getHeight());
 }

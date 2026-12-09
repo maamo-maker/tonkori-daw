@@ -8,7 +8,7 @@ class TonkoriApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override    { return ProjectInfo::projectName; }
-    const juce::String getApplicationVersion() override { return ProjectInfo::versionString; }
+    const juce::String getApplicationVersion() override { return tonkori::build::describe (ProjectInfo::versionString); }
     bool moreThanOneInstanceAllowed() override          { return true; }   // the plug-in scan helper is a second instance
 
     void initialise (const juce::String& commandLine) override

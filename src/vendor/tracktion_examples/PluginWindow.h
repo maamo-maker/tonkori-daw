@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/GenericPluginEditor.h"
+#include "safety/Safety.h"
 
 inline bool isDPIAware (te::Plugin&)
 {
@@ -87,7 +88,15 @@ public:
 
 private:
     void moved() override;
-    void userTriedToCloseWindow() override          { plugin.windowState->closeWindowExplicitly(); }
+    // Tonkori: closing hides the window and keeps the plug-in's editor (see ui/PluginMenu.h)
+    void userTriedToCloseWindow() override
+    {
+        tonkori::safety::note ("Close plug-in window: " + plugin.getName());
+        if (plugin.edit.engine.getPropertyStorage().getPropertiesFile().getBoolValue ("tkPluginWindowsDestroyOnClose", false))
+            plugin.windowState->closeWindowExplicitly();
+        else
+            setVisible (false);
+    }
     void closeButtonPressed() override              { userTriedToCloseWindow(); }
     float getDesktopScaleFactor() const override    { return 1.0f; }
 

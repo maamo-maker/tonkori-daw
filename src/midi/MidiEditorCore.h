@@ -129,14 +129,33 @@ namespace tonkori::midiedit
     private:
         void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override { triggerAsyncUpdate(); }
         void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override               { triggerAsyncUpdate(); }
-        void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override        { triggerAsyncUpdate(); }
+        void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override
+        {
+            // At once, not a message later: the next mouse or key event must not reach a removed
+            // note through the selection or a drag. (The clip's note list has already let the
+            // note go: its listener sits on the sequence, below this one on the clip.)
+            ++removals;
+            dropVanishedFromSelection();
+            triggerAsyncUpdate();
+        }
         void handleAsyncUpdate() override
         {
-            // drop selected notes that no longer exist
+            dropVanishedFromSelection();
+            changed();
+        }
+
+    public:
+        /** Counts note removals (undo, delete, anything): a gesture holding notes compares it with
+            the count it started with, and lets go of its notes when they differ. */
+        int removals = 0;
+
+        /** Keeps only selected notes that still exist (compares addresses; never reads a removed note). */
+        void dropVanishedFromSelection()
+        {
+            if (selected.empty() || clip == nullptr) return;
             std::set<te::MidiNote*> keep;
             for (auto* n : seq().getNotes()) if (selected.count (n)) keep.insert (n);
             selected.swap (keep);
-            changed();
         }
     };
 
@@ -425,6 +444,7 @@ namespace tonkori::midiedit
             if (e.mods.isPopupMenu()) { if (onContextMenu) onContextMenu (e); return; }
             Geometry geo { s };
             drag = {};
+            drag.removals = s.removals;
             drag.downBeat = geo.beatAt (e.position.x);
             drag.downPitch = pitchAt (e.position.y);
             auto* n = noteAt (e.position);
@@ -472,8 +492,20 @@ namespace tonkori::midiedit
             s.audition (n->getNoteNumber(), n->getVelocity());
         }
 
+        /** A note was removed since the gesture began (Cmd+Z mid-drag, say): the gesture's held
+            notes may be gone, so it ends here, touching none of them. */
+        bool dragLostItsNotes()
+        {
+            if (drag.removals == s.removals || drag.mode == Mode::none || drag.mode == Mode::marquee || drag.mode == Mode::erase)
+                return false;
+            drag = {};
+            repaint();
+            return true;
+        }
+
         void mouseDrag (const juce::MouseEvent& e) override
         {
+            if (dragLostItsNotes()) return;
             Geometry geo { s };
             const double beat = geo.beatAt (e.position.x);
             switch (drag.mode)
@@ -600,7 +632,7 @@ namespace tonkori::midiedit
         {
             Mode mode = Mode::none;
             double downBeat = 0, anchorStart = 0;
-            int downPitch = 60, lastPitchShift = 0;
+            int downPitch = 60, lastPitchShift = 0, removals = 0;
             te::MidiNote* anchor = nullptr;
             std::map<te::MidiNote*, Orig> original;
         } drag;

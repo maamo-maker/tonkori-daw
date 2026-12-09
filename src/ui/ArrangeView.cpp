@@ -4,9 +4,13 @@
 #include "TimePitchDialog.h"
 #include "CdStrip.h"
 #include "Theme.h"
+#include "Material.h"
+#include "DropLine.h"
+#include "PluginMenu.h"
 #include "../model/ClipFades.h"
 #include "../model/GainLine.h"
 #include "../model/Takes.h"
+#include "../model/Overwrite.h"
 #include "../model/Stretch.h"
 #include "../model/Crossfade.h"
 #include "../model/Routing.h"
@@ -141,16 +145,17 @@ inline void detectTempoFor (te::AudioClipBase& clip, ViewState& vs)
     juce::PopupMenu m;
     m.addSectionHeader (juce::String (bpm, 2) + " BPM, first beat at " + juce::String (est.firstBeat, 3) + " s into the clip"
                         + (est.confidence < 0.25 ? "  (not sure)" : ""));
-    m.addItem ("Set the session tempo to " + juce::String (bpm, 2) + " BPM", [&vs, bpm]
+    m.addItem ("Set the session tempo to " + juce::String (bpm, 2) + " BPM", [&vs, bpm, alive = vs.alive()]
     {
+        if (alive.expired()) return;
         vs.edit.getUndoManager().beginNewTransaction ("Session tempo");
         tonkori::tempo::setSessionTempo (vs.edit, bpm);
         vs.changed();
     });
-    m.addItem ("...and line the clip's first beat up with the nearest bar", [&vs, bpm, keep, est]
+    m.addItem ("...and line the clip's first beat up with the nearest bar", [&vs, bpm, keep, est, alive = vs.alive()]
     {
         auto* ac = dynamic_cast<te::AudioClipBase*> (keep.get());
-        if (ac == nullptr) return;
+        if (ac == nullptr || alive.expired()) return;
         vs.edit.getUndoManager().beginNewTransaction ("Session tempo from clip");
         tonkori::tempo::setSessionTempo (vs.edit, bpm);
         auto& ts = vs.edit.tempoSequence;
@@ -161,10 +166,10 @@ inline void detectTempoFor (te::AudioClipBase& clip, ViewState& vs)
         ac->setStart (te::TimePosition::fromSeconds (juce::jmax (0.0, ac->getPosition().getStart().inSeconds() + shift)), false, true);
         vs.changed();
     });
-    m.addItem ("Make the clip follow the session tempo (its tempo is " + juce::String (bpm, 2) + ")", [&vs, bpm, keep]
+    m.addItem ("Make the clip follow the session tempo (its tempo is " + juce::String (bpm, 2) + ")", [&vs, bpm, keep, alive = vs.alive()]
     {
         auto* ac = dynamic_cast<te::AudioClipBase*> (keep.get());
-        if (ac == nullptr) return;
+        if (ac == nullptr || alive.expired()) return;
         vs.edit.getUndoManager().beginNewTransaction ("Follow session tempo");
         tonkori::tempo::followSessionTempo (*ac, bpm);
         vs.changed();
@@ -195,6 +200,9 @@ class TrackHeader : public juce::Component, private juce::Timer
 public:
     TrackHeader (ViewState& v, te::AudioTrack& t, int idx) : vs (v), track (&t), index (idx)
     {
+        setComponentID ("arrange.header");
+        getProperties().set ("track", t.itemID.toString());
+        fx.setComponentID ("header.fx");
         name.setFont (font (13.0f, true));
         name.setColour (juce::Label::textColourId, colours::text);
         name.setEditable (false, true, false);
@@ -261,6 +269,14 @@ public:
         dbLabel.setInterceptsMouseClicks (false, false);
         addAndMakeVisible (dbLabel);
 
+        // the track's inserts: chips when the track is tall enough, else one FX button with a menu
+        setupToggle (fx, "Inserts: open or close a plug-in's window, bypass one, add one", colours::lightEdge.withAlpha (0.55f));
+        fx.onClick = [this]
+        {
+            if (chipsShown && track) showAddPluginMenu (*track, &fx, [safe = juce::Component::SafePointer<TrackHeader> (this)] { if (safe != nullptr) safe->refresh(); });
+            else showFxMenu();
+        };
+
         refresh();
         startTimerHz (8);
     }
@@ -270,7 +286,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         const bool selected = track && vs.selection.isSelected (track.get());
-        g.fillAll (selected ? colours::panelHi : colours::panel);
+        material::fill (g, *this, getLocalBounds(), selected ? colours::panelHi : colours::panel, colours::schemeName);
         g.setColour (track ? colourFor (*track, index) : colours::accent);
         g.fillRect (0, 0, 4, getHeight());
         g.setColour (colours::line);
@@ -291,6 +307,7 @@ public:
         auto r = getLocalBounds().reduced (8, 4).withTrimmedLeft (2);
         auto top = r.removeFromTop (20);
         top.removeFromRight (26);
+        fxInNameRow = top;                                   // where the FX button goes on a short track
         name.setBounds (top);
 
         r.removeFromTop (3);
@@ -325,6 +342,79 @@ public:
             dbLabel.setBounds (vrow.removeFromRight (38));
             volume.setBounds (vrow);
         }
+
+        // inserts: a row of chips under the fader (tall tracks), or the FX button beside the lanes button
+        chipsShown = getHeight() >= 98 && ! chips.isEmpty();
+        for (auto* c : chips) c->setVisible (chipsShown);
+        if (chipsShown)
+        {
+            r.removeFromTop (5);
+            auto crow = r.removeFromTop (18);
+            fx.setBounds (crow.removeFromRight (24));
+            crow.removeFromRight (3);
+            const int n = chips.size();
+            const int w = std::min (96, (crow.getWidth() - 3 * (n - 1)) / std::max (1, n));
+            for (auto* c : chips)
+            {
+                if (w < 22) { c->setVisible (false); continue; }          // too narrow: the FX menu has them all
+                c->setBounds (crow.removeFromLeft (w));
+                crow.removeFromLeft (3);
+            }
+        }
+        else
+        {
+            // on the name's row, at its right: the R I M S row and the input keep their room
+            const int w = std::min (40, (int) std::ceil (juce::GlyphArrangement::getStringWidth (font (12.0f), fx.getButtonText())) + 14);
+            fx.setBounds (fxInNameRow.removeFromRight (w).reduced (0, 1));
+            fxInNameRow.removeFromRight (4);
+            name.setBounds (fxInNameRow);
+        }
+    }
+
+    /** All the track's inserts in one menu: each item opens or closes that plug-in's window
+        (ticked while it is open); the submenu bypasses; then add one. */
+    void showFxMenu()
+    {
+        if (! track) return;
+        juce::PopupMenu m, bypass;
+        const auto plugins = userPlugins (*track);
+        for (int i = 0; i < plugins.size(); ++i)
+        {
+            m.addItem (100 + i, slotName (*plugins[i]), true, pluginWindowShowing (*plugins[i]));
+            bypass.addItem (200 + i, plugins[i]->getName(), true, ! plugins[i]->isEnabled());
+        }
+        if (! plugins.isEmpty()) { m.addSubMenu ("Bypass", bypass); m.addSeparator(); }
+        m.addItem (1, "Add plug-in" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
+        juce::Array<te::Plugin::Ptr> keep;
+        for (auto* p : plugins) keep.add (p);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&fx),
+                         [safe = juce::Component::SafePointer<TrackHeader> (this), keep] (int r)
+        {
+            if (r == 0 || safe == nullptr || ! safe->track) return;
+            if (r == 1) { showAddPluginMenu (*safe->track, &safe->fx, [safe] { if (safe != nullptr) safe->refresh(); }); return; }
+            const int i = r >= 200 ? r - 200 : r - 100;
+            if (! juce::isPositiveAndBelow (i, keep.size()) || keep[i]->getOwnerList() == nullptr) return;
+            if (r >= 200) toggleBypass (*keep[i]); else togglePluginWindow (*keep[i]);
+            safe->refresh();
+        });
+    }
+
+    void rebuildChips()
+    {
+        chips.clear();
+        if (! track) return;
+        for (auto* p : userPlugins (*track))
+        {
+            auto* c = chips.add (new InsertSlot (*p, true));
+            c->onRightClick = [safe = juce::Component::SafePointer<TrackHeader> (this)] (InsertSlot& slot)
+            {
+                if (safe == nullptr) return;
+                if (auto* pl = slot.getPlugin()) showPluginSlotMenu (*pl, &slot, [safe] { if (safe != nullptr) safe->refresh(); });
+            };
+            c->onChanged = [safe = juce::Component::SafePointer<TrackHeader> (this)] { if (safe != nullptr) safe->refresh(); };
+            addChildComponent (c);
+        }
+        resized();
     }
 
     void mouseDown (const juce::MouseEvent& e) override
@@ -343,6 +433,25 @@ public:
     {
         if (resizing && track)
             vs.setTrackHeight (*track, startHeight + e.getDistanceFromDragStartY());
+        else if (track && ! e.mods.isPopupMenu() && (reorder.active || std::abs (e.getDistanceFromDragStartY()) > 6))
+        {
+            reorder.update (*this, e, true);                    // drag the track up or down: it moves there on release
+            setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+        }
+    }
+
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        const int to = reorder.finish (*this);
+        setMouseCursor (juce::MouseCursor::NormalCursor);
+        if (to < 0 || ! track) return;
+        te::AudioTrack::Ptr keep (track);
+        vs.edit.getUndoManager().beginNewTransaction ("Move track");
+        if (tonkori::trackorder::moveToIndex (vs.edit, *keep, to))
+        {
+            tonkori::safety::note ("Move track " + keep->getName() + " to position " + juce::String (to + 1));
+            vs.changed();
+        }
     }
 
     void mouseMove (const juce::MouseEvent& e) override
@@ -357,10 +466,15 @@ private:
     te::AudioTrack::Ptr track;
     int index;
     juce::Label name, dbLabel;
-    juce::TextButton arm { "R" }, mon { "I" }, mute { "M" }, solo { "S" }, input { "No input" }, lanes { "L" };
+    juce::TextButton arm { "R" }, mon { "I" }, mute { "M" }, solo { "S" }, input { "No input" }, lanes { "L" }, fx { "FX" };
+    juce::OwnedArray<InsertSlot> chips;
+    juce::String chipSignature;
+    bool chipsShown = false;
+    juce::Rectangle<int> fxInNameRow;
     juce::Slider volume, pan;
     bool resizing = false, isBus = false;
     int startHeight = 0;
+    ReorderDrag<TrackHeader> reorder;
 
     void timerCallback() override { refresh(); }
 
@@ -393,6 +507,21 @@ private:
         lanes.setButtonText (nl > 0 ? juce::String (nl) : "L");
         lanes.setToggleState (tonkori::takes::lanesShown (*track) && nl > 0, juce::dontSendNotification);
         lanes.setTooltip (nl > 0 ? "Show / hide " + juce::String (nl) + " take lane" + (nl > 1 ? "s" : "") : "No takes yet: record over this track to create take lanes");
+
+        {
+            juce::String sig;
+            bool anyOpen = false, anyBypassed = false;
+            const auto plugins = userPlugins (*track);
+            for (auto* p : plugins) { sig << p->itemID.toString() << ";"; anyOpen |= pluginWindowShowing (*p); anyBypassed |= ! p->isEnabled(); }
+            if (sig != chipSignature) { chipSignature = sig; rebuildChips(); }
+            for (auto* c : chips) c->update();
+            const auto fxText = chipsShown ? juce::String ("+") : (plugins.isEmpty() ? juce::String ("FX") : "FX " + juce::String (plugins.size()));
+            if (fx.getButtonText() != fxText) { fx.setButtonText (fxText); resized(); }
+            fx.setToggleState (anyOpen, juce::dontSendNotification);      // lit while one of its windows is open
+            fx.setTooltip (plugins.isEmpty() ? juce::String ("No inserts: click to add a plug-in")
+                                             : juce::String (plugins.size()) + " insert" + (plugins.size() > 1 ? "s" : "") + (anyBypassed ? " (some bypassed)" : "")
+                                               + ": click for each one's window, bypass, or add another");
+        }
 
         if (auto* vp = track->getVolumePlugin())
         {
@@ -430,18 +559,30 @@ private:
             m.addItem (id++, label, true, in->getTargets().contains (track->itemID));
         }
 
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&input), [this, all] (int r)
+        // The devices are found again by name when an item is chosen: the device list can be
+        // rebuilt while the menu is open (a sample-rate or clock change on the interface).
+        juce::StringArray names;
+        for (auto* in : all) names.add (in->getInputDevice().getName());
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&input),
+                         [safe = juce::Component::SafePointer<TrackHeader> (this), names] (int r)
         {
-            if (r == 0 || ! track) return;
+            if (r == 0 || safe == nullptr || ! safe->track) return;
+            auto& vs = safe->vs;
+            auto* t = safe->track.get();
             auto* um = &vs.edit.getUndoManager();
+            te::InputDeviceInstance* chosen = nullptr;
+            if (r >= 100 && r - 100 < names.size())
+            {
+                for (auto* in : vs.edit.getAllInputDevices())
+                    if (in->getInputDevice().getName() == names[r - 100]) chosen = in;
+                if (chosen == nullptr) return;            // gone since the menu opened
+            }
             um->beginNewTransaction ("Track input");
-            for (auto* in : inputsFor (*track))
-                [[maybe_unused]] auto res = in->removeTarget (track->itemID, um);
-
-            if (r >= 100)
-                if (auto* in = all[r - 100])
-                    [[maybe_unused]] auto res = in->setTarget (track->itemID, false, um, 0);
-            refresh();
+            for (auto* in : inputsFor (*t))
+                [[maybe_unused]] auto res = in->removeTarget (t->itemID, um);
+            if (chosen != nullptr)
+                [[maybe_unused]] auto res = chosen->setTarget (t->itemID, false, um, 0);
+            safe->refresh();
         });
     }
 
@@ -482,7 +623,7 @@ private:
         m.addItem (2, "Delete track");
         m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this] (int r)
         {
-            if (! track) return;
+            if (r == 0 || ! track) return;        // dismissed (also when this header was deleted): touch nothing
             if (r == 1) name.showEditor();
             if (r == 2) { vs.edit.getUndoManager().beginNewTransaction ("Delete track"); vs.edit.deleteTrack (track.get()); }
             if (r == 3 && vs.insertPluginOn) vs.insertPluginOn (*track);
@@ -779,7 +920,7 @@ public:
     }
 
     void resized() override { layout(); }
-    void paint (juce::Graphics& g) override { g.fillAll (colours::bg); }
+    void paint (juce::Graphics& g) override { material::fill (g, *this, getLocalBounds(), colours::bg, colours::schemeName); }
 
 private:
     ViewState& vs;
@@ -933,6 +1074,7 @@ public:
         zoomStartPps = vs.pixelsPerSecond;
         vs.insertMarker = time;
         if (! t.isPlaying() || e.mods.isAltDown()) t.setPosition (time);
+        else locateOnRelease = time;                 // playing: a click (not a drag) moves the playhead on release
         vs.changed();
     }
 
@@ -991,6 +1133,7 @@ public:
             const double pps = juce::jlimit (0.5, 20000.0, zoomStartPps * std::exp (e.getDistanceFromDragStartY() * 0.012));
             vs.pixelsPerSecond = pps;
             vs.viewStart = juce::jmax (0.0, zoomAnchorTime - e.x / pps);
+            vs.userMovedView();
             vs.changed();
             return;
         }
@@ -1005,13 +1148,22 @@ public:
         }
     }
 
-    void mouseUp (const juce::MouseEvent&) override
+    void mouseUp (const juce::MouseEvent& e) override
     {
         if (cdActive) { cdStrip.mouseUp(); cdActive = false; return; }
         tempoDrag = {};
+        // a click while playing: playback carries on from there (a drag zoomed or selected instead)
+        if (locateOnRelease && dragMode == DragMode::undecided && ! e.mouseWasDraggedSinceMouseDown())
+        {
+            auto& t = vs.edit.getTransport();
+            if (t.isPlaying()) t.setPosition (*locateOnRelease);
+        }
+        locateOnRelease.reset();
         if (dragMode == DragMode::zoom) setMouseCursor (juce::MouseCursor::NormalCursor);
         dragMode = DragMode::undecided;
     }
+
+    std::optional<te::TimePosition> locateOnRelease;
 
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
@@ -1421,6 +1573,7 @@ private:
         aw->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
         aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
         const auto id = m.itemID;
+        tonkori::ui::focusField (*aw, "name");
         aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, id] (int r)
         {
             if (r == 0) return;
@@ -1443,6 +1596,7 @@ private:
         const auto id = m.itemID;
         menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this, id] (int r)
         {
+            if (r == 0) return;                   // dismissed (also when this ruler was deleted): touch nothing
             auto* mk = dynamic_cast<te::MarkerClip*> (te::findClipForID (vs.edit, id));
             if (mk == nullptr) return;
             if (r == 1) renameMarker (*mk);
@@ -1565,8 +1719,14 @@ public:
     //==============================================================================
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (colours::bg);
         auto ls = lanes();
+        {
+            // the floor below the last track is structure: the material shows there
+            const int floorY = ls.empty() ? 0 : ls.back().y + ls.back().h;
+            g.setColour (colours::bg);
+            g.fillRect (0, 0, getWidth(), floorY);
+            if (floorY < getHeight()) material::fill (g, *this, { 0, floorY, getWidth(), getHeight() - floorY }, colours::bg, colours::schemeName);
+        }
 
         int trackIdx = 0;
         for (size_t i = 0; i < ls.size(); ++i)
@@ -1732,7 +1892,7 @@ public:
         if (auto [wc, wi] = warpMarkerAt (e.position); wc != nullptr && ! e.mods.isPopupMenu())
         {
             vs.edit.getUndoManager().beginNewTransaction ("Warp");
-            if (e.mods.isAltDown()) { tonkori::tempo::removeMarker (*wc, wi, &vs.edit.getUndoManager()); runWarp (*wc, [this] { repaint(); }); return; }
+            if (e.mods.isAltDown()) { tonkori::tempo::removeMarker (*wc, wi, &vs.edit.getUndoManager()); runWarp (*wc, [safe = juce::Component::SafePointer<juce::Component> (this)] { if (safe != nullptr) safe->repaint(); }); return; }
             warpDrag.clip = wc; warpDrag.index = wi;
             return;
         }
@@ -1741,7 +1901,7 @@ public:
         {
             if (e.mods.isPopupMenu()) return;
             vs.insertMarker = vs.snap (vs.xToTime (e.x));
-            if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (vs.insertMarker);
+            vs.edit.getTransport().setPosition (vs.insertMarker);      // also while playing: it carries on from here
             vs.changed();
             return;
         }
@@ -2053,7 +2213,7 @@ public:
         if (warpDrag.clip != nullptr)
         {
             if (auto* ac = dynamic_cast<te::AudioClipBase*> (warpDrag.clip.get()); ac != nullptr && e.getDistanceFromDragStart() > 1)
-                runWarp (*ac, [this] { repaint(); });
+                runWarp (*ac, [safe = juce::Component::SafePointer<juce::Component> (this)] { if (safe != nullptr) safe->repaint(); });
             warpDrag = {};
             return;
         }
@@ -2080,7 +2240,7 @@ public:
         }
 
         if (drag.type == DragType::move && drag.hasMoved)
-            commitMove();
+            commitMove (e.mods.isCommandDown());
         else if (! drag.hasMoved)
         {
             if (drag.type == DragType::range)
@@ -2090,7 +2250,7 @@ public:
                 vs.rangeTracks.clear();
                 const auto t = vs.snap (vs.xToTime (e.x));
                 vs.insertMarker = t;
-                if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (t);
+                vs.edit.getTransport().setPosition (t);                 // also while playing: it carries on from here
                 auto ls = lanes();
                 const int li = laneIndexAt (e.y);
                 if (li >= 0 && li < (int) ls.size() && e.y < ls.back().y + ls.back().h) vs.selection.selectOnly (ls[(size_t) li].track);
@@ -2190,6 +2350,7 @@ public:
         if (dx != 0.0f)
         {
             vs.viewStart = juce::jmax (0.0, vs.viewStart - dx * 400.0 / vs.pixelsPerSecond);
+            vs.userMovedView();
             vs.changed();
         }
         if (dy != 0.0f)
@@ -2365,7 +2526,8 @@ private:
                 o->setStart (start + delta, false, true);
     }
 
-    void commitMove()
+    /** layer: Command held at the drop (the dropped clips go onto a new take lane where they overlap). */
+    void commitMove (bool layer = false)
     {
         auto ls = lanes();
         if (ls.empty() || drag.moving.empty()) return;
@@ -2399,6 +2561,7 @@ private:
         }
 
         te::SelectableList moved;
+        juce::Array<te::Clip*> dropped;
         for (auto& m : drag.moving)
         {
             auto* c = te::findClipForID (vs.edit, m.id);
@@ -2421,7 +2584,16 @@ private:
                 if (toLane != tonkori::takes::laneOf (*target)) tonkori::takes::setLane (*target, toLane);
             }
             moved.add (target);
+            dropped.add (target);
         }
+
+        // the dropped clips win over what they land on (or, with Command, go onto a take lane)
+        namespace ow = tonkori::overwrite;
+        const auto mode = layer ? ow::Drop::layer : ow::sessionDropMode (vs.edit);
+        const int cut = ow::applyDrop (dropped, mode);
+        tonkori::safety::note ((drag.copy ? "Copied " : "Moved ") + juce::String (dropped.size()) + " clip(s) by "
+                               + juce::String (drag.moveDelta.inSeconds(), 3) + " s, " + juce::String (drag.laneDelta) + " lane(s)"
+                               + (cut > 0 ? (mode == ow::Drop::layer ? ", layered on a take lane" : ", overwrote " + juce::String (cut) + " underneath") : juce::String()));
         vs.selection.select (moved);
 
         if (vs.mode == EditMode::spot && owner.onSpotClip && moved.size() == 1)
@@ -3263,7 +3435,7 @@ private:
                 case 17: if (vs.runCommand) vs.runCommand ("Promote Selection to Main Lane"); break;
                 case 18: if (ac) te::showARAWindow (*ac); break;
                 case 19: if (ac && vs.stopARA) vs.stopARA (*ac); break;
-                case 70: if (ac) tonkori::ui::showTimePitchDialog (*ac, [&vs = vs] { vs.changed(); }); break;
+                case 70: if (ac) tonkori::ui::showTimePitchDialog (*ac, [&vs = vs, alive = vs.alive()] { if (! alive.expired()) vs.changed(); }); break;
                 case 71: if (ac) { tonkori::timepitch::restore (*ac); vs.changed(); } break;
                 case 60: if (auto* a = dynamic_cast<te::AudioClipBase*> (clip)) detectTempoFor (*a, vs); break;
                 case 61:
@@ -3291,7 +3463,7 @@ private:
                             tonkori::tempo::addMarker (*a, tonkori::tempo::sourceOfWarped (tonkori::tempo::markers (*a), w), &vs.edit.getUndoManager());
                         }
                         if (r == 65) { tonkori::tempo::clearWarp (*a); break; }
-                        runWarp (*a, [&vs = vs] { vs.changed(); });
+                        runWarp (*a, [&vs = vs, alive = vs.alive()] { if (! alive.expired()) vs.changed(); });
                     }
                     break;
                 case 50: case 51: case 52:
@@ -3345,8 +3517,10 @@ private:
 ArrangeView::ArrangeView (ViewState& v) : vs (v)
 {
     ruler = std::make_unique<Ruler> (vs);
+    ruler->setComponentID ("arrange.ruler");
     headers = std::make_unique<TrackHeaderList> (vs);
     canvas = std::make_unique<ArrangeCanvas> (vs, *this);
+    canvas->setComponentID ("arrange.canvas");
 
     addAndMakeVisible (*ruler);
     addAndMakeVisible (*headers);
@@ -3423,6 +3597,7 @@ void ArrangeView::fitToSession()
     const double len = juce::jmax (8.0, vs.edit.getLength().inSeconds() * 1.05);
     vs.viewStart = 0.0;
     vs.pixelsPerSecond = juce::jmax (0.5, canvas->getWidth() / len);
+    vs.userMovedView();
     vs.changed();
 }
 
@@ -3464,7 +3639,7 @@ void ArrangeView::timerCallback()
     auto& t = vs.edit.getTransport();
     if (t.isPlaying() || t.isRecording())
     {
-        if (vs.follow && canvas->getWidth() > 0)
+        if (vs.isFollowing() && canvas->getWidth() > 0)
         {
             const float x = vs.timeToX (t.getPosition());
             if (x > canvas->getWidth() * 0.92f || x < 0)
@@ -3495,7 +3670,7 @@ void ArrangeView::updateScrollBars()
 
 void ArrangeView::scrollBarMoved (juce::ScrollBar* sb, double newStart)
 {
-    if (sb == &hScroll) vs.viewStart = newStart;
+    if (sb == &hScroll) { vs.viewStart = newStart; vs.userMovedView(); }
     else vs.scrollY = (int) newStart;
     vs.changed();
 }

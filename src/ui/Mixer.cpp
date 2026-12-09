@@ -1,6 +1,8 @@
 #include "Mixer.h"
 #include "Theme.h"
 #include "PluginMenu.h"
+#include "Material.h"
+#include "DropLine.h"
 #include "LoudnessMeter.h"
 #include "ProMeters.h"
 #include "../model/Routing.h"
@@ -116,12 +118,17 @@ public:
         const float frac = juce::jlimit (0.0f, 1.0f, (float) (std::pow (juce::Decibels::decibelsToGain ((double) db), 0.25) / std::pow (2.0, 0.25)));
         g.setColour ((send->isMute() ? colours::textFaint : colours::warn).withAlpha (0.45f));
         g.fillRoundedRectangle (r.withWidth (r.getWidth() * frac), 2.0f);
-        g.setFont (font (10.0f));
+        // the level keeps its room on the right; the bus name fits in what is left (never under it)
+        const auto level = send->isMute() ? juce::String ("mute") : (db <= -95.0f ? juce::String ("-inf") : juce::String (db, 1));
+        auto area = getLocalBounds().reduced (4, 0);
+        const auto valueFont = mono (9.5f);
+        const int valueWidth = (int) std::ceil (juce::GlyphArrangement::getStringWidth (valueFont, level)) + 2;
+        g.setFont (valueFont);
         g.setColour (colours::text);
-        g.drawText (send->getBusName() + (preFader ? " pre" : ""), getLocalBounds().reduced (4, 0), juce::Justification::centredLeft, true);
-        g.setFont (mono (9.5f));
-        g.drawText (send->isMute() ? juce::String ("mute") : (db <= -95.0f ? juce::String ("-inf") : juce::String (db, 1)),
-                    getLocalBounds().reduced (4, 0), juce::Justification::centredRight, false);
+        g.drawText (level, area.removeFromRight (valueWidth), juce::Justification::centredRight, false);
+        area.removeFromRight (3);
+        g.setFont (font (10.0f));
+        g.drawFittedText (send->getBusName() + (preFader ? " pre" : ""), area, juce::Justification::centredLeft, 1, 0.75f);
     }
 
     void mouseDown (const juce::MouseEvent& e) override
@@ -295,6 +302,7 @@ public:
             meter.setSource (vs.meters ? vs.meters->coreFor (&ctx->masterLevels, true) : nullptr, vs.meters);
 
         if (pluginSignature() != shownSignature) rebuildInserts();
+        else for (auto* sl : inserts) sl->update();          // bypass and open window, as they change
         if (track)
         {
             if (sendSignature() != shownSends) rebuildSends();
@@ -309,15 +317,46 @@ public:
         if (gone()) { g.fillAll (colours::panel); return; }
         const bool sel = track && vs.selection.isSelected (track);
         const bool bus = track && tonkori::routing::isBus (*track);
-        g.setColour (sel ? colours::panelHi : (bus ? colours::panel.brighter (0.04f) : colours::panel));
-        g.fillRect (getLocalBounds().reduced (1, 0));
+        material::fill (g, *this, getLocalBounds().reduced (1, 0), sel ? colours::panelHi : (bus ? colours::panel.brighter (0.04f) : colours::panel),
+                        colours::schemeName);
         g.setColour (track ? (bus ? colours::warn : colours::trackColourFor (track->getColour(), (int) track->state.getProperty ("tkColourSlot", -1), index)) : colours::accent);
         g.fillRect (1, 0, getWidth() - 2, 3);
-        g.setColour (colours::line);
-        g.drawVerticalLine (getWidth() - 1, 0.0f, (float) getHeight());
+        // the dividers keep an ondulatoire rhythm (La Tourette's glazing), not an even beat
+        const float w = track ? material::mullionWeight (index) : 1.0f;
+        g.setColour (colours::lineStrong.withMultipliedAlpha (0.45f + 0.55f * w));
+        g.fillRect ((float) getWidth() - (w >= 1.0f ? 2.0f : 1.0f), 0.0f, w >= 1.0f ? 2.0f : 1.0f, (float) getHeight());
     }
 
     void mouseDown (const juce::MouseEvent&) override { if (track) vs.selection.selectOnly (track); }
+
+    /** For the robot: which track a strip shows, by its ID. */
+    void tagForRobot() { if (track) { setComponentID ("mixer.strip"); getProperties().set ("track", track->itemID.toString()); } }
+
+    // drag a strip (by its name or its background) sideways: the track moves there on release,
+    // in the Arrangement too
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (! track || gone() || e.mods.isPopupMenu()) return;
+        if (e.eventComponent != this && e.eventComponent != &name) return;
+        if (reorder.active || std::abs (e.getDistanceFromDragStartX()) > 8)
+        {
+            reorder.update (*this, e.getEventRelativeTo (this), false);
+            setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+        }
+    }
+
+    void finishReorder()
+    {
+        const int to = reorder.finish (*this);
+        setMouseCursor (juce::MouseCursor::NormalCursor);
+        if (to < 0 || ! track || gone()) return;
+        te::AudioTrack::Ptr keep (track.get());
+        auto& edit = vs.edit;
+        edit.getUndoManager().beginNewTransaction ("Move track");
+        if (tonkori::trackorder::moveToIndex (edit, *keep, to))
+            tonkori::safety::note ("Move track " + keep->getName() + " to position " + juce::String (to + 1) + " (mixer)");
+        // this strip is replaced on the mixer's next tick: nothing after this touches it
+    }
 
     void resized() override
     {
@@ -388,12 +427,13 @@ private:
     };
     TrackHandle track;
     int index;
+    tonkori::ui::ReorderDrag<ChannelStrip> reorder;
 
     bool gone() const { return ! track.master && track.get() == nullptr; }
     juce::Label name, db;
     juce::Slider fader, pan;
     juce::TextButton mute { "M" }, solo { "S" }, arm { "R" }, addInsert, addSend, output;
-    juce::OwnedArray<juce::TextButton> inserts;
+    juce::OwnedArray<InsertSlot> inserts;
     juce::OwnedArray<SendRow> sendSliders;
     juce::String shownSignature, shownSends;
     std::unique_ptr<LoudnessMeter> loudness;
@@ -402,7 +442,7 @@ private:
     juce::String pluginSignature() const
     {
         juce::String sig;
-        for (auto* p : currentPlugins()) sig << p->itemID.toString() << (p->isEnabled() ? "+" : "-") << ";";
+        for (auto* p : currentPlugins()) sig << p->itemID.toString() << ";";
         return sig;
     }
 
@@ -530,13 +570,12 @@ void showSendMenu (int i)
         shownSignature = pluginSignature();
         for (auto* p : currentPlugins())
         {
-            auto* b = inserts.add (new juce::TextButton (slotName (*p)));
-            b->setWantsKeyboardFocus (false);
-            b->setColour (juce::TextButton::buttonColourId, p->isEnabled() ? colours::accent.withAlpha (0.25f) : colours::panelHi);
-            te::Plugin::Ptr ptr (p);
-            b->onClick = [ptr] { if (! juce::ModifierKeys::currentModifiers.isPopupMenu()) ptr->showWindowExplicitly(); };
-            b->setTooltip ("Click: open editor - right-click: bypass / remove");
-            b->addMouseListener (this, false);
+            auto* b = inserts.add (new InsertSlot (*p));
+            b->onRightClick = [safe = Safe (this)] (InsertSlot& slot)
+            {
+                if (safe == nullptr || safe->gone()) return;
+                if (auto* pl = slot.getPlugin()) showPluginSlotMenu (*pl, &slot, safe->rebuildLater());
+            };
             addAndMakeVisible (b);
             if (inserts.size() >= 6) break;
         }
@@ -545,10 +584,8 @@ void showSendMenu (int i)
 
     void mouseUp (const juce::MouseEvent& e) override
     {
+        if (reorder.active) { finishReorder(); return; }
         if (! e.mods.isPopupMenu()) return;
-        for (int i = 0; i < inserts.size(); ++i)
-            if (e.eventComponent == inserts[i])
-                if (auto* p = currentPlugins()[i]) { showPluginSlotMenu (*p, inserts[i], rebuildLater()); return; }
         if (e.eventComponent == this || e.eventComponent == &name || e.eventComponent == &meter || e.eventComponent == &db)
             showStripMenu();
     }
@@ -633,7 +670,7 @@ Mixer::~Mixer() = default;
 
 void Mixer::paint (juce::Graphics& g)
 {
-    g.fillAll (colours::bg);
+    material::fill (g, *this, getLocalBounds(), colours::bg, colours::schemeName);
     g.setColour (colours::lineStrong);
     g.drawHorizontalLine (0, 0.0f, (float) getWidth());
 }
@@ -643,7 +680,10 @@ void Mixer::rebuild()
     channelStrips.clear();
     shown = te::getAudioTracks (vs.edit);
     for (int i = 0; i < shown.size(); ++i)
+    {
         strips.addAndMakeVisible (channelStrips.add (new ChannelStrip (vs, shown[i], i)));
+        channelStrips.getLast()->tagForRobot();
+    }
 
     if (master == nullptr)
     {

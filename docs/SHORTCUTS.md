@@ -54,7 +54,7 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 | Duplicate (placed after the selection) | Cmd D | ✓ |
 | Delete clip or track | Delete | ✓ |
 | Select all clips | Cmd A | ✓ |
-| Rename clip or track | Cmd R | ✓ |
+| Rename clip, track or marker (the name is selected, ready to type; Enter keeps, Esc cancels) | Opt R or Cmd R | Tonkori (Opt R), ✓ (Cmd R) |
 | Split at insert marker, or at both edges of the time selection | Cmd E | ✓ |
 | Spot clip (type its exact start) | Cmd Opt P | Pro Tools |
 | Insert silence (loop length if the loop is on, else 1 bar) | Cmd I | ✓ |
@@ -71,7 +71,7 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 |---|---|---|
 | Loop selection / toggle loop (time selection, clips, or a 4-bar default) | Cmd L | ✓ |
 | Punch in/out on the loop range | Cmd Shift P | Tonkori |
-| Follow playhead | Cmd Shift F | ✓ |
+| Follow playhead (a zoom or scroll while playing pauses it; Play or this key resumes it) | Cmd Shift F | ✓ |
 | Show/hide Inspector, Mixer | Cmd Opt I, Cmd Opt M | ✓ |
 | Select loop range as a time selection | Cmd Shift L | ✓ |
 | Set loop start / end at insert marker | Cmd F10 / Cmd F11 | ✓ |
@@ -79,6 +79,7 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 | Optimize arrangement width | W | ✓ |
 | Zoom to selection / zoom back | Z / X | ✓ |
 | Full screen | Ctrl Cmd F | ✓ |
+| Larger text / smaller text (four sizes, all windows) | Ctrl Opt = / Ctrl Opt − | Tonkori |
 
 ## Tracks
 
@@ -207,7 +208,7 @@ Pro Tools' own keys for these commands. Everything else keeps its Live key.
 | Fade Editor... | Cmd F |
 | Create Fades / Crossfade from Selection | Ctrl Cmd F or F |
 | Insert Silence | Shift Cmd E |
-| Rename | Shift Cmd R |
+| Rename | Opt R or Shift Cmd R |
 | Deactivate Selection | Cmd M |
 | Nudge Left | , or Keypad − |
 | Nudge Right | . or Keypad + |
@@ -255,7 +256,7 @@ Pro Tools' own keys for these commands. Everything else keeps its Live key.
 | Trim Clip End to Cursor | Cmd ] |
 | Crossfade Editor... | Opt X |
 | Create Fades / Crossfade from Selection | Ctrl Opt X |
-| Rename | Shift N |
+| Rename | Opt R or Shift N |
 | Deactivate Selection | Ctrl M |
 | Nudge Left | Opt ← |
 | Nudge Right | Opt → |

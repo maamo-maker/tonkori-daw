@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "Theme.h"
+#include "Material.h"
 #include "ViewState.h"
 
 /*  The floating transport (View > Floating Transport): a large counter in timecode, bars|beats,
@@ -74,7 +75,7 @@ namespace tonkori::ui
 
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (colours::bg);
+            material::fill (g, *this, getLocalBounds(), colours::bg, colours::schemeName);
             g.setColour (colours::panel);
             g.fillRoundedRectangle (well.toFloat(), 8.0f);
             g.setColour (colours::line);

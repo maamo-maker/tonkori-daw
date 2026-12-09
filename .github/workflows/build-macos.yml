@@ -49,7 +49,12 @@ jobs:
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            "-DCMAKE_C_FLAGS=-g" "-DCMAKE_CXX_FLAGS=-g" \
+            -DTONKORI_BUILD_NUMBER=${{ github.run_number }} \
+            -DTONKORI_COMMIT=${{ github.sha }}
+          # -g: debug information for the dSYM published with each release, so a crash report's
+          # addresses read as function, file and line (atos -o ... -l <load address>)
 
       - name: Build
         run: cmake --build build --config Release --target TonkoriDAW TonkoriSelfTest TonkoriNotes_AU TonkoriNotes_VST3 -j 4
@@ -85,14 +90,14 @@ jobs:
           "$PV" --strictness-level 5 --timeout-ms 300000 --validate ~/Library/Audio/Plug-Ins/VST3/"Tonkori Notes.vst3" 2>&1 | tee pluginval.txt
           "$PV" --strictness-level 5 --timeout-ms 300000 --validate ~/Library/Audio/Plug-Ins/Components/"Tonkori Notes.component" 2>&1 | tee -a pluginval.txt
 
-      - name: Robot tests on this Mac (every File menu function; every menu command and the mixer while playing; 3 minutes of random editing while playing)
+      - name: Robot tests on this Mac (every File menu function; every menu command and the mixer while playing; 3 minutes of random editing while playing; the File menu again with freed memory scribbled)
         # Reported in robot.txt on the release; not yet a gate (first runs on the build Mac).
         continue-on-error: true
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: |
           APP=$(find build -name "Tonkori DAW.app" -type d -maxdepth 4 | head -1)
           BIN="$APP/Contents/MacOS/Tonkori DAW"
-          mkdir -p "$RUNNER_TEMP/robot-fm" "$RUNNER_TEMP/robot-menus" "$RUNNER_TEMP/robot-chaos" robot-shots
+          mkdir -p "$RUNNER_TEMP/robot-fm" "$RUNNER_TEMP/robot-menus" "$RUNNER_TEMP/robot-chaos" "$RUNNER_TEMP/robot-scribble" robot-shots
           # run_robot NAME LIMIT_SECONDS ARGS...: a watchdog kills a run that hangs, after a screenshot
           run_robot () {
             local name=$1 limit=$2; shift 2
@@ -113,6 +118,11 @@ jobs:
           run_robot fm 480 --robot filemenu dir="$RUNNER_TEMP/robot-fm"; FM=$?
           run_robot menus 1200 --robot menus dir="$RUNNER_TEMP/robot-menus"; MN=$?
           run_robot chaos 540 --robot chaos seconds=180 seed=${{ github.run_number }} dir="$RUNNER_TEMP/robot-chaos"; CH=$?
+          # macOS's allocator fills freed memory with 0x55: a use of freed memory then crashes
+          # (and is reported) instead of passing by luck
+          export MallocScribble=1 MallocPreScribble=1
+          run_robot scribble 480 --robot filemenu dir="$RUNNER_TEMP/robot-scribble"; SC=$?
+          unset MallocScribble MallocPreScribble
           set -e
           {
             echo "Robot tests, build ${{ github.run_number }} ($(sw_vers -productVersion), $(uname -m))"
@@ -127,11 +137,13 @@ jobs:
             fi
             echo; echo "== Chaos, seed ${{ github.run_number }} (exit $CH)"
             tail -60 "$RUNNER_TEMP/robot-chaos/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-chaos/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-chaos.log"; }
-            for f in ~/Library/Logs/"Tonkori DAW"/crash*.txt; do [ -f "$f" ] && { echo; echo "== $f"; cat "$f"; }; done
+            echo; echo "== File menu with freed memory scribbled (exit $SC)"
+            cat "$RUNNER_TEMP/robot-scribble/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-scribble/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-scribble.log"; }
+            for f in ~/Library/Logs/"Tonkori DAW"/crash*.txt ~/Library/Logs/"Tonkori DAW"/freeze*.txt ~/Library/Logs/"Tonkori DAW"/stall*.txt; do [ -f "$f" ] && { echo; echo "== $f"; cat "$f"; }; done
             true                                                  # no crash logs is the good case (set -e)
           } > robot.txt 2>&1
           tail -120 robot.txt
-          test $FM -eq 0 && test $MN -eq 0 && test $CH -eq 0
+          test $FM -eq 0 && test $MN -eq 0 && test $CH -eq 0 && test $SC -eq 0
 
       - name: Robot screenshots
         if: always()
@@ -163,6 +175,12 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist" || true
           lipo -info "$APP/Contents/MacOS/Tonkori DAW"
           VERSION=$(grep -m1 "project(TonkoriDAW VERSION" CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
+          # the symbols for this exact binary: a crash report's addresses become names and lines
+          DSYM="Tonkori-DAW-${VERSION}-build${{ github.run_number }}.dSYM"
+          dsymutil "$APP/Contents/MacOS/Tonkori DAW" -o "$DSYM"
+          dwarfdump --uuid "$DSYM"
+          ditto -c -k --keepParent "$DSYM" "$DSYM.zip"
+          echo "dsym=$DSYM.zip" >> "$GITHUB_OUTPUT"
           NAME="Tonkori-DAW-${VERSION}-build${{ github.run_number }}-macOS-arm64.zip"
           ditto -c -k --keepParent "$APP" "$NAME"
           echo "zip=$NAME" >> "$GITHUB_OUTPUT"
@@ -192,6 +210,7 @@ jobs:
           files: |
             ${{ steps.pkg.outputs.zip }}
             ${{ steps.pkg.outputs.notes }}
+            ${{ steps.pkg.outputs.dsym }}
             pluginval.txt
             auval.txt
             Tonkori-DAW-Shortcuts.pdf
@@ -201,7 +220,8 @@ jobs:
             Apple Silicon build for macOS 13 (Ventura) and later.
             Commit: ${{ github.sha }}
 
-            selftest.txt is the engine test report from this exact build; robot.txt is the robot's report (every File menu function, then 3 minutes of random editing while playing, on the build machine).
+            selftest.txt is the engine test report from this exact build; robot.txt is the robot's report (every File menu function, every menu command and the mixer while playing, 3 minutes of random editing while playing, and the File menu again with freed memory scribbled, on the build machine).
+            The .dSYM zip holds this build's symbols: with it, a crash report's addresses read as function names and lines.
             Tonkori-DAW-Shortcuts.pdf is the printable shortcut booklet (all four sets); it is also in Help > Shortcut Booklet.
             Tonkori Notes (AU + VST3, ARA 2) is inside the app and installs itself on first launch; the Tonkori-Notes zip is the same plug-in on its own.
             auval.txt and pluginval.txt are Apple's and Tracktion's validation reports for it.

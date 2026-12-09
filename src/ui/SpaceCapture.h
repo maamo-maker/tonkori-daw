@@ -49,7 +49,7 @@ namespace tonkori::ui
             addAndMakeVisible (capture);
             capture.setButtonText ("Capture");
             capture.setComponentID ("capture.start");
-            capture.onClick = [this] { start(); };
+            capture.onClick = [this] { if (run != nullptr) stopByUser(); else start(); };      // Capture becomes Stop while sweeping
             status.setJustificationType (juce::Justification::topLeft);
             status.setFont (font (12.5f));
             status.setColour (juce::Label::textColourId, colours::text);
@@ -161,7 +161,20 @@ namespace tonkori::ui
             run = std::make_unique<acoustics::PlayRecord> (std::vector<int> { pass[passIndex] }, micsUsed, std::move (sig),
                                                             (int) sweep.signal.size() + tailSamples + (int) (sweep.rate * 0.5), false);
             engine.getDeviceManager().deviceManager.addAudioCallback (run.get());
-            capture.setEnabled (false);
+            capture.setButtonText ("Stop");
+            grabKeyboardFocus();
+        }
+
+        void stopByUser()
+        {
+            stop();
+            say ("Capture stopped. Nothing was saved.");
+        }
+
+        bool keyPressed (const juce::KeyPress& k) override
+        {
+            if (k == juce::KeyPress::escapeKey && run != nullptr) { stopByUser(); return true; }
+            return false;
         }
 
         void step()
@@ -175,12 +188,12 @@ namespace tonkori::ui
             {
                 float top = 0;
                 for (auto x : run->recording ((size_t) m)) top = juce::jmax (top, std::abs (x));
-                if (top < 1.0e-4f) { run.reset(); capture.setEnabled (true); return say ("A microphone heard nothing: check its input, phantom power and gain."); }
+                if (top < 1.0e-4f) { run.reset(); capture.setButtonText ("Capture"); return say ("A microphone heard nothing: check its input, phantom power and gain."); }
                 irs.push_back (acoustics::deconvolve (sweep, run->recording ((size_t) m), tailSamples + (int) (sweep.rate * 0.5)));
             }
             run.reset();
             if (++passIndex < pass.size()) { beginPass(); return; }
-            capture.setEnabled (true);
+            capture.setButtonText ("Capture");
             save();
         }
 
@@ -188,6 +201,7 @@ namespace tonkori::ui
         {
             if (run != nullptr) engine.getDeviceManager().deviceManager.removeAudioCallback (run.get());
             run.reset();
+            capture.setButtonText ("Capture");
         }
 
         void save()

@@ -574,6 +574,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M16Tests.inc"
 #include "M17Tests.inc"
 #include "M18Tests.inc"
+#include "M19Tests.inc"
+#include "M20Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -586,6 +588,7 @@ int main (int argc, char* argv[])
         for (int i = 0; i < argc; ++i) args.add (argv[i]);
         if (args.contains (tonkori::scan::flag)) return tonkori::scan::runChildScan (args);
         if (args.contains (crashChildFlag)) return crashChildMain();
+        if (const int i = args.indexOf (reporttest::childFlag); i >= 0) return reporttest::childMain (args[i + 1]);
     }
     tonkori::EngineProfile::applyGlobal();
 
@@ -711,6 +714,19 @@ int main (int argc, char* argv[])
                 themetest::schemeTests();
                 themetest::choiceTests();
                 themetest::measureAndTypeTests();
+            }
+            if (all || only.contains ("42"))
+            {
+                std::cout << "[42] Readable crashes: stack from the signal's registers, thread, build, freeze and stall reports" << std::endl;
+                reporttest::tests (dir);
+            }
+            if (all || only.contains ("43"))
+            {
+                std::cout << "[43] Editing: a dropped clip overwrites what it lands on; tracks reorder by drag; MIDI editing fuzzed while playing" << std::endl;
+                droptest::tests (engine, dir);
+                ordertest::tests (engine, dir);
+                midiholdtest::tests (engine, dir);
+                midifuzz::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

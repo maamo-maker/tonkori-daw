@@ -119,7 +119,7 @@ bool MainComponent::renderCdImage (const cdl::Mapped& m, const juce::File& wav, 
     const double to = juce::jmax (m.renderStart + 0.05, m.end);
     auto rendered = renderRange ({ te::TimePosition::fromSeconds (m.renderStart), te::TimePosition::fromSeconds (to) }, floatFile, 32,
                                  te::getAllTracks (*edit), true);
-    if (! rendered.existsAsFile()) { error = "The mix could not be rendered."; return false; }
+    if (! rendered.existsAsFile()) { error = tonkori::progressWasCancelled() ? "Cancelled" : "The mix could not be rendered."; return false; }
 
     tonkori::cdimage::Spec spec;
     spec.floatRender = rendered;
@@ -142,7 +142,7 @@ void MainComponent::exportDdp()
     if (! checkCdLayout ("Export DDP", m)) return;
     auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
     start.createDirectory();
-    chooser = makeChooser ("Export DDP: name the folder for the fileset", start.getChildFile (edit->getName() + " DDP"), "");
+    chooser = makeChooser ("Export DDP: name the folder for the fileset", start.getChildFile (exportName() + " DDP"), "");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
                           [this, m] (const juce::FileChooser& fc)
     {
@@ -168,9 +168,11 @@ void MainComponent::exportDdp()
         }
 
         const auto wav = folder.getSiblingFile (folder.getFileName() + " (CD image, temporary).wav");
+        const bool hadFolder = folder.isDirectory();
         juce::String error;
         if (! renderCdImage (m, wav, cdDitherShape(), error))
         {
+            if (cancelledSo ("DDP export")) return;
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Export DDP", error);
             return;
         }
@@ -191,6 +193,14 @@ void MainComponent::exportDdp()
         });
         wav.deleteFile();
 
+        if (tonkori::progressWasCancelled() && ! (written.ok() && back.ok()))
+        {
+            // the unfinished fileset's files go; the folder too, if this export made it
+            for (auto& f : folder.findChildFiles (juce::File::findFiles, false)) f.deleteFile();
+            if (! hadFolder) folder.deleteFile();
+            cancelledSo ("DDP export");
+            return;
+        }
         if (! written.ok())
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Export DDP", "The DDP fileset could not be written:\n" + written.error);
@@ -228,7 +238,7 @@ void MainComponent::exportCdWav()
     if (! checkCdLayout ("Export WAV + cue", m)) return;
     auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
     start.createDirectory();
-    chooser = makeChooser ("Export the CD image (16-bit WAV and cue sheet)", start.getChildFile (edit->getName() + ".wav"), "*.wav");
+    chooser = makeChooser ("Export the CD image (16-bit WAV and cue sheet)", start.getChildFile (exportName() + ".wav"), "*.wav");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
                           [this, m] (const juce::FileChooser& fc)
     {
@@ -237,6 +247,7 @@ void MainComponent::exportCdWav()
         juce::String error;
         if (! renderCdImage (m, wav, cdDitherShape(), error))
         {
+            if (cancelledSo ("CD image export")) return;
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Export WAV + cue", error);
             return;
         }
@@ -259,6 +270,7 @@ void MainComponent::verifyDdp()
         if (f == juce::File()) return;
         cdm::ReadResult r;
         runWithProgress ("Verifying the DDP fileset...", [&] (std::function<bool (double)> progress) { r = cdm::readFileset (f, true, progress); return r.ok(); });
+        if (cancelledSo ("DDP verification")) return;
         juce::String text;
         if (! r.ok()) text << "This fileset can't be used:\n" << r.error;
         else
@@ -288,6 +300,7 @@ void MainComponent::importDdp()
         if (f == juce::File() || edit == nullptr) return;
         cdm::ReadResult r;
         runWithProgress ("Reading and verifying the DDP fileset...", [&] (std::function<bool (double)> progress) { r = cdm::readFileset (f, true, progress); return r.ok(); });
+        if (cancelledSo ("DDP import")) return;
         if (! r.ok())
         {
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Import DDP", "This fileset can't be imported:\n" + r.error);
@@ -329,6 +342,7 @@ void MainComponent::importDdp()
         if (! copied)
         {
             wav.deleteFile();
+            if (cancelledSo ("DDP import")) return;
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Import DDP", "The image could not be copied into the session.");
             return;
         }
@@ -409,10 +423,11 @@ void MainComponent::burnCd()
             juce::String error;
             if (! renderCdImage (m, wav, cdDitherShape(), error))
             {
+                if (cancelledSo ("Burn")) return;
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Burn Audio CD", error);
                 return;
             }
-            tonkori::cdburn::burn (burnSpec (m.disc, wav, 44, edit->getName() + ": " + cdm::describe (m.disc)), finished (wav));
+            tonkori::cdburn::burn (burnSpec (m.disc, wav, 44, exportName() + ": " + cdm::describe (m.disc)), finished (wav));
             return;
         }
 
@@ -425,6 +440,7 @@ void MainComponent::burnCd()
             if (f == juce::File()) return;
             cdm::ReadResult r;
             runWithProgress ("Checking the DDP fileset...", [&] (std::function<bool (double)> progress) { r = cdm::readFileset (f, true, progress); return r.ok(); });
+            if (cancelledSo ("Burn")) return;
             if (! r.ok())
             {
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Burn Audio CD", "This fileset can't be burned:\n" + r.error);

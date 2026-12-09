@@ -12,10 +12,10 @@ void MainComponent::onPluginCrashed (te::ExternalPlugin& p)
     {
         if (auto* w = dynamic_cast<PluginWindow*> (p.windowState->pluginWindow.get()))
             if (auto* e = w->getEditor()) e->abandonAfterCrash();
-        p.windowState->closeWindowExplicitly();
+        p.windowState->hideWindowForShutdown();
     }
 
-    autosaveNow();
+    autosaveNow (false);         // not asking the plug-ins: one of them just crashed
     statusBar.flashMessage (name + " " + what + ": switched off, the session plays on");
     juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, name + " crashed",
         name + " " + what + ".\n\n"
@@ -24,15 +24,40 @@ void MainComponent::onPluginCrashed (te::ExternalPlugin& p)
         "Save your work, then quit and reopen Tonkori DAW before using " + name + " again.");
 }
 
-void MainComponent::autosaveNow()
+/** Autosave: the session is copied in memory here (quick), then written by a background thread,
+    so a slow or sleeping drive never holds up the interface. Each autosave is kept, timestamped,
+    in Session File Backups/Autosaves (the last 20), and the newest is also "<name> (autosave).tki"
+    (what the recovery offer reads). While the session plays, the plug-ins aren't asked for their
+    settings (that pauses each one for a moment): the copy has their settings as last saved. */
+void MainComponent::autosaveNow (bool askPlugins)
 {
     if (edit == nullptr) return;
     const auto file = tonkori::session::editFile (*edit);
     if (file == juce::File()) return;
-    const auto dest = tonkori::safety::autosaveFor (file);
-    dest.getParentDirectory().createDirectory();
-    if (tonkori::session::saveCopy (*edit, dest, false))
-        lastAutosave = juce::Time::getMillisecondCounterHiRes();
+    if (askPlugins) edit->flushState();
+    auto copy = edit->state.createCopy();
+    tonkori::session::forEachSource (copy, [this] (juce::ValueTree& v, const juce::Identifier& id)
+    {
+        // full paths: the autosave sits in another folder than the session
+        const auto src = v.getProperty (id).toString();
+        if (src.isEmpty() || juce::File::isAbsolutePath (src)) return;
+        const auto f = te::SourceFileReference::findFileFromString (*edit, src);
+        if (f.existsAsFile()) v.setProperty (id, f.getFullPathName(), nullptr);
+    });
+    auto xml = copy.createXml();
+    if (xml == nullptr) return;
+    const auto text = xml->toString();
+    lastAutosave = juce::Time::getMillisecondCounterHiRes();
+    const auto latest = tonkori::safety::autosaveFor (file);
+    const auto rolling = tonkori::safety::autosavesFolder (file)
+                            .getChildFile (file.getFileNameWithoutExtension() + " " + juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S") + ".tki");
+    autosaveWriter.addJob ([text, latest, rolling, file]
+    {
+        tonkori::safety::writeAtomically (rolling, text);
+        tonkori::safety::writeAtomically (latest, text);
+        auto list = tonkori::safety::rollingAutosaves (file);
+        for (int i = 20; i < list.size(); ++i) list[i].deleteFile();
+    });
 }
 
 void MainComponent::autosaveIfDue()
@@ -40,8 +65,10 @@ void MainComponent::autosaveIfDue()
     if (edit == nullptr) return;
     const double now = juce::Time::getMillisecondCounterHiRes();
     if (now - lastAutosave < autosaveIntervalMs) return;
-    lastAutosave = now;
-    if (edit->hasChangedSinceSaved()) autosaveNow();
+    if (! edit->hasChangedSinceSaved()) { lastAutosave = now; return; }
+    const bool playing = edit->getTransport().isPlaying() || edit->getTransport().isRecording();
+    // while playing: at the usual interval, without asking the plug-ins; stopped: everything
+    autosaveNow (! playing);
 }
 
 void MainComponent::offerRecoveryIfNeeded (const tonkori::safety::LastRun& last)
@@ -51,7 +78,7 @@ void MainComponent::offerRecoveryIfNeeded (const tonkori::safety::LastRun& last)
     const bool hasAutosave = tonkori::safety::autosaveIsNewer (session);
 
     juce::String text;
-    text << "Tonkori DAW didn't quit normally last time";
+    text << (last.froze ? "Tonkori DAW stopped responding last time and was ended" : "Tonkori DAW didn't quit normally last time");
     if (last.report.existsAsFile())
     {
         auto lines = juce::StringArray::fromLines (last.report.loadFileAsString());
@@ -87,10 +114,12 @@ void MainComponent::offerRecoveryIfNeeded (const tonkori::safety::LastRun& last)
     auto* aw = new juce::AlertWindow ("Tonkori DAW quit unexpectedly", text, juce::MessageBoxIconType::WarningIcon);
     if (hasAutosave) aw->addButton ("Recover Autosave", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton (hasAutosave ? "Keep the Saved Version" : "OK", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    if (last.report.existsAsFile()) aw->addButton ("Show Crash Report", 2);
+    if (last.report.existsAsFile()) aw->addButton (last.froze ? "Show Freeze Report" : "Show Crash Report", 2);
+    if (! tonkori::safety::rollingAutosaves (session).isEmpty()) aw->addButton ("Show All Autosaves", 3);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, session, report = last.report] (int r)
     {
         if (r == 2) { tonkori::reveal (report); return; }
+        if (r == 3) { tonkori::reveal (tonkori::safety::autosavesFolder (session)); return; }
         if (r != 1 || edit == nullptr) return;
         tonkori::session::backupBeforeSave (session);
         tonkori::safety::autosaveFor (session).copyFileTo (session);

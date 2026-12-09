@@ -34,7 +34,14 @@ juce_add_gui_app(TonkoriDAW
 
 juce_generate_juce_header(TonkoriDAW)
 
+# Build number and commit (CI passes them; a local build says "local"). Only BuildInfo.cpp
+# includes the generated header, so a new number recompiles one small file.
+set(TONKORI_BUILD_NUMBER "local" CACHE STRING "Build number (the CI run number)")
+set(TONKORI_COMMIT "" CACHE STRING "Commit the build was made from")
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/safety/BuildInfo.h.in ${CMAKE_BINARY_DIR}/generated/TonkoriBuildInfo.h @ONLY)
+
 set(TONKORI_ENGINE_SOURCES
+    src/safety/BuildInfo.cpp
     src/dsd/DsdDecoder.cpp
     src/model/FadeSpec.cpp
     src/engine/Loudness.cpp
@@ -96,7 +103,7 @@ if (NOT EXISTS ${FFMPEG_DIR}/lib/libavformat.a)
 endif()
 
 function(tonkori_configure target)
-    target_include_directories(${target} PRIVATE src ${FFMPEG_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/libs)
+    target_include_directories(${target} PRIVATE src ${FFMPEG_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/libs ${CMAKE_BINARY_DIR}/generated)
     target_compile_definitions(${target} PRIVATE
         JUCE_MODAL_LOOPS_PERMITTED=1
         JUCE_STRICT_REFCOUNTEDPOINTER=1

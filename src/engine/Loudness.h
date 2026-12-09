@@ -108,9 +108,10 @@ namespace tonkori::loudness
     };
 
     /** Offline analysis of a whole buffer (used for exports and the self-test). */
-    struct Result { double integrated, shortTermMax, momentaryMax, lra, truePeakDb; };
+    struct Result { double integrated, shortTermMax, momentaryMax, lra, truePeakDb; bool complete = true; };
     Result analyse (const juce::AudioBuffer<float>&, double sampleRate);
-    Result analyse (const juce::File&, juce::AudioFormatManager&);
+    /** progress (0..1) returns false to stop: the result then has complete = false. */
+    Result analyse (const juce::File&, juce::AudioFormatManager&, std::function<bool (double)> progress = {});
 
     juce::String describe (const Result&);
 }

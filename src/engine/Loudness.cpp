@@ -205,7 +205,7 @@ namespace tonkori::loudness
         return { stats.integrated(), stats.maxShortTerm(), stats.maxMomentary(), stats.loudnessRange(), stats.truePeakDb() };
     }
 
-    Result analyse (const juce::File& f, juce::AudioFormatManager& fm)
+    Result analyse (const juce::File& f, juce::AudioFormatManager& fm, std::function<bool (double)> progress)
     {
         std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
         if (r == nullptr) return { -INFINITY, -INFINITY, -INFINITY, 0, -INFINITY };
@@ -220,6 +220,8 @@ namespace tonkori::loudness
             const int n = (int) juce::jmin ((juce::int64) buf.getNumSamples(), r->lengthInSamples - pos);
             r->read (&buf, 0, n, pos, true, true);
             core.process (buf.getArrayOfReadPointers(), nch, n, [&] (double ms, float tp) { stats.addSubBlock (ms, tp); });
+            if (progress && ! progress ((double) (pos + n) / (double) juce::jmax ((juce::int64) 1, r->lengthInSamples)))
+                return { stats.integrated(), stats.maxShortTerm(), stats.maxMomentary(), stats.loudnessRange(), stats.truePeakDb(), false };
         }
         return { stats.integrated(), stats.maxShortTerm(), stats.maxMomentary(), stats.loudnessRange(), stats.truePeakDb() };
     }

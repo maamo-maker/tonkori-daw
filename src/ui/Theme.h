@@ -240,28 +240,54 @@ namespace tonkori::ui
         }
     };
 
+    /** A name field opens ready to type: focused, its text selected; Return confirms, Escape
+        cancels (the dialog's buttons carry those keys). Call before the dialog is shown. */
+    inline void focusField (juce::AlertWindow& aw, const juce::String& field)
+    {
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<juce::AlertWindow> (&aw), field]
+        {
+            if (safe == nullptr) return;
+            if (auto* ed = safe->getTextEditor (field)) { ed->grabKeyboardFocus(); ed->selectAll(); }
+        });
+    }
+
+    //==============================================================================
+    /** Text size (Settings > Appearance, View > Text Size): every size below is multiplied by
+        it. Standard 1.0, Large 1.12 (the default), Larger 1.25, Largest 1.4. */
+    inline float textScale = 1.12f;
+    inline const std::array<float, 4>& textScaleSteps() { static const std::array<float, 4> s { 1.0f, 1.12f, 1.25f, 1.4f }; return s; }
+    inline const char* textScaleName (int step) { static const char* n[] { "Standard", "Large", "Larger", "Largest" }; return n[juce::jlimit (0, 3, step)]; }
+    inline int textScaleStep()
+    {
+        int best = 0;
+        for (int i = 0; i < 4; ++i) if (std::abs (textScaleSteps()[(size_t) i] - textScale) < std::abs (textScaleSteps()[(size_t) best] - textScale)) best = i;
+        return best;
+    }
+    /** A height that holds text: grows with the text size, never below the measure. */
+    inline int textRoom (int measureHeight) { return std::max (measureHeight, juce::roundToInt ((float) measureHeight * (0.55f + 0.45f * textScale))); }
+
     inline juce::Font font (float size, bool bold = false)
     {
-        return juce::Font (juce::FontOptions (size, bold ? juce::Font::bold : juce::Font::plain));
+        return juce::Font (juce::FontOptions (size * textScale, bold ? juce::Font::bold : juce::Font::plain));
     }
 
     /** Medium weight: names and values that should read a step above body text. */
     inline juce::Font fontMedium (float size)
     {
         auto& t = Typefaces::get();
-        return t.medium != nullptr ? juce::Font (juce::FontOptions (t.medium).withHeight (size)) : font (size);
+        return t.medium != nullptr ? juce::Font (juce::FontOptions (t.medium).withHeight (size * textScale)) : font (size);
     }
 
     /** Semi-condensed: long names in narrow places, same family. */
     inline juce::Font fontCondensed (float size)
     {
         auto& t = Typefaces::get();
-        return t.condensed != nullptr ? juce::Font (juce::FontOptions (t.condensed).withHeight (size)) : font (size);
+        return t.condensed != nullptr ? juce::Font (juce::FontOptions (t.condensed).withHeight (size * textScale)) : font (size);
     }
 
     inline juce::Font mono (float size, bool bold = false)
     {
-        return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), size, bold ? juce::Font::bold : juce::Font::plain));
+        return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), size * textScale, bold ? juce::Font::bold : juce::Font::plain));
     }
 
     //==============================================================================
@@ -399,8 +425,42 @@ namespace tonkori::ui
 
         juce::Font getTextButtonFont (juce::TextButton&, int h) override
         {
-            return font (juce::jmin (13.0f, (float) h * 0.55f));
+            return font (juce::jmin (13.0f, (float) h * 0.62f / textScale));     // grows with the text size, within the button
         }
+
+        // tooltips at the text size (the default layout has a fixed size)
+        static juce::TextLayout tooltipLayout (const juce::String& text, juce::Colour c)
+        {
+            juce::AttributedString s;
+            s.setJustification (juce::Justification::centred);
+            s.append (text, font (12.5f), c);
+            juce::TextLayout tl;
+            tl.createLayoutWithBalancedLineLengths (s, 420.0f * textScale);
+            return tl;
+        }
+
+        juce::Rectangle<int> getTooltipBounds (const juce::String& tip, juce::Point<int> pos, juce::Rectangle<int> parent) override
+        {
+            const auto tl = tooltipLayout (tip, juce::Colours::black);
+            const int w = (int) (tl.getWidth() + 16.0f), h = (int) (tl.getHeight() + 8.0f);
+            return juce::Rectangle<int> (pos.x > parent.getCentreX() ? pos.x - (w + 12) : pos.x + 24,
+                                         pos.y > parent.getCentreY() ? pos.y - (h + 6) : pos.y + 6, w, h).constrainedWithin (parent);
+        }
+
+        void drawTooltip (juce::Graphics& g, const juce::String& text, int width, int height) override
+        {
+            const auto r = juce::Rectangle<int> (width, height).toFloat();
+            g.setColour (findColour (juce::TooltipWindow::backgroundColourId));
+            g.fillRoundedRectangle (r, 4.0f);
+            g.setColour (findColour (juce::TooltipWindow::outlineColourId));
+            g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+            tooltipLayout (text, findColour (juce::TooltipWindow::textColourId)).draw (g, r.reduced (8.0f, 4.0f));
+        }
+
+        juce::Font getAlertWindowTitleFont() override   { return font (15.0f, true); }
+        juce::Font getAlertWindowMessageFont() override { return font (13.5f); }
+        juce::Font getAlertWindowFont() override        { return font (13.0f); }
+        juce::Font getSliderPopupFont (juce::Slider&) override { return mono (12.0f); }
 
         juce::Font getComboBoxFont (juce::ComboBox&) override             { return font (12.5f); }
         juce::Font getPopupMenuFont() override                           { return font (13.0f); }

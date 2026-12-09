@@ -507,6 +507,7 @@ namespace tonkori::ui
                 aw->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
                 aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
                 const auto spec = current.toString();
+                tonkori::ui::focusField (*aw, "name");
                 aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, spec] (int r)
                 {
                     if (r == 0) return;

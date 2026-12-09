@@ -189,7 +189,7 @@ private:
 
     //==============================================================================
     // Fixtures: audio and MIDI files to import
-    juce::File tone, drums, midi, mono;
+    juce::File tone, drums, midi, mono, hiRate;
 
     void makeFixtures()
     {
@@ -218,6 +218,22 @@ private:
         juce::Random r (7);
         writeWav (drums, 2, 4.0, [&r] (int, int i) { const int k = i % 12000; return k < 2400 ? (r.nextFloat() * 2.0f - 1.0f) * 0.5f * (1.0f - k / 2400.0f) : 0.0f; });
         writeWav (mono, 1, 3.0, [] (int, int i) { return 0.25f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * i / 48000.0); });
+        {
+            // 96 kHz, 90 s: an import that converts its rate for long enough to be cancelled
+            hiRate = fixtures.getChildFile ("robot 96k.wav");
+            if (! hiRate.existsAsFile())
+            {
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::OutputStream> os (hiRate.createOutputStream().release());
+                if (auto w = std::unique_ptr<juce::AudioFormatWriter> (os != nullptr ? wav.createWriterFor (os.get(), 96000.0, 2, 24, {}, 0) : nullptr))
+                {
+                    os.release();
+                    juce::AudioBuffer<float> b (2, 96000);
+                    for (int c = 0; c < 2; ++c) for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (c, i, 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 330.0 * i / 96000.0));
+                    for (int sec = 0; sec < 90; ++sec) w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                }
+            }
+        }
 
         juce::MidiMessageSequence seq;
         const int notes[] { 60, 64, 67, 72, 67, 64, 60, 55 };
@@ -423,7 +439,15 @@ private:
             return true;
         }
 
-        if (findChild<juce::ProgressBar> (top) != nullptr) return true;          // a job is running: wait
+        if (findChild<juce::ProgressBar> (top) != nullptr)                        // a job is running: wait (or Cancel it, as a person would)
+        {
+            if (cancelProgress && age > 150)
+            {
+                if (press (top, [] (const juce::String& s) { return s == "Cancel"; })) ++progressCancels;
+                else log ("  no Cancel button on '" + top->getName() + "'");
+            }
+            return true;
+        }
 
         if (auto* browser = findChild<juce::FileBrowserComponent> (top))
         {
@@ -1370,6 +1394,7 @@ private:
         buildTotalMixSteps();
         buildSpaceSteps();
         buildAppearanceSteps();
+        buildBuild36Steps();
         buildCommandSteps();
     }
 
@@ -1912,6 +1937,476 @@ private:
 
     /** Every command in every menu, three times (a clip selected, a time range, nothing), with the
         session playing: whatever a person might pick live must not bring the app down. */
+    //==============================================================================
+    // Build 36: the pointer's own paths, driven with real mouse events on the real components
+    static void collectById (juce::Component* c, const juce::String& id, juce::Array<juce::Component*>& out)
+    {
+        if (c->getComponentID() == id && c->isShowing()) out.add (c);
+        for (auto* k : c->getChildren()) collectById (k, id, out);
+    }
+
+    /** Showing components with this ID in every window, top to bottom then left to right. */
+    static juce::Array<juce::Component*> allById (const juce::String& id)
+    {
+        juce::Array<juce::Component*> r;
+        auto& desktop = juce::Desktop::getInstance();
+        for (int i = 0; i < desktop.getNumComponents(); ++i) collectById (desktop.getComponent (i), id, r);
+        std::sort (r.begin(), r.end(), [] (juce::Component* a, juce::Component* b)
+        {
+            const auto pa = a->getScreenPosition(), pb = b->getScreenPosition();
+            return pa.y != pb.y ? pa.y < pb.y : pa.x < pb.x;
+        });
+        return r;
+    }
+
+    static void collectSlots (juce::Component* c, juce::Array<tonkori::ui::InsertSlot*>& out)
+    {
+        if (auto* s = dynamic_cast<tonkori::ui::InsertSlot*> (c); s != nullptr && s->isShowing()) out.add (s);
+        for (auto* k : c->getChildren()) collectSlots (k, out);
+    }
+
+    /** The showing insert slot (mixer) or chip (track header) for a plug-in. */
+    tonkori::ui::InsertSlot* slotFor (te::Plugin* p, bool chip)
+    {
+        juce::Array<tonkori::ui::InsertSlot*> all;
+        auto& desktop = juce::Desktop::getInstance();
+        for (int i = 0; i < desktop.getNumComponents(); ++i) collectSlots (desktop.getComponent (i), all);
+        for (auto* sl : all) if (sl->getPlugin() == p && sl->isChip() == chip) return sl;
+        return nullptr;
+    }
+
+    /** A press, an optional drag along path, and a release, delivered to the component as JUCE would. */
+    static void pointer (juce::Component& c, juce::Point<float> from, std::vector<juce::Point<float>> path = {}, juce::ModifierKeys atRelease = {})
+    {
+        auto source = juce::Desktop::getInstance().getMainMouseSource();
+        const auto t0 = juce::Time::getCurrentTime();
+        const juce::ModifierKeys left (juce::ModifierKeys::leftButtonModifier);
+        auto event = [&] (juce::Point<float> p, juce::ModifierKeys m, bool dragged)
+        {
+            return juce::MouseEvent (source, p, m, juce::MouseInputSource::defaultPressure, 0.0f, 0.0f, 0.0f, 0.0f,
+                                     &c, &c, juce::Time::getCurrentTime(), from, t0, 1, dragged);
+        };
+        juce::Component::SafePointer<juce::Component> safe (&c);
+        c.mouseDown (event (from, left, false));
+        auto last = from;
+        for (auto p : path) { if (safe == nullptr) return; safe->mouseDrag (event (p, left, true)); last = p; }
+        if (safe != nullptr) safe->mouseUp (event (last, atRelease.withFlags (juce::ModifierKeys::leftButtonModifier), ! path.empty()));
+    }
+
+    juce::String trackIdOf (juce::Component* c) { return c->getProperties()["track"].toString(); }
+
+    juce::String editOrder()
+    {
+        juce::StringArray ids;
+        for (auto* t : tracks()) ids.add (t->itemID.toString());
+        return ids.joinIntoString (",");
+    }
+
+    juce::String shownOrder (const juce::String& componentId)
+    {
+        juce::StringArray ids;
+        for (auto* c : allById (componentId)) ids.add (trackIdOf (c));
+        return ids.joinIntoString (",");
+    }
+
+    te::EditItemID dropTrackId, dropXId;
+    te::Plugin::Ptr chipPlugin;
+    te::AudioTrack* dropTrack() { return edit() ? dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit(), dropTrackId)) : nullptr; }
+    int clipsOnDropTrack (int lane) { return dropTrack() != nullptr ? tonkori::takes::clipsOnLane (*dropTrack(), lane).size() : -1; }
+
+    void screenshot (const juce::String& name)
+    {
+        if (auto* top = mc.getTopLevelComponent())
+        {
+            juce::FileOutputStream o (opt.dir.getChildFile (name + ".png"));
+            if (o.openedOk()) { o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (top->createComponentSnapshot (top->getLocalBounds()), o); }
+        }
+        if (mc.mixerWindow != nullptr && mc.mixerWindow->isShowing())
+        {
+            juce::FileOutputStream o (opt.dir.getChildFile (name + " (mixer).png"));
+            if (o.openedOk()) { o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (mc.mixerWindow->createComponentSnapshot (mc.mixerWindow->getLocalBounds()), o); }
+        }
+    }
+
+    /** Drags the Robot Drop track's X clip so it starts at seconds, by the pointer on the canvas. */
+    bool dragXTo (double seconds, bool command)
+    {
+        auto canvases = allById ("arrange.canvas");
+        auto* x = edit() ? te::findClipForID (*edit(), dropXId) : nullptr;
+        if (canvases.isEmpty() || x == nullptr || mc.arrange == nullptr) return false;
+        auto* canvas = canvases.getFirst();
+        const auto screen = mc.arrange->getScreenBoundsOfClip (*x);
+        if (screen.isEmpty()) { log ("  the X clip is not on screen"); return false; }
+        const auto from = canvas->getLocalPoint (nullptr, screen.getCentre()).toFloat();
+        const float dx = (float) ((seconds - x->getPosition().getStart().inSeconds()) * mc.view->pixelsPerSecond);
+        pointer (*canvas, from, { from.translated (dx * 0.25f, 0.0f), from.translated (dx * 0.75f, 0.0f), from.translated (dx, 0.0f) },
+                 command ? juce::ModifierKeys (juce::ModifierKeys::commandModifier) : juce::ModifierKeys());
+        return true;
+    }
+
+    void buildBuild36Steps()
+    {
+        // a track of our own at the top: A (0 to 6 s) and X (10 to 12 s), the view showing 0 to 16 s
+        S ("Build 36: a test track at the top with two clips, the view showing 16 seconds", [this]
+           {
+               if (! edit()) return;
+               transaction ("drop track");
+               edit()->ensureNumberOfAudioTracks (tracks().size() + 1);
+               auto* t = tracks().getLast();
+               t->setName ("Robot Drop");
+               dropTrackId = t->itemID;
+               t->insertWaveClip ("A", tone, { { 0_tp, te::TimePosition::fromSeconds (6.0) }, {} }, false);
+               if (auto x = t->insertWaveClip ("X", drums, { { te::TimePosition::fromSeconds (10.0), te::TimePosition::fromSeconds (12.0) }, {} }, false))
+                   dropXId = x->itemID;
+               tonkori::trackorder::moveToIndex (*edit(), *t, 0);
+               edit()->getUndoManager().clearUndoHistory();
+               mc.view->tool = tonkori::ui::Tool::grab;
+               mc.view->mode = tonkori::ui::EditMode::slip;
+               mc.view->viewStart = 0.0;
+               mc.view->pixelsPerSecond = 50.0;
+               mc.view->scrollY = 0;
+               mc.view->setTrackHeight (*t, 110);
+               mc.view->changed();
+           },
+           [this] { return dropTrack() != nullptr && tracks()[0] == dropTrack() && clipsOnDropTrack (0) == 2 ? juce::String() : juce::String ("the test track isn't set up"); }, 700);
+
+        S ("Overwrite on drop: X dragged into A with the pointer splits A around it", [this] { dragXTo (2.0, false); },
+           [this]
+           {
+               const int n = clipsOnDropTrack (0);
+               return n == 3 ? juce::String() : juce::String ("clips on the lane: ") + juce::String (n) + " (expected A, X, A)";
+           }, 600);
+        S ("Overwrite on drop: Undo brings A back whole and X back where it was", [this] { edit()->getUndoManager().undo(); },
+           [this]
+           {
+               auto* x = te::findClipForID (*edit(), dropXId);
+               return clipsOnDropTrack (0) == 2 && x != nullptr && std::abs (x->getPosition().getStart().inSeconds() - 10.0) < 1.0e-3
+                        ? juce::String() : juce::String ("clips ") + juce::String (clipsOnDropTrack (0));
+           }, 500);
+        S ("Overwrite on drop: Command at the release layers X onto a take lane instead", [this] { dragXTo (2.0, true); },
+           [this]
+           {
+               return clipsOnDropTrack (0) == 1 && clipsOnDropTrack (1) == 1 ? juce::String()
+                    : "lane 0: " + juce::String (clipsOnDropTrack (0)) + ", lane 1: " + juce::String (clipsOnDropTrack (1));
+           }, 600);
+        S ("Overwrite on drop: Undo the layer", [this] { edit()->getUndoManager().undo(); mc.view->tool = tonkori::ui::Tool::smart; },
+           [this] { return clipsOnDropTrack (0) == 2 && clipsOnDropTrack (1) == 0 ? juce::String() : juce::String ("not undone"); }, 500);
+
+        // click to locate while playing (2.3)
+        S ("Click the ruler while playing: playback carries on from there", [this]
+           {
+               playFrom (12.0);
+               auto rulers = allById ("arrange.ruler");
+               if (rulers.isEmpty()) return;
+               const float x = mc.view->timeToX (te::TimePosition::fromSeconds (4.0));
+               pointer (*rulers.getFirst(), { x, (float) tonkori::ui::ArrangeView::rulerBaseHeight - 6.0f });
+           },
+           [this] { const auto p = pos(); return isPlaying() && p >= 3.9 && p < 5.5 ? juce::String() : "at " + juce::String (p, 2) + (isPlaying() ? "" : ", stopped"); }, 500);
+        S ("Click empty timeline while playing: playback carries on from there", [this]
+           {
+               playFrom (13.0);
+               auto canvases = allById ("arrange.canvas");
+               auto* t = dropTrack();
+               if (canvases.isEmpty() || t == nullptr) return;
+               auto headers = allById ("arrange.header");
+               juce::Component* h = nullptr;
+               for (auto* c : headers) if (trackIdOf (c) == t->itemID.toString()) h = c;
+               if (h == nullptr) return;
+               const float y = (float) canvases.getFirst()->getLocalPoint (nullptr, h->getScreenBounds().getCentre()).y;
+               pointer (*canvases.getFirst(), { mc.view->timeToX (te::TimePosition::fromSeconds (8.0)), y });          // between A and X
+           },
+           [this] { const auto p = pos(); return isPlaying() && p >= 7.9 && p < 9.5 ? juce::String() : "at " + juce::String (p, 2) + (isPlaying() ? "" : ", stopped"); }, 500);
+
+        // Play starts at the loop's start while a loop is on, whatever is selected (1.4)
+        S ("Loop on: Play starts at the loop's start, not the selection or the insert marker", [this]
+           {
+               auto& tr = edit()->getTransport();
+               if (tr.isPlaying()) tr.stop (false, false);
+               tr.setLoopRange ({ te::TimePosition::fromSeconds (4.0), te::TimePosition::fromSeconds (6.0) });
+               tr.looping = true;
+               mc.setInsertMarker (te::TimePosition::fromSeconds (10.0));
+               mc.view->timeSelection = te::TimeRange (te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (3.0));
+               invoke (Cmd::playStop);
+           },
+           [this] { const auto p = pos(); return isPlaying() && p >= 4.0 && p < 6.0 ? juce::String() : "at " + juce::String (p, 2) + (isPlaying() ? "" : ", stopped"); }, 500);
+        S ("Loop off: Play starts at the insert marker again", [this]
+           {
+               auto& tr = edit()->getTransport();
+               tr.stop (false, false);
+               tr.looping = false;
+               mc.view->timeSelection.reset();
+               mc.setInsertMarker (te::TimePosition::fromSeconds (10.0));
+               invoke (Cmd::playStop);
+           },
+           [this] { const auto p = pos(); return isPlaying() && p >= 7.9 && p < 11.6 ? juce::String() : "at " + juce::String (p, 2) + (isPlaying() ? "" : ", stopped"); }, 500);
+
+        // autosave: written off the interface's thread, a timestamped copy kept, twenty at most (1.5)
+        S ("Autosave while playing: a timestamped copy, written in the background, that opens as a session", [this]
+           {
+               playLooping();
+               autosavesBefore = tonkori::safety::rollingAutosaves (current()).size();
+               for (int i = 0; i < 22; ++i)            // older ones, so the newest twenty are what stays
+               {
+                   auto f = tonkori::safety::autosavesFolder (current()).getChildFile (current().getFileNameWithoutExtension() + " 2000-01-01 00-00-" + juce::String (i).paddedLeft ('0', 2) + ".tki");
+                   f.getParentDirectory().createDirectory();
+                   f.replaceWithText ("<EDIT/>");
+                   f.setLastModificationTime (juce::Time (2000, 0, 1, 0, 0, i));
+               }
+               mc.autosaveNow (false);
+           },
+           [this]
+           {
+               auto list = tonkori::safety::rollingAutosaves (current());
+               if (list.isEmpty()) return juce::String ("no autosave");
+               auto xml = juce::parseXML (list.getFirst());
+               if (xml == nullptr || ! xml->hasTagName ("EDIT") || xml->getNumChildElements() == 0) return "the newest autosave isn't a session: " + list.getFirst().getFileName();
+               if (list.size() > 20) return "kept " + juce::String (list.size()) + ", more than twenty";
+               if (! tonkori::safety::autosaveFor (current()).existsAsFile()) return juce::String ("no (autosave) file");
+               return isPlaying() ? juce::String() : juce::String ("playback stopped");
+           }, 1500);
+
+        // Cancel on every long job: the progress window's Cancel stops it and leaves nothing behind
+        S ("Cancel: Export Audio's render stops, no file is left", [this]
+           {
+               if (isPlaying()) edit()->getTransport().stop (false, false);
+               cancelExport = out.getChildFile ("cancelled mix.wav");
+               cancelExport.deleteFile();
+               progressCancels = 0;
+               cancelProgress = true;
+               mc.view->timeSelection = te::TimeRange (0_tp, te::TimePosition::fromSeconds (900.0));
+               answer (cancelExport);
+               invoke (Cmd::exportAudio);
+           },
+           [this]
+           {
+               cancelProgress = false;
+               if (progressCancels == 0) return juce::String ("no progress window was cancelled");
+               if (cancelExport.existsAsFile()) return juce::String ("the cancelled export left its file");
+               if (cancelExport.getSiblingFile ("cancelled mix.float-render.wav").existsAsFile()) return juce::String ("the cancelled export left its float render");
+               return mc.statusBar.lastMessage().containsIgnoreCase ("cancelled") ? juce::String() : "status: " + mc.statusBar.lastMessage();
+           }, 4000);
+        S ("Cancel: Export Stems stops the whole export, no folder is left", [this]
+           {
+               progressCancels = 0;
+               cancelProgress = true;
+               mc.view->timeSelection = te::TimeRange (0_tp, te::TimePosition::fromSeconds (900.0));
+               cancelStemsParent = out.getChildFile ("cancel stems");
+               cancelStemsParent.deleteRecursively();
+               cancelStemsParent.createDirectory();
+               answer (cancelStemsParent);
+               invoke (Cmd::exportStems);
+           },
+           [this]
+           {
+               cancelProgress = false;
+               if (progressCancels == 0) return juce::String ("no progress window was cancelled");
+               const auto left = cancelStemsParent.findChildFiles (juce::File::findFilesAndDirectories, true);
+               if (! left.isEmpty()) return "left behind: " + left.getFirst().getFileName();
+               return mc.statusBar.lastMessage().containsIgnoreCase ("cancelled") ? juce::String() : "status: " + mc.statusBar.lastMessage();
+           }, 4000);
+        S ("Cancel: an import's rate conversion stops the import, nothing is placed", [this]
+           {
+               progressCancels = 0;
+               clipsBeforeImport = clips().size();
+               cancelProgress = true;
+               mc.importFiles ({ hiRate.getFullPathName() });
+           },
+           [this]
+           {
+               cancelProgress = false;
+               if (progressCancels == 0) return juce::String ("no progress window was cancelled");
+               if (clips().size() != clipsBeforeImport) return juce::String ("a clip was placed");
+               for (auto& f : mc.getSessionAudioFolder().findChildFiles (juce::File::findFiles, false, "robot 96k*"))
+                   return "left behind: " + f.getFileName();
+               return mc.statusBar.lastMessage().containsIgnoreCase ("cancelled") ? juce::String() : "status: " + mc.statusBar.lastMessage();
+           }, 3000);
+        S ("Cancel: after the cancels, export and import still work", [this] { mc.view->timeSelection.reset(); },
+           [this] { return edit() != nullptr ? juce::String() : juce::String ("no session"); }, 300);
+
+        // follow pauses on a manual view change and comes back with Play (1.2)
+        S ("Follow: a scroll while playing pauses it", [this] { mc.view->follow = true; playLooping(); mc.view->userMovedView(); },
+           [this] { return ! mc.view->isFollowing() ? juce::String() : juce::String ("still following"); }, 300);
+        S ("Follow: Stop", [this] { invoke (Cmd::playStop); }, [this] { return isPlaying() ? juce::String ("still playing") : juce::String(); }, 300);
+        S ("Follow: Play resumes it", [this] { invoke (Cmd::playStop); },
+           [this] { return mc.view->isFollowing() && isPlaying() ? juce::String() : juce::String ("not following or not playing"); }, 500);
+
+        // inserts on the track header and the mixer strip: the control that opens a window closes it
+        S ("Track header: a plug-in shows as a chip on a tall track", [this]
+           {
+               collectPluginChoices();
+               auto* t = dropTrack();
+               if (t == nullptr || pluginChoices.empty()) return;
+               transaction ("chip plug-in");
+               chipPlugin = createPlugin (pluginChoices.front());
+               if (chipPlugin != nullptr) t->pluginList.insertPlugin (chipPlugin, tonkori::ui::insertIndexFor (*t), nullptr);
+           },
+           [this] { return slotFor (chipPlugin.get(), true) != nullptr ? juce::String() : juce::String ("no chip"); }, 700);
+        S ("Track header chip: a click opens the plug-in's window", [this] { if (auto* c = slotFor (chipPlugin.get(), true)) c->click (false); },
+           [this] { return chipPlugin != nullptr && tonkori::ui::pluginWindowShowing (*chipPlugin) ? juce::String() : juce::String ("no window"); }, 700);
+        S ("Track header chip: the same click closes it", [this] { if (auto* c = slotFor (chipPlugin.get(), true)) c->click (false); },
+           [this] { return chipPlugin != nullptr && ! tonkori::ui::pluginWindowShowing (*chipPlugin) ? juce::String() : juce::String ("still open"); }, 500);
+        S ("Track header chip: its dot bypasses, and again enables", [this]
+           {
+               if (auto* c = slotFor (chipPlugin.get(), true)) c->click (true);
+               bypassSeen = chipPlugin != nullptr && ! chipPlugin->isEnabled();
+               if (auto* c = slotFor (chipPlugin.get(), true)) c->click (true);
+           },
+           [this] { return bypassSeen && chipPlugin->isEnabled() ? juce::String() : juce::String ("bypass didn't toggle"); }, 400);
+        S ("Mixer insert slot: the plug-in is on its strip", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); },
+           [this] { return slotFor (chipPlugin.get(), false) != nullptr ? juce::String() : juce::String ("no slot"); }, 600);
+        S ("Mixer insert slot: a click opens the window", [this] { if (auto* sl = slotFor (chipPlugin.get(), false)) sl->click (false); },
+           [this] { return tonkori::ui::pluginWindowShowing (*chipPlugin) ? juce::String() : juce::String ("no window"); }, 600);
+        S ("Mixer insert slot: the same click closes it", [this] { if (auto* sl = slotFor (chipPlugin.get(), false)) sl->click (false); },
+           [this] { return ! tonkori::ui::pluginWindowShowing (*chipPlugin) ? juce::String() : juce::String ("still open"); }, 500);
+        S ("Track header: a short track shows one FX button instead", [this] { if (auto* t = dropTrack()) { mc.view->setTrackHeight (*t, 56); mc.view->changed(); } },
+           [this]
+           {
+               for (auto* c : allById ("header.fx"))
+                   if (auto* b = dynamic_cast<juce::Button*> (c); b != nullptr && b->getButtonText() == "FX 1") return juce::String();
+               return juce::String ("no FX 1 button");
+           }, 700);
+
+        // reorder by dragging (2.4): the arrangement's header, then the mixer's strip, each undoable
+        S ("Drag a track header down two places while playing: both views follow", [this]
+           {
+               playLooping();
+               orderBefore = editOrder();
+               auto headers = allById ("arrange.header");
+               if (headers.size() < 3) { log ("  only " + juce::String (headers.size()) + " tracks"); return; }
+               auto* first = headers[0];
+               const auto target = headers[2]->getScreenBounds().getBottom() - 3;
+               const auto from = juce::Point<float> (60.0f, first->getHeight() * 0.4f);
+               const float dy = (float) (target - first->getScreenY()) - from.y;
+               pointer (*first, from, { from.translated (0.0f, 10.0f), from.translated (0.0f, dy) });
+           },
+           [this]
+           {
+               if (editOrder() == orderBefore) return juce::String ("the order didn't change");
+               if (tracks().indexOf (dropTrack()) != 2) return "the track is at " + juce::String (tracks().indexOf (dropTrack()) + 1);
+               if (shownOrder ("mixer.strip") != editOrder()) return juce::String ("the mixer shows another order");
+               return shownOrder ("arrange.header") == editOrder() ? juce::String() : juce::String ("the arrangement shows another order");
+           }, 700);
+        S ("Undo the header drag: every track back, in both views", [this] { edit()->getUndoManager().undo(); },
+           [this] { return editOrder() == orderBefore && shownOrder ("mixer.strip") == orderBefore ? juce::String() : juce::String ("not restored"); }, 700);
+        S ("Drag a mixer strip right two places: both views follow", [this]
+           {
+               auto stripsNow = allById ("mixer.strip");
+               if (stripsNow.size() < 3) return;
+               auto* first = stripsNow[0];
+               const auto target = stripsNow[2]->getScreenBounds().getRight() - 3;
+               const auto from = juce::Point<float> (first->getWidth() * 0.5f, first->getHeight() - 30.0f);
+               const float dx = (float) (target - first->getScreenX()) - from.x;
+               pointer (*first, from, { from.translated (12.0f, 0.0f), from.translated (dx, 0.0f) });
+           },
+           [this]
+           {
+               if (tracks().indexOf (dropTrack()) != 2) return "the track is at " + juce::String (tracks().indexOf (dropTrack()) + 1);
+               return shownOrder ("arrange.header") == editOrder() && shownOrder ("mixer.strip") == editOrder() ? juce::String() : juce::String ("a view shows another order");
+           }, 700);
+        S ("Undo the strip drag", [this] { edit()->getUndoManager().undo(); },
+           [this] { return editOrder() == orderBefore ? juce::String() : juce::String ("not restored"); }, 600);
+
+        // the window title (2.2)
+        S ("Title: the session's name, marked Edited after a change", [this]
+           {
+               transaction ("rename");
+               if (auto* t = dropTrack()) t->setName ("Robot Drop 2");
+               mc.updateWindowTitle();
+           },
+           [this]
+           {
+               auto* w = mc.findParentComponentOfClass<juce::DocumentWindow>();
+               if (w == nullptr) return juce::String ("no window");
+               log ("  title: " + w->getName());
+               return w->getName().startsWith (current().getFileNameWithoutExtension()) && w->getName().endsWith ("Edited") ? juce::String() : "title " + w->getName();
+           }, 400);
+        S ("Title: Save clears Edited", [this] { invoke (Cmd::save); mc.updateWindowTitle(); },
+           [this]
+           {
+               auto* w = mc.findParentComponentOfClass<juce::DocumentWindow>();
+               return w != nullptr && w->getName() == current().getFileNameWithoutExtension() ? juce::String() : "title " + (w ? w->getName() : juce::String());
+           }, 800);
+
+        // Rename (Option+R): the field has the keyboard and its text is selected
+        S ("Rename: the name field takes the keyboard with its text selected", [this]
+           {
+               if (auto* t = dropTrack()) mc.selectionManager.selectOnly (t);
+               renameField = "no dialog";
+               invoke (Cmd::rename);
+               juce::Timer::callAfterDelay (40, [this]
+               {
+                   auto* mcm = juce::ModalComponentManager::getInstance();
+                   auto* aw = mcm->getNumModalComponents() > 0 ? dynamic_cast<juce::AlertWindow*> (mcm->getModalComponent (0)) : nullptr;
+                   auto* ed = aw != nullptr ? aw->getTextEditor ("name") : nullptr;
+                   if (ed == nullptr) return;
+                   const bool all = ed->getHighlightedRegion().getLength() == ed->getText().length() && ed->getText().isNotEmpty();
+                   renameField = ed->hasKeyboardFocus (true) && all ? juce::String() : juce::String ("focused ") + (ed->hasKeyboardFocus (true) ? "yes" : "no") + ", selected " + (all ? "all" : "not all");
+               });
+           },
+           [this] { return renameField; }, 900);
+
+        // reading: every text size, interface zoom and material, while playing with the Mixer open
+        S ("Text size: the largest, while playing with the Mixer open", [this]
+           {
+               playLooping();
+               textBefore = mc.getTextSizeStep();
+               for (int i = 0; i < 4; ++i) invoke (Cmd::textLarger);
+           },
+           [this]
+           {
+               screenshot ("text-largest");
+               return tonkori::ui::textScale >= 1.39f && isPlaying() ? juce::String() : "scale " + juce::String (tonkori::ui::textScale, 2);
+           }, 1200);
+        S ("Text size: the smallest", [this] { for (int i = 0; i < 4; ++i) invoke (Cmd::textSmaller); },
+           [this] { screenshot ("text-smallest"); return tonkori::ui::textScale <= 1.01f ? juce::String() : "scale " + juce::String (tonkori::ui::textScale, 2); }, 1200);
+        S ("Text size: back as it was", [this] { mc.setTextSizeStep (textBefore); },
+           [this] { screenshot ("text-default"); return mc.getTextSizeStep() == textBefore ? juce::String() : juce::String ("not restored"); }, 1000);
+        S ("Interface zoom: the largest step, then back", [this] { zoomBefore = mc.getZoomStep(); mc.setZoomStep (3); },
+           [this] { screenshot ("zoom-largest"); const bool ok = mc.getZoomStep() == 3; mc.setZoomStep (zoomBefore); return ok ? juce::String() : juce::String ("zoom didn't change"); }, 1200);
+        for (int m = 0; m < 3; ++m)
+            S ("Material: " + juce::String (m == 0 ? "off" : (m == 1 ? "subtle" : "present")), [this, m] { if (m == 0) materialBefore = mc.getMaterialStep(); mc.setMaterialStep (m); },
+               [this, m]
+               {
+                   screenshot ("material-" + juce::String (m == 0 ? "off" : (m == 1 ? "subtle" : "present")));
+                   const bool ok = mc.getMaterialStep() == m;
+                   if (m == 2) mc.setMaterialStep (materialBefore);
+                   return ok ? juce::String() : juce::String ("didn't change");
+               }, 900);
+
+        // tool windows: the command that opens one closes it
+        for (auto id : { Cmd::meterBridge, Cmd::takeLog, Cmd::settings })
+        {
+            const juce::String name (findCommand (id) != nullptr ? findCommand (id)->name : "?");
+            S ("Tool window: " + name + " opens", [this, id] { invoke (id); },
+               [this, id] { return toolWindowShowing (id) ? juce::String() : juce::String ("not open"); }, 700);
+            S ("Tool window: " + name + ", the same command closes it", [this, id] { invoke (id); },
+               [this, id] { return ! toolWindowShowing (id) ? juce::String() : juce::String ("still open"); }, 500);
+        }
+
+        S ("Build 36: the test track goes", [this]
+           {
+               closePluginEditors();
+               if (auto* t = dropTrack()) { transaction ("remove drop track"); edit()->deleteTrack (t); }
+               chipPlugin = nullptr;
+           },
+           [this] { return dropTrack() == nullptr ? juce::String() : juce::String ("still there"); }, 600);
+    }
+
+    bool cancelProgress = false;      // press Cancel on any progress window that appears
+    int progressCancels = 0;
+    juce::String orderBefore, renameField;
+    int autosavesBefore = 0, clipsBeforeImport = 0;
+    juce::File cancelExport, cancelStemsParent;
+    bool bypassSeen = false;
+    int textBefore = 1, zoomBefore = 0, materialBefore = 1;
+
+    bool toolWindowShowing (juce::CommandID id)
+    {
+        juce::Component* w = id == Cmd::meterBridge ? (juce::Component*) mc.meterBridgeWindow.get()
+                           : id == Cmd::takeLog ? (juce::Component*) mc.takeLogWindow.get() : (juce::Component*) mc.settingsWindow.get();
+        return w != nullptr && w->isVisible();
+    }
+
     void buildCommandSteps()
     {
         static const std::set<juce::CommandID> skip { Cmd::burnCd, Cmd::revealSession, Cmd::fullScreen,   // the system's, not ours

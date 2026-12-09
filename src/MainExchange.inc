@@ -94,7 +94,8 @@ void MainComponent::importAafFile (const juce::File& aaf, bool asNewSession)
     if (! read)
     {
         const auto why = current().error;
-        if (why != "cancelled")
+        if (why == "cancelled") statusBar.flashMessage ("Import of " + aaf.getFileName() + " cancelled");
+        else
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Can't import " + aaf.getFileName(),
                                                     "Tonkori DAW couldn't read it: " + (why.isNotEmpty() ? why : juce::String ("unknown error")) + ".");
         return;
@@ -228,7 +229,11 @@ void MainComponent::exportAafFile (const juce::File& aaf, bool embed, int sample
     const auto& r = exporter->getReport();
     if (! ok)
     {
-        if (r.error != "cancelled")
+        if (r.error == "cancelled")
+        {
+            statusBar.flashMessage ("Export of " + aaf.getFileName() + " cancelled");
+        }
+        else
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Couldn't export " + aaf.getFileName(),
                                                     "Tonkori DAW couldn't write it: " + (r.error.isNotEmpty() ? r.error : juce::String ("unknown error")) + ".");
         return;

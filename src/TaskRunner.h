@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "ui/ProgressJob.h"
 
 namespace te = tracktion;
 
@@ -8,31 +9,40 @@ namespace te = tracktion;
     whose default does nothing, so without this a render silently produces no file. */
 namespace tonkori
 {
-    /** Runs a job on the calling thread until finished or cancelled. */
-    inline void runJobToCompletion (te::ThreadPoolJobWithProgress& job, std::function<bool (float)> keepGoing = {})
+    /** Runs a job on the calling thread until finished or cancelled. False if cancelled. */
+    inline bool runJobToCompletion (te::ThreadPoolJobWithProgress& job, std::function<bool (float)> keepGoing = {})
     {
         while (job.runJob() == juce::ThreadPoolJob::jobNeedsRunningAgain)
         {
             if (keepGoing && ! keepGoing (job.getCurrentTaskProgress()))
             {
                 job.signalJobShouldExit();
-                job.runJob();   // let it observe the exit flag and clean up
-                return;
+                job.runJob();   // let it observe the exit flag and clean up (a render deletes its partial file)
+                return false;
             }
         }
+        return true;
     }
 
-    /** Runs a job behind a modal progress window (app). */
-    inline void runJobWithProgressWindow (te::ThreadPoolJobWithProgress& job)
+    /** Whether the user may stop this job: a render always may (it notices at the next block,
+        deletes its partial file and reports "Render cancelled"), other jobs when they say so. */
+    inline bool userCanCancel (te::ThreadPoolJobWithProgress& job)
+    {
+        return job.canCancel() || dynamic_cast<te::Renderer::RenderTask*> (&job) != nullptr;
+    }
+
+    /** Runs a job behind a modal progress window (app), with Cancel (and Esc) where the job can
+        stop. False if the user cancelled; progressWasCancelled() says so afterwards too. */
+    inline bool runJobWithProgressWindow (te::ThreadPoolJobWithProgress& job)
     {
         struct Window : public juce::ThreadWithProgressWindow
         {
             Window (te::ThreadPoolJobWithProgress& j)
-                : ThreadWithProgressWindow (j.getJobName(), true, j.canCancel()), job (j) {}
+                : ThreadWithProgressWindow (j.getJobName(), true, userCanCancel (j)), job (j) {}
 
             void run() override
             {
-                runJobToCompletion (job, [this] (float p)
+                completed = runJobToCompletion (job, [this] (float p)
                 {
                     setProgress (p);
                     return ! threadShouldExit();
@@ -40,9 +50,12 @@ namespace tonkori
             }
 
             te::ThreadPoolJobWithProgress& job;
+            bool completed = false;
         };
 
         Window w (job);
-        w.runThread();
+        const bool finished = w.runThread();
+        progressCancelledFlag() = ! finished || ! w.completed;
+        return ! progressCancelledFlag();
     }
 }

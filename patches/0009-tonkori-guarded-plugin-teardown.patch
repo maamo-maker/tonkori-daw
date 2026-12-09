@@ -1,0 +1,52 @@
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+@@ -238,7 +238,11 @@
+         juce::Component modal;
+         modal.enterModalState (false);
+ 
+-        plugins.removeLast();
++        // Tonkori: a plug-in that crashes while being destroyed is left as it is (never touched
++        // again) instead of taking the app down with it
++        auto* plugin = plugins.removeAndReturn (plugins.size() - 1);
++        if (! PluginCrashGuard::call ([plugin] { delete plugin; }))
++            TRACKTION_LOG_ERROR ("A plug-in crashed while being unloaded: left in memory");
+     }
+ 
+ private:
+@@ -2064,7 +2068,11 @@
+             // ARA-bound instances must be destroyed before their document controller,
+             // so they can't sit in the async deletion queue
+             if (deleteInstanceSynchronously)
+-                pi.reset();
++            {
++                auto* raw = pi.release();
++                if (! guarded ("unloading", [raw] { delete raw; }))
++                    TRACKTION_LOG_ERROR (getName() + " crashed while being unloaded: left in memory");
++            }
+             else
+                 AsyncPluginDeleter::getInstance()->deletePlugin (std::move (pi));
+         }
+@@ -2284,6 +2292,23 @@
+         }
+     }
+ 
++    // Tonkori: the plug-in's editor is destroyed under the crash guard; if it crashes there, it is
++    // left in memory (never touched again) and the plug-in is switched off.
++    ~AudioProcessorEditorContentComp() override
++    {
++        if (editor == nullptr)
++            return;
++
++        if (plugin.hasCrashed())
++        {
++            abandonAfterCrash();
++            return;
++        }
++
++        if (! plugin.guarded ("closing its editor", [this] { editor.reset(); }))
++            (void) editor.release();
++    }
++
+     void resized() override
+     {
+         if (editor != nullptr)

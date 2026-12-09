@@ -219,19 +219,21 @@ static void crashGuardTests (te::Engine& engine, const juce::File& dir)
         autosave.setLastModificationTime (session.getLastModificationTime() - juce::RelativeTime::seconds (30));
         check (newer && ! tonkori::safety::autosaveIsNewer (session), "Recovery is offered only when the autosave is newer than the saved session");
 
-        for (int i = 0; i < 50; ++i) tonkori::safety::note ("action " + juce::String (i));
+        const int keep = tonkori::safety::detail::numCrumbs;
+        for (int i = 0; i < keep + 10; ++i) tonkori::safety::note ("action " + juce::String (i));
         const auto crumbs = tonkori::safety::recentActions();
-        check (crumbs.size() == 40 && crumbs[0].endsWith ("action 10") && crumbs[39].endsWith ("action 49"),
-               "Breadcrumbs keep the last 40 actions, oldest first");
+        check (crumbs.size() == keep && crumbs[0].endsWith ("action 10") && crumbs[keep - 1].endsWith ("action " + juce::String (keep + 9)),
+               "Breadcrumbs keep the last " + juce::String (keep) + " actions, oldest first");
 
         const auto report = dir.getChildFile ("crash report.txt");
         report.getFullPathName().copyToUTF8 (tonkori::safety::detail::reportPath, sizeof (tonkori::safety::detail::reportPath));
         juce::String ("Tonkori DAW test").copyToUTF8 (tonkori::safety::detail::versionText, sizeof (tonkori::safety::detail::versionText));
-        tonkori::safety::writeCrashReport ((void*) (juce::pointer_sized_int) SIGSEGV);
+        tonkori::safety::writeCrashReport (SIGSEGV, nullptr, nullptr);
         const auto text = report.loadFileAsString();
-        check (text.contains ("Tonkori DAW test") && text.contains ("Signal: " + juce::String (SIGSEGV)) && text.contains ("action 49")
-               && text.contains ("Stack:") && text.fromFirstOccurrenceOf ("Stack:", false, false).trim().isNotEmpty(),
-               "Crash report: version, signal, last actions and stack, written without allocating");
+        check (text.contains ("Tonkori DAW test") && text.contains ("Signal: " + juce::String (SIGSEGV)) && text.contains ("action " + juce::String (keep + 9))
+               && text.contains ("Thread: main") && text.contains ("Stack (most recent call first):")
+               && text.fromFirstOccurrenceOf ("Stack (most recent call first):", false, false).trim().isNotEmpty(),
+               "Crash report: version, signal, thread, last actions and stack, written without allocating");
     }
 
     // a session with a tone, the crash plug-in on its track, rendered
