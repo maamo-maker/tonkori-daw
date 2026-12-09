@@ -747,8 +747,12 @@ void MainComponent::buildEditWindow()
     arrange->onSpotClip = [this] (te::Clip& c) { spotClip (c); };
     arrange->onFilesDropped = [this] (const juce::StringArray& files, te::TimePosition t, te::AudioTrack* track)
     {
-        auto tracks = te::getAudioTracks (*edit);
-        importFiles (files, t, track != nullptr ? track : (tracks.isEmpty() ? nullptr : tracks.getLast()));
+        // onto a track that holds something: there, and the tracks after it. Below the tracks, or into a
+        // session with nothing in it yet, or onto a new session's empty track: a track for each file, named for its instrument
+        bool sessionEmpty = true;
+        for (auto* tr : te::getAudioTracks (*edit)) sessionEmpty = sessionEmpty && tr->getClips().isEmpty();
+        if (track == nullptr || sessionEmpty || isUntouched (*track)) dropAsTracks (files, t);
+        else importFiles (files, t, track);
     };
 
     addAndMakeVisible (*toolbar);
@@ -1450,13 +1454,115 @@ bool MainComponent::importFile (const juce::File& source, std::optional<te::Time
         target = te::getAudioTracks (*edit).getLast();
     }
 
-    edit->getUndoManager().beginNewTransaction ("Import");
+    if (! importingAsOneStep) edit->getUndoManager().beginNewTransaction ("Import");
     const auto start = at ? *at : insertMarker();
     const auto length = te::TimeDuration::fromSeconds (audioFile.getLength());
 
     if (auto clip = target->insertWaveClip (f.getFileNameWithoutExtension(), f, { { start, start + length }, {} }, false))
         selectionManager.selectOnly (clip.get());
     return true;
+}
+
+bool MainComponent::isUntouched (te::AudioTrack& t)
+{
+    if (! t.getClips().isEmpty() || tonkori::routing::isBus (t)) return false;
+    for (auto* p : t.pluginList.getPlugins()) if (tonkori::power::isUserPlugin (p)) return false;
+    const auto n = t.getName().trim();
+    return n.isEmpty() || ((n.startsWith ("Track ") || n.startsWith ("Audio ") || n.startsWith ("Audio Track ")) && n.getTrailingIntValue() > 0);
+}
+
+void MainComponent::dropAsTracks (const juce::StringArray& paths, te::TimePosition at)
+{
+    namespace nm = tonkori::names;
+    if (edit == nullptr) return;
+    auto& um = edit->getUndoManager();
+    um.beginNewTransaction ("Add tracks from files");
+    const juce::ScopedValueSetter<bool> oneStep (importingAsOneStep, true);
+
+    // the session's own empty tracks are used first ("Track 1" in a new session), then new ones at the end
+    juce::Array<te::AudioTrack*> spare;
+    for (auto* t : te::getAudioTracks (*edit)) if (isUntouched (*t)) spare.add (t);
+    juce::Array<te::AudioTrack*> unnamed;
+    int placed = 0;
+    auto style = [] (te::AudioTrack& t, const juce::String& name, int slot)
+    {
+        t.setName (name);
+        t.setColour (tonkori::ui::colours::trackColour (slot));
+        t.state.setProperty ("tkColourSlot", slot, nullptr);
+    };
+
+    for (auto& p : paths)
+    {
+        juce::File f (p);
+        if (! f.existsAsFile()) continue;
+        if (tonkori::video::isVideoFile (f)) { importVideoFile (f); continue; }
+        if (f.hasFileExtension ("mid;midi;smf"))
+        {
+            bool empty = true;
+            for (auto* t : te::getAudioTracks (*edit)) empty = empty && t->getClips().isEmpty();
+            const int before = te::getAudioTracks (*edit).size();
+            const int n = tonkori::session::importMidiFile (*edit, f, at, empty, [this] (te::AudioTrack& t)
+            {
+                if (auto pl = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {})) t.pluginList.insertPlugin (pl, 0, nullptr);
+            });
+            auto all = te::getAudioTracks (*edit);
+            for (int i = before; i < all.size(); ++i)
+            {
+                // the name the MIDI file gives its track, else the file's own name
+                auto found = nm::fromFileName (all[i]->getName());
+                if (! found) found = nm::fromFileName (f.getFileNameWithoutExtension());
+                if (found) style (*all[i], found->name, found->colour);
+                else { style (*all[i], all[i]->getName() == f.getFileNameWithoutExtension() ? nm::plainName (all[i]->getName()) : all[i]->getName(), 5); unnamed.add (all[i]); }
+            }
+            placed += n;
+            continue;
+        }
+
+        const auto found = nm::fromFileName (f.getFileNameWithoutExtension());
+        te::AudioTrack* t = ! spare.isEmpty() ? spare.removeAndReturn (0) : nullptr;
+        if (t == nullptr)
+        {
+            auto made = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, te::getAudioTracks (*edit).getLast()), nullptr);
+            t = made.get();
+        }
+        if (t == nullptr) continue;
+        if (found) style (*t, found->name, found->colour);
+        else { style (*t, nm::plainName (f.getFileNameWithoutExtension()), 8); unnamed.add (t); }
+        if (! importFile (f, at, t))
+        {
+            if (paths.size() > 1) statusBar.flashMessage ("Import cancelled: " + f.getFileName() + " and the files after it were not placed");
+            break;
+        }
+        ++placed;
+    }
+    if (placed > 0) statusBar.flashMessage (juce::String (placed) + (placed == 1 ? " track" : " tracks") + " from the dropped files" + (unnamed.isEmpty() ? juce::String() : "; name the rest"));
+    if (! unnamed.isEmpty()) askTrackNames (unnamed);
+}
+
+void MainComponent::askTrackNames (juce::Array<te::AudioTrack*> tracks)
+{
+    // no instrument in their files' names: ask, with a plain name ready in each field
+    juce::Array<te::EditItemID> ids;
+    auto* aw = new juce::AlertWindow (tracks.size() == 1 ? "Name the new track" : "Name the new tracks",
+                                      "No instrument was found in " + juce::String (tracks.size() == 1 ? "this file's name" : "these files' names") + ".",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    const int shown = juce::jmin (12, tracks.size());
+    for (int i = 0; i < shown; ++i)
+    {
+        aw->addTextEditor ("n" + juce::String (i), tracks[i]->getName(), {});
+        ids.add (tracks[i]->itemID);
+    }
+    aw->addButton ("Name Tracks", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    aw->addButton ("Keep These", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    tonkori::ui::focusField (*aw, "n0");
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, ids] (int r)
+    {
+        if (r == 0 || edit == nullptr) return;
+        edit->getUndoManager().beginNewTransaction ("Name tracks");
+        for (int i = 0; i < ids.size(); ++i)
+            if (auto* t = te::findTrackForID (*edit, ids[i]))
+                if (const auto name = aw->getTextEditorContents ("n" + juce::String (i)).trim(); name.isNotEmpty() && name != t->getName()) t->setName (name);
+    }), true);
 }
 
 void MainComponent::exportAudio()

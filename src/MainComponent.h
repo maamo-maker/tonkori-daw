@@ -53,6 +53,7 @@
 #include "engine/AudioCodec.h"
 #include "model/Timecode.h"
 #include "model/Templates.h"
+#include "model/InstrumentNames.h"
 #include "model/Overwrite.h"
 #include "model/Crossfade.h"
 #include "model/Stretch.h"
@@ -311,6 +312,12 @@ private:
     void runRemoveSilence (const tonkori::silence::Options&);
     /** Whether the engine opens this file itself (otherwise import converts it through FFmpeg). */
     bool readableHere (const juce::File&);
+    /** Dropped files, each on a track of its own named for the instrument in its file name; the rest are asked for. */
+    void dropAsTracks (const juce::StringArray& paths, te::TimePosition at);
+    void askTrackNames (juce::Array<te::AudioTrack*>);
+    /** A track nothing has happened to yet (no clips, no plug-ins, a default name). */
+    bool isUntouched (te::AudioTrack&);
+    bool importingAsOneStep = false;
     /** Renders the loop (if on) or the whole session through the master and measures it. False: error says why. */
     bool measureMix (tonkori::mix::Figures&, juce::String& what, juce::String& error);
     std::unique_ptr<ToolWindow> assistantWindow;

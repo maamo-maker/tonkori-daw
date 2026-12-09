@@ -155,6 +155,7 @@ public:
         if (opt.mode == "shots") buildShotsScript();
         if (opt.mode == "assistant") buildAssistantScript();
         if (opt.mode == "templates") buildTemplateSteps();
+        if (opt.mode == "drop") buildDropScript();
         started = now();
         startTimer (opt.stepMs);
     }
@@ -522,7 +523,7 @@ private:
         if (busy) return;                                        // inside an action's nested loop
         const juce::ScopedValueSetter<bool> guard (busy, true);
 
-        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates") { fileMenuTick(); return; }
+        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates" || opt.mode == "drop") { fileMenuTick(); return; }
 
         if ((now() - started) / 1000.0 > opt.seconds) { finish(); return; }
         chaosStep();
@@ -535,7 +536,7 @@ private:
         stopTimer();
         juce::String summary;
         summary << "robot " << opt.mode << " done: " << steps << " actions in " << juce::String ((now() - started) / 1000.0, 1) << " s";
-        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates") summary << ", " << passes << " passed, " << failures << " failed";
+        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates" || opt.mode == "drop") summary << ", " << passes << " passed, " << failures << " failed";
         log (summary);
         for (auto& [k, n] : counts) log ("  " + juce::String (n).paddedLeft (' ', 5) + "  " + k);
         report.add (summary);
@@ -1404,6 +1405,54 @@ private:
         buildSilenceSteps();
         buildCommandSteps();
         buildTemplateSteps();
+        buildDropScript();
+    }
+
+    //==============================================================================
+    // Files dropped into a new session: a track each, named for the instrument in the file's name; the rest asked for
+    juce::Array<juce::File> dropFiles;
+
+    void buildDropScript()
+    {
+        S ("New Session (empty)", [this] { mc.props().setValue ("tkNewSessionFrom", "Empty session"); answer (sessions().getChildFile ("Robot Drop")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("Robot Drop") ? juce::String() : juce::String ("no session"); }, 2000);
+        buildDropSteps();
+    }
+
+    void buildDropSteps()
+    {
+        S ("Drop: five files into the empty session, below its track", [this]
+           {
+               auto folder = fixtures.getChildFile ("drop");
+               folder.createDirectory();
+               dropFiles.clear();
+               for (auto* n : { "KICK_IN_take03.wav", "gtr2_amp.wav", "Lead Vox comp.wav", "sunset_take04_final.wav" })
+               {
+                   auto f = folder.getChildFile (n);
+                   tone.copyFileTo (f);
+                   dropFiles.add (f);
+               }
+               dropFiles.add (midi);
+               juce::StringArray paths;
+               for (auto& f : dropFiles) paths.add (f.getFullPathName());
+               auto* a = mc.arrange.get();
+               a->filesDropped (paths, a->getWidth() / 2, a->getHeight() - 20);
+           },
+           [this]
+           {
+               juce::StringArray names;
+               for (auto* t : tracks()) names.add (t->getName() + (t->getClips().isEmpty() ? " (empty)" : ""));
+               const bool ok = names.contains ("Kick In") && names.contains ("Guitar 2 Amp") && names.contains ("Lead Vocal") && names.contains ("Sunset")
+                                && ! names.joinIntoString (",").contains ("(empty)") && tracks().size() >= 5;
+               return ok ? juce::String() : "tracks: " + names.joinIntoString (", ");
+           }, 2500);
+        S ("Drop: one Undo takes all of it away", [this] { invoke (Cmd::undo); },
+           [this]
+           {
+               int clips = 0;
+               for (auto* t : tracks()) clips += t->getClips().size();
+               return clips == 0 && tracks().size() <= 1 ? juce::String() : juce::String (tracks().size()) + " tracks, " + juce::String (clips) + " clips";
+           }, 800);
     }
 
     //==============================================================================
