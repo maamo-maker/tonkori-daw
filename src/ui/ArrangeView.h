@@ -38,6 +38,7 @@ namespace tonkori::ui
 
         void fitToSession();
         juce::Rectangle<int> getScreenBoundsOfClip (te::Clip&) const;
+        std::optional<juce::Point<int>> getScreenPointOfAutomation (te::AutomatableParameter&, te::TimePosition, float value) const;
 
         static constexpr int headerWidth = 226;                          // measure::header (blue ladder)
         static constexpr int rulerBaseHeight = 53, tempoStripHeight = 33, cdStripHeight = 27;   // Modulor ladders (see Theme.h measure)

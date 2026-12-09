@@ -583,6 +583,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M25Tests.inc"
 #include "M26Tests.inc"
 #include "M27Tests.inc"
+#include "M28Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -771,6 +772,12 @@ int main (int argc, char* argv[])
                 std::cout << "[50] Names from dropped files; knobs' fine steps" << std::endl;
                 namestest::tests();
                 finetest::tests();
+            }
+            if (all || only.contains ("51"))
+            {
+                std::cout << "[51] Automation: shapes in a selection, steps on the grid, a segment moved whole, and what plays; a file that reappears" << std::endl;
+                autoshapetest::tests (engine, dir);
+                reappeartest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

@@ -1411,6 +1411,7 @@ private:
     //==============================================================================
     // Files dropped into a new session: a track each, named for the instrument in the file's name; the rest asked for
     juce::Array<juce::File> dropFiles;
+    juce::String dropUndoWas, dropUndoNow;
 
     void buildDropScript()
     {
@@ -1418,7 +1419,220 @@ private:
            [this] { return current().getFileName().startsWith ("Robot Drop") ? juce::String() : juce::String ("no session"); }, 2000);
         buildDropSteps();
         buildSplitInspectorSteps();
+        buildAutomationPhoto();                         // the automation lanes: drawn, then worked by hand
     }
+
+    /** Automation as it stands: volume and a processor's parameter, shaped, photographed. */
+    void buildAutomationPhoto()
+    {
+        S ("Automation: a track with volume and a filter moving", [this]
+           {
+               auto* t = splitPieces().isEmpty() ? nullptr : dynamic_cast<te::AudioTrack*> (splitPieces()[0]->getTrack());
+               if (t == nullptr) return;
+               auto* um = &edit()->getUndoManager();
+               if (auto* vol = tonkori::automation::volumeOf (*t))
+               {
+                   tonkori::automation::show (*t, *vol, true);
+                   const float pts[][2] { { 0.0f, 0.0f }, { 1.0f, -6.0f }, { 2.5f, -2.0f }, { 4.0f, -18.0f }, { 5.5f, 0.0f } };
+                   for (auto& q : pts) tonkori::automation::addPoint (*vol, te::TimePosition::fromSeconds (q[0]), te::decibelsToVolumeFaderPosition (q[1]), um);
+               }
+               auto proc = tonkori::fx::create ("fx.echo");
+               juce::PluginDescription d; proc->fillInPluginDescription (d);
+               if (auto pl = edit()->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
+               {
+                   t->pluginList.insertPlugin (pl, 0, nullptr);
+                   for (auto* prm : pl->getAutomatableParameters())
+                       if (prm->getParameterName() == "Mix")
+                       {
+                           tonkori::automation::show (*t, *prm, true);
+                           tonkori::automation::drawShape (*prm, { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (5.0) },
+                                                           tonkori::automation::Shape::sine, 0.15f, 0.85f, 2, um);
+                       }
+               }
+               mc.view->viewStart = 0.0; mc.view->pixelsPerSecond = 140.0;
+               mc.view->changed();
+           },
+           [] { return juce::String(); }, 800);
+        S ("Automation: photographed", [this] { screenshot ("automation-now"); }, [] { return juce::String(); }, 300);
+
+        // the hands on the lanes: a point held (its figures beside it), a segment moved whole, a click on a line, the pencil in steps
+        S ("Automation: a point taken and raised shows its value and time while held", [this]
+           {
+               auto* vol = autoVol();
+               if (vol == nullptr || vol->getCurve().getNumPoints() < 5) return;
+               autoStart = vol->getCurve().getPointValue (3);
+               autoPress (*vol, 4.0, autoStart, {}, 0, -24);
+           },
+           [this]
+           {
+               auto* vol = autoVol();
+               if (vol == nullptr) return juce::String ("no volume lane");
+               const auto& c = vol->getCurve();
+               return c.getPointValue (3) > autoStart && std::abs (c.getPointTime (3).inSeconds() - 4.0) < 0.02 ? juce::String()
+                    : "point 3 at " + juce::String (c.getPointTime (3).inSeconds(), 3) + " s, " + juce::String (c.getPointValue (3), 3);
+           }, 400);
+        S ("Automation: photographed while held", [this] { screenshot ("automation-held"); autoRelease(); }, [] { return juce::String(); }, 300);
+        // fine moves, the same rule as every knob: Option a tenth of the speed in 0.1 dB, Option-Command a hundredth in 0.01 dB
+        for (int finer = 0; finer < 2; ++finer)
+            S (finer == 0 ? "Automation: Option-drag moves a point a tenth as far, in steps of 0.1 dB"
+                          : "Automation: Option-Command-drag moves it a hundredth as far, in steps of 0.01 dB", [this, finer]
+               {
+                   auto* vol = autoVol();
+                   if (vol == nullptr || vol->getCurve().getNumPoints() < 5) return;
+                   autoStart = tonkori::automation::toNorm (*vol, vol->getCurve().getPointValue (3));
+                   const auto mods = finer == 0 ? juce::ModifierKeys (juce::ModifierKeys::altModifier)
+                                                : juce::ModifierKeys (juce::ModifierKeys::altModifier | juce::ModifierKeys::commandModifier);
+                   autoPress (*vol, vol->getCurve().getPointTime (3).inSeconds(), vol->getCurve().getPointValue (3), mods, 0, 30);
+                   autoRelease();
+               },
+               [this, finer]
+               {
+                   auto* vol = autoVol();
+                   if (vol == nullptr) return juce::String ("no volume lane");
+                   const float v = vol->getCurve().getPointValue (3);
+                   const float moved = autoStart - tonkori::automation::toNorm (*vol, v);
+                   const float want = (finer == 0 ? 0.1f : 0.01f) * 30.0f / 72.0f;
+                   const double db = te::volumeFaderPositionToDB (v), step = finer == 0 ? 0.1 : 0.01;
+                   const bool onStep = std::abs (db / step - std::round (db / step)) < 0.02;
+                   return std::abs (moved - want) < want * 0.25f + 0.002f && onStep ? juce::String()
+                        : "moved " + juce::String (moved, 4) + " of the lane (want " + juce::String (want, 4) + "), now " + juce::String (db, 3) + " dB";
+               }, 300);
+        S ("Automation: a segment taken in the middle moves down whole, its ends in step, not in time", [this]
+           {
+               auto* vol = autoVol();
+               if (vol == nullptr) return;
+               auto& c = vol->getCurve();
+               autoNorms = { tonkori::automation::toNorm (*vol, c.getPointValue (1)), tonkori::automation::toNorm (*vol, c.getPointValue (2)) };
+               autoCount = c.getNumPoints();
+               autoPress (*vol, 1.75, tonkori::automation::valueAt (*vol, te::TimePosition::fromSeconds (1.75)), {}, 0, 20);
+               autoRelease();
+           },
+           [this]
+           {
+               auto* vol = autoVol();
+               if (vol == nullptr) return juce::String ("no volume lane");
+               auto& c = vol->getCurve();
+               const float d1 = tonkori::automation::toNorm (*vol, c.getPointValue (1)) - autoNorms.first, d2 = tonkori::automation::toNorm (*vol, c.getPointValue (2)) - autoNorms.second;
+               return c.getNumPoints() == autoCount && d1 < -0.05f && std::abs (d1 - d2) < 0.002f && std::abs (c.getPointTime (1).inSeconds() - 1.0) < 1e-6
+                        ? juce::String() : juce::String (c.getNumPoints()) + " points, ends moved " + juce::String (d1, 3) + " and " + juce::String (d2, 3);
+           }, 300);
+        S ("Automation: one undo puts the segment back", [this] { invoke (Cmd::undo); },
+           [this]
+           {
+               auto* vol = autoVol();
+               if (vol == nullptr) return juce::String ("no volume lane");
+               auto& c = vol->getCurve();
+               return std::abs (tonkori::automation::toNorm (*vol, c.getPointValue (1)) - autoNorms.first) < 1e-4f ? juce::String() : juce::String ("still moved");
+           }, 300);
+        S ("Automation: a click on a line without moving places a point on it", [this]
+           {
+               auto* vol = autoVol();
+               if (vol == nullptr) return;
+               autoCount = vol->getCurve().getNumPoints();
+               autoStart = tonkori::automation::valueAt (*vol, te::TimePosition::fromSeconds (4.75));
+               autoPress (*vol, 4.75, autoStart, {}, 0, 0);
+               autoRelease();
+           },
+           [this]
+           {
+               auto* vol = autoVol();
+               if (vol == nullptr) return juce::String ("no volume lane");
+               const float now = tonkori::automation::valueAt (*vol, te::TimePosition::fromSeconds (4.75));
+               return vol->getCurve().getNumPoints() == autoCount + 1 && std::abs (now - autoStart) < 0.01f ? juce::String()
+                    : juce::String (vol->getCurve().getNumPoints() - autoCount) + " points added, value " + juce::String (autoStart, 3) + " -> " + juce::String (now, 3);
+           }, 300);
+        S ("Automation: Cmd-drag on the grid draws steps, one value to each sixteenth", [this]
+           {
+               auto* mix = autoMix();
+               if (mix == nullptr) return;
+               mc.view->mode = tui::EditMode::grid;
+               autoPress (*mix, 5.30, tonkori::automation::fromNorm (*mix, 0.9f), juce::ModifierKeys::commandModifier, 0, 0, false);
+               // quick strokes: one event lands in each of two cells further on; the cells in between take the value before them
+               autoDragTo (*mix, 5.55, tonkori::automation::fromNorm (*mix, 0.5f), juce::ModifierKeys::commandModifier, 1);
+               autoDragTo (*mix, 5.80, tonkori::automation::fromNorm (*mix, 0.2f), juce::ModifierKeys::commandModifier, 1);
+               autoRelease();
+               mc.view->mode = tui::EditMode::slip;
+           },
+           [this]
+           {
+               auto* mix = autoMix();
+               if (mix == nullptr) return juce::String ("no mix lane");
+               auto n = [&] (double t) { return tonkori::automation::toNorm (*mix, tonkori::automation::valueAt (*mix, te::TimePosition::fromSeconds (t))); };
+               // cells of 0.125 s at 120 bpm: 5.25-5.5 high (the skipped cell carries it), 5.5-5.75 middle, 5.75-5.875 low, each flat
+               const bool flat = std::abs (n (5.26) - n (5.37)) < 0.01f && std::abs (n (5.51) - n (5.62)) < 0.01f && std::abs (n (5.76) - n (5.87)) < 0.01f;
+               const bool order = std::abs (n (5.3) - 0.9f) < 0.03f && std::abs (n (5.44) - 0.9f) < 0.03f && std::abs (n (5.56) - 0.5f) < 0.03f
+                                  && std::abs (n (5.69) - 0.5f) < 0.03f && std::abs (n (5.8) - 0.2f) < 0.03f;
+               return flat && order ? juce::String() : "steps " + juce::String (n (5.3), 2) + " / " + juce::String (n (5.44), 2) + " / " + juce::String (n (5.56), 2)
+                                                        + " / " + juce::String (n (5.69), 2) + " / " + juce::String (n (5.8), 2)
+                                                        + (flat ? juce::String() : juce::String (" (not flat)"));
+           }, 300);
+        S ("Automation: photographed after the edits", [this] { screenshot ("automation-edited"); }, [] { return juce::String(); }, 300);
+        S ("Automation: the track's A button folds its lanes away", [this] { if (auto* b = autoButton()) b->triggerClick(); },
+           [this] { const int n = allById ("automation.lane.param").size(); return n == 0 ? juce::String() : juce::String (n) + " lane headers still showing"; }, 400);
+        S ("Automation: and brings them back, the same two", [this] { if (auto* b = autoButton()) b->triggerClick(); },
+           [this] { const int n = allById ("automation.lane.param").size(); return n == 2 ? juce::String() : juce::String (n) + " lane headers"; }, 400);
+    }
+
+    float autoStart = 0;
+    int autoCount = 0;
+    std::pair<float, float> autoNorms;
+    juce::Point<float> autoDown;
+    te::AudioTrack* autoTrack() { auto p = splitPieces(); return p.isEmpty() ? nullptr : dynamic_cast<te::AudioTrack*> (p[0]->getTrack()); }
+    te::AutomatableParameter* autoVol() { auto* t = autoTrack(); return t != nullptr ? tonkori::automation::volumeOf (*t) : nullptr; }
+    te::AutomatableParameter* autoMix()
+    {
+        if (auto* t = autoTrack())
+            for (auto* p : tonkori::automation::lanes (*t)) if (p->getParameterName() == "Mix") return p;
+        return nullptr;
+    }
+    juce::Button* autoButton()
+    {
+        auto* t = autoTrack();
+        if (t == nullptr) return nullptr;
+        for (auto* h : allById ("arrange.header"))
+            if (h->getProperties()["track"].toString() == t->itemID.toString())
+                for (auto* c : h->getChildren()) if (c->getComponentID() == "header.automation") return dynamic_cast<juce::Button*> (c);
+        return nullptr;
+    }
+    juce::Component* autoCanvas() { auto c = allById ("arrange.canvas"); return c.isEmpty() ? nullptr : c.getFirst(); }
+    juce::MouseEvent autoEvent (juce::Component& canvas, juce::Point<float> at, juce::ModifierKeys mods)
+    {
+        auto source = juce::Desktop::getInstance().getMainMouseSource();
+        return juce::MouseEvent (source, at, mods, juce::MouseInputSource::defaultPressure, 0.0f, 0.0f, 0.0f, 0.0f, &canvas, &canvas,
+                                 juce::Time::getCurrentTime(), autoDown, juce::Time::getCurrentTime(), 1, false);
+    }
+    juce::Point<float> autoLocal (juce::Component& canvas, te::AutomatableParameter& p, double sec, float value)
+    {
+        auto s = mc.arrange->getScreenPointOfAutomation (p, te::TimePosition::fromSeconds (sec), value);
+        return s ? canvas.getLocalPoint (nullptr, *s).toFloat() : juce::Point<float> (-1000.0f, -1000.0f);
+    }
+    /** Presses on a lane at a time and value, then (if asked) drags by some pixels; the button stays down until autoRelease. */
+    void autoPress (te::AutomatableParameter& p, double sec, float value, juce::ModifierKeys extra, int dx, int dy, bool dragNow = true)
+    {
+        auto* canvas = autoCanvas();
+        if (canvas == nullptr) return;
+        autoDown = autoLocal (*canvas, p, sec, value);
+        const auto mods = extra.withFlags (juce::ModifierKeys::leftButtonModifier);
+        canvas->mouseDown (autoEvent (*canvas, autoDown, mods));
+        if (dragNow && (dx != 0 || dy != 0))
+            for (int k = 1; k <= 4; ++k)
+                canvas->mouseDrag (autoEvent (*canvas, autoDown + juce::Point<float> ((float) dx, (float) dy) * (k / 4.0f), mods));
+        autoLast = autoDown + juce::Point<float> ((float) (dragNow ? dx : 0), (float) (dragNow ? dy : 0));
+    }
+    void autoDragTo (te::AutomatableParameter& p, double sec, float value, juce::ModifierKeys extra, int events = 6)
+    {
+        auto* canvas = autoCanvas();
+        if (canvas == nullptr) return;
+        const auto to = autoLocal (*canvas, p, sec, value);
+        const auto mods = extra.withFlags (juce::ModifierKeys::leftButtonModifier);
+        for (int k = 1; k <= events; ++k) canvas->mouseDrag (autoEvent (*canvas, autoLast + (to - autoLast) * ((float) k / (float) events), mods));
+        autoLast = to;
+    }
+    void autoRelease()
+    {
+        if (auto* canvas = autoCanvas()) canvas->mouseUp (autoEvent (*canvas, autoLast, {}));
+    }
+    juce::Point<float> autoLast;
 
     //==============================================================================
     // A split clip, double-clicked: its own gain (knob and figure) in the Inspector
@@ -1498,6 +1712,10 @@ private:
                for (auto* n : { "KICK_IN_take03.wav", "gtr2_amp.wav", "Lead Vox comp.wav", "sunset_take04_final.wav" })
                {
                    auto f = folder.getChildFile (n);
+                   // the engine looks at the path while nothing is there, as when an old session pointed at it:
+                   // the file put there afterwards must still import (build 42 fix)
+                   f.deleteFile();
+                   (void) te::AudioFile (mc.engine, f).isValid();
                    tone.copyFileTo (f);
                    dropFiles.add (f);
                }
@@ -1515,12 +1733,16 @@ private:
                                 && ! names.joinIntoString (",").contains ("(empty)") && tracks().size() >= 5;
                return ok ? juce::String() : "tracks: " + names.joinIntoString (", ");
            }, 2500);
-        S ("Drop: one Undo takes all of it away", [this] { invoke (Cmd::undo); },
+        // saved first, as an autosave would: the undo must still take the drop away, not something the save wrote
+        S ("Drop: saved, as an autosave would", [this] { dropUndoWas = edit()->getUndoManager().getUndoDescription(); invoke (Cmd::save); },
+           [this] { return edit() != nullptr && ! edit()->hasChangedSinceSaved() ? juce::String() : juce::String ("not saved"); }, 800);
+        S ("Drop: one Undo takes all of it away", [this] { dropUndoNow = edit()->getUndoManager().getUndoDescription(); invoke (Cmd::undo); },
            [this]
            {
                int clips = 0;
                for (auto* t : tracks()) clips += t->getClips().size();
-               return clips == 0 && tracks().size() <= 1 ? juce::String() : juce::String (tracks().size()) + " tracks, " + juce::String (clips) + " clips";
+               return clips == 0 && tracks().size() <= 1 ? juce::String()
+                    : juce::String (tracks().size()) + " tracks, " + juce::String (clips) + " clips (Undo was \"" + dropUndoWas + "\" before the save, \"" + dropUndoNow + "\" after)";
            }, 800);
     }
 

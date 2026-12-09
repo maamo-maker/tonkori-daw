@@ -322,6 +322,20 @@ namespace aitest
             check (would2 == "Rename" && tracks[1]->getName() == "Bass" && fresh->state.hasProperty (te::IDs::layout),
                    "Undo after the first snapshot of a new plug-in undoes the last edit, not the plug-in's bus layout (would undo \"" + would2 + "\")");
             fresh->deleteFromParent();
+
+            // the built-in synth (what a dropped MIDI file gets): its modulation matrix, written at every save, is not an undo step either
+            auto synth = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {});
+            tracks[1]->pluginList.insertPlugin (synth, 0, nullptr);
+            edit->getUndoManager().clearUndoHistory();
+            edit->getUndoManager().beginNewTransaction ("Rename");
+            tracks[1]->setName ("Renamed a third time");
+            edit->getUndoManager().beginNewTransaction ("Save");               // every command opens a step named for it, as Save does
+            edit->flushState();
+            const auto would3 = edit->getUndoManager().getUndoDescription();
+            edit->getUndoManager().undo();
+            check (would3 == "Rename" && tracks[1]->getName() == "Bass",
+                   "Undo after a save with the built-in synth on a track undoes the last edit, not the synth's snapshot (would undo \"" + would3 + "\")");
+            synth->deleteFromParent();
         }
 
         // the mix's figures: a file with known content

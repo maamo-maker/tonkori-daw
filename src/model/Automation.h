@@ -6,6 +6,8 @@
 
 namespace te = tracktion;
 
+#include <optional>
+
 namespace tonkori::automation
 {
     inline const juce::Identifier lanesProp { "tkAutomationLanes" };
@@ -41,12 +43,31 @@ namespace tonkori::automation
 
     inline bool isShown (te::Track& t, const te::AutomatableParameter& p) { return laneKeys (t).contains (keyOf (p)); }
 
+    /** Folded: the lanes are kept (which parameters, in which order) but not drawn; the track's A button folds and unfolds them. */
+    inline const juce::Identifier foldedProp { "tkAutomationFolded" };
+    inline bool folded (te::Track& t)                { return (bool) t.state.getProperty (foldedProp, false); }
+    inline void setFolded (te::Track& t, bool f)     { t.state.setProperty (foldedProp, f, nullptr); }
+
     inline void show (te::Track& t, te::AutomatableParameter& p, bool shouldShow)
     {
         auto keys = laneKeys (t);
         keys.removeString (keyOf (p));
-        if (shouldShow) keys.add (keyOf (p));
+        if (shouldShow) { keys.add (keyOf (p)); setFolded (t, false); }
         setLaneKeys (t, keys);
+    }
+
+    /** The A button: folds the lanes away, or unfolds them; with none chosen yet, opens a lane for each parameter
+        that holds automation (the volume when none does). */
+    inline void toggleLanes (te::Track& t)
+    {
+        if (! lanes (t).isEmpty()) { setFolded (t, ! folded (t)); return; }
+        juce::Array<te::AutomatableParameter*> automated;
+        for (auto* p : t.getAllAutomatableParams()) if (p->hasAutomationPoints()) automated.add (p);
+        if (automated.isEmpty())
+            if (auto* at = dynamic_cast<te::AudioTrack*> (&t))
+                if (auto* vp = at->getVolumePlugin()) if (auto v = vp->volParam) automated.add (v.get());
+        for (auto* p : automated) show (t, *p, true);
+        setFolded (t, false);
     }
 
     inline void replace (te::Track& t, int laneIndex, te::AutomatableParameter& p)
@@ -126,5 +147,150 @@ namespace tonkori::automation
     inline void simplify (te::AutomatableParameter& p, te::TimeRange range, float tolerance, juce::UndoManager* um)
     {
         p.getCurve().simplify (range, 0.01, tolerance * (p.valueRange.end - p.valueRange.start), um);
+    }
+    //==============================================================================
+    // Shapes drawn into a time range (Ableton draws these into a selection), steps for the pencil
+    // on the grid, and a segment moved up or down. Values are 0..1 along the parameter's range.
+
+    enum class Shape { rise, fall, sCurve, sine, triangle, square, saw };
+
+    inline const juce::StringArray& shapeNames()
+    {
+        static const juce::StringArray n { "Rise", "Fall", "S-curve", "Sine", "Triangle", "Square", "Saw" };
+        return n;
+    }
+
+    /** The shape's value (0..1) at a place in it (0..1 across the range), for some cycles. */
+    inline float shapeAt (Shape s, double x, int cycles)
+    {
+        const double pi = juce::MathConstants<double>::pi;
+        const double ph = x * juce::jmax (1, cycles);
+        const double f = ph - std::floor (ph);
+        switch (s)
+        {
+            case Shape::rise:     return (float) x;
+            case Shape::fall:     return (float) (1.0 - x);
+            case Shape::sCurve:   return (float) (0.5 - 0.5 * std::cos (pi * x));
+            case Shape::sine:     return (float) (0.5 + 0.5 * std::sin (2.0 * pi * ph));
+            case Shape::triangle: return (float) (f < 0.5 ? 2.0 * f : 2.0 - 2.0 * f);
+            case Shape::square:   return f < 0.5 ? 1.0f : 0.0f;
+            case Shape::saw:      return (float) f;
+        }
+        return 0.0f;
+    }
+
+    /** Replaces the points in a range with a shape between two values (0..1). The curve keeps its
+        value just before and just after the range, as ramp() does. Lines are kept straight where the
+        shape is straight; curves get enough points to look smooth at any zoom. */
+    inline void drawShape (te::AutomatableParameter& p, te::TimeRange range, Shape s, float lowNorm, float highNorm, int cycles, juce::UndoManager* um)
+    {
+        auto& c = p.getCurve();
+        // the values just outside the range (a shape drawn again in the same place replaces the last one's edges too)
+        const auto eps = te::TimeDuration::fromSeconds (0.001);
+        const float before = valueAt (p, range.getStart() - eps - eps), after = valueAt (p, range.getEnd() + eps + eps);
+        c.removePointsInRegion ({ range.getStart() - eps * 1.5, range.getEnd() + eps * 1.5 }, um);
+        if (range.getStart() > te::TimePosition() + eps) addPoint (p, range.getStart() - eps, before, um);
+        const double len = range.getLength().inSeconds();
+        auto at = [&] (double x) { return range.getStart() + te::TimeDuration::fromSeconds (x * len); };
+        auto val = [&] (float n) { return fromNorm (p, lowNorm + (highNorm - lowNorm) * n); };
+        cycles = juce::jmax (1, cycles);
+        std::vector<double> xs;
+        switch (s)
+        {
+            case Shape::rise: case Shape::fall: xs = { 0.0, 1.0 }; break;
+            case Shape::triangle: for (int k = 0; k <= 2 * cycles; ++k) xs.push_back ((double) k / (2 * cycles)); break;
+            case Shape::sCurve: for (int k = 0; k <= 24; ++k) xs.push_back (k / 24.0); break;
+            case Shape::sine: for (int k = 0; k <= 24 * cycles; ++k) xs.push_back ((double) k / (24 * cycles)); break;
+            case Shape::square:
+            case Shape::saw:
+                for (int k = 0; k < cycles; ++k)
+                {
+                    const double a = (double) k / cycles, b = (double) (k + 1) / cycles, edge = 0.0005 / juce::jmax (1e-6, len);
+                    if (s == Shape::square) { xs.push_back (a); xs.push_back ((a + b) * 0.5 - edge); xs.push_back ((a + b) * 0.5); xs.push_back (b - edge); }
+                    else { xs.push_back (a); xs.push_back (b - edge); }
+                }
+                xs.push_back (1.0);
+                break;
+        }
+        for (auto x : xs)
+        {
+            float n = shapeAt (s, juce::jmin (x, 1.0), cycles);
+            if (s == Shape::saw && x >= 1.0) n = 0.0f;                    // each tooth falls back at its end
+            if (s == Shape::square && x >= 1.0) n = 0.0f;                 // the last low half runs to the end
+            addPoint (p, at (x), val (n), um);
+        }
+        addPoint (p, range.getEnd() + eps, after, um);
+    }
+
+    /** The pencil on the grid: a flat step for each grid cell from start to end, at its value (0..1). */
+    inline void drawSteps (te::AutomatableParameter& p, const std::vector<te::TimeRange>& cells, const std::vector<float>& norms, juce::UndoManager* um)
+    {
+        if (cells.empty()) return;
+        auto& c = p.getCurve();
+        const te::TimeRange all (cells.front().getStart(), cells.back().getEnd());
+        const auto eps = te::TimeDuration::fromSeconds (0.0005);
+        const float before = valueAt (p, all.getStart() - eps - eps), after = valueAt (p, all.getEnd() + eps + eps);
+        c.removePointsInRegion ({ all.getStart() - eps * 1.5, all.getEnd() + eps * 1.5 }, um);
+        if (all.getStart() > te::TimePosition() + eps) addPoint (p, all.getStart() - eps, before, um);   // a step up, not a ramp into it
+        for (size_t i = 0; i < cells.size() && i < norms.size(); ++i)
+        {
+            const float v = fromNorm (p, norms[i]);
+            addPoint (p, cells[i].getStart(), v, um);
+            addPoint (p, cells[i].getEnd() - eps, v, um);
+        }
+        addPoint (p, all.getEnd(), after, um);
+    }
+
+    /** Moves the segment from point index to the next up or down by a step (0..1 of the range): both ends together. */
+    inline void moveSegment (te::AutomatableParameter& p, int index, float deltaNorm, const std::pair<float, float>& startNorms, juce::UndoManager* um)
+    {
+        auto& c = p.getCurve();
+        if (index < 0 || index + 1 >= c.getNumPoints()) return;
+        // keep the shape: the move stops where either end would leave the range
+        const float d = juce::jlimit (-juce::jmin (startNorms.first, startNorms.second), 1.0f - juce::jmax (startNorms.first, startNorms.second), deltaNorm);
+        c.movePoint (p, index, c.getPointTime (index), fromNorm (p, startNorms.first + d), false, um);
+        c.movePoint (p, index + 1, c.getPointTime (index + 1), fromNorm (p, startNorms.second + d), false, um);
+    }
+    /** A value typed as the lane shows it ("-6", "-6 dB", "40 %", "2.5 kHz"): found by searching the parameter's own
+        read-out, so it works for any parameter whose figure rises or falls steadily along its range. */
+    inline std::optional<float> valueFromText (te::AutomatableParameter& p, const juce::String& typed)
+    {
+        auto numberIn = [] (const juce::String& s) -> std::optional<double>
+        {
+            auto t = s.trim().retainCharacters ("0123456789.-+eEkK");
+            const bool kilo = t.containsAnyOf ("kK");
+            t = t.removeCharacters ("kK");
+            if (t.isEmpty() || ! t.containsAnyOf ("0123456789")) return {};
+            double v = t.getDoubleValue();
+            if (kilo || s.containsIgnoreCase ("khz")) v *= 1000.0;
+            return v;
+        };
+        const auto target = numberIn (typed);
+        if (! target)
+        {
+            if (p.stringToValueFunction) return juce::jlimit (p.valueRange.start, p.valueRange.end, p.stringToValue (typed));
+            return {};
+        }
+        auto shown = [&] (float n) -> double
+        {
+            const auto text = p.valueToString (fromNorm (p, n));
+            if (text.containsIgnoreCase ("-inf")) return -1.0e9;
+            auto v = numberIn (text);
+            return v ? *v : std::numeric_limits<double>::quiet_NaN();
+        };
+        const double lo = shown (0.0f), hi = shown (1.0f);
+        if (std::isnan (lo) || std::isnan (hi) || lo == hi) return {};
+        const bool rising = hi > lo;
+        if ((rising && *target <= lo) || (! rising && *target >= lo)) return fromNorm (p, 0.0f);
+        if ((rising && *target >= hi) || (! rising && *target <= hi)) return fromNorm (p, 1.0f);
+        float a = 0.0f, b = 1.0f;
+        for (int k = 0; k < 48; ++k)
+        {
+            const float m = 0.5f * (a + b);
+            const double v = shown (m);
+            if (std::isnan (v)) return {};
+            if ((v < *target) == rising) a = m; else b = m;
+        }
+        return fromNorm (p, 0.5f * (a + b));
     }
 }

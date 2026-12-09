@@ -1,0 +1,24 @@
+--- a/modules/tracktion_engine/plugins/airwindows/tracktion_AirWindowsBase.cpp
++++ b/modules/tracktion_engine/plugins/airwindows/tracktion_AirWindowsBase.cpp
+@@ -208,7 +208,8 @@ void AirWindowsPlugin::restorePluginStateFromValueTree (const juce::ValueTree& v
+ 
+ void AirWindowsPlugin::flushPluginStateToValueTree()
+ {
+-    auto* um = getUndoManager();
++    // Tonkori: a snapshot of the plug-in's state, taken at every save and autosave, is not an undo step
++    juce::UndoManager* um = nullptr;
+ 
+     Plugin::flushPluginStateToValueTree();
+ 
+--- a/modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp
++++ b/modules/tracktion_engine/plugins/effects/tracktion_FourOscPlugin.cpp
+@@ -1393,7 +1393,8 @@ void FourOscPlugin::flushPluginStateToValueTree()
+ {
+     juce::ScopedValueSetter<bool> svs (flushingState, true);
+ 
+-    auto um = getUndoManager();
++    // Tonkori: the modulation matrix written at every save and autosave is a snapshot, not an undo step
++    juce::UndoManager* um = nullptr;
+ 
+     auto vt = state.getChildWithName (IDs::MODMATRIX);
+     if (vt.isValid())

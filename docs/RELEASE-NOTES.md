@@ -1,75 +1,69 @@
-# What's new in build 41
+# What's new in build 42
 
-Three of build 40's deferred items: Remove Silence, the first part of the mixing and mastering suite, and AI in the DAW. Each item says **Built** or **Deferred**, and how it is tested. "Self-test" is the engine test run on every build; "robot" means the app is driven with real commands and dialogs on the build Mac.
+Automation you can shape, every audio format for export, session templates, and files that become named tracks when you drop them in. Each item says **Fixed**, **Built** or **Deferred**, and how it is tested. "Self-test" is the engine test run on every build; "robot" means the app is driven with real commands and a simulated mouse on the build Mac.
 
-Notes for build 40 are in `docs/RELEASE-NOTES-BUILD40.md`.
+Notes for build 41 are in `docs/RELEASE-NOTES-BUILD41.md`.
 
 ## Fixed
 
 | Item | Status | Test |
 |---|---|---|
-| After an autosave (or a save), Undo seemed to do nothing: a save asks every plug-in for its settings, and the engine wrote that snapshot as the newest undo step, so Undo undid the snapshot instead of your last edit | **Fixed** (engine patch 0010): snapshots are written outside the undo history | Self-test 47 fails without the patch and passes with it; found by the menus robot, where the Assistant's fader change didn't undo once in two runs |
+| Undo after a save could still undo a step you never took: a save writes each plug-in's bus layout, and the engine recorded that as an undo step (build 41's patch 0010 covered the plug-in's settings, not its layout) | **Fixed** (engine patch 0011): the layout is written outside the undo history | Self-test 47 fails without the patch and passes with it; this was the cause of the two Assistant undo failures in build 41's menus robot |
+| The same with the built-in synth (the one a dropped MIDI file's track gets) and the AirWindows processors: a save wrote their state as an undo step named "Save", so Undo after a save left your last edit in place | **Fixed** (engine patch 0012) | Self-test 47 fails without the patch and passes with it; robot: files dropped in, saved, then one Undo takes them all away |
+| A file that was missing when a session last pointed at it (an old session reopened, a drive not yet mounted) was reported "unreadable" when imported after it came back to the same place | **Fixed**: importing looks at the file again first | Self-test 51; robot: the engine looks at the paths while nothing is there, then the files are put there and dropped in |
 
-## Built: Remove Silence (brief 4.4)
+## Built: automation editing
 
-**Clip > Remove Silence…** cuts the selected audio clips at their silences and keeps the sound. The audio files are not changed: a clip becomes several clips on the same file, each with a short fade at its cut edges, and one Undo brings it back.
-
-| Item | Status | Test |
-|---|---|---|
-| Threshold, minimum silence, padding kept before and after each sound, fade at each cut | **Built** | Self-test 48: on a file with sound at known times, the pieces land within 7 ms of where they should, with their file offsets and 8 ms fades; a 200 ms gap stays or goes with the minimum |
-| Presets: Vocals, Dialogue, Podcast, Instruments, Sound effects; "As last time" | **Built** | Self-test 48 |
-| Close the gaps (slides the kept pieces together from the clip's start; clips after it on the track do not move) | **Built** | Self-test 48 |
-| One undo step for any number of clips; Cancel while it searches changes nothing | **Built** | Self-test 48; robot: a clip of sixteen drum hits becomes sixteen clips, one Undo restores it |
-| Stretched, looped and reversed clips | Left alone, and the status line says so | Self-test 48 |
-
-## Built: the suite, first part (64-bit float throughout)
-
-Under Plug-ins > Tonkori Built-in > Mastering. The three stand on one band split: four bands, Linkwitz-Riley at 24 dB per octave, arranged so the bands sum back flat (measured: within 0.0007 dB).
-
-| Processor | What it is | Test (self-test 46) |
-|---|---|---|
-| **Multiband Dynamics** | Threshold, ratio and gain per band; attack and release scaled to what each band carries; each detector holds a peak for half a cycle of its band's lowest note; parallel mix that stays in phase | A 50 Hz tone 20 dB over the low band's threshold at 4:1 comes down 14.9 dB while a 5 kHz tone beside it moves 0.00 dB |
-| **Imager** | Width per band, 0 to 200 %. The middle (left plus right) is never touched, so the mono sum cannot change. Each band shows its correlation | Width 0 gives identical left and right; the middle is the same at 0 and at 200 %; 200 % doubles the sides (6.01 dB) |
-| **Exciter** | Harmonics per band: Warm (even only), Tape (odd only) or Tube (both). Made at four times the sample rate | Harmonic levels by character; a hard-driven 9 kHz tone leaves 21 kHz at -71 dB and 3 kHz at -76 dB, where folded harmonics would land |
-
-## Built: AI in the DAW
-
-**Window > Assistant.** It starts Off and stays Off until you choose otherwise.
-
-| Mode | What it means |
-|---|---|
-| **Off** | No AI code runs and nothing touches the network or the keychain. The DAW as it is without it |
-| **Local** | Only what runs on this Mac. Today that is **Measure the mix**: loudness, true and sample peak, crest, left-right correlation and ten octaves of the loop or the whole session. Claude is never contacted |
-| **Advise** | Claude reads the session and answers or proposes. It is handed only the tools that read, and a change is refused even if it asks for one |
-| **Act** | Claude can also change the session through the tools below. Each change shows as a plan and waits for Apply (a checkbox waives that for ordinary changes); a removal always asks; every change is one undo step |
-
-The mode is read before every request and before every tool runs: turning it down in the middle of an exchange stops it there (self-test 47).
-
-**What Claude can do in this build.** Read: the session overview (tracks, faders, pans, mutes, inserts, markers, loop, tempo), an insert's parameters, the mix's measurements. Change: a track's name, fader, pan, mute and solo; insert one of Tonkori's processors; set an insert's parameter; bypass an insert; add a marker. Remove: an insert.
-
-**What leaves the Mac in Advise and Act:** your words and the tools' results (names, settings, numbers). Audio never does. **What was sent** in the Assistant window shows every request and answer word for word.
-
-**The key.** Set key… takes an Anthropic API key and keeps it in the macOS keychain. It is sent only as the request's Authorization header and is in no file, log or request body (self-test 47). API use is billed by Anthropic to that key, separately from a Claude subscription.
+The lanes under a track are redrawn in relief: a recessed floor with its figures (0, -6, -12, -24 on a fader; quarters on anything else), the line in the track's own color, and each point a small lamp. The header shows the device above the parameter (MIXER / Volume, ECHO / Mix), one click to choose another, the value now in a small window, and a lamp while the lane holds automation.
 
 | Item | Status | Test |
 |---|---|---|
-| The four modes; nothing sent in Off or Local | **Built** | Self-test 47: zero requests; robot |
-| The exchange with Claude (Anthropic's Messages API as documented on 9 December 2026) | **Built** | Self-test 47 against a scripted Claude: request, tool exchange, errors, step limit |
-| Plan, Apply, Don't; removals always ask | **Built** | Self-test 47; robot: a proposed fader move waits, Apply moves it, one Undo puts it back, Don't leaves it |
-| The session's tools, each undoable (fader, pan, mute, parameter and bypass go through the undo history, which the mixer's own controls do not) | **Built** | Self-test 47 on a session |
-| Measure the mix | **Built** | Self-test 47: a file of known tones reads -23.0 and -29.1 dBFS in its octaves, correlation 0.60 |
-| A live exchange with Claude | **Not tested**: the build machine has no key and no route to Anthropic. The first real request will be yours; if the service answers with an error the window shows it in words, and What was sent holds the request | — |
-| The keychain | **Not tested** on the build machine (it would have to touch a keychain there). Because each build is signed ad hoc, macOS may ask once per new build whether Tonkori DAW may read the key | — |
+| **A** button on each track: folds the lanes away and back, keeping which ones they were; with none chosen, opens a lane for each automated parameter (the volume if nothing is automated) | **Built** | Self-test 51; robot: the lanes fold and come back, the same two |
+| Click the line: a point on it, at the value the line had there | **Built** | Robot: the point lands on the line, the value unchanged |
+| Drag the line: the segment moves up or down whole, both ends in step, never in time; it stops at the top or bottom with its slope kept | **Built** | Self-test 51; robot: a segment taken in the middle moves down whole, one Undo puts it back |
+| Hold a point: its value and time beside it | **Built** | Robot photograph |
+| Option-drag a point: a tenth of the speed, 0.1 dB steps on a fader; Option-Command: a hundredth, 0.01 dB (the same rule as every knob) | **Built** | Robot: each moves the point a tenth (a hundredth) as far, and lands on a 0.1 (0.01) dB step |
+| Right-click a point: type its value as the lane shows it ("-6.5", "40 %", "2.5k"), or delete it | **Built** | Self-test 51: -6, -6.5 dB, +3 and 0.0 dB land within 0.01 dB; an effect's mix takes 40 % |
+| Command-drag draws freehand; with Grid on, it draws in steps, one flat value per grid cell, and cells a quick stroke skips take the value before them | **Built** | Self-test 51; robot: three steps of a sixteenth, each flat, the skipped cell carried |
+| Right-click a selection > Shape across the selection: Rise, Fall, S-curve, Sine, Triangle, Square, Saw; the cyclic ones in 1, 2, 4 or 8 cycles or one per beat. The curve outside the selection is kept, and a shape drawn again in the same place replaces the last one | **Built** | Self-test 51: tops, bottoms and edges of each shape where they should be; no stray points after drawing twice; one Undo takes a shape away |
+| What is drawn is what plays | **Built** | Self-test 51: a square drawn on the volume renders at -6.0 dBFS on and -150 dB off |
+
+## Built: audio formats (brief 3.1)
+
+| Item | Status | Test |
+|---|---|---|
+| File > Export: WAV and BWF (16, 24, 32-bit, 32 and 64-bit float; description, originator and time reference from the session's timecode; RF64 past 4 GB), AIFF, CAF, FLAC, ALAC, AAC, MP3, Ogg Vorbis, Opus, at rates up to 384 kHz | **Built** | Self-test 49: every format written and read back; lossless ones exactly, lossy ones in time to the sample; a BWF's time reference reads back as written; DXD (352.8 kHz) and 384 kHz exactly |
+| Import of what the engine can't open itself (Opus, 64-bit float, BW64 and others) by conversion, and gapless MP3 and M4A | **Built** | Self-test 49 |
+| The encoders: FFmpeg built with LAME (LGPL) and Opus (BSD) from pinned sources; AAC uses Apple's encoder | **Built** | The build Mac rebuilds FFmpeg once for this build |
+
+## Built: session templates (brief 6)
+
+File > New Session offers an empty session, these eight, and any you save yourself: **Film Scoring, Recording Session** (MADI inputs mapped), **Editing Session** (source and destination), **Sound Design, Symphonic Orchestra Recording** (Decca tree, outriggers, spots, ambience, stem buses), **Podcast / Dialogue, Mixing, Mastering**. Each sets tracks, buses, returns and sends, processors with presets, inputs, markers, colors, tempo, timecode and the meters' reference level.
+
+| Item | Status | Test |
+|---|---|---|
+| The eight templates | **Built** | Robot: each one opens and saves with its tracks, buses, processors, markers and meter reference, and leaves nothing in the undo history |
+
+## Built: smaller things you asked for
+
+| Item | Status | Test |
+|---|---|---|
+| Files dropped into a new session (or below the tracks, or onto a new session's empty track) each get a track named for the instrument in the file's name (KICK_IN_take03 is Kick In, gtr2_amp is Guitar 2 Amp), colored by family; MIDI files make MIDI tracks; names it can't read are asked for in one dialog | **Built** | Self-test 50: 31 file names, and seven that must not be read as instruments; robot: a drop into a new session and its undo |
+| Double-click a clip, or a piece of a split one: the Inspector opens on its own gain and warp | **Built** | Robot: split, double-click, the knob turns that piece only, one Undo |
+| Clip gain as a knob beside its figure | **Built** | Robot |
+| Option-drag on every knob and fader moves in steps of 0.1; Option-Command-drag in 0.01 | **Built** | Self-test 50 |
 
 ## Deferred
 
 | Item | Why | When |
 |---|---|---|
+| Envelopes drawn over the clips themselves (Live's other view), and clip envelopes that move with a clip | The lanes came first | Next builds |
+| When you name an output, the arrow keys don't move in the name box | You asked for this last | Last, as you asked |
+| With playback stopped, a click in the timeline doesn't set where Play starts | You asked for this last | Last, as you asked |
 | The suite's other processors: match EQ, transient shaper, de-esser, dynamic EQ | Not started | Next builds |
-| A mastering Assistant that proposes a whole chain from the measurements (in Local mode, without Claude) | The measurements are in; the rules are not | Next builds |
-| More tools for Claude: clips and edits, sends and routing, MIDI, exports | The first nine are the ones that are safe to hand over first | Next builds |
-| On-device models (stem separation, speech to text, noise removal) | Each needs an open model as an optional download | After the suite |
-| 3.1 and 3.2 audio and video formats | Export is still WAV only; ProRes 4444 XQ and 12-bit are missing | Next |
-| Meter Bridge, MIDI editor and tool windows in relief | Not started | After formats |
+| A mastering Assistant that proposes a chain from the measurements (Local mode) | Not started | Next builds |
+| More tools for Claude: clips and edits, sends and routing, MIDI, exports | Not started | Next builds |
+| Video formats (brief 3.2): ProRes 4444 XQ, DNxHR 444, HEVC 10-bit, 12-bit, 8K, stream copy | Audio first | Next |
+| Meter Bridge, MIDI editor and tool windows in relief; the Classic Console view (brief 5.1 to 5.3) | Not started | After video formats |
 | Plug-ins in a separate process | The largest stability item left; needs scoping first | Not scheduled |
-| LTC chase timing on the build Mac | Passed in both robot runs on build 40; still not understood, so still open | Open |
+| LTC chase timing on the build Mac | Still not understood, so still open | Open |

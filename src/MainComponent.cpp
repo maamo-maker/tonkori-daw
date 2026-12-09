@@ -1446,7 +1446,7 @@ bool MainComponent::importFile (const juce::File& source, std::optional<te::Time
         }
     }
 
-    te::AudioFile audioFile (engine, f);
+    const auto audioFile = tonkori::session::freshAudioFile (engine, f);
     if (! audioFile.isValid())
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Import failed", "Unreadable audio file:\n" + f.getFullPathName());

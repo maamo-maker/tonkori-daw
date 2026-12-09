@@ -96,7 +96,10 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Plug-in windows: the control that opens one closes it; closed editors kept alive (instant, same page on reopen); Reload editor | LG, PX | ✓ (build 36) |
 | Inserts on the track header (chips, or an FX menu on short tracks); dot bypasses, name opens and closes the window | PT, LG | ✓ (build 36) |
 | Sends (pre/post fader), buses, subgroups, hardware outputs | all | ✓ |
-| Automation: read / write / touch / latch, lanes | PT, PX, CB | M3 |
+| Automation lanes: device and parameter chooser, the A button folds and unfolds them, read / touch write | PT, PX, CB, LV | ✓ (lanes; build 42 redrawn) |
+| Automation editing: click the line for a point, drag a segment whole, Option / Option-Command fine moves, typed values, curves, pencil in grid steps | LV, PT | ✓ (build 42, tested with the pointer) |
+| Automation shapes in a selection: rise, fall, S-curve, sine, triangle, square, saw, 1 to 8 cycles or one per beat | LV | ✓ (build 42; a square on the volume plays as drawn) |
+| Clip envelopes (automation that moves with a clip), envelopes drawn over the clips | LV | M3 |
 | Sidechain | all | M3 |
 | VCA faders | PT, CB | M3 |
 | Every track the same object, any routing | RP | M3 (spine) |
@@ -150,6 +153,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Function | From | Status |
 |---|---|---|
 | Export WAV 32f, or 24/16-bit with TPDF dither | all | ✓ |
+| Export WAV / BWF (16, 24, 32, 32f, 64f; description, originator, time reference; RF64), AIFF, CAF, FLAC, ALAC, AAC, MP3, Ogg Vorbis, Opus, to 384 kHz | all | ✓ (build 42; every format read back) |
 | Export at another sample rate (44.1 to 192 kHz, 140 dB SRC) | PX, SQ | ✓ (tone error under -120 dB, no aliasing, tested) |
 | Export time selection or whole session | all | ✓ |
 | Stem / multitrack / bus export | all | ✓ (stems sum to the mix, tested) |
@@ -190,6 +194,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Live locate (Home, End, Play from Session Start while playing); nudge by grid, sample, ms, frame, bar | PT, PX | ✓ (build 32) |
 | One undo step per gesture | all | ✓ |
 | Inspector: everything numeric and typeable | PX, CB | ✓ |
+| Every knob and fader: Option-drag in steps of 0.1, Option-Command-drag in 0.01 | — | ✓ (build 42, tested) |
+| Double-click a clip (or a piece of a split one): its own gain knob and warp in the Inspector | PX, LV | ✓ (build 42) |
 | Color schemes switched in Settings (eight, Auto by the hour or by macOS appearance), each tested for contrast | LV, PX | ✓ (build 35) |
 | Track colors of equal lightness, tested for separation (CIELAB ΔE) | — | ✓ (build 35) |
 | Bundled interface and numeric type (Instrument Sans, Geist Mono, tabular figures) | — | ✓ (build 35) |
@@ -205,5 +211,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Audio files read ahead from memory (6 to 30 s per file, by the Mac's memory) | PX | ✓ (build 37) |
 | Cancel (or Esc) on every long job: renders, exports, CD/DDP, AAF/OMF, import conversion, time and pitch; nothing half-written is left | all | ✓ (build 36, the robot presses Cancel) |
 | A zoom or scroll while playing pauses Follow until Play | LG, PT | ✓ (build 36) |
-| Session templates, track presets | PT, CB | M2 / M3 |
+| Session templates: Film Scoring, Recording Session, Editing Session, Sound Design, Symphonic Orchestra Recording, Podcast / Dialogue, Mixing, Mastering, and your own | PT, CB, PX | ✓ (build 42) |
+| Files dropped into a new session each get a track named for the instrument in the file name | — | ✓ (build 42, tested) |
+| Track presets | PT, CB | M3 |
 | Action list, scripting, macros | RP, CB | M5 |

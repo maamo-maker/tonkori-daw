@@ -11,6 +11,16 @@ namespace tonkori::session
 {
     inline juce::File editFile (te::Edit& e) { return te::EditFileOperations (e).getEditFile(); }
 
+    /** An audio file as it is on disk now. The engine remembers what it found at each path: a file that was
+        missing when a session pointed at it (an old session reopened, a drive not yet mounted) stays "unreadable"
+        after it reappears, until the engine looks again. Importing looks again first. */
+    inline te::AudioFile freshAudioFile (te::Engine& engine, const juce::File& f)
+    {
+        te::AudioFile file (engine, f);
+        engine.getAudioFileManager().checkFileForChanges (file);
+        return file;
+    }
+
     //==============================================================================
     // Session files are "Name.tki" (XML). Sessions saved before build 21 end in .tracktionedit:
     // they open, and are converted to a .tki beside the original (which is kept).
