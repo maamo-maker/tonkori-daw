@@ -576,6 +576,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M18Tests.inc"
 #include "M19Tests.inc"
 #include "M20Tests.inc"
+#include "M21Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -727,6 +728,11 @@ int main (int argc, char* argv[])
                 ordertest::tests (engine, dir);
                 midiholdtest::tests (engine, dir);
                 midifuzz::tests (engine, dir);
+            }
+            if (all || only.contains ("44"))
+            {
+                std::cout << "[44] Power: buffer modes, read-ahead, freeze (null test, unfreeze on edit), CPU per plug-in" << std::endl;
+                powertest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

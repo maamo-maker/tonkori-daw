@@ -199,6 +199,10 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Surface material (Off, Subtle, Present): concrete, washi, reeded glass, lime, larch, charred wood, strata, per scheme | — | ✓ (build 36) |
 | Window title: session name, Edited while unsaved; on the Mac the file's icon in the title bar | all | ✓ (build 36) |
 | Rename with Opt R: the name selected, ready to type | PT, LG | ✓ (build 36) |
+| Track freeze (plug-ins up to the fader; fader, pan and sends live); editing unfreezes; survives relaunch | PT, LG, CB | ✓ (build 37, null-tested) |
+| Buffer modes: Tracking / Mixing, from what the device offers; Mixing while monitoring in TotalMix FX | PX (MassCore / Native), PT (Playback Engine) | ✓ (build 37) |
+| CPU per plug-in (under each slot) and per track (Power window, heaviest plug-in, Freeze) | LG, CB, RP | ✓ (build 37) |
+| Audio files read ahead from memory (6 to 30 s per file, by the Mac's memory) | PX | ✓ (build 37) |
 | Cancel (or Esc) on every long job: renders, exports, CD/DDP, AAF/OMF, import conversion, time and pitch; nothing half-written is left | all | ✓ (build 36, the robot presses Cancel) |
 | A zoom or scroll while playing pauses Follow until Play | LG, PT | ✓ (build 36) |
 | Session templates, track presets | PT, CB | M2 / M3 |

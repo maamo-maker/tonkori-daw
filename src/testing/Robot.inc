@@ -269,7 +269,8 @@ private:
     static bool isInternal (te::Plugin* p)
     {
         return dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr || dynamic_cast<te::LevelMeterPlugin*> (p) != nullptr
-            || dynamic_cast<te::AuxSendPlugin*> (p) != nullptr || dynamic_cast<te::AuxReturnPlugin*> (p) != nullptr;
+            || dynamic_cast<te::AuxSendPlugin*> (p) != nullptr || dynamic_cast<te::AuxReturnPlugin*> (p) != nullptr
+            || dynamic_cast<te::FreezePointPlugin*> (p) != nullptr;
     }
 
     juce::Array<te::Plugin*> userPlugins()
@@ -1395,6 +1396,7 @@ private:
         buildSpaceSteps();
         buildAppearanceSteps();
         buildBuild36Steps();
+        buildPowerSteps();
         buildCommandSteps();
     }
 
@@ -2391,6 +2393,121 @@ private:
            },
            [this] { return dropTrack() == nullptr ? juce::String() : juce::String ("still there"); }, 600);
     }
+
+    //==============================================================================
+    // Build 37: power (freeze, buffer modes, CPU per plug-in, the Power window)
+    te::EditItemID freezeTrackId;
+    te::Plugin::Ptr freezePlugin;
+    te::AudioTrack* freezeTrack() { return edit() ? dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit(), freezeTrackId)) : nullptr; }
+    bool frozenNow() { auto* t = freezeTrack(); return t != nullptr && tonkori::power::isFrozen (*t); }
+
+    void buildPowerSteps()
+    {
+        namespace pw = tonkori::power;
+        S ("Power window opens", [this] { if (mc.powerWindow != nullptr && mc.powerWindow->isVisible()) invoke (Cmd::powerWindow); invoke (Cmd::powerWindow); },
+           [this] { return mc.powerWindow != nullptr && mc.powerWindow->isVisible() ? juce::String() : juce::String ("not open"); }, 600);
+        S ("Power: a track with a plug-in, selected", [this]
+           {
+               collectPluginChoices();
+               transaction ("freeze track");
+               edit()->ensureNumberOfAudioTracks (tracks().size() + 1);
+               auto* t = tracks().getLast();
+               t->setName ("Robot Freeze");
+               freezeTrackId = t->itemID;
+               t->insertWaveClip ("F", tone, { { 0_tp, te::TimePosition::fromSeconds (6.0) }, {} }, false);
+               freezePlugin = pluginChoices.empty() ? nullptr : createPlugin (pluginChoices.front());
+               if (freezePlugin != nullptr) t->pluginList.insertPlugin (freezePlugin, tonkori::ui::insertIndexFor (*t), nullptr);
+               mc.selectionManager.selectOnly (t);
+           },
+           [this] { return freezeTrack() != nullptr && freezePlugin != nullptr ? juce::String() : juce::String ("no track or plug-in"); }, 600);
+        S ("Power: the plug-in's share of the audio time is measured while playing", [this] { playLooping(); },
+           [this] { return freezePlugin != nullptr && freezePlugin->getCpuUsage() > 0.0 ? juce::String() : juce::String ("no CPU figure"); }, 1500);
+        S ("Freeze: Track > Freeze renders the track; its plug-in stops", [this] { mc.selectionManager.selectOnly (freezeTrack()); invoke (Cmd::freezeTrack); },
+           [this]
+           {
+               if (! frozenNow()) return "not frozen (" + mc.statusBar.lastMessage() + ")";
+               return freezePlugin->isFrozen() ? juce::String() : juce::String ("the plug-in still runs");
+           }, 1500);
+        S ("Freeze: the Power window lists it as frozen, with Unfreeze", [this] {},
+           [this]
+           {
+               if (auto* w = mc.powerWindow.get())
+               {
+                   juce::FileOutputStream o (opt.dir.getChildFile ("power-window.png"));
+                   if (o.openedOk()) { o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), o); }
+               }
+               for (auto* c : allById ("power.freeze"))
+                   if (trackIdOf (c) == freezeTrackId.toString())
+                       if (auto* b = dynamic_cast<juce::Button*> (c)) return b->getButtonText() == "Unfreeze" ? juce::String() : "button says " + b->getButtonText();
+               return juce::String ("no Freeze button for the track");
+           }, 600);
+        S ("Freeze: moving its clip unfreezes it, and says so", [this]
+           {
+               if (auto* t = freezeTrack()) if (auto* c = t->getClips().getFirst()) { transaction ("move frozen clip"); c->setStart (te::TimePosition::fromSeconds (1.0), false, true); }
+           },
+           [this]
+           {
+               if (frozenNow()) return juce::String ("still frozen");
+               if (freezePlugin->isFrozen()) return juce::String ("the plug-in is still off");
+               return mc.statusBar.lastMessage().contains ("unfrozen") ? juce::String() : "status: " + mc.statusBar.lastMessage();
+           }, 700);
+        S ("Freeze from the Power window's button, then Unfreeze from it", [this]
+           {
+               for (auto* c : allById ("power.freeze"))
+                   if (trackIdOf (c) == freezeTrackId.toString()) if (auto* b = dynamic_cast<juce::Button*> (c)) { b->triggerClick(); break; }
+           },
+           [this] { return frozenNow() ? juce::String() : juce::String ("the button didn't freeze it"); }, 1500);
+        S ("Unfreeze from the Power window's button", [this]
+           {
+               for (auto* c : allById ("power.freeze"))
+                   if (trackIdOf (c) == freezeTrackId.toString()) if (auto* b = dynamic_cast<juce::Button*> (c)) { b->triggerClick(); break; }
+           },
+           [this] { return ! frozenNow() && ! freezePlugin->isFrozen() ? juce::String() : juce::String ("still frozen"); }, 900);
+        S ("Freeze: Cancel during its render leaves the track live", [this]
+           {
+               if (auto* t = freezeTrack())
+               {
+                   transaction ("long clip");
+                   t->insertWaveClip ("far", tone, { { te::TimePosition::fromSeconds (900.0), te::TimePosition::fromSeconds (906.0) }, {} }, false);
+                   mc.selectionManager.selectOnly (t);
+               }
+               progressCancels = 0;
+               cancelProgress = true;
+               invoke (Cmd::freezeTrack);
+           },
+           [this]
+           {
+               cancelProgress = false;
+               if (progressCancels == 0) return juce::String ("no progress window was cancelled");
+               if (frozenNow() || freezePlugin->isFrozen()) return juce::String ("frozen after Cancel");
+               return mc.statusBar.lastMessage().containsIgnoreCase ("cancelled") ? juce::String() : "status: " + mc.statusBar.lastMessage();
+           }, 4000);
+        S ("Buffer: Mixing, then Tracking", [this]
+           {
+               bufferBefore = pw::currentBuffer (mc.engine);
+               invoke (Cmd::bufferMixing);
+               bufferMixingSeen = pw::currentBuffer (mc.engine);
+               invoke (Cmd::bufferTracking);
+           },
+           [this]
+           {
+               const auto b = pw::buffersFor (mc.engine, mc.props());
+               log ("  buffers: tracking " + juce::String (b.tracking) + ", mixing " + juce::String (b.mixing) + ", seen " + juce::String (bufferMixingSeen)
+                    + " then " + juce::String (pw::currentBuffer (mc.engine)) + " (status: " + mc.statusBar.lastMessage() + ")");
+               if (b.tracking == b.mixing) return juce::String();                   // the device offers one size
+               return bufferMixingSeen == b.mixing && pw::currentBuffer (mc.engine) == b.tracking ? juce::String() : juce::String ("the device didn't follow");
+           }, 1500);
+        S ("Buffer: back as it was", [this] { pw::setBuffer (mc.engine, bufferBefore); },
+           [this] { return edit() != nullptr ? juce::String() : juce::String ("no session"); }, 800);
+        S ("Power window: the same command closes it; the test track goes", [this]
+           {
+               invoke (Cmd::powerWindow);
+               if (auto* t = freezeTrack()) { transaction ("remove freeze track"); edit()->deleteTrack (t); }
+               freezePlugin = nullptr;
+           },
+           [this] { return (mc.powerWindow == nullptr || ! mc.powerWindow->isVisible()) && freezeTrack() == nullptr ? juce::String() : juce::String ("window open or track left"); }, 700);
+    }
+    int bufferBefore = 0, bufferMixingSeen = 0;
 
     bool cancelProgress = false;      // press Cancel on any progress window that appears
     int progressCancels = 0;

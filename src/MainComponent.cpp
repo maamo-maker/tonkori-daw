@@ -193,6 +193,10 @@ namespace
             { Cmd::listenMode,         "Listen Mode",             "View", { KP ('l', ctrlKey | altKey, 0) } },
             { Cmd::textLarger,         "Larger Text",             "View", { KP ('=', ctrlKey | altKey, 0) } },
             { Cmd::overwriteOnDrop,    "Overwrite on Drop",       "Edit", {} },
+            { Cmd::freezeTrack,        "Freeze Selected Tracks",  "Track", {} },
+            { Cmd::bufferTracking,     "Tracking Buffer (lowest latency)", "Transport", {} },
+            { Cmd::bufferMixing,       "Mixing Buffer (most plug-ins)",    "Transport", {} },
+            { Cmd::powerWindow,        "Power...",                "View", {} },
             { Cmd::textSmaller,        "Smaller Text",            "View", { KP ('-', ctrlKey | altKey, 0) } },
             { Cmd::toggleInspector,    "Show/Hide Inspector",     "View", { KP ('i', cmdKey | altKey, 0) } },
             { Cmd::videoWindow,        "Show/Hide Video Window",  "View", { KP ('9', cmdKey | altKey, 0) } },
@@ -271,6 +275,8 @@ MainComponent::MainComponent()
     addAndMakeVisible (skinLight);
     tonkori::EngineProfile::applyGlobal();
     tonkori::EngineProfile::applyToEngine (engine);                // 64-bit float summing
+    tonkori::power::applyReadAhead (engine);                       // audio files read ahead from memory (more with more)
+    engine.getPropertyStorage().setProperty (te::SettingID::freezePoint, (int) te::FreezePointPlugin::preFader);   // freeze up to the fader
 
     addAndMakeVisible (statusBar);
     engine.getDeviceManager().addChangeListener (this);
@@ -428,8 +434,20 @@ MainComponent::~MainComponent()
     view = nullptr;
     spectralCache = nullptr;
     insertPoint = nullptr;
+    freezeGuard = nullptr;                  // it listens to the session: before the session goes
+    powerWindow = nullptr;
     edit = nullptr;
-    engine.getTemporaryFileManager().getTempDirectory().deleteRecursively();
+    {
+        // temporary files go at quit, but a frozen track's audio stays (in its session's folder
+        // under the temporary folder), so it is still frozen the next time; old ones go after 60 days
+        const auto temp = engine.getTemporaryFileManager().getTempDirectory();
+        const auto stale = juce::Time::getCurrentTime() - juce::RelativeTime::days (60);
+        for (auto& f : temp.findChildFiles (juce::File::findFiles, true))
+            if (! (f.getFileName().startsWith ("trackFreeze_") && f.getLastModificationTime() > stale))
+                f.deleteFile();
+        for (auto& d : temp.findChildFiles (juce::File::findDirectories, false))
+            if (d.getNumberOfChildFiles (juce::File::findFilesAndDirectories, "*") == 0) d.deleteFile();
+    }
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
     clickRecorder = nullptr;
     watchdog = nullptr;
@@ -579,6 +597,8 @@ void MainComponent::loadEdit (const juce::File& requested)
             if (p->windowState != nullptr) p->windowState->hideWindowForShutdown();      // hidden ones too (closing keeps editors)
     }
 
+    freezeGuard = nullptr;                                         // it listens to the old session
+    powerWindow = nullptr;                                         // it shows the old session's tracks
     skinLight.detach();                                            // let go of the old session's playback context first
     if (listenOverlay) toggleListen();
     skinLight.clearOvers();
@@ -588,6 +608,8 @@ void MainComponent::loadEdit (const juce::File& requested)
     edit->getTransport().addChangeListener (this);
     edit->getTransport().ensureContextAllocated();
     insertPoint = std::make_unique<te::EditInsertPoint> (*edit);
+    freezeGuard = std::make_unique<tonkori::power::FreezeGuard> (*edit);
+    freezeGuard->onUnfrozen = [this] (const juce::String& name) { statusBar.flashMessage (name + " unfrozen: it was edited, so its plug-ins are on again"); };
 
     if (te::getAudioTracks (*edit).isEmpty())
         edit->ensureNumberOfAudioTracks (2);
@@ -2126,6 +2148,81 @@ void MainComponent::jumpSimilar (int delta)
     statusBar.flashMessage ("Similar " + juce::String (view->currentSimilar + 1) + " of " + juce::String (n) + ": "
                             + juce::String ((int) h.score) + " % at " + view->format (h.range.getStart()));
     view->changed();
+}
+
+//==============================================================================
+// Power: freeze, buffer modes, the Power window
+bool MainComponent::monitoringInInterface() const
+{
+    return totalMix != nullptr && totalMix->isOn() && totalMix->client.isAnswering() && totalMix->monitorOn();
+}
+
+void MainComponent::setFrozen (te::AudioTrack& track, bool frozen)
+{
+    if (edit == nullptr) return;
+    te::AudioTrack::Ptr keep (&track);
+    tonkori::safety::note (juce::String (frozen ? "Freeze " : "Unfreeze ") + track.getName());
+    const auto error = tonkori::power::setFrozen (track, frozen);
+    if (frozen && tonkori::progressWasCancelled())
+    {
+        tonkori::power::setFrozen (*keep, false);
+        statusBar.flashMessage ("Freeze of " + keep->getName() + " cancelled: its plug-ins stay on");
+    }
+    else if (error.isNotEmpty())
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, frozen ? "Freeze" : "Unfreeze", keep->getName() + ": " + error);
+    else
+        statusBar.flashMessage (frozen ? keep->getName() + " frozen: its plug-ins are off, its fader, pan and sends stay live"
+                                       : keep->getName() + " unfrozen: its plug-ins are on again");
+    if (view) view->changed();
+}
+
+/** Freezes the selected tracks, or unfreezes them if the first one is frozen. */
+void MainComponent::freezeSelectedTracks()
+{
+    if (edit == nullptr) return;
+    juce::Array<te::AudioTrack::Ptr> tracks;
+    for (auto* t : getSelectedTracks()) if (auto* at = dynamic_cast<te::AudioTrack*> (t)) tracks.add (at);
+    if (tracks.isEmpty()) { statusBar.flashMessage ("Select a track to freeze"); return; }
+    const bool freeze = ! tonkori::power::isFrozen (*tracks.getFirst());
+    for (auto& t : tracks)
+    {
+        if (t->edit.getTransport().isRecording()) { statusBar.flashMessage ("Stop recording before freezing"); return; }
+        setFrozen (*t, freeze);
+        if (freeze && tonkori::progressWasCancelled()) break;               // Cancel stops the whole freeze
+    }
+}
+
+/** Tracking (lowest latency) or Mixing (the most time per block for plug-ins). */
+void MainComponent::setBufferMode (bool mixing)
+{
+    const auto b = tonkori::power::buffersFor (engine, props());
+    const int size = mixing ? b.mixing : b.tracking;
+    if (mixing && edit != nullptr && edit->getTransport().isRecording() && ! monitoringInInterface())
+        statusBar.flashMessage ("Recording with monitoring through Tonkori: the Mixing buffer adds latency to what you hear");
+    const auto error = tonkori::power::setBuffer (engine, size);
+    tonkori::safety::note ("Buffer " + juce::String (size) + (mixing ? " (mixing)" : " (tracking)"));
+    if (error.isNotEmpty()) { statusBar.flashMessage ("The device refused " + juce::String (size) + " samples: " + error); return; }
+    auto* d = tonkori::power::device (engine);
+    const double rate = d != nullptr ? d->getCurrentSampleRate() : 48000.0;
+    statusBar.flashMessage (juce::String (mixing ? "Mixing" : "Tracking") + " buffer: " + juce::String (tonkori::power::currentBuffer (engine))
+                            + " samples (" + juce::String (tonkori::power::latencyMs (tonkori::power::currentBuffer (engine), rate), 1) + " ms)");
+    menuItemsChanged();
+}
+
+void MainComponent::showPowerWindow()
+{
+    if (hideIfShowing (powerWindow.get())) return;
+    if (powerWindow == nullptr)
+    {
+        tonkori::ui::PowerPanel::Host host;
+        host.edit = [this] { return edit.get(); };
+        host.monitoringInInterface = [this] { return monitoringInInterface(); };
+        host.setBufferMode = [this] (bool mixing) { setBufferMode (mixing); };
+        host.setFrozen = [this] (te::AudioTrack& t, bool f) { setFrozen (t, f); };
+        powerWindow = std::make_unique<ToolWindow> ("Power", new tonkori::ui::PowerPanel (engine, props(), host), true, commandManager.getKeyMappings());
+    }
+    powerWindow->setVisible (true);
+    powerWindow->toFront (true);
 }
 
 void MainComponent::showMeterBridge()
@@ -4036,6 +4133,21 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::listenMode:      info.setTicked (listenOverlay != nullptr); break;
         case Cmd::textLarger:      info.setActive (getTextSizeStep() < 3); break;
         case Cmd::overwriteOnDrop: info.setTicked (tonkori::overwrite::sessionDropMode (*edit) == tonkori::overwrite::Drop::overwrite); break;
+        case Cmd::freezeTrack:
+        {
+            auto* t = dynamic_cast<te::AudioTrack*> (getSelectedTracks().getFirst());
+            info.setActive (t != nullptr);
+            info.setTicked (t != nullptr && tonkori::power::isFrozen (*t));
+            break;
+        }
+        case Cmd::bufferTracking:  info.setTicked (tonkori::power::currentBuffer (engine) == tonkori::power::buffersFor (engine, props()).tracking); break;
+        case Cmd::bufferMixing:
+        {
+            const auto b = tonkori::power::buffersFor (engine, props());
+            info.setTicked (b.mixing != b.tracking && tonkori::power::currentBuffer (engine) == b.mixing);
+            break;
+        }
+        case Cmd::powerWindow:     info.setTicked (powerWindow != nullptr && powerWindow->isVisible()); break;
         case Cmd::textSmaller:     info.setActive (getTextSizeStep() > 0); break;
         case Cmd::toggleInspector: info.setTicked (view->showInspector); break;
         case Cmd::toggleAutoFade:  info.setTicked (fades::isAutoFadeOn (*edit)); break;
@@ -4144,6 +4256,10 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::recLock:       props().setValue ("tkRecLock", ! props().getBoolValue ("tkRecLock", false)); break;
         case Cmd::takeNote:      addTakeNote(); break;
         case Cmd::takeLog:       showTakeLog(); break;
+        case Cmd::freezeTrack:     freezeSelectedTracks(); break;
+        case Cmd::bufferTracking:  setBufferMode (false); break;
+        case Cmd::bufferMixing:    setBufferMode (true); break;
+        case Cmd::powerWindow:     showPowerWindow(); break;
         case Cmd::sdSrcIn:  setSourceDestPoint (0); break;
         case Cmd::sdSrcOut: setSourceDestPoint (1); break;
         case Cmd::sdDstIn:  setSourceDestPoint (2); break;
@@ -4492,6 +4608,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Activate / Deactivate", { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,
                                                Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });
             m.addSeparator();
+            add (m, { Cmd::freezeTrack });
+            m.addSeparator();
             add (m, { Cmd::toggleLanes, Cmd::removeVideo });
             break;
         }
@@ -4553,6 +4671,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (m, { Cmd::automationRead, Cmd::automationWrite }); m.addSeparator();
             add (m, { Cmd::syncSettings }); m.addSeparator();
+            add (m, { Cmd::bufferTracking, Cmd::bufferMixing }); m.addSeparator();
             add (m, { Cmd::engineOnOff });
             break;
         case 7:   // Markers
@@ -4615,7 +4734,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         }
         case 9:   // Window
-            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace }); m.addSeparator();
+            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
             {
                 juce::PopupMenu sizes;

@@ -6,6 +6,7 @@
 #include "Theme.h"
 #include "Material.h"
 #include "DropLine.h"
+#include "../engine/Power.h"
 #include "PluginMenu.h"
 #include "../model/ClipFades.h"
 #include "../model/GainLine.h"
@@ -294,6 +295,20 @@ public:
         g.setColour (colours::textFaint);
         g.setFont (mono (10.0f));
         g.drawText (isBus ? juce::String ("BUS") : juce::String (index + 1), getWidth() - 34, 4, 28, 14, juce::Justification::centredRight);
+        if (track && tonkori::power::isFrozen (*track))
+        {
+            // frozen: a six-armed mark beside the number, and the header a shade cooler
+            g.setColour (colours::lightEdge.withAlpha (0.08f));
+            g.fillRect (getLocalBounds().withTrimmedLeft (4));
+            const juce::Point<float> c ((float) getWidth() - 40.0f, 11.0f);
+            g.setColour (colours::lightEdge);
+            for (int i = 0; i < 3; ++i)
+            {
+                const float a = juce::MathConstants<float>::pi * (float) i / 3.0f;
+                const juce::Point<float> d (std::cos (a) * 5.0f, std::sin (a) * 5.0f);
+                g.drawLine ({ c - d, c + d }, 1.2f);
+            }
+        }
         if (isBus)
         {
             g.setColour (colours::textDim);
@@ -599,6 +614,8 @@ private:
         m.addItem (8, "Solo", true, track && track->isSolo (false));
         m.addItem (9, "Record arm (selected tracks)");
         m.addSeparator();
+        m.addItem (10, "Freeze (render its plug-ins once, switch them off)", true, track && tonkori::power::isFrozen (*track));
+        m.addSeparator();
         m.addSubMenu ("New track", vs.commandMenu ({ "Insert Audio Track", "New Instrument Track...", "Insert MIDI Track", "Insert Bus" }));
         if (track)
         {
@@ -638,6 +655,7 @@ private:
             if (r == 7) { vs.edit.getUndoManager().beginNewTransaction ("Mute"); track->setMute (! track->isMuted (false)); }
             if (r == 8) { vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); }
             if (r == 9 && vs.runCommand) { if (! vs.selection.isSelected (track.get())) vs.selection.selectOnly (track.get()); vs.runCommand ("Arm Selected Tracks"); }
+            if (r == 10 && vs.runCommand) { if (! vs.selection.isSelected (track.get())) vs.selection.selectOnly (track.get()); vs.runCommand ("Freeze Selected Tracks"); }
             if (r >= 100) { track->setColour (colours::trackColour (r - 100)); track->state.setProperty ("tkColourSlot", r - 100, nullptr); vs.changed(); }
         });
     }

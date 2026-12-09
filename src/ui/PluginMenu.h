@@ -14,7 +14,8 @@ namespace tonkori::ui
         juce::Array<te::Plugin*> r;
         for (auto* p : t.pluginList)
             if (dynamic_cast<te::VolumeAndPanPlugin*> (p) == nullptr && dynamic_cast<te::LevelMeterPlugin*> (p) == nullptr
-                 && dynamic_cast<te::AuxSendPlugin*> (p) == nullptr && dynamic_cast<te::AuxReturnPlugin*> (p) == nullptr)
+                 && dynamic_cast<te::AuxSendPlugin*> (p) == nullptr && dynamic_cast<te::AuxReturnPlugin*> (p) == nullptr
+                 && dynamic_cast<te::FreezePointPlugin*> (p) == nullptr)            // a frozen track's freeze point is the engine's
                 r.add (p);
         return r;
     }
@@ -401,7 +402,9 @@ namespace tonkori::ui
         void update()
         {
             if (plugin == nullptr) return;
-            if (plugin->isEnabled() != enabled || pluginWindowShowing (*plugin) != showing || slotName (*plugin) != name)
+            const float cpuNow = (float) plugin->getCpuUsage();
+            if (plugin->isEnabled() != enabled || pluginWindowShowing (*plugin) != showing || slotName (*plugin) != name
+                 || plugin->isFrozen() != frozen || std::abs (cpuNow - cpu) > 0.003f)
             {
                 remember();
                 repaint();
@@ -429,10 +432,18 @@ namespace tonkori::ui
             if (enabled) { g.setColour (crashed ? c::record : c::text.withAlpha (0.85f)); g.fillEllipse (circle); }
             else         { g.setColour (c::textFaint); g.drawEllipse (circle, 1.2f); }
 
-            g.setColour (crashed ? c::record : (enabled ? c::text : c::textFaint));
-            g.setFont (tonkori::ui::font (chip ? 10.5f : 11.0f, enabled));
+            g.setColour (crashed ? c::record : (enabled && ! frozen ? c::text : c::textFaint));
+            g.setFont (tonkori::ui::font (chip ? 10.5f : 11.0f, enabled && ! frozen));
             auto text = getLocalBounds().withTrimmedLeft (dotArea().getRight()).withTrimmedRight (4);
-            g.drawFittedText (name, text, juce::Justification::centredLeft, 1, 0.72f);     // long plug-in names squeeze before they cut
+            g.drawFittedText (frozen ? name + " (frozen)" : name, text, juce::Justification::centredLeft, 1, 0.72f);     // long plug-in names squeeze before they cut
+
+            // its share of the audio deadline, as a line along the foot: full width at 25 %
+            if (cpu > 0.002f && ! frozen)
+            {
+                const float w = juce::jlimit (1.0f, r.getWidth() - 2.0f * radius, (r.getWidth() - 2.0f * radius) * cpu / 0.25f);
+                g.setColour (cpu > 0.25f ? c::record : (cpu > 0.10f ? c::warn : c::textDim.withAlpha (0.7f)));
+                g.fillRect (r.getX() + radius, r.getBottom() - 2.0f, w, 1.5f);
+            }
         }
 
         void mouseUp (const juce::MouseEvent& e) override
@@ -457,7 +468,8 @@ namespace tonkori::ui
 
     private:
         te::Plugin::Ptr plugin;
-        bool chip = false, enabled = true, showing = false;
+        bool chip = false, enabled = true, showing = false, frozen = false;
+        float cpu = 0.0f;
         juce::String name;
 
         juce::Rectangle<int> dotArea() const { return getLocalBounds().removeFromLeft (std::max (12, getHeight())); }
@@ -467,6 +479,10 @@ namespace tonkori::ui
             enabled = plugin->isEnabled();
             showing = pluginWindowShowing (*plugin);
             name = slotName (*plugin);
+            frozen = plugin->isFrozen();
+            cpu = (float) plugin->getCpuUsage();
+            setTooltip (plugin->getName() + (frozen ? juce::String (" (frozen with its track)") : "  " + juce::String (cpu * 100.0f, cpu < 0.1f ? 1 : 0) + " % of the audio time")
+                        + ": click opens or closes its window; the dot (or Command-click) bypasses; right-click for more");
         }
     };
 

@@ -3,6 +3,7 @@
 #include "PluginMenu.h"
 #include "Material.h"
 #include "DropLine.h"
+#include "../engine/Power.h"
 #include "LoudnessMeter.h"
 #include "ProMeters.h"
 #include "../model/Routing.h"
@@ -303,6 +304,7 @@ public:
 
         if (pluginSignature() != shownSignature) rebuildInserts();
         else for (auto* sl : inserts) sl->update();          // bypass and open window, as they change
+        if (const bool f = track && tonkori::power::isFrozen (*track); f != shownFrozen) { shownFrozen = f; repaint(); }
         if (track)
         {
             if (sendSignature() != shownSends) rebuildSends();
@@ -321,6 +323,11 @@ public:
                         colours::schemeName);
         g.setColour (track ? (bus ? colours::warn : colours::trackColourFor (track->getColour(), (int) track->state.getProperty ("tkColourSlot", -1), index)) : colours::accent);
         g.fillRect (1, 0, getWidth() - 2, 3);
+        if (track && tonkori::power::isFrozen (*track))
+        {
+            g.setColour (colours::lightEdge.withAlpha (0.9f));          // frozen: a cold line under the colour band
+            g.fillRect (1, 3, getWidth() - 2, 2);
+        }
         // the dividers keep an ondulatoire rhythm (La Tourette's glazing), not an even beat
         const float w = track ? material::mullionWeight (index) : 1.0f;
         g.setColour (colours::lineStrong.withMultipliedAlpha (0.45f + 0.55f * w));
@@ -428,6 +435,7 @@ private:
     TrackHandle track;
     int index;
     tonkori::ui::ReorderDrag<ChannelStrip> reorder;
+    bool shownFrozen = false;
 
     bool gone() const { return ! track.master && track.get() == nullptr; }
     juce::Label name, db;
@@ -614,6 +622,13 @@ void showSendMenu (int i)
             m.addItem ("Insert plug-in...", with ([] (ChannelStrip& s) { if (s.vs.insertPluginOn && s.track) s.vs.insertPluginOn (*s.track); }));
             m.addItem ("Add send...", with ([] (ChannelStrip& s) { s.showAddSendMenu(); }));
             m.addItem ("Output...", with ([] (ChannelStrip& s) { s.showOutputMenu(); }));
+            m.addSeparator();
+            m.addItem ("Freeze (render its plug-ins once, switch them off)", true, tonkori::power::isFrozen (*track), with ([] (ChannelStrip& s)
+            {
+                if (! s.track || ! s.vs.runCommand) return;
+                s.vs.selection.selectOnly (s.track.get());
+                s.vs.runCommand ("Freeze Selected Tracks");
+            }));
         }
         else
         {

@@ -44,6 +44,8 @@
 #include "model/GainLine.h"
 #include "model/Takes.h"
 #include "model/TrackOrder.h"
+#include "engine/Power.h"
+#include "ui/PowerPanel.h"
 #include "model/Overwrite.h"
 #include "model/Crossfade.h"
 #include "model/Stretch.h"
@@ -136,7 +138,9 @@ namespace Cmd
         // reading: text size
         textLarger, textSmaller,
         // a dropped clip replaces what it lands on
-        overwriteOnDrop
+        overwriteOnDrop,
+        // power: freeze, buffer modes, the Power window
+        freezeTrack, bufferTracking, bufferMixing, powerWindow
     };
 }
 
@@ -282,7 +286,13 @@ private:
         }
         void closeButtonPressed() override { setVisible (false); }
     };
-    std::unique_ptr<ToolWindow> settingsWindow, loudnessWindow, videoWindow, markerWindow;
+    std::unique_ptr<ToolWindow> settingsWindow, loudnessWindow, videoWindow, markerWindow, powerWindow;
+    std::unique_ptr<tonkori::power::FreezeGuard> freezeGuard;
+    void freezeSelectedTracks();
+    void setFrozen (te::AudioTrack&, bool);
+    void setBufferMode (bool mixing);
+    void showPowerWindow();
+    bool monitoringInInterface() const;
 
     // CD mastering: the CD / DDP window, DDP, WAV + cue, CD-R (MainCd.inc)
     std::unique_ptr<ToolWindow> cdWindow;
