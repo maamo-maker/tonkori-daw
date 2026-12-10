@@ -3,6 +3,7 @@
 #include "../src/notes/Poly.h"
 #include "../src/stems/Separator.h"
 #include "../src/model/TrackOps.h"
+#include "../src/model/TrackSafe.h"
 
 namespace polytest
 {
@@ -327,5 +328,89 @@ namespace trackopstest
         check (missing.size() == 1 && text.contains ("Vox, insert 1: Nowhere Verb (Nobody Audio, VST3)"),
                "Missing Plug-ins report: an unfound plug-in is listed by track and insert, as plain text (" + juce::String ((int) missing.size()) + " found: " + text.fromFirstOccurrenceOf ("\n\n", false, false).upToFirstOccurrenceOf ("\n", false, false) + ")");
         check (ops::missingReport ({}, "Song").contains ("Every plug-in"), "Missing Plug-ins report: says so when nothing is missing");
+    }
+}
+
+// Build 50, rows 7 and 8: solo safe, mute safe, record safe, RecordLock (per track and on the transport).
+namespace safetest
+{
+    inline juce::File tone (const juce::File& f, double hz)
+    {
+        juce::AudioBuffer<float> b (1, 48000);
+        for (int i = 0; i < 48000; ++i) b.setSample (0, i, 0.2f * (float) std::sin (juce::MathConstants<double>::twoPi * hz * i / 48000.0));
+        juce::WavAudioFormat fmt;
+        f.deleteFile();
+        if (auto os = f.createOutputStream())
+            if (std::unique_ptr<juce::AudioFormatWriter> w (fmt.createWriterFor (os.get(), 48000.0, 1, 24, {}, 0)); w != nullptr)
+            { os.release(); w->writeFromAudioSampleBuffer (b, 0, 48000); }
+        return f;
+    }
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace sf = tonkori::safe;
+        const auto file = dir.getChildFile ("safes.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (2);
+        auto* a = te::getAudioTracks (*edit)[0];
+        auto* b = te::getAudioTracks (*edit)[1];
+        a->setName ("A"); b->setName ("B");
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);   // source paths resolve relative to the saved session
+        a->insertWaveClip ("a", tone (dir.getChildFile ("safe-a.wav"), 440.0), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        b->insertWaveClip ("b", tone (dir.getChildFile ("safe-b.wav"), 1000.0), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        auto& um = edit->getUndoManager();
+        const auto out = dir.getChildFile ("safe-render.wav");
+        auto levelOfB = [&] { auto r = renderEdit (engine, *edit, out, 48000.0, 1.0); return polytest::levelAt (r, 48000.0, 1000.0, 0.2, 0.8); };
+
+        // solo safe: B stays audible while A is soloed
+        const double open = levelOfB();
+        a->setSolo (true);
+        const double underSolo = levelOfB();
+        sf::setSoloSafe (*b, true);
+        const double safeUnderSolo = levelOfB();
+        check (underSolo < open - 60.0 && std::abs (safeUnderSolo - open) < 0.01,
+               "Solo safe: under another track's solo a track is silent (" + juce::String (underSolo - open, 1) + " dB), and solo safe it plays at its level ("
+               + juce::String (safeUnderSolo - open, 2) + " dB)");
+        a->setSolo (false);
+
+        // mute safe: cannot be muted; putting it on unmutes
+        b->setMute (true);
+        um.beginNewTransaction ("Safe and lock");
+        sf::setMuteSafe (*b, true, &um);
+        const bool unmuted = ! b->isMuted (false);
+        const bool refused = ! sf::toggleMute (*b) && ! b->isMuted (false);
+        um.undo();
+        const bool undone = ! sf::muteSafe (*b);
+        um.redo();
+        check (unmuted && refused && undone && sf::muteSafe (*b),
+               "Mute safe: putting it on unmutes the track, Mute then does nothing, and the safe is one undo step");
+        const bool mutesAgain = (sf::setMuteSafe (*b, false, &um), sf::toggleMute (*b)) && b->isMuted (false);
+        check (mutesAgain, "Mute safe off: the track mutes again");
+        b->setMute (false);
+
+        // record safe and the arm lock
+        sf::setRecordSafe (*b, true, &um);
+        check (sf::whyNotArm (*b, true).isNotEmpty() && sf::whyNotArm (*b, false).isEmpty(), "Record safe: the track cannot be armed (and can still be disarmed)");
+        sf::setRecordSafe (*b, false, &um);
+        sf::setArmLocked (*a, true, &um);
+        check (sf::whyNotArm (*a, true).isNotEmpty() && sf::whyNotArm (*a, false).isNotEmpty() && sf::whyNotArm (*b, true).isEmpty(),
+               "RecordLock on a track: its arm state cannot be changed either way; other tracks are free");
+
+        // saved and reopened
+        sf::setRecordSafe (*b, true, &um);
+        sf::setMuteSafe (*b, true, &um);
+        sf::setTransportLocked (*edit, true, &um);
+        te::EditFileOperations (*edit).writeToFile (file, false);
+        auto again = te::loadEditFromFile (engine, file);
+        bool kept = again != nullptr;
+        if (kept)
+        {
+            auto* a2 = te::getAudioTracks (*again)[0];
+            auto* b2 = te::getAudioTracks (*again)[1];
+            kept = sf::armLocked (*a2) && sf::recordSafe (*b2) && sf::muteSafe (*b2) && sf::soloSafe (*b2) && sf::transportLocked (*again) && ! sf::soloSafe (*a2);
+        }
+        check (kept, "Safes and RecordLock: saved and reopened, each is as it was set");
     }
 }

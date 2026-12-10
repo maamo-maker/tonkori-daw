@@ -47,6 +47,7 @@
 #include "model/Takes.h"
 #include "model/TrackOrder.h"
 #include "model/TrackOps.h"
+#include "model/TrackSafe.h"
 #include "engine/Power.h"
 #include "ui/PowerPanel.h"
 #include "ui/AssistantPanel.h"
@@ -124,7 +125,7 @@ namespace Cmd
         pluginSearch, pluginScanNew, pluginRescanAll, pluginRetryFailed, insertInstrumentTrack, goToStart,
         meterBridge, findSimilar, nextSimilar, prevSimilar, clearSimilar,
         sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear,
-        bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, takeNote, takeLog,
+        bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, recordLock, takeNote, takeLog,
         // build 9
         melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
         automationRead, automationWrite, showVolumeAutomation,

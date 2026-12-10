@@ -120,6 +120,7 @@ namespace
             { Cmd::capture300,   "Capture Last 5 Minutes",   "Record", {} },
             { Cmd::quickPunch,   "Punch In/Out on the Fly",  "Record", { KP (KP::F9Key, altKey, 0) } },
             { Cmd::recLock,      "Lock Keyboard While Recording", "Record", {} },
+            { Cmd::recordLock,   "RecordLock (no recording until it is off)", "Record", {} },
             { Cmd::takeNote,     "Add Take Note...",         "Record", { KP ('n', cmdKey | altKey, 0) } },
             { Cmd::takeLog,      "Take Log",                 "Window", { KP ('l', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::removeVideo,  "Remove Video",             "Track", {} },
@@ -2320,6 +2321,7 @@ void MainComponent::quickPunchToggle()
     }
     else
     {
+        if (tonkori::safe::transportLocked (*edit)) { statusBar.flashMessage ("RecordLock is on: nothing is recorded (Record > RecordLock turns it off)"); return; }
         beginRecordingSnapshot();
         t.record (false);
         statusBar.flashMessage ("Punched in at " + view->format (t.getPosition()));
@@ -3853,6 +3855,11 @@ void MainComponent::toggleRecord()
     }
     else
     {
+        if (tonkori::safe::transportLocked (*edit))
+        {
+            statusBar.flashMessage ("RecordLock is on: nothing is recorded (Record > RecordLock turns it off)");
+            return;
+        }
         if (const auto clock = clockWatch.analyse(); clock.isProblem())
             statusBar.flashMessage ("Clock warning: " + clock.text());      // recording anyway: the user decides
         beginRecordingSnapshot();
@@ -4469,7 +4476,7 @@ void MainComponent::deactivateSelection()
     }
 
     for (auto* t : selectionManager.getItemsOfType<te::Track>())
-        t->setMute (! t->isMuted (false));
+        tonkori::safe::toggleMute (*t);
 }
 
 void MainComponent::ensureLoopRange()
@@ -4536,6 +4543,7 @@ void MainComponent::armSelectedTracks()
         if (auto* at = dynamic_cast<te::AudioTrack*> (t))
         {
             const bool armed = EngineHelpers::isTrackArmed (*at);
+            if (const auto why = tonkori::safe::whyNotArm (*at, ! armed); why.isNotEmpty()) { statusBar.flashMessage (why); continue; }
 
             if (! armed)
             {
@@ -4567,7 +4575,7 @@ void MainComponent::toggleTrackActive (int index)
     if (edit == nullptr) return;
     auto tracks = te::getAudioTracks (*edit);
     if (auto* t = tracks[index])
-        t->setMute (! t->isMuted (false));
+        tonkori::safe::toggleMute (*t);
 }
 
 void MainComponent::openFadeEditor (te::AudioClipBase& clip, bool fadeIn, juce::Rectangle<int> screenArea)
@@ -5584,6 +5592,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::preRollToggle:   info.setTicked (preRollOn); break;
         case Cmd::bgRecToggle:     info.setTicked (bgRecorder.isRecording()); break;
         case Cmd::recLock:         info.setTicked (props().getBoolValue ("tkRecLock", false)); break;
+        case Cmd::recordLock:      info.setTicked (tonkori::safe::transportLocked (*edit)); break;
         case Cmd::capture10: case Cmd::capture30: case Cmd::capture60: case Cmd::capture300:
             info.setActive (bgRecorder.isRecording()); break;
         case Cmd::postRollToggle:  info.setTicked (postRollOn); break;
@@ -5677,6 +5686,10 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::capture300:    captureLast (300.0); break;
         case Cmd::quickPunch:    quickPunchToggle(); break;
         case Cmd::recLock:       props().setValue ("tkRecLock", ! props().getBoolValue ("tkRecLock", false)); break;
+        case Cmd::recordLock:
+            tonkori::safe::setTransportLocked (*edit, ! tonkori::safe::transportLocked (*edit), &edit->getUndoManager());
+            statusBar.flashMessage (tonkori::safe::transportLocked (*edit) ? "RecordLock on: Record does nothing until it is turned off" : "RecordLock off");
+            break;
         case Cmd::takeNote:      addTakeNote(); break;
         case Cmd::takeLog:       showTakeLog(); break;
         case Cmd::freezeTrack:     freezeSelectedTracks(); break;
@@ -6169,7 +6182,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::bgRecToggle });
             sub (m, "Capture from Background Recording", { Cmd::capture10, Cmd::capture30, Cmd::capture60, Cmd::capture300 });
             add (m, { Cmd::bgRecSettings }); m.addSeparator();
-            add (m, { Cmd::takeNote, Cmd::takeLog, Cmd::recLock }); m.addSeparator();
+            add (m, { Cmd::takeNote, Cmd::takeLog, Cmd::recLock, Cmd::recordLock }); m.addSeparator();
             add (m, { Cmd::armSelected });
             break;
         case 6:   // Transport

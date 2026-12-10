@@ -5042,6 +5042,8 @@ private:
     }
 
     // build 49: Separate Stems on the phrase (the fast model, from TONKORI_DEMUCS_MODELS when the machine has it)
+    int lockClips = 0;
+    bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
     double stemCancelSecs = -1.0;
     juce::String stemNull;
@@ -5136,6 +5138,42 @@ private:
                return muted && made && ! still && tracks().size() == tracksAtMenu ? juce::String()
                     : juce::String ("muted ") + (muted ? "yes" : "no") + ", MIDI track " + (made ? "yes" : "no") + ", muted after Undo " + (still ? "yes" : "no");
            }, 2500);
+        S ("RecordLock on: Record makes no take and the transport does not record; off again, the session is as it was", [this]
+           {
+               lockClips = 0;
+               for (auto* t : tracks()) lockClips += t->getClips().size();
+               lockRecorded = false;
+               mc.selectionManager.selectOnly (tracks()[0]);
+               invoke (Cmd::recordLock);
+               invoke (Cmd::record);
+               lockRecorded = edit()->getTransport().isRecording();
+           },
+           [this]
+           {
+               const bool locked = tonkori::safe::transportLocked (*edit());
+               const bool recording = lockRecorded || edit()->getTransport().isRecording();
+               if (edit()->getTransport().isPlaying()) edit()->getTransport().stop (false, false);
+               int clips = 0;
+               for (auto* t : tracks()) clips += t->getClips().size();
+               invoke (Cmd::recordLock);
+               const bool off = ! tonkori::safe::transportLocked (*edit());
+               return locked && ! recording && clips == lockClips && off ? juce::String()
+                    : juce::String ("locked ") + (locked ? "yes" : "no") + ", recording " + (recording ? "yes" : "no") + ", clips " + juce::String (clips) + " (before " + juce::String (lockClips) + "), off again " + (off ? "yes" : "no");
+           }, 900);
+        S ("Record safe: Arm Selected Tracks leaves the track unarmed; with its arm locked, an unarmed track stays unarmed too", [this]
+           {
+               auto* t = tracks()[0];
+               mc.selectionManager.selectOnly (t);
+               tonkori::safe::setRecordSafe (*t, true, nullptr);
+               invoke (Cmd::armSelected);
+               lockRecorded = tonkori::safe::isArmed (*t);
+               tonkori::safe::setRecordSafe (*t, false, nullptr);
+               tonkori::safe::setArmLocked (*t, true, nullptr);
+               invoke (Cmd::armSelected);
+               lockRecorded = lockRecorded || tonkori::safe::isArmed (*t);
+               tonkori::safe::setArmLocked (*t, false, nullptr);
+           },
+           [this] { return lockRecorded ? juce::String ("the track was armed") : juce::String(); }, 600);
         S ("Separate Stems, Cancel while it runs: it stops within 10 s (it used to wait for the model and end the app), and nothing changes", [this]
            {
                stemCancelSecs = -1.0;

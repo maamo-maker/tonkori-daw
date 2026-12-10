@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "../model/Groups.h"
+#include "../model/TrackSafe.h"
 #include "../model/Routing.h"
 
 namespace te = tracktion;
@@ -165,7 +166,7 @@ namespace tonkori::kk
                 case moveLoop:       nudgeLoop (*edit, relative (v)); break;
                 case selectedTrackVolume: if (auto* t = host.selectedTrack()) changeVolume (*t, relative (v)); break;
                 case selectedTrackPan:    if (auto* t = host.selectedTrack()) changePan (*t, relative (v)); break;
-                case selectedTrackMute:   if (auto* t = host.selectedTrack(); t != nullptr && press) { edit->getUndoManager().beginNewTransaction ("Mute"); t->setMute (! t->isMuted (false)); } break;
+                case selectedTrackMute:   if (auto* t = host.selectedTrack(); t != nullptr && press) { edit->getUndoManager().beginNewTransaction ("Mute"); tonkori::safe::toggleMute (*t); } break;
                 case selectedTrackSolo:   if (auto* t = host.selectedTrack(); t != nullptr && press) { edit->getUndoManager().beginNewTransaction ("Solo"); t->setSolo (! t->isSolo (false)); } break;
                 default:
                     if (n >= trackVolume && n < trackVolume + 8) { if (auto* t = bankTrack (n - trackVolume)) changeVolume (*t, relative (v)); }

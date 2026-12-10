@@ -919,8 +919,9 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("67"))
             {
-                std::cout << "[67] Build 50: track comments, Duplicate Tracks with options, the Missing Plug-ins report" << std::endl;
+                std::cout << "[67] Build 50: track comments, Duplicate Tracks with options, the Missing Plug-ins report, Tab to Transient, safes and RecordLock" << std::endl;
                 trackopstest::tests (engine, dir);
+                safetest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

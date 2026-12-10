@@ -1,6 +1,7 @@
 #include "Mixer.h"
 #include "ui/ContextMenu.h"
 #include "../model/Groups.h"
+#include "../model/TrackSafe.h"
 #include "Theme.h"
 #include "PluginMenu.h"
 #include "Material.h"
@@ -528,7 +529,7 @@ public:
             mute.setColour (juce::TextButton::buttonOnColourId, colours::warn.darker (0.2f));
             solo.setColour (juce::TextButton::buttonOnColourId, colours::accent);
             arm.setColour (juce::TextButton::buttonOnColourId, colours::record);
-            mute.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Mute"); track->setMute (! track->isMuted (false)); };
+            mute.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Mute"); tonkori::safe::toggleMute (*track); };
             solo.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); };
             arm.onClick = [this]
             {
@@ -536,6 +537,7 @@ public:
                 auto ins = vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track);
                 bool armed = false;
                 for (auto* in : ins) armed = armed || in->isRecordingEnabled (track->itemID);
+                if (tonkori::safe::whyNotArm (*track, ! armed).isNotEmpty()) return;      // record safe, or its arm is locked
                 if (! armed && ins.isEmpty())
                     for (auto* in : vs.edit.getAllInputDevices())
                         if (in->getInputDevice().getDeviceType() == te::InputDevice::waveDevice && in->getTargets().isEmpty())

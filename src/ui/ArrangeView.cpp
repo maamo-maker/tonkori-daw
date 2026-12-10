@@ -1,4 +1,5 @@
 #include "../model/TrackOps.h"
+#include "../model/TrackSafe.h"
 #include "ArrangeView.h"
 #include "model/SessionFiles.h"
 #include "ui/ContextMenu.h"
@@ -81,6 +82,7 @@ namespace
     void toggleArm (te::AudioTrack& t)
     {
         const bool armed = isArmed (t);
+        if (tonkori::safe::whyNotArm (t, ! armed).isNotEmpty()) return;      // record safe, or its arm is locked
         auto ins = inputsFor (t);
 
         if (! armed && ins.isEmpty())
@@ -284,7 +286,7 @@ public:
         setupToggle (solo, "Solo (S)", colours::accent);
 
         arm.onClick  = [this] { if (track) toggleArm (*track); refresh(); };
-        mute.onClick = [this] { if (track) { vs.edit.getUndoManager().beginNewTransaction ("Mute"); track->setMute (! track->isMuted (false)); } refresh(); };
+        mute.onClick = [this] { if (track) { vs.edit.getUndoManager().beginNewTransaction ("Mute"); tonkori::safe::toggleMute (*track); } refresh(); };
         solo.onClick = [this] { if (track) { vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); } refresh(); };
         mon.onClick  = [this] { cycleMonitor(); };
 
@@ -766,6 +768,15 @@ private:
             }
         }
         m.addSeparator();
+        if (track)
+        {
+            juce::PopupMenu safeMenu;
+            safeMenu.addItem (20, "Solo safe (stays audible under another solo)", true, tonkori::safe::soloSafe (*track));
+            safeMenu.addItem (21, "Mute safe (cannot be muted)", true, tonkori::safe::muteSafe (*track));
+            safeMenu.addItem (22, "Record safe (cannot be armed)", ! isGroup && ! isBus, tonkori::safe::recordSafe (*track));
+            safeMenu.addItem (23, "Lock its record arm as it is (RecordLock)", ! isGroup && ! isBus, tonkori::safe::armLocked (*track));
+            m.addSubMenu ("Safe and lock", safeMenu);
+        }
         m.addItem (12, "Duplicate track...", track != nullptr && ! isGroup);
         if (track)
         {
@@ -808,7 +819,7 @@ private:
                 vs.selection.select (l);
             }
             if (r == 6 && vs.runCommand) { vs.selection.selectOnly (track.get()); vs.runCommand ("Import Audio / DSD..."); }
-            if (r == 7) { vs.edit.getUndoManager().beginNewTransaction ("Mute"); track->setMute (! track->isMuted (false)); }
+            if (r == 7) { vs.edit.getUndoManager().beginNewTransaction ("Mute"); tonkori::safe::toggleMute (*track); }
             if (r == 8) { vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); }
             if (r == 9 && vs.runCommand) { if (! vs.selection.isSelected (track.get())) vs.selection.selectOnly (track.get()); vs.runCommand ("Arm Selected Tracks"); }
             if (r == 10 && vs.runCommand) { if (! vs.selection.isSelected (track.get())) vs.selection.selectOnly (track.get()); vs.runCommand ("Freeze Selected Tracks"); }
@@ -837,6 +848,17 @@ private:
                     if (auto copy = tonkori::trackops::duplicate (*safe->track, o)) vs.selection.selectOnly (copy.get());
                     vs.changed();
                 }), true);
+            }
+            if (r >= 20 && r <= 23)
+            {
+                auto* um = &vs.edit.getUndoManager();
+                um->beginNewTransaction ("Safe and lock");
+                if (r == 20) tonkori::safe::setSoloSafe (*track, ! tonkori::safe::soloSafe (*track));
+                if (r == 21) tonkori::safe::setMuteSafe (*track, ! tonkori::safe::muteSafe (*track), um);
+                if (r == 22) tonkori::safe::setRecordSafe (*track, ! tonkori::safe::recordSafe (*track), um);
+                if (r == 23) tonkori::safe::setArmLocked (*track, ! tonkori::safe::armLocked (*track), um);
+                refresh();
+                vs.changed();
             }
             if (r == 13)
             {
