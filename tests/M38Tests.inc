@@ -5,6 +5,7 @@
 #include "../src/model/TrackOps.h"
 #include "../src/model/TrackSafe.h"
 #include "../src/model/BatchRename.h"
+#include "../src/model/StemPoly.h"
 
 namespace polytest
 {
@@ -479,5 +480,61 @@ namespace renametest
         }
         check (after == before && back == 20 && folder.getChildFile ("Audio Files").getChildFile ("Audio 1.wav").existsAsFile(),
                "Batch Rename: one Undo restores all 20 names and puts each file back under its old name (" + juce::String (back) + " files found)");
+    }
+}
+
+// Build 50, row 3: several stems in one multichannel file, in a fixed order written into its metadata.
+namespace stempolytest
+{
+    inline void tests (const juce::File& dir)
+    {
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        std::vector<tonkori::stempoly::Stem> stems;
+        std::vector<juce::AudioBuffer<float>> sources;
+        const char* names[] { "Drums", "Bass", "Keys", "Vox" };
+        for (int s = 0; s < 4; ++s)
+        {
+            juce::AudioBuffer<float> b (2, 24000);
+            juce::Random rng (s + 1);
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < 24000; ++i) b.setSample (c, i, (float) (0.3 * std::sin (0.001 * (i + 1) * (s + 1) * (c + 2))) + (rng.nextFloat() - 0.5f) * 0.01f);
+            const auto f = dir.getChildFile (juce::String ("poly-") + names[s] + ".wav");
+            f.deleteFile();
+            juce::WavAudioFormat wav;
+            if (auto os = f.createOutputStream())
+                if (std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), 48000.0, 2, 24, {}, 0)); w != nullptr)
+                { os.release(); w->writeFromAudioSampleBuffer (b, 0, 24000); }
+            stems.push_back ({ names[s], f });
+            juce::AudioBuffer<float> back (2, 24000);
+            std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+            r->read (&back, 0, 24000, 0, true, true);
+            sources.push_back (back);
+        }
+        const auto out = dir.getChildFile ("poly-stems.wav");
+        const auto order = tonkori::stempoly::combine (stems, out, 24, fm, "Stems in channel order: Drums, Bass, Keys, Vox");
+        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (out));
+        bool nulls = r != nullptr && r->numChannels == 8 && r->lengthInSamples == 24000;
+        double worst = 0;
+        if (nulls)
+        {
+            juce::AudioBuffer<float> all (8, 24000);
+            r->read (&all, 0, 24000, 0, true, true);
+            for (int s = 0; s < 4; ++s)
+                for (int c = 0; c < 2; ++c)
+                    for (int i = 0; i < 24000; ++i) worst = std::max (worst, (double) std::abs (all.getSample (s * 2 + c, i) - sources[(size_t) s].getSample (c, i)));
+            nulls = worst == 0.0;
+        }
+        juce::MemoryBlock raw;
+        out.loadFileAsData (raw);
+        const std::string bytes ((const char*) raw.getData(), raw.getSize());     // binary: searched as bytes, nulls and all
+        auto has = [&bytes] (const char* s) { return bytes.find (s) != std::string::npos; };
+        const bool meta = has ("iXML") && has ("<NAME>Drums L</NAME>") && has ("<NAME>Vox R</NAME>") && has ("Stems in channel order: Drums, Bass, Keys, Vox")
+                       && order.joinIntoString (",") == "Drums L,Drums R,Bass L,Bass R,Keys L,Keys R,Vox L,Vox R";
+        check (nulls, "Multi-stem bounce: four stereo stems give one 8-channel file; each channel pair nulls against its stem alone (largest difference "
+                      + juce::String (worst, 9) + ")");
+        check (meta, "Multi-stem bounce: the channel order is in the file's iXML (each channel named) and its BWF description");
+        check (r != nullptr && r->metadataValues.getValue (juce::WavAudioFormat::bwavDescription, {}).startsWith ("Stems in channel order"),
+               "Multi-stem bounce: the file still opens as a normal WAV with its iXML chunk added");
     }
 }

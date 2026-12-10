@@ -5218,6 +5218,8 @@ void MainComponent::exportStems()
     aw->addComboBox ("dither", tonkori::dither::shapeNames(), "Dither (24 / 16-bit)");
     aw->getComboBoxComponent ("dither")->setSelectedItemIndex (props().getIntValue ("tkExportDither", 1), juce::dontSendNotification);
     aw->addComboBox ("master", { "Without master bus processing", "Through master bus processing" }, "Master");
+    aw->addComboBox ("files", { "One file per track", "One multichannel file: the stems in track order, each its own channels" }, "Files");
+    aw->getComboBoxComponent ("files")->setSelectedItemIndex (props().getBoolValue ("tkStemsOneFile", false) ? 1 : 0, juce::dontSendNotification);
     aw->addComboBox ("range", hasRange ? juce::StringArray { "Time selection", "Whole session" } : juce::StringArray { "Whole session" }, "Range");
     aw->addButton ("Choose Folder...", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -5229,6 +5231,8 @@ void MainComponent::exportStems()
         const int fmt = aw->getComboBoxComponent ("format")->getSelectedItemIndex();
         const bool master = aw->getComboBoxComponent ("master")->getSelectedItemIndex() == 1;
         const bool useRange = hasRange && aw->getComboBoxComponent ("range")->getSelectedItemIndex() == 0;
+        const bool oneFile = aw->getComboBoxComponent ("files")->getSelectedItemIndex() == 1;
+        props().setValue ("tkStemsOneFile", oneFile);
         const int bits = fmt == 0 ? 32 : (fmt == 1 ? 24 : 16);
         const int ditherIdx = aw->getComboBoxComponent ("dither")->getSelectedItemIndex();
         props().setValue ("tkExportDither", ditherIdx);
@@ -5249,7 +5253,7 @@ void MainComponent::exportStems()
         start.createDirectory();
         chooser = makeChooser ("Folder for stems", start, "*");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                              [this, tracks, bits, master, range, shape] (const juce::FileChooser& fc)
+                              [this, tracks, bits, master, range, shape, oneFile] (const juce::FileChooser& fc)
         {
             auto dir = fc.getResult();
             if (! dir.isDirectory() || edit == nullptr) return;
@@ -5257,14 +5261,39 @@ void MainComponent::exportStems()
             folder.createDirectory();
             int done = 0, idx = 1;
             bool cancelled = false;
+            std::vector<tonkori::stempoly::Stem> parts;
+            const auto partsDir = folder.getChildFile (".stems in progress");
+            if (oneFile) partsDir.createDirectory();
             for (auto& ref : tracks)
             {
                 auto* t = dynamic_cast<te::AudioTrack*> (ref.get());
                 if (t == nullptr || &t->edit != edit.get()) continue;
                 auto name = juce::String (idx++).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (t->getName());
-                auto f = renderRange (range, folder.getChildFile (exportName() + " - " + name + ".wav"), bits, { t }, master, shape);
-                if (f.existsAsFile()) ++done;
+                auto f = renderRange (range, (oneFile ? partsDir : folder).getChildFile (exportName() + " - " + name + ".wav"), bits, { t }, master, shape);
+                if (f.existsAsFile()) { ++done; parts.push_back ({ t->getName(), f }); }
                 if (tonkori::progressWasCancelled()) { cancelled = true; break; }       // Cancel stops the whole export
+            }
+            if (oneFile)
+            {
+                // the stems, already at their word length and dither, side by side in one file; the order goes in its metadata
+                juce::StringArray order;
+                if (! cancelled && ! parts.empty())
+                {
+                    juce::String desc = "Stems in channel order: ";
+                    for (size_t i = 0; i < parts.size(); ++i) desc << (i > 0 ? ", " : "") << parts[i].name;
+                    const auto out = folder.getChildFile (exportName() + " stems.wav");
+                    order = tonkori::stempoly::combine (parts, out, bits, engine.getAudioFileFormatManager().readFormatManager, desc);
+                }
+                partsDir.deleteRecursively();
+                if (cancelled || order.isEmpty())
+                {
+                    folder.deleteRecursively();
+                    statusBar.flashMessage (cancelled ? "Stem export cancelled: nothing written" : "The multichannel stem file could not be written");
+                    return;
+                }
+                statusBar.flashMessage ("Exported " + juce::String ((int) parts.size()) + " stems in one " + juce::String (order.size()) + "-channel file: " + order.joinIntoString (", "));
+                tonkori::reveal (folder);
+                return;
             }
             if (cancelled && done == 0)
             {

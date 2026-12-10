@@ -49,6 +49,7 @@
 #include "model/TrackOps.h"
 #include "model/TrackSafe.h"
 #include "model/BatchRename.h"
+#include "model/StemPoly.h"
 #include "engine/Power.h"
 #include "ui/PowerPanel.h"
 #include "ui/AssistantPanel.h"
