@@ -1313,7 +1313,7 @@ void Mixer::paintBadge (juce::Graphics& g)
 void Mixer::rebuild()
 {
     channelStrips.clear();
-    shown = tonkori::groups::visibleTracks (vs.edit);     // a folded group shows its own strip only
+    shown = tonkori::groups::mixerTracks (vs.edit);       // a folded group shows its own strip only; basic folders none
     shownConsole = vs.consoleView;
     if (vs.consoleView)
         for (auto* t : shown) console::preload (*t);              // a track added in the console view gets its modules (in the step that added it)
@@ -1357,7 +1357,7 @@ void Mixer::timerCallback()
         }
         return;
     }
-    if (tonkori::groups::visibleTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
+    if (tonkori::groups::mixerTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
     for (auto* s : channelStrips) s->update();
     if (master) master->update();
     int ins = 0, sends = 0;

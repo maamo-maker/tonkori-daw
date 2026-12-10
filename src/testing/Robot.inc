@@ -5054,6 +5054,7 @@ private:
     }
     int lockClips = 0, pinTracksBefore = 0;
     te::AudioTrack* pinA = nullptr; te::AudioTrack* pinB = nullptr; te::AudioTrack* pinHidden = nullptr;
+    te::AudioTrack* folder = nullptr; juce::Array<te::AudioTrack*> folderKids; juce::StringArray folderOuts; int folderTracksBefore = 0;
     juce::String pinFails;
     bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
@@ -5290,6 +5291,67 @@ private:
                if (! tonkori::groups::visibleTracks (*edit()).contains (pinHidden)) why << "Show All Tracks left it hidden; ";
                invoke (Cmd::unpinAll);
                while (tracks().size() > pinTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 900);
+        S ("Folder Tracks (Basic): two tracks go in a folder that keeps their outputs, has no fader and no mixer strip, and folds them away", [this]
+           {
+               folderTracksBefore = tracks().size();
+               edit()->getUndoManager().beginNewTransaction ("robot: folder tracks");
+               edit()->ensureNumberOfAudioTracks (folderTracksBefore + 2);
+               folderKids.clear(); folderOuts.clear();
+               for (int i = 0; i < 2; ++i) { folderKids.add (tracks()[folderTracksBefore + i]); folderOuts.add (folderKids[i]->getOutput().getOutputName()); }
+               mc.selectionManager.selectOnly (folderKids[0]);
+               mc.selectionManager.addToSelection (folderKids[1]);
+               invoke (Cmd::folderTracks);
+               folder = tonkori::groups::groupOf (*folderKids[0]);
+           },
+           [this]
+           {
+               juce::String why;
+               if (folder == nullptr || ! tonkori::groups::isBasic (*folder)) return juce::String ("no basic folder was made");
+               for (int i = 0; i < folderKids.size(); ++i)
+                   if (folderKids[i]->getOutput().getOutputName() != folderOuts[i]) why << folderKids[i]->getName() << " now plays to " << folderKids[i]->getOutput().getOutputName() << "; ";
+               auto* h = headerOf (folder);
+               if (h == nullptr || ! h->isVisible()) why << "the folder has no header; ";
+               else for (auto* c : h->getChildren()) if (auto* s = dynamic_cast<juce::Slider*> (c); s != nullptr && s->isVisible() && s->getSliderStyle() == juce::Slider::LinearHorizontal) why << "the folder header shows a fader; ";
+               if (tonkori::groups::mixerTracks (*edit()).contains (folder)) why << "the folder has a mixer strip; ";
+               return why;
+           }, 900);
+        S ("Folder mute from its header mutes the tracks inside it; folding hides them in the Edit window and keeps their mixer strips", [this]
+           {
+               if (folder == nullptr) return;
+               if (auto* h = headerOf (folder))
+                   if (auto* b = dynamic_cast<juce::Button*> (findChildById (h, "header.mute"))) b->triggerClick();
+           },
+           [this]
+           {
+               juce::String why;
+               if (folder == nullptr) return juce::String ("no folder");
+               for (auto* t : folderKids) if (! t->isMuted (false)) why << t->getName() << " is not muted; ";
+               if (auto* h = headerOf (folder))
+                   if (auto* b = dynamic_cast<juce::Button*> (findChildById (h, "header.mute"))) b->triggerClick();
+               mc.selectionManager.selectOnly (folder);
+               invoke (Cmd::foldGroup);
+               return why;
+           }, 900);
+        S ("Folded folder: its tracks leave the Edit window, keep their mixer strips, and Cmd-Shift-G takes them out of the folder unchanged", [this] {},
+           [this]
+           {
+               juce::String why;
+               if (folder == nullptr) return juce::String ("no folder");
+               for (auto* t : folderKids)
+               {
+                   if (t->isMuted (false)) why << t->getName() << " is still muted; ";
+                   if (auto* h = headerOf (t); h != nullptr && h->isVisible()) why << t->getName() << " still shows in the Edit window; ";
+                   if (! tonkori::groups::mixerTracks (*edit()).contains (t)) why << t->getName() << " lost its mixer strip; ";
+               }
+               mc.selectionManager.selectOnly (folder);
+               invoke (Cmd::ungroupTracks);
+               for (int i = 0; i < folderKids.size(); ++i)
+                   if (tonkori::groups::groupOf (*folderKids[i]) != nullptr || folderKids[i]->getOutput().getOutputName() != folderOuts[i])
+                       why << folderKids[i]->getName() << " is not back as it was; ";
+               while (tracks().size() > folderTracksBefore) edit()->deleteTrack (tracks().getLast());
+               folder = nullptr;
                return why;
            }, 900);
         S ("RecordLock on: Record makes no take and the transport does not record; off again, the session is as it was", [this]

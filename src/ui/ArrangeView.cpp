@@ -316,16 +316,57 @@ public:
         setupToggle (mon, "Input monitoring: auto / on / off", colours::play.darker (0.3f));
         setupToggle (mute, "Mute (0 / F1-F8)", colours::warn.darker (0.2f));
         setupToggle (solo, "Solo (S)", colours::accent);
+        mute.setComponentID ("header.mute"); solo.setComponentID ("header.solo");
 
         arm.onClick  = [this] { if (track) toggleArm (*track); refresh(); };
-        mute.onClick = [this] { if (track) { vs.edit.getUndoManager().beginNewTransaction ("Mute"); tonkori::safe::toggleMute (*track); } refresh(); };
+        mute.onClick = [this]
+        {
+            if (! track) return;
+            vs.edit.getUndoManager().beginNewTransaction ("Mute");
+            if (isBasic)
+            {
+                // a basic folder carries no audio: its mute is the tracks inside it (mute-safe tracks stay as they are)
+                auto inside = tonkori::groups::folderAudio (*track);
+                bool all = ! inside.isEmpty();
+                for (auto* t : inside) all = all && t->isMuted (false);
+                for (auto* t : inside) if (t->isMuted (false) == all) tonkori::safe::toggleMute (*t);
+            }
+            else tonkori::safe::toggleMute (*track);
+            vs.changed();
+            refresh();
+        };
         // solo acts on the press, so a momentary solo lasts while the button is held (Track > Solo Mode)
         solo.setTriggeredOnMouseDown (true);
-        solo.onClick = [this] { if (track) tonkori::solo::press (*track); refresh(); };
+        solo.onClick = [this]
+        {
+            if (! track) return;
+            if (isBasic)
+            {
+                // the tracks inside solo together, in the session's solo mode
+                auto inside = tonkori::groups::folderAudio (*track);
+                bool all = ! inside.isEmpty();
+                for (auto* t : inside) all = all && tonkori::solo::isLit (*t);
+                const auto m = tonkori::solo::mode (vs.edit);
+                if (m == tonkori::solo::Mode::exclusive && ! all)
+                    for (auto* o : te::getAudioTracks (vs.edit)) if (! inside.contains (o) && o->isSolo (false)) o->setSolo (false);
+                for (auto* t : inside)
+                    if (tonkori::solo::isLit (*t) == all)
+                    {
+                        if (m == tonkori::solo::Mode::exclusive) t->setSolo (! all);
+                        else tonkori::solo::press (*t);
+                    }
+            }
+            else tonkori::solo::press (*track);
+            vs.changed();
+            refresh();
+        };
         solo.onStateChange = [this]
         {
-            if (track && tonkori::solo::mode (vs.edit) == tonkori::solo::Mode::momentary && ! solo.isDown() && track->isSolo (false))
-            { tonkori::solo::release (*track); refresh(); }
+            if (track && tonkori::solo::mode (vs.edit) == tonkori::solo::Mode::momentary && ! solo.isDown())
+            {
+                if (isBasic) { for (auto* t : tonkori::groups::folderAudio (*track)) if (t->isSolo (false)) tonkori::solo::release (*t); vs.changed(); refresh(); }
+                else if (track->isSolo (false)) { tonkori::solo::release (*track); refresh(); }
+            }
         };
         mon.onClick  = [this] { cycleMonitor(); };
 
@@ -347,12 +388,13 @@ public:
 
         isBus = tonkori::routing::isBus (t);
         isGroup = tonkori::groups::isGroup (t);
+        isBasic = tonkori::groups::isBasic (t);
         depth = tonkori::groups::depthOf (t);
         if (isBus || isGroup) { arm.setVisible (false); mon.setVisible (false); input.setVisible (false); }
         if (isGroup)
         {
             fold.folded = tonkori::groups::isFolded (t);
-            fold.setTooltip ("Fold / unfold the group (its tracks keep playing)");
+            fold.setTooltip (isBasic ? "Fold / unfold the folder (its tracks keep playing)" : "Fold / unfold the group (its tracks keep playing)");
             fold.onClick = [this]
             {
                 if (! track) return;
@@ -441,7 +483,7 @@ public:
         }
         g.setColour (colours::textFaint);
         g.setFont (mono (10.0f));
-        g.drawText (isBus ? juce::String ("BUS") : isGroup ? juce::String ("GROUP") : juce::String (index + 1), getWidth() - 48, 4, 42, 14, juce::Justification::centredRight);
+        g.drawText (isBus ? juce::String ("BUS") : isBasic ? juce::String ("FOLDER") : isGroup ? juce::String ("GROUP") : juce::String (index + 1), getWidth() - 48, 4, 42, 14, juce::Justification::centredRight);
         if (isGroup && track)
         {
             const int n = tonkori::groups::membersOf (*track, false).size();
@@ -503,7 +545,7 @@ public:
             input.setBounds (row);
         }
 
-        const bool roomy = getHeight() >= 76;
+        const bool roomy = getHeight() >= 76 && ! isBasic;      // a basic folder has no fader: it carries no audio
         volume.setVisible (roomy); pan.setVisible (roomy); dbLabel.setVisible (roomy);
 
         if (roomy)
@@ -650,7 +692,7 @@ private:
     bool chipsShown = false;
     juce::Rectangle<int> fxInNameRow;
     tonkori::ui::FineSlider volume, pan;
-    bool resizing = false, isBus = false, isGroup = false;
+    bool resizing = false, isBus = false, isGroup = false, isBasic = false;
     int depth = 0;
     static constexpr int groupIndent = 9;
     FoldArrow fold;
@@ -665,8 +707,19 @@ private:
         if (! name.isBeingEdited()) name.setText (track->getName(), juce::dontSendNotification);
         if (isGroup && fold.folded != tonkori::groups::isFolded (*track)) { fold.folded = ! fold.folded; fold.repaint(); }
         arm.setToggleState (isArmed (*track), juce::dontSendNotification);
-        mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
-        solo.setToggleState (tonkori::solo::isLit (*track), juce::dontSendNotification);
+        if (isBasic)
+        {
+            auto inside = tonkori::groups::folderAudio (*track);
+            bool muted = ! inside.isEmpty(), lit = ! inside.isEmpty();
+            for (auto* t : inside) { muted = muted && t->isMuted (false); lit = lit && tonkori::solo::isLit (*t); }
+            mute.setToggleState (muted, juce::dontSendNotification);
+            solo.setToggleState (lit, juce::dontSendNotification);
+        }
+        else
+        {
+            mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
+            solo.setToggleState (tonkori::solo::isLit (*track), juce::dontSendNotification);
+        }
 
         auto ins = inputsFor (*track);
         juce::String inName = "No input";
@@ -794,8 +847,9 @@ private:
         if (track && (isGroup || tonkori::groups::groupOf (*track) != nullptr))
         {
             vs.addCommands (m, { "Ungroup Tracks" });
-            m.addItem (11, isGroup ? (tonkori::groups::isFolded (*track) ? "Unfold group" : "Fold group")
-                                   : "Fold its group");
+            const juce::String kind = isBasic ? "folder" : "group";
+            m.addItem (11, isGroup ? (tonkori::groups::isFolded (*track) ? "Unfold " + kind : "Fold " + kind)
+                                   : juce::String ("Fold the folder or group it is in"));
         }
         if (track && ! isGroup && ! isBus)
         {

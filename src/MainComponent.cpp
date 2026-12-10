@@ -185,6 +185,9 @@ namespace
             { Cmd::heal,         "Heal Separation",          "Edit", { KP ('j', cmdKey | shiftKey, 0) } },
             { Cmd::consolidate,  "Consolidate",              "Edit", { KP ('j', cmdKey, 0) } },
             { Cmd::groupTracks,  "Group Tracks",             "Track", { KP ('g', cmdKey, 0) } },
+            { Cmd::folderTracks, "Folder Tracks (Basic)",    "Track", { KP ('g', cmdKey | altKey, 0) } },
+            { Cmd::newBasicFolder,   "New Basic Folder",     "Track", {} },
+            { Cmd::newRoutingFolder, "New Routing Folder",   "Track", {} },
             { Cmd::ungroupTracks, "Ungroup Tracks",          "Track", { KP ('g', cmdKey | shiftKey, 0) } },
             { Cmd::foldGroup,    "Fold / Unfold Group",      "Track", {} },
             { Cmd::captureMidi,  "Capture MIDI",             "Record", { KP ('c', cmdKey | shiftKey, 0) } },
@@ -1595,11 +1598,13 @@ void MainComponent::ungroupSelectedTracks()
     if (groups.isEmpty()) { statusBar.flashMessage ("Select a group track (or a track in a group) to ungroup"); return; }
     edit->getUndoManager().beginNewTransaction ("Ungroup tracks");
     juce::StringArray names;
-    for (auto* g : groups) names.add (g->getName());
+    bool allBasic = true;
+    for (auto* g : groups) { names.add (g->getName()); allBasic = allBasic && tonkori::groups::isBasic (*g); }
     for (auto* g : groups)
         if (te::findTrackForID (*edit, g->itemID) != nullptr) tonkori::groups::ungroup (*g);
     selectionManager.deselectAll();
-    statusBar.flashMessage ("Ungrouped " + names.joinIntoString (", ") + ": its tracks play where it played");
+    statusBar.flashMessage (allBasic ? "Took the tracks out of " + names.joinIntoString (", ") + ": each still plays where it did"
+                                     : "Ungrouped " + names.joinIntoString (", ") + ": its tracks play where it played");
     if (view) view->changed();
 }
 
@@ -6152,6 +6157,31 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::insertMidiClip: insertMidiClipAtCursor(); break;
         case Cmd::quantiseMidi:  quantiseMidi(); break;
         case Cmd::groupTracks:   groupSelectedTracks(); break;
+        case Cmd::folderTracks:
+        {
+            auto tracks = selectedOrClipTracks();
+            if (tracks.isEmpty()) { statusBar.flashMessage ("Select the tracks to put in a folder, then Opt-Cmd-G"); break; }
+            edit->getUndoManager().beginNewTransaction ("Folder tracks");
+            if (auto* g = tonkori::groups::group (*edit, tracks, false))
+            {
+                selectionManager.selectOnly (g);
+                statusBar.flashMessage (juce::String (tonkori::groups::membersOf (*g, false).size()) + " tracks in " + g->getName()
+                                        + ": a basic folder groups and folds them; each keeps its own output. Cmd-Shift-G takes them out.");
+                if (view) view->changed();
+            }
+            break;
+        }
+        case Cmd::newBasicFolder: case Cmd::newRoutingFolder:
+        {
+            edit->getUndoManager().beginNewTransaction ("New folder");
+            if (auto* g = tonkori::groups::emptyFolder (*edit, info.commandID == Cmd::newRoutingFolder))
+            {
+                selectionManager.selectOnly (g);
+                statusBar.flashMessage (g->getName() + ": drag tracks under it to put them in");
+                if (view) view->changed();
+            }
+            break;
+        }
         case Cmd::ungroupTracks: ungroupSelectedTracks(); break;
         case Cmd::foldGroup:
             for (auto* t : selectedOrClipTracks())
@@ -6563,7 +6593,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Solo Mode", { Cmd::soloLatching, Cmd::soloExclusive, Cmd::soloMomentary, Cmd::soloAfl, Cmd::soloPfl, Cmd::soloListenOutput });
             sub (m, "Pin and Hide", { Cmd::pinTracks, Cmd::pinAndReplace, Cmd::unpinAll, Cmd::hideTracks, Cmd::showAllTracks, Cmd::trackList });
             m.addSeparator();
-            add (m, { Cmd::groupTracks, Cmd::ungroupTracks, Cmd::foldGroup });
+            add (m, { Cmd::groupTracks, Cmd::folderTracks, Cmd::ungroupTracks, Cmd::foldGroup, Cmd::newBasicFolder, Cmd::newRoutingFolder });
             add (m, { Cmd::separateStems });
             sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi, Cmd::midiMuteSource });
             sub (m, "Activate / Deactivate", { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,

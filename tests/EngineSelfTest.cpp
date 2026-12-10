@@ -930,6 +930,7 @@ int main (int argc, char* argv[])
                 shuttletest::tests (engine, dir);
                 automodetest::tests (engine, dir);
                 pinhidetest::tests (engine, dir);
+                foldertest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

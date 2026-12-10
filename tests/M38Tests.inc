@@ -858,3 +858,177 @@ namespace pinhidetest
                "Pin and hide: both are saved and reopened");
     }
 }
+
+namespace foldertest
+{
+    inline double maxDiff (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    {
+        double d = 0;
+        if (a.getNumSamples() == 0 || b.getNumSamples() == 0) return 1.0;
+        for (int c = 0; c < std::min (a.getNumChannels(), b.getNumChannels()); ++c)
+            for (int i = 0; i < std::min (a.getNumSamples(), b.getNumSamples()); ++i) d = std::max (d, (double) std::abs (a.getSample (c, i) - b.getSample (c, i)));
+        return d;
+    }
+
+    inline std::unique_ptr<te::Edit> twoTones (te::Engine& engine, const juce::File& dir, const juce::String& name)
+    {
+        const auto file = dir.getChildFile (name + ".tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (2);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto tr = te::getAudioTracks (*edit);
+        tr[0]->insertWaveClip ("a", safetest::tone (dir.getChildFile ("fold-a.wav"), 330.0), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        tr[1]->insertWaveClip ("b", safetest::tone (dir.getChildFile ("fold-b.wav"), 770.0), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        tr[1]->getVolumePlugin()->setPan (-0.5f);
+        return edit;
+    }
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace gr = tonkori::groups;
+
+        // a basic folder groups and folds without summing: the mix is bit for bit the same, outputs untouched
+        {
+            auto edit = twoTones (engine, dir, "folder-basic");
+            auto tr = te::getAudioTracks (*edit);
+            const auto before = renderEdit (engine, *edit, dir.getChildFile ("folder-before.wav"), 48000.0, 1.0);
+            auto* f = gr::group (*edit, { tr[0], tr[1] }, false);
+            check (f != nullptr && gr::isBasic (*f) && ! f->isProcessing (false), "Basic folder: made, and it carries no audio (not processed)");
+            bool outputs = f != nullptr;
+            for (auto* t : { tr[0], tr[1] }) outputs = outputs && t->getOutput().getDestinationTrack() == nullptr && gr::groupOf (*t) == f;
+            check (outputs, "Basic folder: its tracks are inside it and keep their own outputs");
+            const auto after = renderEdit (engine, *edit, dir.getChildFile ("folder-after.wav"), 48000.0, 1.0);
+            const double d = maxDiff (before, after);
+            std::cout << "        basic folder against no folder: max diff " << d << std::endl;
+            check (d == 0.0, "Basic folder: the mix is unchanged bit for bit (it does not sum)");
+            gr::ungroup (*f);
+            check (te::getAudioTracks (*edit).size() == 2 && tr[0]->getOutput().getDestinationTrack() == nullptr && gr::groupOf (*tr[0]) == nullptr,
+                   "Basic folder: taking the tracks out removes the folder and leaves their outputs as they were");
+        }
+
+        // three levels deep, folded, saved and reopened
+        {
+            const auto file = dir.getChildFile ("folder-nest.tracktionedit");
+            file.deleteFile();
+            auto edit = te::createEmptyEdit (engine, file);
+            edit->ensureNumberOfAudioTracks (3);
+            tonkori::EngineProfile::applyToEdit (*edit);
+            auto tr = te::getAudioTracks (*edit);
+            tr[0]->setName ("t1"); tr[1]->setName ("t2"); tr[2]->setName ("t3");
+            auto* f2 = gr::group (*edit, { tr[1], tr[2] }, false);
+            auto* f3 = gr::group (*edit, { tr[2] }, false);
+            auto* f1 = gr::group (*edit, { tr[0], f2 }, false);
+            check (f1 && f2 && f3 && gr::depthOf (*tr[2]) == 3 && gr::groupOf (*f3) == f2 && gr::groupOf (*f2) == f1,
+                   "Folders nest three levels (folder in folder in folder)");
+            auto order = te::getAudioTracks (*edit);
+            check (order.indexOf (f1) < order.indexOf (tr[0]) && order.indexOf (f2) < order.indexOf (f3) && order.indexOf (f3) < order.indexOf (tr[2]),
+                   "Nested folders: each folder sits above what it holds");
+            gr::setFolded (*f1, true);
+            auto vis = gr::visibleTracks (*edit);
+            check (vis.contains (f1) && ! vis.contains (f2) && ! vis.contains (f3) && ! vis.contains (tr[2]) && ! vis.contains (tr[0]),
+                   "Collapsing the top folder hides all three levels under it");
+            auto mix = gr::mixerTracks (*edit);
+            check (! mix.contains (f1) && ! mix.contains (f2) && mix.contains (tr[0]) && mix.contains (tr[2]),
+                   "Mixer: basic folders get no strip, and their tracks keep theirs when folded");
+            te::EditFileOperations (*edit).writeToFile (file, false);
+            auto again = te::loadEditFromFile (engine, file);
+            bool ok = again != nullptr;
+            if (ok)
+            {
+                te::AudioTrack *a1 = nullptr, *a2 = nullptr, *a3 = nullptr, *t3 = nullptr;
+                for (auto* t : te::getAudioTracks (*again))
+                {
+                    if (t->itemID == f1->itemID) a1 = t;
+                    if (t->itemID == f2->itemID) a2 = t;
+                    if (t->itemID == f3->itemID) a3 = t;
+                    if (t->getName() == "t3") t3 = t;
+                }
+                ok = a1 && a2 && a3 && t3 && gr::isBasic (*a1) && gr::isBasic (*a3) && gr::isFolded (*a1) && gr::depthOf (*t3) == 3
+                     && gr::groupOf (*t3) == a3 && ! gr::visibleTracks (*again).contains (t3);
+            }
+            check (ok, "Nested folders: saved and reopened with their nesting, kind and fold");
+        }
+
+        // a basic folder inside a routing folder: its tracks still play into the routing folder
+        {
+            auto edit = twoTones (engine, dir, "folder-in-group");
+            auto tr = te::getAudioTracks (*edit);
+            auto* g = gr::group (*edit, { tr[0], tr[1] }, true);
+            auto* f = gr::group (*edit, { tr[1] }, false);
+            check (g && f && gr::groupOf (*f) == g && gr::groupOf (*tr[1]) == f && tr[1]->getOutput().getDestinationTrack() == g,
+                   "A basic folder in a routing folder: its track plays into the routing folder");
+            gr::ungroup (*f);
+            check (gr::groupOf (*tr[1]) == g && tr[1]->getOutput().getDestinationTrack() == g, "Removing that basic folder leaves the track in the routing folder");
+        }
+
+        // a routing folder nulls against an aux bus fed by the same tracks
+        {
+            auto a = twoTones (engine, dir, "folder-route");
+            auto ta = te::getAudioTracks (*a);
+            auto* g = gr::group (*a, { ta[0], ta[1] }, true);
+            if (g) { g->getVolumePlugin()->setVolumeDb (-4.0f); g->getVolumePlugin()->setPan (0.25f); }
+            const auto routed = renderEdit (engine, *a, dir.getChildFile ("folder-route.wav"), 48000.0, 1.0);
+
+            auto b = twoTones (engine, dir, "folder-aux");
+            auto tb = te::getAudioTracks (*b);
+            auto* bus = tonkori::routing::createBus (*b, "Aux");
+            // the tracks' direct paths go into a track whose fader is at -inf, so only the aux sends are heard
+            auto sink = b->insertNewAudioTrack (te::TrackInsertPoint (nullptr, te::getAllTracks (*b).getLast()), nullptr);
+            if (sink) sink->getVolumePlugin()->volParam->setParameter (0.0f, juce::sendNotification);
+            for (auto* t : { tb[0], tb[1] })
+            {
+                // the aux send after the track's own fader and pan, as the folder hears them
+                tonkori::routing::addSend (*t, tonkori::routing::busNumberOf (*bus), false, 0.0f);
+                if (sink) t->getOutput().setOutputToTrack (sink.get());
+            }
+            if (bus) { bus->getVolumePlugin()->setVolumeDb (-4.0f); bus->getVolumePlugin()->setPan (0.25f); }
+            const auto aux = renderEdit (engine, *b, dir.getChildFile ("folder-aux.wav"), 48000.0, 1.0);
+            const double d = maxDiff (routed, aux);
+            std::cout << "        routing folder peak " << routed.getMagnitude (0, routed.getNumSamples()) << ", aux bus peak " << aux.getMagnitude (0, aux.getNumSamples())
+                      << "; max diff " << d << " (" << juce::Decibels::gainToDecibels ((float) d, -200.0f) << " dB)" << std::endl;
+            check (d < 1.0e-6 && routed.getMagnitude (0, routed.getNumSamples()) > 0.01f, "Routing folder: nulls against an aux bus fed by the same tracks");
+        }
+
+        // 2,000 basic and 128 routing folders in one session
+        {
+            const auto file = dir.getChildFile ("folder-scale.tracktionedit");
+            file.deleteFile();
+            auto edit = te::createEmptyEdit (engine, file);
+            tonkori::EngineProfile::applyToEdit (*edit);
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            te::Track* last = nullptr;
+            for (int i = 0; i < 128; ++i)
+            {
+                auto t = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, last), nullptr);
+                if (t == nullptr) break;
+                last = t.get();
+                if (auto* g = gr::group (*edit, { t.get() }, true)) juce::ignoreUnused (g);
+                last = te::getAudioTracks (*edit).getLast();
+            }
+            int basic = 0;
+            for (int i = 0; i < 2000; ++i)
+            {
+                auto* f = gr::emptyFolder (*edit, false, te::getAllTracks (*edit).getLast());
+                if (f == nullptr) break;
+                ++basic;
+            }
+            int routing = 0, basics = 0;
+            for (auto* t : te::getAudioTracks (*edit)) { if (gr::isBasic (*t)) ++basics; else if (gr::isGroup (*t)) ++routing; }
+            const auto made = juce::Time::getMillisecondCounterHiRes() - t0;
+            const auto v0 = juce::Time::getMillisecondCounterHiRes();
+            const int vis = gr::visibleTracks (*edit).size();
+            gr::tidy (*edit);
+            const auto listMs = juce::Time::getMillisecondCounterHiRes() - v0;
+            te::EditFileOperations (*edit).writeToFile (file, false);
+            auto again = te::loadEditFromFile (engine, file);
+            int routing2 = 0, basics2 = 0;
+            if (again) for (auto* t : te::getAudioTracks (*again)) { if (gr::isBasic (*t)) ++basics2; else if (gr::isGroup (*t)) ++routing2; }
+            std::cout << "        " << basics << " basic + " << routing << " routing folders: made in " << (int) made << " ms, list and tidy "
+                      << (int) listMs << " ms, " << vis << " rows; reopened " << basics2 << " + " << routing2 << std::endl;
+            check (basics == 2000 && routing == 128 && basics2 == 2000 && routing2 == 128, "2,000 basic and 128 routing folders in one session, saved and reopened");
+            check (listMs < 1000.0, "With 2,128 folders the track list and the folder order are worked out in under a second");
+        }
+    }
+}
