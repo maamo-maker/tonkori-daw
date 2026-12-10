@@ -1526,7 +1526,7 @@ public:
         {
             double e = 0;
             for (auto& a : n.amp) e += (double) a[(size_t) h] * a[(size_t) h];
-            measured[(size_t) h] = (float) (10.0 * std::log10 (e / (double) jmax<size_t> (1, n.amp.size()) + 1e-20));
+            measured[(size_t) h] = (float) (10.0 * std::log10 (e / (double) std::max<size_t> (1, n.amp.size()) + 1e-20));
         }
         const float top = *std::max_element (measured.begin(), measured.end());
         for (auto& m : measured) m -= top;
