@@ -1,5 +1,7 @@
 #include "../model/TrackOps.h"
 #include "../model/TrackSafe.h"
+#include "../model/SoloModes.h"
+#include "../model/Scrub.h"
 #include "ArrangeView.h"
 #include "model/SessionFiles.h"
 #include "ui/ContextMenu.h"
@@ -287,7 +289,14 @@ public:
 
         arm.onClick  = [this] { if (track) toggleArm (*track); refresh(); };
         mute.onClick = [this] { if (track) { vs.edit.getUndoManager().beginNewTransaction ("Mute"); tonkori::safe::toggleMute (*track); } refresh(); };
-        solo.onClick = [this] { if (track) { vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); } refresh(); };
+        // solo acts on the press, so a momentary solo lasts while the button is held (Track > Solo Mode)
+        solo.setTriggeredOnMouseDown (true);
+        solo.onClick = [this] { if (track) tonkori::solo::press (*track); refresh(); };
+        solo.onStateChange = [this]
+        {
+            if (track && tonkori::solo::mode (vs.edit) == tonkori::solo::Mode::momentary && ! solo.isDown() && track->isSolo (false))
+            { tonkori::solo::release (*track); refresh(); }
+        };
         mon.onClick  = [this] { cycleMonitor(); };
 
         input.setWantsKeyboardFocus (false);
@@ -627,7 +636,7 @@ private:
         if (isGroup && fold.folded != tonkori::groups::isFolded (*track)) { fold.folded = ! fold.folded; fold.repaint(); }
         arm.setToggleState (isArmed (*track), juce::dontSendNotification);
         mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
-        solo.setToggleState (track->isSolo (false), juce::dontSendNotification);
+        solo.setToggleState (tonkori::solo::isLit (*track), juce::dontSendNotification);
 
         auto ins = inputsFor (*track);
         juce::String inName = "No input";
@@ -2244,6 +2253,12 @@ public:
             warpDrag.clip = wc; warpDrag.index = wi;
             return;
         }
+        if (vs.tool == Tool::scrub && ! e.mods.isPopupMenu() && e.y >= videoHeight (vs))
+        {
+            drag.type = DragType::scrub;
+            scrubAt (vs.xToTime (e.x));
+            return;
+        }
         auto hit = hitTest (e.position);
         if (e.y < videoHeight (vs) && hit.zone != Zone::video)
         {
@@ -2397,6 +2412,7 @@ public:
                 um.beginNewTransaction ("Trim");
                 drag.type = hit.zone == Zone::trimStart ? DragType::trimStart : DragType::trimEnd;
                 drag.original = hit.clip->getPosition();
+                scrubTrim = e.mods.isCtrlDown();          // Scrub Trim: hear the edge as it moves
                 captureTrackClips (hit.clip);
                 vs.selection.selectOnly (hit.clip);
                 break;
@@ -2432,9 +2448,34 @@ public:
 
     bool dragClipGone() const { return drag.clip != nullptr && drag.clipRef.get() == nullptr; }
 
+    // Scrub tool (7) and Scrub Trim (Ctrl held while trimming): the audio under the mouse, or at the moving edge
+    std::unique_ptr<tonkori::scrub::Scrubber> scrubber;
+    bool scrubTrim = false;
+    void scrubAt (te::TimePosition t)
+    {
+        if (scrubber == nullptr) scrubber = std::make_unique<tonkori::scrub::Scrubber> (vs.edit.getTransport());
+        scrubber->at (t);
+    }
+    void endScrub()
+    {
+        if (scrubber != nullptr) scrubber->end();
+        scrubber = nullptr;
+        scrubTrim = false;
+    }
+
+public:
+    /** For tests: a scrub drag as the Scrub tool makes it, through the given x positions. */
+    void scrubThrough (const juce::Array<float>& xs, std::function<void (int)> afterEach)
+    {
+        for (int i = 0; i < xs.size(); ++i) { scrubAt (vs.xToTime (xs[i])); if (afterEach) afterEach (i); }
+        endScrub();
+    }
+    bool isScrubbing() const { return scrubber != nullptr && scrubber->isActive(); }
+
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (dragClipGone()) { drag = {}; repaint(); return; }
+        if (drag.type == DragType::scrub) { scrubAt (vs.xToTime (e.x)); return; }
         if (autoDrag.param != nullptr) { automationDrag (e); return; }
         if (warpDrag.clip != nullptr)
         {
@@ -2554,6 +2595,7 @@ public:
                 const auto maxStart = drag.original.getEnd() - te::TimeDuration::fromSeconds (0.002);
                 newStart = juce::jlimit (juce::jmax (0_tp, minStart), maxStart, newStart);
                 c->setStart (newStart, true, false);
+                if (scrubTrim) scrubAt (newStart);
                 vs.changed();
                 break;
             }
@@ -2568,6 +2610,7 @@ public:
                     if (ac->getSourceLength() > 0_td && ! ac->isLooping()) newEnd = juce::jmin (newEnd, maxEnd);
                 }
                 c->setEnd (newEnd, true);
+                if (scrubTrim) scrubAt (newEnd - te::TimeDuration::fromSeconds (0.08));   // the audio just before the end
                 if (vs.mode == EditMode::shuffle) rippleFollowing (c->getPosition().getEnd() - drag.original.getEnd());
                 vs.changed();
                 break;
@@ -2603,6 +2646,8 @@ public:
 
     void mouseUp (const juce::MouseEvent& e) override
     {
+        if (scrubber != nullptr) endScrub();
+        if (drag.type == DragType::scrub) { drag = {}; return; }
         if (dragClipGone()) { drag = {}; repaint(); return; }
         if (autoDrag.param != nullptr)
         {
@@ -2826,7 +2871,7 @@ private:
     struct Hit { te::Clip* clip = nullptr; Zone zone = Zone::none; int point = -1; int row = -1; te::Clip* other = nullptr; };
     Hit hover;
 
-    enum class DragType { none, move, trimStart, trimEnd, tceStart, tceEnd, fade, fadeShape, range, swipe, gainPoint, gainAll, video, envPoint };
+    enum class DragType { none, move, trimStart, trimEnd, tceStart, tceEnd, fade, fadeShape, range, swipe, gainPoint, gainAll, video, envPoint, scrub };
     struct Moving { te::EditItemID id; te::ClipPosition pos; int lane; };
     struct DragState
     {
@@ -2903,7 +2948,7 @@ private:
                     case Tool::split: h.zone = Zone::split; return h;
                     case Tool::trim:  h.zone = p.x < r.getCentreX() ? Zone::trimStart : Zone::trimEnd; return h;
                     case Tool::fade:  h.zone = p.x < r.getCentreX() ? Zone::fadeIn : Zone::fadeOut; return h;
-                    case Tool::smart: break;
+                    case Tool::smart: case Tool::scrub: break;
                 }
 
                 // Overlap with a neighbour: crossfade zone (double-click opens the crossfade editor).
@@ -4362,7 +4407,7 @@ private:
             m.addSubMenu ("New track", vs.commandMenu ({ "Insert Audio Track", "New Instrument Track...", "Insert MIDI Track", "Insert Bus" }));
             m.addSubMenu ("Import", vs.commandMenu ({ "Import Audio / DSD...", "Import Video..." }));
             m.addSeparator();
-            m.addSubMenu ("Tool", vs.commandMenu ({ "Smart Tool", "Range Tool", "Grab Tool", "Trim Tool", "Fade Tool", "Split Tool" }));
+            m.addSubMenu ("Tool", vs.commandMenu ({ "Smart Tool", "Range Tool", "Grab Tool", "Trim Tool", "Fade Tool", "Split Tool", "Scrub Tool" }));
             m.addSubMenu ("Edit mode", vs.commandMenu ({ "Slip Mode", "Grid Mode", "Shuffle Mode", "Spot Mode" }));
             m.addSubMenu ("Grid", vs.commandMenu ({ "Snap to Grid", "Narrow Grid", "Widen Grid", "Triplet Grid" }));
             m.addSubMenu ("Zoom", vs.commandMenu ({ "Zoom In", "Zoom Out", "Optimize Arrangement Width", "Zoom to Selection", "Zoom Back" }));

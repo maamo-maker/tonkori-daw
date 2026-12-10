@@ -2,6 +2,7 @@
 #include "ui/ContextMenu.h"
 #include "../model/Groups.h"
 #include "../model/TrackSafe.h"
+#include "../model/SoloModes.h"
 #include "Theme.h"
 #include "PluginMenu.h"
 #include "Material.h"
@@ -530,7 +531,13 @@ public:
             solo.setColour (juce::TextButton::buttonOnColourId, colours::accent);
             arm.setColour (juce::TextButton::buttonOnColourId, colours::record);
             mute.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Mute"); tonkori::safe::toggleMute (*track); };
-            solo.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); };
+            solo.setTriggeredOnMouseDown (true);
+            solo.onClick = [this] { if (gone()) return; tonkori::solo::press (*track); };
+            solo.onStateChange = [this]
+            {
+                if (! gone() && tonkori::solo::mode (vs.edit) == tonkori::solo::Mode::momentary && ! solo.isDown() && track->isSolo (false))
+                    tonkori::solo::release (*track);
+            };
             arm.onClick = [this]
             {
                 if (gone()) return;
@@ -639,7 +646,7 @@ public:
         if (track)
         {
             mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
-            solo.setToggleState (track->isSolo (false), juce::dontSendNotification);
+            solo.setToggleState (tonkori::solo::isLit (*track), juce::dontSendNotification);
             bool armed = false;
             for (auto* in : vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track)) armed = armed || in->isRecordingEnabled (track->itemID);
             arm.setToggleState (armed, juce::dontSendNotification);

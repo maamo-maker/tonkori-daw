@@ -110,7 +110,8 @@ namespace tonkori::ui
             auto names = toolNames();
             const char* toolTips[] = { "Smart tool (1): top corners fade, edges trim, upper half selects time, lower half moves",
                                        "Range (2): select time across tracks", "Grab (3): move clips", "Trim (4): trim clip edges",
-                                       "Fade (5): drag fades from either half; Opt-drag shapes the curve", "Split (6): click to split" };
+                                       "Fade (5): drag fades from either half; Opt-drag shapes the curve", "Split (6): click to split",
+                                       "Scrub (7): drag to hear the audio under the mouse, forwards or backwards" };
             for (int i = 0; i < names.size(); ++i)
             {
                 auto* b = tools.add (new juce::TextButton (names[i]));
@@ -210,7 +211,7 @@ namespace tonkori::ui
         {
             if (! e.mods.isPopupMenu()) return;
             juce::PopupMenu m;
-            m.addSubMenu ("Tool", vs.commandMenu ({ "Smart Tool", "Range Tool", "Grab Tool", "Trim Tool", "Fade Tool", "Split Tool" }));
+            m.addSubMenu ("Tool", vs.commandMenu ({ "Smart Tool", "Range Tool", "Grab Tool", "Trim Tool", "Fade Tool", "Split Tool", "Scrub Tool" }));
             m.addSubMenu ("Edit mode", vs.commandMenu ({ "Slip Mode", "Grid Mode", "Shuffle Mode", "Spot Mode" }));
             m.addSubMenu ("Grid", vs.commandMenu ({ "Snap to Grid", "Narrow Grid", "Widen Grid", "Triplet Grid" }));
             m.addSeparator();

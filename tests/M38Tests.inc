@@ -7,6 +7,8 @@
 #include "../src/model/BatchRename.h"
 #include "../src/model/StemPoly.h"
 #include "../src/engine/LiveMeasure.h"
+#include "../src/model/SoloModes.h"
+#include "../src/model/Scrub.h"
 
 namespace polytest
 {
@@ -626,5 +628,114 @@ namespace livemeasuretest
         int asked = 0;
         const auto stopped = tonkori::livemeasure::measure (*edit, range, 48000.0, [&] (double) { return ++asked < 2; });
         check (stopped.cancelled && ! stopped.ok, "Live re-render: a Cancel stops it and gives no figure");
+    }
+}
+
+// Build 50, row 7: solo modes. Exclusive takes other solos off; momentary lasts while held; AFL and PFL leave the
+// main mix as it is and feed the Solo Listen bus after or before the fader.
+namespace solomodetest
+{
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace so = tonkori::solo;
+        const auto file = dir.getChildFile ("solomodes.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (2);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto* a = te::getAudioTracks (*edit)[0];
+        auto* b = te::getAudioTracks (*edit)[1];
+        a->insertWaveClip ("a", safetest::tone (dir.getChildFile ("solo-a.wav"), 440.0), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        b->insertWaveClip ("b", safetest::tone (dir.getChildFile ("solo-b.wav"), 1000.0), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+
+        so::setMode (*edit, so::Mode::exclusive);
+        so::press (*a); so::press (*b);
+        check (! a->isSolo (false) && b->isSolo (false), "Solo mode Exclusive: soloing B takes A's solo off");
+        so::setMode (*edit, so::Mode::momentary);
+        check (! b->isSolo (false), "Solo mode change: every solo is taken off");
+        so::press (*a);
+        const bool held = a->isSolo (false);
+        so::release (*a);
+        check (held && ! a->isSolo (false), "Solo mode Momentary: soloed while held, off when let go");
+        so::setMode (*edit, so::Mode::latching);
+        so::press (*a); so::release (*a);
+        check (a->isSolo (false), "Solo mode Latching: the solo stays after the button is let go (as before build 50)");
+        so::press (*a);
+
+        // AFL: the main mix is unchanged, the track is on the listen bus after its fader; PFL before it
+        a->getVolumePlugin()->setVolumeDb (-12.0f);
+        const auto out = dir.getChildFile ("solo-render.wav");
+        so::setMode (*edit, so::Mode::afl);
+        auto* bus0 = so::ensureListenBus (*edit);
+        // the listen bus plays to a hardware output, not the master: the main mix must not change
+        if (bus0 != nullptr) bus0->getOutput().setOutputToDeviceID ("tonkori-test-headphones");
+        const auto plain = renderEdit (engine, *edit, out, 48000.0, 1.0);
+        so::press (*a);
+        auto* bus = so::listenBus (*edit);
+        auto* send = so::listenSend (*a);
+        const int fader = tonkori::routing::faderIndex (*a);
+        const bool afl = ! a->isSolo (false) && bus != nullptr && send != nullptr && a->pluginList.indexOf (send) > fader;
+        // the app's renders leave the Solo Listen bus out (an AFL is for the room, never for a file): render as they do
+        auto renderLikeApp = [&]
+        {
+            te::Renderer::Parameters p (*edit);
+            p.tracksToDo = te::toBitSet (so::withoutListenBus (te::getAllTracks (*edit)));
+            p.destFile = out; out.deleteFile();
+            p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
+            p.bitDepth = 32; p.sampleRateForAudio = 48000.0; p.blockSizeForAudio = 512;
+            p.time = { 0_tp, te::TimePosition::fromSeconds (1.0) };
+            p.usePlugins = true; p.useMasterPlugins = true; p.canRenderInMono = false;
+            double r = 0;
+            return readAll (te::Renderer::renderToFile ("render", p), r);
+        };
+        const auto withAfl = renderLikeApp();
+        double diff = 0;
+        for (int c = 0; c < std::min (plain.getNumChannels(), withAfl.getNumChannels()); ++c)
+            for (int i = 0; i < std::min (plain.getNumSamples(), withAfl.getNumSamples()); ++i) diff = std::max (diff, (double) std::abs (plain.getSample (c, i) - withAfl.getSample (c, i)));
+        check (afl && so::isLit (*a), "Solo mode AFL: solo adds a send after the fader to the Solo Listen bus; the engine's solo stays off");
+        check (diff < 1.0e-6, "Solo mode AFL: the main mix is unchanged (largest difference " + juce::String (diff, 9) + ")");
+        so::press (*a);
+        check (so::listenSend (*a) == nullptr && ! so::isLit (*a), "Solo mode AFL: a second press takes the send away");
+        so::setMode (*edit, so::Mode::pfl);
+        so::press (*a);
+        auto* pre = so::listenSend (*a);
+        check (pre != nullptr && a->pluginList.indexOf (pre) < tonkori::routing::faderIndex (*a), "Solo mode PFL: the send sits before the fader");
+        te::EditFileOperations (*edit).writeToFile (file, false);
+        auto again = te::loadEditFromFile (engine, file);
+        check (again != nullptr && so::mode (*again) == so::Mode::pfl && so::listenSend (*te::getAudioTracks (*again)[0]) != nullptr,
+               "Solo modes: the mode and a PFL solo are saved with the session");
+    }
+}
+
+// Build 50, row 6: shuttle and Back and Play, on the engine's own cueing.
+namespace shuttletest
+{
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile ("shuttle.tracktionedit"));
+        auto& tc = edit->getTransport();
+        tc.setPosition (te::TimePosition::fromSeconds (10.0));
+        tonkori::scrub::Shuttle sh (tc);
+        sh.start (-4.0);
+        sh.tick (0.5);
+        const double back = tc.getPosition().inSeconds();
+        sh.start (0.25);
+        sh.tick (2.0);
+        const double fwd = tc.getPosition().inSeconds();
+        check (std::abs (back - 8.0) < 1.0e-6 && std::abs (fwd - 8.5) < 1.0e-6 && tc.isUserDragging(),
+               "Shuttle: 4x back for 0.5 s moves 2 s back, 1/4x forward for 2 s moves 0.5 s forward, cueing all the while ("
+               + juce::String (back, 3) + ", " + juce::String (fwd, 3) + " s)");
+        juce::Random r (7);
+        for (int i = 0; i < 500; ++i) { if (r.nextInt (4) == 0) sh.stop(); else sh.start ((r.nextInt (9) - 4) * 0.5); }
+        sh.stop();
+        check (! tc.isUserDragging() && ! sh.isRunning(), "Shuttle: 500 starts and stops in a row, then Stop: not cueing, not running");
+        sh.start (-4.0);
+        tc.setPosition (te::TimePosition::fromSeconds (0.1));
+        sh.tick (0.5);
+        check (tc.getPosition() == te::TimePosition() && ! sh.isRunning() && ! tc.isUserDragging(), "Shuttle: backwards into the start stops there");
+        tonkori::scrub::backAndPlay (tc, te::TimePosition::fromSeconds (5.0), 2.0);
+        check (std::abs (tc.getPosition().inSeconds() - 3.0) < 1.0e-6, "Back and Play: from 5 s it goes back 2 s to 3 s before playing");
+        tc.stop (false, false);
     }
 }

@@ -128,6 +128,12 @@ namespace
             { Cmd::quickPunch,   "Punch In/Out on the Fly",  "Record", { KP (KP::F9Key, altKey, 0) } },
             { Cmd::recLock,      "Lock Keyboard While Recording", "Record", {} },
             { Cmd::recordLock,   "RecordLock (no recording until it is off)", "Record", {} },
+            { Cmd::soloLatching,  "Solo Mode: Latching",      "Track", {} },
+            { Cmd::soloExclusive, "Solo Mode: Exclusive",     "Track", {} },
+            { Cmd::soloMomentary, "Solo Mode: Momentary",     "Track", {} },
+            { Cmd::soloAfl,       "Solo Mode: AFL (Solo Listen bus)", "Track", {} },
+            { Cmd::soloPfl,       "Solo Mode: PFL (Solo Listen bus)", "Track", {} },
+            { Cmd::soloListenOutput, "Solo Listen Output...", "Track", {} },
             { Cmd::takeNote,     "Add Take Note...",         "Record", { KP ('n', cmdKey | altKey, 0) } },
             { Cmd::takeLog,      "Take Log",                 "Window", { KP ('l', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::removeVideo,  "Remove Video",             "Track", {} },
@@ -192,6 +198,15 @@ namespace
             { Cmd::toolTrim,     "Trim Tool",                "Edit", { KP ('4', 0, 0) } },
             { Cmd::toolFade,     "Fade Tool",                "Edit", { KP ('5', 0, 0) } },
             { Cmd::toolSplit,    "Split Tool",               "Edit", { KP ('6', 0, 0) } },
+            { Cmd::toolScrub,    "Scrub Tool",               "Edit", { KP ('7', 0, 0) } },
+            { Cmd::shuttleBack4,       "Shuttle Back 4x",        "Transport", { KP (KP::numberPad1, ctrlKey, 0) } },
+            { Cmd::shuttleBack1,       "Shuttle Back 1x",        "Transport", { KP (KP::numberPad4, ctrlKey, 0) } },
+            { Cmd::shuttleBackQuarter, "Shuttle Back 1/4x",      "Transport", { KP (KP::numberPad7, ctrlKey, 0) } },
+            { Cmd::shuttleStop,        "Shuttle Stop",           "Transport", { KP (KP::numberPad5, ctrlKey, 0) } },
+            { Cmd::shuttleFwdQuarter,  "Shuttle Forward 1/4x",   "Transport", { KP (KP::numberPad9, ctrlKey, 0) } },
+            { Cmd::shuttleFwd1,        "Shuttle Forward 1x",     "Transport", { KP (KP::numberPad6, ctrlKey, 0) } },
+            { Cmd::shuttleFwd4,        "Shuttle Forward 4x",     "Transport", { KP (KP::numberPad3, ctrlKey, 0) } },
+            { Cmd::backAndPlay,        "Back and Play",          "Transport", { KP (KP::numberPad0, ctrlKey, 0) } },
             { Cmd::modeSlip,     "Slip Mode",                "Edit", { KP ('1', altKey, 0) } },
             { Cmd::modeGrid,     "Grid Mode",                "Edit", { KP ('2', altKey, 0) } },
             { Cmd::modeShuffle,  "Shuffle Mode",             "Edit", { KP ('3', altKey, 0) } },
@@ -461,6 +476,7 @@ MainComponent::~MainComponent()
     tonkori::keys::appShortcuts() = nullptr;                     // (plug-in windows still open must not reach for it)
     if (auto* ui = dynamic_cast<TonkoriUIBehaviour*> (&engine.getUIBehaviour())) ui->focusedEdit = nullptr;
     robot = nullptr;
+    shuttle = nullptr;
     if (listenOverlay) toggleListen();
     skinLight.shutdown();
     tonkori::fx::spaceCaptureHook() = nullptr;
@@ -678,6 +694,7 @@ void MainComponent::loadEdit (const juce::File& requested)
             if (p->windowState != nullptr) p->windowState->hideWindowForShutdown();      // hidden ones too (closing keeps editors)
     }
 
+    shuttle = nullptr;                                             // it moves the old session's transport
     freezeGuard = nullptr;                                         // it listens to the old session
     powerWindow = nullptr;                                         // it shows the old session's tracks
     skinLight.detach();                                            // let go of the old session's playback context first
@@ -1406,7 +1423,7 @@ void MainComponent::runFileCommand (int cmd)
                         for (auto* c : t->getClips()) if (dynamic_cast<te::MidiClip*> (c)) { tracks.addIfNotAlreadyThere (t); break; }
                 if (tracks.isEmpty()) { statusBar.flashMessage ("There is no MIDI to export"); return; }
                 te::Renderer::Parameters p (*edit);
-                p.tracksToDo = te::toBitSet (tracks);
+                p.tracksToDo = te::toBitSet (tonkori::solo::withoutListenBus (tracks));
                 p.destFile = f;
                 p.createMidiFile = true;
                 p.time = { te::TimePosition(), edit->getLength() };
@@ -3795,6 +3812,7 @@ void MainComponent::playStop()
 {
     if (edit == nullptr) return;
     auto& t = edit->getTransport();
+    if (shuttle != nullptr && shuttle->isRunning()) { shuttle->stop(); statusBar.flashMessage ("Shuttle stopped"); return; }   // Space ends a shuttle
 
     if (t.isPlaying())
     {
@@ -4715,8 +4733,13 @@ void MainComponent::armSelectedTracks()
 
 void MainComponent::soloSelectedTracks()
 {
+    // a command toggles in every mode but momentary (a key has no "held" here): there it latches
     for (auto* t : getSelectedTracks())
-        t->setSolo (! t->isSolo (false));
+        if (auto* at = dynamic_cast<te::AudioTrack*> (t))
+        {
+            if (tonkori::solo::mode (*edit) == tonkori::solo::Mode::momentary) at->setSolo (! at->isSolo (false));
+            else tonkori::solo::press (*at);
+        }
 }
 
 void MainComponent::toggleTrackActive (int index)
@@ -5163,7 +5186,7 @@ juce::File MainComponent::renderRange (te::TimeRange range, const juce::File& de
     // optional noise shaping), so the export matches the Redither processor exactly.
     const auto floatFile = bits < 32 ? dest.getSiblingFile (dest.getFileNameWithoutExtension() + ".float-render.wav") : dest;
     te::Renderer::Parameters p (*edit);
-    p.tracksToDo = te::toBitSet (tracks);
+    p.tracksToDo = te::toBitSet (tonkori::solo::withoutListenBus (tracks));
     p.destFile = floatFile;
     p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
     p.bitDepth = 32;
@@ -5334,6 +5357,7 @@ void MainComponent::exportStems()
         juce::Array<te::Selectable::WeakRef> tracks;    // may be deleted while the dialog is open
         for (auto* t : te::getAudioTracks (*edit))
         {
+            if (t == tonkori::solo::listenBus (*edit)) continue;          // the Solo Listen bus is never a stem
             const bool bus = tonkori::routing::isBus (*t);
             if (which == 0 && ! bus) tracks.add (t);
             if (which == 1) tracks.add (t);
@@ -5766,7 +5790,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::toggleAutoFade:  info.setTicked (fades::isAutoFadeOn (*edit)); break;
         case Cmd::snapToggle:    info.setTicked (view->mode == tui::EditMode::grid); break;
         case Cmd::gridTriplet:   info.setTicked (view->triplet); break;
-        case Cmd::toolSmart: case Cmd::toolRange: case Cmd::toolGrab: case Cmd::toolTrim: case Cmd::toolFade: case Cmd::toolSplit:
+        case Cmd::toolSmart: case Cmd::toolRange: case Cmd::toolGrab: case Cmd::toolTrim: case Cmd::toolFade: case Cmd::toolSplit: case Cmd::toolScrub:
             info.setTicked ((int) view->tool == (int) (id - Cmd::toolSmart)); break;
         case Cmd::modeSlip: case Cmd::modeGrid: case Cmd::modeShuffle: case Cmd::modeSpot:
             info.setTicked ((int) view->mode == (int) (id - Cmd::modeSlip)); break;
@@ -5775,6 +5799,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::bgRecToggle:     info.setTicked (bgRecorder.isRecording()); break;
         case Cmd::recLock:         info.setTicked (props().getBoolValue ("tkRecLock", false)); break;
         case Cmd::recordLock:      info.setTicked (tonkori::safe::transportLocked (*edit)); break;
+        case Cmd::soloLatching: case Cmd::soloExclusive: case Cmd::soloMomentary: case Cmd::soloAfl: case Cmd::soloPfl:
+            info.setTicked ((int) tonkori::solo::mode (*edit) == (int) (info.commandID - Cmd::soloLatching)); break;
         case Cmd::capture10: case Cmd::capture30: case Cmd::capture60: case Cmd::capture300:
             info.setActive (bgRecorder.isRecording()); break;
         case Cmd::postRollToggle:  info.setTicked (postRollOn); break;
@@ -5880,6 +5906,40 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::capture300:    captureLast (300.0); break;
         case Cmd::quickPunch:    quickPunchToggle(); break;
         case Cmd::recLock:       props().setValue ("tkRecLock", ! props().getBoolValue ("tkRecLock", false)); break;
+        case Cmd::soloLatching: case Cmd::soloExclusive: case Cmd::soloMomentary: case Cmd::soloAfl: case Cmd::soloPfl:
+        {
+            const auto m = (tonkori::solo::Mode) (int) (info.commandID - Cmd::soloLatching);
+            tonkori::solo::setMode (*edit, m);
+            statusBar.flashMessage (juce::String ("Solo mode: ") + tonkori::solo::modeName (m) + ". Every solo was taken off.");
+            if (view) view->changed();
+            menuItemsChanged();
+            break;
+        }
+        case Cmd::soloListenOutput:
+        {
+            // where the Solo Listen bus plays: Master, or a hardware output (headphones, a cue mix)
+            auto* bus = tonkori::solo::ensureListenBus (*edit);
+            if (bus == nullptr) { statusBar.flashMessage ("No room for the Solo Listen bus"); break; }
+            auto dests = tonkori::routing::destinationsFor (*bus);
+            juce::StringArray labels;
+            for (auto& d : dests) if (d.track == nullptr) labels.add (d.label);
+            auto* aw = new juce::AlertWindow ("Solo Listen Output", "Where AFL and PFL solos are heard.", juce::MessageBoxIconType::NoIcon, this);
+            aw->addComboBox ("out", labels, "Output");
+            aw->getComboBoxComponent ("out")->setText (tonkori::routing::currentDestination (*bus), juce::dontSendNotification);
+            aw->addButton ("OK", 1, KP (KP::returnKey));
+            aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
+            {
+                if (r == 0 || edit == nullptr) return;
+                auto* b = tonkori::solo::listenBus (*edit);
+                if (b == nullptr) return;
+                const auto chosen = aw->getComboBoxComponent ("out")->getText();
+                for (auto& d : tonkori::routing::destinationsFor (*b))
+                    if (d.track == nullptr && d.label == chosen) { tonkori::routing::setDestination (*b, d); break; }
+                statusBar.flashMessage ("Solo Listen plays to " + tonkori::routing::currentDestination (*b));
+            }), true);
+            break;
+        }
         case Cmd::recordLock:
             tonkori::safe::setTransportLocked (*edit, ! tonkori::safe::transportLocked (*edit), &edit->getUndoManager());
             statusBar.flashMessage (tonkori::safe::transportLocked (*edit) ? "RecordLock on: Record does nothing until it is turned off" : "RecordLock off");
@@ -6050,7 +6110,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             if (auto clips = getSelectedClips(); ! clips.isEmpty()) spotClip (*clips.getFirst());
             break;
 
-        case Cmd::toolSmart: case Cmd::toolRange: case Cmd::toolGrab: case Cmd::toolTrim: case Cmd::toolFade: case Cmd::toolSplit:
+        case Cmd::toolSmart: case Cmd::toolRange: case Cmd::toolGrab: case Cmd::toolTrim: case Cmd::toolFade: case Cmd::toolSplit: case Cmd::toolScrub:
             vs.tool = (tui::Tool) (info.commandID - Cmd::toolSmart);
             break;
         case Cmd::modeSlip: case Cmd::modeGrid: case Cmd::modeShuffle: case Cmd::modeSpot:
@@ -6126,6 +6186,20 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::insertMarkerToStart:    locateLive (0_tp); break;      // live: playing goes on from the top
         case Cmd::playFromStart:          locateLive (0_tp); if (! edit->getTransport().isPlaying()) { stopAt.reset(); edit->getTransport().play (false); } break;
         case Cmd::insertMarkerToPlayhead: setInsertMarker (edit->getTransport().getPosition()); break;
+        case Cmd::shuttleBack4: case Cmd::shuttleBack1: case Cmd::shuttleBackQuarter: case Cmd::shuttleStop:
+        case Cmd::shuttleFwdQuarter: case Cmd::shuttleFwd1: case Cmd::shuttleFwd4:
+        {
+            static const double speeds[] { -4.0, -1.0, -0.25, 0.0, 0.25, 1.0, 4.0 };
+            if (shuttle == nullptr) shuttle = std::make_unique<tonkori::scrub::Shuttle> (edit->getTransport());
+            const double s = speeds[(int) (info.commandID - Cmd::shuttleBack4)];
+            shuttle->start (s);
+            statusBar.flashMessage (s == 0.0 ? juce::String ("Shuttle stopped") : "Shuttle " + juce::String (s > 0 ? "forward " : "back ") + (std::abs (s) == 0.25 ? juce::String ("1/4") : juce::String ((int) std::abs (s))) + "x (Ctrl 5 or Space stops)");
+            break;
+        }
+        case Cmd::backAndPlay:
+            if (shuttle) shuttle->stop();
+            tonkori::scrub::backAndPlay (edit->getTransport(), insertMarker(), props().getDoubleValue ("tkBackAndPlay", 2.0));
+            break;
         case Cmd::metronome:              toggleMetronome(); break;
         case Cmd::automationRead:
         {
@@ -6288,7 +6362,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::insertSilence, Cmd::deleteTime, Cmd::spotClip }); m.addSeparator();
             sub (m, "Source-Destination (Pyramix)", { Cmd::sdSrcIn, Cmd::sdSrcOut, Cmd::sdDstIn, Cmd::sdDstOut, Cmd::sdOverwrite, Cmd::sdInsert, Cmd::sdClear });
             m.addSeparator();
-            sub (m, "Tool", { Cmd::toolSmart, Cmd::toolRange, Cmd::toolGrab, Cmd::toolTrim, Cmd::toolFade, Cmd::toolSplit });
+            sub (m, "Tool", { Cmd::toolSmart, Cmd::toolRange, Cmd::toolGrab, Cmd::toolTrim, Cmd::toolFade, Cmd::toolSplit, Cmd::toolScrub });
             sub (m, "Edit Mode", { Cmd::modeSlip, Cmd::modeGrid, Cmd::modeShuffle, Cmd::modeSpot });
             sub (m, "Grid", { Cmd::gridNarrow, Cmd::gridWiden, Cmd::gridTriplet, Cmd::snapToggle });
             break;
@@ -6320,6 +6394,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         {
             add (m, { Cmd::insertAudioTrack, Cmd::insertInstrumentTrack, Cmd::insertMidiTrack, Cmd::insertBus }); m.addSeparator();
             add (m, { Cmd::armSelected, Cmd::soloSelected, Cmd::showVolumeAutomation });
+            sub (m, "Solo Mode", { Cmd::soloLatching, Cmd::soloExclusive, Cmd::soloMomentary, Cmd::soloAfl, Cmd::soloPfl, Cmd::soloListenOutput });
             m.addSeparator();
             add (m, { Cmd::groupTracks, Cmd::ungroupTracks, Cmd::foldGroup });
             add (m, { Cmd::separateStems });
@@ -6386,6 +6461,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::playStop, Cmd::continuePlay, Cmd::stopOnly }); m.addSeparator();
             add (m, { Cmd::loopSelection, Cmd::selectLoopContents, Cmd::setLoopStart, Cmd::setLoopEnd }); m.addSeparator();
             sub (m, "Go To", { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead, Cmd::prevMarker, Cmd::nextMarker, Cmd::prevTransient, Cmd::nextTransient });
+            sub (m, "Shuttle", { Cmd::shuttleBack4, Cmd::shuttleBack1, Cmd::shuttleBackQuarter, Cmd::shuttleStop, Cmd::shuttleFwdQuarter, Cmd::shuttleFwd1, Cmd::shuttleFwd4, Cmd::backAndPlay });
             add (m, { Cmd::playFromStart });
             m.addSeparator();
             add (m, { Cmd::automationRead, Cmd::automationWrite, Cmd::automationFollowsClips, Cmd::envelopesOnClips }); m.addSeparator();

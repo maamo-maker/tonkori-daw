@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "Loudness.h"
+#include "../model/SoloModes.h"
 
 namespace te = tracktion;
 
@@ -57,7 +58,7 @@ namespace tonkori::livemeasure
     {
         Outcome out;
         te::Renderer::Parameters p (edit);
-        p.tracksToDo = te::toBitSet (te::getAllTracks (edit));
+        p.tracksToDo = te::toBitSet (solo::withoutListenBus (te::getAllTracks (edit)));
         p.destFile = juce::File();                 // no file: the blocks go to the meter alone
         p.audioFormat = edit.engine.getAudioFileFormatManager().getWavFormat();
         p.bitDepth = 32;

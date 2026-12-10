@@ -5044,7 +5044,8 @@ private:
     }
 
     // build 49: Separate Stems on the phrase (the fast model, from TONKORI_DEMUCS_MODELS when the machine has it)
-    double gridLumaDim = -1.0, gridLumaBright = -1.0;
+    double gridLumaDim = -1.0, gridLumaBright = -1.0, shuttleMoved = 0.0;
+    juce::String scrubFails;
     int liveFilesBefore = 0;
     int audioFolderCount()
     {
@@ -5194,6 +5195,55 @@ private:
                return msg.startsWith ("Loudness of") && msg.contains ("LUFS") && none ? juce::String()
                     : "status: " + msg + (none ? juce::String() : ", and a file was written");
            }, 1500);
+        S ("Scrub tool (7): a drag forwards then back puts the transport under the mouse at each point, scrubbing, and lets go at the end", [this]
+           {
+               scrubFails.clear();
+               invoke (Cmd::toolScrub);
+               auto list = allById ("arrange.canvas");
+               auto* canvas = list.isEmpty() ? nullptr : list.getFirst();
+               if (canvas == nullptr || mc.view == nullptr) { scrubFails = "no canvas"; return; }
+               auto& tc = edit()->getTransport();
+               auto source = juce::Desktop::getInstance().getMainMouseSource();
+               const juce::ModifierKeys left (juce::ModifierKeys::leftButtonModifier);
+               const float y = 40.0f + (float) canvas->getHeight() * 0.3f;
+               const juce::Point<float> from (120.0f, y);
+               const auto t0 = juce::Time::getCurrentTime();
+               auto ev = [&] (float x, bool dragged) { return juce::MouseEvent (source, { x, y }, left, juce::MouseInputSource::defaultPressure, 0, 0, 0, 0,
+                                                                                canvas, canvas, juce::Time::getCurrentTime(), from, t0, 1, dragged); };
+               canvas->mouseDown (ev (120.0f, false));
+               for (float x : { 160.0f, 220.0f, 300.0f, 260.0f, 180.0f, 140.0f })
+               {
+                   canvas->mouseDrag (ev (x, true));
+                   const double want = mc.view->xToTime (x).inSeconds(), got = tc.getPosition().inSeconds();
+                   if (std::abs (want - got) > 1.0e-6 || ! tc.isUserDragging())
+                       scrubFails << "at x " << x << ": " << juce::String (got, 3) << " s (wanted " << juce::String (want, 3) << ")" << (tc.isUserDragging() ? "" : ", not scrubbing") << "; ";
+               }
+               canvas->mouseUp (ev (140.0f, true));
+               if (tc.isUserDragging()) scrubFails << "still scrubbing after the release";
+               invoke (Cmd::toolSmart);
+           },
+           [this] { return scrubFails; }, 500);
+        S ("Shuttle: 80 key presses in a row (Ctrl and the keypad), then Shuttle Stop: the transport is stopped and not left cueing", [this]
+           {
+               juce::Random r (50);
+               const juce::CommandID keys[] { Cmd::shuttleBack4, Cmd::shuttleBack1, Cmd::shuttleBackQuarter, Cmd::shuttleStop, Cmd::shuttleFwdQuarter, Cmd::shuttleFwd1, Cmd::shuttleFwd4 };
+               edit()->getTransport().setPosition (te::TimePosition::fromSeconds (4.0));
+               for (int i = 0; i < 80; ++i) invoke (keys[r.nextInt (7)]);
+               invoke (Cmd::shuttleFwd4);
+               shuttleMoved = edit()->getTransport().getPosition().inSeconds();
+           },
+           [this]
+           {
+               auto& tc = edit()->getTransport();
+               const bool moved = std::abs (tc.getPosition().inSeconds() - shuttleMoved) > 1.0e-3;    // 4x forward, still running
+               invoke (Cmd::shuttleStop);
+               const bool stuck = tc.isUserDragging() || (mc.shuttle != nullptr && mc.shuttle->isRunning()) || tc.isPlaying();
+               invoke (Cmd::backAndPlay);
+               const bool played = tc.isPlaying() && ! tc.isUserDragging();
+               tc.stop (false, false);
+               return moved && ! stuck && played ? juce::String()
+                    : juce::String ("moving at 4x ") + (moved ? "yes" : "no") + ", stuck after Stop " + (stuck ? "yes" : "no") + ", Back and Play plays " + (played ? "yes" : "no");
+           }, 700);
         S ("RecordLock on: Record makes no take and the transport does not record; off again, the session is as it was", [this]
            {
                lockClips = 0;
