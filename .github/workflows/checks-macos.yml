@@ -1,0 +1,175 @@
+name: Memory and thread checks (macOS)
+
+# Not a release. Builds Tonkori DAW on a Mac with a sanitizer and runs the robots and the self-test, to find
+# memory errors and data races that only show there. Runs on a push to the branch "checks", or by hand.
+#
+#   address-robots     the app with AddressSanitizer: every robot (a write outside a block, or to freed memory,
+#                      is reported where it happens, with where the block was made and freed)
+#   address-selftest   the engine self-test with AddressSanitizer
+#   thread-robots      the app with ThreadSanitizer: the menus robot (two threads on the same memory, unguarded)
+#   plain-robots       the app as released: the menus robot three times, with macOS's own report of a crash
+
+on:
+  push:
+    branches: [checks]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: macos-15
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: address-robots
+            sanitizer: address
+            target: TonkoriDAW
+          - name: address-selftest
+            sanitizer: address
+            target: TonkoriSelfTest
+          - name: thread-robots
+            sanitizer: thread
+            target: TonkoriDAW
+          - name: plain-robots
+            sanitizer: none
+            target: TonkoriDAW
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore pinned engine + JUCE (read only)
+        uses: actions/cache/restore@v4
+        with:
+          path: libs
+          key: deps-${{ hashFiles('deps.lock') }}
+
+      - name: Fetch pinned engine, JUCE and Rubber Band; apply Tonkori patches
+        run: bash scripts/fetch-deps.sh
+
+      - name: Build FFmpeg for video (static, LGPL; from the cache when it is there)
+        run: bash scripts/build-ffmpeg.sh
+
+      - name: Configure
+        run: |
+          if [ "${{ matrix.sanitizer }}" = "none" ]; then
+            F="-g"; L=""
+          elif [ "${{ matrix.sanitizer }}" = "address" ]; then
+            # recover: a report does not end the run, so one run can show more than one error
+            F="-g -fsanitize=address -fsanitize-recover=address -fno-omit-frame-pointer"; L="-fsanitize=address"
+          else
+            F="-g -fsanitize=thread -fno-omit-frame-pointer"; L="-fsanitize=thread"
+          fi
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            "-DCMAKE_C_FLAGS=$F" "-DCMAKE_CXX_FLAGS=$F" "-DCMAKE_OBJC_FLAGS=$F" "-DCMAKE_OBJCXX_FLAGS=$F" \
+            "-DCMAKE_EXE_LINKER_FLAGS=$L" "-DCMAKE_SHARED_LINKER_FLAGS=$L" "-DCMAKE_MODULE_LINKER_FLAGS=$L" \
+            -DTONKORI_BUILD_NUMBER=check \
+            -DTONKORI_COMMIT=${{ github.sha }}
+
+      - name: Build
+        run: cmake --build build --config Release --target ${{ matrix.target }} -j 4
+
+      - name: Robots
+        if: matrix.target == 'TonkoriDAW'
+        timeout-minutes: 200
+        run: |
+          APP=$(find build -name "Tonkori DAW.app" -type d -maxdepth 4 | head -1)
+          BIN="$APP/Contents/MacOS/Tonkori DAW"
+          dsymutil "$BIN" -o "$BIN.dSYM" 2>/dev/null || true         # names, files and lines in the reports
+          SAN="$RUNNER_TEMP/san"; mkdir -p "$SAN"
+          export ASAN_OPTIONS="halt_on_error=0:abort_on_error=0:detect_odr_violation=0:log_path=$SAN/report"
+          export TSAN_OPTIONS="halt_on_error=0:report_signal_unsafe=0:history_size=4:suppress_equal_stacks=1:log_path=$SAN/report"
+          # run_robot NAME LIMIT_SECONDS ARGS...: a watchdog kills a run that hangs
+          run_robot () {
+            local name=$1 limit=$2; shift 2
+            mkdir -p "$RUNNER_TEMP/robot-$name"
+            "$BIN" "$@" dir="$RUNNER_TEMP/robot-$name" > "$RUNNER_TEMP/robot-$name.log" 2>&1 &
+            local pid=$! waited=0
+            while kill -0 $pid 2>/dev/null; do
+              sleep 5; waited=$((waited + 5))
+              if [ $waited -ge $limit ]; then
+                echo "WATCHDOG: still running after ${limit}s, killed" >> "$RUNNER_TEMP/robot-$name.log"
+                kill -9 $pid 2>/dev/null; break
+              fi
+            done
+            wait $pid; local code=$?
+            echo; echo "================ $name: exit $code after ${waited}s"
+            if [ -f "$RUNNER_TEMP/robot-$name/robot-report.txt" ]; then
+              grep -E "^FAIL" "$RUNNER_TEMP/robot-$name/robot-report.txt" | cut -c1-400 | head -60
+              tail -1 "$RUNNER_TEMP/robot-$name/robot-report.txt"
+            else
+              echo "(no report: last actions)"; tail -30 "$RUNNER_TEMP/robot-$name/robot.log" 2>/dev/null | cut -c1-300; tail -40 "$RUNNER_TEMP/robot-$name.log" | cut -c1-600
+            fi
+            return 0
+          }
+          macos_report () {                    # what macOS itself wrote about a crash (the allocator's message is in it)
+            sleep 25
+            for f in ~/Library/Logs/DiagnosticReports/*; do
+              [ -f "$f" ] || continue
+              echo "== $f"
+              grep -o '"asi" *: *{[^}]*}' "$f" | head -3
+              grep -o '"exception" *: *{[^}]*}' "$f" | head -1
+              grep -o '"termination" *: *{[^}]*}' "$f" | head -1
+              mv "$f" "$RUNNER_TEMP/" 2>/dev/null || true
+            done
+            for f in ~/Library/Logs/"Tonkori DAW"/crash*.txt; do [ -f "$f" ] && { echo "== $f"; cut -c1-300 "$f"; mv "$f" "$RUNNER_TEMP/"; }; done
+            true
+          }
+          set +e
+          case "${{ matrix.name }}" in
+            address-robots)
+              run_robot menus 3000 --robot menus
+              run_robot chaos 1200 --robot chaos seconds=180 seed=47
+              run_robot own 1200 --robot ownprocess
+              run_robot fm 1500 --robot filemenu
+              run_robot menus2 3000 --robot menus
+              ;;
+            thread-robots)
+              run_robot menus 7200 --robot menus
+              ;;
+            plain-robots)
+              for i in 1 2 3; do run_robot menus$i 1500 --robot menus; macos_report; done
+              export MallocScribble=1 MallocPreScribble=1
+              run_robot menus-scribbled 1500 --robot menus; macos_report
+              # the whole heap checked every 20000 allocations (small blocks in the zone that checks them): a damaged
+              # block is found near the time it was damaged, and the robot's step then names what was running
+              export MallocNanoZone=0 MallocCheckHeapStart=200000 MallocCheckHeapEach=20000 MallocCheckHeapAbort=1 MallocErrorAbort=1
+              run_robot menus-heapcheck 3600 --robot menus; macos_report
+              ;;
+          esac
+          set -e
+          echo; echo "================ sanitizer reports"
+          ls -la "$SAN" 2>/dev/null || true
+          python3 scripts/sanitizer-summary.py "$SAN" || true
+          for f in ~/Library/Logs/"Tonkori DAW"/crash*.txt; do [ -f "$f" ] && { echo "== $f"; cut -c1-300 "$f"; }; done
+          true
+
+      - name: Self-test
+        if: matrix.target == 'TonkoriSelfTest'
+        timeout-minutes: 120
+        run: |
+          T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
+          dsymutil "$T" -o "$T.dSYM" 2>/dev/null || true
+          SAN="$RUNNER_TEMP/san"; mkdir -p "$SAN"
+          export ASAN_OPTIONS="halt_on_error=0:abort_on_error=0:detect_odr_violation=0:log_path=$SAN/report"
+          set +e
+          "$T" > selftest.txt 2>&1; code=$?
+          set -e
+          echo "================ self-test: exit $code"
+          grep -E "^  FAIL" selftest.txt | cut -c1-400 | head -80 || true
+          tail -5 selftest.txt | cut -c1-300
+          echo; echo "================ sanitizer reports"
+          ls -la "$SAN" 2>/dev/null || true
+          python3 scripts/sanitizer-summary.py "$SAN" || true
+          true
