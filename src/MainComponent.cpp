@@ -93,6 +93,9 @@ namespace
             { Cmd::prevSimilar,  "Previous Similar Sound",   "Clip", { KP (',', cmdKey | altKey, 0) } },
             { Cmd::clearSimilar, "Clear Similar Sound Marks", "Clip", {} },
             { Cmd::melodyToMidi,  "Convert Melody to MIDI",  "Clip", {} },
+            { Cmd::midiMuteSource, "Mute Source When Converting to MIDI", "Clip", {} },
+            { Cmd::nextTransient, "Tab to Next Transient",   "Transport", { KP (KP::tabKey, ctrlKey, 0) } },
+            { Cmd::prevTransient, "Tab to Previous Transient", "Transport", { KP (KP::tabKey, ctrlKey | altKey, 0) } },
             { Cmd::harmonyToMidi, "Convert Harmony to MIDI", "Clip", {} },
             { Cmd::drumsToMidi,   "Convert Drums to MIDI",   "Clip", {} },
             { Cmd::separateStems, "Separate Stems...",       "Clip", { KP ('u', cmdKey | altKey | shiftKey, 0) } },
@@ -2816,6 +2819,32 @@ void MainComponent::setTheme (const juce::String& choice)
     statusBar.flashMessage ("Interface colors: " + choice + (tonkori::ui::themes::isAuto (choice) ? " (now " + tonkori::ui::colours::schemeName + ")" : juce::String()));
 }
 
+void MainComponent::tabToTransient (bool forward)
+{
+    // Pro Tools' Tab to Transient: the edit cursor goes to the next (or previous) attack of the selected audio clip,
+    // or of the clip under the cursor on the selected track. The attacks are those the warp markers are placed on.
+    if (edit == nullptr) return;
+    const auto at = insertMarker();
+    te::AudioClipBase* clip = nullptr;
+    for (auto* c : getSelectedClips()) if (auto* ac = dynamic_cast<te::AudioClipBase*> (c)) { clip = ac; break; }
+    if (clip == nullptr)
+        for (auto* t : selectionManager.getSelectedObjects().getItemsOfType<te::AudioTrack>())
+            for (auto* c : t->getClips())
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c); ac != nullptr && clip == nullptr && c->getPosition().time.containsInclusive (at)) clip = ac;
+    if (clip == nullptr) { statusBar.flashMessage ("Tab to Transient: select an audio clip first"); return; }
+    const auto pos = clip->getPosition();
+    const auto key = clip->itemID.toString() + "|" + tonkori::tempo::originalOf (*clip).getFullPathName() + "|" + juce::String (pos.getStart().inSeconds(), 6)
+                   + "|" + juce::String (pos.getOffset().inSeconds(), 6) + "|" + juce::String (pos.getLength().inSeconds(), 6) + "|" + juce::String (clip->getSpeedRatio(), 6);
+    auto it = attackCache.find (key);
+    if (it == attackCache.end())
+    {
+        if (attackCache.size() > 64) attackCache.clear();
+        it = attackCache.emplace (key, tonkori::tempo::attackTimes (*clip)).first;
+    }
+    if (auto t = tonkori::tempo::attackFrom (it->second, at.inSeconds(), forward)) setInsertMarker (te::TimePosition::fromSeconds (*t));
+    else setInsertMarker (forward ? pos.getEnd() : pos.getStart());      // past the last attack: the clip's edge, as Pro Tools does
+}
+
 void MainComponent::convertToMidi (int kindIndex)
 {
     namespace a2m = tonkori::a2m;
@@ -2883,6 +2912,13 @@ void MainComponent::convertToMidi (int kindIndex)
             if (src != nullptr) madeFor[src] = dynamic_cast<te::AudioTrack*> (mc->getTrack());
         }
         notes += (int) results[i].size();
+    }
+    // Mute Source (Clip > Convert to MIDI): whole tracks are muted as tracks, single clips as clips; in the same undo step
+    const bool muteSource = props().getBoolValue ("tkMidiMuteSource", false);
+    if (muteSource)
+    {
+        if (wholeTracks) { for (auto& [src, midi] : madeFor) src->setMute (true); }
+        else for (auto* c : ok) c->setMuted (true);
     }
     selectionManager.select (made);
     const int tracksMade = (int) madeFor.size();
@@ -5500,6 +5536,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::cdWindow:        info.setTicked (cdWindow && cdWindow->isVisible()); break;
         case Cmd::burnCd:          info.setActive (tonkori::cdburn::isAvailable()); break;
         case Cmd::automationWrite: info.setTicked (edit->getAutomationRecordManager().isWritingAutomation()); break;
+        case Cmd::midiMuteSource:  info.setTicked (props().getBoolValue ("tkMidiMuteSource", false)); break;
         case Cmd::automationFollowsClips: info.setTicked (tonkori::automation::followsClips()); break;
         case Cmd::envelopesOnClips: info.setTicked (tonkori::automation::onClips()); break;
         case Cmd::loopSelection: info.setTicked (t.looping.get()); break;
@@ -5674,6 +5711,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::melodyToMidi:  convertToMidi ((int) tonkori::a2m::Kind::melody); break;
         case Cmd::harmonyToMidi: convertToMidi ((int) tonkori::a2m::Kind::harmony); break;
         case Cmd::drumsToMidi:   convertToMidi ((int) tonkori::a2m::Kind::drums); break;
+        case Cmd::midiMuteSource: props().setValue ("tkMidiMuteSource", ! props().getBoolValue ("tkMidiMuteSource", false)); break;
+        case Cmd::nextTransient: tabToTransient (true); break;
+        case Cmd::prevTransient: tabToTransient (false); break;
         case Cmd::separateStems: separateStems(); break;
         case Cmd::openPianoRoll: case Cmd::openDrumEditor: case Cmd::openScore:
         {
@@ -6061,7 +6101,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::findSimilar, Cmd::nextSimilar, Cmd::prevSimilar, Cmd::clearSimilar });
             m.addSeparator();
             add (m, { Cmd::separateStems });
-            sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi });
+            sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi, Cmd::midiMuteSource });
             sub (m, "MIDI Editor", { Cmd::openPianoRoll, Cmd::openDrumEditor, Cmd::openScore });
             add (m, { Cmd::insertMidiClip, Cmd::captureMidi, Cmd::quantiseMidi });
             break;
@@ -6073,7 +6113,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (m, { Cmd::groupTracks, Cmd::ungroupTracks, Cmd::foldGroup });
             add (m, { Cmd::separateStems });
-            sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi });
+            sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi, Cmd::midiMuteSource });
             sub (m, "Activate / Deactivate", { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,
                                                Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });
             m.addSeparator();
@@ -6135,7 +6175,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 6:   // Transport
             add (m, { Cmd::playStop, Cmd::continuePlay, Cmd::stopOnly }); m.addSeparator();
             add (m, { Cmd::loopSelection, Cmd::selectLoopContents, Cmd::setLoopStart, Cmd::setLoopEnd }); m.addSeparator();
-            sub (m, "Go To", { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead, Cmd::prevMarker, Cmd::nextMarker });
+            sub (m, "Go To", { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead, Cmd::prevMarker, Cmd::nextMarker, Cmd::prevTransient, Cmd::nextTransient });
             add (m, { Cmd::playFromStart });
             m.addSeparator();
             add (m, { Cmd::automationRead, Cmd::automationWrite, Cmd::automationFollowsClips, Cmd::envelopesOnClips }); m.addSeparator();

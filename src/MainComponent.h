@@ -126,7 +126,7 @@ namespace Cmd
         sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear,
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, takeNote, takeLog,
         // build 9
-        melodyToMidi, harmonyToMidi, drumsToMidi, separateStems, openPianoRoll, openDrumEditor, openScore,
+        melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
         automationRead, automationWrite, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
@@ -521,6 +521,8 @@ private:
 
     // Transport (Live semantics)
     te::TimePosition insertMarker() const;
+    void tabToTransient (bool forward);
+    std::map<juce::String, std::vector<double>> attackCache;   // a clip's attacks on the timeline, by what places them
     void setInsertMarker (te::TimePosition);
     void playStop();
     void continuePlay();

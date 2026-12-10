@@ -5114,6 +5114,28 @@ private:
                for (auto* c : tracks()[0]->getClips()) if (c->isMuted()) return juce::String ("the phrase is still muted");
                return juce::String();
            }, 600);
+        S ("Convert to MIDI with Mute Source on: the phrase is muted in the same step, and one Undo unmutes it and removes the MIDI track", [this]
+           {
+               tracksAtMenu = tracks().size();
+               te::WaveAudioClip* phrase = nullptr;
+               for (auto* c : tracks()[0]->getClips()) if (auto* w = dynamic_cast<te::WaveAudioClip*> (c); w != nullptr && ! w->isMuted()) { phrase = w; break; }
+               if (phrase == nullptr) return;
+               mc.selectionManager.selectOnly (phrase);
+               mc.props().setValue ("tkMidiMuteSource", true);
+               invoke (Cmd::melodyToMidi);
+           },
+           [this]
+           {
+               mc.props().setValue ("tkMidiMuteSource", false);
+               bool muted = false;
+               for (auto* c : tracks()[0]->getClips()) muted = muted || c->isMuted();
+               const bool made = tracks().size() == tracksAtMenu + 1;
+               edit()->getUndoManager().undo();
+               bool still = false;
+               for (auto* c : tracks()[0]->getClips()) still = still || c->isMuted();
+               return muted && made && ! still && tracks().size() == tracksAtMenu ? juce::String()
+                    : juce::String ("muted ") + (muted ? "yes" : "no") + ", MIDI track " + (made ? "yes" : "no") + ", muted after Undo " + (still ? "yes" : "no");
+           }, 2500);
         S ("Separate Stems, Cancel while it runs: it stops within 10 s (it used to wait for the model and end the app), and nothing changes", [this]
            {
                stemCancelSecs = -1.0;

@@ -280,6 +280,43 @@ namespace trackopstest
         um.undo();
         check (te::getAudioTracks (*edit).size() == 1, "Duplicate track: one Undo removes the copies made in the step");
 
+        // Tab to Transient (row 5): ten presses land on the ten markers the warp detector places
+        {
+            const auto clicks = dir.getChildFile ("trackops-clicks.wav");
+            juce::AudioBuffer<float> b (1, 48000 * 6);
+            b.clear();
+            for (int k = 0; k < 10; ++k)
+                for (int i = 0; i < 2400; ++i)
+                    b.setSample (0, (int) (48000 * (0.5 + 0.5 * k)) + i, 0.8f * std::exp (-(float) i / 300.0f) * std::sin (0.2f * (float) i));
+            juce::WavAudioFormat fmt;
+            clicks.deleteFile();
+            if (auto os = clicks.createOutputStream())
+                if (std::unique_ptr<juce::AudioFormatWriter> w (fmt.createWriterFor (os.get(), 48000.0, 1, 24, {}, 0)); w != nullptr)
+                { os.release(); w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+            edit->ensureNumberOfAudioTracks (2);
+            auto* t2 = te::getAudioTracks (*edit)[1];
+            auto c2 = t2->insertWaveClip ("clicks", clicks, { { te::TimePosition::fromSeconds (10.0), te::TimePosition::fromSeconds (16.0) }, {} }, false);
+            const auto attacks = tonkori::tempo::attackTimes (*c2);
+            tonkori::tempo::addMarkersAtTransients (*c2);
+            const auto marks = tonkori::tempo::markers (*c2);
+            bool same = attacks.size() == 10 && marks.size() == 10;
+            double cursor = 10.0, worst = 0;
+            for (size_t k = 0; same && k < 10; ++k)
+            {
+                auto next = tonkori::tempo::attackFrom (attacks, cursor, true);
+                same = next.has_value();
+                if (! same) break;
+                cursor = *next;
+                worst = juce::jmax (worst, std::abs (cursor - (10.0 + marks[k].source)));
+            }
+            check (same && worst < 1.0e-6 && ! tonkori::tempo::attackFrom (attacks, cursor, true).has_value(),
+                   "Tab to Transient: ten presses land on the ten markers the detector places, then there is no eleventh ("
+                   + juce::String ((int) attacks.size()) + " attacks, " + juce::String ((int) marks.size()) + " markers, worst " + juce::String (worst * 1000.0, 3) + " ms)");
+            auto back = tonkori::tempo::attackFrom (attacks, cursor, false);
+            check (back.has_value() && attacks.size() == 10 && std::abs (*back - attacks[8]) < 1.0e-9, "Tab to Transient: the previous attack from the last is the ninth");
+            edit->deleteTrack (t2);
+        }
+
         // the report: a plug-in this machine does not have
         juce::PluginDescription d;
         d.name = "Nowhere Verb"; d.manufacturerName = "Nobody Audio"; d.pluginFormatName = "VST3";

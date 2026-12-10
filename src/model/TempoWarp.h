@@ -395,6 +395,35 @@ namespace tonkori::tempo
         return added;
     }
 
+    /** Where the attacks of a clip's audio play on the timeline (seconds), in order: the detector the warp markers
+        use, on the clip's original file, for the part the clip shows. Tab to Transient steps through these. */
+    inline std::vector<double> attackTimes (te::AudioClipBase& clip, double minGapSeconds = 0.08)
+    {
+        auto& fm = clip.edit.engine.getAudioFileFormatManager().readFormatManager;
+        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (originalOf (clip)));
+        if (r == nullptr) return {};
+        juce::AudioBuffer<float> all ((int) r->numChannels, (int) r->lengthInSamples), mono (1, (int) r->lengthInSamples);
+        r->read (&all, 0, all.getNumSamples(), 0, true, true);
+        mono.clear();
+        for (int c = 0; c < all.getNumChannels(); ++c) mono.addFrom (0, 0, all, c, 0, all.getNumSamples(), 1.0f / (float) all.getNumChannels());
+        const auto pos = clip.getPosition();
+        const double speed = juce::jmax (0.001, clip.getSpeedRatio());
+        const double s0 = pos.getOffset().inSeconds() * speed, s1 = s0 + pos.getLength().inSeconds() * speed;
+        std::vector<double> out;
+        for (auto t : a2m::onsets (mono.getReadPointer (0), mono.getNumSamples(), r->sampleRate, minGapSeconds))
+            if (t >= s0 - 0.001 && t <= s1) out.push_back (pos.getStart().inSeconds() + (t - s0) / speed);
+        return out;
+    }
+
+    /** The attack after (or before) a time, from a list in order; nothing when there is none that way. */
+    inline std::optional<double> attackFrom (const std::vector<double>& attacks, double from, bool forward)
+    {
+        const double eps = 0.0005;      // half a millisecond: the attack the cursor already stands on is not "next"
+        if (forward) { for (auto t : attacks) if (t > from + eps) return t; }
+        else for (auto it = attacks.rbegin(); it != attacks.rend(); ++it) if (*it < from - eps) return *it;
+        return std::nullopt;
+    }
+
     /** Moves every marker so its moment plays on the nearest grid line (audio quantise). */
     inline int quantiseMarkers (te::AudioClipBase& clip, double gridBeats, double strength = 1.0)
     {
