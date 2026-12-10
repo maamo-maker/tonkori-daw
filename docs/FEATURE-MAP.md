@@ -46,12 +46,14 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Click the ruler or the empty timeline while playing: playback carries on from there | PT, LV | ✓ (build 36) |
 | Track order by dragging a header or a mixer strip; both views follow; one undo step | all | ✓ (build 36) |
 | MIDI editor: a note removed mid-gesture (Cmd+Z during a drag) is let go at once | — | ✓ (build 36, tested) |
-| Edit groups, VCA | PT, CB | M3 |
-| Strip silence, Tab-to-transient, hitpoints | PT, CB | M3 |
-| Clip groups | PT | M3 |
+| Mix and edit groups, VCA faders | PT, CB | Build 50 |
+| Strip silence (Clip > Remove Silence) | PT, CB | ✓ (build 41) |
+| Tab to Transient | PT | Build 50 (the attack detector is built: warp markers, build 14) |
+| Clip groups | PT | Build 51 |
 | Time stretch and pitch per clip (Rubber Band R3, Signalsmith, SoundTouch, varispeed); Opt-drag an edge (TCE) | PT, CB, LV | ✓ |
-| Warp markers inside a clip | PT, CB, LV | M3 |
-| Beat Detective / quantise audio | PT, CB | M3 |
+| Warp markers inside a clip, from the attacks | PT, CB, LV | ✓ (build 14) |
+| Quantise audio (one clip's warp markers to the grid) | PT, CB | ✓ (build 14) |
+| Beat Detective across several tracks, phase kept | PT | Build 51 |
 | ARA 2 editors on clips (Melodyne, VocAlign, SpectraLayers, RX) | PT, LG, CB, PX | ✓ |
 | Frequency-coloured waveforms (Comparisonics, WaveColor) and Find Similar Sound | SQ, Samplitude | ✓ (tested) |
 | Note-level editing of audio (VariAudio, RipX) | CB, RX | ✓ (Tonkori Notes; every voice of a chord or mix, build 49) |
@@ -80,6 +82,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Function | From | Status |
 |---|---|---|
 | Channel strips: inserts, pan, fader, peak-hold meter, M/S/R | all | ✓ |
+| PanNoir counterpart: Spot Aligner, delay and level from pair spacing, angle, pattern and a stage map, with Learn | PX | ✓ (mic-position autodetection and directivity presets: Build 51) |
 | Master strip with inserts | all | ✓ |
 | AU / VST3 hosting, built-in EQ, compressor, reverb, delay, etc. | all | ✓ |
 | Mixing and mastering suite, 64-bit: Multiband Dynamics, Imager, Exciter (build 41); Transient Shaper, De-esser (build 43); Dynamic EQ (build 45); Match EQ (build 47) | iZotope Ozone / Neutron, FabFilter | ✓ (tested by measurement) |
@@ -99,7 +102,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Inserts on the track header (chips, or an FX menu on short tracks); dot bypasses, name opens and closes the window | PT, LG | ✓ (build 36) |
 | Sends (pre/post fader), buses, subgroups, hardware outputs | all | ✓ |
 | Group tracks: a folder track that sums its tracks through its own fader; fold, nest | LV, LG | ✓ (build 49, tested) |
-| Automation lanes: device and parameter chooser, the A button folds and unfolds them, read / touch write | PT, PX, CB, LV | ✓ (lanes; build 43 redrawn) |
+| Automation lanes: device and parameter chooser, the A button folds and unfolds them, read / touch write | PT, PX, CB, LV | ✓ (build 13; redrawn in build 43) |
+| Automation latch, write (whole pass) and trim | PT, PX | Build 50 |
 | Automation editing: click the line for a point, drag a segment whole, Option / Option-Command fine moves, typed values, curves, pencil in grid steps | LV, PT | ✓ (build 43, tested with the pointer) |
 | Automation shapes in a selection: rise, fall, S-curve, sine, triangle, square, saw, 1 to 8 cycles or one per beat | LV | ✓ (build 43; a square on the volume plays as drawn) |
 | Automation moves with its clips (moved or copied; fader and pan across tracks); envelopes drawn over the clips when the lanes are folded, worked there as in a lane | LV, PT, RP | ✓ (build 45, tested with the pointer) |
@@ -107,7 +111,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Classic Console view: long strips with EQ and dynamics modules preloaded (any processor of the roster in either slot), console fader law and caps | PX, PT, CB | ✓ (build 47) |
 | Plug-ins in a process of their own: a crash or a hang leaves the session playing; restart with the last settings | RP | ✓ (build 47; same samples as inside, a crash and a hang survived) |
 | Mastering Assistant: a chain proposed from the measured mix for a loudness target | LG | ✓ (build 47) |
-| Sidechain | all | M3 |
+| Sidechain (key input with its own EQ) on Tonkori's dynamics processors | all | ✓ |
 | VCA faders | PT, CB | M3 |
 | Every track the same object, any routing | RP | M3 (spine) |
 | Surround / Atmos / ADM, immersive buses | PX, PT, CB | M6 |
@@ -120,7 +124,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Bars, timecode (23.976–30 fps), min:sec, samples displays | all | ✓ |
 | Type any position anywhere (counter, Inspector, Spot) | PT, PX | ✓ |
 | Tempo and meter | all | ✓ (single tempo) |
-| Tempo map, ramps, meter changes | all | M3 |
+| Tempo map, ramps, meter changes (the tempo / metre strip) | all | ✓ (build 14) |
 | Video track: MOV, MP4, M4V, MXF, AVI, MKV, WebM; ProRes, DNxHD/HR, H.264, HEVC, MPEG-2, DV and more | PT, CB | ✓ |
 | Video export: ProRes Proxy–4444, DNxHR LB–444, H.264/HEVC (VideoToolbox), stream copy | PT, CB | ✓ |
 | Video sync offset, thumbnails, video window | PT | ✓ |
@@ -155,10 +159,11 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 
 | Function | From | Status |
 |---|---|---|
-| Stem separation | LV, RX | ✓ (build 49: Separate Stems, 4 or 6 stems, on the Mac, with purity; tested) |
+| Stem separation | LV, RX, PT | ✓ (build 49: Separate Stems, 4 or 6 stems, on the Mac, with purity; tested) |
 | Note decomposition with transparent-until-touched render | RX + Tonkori | ✓ (build 49: Every voice; bit for bit outside edits, tested) |
 | Spectral editing | CB (SpectraLayers), RX | M5 |
 | Loudness metering: momentary, short-term, integrated, LRA, true peak (EBU R128 / BS.1770-4) | PT, CB, PX | ✓ (EBU 3341/3342 tested) |
+| Final Check counterpart: Loudness Check with broadcast and streaming targets, PPM, VU and true peak | PX | ✓ (the live re-render for measurement: Build 50) |
 | Pro meters on every strip: VU (IEC 60268-17), PPM Type I DIN / Nordic, Type II BBC / EBU, K-20/14/12, RMS, digital and true peak; adjustable alignment level | PX, SQ, PT | ✓ (ballistics tested) |
 | Meter bridge: VU needles, correlation, goniometer, 1/3-octave spectrum, max peak / true peak | PX, SQ | ✓ |
 
@@ -187,7 +192,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 |---|---|---|
 | 32-bit float end to end, bit-exact unity path (null-tested) | PX | ✓ |
 | DSD64/128/256 import as DXD | PX | ✓ |
-| Real-time threads on Core Audio workgroups (MassCore counterpart) | PX | ✓ |
+| Real-time threads on Core Audio workgroups (MassCore counterpart) | PX | ✓ (nothing more planned; HDX-style DSP hardware is not planned) |
 | 64-bit float summing on every bus and the master | PT, LG | ✓ (build 32, tested) |
 | Sample-rate conversion on import, 140 dB SRC; best sinc for live-resampled clips | PX, SQ | ✓ (build 32, measured) |
 | RME TotalMix FX: record-path check, zero-latency monitoring of armed tracks, control room, session snapshot | — | ✓ (build 32, Global OSC) |
