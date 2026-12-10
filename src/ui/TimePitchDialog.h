@@ -130,7 +130,7 @@ namespace tonkori::ui
         }
 
     private:
-        te::Clip::Ptr clip;
+        te::Selectable::WeakRef clip;              // (not held: the dialog may outlive its session)
         std::function<void()> done;
         double baseLength = 1.0;
         juce::Label lenL, secL, tempoL, pitchL, centsL, qualL, locL, locLeft, locRight;
@@ -164,8 +164,8 @@ namespace tonkori::ui
 
             struct Job : public juce::ThreadWithProgressWindow
             {
-                Job (timepitch::Plan p, juce::AudioFormatManager& f, te::Clip::Ptr c, double prev, std::function<void()> d)
-                    : ThreadWithProgressWindow ("Time and pitch...", true, true), plan (std::move (p)), fm (f), clip (std::move (c)), previous (prev), done (std::move (d)) {}
+                Job (timepitch::Plan p, juce::AudioFormatManager& f, te::Clip* c, double prev, std::function<void()> d)
+                    : ThreadWithProgressWindow ("Time and pitch...", true, true), plan (std::move (p)), fm (f), clip (c), previous (prev), done (std::move (d)) {}
                 void run() override
                 {
                     ok = timepitch::renderFile (plan, fm, [this] (double v) { setProgress (v); return ! threadShouldExit(); });
@@ -179,13 +179,13 @@ namespace tonkori::ui
                 }
                 timepitch::Plan plan;
                 juce::AudioFormatManager& fm;
-                te::Clip::Ptr clip;
+                te::Selectable::WeakRef clip;          // (not held: a session closed while this renders takes its clips with it)
                 double previous;
                 std::function<void()> done;
                 bool ok = false;
             };
             auto pl = timepitch::plan (*ac, s);
-            (new Job (pl, ac->edit.engine.getAudioFileFormatManager().readFormatManager, clip, previous, done))->launchThread();
+            (new Job (pl, ac->edit.engine.getAudioFileFormatManager().readFormatManager, ac, previous, done))->launchThread();
             close();
         }
     };

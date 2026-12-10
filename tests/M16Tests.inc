@@ -251,21 +251,31 @@ static void syncTests (const juce::File& dir)
         int readings = 0, fulls = 0;
         rd.onReading = [&] (const MtcReader::Reading& r) { if (r.running) { ++readings; worst = juce::jmax (worst, std::abs (r.tcSeconds - r.at)); } else ++fulls; };
         const double block = 512.0 / 48000.0, start = clock.startSeconds.load();
+        te::MidiOutputDevice::TimecodeState state;          // the output's, kept across its blocks
         auto runBlock = [&] (bool playing, double editStart)
         {
-            te::MidiMessageArray out;
-            mtcForBlock (playing, false, editStart, editStart + block, out);
+            te::MidiMessageArray out;                         // a fresh list each block (an address of its own each time)
+            mtcForBlock (playing, false, editStart, editStart + block, out, state);
             for (auto& m : out) rd.handle (m, editStart + start + m.getTimeStamp());
         };
         for (int b = 0; b < 400; ++b) runBlock (true, 10.0 + b * block);
         runBlock (false, 30.0);           // stopped: a full frame
         runBlock (false, 30.0);           // unchanged: nothing
         runBlock (false, 45.0);           // located: another
+        // a second output, with a state of its own, parked: its first block sends a full frame of its own, and
+        // the first output's state is not touched by it
+        te::MidiOutputDevice::TimecodeState other;
+        {
+            te::MidiMessageArray out;
+            mtcForBlock (false, false, 45.0, 45.0 + block, out, other);
+            for (auto& m : out) rd.handle (m, 45.0 + start);
+        }
+        runBlock (false, 45.0);           // the first output, unchanged: nothing
         clock.rateIndex.store (savedRate);
         clock.startSeconds.store (savedStart);
-        check (readings > 480 && worst < 1.0e-6 && fulls == 2,
+        check (readings > 480 && worst < 1.0e-6 && fulls == 3,
                "MTC out: the engine's blocks carry quarter frames read back exactly (" + juce::String (readings) + " readings at 29.97 drop from 01:00:00;00), "
-               "and a full frame on stop and on each locate (" + juce::String (fulls) + ")");
+               "a full frame on stop and on each locate, and one for a second output, each output's state its own (" + juce::String (fulls) + " full frames, 3 expected)");
     }
 
     // 6. LTC at every rate (23.976 and 30 drop added): frames decode in sequence, each on time
@@ -330,6 +340,15 @@ static void syncTests (const juce::File& dir)
         r = runChase (shaky);
         check (r.fineTrims == 0 && r.relocks == 0 && r.maxErr < 0.012,
                "Chase: readings of the position that jitter 15 ms either way move nothing (" + r.text() + ", " + juce::String (r.fineTrims) + " fine trims)");
+        // Build 47 on the build Mac: locked 14.4 ms off, and stayed there. Readings that jitter as much as a busy machine's
+        // (12 ms either way) spread wider than the old rule allowed, so it never trimmed; the median of the readings shows
+        // the offset all the same, and now decides
+        Scenario busy;
+        busy.nudgeAt = 4.0; busy.nudgeBy = 0.015; busy.runFor = 14.0; busy.wobble = 0.012;
+        r = runChase (busy);
+        check (r.fineTrims == 1 && r.relocks == 0 && r.lateErr < 0.006,
+               "Chase: 15 ms off after locking, with readings that jitter 12 ms either way (a busy machine): it corrects itself once and is back within 6 ms ("
+               + r.text() + ", " + juce::String (r.fineTrims) + " fine trim, late error " + juce::String (r.lateErr * 1000.0, 1) + " ms)");
         // and a clock that runs fast is still left to the frame rule (tested above): no fine trims on a slide
         check (runChase (drift).fineTrims == 0, "Chase: a sliding error (a fast clock) gets no fine trims, only the relocation at a frame");
 

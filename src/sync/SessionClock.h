@@ -39,20 +39,20 @@ namespace tonkori::sync
 
     /** MIDI timecode for one block (audio thread): quarter frames while playing; a full frame when
         it stops and whenever the stopped position moves. Times in 'out' are seconds from the block's start. */
-    inline void mtcForBlock (bool isPlaying, bool isScrubbing, double editStart, double editEnd, te::MidiMessageArray& out)
+    /** One block of MTC for one output. The output's own state says whether it was playing and where it parked: a full
+        frame goes out once when it stops and once at each place it is moved to. (The state used to be found in a table
+        by the address of the output's message list. A list made afresh for each block, as the self-test's are, could
+        land at a new address each time, and the table's eight places were never given back: outputs rebuilt often
+        enough came to share one, and repeated or missed their full frames.) */
+    inline void mtcForBlock (bool isPlaying, bool isScrubbing, double editStart, double editEnd, te::MidiMessageArray& out,
+                             te::MidiOutputDevice::TimecodeState& state)
     {
         auto& clock = SessionClock::get();
         const auto f = mtcFormatFor (clock.rateIndex.load (std::memory_order_relaxed));
         const double start = clock.startSeconds.load (std::memory_order_relaxed);
         const double t0 = editStart + start, t1 = editEnd + start;
 
-        // one state per output (each calls with its own message array)
-        struct State { const void* key = nullptr; bool playing = false; double parked = -1.0; };
-        static State states[8];
-        State* s = nullptr;
-        for (auto& x : states) if (x.key == &out) { s = &x; break; }
-        if (s == nullptr) for (auto& x : states) if (x.key == nullptr) { x.key = &out; s = &x; break; }
-        if (s == nullptr) s = &states[0];
+        auto* s = &state;
 
         if (isPlaying && ! isScrubbing)
         {
@@ -71,8 +71,9 @@ namespace tonkori::sync
     }
 
     /** The engine's hook (patch 0007). */
-    inline void mtcSource (te::Edit&, bool isPlaying, bool isScrubbing, te::TimeRange editTime, te::MidiMessageArray& out)
+    inline void mtcSource (te::Edit&, bool isPlaying, bool isScrubbing, te::TimeRange editTime, te::MidiMessageArray& out,
+                           te::MidiOutputDevice::TimecodeState& state)
     {
-        mtcForBlock (isPlaying, isScrubbing, editTime.getStart().inSeconds(), editTime.getEnd().inSeconds(), out);
+        mtcForBlock (isPlaying, isScrubbing, editTime.getStart().inSeconds(), editTime.getEnd().inSeconds(), out, state);
     }
 }

@@ -1,0 +1,80 @@
+diff --git a/src/AAFCore/AAFCore.c b/src/AAFCore/AAFCore.c
+index 0c2c183..887ab25 100644
+--- a/src/AAFCore/AAFCore.c
++++ b/src/AAFCore/AAFCore.c
+@@ -656,7 +656,12 @@ aafObject * aaf_get_ObjectByWeakRef( aafObject *list, aafWeakRef_t *ref )
+ 	{
+ 		for (; list != NULL; list = list->next ) {
+ 
+-			if ( memcmp( list->Entry->_identification, ref->_identification, ref->_identificationSize ) == 0 ) {
++			/* Tonkori: an entry holds the set's identificationSize bytes of identification and no more; a reference
++			 * that claims more (seen in files with a malformed reference) read past the entry. The comparison stops
++			 * at the entry's end. */
++			const size_t idSize = ( ref->_identificationSize < list->Header->_identificationSize ) ? ref->_identificationSize : list->Header->_identificationSize;
++
++			if ( memcmp( list->Entry->_identification, ref->_identification, idSize ) == 0 ) {
+ 
+ 				if ( list->Header->_identificationSize != ref->_identificationSize ) {
+ 					/* TODO : is it possible ? is it an error ? */
+@@ -1101,6 +1106,25 @@ void * aaf_get_propertyValue( aafObject *Obj, aafPID_t pid, const aafUID_t *type
+ 		}
+ 	}
+ 
++	/* Tonkori: a weak reference is its index (2 bytes), the identification's property id (2), its size (1), then the
++	 * identification itself. One that does not hold what it claims (seen in files where the property holds something
++	 * else) is not read past its end: it is taken as absent. */
++	if ( aafUIDCmp( typeID, &AAFTypeID_ClassDefinitionWeakReference )          ||
++	     aafUIDCmp( typeID, &AAFTypeID_PropertyDefinitionWeakReference )       ||
++	     aafUIDCmp( typeID, &AAFTypeID_DataDefinitionWeakReference )           ||
++	     aafUIDCmp( typeID, &AAFTypeID_OperationDefinitionWeakReference )      ||
++	     aafUIDCmp( typeID, &AAFTypeID_InterpolationDefinitionWeakReference ) )
++	{
++		if ( len < 5 || len < 5 + ((aafWeakRef_t*)value)->_identificationSize ) {
++			warning( "Object %s weak reference property 0x%04x (%s) is %u bytes long, too short for what it claims",
++				aaft_ClassIDToText(aafd, Obj->Class->ID),
++				pid,
++				aaft_PIDToText(aafd, pid),
++				(unsigned) len );
++			return NULL;
++		}
++	}
++
+ 	if ( ( aafUIDCmp( typeID, &AAFTypeID_Boolean )         && len != sizeof(aafBoolean_t)        ) ||
+ 	     ( aafUIDCmp( typeID, &AAFTypeID_Int8 )            && len != sizeof(int8_t)              ) ||
+ 	     ( aafUIDCmp( typeID, &AAFTypeID_UInt8 )           && len != sizeof(uint8_t)             ) ||
+@@ -1675,6 +1699,19 @@ static aafClass * retrieveMetaDictionaryClass( AAF_Data *aafd, aafObject *Target
+ 		}
+ 
+ 
++		/*
++		 * Tonkori: the AAF SDK (and so Avid, Pro Tools and the others) stores a property definition's type as the
++		 * type's AUID itself, 16 bytes of plain data (SF_DATA). Read as a weak reference, those bytes gave a nonsense
++		 * identification size and a comparison past the end of what was read. Such a type is taken as the AUID it is;
++		 * a real weak reference is followed as before.
++		 */
++		aafProperty *TypeProp = aaf_get_property( Prop, PID_PropertyDefinition_Type );
++
++		if ( TypeProp && TypeProp->sf == SF_DATA && TypeProp->len == sizeof(aafUID_t) ) {
++			memcpy( &PDef->type, TypeProp->val, sizeof(aafUID_t) );
++		}
++		else {
++
+ 		aafWeakRef_t *WeakRefToType = aaf_get_propertyValue( Prop, PID_PropertyDefinition_Type, &AAFTypeID_PropertyDefinitionWeakReference );
+ 
+ 		if ( !WeakRefToType ) {
+@@ -1698,13 +1735,10 @@ static aafClass * retrieveMetaDictionaryClass( AAF_Data *aafd, aafObject *Target
+ 			return NULL;
+ 		}
+ 
+-		/*
+-		 * Looks like nobody cares about AAF standard TypeDefinition. All observed files
+-		 * had incorrect values for Type Name and Identification, even Avid's files. So...
+-		 */
+-
+ 		memcpy( &PDef->type, typeUID, sizeof(aafUID_t) );
+ 
++		}
++
+ 
+ 		// char *typeName = aaf_get_propertyValue( TypeDef, PID_MetaDefinition_Name, &AAFTypeID_String );
+ 		//

@@ -354,6 +354,7 @@ namespace tonkori::acoustics
             if (done.load() || sig.empty()) return;
 
             float peak = inputPeak.load();
+            size_t pos = position.load (std::memory_order_relaxed);
             for (int i = 0; i < n; ++i, ++pos)
             {
                 const float v = loop ? sig[pos % sig.size()] : (pos < sig.size() ? sig[pos] : 0.0f);
@@ -369,11 +370,12 @@ namespace tonkori::acoustics
                 }
             }
             inputPeak = peak;
-            if (! loop && pos >= std::max (length, sig.size())) done = true;
+            position.store (pos, std::memory_order_relaxed);
+            if (! loop && pos >= std::max (length, sig.size())) done.store (true, std::memory_order_release);   // the recording is whole before this
         }
 
-        bool isDone() const                      { return done.load(); }
-        double progress() const                  { const auto total = (double) std::max (length, sig.size()); return total > 0 ? juce::jmin (1.0, pos / total) : 0.0; }
+        bool isDone() const                      { return done.load (std::memory_order_acquire); }
+        double progress() const                  { const auto total = (double) std::max (length, sig.size()); return total > 0 ? juce::jmin (1.0, (double) position.load (std::memory_order_relaxed) / total) : 0.0; }
         /** The loudest input sample so far (and reset): for "is the microphone connected?". */
         float takeInputPeak()                    { return inputPeak.exchange (0.0f); }
         const std::vector<float>& recording (size_t which = 0) const { static const std::vector<float> none; return which < recorded.size() ? recorded[which] : none; }
@@ -385,7 +387,7 @@ namespace tonkori::acoustics
         std::vector<std::vector<float>> recorded;
         size_t length = 0;
         bool loop;
-        size_t pos = 0;
+        std::atomic<size_t> position { 0 };       // the audio thread's; the window reads it for its progress
         std::atomic<bool> done { false };
         std::atomic<float> inputPeak { 0.0f };
     };

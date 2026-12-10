@@ -2389,7 +2389,7 @@ void MainComponent::convertToMidi (int kindIndex)
 
     std::vector<std::vector<a2m::Event>> results (ok.size());
     Job job (kind, audio, results);
-    if (! job.runThread()) return;   // cancelled
+    if (! tonkori::runCancellable (job)) return;   // cancelled (or the app is quitting)
 
     edit->getUndoManager().beginNewTransaction ("Convert " + a2m::kindName (kind) + " to MIDI");
     int notes = 0;

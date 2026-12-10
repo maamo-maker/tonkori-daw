@@ -71,7 +71,12 @@ namespace tonkori::ui
         if (p.windowState == nullptr) return;
         tonkori::safety::note ("Reload plug-in window: " + p.getName());
         p.windowState->hideWindowForShutdown();
-        juce::Timer::callAfterDelay (120, [ptr = te::Plugin::Ptr (&p)] { if (ptr->windowState != nullptr) ptr->showWindowExplicitly(); });
+        // (a weak reference: a strong one would keep the plug-in past its session if the session closed meanwhile)
+        juce::Timer::callAfterDelay (120, [ref = te::Selectable::WeakRef (&p)]
+        {
+            if (auto* plugin = dynamic_cast<te::Plugin*> (ref.get()))
+                if (plugin->windowState != nullptr) plugin->showWindowExplicitly();
+        });
     }
 
     inline void toggleBypass (te::Plugin& p)

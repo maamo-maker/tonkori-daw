@@ -12,6 +12,7 @@
 #include "EngineProfile.h"
 #include "dsd/DsdDecoder.h"
 #include "TaskRunner.h"
+#include "ui/ProgressJob.h"
 #include "model/ClipFades.h"
 #include "safety/Safety.h"
 #include "exchange/AafImport.h"
@@ -930,6 +931,33 @@ int main (int argc, char* argv[])
         const double gain = snrByRate[4][c] - snrByRate[1][c];
         std::cout << "        ch" << c << " SNR gain DSD64 -> DSD256: " << juce::String (gain, 1) << " dB (2nd-order theory: 30.1 dB)" << std::endl;
         check (gain > 27.0, "Decoder is transparent: SNR tracks the modulator (ch" + juce::String (c) + ")");
+    }
+
+    // Last, as it cannot be undone in this process: once the app is quitting, a long job (an export, a render) is not
+    // started. After JUCE's quit message the message loop handles nothing, so the job's progress window would never
+    // close and the app would spin for good: a quit, then an export whose file dialog finished just after it, froze
+    // the app this way (the chaos robot, build 48). A watchdog fails the check if it hangs anyway.
+    {
+        std::cout << "[60] A long job asked for while the app quits" << std::endl;
+        std::atomic<bool> finished { false };
+        std::thread guard ([&finished]
+        {
+            for (int i = 0; i < 150 && ! finished.load(); ++i) std::this_thread::sleep_for (std::chrono::milliseconds (100));
+            if (! finished.load())
+            {
+                std::cout << "  FAIL  A long job asked for while the app quits: it started, and its window never closed (stopped after 15 s)" << std::endl;
+                std::_Exit (1);
+            }
+        });
+        juce::MessageManager::getInstance()->stopDispatchLoop();          // what quit() does
+        bool ran = false;
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        const bool ok = tonkori::runWithProgress ("Export", [&ran] (std::function<bool (double)>) { ran = true; return true; });
+        const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+        finished = true;
+        guard.join();
+        check (! ok && ! ran && tonkori::progressWasCancelled() && ms < 1000.0,
+               "A long job asked for while the app quits is not started, and counts as cancelled (" + juce::String (ms, 1) + " ms)");
     }
 
     std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;

@@ -89,7 +89,10 @@ namespace tonkori::midiedit
             if (auto* t = clip->getAudioTrack())
             {
                 t->injectLiveMidiMessage (juce::MidiMessage::noteOn (1, pitch, (juce::uint8) juce::jlimit (1, 127, velocity)), sourceID);
-                te::Track::Ptr wt (t);
+                // The note's end is sent later to the track if it is still there. A weak reference: a strong one kept
+                // the track alive past its session when the session closed within the note (it was then destroyed after
+                // its session, writing into memory the session had given back)
+                te::Selectable::WeakRef wt (t);
                 const auto src = sourceID;
                 juce::Timer::callAfterDelay (ms, [wt, pitch, src]
                 {

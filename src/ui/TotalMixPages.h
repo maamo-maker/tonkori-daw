@@ -697,7 +697,7 @@ namespace tonkori::ui
         {
             juce::Label name, feed, live;
             juce::ComboBox out;
-            te::Track::Ptr bus;
+            te::Selectable::WeakRef bus;           // (not held: this window outlives sessions, a bus must not outlive its own)
         };
         std::vector<std::unique_ptr<Row>> rows;
         juce::String shown;

@@ -587,7 +587,7 @@ namespace tonkori::fx::ui
             {
                 float s = 0;
                 for (int c = 0; c < numChannels; ++c) s += b.getSample (c, i);
-                ring[(size_t) w] = s * g;
+                ring[(size_t) w].store (s * g, std::memory_order_relaxed);
                 w = (w + 1) & (size - 1);
             }
             writePos.store (w, std::memory_order_release);
@@ -601,7 +601,7 @@ namespace tonkori::fx::ui
             for (int i = 0; i < size; ++i)
             {
                 const float win = 0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi * (float) i / (float) (size - 1));
-                data[(size_t) i] = ring[(size_t) ((w + i) & (size - 1))] * win;
+                data[(size_t) i] = ring[(size_t) ((w + i) & (size - 1))].load (std::memory_order_relaxed) * win;
             }
             fft.performFrequencyOnlyForwardTransform (data.data());
             outDb.resize (freqs.size());
@@ -618,7 +618,7 @@ namespace tonkori::fx::ui
         }
 
     private:
-        std::array<float, size> ring {};
+        std::array<std::atomic<float>, size> ring {};      // read by the panel while the audio thread writes (relaxed: plain loads and stores)
         std::atomic<int> writePos { 0 };
         juce::dsp::FFT fft { order };
         std::vector<float> smooth;

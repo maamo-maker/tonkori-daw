@@ -57,7 +57,7 @@ namespace tonkori::fx
                 lr += ((double) L[i] * R[i] - lr) * kCorr;
                 ll += ((double) L[i] * L[i] - ll) * kCorr;
                 rr += ((double) R[i] * R[i] - rr) * kCorr;
-                scopeL[(size_t) w] = L[i]; scopeR[(size_t) w] = R[i];
+                scopeL[(size_t) w].store (L[i], std::memory_order_relaxed); scopeR[(size_t) w].store (R[i], std::memory_order_relaxed);
                 w = (w + 1) & (scopeSize - 1);
             }
             scopeWrite.store (w, std::memory_order_release);
@@ -70,7 +70,7 @@ namespace tonkori::fx
         std::atomic<float> correlation { 0 };
         std::atomic<int> channelCount { 2 };
         static constexpr int scopeSize = 8192;
-        std::array<float, scopeSize> scopeL {}, scopeR {};
+        std::array<std::atomic<float>, scopeSize> scopeL {}, scopeR {};     // read by the panel while the audio thread writes (relaxed: plain loads and stores)
         std::atomic<int> scopeWrite { 0 };
 
         /** dB on a scale (sine-peak equivalent), peaks taken since the last call. */
@@ -200,7 +200,7 @@ namespace tonkori::fx
             for (int i = 0; i < count; ++i)
             {
                 const int k = (w - count + i) & (MultiMeter::scopeSize - 1);
-                const float l = meter.scopeL[(size_t) k], r = meter.scopeR[(size_t) k];
+                const float l = meter.scopeL[(size_t) k].load (std::memory_order_relaxed), r = meter.scopeR[(size_t) k].load (std::memory_order_relaxed);
                 pts.push_back ({ (r - l) * 0.70710678f, (l + r) * 0.70710678f });
                 peak = juce::jmax (peak, std::abs (l), std::abs (r));
             }

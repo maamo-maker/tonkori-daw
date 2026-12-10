@@ -1,0 +1,15 @@
+diff --git a/modules/juce_events/timers/juce_Timer.cpp b/modules/juce_events/timers/juce_Timer.cpp
+index ce392d95b..5627f3717 100644
+--- a/modules/juce_events/timers/juce_Timer.cpp
++++ b/modules/juce_events/timers/juce_Timer.cpp
+@@ -398,6 +398,10 @@ struct LambdaInvoker final : private Timer,
+ 
+     void timerCallback() final
+     {
++        // Tonkori: stopped before the function runs. The timer is still running while its callback runs, so a function
++        // that runs a message loop of its own for longer than the delay (a modal window, a progress window) was called
++        // a second time from inside that loop, which deleted this object; the outer call then deleted it again.
++        stopTimer();
+         NullCheckedInvocation::invoke (function);
+         delete this;
+     }

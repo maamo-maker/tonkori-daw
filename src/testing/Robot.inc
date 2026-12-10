@@ -136,11 +136,52 @@ struct RobotRoom
     }
 };
 
+/** On a Mac the menu bar is the system's: every time the commands' state changes, JUCE builds every menu again
+    (MenuBarModel::getMenuForIndex for each title) and reads each item, its shortcut included. Elsewhere a menu is
+    built only when it is opened. So that the robots run the code a Mac runs, as often as a Mac runs it, this does
+    the same on the other systems while a robot runs. */
+struct MacLikeMenuBar : juce::MenuBarModel::Listener
+{
+    MacLikeMenuBar (juce::MenuBarModel& m, juce::ApplicationCommandManager& c) : model (m), commands (c) { model.addListener (this); }
+    ~MacLikeMenuBar() override { model.removeListener (this); }
+
+    void menuBarItemsChanged (juce::MenuBarModel*) override
+    {
+        const auto names = model.getMenuBarNames();
+        std::vector<juce::PopupMenu> built;
+        for (int i = 0; i < names.size(); ++i)
+        {
+            built.push_back (model.getMenuForIndex (i, names[i]));
+            const auto& menu = built.back();
+            for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+            {
+                auto& item = it.getItem();
+                chars += item.text.length();
+                if (item.commandManager != nullptr && item.itemID != 0)
+                    keys += item.commandManager->getKeyMappings()->getKeyPressesAssignedToCommand (item.itemID).size();
+            }
+        }
+        held.swap (built);              // the Mac's menu items keep a copy of each item (its action too) until the next build
+        ++builds;
+    }
+    void menuCommandInvoked (juce::MenuBarModel*, const juce::ApplicationCommandTarget::InvocationInfo&) override {}
+
+    juce::MenuBarModel& model;
+    juce::ApplicationCommandManager& commands;
+    std::vector<juce::PopupMenu> held;
+    int builds = 0;
+    juce::int64 chars = 0, keys = 0;
+};
+
 class Robot : public tonkori::testing::RobotBase, private juce::Timer
 {
 public:
     explicit Robot (MainComponent& m) : mc (m), opt (tonkori::testing::robotOptions()), rng (opt.seed)
     {
+       #if ! JUCE_MAC
+        if (juce::SystemStats::getEnvironmentVariable ("TONKORI_ROBOT_NO_MAC_MENUS", {}).isEmpty())
+            macMenus = std::make_unique<MacLikeMenuBar> (mc, mc.commandManager);
+       #endif
         logFile = opt.dir.getChildFile ("robot.log");
         logFile.deleteFile();
         logStream = std::make_unique<juce::FileOutputStream> (logFile);
@@ -173,6 +214,7 @@ public:
 
 private:
     MainComponent& mc;
+    std::unique_ptr<MacLikeMenuBar> macMenus;              // (not on a Mac, which has the real one)
     tonkori::testing::RobotOptions& opt;
     juce::Random rng;
     juce::File logFile, out, fixtures;
@@ -546,6 +588,8 @@ private:
         summary << "robot " << opt.mode << " done: " << steps << " actions in " << juce::String ((now() - started) / 1000.0, 1) << " s";
         if (scripted()) summary << ", " << passes << " passed, " << failures << " failed";
         log (summary);
+        if (macMenus != nullptr)
+            log ("  the menu bar was built " + juce::String (macMenus->builds) + " times, as a Mac's would be (" + juce::String (macMenus->keys) + " shortcuts read)");
         for (auto& [k, n] : counts) log ("  " + juce::String (n).paddedLeft (' ', 5) + "  " + k);
         report.add (summary);
         opt.dir.getChildFile ("robot-report.txt").replaceWithText (report.joinIntoString ("\n") + "\n");
@@ -1072,9 +1116,11 @@ private:
                s.ltcChannel = 0;
                s.offsetSeconds = 0;
                mc.sync->setSettings (s);
-               // the error is read every 100 ms from two seconds in: one reading can catch a stalled machine, their median cannot
+               // the error is read every 100 ms from three seconds in (after the lock, and the one fine trim a standing
+               // offset may need: a second and a half of readings, then the trim): one reading can catch a stalled machine,
+               // their median cannot
                chaseErrors = std::make_shared<std::vector<double>>();
-               for (int k = 20; k < 39; ++k)
+               for (int k = 30; k < 49; ++k)
                    juce::Timer::callAfterDelay (k * 100, [this, keep = chaseErrors] { if (mc.sync != nullptr) keep->push_back (mc.sync->getStatus().errorMs); });
            },
            [this]
@@ -1094,7 +1140,12 @@ private:
                    const double expected = st.incoming - 3600.0;
                    const double at = t.getPosition().inSeconds();
                    if (std::abs (median) > 10.0 || std::abs (at - expected) > 0.25)
-                       result = "locked " + juce::String (median, 1) + " ms off (median of " + juce::String ((int) errors.size()) + " readings); at " + juce::String (at, 3) + " s, LTC says " + juce::String (expected, 3);
+                       result = "locked " + juce::String (median, 1) + " ms off (median of " + juce::String ((int) errors.size()) + " readings, "
+                                + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1)) + " ms); at "
+                                + juce::String (at, 3) + " s, LTC says " + juce::String (expected, 3) + "; " + juce::String (st.relocks) + " relocks, "
+                                + juce::String (st.fineTrims) + " fine trims; its last look: median " + juce::String (st.fineCheck.median * 1000.0, 1)
+                                + " ms, spread " + juce::String (st.fineCheck.sigma * 1000.0, 1) + " ms, slide " + juce::String (st.fineCheck.slide * 1000.0, 1)
+                                + " ms over " + juce::String (st.fineCheck.n) + " readings";
                }
                log ("  LTC chase: incoming " + juce::String (st.incoming - 3600.0, 3) + " s, error now " + juce::String (st.errorMs, 2) + " ms, median " + juce::String (median, 2)
                     + " ms over " + juce::String ((int) errors.size()) + " readings (" + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1))
@@ -1105,7 +1156,7 @@ private:
                    tonkori::audio::VirtualAudioDevice::inputSource() = nullptr;
                }
                return result;
-           }, 4000);
+           }, 5200);
         S ("Chase stops when the LTC stops", [] {},
            [this]
            {

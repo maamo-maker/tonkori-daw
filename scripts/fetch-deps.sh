@@ -47,6 +47,15 @@ for n in ARA_API ARA_Library; do
     clone_at "$(awk -v n=$n '$1==n{print $2}' deps.lock)" "$(awk -v n=$n '$1==n{print $3}' deps.lock)" "libs/ara_sdk/$n"
 done
 
+# JUCE fixes (patches/juce): reset to the pinned tree, then apply them in order. (Before the engine's reset
+# below, which leaves the JUCE checkout inside it alone.)
+git -C libs/tracktion_engine/modules/juce checkout -q -- .
+for p in patches/juce/*.patch; do
+    [ -e "$p" ] || continue
+    echo "applying $p"
+    git -C libs/tracktion_engine/modules/juce apply --whitespace=nowarn "$PWD/$p"
+done
+
 # Tonkori engine patches: reset to the pinned tree, then apply every patch in order. 'clean -f'
 # (files, not folders: the JUCE checkout inside stays) removes files a patch added on an earlier
 # run, which a cached tree still has.

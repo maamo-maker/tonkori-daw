@@ -10,9 +10,20 @@ namespace tonkori
     inline bool& progressCancelledFlag() { static bool cancelled = false; return cancelled; }
     inline bool progressWasCancelled() { return progressCancelledFlag(); }
 
-    /** Runs a ThreadWithProgressWindow job and records whether it was cancelled. True if it ran to its end. */
+    /** True once the app has been asked to quit and the quit is on its way (JUCE's quit message has been sent). */
+    inline bool appIsQuitting()
+    {
+        auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        return mm != nullptr && mm->hasStopMessageBeenSent();
+    }
+
+    /** Runs a ThreadWithProgressWindow job and records whether it was cancelled. True if it ran to its end.
+        Not started once the app is quitting: after JUCE's quit message the message loop handles nothing, so the job's
+        window could never close and its loop would spin for good (a quit, then an export whose file dialog finished
+        just after it, froze the app this way). Such a job counts as cancelled. */
     inline bool runCancellable (juce::ThreadWithProgressWindow& job)
     {
+        if (appIsQuitting()) { progressCancelledFlag() = true; return false; }
         const bool finished = job.runThread();
         progressCancelledFlag() = ! finished;
         return finished;
