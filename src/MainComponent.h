@@ -49,6 +49,7 @@
 #include "model/TrackOps.h"
 #include "model/TrackSafe.h"
 #include "model/SoloModes.h"
+#include "model/LinkGroups.h"
 #include "model/Scrub.h"
 #include "model/AutoModes.h"
 #include "model/BatchRename.h"
@@ -135,7 +136,7 @@ namespace Cmd
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, recordLock, soloLatching, soloExclusive, soloMomentary, soloAfl, soloPfl, soloListenOutput, takeNote, takeLog,
         // build 9
         melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
-        folderTracks, newBasicFolder, newRoutingFolder, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
+        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
         exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
@@ -560,6 +561,10 @@ private:
     void measureLoudnessLive();
     void showTrackList();
     std::unique_ptr<ToolWindow> trackListWindow;
+    std::unique_ptr<ToolWindow> groupsListWindow;
+    std::unique_ptr<tonkori::links::Follower> linkFollower;     // mix and edit groups and VCAs, while a session is open
+    void showGroupsWindow();
+    void newLinkGroupFromSelection();
 public:
     std::unique_ptr<tonkori::scrub::Shuttle> shuttle;   // the keypad's shuttle (Ctrl + keypad), made on first use
     std::unique_ptr<tonkori::automodes::Pass> autoPass;  // a Latch, Write or Trim pass while the transport plays

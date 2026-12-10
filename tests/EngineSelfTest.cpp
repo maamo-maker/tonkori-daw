@@ -931,6 +931,8 @@ int main (int argc, char* argv[])
                 automodetest::tests (engine, dir);
                 pinhidetest::tests (engine, dir);
                 foldertest::tests (engine, dir);
+                logotest::tests (engine, dir);
+                linktest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

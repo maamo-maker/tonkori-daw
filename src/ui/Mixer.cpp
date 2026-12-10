@@ -3,6 +3,7 @@
 #include "../model/Groups.h"
 #include "../model/TrackSafe.h"
 #include "../model/SoloModes.h"
+#include "../model/LinkGroups.h"
 #include "Theme.h"
 #include "PluginMenu.h"
 #include "Material.h"
@@ -530,30 +531,19 @@ public:
             mute.setColour (juce::TextButton::buttonOnColourId, colours::warn.darker (0.2f));
             solo.setColour (juce::TextButton::buttonOnColourId, colours::accent);
             arm.setColour (juce::TextButton::buttonOnColourId, colours::record);
-            mute.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Mute"); tonkori::safe::toggleMute (*track); };
+            mute.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Mute"); tonkori::links::toggleMute (*track); };
             solo.setTriggeredOnMouseDown (true);
-            solo.onClick = [this] { if (gone()) return; tonkori::solo::press (*track); };
+            solo.onClick = [this] { if (gone()) return; tonkori::links::soloPress (*track); };
             solo.onStateChange = [this]
             {
                 if (! gone() && tonkori::solo::mode (vs.edit) == tonkori::solo::Mode::momentary && ! solo.isDown() && track->isSolo (false))
-                    tonkori::solo::release (*track);
+                    tonkori::links::soloRelease (*track);
             };
             arm.onClick = [this]
             {
                 if (gone()) return;
-                auto ins = vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track);
-                bool armed = false;
-                for (auto* in : ins) armed = armed || in->isRecordingEnabled (track->itemID);
-                if (tonkori::safe::whyNotArm (*track, ! armed).isNotEmpty()) return;      // record safe, or its arm is locked
-                if (! armed && ins.isEmpty())
-                    for (auto* in : vs.edit.getAllInputDevices())
-                        if (in->getInputDevice().getDeviceType() == te::InputDevice::waveDevice && in->getTargets().isEmpty())
-                        {
-                            [[maybe_unused]] auto r = in->setTarget (track->itemID, true, &vs.edit.getUndoManager(), 0);
-                            ins = vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track);
-                            break;
-                        }
-                for (auto* in : ins) in->setRecordingEnabled (track->itemID, ! armed);
+                vs.edit.getUndoManager().beginNewTransaction ("Record arm");
+                tonkori::links::toggleArm (*track);       // record safe and locked arms stay as they are
             };
             if (tonkori::routing::isBus (*track)) arm.setVisible (false);
 

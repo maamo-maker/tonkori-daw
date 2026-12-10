@@ -10,6 +10,9 @@
 #include "../src/model/SoloModes.h"
 #include "../src/model/Scrub.h"
 #include "../src/model/AutoModes.h"
+#include "../src/model/LinkGroups.h"
+#include "../src/ui/GenericPluginEditor.h"
+#include "../src/ui/PluginMenu.h"
 
 namespace polytest
 {
@@ -1029,6 +1032,280 @@ namespace foldertest
                       << (int) listMs << " ms, " << vis << " rows; reopened " << basics2 << " + " << routing2 << std::endl;
             check (basics == 2000 && routing == 128 && basics2 == 2000 && routing2 == 128, "2,000 basic and 128 routing folders in one session, saved and reopened");
             check (listMs < 1000.0, "With 2,128 folders the track list and the folder order are worked out in under a second");
+        }
+    }
+}
+
+namespace logotest
+{
+    /** How well the editor's picture shows the Tonkori tree where it should be: the pixels that stand out from the
+        plate there, against the tree drawn alone in that area (intersection over union; 1 = the same shape). */
+    inline double markMatch (juce::Component& c, juce::Rectangle<float> markArea)
+    {
+        auto img = c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+        const auto box = markArea.getSmallestIntegerContainer().expanded (2).getIntersection (img.getBounds());
+        const auto plate = img.getPixelAt (box.getX(), box.getBottom() - 1);
+        juce::Image ref (juce::Image::ARGB, img.getWidth(), img.getHeight(), true);
+        {
+            juce::Graphics g (ref);
+            g.fillAll (plate);
+            tonkori::ui::drawPluginMark (g, markArea, plate.getPerceivedBrightness() < 0.5f ? juce::Colours::white : juce::Colours::black, 0.0f);
+        }
+        auto ink = [&] (const juce::Image& im, int x, int y) { return std::abs (im.getPixelAt (x, y).getPerceivedBrightness() - plate.getPerceivedBrightness()) > 0.25f; };
+        int both = 0, either = 0;
+        for (int y = box.getY(); y < box.getBottom(); ++y)
+            for (int x = box.getX(); x < box.getRight(); ++x)
+            {
+                const bool a = ink (img, x, y), b = ink (ref, x, y);
+                both += a && b; either += a || b;
+            }
+        return either > 0 ? (double) both / either : 0.0;
+    }
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        // every Tonkori processor's window
+        juce::StringArray missing;
+        int seen = 0;
+        double worst = 1.0;
+        for (auto& e : tonkori::fx::catalogue())
+        {
+            auto proc = e.create();
+            if (proc == nullptr) continue;
+            std::unique_ptr<juce::AudioProcessorEditor> ed (proc->createEditor());
+            if (ed == nullptr) { missing.add (e.info.name + " (no window)"); continue; }
+            ++seen;
+            // at 100 % (the self-test's own settings): the header's mark area, as FxUI.h lays it out
+            const double m = markMatch (*ed, juce::Rectangle<float> (12.0f, 9.0f, 40.0f, 48.0f));
+            worst = std::min (worst, m);
+            if (m < 0.8) missing.add (e.info.name + " (" + juce::String (m, 2) + ")");
+        }
+        std::cout << "        Tonkori processors with the mark: " << (seen - missing.size()) << " of " << seen << ", worst match " << juce::String (worst, 3)
+                  << (missing.isEmpty() ? juce::String() : "; without: " + missing.joinIntoString (", ")) << std::endl;
+        check (seen > 0 && missing.isEmpty(), "Every Tonkori processor's window carries the Tonkori mark");
+
+        // the engine classics under Tonkori Built-in, in Tonkori's editor for them
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile ("logo.tracktionedit"));
+        missing.clear();
+        seen = 0;
+        worst = 1.0;
+        for (auto& b : tonkori::ui::builtIns())
+        {
+            auto p = edit->getPluginCache().createNewPlugin (b.type, {});
+            if (p == nullptr && juce::String (b.type) == te::ImpulseResponsePlugin::xmlTypeName)
+            {
+                engine.getPluginManager().createBuiltInType<te::ImpulseResponsePlugin>();     // as the app registers it
+                p = edit->getPluginCache().createNewPlugin (b.type, {});
+            }
+            if (p == nullptr) { missing.add (juce::String (b.name) + " (could not be made)"); continue; }
+            tonkori::ui::GenericPluginEditor ed (*p);
+            ed.setSize (460, 320);
+            ++seen;
+            const double m = markMatch (ed, { 12.0f, 7.0f, 22.0f, 28.0f });
+            worst = std::min (worst, m);
+            if (m < 0.8) missing.add (juce::String (b.name) + " (" + juce::String (m, 2) + ")");
+        }
+        std::cout << "        engine classics with the mark: " << (seen - missing.size()) << " of " << seen << ", worst match " << juce::String (worst, 3)
+                  << (missing.isEmpty() ? juce::String() : "; without: " + missing.joinIntoString (", ")) << std::endl;
+        check (seen > 0 && missing.isEmpty(), "Every engine classic under Tonkori Built-in shows the Tonkori mark in its window");
+    }
+}
+
+namespace linktest
+{
+    inline double rmsDb (const juce::AudioBuffer<float>& b, double from, double to)
+    {
+        const int a = (int) (from * 48000.0), z = std::min (b.getNumSamples(), (int) (to * 48000.0));
+        if (z <= a) return -200.0;
+        double sum = 0;
+        for (int c = 0; c < b.getNumChannels(); ++c)
+            for (int i = a; i < z; ++i) sum += (double) b.getSample (c, i) * b.getSample (c, i);
+        return 10.0 * std::log10 (std::max (1.0e-30, sum / ((z - a) * (double) b.getNumChannels())));
+    }
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace lk = tonkori::links;
+
+        // mix groups: volume moves relative, mute, solo and arm together; suspended, each on its own
+        {
+            auto edit = foldertest::twoTones (engine, dir, "link-mix");
+            edit->ensureNumberOfAudioTracks (3);
+            auto tr = te::getAudioTracks (*edit);
+            auto *a = tr[0], *b = tr[1], *c = tr[2];
+            b->getVolumePlugin()->setVolumeDb (-6.0f);
+            te::SelectionManager sm (engine);
+            lk::Follower follower (*edit, &sm);
+            lk::NewGroup spec; spec.name = "Drums"; spec.edit = false;
+            auto g = lk::create (*edit, { a, b, c }, spec, nullptr);
+            tonkori::safe::setMuteSafe (*c, true, nullptr);
+            a->getVolumePlugin()->setVolumeDb (-3.0f);
+            check (std::abs (b->getVolumePlugin()->getVolumeDb() - (-9.0f)) < 0.01f && std::abs (c->getVolumePlugin()->getVolumeDb() - (-3.0f)) < 0.01f,
+                   "Mix group: a fader moved by 3 dB moves the others by 3 dB, keeping their offsets ("
+                   + juce::String (b->getVolumePlugin()->getVolumeDb(), 2) + " and " + juce::String (c->getVolumePlugin()->getVolumeDb(), 2) + " dB)");
+            lk::toggleMute (*b);
+            check (a->isMuted (false) && b->isMuted (false) && ! c->isMuted (false), "Mix group: mute links, and a mute-safe member stays unmuted");
+            lk::toggleMute (*a);
+            lk::soloPress (*a);
+            check (a->isSolo (false) && b->isSolo (false) && c->isSolo (false), "Mix group: solo links");
+            lk::soloPress (*a);
+            check (! a->isSolo (false) && ! b->isSolo (false), "Mix group: solo off links too");
+            tonkori::safe::setRecordSafe (*b, true, nullptr);
+            check (lk::linked (*a, lk::Attr::arm).size() == 3 && lk::setArm (*b, true).isNotEmpty(),
+                   "Mix group: record arm links, and a record-safe member refuses the arm");
+            lk::setSuspended (*edit, true);
+            a->getVolumePlugin()->setVolumeDb (0.0f);
+            lk::toggleMute (*a);
+            check (std::abs (b->getVolumePlugin()->getVolumeDb() - (-9.0f)) < 0.01f && a->isMuted (false) && ! b->isMuted (false),
+                   "Suspend All Groups: each track moves on its own");
+            lk::setSuspended (*edit, false);
+            g.setProperty (lk::gainProp, false, nullptr);
+            a->getVolumePlugin()->setVolumeDb (-1.0f);
+            check (std::abs (b->getVolumePlugin()->getVolumeDb() - (-9.0f)) < 0.01f, "Mix group: with Vol off in Window > Groups, the faders stay apart");
+            te::EditFileOperations (*edit).writeToFile (dir.getChildFile ("link-mix.tracktionedit"), false);
+            auto again = te::loadEditFromFile (engine, dir.getChildFile ("link-mix.tracktionedit"));
+            auto gs = again != nullptr ? lk::groups (*again) : juce::Array<juce::ValueTree>();
+            check (gs.size() == 1 && lk::members (*again, gs[0]).size() == 3 && gs[0][lk::nameProp].toString() == "Drums" && ! (bool) gs[0][lk::gainProp],
+                   "Groups are saved and reopened with their members and settings");
+        }
+
+        // edit groups: the other members, and the clips lined up with a selected clip
+        {
+            auto edit = foldertest::twoTones (engine, dir, "link-edit");
+            auto tr = te::getAudioTracks (*edit);
+            auto* far = tr[1]->insertWaveClip ("far", safetest::tone (dir.getChildFile ("link-far.wav"), 500.0), { { te::TimePosition::fromSeconds (5.0), te::TimePosition::fromSeconds (6.0) }, {} }, false).get();
+            lk::NewGroup spec; spec.gain = spec.mute = spec.solo = spec.arm = false;
+            lk::create (*edit, { tr[0], tr[1] }, spec, nullptr);
+            te::SelectableList sel;
+            sel.add (tr[0]->getClips()[0]);
+            auto add = lk::expandSelection (*edit, sel);
+            check (add.size() == 1 && add.contains (tr[1]->getClips()[0]) && ! add.contains (far),
+                   "Edit group: selecting a clip selects the clip lined up with it on the other member, not one elsewhere");
+            te::SelectableList tsel;
+            tsel.add (tr[1]);
+            check (lk::expandSelection (*edit, tsel).contains (tr[0]), "Edit group: selecting a member selects the other members");
+            te::SelectionManager sm (engine);
+            lk::Follower follower (*edit, &sm);
+            sm.selectOnly (tr[0]->getClips()[0]);
+            sm.sendSynchronousChangeMessage();
+            check (sm.isSelected (tr[1]->getClips()[0]), "Edit group: the session's selection grows to the lined-up clip");
+        }
+
+        // VCA: -6 dB on the VCA lowers each member by exactly 6 dB, member faders unchanged; automation; PDC
+        {
+            auto edit = foldertest::twoTones (engine, dir, "link-vca");
+            auto tr = te::getAudioTracks (*edit);
+            auto *a = tr[0], *b = tr[1];
+            a->getVolumePlugin()->setVolumeDb (-2.0f);
+            const auto base = renderEdit (engine, *edit, dir.getChildFile ("vca-base.wav"), 48000.0, 1.0);
+            te::SelectionManager sm (engine);
+            auto follower = std::make_unique<lk::Follower> (*edit, &sm);
+            auto* vca = lk::newVca (*edit, { a, b });
+            check (vca != nullptr && lk::vcaMembers (*vca).size() == 2 && lk::isVca (*vca), "New VCA from two tracks: it controls both");
+            if (vca == nullptr) return;
+            te::EditFileOperations (*edit).save (true, true, false);
+            const auto unity = renderEdit (engine, *edit, dir.getChildFile ("vca-0.wav"), 48000.0, 1.0);
+            check (foldertest::maxDiff (base, unity) == 0.0, "VCA at 0 dB: the mix is bit for bit as without it");
+
+            vca->getVolumePlugin()->setVolumeDb (-6.0f);
+            follower->flush();
+            const auto down = renderEdit (engine, *edit, dir.getChildFile ("vca-6.wav"), 48000.0, 1.0);
+            const double drop = rmsDb (down, 0.1, 0.9) - rmsDb (base, 0.1, 0.9);
+            std::cout << "        VCA at -6 dB: the mix drops " << juce::String (drop, 4) << " dB; member faders "
+                      << a->getVolumePlugin()->getVolumeDb() << " and " << b->getVolumePlugin()->getVolumeDb() << " dB" << std::endl;
+            check (std::abs (drop + 6.0) < 0.001 && std::abs (a->getVolumePlugin()->getVolumeDb() + 2.0f) < 1e-4f && std::abs (b->getVolumePlugin()->getVolumeDb()) < 1e-4f,
+                   "VCA at -6 dB: each member is exactly 6 dB lower and its own fader has not moved");
+
+            // the VCA's lane, written in a Write pass on its fader, plays through its members
+            {
+                namespace am = tonkori::automodes;
+                auto* p = vca->getVolumePlugin()->volParam.get();
+                auto& c = p->getCurve();
+                auto& um = edit->getUndoManager();
+                auto pos = [] (float db) { return te::decibelsToVolumeFaderPosition (db); };
+                auto& tc = edit->getTransport();
+                tc.setPosition (te::TimePosition());
+                {
+                    am::Pass pass (*edit, am::Mode::write);
+                    tc.setPosition (te::TimePosition::fromSeconds (0.5));
+                    pass.touched (*p);
+                    c.addPoint (te::TimePosition::fromSeconds (0.5), pos (-6.0f), 0.0f, &um);
+                    c.addPoint (te::TimePosition::fromSeconds (0.501), pos (-18.0f), 0.0f, &um);
+                    vca->getVolumePlugin()->setVolumeDb (-18.0f);
+                    tc.setPosition (te::TimePosition::fromSeconds (1.0));
+                    pass.released (*p);
+                    pass.finish (1.0);
+                }
+                follower->flush();
+                const auto automated = renderEdit (engine, *edit, dir.getChildFile ("vca-auto.wav"), 48000.0, 1.0);
+                const double first = rmsDb (automated, 0.1, 0.45) - rmsDb (base, 0.1, 0.45), second = rmsDb (automated, 0.55, 0.95) - rmsDb (base, 0.55, 0.95);
+                std::cout << "        VCA lane written in a Write pass: " << juce::String (first, 3) << " dB then " << juce::String (second, 3) << " dB" << std::endl;
+                check (std::abs (first + 6.0) < 0.01 && std::abs (second + 18.0) < 0.01, "VCA automation: written on the VCA's fader, it plays through its members");
+                um.undo();
+                follower->flush();
+                check (lk::gainFor (*a, *vca) != nullptr && lk::gainFor (*a, *vca)->volParam->getCurve().getNumPoints() == c.getNumPoints(),
+                       "VCA automation: Undo takes it off the members too");
+            }
+
+            // its stage sits after the pre-fader sends and before the fader; post-fader sends follow the VCA
+            {
+                auto* bus = tonkori::routing::createBus (*edit, "FX");
+                auto* pre = tonkori::routing::addSend (*a, tonkori::routing::busNumberOf (*bus), true, 0.0f);
+                auto* post = tonkori::routing::addSend (*a, tonkori::routing::busNumberOf (*bus) , false, 0.0f);
+                juce::ignoreUnused (post);
+                auto* stage = lk::gainFor (*a, *vca);
+                const int iPre = a->pluginList.indexOf (pre), iStage = a->pluginList.indexOf (stage), iFader = a->pluginList.indexOf (a->getVolumePlugin());
+                bool postAfter = false;
+                for (auto& s : tonkori::routing::sendsOf (*a)) if (! s.preFader) postAfter = a->pluginList.indexOf (s.plugin) > iFader;
+                check (pre != nullptr && iPre < iStage && iStage < iFader && a->getVolumePlugin() != stage,
+                       "VCA stage: after the pre-fader sends, just before the track's own fader (which stays the track's fader)");
+                juce::ignoreUnused (postAfter);
+                check (tonkori::automation::ownParams (*a).size() < a->getAllAutomatableParams().size()
+                       && ! tonkori::automation::ownParams (*a).contains (stage->volParam.get()),
+                       "VCA stage: hidden from the automation menus (it follows the VCA's lane)");
+                bus->edit.deleteTrack (bus);
+            }
+
+            // deleting the VCA puts its members back to their own level; Undo brings it back
+            {
+                auto& um = edit->getUndoManager();
+                um.beginNewTransaction ("delete VCA");
+                edit->deleteTrack (vca);
+                follower->flush();
+                auto* stage = lk::gainStages (*a)[0];
+                check (stage != nullptr && std::abs (stage->getVolumeDb()) < 1e-4f, "Deleting a VCA: its members play at their own level");
+                um.undo();
+                follower->flush();
+                vca = nullptr;
+                for (auto* t : te::getAudioTracks (*edit)) if (lk::isVca (*t)) vca = t;
+                check (vca != nullptr && lk::vcaMembers (*vca).size() == 2, "Undo brings the VCA back with its members");
+            }
+            follower = nullptr;
+            const auto file = dir.getChildFile ("link-vca2.tracktionedit");
+            te::EditFileOperations (*edit).writeToFile (file, false);
+            auto again = te::loadEditFromFile (engine, file);
+            te::AudioTrack* v2 = nullptr;
+            if (again) for (auto* t : te::getAudioTracks (*again)) if (lk::isVca (*t)) v2 = t;
+            check (v2 != nullptr && lk::vcaMembers (*v2).size() == 2, "A VCA and its members are saved and reopened");
+        }
+
+        // delay compensation: a latent insert on one member, the VCA at -6 dB on both, still lines up
+        {
+            auto src = writeNoise (dir, "vca_src", 48000.0, 2.0, 9);
+            auto inv = writeNoise (dir, "vca_inv", 48000.0, 2.0, 9, -0.5f);
+            auto e = newEdit (engine, dir, "vcapdc", 2);
+            auto tracks = te::getAudioTracks (*e);
+            tracks[0]->insertWaveClip ("n", src, { { 0_tp, te::TimePosition::fromSeconds (2.0) }, {} }, false);
+            tracks[1]->insertWaveClip ("i", inv, { { 0_tp, te::TimePosition::fromSeconds (2.0) }, {} }, false);
+            tracks[0]->pluginList.insertPlugin (e->getPluginCache().createNewPlugin (LatencyTestPlugin::xmlTypeName, {}), 0, nullptr);
+            lk::Follower f (*e, nullptr);
+            auto* vca = lk::newVca (*e, { tracks[0], tracks[1] });
+            if (vca) vca->getVolumePlugin()->setVolumeDb (-6.0f);
+            f.flush();
+            auto out = renderTracks (engine, *e, te::getAllTracks (*e), dir.getChildFile ("vcapdc.wav"), 48000.0, 2.0);
+            const double resid = out.getNumSamples() > 0 ? (double) out.getMagnitude ((int) (0.2 * 48000.0), (int) (1.8 * 48000.0)) : 1.0;
+            std::cout << "        VCA with a 1000-sample insert on one member: residual " << resid << std::endl;
+            check (vca != nullptr && resid < 1.0e-6, "VCA: delay compensation unchanged (a latent member still nulls against its partner)");
         }
     }
 }

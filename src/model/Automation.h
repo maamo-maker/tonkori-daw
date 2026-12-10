@@ -17,6 +17,20 @@ namespace tonkori::automation
         return (p.getPlugin() != nullptr ? p.getPlugin()->itemID.toString() : juce::String()) + "/" + p.paramID;
     }
 
+    /** Parameters a person automates: not a VCA's hidden gain stage (build 50), which follows its VCA's lane. */
+    inline bool isOwn (const te::AutomatableParameter& p)
+    {
+        auto* pl = p.getPlugin();
+        return pl == nullptr || ! pl->state.hasProperty ("tkVcaGain");
+    }
+
+    inline juce::Array<te::AutomatableParameter*> ownParams (te::Track& t)
+    {
+        juce::Array<te::AutomatableParameter*> r;
+        for (auto* p : t.getAllAutomatableParams()) if (isOwn (*p)) r.add (p);
+        return r;
+    }
+
     inline te::AutomatableParameter* find (te::Track& t, const juce::String& key)
     {
         for (auto* p : t.getAllAutomatableParams()) if (keyOf (*p) == key) return p;
@@ -62,7 +76,7 @@ namespace tonkori::automation
     {
         if (! lanes (t).isEmpty()) { setFolded (t, ! folded (t)); return; }
         juce::Array<te::AutomatableParameter*> automated;
-        for (auto* p : t.getAllAutomatableParams()) if (p->hasAutomationPoints()) automated.add (p);
+        for (auto* p : ownParams (t)) if (p->hasAutomationPoints()) automated.add (p);
         if (automated.isEmpty())
             if (auto* at = dynamic_cast<te::AudioTrack*> (&t))
                 if (auto* vp = at->getVolumePlugin()) if (auto v = vp->volParam) automated.add (v.get());

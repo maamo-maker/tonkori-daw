@@ -1,6 +1,7 @@
 #include "../model/TrackOps.h"
 #include "../model/TrackSafe.h"
 #include "../model/SoloModes.h"
+#include "../model/LinkGroups.h"
 #include "../model/Scrub.h"
 #include "ArrangeView.h"
 #include "model/SessionFiles.h"
@@ -83,21 +84,8 @@ namespace
 
     void toggleArm (te::AudioTrack& t)
     {
-        const bool armed = isArmed (t);
-        if (tonkori::safe::whyNotArm (t, ! armed).isNotEmpty()) return;      // record safe, or its arm is locked
-        auto ins = inputsFor (t);
-
-        if (! armed && ins.isEmpty())
-            for (auto* in : t.edit.getAllInputDevices())
-                if (in->getInputDevice().getDeviceType() == te::InputDevice::waveDevice && in->getTargets().isEmpty())
-                {
-                    [[maybe_unused]] auto r = in->setTarget (t.itemID, true, &t.edit.getUndoManager(), 0);
-                    ins = inputsFor (t);
-                    break;
-                }
-
-        for (auto* in : ins)
-            in->setRecordingEnabled (t.itemID, ! armed);
+        t.edit.getUndoManager().beginNewTransaction ("Record arm");
+        tonkori::links::toggleArm (t);       // with its mix groups; record safe and locked arms stay as they are
     }
 
     juce::String dbText (float db)  { return db <= -95.0f ? juce::String ("-inf") : juce::String (db, 1); }
@@ -278,7 +266,7 @@ inline void addParameterItems (juce::PopupMenu& m, te::Track& t, std::function<v
 {
     std::map<juce::String, juce::PopupMenu> byPlugin;
     std::vector<juce::String> order;
-    for (auto* p : t.getAllAutomatableParams())
+    for (auto* p : tonkori::automation::ownParams (t))
     {
         const auto group = (p->getPlugin() != nullptr && dynamic_cast<te::VolumeAndPanPlugin*> (p->getPlugin()) == nullptr) ? p->getPlugin()->getName() : juce::String();
         if (group.isEmpty()) { m.addItem (p->getParameterName(), true, ticked (*p), [choose, p] { choose (*p); }); continue; }
@@ -331,7 +319,7 @@ public:
                 for (auto* t : inside) all = all && t->isMuted (false);
                 for (auto* t : inside) if (t->isMuted (false) == all) tonkori::safe::toggleMute (*t);
             }
-            else tonkori::safe::toggleMute (*track);
+            else tonkori::links::toggleMute (*track);
             vs.changed();
             refresh();
         };
@@ -356,7 +344,7 @@ public:
                         else tonkori::solo::press (*t);
                     }
             }
-            else tonkori::solo::press (*track);
+            else tonkori::links::soloPress (*track);
             vs.changed();
             refresh();
         };
@@ -365,7 +353,7 @@ public:
             if (track && tonkori::solo::mode (vs.edit) == tonkori::solo::Mode::momentary && ! solo.isDown())
             {
                 if (isBasic) { for (auto* t : tonkori::groups::folderAudio (*track)) if (t->isSolo (false)) tonkori::solo::release (*t); vs.changed(); refresh(); }
-                else if (track->isSolo (false)) { tonkori::solo::release (*track); refresh(); }
+                else if (track->isSolo (false)) { tonkori::links::soloRelease (*track); vs.changed(); refresh(); }
             }
         };
         mon.onClick  = [this] { cycleMonitor(); };
@@ -389,8 +377,9 @@ public:
         isBus = tonkori::routing::isBus (t);
         isGroup = tonkori::groups::isGroup (t);
         isBasic = tonkori::groups::isBasic (t);
+        isVca = tonkori::links::isVca (t);
         depth = tonkori::groups::depthOf (t);
-        if (isBus || isGroup) { arm.setVisible (false); mon.setVisible (false); input.setVisible (false); }
+        if (isBus || isGroup || isVca) { arm.setVisible (false); mon.setVisible (false); input.setVisible (false); }
         if (isGroup)
         {
             fold.folded = tonkori::groups::isFolded (t);
@@ -483,7 +472,7 @@ public:
         }
         g.setColour (colours::textFaint);
         g.setFont (mono (10.0f));
-        g.drawText (isBus ? juce::String ("BUS") : isBasic ? juce::String ("FOLDER") : isGroup ? juce::String ("GROUP") : juce::String (index + 1), getWidth() - 48, 4, 42, 14, juce::Justification::centredRight);
+        g.drawText (isBus ? juce::String ("BUS") : isVca ? juce::String ("VCA") : isBasic ? juce::String ("FOLDER") : isGroup ? juce::String ("GROUP") : juce::String (index + 1), getWidth() - 48, 4, 42, 14, juce::Justification::centredRight);
         if (isGroup && track)
         {
             const int n = tonkori::groups::membersOf (*track, false).size();
@@ -512,6 +501,26 @@ public:
             g.setFont (font (10.5f));
             g.drawText ("Bus " + juce::String (tonkori::routing::busNumberOf (*track) + 1) + " return", 12, 27, getWidth() - 60, 16, juce::Justification::left);
         }
+        if (isVca && track)
+        {
+            const int n = tonkori::links::vcaMembers (*track).size();
+            g.setColour (colours::textDim);
+            g.setFont (font (10.5f));
+            g.drawText ("Controls " + juce::String (n) + (n == 1 ? " track" : " tracks"), 12, 27, getWidth() - 74, 16, juce::Justification::left);
+        }
+        // the groups and VCAs it is in, small, along the foot of a track tall enough to have room
+        if (track && getHeight() >= 64 && ! chipsShown)
+        {
+            juce::StringArray tags;
+            for (auto gr : tonkori::links::groupsOf (*track)) tags.add (gr[tonkori::links::nameProp].toString());
+            for (auto* v : tonkori::links::vcasOf (*track)) tags.add (v->getName());
+            if (! tags.isEmpty())
+            {
+                g.setColour (tonkori::links::suspended (track->edit) ? colours::textFaint : colours::accent.withAlpha (0.8f));
+                g.setFont (font (9.5f));
+                g.drawText (tags.joinIntoString (" \u00b7 "), 12 + depth * groupIndent, getHeight() - 14, getWidth() - 20 - depth * groupIndent, 12, juce::Justification::left, true);
+            }
+        }
     }
 
     void resized() override
@@ -529,7 +538,7 @@ public:
         auto row = r.removeFromTop (20);
         lanes.setBounds (row.removeFromRight (24));
         row.removeFromRight (3);
-        if (isBus || isGroup)
+        if (isBus || isGroup || isVca)
         {
             row.removeFromLeft (row.getWidth() - 55);
             for (auto* b : { &mute, &solo }) { b->setBounds (row.removeFromLeft (26)); row.removeFromLeft (3); }
@@ -692,7 +701,7 @@ private:
     bool chipsShown = false;
     juce::Rectangle<int> fxInNameRow;
     tonkori::ui::FineSlider volume, pan;
-    bool resizing = false, isBus = false, isGroup = false, isBasic = false;
+    bool resizing = false, isBus = false, isGroup = false, isBasic = false, isVca = false;
     int depth = 0;
     static constexpr int groupIndent = 9;
     FoldArrow fold;
@@ -740,7 +749,7 @@ private:
         {
             const bool any = ! tonkori::automation::lanes (*track).isEmpty();
             bool automated = false;
-            for (auto* p : track->getAllAutomatableParams()) automated |= p->hasAutomationPoints();
+            for (auto* p : tonkori::automation::ownParams (*track)) automated |= p->hasAutomationPoints();
             autoLanes.setToggleState (any && ! tonkori::automation::folded (*track), juce::dontSendNotification);
             autoLanes.setColour (juce::TextButton::textColourOffId, automated ? colours::warn : colours::textDim);
         }
@@ -875,6 +884,14 @@ private:
         m.addItem (12, "Duplicate track...", track != nullptr && ! isGroup);
         if (track)
         {
+            const auto gs = tonkori::links::groupsOf (*track);
+            const auto vcas = tonkori::links::vcasOf (*track);
+            for (int i = 0; i < gs.size() && i < 9; ++i) m.addItem (40 + i, "Leave group " + gs[i][tonkori::links::nameProp].toString());
+            for (int i = 0; i < vcas.size() && i < 9; ++i) m.addItem (30 + i, "Leave " + vcas[i]->getName());
+            if (isVca) m.addItem (50, "Add the selected tracks to this VCA");
+        }
+        if (track)
+        {
             const auto c = tonkori::trackops::comment (*track);
             m.addItem (13, c.isEmpty() ? juce::String ("Comment...") : "Comment: " + (c.length() > 40 ? c.substring (0, 40) + "..." : c));
         }
@@ -914,7 +931,7 @@ private:
                 vs.selection.select (l);
             }
             if (r == 6 && vs.runCommand) { vs.selection.selectOnly (track.get()); vs.runCommand ("Import Audio / DSD..."); }
-            if (r == 7) { vs.edit.getUndoManager().beginNewTransaction ("Mute"); tonkori::safe::toggleMute (*track); }
+            if (r == 7) { vs.edit.getUndoManager().beginNewTransaction ("Mute"); tonkori::links::toggleMute (*track); }
             if (r == 8) { vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); }
             if (r == 9 && vs.runCommand) { if (! vs.selection.isSelected (track.get())) vs.selection.selectOnly (track.get()); vs.runCommand ("Arm Selected Tracks"); }
             if (r == 10 && vs.runCommand) { if (! vs.selection.isSelected (track.get())) vs.selection.selectOnly (track.get()); vs.runCommand ("Freeze Selected Tracks"); }
@@ -943,6 +960,35 @@ private:
                     if (auto copy = tonkori::trackops::duplicate (*safe->track, o)) vs.selection.selectOnly (copy.get());
                     vs.changed();
                 }), true);
+            }
+            if (r >= 30 && r < 60)
+            {
+                auto* um = &vs.edit.getUndoManager();
+                if (r < 40)
+                {
+                    if (auto* v = tonkori::links::vcasOf (*track)[r - 30]) { um->beginNewTransaction ("Leave VCA"); tonkori::links::unassign (*track, *v, um); }
+                }
+                else if (r < 50)
+                {
+                    auto gs = tonkori::links::groupsOf (*track);
+                    if (r - 40 < gs.size())
+                    {
+                        auto gr = gs[r - 40];
+                        auto ms = tonkori::links::members (vs.edit, gr);
+                        ms.removeFirstMatchingValue (track.get());
+                        um->beginNewTransaction ("Leave group");
+                        tonkori::links::setMembers (gr, ms, um);
+                    }
+                }
+                else
+                {
+                    um->beginNewTransaction ("Add to VCA");
+                    for (auto* t : vs.selection.getItemsOfType<te::AudioTrack>())
+                        if (t != track.get() && ! tonkori::groups::isBasic (*t)) tonkori::links::assign (*t, *track, um);
+                }
+                vs.changed();
+                repaint();
+                return;
             }
             if (r == 24 || r == 25)
             {
@@ -3231,7 +3277,7 @@ private:
                 if (toTrack == nullptr) continue;
                 if (toTrack == cr.from)
                 {
-                    for (auto* p : cr.from->getAllAutomatableParams())
+                    for (auto* p : tonkori::automation::ownParams (*cr.from))
                         if (p->hasAutomationPoints()) tonkori::automation::carry (*p, *p, cr.range, cr.by, drag.copy, &um);
                 }
                 else

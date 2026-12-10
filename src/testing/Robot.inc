@@ -5055,6 +5055,7 @@ private:
     int lockClips = 0, pinTracksBefore = 0;
     te::AudioTrack* pinA = nullptr; te::AudioTrack* pinB = nullptr; te::AudioTrack* pinHidden = nullptr;
     te::AudioTrack* folder = nullptr; juce::Array<te::AudioTrack*> folderKids; juce::StringArray folderOuts; int folderTracksBefore = 0;
+    juce::Array<te::AudioTrack*> linkKids; int linkTracksBefore = 0; te::AudioTrack* linkVca = nullptr;
     juce::String pinFails;
     bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
@@ -5354,6 +5355,87 @@ private:
                folder = nullptr;
                return why;
            }, 900);
+        S ("New Mix/Edit Group from two selected tracks (its dialog answered): moving one fader by 4 dB moves the other by 4 dB", [this]
+           {
+               linkTracksBefore = tracks().size();
+               edit()->getUndoManager().beginNewTransaction ("robot: link tracks");
+               edit()->ensureNumberOfAudioTracks (linkTracksBefore + 2);
+               linkKids.clear();
+               for (int i = 0; i < 2; ++i)
+               {
+                   linkKids.add (tracks()[linkTracksBefore + i]);
+                   linkKids[i]->insertWaveClip ("L", tone, { { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (3.0) }, {} }, false);
+               }
+               linkKids[1]->getVolumePlugin()->setVolumeDb (-6.0f);
+               mc.selectionManager.selectOnly (linkKids[0]);
+               mc.selectionManager.addToSelection (linkKids[1]);
+               invoke (Cmd::newLinkGroup);
+           },
+           [this]
+           {
+               auto gs = tonkori::links::groupsOf (*linkKids[0]);
+               if (gs.size() != 1 || tonkori::links::members (*edit(), gs[0]).size() != 2) return juce::String ("no group of the two tracks was made");
+               linkKids[0]->getVolumePlugin()->setVolumeDb (-4.0f);            // as the fader does: one change, with notification
+               const float other = linkKids[1]->getVolumePlugin()->getVolumeDb();
+               return std::abs (other - (-10.0f)) < 0.01f ? juce::String() : "the other fader went to " + juce::String (other, 2) + " dB, not -10 dB";
+           }, 1500);
+        S ("Mix group mute from a header button mutes both; an edit group selects the lined-up clip, and Delete removes both clips", [this]
+           {
+               if (auto* h = headerOf (linkKids[0]))
+                   if (auto* b = dynamic_cast<juce::Button*> (findChildById (h, "header.mute"))) b->triggerClick();
+           },
+           [this]
+           {
+               juce::String why;
+               for (auto* t : linkKids) if (! t->isMuted (false)) why << t->getName() << " is not muted; ";
+               if (auto* h = headerOf (linkKids[0]))
+                   if (auto* b = dynamic_cast<juce::Button*> (findChildById (h, "header.mute"))) b->triggerClick();     // (a click lands on the next message)
+               mc.selectionManager.selectOnly (linkKids[0]->getClips()[0]);
+               return why;
+           }, 900);
+        S ("Edit group: unmuting one unmutes both; the lined-up clip is selected with it, and Delete takes both", [this] {},
+           [this]
+           {
+               juce::String why;
+               for (auto* t : linkKids) if (t->isMuted (false)) why << t->getName() << " stayed muted; ";
+               if (linkKids[1]->getClips().isEmpty() || ! mc.selectionManager.isSelected (linkKids[1]->getClips()[0]))
+                   return why + "the clip on the other member was not selected";
+               if (why.isNotEmpty()) return why;
+               invoke (Cmd::deleteSel);
+               for (auto* t : linkKids) if (! t->getClips().isEmpty()) why << t->getName() << " still has its clip; ";
+               return why;
+           }, 900);
+        S ("New VCA from Selected Tracks: a VCA track that lowers both by exactly 6 dB, their faders unmoved, with a strip in the Mixer", [this]
+           {
+               edit()->getUndoManager().undo();                          // the clips back
+               mc.selectionManager.selectOnly (linkKids[0]);
+               mc.selectionManager.addToSelection (linkKids[1]);
+               invoke (Cmd::newVca);
+               linkVca = nullptr;
+               for (auto* t : tracks()) if (tonkori::links::isVca (*t)) linkVca = t;
+               if (linkVca) linkVca->getVolumePlugin()->setVolumeDb (-6.0f);
+           },
+           [this]
+           {
+               if (linkVca == nullptr) return juce::String ("no VCA track was made");
+               juce::String why;
+               const float faders[] = { -4.0f, -10.0f };
+               for (int i = 0; i < 2; ++i)
+               {
+                   auto* g = tonkori::links::gainFor (*linkKids[i], *linkVca);
+                   if (g == nullptr) { why << linkKids[i]->getName() << " is not under the VCA; "; continue; }
+                   if (std::abs (g->getVolumeDb() + 6.0f) > 0.01f) why << linkKids[i]->getName() << " is lowered " << juce::String (-g->getVolumeDb(), 2) << " dB; ";
+                   if (std::abs (linkKids[i]->getVolumePlugin()->getVolumeDb() - faders[i]) > 0.01f) why << linkKids[i]->getName() << "'s fader moved; ";
+               }
+               if (! tonkori::groups::mixerTracks (*edit()).contains (linkVca)) why << "the VCA has no mixer strip; ";
+               if (auto* h = headerOf (linkVca); h == nullptr || ! h->isVisible()) why << "the VCA has no header; ";
+               // tidy: the VCA, the group and the two tracks go
+               edit()->deleteTrack (linkVca);
+               for (auto g : tonkori::links::groupsOf (*linkKids[0])) tonkori::links::remove (*edit(), g, nullptr);
+               while (tracks().size() > linkTracksBefore) edit()->deleteTrack (tracks().getLast());
+               linkVca = nullptr;
+               return why;
+           }, 1500);
         S ("RecordLock on: Record makes no take and the transport does not record; off again, the session is as it was", [this]
            {
                lockClips = 0;

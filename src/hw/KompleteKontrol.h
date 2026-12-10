@@ -4,6 +4,7 @@
 #include "../model/Groups.h"
 #include "../model/TrackSafe.h"
 #include "../model/SoloModes.h"
+#include "../model/LinkGroups.h"
 #include "../model/Routing.h"
 
 namespace te = tracktion;
@@ -167,8 +168,8 @@ namespace tonkori::kk
                 case moveLoop:       nudgeLoop (*edit, relative (v)); break;
                 case selectedTrackVolume: if (auto* t = host.selectedTrack()) changeVolume (*t, relative (v)); break;
                 case selectedTrackPan:    if (auto* t = host.selectedTrack()) changePan (*t, relative (v)); break;
-                case selectedTrackMute:   if (auto* t = host.selectedTrack(); t != nullptr && press) { edit->getUndoManager().beginNewTransaction ("Mute"); tonkori::safe::toggleMute (*t); } break;
-                case selectedTrackSolo:   if (auto* t = host.selectedTrack(); t != nullptr && press) { tonkori::solo::press (*t); } else if (auto* t = host.selectedTrack(); t != nullptr && ! press) tonkori::solo::release (*t); break;
+                case selectedTrackMute:   if (auto* t = host.selectedTrack(); t != nullptr && press) { edit->getUndoManager().beginNewTransaction ("Mute"); tonkori::links::toggleMute (*t); } break;
+                case selectedTrackSolo:   if (auto* t = host.selectedTrack(); t != nullptr && press) { tonkori::links::soloPress (*t); } else if (auto* t = host.selectedTrack(); t != nullptr && ! press) tonkori::links::soloRelease (*t); break;
                 default:
                     if (n >= trackVolume && n < trackVolume + 8) { if (auto* t = bankTrack (n - trackVolume)) changeVolume (*t, relative (v)); }
                     else if (n >= trackPan && n < trackPan + 8) { if (auto* t = bankTrack (n - trackPan)) changePan (*t, relative (v)); }

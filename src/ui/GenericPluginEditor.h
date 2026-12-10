@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "Theme.h"
+#include "Logo.h"
 
 namespace te = tracktion;
 
@@ -65,13 +66,19 @@ namespace tonkori::ui
         bool allowWindowResizing() override                          { return false; }
         juce::ComponentBoundsConstrainer* getBoundsConstrainer() override { return nullptr; }
 
-        void paint (juce::Graphics& g) override { g.fillAll (colours::panel); }
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (colours::panel);
+            // the Tonkori tree, left of the name, as on every Tonkori plug-in
+            drawPluginMark (g, { 12.0f, 7.0f, 22.0f, 28.0f }, colours::text.withAlpha (0.82f), relief::on() ? relief::amount() : 0.0f);
+        }
 
         void resized() override
         {
             auto r = getLocalBounds().reduced (12, 8);
             auto top = r.removeFromTop (26);
             bypass.setBounds (top.removeFromRight (70));
+            top.removeFromLeft (30);                     // the mark
             title.setBounds (top);
             r.removeFromTop (6);
             if (loadIR.isVisible())
