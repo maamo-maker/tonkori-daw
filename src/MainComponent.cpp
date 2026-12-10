@@ -111,6 +111,12 @@ namespace
             { Cmd::openScore,      "Open Score",       "Clip", { KP ('s', cmdKey | altKey, 0) } },
             { Cmd::automationRead,  "Automation Read",          "Transport", {} },
             { Cmd::automationWrite, "Automation Write (Touch)", "Transport", {} },
+            { Cmd::pinTracks,     "Pin Selected Tracks",     "Track", {} },
+            { Cmd::pinAndReplace, "Pin and Replace",         "Track", {} },
+            { Cmd::unpinAll,      "Unpin All Tracks",        "Track", {} },
+            { Cmd::hideTracks,    "Hide Selected Tracks",    "Track", {} },
+            { Cmd::showAllTracks, "Show All Tracks",         "Track", {} },
+            { Cmd::trackList,     "Track List...",           "Window", { KP ('t', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::autoModeRead,  "Automation Mode: Read",  "Transport", {} },
             { Cmd::autoModeTouch, "Automation Mode: Touch", "Transport", {} },
             { Cmd::autoModeLatch, "Automation Mode: Latch", "Transport", {} },
@@ -482,6 +488,7 @@ MainComponent::~MainComponent()
     if (auto* ui = dynamic_cast<TonkoriUIBehaviour*> (&engine.getUIBehaviour())) ui->focusedEdit = nullptr;
     robot = nullptr;
     shuttle = nullptr;
+    trackListWindow = nullptr;
     autoPass = nullptr;
     if (listenOverlay) toggleListen();
     skinLight.shutdown();
@@ -701,6 +708,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     }
 
     shuttle = nullptr;                                             // it moves the old session's transport
+    trackListWindow = nullptr;                                     // it lists the old session's tracks
     autoPass = nullptr; passWasPlaying = false;                    // it listens to the old session's parameters
     freezeGuard = nullptr;                                         // it listens to the old session
     powerWindow = nullptr;                                         // it shows the old session's tracks
@@ -4896,6 +4904,99 @@ void MainComponent::showLoudness()
     loudnessWindow->setVisible (! loudnessWindow->isVisible());
 }
 
+namespace tracklistwindow
+{
+    /** Window > Track List (Pro Tools' Tracks list): every track, with Show and Pin; hidden tracks still play and record. */
+    class TrackList : public juce::Component, private juce::TableListBoxModel, private juce::Timer
+    {
+    public:
+        explicit TrackList (te::Edit& e, std::function<void()> changed) : edit (e), onChange (std::move (changed))
+        {
+            table.setModel (this);
+            table.getHeader().addColumn ("Show", 1, 50);
+            table.getHeader().addColumn ("Pin", 2, 40);
+            table.getHeader().addColumn ("Track", 3, 260);
+            table.setColour (juce::ListBox::backgroundColourId, tui::colours::bg);
+            table.setRowHeight (24);
+            addAndMakeVisible (table);
+            refresh();
+            startTimerHz (4);
+            setSize (370, 420);
+        }
+        void resized() override { table.setBounds (getLocalBounds()); }
+
+        /** For tests: the track at a row, and a click in its Show (1) or Pin (2) column. */
+        void clickCell (int row, int column) { if (row >= 0 && row < tracks.size()) toggle (row, column); }
+        int rowOf (te::Track& t) const { return tracks.indexOf (dynamic_cast<te::AudioTrack*> (&t)); }
+
+    private:
+        te::Edit& edit;
+        std::function<void()> onChange;
+        juce::TableListBox table;
+        juce::Array<te::AudioTrack*> tracks;
+        juce::String signature;
+
+        void refresh()
+        {
+            namespace gr = tonkori::groups;
+            juce::String sig;
+            auto now = te::getAudioTracks (edit);
+            for (auto* t : now) sig << t->itemID.toString() << t->getName() << (gr::isHidden (*t) ? "h" : "") << (gr::isPinned (*t) ? "p" : "") << ";";
+            if (sig == signature) return;
+            signature = sig;
+            tracks = now;
+            table.updateContent();
+            table.repaint();
+        }
+        void timerCallback() override { refresh(); }
+        void toggle (int row, int column)
+        {
+            namespace gr = tonkori::groups;
+            auto* t = tracks[row];
+            if (t == nullptr) return;
+            auto* um = &edit.getUndoManager();
+            um->beginNewTransaction (column == 1 ? "Show or hide track" : "Pin track");
+            if (column == 1) gr::setHidden (*t, ! gr::isHidden (*t), um);
+            if (column == 2) gr::setPinned (*t, ! gr::isPinned (*t), um);
+            signature.clear();
+            refresh();
+            if (onChange) onChange();
+        }
+        int getNumRows() override { return tracks.size(); }
+        void paintRowBackground (juce::Graphics& g, int row, int, int, bool selected) override
+        {
+            g.fillAll (selected ? tui::colours::panelHi : (row % 2 ? tui::colours::lane : tui::colours::laneAlt));
+        }
+        void paintCell (juce::Graphics& g, int row, int column, int w, int h, bool) override
+        {
+            namespace gr = tonkori::groups;
+            auto* t = tracks[row];
+            if (t == nullptr) return;
+            g.setColour (tui::colours::text);
+            g.setFont (tui::font (12.0f));
+            if (column == 3) { g.setColour (gr::isHidden (*t) ? tui::colours::textFaint : tui::colours::text); g.drawText (t->getName(), 6, 0, w - 8, h, juce::Justification::centredLeft); return; }
+            const bool on = column == 1 ? ! gr::isHidden (*t) : gr::isPinned (*t);
+            auto box = juce::Rectangle<float> (14.0f, 14.0f).withCentre ({ w * 0.5f, h * 0.5f });
+            g.setColour (tui::colours::line);
+            g.drawRoundedRectangle (box, 3.0f, 1.0f);
+            if (on) { g.setColour (tui::colours::accent); g.fillRoundedRectangle (box.reduced (3.0f), 2.0f); }
+        }
+        void cellClicked (int row, int column, const juce::MouseEvent&) override { if (column == 1 || column == 2) toggle (row, column); }
+    };
+}
+
+void MainComponent::showTrackList()
+{
+    if (edit == nullptr) return;
+    if (trackListWindow == nullptr)
+    {
+        auto* list = new tracklistwindow::TrackList (*edit, [this] { if (view) view->changed(); });
+        trackListWindow = std::make_unique<ToolWindow> ("Track List", list, true, commandManager.getKeyMappings());
+    }
+    trackListWindow->setVisible (! trackListWindow->isVisible());
+    if (trackListWindow->isVisible()) trackListWindow->toFront (true);
+}
+
 namespace markerlist
 {
     /** Marker list (Pro Tools memory locations / Pyramix markers tab). */
@@ -6238,6 +6339,27 @@ bool MainComponent::perform (const InvocationInfo& info)
             menuItemsChanged();
             break;
         }
+        case Cmd::pinTracks: case Cmd::pinAndReplace: case Cmd::unpinAll: case Cmd::hideTracks: case Cmd::showAllTracks:
+        {
+            namespace gr = tonkori::groups;
+            auto* um = &edit->getUndoManager();
+            const auto selected = getSelectedTracks();
+            um->beginNewTransaction ("Track list");
+            if (info.commandID == Cmd::pinAndReplace || info.commandID == Cmd::unpinAll)
+                for (auto* t : te::getAudioTracks (*edit)) gr::setPinned (*t, false, um);
+            if (info.commandID == Cmd::pinTracks || info.commandID == Cmd::pinAndReplace)
+                for (auto* t : selected) gr::setPinned (*t, true, um);
+            if (info.commandID == Cmd::hideTracks)
+                for (auto* t : selected) gr::setHidden (*t, true, um);
+            if (info.commandID == Cmd::showAllTracks)
+                for (auto* t : te::getAudioTracks (*edit)) gr::setHidden (*t, false, um);
+            int hidden = 0, pinned = 0;
+            for (auto* t : te::getAudioTracks (*edit)) { hidden += gr::isHidden (*t) ? 1 : 0; pinned += gr::isPinned (*t) ? 1 : 0; }
+            statusBar.flashMessage (juce::String (pinned) + " pinned, " + juce::String (hidden) + " hidden (hidden tracks still play and record; Window > Track List shows them all)");
+            if (view) view->changed();
+            break;
+        }
+        case Cmd::trackList: showTrackList(); break;
         case Cmd::autoModeRead: case Cmd::autoModeTouch: case Cmd::autoModeLatch: case Cmd::autoModeWrite: case Cmd::autoModeTrim:
         {
             namespace am = tonkori::automodes;
@@ -6439,6 +6561,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::insertAudioTrack, Cmd::insertInstrumentTrack, Cmd::insertMidiTrack, Cmd::insertBus }); m.addSeparator();
             add (m, { Cmd::armSelected, Cmd::soloSelected, Cmd::showVolumeAutomation });
             sub (m, "Solo Mode", { Cmd::soloLatching, Cmd::soloExclusive, Cmd::soloMomentary, Cmd::soloAfl, Cmd::soloPfl, Cmd::soloListenOutput });
+            sub (m, "Pin and Hide", { Cmd::pinTracks, Cmd::pinAndReplace, Cmd::unpinAll, Cmd::hideTracks, Cmd::showAllTracks, Cmd::trackList });
             m.addSeparator();
             add (m, { Cmd::groupTracks, Cmd::ungroupTracks, Cmd::foldGroup });
             add (m, { Cmd::separateStems });
@@ -6590,7 +6713,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::trackList, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help
         {

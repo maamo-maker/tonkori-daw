@@ -5052,7 +5052,9 @@ private:
         const auto session = tonkori::session::editFile (*edit()).getParentDirectory();
         return session.isDirectory() ? session.findChildFiles (juce::File::findFiles, true).size() : 0;
     }
-    int lockClips = 0;
+    int lockClips = 0, pinTracksBefore = 0;
+    te::AudioTrack* pinA = nullptr; te::AudioTrack* pinB = nullptr; te::AudioTrack* pinHidden = nullptr;
+    juce::String pinFails;
     bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
     double stemCancelSecs = -1.0;
@@ -5244,6 +5246,52 @@ private:
                return moved && ! stuck && played ? juce::String()
                     : juce::String ("moving at 4x ") + (moved ? "yes" : "no") + ", stuck after Stop " + (stuck ? "yes" : "no") + ", Back and Play plays " + (played ? "yes" : "no");
            }, 700);
+        S ("Track Pin: in a 40-track session, two pinned tracks stay at the top of the Edit window while it scrolls; a hidden track leaves both windows", [this]
+           {
+               pinFails.clear();
+               edit()->getUndoManager().beginNewTransaction ("robot: 40 tracks");
+               pinTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (pinTracksBefore + 40);
+               auto all = tracks();
+               pinA = all[pinTracksBefore + 12]; pinB = all[pinTracksBefore + 30];
+               mc.selectionManager.selectOnly (pinA);
+               mc.selectionManager.addToSelection (pinB);
+               invoke (Cmd::pinAndReplace);
+               mc.view->scrollY = 0; mc.view->changed();
+           },
+           [this]
+           {
+               auto* ha = headerOf (pinA); auto* hb = headerOf (pinB);
+               if (ha == nullptr || hb == nullptr) return juce::String ("the pinned tracks have no headers");
+               const int ya = ha->getY(), yb = hb->getY();
+               for (int scroll : { 400, 1500, 3000 })
+               {
+                   mc.view->scrollY = scroll; mc.view->changed();
+                   mc.arrange->resized();
+                   if (ha->getY() != ya || hb->getY() != yb || ! ha->isVisible() || ! hb->isVisible())
+                       pinFails << "scrolled " << scroll << " px: the pinned headers moved to " << ha->getY() << " and " << hb->getY() << "; ";
+               }
+               mc.view->scrollY = 0; mc.view->changed();
+               return pinFails;
+           }, 900);
+        S ("Hide a track: it leaves the Edit window and the Mixer, and Show All Tracks brings it back", [this]
+           {
+               pinHidden = tracks()[pinTracksBefore + 5];
+               mc.selectionManager.selectOnly (pinHidden);
+               invoke (Cmd::hideTracks);
+           },
+           [this]
+           {
+               juce::String why;
+               auto* hh = headerOf (pinHidden);
+               if (hh != nullptr && hh->isVisible()) why << "a hidden track still has a header; ";
+               if (tonkori::groups::visibleTracks (*edit()).contains (pinHidden)) why << "a hidden track is still listed for the mixer; ";
+               invoke (Cmd::showAllTracks);
+               if (! tonkori::groups::visibleTracks (*edit()).contains (pinHidden)) why << "Show All Tracks left it hidden; ";
+               invoke (Cmd::unpinAll);
+               while (tracks().size() > pinTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 900);
         S ("RecordLock on: Record makes no take and the transport does not record; off again, the session is as it was", [this]
            {
                lockClips = 0;

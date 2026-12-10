@@ -57,13 +57,21 @@ namespace tonkori::groups
         return r;
     }
 
-    /** Tracks to draw: those not hidden inside a folded group. */
+    // Build 50, row 12: tracks hidden from the Edit and Mixer windows (they still play and record), and tracks
+    // pinned to the top of the Edit window (they stay there while the rest scrolls). Saved with the session.
+    inline const juce::Identifier hiddenProp ("tkHidden"), pinnedProp ("tkPinned");
+    inline bool isHidden (const te::Track& t) { return (bool) t.state.getProperty (hiddenProp, false); }
+    inline bool isPinned (const te::Track& t) { return (bool) t.state.getProperty (pinnedProp, false); }
+    inline void setHidden (te::Track& t, bool h, juce::UndoManager* um) { if (h) t.state.setProperty (hiddenProp, true, um); else t.state.removeProperty (hiddenProp, um); }
+    inline void setPinned (te::Track& t, bool p, juce::UndoManager* um) { if (p) t.state.setProperty (pinnedProp, true, um); else t.state.removeProperty (pinnedProp, um); }
+
+    /** Tracks to draw: those not hidden, and not inside a folded group. */
     inline juce::Array<te::AudioTrack*> visibleTracks (te::Edit& e)
     {
         juce::Array<te::AudioTrack*> r;
         for (auto* t : te::getAudioTracks (e))
         {
-            bool hidden = false;
+            bool hidden = isHidden (*t);
             int guard = 0;
             for (auto* g = groupOf (*t); g != nullptr && guard++ < 32; g = groupOf (*g))
                 hidden = hidden || isFolded (*g);

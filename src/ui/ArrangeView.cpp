@@ -113,12 +113,23 @@ namespace
 
     int laneRowHeight (const ViewState& vs, te::AudioTrack& t) { return juce::jmax (34, (int) (vs.getTrackHeight (t) * 0.62)); }
 
+    /** The pinned tracks' rows end here (they sit under the video row and do not scroll); 0 when none is pinned. */
+    int pinnedBottom (const ViewState& vs);
+
     std::vector<Row> layoutRows (const ViewState& vs)
     {
         std::vector<Row> r;
-        int y = videoHeight (vs) - vs.scrollY;
-        for (auto* t : visibleTracks (vs.edit))
+        // pinned tracks first, from the top, not scrolled (Pro Tools' Track Pin); then the rest, scrolled below them
+        auto all = visibleTracks (vs.edit);
+        juce::Array<te::AudioTrack*> pinned, rest;
+        for (auto* t : all) (tonkori::groups::isPinned (*t) ? pinned : rest).add (t);
+        int y = videoHeight (vs);
+        bool inPinned = true;
+        auto order = pinned;
+        order.addArray (rest);
+        for (auto* t : order)
         {
+            if (inPinned && ! tonkori::groups::isPinned (*t)) { inPinned = false; y -= vs.scrollY; }
             const int h = vs.getTrackHeight (*t);
             r.push_back ({ t, 0, y, h });
             y += h;
@@ -137,7 +148,26 @@ namespace
                 y += automationRowHeight;
             }
         }
+        // rows scrolled wholly under the pinned ones are not there (nothing to draw, nothing to hit)
+        const int pb = pinnedBottom (vs);
+        if (pb > 0)
+            r.erase (std::remove_if (r.begin(), r.end(), [pb] (const Row& row) { return ! tonkori::groups::isPinned (*row.track) && row.y + row.h <= pb; }), r.end());
         return r;
+    }
+
+    int pinnedBottom (const ViewState& vs)
+    {
+        int y = 0;
+        bool any = false;
+        for (auto* t : visibleTracks (vs.edit))
+            if (tonkori::groups::isPinned (*t))
+            {
+                any = true;
+                y += vs.getTrackHeight (*t);
+                if (tonkori::takes::lanesShown (*t)) for (int lane = 1, n = tonkori::takes::numLanes (*t); lane <= n; ++lane) y += laneRowHeight (vs, *t);
+                if (! tonkori::automation::folded (*t)) y += automationRowHeight * tonkori::automation::lanes (*t).size();
+            }
+        return any ? videoHeight (vs) + y : 0;
     }
 
     // Gain line display range: +12 dB at the top of the waveform, -36 dB at the bottom.
@@ -785,6 +815,8 @@ private:
             safeMenu.addItem (22, "Record safe (cannot be armed)", ! isGroup && ! isBus, tonkori::safe::recordSafe (*track));
             safeMenu.addItem (23, "Lock its record arm as it is (RecordLock)", ! isGroup && ! isBus, tonkori::safe::armLocked (*track));
             m.addSubMenu ("Safe and lock", safeMenu);
+            m.addItem (24, "Pin to the top", true, tonkori::groups::isPinned (*track));
+            m.addItem (25, "Hide (it still plays; Window > Track List shows it)");
         }
         m.addItem (12, "Duplicate track...", track != nullptr && ! isGroup);
         if (track)
@@ -857,6 +889,14 @@ private:
                     if (auto copy = tonkori::trackops::duplicate (*safe->track, o)) vs.selection.selectOnly (copy.get());
                     vs.changed();
                 }), true);
+            }
+            if (r == 24 || r == 25)
+            {
+                vs.edit.getUndoManager().beginNewTransaction (r == 24 ? "Pin track" : "Hide track");
+                if (r == 24) tonkori::groups::setPinned (*track, ! tonkori::groups::isPinned (*track), &vs.edit.getUndoManager());
+                else tonkori::groups::setHidden (*track, true, &vs.edit.getUndoManager());
+                vs.changed();
+                return;
             }
             if (r >= 20 && r <= 23)
             {
@@ -1237,6 +1277,14 @@ public:
             else if (r.lane > 0) { if (auto* lh = laneHeaders[li++]) lh->setBounds (0, r.y, getWidth(), r.h); }
             else if (auto* ah = autoHeaders[ai++]) ah->setBounds (0, r.y, getWidth(), r.h);
             y = r.y + r.h;
+        }
+        // pinned tracks' headers over the ones scrolled under them; headers whose rows are not laid out are hidden
+        std::set<te::AudioTrack*> laidOut;
+        for (auto& r : rows) if (r.lane == 0) laidOut.insert (r.track);
+        for (auto* h : headers)
+        {
+            h->setVisible (laidOut.count (h->getTrack()) > 0);
+            if (h->getTrack() != nullptr && tonkori::groups::isPinned (*h->getTrack())) h->toFront (false);
         }
         addTrack.setBounds (10, y + 8, getWidth() - 20, 26);
 
@@ -2048,7 +2096,30 @@ public:
     //==============================================================================
     void paint (juce::Graphics& g) override
     {
-        auto ls = lanes();
+        // pinned tracks (Track Pin) stay at the top: the rows scrolled under them are drawn clipped below them,
+        // then the pinned rows on top
+        const int pb = pinnedBottom (vs);
+        if (pb <= 0) { paintRows (g, lanes(), true); return; }
+        auto all = lanes();
+        std::vector<Row> pinnedRows, rest;
+        for (auto& r : all) (tonkori::groups::isPinned (*r.track) ? pinnedRows : rest).push_back (r);
+        {
+            juce::Graphics::ScopedSaveState ss (g);
+            g.excludeClipRegion ({ 0, videoHeight (vs), getWidth(), pb - videoHeight (vs) });
+            paintRows (g, all, true);
+        }
+        {
+            juce::Graphics::ScopedSaveState ss (g);
+            g.reduceClipRegion ({ 0, videoHeight (vs), getWidth(), pb - videoHeight (vs) });
+            paintRows (g, pinnedRows, false);
+        }
+        g.setColour (colours::lineStrong);
+        g.drawHorizontalLine (pb - 1, 0.0f, (float) getWidth());          // where the pinned tracks end
+    }
+
+    void paintRows (juce::Graphics& g, const std::vector<Row>& ls, bool fullFloor)
+    {
+        juce::ignoreUnused (fullFloor);
         {
             // the floor below the last track is structure: the material shows there
             const int floorY = ls.empty() ? 0 : ls.back().y + ls.back().h;

@@ -826,3 +826,35 @@ namespace automodetest
         juce::ignoreUnused (original);
     }
 }
+
+// Build 50, row 12: hidden and pinned tracks. A hidden track plays as before; both survive save and reopen.
+namespace pinhidetest
+{
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace gr = tonkori::groups;
+        const auto file = dir.getChildFile ("pinhide.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (2);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto* a = te::getAudioTracks (*edit)[0];
+        auto* b = te::getAudioTracks (*edit)[1];
+        a->insertWaveClip ("a", safetest::tone (dir.getChildFile ("pin-a.wav"), 440.0), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        b->insertWaveClip ("b", safetest::tone (dir.getChildFile ("pin-b.wav"), 900.0), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        const auto shown = renderEdit (engine, *edit, dir.getChildFile ("pin-shown.wav"), 48000.0, 1.0);
+        gr::setHidden (*b, true, nullptr);
+        gr::setPinned (*a, true, nullptr);
+        const auto hidden = renderEdit (engine, *edit, dir.getChildFile ("pin-hidden.wav"), 48000.0, 1.0);
+        double diff = 0;
+        for (int c = 0; c < std::min (shown.getNumChannels(), hidden.getNumChannels()); ++c)
+            for (int i = 0; i < std::min (shown.getNumSamples(), hidden.getNumSamples()); ++i) diff = std::max (diff, (double) std::abs (shown.getSample (c, i) - hidden.getSample (c, i)));
+        check (diff == 0.0 && hidden.getNumSamples() > 0, "Hide track: the hidden track's audio is unchanged against a render with it shown (bit for bit)");
+        check (! gr::visibleTracks (*edit).contains (b) && gr::visibleTracks (*edit).contains (a), "Hide track: it leaves the list the Edit and Mixer windows draw");
+        te::EditFileOperations (*edit).writeToFile (file, false);
+        auto again = te::loadEditFromFile (engine, file);
+        check (again != nullptr && gr::isPinned (*te::getAudioTracks (*again)[0]) && gr::isHidden (*te::getAudioTracks (*again)[1]),
+               "Pin and hide: both are saved and reopened");
+    }
+}
