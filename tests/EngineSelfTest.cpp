@@ -917,6 +917,11 @@ int main (int argc, char* argv[])
                 polyaratest::tests (engine, dir);
                 stemcanceltest::tests();
             }
+            if (all || only.contains ("67"))
+            {
+                std::cout << "[67] Build 50: track comments, Duplicate Tracks with options, the Missing Plug-ins report" << std::endl;
+                trackopstest::tests (engine, dir);
+            }
         };
         if (! only.isEmpty())
         {

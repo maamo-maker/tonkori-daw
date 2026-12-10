@@ -54,6 +54,7 @@ namespace
             { Cmd::exportMidi,        "Export MIDI File...",             "File", {} },
             { Cmd::exportMarkers,     "Export Markers (CSV)...",         "File", {} },
             { Cmd::exportClipList,    "Export Clip List (CSV)...",       "File", {} },
+            { Cmd::missingPlugins,    "Missing Plug-ins Report...",      "File", {} },
             { Cmd::sessionInfo,       "Session Info...",                 "File", { KP ('i', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::revealSession,     "Reveal Session in Finder",        "File", {} },
             { Cmd::showTempoTrack,    "Show Tempo Track",                "View", {} },
@@ -1410,6 +1411,17 @@ void MainComponent::runFileCommand (int cmd)
                 statusBar.flashMessage (tonkori::session::exportMarkersCsv (*edit, f) ? "Markers written to " + f.getFileName() : "Could not write the markers");
             });
             break;
+
+        case Cmd::missingPlugins:
+        {
+            // plain text in a window, with Copy: the plug-ins this Mac could not find, by track and insert
+            const auto text = tonkori::trackops::missingReport (tonkori::trackops::missingPlugins (*edit), current.getFileNameWithoutExtension());
+            auto* aw = new juce::AlertWindow ("Missing Plug-ins", text, juce::MessageBoxIconType::NoIcon, this);
+            aw->addButton ("OK", 0, juce::KeyPress (juce::KeyPress::returnKey));
+            aw->addButton ("Copy the report", 1);
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([text] (int r) { if (r == 1) juce::SystemClipboard::copyTextToClipboard (text); }), true);
+            break;
+        }
 
         case Cmd::exportClipList:
             saveDialog ("Export clip list", current.getSiblingFile (current.getFileNameWithoutExtension() + " clips.csv"), "*.csv", [this] (juce::File f)
@@ -5600,7 +5612,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::burnCd:        burnCd(); break;
         case Cmd::revertToSaved: case Cmd::closeSession: case Cmd::saveCopy: case Cmd::saveCopyWithMedia: case Cmd::saveTemplate:
         case Cmd::importMidi: case Cmd::importTracks: case Cmd::exportClips: case Cmd::exportMidi: case Cmd::exportMarkers:
-        case Cmd::exportClipList: case Cmd::sessionInfo: case Cmd::revealSession:
+        case Cmd::exportClipList: case Cmd::missingPlugins: case Cmd::sessionInfo: case Cmd::revealSession:
             runFileCommand (info.commandID); break;
         case Cmd::saveAs:        saveSessionAs(); break;
         case Cmd::importAudio:   importAudio(); break;
@@ -6005,7 +6017,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
             sub (m, "Export", { Cmd::exportAudio, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
-                                Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::exportDdp, Cmd::exportCdWav });
+                                Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
             add (m, { Cmd::sessionInfo, Cmd::revealSession });

@@ -1,3 +1,4 @@
+#include "../model/TrackOps.h"
 #include "ArrangeView.h"
 #include "model/SessionFiles.h"
 #include "ui/ContextMenu.h"
@@ -765,7 +766,12 @@ private:
             }
         }
         m.addSeparator();
-        m.addItem (12, "Duplicate track", track != nullptr && ! isGroup);
+        m.addItem (12, "Duplicate track...", track != nullptr && ! isGroup);
+        if (track)
+        {
+            const auto c = tonkori::trackops::comment (*track);
+            m.addItem (13, c.isEmpty() ? juce::String ("Comment...") : "Comment: " + (c.length() > 40 ? c.substring (0, 40) + "..." : c));
+        }
         m.addSubMenu ("New track", vs.commandMenu ({ "Insert Audio Track", "New Instrument Track...", "Insert MIDI Track", "Insert Bus" }));
         if (track)
         {
@@ -810,14 +816,41 @@ private:
                 if (auto* g = isGroup ? track.get() : tonkori::groups::groupOf (*track)) { tonkori::groups::setFolded (*g, ! tonkori::groups::isFolded (*g)); vs.changed(); }
             if (r == 12)
             {
-                // a copy under it: its clips, plug-ins, sends and output, in its group if it has one
-                vs.edit.getUndoManager().beginNewTransaction ("Duplicate track");
-                if (auto copy = vs.edit.copyTrack (track.get(), te::TrackInsertPoint (nullptr, track.get())))
+                // a copy under it: its clips, plug-ins, sends and output, in its group if it has one; what else comes
+                // along is asked (Pro Tools' Duplicate Tracks), everything by default, as before build 50
+                auto* aw = new juce::AlertWindow ("Duplicate track", "A copy of " + track->getName() + " right under it, with its clips, plug-ins, sends and output.",
+                                                  juce::MessageBoxIconType::NoIcon, this);
+                aw->addComboBox ("comments", { "Copy its comment", "Leave its comment out" }, "Comment");
+                aw->addComboBox ("warp", { "Copy the clips' warp settings", "Clips play their original audio (no warp)" }, "Warp");
+                aw->addComboBox ("ara", { "Copy the clips' ARA editors", "Leave the ARA editors out" }, "ARA");
+                aw->addButton ("Duplicate", 1, juce::KeyPress (juce::KeyPress::returnKey));
+                aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+                aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<TrackHeader> (this), aw] (int ok)
                 {
-                    copy->setName (track->getName() + " copy");
-                    vs.selection.selectOnly (copy.get());
-                }
-                vs.changed();
+                    if (ok == 0 || safe == nullptr || ! safe->track) return;
+                    tonkori::trackops::DuplicateOptions o;
+                    o.comments = aw->getComboBoxComponent ("comments")->getSelectedItemIndex() == 0;
+                    o.warp = aw->getComboBoxComponent ("warp")->getSelectedItemIndex() == 0;
+                    o.ara = aw->getComboBoxComponent ("ara")->getSelectedItemIndex() == 0;
+                    auto& vs = safe->vs;
+                    vs.edit.getUndoManager().beginNewTransaction ("Duplicate track");
+                    if (auto copy = tonkori::trackops::duplicate (*safe->track, o)) vs.selection.selectOnly (copy.get());
+                    vs.changed();
+                }), true);
+            }
+            if (r == 13)
+            {
+                auto* aw = new juce::AlertWindow ("Comment for " + track->getName(), "Saved with the session; shown in this menu.", juce::MessageBoxIconType::NoIcon, this);
+                aw->addTextEditor ("comment", tonkori::trackops::comment (*track));
+                aw->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+                aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+                aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<TrackHeader> (this), aw] (int ok)
+                {
+                    if (ok == 0 || safe == nullptr || ! safe->track) return;
+                    safe->vs.edit.getUndoManager().beginNewTransaction ("Track comment");
+                    tonkori::trackops::setComment (*safe->track, aw->getTextEditorContents ("comment"), &safe->vs.edit.getUndoManager());
+                    safe->vs.changed();
+                }), true);
             }
             if (r >= 100) { track->setColour (colours::trackColour (r - 100)); track->state.setProperty ("tkColourSlot", r - 100, nullptr); vs.changed(); }
         });

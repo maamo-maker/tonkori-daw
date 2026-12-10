@@ -5274,18 +5274,18 @@ private:
                tracksAtMenu = tracks().size();
                firstPitch = tracks().indexOf (midiTrack);
                shown = rightClick (*h, { 30.0f, 10.0f });
-               chooseIn (shown, "Duplicate track");
+               chooseIn (shown, "Duplicate track...");
            },
            [this]
            {
-               const auto lacks = menuLacks (shown, "track.header", { "Capture MIDI", "Duplicate track", "Group Tracks", "Rename", "Delete track" });
+               const auto lacks = menuLacks (shown, "track.header", { "Capture MIDI", "Duplicate track...", "Comment...", "Group Tracks", "Rename", "Delete track" });
                if (lacks.isNotEmpty()) return lacks;
                const bool copied = tracks().size() == tracksAtMenu + 1 && firstPitch + 1 < tracks().size()
                                    && tracks()[firstPitch + 1]->getName() == tracks()[firstPitch]->getName() + " copy"
                                    && tracks()[firstPitch + 1]->getClips().size() == tracks()[firstPitch]->getClips().size();
                edit()->getUndoManager().undo();
                return copied && tracks().size() == tracksAtMenu ? juce::String() : juce::String ("no copy with its clips under it (or undo left it)");
-           }, 600);
+           }, 1200);
         S ("Show the mixer", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); }, [] { return juce::String(); }, 800);
         S ("Right-click a mixer fader: the channel's menu opens and the fader stays where it was", [this]
            {

@@ -2,6 +2,7 @@
 
 #include "../src/notes/Poly.h"
 #include "../src/stems/Separator.h"
+#include "../src/model/TrackOps.h"
 
 namespace polytest
 {
@@ -212,5 +213,82 @@ namespace stemcanceltest
         check (r.cancelled && pressed > 0 && after < 5.0,
                "Separate Stems: a Cancel while the model runs stops it in " + juce::String (after, 2) + " s (under 5 s; the window waits up to 30 s)");
         check (r.audio.empty(), "Separate Stems: a cancelled separation returns no stems");
+    }
+}
+
+// Build 50, rows 1 and 11: track comments, Duplicate Tracks with options, the Missing Plug-ins report.
+namespace trackopstest
+{
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace ops = tonkori::trackops;
+        const auto file = dir.getChildFile ("trackops.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (1);
+        auto* t = te::getAudioTracks (*edit)[0];
+        t->setName ("Vox");
+        auto& um = edit->getUndoManager();
+
+        // comment: edit, undo, redo, save, reopen
+        um.beginNewTransaction ("Track comment");
+        ops::setComment (*t, "  double the chorus  ", &um);
+        const bool set = ops::comment (*t) == "double the chorus";
+        um.undo();
+        const bool undone = ops::comment (*t).isEmpty();
+        um.redo();
+        const bool redone = ops::comment (*t) == "double the chorus";
+        te::EditFileOperations (*edit).writeToFile (file, false);
+        auto again = te::loadEditFromFile (engine, file);
+        const bool reopened = again != nullptr && ops::comment (*te::getAudioTracks (*again)[0]) == "double the chorus";
+        check (set && undone && redone && reopened, juce::String ("Track comment: right after the edit, Undo, Redo, save and reopen (")
+                                                    + (set ? "set " : "NOT set ") + (undone ? "undone " : "NOT undone ") + (redone ? "redone " : "NOT redone ")
+                                                    + (reopened ? "reopened)" : "NOT reopened)"));
+
+        // duplicate: a clip with warp markers; defaults copy everything (as before), each option changes what it names
+        const auto wav = dir.getChildFile ("trackops.wav");
+        {
+            juce::AudioBuffer<float> b (1, 48000);
+            for (int i = 0; i < 48000; ++i) b.setSample (0, i, 0.2f * std::sin (0.05f * (float) i));
+            juce::WavAudioFormat fmt;
+            wav.deleteFile();
+            if (auto os = wav.createOutputStream())
+                if (std::unique_ptr<juce::AudioFormatWriter> w (fmt.createWriterFor (os.get(), 48000.0, 1, 24, {}, 0)); w != nullptr)
+                { os.release(); w->writeFromAudioSampleBuffer (b, 0, 48000); }
+        }
+        auto clip = t->insertWaveClip ("take", wav, { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        tonkori::tempo::setMarkers (*clip, { { 0.25, 0.30 }, { 0.5, 0.5 } }, nullptr);
+        um.beginNewTransaction ("Duplicate track");
+        auto full = ops::duplicate (*t, {});
+        auto* fc = full != nullptr ? dynamic_cast<te::AudioClipBase*> (dynamic_cast<te::AudioTrack*> (full.get())->getClips().getFirst()) : nullptr;
+        check (full != nullptr && full->getName() == "Vox copy" && ops::comment (*full) == "double the chorus"
+                 && fc != nullptr && tonkori::tempo::markers (*fc).size() == 2 && te::getAudioTracks (*edit)[1] == full.get(),
+               "Duplicate track, every option on: the copy sits under the track with its name, comment, clip and warp markers (today's behaviour)");
+        ops::DuplicateOptions o;
+        o.comments = false; o.warp = false;
+        auto bare = ops::duplicate (*t, o);
+        auto* bc = bare != nullptr ? dynamic_cast<te::AudioClipBase*> (dynamic_cast<te::AudioTrack*> (bare.get())->getClips().getFirst()) : nullptr;
+        check (bare != nullptr && ops::comment (*bare).isEmpty() && bc != nullptr && tonkori::tempo::markers (*bc).empty()
+                 && tonkori::tempo::markers (*clip).size() == 2 && ops::comment (*t) == "double the chorus",
+               "Duplicate track without comment and warp: the copy has neither; the original keeps both");
+        ops::DuplicateOptions noAra;
+        noAra.ara = false;
+        clip->setTimeStretchMode (te::TimeStretcher::ara);
+        auto plain = ops::duplicate (*t, noAra);
+        auto* pc = plain != nullptr ? dynamic_cast<te::AudioClipBase*> (dynamic_cast<te::AudioTrack*> (plain.get())->getClips().getFirst()) : nullptr;
+        check (pc != nullptr && ! pc->isUsingARA() && clip->isUsingARA(), "Duplicate track without ARA: the copy's clip has no ARA editor; the original's stays");
+        um.undo();
+        check (te::getAudioTracks (*edit).size() == 1, "Duplicate track: one Undo removes the copies made in the step");
+
+        // the report: a plug-in this machine does not have
+        juce::PluginDescription d;
+        d.name = "Nowhere Verb"; d.manufacturerName = "Nobody Audio"; d.pluginFormatName = "VST3";
+        d.fileOrIdentifier = "/Library/Audio/Plug-Ins/VST3/Nowhere Verb.vst3"; d.uniqueId = 0x4e6f7768;
+        if (auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d)) t->pluginList.insertPlugin (p, 0, nullptr);
+        const auto missing = ops::missingPlugins (*edit);
+        const auto text = ops::missingReport (missing, "Song");
+        check (missing.size() == 1 && text.contains ("Vox, insert 1: Nowhere Verb (Nobody Audio, VST3)"),
+               "Missing Plug-ins report: an unfound plug-in is listed by track and insert, as plain text (" + juce::String ((int) missing.size()) + " found: " + text.fromFirstOccurrenceOf ("\n\n", false, false).upToFirstOccurrenceOf ("\n", false, false) + ")");
+        check (ops::missingReport ({}, "Song").contains ("Every plug-in"), "Missing Plug-ins report: says so when nothing is missing");
     }
 }

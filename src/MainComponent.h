@@ -46,6 +46,7 @@
 #include "model/GainLine.h"
 #include "model/Takes.h"
 #include "model/TrackOrder.h"
+#include "model/TrackOps.h"
 #include "engine/Power.h"
 #include "ui/PowerPanel.h"
 #include "ui/AssistantPanel.h"
@@ -129,7 +130,7 @@ namespace Cmd
         automationRead, automationWrite, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
-        exportClips, exportMidi, exportMarkers, exportClipList, sessionInfo, revealSession,
+        exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
         showTempoTrack,
         // CD mastering and delivery
         showCdStrip, cdWindow, exportDdp, exportCdWav, importDdp, verifyDdp, burnCd,
