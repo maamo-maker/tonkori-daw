@@ -1,0 +1,180 @@
+// Build 49: polyphonic notes (Tonkori Notes grown toward RipX), and stem separation helpers.
+
+#include "../src/notes/Poly.h"
+
+namespace polytest
+{
+    namespace pl = tonkori::notes::poly;
+
+    /** Level (dB) of a frequency over [t0, t1] s, by a Hann-windowed single-bin DFT. */
+    inline double levelAt (const juce::AudioBuffer<float>& b, double fs, double hz, double t0, double t1)
+    {
+        const int i0 = (int) (t0 * fs), i1 = juce::jmin (b.getNumSamples(), (int) (t1 * fs));
+        double re = 0, im = 0, wsum = 0;
+        for (int i = i0; i < i1; ++i)
+        {
+            const double w = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * (i - i0) / (double) (i1 - i0));
+            double x = 0;
+            for (int ch = 0; ch < b.getNumChannels(); ++ch) x += b.getSample (ch, i);
+            x /= b.getNumChannels();
+            const double ph = juce::MathConstants<double>::twoPi * hz * i / fs;
+            re += w * x * std::cos (ph); im += w * x * std::sin (ph);
+            wsum += w;
+        }
+        return 20.0 * std::log10 (2.0 * std::hypot (re, im) / wsum + 1e-12);
+    }
+
+    /** A C major chord (C4 E4 G4), ten harmonics each, from 0.1 s to 1.9 s, with a faint noise floor. */
+    inline juce::AudioBuffer<float> chord (double fs)
+    {
+        const int n = (int) (2.0 * fs);
+        juce::AudioBuffer<float> b (2, n);
+        b.clear();
+        juce::Random r (5);
+        const double f[] = { 261.6256, 329.6276, 391.9954 };
+        for (int i = 0; i < n; ++i)
+        {
+            const double t = i / fs;
+            double v = 0;
+            if (t > 0.1 && t < 1.9)
+            {
+                const double env = juce::jmin (1.0, (t - 0.1) / 0.01) * juce::jmin (1.0, (1.9 - t) / 0.05) * (1.0 - 0.2 * (t - 0.1));
+                for (int k = 0; k < 3; ++k)
+                    for (int h = 1; h <= 10; ++h)
+                        v += env * 0.08 / h * std::sin (juce::MathConstants<double>::twoPi * f[k] * h * t + k * 0.7 + h * 0.3);
+            }
+            v += (r.nextDouble() - 0.5) * 2.0e-4;
+            b.setSample (0, i, (float) v);
+            b.setSample (1, i, (float) v);
+        }
+        return b;
+    }
+
+    inline void tests()
+    {
+        const double fs = 48000.0;
+        const auto src = chord (fs);
+        auto mono = pl::monoOf (src);
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        auto a = pl::analyse (mono.data(), (juce::int64) mono.size(), fs);
+        const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+        juce::StringArray found;
+        for (auto& n : a.notes) found.add (tonkori::notes::noteName (n.pitch));
+        check (found.joinIntoString (" ") == "C4 E4 G4", "Poly notes: the three notes of a C major chord are found (" + found.joinIntoString (" ") + ", "
+                                                         + juce::String ((int) ms) + " ms for 2 s)");
+        if (a.notes.size() != 3) return;
+        // their fundamentals followed within a few cents
+        bool steady = true;
+        const double want[] = { 261.6256, 329.6276, 391.9954 };
+        for (size_t i = 0; i < 3; ++i)
+        {
+            auto f = a.notes[i].f0;
+            std::nth_element (f.begin(), f.begin() + (long) f.size() / 2, f.end());
+            steady = steady && std::abs (1200.0 * std::log2 (f[f.size() / 2] / want[i])) < 5.0;
+        }
+        check (steady, "Poly notes: each note's fundamental is followed within 5 cents");
+
+        auto out = src;
+        pl::render (out, a);
+        bool same = true;
+        for (int ch = 0; ch < 2; ++ch)
+            same = same && std::memcmp (out.getReadPointer (ch), src.getReadPointer (ch), sizeof (float) * (size_t) src.getNumSamples()) == 0;
+        check (same, "Poly notes: with nothing edited, the audio comes out bit for bit");
+
+        auto lv = [&] (const juce::AudioBuffer<float>& b, double hz) { return levelAt (b, fs, hz, 0.6, 1.4); };
+        const double C = lv (src, want[0]), E = lv (src, want[1]), G = lv (src, want[2]);
+
+        {   // mute E: it goes; C and G stay
+            auto e = a; e.notes[1].muted = true;
+            auto o = src; pl::render (o, e);
+            const double dE = lv (o, want[1]) - E, dC = lv (o, want[0]) - C, dG = lv (o, want[2]) - G;
+            check (dE < -20.0 && std::abs (dC) < 1.0 && std::abs (dG) < 1.0,
+                   "Poly notes: mute E inside the chord: E falls " + juce::String (-dE, 1) + " dB; C and G move " + juce::String (dC, 2) + " and " + juce::String (dG, 2) + " dB");
+        }
+        {   // E up a semitone to F: F sounds where E was, as loud; E is gone; C and G stay
+            auto e = a; e.notes[1].shift = 1.0;
+            auto o = src; pl::render (o, e);
+            const double F = lv (o, 349.2282), dE = lv (o, want[1]) - E, dC = lv (o, want[0]) - C, dG = lv (o, want[2]) - G;
+            check (std::abs (F - E) < 3.0 && dE < -20.0 && std::abs (dC) < 1.0 && std::abs (dG) < 1.0,
+                   "Poly notes: E moved up to F inside the chord: F at " + juce::String (F - E, 1) + " dB of E's level, E falls " + juce::String (-dE, 1)
+                   + " dB, C and G move " + juce::String (dC, 2) + " and " + juce::String (dG, 2) + " dB");
+        }
+        {   // G 6 dB down
+            auto e = a; e.notes[2].gainDb = -6.0f;
+            auto o = src; pl::render (o, e);
+            const double dG = lv (o, want[2]) - G, dC = lv (o, want[0]) - C;
+            check (std::abs (dG + 6.0) < 1.0 && std::abs (dC) < 1.0, "Poly notes: G 6 dB down inside the chord: " + juce::String (dG, 2) + " dB (C " + juce::String (dC, 2) + " dB)");
+        }
+        {   // C's second harmonic 12 dB down: its colour changes, its fundamental does not
+            auto e = a; e.notes[0].harmDb[1] = -12.0f;
+            auto o = src; pl::render (o, e);
+            const double d2 = lv (o, want[0] * 2) - lv (src, want[0] * 2), d1 = lv (o, want[0]) - C;
+            check (std::abs (d2 + 12.0) < 2.0 && std::abs (d1) < 1.0,
+                   "Poly notes: C's 2nd harmonic 12 dB down: " + juce::String (d2, 2) + " dB; its fundamental " + juce::String (d1, 2) + " dB");
+        }
+        {   // outside the edited note, bit for bit (the noise before the chord starts)
+            auto e = a; e.notes[1].gainDb = -6.0f;
+            auto o = src; pl::render (o, e);
+            const int before = (int) (0.02 * fs);
+            check (std::memcmp (o.getReadPointer (0), src.getReadPointer (0), sizeof (float) * (size_t) before) == 0,
+                   "Poly notes: where no edited note sounds, the audio is untouched, bit for bit");
+        }
+    }
+}
+
+namespace polyaratest
+{
+    /** The plug-in's polyphonic mode, through ARA in the engine: a C major chord on a clip, E muted inside it
+        (TONKORI_NOTES_TEST_POLY_MUTE): E goes, C and G stay. */
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+       #if TRACKTION_ENABLE_ARA
+        const auto file = findNotesPlugin();
+        if (! file.exists()) { std::cout << "        (plug-in not built here)" << std::endl; return; }
+        juce::VST3PluginFormat vst3;
+        juce::OwnedArray<juce::PluginDescription> types;
+        vst3.findAllTypesForFile (types, file.getFullPathName());
+        if (types.isEmpty()) { check (false, "Notes plug-in (every voice): loads"); return; }
+        engine.getPluginManager().knownPluginList.addType (*types[0]);
+        const double fs = 48000.0;
+        const auto chordBuf = polytest::chord (fs);
+        auto src = dir.getChildFile ("poly_ara_src.wav");
+        writeWav (src, chordBuf, fs, 32);
+        auto edit = newEdit (engine, dir, "poly_ara", 1);
+        auto* track = te::getAudioTracks (*edit)[0];
+        auto clip = track->insertWaveClip ("chord", src, { { 0_tp, te::TimePosition::fromSeconds (2.0) } }, false);
+        if (clip == nullptr) { check (false, "Notes plug-in (every voice): clip"); return; }
+        clip->araPluginDescription = *types[0];
+        clip->setTimeStretchMode (te::TimeStretcher::ara);
+        setenv ("TONKORI_NOTES_TEST_POLY_MUTE", "64", 1);
+        const bool ok = clip->setupARA (true);
+        for (int i = 0; i < 80; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);     // analyses and the render
+        unsetenv ("TONKORI_NOTES_TEST_POLY_MUTE");
+        check (ok && clip->isUsingARA(), "Notes plug-in (every voice): the engine opens the chord in Tonkori Notes");
+        auto out = renderEdit (engine, *edit, dir.getChildFile ("poly_ara_out.wav"), fs, 2.0);
+        auto lv = [&] (const juce::AudioBuffer<float>& b, double hz) { return polytest::levelAt (b, fs, hz, 0.6, 1.4); };
+        const double dE = lv (out, 329.6276) - lv (chordBuf, 329.6276), dC = lv (out, 261.6256) - lv (chordBuf, 261.6256), dG = lv (out, 391.9954) - lv (chordBuf, 391.9954);
+        // Optional: the editor on screen in its polyphonic view (TONKORI_NOTES_SHOW_EDITOR=seconds), for a picture taken from outside
+        if (const int secs = juce::SystemStats::getEnvironmentVariable ("TONKORI_NOTES_SHOW_EDITOR", {}).getIntValue(); secs > 0)
+            if (auto proxy = clip->getARAProxy())
+                if (auto* ep = proxy->getPlugin())
+                    if (auto* inst = ep->getAudioPluginInstance())
+                        if (auto* ed = inst->createEditorIfNeeded())
+                        {
+                            juce::DocumentWindow w ("Tonkori Notes", juce::Colours::black, juce::DocumentWindow::closeButton);
+                            w.setUsingNativeTitleBar (false);
+                            w.setContentNonOwned (ed, true);
+                            w.setTopLeftPosition (0, 0);
+                            w.setVisible (true);
+                            juce::MessageManager::getInstance()->runDispatchLoopUntil (secs * 1000);
+                            w.clearContentComponent();
+                            delete ed;
+                        }
+        check (dE < -20.0 && std::abs (dC) < 1.0 && std::abs (dG) < 1.0,
+               "Notes plug-in (every voice): E muted inside the chord plays back without it (E " + juce::String (dE, 1) + " dB, C " + juce::String (dC, 2)
+               + " dB, G " + juce::String (dG, 2) + " dB)");
+       #else
+        juce::ignoreUnused (engine, dir);
+       #endif
+    }
+}

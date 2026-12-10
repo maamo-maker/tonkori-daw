@@ -1,5 +1,7 @@
 #include <map>
 #include "MainComponent.h"
+#include "stems/SeparateStems.h"
+#include "stems/ModelDownload.h"
 #include "model/Groups.h"
 #include "model/Consolidate.h"
 #include "midi/Capture.h"
@@ -91,6 +93,7 @@ namespace
             { Cmd::melodyToMidi,  "Convert Melody to MIDI",  "Clip", {} },
             { Cmd::harmonyToMidi, "Convert Harmony to MIDI", "Clip", {} },
             { Cmd::drumsToMidi,   "Convert Drums to MIDI",   "Clip", {} },
+            { Cmd::separateStems, "Separate Stems...",       "Clip", { KP ('u', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::openPianoRoll,  "Open Piano Roll",  "Clip", { KP ('e', cmdKey | altKey, 0) } },
             { Cmd::openDrumEditor, "Open Drum Editor", "Clip", { KP ('d', cmdKey | altKey, 0) } },
             { Cmd::openScore,      "Open Score",       "Clip", { KP ('s', cmdKey | altKey, 0) } },
@@ -2848,6 +2851,159 @@ void MainComponent::convertToMidi (int kindIndex)
             "Separate Stems; for chords, use Convert Harmony; for beats, Convert Drums.");
 }
 
+void MainComponent::separateStems()
+{
+    namespace st = tonkori::stems;
+    if (edit == nullptr) return;
+    auto clips = selectionManager.getSelectedObjects().getItemsOfType<te::AudioClipBase>();
+    if (clips.isEmpty())
+        for (auto* t : selectionManager.getSelectedObjects().getItemsOfType<te::AudioTrack>())
+            for (auto* c : t->getClips())
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c); ac != nullptr && ! ac->isMuted()) clips.add (ac);
+    if (clips.isEmpty()) { statusBar.flashMessage ("Separate Stems: select an audio clip (or a track) first"); return; }
+
+    auto& p = props();
+    const int q = p.getIntValue ("tkStemsQuality", 0);
+    auto status = [] (st::Quality k)
+    {
+        const auto n = st::bytesToFetch (k);
+        return n == 0 ? juce::String ("ready") : "needs " + juce::String ((double) n / 1.0e6, 0) + " MB, fetched once and checked";
+    };
+    auto* aw = new juce::AlertWindow ("Separate Stems",
+        juce::String (clips.size()) + (clips.size() == 1 ? " clip" : " clips") + " into instruments, each on a new track under its own, in a group; "
+        "the clip is muted. One Undo brings it all back.\n\nFast: drums, bass, vocals, other (" + status (st::Quality::fast) + ").\n"
+        "Best: drums, bass, vocals, guitar, piano, other, about five times as long (" + status (st::Quality::best) + ").",
+        juce::MessageBoxIconType::NoIcon, this);
+    aw->addComboBox ("quality", { "Fast", "Best" }, "Quality");
+    aw->getComboBoxComponent ("quality")->setSelectedItemIndex (q, juce::dontSendNotification);
+    aw->addComboBox ("purity", { "Off (the separator's stems)", "Light (30 %)", "Standard (60 %)", "Strong (90 %)" }, "Purity: bleed and noise cleaned out");
+    const double pur = p.getDoubleValue ("tkStemsPurity", 0.6);
+    aw->getComboBoxComponent ("purity")->setSelectedItemIndex (pur <= 0.0 ? 0 : pur < 0.45 ? 1 : pur < 0.75 ? 2 : 3, juce::dontSendNotification);
+    aw->addComboBox ("residual", { "Keep a Residual track (stems + Residual = the clip)", "No Residual track" }, "What is left over");
+    aw->getComboBoxComponent ("residual")->setSelectedItemIndex (p.getBoolValue ("tkStemsResidual", true) ? 0 : 1, juce::dontSendNotification);
+    aw->addComboBox ("midi", { "Audio stems only", "Also convert each stem to MIDI (drums, melody, harmony)" }, "MIDI");
+    aw->getComboBoxComponent ("midi")->setSelectedItemIndex (p.getBoolValue ("tkStemsMidi", false) ? 1 : 0, juce::dontSendNotification);
+    aw->addButton ("Separate", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
+    {
+        if (r == 0 || edit == nullptr) return;
+        const int quality = aw->getComboBoxComponent ("quality")->getSelectedItemIndex();
+        const double purity = std::array<double, 4> { 0.0, 0.3, 0.6, 0.9 }[(size_t) juce::jlimit (0, 3, aw->getComboBoxComponent ("purity")->getSelectedItemIndex())];
+        const bool residual = aw->getComboBoxComponent ("residual")->getSelectedItemIndex() == 0;
+        const bool midi = aw->getComboBoxComponent ("midi")->getSelectedItemIndex() == 1;
+        auto& pp = props();
+        pp.setValue ("tkStemsQuality", quality); pp.setValue ("tkStemsPurity", purity);
+        pp.setValue ("tkStemsResidual", residual); pp.setValue ("tkStemsMidi", midi);
+        // after the dialog has gone: the work shows its own progress window
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this), quality, purity, residual, midi]
+        {
+            if (safe != nullptr) safe->runSeparateStems (quality, purity, residual, midi);
+        });
+    }), true);
+}
+
+int MainComponent::runSeparateStems (int qualityIndex, double purity, bool residual, bool toMidi)
+{
+    namespace st = tonkori::stems;
+    if (edit == nullptr) return 0;
+    const auto quality = qualityIndex == 1 ? st::Quality::best : st::Quality::fast;
+    auto clips = selectionManager.getSelectedObjects().getItemsOfType<te::AudioClipBase>();
+    if (clips.isEmpty())
+        for (auto* t : selectionManager.getSelectedObjects().getItemsOfType<te::AudioTrack>())
+            for (auto* c : t->getClips())
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c); ac != nullptr && ! ac->isMuted()) clips.add (ac);
+    if (clips.isEmpty()) return 0;
+
+    // the models, once: fetched (and checked) with a progress window
+    const auto folder = st::modelFolder();
+    if (! st::missingFor (quality, folder).empty())
+    {
+        struct Fetch : public juce::ThreadWithProgressWindow
+        {
+            Fetch (st::Quality qq, juce::File f) : ThreadWithProgressWindow ("Fetching the stem models (once)...", true, true), q (qq), folder (f) {}
+            void run() override
+            {
+                problem = st::fetchModels (q, folder, [this] (double p, const juce::String& what)
+                {
+                    setProgress (p);
+                    setStatusMessage (what);
+                    return ! threadShouldExit();
+                });
+            }
+            st::Quality q;
+            juce::File folder;
+            juce::String problem;
+        } fetch (quality, folder);
+        if (! tonkori::runCancellable (fetch) || fetch.problem == "cancelled") { statusBar.flashMessage ("Separate Stems: the models were not fetched (cancelled)"); return 0; }
+        if (fetch.problem.isNotEmpty() || ! st::missingFor (quality, folder).empty())
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Separate Stems",
+                "The stem models could not be fetched. Check the internet connection and try again.\n\n" + fetch.problem);
+            return 0;
+        }
+    }
+
+    st::SeparateOptions o;
+    o.quality = quality; o.purity = purity; o.residual = residual; o.toMidi = toMidi;
+    std::vector<st::ClipStereo> audio (clips.size());
+    std::vector<te::AudioClipBase*> ok;
+    for (auto* c : clips) if (st::readClipStereo (*c, audio[ok.size()])) ok.push_back (c);
+    audio.resize (ok.size());
+    if (ok.empty()) { statusBar.flashMessage ("Separate Stems: could not read the clip's audio"); return 0; }
+
+    struct Work : public juce::ThreadWithProgressWindow
+    {
+        Work (std::vector<st::ClipStereo>& a, const st::SeparateOptions& oo, juce::File f)
+            : ThreadWithProgressWindow ("Separating stems...", true, true), audio (a), o (oo), folder (f), results (a.size()) {}
+        void run() override
+        {
+            for (size_t i = 0; i < audio.size() && ! threadShouldExit(); ++i)
+            {
+                results[i] = st::separateClip (audio[i], o, folder, [this, i] (double p, const juce::String& what)
+                {
+                    setProgress (((double) i + p) / (double) audio.size());
+                    setStatusMessage (what + (audio.size() > 1 ? "  (clip " + juce::String ((int) i + 1) + " of " + juce::String ((int) audio.size()) + ")" : juce::String()));
+                    return ! threadShouldExit();
+                });
+                if (results[i].cancelled) return;
+            }
+        }
+        std::vector<st::ClipStereo>& audio;
+        st::SeparateOptions o;
+        juce::File folder;
+        std::vector<st::Separated> results;
+    } work (audio, o, folder);
+    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+    if (! tonkori::runCancellable (work)) { statusBar.flashMessage ("Separate Stems cancelled: nothing changed"); return 0; }
+    for (auto& r : work.results)
+        if (r.cancelled) { statusBar.flashMessage ("Separate Stems cancelled: nothing changed"); return 0; }
+        else if (r.error.isNotEmpty())
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Separate Stems", r.error);
+            return 0;
+        }
+
+    edit->getUndoManager().beginNewTransaction ("Separate Stems");
+    int made = 0, notes = 0;
+    te::SelectableList groupsMade;
+    for (size_t i = 0; i < ok.size(); ++i)
+    {
+        auto placed = st::place (*ok[i], audio[i], work.results[i]);
+        if (placed.error.isNotEmpty()) { statusBar.flashMessage ("Separate Stems: " + placed.error); continue; }
+        made += placed.stemTracks.size();
+        notes += placed.notes;
+        if (placed.group != nullptr) groupsMade.add (placed.group);
+    }
+    selectionManager.select (groupsMade);
+    if (view) view->changed();
+    const double secs = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
+    statusBar.flashMessage ("Separate Stems: " + juce::String (made) + " stem tracks in " + juce::String ((int) std::lround (secs)) + " s"
+                            + (toMidi ? ", " + juce::String (notes) + " MIDI notes under them" : juce::String())
+                            + ". The clip is muted; Undo brings it all back.");
+    return made;
+}
+
 void MainComponent::findSimilarSound()
 {
     namespace sp = tonkori::ui::spectral;
@@ -5471,6 +5627,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::melodyToMidi:  convertToMidi ((int) tonkori::a2m::Kind::melody); break;
         case Cmd::harmonyToMidi: convertToMidi ((int) tonkori::a2m::Kind::harmony); break;
         case Cmd::drumsToMidi:   convertToMidi ((int) tonkori::a2m::Kind::drums); break;
+        case Cmd::separateStems: separateStems(); break;
         case Cmd::openPianoRoll: case Cmd::openDrumEditor: case Cmd::openScore:
         {
             auto clips = selectionManager.getSelectedObjects().getItemsOfType<te::MidiClip>();
@@ -5856,6 +6013,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (m, { Cmd::findSimilar, Cmd::nextSimilar, Cmd::prevSimilar, Cmd::clearSimilar });
             m.addSeparator();
+            add (m, { Cmd::separateStems });
             sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi });
             sub (m, "MIDI Editor", { Cmd::openPianoRoll, Cmd::openDrumEditor, Cmd::openScore });
             add (m, { Cmd::insertMidiClip, Cmd::captureMidi, Cmd::quantiseMidi });
@@ -5867,6 +6025,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::armSelected, Cmd::soloSelected, Cmd::showVolumeAutomation });
             m.addSeparator();
             add (m, { Cmd::groupTracks, Cmd::ungroupTracks, Cmd::foldGroup });
+            add (m, { Cmd::separateStems });
             sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi });
             sub (m, "Activate / Deactivate", { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,
                                                Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });

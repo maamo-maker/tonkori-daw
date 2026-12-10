@@ -1,0 +1,9 @@
+# Demucs v4 weights: the original checkpoints (Meta, MIT; dl.fbaipublicfiles.com/demucs/hybrid_transformer/)
+# and the ggml files scripts/th2ggml.py makes from them (the same bytes as demucs.cpp's own copies).
+# checkpoint sha256                                                  checkpoint file          ggml file                                   ggml sha256
+8726e21a993978c7ba086d3872e7608d7d5bfca646ca4aca459ffda844faa8b4  955717e8-8726e21a.th  ggml-model-htdemucs-4s-f16.bin            72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064
+34c22ccb381c6f9fdbf324f04e1e2fe21aaaf293f5ded163a162697ff9a02ddd  5c90dfd2-34c22ccb.th  ggml-model-htdemucs-6s-f16.bin            09704f4ceae204e56e77d5eefd6ac71d7275be81fd507e6913371d59abcee856
+ba3fe64ae8ef66ac9a4857222ce48efbdc5eb3ad375cb79dd13debee5aaa4066  f7e0c4bc-ba3fe64a.th  ggml-model-htdemucs_ft_drums-4s-f16.bin   cda268755cc80deb5f4616a99f9d09f26bc5ce3882aa35e0bc504708a12604bb
+e57c48e6b0e38af4f7118d7bd08c49f0a0c0edf7d09143bdd902ea0d237303e6  d12395a8-e57c48e6.th  ggml-model-htdemucs_ft_bass-4s-f16.bin    e6ded215aa15fb4eff7a37f3a51fd596ee17c94ae0ddb7ef3f2f6ecf8b86cdb5
+ef3bcb9c8b40d14ae5d51b6db2587339cc12c6b77c0be151ce6d69002e087bf2  92cfc3b6-ef3bcb9c.th  ggml-model-htdemucs_ft_other-4s-f16.bin   cbc315571584d512e7853c9d40a499182393a7f4155cb8723a9040a685c2435b
+f3cf25b222c4eed7cd49dd8b2c9597d50c18bd154090f7b919cfa5f93cf22c49  04573f0d-f3cf25b2.th  ggml-model-htdemucs_ft_vocals-4s-f16.bin  19186500a45a551a034d96e9500415ebe73c8bd570bf55337ddc8cc8f53a9120

@@ -185,13 +185,67 @@ namespace stembench
         return { db (target, interf + artef), db (target, interf), db (target + interf, artef) };
     }
 
+    /** A strummed acoustic-style guitar: Karplus-Strong strings (six, standard tuning) strumming G, C, D, Em,
+        each string 12 ms after the last (down, then up), through a small body resonance. The earlier bench used a
+        looped amp recording the 6-stem model does not hear as guitar; plucked strings are what it learned. */
+    inline juce::AudioBuffer<float> guitarStrums (int n)
+    {
+        const double fs = 44100.0, beat = 60.0 / 100.0;
+        // frets per chord, low E to high E (-1: not played)
+        const int chords[4][6] = { { 3, 2, 0, 0, 0, 3 }, { -1, 3, 2, 0, 1, 0 }, { -1, -1, 0, 2, 3, 2 }, { 0, 2, 2, 0, 0, 0 } };
+        const int open[6] = { 40, 45, 50, 55, 59, 64 };
+        std::vector<double> out ((size_t) n, 0.0);
+        juce::Random r (21);
+        for (int strum = 0; ; ++strum)
+        {
+            const double t0 = strum * beat;              // a strum on every beat, the chord changes every bar
+            if (t0 * fs >= n) break;
+            const auto& ch = chords[(strum / 4) % 4];
+            const bool down = strum % 2 == 0;
+            for (int s = 0; s < 6; ++s)
+            {
+                const int string = down ? s : 5 - s;
+                if (ch[string] < 0) continue;
+                const double hz = 440.0 * std::pow (2.0, (open[string] + ch[string] - 69) / 12.0);
+                const int L = juce::jmax (2, (int) std::lround (fs / hz));
+                std::vector<double> line ((size_t) L);
+                for (auto& v : line) v = r.nextDouble() * 2.0 - 1.0;
+                const auto start = (juce::int64) ((t0 + 0.012 * s) * fs);
+                const double amp = (down ? 0.9 : 0.6) * (0.8 + 0.2 * r.nextDouble());
+                double prev = 0;
+                for (juce::int64 i = start, k = 0; i < std::min<juce::int64> (n, start + (juce::int64) (beat * 1.8 * fs)); ++i, ++k)
+                {
+                    const size_t idx = (size_t) (k % L);
+                    const double y = line[idx];
+                    line[idx] = 0.996 * 0.5 * (y + prev);      // the string's loss: higher harmonics fade first
+                    prev = y;
+                    out[(size_t) i] += amp * y;
+                }
+            }
+        }
+        // the body: two resonances (about 100 and 220 Hz) under the strings, and a gentle top-end roll-off
+        juce::IIRFilter b1, b2, lp;
+        b1.setCoefficients (juce::IIRCoefficients::makeBandPass (fs, 100.0, 2.0));
+        b2.setCoefficients (juce::IIRCoefficients::makeBandPass (fs, 220.0, 2.5));
+        lp.setCoefficients (juce::IIRCoefficients::makeLowPass (fs, 6000.0));
+        juce::AudioBuffer<float> g (2, n);
+        for (int i = 0; i < n; ++i)
+        {
+            const float x = (float) out[(size_t) i];
+            const float y = lp.processSingleSampleRaw (x + 0.6f * b1.processSingleSampleRaw (x) + 0.4f * b2.processSingleSampleRaw (x));
+            g.setSample (0, i, y);
+            g.setSample (1, i, y * 0.92f);
+        }
+        return g;
+    }
+
     struct Bench { juce::StringArray names; std::vector<juce::AudioBuffer<float>> truth; juce::AudioBuffer<float> mix; };
 
     inline Bench make (tonkori::stems::Quality q, double seconds, const juce::File& resources)
     {
         const int n = (int) (seconds * 44100.0);
         auto drums = loopFile (resources.getChildFile ("tracktion_engine/examples/DemoRunner/resources/drum_loop.wav"), n);
-        auto guitar = loopFile (resources.getChildFile ("tracktion_engine/modules/juce/examples/Assets/guitar_amp.wav"), n);
+        auto guitar = guitarStrums (n);
         auto other = loopFile (resources.getChildFile ("tracktion_engine/examples/DemoRunner/resources/synth_loop.wav"), n);
         auto ba = bass (n), pi = piano (n), vo = voice (n);
         normalise (drums, -18); normalise (ba, -20); normalise (vo, -19); normalise (guitar, -24); normalise (pi, -24); normalise (other, -24);

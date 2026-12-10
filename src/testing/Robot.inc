@@ -4966,6 +4966,7 @@ private:
                return juce::String ("no captured clip");
            }, 4200);
 
+        buildStemSteps();
         buildRightClickSteps();
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
@@ -4995,6 +4996,77 @@ private:
         return rightClick (*canvas, canvas->getLocalPoint (nullptr, screen.getCentre()).toFloat());
     }
 
+    // build 49: Separate Stems on the phrase (the fast model, from TONKORI_DEMUCS_MODELS when the machine has it)
+    int stemTracksMade = 0;
+    juce::String stemNull;
+
+    void buildStemSteps()
+    {
+        S ("Separate Stems (Fast, standard purity, Residual, and MIDI): the phrase becomes stem tracks under it, in a group; it is muted", [this]
+           {
+               stemTracksMade = 0;
+               stemNull.clear();
+               if (tonkori::stems::missingFor (tonkori::stems::Quality::fast).size() > 0) return;
+               te::WaveAudioClip* phrase = nullptr;
+               for (auto* c : tracks()[0]->getClips()) if (auto* w = dynamic_cast<te::WaveAudioClip*> (c); w != nullptr && ! w->isMuted()) { phrase = w; break; }
+               if (phrase == nullptr) return;
+               mc.selectionManager.selectOnly (phrase);
+               stemTracksMade = mc.runSeparateStems (0, 0.6, true, true);
+               // the stems and the Residual add up to the clip: render-free check, from the files
+               tonkori::stems::ClipStereo src;
+               if (! tonkori::stems::readClipStereo (*phrase, src)) { stemNull = "could not read the phrase"; return; }
+               juce::AudioBuffer<float> sum (2, src.audio.getNumSamples());
+               sum.clear();
+               auto& fm = mc.engine.getAudioFileFormatManager().readFormatManager;
+               for (auto* t : tracks())
+                   if (t->getName().startsWith (tracks()[0]->getName() + " - ") && ! t->getName().endsWith ("MIDI"))
+                       for (auto* c : t->getClips())
+                           if (auto* w = dynamic_cast<te::WaveAudioClip*> (c))
+                               if (std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (w->getOriginalFile())); r != nullptr)
+                               {
+                                   juce::AudioBuffer<float> b (2, (int) r->lengthInSamples);
+                                   r->read (&b, 0, (int) r->lengthInSamples, 0, true, true);
+                                   for (int ch = 0; ch < 2; ++ch) sum.addFrom (ch, 0, b, ch, 0, juce::jmin (b.getNumSamples(), sum.getNumSamples()));
+                               }
+               double err = 0, ref = 0;
+               for (int ch = 0; ch < 2; ++ch)
+                   for (int i = 0; i < sum.getNumSamples(); ++i)
+                   {
+                       const double d = sum.getSample (ch, i) - src.audio.getSample (ch, i);
+                       err += d * d; ref += (double) src.audio.getSample (ch, i) * src.audio.getSample (ch, i);
+                   }
+               const double db = 10.0 * std::log10 ((err + 1e-30) / (ref + 1e-30));
+               if (db > -90.0) stemNull = "the stems and the Residual differ from the clip by " + juce::String (db, 1) + " dB";
+           },
+           [this]
+           {
+               if (tonkori::stems::missingFor (tonkori::stems::Quality::fast).size() > 0) return juce::String ("no stem models on this machine (set TONKORI_DEMUCS_MODELS)");
+               if (stemTracksMade != 5) return "stem tracks made: " + juce::String (stemTracksMade) + " (drums, bass, vocals, other and the Residual expected)";
+               if (stemNull.isNotEmpty()) return stemNull;
+               auto* src = tracks()[0];
+               bool muted = false;
+               for (auto* c : src->getClips()) muted = muted || c->isMuted();
+               auto* g = tracks()[1];
+               const bool grouped = tonkori::groups::isGroup (*g) && g->getName().endsWith ("stems");
+               int midiTracks = 0;
+               for (auto* t : tracks()) if (t->getName().startsWith (src->getName() + " - ") && t->getName().endsWith ("MIDI")) ++midiTracks;
+               screenshot ("stems");
+               // the melody is tonal: it lands in Other, which gets MIDI; the near-empty Drums stem must not make false hits
+               bool drumsMidi = false;
+               for (auto* t : tracks()) drumsMidi = drumsMidi || t->getName() == src->getName() + " - Drums MIDI";
+               if (drumsMidi) return juce::String ("a MIDI track was made from the near-empty Drums stem");
+               return muted && grouped && midiTracks >= 1 ? juce::String()
+                    : juce::String ("muted ") + (muted ? "yes" : "no") + ", group " + (grouped ? "yes" : "no") + ", MIDI tracks " + juce::String (midiTracks);
+           }, 600);
+        S ("Undo Separate Stems: the stem tracks go and the phrase plays again", [this] { edit()->getUndoManager().undo(); },
+           [this]
+           {
+               for (auto* t : tracks()) if (t->getName().endsWith ("stems") || t->getName().contains (" - Drums")) return juce::String ("stem tracks are still there");
+               for (auto* c : tracks()[0]->getClips()) if (c->isMuted()) return juce::String ("the phrase is still muted");
+               return juce::String();
+           }, 600);
+    }
+
     void buildRightClickSteps()
     {
         S ("Right-click an audio clip: Consolidate, Convert to MIDI, Remove Silence and the fades are on its menu", [this]
@@ -5002,7 +5074,7 @@ private:
                if (auto* c = firstClipWhere ([] (te::Clip& x) { return dynamic_cast<te::WaveAudioClip*> (&x) != nullptr; })) shown = rightClickClip (*c);
                else shown.reset();
            },
-           [this] { return menuLacks (shown, "arrange", { "Consolidate", "Convert to MIDI > Convert Melody to MIDI", "Remove Silence", "Fade editor", "Delete" }); }, 400);
+           [this] { return menuLacks (shown, "arrange", { "Consolidate", "Separate Stems", "Convert to MIDI > Convert Melody to MIDI", "Remove Silence", "Fade editor", "Delete" }); }, 400);
         S ("Right-click a MIDI clip: Quantise MIDI and Export MIDI File are on it; Open in Piano Roll opens the editor", [this]
            {
                if (auto* c = firstClipWhere ([] (te::Clip& x) { return dynamic_cast<te::MidiClip*> (&x) != nullptr; })) shown = rightClickClip (*c);

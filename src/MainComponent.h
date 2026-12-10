@@ -125,7 +125,7 @@ namespace Cmd
         sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear,
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, takeNote, takeLog,
         // build 9
-        melodyToMidi, harmonyToMidi, drumsToMidi, openPianoRoll, openDrumEditor, openScore,
+        melodyToMidi, harmonyToMidi, drumsToMidi, separateStems, openPianoRoll, openDrumEditor, openScore,
         automationRead, automationWrite, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
@@ -421,6 +421,12 @@ private:
     std::unique_ptr<tonkori::ui::spectral::Cache> spectralCache;
     void findSimilarSound();
     void convertToMidi (int kind);   // tonkori::a2m::Kind
+public:
+    /** Separate Stems: the options dialog, then (models fetched first if need be) the work and the new tracks. */
+    void separateStems();
+    /** The work, without the dialog (the robot calls this). Returns the number of stem tracks made. */
+    int runSeparateStems (int quality, double purity, bool residual, bool toMidi);
+private:
     void addDefaultInstrument (te::AudioTrack&);       // Tonkori's synth, for MIDI with nothing to play it
     void groupSelectedTracks();
     void ungroupSelectedTracks();

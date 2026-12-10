@@ -158,6 +158,7 @@ function(tonkori_configure target)
         juce::juce_audio_devices
         juce::juce_audio_processors
         juce::juce_audio_utils
+        juce::juce_cryptography
         juce::juce_recommended_config_flags
         ${FFMPEG_DIR}/lib/libavformat.a
         ${FFMPEG_DIR}/lib/libavcodec.a
@@ -267,11 +268,12 @@ juce_add_plugin(TonkoriNotes
     VST3_CATEGORIES Fx Pitch Shift
     AU_MAIN_TYPE kAudioUnitType_Effect
     COPY_PLUGIN_AFTER_BUILD FALSE)
-target_sources(TonkoriNotes PRIVATE src/notes/NotesPlugin.cpp src/notes/RubberBandBuild.cpp)
+target_sources(TonkoriNotes PRIVATE src/notes/NotesPlugin.cpp src/notes/RubberBandBuild.cpp src/stems/Separator.cpp)
 target_include_directories(TonkoriNotes PRIVATE src ${CMAKE_CURRENT_SOURCE_DIR}/libs)
 target_compile_definitions(TonkoriNotes PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(TonkoriNotes PRIVATE
+    tonkori_demucs
     juce::juce_audio_utils juce::juce_dsp juce::juce_gui_extra
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 

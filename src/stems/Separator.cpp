@@ -30,6 +30,9 @@ namespace tonkori::stems
 
     juce::File modelFolder()
     {
+        // tests and CI can point at a folder of their own (the robot, with the weights already on the machine)
+        if (const auto env = juce::SystemStats::getEnvironmentVariable ("TONKORI_DEMUCS_MODELS", {}); env.isNotEmpty() && juce::File (env).isDirectory())
+            return juce::File (env);
         return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                #if JUCE_MAC
                 .getChildFile ("Application Support")

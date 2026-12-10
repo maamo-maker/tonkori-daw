@@ -758,7 +758,11 @@ private:
         if (track && ! isGroup && ! isBus)
         {
             if (tonkori::session::isMidiTrack (*track)) vs.addCommands (m, { "Capture MIDI", "Insert MIDI Clip" });
-            else m.addSubMenu ("Convert to MIDI", vs.commandMenu ({ "Convert Melody to MIDI", "Convert Harmony to MIDI", "Convert Drums to MIDI" }));
+            else
+            {
+                vs.addCommands (m, { "Separate Stems..." });
+                m.addSubMenu ("Convert to MIDI", vs.commandMenu ({ "Convert Melody to MIDI", "Convert Harmony to MIDI", "Convert Drums to MIDI" }));
+            }
         }
         m.addSeparator();
         m.addItem (12, "Duplicate track", track != nullptr && ! isGroup);
@@ -4266,7 +4270,7 @@ private:
             }
             m.addSeparator();
             vs.addCommands (m, { "Consolidate", "Export Selected Clips as Files..." });
-            if (ac) vs.addCommands (m, { "Remove Silence..." });
+            if (ac) vs.addCommands (m, { "Separate Stems...", "Remove Silence..." });
             m.addSeparator();
             m.addItem (9, "Delete");
         }

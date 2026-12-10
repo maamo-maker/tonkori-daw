@@ -1,6 +1,10 @@
 #pragma once
 
-#include <JuceHeader.h>
+#if __has_include(<JuceHeader.h>)
+ #include <JuceHeader.h>
+#else
+ #include <juce_audio_basics/juce_audio_basics.h>
+#endif
 
 /*  Stem separation with Demucs v4 (Meta AI, MIT), run by demucs.cpp (MIT) on Eigen (MPL-2.0).
 

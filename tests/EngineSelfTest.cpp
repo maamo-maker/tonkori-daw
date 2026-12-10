@@ -595,6 +595,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M35Tests.inc"
 #include "M36Tests.inc"
 #include "M37Tests.inc"
+#include "M38Tests.inc"
 #include "StemBench.inc"
 
 //==============================================================================
@@ -908,6 +909,12 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[65] Komplete Kontrol S88 MK3: NI's host protocol, the transport, tracks, banks, knobs and screen" << std::endl;
                 kktest::tests (engine, dir);
+            }
+            if (all || only.contains ("66"))
+            {
+                std::cout << "[66] Polyphonic notes (Tonkori Notes): a chord's notes found, one muted, moved, turned down, recoloured inside it" << std::endl;
+                polytest::tests();
+                polyaratest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())
