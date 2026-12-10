@@ -4594,8 +4594,10 @@ private:
                screenshot ("midi-dock-large");
                mc.currentMidiEditor()->keyPressed (juce::KeyPress ('e', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 'e'));
                const int back = mc.clipDock->getHeight();
-               return large > dockHeightBefore + 100 && back == dockHeightBefore ? juce::String()
-                    : juce::String (dockHeightBefore) + " px, large " + juce::String (large) + ", back " + juce::String (back);
+               // "most of the window": taller than before and over half the window (a small screen, as on the build
+               // Mac, leaves less room to grow than a tall one)
+               return large > dockHeightBefore && large * 2 > mc.getHeight() && back == dockHeightBefore ? juce::String()
+                    : juce::String (dockHeightBefore) + " px, large " + juce::String (large) + " of a " + juce::String (mc.getHeight()) + " px window, back " + juce::String (back);
            }, 600);
         S ("Editor: Window pops it out into a window of its own, Dock puts it back", [this]
            {

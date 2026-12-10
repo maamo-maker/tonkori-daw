@@ -75,7 +75,8 @@ jobs:
           mkdir -p ~/tonkori-models
           F=~/tonkori-models/ggml-model-htdemucs-4s-f16.bin
           if [ ! -f "$F" ]; then
-            curl -fsSL --retry 3 -o "$F.part" https://huggingface.co/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-4s-f16.bin
+            curl -fsSL --retry 3 -o "$F.part" https://github.com/maamo-maker/tonkori-daw/releases/download/models-v1/ggml-model-htdemucs-4s-f16.bin \
+              || curl -fsSL --retry 3 -o "$F.part" https://huggingface.co/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-4s-f16.bin
             echo "72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064  $F.part" | shasum -a 256 -c - && mv "$F.part" "$F"
           fi
           ls -la ~/tonkori-models
