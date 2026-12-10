@@ -180,7 +180,15 @@ namespace tonkori::stems
                     Eigen::MatrixXf seg (2, (Eigen::Index) c.length);
                     for (int ch = 0; ch < 2; ++ch)
                         for (juce::int64 i = 0; i < c.length; ++i) seg ((Eigen::Index) ch, (Eigen::Index) i) = in.getSample (ch, (int) (c.start + i));
-                    auto out = demucscpp::demucs_inference (*model, seg, [] (float, const std::string&) {});
+                    // a cancel is heard inside the model too, at each of its layers (the model reports after every
+                    // one): a chunk can take minutes on a slow machine, and a cancel must not wait for it to end
+                    struct Stopped {};
+                    Eigen::Tensor3dXf out;
+                    try
+                    {
+                        out = demucscpp::demucs_inference (*model, seg, [&stop] (float, const std::string&) { if (stop) throw Stopped {}; });
+                    }
+                    catch (const Stopped&) { return; }
                     {
                         const juce::ScopedLock sl (accLock);
                         for (auto [src, stem] : use.map)
@@ -197,7 +205,7 @@ namespace tonkori::stems
             std::vector<std::thread> pool;
             const size_t target = done + chunks.size();
             for (int t = 0; t < juce::jmin (threads, (int) chunks.size()); ++t) pool.emplace_back (worker);
-            // the workers run; this thread reports progress and hears a cancel (seen between chunks)
+            // the workers run; this thread reports progress and hears a cancel (the workers stop at their model's next layer)
             while (done < target && ! (stop && next >= chunks.size()))
             {
                 if (progress && ! progress ((double) done / (double) totalTasks)) stop = true;

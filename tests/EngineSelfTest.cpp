@@ -915,6 +915,7 @@ int main (int argc, char* argv[])
                 std::cout << "[66] Polyphonic notes (Tonkori Notes): a chord's notes found, one muted, moved, turned down, recoloured inside it" << std::endl;
                 polytest::tests();
                 polyaratest::tests (engine, dir);
+                stemcanceltest::tests();
             }
         };
         if (! only.isEmpty())

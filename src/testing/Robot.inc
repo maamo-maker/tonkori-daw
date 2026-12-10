@@ -446,6 +446,16 @@ private:
         }
     }
 
+    bool chooserShot = false;
+
+    static juce::Component* findChildById (juce::Component* c, const juce::String& id)
+    {
+        if (c == nullptr) return nullptr;
+        if (c->getComponentID() == id) return c;
+        for (auto* k : c->getChildren()) if (auto* f = findChildById (k, id)) return f;
+        return nullptr;
+    }
+
     bool press (juce::Component* box, std::function<bool (const juce::String&)> which)
     {
         juce::Array<juce::TextButton*> buttons;
@@ -506,7 +516,7 @@ private:
         auto* mcm = juce::ModalComponentManager::getInstance();
         if (mcm->getNumModalComponents() == 0) { modalSeen = nullptr; return false; }
         auto* top = mcm->getModalComponent (0);
-        if (top != modalSeen) { modalSeen = top; modalSince = now(); fileStage = 0; }
+        if (top != modalSeen) { modalSeen = top; modalSince = now(); fileStage = 0; cancelledModal = nullptr; }
         const double age = now() - modalSince;
 
         // A dialog open for two minutes means something hangs (the robot's sessions are tiny): record it
@@ -525,9 +535,19 @@ private:
 
         if (findChild<juce::ProgressBar> (top) != nullptr)                        // a job is running: wait (or Cancel it, as a person would)
         {
-            if (cancelProgress && age > 150)
+            // stem separation takes minutes on a slow machine: only the midi robot's own step lets it finish.
+            // Anywhere else it is cancelled after a moment, as a person would, which also checks that a Cancel
+            // stops it (build 49's first Cancel waited for the model and ended the app)
+            const bool stemJob = top->getName().startsWith ("Separating stems") || top->getName().startsWith ("Fetching the stem models");
+            if (top != cancelledModal && ((cancelProgress && age > 150) || (stemJob && ! stemsMayRun && age > 1500)))
             {
-                if (press (top, [] (const juce::String& s) { return s == "Cancel"; })) ++progressCancels;
+                if (press (top, [] (const juce::String& s) { return s == "Cancel"; }))
+                {
+                    ++progressCancels;
+                    cancelledModal = top;
+                    lastCancelAt = now();
+                    if (stemJob) log ("  cancelled '" + top->getName() + "'");
+                }
                 else log ("  no Cancel button on '" + top->getName() + "'");
             }
             return true;
@@ -573,6 +593,20 @@ private:
                 log ("  file dialog: could not select " + currentAnswer.file.getFullPathName() + ", cancelling");
                 press (top, [] (const juce::String& s) { return s == "Cancel"; });
             }
+            return true;
+        }
+
+        if (findChildById (top, "tk.templateChooser") != nullptr)
+        {
+            // New Session's cards: the one remembered is chosen (the robot sets tkNewSessionFrom first)
+            if (age < 250) return true;
+            if (! chooserShot)
+            {
+                chooserShot = true;
+                juce::FileOutputStream o (opt.dir.getChildFile ("new-session-chooser.png"));
+                if (o.openedOk()) { o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (top->createComponentSnapshot (top->getLocalBounds()), o); }
+            }
+            if (! press (top, [] (const juce::String& s) { return s == "Choose File..."; })) top->exitModalState (0);
             return true;
         }
 
@@ -940,6 +974,7 @@ private:
         std::function<void()> act;
         std::function<juce::String()> check;    // empty: passed
         int waitMs = 1000;
+        int patienceMs = 0;                       // after waitMs, the check is tried again until it passes or this runs out
     };
     std::vector<Step> script;
     size_t stepIndex = 0;
@@ -953,6 +988,13 @@ private:
     void S (const juce::String& name, std::function<void()> act, std::function<juce::String()> check, int waitMs = 1000)
     {
         script.push_back ({ name, std::move (act), std::move (check), waitMs });
+    }
+
+    /** A step whose result arrives on its own time (a timer, another process, a background job): checked after
+        waitMs, and again until it passes or patienceMs more have gone (a loaded build Mac is slow, not wrong). */
+    void SP (const juce::String& name, std::function<void()> act, std::function<juce::String()> check, int waitMs, int patienceMs)
+    {
+        script.push_back ({ name, std::move (act), std::move (check), waitMs, patienceMs });
     }
 
     static juce::String expectFile (const juce::File& f, const juce::String& what = {})
@@ -2629,8 +2671,8 @@ private:
            }, 900);
         S ("Playing (Auto Input): playback heard, the input's send put back", [this] { fakeTotalMix->clear(); playFrom (0.0); },
            [this] { return fakeTotalMix->received ("/mix/in/0/0/fader", -300.0f) && mc.totalMix->monitorRoutes().empty() ? juce::String() : juce::String ("still monitoring the input"); }, 900);
-        S ("Stopped again: the input heard again", [this] { fakeTotalMix->clear(); if (edit()) edit()->getTransport().stop (false, false); },
-           [this] { return fakeTotalMix->received ("/mix/in/0/0/fader", 0.0f) ? juce::String() : juce::String ("no send"); }, 900);
+        SP ("Stopped again: the input heard again", [this] { fakeTotalMix->clear(); if (edit()) edit()->getTransport().stop (false, false); },
+            [this] { return fakeTotalMix->received ("/mix/in/0/0/fader", 0.0f) ? juce::String() : juce::String ("no send"); }, 900, 4000);
         S ("Disarming: the send and the DAW's monitoring back as they were", [this] { fakeTotalMix->clear(); armFirstTrack (false); },
            [this]
            {
@@ -3932,19 +3974,19 @@ private:
                if (freezePlugin->isFrozen()) return juce::String ("the plug-in is still off");
                return mc.statusBar.lastMessage().contains ("unfrozen") ? juce::String() : "status: " + mc.statusBar.lastMessage();
            }, 700);
-        S ("Freeze from the Power window's button, then Unfreeze from it", [this]
-           {
-               for (auto* c : allById ("power.freeze"))
-                   if (trackIdOf (c) == freezeTrackId.toString()) if (auto* b = dynamic_cast<juce::Button*> (c)) { b->triggerClick(); break; }
-           },
-           [this] { return frozenNow() ? juce::String() : juce::String ("the button didn't freeze it"); }, 1500);
-        S ("Unfreeze from the Power window's button", [this]
-           {
-               for (auto* c : allById ("power.freeze"))
-                   if (trackIdOf (c) == freezeTrackId.toString()) if (auto* b = dynamic_cast<juce::Button*> (c)) { b->triggerClick(); break; }
-           },
-           [this] { return ! frozenNow() && ! freezePlugin->isFrozen() ? juce::String() : juce::String ("still frozen"); }, 900);
-        S ("Freeze: Cancel during its render leaves the track live", [this]
+        SP ("Freeze from the Power window's button, then Unfreeze from it", [this]
+            {
+                for (auto* c : allById ("power.freeze"))
+                    if (trackIdOf (c) == freezeTrackId.toString()) if (auto* b = dynamic_cast<juce::Button*> (c)) { b->triggerClick(); break; }
+            },
+            [this] { return frozenNow() ? juce::String() : juce::String ("the button didn't freeze it"); }, 1500, 6000);
+        SP ("Unfreeze from the Power window's button", [this]
+            {
+                for (auto* c : allById ("power.freeze"))
+                    if (trackIdOf (c) == freezeTrackId.toString()) if (auto* b = dynamic_cast<juce::Button*> (c)) { b->triggerClick(); break; }
+            },
+            [this] { return ! frozenNow() && ! freezePlugin->isFrozen() ? juce::String() : juce::String ("still frozen"); }, 900, 4000);
+        SP ("Freeze: Cancel during its render leaves the track live", [this]
            {
                if (auto* t = freezeTrack())
                {
@@ -3958,11 +4000,11 @@ private:
            },
            [this]
            {
-               cancelProgress = false;
                if (progressCancels == 0) return juce::String ("no progress window was cancelled");
+               cancelProgress = false;
                if (frozenNow() || freezePlugin->isFrozen()) return juce::String ("frozen after Cancel");
                return mc.statusBar.lastMessage().containsIgnoreCase ("cancelled") ? juce::String() : "status: " + mc.statusBar.lastMessage();
-           }, 4000);
+           }, 4000, 8000);
         S ("Buffer: Mixing, then Tracking", [this]
            {
                bufferBefore = pw::currentBuffer (mc.engine);
@@ -3992,6 +4034,9 @@ private:
 
     bool cancelProgress = false;      // press Cancel on any progress window that appears
     int progressCancels = 0;
+    juce::Component* cancelledModal = nullptr;   // the progress window Cancel was last pressed on (pressed once)
+    double lastCancelAt = 0.0;        // when (ms) Cancel was last pressed on a progress window
+    bool stemsMayRun = false;         // a stem separation runs to its end (else it is cancelled after 1.5 s)
     juce::String orderBefore, renameField;
     int autosavesBefore = 0, clipsBeforeImport = 0;
     juce::File cancelExport, cancelStemsParent;
@@ -4997,7 +5042,8 @@ private:
     }
 
     // build 49: Separate Stems on the phrase (the fast model, from TONKORI_DEMUCS_MODELS when the machine has it)
-    int stemTracksMade = 0;
+    int stemTracksMade = 0, stemTracksBefore = 0;
+    double stemCancelSecs = -1.0;
     juce::String stemNull;
 
     void buildStemSteps()
@@ -5011,7 +5057,9 @@ private:
                for (auto* c : tracks()[0]->getClips()) if (auto* w = dynamic_cast<te::WaveAudioClip*> (c); w != nullptr && ! w->isMuted()) { phrase = w; break; }
                if (phrase == nullptr) return;
                mc.selectionManager.selectOnly (phrase);
+               stemsMayRun = true;
                stemTracksMade = mc.runSeparateStems (0, 0.6, true, true);
+               stemsMayRun = false;
                // the stems and the Residual add up to the clip: render-free check, from the files
                tonkori::stems::ClipStereo src;
                if (! tonkori::stems::readClipStereo (*phrase, src)) { stemNull = "could not read the phrase"; return; }
@@ -5051,6 +5099,7 @@ private:
                int midiTracks = 0;
                for (auto* t : tracks()) if (t->getName().startsWith (src->getName() + " - ") && t->getName().endsWith ("MIDI")) ++midiTracks;
                screenshot ("stems");
+               report.add ("      " + mc.statusBar.lastMessage());      // how long it took on this machine
                // the melody is tonal: it lands in Other, which gets MIDI; the near-empty Drums stem must not make false hits
                bool drumsMidi = false;
                for (auto* t : tracks()) drumsMidi = drumsMidi || t->getName() == src->getName() + " - Drums MIDI";
@@ -5064,6 +5113,34 @@ private:
                for (auto* t : tracks()) if (t->getName().endsWith ("stems") || t->getName().contains (" - Drums")) return juce::String ("stem tracks are still there");
                for (auto* c : tracks()[0]->getClips()) if (c->isMuted()) return juce::String ("the phrase is still muted");
                return juce::String();
+           }, 600);
+        S ("Separate Stems, Cancel while it runs: it stops within 10 s (it used to wait for the model and end the app), and nothing changes", [this]
+           {
+               stemCancelSecs = -1.0;
+               stemTracksMade = -1;
+               if (tonkori::stems::missingFor (tonkori::stems::Quality::fast).size() > 0) return;
+               te::WaveAudioClip* phrase = nullptr;
+               for (auto* c : tracks()[0]->getClips()) if (auto* w = dynamic_cast<te::WaveAudioClip*> (c); w != nullptr && ! w->isMuted()) { phrase = w; break; }
+               if (phrase == nullptr) return;
+               mc.selectionManager.selectOnly (phrase);
+               stemTracksBefore = tracks().size();
+               progressCancels = 0;
+               stemsMayRun = false;               // handleModal presses Cancel 1.5 s into the job
+               lastCancelAt = 0.0;
+               stemTracksMade = mc.runSeparateStems (0, 0.6, true, true);
+               stemCancelSecs = lastCancelAt > 0.0 ? (now() - lastCancelAt) / 1000.0 : -1.0;
+           },
+           [this]
+           {
+               if (tonkori::stems::missingFor (tonkori::stems::Quality::fast).size() > 0) return juce::String ("no stem models on this machine (set TONKORI_DEMUCS_MODELS)");
+               if (progressCancels == 0) return juce::String ("Cancel was not pressed");
+               if (stemTracksMade != 0) return "stem tracks made after Cancel: " + juce::String (stemTracksMade);
+               if (tracks().size() != stemTracksBefore) return "tracks: " + juce::String (tracks().size()) + ", before " + juce::String (stemTracksBefore);
+               for (auto* c : tracks()[0]->getClips()) if (c->isMuted()) return juce::String ("the phrase was muted");
+               if (! mc.statusBar.lastMessage().containsIgnoreCase ("cancelled")) return "status: " + mc.statusBar.lastMessage();
+               report.add ("      Cancel closed the job " + juce::String (stemCancelSecs, 1) + " s after it was pressed");
+               // the window waits 30 s for the job's thread before JUCE ends it by force (and the app with it)
+               return stemCancelSecs >= 0.0 && stemCancelSecs < 10.0 ? juce::String() : "the job took " + juce::String (stemCancelSecs, 1) + " s to stop after Cancel";
            }, 600);
     }
 
@@ -5255,6 +5332,7 @@ private:
         }
         if (now() - stepAt < s.waitMs || now() - quietSince < 300) return;
         const auto problem = s.check ? s.check() : juce::String();
+        if (problem.isNotEmpty() && now() - stepAt < s.waitMs + s.patienceMs) return;      // not yet: try again
         const auto line = (problem.isEmpty() ? "PASS  " : "FAIL  ") + s.name + (problem.isEmpty() ? juce::String() : ": " + problem);
         log (line);
         report.add (line);

@@ -133,9 +133,16 @@ public:
             StringArray names;
             if (withLayers && st::modelsPresent (st::Quality::fast))
             {
-                auto r = st::separate (a->audio, a->sampleRate, st::Quality::fast, st::modelFolder(),
-                                       [a] (double p) { a->polyProgress = (float) (0.8 * p); return true; });
-                if (r.error.isEmpty() && ! r.cancelled) { layers = std::move (r.audio); names = r.names; }
+                // a source closed (or the plug-in unloaded) while the stems run stops them at once: the pool's
+                // threads are ended after a short wait when it goes, and a thread ended by force ends the host
+                auto r = st::separate (a->audio, a->sampleRate, st::Quality::fast, st::modelFolder(), [a] (double p)
+                {
+                    a->polyProgress = (float) (0.8 * p);
+                    auto* job = ThreadPoolJob::getCurrentThreadPoolJob();
+                    return job == nullptr || ! job->shouldExit();
+                });
+                if (r.cancelled) { a->polyRunning = false; return; }
+                if (r.error.isEmpty()) { layers = std::move (r.audio); names = r.names; }
             }
             std::vector<pl::Analysis> poly;
             if (layers.empty())

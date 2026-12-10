@@ -59,10 +59,30 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --target TonkoriDAW TonkoriSelfTest TonkoriNotes_AU TonkoriNotes_VST3 -j 4
 
+      - name: Stem model for the self-test and the MIDI robot (the 4-stem weights, checked; cached)
+        id: stem-model
+        uses: actions/cache@v4
+        with:
+          path: ~/tonkori-models
+          key: demucs-4s-72b17c42
+
+      - name: Fetch the stem model if it is not cached
+        continue-on-error: true
+        run: |
+          mkdir -p ~/tonkori-models
+          F=~/tonkori-models/ggml-model-htdemucs-4s-f16.bin
+          if [ ! -f "$F" ]; then
+            curl -fsSL --retry 3 -o "$F.part" https://huggingface.co/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-4s-f16.bin
+            echo "72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064  $F.part" | shasum -a 256 -c - && mv "$F.part" "$F"
+          fi
+          ls -la ~/tonkori-models
+
       - name: Engine self-test (audio, editing, loudness, latency, video, Tonkori Notes)
         env:
           TONKORI_REQUIRE_NOTES_PLUGIN: "1"
         run: |
+          # the stem model, when it was fetched: group 66 then checks a Cancel during separation
+          export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models"
           T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
           # drop the engine's device chatter, never a test's own line (those start with spaces or "[")
           "$T" 2>&1 | grep -vE "^(MIDI|Audio|Rebuilding|Wave |Default Wave|Settings file|Creating Default|Cleaning up)" | tee selftest.txt
@@ -99,7 +119,7 @@ jobs:
         run: |
           APP=$(find build -name "Tonkori DAW.app" -type d -maxdepth 4 | head -1)
           BIN="$APP/Contents/MacOS/Tonkori DAW"
-          mkdir -p "$RUNNER_TEMP/robot-fm" "$RUNNER_TEMP/robot-menus" "$RUNNER_TEMP/robot-chaos" "$RUNNER_TEMP/robot-own" "$RUNNER_TEMP/robot-scribble" robot-shots
+          mkdir -p "$RUNNER_TEMP/robot-fm" "$RUNNER_TEMP/robot-menus" "$RUNNER_TEMP/robot-chaos" "$RUNNER_TEMP/robot-own" "$RUNNER_TEMP/robot-scribble" "$RUNNER_TEMP/robot-midi" robot-shots
           # run_robot NAME LIMIT_SECONDS ARGS...: a watchdog kills a run that hangs, after a screenshot
           run_robot () {
             local name=$1 limit=$2; shift 2
@@ -123,6 +143,11 @@ jobs:
           # a plug-in in a process of its own: the app starts itself a second time as the helper (a Tonkori Limiter, then
           # Apple's AULowpass): its sound, its window, its keys, a crash, a hang, a session saved and opened
           run_robot own 300 --robot ownprocess dir="$RUNNER_TEMP/robot-own"; OP=$?
+          # MIDI: conversion, the editor (Live's keys, step input, chords, shapes), capture, groups, consolidate,
+          # Separate Stems with the 4-stem model, and the right-click menus
+          export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models"
+          run_robot midi 900 --robot midi dir="$RUNNER_TEMP/robot-midi"; MI=$?
+          unset TONKORI_DEMUCS_MODELS
           # macOS's allocator fills freed memory with 0x55: a use of freed memory then crashes
           # (and is reported) instead of passing by luck
           export MallocScribble=1 MallocPreScribble=1
@@ -144,6 +169,8 @@ jobs:
             tail -60 "$RUNNER_TEMP/robot-chaos/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-chaos/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-chaos.log"; }
             echo; echo "== A plug-in in a process of its own, the app as its helper (exit $OP)"
             cat "$RUNNER_TEMP/robot-own/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-own/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-own.log"; }
+            echo; echo "== MIDI, the editor, Separate Stems and the right-click menus (exit $MI)"
+            cat "$RUNNER_TEMP/robot-midi/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-midi/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-midi.log"; }
             echo "-- what the app and its helpers wrote (the last 60 lines):"
             tail -60 ~/Library/Logs/"Tonkori DAW"/"plug-in helpers.txt" 2>/dev/null || echo "(no log)"
             echo; echo "== File menu with freed memory scribbled (exit $SC)"
@@ -152,7 +179,7 @@ jobs:
             true                                                  # no crash logs is the good case (set -e)
           } > robot.txt 2>&1
           tail -120 robot.txt
-          test $FM -eq 0 && test $MN -eq 0 && test $CH -eq 0 && test $OP -eq 0 && test $SC -eq 0
+          test $FM -eq 0 && test $MN -eq 0 && test $CH -eq 0 && test $OP -eq 0 && test $SC -eq 0 && test $MI -eq 0
 
       - name: Robot screenshots
         if: always()
@@ -264,7 +291,7 @@ jobs:
             Apple Silicon build for macOS 13 (Ventura) and later.
             Commit: COMMIT_SHA
 
-            selftest.txt is the engine test report from this exact build; robot.txt is the robot's report (every File menu function, every menu command and the mixer while playing, 3 minutes of random editing while playing, a plug-in in a process of its own with the app as its helper, and the File menu again with freed memory scribbled, on the build machine).
+            selftest.txt is the engine test report from this exact build; robot.txt is the robot's report (every File menu function, every menu command and the mixer while playing, 3 minutes of random editing while playing, a plug-in in a process of its own with the app as its helper, the MIDI editor with Separate Stems and the right-click menus, and the File menu again with freed memory scribbled, on the build machine).
             The .dSYM zip holds this build's symbols: with it, a crash report's addresses read as function names and lines.
             Tonkori-DAW-Shortcuts.pdf is the printable shortcut booklet (all four sets); it is also in Help > Shortcut Booklet.
             Tonkori Notes (AU + VST3, ARA 2) is inside the app and installs itself on first launch; the Tonkori-Notes zip is the same plug-in on its own.

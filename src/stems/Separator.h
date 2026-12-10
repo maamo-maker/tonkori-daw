@@ -15,7 +15,7 @@
         five times as long.
     The models run at 44.1 kHz stereo (Demucs's own rate); other rates are converted there and back with the
     140 dB resampler. The audio is cut into chunks that run on all cores, joined with crossfades; a cancel
-    is seen between chunks.
+    is heard at each of the model's layers, so it stops within a moment.
 
     The weights are not in the app: Settings fetches them once (about 390 MB for Best) into
     ~/Library/Application Support/Tonkori DAW/Models/Demucs, each checked against its SHA-256. */

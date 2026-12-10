@@ -54,7 +54,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Beat Detective / quantise audio | PT, CB | M3 |
 | ARA 2 editors on clips (Melodyne, VocAlign, SpectraLayers, RX) | PT, LG, CB, PX | ✓ |
 | Frequency-coloured waveforms (Comparisonics, WaveColor) and Find Similar Sound | SQ, Samplitude | ✓ (tested) |
-| Note-level editing of audio (VariAudio, RipX) | CB, RX | M4 (own plug-in: Tonkori Notes) |
+| Note-level editing of audio (VariAudio, RipX) | CB, RX | ✓ (Tonkori Notes; every voice of a chord or mix, build 49) |
+| Consolidate clips (audio rendered as it plays, MIDI merged) | PT, LV | ✓ (build 49, tested) |
 
 ## Fades
 
@@ -97,6 +98,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Plug-in windows: the control that opens one closes it; closed editors kept alive (instant, same page on reopen); Reload editor | LG, PX | ✓ (build 36) |
 | Inserts on the track header (chips, or an FX menu on short tracks); dot bypasses, name opens and closes the window | PT, LG | ✓ (build 36) |
 | Sends (pre/post fader), buses, subgroups, hardware outputs | all | ✓ |
+| Group tracks: a folder track that sums its tracks through its own fader; fold, nest | LV, LG | ✓ (build 49, tested) |
 | Automation lanes: device and parameter chooser, the A button folds and unfolds them, read / touch write | PT, PX, CB, LV | ✓ (lanes; build 43 redrawn) |
 | Automation editing: click the line for a point, drag a segment whole, Option / Option-Command fine moves, typed values, curves, pencil in grid steps | LV, PT | ✓ (build 43, tested with the pointer) |
 | Automation shapes in a selection: rise, fall, S-curve, sine, triangle, square, saw, 1 to 8 cycles or one per beat | LV | ✓ (build 43; a square on the volume plays as drawn) |
@@ -128,8 +130,15 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 
 | Function | From | Status |
 |---|---|---|
-| MIDI tracks | all | ◐ track type exists, no editor yet |
-| Piano roll, key editor, instruments | all | M3 |
+| MIDI tracks | all | ✓ |
+| Piano roll, drum editor, score view, instruments | all | ✓ (build 12; Live 12's editor, docked, build 49) |
+| Live 12's MIDI Tools (transform and generate), chance, velocity range, release velocity | LV | ✓ (build 49, tested) |
+| Step input, chord names over the notes, note colors by velocity or pitch, lane shapes, velocity frame, poly pressure per note | LG, CB | ✓ (build 49, tested) |
+| Capture MIDI (what was played, recording or not; the tempo found from the playing) | LV | ✓ (build 49, tested) |
+| Komplete Kontrol S88 MK3 host protocol: transport, banks, knobs, screens | LV, LG, CB | ✓ (build 49; protocol tested, to try on the keyboard) |
+| A `.mid` file dropped on a track lands where it was dropped | all | ✓ (build 49, tested) |
+| Convert audio to MIDI, onto a new track underneath | LV | ✓ (build 49, tested) |
+| MPE: pitch bend, pressure and slide per note | LV, LG, CB | Build 52 (the build prompt's default) |
 
 ## Arrangement and performance
 
@@ -146,8 +155,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 
 | Function | From | Status |
 |---|---|---|
-| Stem separation | LV, RX | M4 |
-| Note decomposition with transparent-until-touched render | RX + Tonkori | M4 |
+| Stem separation | LV, RX | ✓ (build 49: Separate Stems, 4 or 6 stems, on the Mac, with purity; tested) |
+| Note decomposition with transparent-until-touched render | RX + Tonkori | ✓ (build 49: Every voice; bit for bit outside edits, tested) |
 | Spectral editing | CB (SpectraLayers), RX | M5 |
 | Loudness metering: momentary, short-term, integrated, LRA, true peak (EBU R128 / BS.1770-4) | PT, CB, PX | ✓ (EBU 3341/3342 tested) |
 | Pro meters on every strip: VU (IEC 60268-17), PPM Type I DIN / Nordic, Type II BBC / EBU, K-20/14/12, RMS, digital and true peak; adjustable alignment level | PX, SQ, PT | ✓ (ballistics tested) |

@@ -51,11 +51,13 @@ namespace tonkori::stems
         {
             juce::FileOutputStream out (part);
             if (! out.openedOk()) return "could not write " + part.getFullPathName();
-            juce::HeapBlock<char> buf (1 << 20);
+            // 64 KB a read: a read waits until its bytes arrive, and a Cancel is heard only between reads
+            constexpr int chunk = 1 << 16;
+            juce::HeapBlock<char> buf (chunk);
             juce::int64 got = 0;
             for (;;)
             {
-                const int n = in->read (buf.getData(), 1 << 20);
+                const int n = in->read (buf.getData(), chunk);
                 if (n <= 0) break;
                 if (! out.write (buf.getData(), (size_t) n)) { out.flush(); part.deleteFile(); return "the disk is full"; }
                 got += n;

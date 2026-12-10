@@ -424,6 +424,8 @@ private:
 public:
     /** Separate Stems: the options dialog, then (models fetched first if need be) the work and the new tracks. */
     void separateStems();
+    /** A new session file from Tonkori's template (or empty for -1), opened, built and saved. */
+    void newSessionFromTemplateIndex (juce::File f, int builtIn);
     /** The work, without the dialog (the robot calls this). Returns the number of stem tracks made. */
     int runSeparateStems (int quality, double purity, bool residual, bool toMidi);
 private:

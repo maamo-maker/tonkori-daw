@@ -1,6 +1,7 @@
 // Build 49: polyphonic notes (Tonkori Notes grown toward RipX), and stem separation helpers.
 
 #include "../src/notes/Poly.h"
+#include "../src/stems/Separator.h"
 
 namespace polytest
 {
@@ -176,5 +177,40 @@ namespace polyaratest
        #else
         juce::ignoreUnused (engine, dir);
        #endif
+    }
+}
+
+// Build 49: Cancel during stem separation. A chunk runs for minutes on a slow machine, and the first Cancel was heard
+// only between chunks: the progress window's thread was then ended by force after 10 s, which ends the app.
+namespace stemcanceltest
+{
+    inline void tests()
+    {
+        namespace st = tonkori::stems;
+        if (! st::modelsPresent (st::Quality::fast))
+        {
+            std::cout << "  (no stem models here: the Cancel check needs them; TONKORI_DEMUCS_MODELS points to a folder)" << std::endl;
+            return;
+        }
+        // 30 s of the chord, so that every worker is deep inside the model when Cancel comes
+        const double fs = 44100.0;
+        const auto one = polytest::chord (fs);
+        juce::AudioBuffer<float> b (2, one.getNumSamples() * 15);
+        for (int k = 0; k < 15; ++k)
+            for (int ch = 0; ch < 2; ++ch) b.copyFrom (ch, k * one.getNumSamples(), one, ch, 0, one.getNumSamples());
+        const auto ms = [] { return juce::Time::getMillisecondCounterHiRes(); };
+        const double t0 = ms();
+        double pressed = -1.0;
+        auto r = st::separate (b, fs, st::Quality::fast, st::modelFolder(), [&] (double)
+        {
+            if (pressed < 0 && ms() - t0 > 3000.0) pressed = ms();     // Cancel, 3 s in (the model is loaded and running)
+            return pressed < 0;
+        });
+        const double after = pressed > 0 ? (ms() - pressed) / 1000.0 : -1.0;
+        // the model is heard at each layer of a 6 s segment: on this project's slowest machine (two cores) a layer
+        // takes up to about 3.5 s; the job's window waits 30 s before JUCE would end its thread by force
+        check (r.cancelled && pressed > 0 && after < 5.0,
+               "Separate Stems: a Cancel while the model runs stops it in " + juce::String (after, 2) + " s (under 5 s; the window waits up to 30 s)");
+        check (r.audio.empty(), "Separate Stems: a cancelled separation returns no stems");
     }
 }

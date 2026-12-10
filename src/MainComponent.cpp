@@ -1,6 +1,7 @@
 #include <map>
 #include "MainComponent.h"
 #include "stems/SeparateStems.h"
+#include "ui/TemplateChooser.h"
 #include "stems/ModelDownload.h"
 #include "model/Groups.h"
 #include "model/Consolidate.h"
@@ -995,52 +996,69 @@ void MainComponent::showCaptureWindow (bool show)
 
 void MainComponent::newSession()
 {
-    // what to start from: an empty session, one of Tonkori's templates, or one of yours
+    // what to start from: an empty session, one of Tonkori's templates, or one of yours (cards: Logic's chooser)
     namespace tp = tonkori::templates;
     const auto own = tonkori::session::templates();
-    juce::StringArray names { "Empty session" }, blurbs { "Nothing set up: tracks as you add them." };
-    for (auto& t : tp::all()) { names.add (t.name); blurbs.add (t.blurb); }
-    for (auto& f : own) { names.add (f.getFileNameWithoutExtension() + " (yours)"); blurbs.add ("Your template, saved with File > Save as Template."); }
-
-    auto* aw = new juce::AlertWindow ("New Session", blurbs[0], juce::MessageBoxIconType::NoIcon, this);
-    aw->addComboBox ("from", names, "Start from");
-    auto* box = aw->getComboBoxComponent ("from");
-    box->setSelectedItemIndex (juce::jlimit (0, names.size() - 1, names.indexOf (props().getValue ("tkNewSessionFrom", "Empty session"))), juce::dontSendNotification);
-    aw->setMessage (blurbs[box->getSelectedItemIndex()]);
-    box->onChange = [aw, box, blurbs] { aw->setMessage (blurbs[juce::jmax (0, box->getSelectedItemIndex())]); };
-    aw->addButton ("Choose File...", 1, juce::KeyPress (juce::KeyPress::returnKey));
-    aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, names, own] (int r)
+    std::vector<tonkori::ui::TemplateCard> cards;
+    juce::StringArray names { "Empty session" };
+    cards.push_back ({ "Empty session", "Nothing set up: tracks as you add them.", "120 bpm\n4/4", "Start" });
+    for (auto& t : tp::all())
     {
-        const int choice = juce::jmax (0, aw->getComboBoxComponent ("from")->getSelectedItemIndex());
-        if (r == 0) return;
-        props().setValue ("tkNewSessionFrom", names[choice]);
+        names.add (t.name);
+        const auto rate = tonkori::tc::rateNames()[t.tcRate];
+        const juce::String dot (juce::CharPointer_UTF8 ("  \xc2\xb7  "));
+        cards.push_back ({ t.name, t.blurb,
+                           juce::String ((int) t.tracks.size()) + " tracks" + dot + juce::String ((int) t.buses.size()) + " buses" + dot + juce::String (t.bpm, 0) + " bpm\n"
+                               + rate + dot + "meters at " + juce::String (t.meterReference, 0) + " dBFS",
+                           "Tonkori's templates" });
+    }
+    for (auto& f : own)
+    {
+        names.add (f.getFileNameWithoutExtension() + " (yours)");
+        cards.push_back ({ f.getFileNameWithoutExtension(), "Your template, saved with File > Save as Template.",
+                           f.getLastModificationTime().toString (true, false), "Your templates" });
+    }
+    const int initial = juce::jlimit (0, names.size() - 1, names.indexOf (props().getValue ("tkNewSessionFrom", "Empty session")));
+    tonkori::ui::showTemplateChooser (cards, juce::jmax (0, initial), [safe = juce::Component::SafePointer<MainComponent> (this), names, own] (int choice)
+    {
+        if (safe == nullptr) return;
+        auto& self = *safe;
+        self.props().setValue ("tkNewSessionFrom", names[choice]);
         const int builtIn = choice - 1, yours = choice - 1 - (int) tp::all().size();
         const auto suggested = choice == 0 ? juce::String ("Untitled") : names[choice].upToFirstOccurrenceOf (" (yours)", false, false).replace ("/", "-");
-        chooser = makeChooser ("New session", getSessionsFolder().getChildFile (suggested + tonkori::session::extension), "*" + tonkori::session::extension);
-        chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
-                              [this, builtIn, yours, own] (const juce::FileChooser& fc)
-                              {
-                                  auto f = fc.getResult();
-                                  if (f == juce::File()) return;
-                                  f = f.withFileExtension (tonkori::session::extension);
-                                  if (yours >= 0 && yours < own.size())
-                                  {
-                                      if (tonkori::session::newFromTemplate (own[yours], f)) loadEdit (f);
-                                      return;
-                                  }
-                                  f.deleteFile();
-                                  loadEdit (f);
-                                  if (builtIn >= 0 && builtIn < (int) tp::all().size() && edit != nullptr)
-                                  {
-                                      tp::build (*edit, tp::all()[(size_t) builtIn], [] (int slot) { return tonkori::ui::colours::trackColour (slot); });
-                                      if (meterHub != nullptr) meterHub->setReference (tp::all()[(size_t) builtIn].meterReference);
-                                      edit->getUndoManager().clearUndoHistory();
-                                      saveWithBackup();
-                                      statusBar.flashMessage ("New session from the " + juce::String (tp::all()[(size_t) builtIn].name) + " template");
-                                  }
-                              });
-    }), true);
+        self.chooser = self.makeChooser ("New session", self.getSessionsFolder().getChildFile (suggested + tonkori::session::extension), "*" + tonkori::session::extension);
+        self.chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                                   [safe, builtIn, yours, own] (const juce::FileChooser& fc)
+                                   {
+                                       if (safe == nullptr) return;
+                                       auto& me = *safe;
+                                       auto f = fc.getResult();
+                                       if (f == juce::File()) return;
+                                       f = f.withFileExtension (tonkori::session::extension);
+                                       if (yours >= 0 && yours < own.size())
+                                       {
+                                           if (tonkori::session::newFromTemplate (own[yours], f)) me.loadEdit (f);
+                                           return;
+                                       }
+                                       me.newSessionFromTemplateIndex (f, builtIn);
+                                   });
+    });
+}
+
+/** A new session file from Tonkori's template (or empty for -1), opened, built and saved. */
+void MainComponent::newSessionFromTemplateIndex (juce::File f, int builtIn)
+{
+    namespace tp = tonkori::templates;
+    f.deleteFile();
+    loadEdit (f);
+    if (builtIn >= 0 && builtIn < (int) tp::all().size() && edit != nullptr)
+    {
+        tp::build (*edit, tp::all()[(size_t) builtIn], [] (int slot) { return tonkori::ui::colours::trackColour (slot); });
+        if (meterHub != nullptr) meterHub->setReference (tp::all()[(size_t) builtIn].meterReference);
+        edit->getUndoManager().clearUndoHistory();
+        saveWithBackup();
+        statusBar.flashMessage ("New session from the " + juce::String (tp::all()[(size_t) builtIn].name) + " template");
+    }
 }
 
 void MainComponent::openSession()
@@ -1115,6 +1133,21 @@ void MainComponent::saveWithBackup()
 juce::PopupMenu MainComponent::templatesMenu()
 {
     juce::PopupMenu m;
+    m.addSectionHeader ("Tonkori's");
+    for (int i = 0; i < (int) tonkori::templates::all().size(); ++i)
+        m.addItem (tonkori::templates::all()[(size_t) i].name, [this, i]
+        {
+            const juce::String name (tonkori::templates::all()[(size_t) i].name);
+            chooser = makeChooser ("New session from " + name, getSessionsFolder().getChildFile (name.replace ("/", "-") + tonkori::session::extension),
+                                   "*" + tonkori::session::extension);
+            chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
+                                  [safe = juce::Component::SafePointer<MainComponent> (this), i] (const juce::FileChooser& fc)
+                                  {
+                                      if (safe == nullptr || fc.getResult() == juce::File()) return;
+                                      safe->newSessionFromTemplateIndex (fc.getResult().withFileExtension (tonkori::session::extension), i);
+                                  });
+        });
+    m.addSectionHeader ("Yours");
     for (auto& t : tonkori::session::templates())
         m.addItem (t.getFileNameWithoutExtension(), [this, t]
         {
@@ -1128,7 +1161,7 @@ juce::PopupMenu MainComponent::templatesMenu()
                                       if (tonkori::session::newFromTemplate (t, f)) loadEdit (f);
                                   });
         });
-    if (m.getNumItems() == 0) m.addItem ("No templates yet (File > Save as Template...)", false, false, nullptr);
+    if (tonkori::session::templates().isEmpty()) m.addItem ("None yet (File > Save as Template...)", false, false, nullptr);
     m.addSeparator();
     m.addItem ("Show Templates Folder", [] { tonkori::reveal (tonkori::session::templatesFolder()); });
     return m;
@@ -2921,7 +2954,9 @@ int MainComponent::runSeparateStems (int qualityIndex, double purity, bool resid
     {
         struct Fetch : public juce::ThreadWithProgressWindow
         {
-            Fetch (st::Quality qq, juce::File f) : ThreadWithProgressWindow ("Fetching the stem models (once)...", true, true), q (qq), folder (f) {}
+            // a Cancel waits up to 30 s for the thread (a connection can take 20 s to time out): JUCE ends a
+            // thread that outlasts that wait by force, and that ends the app
+            Fetch (st::Quality qq, juce::File f) : ThreadWithProgressWindow ("Fetching the stem models (once)...", true, true, 30000), q (qq), folder (f) {}
             void run() override
             {
                 problem = st::fetchModels (q, folder, [this] (double p, const juce::String& what)
@@ -2955,7 +2990,7 @@ int MainComponent::runSeparateStems (int qualityIndex, double purity, bool resid
     struct Work : public juce::ThreadWithProgressWindow
     {
         Work (std::vector<st::ClipStereo>& a, const st::SeparateOptions& oo, juce::File f)
-            : ThreadWithProgressWindow ("Separating stems...", true, true), audio (a), o (oo), folder (f), results (a.size()) {}
+            : ThreadWithProgressWindow ("Separating stems...", true, true, 30000), audio (a), o (oo), folder (f), results (a.size()) {}
         void run() override
         {
             for (size_t i = 0; i < audio.size() && ! threadShouldExit(); ++i)
