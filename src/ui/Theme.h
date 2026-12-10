@@ -149,6 +149,12 @@ namespace tonkori::ui
 
     namespace colours
     {
+        /** The Edit window's grid lines (View > Grid Lines; build 50): brightness 0 dim, 1 standard, 2 bright;
+            opacity 0..3 = 25, 50, 75, 100 %. Set from the settings at launch and when changed. */
+        struct GridLook { int brightness = 1, opacity = 3; };
+        inline GridLook& gridLook() { static GridLook g; return g; }
+        inline float gridOpacity (int step) { return 0.25f * (float) (juce::jlimit (0, 3, step) + 1); }
+
         // Set by the current scheme (applyPalette); read at paint time.
         inline juce::Colour bg         { 0xff121311 };
         inline juce::Colour panel      { 0xff1b1c19 };   // plate: raised surfaces (inspector, menus, dialogs)

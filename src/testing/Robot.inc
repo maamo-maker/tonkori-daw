@@ -5044,6 +5044,7 @@ private:
     }
 
     // build 49: Separate Stems on the phrase (the fast model, from TONKORI_DEMUCS_MODELS when the machine has it)
+    double gridLumaDim = -1.0, gridLumaBright = -1.0;
     int lockClips = 0;
     bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
@@ -5140,6 +5141,40 @@ private:
                return muted && made && ! still && tracks().size() == tracksAtMenu ? juce::String()
                     : juce::String ("muted ") + (muted ? "yes" : "no") + ", MIDI track " + (made ? "yes" : "no") + ", muted after Undo " + (still ? "yes" : "no");
            }, 2500);
+        S ("View > Grid Lines: dim at 25 % stands out less than bright at 100 %, and the choice is kept as a setting", [this]
+           {
+               gridLumaDim = gridLumaBright = -1.0;
+               auto luma = [this]
+               {
+                   auto list = allById ("arrange.canvas"); auto* canvas = list.isEmpty() ? nullptr : list.getFirst();
+                   if (canvas == nullptr) return -1.0;
+                   const auto img = canvas->createComponentSnapshot (canvas->getLocalBounds(), false, 1.0f);
+                   // how far the picture stands off its floor: the mean distance of each pixel's brightness from the
+                   // median one (the floor). Grid lines that stand out more raise it, in a dark scheme or a light one
+                   std::vector<float> v;
+                   for (int y = 0; y < img.getHeight(); y += 3)
+                       for (int x = 0; x < img.getWidth(); ++x) v.push_back (img.getPixelAt (x, y).getPerceivedBrightness());
+                   if (v.empty()) return -1.0;
+                   auto sorted = v;
+                   std::nth_element (sorted.begin(), sorted.begin() + (long) sorted.size() / 2, sorted.end());
+                   const float floor = sorted[sorted.size() / 2];
+                   double sum = 0;
+                   for (auto x : v) sum += std::abs (x - floor);
+                   return sum / (double) v.size();
+               };
+               invoke (Cmd::gridDim); invoke (Cmd::gridOpacity25);
+               gridLumaDim = luma();
+               invoke (Cmd::gridBright); invoke (Cmd::gridOpacity100);
+               gridLumaBright = luma();
+           },
+           [this]
+           {
+               const bool kept = mc.props().getIntValue ("tkGridBrightness", -1) == 2 && mc.props().getIntValue ("tkGridOpacity", -1) == 3;
+               invoke (Cmd::gridStandard);
+               const bool back = mc.props().getIntValue ("tkGridBrightness", -1) == 1;
+               return gridLumaDim >= 0 && gridLumaBright > gridLumaDim && kept && back ? juce::String()
+                    : "contrast dim " + juce::String (gridLumaDim, 5) + ", bright " + juce::String (gridLumaBright, 5) + (kept ? "" : ", not kept") + (back ? "" : ", not back to standard");
+           }, 600);
         S ("RecordLock on: Record makes no take and the transport does not record; off again, the session is as it was", [this]
            {
                lockClips = 0;

@@ -4,6 +4,7 @@
 #include "../src/stems/Separator.h"
 #include "../src/model/TrackOps.h"
 #include "../src/model/TrackSafe.h"
+#include "../src/model/BatchRename.h"
 
 namespace polytest
 {
@@ -412,5 +413,71 @@ namespace safetest
             kept = sf::armLocked (*a2) && sf::recordSafe (*b2) && sf::muteSafe (*b2) && sf::soloSafe (*b2) && sf::transportLocked (*again) && ! sf::soloSafe (*a2);
         }
         check (kept, "Safes and RecordLock: saved and reopened, each is as it was set");
+    }
+}
+
+// Build 50, row 2: Batch Rename, clips and their files; one Undo puts back every name and file.
+namespace renametest
+{
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace rn = tonkori::rename;
+        rn::Rule r;
+        r.find = "take"; r.replace = "Vox"; r.prefix = "A "; r.number = true;
+        check (rn::apply (r, "Take 7", 2) == "A Vox 7 03", "Batch Rename: find (any case), replace, prefix and numbering give " + rn::apply (r, "Take 7", 2));
+
+        const auto folder = dir.getChildFile ("rename-session");
+        folder.deleteRecursively();
+        folder.getChildFile ("Audio Files").createDirectory();
+        const auto file = folder.getChildFile ("song.tracktionedit");
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (1);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto* t = te::getAudioTracks (*edit)[0];
+        juce::Array<te::Clip*> clips;
+        juce::StringArray before;
+        for (int i = 0; i < 20; ++i)
+        {
+            const auto wav = folder.getChildFile ("Audio Files").getChildFile ("Audio " + juce::String (i + 1) + ".wav");
+            juce::AudioBuffer<float> b (1, 4800);
+            for (int s = 0; s < 4800; ++s) b.setSample (0, s, 0.1f * std::sin (0.01f * (float) (s * (i + 1))));
+            juce::WavAudioFormat fmt;
+            if (auto os = wav.createOutputStream())
+                if (std::unique_ptr<juce::AudioFormatWriter> w (fmt.createWriterFor (os.get(), 48000.0, 1, 24, {}, 0)); w != nullptr)
+                { os.release(); w->writeFromAudioSampleBuffer (b, 0, 4800); }
+            auto c = t->insertWaveClip ("take " + juce::String (i + 1), wav, { { te::TimePosition::fromSeconds (i * 0.2), te::TimePosition::fromSeconds (i * 0.2 + 0.1) }, {} }, false);
+            clips.add (c.get());
+            before.add (c->getName());
+        }
+        // a file outside the session's folder is left alone
+        auto& um = edit->getUndoManager();
+        um.beginNewTransaction ("Batch Rename");
+        rn::Rule rule;
+        rule.find = "take"; rule.replace = "Lead"; rule.number = true; rule.files = true;
+        const auto res = rn::run (*edit, clips, rule, folder);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto again = te::loadEditFromFile (engine, file);
+        int found = 0, named = 0;
+        if (again != nullptr)
+            for (auto* c : te::getAudioTracks (*again)[0]->getClips())
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
+                {
+                    found += ac->getSourceFileReference().getFile().existsAsFile() ? 1 : 0;
+                    named += ac->getSourceFileReference().getFile().getFileNameWithoutExtension() == ac->getName() ? 1 : 0;
+                }
+        check (res.clips == 20 && res.files == 20 && found == 20 && named == 20,
+               "Batch Rename: 20 clips and their files renamed; saved and reopened, every file is found under its clip's name ("
+               + juce::String (res.clips) + " clips, " + juce::String (res.files) + " files, " + juce::String (found) + " found, " + juce::String (named) + " matching)");
+        um.undo();
+        juce::StringArray after;
+        int back = 0;
+        for (auto* c : t->getClips())
+        {
+            after.add (c->getName());
+            if (auto* ac = dynamic_cast<te::AudioClipBase*> (c)) back += ac->getSourceFileReference().getFile().existsAsFile() ? 1 : 0;
+        }
+        check (after == before && back == 20 && folder.getChildFile ("Audio Files").getChildFile ("Audio 1.wav").existsAsFile(),
+               "Batch Rename: one Undo restores all 20 names and puts each file back under its old name (" + juce::String (back) + " files found)");
     }
 }

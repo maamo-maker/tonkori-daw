@@ -48,6 +48,7 @@
 #include "model/TrackOrder.h"
 #include "model/TrackOps.h"
 #include "model/TrackSafe.h"
+#include "model/BatchRename.h"
 #include "engine/Power.h"
 #include "ui/PowerPanel.h"
 #include "ui/AssistantPanel.h"
@@ -104,7 +105,7 @@ namespace Cmd
         toggleLanes, promoteToMain, insertBus,
         addMarker, prevMarker, nextMarker, preRollToggle, postRollToggle, countInToggle, insertMarkerToEnd, stopOnly,
         // Edit
-        undo, redo, cut, copy, paste, duplicate, deleteSel, selectAll, clearSelection, rename,
+        undo, redo, cut, copy, paste, duplicate, deleteSel, selectAll, clearSelection, rename, batchRename,
         splitClip, insertSilence, deleteTime, createFades, deleteFades, reverseClip,
         nudgeLeft, nudgeRight, deactivate, fadeEditor, toggleClipFades, toggleAutoFade, spotClip,
         // Tools / modes / grid
@@ -132,7 +133,7 @@ namespace Cmd
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
         exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
-        showTempoTrack,
+        showTempoTrack, gridDim, gridStandard, gridBright, gridOpacity25, gridOpacity50, gridOpacity75, gridOpacity100,
         // CD mastering and delivery
         showCdStrip, cdWindow, exportDdp, exportCdWav, importDdp, verifyDdp, burnCd,
         importAaf, newFromAaf, exportAaf,
@@ -548,6 +549,7 @@ private:
     void selectAllClips();
     void clearSelection();
     void renameSelection();
+    void batchRename();
     void splitAtCursor();
     void insertSilence();
     void deleteTime();

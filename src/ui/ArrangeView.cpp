@@ -3087,6 +3087,16 @@ private:
     }
 
     //==============================================================================
+    /** A grid line's colour as View > Grid Lines sets it: brighter toward the text colour, dimmer toward the floor,
+        then at the chosen opacity. Standard brightness at 100 % is the scheme's own line. */
+    static juce::Colour gridColour (juce::Colour base)
+    {
+        const auto& look = colours::gridLook();
+        auto c = look.brightness == 0 ? base.interpolatedWith (colours::lane, 0.5f)
+               : look.brightness == 2 ? base.interpolatedWith (colours::text, 0.35f) : base;
+        return c.withMultipliedAlpha (colours::gridOpacity (look.opacity));
+    }
+
     void drawGrid (juce::Graphics& g)
     {
         auto& ts = vs.edit.tempoSequence;
@@ -3104,7 +3114,7 @@ private:
             const float x = vs.timeToX (ts.toTime (te::BeatPosition::fromBeats (b)));
             const bool isBar = std::fmod (b + 1e-6, (double) num) < 1e-3;
             const bool isBeat = std::fmod (b + 1e-6, 1.0) < 1e-3;
-            g.setColour (isBar ? colours::lineStrong : (isBeat ? colours::line : colours::line.withAlpha (0.45f)));
+            g.setColour (gridColour (isBar ? colours::lineStrong : (isBeat ? colours::line : colours::line.withAlpha (0.45f))));
             g.drawVerticalLine ((int) x, 0.0f, (float) getHeight());
         }
     }

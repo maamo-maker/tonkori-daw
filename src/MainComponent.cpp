@@ -58,6 +58,13 @@ namespace
             { Cmd::sessionInfo,       "Session Info...",                 "File", { KP ('i', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::revealSession,     "Reveal Session in Finder",        "File", {} },
             { Cmd::showTempoTrack,    "Show Tempo Track",                "View", {} },
+            { Cmd::gridDim,           "Grid Lines Dim",                  "View", {} },
+            { Cmd::gridStandard,      "Grid Lines Standard",             "View", {} },
+            { Cmd::gridBright,        "Grid Lines Bright",               "View", {} },
+            { Cmd::gridOpacity25,     "Grid Lines at 25 %",              "View", {} },
+            { Cmd::gridOpacity50,     "Grid Lines at 50 %",              "View", {} },
+            { Cmd::gridOpacity75,     "Grid Lines at 75 %",              "View", {} },
+            { Cmd::gridOpacity100,    "Grid Lines at 100 %",             "View", {} },
             { Cmd::showCdStrip,       "Show CD Strip",                   "View", {} },
             { Cmd::cdWindow,          "CD / DDP",                        "Window", { KP ('d', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::exportDdp,         "Export DDP Image...",             "File", {} },
@@ -137,6 +144,7 @@ namespace
             { Cmd::selectAll,    "Select All",               "Edit", { KP ('a', cmdKey, 0) } },
             { Cmd::clearSelection, "Clear Selection",        "Edit", { KP (KP::escapeKey, 0, 0) } },
             { Cmd::rename,       "Rename",                   "Edit", { KP ('r', altKey, 0), KP ('r', cmdKey, 0) } },
+            { Cmd::batchRename,  "Batch Rename...",          "Clip", { KP ('r', ctrlKey | shiftKey, 0) } },
             { Cmd::splitClip,    "Split at Insert Marker / Selection", "Edit", { KP ('e', cmdKey, 0) } },
             { Cmd::insertSilence,"Insert Silence",           "Edit", { KP ('i', cmdKey, 0) } },
             { Cmd::deleteTime,   "Delete Time",              "Edit", { KP (KP::backspaceKey, cmdKey | shiftKey, 0), KP (KP::deleteKey, cmdKey | shiftKey, 0) } },
@@ -2712,6 +2720,8 @@ void MainComponent::applyReadingPrefs()
     juce::Desktop::getInstance().setGlobalScaleFactor (zooms[juce::jlimit (0, 3, props().getIntValue ("tkUiZoom", 0))]);
     tu::material::strength() = (tu::material::Strength) juce::jlimit (0, 2, props().getIntValue ("tkMaterial", 1));
     tu::relief::amount() = tu::relief::steps()[(size_t) juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2))];
+    tu::colours::gridLook().brightness = juce::jlimit (0, 2, props().getIntValue ("tkGridBrightness", 1));
+    tu::colours::gridLook().opacity = juce::jlimit (0, 3, props().getIntValue ("tkGridOpacity", 3));
 }
 
 int MainComponent::getReliefStep() { return juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2)); }
@@ -4217,6 +4227,53 @@ void MainComponent::clearSelection()
     if (view) { view->timeSelection.reset(); view->rangeTracks.clear(); view->changed(); }
 }
 
+void MainComponent::batchRename()
+{
+    // Pro Tools' Batch Clip Rename: the selected clips (in timeline order), and their files if asked
+    if (edit == nullptr) return;
+    auto clips = getSelectedClips();
+    if (clips.isEmpty()) { statusBar.flashMessage ("Batch Rename: select the clips to rename first"); return; }
+    auto& p = props();
+    auto* aw = new juce::AlertWindow ("Batch Rename", juce::String (clips.size()) + (clips.size() == 1 ? " clip" : " clips")
+                                      + ", in timeline order. Leave a field empty to skip it. One Undo puts back every name (and file).",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    aw->addTextEditor ("find", p.getValue ("tkRenFind"), "Find");
+    aw->addTextEditor ("replace", p.getValue ("tkRenReplace"), "Replace with");
+    aw->addTextEditor ("prefix", p.getValue ("tkRenPrefix"), "Add before");
+    aw->addTextEditor ("suffix", p.getValue ("tkRenSuffix"), "Add after");
+    aw->addComboBox ("number", { "No numbers", "Number them, from 1 (01, 02, ...)", "Number them, from 1 (001, 002, ...)" }, "Numbering");
+    aw->getComboBoxComponent ("number")->setSelectedItemIndex (juce::jlimit (0, 2, p.getIntValue ("tkRenNumber", 0)), juce::dontSendNotification);
+    aw->addComboBox ("files", { "Rename the clips only", "Rename their audio files too (inside this session's folder)" }, "Files");
+    aw->getComboBoxComponent ("files")->setSelectedItemIndex (p.getBoolValue ("tkRenFiles", false) ? 1 : 0, juce::dontSendNotification);
+    aw->addButton ("Rename", 1, KP (KP::returnKey));
+    aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    juce::Array<te::EditItemID> ids;
+    for (auto* c : clips) ids.add (c->itemID);
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, ids] (int r)
+    {
+        if (r == 0 || edit == nullptr) return;
+        tonkori::rename::Rule rule;
+        rule.find = aw->getTextEditorContents ("find");
+        rule.replace = aw->getTextEditorContents ("replace");
+        rule.prefix = aw->getTextEditorContents ("prefix");
+        rule.suffix = aw->getTextEditorContents ("suffix");
+        const int num = aw->getComboBoxComponent ("number")->getSelectedItemIndex();
+        rule.number = num > 0; rule.digits = num == 2 ? 3 : 2;
+        rule.files = aw->getComboBoxComponent ("files")->getSelectedItemIndex() == 1;
+        auto& pp = props();
+        pp.setValue ("tkRenFind", rule.find); pp.setValue ("tkRenReplace", rule.replace); pp.setValue ("tkRenPrefix", rule.prefix);
+        pp.setValue ("tkRenSuffix", rule.suffix); pp.setValue ("tkRenNumber", num); pp.setValue ("tkRenFiles", rule.files);
+        juce::Array<te::Clip*> list;
+        for (auto& id : ids) if (auto* c = te::findClipForID (*edit, id)) list.add (c);
+        edit->getUndoManager().beginNewTransaction ("Batch Rename");
+        const auto res = tonkori::rename::run (*edit, list, rule, tonkori::session::editFile (*edit).getParentDirectory());
+        if (res.files > 0) saveCurrentEdit();       // the session on disk must point at the renamed files at once
+        statusBar.flashMessage ("Batch Rename: " + juce::String (res.clips) + " clips" + (rule.files ? ", " + juce::String (res.files) + " files" : juce::String())
+                                + (res.skipped.isEmpty() ? juce::String() : ". Skipped: " + res.skipped.joinIntoString ("; ")));
+        if (view) view->changed();
+    }), true);
+}
+
 void MainComponent::renameSelection()
 {
     te::EditItemID targetID;
@@ -5540,6 +5597,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::metronome:     info.setTicked (edit->clickTrackEnabled.get()); break;
         case Cmd::automationRead:  info.setTicked (edit->getAutomationRecordManager().isReadingAutomation()); break;
         case Cmd::showTempoTrack:  info.setTicked (view != nullptr && view->showTempo); break;
+        case Cmd::gridDim: case Cmd::gridStandard: case Cmd::gridBright:
+            info.setTicked (tonkori::ui::colours::gridLook().brightness == (int) (info.commandID - Cmd::gridDim)); break;
+        case Cmd::gridOpacity25: case Cmd::gridOpacity50: case Cmd::gridOpacity75: case Cmd::gridOpacity100:
+            info.setTicked (tonkori::ui::colours::gridLook().opacity == (int) (info.commandID - Cmd::gridOpacity25)); break;
         case Cmd::showCdStrip:     info.setTicked (view != nullptr && view->showCd); break;
         case Cmd::cdWindow:        info.setTicked (cdWindow && cdWindow->isVisible()); break;
         case Cmd::burnCd:          info.setActive (tonkori::cdburn::isAvailable()); break;
@@ -5634,6 +5695,18 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::newSet:        newSession(); break;
         case Cmd::openSet:       openSession(); break;
         case Cmd::save:          saveWithBackup(); break;
+        case Cmd::gridDim: case Cmd::gridStandard: case Cmd::gridBright:
+            props().setValue ("tkGridBrightness", (int) (info.commandID - Cmd::gridDim));
+            applyReadingPrefs();
+            if (arrange) arrange->repaint();
+            menuItemsChanged();
+            break;
+        case Cmd::gridOpacity25: case Cmd::gridOpacity50: case Cmd::gridOpacity75: case Cmd::gridOpacity100:
+            props().setValue ("tkGridOpacity", (int) (info.commandID - Cmd::gridOpacity25));
+            applyReadingPrefs();
+            if (arrange) arrange->repaint();
+            menuItemsChanged();
+            break;
         case Cmd::showTempoTrack:
             if (view) { view->showTempo = ! view->showTempo; view->changed(); }
             if (arrange) arrange->resized();
@@ -5815,6 +5888,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::selectAll:     selectAllClips(); break;
         case Cmd::clearSelection: clearSelection(); break;
         case Cmd::rename:        renameSelection(); break;
+        case Cmd::batchRename:   batchRename(); break;
         case Cmd::splitClip:     splitAtCursor(); break;
         case Cmd::insertSilence: insertSilence(); break;
         case Cmd::deleteTime:    deleteTime(); break;
@@ -6097,7 +6171,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 2:   // Clip
         {
-            add (m, { Cmd::rename, Cmd::deactivate, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
+            add (m, { Cmd::rename, Cmd::batchRename, Cmd::deactivate, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
             add (m, { Cmd::overwriteOnDrop }); m.addSeparator();
             juce::PopupMenu fadesMenu;
             add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();
@@ -6213,6 +6287,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         {
             add (m, { Cmd::zoomIn, Cmd::zoomOut, Cmd::fitWidth, Cmd::zoomToSelection, Cmd::zoomBack }); m.addSeparator();
             add (m, { Cmd::showTempoTrack, Cmd::showCdStrip });
+            sub (m, "Grid Lines", { Cmd::gridDim, Cmd::gridStandard, Cmd::gridBright, Cmd::gridOpacity25, Cmd::gridOpacity50, Cmd::gridOpacity75, Cmd::gridOpacity100 });
             {
                 namespace th = tonkori::ui;
                 const auto current = getTheme();
