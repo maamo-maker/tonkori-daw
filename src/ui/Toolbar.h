@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "ui/ContextMenu.h"
 #include "Theme.h"
 #include "Material.h"
 #include "Logo.h"
@@ -216,7 +217,7 @@ namespace tonkori::ui
             vs.addCommands (m, { "Metronome", "Count-In On/Off", "Pre-Roll On/Off", "Post-Roll On/Off", "Punch In/Out", "Loop Selection" });
             m.addSeparator();
             vs.addCommands (m, { "Settings...", "Keyboard Shortcuts...", "Latency & Sync..." });
-            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+            tonkori::ui::showMenu ("toolbar", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         }
 
         void resized() override

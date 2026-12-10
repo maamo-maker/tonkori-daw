@@ -2,6 +2,7 @@
 // MIDI editor, part 3: the editor itself (toolbar, views, MIDI tools, keys) and its window.
 
 #include "midi/MidiEditorViews.h"
+#include "ui/ContextMenu.h"
 #include "midi/MidiToolsPanel.h"
 
 namespace tonkori::midiedit
@@ -108,6 +109,8 @@ namespace tonkori::midiedit
             info.setJustificationType (juce::Justification::centredRight);
 
             grid.onContextMenu = drums.onContextMenu = [this] (const juce::MouseEvent&) { showToolsMenu (true); };
+            lane.onContextMenu = [this] (const juce::MouseEvent&) { showLaneMenu(); };
+            chordStrip.onHide = [this] { showChordNames (false); };
             drums.onScroll = [this] (int r) { drumLabels.scrollRows = r; drumLabels.repaint(); };
             for (auto* c : std::initializer_list<juce::Component*> { &ruler, &chordStrip, &keys, &grid, &lane, &shapeButton, &drumLabels, &drums, &score }) addChildComponent (c);
             viewButtons[(int) state.view]->setToggleState (true, juce::dontSendNotification);
@@ -166,6 +169,67 @@ namespace tonkori::midiedit
             moveStepCursor (len);
             state.changed();
         }
+        /** Right-click in the lane: what it shows, what a drag draws, and what can be done to its values. */
+        void showLaneMenu()
+        {
+            juce::PopupMenu m, show, draw;
+            m.addSectionHeader (ControllerLane::laneName (state.lane));
+            const auto types = laneTypes();
+            for (size_t i = 0; i < types.size(); ++i)
+                show.addItem (ControllerLane::laneName (types[i]), true, types[i] == state.lane, [this, i] { laneBox.setSelectedItemIndex ((int) i, juce::sendNotificationSync); });
+            m.addSubMenu ("Show in the lane", show);
+            for (auto k : { mt::DrawShape::free, mt::DrawShape::line, mt::DrawShape::curve, mt::DrawShape::sine,
+                            mt::DrawShape::triangle, mt::DrawShape::square, mt::DrawShape::saw })
+                draw.addItem (mt::drawShapeName (k), true, state.drawShape == k, [this, k] { state.drawShape = k; state.changed(); });
+            m.addSubMenu ("Draw", draw);
+            m.addSeparator();
+            const auto sel = state.selection();
+            auto run = [this] (const juce::String& what, std::function<void (te::MidiClip&, const mt::Notes&)> f)
+            {
+                return [this, what, f]
+                {
+                    state.begin (what);
+                    auto notes = state.selection();
+                    if (notes.empty()) notes = mt::allNotes (*state.clip);
+                    f (*state.clip, notes);
+                    state.changed();
+                };
+            };
+            const juce::String which = sel.empty() ? "all notes" : juce::String ((int) sel.size()) + " selected";
+            if (state.lane == EditorState::laneVelocity)
+            {
+                m.addItem ("Compress the velocities (" + which + ")", run ("Compress velocity", [] (auto& c, auto& n) { mt::scaleVelocity (c, n, 0.5); }));
+                m.addItem ("Expand the velocities (" + which + ")", run ("Expand velocity", [] (auto& c, auto& n) { mt::scaleVelocity (c, n, 1.5); }));
+                m.addItem ("Humanise the velocities, +/- 8 (" + which + ")",
+                           run ("Humanise velocity", [] (auto& c, auto& n) { mt::humanise (c, n, 0.0, 8, juce::Random::getSystemRandom().nextInt()); }));
+                m.addItem ("All to 100 (" + which + ")", run ("Velocity 100", [] (auto& c, auto& n) { mt::setVelocity (c, n, 100); }));
+            }
+            else if (state.lane == EditorState::laneChance)
+            {
+                m.addItem ("Chance back to 100 % (" + which + ")", run ("Chance 100 %", [this] (auto&, auto& n)
+                {
+                    for (auto* x : n) notevar::setChance (*x, 1.0, state.um());
+                    state.variationChanged();
+                }));
+            }
+            else if (state.lane >= 0)
+            {
+                auto clearIn = [this] (std::optional<juce::Range<double>> span)
+                {
+                    state.begin ("Clear " + ControllerLane::laneName (state.lane));
+                    std::vector<te::MidiControllerEvent*> kill;
+                    for (auto* c : state.seq().getControllerEvents())
+                        if (c->getType() == state.lane
+                             && (! span || span->contains (state.editBeatOf (c->getBeatPosition().inBeats())))) kill.push_back (c);
+                    for (auto* c : kill) state.seq().removeControllerEvent (*c, state.um());
+                    state.changed();
+                };
+                m.addItem ("Clear it in the time selection", state.timeSel.has_value(), false, [clearIn, this] { clearIn (state.timeSel); });
+                m.addItem ("Clear it in the whole clip", [clearIn] { clearIn (std::nullopt); });
+            }
+            tonkori::ui::showMenu ("midi.lane", m, juce::PopupMenu::Options().withTargetComponent (&lane).withMousePosition());
+        }
+
         /** Note colours: 0 the track's colour by velocity, 1 a velocity heat scale, 2 a hue per pitch class. */
         void setNoteColours (int mode)
         {
@@ -182,6 +246,9 @@ namespace tonkori::midiedit
         }
 
         ChordStrip& getChordStrip() { return chordStrip; }
+        Keyboard& getKeys()         { return keys; }
+        Ruler& getRuler()           { return ruler; }
+        NoteGrid& getGrid()         { return grid; }
 
         te::MidiClip* getClip() const { return state.clip.get(); }
         void showView (View v) { viewButtons[(int) v]->triggerClick(); }
@@ -833,7 +900,7 @@ namespace tonkori::midiedit
                 colourMenu.addItem (colourNames[i], true, EditorState::colourMode == i, [this, i] { setNoteColours (i); });
             m.addSubMenu ("Note colours", colourMenu);
             m.addItem ("Chord names over the notes", true, EditorState::showChords, [this] { showChordNames (! EditorState::showChords); });
-            m.showMenuAsync (atMouse ? juce::PopupMenu::Options().withMousePosition() : juce::PopupMenu::Options().withTargetComponent (&toolsButton));
+            tonkori::ui::showMenu ("midi.notes", m, atMouse ? juce::PopupMenu::Options().withMousePosition() : juce::PopupMenu::Options().withTargetComponent (&toolsButton));
         }
 
         double beatsFromMs (double ms)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ViewState.h"
+#include "ui/ContextMenu.h"
 #include "Theme.h"
 #include "../model/CdLayout.h"
 
@@ -406,7 +407,7 @@ namespace tonkori::ui
             m.addSeparator();
             m.addItem ("CD / DDP window...", [this, hit] { if (openWindow) openWindow (hit.track); });
             m.addItem ("Hide the CD strip", [this] { if (hide) hide(); });
-            m.showMenuAsync ({});
+            tonkori::ui::showMenu ("cd", m, juce::PopupMenu::Options());
         }
     };
 }

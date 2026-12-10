@@ -347,8 +347,13 @@ namespace tonkori::ui
             return m.isCommandDown() ? 0.01 : 0.1;
         }
 
+        /** Right-click: this instead of the slider's own handling (which would move it to the click). */
+        std::function<void (const juce::MouseEvent&)> onRightClick;
+
         void mouseDown (const juce::MouseEvent& e) override
         {
+            rightClicked = e.mods.isPopupMenu() && onRightClick != nullptr;
+            if (rightClicked) { onRightClick (e); return; }
             fineStep = isEnabled() && e.mods.isLeftButtonDown() ? stepFor (e.mods) : 0.0;
             if (fineStep <= 0.0) { juce::Slider::mouseDown (e); return; }
             startValue = getValue();
@@ -359,6 +364,7 @@ namespace tonkori::ui
 
         void mouseDrag (const juce::MouseEvent& e) override
         {
+            if (rightClicked) return;
             if (fineStep <= 0.0) { juce::Slider::mouseDrag (e); return; }
             // the step can change mid-drag (press or let go of Command); the value carries on from where it is
             const double now = stepFor (e.mods);
@@ -374,6 +380,7 @@ namespace tonkori::ui
 
         void mouseUp (const juce::MouseEvent& e) override
         {
+            if (rightClicked) { rightClicked = false; return; }
             if (fineStep <= 0.0) { juce::Slider::mouseUp (e); return; }
             fineStep = 0.0;
             notification = nullptr;
@@ -390,6 +397,7 @@ namespace tonkori::ui
 
     private:
         double fineStep = 0.0, startValue = 0.0;
+        bool rightClicked = false;
         juce::Point<float> startPos;
         std::unique_ptr<juce::Slider::ScopedDragNotification> notification;
 

@@ -1,4 +1,6 @@
 #include "ArrangeView.h"
+#include "model/SessionFiles.h"
+#include "ui/ContextMenu.h"
 #include "../model/Automation.h"
 #include "../model/TempoWarp.h"
 #include "TimePitchDialog.h"
@@ -231,7 +233,7 @@ inline void detectTempoFor (te::AudioClipBase& clip, ViewState& vs)
         tonkori::tempo::followSessionTempo (*ac, bpm);
         vs.changed();
     });
-    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+    tonkori::ui::showMenu ("clip.tempo", m, juce::PopupMenu::Options().withMousePosition());
 }
 
 //==============================================================================
@@ -516,7 +518,7 @@ public:
         m.addItem (1, "Add plug-in" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
         juce::Array<te::Plugin::Ptr> keep;
         for (auto* p : plugins) keep.add (p);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&fx),
+        tonkori::ui::showMenu ("track.fx", m, juce::PopupMenu::Options().withTargetComponent (&fx),
                          [safe = juce::Component::SafePointer<TrackHeader> (this), keep] (int r)
         {
             if (r == 0 || safe == nullptr || ! safe->track) return;
@@ -708,7 +710,7 @@ private:
         // rebuilt while the menu is open (a sample-rate or clock change on the interface).
         juce::StringArray names;
         for (auto* in : all) names.add (in->getInputDevice().getName());
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&input),
+        tonkori::ui::showMenu ("track.input", m, juce::PopupMenu::Options().withTargetComponent (&input),
                          [safe = juce::Component::SafePointer<TrackHeader> (this), names] (int r)
         {
             if (r == 0 || safe == nullptr || ! safe->track) return;
@@ -754,8 +756,12 @@ private:
                                    : "Fold its group");
         }
         if (track && ! isGroup && ! isBus)
-            m.addSubMenu ("Convert to MIDI", vs.commandMenu ({ "Convert Melody to MIDI", "Convert Harmony to MIDI", "Convert Drums to MIDI" }));
+        {
+            if (tonkori::session::isMidiTrack (*track)) vs.addCommands (m, { "Capture MIDI", "Insert MIDI Clip" });
+            else m.addSubMenu ("Convert to MIDI", vs.commandMenu ({ "Convert Melody to MIDI", "Convert Harmony to MIDI", "Convert Drums to MIDI" }));
+        }
         m.addSeparator();
+        m.addItem (12, "Duplicate track", track != nullptr && ! isGroup);
         m.addSubMenu ("New track", vs.commandMenu ({ "Insert Audio Track", "New Instrument Track...", "Insert MIDI Track", "Insert Bus" }));
         if (track)
         {
@@ -778,7 +784,7 @@ private:
         m.addSubMenu ("Colour", colourMenu);
         m.addSeparator();
         m.addItem (2, "Delete track");
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this] (int r)
+        tonkori::ui::showMenu ("track.header", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this] (int r)
         {
             if (r == 0 || ! track) return;        // dismissed (also when this header was deleted): touch nothing
             if (r == 1) name.showEditor();
@@ -798,6 +804,17 @@ private:
             if (r == 10 && vs.runCommand) { if (! vs.selection.isSelected (track.get())) vs.selection.selectOnly (track.get()); vs.runCommand ("Freeze Selected Tracks"); }
             if (r == 11)
                 if (auto* g = isGroup ? track.get() : tonkori::groups::groupOf (*track)) { tonkori::groups::setFolded (*g, ! tonkori::groups::isFolded (*g)); vs.changed(); }
+            if (r == 12)
+            {
+                // a copy under it: its clips, plug-ins, sends and output, in its group if it has one
+                vs.edit.getUndoManager().beginNewTransaction ("Duplicate track");
+                if (auto copy = vs.edit.copyTrack (track.get(), te::TrackInsertPoint (nullptr, track.get())))
+                {
+                    copy->setName (track->getName() + " copy");
+                    vs.selection.selectOnly (copy.get());
+                }
+                vs.changed();
+            }
             if (r >= 100) { track->setColour (colours::trackColour (r - 100)); track->state.setProperty ("tkColourSlot", r - 100, nullptr); vs.changed(); }
         });
     }
@@ -861,7 +878,7 @@ public:
         });
         m.addSeparator();
         m.addItem ("Hide take lanes", [this] { if (vs.runCommand) { vs.selection.selectOnly (track.get()); vs.runCommand ("Show/Hide Take Lanes"); } });
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        tonkori::ui::showMenu ("take.header", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
     te::AudioTrack* getTrack() const { return track.get(); }
@@ -909,7 +926,7 @@ public:
         juce::PopupMenu m;
         m.addItem ("Open video window", [this] { if (vs.video.openWindow) vs.video.openWindow(); });
         vs.addCommands (m, { "Import Video...", "Export Video...", "Remove Video" });
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        tonkori::ui::showMenu ("video.header", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
 private:
@@ -1084,7 +1101,7 @@ private:
                 vs.changed();
             },
             [this] (te::AutomatableParameter& p) { return tonkori::automation::isShown (*track, p); });
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (addLane ? (juce::Component*) &add : (juce::Component*) &param));
+        tonkori::ui::showMenu ("automation.header", m, juce::PopupMenu::Options().withTargetComponent (addLane ? (juce::Component*) &add : (juce::Component*) &param));
     }
 };
 
@@ -1726,7 +1743,7 @@ private:
         });
         m.addSeparator();
         m.addItem ("Hide the tempo strip", [this] { vs.showTempo = false; vs.changed(); if (auto* a = findParentComponentOfClass<ArrangeView>()) a->resized(); });
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        tonkori::ui::showMenu ("ruler.tempo", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
     /** Right-click on the ruler: everything about time, loop, markers, view. */
@@ -1770,7 +1787,7 @@ private:
         for (auto& [f, name] : formats)
             fmt.addItem (name, true, vs.timeFormat == f, [this, f = f] { vs.timeFormat = f; vs.changed(); });
         m.addSubMenu ("Ruler shows", fmt);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        tonkori::ui::showMenu ("ruler", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
     te::TimeRange originalLoop;
@@ -1838,7 +1855,7 @@ private:
         menu.addItem (2, "Select to next marker");
         menu.addItem (3, "Delete");
         const auto id = m.itemID;
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this, id] (int r)
+        tonkori::ui::showMenu ("ruler.marker", menu, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [this, id] (int r)
         {
             if (r == 0) return;                   // dismissed (also when this ruler was deleted): touch nothing
             auto* mk = dynamic_cast<te::MarkerClip*> (te::findClipForID (vs.edit, id));
@@ -4075,7 +4092,7 @@ private:
             m.addItem ("Unfold the lanes", [this, track] { tonkori::automation::setFolded (*track, false); vs.changed(); });
         }
         m.addItem ("Hide this lane", [this, pp, track] { tonkori::automation::show (*track, *pp, false); vs.changed(); });
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        tonkori::ui::showMenu ("automation.lane", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
     }
 
     void drawRecording (juce::Graphics& g, const Lane& l)
@@ -4118,7 +4135,7 @@ private:
         m.addSeparator();
         m.addItem (3, "Remove video from session");
         juce::Component::SafePointer<ArrangeCanvas> safe (this);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe] (int r)
+        tonkori::ui::showMenu ("video.lane", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe] (int r)
         {
             if (safe == nullptr) return;
             auto& v = safe->vs.video;
@@ -4150,6 +4167,7 @@ private:
                 m.addItem (50, "Open in Piano Roll");
                 m.addItem (51, "Open in Drum Editor");
                 m.addItem (52, "Open as Score");
+                vs.addCommands (m, { "Quantise MIDI", "Export MIDI File..." });
                 m.addSeparator();
             }
             if (ac)
@@ -4247,6 +4265,9 @@ private:
                                                                       "Source-Destination Edit (Overwrite)", "Source-Destination Edit (Insert)", "Clear Source-Destination Points" }));
             }
             m.addSeparator();
+            vs.addCommands (m, { "Consolidate", "Export Selected Clips as Files..." });
+            if (ac) vs.addCommands (m, { "Remove Silence..." });
+            m.addSeparator();
             m.addItem (9, "Delete");
         }
         else
@@ -4284,7 +4305,7 @@ private:
         const auto screen = localAreaToGlobal (juce::Rectangle<int> ((int) e.x, (int) e.y, 1, 1));
 
         const int hitRow = hit.row;
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, clipID, clickTime, screen, hitRow] (int r)
+        tonkori::ui::showMenu ("arrange", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe, clipID, clickTime, screen, hitRow] (int r)
         {
             if (safe == nullptr || r == 0) return;
             auto& vs = safe->vs;

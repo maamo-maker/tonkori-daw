@@ -1,4 +1,5 @@
 #include "Mixer.h"
+#include "ui/ContextMenu.h"
 #include "../model/Groups.h"
 #include "Theme.h"
 #include "PluginMenu.h"
@@ -463,7 +464,7 @@ private:
                 pp->deleteFromParent();
             });
         }
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name));
+        tonkori::ui::showMenu ("mixer.module", m, juce::PopupMenu::Options().withTargetComponent (&name));
     }
 };
 
@@ -497,6 +498,8 @@ public:
         pan.onDragStart = [this] { vs.edit.getUndoManager().beginNewTransaction ("Pan"); };
         pan.onValueChange = [this] { if (auto* vp = volumePlugin()) vp->setPan ((float) pan.getValue()); };
         addAndMakeVisible (pan);
+        // right-click on the fader or the pan: the channel's menu (0 dB, centre, and the rest), not a jump to the click
+        fader.onRightClick = pan.onRightClick = [this] (const juce::MouseEvent&) { showStripMenu(); };
 
         db.setFont (mono (10.5f));
         db.setJustificationType (juce::Justification::centred);
@@ -1059,7 +1062,7 @@ void showSendMenu (int i)
         m.addSeparator();
         m.addItem (3, "Remove send");
         te::Plugin::Ptr keep (sp);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (sendSliders[i]), [safe = Safe (this), keep, pre] (int r)
+        tonkori::ui::showMenu ("mixer.send", m, juce::PopupMenu::Options().withTargetComponent (sendSliders[i]), [safe = Safe (this), keep, pre] (int r)
         {
             auto* s2 = dynamic_cast<te::AuxSendPlugin*> (keep.get());
             if (r == 0 || s2 == nullptr || safe == nullptr || safe->track == nullptr) return;
@@ -1082,7 +1085,7 @@ void showSendMenu (int i)
         if (! buses.isEmpty()) m.addSeparator();
         m.addItem (1000, "New bus + post-fader send");
         m.addItem (1001, "New bus + pre-fader send");
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&addSend), [safe = Safe (this)] (int r)
+        tonkori::ui::showMenu ("mixer.addSend", m, juce::PopupMenu::Options().withTargetComponent (&addSend), [safe = Safe (this)] (int r)
         {
             if (r == 0 || safe == nullptr || safe->track == nullptr) return;
             const te::Selectable::WeakRef weakTrack (safe->track.get());
@@ -1121,7 +1124,7 @@ void showSendMenu (int i)
             else m.addItem (i + 1, d.label, true, current == d.label);
         }
         if (hw.getNumItems() > 0) m.addSubMenu ("Hardware outputs", hw);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&output), [safe = Safe (this), dests] (int r)
+        tonkori::ui::showMenu ("mixer.output", m, juce::PopupMenu::Options().withTargetComponent (&output), [safe = Safe (this), dests] (int r)
         {
             if (r <= 0 || r > (int) dests.size() || safe == nullptr || safe->track == nullptr) return;
             safe->vs.edit.getUndoManager().beginNewTransaction ("Track output");
@@ -1231,7 +1234,7 @@ void showSendMenu (int i)
                 });
             }));
         }
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe] (int r)
+        tonkori::ui::showMenu ("mixer.strip", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe] (int r)
         {
             if (safe != nullptr && ! safe->gone() && safe->track != nullptr && r >= 100 && r < 110)
             {

@@ -2797,6 +2797,46 @@ private:
         if (safe != nullptr) safe->mouseUp (event (last, atRelease.withFlags (juce::ModifierKeys::leftButtonModifier), ! path.empty()));
     }
 
+    /** A right-click on a component, as JUCE delivers it (press and release); the menu it opens is caught here,
+        not shown. */
+    std::optional<tonkori::ui::ShownMenu> rightClick (juce::Component& c, juce::Point<float> at)
+    {
+        std::optional<tonkori::ui::ShownMenu> got;
+        tonkori::ui::contextMenuHook() = [&got] (tonkori::ui::ShownMenu& m) { got = m; };
+        auto source = juce::Desktop::getInstance().getMainMouseSource();
+        const auto t0 = juce::Time::getCurrentTime();
+        const juce::MouseEvent ev (source, at, juce::ModifierKeys (juce::ModifierKeys::rightButtonModifier), juce::MouseInputSource::defaultPressure,
+                                   0.0f, 0.0f, 0.0f, 0.0f, &c, &c, t0, at, t0, 1, false);
+        juce::Component::SafePointer<juce::Component> safe (&c);
+        c.mouseDown (ev);
+        if (safe != nullptr) safe->mouseUp (ev);
+        tonkori::ui::contextMenuHook() = nullptr;
+        return got;
+    }
+
+    /** What a right-click menu lacks of the items it should have (paths as "Sub > Item"), and which surface it was. */
+    static juce::String menuLacks (const std::optional<tonkori::ui::ShownMenu>& m, const juce::String& surface, std::initializer_list<const char*> paths)
+    {
+        if (! m) return "no menu opened";
+        juce::StringArray lacks;
+        if (m->surface != surface) lacks.add ("the " + m->surface + " menu opened, not " + surface + "'s");
+        for (auto* p : paths)
+        {
+            auto parts = juce::StringArray::fromTokens (p, ">", "");
+            parts.trim();
+            if (tonkori::ui::findItem (m->menu, parts) == nullptr) lacks.add ("no '" + juce::String (p) + "'");
+        }
+        return lacks.joinIntoString ("; ");
+    }
+
+    static bool chooseIn (const std::optional<tonkori::ui::ShownMenu>& m, const char* path)
+    {
+        if (! m) return false;
+        auto parts = juce::StringArray::fromTokens (path, ">", "");
+        parts.trim();
+        return tonkori::ui::choose (*m, parts);
+    }
+
     juce::String trackIdOf (juce::Component* c) { return c->getProperties()["track"].toString(); }
 
     juce::String editOrder()
@@ -4926,8 +4966,199 @@ private:
                return juce::String ("no captured clip");
            }, 4200);
 
+        buildRightClickSteps();
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
+
+    // build 49: the menus a right-click opens, on every surface, and an item chosen from each as a person would
+    std::optional<tonkori::ui::ShownMenu> shown;
+    int tracksAtMenu = 0;
+    double faderAtMenu = 0.0;
+
+    juce::Component* headerOf (te::Track* t)
+    {
+        for (auto* h : allById ("arrange.header")) if (t != nullptr && trackIdOf (h) == t->itemID.toString()) return h;
+        return nullptr;
+    }
+    te::Clip* firstClipWhere (std::function<bool (te::Clip&)> pred)
+    {
+        for (auto* t : tracks()) for (auto* c : t->getClips()) if (pred (*c)) return c;
+        return nullptr;
+    }
+    std::optional<tonkori::ui::ShownMenu> rightClickClip (te::Clip& c)
+    {
+        auto canvases = allById ("arrange.canvas");
+        if (canvases.isEmpty()) return std::nullopt;
+        const auto screen = mc.arrange->getScreenBoundsOfClip (c);
+        if (screen.isEmpty()) return std::nullopt;
+        auto* canvas = canvases.getFirst();
+        return rightClick (*canvas, canvas->getLocalPoint (nullptr, screen.getCentre()).toFloat());
+    }
+
+    void buildRightClickSteps()
+    {
+        S ("Right-click an audio clip: Consolidate, Convert to MIDI, Remove Silence and the fades are on its menu", [this]
+           {
+               if (auto* c = firstClipWhere ([] (te::Clip& x) { return dynamic_cast<te::WaveAudioClip*> (&x) != nullptr; })) shown = rightClickClip (*c);
+               else shown.reset();
+           },
+           [this] { return menuLacks (shown, "arrange", { "Consolidate", "Convert to MIDI > Convert Melody to MIDI", "Remove Silence", "Fade editor", "Delete" }); }, 400);
+        S ("Right-click a MIDI clip: Quantise MIDI and Export MIDI File are on it; Open in Piano Roll opens the editor", [this]
+           {
+               if (auto* c = firstClipWhere ([] (te::Clip& x) { return dynamic_cast<te::MidiClip*> (&x) != nullptr; })) shown = rightClickClip (*c);
+               else shown.reset();
+               chooseIn (shown, "Open in Piano Roll");
+           },
+           [this]
+           {
+               const auto lacks = menuLacks (shown, "arrange", { "Quantise MIDI", "Export MIDI File", "Consolidate", "Open in Piano Roll" });
+               return lacks.isNotEmpty() ? lacks : mc.midiEditorShowing() ? juce::String() : juce::String ("Open in Piano Roll did not open the editor");
+           }, 900);
+        S ("Right-click a note in the editor: the note is selected and the MIDI tools menu opens on it", [this]
+           {
+               shown.reset();
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return;
+               auto& st = e->getState();
+               st.selected.clear();
+               auto* n = st.seq().getNotes().getFirst();
+               if (n == nullptr) return;
+               shown = rightClick (e->getGrid(), e->getGrid().noteRect (n).getCentre());
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               const auto lacks = menuLacks (shown, "midi.notes", { "Quantise", "Note colours", "Chord names over the notes", "Delete" });
+               return lacks.isNotEmpty() ? lacks : e->getState().selection().size() == 1 ? juce::String() : juce::String ("the note was not selected");
+           }, 500);
+        S ("Right-click a key: Select every (that note) selects them", [this]
+           {
+               shown.reset();
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return;
+               auto* n = e->getState().seq().getNotes().getFirst();
+               if (n == nullptr) return;
+               firstPitch = n->getNoteNumber();
+               shown = rightClick (e->getKeys(), { 20.0f, e->getGrid().yOf (firstPitch) + e->getState().rowH * 0.5f });
+               const auto path = "Select every " + tonkori::notes::noteName (firstPitch);
+               chooseIn (shown, path.toRawUTF8());
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               const auto lacks = menuLacks (shown, "midi.keys", { "Select every", "Hear it", "Fit the rows" });
+               if (lacks.isNotEmpty()) return lacks;
+               int want = 0; for (auto* n : e->getState().seq().getNotes()) want += n->getNoteNumber() == firstPitch;
+               bool all = true; for (auto* n : e->getState().selection()) all = all && n->getNoteNumber() == firstPitch;
+               return all && (int) e->getState().selection().size() == want ? juce::String()
+                    : juce::String ((int) e->getState().selection().size()) + " selected, " + juce::String (want) + " of that pitch";
+           }, 500);
+        S ("Right-click the editor's ruler: Loop the clip loops the clip", [this]
+           {
+               shown.reset();
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return;
+               shown = rightClick (e->getRuler(), { 40.0f, 8.0f });
+               chooseIn (shown, "Loop the clip");
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               const auto lacks = menuLacks (shown, "midi.ruler", { "Move the playhead here", "Loop this bar", "Loop the clip", "Fit the clip" });
+               if (lacks.isNotEmpty()) return lacks;
+               auto& tc = edit()->getTransport();
+               const auto want = e->getState().clip->getPosition().time;
+               const auto got = tc.getLoopRange();
+               const bool ok = tc.looping && std::abs (got.getStart().inSeconds() - want.getStart().inSeconds()) < 1e-6 && std::abs (got.getEnd().inSeconds() - want.getEnd().inSeconds()) < 1e-6;
+               tc.looping = false;
+               return ok ? juce::String() : "loop " + juce::String (got.getStart().inSeconds(), 3) + " to " + juce::String (got.getEnd().inSeconds(), 3) + " s";
+           }, 500);
+        S ("Right-click the lane under the notes: Show in the lane > Modulation (CC1) shows it", [this]
+           {
+               shown.reset();
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return;
+               shown = rightClick (e->getLane(), { 60.0f, 30.0f });
+               chooseIn (shown, "Show in the lane > Modulation (CC1)");
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               const auto lacks = menuLacks (shown, "midi.lane", { "Show in the lane > Velocity", "Draw > Sine", "Compress the velocities", "Humanise the velocities" });
+               const int lane = e->getState().lane;
+               // back to velocity, through its own menu
+               auto again = rightClick (e->getLane(), { 60.0f, 30.0f });
+               chooseIn (again, "Show in the lane > Velocity");
+               const bool back = e->getState().lane == tonkori::midiedit::EditorState::laneVelocity;
+               return lacks.isNotEmpty() ? lacks : lane == 1 && back ? juce::String() : "lane " + juce::String (lane) + (back ? "" : ", not back to velocity");
+           }, 500);
+        S ("Right-click the chord names: Hide chord names hides the strip", [this]
+           {
+               shown.reset();
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return;
+               e->showChordNames (true);
+               shown = rightClick (e->getChordStrip(), { 30.0f, 8.0f });
+               chooseIn (shown, "Hide chord names");
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               const auto lacks = menuLacks (shown, "midi.chords", { "Copy the chords as text", "Hide chord names" });
+               const bool hidden = ! e->getChordStrip().isVisible();
+               e->showChordNames (true);
+               return lacks.isNotEmpty() ? lacks : hidden ? juce::String() : juce::String ("the strip is still showing");
+           }, 500);
+        S ("Close the MIDI editor", [this] { mc.closeMidiEditor(); }, [] { return juce::String(); }, 400);
+        S ("Right-click a MIDI track's header: Capture MIDI and Duplicate track; Duplicate puts a copy under it", [this]
+           {
+               shown.reset();
+               te::AudioTrack* midiTrack = nullptr;
+               for (auto* t : tracks()) if (tonkori::session::isMidiTrack (*t) && ! tonkori::groups::isGroup (*t)) { midiTrack = t; break; }
+               auto* h = headerOf (midiTrack);
+               if (h == nullptr) return;
+               tracksAtMenu = tracks().size();
+               firstPitch = tracks().indexOf (midiTrack);
+               shown = rightClick (*h, { 30.0f, 10.0f });
+               chooseIn (shown, "Duplicate track");
+           },
+           [this]
+           {
+               const auto lacks = menuLacks (shown, "track.header", { "Capture MIDI", "Duplicate track", "Group Tracks", "Rename", "Delete track" });
+               if (lacks.isNotEmpty()) return lacks;
+               const bool copied = tracks().size() == tracksAtMenu + 1 && firstPitch + 1 < tracks().size()
+                                   && tracks()[firstPitch + 1]->getName() == tracks()[firstPitch]->getName() + " copy"
+                                   && tracks()[firstPitch + 1]->getClips().size() == tracks()[firstPitch]->getClips().size();
+               edit()->getUndoManager().undo();
+               return copied && tracks().size() == tracksAtMenu ? juce::String() : juce::String ("no copy with its clips under it (or undo left it)");
+           }, 600);
+        S ("Show the mixer", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); }, [] { return juce::String(); }, 800);
+        S ("Right-click a mixer fader: the channel's menu opens and the fader stays where it was", [this]
+           {
+               shown.reset();
+               for (auto* strip : allById ("mixer.strip"))
+                   for (auto* c : strip->getChildren())
+                       if (auto* f = dynamic_cast<juce::Slider*> (c); f != nullptr && f->getProperties()["tkFader"].toString() == "channel")
+                       {
+                           faderAtMenu = f->getValue();
+                           shown = rightClick (*f, { (float) f->getWidth() * 0.5f, 4.0f });       // near the top: a click there would jump it up
+                           tracksAtMenu = juce::roundToInt (f->getValue() * 1000.0) - juce::roundToInt (faderAtMenu * 1000.0);
+                           return;
+                       }
+           },
+           [this]
+           {
+               const auto lacks = menuLacks (shown, "mixer.strip", { "Fader to 0 dB", "Pan to centre", "Insert plug-in", "Mute" });
+               if (mc.view && mc.view->showMixer) invoke (Cmd::toggleMixer);
+               return lacks.isNotEmpty() ? lacks : tracksAtMenu == 0 ? juce::String() : juce::String ("the fader moved");
+           }, 600);
+    }
+
     bool capturedDevice = false;
     int stepNotesBefore = 0, stepNotesMid = 0;
     bool stepRoutedBefore = false;

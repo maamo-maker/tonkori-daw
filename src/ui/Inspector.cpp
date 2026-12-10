@@ -1,4 +1,5 @@
 #include "Inspector.h"
+#include "ui/ContextMenu.h"
 #include "Theme.h"
 #include "FadeEditor.h"
 #include "PluginMenu.h"
@@ -90,7 +91,7 @@ namespace
             vs.addCommands (m, { "Settings...", "Latency & Sync...", "Session Auto-Fades On/Off" });
         m.addSeparator();
         vs.addCommands (m, { "Show/Hide Inspector" });
-        m.showMenuAsync (juce::PopupMenu::Options().withMousePosition());
+        tonkori::ui::showMenu ("inspector", m, juce::PopupMenu::Options().withMousePosition());
     }
 
     class ClipPanel : public juce::Component
@@ -394,7 +395,7 @@ namespace
                 auto dests = tonkori::routing::destinationsFor (*track);
                 juce::PopupMenu m;
                 for (int i = 0; i < (int) dests.size(); ++i) m.addItem (i + 1, dests[(size_t) i].label, true, tonkori::routing::currentDestination (*track) == dests[(size_t) i].label);
-                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (output), [this, dests] (int r)
+                tonkori::ui::showMenu ("inspector.output", m, juce::PopupMenu::Options().withTargetComponent (output), [this, dests] (int r)
                 {
                     if (r <= 0 || ! track) return;
                     tx ("Track output");

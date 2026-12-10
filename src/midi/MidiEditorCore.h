@@ -8,6 +8,7 @@
 #include "midi/Chords.h"
 #include "ui/Theme.h"
 #include "ui/Material.h"
+#include "ui/ContextMenu.h"
 
 namespace te = tracktion;
 
@@ -481,6 +482,7 @@ namespace tonkori::midiedit
         void mouseDown (const juce::MouseEvent& e) override
         {
             Geometry geo { s };
+            if (e.mods.isPopupMenu()) { showMenu (geo.beatAt ((float) e.x)); return; }
             anchor = geo.beatAt ((float) e.x);
             startPx = s.pxPerBeat;
             zooming = false;
@@ -532,6 +534,35 @@ namespace tonkori::midiedit
         }
 
         void mouseUp (const juce::MouseEvent&) override { stretching = 0; original.clear(); }
+
+        /** Right-click: the playhead, a loop of the bar or the clip, the view. */
+        void showMenu (double editBeat)
+        {
+            auto& ts = s.edit.tempoSequence;
+            const double bar = s.barBeats(), barStart = std::floor (editBeat / bar) * bar;
+            juce::PopupMenu m;
+            m.addSectionHeader ("Bar " + juce::String ((int) (barStart / bar) + 1));
+            m.addItem ("Move the playhead here", [this, editBeat]
+            {
+                s.edit.getTransport().setPosition (s.edit.tempoSequence.toTime (te::BeatPosition::fromBeats (juce::jmax (0.0, s.snapEditBeat (editBeat)))));
+                s.changed();
+            });
+            auto loop = [this, &ts] (double from, double to)
+            {
+                auto& tc = s.edit.getTransport();
+                tc.setLoopRange ({ ts.toTime (te::BeatPosition::fromBeats (from)), ts.toTime (te::BeatPosition::fromBeats (to)) });
+                tc.looping = true;
+                s.changed();
+            };
+            m.addItem ("Loop this bar", [loop, barStart, bar] { loop (barStart, barStart + bar); });
+            m.addItem ("Loop the clip", [this, loop] { loop (s.clipBeats().getStart(), s.clipBeats().getEnd()); });
+            m.addItem ("Loop the time selection", s.timeSel.has_value(), false, [this, loop] { if (s.timeSel) loop (s.timeSel->getStart(), s.timeSel->getEnd()); });
+            m.addSeparator();
+            m.addItem ("Fit the clip  (double-click)", [this] { s.fitTime(); s.changed(); });
+            m.addItem ("Zoom to the selected notes", ! s.selection().empty(), false, [this] { s.zoomToSelection(); s.changed(); });
+            m.addItem ("Clear the time selection", s.timeSel.has_value(), false, [this] { s.timeSel.reset(); s.changed(); });
+            tonkori::ui::showMenu ("midi.ruler", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+        }
 
         void mouseMove (const juce::MouseEvent& e) override
         {
@@ -665,11 +696,39 @@ namespace tonkori::midiedit
         {
             const auto rows = s.rows();
             const int i = topIndex (rows) + (int) (e.y / s.rowH);
+            if (e.mods.isPopupMenu()) { if (i >= 0 && i < (int) rows.size()) showMenu (rows[(size_t) i]); return; }
             startRowH = s.rowH;
             anchorPitch = i >= 0 && i < (int) rows.size() ? rows[(size_t) i] : s.topPitch;
             anchorY = (float) e.y;
             zooming = false;
             if (i >= 0 && i < (int) rows.size()) s.audition (rows[(size_t) i], juce::jlimit (30, 127, 40 + e.x * 87 / juce::jmax (1, getWidth())));
+        }
+
+        /** Right-click a key: its notes selected (this octave, or every octave), heard, the rows fitted. */
+        void showMenu (int pitch)
+        {
+            const auto name = notes::noteName (pitch);
+            const auto pc = notes::noteName (pitch).trimCharactersAtEnd ("-0123456789");
+            juce::PopupMenu m;
+            m.addSectionHeader (name);
+            m.addItem ("Select every " + name, [this, pitch]
+            {
+                s.selected.clear();
+                for (auto* n : s.seq().getNotes()) if (n->getNoteNumber() == pitch) s.selected.insert (n);
+                s.changed();
+            });
+            m.addItem ("Select every " + pc + " (all octaves)", [this, pitch]
+            {
+                s.selected.clear();
+                for (auto* n : s.seq().getNotes()) if (n->getNoteNumber() % 12 == pitch % 12) s.selected.insert (n);
+                s.changed();
+            });
+            m.addItem ("Hear it", [this, pitch] { s.audition (pitch, 100); });
+            m.addSeparator();
+            m.addItem ("Fit the rows to the notes  (double-click)", [this] { s.fitPitches(); s.changed(); });
+            m.addItem ("Shade the scale's rows  (K)", true, s.highlightScale, [this] { s.highlightScale = ! s.highlightScale; s.changed(); });
+            m.addItem ("Only the scale's rows (Fold to Scale)", s.scale.type != 0, s.foldToScale, [this] { s.foldToScale = ! s.foldToScale; s.changed(); });
+            tonkori::ui::showMenu ("midi.keys", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         }
 
         /** Live's vertical zoom: drag across the keys (left / right) to make the rows taller or shorter;
@@ -908,7 +967,13 @@ namespace tonkori::midiedit
         void mouseDown (const juce::MouseEvent& e) override
         {
             grabKeyboardFocus();
-            if (e.mods.isPopupMenu()) { if (onContextMenu) onContextMenu (e); return; }
+            if (e.mods.isPopupMenu())
+            {
+                // the note under the mouse is the one the menu acts on, unless it is one of several selected (Live)
+                if (auto* n = noteAt (e.position); n != nullptr && ! s.isSelected (n)) s.selectOnly (n);
+                if (onContextMenu) onContextMenu (e);
+                return;
+            }
             Geometry geo { s };
             drag = {};
             drag.removals = s.removals;
@@ -1225,9 +1290,26 @@ namespace tonkori::midiedit
         {
             Geometry geo { s };
             const double b = geo.beatAt (e.position.x);
-            for (auto& sp : spans())
-                if (b >= sp.start && b < sp.end) { selectChord (sp); return; }
+            const auto all = spans();
+            const chords::Span* at = nullptr;
+            for (auto& sp : all) if (b >= sp.start && b < sp.end) at = &sp;
+            if (! e.mods.isPopupMenu()) { if (at != nullptr) selectChord (*at); return; }
+            juce::PopupMenu m;
+            if (at != nullptr)
+            {
+                m.addSectionHeader (at->name);
+                m.addItem ("Select its notes", [this, sp = *at] { selectChord (sp); });
+            }
+            juce::StringArray names;
+            for (auto& sp : all) names.add (sp.name);
+            m.addItem ("Copy the chords as text  (" + juce::String ((int) names.size()) + ")", ! names.isEmpty(), false,
+                       [names] { juce::SystemClipboard::copyTextToClipboard (names.joinIntoString (" | ")); });
+            m.addSeparator();
+            m.addItem ("Hide chord names", [this] { if (onHide) onHide(); });
+            tonkori::ui::showMenu ("midi.chords", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         }
+
+        std::function<void()> onHide;
 
         /** Selects the notes of a chord: those of its pitches that sound in its span. */
         void selectChord (const chords::Span& sp)
@@ -1478,8 +1560,11 @@ namespace tonkori::midiedit
             }
         }
 
+        std::function<void (const juce::MouseEvent&)> onContextMenu;
+
         void mouseDown (const juce::MouseEvent& e) override
         {
+            if (e.mods.isPopupMenu()) { if (onContextMenu) onContextMenu (e); return; }
             if (const int h = handleAt (e.position); h != 0)
             {
                 // a frame handle: the velocities change from where they were, as the handle moves
@@ -1500,6 +1585,7 @@ namespace tonkori::midiedit
 
         void mouseDrag (const juce::MouseEvent& e) override
         {
+            if (e.mods.isPopupMenu()) return;
             if (frameHandle != 0)
             {
                 applyTransform (frameHandle, (valueAt (e.position.y) - valueAt (frameDownY)) / 128, frameFrom);

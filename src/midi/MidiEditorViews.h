@@ -2,6 +2,7 @@
 // MIDI editor, part 2: the drum view and the score view.
 
 #include "midi/MidiEditorCore.h"
+#include "ui/ContextMenu.h"
 #include "midi/Score.h"
 
 #if __has_include(<BinaryData.h>)
@@ -95,7 +96,7 @@ namespace tonkori::midiedit
                 s.begin ("Clear row");
                 for (auto* n : rowNotes (pitch)) s.seq().removeNote (*n, s.um());
             });
-            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
+            tonkori::ui::showMenu ("midi.drumRow", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         }
 
     private:
