@@ -4523,6 +4523,239 @@ private:
                const bool docked = mc.clipDock != nullptr && mc.clipDock->isVisible();
                return windowed && docked ? juce::String() : juce::String ("windowed ") + (windowed ? "yes" : "no") + ", docked again " + (docked ? "yes" : "no");
            }, 1200);
+        // build 49: step input (Logic, Cubase): Step on, a chord, a rest, a note; then from the keyboard itself
+        S ("Editor: Step input writes a played chord at the step cursor, Right arrow leaves a rest, held keys and Right make a note longer, held keys and Left take it back", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               stepNotesBefore = st.seq().getNumNotes();
+               stepRoutedBefore = false;
+               for (auto* in : st.edit.getAllInputDevices())
+                   if (in->getInputDevice().getDeviceType() == te::InputDevice::virtualMidiDevice && in->getTargets().contains (st.clip->getTrack()->itemID)) stepRoutedBefore = true;
+               e->setStepInput (true);
+               stepStart = st.stepCursor;
+               e->playNotes ({ 60, 64, 67 }, { 100, 90, 80 });
+               e->playNotes ({}, {}, { 60, 64, 67 });
+               e->keyPressed (juce::KeyPress (juce::KeyPress::rightKey));                 // a rest
+               e->playNotes ({ 72 }, { 110 });                                            // held ...
+               e->keyPressed (juce::KeyPress (juce::KeyPress::rightKey));                 // ... and a step longer
+               e->playNotes ({}, {}, { 72 });
+               e->playNotes ({ 74 }, { 70 });                                             // held ...
+               e->keyPressed (juce::KeyPress (juce::KeyPress::leftKey));                  // ... and taken back
+               e->playNotes ({}, {}, { 74 });
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               screenshot ("midi-step-input");
+               const double g = st.grid();
+               int chord = 0, longer = 0, takenBack = 0;
+               for (auto* n : st.seq().getNotes())
+               {
+                   const double at = st.editBeatOf (n->getStartBeat().inBeats());
+                   if (std::abs (at - stepStart) < 1e-6 && (n->getNoteNumber() == 60 || n->getNoteNumber() == 64 || n->getNoteNumber() == 67)) ++chord;
+                   if (std::abs (at - (stepStart + 2 * g)) < 1e-6 && n->getNoteNumber() == 72 && n->getVelocity() == 110
+                        && std::abs (n->getLengthBeats().inBeats() - 1.95 * g) < 1e-6) ++longer;
+                   takenBack += n->getNoteNumber() == 74;
+               }
+               const bool cursor = std::abs (st.stepCursor - (stepStart + 4 * g)) < 1e-6;
+               return chord == 3 && longer == 1 && takenBack == 0 && cursor && st.seq().getNumNotes() == stepNotesBefore + 4 ? juce::String()
+                    : "chord " + juce::String (chord) + "/3, two-step note after the rest " + juce::String (longer) + "/1, taken back " + (takenBack == 0 ? "yes" : "no")
+                      + ", cursor " + juce::String (st.stepCursor - stepStart, 3) + " beats on (" + juce::String (4 * g, 3) + " expected)";
+           }, 600);
+        S ("Step input from the keyboard itself: a note played on the MIDI input goes in at the cursor; Step off, undo takes them all out", [this]
+           {
+               auto& dm = mc.engine.getDeviceManager();
+               stepDevice = nullptr;
+               for (int i = 0; i < dm.getNumMidiInDevices(); ++i)
+                   if (auto d = dm.getMidiInDevice (i); d != nullptr && d->isEnabled() && d->getDeviceType() == te::InputDevice::virtualMidiDevice) { stepDevice = d; break; }
+               if (stepDevice == nullptr) return;
+               stepNotesMid = mc.currentMidiEditor()->getState().seq().getNumNotes();
+               auto dev = stepDevice;
+               dev->handleIncomingMidiMessage (juce::MidiMessage::noteOn (1, 62, (juce::uint8) 96), dev->getMPESourceID());
+               juce::Timer::callAfterDelay (150, [dev] { dev->handleIncomingMidiMessage (juce::MidiMessage::noteOff (1, 62), dev->getMPESourceID()); });
+           },
+           [this]
+           {
+               if (stepDevice == nullptr) return juce::String ("no MIDI input in this environment");
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               const int added = st.seq().getNumNotes() - stepNotesMid;
+               bool at = false;
+               for (auto* n : st.seq().getNotes())
+                   at = at || (n->getNoteNumber() == 62 && n->getVelocity() == 96 && std::abs (st.editBeatOf (n->getStartBeat().inBeats()) - (stepStart + 4 * st.grid())) < 1e-6);
+               e->setStepInput (false);
+               bool routedBack = true;                 // the keyboard plays what it played before Step
+               for (auto* in : st.edit.getAllInputDevices())
+                   if (in->getInputDevice().getDeviceType() == te::InputDevice::virtualMidiDevice && in->getTargets().contains (st.clip->getTrack()->itemID) && ! stepRoutedBefore)
+                       routedBack = false;
+               for (int i = 0; i < 12 && st.seq().getNumNotes() != stepNotesBefore; ++i) st.um()->undo();
+               const bool undone = st.seq().getNumNotes() == stepNotesBefore;
+               return added == 1 && at && ! st.stepInput && routedBack && undone ? juce::String()
+                    : "added " + juce::String (added) + (at ? " at the cursor" : " (not at the cursor)") + ", step " + (st.stepInput ? "still on" : "off")
+                      + ", input put back " + (routedBack ? "yes" : "no") + ", undo " + (undone ? "yes" : "no");
+           }, 800);
+        S ("Editor lane: Poly pressure draws a curve inside the selected note, one per key", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               st.lane = te::MidiControllerEvent::aftertouchType;
+               auto* n = st.seq().getNotes().getFirst();
+               if (n == nullptr) return;
+               st.selectOnly (n);
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               auto* n = st.seq().getNotes().getFirst();
+               if (n == nullptr) return juce::String ("no note to draw on");
+               auto& lane = e->getLane();
+               const double s0 = st.editBeatOf (n->getStartBeat().inBeats()), s1 = s0 + n->getLengthBeats().inBeats();
+               st.begin ("Draw poly pressure");
+               tonkori::midiedit::Geometry geo { st };
+               lane.drawLine ({ geo.xOf (s0) - 20.0f, lane.getHeight() * 0.2f }, { geo.xOf (s1) + 20.0f, lane.getHeight() * 0.8f });
+               int mine = 0, others = 0;
+               for (auto* c : st.seq().getControllerEvents())
+                   if (c->getType() == te::MidiControllerEvent::aftertouchType) (c->getMetadata() == n->getNoteNumber() ? mine : others) += 1;
+               screenshot ("midi-poly-pressure");
+               const auto ms = st.seq().exportToPlaybackMidiSequence (*st.clip, te::MidiList::TimeBase::beatsRaw, false);
+               int played = 0;
+               for (auto* m : ms) played += m->message.isAftertouch() && m->message.getNoteNumber() == n->getNoteNumber();
+               st.um()->undo();
+               st.lane = tonkori::midiedit::EditorState::laneVelocity;
+               st.changed();
+               return mine >= 2 && others == 0 && played == mine ? juce::String()
+                    : juce::String (mine) + " points on the note, " + juce::String (others) + " elsewhere, " + juce::String (played) + " played as poly aftertouch";
+           }, 600);
+        // build 49: chord names, note colours, drawing shapes, the velocity frame (the best of Cubase, Logic, Studio One)
+        S ("Chord names over the notes: C, Am and G/B struck as chords are named over them; clicking Am selects its notes", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               st.begin ("Chords for the robot");
+               st.clip->setEnd (st.edit.tempoSequence.toTime (te::BeatPosition::fromBeats (st.clipBeats().getStart() + 12.0)), true);
+               const double at = st.contentBeatOf (st.clipBeats().getStart()) + 8.0;
+               for (auto [p, b] : std::vector<std::pair<int, double>> { { 60, 0 }, { 64, 0 }, { 67, 0 }, { 57, 1 }, { 60, 1 }, { 64, 1 }, { 47, 2 }, { 55, 2 }, { 62, 2 }, { 67, 2 } })
+                   st.seq().addNote (p, te::BeatPosition::fromBeats (at + b), te::BeatDuration::fromBeats (1.0), 30 + p, 0, st.um());
+               st.fitTime();
+               e->showChordNames (true);
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               screenshot ("midi-chords");
+               juce::StringArray got;
+               for (auto& sp : e->getChordStrip().spans()) got.add (sp.name + "@" + juce::String (sp.start - st.clipBeats().getStart(), 1));
+               const bool names = got.joinIntoString (" ") == "C@8.0 Am@9.0 G/B@10.0";
+               for (auto& sp : e->getChordStrip().spans()) if (sp.name == "Am") e->getChordStrip().selectChord (sp);
+               std::set<int> sel;
+               for (auto* n : st.selection()) sel.insert (n->getNoteNumber());
+               const bool picked = sel == std::set<int> { 57, 60, 64 } && st.selection().size() == 3;
+               return names && picked && e->getChordStrip().isVisible() ? juce::String()
+                    : "chords " + got.joinIntoString (" ") + (picked ? "" : ", Am did not select its 3 notes") + (e->getChordStrip().isVisible() ? "" : ", strip hidden");
+           }, 600);
+        S ("Note colours: by velocity, soft notes are blue and loud ones red; by pitch, each note name has its own hue", [this]
+           {
+               mc.currentMidiEditor()->setNoteColours (1);
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               screenshot ("midi-colours-velocity");
+               te::MidiNote* soft = nullptr; te::MidiNote* loud = nullptr; te::MidiNote* c = nullptr; te::MidiNote* g = nullptr;
+               for (auto* n : st.seq().getNotes())
+               {
+                   if (n->getNoteNumber() == 47) soft = n;           // velocity 77
+                   if (n->getNoteNumber() == 67) loud = n;           // velocity 97
+                   if (n->getNoteNumber() == 60) c = n;
+                   if (n->getNoteNumber() == 55) g = n;
+               }
+               if (soft == nullptr || loud == nullptr || c == nullptr || g == nullptr) return juce::String ("chord notes missing");
+               const auto base = tonkori::midiedit::clipColour (st);
+               const auto hs = tonkori::midiedit::noteFill (*soft, base, false).getHue(), hl = tonkori::midiedit::noteFill (*loud, base, false).getHue();
+               e->setNoteColours (2);
+               screenshot ("midi-colours-pitch");
+               const auto hc = tonkori::midiedit::noteFill (*c, base, false).getHue(), hg = tonkori::midiedit::noteFill (*g, base, false).getHue();
+               e->setNoteColours (0);
+               return hs > hl && std::abs (hc - hg) > 0.2f ? juce::String()
+                    : "velocity hues " + juce::String (hs, 2) + " (soft) and " + juce::String (hl, 2) + " (loud); pitch hues C " + juce::String (hc, 2) + ", G " + juce::String (hg, 2);
+           }, 600);
+        S ("Drawing shapes: a sine drawn in the Modulation lane swings about where the drag began, a period every four grid steps", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               st.lane = 1;
+               st.drawShape = tonkori::midi::DrawShape::sine;
+               st.changed();
+               auto& lane = e->getLane();
+               tonkori::midiedit::Geometry geo { st };
+               const double b0 = st.clipBeats().getStart() + 8.0;
+               st.begin ("Draw a sine");
+               lane.drawShape ({ geo.xOf (b0), lane.getHeight() * 0.5f }, { geo.xOf (b0 + 2.0), lane.getHeight() * 0.15f });
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               auto& lane = e->getLane();
+               screenshot ("midi-shape-sine");
+               std::map<double, int> pts;
+               for (auto* c : st.seq().getControllerEvents())
+                   if (c->getType() == 1) pts[std::round ((st.editBeatOf (c->getBeatPosition().inBeats()) - st.clipBeats().getStart() - 8.0) * 1000.0) / 1000.0] = c->getControllerValue() >> 7;
+               const double period = st.grid() * 4.0;
+               const int mid = lane.valueAt (lane.getHeight() * 0.5f) >> 7, top = lane.valueAt (lane.getHeight() * 0.15f) >> 7;
+               auto near = [&] (double b, int want) { auto it = pts.find (std::round (b * 1000.0) / 1000.0); return it != pts.end() && std::abs (it->second - want) <= 2; };
+               const bool shape = near (0.0, mid) && near (period * 0.25, top) && near (period * 0.5, mid) && near (period * 0.75, mid - (top - mid));
+               st.um()->undo();
+               st.lane = tonkori::midiedit::EditorState::laneVelocity;
+               st.drawShape = tonkori::midi::DrawShape::free;
+               st.changed();
+               return shape && pts.size() >= 30 ? juce::String()
+                    : juce::String ((int) pts.size()) + " points; at 0, 1/4, 1/2, 3/4 of a period: " + juce::String (pts.count (0.0) ? pts[0.0] : -1) + " "
+                      + juce::String (pts.count (std::round (period * 250.0) / 1000.0) ? pts[std::round (period * 250.0) / 1000.0] : -1) + " (mid " + juce::String (mid) + ", top " + juce::String (top) + ")";
+           }, 600);
+        S ("The velocity frame: with notes selected, its top handle scales their velocities, its bottom lifts the soft ones, a corner tilts them", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               st.lane = tonkori::midiedit::EditorState::laneVelocity;
+               // the G/B chord's four notes, 40 60 80 100 from the bottom up, a sixteenth apart (a strum)
+               st.begin ("Velocities for the robot");
+               std::vector<te::MidiNote*> strum;
+               for (auto* n : st.seq().getNotes()) if (std::abs (st.editBeatOf (tonkori::midi::start (n)) - st.clipBeats().getStart() - 10.0) < 1e-6) strum.push_back (n);
+               std::sort (strum.begin(), strum.end(), [] (auto* a, auto* b) { return a->getNoteNumber() < b->getNoteNumber(); });
+               st.selected.clear();
+               for (size_t i = 0; i < strum.size(); ++i)
+               {
+                   strum[i]->setStartAndLength (te::BeatPosition::fromBeats (strum[i]->getStartBeat().inBeats() + 0.25 * (double) i), strum[i]->getLengthBeats(), st.um());
+                   strum[i]->setVelocity (40 + 20 * (int) i, st.um());
+                   st.selected.insert (strum[i]);
+               }
+               st.changed();
+               frameNotes = strum;
+               e->getLane().transformVelocities (2, 20);
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               auto vels = [this] { juce::StringArray v; for (auto* n : frameNotes) v.add (juce::String (n->getVelocity())); return v.joinIntoString (" "); };
+               const auto scaled = vels();
+               e->getLane().transformVelocities (4, 20);
+               const auto lifted = vels();
+               e->getLane().transformVelocities (3, -20);
+               screenshot ("midi-velocity-frame");
+               const auto tilted = vels();
+               for (int i = 0; i < 5; ++i) st.um()->undo();         // tilt, lift, scale, the strum, the chords
+               st.selected.clear();
+               st.changed();
+               return scaled == "40 67 93 120" && lifted == "60 80 100 120" && tilted == "60 73 87 100" ? juce::String()
+                    : "scaled " + scaled + " (40 67 93 120), lifted " + lifted + " (60 80 100 120), tilted " + tilted + " (60 73 87 100)";
+           }, 600);
         S ("Close the MIDI editor", [this] { mc.closeMidiEditor(); },
            [] { return juce::String(); }, 400);
 
@@ -4688,13 +4921,19 @@ private:
                for (auto* c : tracks()[2]->getClips())
                    if (c->getName() == "Captured")
                        if (auto* m = dynamic_cast<te::MidiClip*> (c))
-                           return m->getSequence().getNumNotes() == 12 ? juce::String() : "the captured clip has " + juce::String (m->getSequence().getNumNotes()) + " notes";
+                           return tonkori::capture::notesInWindow (*m) == 12 ? juce::String()
+                                : "the captured clip plays " + juce::String (tonkori::capture::notesInWindow (*m)) + " notes (of " + juce::String (m->getSequence().getNumNotes()) + ")";
                return juce::String ("no captured clip");
            }, 4200);
 
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
     bool capturedDevice = false;
+    int stepNotesBefore = 0, stepNotesMid = 0;
+    bool stepRoutedBefore = false;
+    double stepStart = 0.0;
+    std::shared_ptr<te::MidiInputDevice> stepDevice;
+    std::vector<te::MidiNote*> frameNotes;
 
     void fileMenuTick()
     {

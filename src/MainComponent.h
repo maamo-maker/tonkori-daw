@@ -33,6 +33,7 @@
 #include "ui/KeyProfiles.h"
 #include "ui/SettingsWindow.h"
 #include "ui/PluginMenu.h"
+#include "hw/KompleteKontrol.h"
 #include "plugins/PluginUI.h"
 #include "plugins/BundledPlugins.h"
 #include "midi/ConvertToMidi.h"
@@ -166,7 +167,7 @@ namespace Cmd
         // build 49: group tracks, consolidate, convert a whole track
         groupTracks, ungroupTracks, foldGroup, consolidate,
         // Live: Capture MIDI, Insert MIDI Clip
-        captureMidi, insertMidiClip
+        captureMidi, insertMidiClip, quantiseMidi
     };
 }
 
@@ -179,6 +180,12 @@ public:
     {
         tonkori::runJobWithProgressWindow (job);
     }
+
+    /** The session open in the window. The engine asks for it to know which tracks a MIDI keyboard plays (the notes
+        it passes on to the editor's step input), and whose controller mappings an incoming control change moves. */
+    std::function<te::Edit*()> focusedEdit;
+    te::Edit* getCurrentlyFocusedEdit() override  { return focusedEdit ? focusedEdit() : nullptr; }
+    te::Edit* getLastFocusedEdit() override       { return getCurrentlyFocusedEdit(); }
 
     std::unique_ptr<juce::Component> createPluginWindow (te::PluginWindowState& pws) override
     {
@@ -419,6 +426,9 @@ private:
     void ungroupSelectedTracks();
     void consolidateSelection();
     void captureMidi();
+    void quantiseMidi();
+    void startKompleteKontrol();
+    std::unique_ptr<tonkori::kk::Connection> kompleteKontrol;      // the S-series keyboard's DAW port
     void insertMidiClipAtCursor();
     void setMidiCaptureLength();
     juce::Array<te::AudioTrack*> selectedOrClipTracks();

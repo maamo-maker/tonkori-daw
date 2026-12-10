@@ -342,4 +342,44 @@ namespace tonkori::midi
         }
         return made;
     }
+
+    //==============================================================================
+    /** Shapes to draw controller and velocity lanes with (Cubase's line, parabola, sine, triangle and square tools;
+        Bitwig's and FL Studio's saw). Free is the hand's own line. */
+    enum class DrawShape { free, line, curve, sine, triangle, square, saw };
+
+    inline const char* drawShapeName (DrawShape k)
+    {
+        switch (k)
+        {
+            case DrawShape::free:     return "Freehand";
+            case DrawShape::line:     return "Line";
+            case DrawShape::curve:    return "Curve";
+            case DrawShape::sine:     return "Sine";
+            case DrawShape::triangle: return "Triangle";
+            case DrawShape::square:   return "Square";
+            case DrawShape::saw:      return "Saw";
+        }
+        return "";
+    }
+
+    inline bool isWave (DrawShape k) { return k == DrawShape::sine || k == DrawShape::triangle || k == DrawShape::square || k == DrawShape::saw; }
+
+    /** A shape's level: for a line or curve, 0 at the drag's start to 1 at its end (t, 0..1 along it); for a wave,
+        -1..1 around the start (the first half-period rises toward where the drag went), at `phase` periods in. */
+    inline double shapeLevel (DrawShape k, double t, double phase)
+    {
+        const double f = phase - std::floor (phase);
+        switch (k)
+        {
+            case DrawShape::free:
+            case DrawShape::line:     return t;
+            case DrawShape::curve:    return t * t;
+            case DrawShape::sine:     return std::sin (juce::MathConstants<double>::twoPi * phase);
+            case DrawShape::triangle: return 2.0 / juce::MathConstants<double>::pi * std::asin (std::sin (juce::MathConstants<double>::twoPi * phase));
+            case DrawShape::square:   return f < 0.5 ? 1.0 : -1.0;
+            case DrawShape::saw:      { const double g = f + 0.5; return 2.0 * (g - std::floor (g)) - 1.0; }
+        }
+        return t;
+    }
 }

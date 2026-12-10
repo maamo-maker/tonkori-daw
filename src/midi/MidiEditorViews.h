@@ -162,7 +162,7 @@ namespace tonkori::midiedit
             {
                 const auto r = hitRect (n, rows);
                 if (r.isEmpty()) continue;
-                const auto c = noteColour (n->getVelocity(), base, s.isSelected (n));
+                const auto c = noteFill (*n, base, s.isSelected (n));
                 if (relief::on())
                 {
                     // a hit is a plate on the floor; its velocity is how much of it is lit

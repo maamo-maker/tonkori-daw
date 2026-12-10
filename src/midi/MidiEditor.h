@@ -6,10 +6,11 @@
 
 namespace tonkori::midiedit
 {
-    class MidiEditor : public juce::Component, private juce::ChangeListener, private juce::Timer
+    class MidiEditor : public juce::Component, private juce::ChangeListener, private juce::Timer,
+                       private te::MidiInputDevice::MidiKeyChangeDispatcher::Listener
     {
     public:
-        MidiEditor (te::MidiClip& clip, View startView) : state (clip), ruler (state), keys (state), grid (state), lane (state),
+        MidiEditor (te::MidiClip& clip, View startView) : state (clip), ruler (state), keys (state), grid (state), lane (state), chordStrip (state), shapeButton (state),
                                                           drumLabels (state), drums (state), score (state), panel (state)
         {
             state.view = startView;
@@ -84,6 +85,13 @@ namespace tonkori::midiedit
             scaleKeyButton.setTooltip ("Highlight the scale's rows (K). Fold to the scale: G");
             scaleKeyButton.onClick = [this] { state.highlightScale = scaleKeyButton.getToggleState(); state.changed(); };
             panel.onApplied = [this] { grab(); };
+            stepButton.setClickingTogglesState (true);
+            stepButton.setTooltip ("Step input: notes played on the keyboard are written at the step cursor, a grid step each; "
+                                   "a chord goes in together. Right arrow: a rest; left arrow: back a step. (Logic, Cubase)");
+            stepButton.onClick = [this] { setStepInput (stepButton.getToggleState()); };
+            addAndMakeVisible (stepButton);
+            stepButton.setWantsKeyboardFocus (false);
+            keyDispatcher->listeners.add (this);
             addAndMakeVisible (panel);
             for (auto* c : std::initializer_list<juce::Component*> { &panelButton, &popButton, &scaleKeyButton })
             {
@@ -101,18 +109,84 @@ namespace tonkori::midiedit
 
             grid.onContextMenu = drums.onContextMenu = [this] (const juce::MouseEvent&) { showToolsMenu (true); };
             drums.onScroll = [this] (int r) { drumLabels.scrollRows = r; drumLabels.repaint(); };
-            for (auto* c : std::initializer_list<juce::Component*> { &ruler, &keys, &grid, &lane, &drumLabels, &drums, &score }) addChildComponent (c);
+            for (auto* c : std::initializer_list<juce::Component*> { &ruler, &chordStrip, &keys, &grid, &lane, &shapeButton, &drumLabels, &drums, &score }) addChildComponent (c);
             viewButtons[(int) state.view]->setToggleState (true, juce::dontSendNotification);
             layoutViews();
             setSize (1240, 680);
             startTimerHz (24);
         }
 
-        ~MidiEditor() override { state.removeChangeListener (this); }
+        ~MidiEditor() override
+        {
+            keyDispatcher->listeners.remove (this);
+            routeKeyboard (false);
+            state.removeChangeListener (this);
+        }
+
+        /** Notes played on a MIDI keyboard (the engine gathers those that come together, as a chord). */
+        /** Step input on or off (the Step button). The cursor starts at the playhead if it is in the clip, else at
+            the clip's start. */
+        void setStepInput (bool on)
+        {
+            stepButton.setToggleState (on, juce::dontSendNotification);
+            state.stepInput = on;
+            routeKeyboard (on);
+            held.clear();
+            lastEntered.clear();
+            if (on)
+            {
+                const auto cb = state.clipBeats();
+                const double ph = state.playheadEditBeat();
+                state.stepCursor = state.snapEditBeat (cb.contains (ph) ? ph : cb.getStart(), true);
+            }
+            state.changed();
+            grab();
+        }
+
+        /** Notes played on a MIDI keyboard (the engine gathers those that come together, as a chord). With Step on,
+            each chord goes in at the step cursor, a grid step long, and the cursor moves on (Logic, Cubase). */
+        void midiKeyStateChanged (te::AudioTrack* track, const juce::Array<int>& notesOn, const juce::Array<int>& vels, const juce::Array<int>& notesOff) override
+        {
+            if (! state.stepInput || state.clip == nullptr) return;
+            if (track != nullptr && track != state.clip->getTrack()) return;     // once, for the clip's own track
+            for (int n : notesOff) held.erase (n);
+            if (notesOn.isEmpty()) return;
+            state.begin ("Step input");
+            const double len = state.grid();
+            const double at = state.contentBeatOf (state.stepCursor);
+            lastEntered.clear();
+            for (int i = 0; i < notesOn.size(); ++i)
+            {
+                state.seq().addNote (notesOn[i], te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (len * stepFill),
+                                     juce::jlimit (1, 127, vels[i]), 0, state.um());
+                held.insert (notesOn[i]);
+                lastEntered.push_back (notesOn[i]);
+            }
+            lastEnteredAt = at;
+            moveStepCursor (len);
+            state.changed();
+        }
+        /** Note colours: 0 the track's colour by velocity, 1 a velocity heat scale, 2 a hue per pitch class. */
+        void setNoteColours (int mode)
+        {
+            EditorState::colourMode = juce::jlimit (0, 2, mode);
+            state.changed();
+        }
+
+        /** The chord names strip over the notes. */
+        void showChordNames (bool show)
+        {
+            EditorState::showChords = show;
+            layoutViews();
+            state.changed();
+        }
+
+        ChordStrip& getChordStrip() { return chordStrip; }
 
         te::MidiClip* getClip() const { return state.clip.get(); }
         void showView (View v) { viewButtons[(int) v]->triggerClick(); }
         EditorState& getState() { return state; }
+        ControllerLane& getLane() { return lane; }
 
         /** Live's multi-clip editing: more clips shown (and edited) with this one, up to eight. */
         void addClips (const std::vector<te::MidiClip*>& more)
@@ -163,6 +237,7 @@ namespace tonkori::midiedit
             auto bar = r.removeFromTop (toolbarH).reduced (6, 5);
             panelButton.setBounds (bar.removeFromLeft (52)); bar.removeFromLeft (6);
             popButton.setBounds (bar.removeFromRight (64)); bar.removeFromRight (6);
+            stepButton.setBounds (bar.removeFromRight (48)); bar.removeFromRight (6);
             for (auto* b : viewButtons) { b->setBounds (bar.removeFromLeft (74)); bar.removeFromLeft (1); }
             bar.removeFromLeft (10);
             for (auto* b : toolButtons) { b->setBounds (bar.removeFromLeft (54)); bar.removeFromLeft (1); }
@@ -176,7 +251,8 @@ namespace tonkori::midiedit
             ghostButton.setBounds (bar.removeFromLeft (56)); bar.removeFromLeft (10);
             toolsButton.setBounds (bar.removeFromLeft (92)); bar.removeFromLeft (10);
             laneBox.setBounds (bar.removeFromLeft (150));
-            info.setBounds (bar);
+            info.setBounds (bar.withTrimmedLeft (8));
+            info.setVisible (bar.getWidth() >= 140);           // a cut-off readout is noise: it shows when it fits
             if (panel.isVisible()) panel.setBounds (r.removeFromLeft (232));
             content = r;
             layoutViews();
@@ -210,6 +286,30 @@ namespace tonkori::midiedit
                     else mt::transpose (*state.clip, sel, dir);
                     if (! sel.empty()) state.audition (sel.front()->getNoteNumber(), sel.front()->getVelocity(), 160);
                 });
+            }
+            if (state.stepInput && ! mods.isAnyModifierKeyDown() && (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey))
+            {
+                const double g = state.grid();
+                const bool holding = ! held.empty() && ! lastEntered.empty();
+                if (code == juce::KeyPress::rightKey && holding)
+                {
+                    // Live: keys still held, Right makes the notes just played a step longer
+                    state.begin ("Step input: longer");
+                    for (auto* n : enteredNotes())
+                        n->setStartAndLength (n->getStartBeat(), te::BeatDuration::fromBeats (n->getLengthBeats().inBeats() + g), state.um());
+                    moveStepCursor (g);
+                }
+                else if (code == juce::KeyPress::leftKey && holding)
+                {
+                    // Live: keys still held, Left takes the notes just played out again
+                    state.begin ("Step input: take back");
+                    for (auto* n : enteredNotes()) state.seq().removeNote (*n, state.um());
+                    state.stepCursor = state.editBeatOf (lastEnteredAt);
+                    lastEntered.clear();
+                }
+                else state.stepCursor = juce::jmax (state.clipBeats().getStart(), state.stepCursor + (code == juce::KeyPress::rightKey ? g : -g));     // a rest, or back
+                state.changed();
+                return true;
             }
             // Left / right: move by the grid; Shift: longer / shorter by the grid; Cmd: nudge off the grid (Live)
             if ((code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey) && ! sel.empty())
@@ -431,23 +531,96 @@ namespace tonkori::midiedit
         Keyboard keys;
         NoteGrid grid;
         ControllerLane lane;
+        ChordStrip chordStrip;
+        ShapeButton shapeButton;
         DrumLabels drumLabels;
         DrumGrid drums;
         ScoreView score;
         juce::OwnedArray<juce::TextButton> viewButtons, toolButtons;
         juce::ComboBox gridBox, keyBox, scaleBox, laneBox;
         juce::TextButton snapButton { "Snap" }, foldButton { "Fold" }, ghostButton { "Ghosts" }, toolsButton { "MIDI Tools" };
-        juce::TextButton panelButton { "Notes" }, popButton { "Window" }, scaleKeyButton { "K" };
+        juce::TextButton panelButton { "Notes" }, popButton { "Window" }, scaleKeyButton { "K" }, stepButton { "Step" };
+        juce::SharedResourcePointer<te::MidiInputDevice::MidiKeyChangeDispatcher> keyDispatcher;
+
+        // While Step is on, a MIDI keyboard plays the clip's track (if nothing does yet): the engine passes on only
+        // the notes of inputs that play a track. Put back as it was when Step goes off.
+        juce::String routedInput;
+        te::EditItemID routedTrack;
+        void routeKeyboard (bool on)
+        {
+            if (! on)
+            {
+                if (routedInput.isNotEmpty())
+                    for (auto* in : state.edit.getAllInputDevices())
+                        if (in->getInputDevice().getName() == routedInput) [[maybe_unused]] auto r = in->removeTarget (routedTrack, nullptr);
+                routedInput = {};
+                return;
+            }
+            auto* track = state.clip == nullptr ? nullptr : dynamic_cast<te::AudioTrack*> (state.clip->getTrack());
+            if (track == nullptr || routedInput.isNotEmpty()) return;
+            auto isMidi = [] (te::InputDeviceInstance* in)
+            {
+                const auto t = in->getInputDevice().getDeviceType();
+                return t == te::InputDevice::physicalMidiDevice || t == te::InputDevice::virtualMidiDevice;
+            };
+            for (auto* in : state.edit.getAllInputDevices())
+                if (isMidi (in) && in->getTargets().contains (track->itemID)) return;      // already played from a keyboard
+            te::InputDeviceInstance* chosen = nullptr;
+            for (auto* in : state.edit.getAllInputDevices())            // the input that hears every keyboard, else a keyboard
+                if (in->getInputDevice().getDeviceType() == te::InputDevice::virtualMidiDevice) { chosen = in; break; }
+            if (chosen == nullptr)
+                for (auto* in : state.edit.getAllInputDevices())
+                    if (in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice) { chosen = in; break; }
+            if (chosen != nullptr && chosen->setTarget (track->itemID, false, nullptr, 0))
+            {
+                routedInput = chosen->getInputDevice().getName();
+                routedTrack = track->itemID;
+            }
+        }
+
+        // step input: keys down now, the notes the last chord put in (pitches at a content beat)
+        static constexpr double stepFill = 0.95;          // a step's note leaves a breath before the next
+        std::set<int> held;
+        std::vector<int> lastEntered;
+        double lastEnteredAt = 0.0;
+
+        mt::Notes enteredNotes()
+        {
+            mt::Notes out;
+            for (auto* n : state.seq().getNotes())
+                if (std::abs (n->getStartBeat().inBeats() - lastEnteredAt) < 1.0e-6
+                     && std::find (lastEntered.begin(), lastEntered.end(), n->getNoteNumber()) != lastEntered.end()) out.push_back (n);
+            return out;
+        }
+
+        void moveStepCursor (double by)
+        {
+            state.stepCursor += by;
+            // the view follows the cursor
+            const double w = state.viewWidth / state.pxPerBeat;
+            if (state.stepCursor > state.viewStart + w * 0.9) state.viewStart = state.stepCursor - w * 0.5;
+            // the clip grows to take the notes, a bar at a time
+            if (state.stepCursor > state.clipBeats().getEnd())
+                state.clip->setEnd (state.edit.tempoSequence.toTime (te::BeatPosition::fromBeats (std::ceil (state.stepCursor / state.barBeats()) * state.barBeats())), true);
+        }
+
+    public:
+        /** For tests: notes pressed and let go, as the engine would pass them on. */
+        void playNotes (const juce::Array<int>& on, const juce::Array<int>& vel, const juce::Array<int>& off = {}) { midiKeyStateChanged (nullptr, on, vel, off); }
+        juce::TextButton& getStepButton() { return stepButton; }
+
+    private:
         ToolsPanel panel;
 
         static std::vector<int> laneTypes()
         {
             return { EditorState::laneVelocity, EditorState::laneChance, EditorState::laneRelease, 1, 11, 64, 7, 10, 74, 2,
-                     (int) te::MidiControllerEvent::pitchWheelType, (int) te::MidiControllerEvent::channelPressureType };
+                     (int) te::MidiControllerEvent::pitchWheelType, (int) te::MidiControllerEvent::channelPressureType,
+                     (int) te::MidiControllerEvent::aftertouchType };
         }
         juce::Label info;
         juce::Rectangle<int> content;
-        static constexpr int toolbarH = 36, laneH = 110, rulerH = 22;
+        static constexpr int toolbarH = 36, laneH = 110, rulerH = 22, chordH = 20;
         struct Clip { int pitch; double start, length; int velocity; };
         static std::vector<Clip>& clipboard() { static std::vector<Clip> c; return c; }
 
@@ -458,20 +631,24 @@ namespace tonkori::midiedit
             const int leftW = drumView ? 150 : 58;
             ruler.setVisible (! scoreView); keys.setVisible (piano); grid.setVisible (piano);
             drumLabels.setVisible (drumView); drums.setVisible (drumView); lane.setVisible (! scoreView); laneBox.setVisible (! scoreView);
+            shapeButton.setVisible (! scoreView);
+            chordStrip.setVisible (piano && EditorState::showChords);
             score.setVisible (scoreView);
             foldButton.setButtonText (drumView ? "Used" : "Fold");
             if (scoreView) { score.setBounds (r); return; }
             auto top = r.removeFromTop (rulerH);
             ruler.setBounds (top.withTrimmedLeft (leftW));
+            if (chordStrip.isVisible()) chordStrip.setBounds (r.removeFromTop (chordH).withTrimmedLeft (leftW));
             auto bottom = r.removeFromBottom (laneH);
             lane.setBounds (bottom.withTrimmedLeft (leftW));
+            shapeButton.setBounds (bottom.removeFromLeft (leftW).reduced (8, 0).removeFromTop (34).withTrimmedTop (8));
             if (piano) { keys.setBounds (r.removeFromLeft (leftW)); grid.setBounds (r); }
             else { drumLabels.setBounds (r.removeFromLeft (leftW)); drums.setBounds (r); }
         }
 
         void changeListenerCallback (juce::ChangeBroadcaster*) override
         {
-            for (auto* c : std::initializer_list<juce::Component*> { &ruler, &keys, &grid, &lane, &drumLabels, &drums, &score }) if (c->isVisible()) c->repaint();
+            for (auto* c : std::initializer_list<juce::Component*> { &ruler, &chordStrip, &keys, &grid, &lane, &shapeButton, &drumLabels, &drums, &score }) if (c->isVisible()) c->repaint();
             auto sel = state.selection();
             if (sel.size() == 1)
             {
@@ -648,6 +825,14 @@ namespace tonkori::midiedit
             m.addItem ("Paste  (Cmd V)", ! clipboard().empty(), false, [this] { state.begin ("Paste notes"); paste(); });
             m.addItem ("Duplicate  (Cmd D)", ! sel.empty(), false, [this] { state.begin ("Duplicate notes"); duplicate(); });
             m.addItem ("Delete", ! sel.empty(), false, [this] { state.begin ("Delete notes"); for (auto* n : state.selection()) state.seq().removeNote (*n, state.um()); });
+
+            m.addSeparator();
+            juce::PopupMenu colourMenu;
+            const char* colourNames[] = { "Track colour, by velocity (Live)", "Velocity: blue soft to red loud (Cubase, Logic)", "Pitch: a hue for each note name (Cubase)" };
+            for (int i = 0; i < 3; ++i)
+                colourMenu.addItem (colourNames[i], true, EditorState::colourMode == i, [this, i] { setNoteColours (i); });
+            m.addSubMenu ("Note colours", colourMenu);
+            m.addItem ("Chord names over the notes", true, EditorState::showChords, [this] { showChordNames (! EditorState::showChords); });
             m.showMenuAsync (atMouse ? juce::PopupMenu::Options().withMousePosition() : juce::PopupMenu::Options().withTargetComponent (&toolsButton));
         }
 

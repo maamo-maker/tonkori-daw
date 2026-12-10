@@ -471,6 +471,65 @@ namespace live12test
 
 #include "../src/midi/Capture.h"
 
+#include "../src/midi/Chords.h"
+
+namespace chordtest
+{
+    inline void tests()
+    {
+        namespace ch = tonkori::chords;
+        struct Case { std::vector<int> p; const char* want; };
+        const Case cases[] = {
+            { { 60, 64, 67 }, "C" },            { { 64, 67, 72 }, "C/E" },         { { 57, 60, 64 }, "Am" },
+            { { 55, 59, 62, 65 }, "G7" },       { { 50, 53, 57, 60 }, "Dm7" },     { { 48, 52, 55, 59, 62 }, "Cmaj9" },
+            { { 47, 50, 53, 57 }, "Bm7b5" },    { { 60, 63, 66, 69 }, "Cdim7" },   { { 60, 65, 67 }, "Csus4" },
+            { { 36, 43 }, "C5" },               { { 41, 45, 48, 52 }, "Fmaj7" },   { { 45, 48, 52, 55 }, "Am7" },
+            { { 48, 52, 55, 57 }, "C6" },       { { 55, 59, 65 }, "G7" },          { { 60, 62 }, "" },
+            { { 43, 59, 62, 66 }, "Gmaj7" },    { { 40, 55, 60, 64 }, "C/E" },     { { 60, 64, 68 }, "Caug" },
+        };
+        for (auto& c : cases)
+        {
+            const auto got = ch::name (c.p);
+            juce::StringArray ps; for (int p : c.p) ps.add (juce::String (p));
+            check (got == c.want, "Chord names: " + ps.joinIntoString (" ") + " is " + (juce::String (c.want).isEmpty() ? "no chord" : juce::String (c.want)) + " (" + (got.isEmpty() ? "none" : got) + ")");
+        }
+        check (ch::name ({ 58, 62, 65 }, ch::spellingForKey (5, false)) == "Bb", "Chord names: in F major, flats (Bb, not A#)");
+        check (ch::name ({ 58, 62, 65 }, ch::spellingForKey (4, false)) == "A#", "Chord names: in E major, sharps");
+        check (ch::name ({ 58, 62, 65 }) == "Bb" && ch::name ({ 61, 65, 68 }) == "C#" && ch::name ({ 63, 67, 70 }) == "Eb",
+               "Chord names: with no key, spelt as lead sheets are (Bb, C#, Eb)");
+        check (ch::name ({ 61, 64, 68 }, ch::spellingForKey (1, true)) == "C#m" && ch::name ({ 58, 62, 65 }, ch::spellingForKey (2, true)) == "Bb",
+               "Chord names: in C# minor, sharps; in D minor (F major's relative), flats");
+
+        // spans: C (2 beats), Am (2 beats), a melody note over Am does not rename it, then G/B; a single held note ends nothing
+        std::vector<ch::Note> part {
+            { 0, 2, 60 }, { 0, 2, 64 }, { 0, 2, 67 },
+            { 2, 2, 57 }, { 2, 2, 60 }, { 2, 2, 64 }, { 3, 0.5, 72 },
+            { 4, 2, 47 }, { 4, 2, 55 }, { 4, 2, 62 }, { 4, 2, 67 },
+        };
+        const auto sp = ch::spans (part);
+        juce::StringArray got;
+        for (auto& s : sp) got.add (s.name + "@" + juce::String (s.start, 2) + "-" + juce::String (s.end, 2));
+        check (got.joinIntoString (" ") == "C@0.00-2.00 Am@2.00-4.00 G/B@4.00-6.00",
+               "Chord names over the roll: C, Am, G/B in their spans; a melody note alone does not rename a chord (" + got.joinIntoString (" ") + ")");
+        // the same chord struck again is one span
+        const auto again = ch::spans ({ { 0, 1, 60 }, { 0, 1, 64 }, { 0, 1, 67 }, { 1, 1, 60 }, { 1, 1, 64 }, { 1, 1, 67 } });
+        check (again.size() == 1 && std::abs (again[0].end - 2.0) < 1e-9, "Chord names: the same chord struck twice is one span");
+
+        // drawing shapes (Cubase's line tools)
+        namespace mt = tonkori::midi;
+        using K = mt::DrawShape;
+        check (std::abs (mt::shapeLevel (K::line, 0.5, 0) - 0.5) < 1e-9 && std::abs (mt::shapeLevel (K::curve, 0.5, 0) - 0.25) < 1e-9,
+               "Drawing shapes: a line halfway is half; a curve halfway is a quarter (it eases in)");
+        check (std::abs (mt::shapeLevel (K::sine, 0, 0.25) - 1.0) < 1e-9 && std::abs (mt::shapeLevel (K::sine, 0, 0.75) + 1.0) < 1e-9,
+               "Drawing shapes: a sine peaks at a quarter period, troughs at three quarters");
+        check (std::abs (mt::shapeLevel (K::triangle, 0, 0.125) - 0.5) < 1e-9 && std::abs (mt::shapeLevel (K::triangle, 0, 0.25) - 1.0) < 1e-9,
+               "Drawing shapes: a triangle rises straight, reaching the top at a quarter period");
+        check (mt::shapeLevel (K::square, 0, 0.25) == 1.0 && mt::shapeLevel (K::square, 0, 0.75) == -1.0, "Drawing shapes: a square is high, then low");
+        check (std::abs (mt::shapeLevel (K::saw, 0, 0.0)) < 1e-9 && std::abs (mt::shapeLevel (K::saw, 0, 0.25) - 0.5) < 1e-9 && std::abs (mt::shapeLevel (K::saw, 0, 0.75) + 0.5) < 1e-9,
+               "Drawing shapes: a saw ramps up, drops, and ramps up again");
+    }
+}
+
 namespace capturetest
 {
     inline void tests()
@@ -487,5 +546,138 @@ namespace capturetest
             const double found = tonkori::capture::detectTempo (onsets);
             check (std::abs (found - bpm) < 1.0, "Capture MIDI: the tempo of a played phrase at " + juce::String (bpm, 0) + " bpm is found (" + juce::String (found, 1) + ")");
         }
+
+        namespace cap = tonkori::capture;
+        // the phrase: after the last silence of 2.5 s or more (held notes are not silence)
+        auto spans = [] (std::vector<std::pair<double, double>> v) { return v; };
+        check (cap::phraseStart (spans ({ { 0, 0.2 }, { 0.5, 0.7 }, { 1.0, 1.2 } })) == 0, "Capture MIDI: one phrase is all of it");
+        check (cap::phraseStart (spans ({ { 0, 0.2 }, { 4.0, 4.2 }, { 4.5, 4.7 }, { 5.0, 5.2 } })) == 1,
+               "Capture MIDI: a note played 4 s before the phrase is not part of it");
+        check (cap::phraseStart (spans ({ { 0, 3.9 }, { 4.0, 4.2 }, { 4.5, 4.7 } })) == 0,
+               "Capture MIDI: a held note is not a pause (the phrase begins with it)");
+        check (cap::phraseStart (spans ({ { 0, 0.2 }, { 3.0, 3.2 }, { 6.0, 6.2 }, { 9.0, 9.2 }, { 12.0, 12.2 } })) == 0,
+               "Capture MIDI: slow playing (a note every 3 s) is one phrase, its gaps are its pace");
+        check (cap::phraseStart (spans ({ { 0, 0.2 }, { 0.3, 0.5 }, { 3.0, 3.2 }, { 3.25, 3.45 }, { 3.5, 3.7 }, { 3.75, 3.95 }, { 4.0, 4.2 } })) == 2,
+               "Capture MIDI: after noodling, a 2.5 s silence starts the phrase");
+    }
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        tests();
+        namespace cap = tonkori::capture;
+        // tidyClip keeps what came before the phrase in the clip, before its start
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile ("capture.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (1);
+        auto& ts = edit->tempoSequence;
+        ts.getTempo (0)->setBpm (120.0);
+        auto clip = te::getAudioTracks (*edit)[0]->insertMIDIClip ("Captured", { te::TimePosition::fromSeconds (10.0), te::TimePosition::fromSeconds (30.0) }, nullptr);
+        auto& seq = clip->getSequence();
+        // a note at 11 s, then a phrase from 17 s (beats are 0.5 s; the clip's content starts at 10 s = beat 20)
+        seq.addNote (50, te::BeatPosition::fromBeats (2.0), te::BeatDuration::fromBeats (0.5), 90, 0, nullptr);
+        for (int k = 0; k < 8; ++k)
+            seq.addNote (60 + k, te::BeatPosition::fromBeats (14.0 + k * 0.5), te::BeatDuration::fromBeats (0.4), 100, 0, nullptr);
+        cap::tidyClip (*clip, true);
+        const auto pos = clip->getPosition();
+        // 17 s is in bar 9 (16 s); the phrase ends at 18.95 s, in bar 10: the window is bars 9 and 10 (16 s to 20 s)
+        check (std::abs (pos.getStart().inSeconds() - 16.0) < 1e-6 && std::abs (pos.getEnd().inSeconds() - 20.0) < 1e-6,
+               "Capture MIDI: the clip is the phrase's bars (" + juce::String (pos.getStart().inSeconds(), 3) + " to " + juce::String (pos.getEnd().inSeconds(), 3) + " s)");
+        check (cap::notesInWindow (*clip) == 8 && seq.getNumNotes() == 9, "Capture MIDI: the 8 phrase notes play; the earlier note is kept (" + juce::String (cap::notesInWindow (*clip)) + " of " + juce::String (seq.getNumNotes()) + ")");
+        double early = -1, firstOfPhrase = -1;
+        for (auto* n : seq.getNotes())
+        {
+            if (n->getNoteNumber() == 50) early = n->getEditStartTime (*clip).inSeconds();
+            if (n->getNoteNumber() == 60) firstOfPhrase = n->getEditStartTime (*clip).inSeconds();
+        }
+        check (std::abs (early - 11.0) < 1e-6 && std::abs (firstOfPhrase - 17.0) < 1e-6,
+               "Capture MIDI: every note stays where it was played (" + juce::String (early, 3) + " s, " + juce::String (firstOfPhrase, 3) + " s)");
+        clip->setStart (te::TimePosition::fromSeconds (10.0), true, false);
+        check (cap::notesInWindow (*clip) == 9 && std::abs (clip->getPosition().getStart().inSeconds() - 10.0) < 1e-6,
+               "Capture MIDI: dragging the clip's start back to bar 6 reveals the earlier note, in place");
+    }
+}
+
+#include "../src/hw/KompleteKontrol.h"
+
+namespace kktest
+{
+    inline juce::String hex (const juce::MidiMessage& m)
+    {
+        juce::String s;
+        for (int i = 0; i < m.getRawDataSize(); ++i) s << juce::String::toHexString (m.getRawData()[i]).paddedLeft ('0', 2) << " ";
+        return s.trim().toUpperCase();
+    }
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace kk = tonkori::kk;
+        // the protocol's bytes
+        check (hex (kk::cc (kk::play, 1)) == "BF 10 01", "Komplete Kontrol: a light is a control change on channel 16 (" + hex (kk::cc (kk::play, 1)) + ")");
+        check (hex (kk::sysex (kk::trackName, 0, 2, "1: Bass")) == "F0 00 21 09 00 00 44 43 01 00 48 00 02 31 3A 20 42 61 73 73 F7",
+               "Komplete Kontrol: a track name is NI's SysEx with its state id, value, index and text");
+        check (hex (kk::tempo (120.0)) == "F0 00 21 09 00 00 44 43 01 00 19 00 00 00 61 6B 17 00 F7",
+               "Komplete Kontrol: the tempo as ten-nanosecond steps, seven bits at a time (" + hex (kk::tempo (120.0)) + ")");
+        check (kk::relative (1) == 1 && kk::relative (127) == -1 && kk::relative (65) == -63, "Komplete Kontrol: knob steps in two's complement");
+        check (kk::isDawPort ("KONTROL S88 MK3 DAW") && kk::isDawPort ("Komplete Kontrol DAW - 1") && ! kk::isDawPort ("KONTROL S88 MK3"),
+               "Komplete Kontrol: the DAW port is told from the keyboard's note port by its name");
+
+        // a session, and the keyboard talking to it
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile ("kk.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (10);
+        for (int i = 0; i < 10; ++i) te::getAudioTracks (*edit)[i]->setName ("T" + juce::String (i + 1));
+        te::AudioTrack* selected = te::getAudioTracks (*edit)[0];
+        juce::StringArray commands;
+        std::vector<juce::MidiMessage> sent;
+        kk::Host h;
+        h.edit = [&] { return edit.get(); };
+        h.tracks = [&] { return te::getAudioTracks (*edit); };
+        h.selectedTrack = [&] { return selected; };
+        h.selectTrack = [&] (te::AudioTrack* t) { selected = t; };
+        h.run = [&] (const juce::String& c) { commands.add (c); };
+        h.selectClip = [] (int) {};
+        kk::Surface surface (h, [&] (const juce::MidiMessage& m) { sent.push_back (m); });
+        surface.begin();
+        check (! sent.empty() && hex (sent.front()) == "BF 01 04", "Komplete Kontrol: the handshake starts with HELLO, protocol 4");
+        sent.clear();
+        surface.handle (kk::cc (kk::hello, 4));
+        auto anyText = [&] (const juce::String& h2) { for (auto& m : sent) if (hex (m).contains (h2)) return true; return false; };
+        auto ascii = [] (const juce::String& t) { juce::String s; for (auto c : t.toStdString()) s << juce::String::toHexString ((int) (unsigned char) c).paddedLeft ('0', 2).toUpperCase() << " "; return s.trim(); };
+        check (surface.isConnected() && anyText ("07 00 31 " + ascii ("Tonkori DAW")), "Komplete Kontrol: the keyboard answers; Tonkori names itself (identity)");
+        check (anyText ("48 00 00 " + ascii ("1: T1")) && anyText ("48 00 07 " + ascii ("8: T8")), "Komplete Kontrol: the first eight track names go to the screen");
+        check (anyText ("42 01 00"), "Komplete Kontrol: the selected track is marked");
+
+        // the 4-D encoder: right, right
+        surface.handle (kk::cc (kk::navigateTracks, 1));
+        surface.handle (kk::cc (kk::navigateTracks, 1));
+        check (selected == te::getAudioTracks (*edit)[2], "Komplete Kontrol: the encoder right twice selects the third track");
+        // bank right: tracks 9 and 10
+        sent.clear();
+        surface.handle (kk::cc (kk::navigateBanks, 1));
+        check (surface.bankStart() == 8 && selected == te::getAudioTracks (*edit)[8] && anyText ("48 00 00 " + ascii ("9: T9")) && anyText ("40 00 02"),
+               "Komplete Kontrol: the next bank shows tracks 9 and 10 (and empty slots after them)");
+        // knobs: track 1 of the bank up three steps
+        surface.handle (kk::cc (kk::trackVolume + 0, 3));
+        check (std::abs (te::getAudioTracks (*edit)[8]->getVolumePlugin()->getVolumeDb() - 1.5f) < 1.0e-4f, "Komplete Kontrol: a knob up three steps raises the fader 1.5 dB");
+        surface.handle (kk::cc (kk::trackPan + 1, 127));
+        check (std::abs (te::getAudioTracks (*edit)[9]->getVolumePlugin()->getPan() + 0.01f) < 1.0e-4f, "Komplete Kontrol: the pan knob down one step");
+        // the transport and edit buttons
+        surface.handle (kk::cc (kk::play, 1));
+        surface.handle (kk::cc (kk::loop, 1));
+        surface.handle (kk::cc (kk::metro, 1));
+        surface.handle (kk::cc (kk::quantise, 1));
+        check (commands.joinIntoString ("|") == "Play from Insert Marker / Stop|Loop Selection|Metronome|Quantise MIDI",
+               "Komplete Kontrol: Play, Loop, Metro and Quantize run their commands (" + commands.joinIntoString ("|") + ")");
+        sent.clear();
+        surface.handle (kk::cc (kk::selectedTrackMute, 1));
+        check (selected->isMuted (false), "Komplete Kontrol: the Mute button mutes the selected track");
+        check (anyText ("43 01 00"), "Komplete Kontrol: the screen shows it muted");
+        sent.clear();
+        surface.update();
+        check (sent.empty() || ! anyText ("43 01 00"), "Komplete Kontrol: what the screen already shows is not sent again");
+        // messages on other channels are not the keyboard's integration
+        auto before = selected;
+        surface.handle (juce::MidiMessage::controllerEvent (1, kk::navigateTracks, 1));
+        check (selected == before, "Komplete Kontrol: a control change on another channel is not taken as the keyboard's");
+        surface.sessionClosing();
+        surface.end();
     }
 }

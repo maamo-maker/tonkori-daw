@@ -901,7 +901,13 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[64] MIDI tools after Live 12: Join, Fit, Deactivate, in-scale transpose, the transformations and generators" << std::endl;
                 live12test::tests (engine, dir);
-                capturetest::tests();
+                capturetest::tests (engine, dir);
+                chordtest::tests();
+            }
+            if (all || only.contains ("65"))
+            {
+                std::cout << "[65] Komplete Kontrol S88 MK3: NI's host protocol, the transport, tracks, banks, knobs and screen" << std::endl;
+                kktest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

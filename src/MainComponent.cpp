@@ -155,6 +155,7 @@ namespace
             { Cmd::foldGroup,    "Fold / Unfold Group",      "Track", {} },
             { Cmd::captureMidi,  "Capture MIDI",             "Record", { KP ('c', cmdKey | shiftKey, 0) } },
             { Cmd::insertMidiClip, "Insert MIDI Clip",       "Clip", { KP ('m', cmdKey | shiftKey, 0) } },
+            { Cmd::quantiseMidi, "Quantise MIDI",            "Clip", {} },
             { Cmd::trimStartToCursor, "Trim Clip Start to Cursor", "Edit", { KP ('[', altKey, 0) } },
             { Cmd::trimEndToCursor,   "Trim Clip End to Cursor",   "Edit", { KP (']', altKey, 0) } },
             { Cmd::trimToSelection,   "Trim Clip to Selection",    "Edit", { KP ('t', cmdKey | altKey | shiftKey, 0) } },
@@ -270,6 +271,7 @@ MainComponent::MainComponent()
 {
     // Crash reports, and faults inside plug-ins contained (see safety/Safety.h)
     tonkori::safety::installCrashHandling (ProjectInfo::versionString);
+    if (auto* ui = dynamic_cast<TonkoriUIBehaviour*> (&engine.getUIBehaviour())) ui->focusedEdit = [this] { return edit.get(); };
     const auto lastRun = tonkori::safety::previousRun();
     tonkori::safety::note ("Launched " + tonkori::build::describe (ProjectInfo::versionString));
     if (juce::SystemStats::getEnvironmentVariable ("TONKORI_NO_WATCHDOG", {}).isEmpty())
@@ -424,6 +426,7 @@ MainComponent::MainComponent()
     setSize (1480, 900);
     floatingLevels = std::make_unique<tui::FloatingLevels> (*this);   // the other windows above this one while Tonkori is in front
     totalMix = std::make_unique<tonkori::hw::TotalMixBridge> (engine, props(), [this] { return edit.get(); });
+    startKompleteKontrol();
     tonkori::fx::spaceCaptureHook() = [safe = juce::Component::SafePointer<MainComponent> (this)]
     {
         if (safe != nullptr) safe->showCaptureWindow (true);
@@ -437,12 +440,14 @@ MainComponent::~MainComponent()
     // for it from its destructor: let go now.
     setApplicationCommandManagerToWatch (nullptr);
     tonkori::keys::appShortcuts() = nullptr;                     // (plug-in windows still open must not reach for it)
+    if (auto* ui = dynamic_cast<TonkoriUIBehaviour*> (&engine.getUIBehaviour())) ui->focusedEdit = nullptr;
     robot = nullptr;
     if (listenOverlay) toggleListen();
     skinLight.shutdown();
     tonkori::fx::spaceCaptureHook() = nullptr;
     captureWindow = nullptr;
     totalMixWindow = nullptr;
+    kompleteKontrol = nullptr;           // says goodbye to the keyboard while the session is still here
     totalMix = nullptr;                  // puts back every TotalMix send it raised, while the session is still here
     statusBar.syncText = nullptr;
     sync = nullptr;                      // before the session and the devices go
@@ -659,6 +664,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     skinLight.detach();                                            // let go of the old session's playback context first
     if (listenOverlay) toggleListen();
     skinLight.clearOvers();
+    if (kompleteKontrol != nullptr) kompleteKontrol->getSurface().sessionClosing();   // its meters on the old session's tracks
     edit = std::move (next);
 
     edit->playInStopEnabled = true;
@@ -1619,32 +1625,96 @@ void MainComponent::captureMidi()
             onsets.push_back ({ s, n->getVelocity() });
             ns.push_back ({ n->getNoteNumber(), n->getVelocity(), s, n->getLengthSeconds (*captured).inSeconds() });
         }
-        std::sort (onsets.begin(), onsets.end());
+        // the phrase just played (Live): the tempo comes from it alone, and it starts at bar 1; anything played
+        // before its pause stays in the clip, before the start
+        std::sort (ns.begin(), ns.end(), [] (const N& a, const N& b) { return a.s < b.s; });
+        std::vector<std::pair<double, double>> spans;
+        for (auto& n : ns) spans.push_back ({ n.s, n.s + n.l });
+        const size_t from = tonkori::capture::phraseStart (spans);
+        onsets.clear();
+        for (size_t i = from; i < ns.size(); ++i) onsets.push_back ({ ns[i].s, ns[i].v });
         bpmSet = tonkori::capture::detectTempo (onsets);
         if (bpmSet > 0)
         {
             if (auto* t0 = edit->tempoSequence.getTempo (0)) t0->setBpm (bpmSet);
-            const double first = onsets.front().first;
+            const double first = ns[from].s;
             const double beat = 60.0 / bpmSet;
+            const double bar = edit->tempoSequence.getTimeSig (0) != nullptr ? (double) edit->tempoSequence.getTimeSig (0)->numerator : 4.0;
+            const double before = from > 0 ? std::ceil ((first - ns.front().s) / beat / bar - 1.0e-9) * bar : 0.0;    // whole bars of earlier playing
             auto& seq = captured->getSequence();
             for (auto* n : juce::Array<te::MidiNote*> (seq.getNotes())) seq.removeNote (*n, &edit->getUndoManager());
             double lastBeat = 0;
-            for (auto& n : ns)
+            for (size_t i = 0; i < ns.size(); ++i)
             {
-                const double b = (n.s - first) / beat;
-                seq.addNote (n.p, te::BeatPosition::fromBeats (b), te::BeatDuration::fromBeats (juce::jmax (0.01, n.l / beat)), n.v, 0, &edit->getUndoManager());
-                lastBeat = juce::jmax (lastBeat, b + n.l / beat);
+                const double b = (ns[i].s - first) / beat;
+                seq.addNote (ns[i].p, te::BeatPosition::fromBeats (b + before), te::BeatDuration::fromBeats (juce::jmax (0.01, ns[i].l / beat)), ns[i].v, 0, &edit->getUndoManager());
+                if (i >= from) lastBeat = juce::jmax (lastBeat, b + ns[i].l / beat);
             }
-            const double bar = edit->tempoSequence.getTimeSig (0) != nullptr ? (double) edit->tempoSequence.getTimeSig (0)->numerator : 4.0;
             const double bars = juce::jmax (1.0, std::ceil (lastBeat / bar - 1.0e-6));
-            captured->setPosition ({ { te::TimePosition(), edit->tempoSequence.toTime (te::BeatPosition::fromBeats (bars * bar)) }, te::TimeDuration() });
+            captured->setPosition ({ { te::TimePosition(), edit->tempoSequence.toTime (te::BeatPosition::fromBeats (bars * bar)) },
+                                     te::TimeDuration::fromSeconds (before * beat) });
         }
+        else tonkori::capture::tidyClip (*captured, true);
     }
     else tonkori::capture::tidyClip (*captured, stopped);
     captured->setName ("Captured");
     selectionManager.selectOnly (captured);
-    statusBar.flashMessage (juce::String (captured->getSequence().getNumNotes()) + " notes captured on " + track->getName()
-                            + (bpmSet > 0 ? " at " + juce::String (bpmSet, 1) + " bpm (the tempo found in your playing)" : juce::String()));
+    const int playing = tonkori::capture::notesInWindow (*captured), earlier = captured->getSequence().getNumNotes() - playing;
+    statusBar.flashMessage (juce::String (playing) + " notes captured on " + track->getName()
+                            + (bpmSet > 0 ? " at " + juce::String (bpmSet, 1) + " bpm (the tempo found in your playing)" : juce::String())
+                            + (earlier > 0 ? "; " + juce::String (earlier) + " played before the pause are kept before the clip's start (drag its start back for them)" : juce::String()));
+}
+
+/** Native Instruments' S-series keyboards: their DAW port drives the transport, tracks and mixer, and shows them on
+    the keyboard's screen. The port is taken out of the session's MIDI inputs (its messages are not music). */
+void MainComponent::startKompleteKontrol()
+{
+    tonkori::kk::Host h;
+    h.edit = [this] { return edit.get(); };
+    h.tracks = [this] { return edit != nullptr ? tonkori::groups::visibleTracks (*edit) : juce::Array<te::AudioTrack*>(); };
+    h.selectedTrack = [this] () -> te::AudioTrack*
+    {
+        auto t = selectedOrClipTracks();
+        return t.isEmpty() ? nullptr : t.getFirst();
+    };
+    h.selectTrack = [this] (te::AudioTrack* t) { if (t != nullptr) { selectionManager.selectOnly (t); if (view) view->changed(); } };
+    h.run = [this] (const juce::String& name) { if (view && view->runCommand) view->runCommand (name); };
+    h.selectClip = [this] (int dir)
+    {
+        auto tracks = selectedOrClipTracks();
+        if (tracks.isEmpty()) return;
+        auto clips = tracks.getFirst()->getClips();
+        if (clips.isEmpty()) return;
+        auto sel = getSelectedClips();
+        int i = sel.isEmpty() ? (dir > 0 ? -1 : clips.size()) : clips.indexOf (sel.getFirst());
+        i = juce::jlimit (0, clips.size() - 1, i + dir);
+        selectionManager.selectOnly (clips[i]);
+        edit->getTransport().setPosition (clips[i]->getPosition().getStart());
+    };
+    kompleteKontrol = std::make_unique<tonkori::kk::Connection> (std::move (h));
+    // its DAW port is not a music input
+    auto& dm = engine.getDeviceManager();
+    for (int i = 0; i < dm.getNumMidiInDevices(); ++i)
+        if (auto d = dm.getMidiInDevice (i); d != nullptr && tonkori::kk::isDawPort (d->getName()) && d->isEnabled()) d->setEnabled (false);
+}
+
+/** Quantises MIDI: the notes selected in the editor (with its settings), else every note of the selected MIDI clips to
+    the editor's grid (1/16 if it is closed). The keyboard's Quantize button. */
+void MainComponent::quantiseMidi()
+{
+    if (edit == nullptr) return;
+    if (auto* me = currentMidiEditor(); me != nullptr && ! me->getState().selection().empty())
+    {
+        me->keyPressed (juce::KeyPress ('u', juce::ModifierKeys::commandModifier, 'u'));
+        return;
+    }
+    auto clips = selectionManager.getSelectedObjects().getItemsOfType<te::MidiClip>();
+    if (clips.isEmpty()) { statusBar.flashMessage ("Select MIDI clips (or notes in the editor) to quantise"); return; }
+    edit->getUndoManager().beginNewTransaction ("Quantise MIDI");
+    tonkori::midi::QuantiseOptions o;
+    if (auto* me = currentMidiEditor()) o.grid = me->getState().grid();
+    for (auto* c : clips) tonkori::midi::quantise (*c, {}, o);
+    statusBar.flashMessage ("Quantised " + juce::String (clips.size()) + (clips.size() == 1 ? " MIDI clip" : " MIDI clips"));
 }
 
 void MainComponent::insertMidiClipAtCursor()
@@ -5437,6 +5507,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::consolidate:   consolidateSelection(); break;
         case Cmd::captureMidi:   captureMidi(); break;
         case Cmd::insertMidiClip: insertMidiClipAtCursor(); break;
+        case Cmd::quantiseMidi:  quantiseMidi(); break;
         case Cmd::groupTracks:   groupSelectedTracks(); break;
         case Cmd::ungroupTracks: ungroupSelectedTracks(); break;
         case Cmd::foldGroup:
@@ -5787,7 +5858,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi });
             sub (m, "MIDI Editor", { Cmd::openPianoRoll, Cmd::openDrumEditor, Cmd::openScore });
-            add (m, { Cmd::insertMidiClip, Cmd::captureMidi });
+            add (m, { Cmd::insertMidiClip, Cmd::captureMidi, Cmd::quantiseMidi });
             break;
         }
         case 3:   // Track
