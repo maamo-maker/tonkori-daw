@@ -162,7 +162,9 @@ namespace Cmd
         // a track whose lanes are folded shows its first lane over its clips
         envelopesOnClips,
         // the mixer as long strips, each with EQ and dynamics modules
-        classicConsole
+        classicConsole,
+        // build 49: group tracks, consolidate, convert a whole track
+        groupTracks, ungroupTracks, foldGroup, consolidate
     };
 }
 
@@ -402,6 +404,11 @@ private:
     std::unique_ptr<tonkori::ui::spectral::Cache> spectralCache;
     void findSimilarSound();
     void convertToMidi (int kind);   // tonkori::a2m::Kind
+    void addDefaultInstrument (te::AudioTrack&);       // Tonkori's synth, for MIDI with nothing to play it
+    void groupSelectedTracks();
+    void ungroupSelectedTracks();
+    void consolidateSelection();
+    juce::Array<te::AudioTrack*> selectedOrClipTracks();
     void setSourceDestPoint (int which);
     tonkori::bgrec::Recorder bgRecorder;
     tonkori::audio::ClockWatch clockWatch;

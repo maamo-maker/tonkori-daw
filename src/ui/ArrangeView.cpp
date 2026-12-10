@@ -16,6 +16,7 @@
 #include "../model/Stretch.h"
 #include "../model/Crossfade.h"
 #include "../model/Routing.h"
+#include "../model/Groups.h"
 
 namespace tonkori::ui
 {
@@ -24,17 +25,41 @@ using namespace tracktion::literals;
 //==============================================================================
 namespace
 {
-    juce::Array<te::AudioTrack*> visibleTracks (te::Edit& e)  { return te::getAudioTracks (e); }
+    juce::Array<te::AudioTrack*> visibleTracks (te::Edit& e)  { return tonkori::groups::visibleTracks (e); }   // a folded group hides its members
+
+    /** The fold arrow on a group track's header: pointing right when folded, down when open. */
+    struct FoldArrow : public juce::Button
+    {
+        FoldArrow() : juce::Button ("fold") { setWantsKeyboardFocus (false); }
+        bool folded = false;
+        void paintButton (juce::Graphics& g, bool over, bool) override
+        {
+            const auto c = getLocalBounds().toFloat().getCentre();
+            juce::Path p;
+            if (folded) p.addTriangle (c.x - 3.0f, c.y - 5.0f, c.x - 3.0f, c.y + 5.0f, c.x + 4.5f, c.y);
+            else        p.addTriangle (c.x - 5.0f, c.y - 3.0f, c.x + 5.0f, c.y - 3.0f, c.x, c.y + 4.5f);
+            g.setColour (over ? colours::text : colours::textDim);
+            g.fillPath (p);
+        }
+    };
 
     juce::Colour colourFor (te::Track& t, int index)
     {
         return colours::trackColourFor (t.getColour(), (int) t.state.getProperty ("tkColourSlot", -1), index);
     }
 
+    /** A track's own colour, the same wherever it is drawn: by its place among all the tracks (folding a group
+        hides tracks but changes no one's colour). */
+    juce::Colour colourOf (te::AudioTrack& t)
+    {
+        return colourFor (t, juce::jmax (0, te::getAudioTracks (t.edit).indexOf (&t)));
+    }
+
     /** The colour an automation lane draws in: its track's, a little brighter so a line reads on the dark floor. */
     juce::Colour laneColourFor (te::AudioTrack& t, te::Edit& e)
     {
-        auto c = colourFor (t, juce::jmax (0, visibleTracks (e).indexOf (&t)));
+        juce::ignoreUnused (e);
+        auto c = colourOf (t);
         return c.withSaturation (juce::jmin (0.75f, c.getSaturation() + 0.1f)).withBrightness (juce::jmax (0.74f, c.getBrightness()));
     }
 
@@ -277,7 +302,21 @@ public:
         };
 
         isBus = tonkori::routing::isBus (t);
-        if (isBus) { arm.setVisible (false); mon.setVisible (false); input.setVisible (false); }
+        isGroup = tonkori::groups::isGroup (t);
+        depth = tonkori::groups::depthOf (t);
+        if (isBus || isGroup) { arm.setVisible (false); mon.setVisible (false); input.setVisible (false); }
+        if (isGroup)
+        {
+            fold.folded = tonkori::groups::isFolded (t);
+            fold.setTooltip ("Fold / unfold the group (its tracks keep playing)");
+            fold.onClick = [this]
+            {
+                if (! track) return;
+                tonkori::groups::setFolded (*track, ! tonkori::groups::isFolded (*track));
+                vs.changed();
+            };
+            addAndMakeVisible (fold);
+        }
 
         volume.setSliderStyle (juce::Slider::LinearHorizontal);
         volume.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
@@ -330,7 +369,7 @@ public:
             g.fillRect (5.0f, 0.0f, (float) getWidth() - 5.0f, 1.0f);
             relief::jointH (g, 5.0f, (float) getHeight() - 1.0f, (float) getWidth() - 5.0f);
             const auto band = juce::Rectangle<float> (0.0f, 0.0f, 5.0f, (float) getHeight());
-            g.setColour (track ? colourFor (*track, index) : colours::accent);
+            g.setColour (track ? colourOf (*track) : colours::accent);
             g.fillRect (band);
             g.setGradientFill (juce::ColourGradient (relief::shade (0.55f), 0.0f, 0.0f, relief::shade (0.0f), 0.0f, 5.0f, false));
             g.fillRect (band.withHeight (5.0f));
@@ -340,14 +379,33 @@ public:
         else
         {
             material::fill (g, *this, getLocalBounds(), selected ? colours::panelHi : colours::panel, colours::schemeName);
-            g.setColour (track ? colourFor (*track, index) : colours::accent);
+            g.setColour (track ? colourOf (*track) : colours::accent);
             g.fillRect (0, 0, 4, getHeight());
             g.setColour (colours::line);
             g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
         }
+        // inside groups: a thin band in each enclosing group's colour, outermost first, so the nesting reads at a glance
+        if (track && depth > 0)
+        {
+            juce::Array<te::AudioTrack*> chain;
+            for (auto* gr = tonkori::groups::groupOf (*track); gr != nullptr && chain.size() < 32; gr = tonkori::groups::groupOf (*gr)) chain.insert (0, gr);
+            for (int k = 0; k < chain.size(); ++k)
+            {
+                g.setColour (colourOf (*chain[k]).withAlpha (0.85f));
+                g.fillRect (8.0f + (float) k * groupIndent, 0.0f, 3.0f, (float) getHeight());
+            }
+        }
         g.setColour (colours::textFaint);
         g.setFont (mono (10.0f));
-        g.drawText (isBus ? juce::String ("BUS") : juce::String (index + 1), getWidth() - 34, 4, 28, 14, juce::Justification::centredRight);
+        g.drawText (isBus ? juce::String ("BUS") : isGroup ? juce::String ("GROUP") : juce::String (index + 1), getWidth() - 48, 4, 42, 14, juce::Justification::centredRight);
+        if (isGroup && track)
+        {
+            const int n = tonkori::groups::membersOf (*track, false).size();
+            g.setColour (colours::textDim);
+            g.setFont (font (10.5f));
+            g.drawText (juce::String (n) + (n == 1 ? " track" : " tracks") + (tonkori::groups::isFolded (*track) ? ", folded" : ""),
+                        14 + depth * groupIndent + 18, 27, getWidth() - 140, 16, juce::Justification::left);
+        }
         if (track && tonkori::power::isFrozen (*track))
         {
             // frozen: a six-armed mark beside the number, and the header a shade cooler
@@ -372,9 +430,10 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced (8, 4).withTrimmedLeft (2);
+        auto r = getLocalBounds().reduced (8, 4).withTrimmedLeft (2 + depth * groupIndent);
         auto top = r.removeFromTop (20);
-        top.removeFromRight (26);
+        if (isGroup) { fold.setBounds (top.removeFromLeft (16)); top.removeFromLeft (2); }
+        top.removeFromRight (isGroup ? 40 : 26);
         autoLanes.setBounds (top.removeFromRight (22).withSizeKeepingCentre (22, 18));
         top.removeFromRight (4);
         fxInNameRow = top;                                   // where the FX button goes on a short track
@@ -384,7 +443,7 @@ public:
         auto row = r.removeFromTop (20);
         lanes.setBounds (row.removeFromRight (24));
         row.removeFromRight (3);
-        if (isBus)
+        if (isBus || isGroup)
         {
             row.removeFromLeft (row.getWidth() - 55);
             for (auto* b : { &mute, &solo }) { b->setBounds (row.removeFromLeft (26)); row.removeFromLeft (3); }
@@ -493,6 +552,8 @@ public:
         startHeight = getHeight();
         if (! resizing && track)
         {
+            // a right-click on one of several selected tracks keeps them all selected (Group Tracks acts on them)
+            if (e.mods.isPopupMenu() && vs.selection.isSelected (track.get())) { showMenu(); return; }
             if (e.mods.isShiftDown() || e.mods.isCommandDown()) vs.selection.addToSelection (track.get());
             else vs.selection.selectOnly (track.get());
             if (e.mods.isPopupMenu()) showMenu();
@@ -517,8 +578,11 @@ public:
         if (to < 0 || ! track) return;
         te::AudioTrack::Ptr keep (track);
         vs.edit.getUndoManager().beginNewTransaction ("Move track");
-        if (tonkori::trackorder::moveToIndex (vs.edit, *keep, to))
+        // the order shown here leaves out a folded group's members: the drop slot is among the shown tracks
+        const int dest = tonkori::groups::indexForDrop (vs.edit, *keep, to);
+        if (tonkori::trackorder::moveToIndex (vs.edit, *keep, dest) || tonkori::groups::groupOf (*keep) != nullptr)
         {
+            tonkori::groups::afterMove (vs.edit, *keep);          // a group brings its tracks; a track dropped among a group's joins it
             tonkori::safety::note ("Move track " + keep->getName() + " to position " + juce::String (to + 1));
             vs.changed();
         }
@@ -542,7 +606,10 @@ private:
     bool chipsShown = false;
     juce::Rectangle<int> fxInNameRow;
     tonkori::ui::FineSlider volume, pan;
-    bool resizing = false, isBus = false;
+    bool resizing = false, isBus = false, isGroup = false;
+    int depth = 0;
+    static constexpr int groupIndent = 9;
+    FoldArrow fold;
     int startHeight = 0;
     ReorderDrag<TrackHeader> reorder;
 
@@ -552,6 +619,7 @@ private:
     {
         if (! track) return;
         if (! name.isBeingEdited()) name.setText (track->getName(), juce::dontSendNotification);
+        if (isGroup && fold.folded != tonkori::groups::isFolded (*track)) { fold.folded = ! fold.folded; fold.repaint(); }
         arm.setToggleState (isArmed (*track), juce::dontSendNotification);
         mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
         solo.setToggleState (track->isSolo (false), juce::dontSendNotification);
@@ -678,6 +746,16 @@ private:
         m.addSeparator();
         m.addItem (10, "Freeze (render its plug-ins once, switch them off)", true, track && tonkori::power::isFrozen (*track));
         m.addSeparator();
+        vs.addCommands (m, { "Group Tracks" });
+        if (track && (isGroup || tonkori::groups::groupOf (*track) != nullptr))
+        {
+            vs.addCommands (m, { "Ungroup Tracks" });
+            m.addItem (11, isGroup ? (tonkori::groups::isFolded (*track) ? "Unfold group" : "Fold group")
+                                   : "Fold its group");
+        }
+        if (track && ! isGroup && ! isBus)
+            m.addSubMenu ("Convert to MIDI", vs.commandMenu ({ "Convert Melody to MIDI", "Convert Harmony to MIDI", "Convert Drums to MIDI" }));
+        m.addSeparator();
         m.addSubMenu ("New track", vs.commandMenu ({ "Insert Audio Track", "New Instrument Track...", "Insert MIDI Track", "Insert Bus" }));
         if (track)
         {
@@ -718,6 +796,8 @@ private:
             if (r == 8) { vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); }
             if (r == 9 && vs.runCommand) { if (! vs.selection.isSelected (track.get())) vs.selection.selectOnly (track.get()); vs.runCommand ("Arm Selected Tracks"); }
             if (r == 10 && vs.runCommand) { if (! vs.selection.isSelected (track.get())) vs.selection.selectOnly (track.get()); vs.runCommand ("Freeze Selected Tracks"); }
+            if (r == 11)
+                if (auto* g = isGroup ? track.get() : tonkori::groups::groupOf (*track)) { tonkori::groups::setFolded (*g, ! tonkori::groups::isFolded (*g)); vs.changed(); }
             if (r >= 100) { track->setColour (colours::trackColour (r - 100)); track->state.setProperty ("tkColourSlot", r - 100, nullptr); vs.changed(); }
         });
     }
@@ -1921,6 +2001,7 @@ public:
                 drawClip (g, *c, r, l, dragged ? 0.35f : 1.0f);
             }
 
+            if (l.lane == 0 && tonkori::groups::isGroup (*l.track)) drawGroupSummary (g, l);
             if (l.lane == 0) drawRecording (g, l);
             if (l.lane == 0) drawEnvelopeOverClips (g, l);
             if (l.lane < 0) drawAutomation (g, l);
@@ -2883,6 +2964,7 @@ private:
             if (newLane != m.lane && m.lane >= 0)
             {
                 auto& row = ls[(size_t) newLane];
+                if (tonkori::groups::isGroup (*row.track)) continue;        // a group holds no clips: it stays where it was
                 if (row.track != target->getTrack()) target->moveTo (*row.track);
                 const int toLane = juce::jmax (0, row.lane);   // automation rows: onto the main lane
                 if (toLane != tonkori::takes::laneOf (*target)) tonkori::takes::setLane (*target, toLane);
@@ -2964,8 +3046,7 @@ private:
     void drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<float> r, const Lane& lane, float alpha)
     {
         const bool selected = vs.selection.isSelected (&c);
-        const int laneIdx = laneIndexOfClip (&c);
-        auto base = colourFor (*lane.track, juce::jmax (0, laneIdx));
+        auto base = colourOf (*lane.track);
         auto* ac = dynamic_cast<te::AudioClipBase*> (&c);
         const bool isTake = lane.lane > 0;
         const bool muted = c.isMuted() && ! isTake;
@@ -2981,7 +3062,7 @@ private:
             g.excludeClipRegion (clipArea.toNearestInt());
             relief::contactShadow (g, clipArea, 3.0f, selected ? 4.0f : 2.0f);
         }
-        g.setColour (base.withAlpha (0.28f * alpha));
+        g.setColour (base.withAlpha (0.28f * alpha));          // = colours::clipBody (base, lane) where the clip is opaque
         g.fillRoundedRectangle (clipArea, 3.0f);
         const auto whole = clipArea;
 
@@ -3062,6 +3143,40 @@ private:
         }
     }
 
+    /** A group track's row: its tracks' clips in outline, one thin strip per track (Live's group summary),
+        so a folded group still shows where things play. */
+    void drawGroupSummary (juce::Graphics& g, const Row& l)
+    {
+        auto members = tonkori::groups::membersOf (*l.track);
+        juce::Array<te::AudioTrack*> withClips;
+        for (auto* m : members) if (! tonkori::groups::isGroup (*m) && ! m->getClips().isEmpty()) withClips.add (m);
+        auto area = juce::Rectangle<float> (0.0f, (float) l.y + 4.0f, (float) getWidth(), (float) l.h - 8.0f);
+        if (withClips.isEmpty())
+        {
+            g.setColour (colours::textFaint);
+            g.setFont (font (11.0f));
+            g.drawText (members.isEmpty() ? "An empty group: drag tracks in under it" : "No clips in this group yet", area.reduced (12.0f, 0.0f), juce::Justification::centredLeft);
+            return;
+        }
+        const float strip = juce::jlimit (2.0f, 10.0f, area.getHeight() / (float) withClips.size());
+        const float top = area.getCentreY() - strip * (float) withClips.size() * 0.5f;
+        for (int i = 0; i < withClips.size(); ++i)
+        {
+            auto* m = withClips[i];
+            const auto col = colourOf (*m);
+            for (auto* c : m->getClips())
+            {
+                if (tonkori::takes::laneOf (*c) != 0) continue;
+                const auto pos = c->getPosition();
+                const float x1 = vs.timeToX (pos.getStart()), x2 = vs.timeToX (pos.getEnd());
+                if (x2 < 0 || x1 > getWidth()) continue;
+                const juce::Rectangle<float> r (x1, top + (float) i * strip, juce::jmax (1.0f, x2 - x1), juce::jmax (1.5f, strip - 1.0f));
+                g.setColour (col.withAlpha (c->isMuted() ? 0.25f : 0.8f));
+                g.fillRoundedRectangle (r, juce::jmin (2.0f, r.getHeight() * 0.5f));
+            }
+        }
+    }
+
     /** A MIDI clip's notes, as a small piano roll fitted to the clip's pitch range. */
     void drawMidiNotes (juce::Graphics& g, te::MidiClip& mc, juce::Rectangle<float> area, juce::Colour base, float alpha)
     {
@@ -3071,21 +3186,31 @@ private:
         int lo = 127, hi = 0;
         for (auto* n : notes) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }
         lo -= 1; hi += 1;
-        const float rowH = juce::jlimit (1.5f, 8.0f, (area.getHeight() - 4.0f) / (float) (hi - lo + 1));
+        // a short phrase gets rows tall enough to read; a wide range packs down, never below 2 px
+        const float rowH = juce::jlimit (2.0f, 9.0f, (area.getHeight() - 4.0f) / (float) (hi - lo + 1));
         const float top = area.getCentreY() - rowH * (float) (hi - lo + 1) * 0.5f;
         const auto& tempo = mc.edit.tempoSequence;
         const auto startBeat = tempo.toBeats (mc.getPosition().getStartOfSource());
+        // the notes are ink on the clip's tint: dark on a light floor, light on a dark one (6:1; the softest note 3:1 or more)
+        const auto edge = colours::midiNoteColour (base, colours::lane, 1.0f).darker (colours::lightTheme ? 0.6f : 0.9f);
         g.saveState();
         g.reduceClipRegion (area.toNearestInt());
         for (auto* n : notes)
         {
             const auto t0 = tempo.toTime (startBeat + te::toDuration (n->getStartBeat()));
             const auto t1 = tempo.toTime (startBeat + te::toDuration (n->getEndBeat()));
-            const float x0 = vs.timeToX (t0), x1 = juce::jmax (x0 + 1.5f, vs.timeToX (t1));
+            const float x0 = vs.timeToX (t0), x1 = juce::jmax (x0 + 2.0f, vs.timeToX (t1));
             if (x1 < area.getX() || x0 > area.getRight()) continue;
             const float y = top + (float) (hi - n->getNoteNumber()) * rowH;
-            g.setColour (base.brighter (0.5f).withAlpha (alpha * (0.45f + 0.55f * (float) n->getVelocity() / 127.0f)));
-            g.fillRect (juce::Rectangle<float> (x0, y, x1 - x0, juce::jmax (1.0f, rowH - 0.5f)));
+            const juce::Rectangle<float> box (x0, y, x1 - x0, juce::jmax (2.0f, rowH - (rowH > 4.0f ? 1.0f : 0.0f)));
+            // velocity shows as weight (soft notes lighter), never so light that the note fades into the clip
+            g.setColour (colours::midiNoteColour (base, colours::lane, (float) n->getVelocity() / 127.0f).withMultipliedAlpha (alpha));
+            g.fillRect (box);
+            if (box.getHeight() >= 4.0f && box.getWidth() >= 4.0f)
+            {
+                g.setColour (edge.withMultipliedAlpha (alpha));
+                g.drawRect (box, 1.0f);
+            }
         }
         g.restoreState();
     }
@@ -4125,7 +4250,7 @@ private:
         {
             const bool hasSel = vs.timeSelection.has_value() && vs.timeSelection->getLength() > 0_td;
             m.addSectionHeader ("At " + vs.format (clickTime));
-            m.addItem (53, "New MIDI clip here (4 bars)", hit.row >= 0);
+            m.addItem (53, "New MIDI clip here (4 bars)", hit.row >= 0 && ! (hit.row < (int) lanes().size() && tonkori::groups::isGroup (*lanes()[(size_t) hit.row].track)));
             m.addItem (21, "Place insert marker here");
             m.addItem (22, "Play from here");
             m.addItem (23, "Add marker here");

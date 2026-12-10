@@ -46,6 +46,7 @@ namespace tonkori::notes
         float midi = 0;          // 0 = unvoiced
         float confidence = 0;    // 1 - aperiodicity
         float levelDb = -120;
+        float fineDb = -120;     // over one hop at the frame's centre (5 ms): shows the short dip of a note played again
     };
 
     struct Analysis
@@ -153,6 +154,10 @@ namespace tonkori::notes
         {
             auto& fr = a.frames[(size_t) f];
             fp.analyse (x + (juce::int64) f * hop, fr.levelDb, fr.midi, fr.confidence);
+            const auto* c = x + (juce::int64) f * hop + window / 2 - hop / 2;
+            double e = 0;
+            for (int i = 0; i < hop; ++i) e += (double) c[i] * c[i];
+            fr.fineDb = (float) (10.0 * std::log10 (e / hop + 1.0e-12));
         }
 
         // repair: isolated octave jumps and single-frame dropouts; then a 5-frame median
@@ -213,7 +218,11 @@ namespace tonkori::notes
         void resetEdits() { pitchOffset = 0; driftAmount = modulationAmount = 1; formantShift = 0; gainDb = 0; newStart = newEnd = -1; }
     };
 
-    /** Splits the pitch track into notes. */
+    /** Splits the pitch track into notes.
+        A note changes where the pitch moves to another semitone and stays there, judged on a moving median over
+        about one vibrato cycle (180 ms): a sung or bowed vibrato of a semitone or more, scoops into a note and slow
+        drift stay inside one note, while any note of 90 ms or more still has its own median. A note of the same pitch
+        played again is found by its re-attack (the level dips, then rises). */
     inline std::vector<Note> segment (const Analysis& a)
     {
         std::vector<Note> notes;
@@ -222,6 +231,8 @@ namespace tonkori::notes
         const double frameSec = hop / a.sampleRate;
         const int minFrames = juce::jmax (3, (int) std::round (0.06 / frameSec));
         const int look = juce::jmax (2, (int) std::round (0.04 / frameSec));
+        const int half = juce::jmax (2, (int) std::round (0.09 / frameSec));
+        const int hold = juce::jmax (2, (int) std::round (0.03 / frameSec));
 
         auto medianOf = [&] (int from, int to)
         {
@@ -232,9 +243,18 @@ namespace tonkori::notes
             return v[v.size() / 2];
         };
 
-        auto emit = [&] (int s, int e)
+        auto emit = [&] (int s, int e, bool joinsPrevious)
         {
-            if (e - s < minFrames) return;
+            if (e - s < minFrames)
+            {
+                // too short to be a note of its own: a scoop or a step through on the way, so it joins the note before
+                if (joinsPrevious && ! notes.empty() && notes.back().lastFrame == s - 1)
+                {
+                    notes.back().lastFrame = e - 1;
+                    notes.back().end = a.frameTime (e - 1) + 0.5 * frameSec;
+                }
+                return;
+            }
             Note note;
             note.firstFrame = s; note.lastFrame = e - 1;
             note.start = juce::jmax (0.0, a.frameTime (s) - 0.5 * frameSec);
@@ -250,35 +270,81 @@ namespace tonkori::notes
             while (i < n && fr[(size_t) i].midi <= 0) ++i;
             if (i >= n) break;
             int runStart = i;
-            int gap = 0;
+            int gap = 0, lastVoiced = i;
             int j = i;
             for (; j < n; ++j)
             {
                 if (fr[(size_t) j].midi <= 0) { if (++gap > 2) break; }
-                else gap = 0;
+                else { gap = 0; lastVoiced = j; }
             }
-            const int runEnd = j - gap;   // exclusive
+            const int runEnd = lastVoiced + 1;   // exclusive: a run is at least its one voiced frame
+            if (runEnd - runStart < minFrames) { i = j; continue; }
 
-            // split points inside the run
+            // the slow pitch: a moving median inside this run
+            std::vector<float> slow ((size_t) (runEnd - runStart), 0.0f);
+            for (int k = runStart; k < runEnd; ++k)
+                slow[(size_t) (k - runStart)] = medianOf (juce::jmax (runStart, k - half), juce::jmin (runEnd, k + half + 1));
+            auto slowAt = [&] (int k) { return slow[(size_t) (k - runStart)]; };
+
             int segStart = runStart;
-            for (int k = runStart + look; k < runEnd - look; ++k)
+            float state = std::round (slowAt (juce::jmin (runEnd - 1, runStart + minFrames / 2)));
+            int streak = 0, streakStart = -1;
+            bool joinNext = false;
+            for (int k = runStart + 1; k < runEnd; ++k)
             {
-                const float before = medianOf (k - look, k), after = medianOf (k, k + look);
-                const bool pitchStep = before > 0 && after > 0 && std::abs (after - before) > 0.7f
-                                       && std::abs (fr[(size_t) k].midi - after) < std::abs (fr[(size_t) k - 1].midi - after);
-                float lvMin = 0, lvNow = fr[(size_t) k].levelDb;
-                lvMin = fr[(size_t) juce::jmax (runStart, k - look)].levelDb;
+                const float sp = slowAt (k);
+                const bool away = sp > 0 && std::abs (sp - state) > 0.6f && std::round (sp) != state;
+                if (away) { if (streak++ == 0) streakStart = k; }
+                else streak = 0;
+
+                float lvMin = fr[(size_t) juce::jmax (runStart, k - look)].levelDb;
                 for (int q = juce::jmax (runStart, k - look); q < k; ++q) lvMin = juce::jmin (lvMin, fr[(size_t) q].levelDb);
-                const bool reattack = lvNow - lvMin > 9.0f && fr[(size_t) k - 1].levelDb < lvNow - 3.0f;
-                if ((pitchStep || reattack) && k - segStart >= minFrames)
+                const float lvNow = fr[(size_t) k].levelDb;
+                // a re-attack: the level jumps (a plucked or struck note over the last one's decay), or it dips 8 dB
+                // below the note on both sides for a moment (a bow change, a consonant, a note sung again)
+                bool dip = false;
+                if (k + 1 < runEnd && k - segStart >= minFrames && runEnd - k >= minFrames)
                 {
-                    // refine: the frame where the pitch is closest to halfway between
-                    emit (segStart, k);
+                    const float here = fr[(size_t) k].fineDb;
+                    if (here <= fr[(size_t) k - 1].fineDb && here < fr[(size_t) k + 1].fineDb)
+                    {
+                        float before = -200.0f, after = -200.0f;
+                        for (int q = juce::jmax (runStart, k - 2 * look); q < k; ++q) before = juce::jmax (before, fr[(size_t) q].fineDb);
+                        for (int q = k + 1; q <= juce::jmin (runEnd - 1, k + 2 * look); ++q) after = juce::jmax (after, fr[(size_t) q].fineDb);
+                        dip = before - here >= 8.0f && after - here >= 8.0f;
+                    }
+                }
+                const bool reattack = k - segStart >= minFrames && (dip || (lvNow - lvMin > 9.0f && fr[(size_t) k - 1].levelDb < lvNow - 3.0f));
+
+                if (streak >= hold)
+                {
+                    // the note changed where the slow pitch passed halfway between the old note and the new
+                    const float target = std::round (slowAt (k));
+                    int cut = streakStart;
+                    while (cut > segStart + 1 && std::abs (slowAt (cut - 1) - target) < std::abs (slowAt (cut - 1) - state)) --cut;
+                    if (! joinNext && cut - segStart < minFrames)
+                    {
+                        // just after an attack, too short for a note: a scoop or fall into this note, so it is the note's start
+                        state = target;
+                        streak = 0;
+                        continue;
+                    }
+                    emit (segStart, cut, joinNext);
+                    joinNext = true;
+                    segStart = cut;
+                    state = target;
+                    streak = 0;
+                }
+                else if (reattack)
+                {
+                    emit (segStart, k, joinNext);
+                    joinNext = false;            // a played note: a short one before it stays its own
                     segStart = k;
-                    k += minFrames - 1;
+                    state = std::round (slowAt (juce::jmin (runEnd - 1, k + minFrames / 2)));
+                    streak = 0;
                 }
             }
-            emit (segStart, runEnd);
+            emit (segStart, runEnd, joinNext);
             i = j;
         }
         return notes;

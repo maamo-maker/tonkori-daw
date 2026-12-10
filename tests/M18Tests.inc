@@ -1027,6 +1027,19 @@ namespace themetest
             check (pairMin >= (sable ? 7.5f : 10.0f), juce::String (p.name) + ": clavier " + p.clavier + " colours distinct (closest pair dE " + juce::String (pairMin, 1) + ")");
             check (lMax - lMin <= (sable ? 15.0f : 1.5f), juce::String (p.name) + ": clavier " + p.clavier + " lightness L* " + juce::String (lMin, 1) + " to " + juce::String (lMax, 1)
                    + (sable ? " (two steps by design)" : " (equal)"));
+
+            // build 49: notes inside a MIDI clip read against the clip, for every track colour (they were pale on pale,
+            // and a converted clip looked empty). Full velocity must read at 4.5:1 and the softest note at 3:1.
+            double inkMin = 1.0e9, softMin = 1.0e9;
+            for (auto t : p.tracks)
+            {
+                const auto base = juce::Colour (t), floor = juce::Colour (p.lane);
+                const auto body = ui::colours::clipBody (base, floor);
+                inkMin = juce::jmin (inkMin, ui::contrastRatio (ui::colours::midiNoteColour (base, floor, 1.0f), body));
+                softMin = juce::jmin (softMin, ui::contrastRatio (ui::colours::midiNoteColour (base, floor, 0.0f), body));
+            }
+            check (inkMin >= 4.5 && softMin >= 3.0, juce::String (p.name) + ": MIDI notes in a clip read against it (" + juce::String (inkMin, 1) + ":1, softest note "
+                   + juce::String (softMin, 1) + ":1; need 4.5 / 3)");
         }
         check (names.joinIntoString (",") == "Paper,Concrete,Glass,Dusk,Larch,Ink,Slate,Signal", "scheme order: " + names.joinIntoString (", "));
         // Concrete is exactly neutral

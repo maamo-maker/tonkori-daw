@@ -594,6 +594,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M34Tests.inc"
 #include "M35Tests.inc"
 #include "M36Tests.inc"
+#include "M37Tests.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -620,6 +621,37 @@ int main (int argc, char* argv[])
             }
         if (const int i = args.indexOf (sandboxtest::orphanParentFlag); i >= 0) return sandboxtest::orphanParentMain (args[i + 1]);
         if (args.contains (crashChildFlag)) return crashChildMain();
+        // diagnostics: what Convert to MIDI finds in audio files (melody, harmony, drums), and the analysis's own view
+        if (const int i = args.indexOf ("--analyse-to-midi"); i >= 0)
+        {
+            juce::AudioFormatManager fm;
+            fm.registerBasicFormats();
+            for (int k = i + 1; k < args.size(); ++k)
+            {
+                const juce::File f (args[k]);
+                std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+                if (r == nullptr) { std::cout << f.getFileName() << ": unreadable" << std::endl; continue; }
+                const int n = (int) r->lengthInSamples;
+                juce::AudioBuffer<float> all ((int) r->numChannels, n);
+                r->read (&all, 0, n, 0, true, true);
+                juce::AudioBuffer<float> mono (1, n);
+                mono.clear();
+                for (int c = 0; c < all.getNumChannels(); ++c) mono.addFrom (0, 0, all, c, 0, n, 1.0f / (float) all.getNumChannels());
+                std::cout << f.getFileName() << ": " << r->sampleRate << " Hz, " << r->numChannels << " ch, " << juce::String (n / r->sampleRate, 2)
+                          << " s, peak " << juce::String (juce::Decibels::gainToDecibels (mono.getMagnitude (0, 0, n)), 1) << " dBFS" << std::endl;
+                for (auto kind : { tonkori::a2m::Kind::melody, tonkori::a2m::Kind::harmony, tonkori::a2m::Kind::drums })
+                {
+                    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                    const auto ev = tonkori::a2m::convert (kind, mono.getReadPointer (0), n, r->sampleRate);
+                    juce::String line = "   " + tonkori::a2m::kindName (kind) + ": " + juce::String ((int) ev.size()) + " notes ("
+                                        + juce::String (juce::roundToInt (juce::Time::getMillisecondCounterHiRes() - t0)) + " ms)";
+                    for (size_t j = 0; j < std::min<size_t> (ev.size(), 12); ++j)
+                        line << "  " << tonkori::notes::noteName (ev[j].pitch) << "@" << juce::String (ev[j].start, 2) << "v" << ev[j].velocity;
+                    std::cout << line << std::endl;
+                }
+            }
+            return 0;
+        }
         if (const int i = args.indexOf (reporttest::childFlag); i >= 0) return reporttest::childMain (args[i + 1]);
     }
     tonkori::EngineProfile::applyGlobal();
@@ -847,10 +879,23 @@ int main (int argc, char* argv[])
                 std::cout << "[59] Plug-ins in a process of their own: the same sound, parameters both ways, settings, a session, a crash and a hang survived" << std::endl;
                 sandboxtest::tests (engine, dir);
             }
+            if (all || only.contains ("61"))
+            {
+                std::cout << "[61] Group tracks: Cmd-G, summing, fold, nesting, drag in and out, ungroup, undo, save" << std::endl;
+                grouptest::tests (engine, dir);
+            }
+            if (all || only.contains ("62"))
+            {
+                std::cout << "[62] Consolidate: audio rendered as it plays (fader not printed), touching pieces joined, MIDI merged" << std::endl;
+                consolidatetest::tests (engine, dir);
+            }
         };
         if (! only.isEmpty())
         {
             fxGroups (false);
+            // the note-detection groups, alone (they otherwise run only in the full pass)
+            if (only.contains ("21")) { std::cout << "[21] Tonkori Notes engine (pitch, notes, edits, rendering)" << std::endl; notesTests(); }
+            if (only.contains ("23")) { std::cout << "[23] Convert melody / harmony / drums to MIDI" << std::endl; audioToMidiTests(); convertInEditTests (engine, dir); }
             std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;
             return failures == 0 ? 0 : 1;
         }

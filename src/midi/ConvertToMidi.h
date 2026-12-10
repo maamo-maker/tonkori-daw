@@ -99,18 +99,26 @@ namespace tonkori::a2m
     }
 
     //==============================================================================
-    /** Puts the events on a new track under the clip's track; returns the new clip. */
-    inline te::MidiClip* apply (te::AudioClipBase& clip, Kind kind, const std::vector<Event>& events, const ClipAudio& audio)
+    /** Puts the events on a new track right under the clip's track, or onto `into` (the track made for an earlier clip
+        of the same track, so a whole track converts to one MIDI track); returns the new clip. `trackName` names a new track. */
+    inline te::MidiClip* apply (te::AudioClipBase& clip, Kind kind, const std::vector<Event>& events, const ClipAudio& audio,
+                                te::AudioTrack* into = nullptr, juce::String trackName = {})
     {
         auto& edit = clip.edit;
         auto* srcTrack = dynamic_cast<te::AudioTrack*> (clip.getTrack());
         if (srcTrack == nullptr) return nullptr;
 
-        auto newTrack = edit.insertNewAudioTrack (te::TrackInsertPoint (srcTrack->getParentTrack(), srcTrack), nullptr);
-        if (newTrack == nullptr) return nullptr;
-        newTrack->setName (clip.getName() + " - " + kindName (kind) + " MIDI");
-        newTrack->setColour (srcTrack->getColour());
-        newTrack->state.setProperty ("tkColourSlot", srcTrack->state.getProperty ("tkColourSlot", -1), nullptr);
+        const bool fresh = into == nullptr;
+        if (fresh)
+        {
+            auto made = edit.insertNewAudioTrack (te::TrackInsertPoint (srcTrack->getParentTrack(), srcTrack), nullptr);
+            if (made == nullptr) return nullptr;
+            into = made.get();
+            into->setName (trackName.isNotEmpty() ? trackName : clip.getName() + " - " + kindName (kind) + " MIDI");
+            into->setColour (srcTrack->getColour());
+            into->state.setProperty ("tkColourSlot", srcTrack->state.getProperty ("tkColourSlot", -1), nullptr);
+        }
+        auto* newTrack = into;
 
         const auto pos = clip.getPosition();
         auto mc = newTrack->insertMIDIClip (clip.getName() + " (" + kindName (kind) + ")", pos.time, nullptr);
@@ -129,7 +137,8 @@ namespace tonkori::a2m
                          e.velocity, 0, &edit.getUndoManager());
         }
 
-        // an instrument, so it plays at once
+        // an instrument, so it plays at once (once per track)
+        if (! fresh) return mc.get();
         if (kind == Kind::drums)
         {
             const auto folder = drumKitFolder (edit);

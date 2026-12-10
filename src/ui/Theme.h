@@ -193,6 +193,27 @@ namespace tonkori::ui
             return contrastRatio (fill, dark) >= contrastRatio (fill, light) ? dark : light;
         }
 
+        /** A hue moved in lightness (darker on a light body, lighter on a dark one) until it reads against the body:
+            the notes drawn inside a MIDI clip. */
+        inline juce::Colour inkOn (juce::Colour hue, juce::Colour body, float minContrast = 4.5f)
+        {
+            const bool darkInk = contrastRatio (body, juce::Colours::black) > contrastRatio (body, juce::Colours::white);
+            auto ink = hue.withAlpha (1.0f);
+            for (int i = 0; i < 60 && contrastRatio (ink, body) < minContrast; ++i)
+                ink = darkInk ? ink.darker (0.12f) : ink.brighter (0.12f);
+            if (contrastRatio (ink, body) < minContrast) ink = darkInk ? juce::Colours::black : juce::Colours::white;
+            return ink;
+        }
+
+        /** A MIDI note inside a clip of this track colour: the body is the lane floor tinted by the track colour, the
+            note is ink on it, and a soft note (velocity 0..1) is lighter in weight but still reads. */
+        inline juce::Colour clipBody (juce::Colour base, juce::Colour floor) { return floor.interpolatedWith (base, 0.28f); }
+        inline juce::Colour midiNoteColour (juce::Colour base, juce::Colour floor, float velocity)
+        {
+            const auto body = clipBody (base, floor);
+            return inkOn (base, body, 6.0f).interpolatedWith (body, 0.25f * (1.0f - juce::jlimit (0.0f, 1.0f, velocity)));
+        }
+
         /** Meter colour for a level in dBFS: warm ink up to the reference (-18), ochre to -3, vermilion above. */
         inline juce::Colour forLevel (float db)
         {

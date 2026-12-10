@@ -1,4 +1,5 @@
 #include "Mixer.h"
+#include "../model/Groups.h"
 #include "Theme.h"
 #include "PluginMenu.h"
 #include "Material.h"
@@ -741,7 +742,9 @@ public:
     {
         if (gone() || ! track) return colours::panel.interpolatedWith (colours::text, colours::lightTheme ? 0.80f : 0.72f);
         if (tonkori::routing::isBus (*track)) return colours::warn;
-        return colours::trackColourFor (track->getColour(), (int) track->state.getProperty ("tkColourSlot", -1), index);
+        // by its place among all the tracks, as the timeline draws it (a folded group changes no one's colour)
+        return colours::trackColourFor (track->getColour(), (int) track->state.getProperty ("tkColourSlot", -1),
+                                        juce::jmax (0, te::getAudioTracks (vs.edit).indexOf (dynamic_cast<te::AudioTrack*> (track.get()))));
     }
 
     void mouseDown (const juce::MouseEvent&) override { if (track) vs.selection.selectOnly (track); }
@@ -770,8 +773,11 @@ public:
         te::AudioTrack::Ptr keep (track.get());
         auto& edit = vs.edit;
         edit.getUndoManager().beginNewTransaction ("Move track");
-        if (tonkori::trackorder::moveToIndex (edit, *keep, to))
+        if (tonkori::trackorder::moveToIndex (edit, *keep, tonkori::groups::indexForDrop (edit, *keep, to)) || tonkori::groups::groupOf (*keep) != nullptr)
+        {
+            tonkori::groups::afterMove (edit, *keep);            // a group brings its tracks; a track dropped among a group's joins it
             tonkori::safety::note ("Move track " + keep->getName() + " to position " + juce::String (to + 1) + " (mixer)");
+        }
         // this strip is replaced on the mixer's next tick: nothing after this touches it
     }
 
@@ -1295,7 +1301,7 @@ void Mixer::paintBadge (juce::Graphics& g)
 void Mixer::rebuild()
 {
     channelStrips.clear();
-    shown = te::getAudioTracks (vs.edit);
+    shown = tonkori::groups::visibleTracks (vs.edit);     // a folded group shows its own strip only
     shownConsole = vs.consoleView;
     if (vs.consoleView)
         for (auto* t : shown) console::preload (*t);              // a track added in the console view gets its modules (in the step that added it)
@@ -1339,7 +1345,7 @@ void Mixer::timerCallback()
         }
         return;
     }
-    if (te::getAudioTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
+    if (tonkori::groups::visibleTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
     for (auto* s : channelStrips) s->update();
     if (master) master->update();
     int ins = 0, sends = 0;

@@ -1,4 +1,7 @@
+#include <map>
 #include "MainComponent.h"
+#include "model/Groups.h"
+#include "model/Consolidate.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
 #include "exchange/OmfImport.h"
@@ -144,7 +147,11 @@ namespace
             { Cmd::nudgeByBar,    "Nudge by 1 Bar",          "Edit", {} },
             { Cmd::deactivate,   "Deactivate Selection",     "Edit", { KP ('0', 0, 0) } },
             { Cmd::spotClip,     "Spot Clip...",             "Edit", { KP ('p', cmdKey | altKey, 0) } },
-            { Cmd::heal,         "Heal Separation",          "Edit", { KP ('j', cmdKey, 0) } },
+            { Cmd::heal,         "Heal Separation",          "Edit", { KP ('j', cmdKey | shiftKey, 0) } },
+            { Cmd::consolidate,  "Consolidate",              "Edit", { KP ('j', cmdKey, 0) } },
+            { Cmd::groupTracks,  "Group Tracks",             "Track", { KP ('g', cmdKey, 0) } },
+            { Cmd::ungroupTracks, "Ungroup Tracks",          "Track", { KP ('g', cmdKey | shiftKey, 0) } },
+            { Cmd::foldGroup,    "Fold / Unfold Group",      "Track", {} },
             { Cmd::trimStartToCursor, "Trim Clip Start to Cursor", "Edit", { KP ('[', altKey, 0) } },
             { Cmd::trimEndToCursor,   "Trim Clip End to Cursor",   "Edit", { KP (']', altKey, 0) } },
             { Cmd::trimToSelection,   "Trim Clip to Selection",    "Edit", { KP ('t', cmdKey | altKey | shiftKey, 0) } },
@@ -797,6 +804,18 @@ void MainComponent::buildEditWindow()
         // session with nothing in it yet, or onto a new session's empty track: a track for each file, named for its instrument
         bool sessionEmpty = true;
         for (auto* tr : te::getAudioTracks (*edit)) sessionEmpty = sessionEmpty && tr->getClips().isEmpty();
+        if (track != nullptr && tonkori::groups::isGroup (*track))
+        {
+            // onto a group track (it holds no clips): a new track for each file, inside the group (as Live does)
+            juce::Array<te::AudioTrack*> before;
+            for (auto* tr : te::getAudioTracks (*edit)) before.add (tr);
+            te::AudioTrack::Ptr group (track);
+            dropAsTracks (files, t);
+            for (auto* tr : te::getAudioTracks (*edit))
+                if (! before.contains (tr) && tr != group.get()) tonkori::groups::join (*tr, *group);
+            tonkori::groups::tidy (*edit);
+            return;
+        }
         if (track == nullptr || sessionEmpty || isUntouched (*track)) dropAsTracks (files, t);
         else importFiles (files, t, track);
     };
@@ -1394,6 +1413,26 @@ void MainComponent::importFiles (const juce::StringArray& paths, std::optional<t
         if (! f.existsAsFile()) continue;
         if (tonkori::video::isVideoFile (f)) { importVideoFile (f); continue; }
 
+        // A MIDI file onto a track: onto that track if it plays MIDI, else onto a new MIDI track right under it
+        // (it used to be read as audio, and failed as an unreadable audio file)
+        if (f.hasFileExtension ("mid;midi;smf"))
+        {
+            auto all = te::getAudioTracks (*edit);
+            auto* onto = trackIndex >= 0 && trackIndex < all.size() ? all[trackIndex] : nullptr;
+            const auto when = at ? *at : insertMarker();
+            if (! importingAsOneStep) edit->getUndoManager().beginNewTransaction ("Import MIDI file");
+            te::AudioTrack* last = nullptr;
+            const int n = onto != nullptr
+                ? tonkori::session::importMidiFileOnto (*edit, f, when, *onto, isUntouched (*onto), [this] (te::AudioTrack& t) { addDefaultInstrument (t); }, &last)
+                : tonkori::session::importMidiFile (*edit, f, when, false, [this] (te::AudioTrack& t) { addDefaultInstrument (t); });
+            if (n == 0) juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Import failed", "No notes in this MIDI file:\n" + f.getFullPathName());
+            else statusBar.flashMessage (f.getFileName() + ": " + juce::String (n) + (n == 1 ? " MIDI clip" : " MIDI clips") + " placed");
+            // the next file goes on the track after the last one this file filled
+            if (last != nullptr) trackIndex = te::getAudioTracks (*edit).indexOf (last) + 1;
+            else if (trackIndex >= 0) ++trackIndex;
+            continue;
+        }
+
         // Several files stack onto consecutive tracks (Pro Tools "one track per file").
         te::AudioTrack* target = nullptr;
         if (trackIndex >= 0)
@@ -1407,6 +1446,100 @@ void MainComponent::importFiles (const juce::StringArray& paths, std::optional<t
             return;
         }
     }
+}
+
+juce::Array<te::AudioTrack*> MainComponent::selectedOrClipTracks()
+{
+    juce::Array<te::AudioTrack*> r;
+    if (edit == nullptr) return r;
+    for (auto* t : selectionManager.getSelectedObjects().getItemsOfType<te::AudioTrack>()) r.addIfNotAlreadyThere (t);
+    if (r.isEmpty())
+        for (auto* c : getSelectedClips())
+            if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack())) r.addIfNotAlreadyThere (t);
+    auto all = te::getAudioTracks (*edit);
+    std::sort (r.begin(), r.end(), [&] (te::AudioTrack* a, te::AudioTrack* b) { return all.indexOf (a) < all.indexOf (b); });
+    return r;
+}
+
+void MainComponent::groupSelectedTracks()
+{
+    if (edit == nullptr) return;
+    auto tracks = selectedOrClipTracks();
+    if (tracks.isEmpty()) { statusBar.flashMessage ("Select the tracks to group (click a header, Shift-click for more), then Cmd-G"); return; }
+    edit->getUndoManager().beginNewTransaction ("Group tracks");
+    if (auto* g = tonkori::groups::group (*edit, tracks))
+    {
+        selectionManager.selectOnly (g);
+        statusBar.flashMessage (juce::String (tonkori::groups::membersOf (*g, false).size()) + " tracks in " + g->getName()
+                                + ": they play into it, so its fader, plug-ins and sends are theirs together. Cmd-Shift-G ungroups.");
+        if (view) view->changed();
+    }
+}
+
+void MainComponent::ungroupSelectedTracks()
+{
+    if (edit == nullptr) return;
+    juce::Array<te::AudioTrack*> groups;
+    for (auto* t : selectedOrClipTracks())
+    {
+        auto* g = tonkori::groups::isGroup (*t) ? t : tonkori::groups::groupOf (*t);
+        if (g != nullptr) groups.addIfNotAlreadyThere (g);
+    }
+    if (groups.isEmpty()) { statusBar.flashMessage ("Select a group track (or a track in a group) to ungroup"); return; }
+    edit->getUndoManager().beginNewTransaction ("Ungroup tracks");
+    juce::StringArray names;
+    for (auto* g : groups) names.add (g->getName());
+    for (auto* g : groups)
+        if (te::findTrackForID (*edit, g->itemID) != nullptr) tonkori::groups::ungroup (*g);
+    selectionManager.deselectAll();
+    statusBar.flashMessage ("Ungrouped " + names.joinIntoString (", ") + ": its tracks play where it played");
+    if (view) view->changed();
+}
+
+void MainComponent::consolidateSelection()
+{
+    namespace co = tonkori::consolidate;
+    if (edit == nullptr) return;
+    auto clips = clipsForCommand();
+    if (clips.isEmpty()) { statusBar.flashMessage ("Select the clips to consolidate (or a time range over them)"); return; }
+    std::optional<te::TimeRange> range;
+    if (view && view->timeSelection && view->timeSelection->getLength() > te::TimeDuration()) range = *view->timeSelection;
+    auto plans = co::plan (clips, range);
+    if (plans.empty()) { statusBar.flashMessage ("Nothing to consolidate on the main lane"); return; }
+
+    // pieces of one take, end to end: heal them, nothing rendered
+    bool allJoin = ! range.has_value();
+    for (auto& p : plans) allJoin = allJoin && p.midi.isEmpty() && co::joinsWithoutRender (p.audio);
+    if (allJoin) { healSelection(); return; }
+
+    edit->getUndoManager().beginNewTransaction ("Consolidate");
+    const double rate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
+    const auto folder = co::audioFolder (*edit);
+    te::SelectableList made;
+    int tracksDone = 0;
+    for (auto& p : plans)
+    {
+        bool any = false;
+        if (! p.midi.isEmpty())
+            if (auto* mc = co::mergeMidi (*p.track, p.midi, p.range)) { made.add (mc); any = true; }
+        if (! p.audio.isEmpty())
+        {
+            const auto file = folder.getNonexistentChildFile (juce::File::createLegalFileName (p.track->getName() + " consolidated"), ".wav", false);
+            if (auto* wc = co::renderAudio (*p.track, p.audio, p.range, rate, file)) { made.add (wc); any = true; }
+            if (tonkori::progressWasCancelled()) { statusBar.flashMessage ("Consolidate cancelled"); break; }
+        }
+        if (any) ++tracksDone;
+    }
+    selectionManager.select (made);
+    if (tracksDone > 0)
+        statusBar.flashMessage ("Consolidated into " + juce::String (made.size()) + (made.size() == 1 ? " clip" : " clips") + " on " + juce::String (tracksDone)
+                                + (tracksDone == 1 ? " track" : " tracks") + " (audio rendered before the track's plug-ins and fader, into Audio Files)");
+}
+
+void MainComponent::addDefaultInstrument (te::AudioTrack& t)
+{
+    if (edit == nullptr) return;
+    if (auto pl = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {})) t.pluginList.insertPlugin (pl, 0, nullptr);
 }
 
 bool MainComponent::readableHere (const juce::File& f)
@@ -1535,7 +1668,7 @@ bool MainComponent::importFile (const juce::File& source, std::optional<te::Time
 
 bool MainComponent::isUntouched (te::AudioTrack& t)
 {
-    if (! t.getClips().isEmpty() || tonkori::routing::isBus (t)) return false;
+    if (! t.getClips().isEmpty() || tonkori::routing::isBus (t) || tonkori::groups::isGroup (t)) return false;
     // the Classic Console's modules, as preloaded (switched out), are the strip's furniture, not something put on the track
     for (auto* p : t.pluginList.getPlugins())
         if (tonkori::power::isUserPlugin (p) && ! (p->state.hasProperty (tonkori::console::slotProp) && ! p->isEnabled())) return false;
@@ -1573,13 +1706,24 @@ void MainComponent::dropAsTracks (const juce::StringArray& paths, te::TimePositi
             bool empty = true;
             for (auto* t : te::getAudioTracks (*edit)) empty = empty && t->getClips().isEmpty();
             const int before = te::getAudioTracks (*edit).size();
-            const int n = tonkori::session::importMidiFile (*edit, f, at, empty, [this] (te::AudioTrack& t)
+            juce::Array<te::AudioTrack*> filled;
+            int n = 0;
+            if (! spare.isEmpty())
             {
-                if (auto pl = edit->getPluginCache().createNewPlugin (te::FourOscPlugin::xmlTypeName, {})) t.pluginList.insertPlugin (pl, 0, nullptr);
-            });
+                // a new session's empty track takes the file's first track; the file's tempo comes too while nothing is placed
+                auto* t = spare.removeAndReturn (0);
+                if (empty) { tonkori::session::MidiFileContent c; if (c.read (f)) c.adoptTempo (*edit); }
+                n = tonkori::session::importMidiFileOnto (*edit, f, at, *t, true, [this] (te::AudioTrack& tr) { addDefaultInstrument (tr); });
+                if (n > 0) { t->setName (f.getFileNameWithoutExtension()); filled.add (t); }
+            }
+            else
+                n = tonkori::session::importMidiFile (*edit, f, at, empty, [this] (te::AudioTrack& t) { addDefaultInstrument (t); });
             auto all = te::getAudioTracks (*edit);
-            for (int i = before; i < all.size(); ++i)
+            for (int i = before; i < all.size(); ++i) filled.addIfNotAlreadyThere (all[i]);
+            for (auto* tr : filled)
             {
+                const int i = all.indexOf (tr);
+                if (i < 0) continue;
                 // the name the MIDI file gives its track, else the file's own name
                 auto found = nm::fromFileName (all[i]->getName());
                 if (! found) found = nm::fromFileName (f.getFileNameWithoutExtension());
@@ -2357,9 +2501,18 @@ void MainComponent::convertToMidi (int kindIndex)
     if (edit == nullptr) return;
     const auto kind = (a2m::Kind) kindIndex;
     auto clips = selectionManager.getSelectedObjects().getItemsOfType<te::AudioClipBase>();
+    bool wholeTracks = false;
     if (clips.isEmpty())
     {
-        statusBar.flashMessage ("Select an audio clip first (or right-click it > Convert to MIDI)");
+        // selected tracks: every audio clip on them, each track to one MIDI track under it
+        for (auto* t : selectionManager.getSelectedObjects().getItemsOfType<te::AudioTrack>())
+            for (auto* c : t->getClips())
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c)) clips.add (ac);
+        wholeTracks = ! clips.isEmpty();
+    }
+    if (clips.isEmpty())
+    {
+        statusBar.flashMessage ("Select an audio clip or a track first (or right-click it > Convert to MIDI)");
         return;
     }
 
@@ -2394,14 +2547,32 @@ void MainComponent::convertToMidi (int kindIndex)
     edit->getUndoManager().beginNewTransaction ("Convert " + a2m::kindName (kind) + " to MIDI");
     int notes = 0;
     te::SelectableList made;
+    // the clips of one track go to one new MIDI track right under it
+    std::map<te::AudioTrack*, te::AudioTrack*> madeFor;
+    std::map<te::AudioTrack*, int> clipsOn;
+    for (auto* c : ok) if (auto* t = dynamic_cast<te::AudioTrack*> (c->getTrack())) ++clipsOn[t];
     for (size_t i = 0; i < ok.size(); ++i)
     {
-        if (auto* mc = a2m::apply (*ok[i], kind, results[i], audio[i])) made.add (mc);
+        auto* src = dynamic_cast<te::AudioTrack*> (ok[i]->getTrack());
+        auto* into = src != nullptr && madeFor.count (src) ? madeFor[src] : nullptr;
+        const auto name = src != nullptr && (wholeTracks || clipsOn[src] > 1) ? src->getName() + " - " + a2m::kindName (kind) + " MIDI" : juce::String();
+        if (auto* mc = a2m::apply (*ok[i], kind, results[i], audio[i], into, name))
+        {
+            made.add (mc);
+            if (src != nullptr) madeFor[src] = dynamic_cast<te::AudioTrack*> (mc->getTrack());
+        }
         notes += (int) results[i].size();
     }
     selectionManager.select (made);
-    statusBar.flashMessage (a2m::kindName (kind) + " to MIDI: " + juce::String (notes) + " notes on a new track, with an instrument. "
+    const int tracksMade = (int) madeFor.size();
+    statusBar.flashMessage (a2m::kindName (kind) + " to MIDI: " + juce::String (notes) + (notes == 1 ? " note" : " notes") + " on "
+                            + (tracksMade == 1 ? juce::String ("a new track under the original") : juce::String (tracksMade) + " new tracks, each under its original")
+                            + ", with an instrument. "
                             + (kind == a2m::Kind::drums ? "Kick C1, snare D1, hi-hat F#1." : "Swap the synth from the track's plug-ins if you like."));
+    if (notes == 0)
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Convert to MIDI",
+            "No " + a2m::kindName (kind).toLowerCase() + " notes were found in this audio. A mix of several instruments converts best after "
+            "Separate Stems; for chords, use Convert Harmony; for beats, Convert Drums.");
 }
 
 void MainComponent::findSimilarSound()
@@ -5042,6 +5213,16 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::loudnessWindow: showLoudness(); break;
         case Cmd::markerList:    showMarkerList(); break;
         case Cmd::heal:          healSelection(); break;
+        case Cmd::consolidate:   consolidateSelection(); break;
+        case Cmd::groupTracks:   groupSelectedTracks(); break;
+        case Cmd::ungroupTracks: ungroupSelectedTracks(); break;
+        case Cmd::foldGroup:
+            for (auto* t : selectedOrClipTracks())
+            {
+                auto* g = tonkori::groups::isGroup (*t) ? t : tonkori::groups::groupOf (*t);
+                if (g != nullptr) { tonkori::groups::setFolded (*g, ! tonkori::groups::isFolded (*g)); view->changed(); break; }
+            }
+            break;
         case Cmd::trimStartToCursor: trimToCursor (true); break;
         case Cmd::trimEndToCursor:   trimToCursor (false); break;
         case Cmd::trimToSelection:   trimToSelection(); break;
@@ -5352,7 +5533,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::undo, Cmd::redo }); m.addSeparator();
             add (m, { Cmd::cut, Cmd::copy, Cmd::paste, Cmd::duplicate, Cmd::deleteSel }); m.addSeparator();
             add (m, { Cmd::selectAll, Cmd::clearSelection }); m.addSeparator();
-            add (m, { Cmd::splitClip, Cmd::heal });
+            add (m, { Cmd::splitClip, Cmd::heal, Cmd::consolidate });
             sub (m, "Trim", { Cmd::trimStartToCursor, Cmd::trimEndToCursor, Cmd::trimToSelection });
             sub (m, "Nudge", { Cmd::nudgeLeft, Cmd::nudgeRight, Cmd::nudgeByGrid, Cmd::nudgeBySample, Cmd::nudgeBy1ms,
                                Cmd::nudgeBy10ms, Cmd::nudgeBy100ms, Cmd::nudgeByFrame, Cmd::nudgeByBar });
@@ -5389,6 +5570,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         {
             add (m, { Cmd::insertAudioTrack, Cmd::insertInstrumentTrack, Cmd::insertMidiTrack, Cmd::insertBus }); m.addSeparator();
             add (m, { Cmd::armSelected, Cmd::soloSelected, Cmd::showVolumeAutomation });
+            m.addSeparator();
+            add (m, { Cmd::groupTracks, Cmd::ungroupTracks, Cmd::foldGroup });
+            sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi });
             sub (m, "Activate / Deactivate", { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,
                                                Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });
             m.addSeparator();

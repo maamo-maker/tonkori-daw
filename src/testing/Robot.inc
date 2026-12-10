@@ -198,6 +198,7 @@ public:
         if (opt.mode == "templates") buildTemplateSteps();
         if (opt.mode == "drop") buildDropScript();
         if (opt.mode == "ownprocess") buildOwnProcessScript();
+        if (opt.mode == "midi") buildMidiScript();
         started = now();
         startTimer (opt.stepMs);
     }
@@ -231,7 +232,7 @@ private:
     bool scripted() const
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
-            || opt.mode == "drop" || opt.mode == "ownprocess";
+            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi";
     }
 
     void log (const juce::String& s)
@@ -243,7 +244,8 @@ private:
 
     //==============================================================================
     // Fixtures: audio and MIDI files to import
-    juce::File tone, drums, midi, mono, hiRate;
+    juce::File tone, drums, midi, mono, hiRate, melody;
+    juce::StringArray dialogsSeen;                       // every dialog box the robot answered, by title
 
     void makeFixtures()
     {
@@ -272,6 +274,32 @@ private:
         juce::Random r (7);
         writeWav (drums, 2, 4.0, [&r] (int, int i) { const int k = i % 12000; return k < 2400 ? (r.nextFloat() * 2.0f - 1.0f) * 0.5f * (1.0f - k / 2400.0f) : 0.0f; });
         writeWav (mono, 1, 3.0, [] (int, int i) { return 0.25f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * i / 48000.0); });
+        {
+            // A phrase as an instrument plays it: A3 C4 E4 G4 A4 G4 E4 C4, half a second each, with harmonics (1/n),
+            // 5 Hz vibrato of 15 cents, a 10 ms attack and a decay, the right channel 0.4 ms later, and room noise at -60 dB
+            melody = fixtures.getChildFile ("robot melody.wav");
+            juce::Random noise (11);
+            std::vector<double> phase (2, 0.0);
+            writeWav (melody, 2, 4.2, [&] (int c, int i)
+            {
+                const double t = i / 48000.0 - (c == 1 ? 0.0004 : 0.0);
+                const int k = (int) std::floor (t / 0.5);
+                float v = 0.0f;
+                if (t >= 0.0 && k >= 0 && k < 8)
+                {
+                    const double local = t - k * 0.5;
+                    const double hz = tonkori::notes::midiToHz (melodyNotes()[(size_t) k]) * std::pow (2.0, 0.15 / 12.0 * std::sin (2.0 * juce::MathConstants<double>::pi * 5.0 * t));
+                    const double env = juce::jmin (1.0, local / 0.01) * std::exp (-local * 2.5) * (local < 0.46 ? 1.0 : juce::jmax (0.0, 1.0 - (local - 0.46) / 0.04));
+                    // the phase is the running sum of the frequency (sin (2 pi f(t) t) would bend the pitch by semitones)
+                    if (local < 1.0 / 48000.0) phase[(size_t) c] = 0.0;
+                    phase[(size_t) c] += 2.0 * juce::MathConstants<double>::pi * hz / 48000.0;
+                    double sum = 0.0;
+                    for (int h = 1; h <= 8; ++h) sum += std::sin (phase[(size_t) c] * h) / h;
+                    v = (float) (0.22 * env * sum);
+                }
+                return v + (noise.nextFloat() * 2.0f - 1.0f) * 0.001f;
+            });
+        }
         {
             // 96 kHz, 90 s: an import that converts its rate for long enough to be cancelled
             hiRate = fixtures.getChildFile ("robot 96k.wav");
@@ -426,6 +454,7 @@ private:
             if (b->isShowing() && b->isEnabled() && which (b->getButtonText()))
             {
                 log ("  dialog '" + box->getName() + "': " + b->getButtonText());
+                dialogsSeen.add (box->getName());
                 b->triggerClick();
                 return true;
             }
@@ -4330,6 +4359,216 @@ private:
    #else
     void buildOwnProcessScript() {}
    #endif
+
+    //==============================================================================
+    // The MIDI robot (build 49): Convert to MIDI from a clip's right-click, the MIDI editor on the result, and MIDI files
+    // dropped onto a MIDI track, onto an audio track and below the tracks.
+    static const std::vector<int>& melodyNotes() { static const std::vector<int> n { 57, 60, 64, 67, 69, 67, 64, 60 }; return n; }
+
+    te::MidiClip* midiClipOn (int trackIndex, int clipIndex = 0)
+    {
+        auto all = tracks();
+        if (trackIndex < 0 || trackIndex >= all.size()) return nullptr;
+        int k = 0;
+        for (auto* c : all[trackIndex]->getClips())
+            if (auto* m = dynamic_cast<te::MidiClip*> (c)) { if (k++ == clipIndex) return m; }
+        return nullptr;
+    }
+
+    void buildMidiScript()
+    {
+        S ("New Session", [this] { answer (sessions().getChildFile ("MIDI Robot")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("MIDI Robot") ? juce::String() : juce::String ("no session"); }, 1000);
+        S ("A recorded phrase on a track (A3 C4 E4 G4 A4 G4 E4 C4, with harmonics, vibrato and room noise)", [this]
+           {
+               transaction ("melody");
+               edit()->ensureNumberOfAudioTracks (1);
+               tracks()[0]->setName ("Phrase");
+               tracks()[0]->insertWaveClip ("Phrase", melody, { { te::TimePosition(), te::TimePosition::fromSeconds (4.2) }, {} }, false);
+           },
+           [this] { return tracks().size() == 1 && tracks()[0]->getClips().size() == 1 ? juce::String() : juce::String ("no clip"); }, 600);
+
+        S ("Right-click the clip > Convert to MIDI > Convert Melody to MIDI: the notes are on a new track right under it", [this]
+           {
+               dialogsSeen.clear();
+               auto* clip = tracks()[0]->getClips().getFirst();
+               mc.selectionManager.selectOnly (clip);
+               mc.view->runCommand ("Convert Melody to MIDI");
+           },
+           [this]
+           {
+               if (tracks().size() != 2) return "tracks: " + juce::String (tracks().size()) + " (2 expected)";
+               if (! tracks()[1]->getName().contains ("Melody MIDI")) return "the track under the phrase is '" + tracks()[1]->getName() + "'";
+               auto* mcl = midiClipOn (1);
+               if (mcl == nullptr) return juce::String ("no MIDI clip on the new track");
+               auto& notes = mcl->getSequence().getNotes();
+               juce::String found;
+               int right = 0;
+               std::vector<bool> used (melodyNotes().size(), false);
+               for (auto* n : notes)
+               {
+                   const double t = n->getEditStartTime (*mcl).inSeconds();
+                   found << " " << tonkori::notes::noteName (n->getNoteNumber()) << "@" << juce::String (t, 2);
+                   const int k = juce::roundToInt (std::floor ((t + 0.08) / 0.5));
+                   if (k >= 0 && k < (int) used.size() && ! used[(size_t) k] && std::abs (t - k * 0.5) < 0.08 && n->getNoteNumber() == melodyNotes()[(size_t) k])
+                   { used[(size_t) k] = true; ++right; }
+               }
+               report.add ("        converted:" + found);
+               screenshot ("arrange-converted");               // the notes must read on the clip, not look empty
+               if (right < 7 || notes.size() > 10)
+                   return juce::String (right) + " of 8 notes right, " + juce::String (notes.size()) + " notes in all:" + found;
+               return juce::String();
+           }, 6000);
+
+        S ("The converted clip opens in the MIDI editor, its notes in view", [this]
+           {
+               if (auto* mcl = midiClipOn (1)) mc.openMidiEditor (*mcl, 0);
+           },
+           [this]
+           {
+               if (mc.midiEditorWindow == nullptr || ! mc.midiEditorWindow->isShowing()) return juce::String ("no MIDI editor");
+               screenshot ("midi-converted");
+               return juce::String();
+           }, 1500);
+        S ("Close the MIDI editor", [this] { if (mc.midiEditorWindow != nullptr) mc.midiEditorWindow->setVisible (false); },
+           [] { return juce::String(); }, 400);
+
+        S ("A MIDI file dropped onto the MIDI track's timeline lands on that track, where it was dropped", [this]
+           {
+               dialogsSeen.clear();
+               mc.arrange->onFilesDropped ({ midi.getFullPathName() }, te::TimePosition::fromSeconds (6.0), tracks()[1]);
+           },
+           [this]
+           {
+               if (dialogsSeen.contains ("Import failed")) return juce::String ("'Import failed' (read as audio)");
+               if (tracks().size() != 2) return "tracks: " + juce::String (tracks().size()) + " (the file went to a new track)";
+               auto* dropped = midiClipOn (1, 1);
+               if (dropped == nullptr) return juce::String ("no second MIDI clip on the MIDI track");
+               const double at = dropped->getPosition().getStart().inSeconds();
+               if (dropped->getSequence().getNumNotes() != 8 || std::abs (at - 6.0) > 0.01)
+                   return juce::String (dropped->getSequence().getNumNotes()) + " notes at " + juce::String (at, 3) + " s (8 at 6 s expected)";
+               return juce::String();
+           }, 1500);
+
+        S ("A MIDI file dropped onto the audio track goes to a new MIDI track right under it", [this]
+           {
+               dialogsSeen.clear();
+               mc.arrange->onFilesDropped ({ midi.getFullPathName() }, te::TimePosition::fromSeconds (1.0), tracks()[0]);
+           },
+           [this]
+           {
+               if (dialogsSeen.contains ("Import failed")) return juce::String ("'Import failed' (read as audio)");
+               if (tracks().size() != 3) return "tracks: " + juce::String (tracks().size()) + " (3 expected)";
+               auto* m = midiClipOn (1);
+               if (m == nullptr || m->getSequence().getNumNotes() != 8) return juce::String ("no new MIDI track with the file's 8 notes right under the audio track");
+               if (std::abs (m->getPosition().getStart().inSeconds() - 1.0) > 0.01) return juce::String ("not where it was dropped");
+               return juce::String();
+           }, 1500);
+
+        S ("A MIDI file dropped below the tracks goes to a new track at the end", [this]
+           {
+               dialogsSeen.clear();
+               mc.arrange->onFilesDropped ({ midi.getFullPathName() }, te::TimePosition::fromSeconds (2.0), nullptr);
+           },
+           [this]
+           {
+               if (dialogsSeen.contains ("Import failed")) return juce::String ("'Import failed'");
+               if (tracks().size() != 4) return "tracks: " + juce::String (tracks().size()) + " (4 expected)";
+               auto* m = midiClipOn (3);
+               return m != nullptr && m->getSequence().getNumNotes() == 8 ? juce::String() : juce::String ("no new track at the end with the file's 8 notes");
+           }, 1500);
+
+        // build 49: group tracks
+        S ("Select the phrase and the MIDI track under it, Cmd-G: a group track above them, both playing into it", [this]
+           {
+               auto all = tracks();
+               mc.selectionManager.selectOnly (all[0]);
+               mc.selectionManager.addToSelection (all[1]);
+               mc.view->runCommand ("Group Tracks");
+           },
+           [this]
+           {
+               auto all = tracks();
+               if (all.size() != 5) return "tracks: " + juce::String (all.size()) + " (5 expected: the group and the four)";
+               if (! tonkori::groups::isGroup (*all[0])) return "the first track is '" + all[0]->getName() + "', not a group";
+               if (tonkori::groups::groupOf (*all[1]) != all[0] || tonkori::groups::groupOf (*all[2]) != all[0] || tonkori::groups::groupOf (*all[3]) != nullptr)
+                   return juce::String ("the group does not hold exactly the two chosen tracks");
+               if (all[1]->getOutput().getDestinationTrack() != all[0]) return juce::String ("the phrase does not play into the group");
+               if (mc.mixer != nullptr) mc.mixer->repaint();
+               screenshot ("group");
+               return juce::String();
+           }, 1200);
+        S ("Fold the group: its two tracks hide in the timeline and the mixer, the group shows their clips", [this]
+           { mc.view->runCommand ("Fold / Unfold Group"); },
+           [this]
+           {
+               const auto shown = tonkori::groups::visibleTracks (*edit());
+               if (shown.size() != 3) return "shown: " + juce::String (shown.size()) + " tracks (3 expected)";
+               screenshot ("group-folded");
+               return juce::String();
+           }, 1000);
+        S ("Unfold, then Cmd-Shift-G: the group goes, the tracks play to the master again", [this]
+           {
+               mc.view->runCommand ("Fold / Unfold Group");
+               mc.selectionManager.selectOnly (tracks()[0]);
+               mc.view->runCommand ("Ungroup Tracks");
+           },
+           [this]
+           {
+               auto all = tracks();
+               if (all.size() != 4) return "tracks: " + juce::String (all.size()) + " (4 expected)";
+               for (auto* t : all) if (! t->getOutput().usesDefaultAudioOut() || tonkori::groups::isGroup (*t)) return "'" + t->getName() + "' does not play to the master";
+               return juce::String();
+           }, 1000);
+
+        // build 49: consolidate
+        S ("Select both clips on the MIDI track, Cmd-J: one MIDI clip with all 16 notes", [this]
+           {
+               te::SelectableList l;
+               for (auto* c : tracks()[2]->getClips()) l.add (c);
+               mc.selectionManager.select (l);
+               mc.view->runCommand ("Consolidate");
+           },
+           [this]
+           {
+               auto clips = tracks()[2]->getClips();
+               if (clips.size() != 1) return juce::String (clips.size()) + " clips on the MIDI track (1 expected)";
+               auto* m = dynamic_cast<te::MidiClip*> (clips.getFirst());
+               return m != nullptr && m->getSequence().getNumNotes() == 16 ? juce::String() : juce::String ("not one MIDI clip with 16 notes");
+           }, 1200);
+        S ("Split the phrase twice, turn the middle piece down 6 dB, Cmd-J: one clip, rendered into Audio Files", [this]
+           {
+               transaction ("split");
+               auto* t = tracks()[0];
+               te::SelectableList l; l.add (t->getClips().getFirst());
+               auto first = te::splitClips (l, te::TimePosition::fromSeconds (1.0));
+               juce::Array<te::Clip*> now;
+               for (auto* c : t->getClips()) now.add (c);
+               if (now.size() == 2) { te::SelectableList l2; l2.add (now[1]); te::splitClips (l2, te::TimePosition::fromSeconds (2.0)); }
+               now.clear();
+               for (auto* c : t->getClips()) now.add (c);
+               std::sort (now.begin(), now.end(), [] (te::Clip* a, te::Clip* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
+               if (now.size() == 3) if (auto* mid = dynamic_cast<te::AudioClipBase*> (now[1])) mid->setGainDB (-6.0f);
+               te::SelectableList all;
+               for (auto* c : now) all.add (c);
+               mc.selectionManager.select (all);
+               mc.view->runCommand ("Consolidate");
+           },
+           [this]
+           {
+               auto clips = tracks()[0]->getClips();
+               if (clips.size() != 1) return juce::String (clips.size()) + " clips on the phrase track (1 expected)";
+               auto* w = dynamic_cast<te::WaveAudioClip*> (clips.getFirst());
+               if (w == nullptr) return juce::String ("not an audio clip");
+               if (w->getOriginalFile() == melody || w->getOriginalFile().getParentDirectory().getFileName() != "Audio Files")
+                   return "its audio is " + w->getOriginalFile().getFullPathName();
+               if (std::abs (w->getPosition().getStart().inSeconds()) > 1e-6 || std::abs (w->getPosition().getEnd().inSeconds() - 4.2) > 1e-3)
+                   return "it spans " + juce::String (w->getPosition().getStart().inSeconds(), 3) + " to " + juce::String (w->getPosition().getEnd().inSeconds(), 3) + " s";
+               return juce::String();
+           }, 3000);
+
+        S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
+    }
 
     void fileMenuTick()
     {

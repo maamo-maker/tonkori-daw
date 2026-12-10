@@ -4,7 +4,7 @@
 
 namespace notetest
 {
-    struct SynthNote { double start, end, midi, vibratoCents, vibratoHz, driftCents; };
+    struct SynthNote { double start, end, midi, vibratoCents, vibratoHz, driftCents, scoopCents = 0; };   // a scoop rises into the note over 80 ms
 
     /** A voice-like test signal: 30 harmonics through an "ah" formant envelope, per-note pitch
         with optional vibrato and drift, 20 ms attack and release. */
@@ -24,7 +24,8 @@ namespace notetest
             for (int i = s0; i < s1 && i < b.getNumSamples(); ++i)
             {
                 const double t = (i - s0) / fs, dur = n.end - n.start;
-                const double cents = n.driftCents * (t / dur) + n.vibratoCents * std::sin (juce::MathConstants<double>::twoPi * n.vibratoHz * t);
+                const double cents = n.driftCents * (t / dur) + n.vibratoCents * std::sin (juce::MathConstants<double>::twoPi * n.vibratoHz * t)
+                                     + n.scoopCents * juce::jmax (0.0, 1.0 - t / 0.08);
                 const double f0 = tonkori::notes::midiToHz (n.midi + cents / 100.0);
                 phase += juce::MathConstants<double>::twoPi * f0 / fs;
                 double v = 0;
