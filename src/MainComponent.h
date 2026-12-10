@@ -50,6 +50,7 @@
 #include "model/TrackSafe.h"
 #include "model/SoloModes.h"
 #include "model/Scrub.h"
+#include "model/AutoModes.h"
 #include "model/BatchRename.h"
 #include "model/StemPoly.h"
 #include "engine/LiveMeasure.h"
@@ -134,7 +135,7 @@ namespace Cmd
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, recordLock, soloLatching, soloExclusive, soloMomentary, soloAfl, soloPfl, soloListenOutput, takeNote, takeLog,
         // build 9
         melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
-        automationRead, automationWrite, showVolumeAutomation,
+        automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
         exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
@@ -559,6 +560,9 @@ private:
     void measureLoudnessLive();
 public:
     std::unique_ptr<tonkori::scrub::Shuttle> shuttle;   // the keypad's shuttle (Ctrl + keypad), made on first use
+    std::unique_ptr<tonkori::automodes::Pass> autoPass;  // a Latch, Write or Trim pass while the transport plays
+    bool passWasPlaying = false;
+    double passLastPosition = 0.0;
 private:
 public:
     /** Commit (Pro Tools): each selected track rendered as it plays onto a new track under it. Returns tracks made. */

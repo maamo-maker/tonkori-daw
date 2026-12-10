@@ -919,7 +919,7 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("67"))
             {
-                std::cout << "[67] Build 50: track comments, Duplicate Tracks with options, the Missing Plug-ins report, Tab to Transient, safes and RecordLock, Batch Rename, multi-stem bounce, Commit, live re-render for loudness, solo modes, shuttle" << std::endl;
+                std::cout << "[67] Build 50: track comments, Duplicate Tracks with options, the Missing Plug-ins report, Tab to Transient, safes and RecordLock, Batch Rename, multi-stem bounce, Commit, live re-render for loudness, solo modes, shuttle, automation modes" << std::endl;
                 trackopstest::tests (engine, dir);
                 safetest::tests (engine, dir);
                 renametest::tests (engine, dir);
@@ -928,6 +928,7 @@ int main (int argc, char* argv[])
                 livemeasuretest::tests (engine, dir);
                 solomodetest::tests (engine, dir);
                 shuttletest::tests (engine, dir);
+                automodetest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

@@ -9,6 +9,7 @@
 #include "../src/engine/LiveMeasure.h"
 #include "../src/model/SoloModes.h"
 #include "../src/model/Scrub.h"
+#include "../src/model/AutoModes.h"
 
 namespace polytest
 {
@@ -737,5 +738,91 @@ namespace shuttletest
         tonkori::scrub::backAndPlay (tc, te::TimePosition::fromSeconds (5.0), 2.0);
         check (std::abs (tc.getPosition().inSeconds() - 3.0) < 1.0e-6, "Back and Play: from 5 s it goes back 2 s to 3 s before playing");
         tc.stop (false, false);
+    }
+}
+
+// Build 50, row 15: automation Latch, Write and Trim on a volume lane; one Undo removes the pass.
+namespace automodetest
+{
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace am = tonkori::automodes;
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile ("automodes.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (1);
+        auto* t = te::getAudioTracks (*edit)[0];
+        auto* vp = t->getVolumePlugin();
+        auto* p = vp->volParam.get();
+        auto& c = p->getCurve();
+        auto& um = edit->getUndoManager();
+        auto& tc = edit->getTransport();
+        auto pos = [] (float db) { return te::decibelsToVolumeFaderPosition (db); };
+        auto dbAt = [&] (double s) { return (double) te::volumeFaderPositionToDB (c.getValueAt (te::TimePosition::fromSeconds (s), 0.0f)); };
+        auto reset = [&]
+        {
+            um.beginNewTransaction ("lane");
+            c.clear (&um);
+            c.addPoint (te::TimePosition(), pos (0.0f), 0.0f, &um);
+            c.addPoint (te::TimePosition::fromSeconds (4.0), pos (-12.0f), 0.0f, &um);
+            um.beginNewTransaction ("between");
+        };
+        // what Touch records while the control is held from 1 s to 2 s: the control's values, written by the engine
+        auto record = [&] (am::Pass& pass, float heldDb)
+        {
+            tc.setPosition (te::TimePosition::fromSeconds (1.0));
+            pass.touched (*p);
+            // as the engine does at the first change: the lane's value where the touch began, then the control's
+            c.addPoint (te::TimePosition::fromSeconds (1.0), c.getValueAt (te::TimePosition::fromSeconds (1.0), 0.0f), 0.0f, &um);
+            for (double s = 1.01; s <= 2.0001; s += 0.1) c.addPoint (te::TimePosition::fromSeconds (s), pos (heldDb), 0.0f, &um);
+            vp->setVolumeDb (heldDb);
+            tc.setPosition (te::TimePosition::fromSeconds (2.0));
+            pass.released (*p);
+        };
+        const auto original = am::pointsOf (c);
+
+        reset();
+        const double laneAt05 = dbAt (0.5);       // the lane before the touch, as the curve reads it
+        tc.setPosition (te::TimePosition());
+        {
+            am::Pass latch (*edit, am::Mode::latch);
+            record (latch, -6.0f);
+            latch.finish (5.0);
+        }
+        check (std::abs (dbAt (0.5) - laneAt05) < 0.001 && std::abs (dbAt (3.0) - (-6.0)) < 0.01 && std::abs (dbAt (4.9) - (-6.0)) < 0.01,
+               "Automation Latch: the lane is untouched before the touch, and the last value is held to the end of the pass ("
+               + juce::String (dbAt (0.5), 2) + ", " + juce::String (dbAt (3.0), 2) + ", " + juce::String (dbAt (4.9), 2) + " dB)");
+        um.undo();
+        const auto afterUndo = am::pointsOf (c);
+        bool same = afterUndo.size() == 2 && std::abs (afterUndo[1].t - 4.0) < 1e-9 && std::abs (afterUndo[1].v - pos (-12.0f)) < 1e-6;
+        check (same, "Automation Latch: one Undo removes the whole pass (" + juce::String ((int) afterUndo.size()) + " points left)");
+
+        reset();
+        vp->setVolumeDb (-3.0f);
+        tc.setPosition (te::TimePosition());
+        {
+            am::Pass write (*edit, am::Mode::write);
+            record (write, -6.0f);
+            write.finish (5.0);
+        }
+        check (std::abs (dbAt (0.5) - (-3.0)) < 0.01 && std::abs (dbAt (3.0) - (-6.0)) < 0.01,
+               "Automation Write: the whole pass is written: the starting value up to the touch, the last value after it ("
+               + juce::String (dbAt (0.5), 2) + ", " + juce::String (dbAt (3.0), 2) + " dB)");
+        um.undo();
+
+        reset();
+        tc.setPosition (te::TimePosition());
+        {
+            am::Pass trim (*edit, am::Mode::trim);
+            // grabbed at 1 s, where the lane is at its value there, and raised by 3 dB
+            const double grabbedDb = dbAt (1.0);
+            record (trim, (float) grabbedDb + 3.0f);
+            trim.finish (5.0);
+        }
+        std::vector<am::Point> before { { 0.0, pos (0.0f), 0.0f }, { 4.0, pos (-12.0f), 0.0f } };
+        const double oldAt15 = te::volumeFaderPositionToDB (am::valueOf (before, 1.5, 0.0f));
+        const double oldAt35 = te::volumeFaderPositionToDB (am::valueOf (before, 3.5, 0.0f));
+        check (std::abs ((dbAt (1.5) - oldAt15) - 3.0) < 0.05 && std::abs (dbAt (3.5) - oldAt35) < 0.05,
+               "Automation Trim: under the touch the lane keeps its shape, 3 dB up; after it, the lane as it was ("
+               + juce::String (dbAt (1.5) - oldAt15, 2) + " dB up at 1.5 s, " + juce::String (dbAt (3.5) - oldAt35, 2) + " dB at 3.5 s)");
+        juce::ignoreUnused (original);
     }
 }

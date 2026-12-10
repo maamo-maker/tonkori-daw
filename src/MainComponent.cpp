@@ -111,6 +111,11 @@ namespace
             { Cmd::openScore,      "Open Score",       "Clip", { KP ('s', cmdKey | altKey, 0) } },
             { Cmd::automationRead,  "Automation Read",          "Transport", {} },
             { Cmd::automationWrite, "Automation Write (Touch)", "Transport", {} },
+            { Cmd::autoModeRead,  "Automation Mode: Read",  "Transport", {} },
+            { Cmd::autoModeTouch, "Automation Mode: Touch", "Transport", {} },
+            { Cmd::autoModeLatch, "Automation Mode: Latch", "Transport", {} },
+            { Cmd::autoModeWrite, "Automation Mode: Write", "Transport", {} },
+            { Cmd::autoModeTrim,  "Automation Mode: Trim",  "Transport", {} },
             { Cmd::showVolumeAutomation, "Show Volume Automation", "Track", { KP ('a', cmdKey | altKey, 0) } },
             { Cmd::sdSrcIn,      "Set Source In",            "Edit", { KP ('1', ctrlKey, 0) } },
             { Cmd::sdSrcOut,     "Set Source Out",           "Edit", { KP ('2', ctrlKey, 0) } },
@@ -477,6 +482,7 @@ MainComponent::~MainComponent()
     if (auto* ui = dynamic_cast<TonkoriUIBehaviour*> (&engine.getUIBehaviour())) ui->focusedEdit = nullptr;
     robot = nullptr;
     shuttle = nullptr;
+    autoPass = nullptr;
     if (listenOverlay) toggleListen();
     skinLight.shutdown();
     tonkori::fx::spaceCaptureHook() = nullptr;
@@ -695,6 +701,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     }
 
     shuttle = nullptr;                                             // it moves the old session's transport
+    autoPass = nullptr; passWasPlaying = false;                    // it listens to the old session's parameters
     freezeGuard = nullptr;                                         // it listens to the old session
     powerWindow = nullptr;                                         // it shows the old session's tracks
     skinLight.detach();                                            // let go of the old session's playback context first
@@ -3976,6 +3983,24 @@ void MainComponent::timerCallback()
     checkDiskSpace();
     if (++titleTicks % 15 == 0) updateWindowTitle();
     auto& t = edit->getTransport();
+    {
+        // automation passes: Latch, Write and Trim finish what Touch recorded when the transport stops
+        namespace am = tonkori::automodes;
+        const bool playing = t.isPlaying() && ! t.isUserDragging();
+        if (playing && ! passWasPlaying)
+        {
+            const auto m = am::mode (*edit);
+            if ((m == am::Mode::latch || m == am::Mode::write || m == am::Mode::trim) && edit->getAutomationRecordManager().isWritingAutomation())
+                autoPass = std::make_unique<am::Pass> (*edit, m);
+        }
+        if (playing) passLastPosition = t.getPosition().inSeconds();
+        if (! playing && passWasPlaying && autoPass != nullptr)
+        {
+            autoPass->finish (passLastPosition);
+            autoPass = nullptr;
+        }
+        passWasPlaying = playing;
+    }
     if (bgRecorder.isRecording())
     {
         transportHistory.push_back ({ bgRecorder.deviceSample(), t.getPosition().inSeconds(), t.isPlaying() });
@@ -5750,6 +5775,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::cdWindow:        info.setTicked (cdWindow && cdWindow->isVisible()); break;
         case Cmd::burnCd:          info.setActive (tonkori::cdburn::isAvailable()); break;
         case Cmd::automationWrite: info.setTicked (edit->getAutomationRecordManager().isWritingAutomation()); break;
+        case Cmd::autoModeRead: case Cmd::autoModeTouch: case Cmd::autoModeLatch: case Cmd::autoModeWrite: case Cmd::autoModeTrim:
+            info.setTicked ((int) tonkori::automodes::mode (*edit) == (int) (info.commandID - Cmd::autoModeRead)
+                            && (edit->getAutomationRecordManager().isWritingAutomation() == (info.commandID != Cmd::autoModeRead)));
+            break;
         case Cmd::midiMuteSource:  info.setTicked (props().getBoolValue ("tkMidiMuteSource", false)); break;
         case Cmd::automationFollowsClips: info.setTicked (tonkori::automation::followsClips()); break;
         case Cmd::envelopesOnClips: info.setTicked (tonkori::automation::onClips()); break;
@@ -6209,10 +6238,25 @@ bool MainComponent::perform (const InvocationInfo& info)
             menuItemsChanged();
             break;
         }
+        case Cmd::autoModeRead: case Cmd::autoModeTouch: case Cmd::autoModeLatch: case Cmd::autoModeWrite: case Cmd::autoModeTrim:
+        {
+            namespace am = tonkori::automodes;
+            const auto m = (am::Mode) (int) (info.commandID - Cmd::autoModeRead);
+            am::setMode (*edit, m);
+            static const char* what[] { "automation plays back; nothing is written",
+                                        "a control writes while it is held, and goes back to the lane when let go",
+                                        "a control writes from its first touch and holds its last value to the end of the pass",
+                                        "the whole pass is written: shown lanes hold their starting value, touched controls write their moves",
+                                        "a move is an offset: the lane keeps its shape and goes up or down by how far the control moves" };
+            statusBar.flashMessage (juce::String ("Automation ") + am::modeName (m) + ": " + what[(int) m]);
+            menuItemsChanged();
+            break;
+        }
         case Cmd::automationWrite:
         {
             auto& arm = edit->getAutomationRecordManager();
             arm.setWritingAutomation (! arm.isWritingAutomation());
+            tonkori::automodes::setMode (*edit, arm.isWritingAutomation() ? tonkori::automodes::Mode::touch : tonkori::automodes::Mode::read);
             statusBar.flashMessage (arm.isWritingAutomation() ? "Automation write: move a fader, knob or plug-in control while playing to record it"
                                                               : "Automation write off");
             menuItemsChanged();
@@ -6464,7 +6508,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Shuttle", { Cmd::shuttleBack4, Cmd::shuttleBack1, Cmd::shuttleBackQuarter, Cmd::shuttleStop, Cmd::shuttleFwdQuarter, Cmd::shuttleFwd1, Cmd::shuttleFwd4, Cmd::backAndPlay });
             add (m, { Cmd::playFromStart });
             m.addSeparator();
-            add (m, { Cmd::automationRead, Cmd::automationWrite, Cmd::automationFollowsClips, Cmd::envelopesOnClips }); m.addSeparator();
+            add (m, { Cmd::automationRead, Cmd::automationWrite, Cmd::automationFollowsClips, Cmd::envelopesOnClips });
+            sub (m, "Automation Mode", { Cmd::autoModeRead, Cmd::autoModeTouch, Cmd::autoModeLatch, Cmd::autoModeWrite, Cmd::autoModeTrim }); m.addSeparator();
             add (m, { Cmd::syncSettings }); m.addSeparator();
             add (m, { Cmd::bufferTracking, Cmd::bufferMixing }); m.addSeparator();
             add (m, { Cmd::engineOnOff });
