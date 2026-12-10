@@ -4,6 +4,7 @@
 #include "model/ClipFades.h"
 #include "model/GainLine.h"
 #include "plugins/Sandbox.h"
+#include "midi/NoteVariation.h"
 
 namespace te = tracktion;
 
@@ -55,6 +56,12 @@ namespace tonkori
         std::shared_ptr<const te::ClipGainEnvelope> getClipGainEnvelope (const te::AudioClipBase& clip) override
         {
             return gainline::envelopeFor (clip);
+        }
+
+        // Note chance, velocity range and probability groups: a fresh roll for each variation the engine asks for (patch 0013).
+        juce::MidiMessageSequence createPlaybackMidiSequence (const te::MidiList& list, te::MidiClip& clip, te::MidiList::TimeBase tb, bool mpe) override
+        {
+            return notevar::playbackSequence (list, clip, tb, mpe);
         }
 
         // %projectdir% resolves to the session's folder; takes go in "<Session> Audio/".

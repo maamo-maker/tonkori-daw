@@ -164,7 +164,9 @@ namespace Cmd
         // the mixer as long strips, each with EQ and dynamics modules
         classicConsole,
         // build 49: group tracks, consolidate, convert a whole track
-        groupTracks, ungroupTracks, foldGroup, consolidate
+        groupTracks, ungroupTracks, foldGroup, consolidate,
+        // Live: Capture MIDI, Insert MIDI Clip
+        captureMidi, insertMidiClip
     };
 }
 
@@ -372,6 +374,14 @@ private:
     void verifyDdp();
     void burnCd();
     std::unique_ptr<tonkori::midiedit::MidiEditorWindow> midiEditorWindow;
+    std::unique_ptr<tonkori::midiedit::ClipDock> clipDock;          // the editor docked under the arrangement (Live's clip view)
+    int clipDockHeight = 340;
+    bool clipDockLarge = false;
+    bool midiEditorDocked();
+    tonkori::midiedit::MidiEditor* currentMidiEditor();
+    bool midiEditorShowing();
+    void closeMidiEditor();
+    void dockMidiEditor (bool docked);
     void openMidiEditor (te::MidiClip&, int view);
     std::unique_ptr<tonkori::plugins::Service> pluginService;
     std::unique_ptr<tonkori::sync::SyncController> sync;     // chase MTC/LTC, send MTC/MMC
@@ -408,6 +418,9 @@ private:
     void groupSelectedTracks();
     void ungroupSelectedTracks();
     void consolidateSelection();
+    void captureMidi();
+    void insertMidiClipAtCursor();
+    void setMidiCaptureLength();
     juce::Array<te::AudioTrack*> selectedOrClipTracks();
     void setSourceDestPoint (int which);
     tonkori::bgrec::Recorder bgRecorder;

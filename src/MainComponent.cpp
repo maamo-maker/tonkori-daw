@@ -2,6 +2,7 @@
 #include "MainComponent.h"
 #include "model/Groups.h"
 #include "model/Consolidate.h"
+#include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
 #include "exchange/OmfImport.h"
@@ -152,6 +153,8 @@ namespace
             { Cmd::groupTracks,  "Group Tracks",             "Track", { KP ('g', cmdKey, 0) } },
             { Cmd::ungroupTracks, "Ungroup Tracks",          "Track", { KP ('g', cmdKey | shiftKey, 0) } },
             { Cmd::foldGroup,    "Fold / Unfold Group",      "Track", {} },
+            { Cmd::captureMidi,  "Capture MIDI",             "Record", { KP ('c', cmdKey | shiftKey, 0) } },
+            { Cmd::insertMidiClip, "Insert MIDI Clip",       "Clip", { KP ('m', cmdKey | shiftKey, 0) } },
             { Cmd::trimStartToCursor, "Trim Clip Start to Cursor", "Edit", { KP ('[', altKey, 0) } },
             { Cmd::trimEndToCursor,   "Trim Clip End to Cursor",   "Edit", { KP (']', altKey, 0) } },
             { Cmd::trimToSelection,   "Trim Clip to Selection",    "Edit", { KP ('t', cmdKey | altKey | shiftKey, 0) } },
@@ -457,6 +460,7 @@ MainComponent::~MainComponent()
     meterHub = nullptr;
     takeLogWindow = nullptr;
     midiEditorWindow = nullptr;
+    clipDock = nullptr;
     engine.getDeviceManager().deviceManager.removeAudioCallback (&bgRecorder);
     engine.getDeviceManager().deviceManager.removeAudioCallback (&clockWatch);
     bgRecorder.stopRecording();
@@ -631,6 +635,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     cdWindow = nullptr;
     cdContent = nullptr;
     midiEditorWindow = nullptr;
+    if (clipDock != nullptr) { clipDock->setVisible (false); clipDock->setEditor (nullptr); }
     loudnessWindow = nullptr;
     const bool takeLogWasOpen = takeLogWindow != nullptr && takeLogWindow->isVisible();
     takeLogWindow = nullptr;                    // it reads the session it was opened on: never outlive it
@@ -702,6 +707,8 @@ void MainComponent::loadEdit (const juce::File& requested)
     cdWindow = nullptr;
     cdContent = nullptr;
     attachSessionVideo();
+    // Capture MIDI keeps two minutes of every MIDI input (its buffers come with the session's inputs)
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->setMidiCaptureLength(); });
 
     buildEditWindow();
     if (sync) sync->setEdit (edit.get());
@@ -1536,6 +1543,136 @@ void MainComponent::consolidateSelection()
                                 + (tracksDone == 1 ? " track" : " tracks") + " (audio rendered before the track's plug-ins and fader, into Audio Files)");
 }
 
+/** Every MIDI input keeps the last two minutes for Capture MIDI (the engine's default is 30 s, shared with audio). */
+void MainComponent::setMidiCaptureLength()
+{
+    auto& dm = engine.getDeviceManager();
+    for (int i = 0; i < dm.getNumMidiInDevices(); ++i)
+        if (auto d = dm.getMidiInDevice (i)) d->updateRetrospectiveBufferLength (tonkori::capture::bufferSeconds);
+}
+
+void MainComponent::captureMidi()
+{
+    if (edit == nullptr) return;
+    setMidiCaptureLength();
+    // the track: the selected one, else the first armed MIDI track, else a new MIDI track with Tonkori's synth
+    te::AudioTrack* track = nullptr;
+    for (auto* t : selectedOrClipTracks())
+        if (! tonkori::groups::isGroup (*t) && ! tonkori::routing::isBus (*t)) { track = t; break; }
+    if (track == nullptr)
+        for (auto* t : te::getAudioTracks (*edit))
+            if (EngineHelpers::isTrackArmed (*t) && tonkori::session::isMidiTrack (*t)) { track = t; break; }
+    bool sessionEmpty = true;
+    for (auto* t : te::getAudioTracks (*edit)) sessionEmpty = sessionEmpty && t->getClips().isEmpty();
+    edit->getUndoManager().beginNewTransaction ("Capture MIDI");
+    if (track == nullptr)
+    {
+        auto made = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, te::getAudioTracks (*edit).getLast()), nullptr);
+        if (made == nullptr) return;
+        made->setName ("Captured MIDI");
+        addDefaultInstrument (*made);
+        track = made.get();
+    }
+    else if (! tonkori::session::isMidiTrack (*track) && track->getClips().isEmpty()) addDefaultInstrument (*track);
+
+    // point MIDI inputs with nowhere to go at the track for the moment (one input: the virtual one that hears them all)
+    juce::Array<te::InputDeviceInstance*> pointed;
+    te::InputDeviceInstance* chosen = nullptr;
+    for (auto* in : edit->getAllInputDevices())
+        if (in->getInputDevice().getDeviceType() == te::InputDevice::virtualMidiDevice) { chosen = in; break; }
+    if (chosen == nullptr)
+        for (auto* in : edit->getAllInputDevices())
+            if (in->getInputDevice().getDeviceType() == te::InputDevice::physicalMidiDevice) { chosen = in; break; }
+    if (chosen == nullptr) { statusBar.flashMessage ("No MIDI input to capture from"); return; }
+    const auto previousTargets = chosen->getTargets();
+    for (auto id : previousTargets) [[maybe_unused]] auto r = chosen->removeTarget (id, nullptr);
+    [[maybe_unused]] auto set = chosen->setTarget (track->itemID, false, nullptr, 0);
+
+    juce::Array<te::Clip*> before;
+    for (auto* c : track->getClips()) before.add (c);
+    const bool stopped = ! edit->getTransport().isPlaying();
+    edit->getTransport().applyRetrospectiveRecord (false);
+
+    [[maybe_unused]] auto rm = chosen->removeTarget (track->itemID, nullptr);
+    for (auto id : previousTargets) [[maybe_unused]] auto r = chosen->setTarget (id, false, nullptr, 0);
+
+    te::MidiClip* captured = nullptr;
+    for (auto* c : track->getClips())
+        if (! before.contains (c)) if (auto* mc = dynamic_cast<te::MidiClip*> (c)) captured = mc;
+    if (captured == nullptr || captured->getSequence().getNumNotes() == 0)
+    {
+        if (captured != nullptr) captured->removeFromParent();
+        statusBar.flashMessage ("Nothing to capture: play something on a MIDI keyboard first (the last two minutes are kept)");
+        return;
+    }
+
+    double bpmSet = 0;
+    if (sessionEmpty && stopped)
+    {
+        // Live: into an empty session, the tempo comes from the playing, and the phrase starts at bar 1
+        std::vector<std::pair<double, int>> onsets;
+        struct N { int p, v; double s, l; };
+        std::vector<N> ns;
+        for (auto* n : captured->getSequence().getNotes())
+        {
+            const double s = n->getEditStartTime (*captured).inSeconds();
+            onsets.push_back ({ s, n->getVelocity() });
+            ns.push_back ({ n->getNoteNumber(), n->getVelocity(), s, n->getLengthSeconds (*captured).inSeconds() });
+        }
+        std::sort (onsets.begin(), onsets.end());
+        bpmSet = tonkori::capture::detectTempo (onsets);
+        if (bpmSet > 0)
+        {
+            if (auto* t0 = edit->tempoSequence.getTempo (0)) t0->setBpm (bpmSet);
+            const double first = onsets.front().first;
+            const double beat = 60.0 / bpmSet;
+            auto& seq = captured->getSequence();
+            for (auto* n : juce::Array<te::MidiNote*> (seq.getNotes())) seq.removeNote (*n, &edit->getUndoManager());
+            double lastBeat = 0;
+            for (auto& n : ns)
+            {
+                const double b = (n.s - first) / beat;
+                seq.addNote (n.p, te::BeatPosition::fromBeats (b), te::BeatDuration::fromBeats (juce::jmax (0.01, n.l / beat)), n.v, 0, &edit->getUndoManager());
+                lastBeat = juce::jmax (lastBeat, b + n.l / beat);
+            }
+            const double bar = edit->tempoSequence.getTimeSig (0) != nullptr ? (double) edit->tempoSequence.getTimeSig (0)->numerator : 4.0;
+            const double bars = juce::jmax (1.0, std::ceil (lastBeat / bar - 1.0e-6));
+            captured->setPosition ({ { te::TimePosition(), edit->tempoSequence.toTime (te::BeatPosition::fromBeats (bars * bar)) }, te::TimeDuration() });
+        }
+    }
+    else tonkori::capture::tidyClip (*captured, stopped);
+    captured->setName ("Captured");
+    selectionManager.selectOnly (captured);
+    statusBar.flashMessage (juce::String (captured->getSequence().getNumNotes()) + " notes captured on " + track->getName()
+                            + (bpmSet > 0 ? " at " + juce::String (bpmSet, 1) + " bpm (the tempo found in your playing)" : juce::String()));
+}
+
+void MainComponent::insertMidiClipAtCursor()
+{
+    if (edit == nullptr) return;
+    te::AudioTrack* track = nullptr;
+    for (auto* t : selectedOrClipTracks())
+        if (! tonkori::groups::isGroup (*t) && ! tonkori::routing::isBus (*t)) { track = t; break; }
+    if (track == nullptr) { statusBar.flashMessage ("Select a track for the MIDI clip"); return; }
+    edit->getUndoManager().beginNewTransaction ("Insert MIDI clip");
+    // over the time selection, else one bar from the insert marker's bar
+    te::TimeRange range;
+    if (view && view->timeSelection && view->timeSelection->getLength() > te::TimeDuration()) range = *view->timeSelection;
+    else
+    {
+        auto& ts = edit->tempoSequence;
+        const auto bb = ts.toBarsAndBeats (insertMarker());
+        const auto s = ts.toTime (te::tempo::BarsAndBeats { bb.bars, te::BeatDuration() });
+        range = { s, ts.toTime (te::tempo::BarsAndBeats { bb.bars + 1, te::BeatDuration() }) };
+    }
+    if (track->getClips().isEmpty() && ! tonkori::session::isMidiTrack (*track)) addDefaultInstrument (*track);
+    if (auto mc = track->insertMIDIClip ("MIDI", range, nullptr))
+    {
+        selectionManager.selectOnly (mc.get());
+        openMidiEditor (*mc, 0);
+    }
+}
+
 void MainComponent::addDefaultInstrument (te::AudioTrack& t)
 {
     if (edit == nullptr) return;
@@ -2318,9 +2455,74 @@ void MainComponent::setWaveMode (tonkori::ui::spectral::Mode mode)
     if (view) { view->waveMode = mode; view->changed(); }
 }
 
+bool MainComponent::midiEditorDocked() { return props().getBoolValue ("tkMidiEditorDocked", true); }
+
+tonkori::midiedit::MidiEditor* MainComponent::currentMidiEditor()
+{
+    if (clipDock != nullptr && clipDock->isVisible()) return clipDock->getEditor();
+    if (midiEditorWindow != nullptr && midiEditorWindow->isVisible()) return midiEditorWindow->getEditor();
+    return nullptr;
+}
+
+bool MainComponent::midiEditorShowing()
+{
+    auto* e = currentMidiEditor();
+    return e != nullptr && e->isShowing();
+}
+
+void MainComponent::closeMidiEditor()
+{
+    if (clipDock != nullptr) { clipDock->setVisible (false); clipDock->setEditor (nullptr); }
+    if (midiEditorWindow != nullptr) midiEditorWindow->setVisible (false);
+    resized();
+}
+
+/** Moves the editor between the dock (under the arrangement) and a window of its own, keeping its clip. */
+void MainComponent::dockMidiEditor (bool docked)
+{
+    te::MidiClip::Ptr clip;
+    if (auto* e = currentMidiEditor()) clip = e->getClip();
+    props().setValue ("tkMidiEditorDocked", docked);
+    if (clipDock != nullptr) { clipDock->setVisible (false); clipDock->setEditor (nullptr); }
+    midiEditorWindow = nullptr;
+    resized();
+    if (clip != nullptr && edit != nullptr && te::findClipForID (*edit, clip->itemID) != nullptr) openMidiEditor (*clip, lastMidiEditorView);
+}
+
 void MainComponent::openMidiEditor (te::MidiClip& clip, int v)
 {
-    const auto view = (tonkori::midiedit::View) juce::jlimit (0, 2, v);
+    namespace me = tonkori::midiedit;
+    const auto view = (me::View) juce::jlimit (0, 2, v);
+    if (midiEditorDocked())
+    {
+        if (clipDock == nullptr)
+        {
+            clipDock = std::make_unique<me::ClipDock>();
+            clipDock->onHeightChange = [this] (int h) { clipDockHeight = juce::jlimit (160, juce::jmax (200, getHeight() - 200), h); clipDockLarge = false; resized(); };
+            addChildComponent (*clipDock);
+        }
+        auto* current = clipDock->getEditor();
+        if (clipDock->isVisible() && current != nullptr && current->getClip() == &clip && v == lastMidiEditorView)
+        {
+            closeMidiEditor();                                       // the same clip again: closes it, as it opened it
+            return;
+        }
+        lastMidiEditorView = v;
+        if (current == nullptr || current->getClip() != &clip)
+        {
+            auto e = std::make_unique<me::MidiEditor> (clip, view);
+            e->onPopOut = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->dockMidiEditor (false); }); };
+            e->onMaximise = [this] { clipDockLarge = ! clipDockLarge; resized(); };
+            clipDock->setEditor (std::move (e));
+            clipDock->getEditor()->fitOnOpen();
+        }
+        else current->showView (view);
+        if (midiEditorWindow != nullptr) midiEditorWindow->setVisible (false);
+        clipDock->setVisible (true);
+        resized();
+        clipDock->getEditor()->grab();
+        return;
+    }
     if (midiEditorWindow != nullptr && midiEditorWindow->isVisible() && ! midiEditorWindow->isMinimised()
          && midiEditorWindow->getClip() == &clip && v == lastMidiEditorView)
     {
@@ -2328,7 +2530,8 @@ void MainComponent::openMidiEditor (te::MidiClip& clip, int v)
         return;
     }
     lastMidiEditorView = v;
-    if (midiEditorWindow == nullptr) midiEditorWindow = std::make_unique<tonkori::midiedit::MidiEditorWindow> (clip, view, nullptr);
+    auto dockIt = [this] { dockMidiEditor (true); };
+    if (midiEditorWindow == nullptr) midiEditorWindow = std::make_unique<me::MidiEditorWindow> (clip, view, nullptr, dockIt);
     else midiEditorWindow->open (clip, view);
 }
 
@@ -4970,6 +5173,12 @@ void MainComponent::resized()
     statusBar.setBounds (r.removeFromBottom (tui::textRoom (tui::measure::status)));
     if (toolbar) toolbar->setBounds (r.removeFromTop (tui::Toolbar::totalHeight));
 
+    if (clipDock != nullptr && clipDock->isVisible())
+    {
+        // Live's clip view: the editor under the arrangement; Cmd-Opt-E makes it fill most of the window
+        const int h = clipDockLarge ? juce::jmax (200, r.getHeight() - 120) : juce::jlimit (160, juce::jmax (200, r.getHeight() - 160), clipDockHeight);
+        clipDock->setBounds (r.removeFromBottom (h));
+    }
     if (view && mixer && mixer->getParentComponent() == this)
     {
         const bool docked = view->showMixer && mixerWindow == nullptr;
@@ -5196,8 +5405,20 @@ bool MainComponent::perform (const InvocationInfo& info)
         {
             auto clips = selectionManager.getSelectedObjects().getItemsOfType<te::MidiClip>();
             const int v = info.commandID == Cmd::openPianoRoll ? 0 : info.commandID == Cmd::openDrumEditor ? 1 : 2;
-            if (! clips.isEmpty()) openMidiEditor (*clips.getFirst(), v);
-            else if (midiEditorWindow != nullptr && midiEditorWindow->getClip() != nullptr) openMidiEditor (*midiEditorWindow->getClip(), v);
+            if (! clips.isEmpty())
+            {
+                auto* showing = currentMidiEditor();
+                if (clips.size() == 1 || showing == nullptr || showing->getClip() != clips.getFirst()) openMidiEditor (*clips.getFirst(), v);
+                // Live's multi-clip editing: the other selected MIDI clips open with it (up to eight in all)
+                if (auto* me = currentMidiEditor(); me != nullptr && clips.size() > 1)
+                {
+                    std::vector<te::MidiClip*> more;
+                    for (int i = 1; i < clips.size(); ++i) more.push_back (clips[i]);
+                    me->addClips (more);
+                    statusBar.flashMessage (juce::String (juce::jmin (8, clips.size())) + " clips in the editor: click a note of one to bring it to the front; N: only the front one (Focus)");
+                }
+            }
+            else if (auto* me = currentMidiEditor(); me != nullptr && me->getClip() != nullptr) openMidiEditor (*me->getClip(), v);
             else statusBar.flashMessage ("Select a MIDI clip first (double-click a MIDI clip opens the editor)");
             break;
         }
@@ -5214,6 +5435,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::markerList:    showMarkerList(); break;
         case Cmd::heal:          healSelection(); break;
         case Cmd::consolidate:   consolidateSelection(); break;
+        case Cmd::captureMidi:   captureMidi(); break;
+        case Cmd::insertMidiClip: insertMidiClipAtCursor(); break;
         case Cmd::groupTracks:   groupSelectedTracks(); break;
         case Cmd::ungroupTracks: ungroupSelectedTracks(); break;
         case Cmd::foldGroup:
@@ -5564,6 +5787,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi });
             sub (m, "MIDI Editor", { Cmd::openPianoRoll, Cmd::openDrumEditor, Cmd::openScore });
+            add (m, { Cmd::insertMidiClip, Cmd::captureMidi });
             break;
         }
         case 3:   // Track

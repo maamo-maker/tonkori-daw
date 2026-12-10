@@ -3460,10 +3460,10 @@ private:
                [this, tag] { windowShot ("meter-bridge-" + tag, mc.meterBridgeWindow.get()); return mc.meterBridgeWindow != nullptr ? juce::String() : juce::String ("not open"); }, 1500);
             S (juce::String ("Windows, ") + scheme + ": the MIDI editor", [this]
                {
-                   mc.midiEditorWindow = nullptr;
+                   mc.closeMidiEditor();
                    if (auto* m = dynamic_cast<te::MidiClip*> (te::findClipForID (*edit(), shotMidiClip))) mc.openMidiEditor (*m, 0);
                },
-               [this, tag] { windowShot ("midi-editor-" + tag, mc.midiEditorWindow.get()); return mc.midiEditorWindow != nullptr ? juce::String() : juce::String ("not open"); }, 1200);
+               [this, tag] { windowShot ("midi-editor-" + tag, mc.currentMidiEditor()); return mc.midiEditorShowing() ? juce::String() : juce::String ("not open"); }, 1200);
             S (juce::String ("Windows, ") + scheme + ": Loudness, Markers, Power, Assistant, Take Log", [this]
                {
                    mc.loudnessWindow = nullptr; mc.markerWindow = nullptr; mc.powerWindow = nullptr; mc.assistantWindow = nullptr; mc.takeLogWindow = nullptr;
@@ -3481,7 +3481,7 @@ private:
                }, 1800);
             S (juce::String ("Windows, ") + scheme + ": closed again", [this]
                {
-                   mc.meterBridgeWindow = nullptr; mc.midiEditorWindow = nullptr;
+                   mc.meterBridgeWindow = nullptr; mc.closeMidiEditor();
                    mc.loudnessWindow = nullptr; mc.markerWindow = nullptr; mc.powerWindow = nullptr; mc.assistantWindow = nullptr; mc.takeLogWindow = nullptr;
                },
                [] { return juce::String(); }, 300);
@@ -4375,6 +4375,7 @@ private:
         return nullptr;
     }
 
+    int firstPitch = 0, dockHeightBefore = 0;
     void buildMidiScript()
     {
         S ("New Session", [this] { answer (sessions().getChildFile ("MIDI Robot")); invoke (Cmd::newSet); },
@@ -4426,11 +4427,103 @@ private:
            },
            [this]
            {
-               if (mc.midiEditorWindow == nullptr || ! mc.midiEditorWindow->isShowing()) return juce::String ("no MIDI editor");
+               if (! mc.midiEditorShowing()) return juce::String ("no MIDI editor");
                screenshot ("midi-converted");
                return juce::String();
            }, 1500);
-        S ("Close the MIDI editor", [this] { if (mc.midiEditorWindow != nullptr) mc.midiEditorWindow->setVisible (false); },
+        // build 49: the editor, as Live's clip view
+        S ("The editor opens docked under the arrangement, the clip's length across and its notes in view", [] {},
+           [this]
+           {
+               if (mc.clipDock == nullptr || ! mc.clipDock->isVisible()) return juce::String ("not docked");
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               auto& st = e->getState();
+               const auto cb = st.clipBeats();
+               const double x0 = (cb.getStart() - st.viewStart) * st.pxPerBeat, x1 = (cb.getEnd() - st.viewStart) * st.pxPerBeat;
+               if (x0 < -1 || x1 > st.viewWidth + 1 || x1 - x0 < st.viewWidth * 0.8)
+                   return "the clip spans " + juce::String (x0, 0) + " to " + juce::String (x1, 0) + " px of " + juce::String (st.viewWidth, 0);
+               screenshot ("midi-docked");
+               return juce::String();
+           }, 800);
+        S ("Editor keys: Cmd-A, 0 deactivates every note, 0 again brings them back", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               e->keyPressed (juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 'a'));
+               e->keyPressed (juce::KeyPress ('0', 0, '0'));
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               int muted = 0, all = 0;
+               for (auto* n : e->getState().seq().getNotes()) { ++all; muted += n->isMute(); }
+               e->keyPressed (juce::KeyPress ('0', 0, '0'));
+               int after = 0;
+               for (auto* n : e->getState().seq().getNotes()) after += n->isMute();
+               return muted == all && all > 0 && after == 0 ? juce::String() : juce::String (muted) + " of " + juce::String (all) + " deactivated, then " + juce::String (after);
+           }, 500);
+        S ("Editor keys: up a semitone, Shift-up an octave, Cmd-Z twice puts them back", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               firstPitch = e->getState().seq().getNotes()[0]->getNoteNumber();
+               e->keyPressed (juce::KeyPress (juce::KeyPress::upKey, 0, 0));
+               e->keyPressed (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0));
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               const int moved = e->getState().seq().getNotes()[0]->getNoteNumber();
+               e->keyPressed (juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 'z'));
+               e->keyPressed (juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 'z'));
+               const int back = e->getState().seq().getNotes()[0]->getNoteNumber();
+               return moved == firstPitch + 13 && back == firstPitch ? juce::String()
+                    : "from " + juce::String (firstPitch) + " to " + juce::String (moved) + ", back to " + juce::String (back);
+           }, 500);
+        S ("Editor keys: Cmd-G groups the selected notes (one plays each pass), Cmd-Shift-G ungroups", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               e->keyPressed (juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 'a'));
+               e->keyPressed (juce::KeyPress ('g', juce::ModifierKeys::commandModifier, 'g'));
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               auto& st = e->getState();
+               bool grouped = true;
+               for (auto* n : st.seq().getNotes()) grouped = grouped && tonkori::notevar::groupOf (*n) == 1;
+               const bool variants = st.clip->state.hasProperty (tonkori::notevar::variantsProp);
+               e->keyPressed (juce::KeyPress ('g', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 'g'));
+               bool ungrouped = true;
+               for (auto* n : st.seq().getNotes()) ungrouped = ungrouped && tonkori::notevar::groupOf (*n) == 0;
+               return grouped && variants && ungrouped && ! st.clip->state.hasProperty (tonkori::notevar::variantsProp) ? juce::String()
+                    : juce::String ("grouped ") + (grouped ? "yes" : "no") + ", variations " + (variants ? "yes" : "no") + ", ungrouped " + (ungrouped ? "yes" : "no");
+           }, 500);
+        S ("Editor: Cmd-Opt-E makes the dock fill most of the window, and back", [this]
+           {
+               dockHeightBefore = mc.clipDock->getHeight();
+               mc.currentMidiEditor()->keyPressed (juce::KeyPress ('e', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 'e'));
+           },
+           [this]
+           {
+               const int large = mc.clipDock->getHeight();
+               screenshot ("midi-dock-large");
+               mc.currentMidiEditor()->keyPressed (juce::KeyPress ('e', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 'e'));
+               const int back = mc.clipDock->getHeight();
+               return large > dockHeightBefore + 100 && back == dockHeightBefore ? juce::String()
+                    : juce::String (dockHeightBefore) + " px, large " + juce::String (large) + ", back " + juce::String (back);
+           }, 600);
+        S ("Editor: Window pops it out into a window of its own, Dock puts it back", [this]
+           {
+               if (auto* e = mc.currentMidiEditor()) if (e->onPopOut) e->onPopOut();
+           },
+           [this]
+           {
+               const bool windowed = mc.midiEditorWindow != nullptr && mc.midiEditorWindow->isVisible() && (mc.clipDock == nullptr || ! mc.clipDock->isVisible());
+               mc.dockMidiEditor (true);
+               const bool docked = mc.clipDock != nullptr && mc.clipDock->isVisible();
+               return windowed && docked ? juce::String() : juce::String ("windowed ") + (windowed ? "yes" : "no") + ", docked again " + (docked ? "yes" : "no");
+           }, 1200);
+        S ("Close the MIDI editor", [this] { mc.closeMidiEditor(); },
            [] { return juce::String(); }, 400);
 
         S ("A MIDI file dropped onto the MIDI track's timeline lands on that track, where it was dropped", [this]
@@ -4567,8 +4660,41 @@ private:
                return juce::String();
            }, 3000);
 
+        // build 49: Capture MIDI (Live's Cmd-Shift-C): a phrase played with the transport stopped becomes a clip
+        S ("Play 12 notes on the MIDI input with the transport stopped, then Capture MIDI: a clip of them on the selected track", [this]
+           {
+               edit()->getTransport().stop (false, false);
+               mc.setMidiCaptureLength();
+               mc.selectionManager.selectOnly (tracks()[2]);
+               std::shared_ptr<te::MidiInputDevice> dev;
+               auto& dm = mc.engine.getDeviceManager();
+               for (int i = 0; i < dm.getNumMidiInDevices(); ++i)
+                   if (auto d = dm.getMidiInDevice (i); d != nullptr && d->isEnabled()
+                                                         && (d->getDeviceType() == te::InputDevice::physicalMidiDevice || d->getDeviceType() == te::InputDevice::virtualMidiDevice))
+                   { dev = d; if (d->getDeviceType() == te::InputDevice::physicalMidiDevice) break; }      // a keyboard, else the input that hears them all
+               capturedDevice = dev != nullptr;
+               if (dev == nullptr) return;
+               for (int k = 0; k < 12; ++k)
+               {
+                   const int pitch = 60 + (k * 5) % 12;
+                   juce::Timer::callAfterDelay (100 + k * 250, [dev, pitch] { dev->handleIncomingMidiMessage (juce::MidiMessage::noteOn (1, pitch, (juce::uint8) 100), dev->getMPESourceID()); });
+                   juce::Timer::callAfterDelay (100 + k * 250 + 180, [dev, pitch] { dev->handleIncomingMidiMessage (juce::MidiMessage::noteOff (1, pitch), dev->getMPESourceID()); });
+               }
+               juce::Timer::callAfterDelay (3400, [this] { invoke (Cmd::captureMidi); });
+           },
+           [this]
+           {
+               if (! capturedDevice) return juce::String ("no MIDI input in this environment");
+               for (auto* c : tracks()[2]->getClips())
+                   if (c->getName() == "Captured")
+                       if (auto* m = dynamic_cast<te::MidiClip*> (c))
+                           return m->getSequence().getNumNotes() == 12 ? juce::String() : "the captured clip has " + juce::String (m->getSequence().getNumNotes()) + " notes";
+               return juce::String ("no captured clip");
+           }, 4200);
+
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
+    bool capturedDevice = false;
 
     void fileMenuTick()
     {

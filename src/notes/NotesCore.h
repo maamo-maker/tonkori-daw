@@ -40,6 +40,27 @@ namespace tonkori::notes
         return juce::String (names[((n % 12) + 12) % 12]) + juce::String (n / 12 - 1);
     }
 
+    /** "C4", "F#2", "Eb5", "C-2" (the same octaves as noteName: C4 = 60), or a number; -1 if neither. */
+    inline int parseNoteName (const juce::String& text)
+    {
+        auto t = text.trim();
+        if (t.isEmpty()) return -1;
+        if (t.containsOnly ("0123456789")) return juce::jlimit (0, 127, t.getIntValue());
+        static const int base[] = { 9, 11, 0, 2, 4, 5, 7 };       // A B C D E F G
+        const auto c = juce::CharacterFunctions::toUpperCase (t[0]);
+        if (c < 'A' || c > 'G') return -1;
+        int pc = base[c - 'A'];
+        int i = 1;
+        while (i < t.length() && (t[i] == '#' || t[i] == 'b' || t[i] == 's'))
+        {
+            pc += t[i] == 'b' ? -1 : 1;
+            ++i;
+        }
+        const auto oct = t.substring (i).trim();
+        if (oct.isEmpty() || ! oct.containsOnly ("-0123456789")) return -1;
+        return juce::jlimit (0, 127, (oct.getIntValue() + 1) * 12 + pc);
+    }
+
     //==============================================================================
     struct PitchFrame
     {

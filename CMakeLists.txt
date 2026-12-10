@@ -53,6 +53,7 @@ set(TONKORI_ENGINE_SOURCES
     src/exchange/Omf.cpp
     src/exchange/OmfImport.cpp
     src/sync/SyncController.cpp
+    src/stems/Separator.cpp
     src/hw/TotalMix.cpp
     src/video/Video.cpp
     src/fx/FxRegistry.cpp
@@ -106,6 +107,32 @@ target_include_directories(tonkori_libaaf PUBLIC ${LIBAAF_DIR}/include ${CMAKE_B
 set_target_properties(tonkori_libaaf PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 target_compile_options(tonkori_libaaf PRIVATE -w)
 
+# Stem separation: demucs.cpp (MIT) on Eigen (MPL-2.0), pinned in deps.lock. Built optimised even in
+# debug builds (the network is unusably slow otherwise). On the Mac, Eigen's matrix products go to
+# Accelerate's BLAS (the M1's matrix units); threads come from Tonkori's own chunking, not OpenMP.
+set(DEMUCS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/demucs.cpp)
+if (NOT EXISTS ${DEMUCS_DIR}/src/model_inference.cpp OR NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/libs/eigen/Eigen/Dense)
+    message(FATAL_ERROR "demucs.cpp or Eigen missing: run scripts/fetch-deps.sh (CI does this automatically)")
+endif()
+add_library(tonkori_demucs STATIC
+    ${DEMUCS_DIR}/src/model_load.cpp
+    ${DEMUCS_DIR}/src/model_inference.cpp
+    ${DEMUCS_DIR}/src/model_apply.cpp
+    ${DEMUCS_DIR}/src/dsp.cpp
+    ${DEMUCS_DIR}/src/encdec.cpp
+    ${DEMUCS_DIR}/src/layers.cpp
+    ${DEMUCS_DIR}/src/crosstransformer.cpp
+    ${DEMUCS_DIR}/src/lstm.cpp)
+target_include_directories(tonkori_demucs SYSTEM PUBLIC ${DEMUCS_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/libs/eigen
+                                                         ${CMAKE_CURRENT_SOURCE_DIR}/libs/eigen/unsupported)
+set_target_properties(tonkori_demucs PROPERTIES CXX_STANDARD 17 POSITION_INDEPENDENT_CODE ON)
+target_compile_options(tonkori_demucs PRIVATE -O3 -w)
+target_compile_definitions(tonkori_demucs PUBLIC EIGEN_DONT_PARALLELIZE)
+if (APPLE)
+    target_compile_definitions(tonkori_demucs PRIVATE EIGEN_USE_BLAS)
+    target_link_libraries(tonkori_demucs PUBLIC "-framework Accelerate")
+endif()
+
 # Static FFmpeg (scripts/build-ffmpeg.sh), Rubber Band built from source by Tracktion.
 set(FFMPEG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/ffmpeg-install)
 if (NOT EXISTS ${FFMPEG_DIR}/lib/libavformat.a)
@@ -140,6 +167,7 @@ function(tonkori_configure target)
         ${CMAKE_CURRENT_SOURCE_DIR}/libs/codec-deps/lib/libmp3lame.a
         ${CMAKE_CURRENT_SOURCE_DIR}/libs/codec-deps/lib/libopus.a
         tonkori_libaaf
+        tonkori_demucs
         z)
     if (APPLE)
         target_compile_options(${target} PRIVATE "-fno-aligned-allocation")

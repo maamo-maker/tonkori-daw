@@ -595,6 +595,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M35Tests.inc"
 #include "M36Tests.inc"
 #include "M37Tests.inc"
+#include "StemBench.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -622,6 +623,8 @@ int main (int argc, char* argv[])
         if (const int i = args.indexOf (sandboxtest::orphanParentFlag); i >= 0) return sandboxtest::orphanParentMain (args[i + 1]);
         if (args.contains (crashChildFlag)) return crashChildMain();
         // diagnostics: what Convert to MIDI finds in audio files (melody, harmony, drums), and the analysis's own view
+        if (const int i = args.indexOf ("--stem-bench"); i >= 0) return stembench::run (args, i);
+        if (const int i = args.indexOf ("--purify-bench"); i >= 0) return stembench::purifyRun (args, i);
         if (const int i = args.indexOf ("--analyse-to-midi"); i >= 0)
         {
             juce::AudioFormatManager fm;
@@ -888,6 +891,17 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[62] Consolidate: audio rendered as it plays (fader not printed), touching pieces joined, MIDI merged" << std::endl;
                 consolidatetest::tests (engine, dir);
+            }
+            if (all || only.contains ("63"))
+            {
+                std::cout << "[63] Note chance, velocity range and probability groups (Live 12), a fresh roll each pass" << std::endl;
+                notevartest::tests (engine, dir);
+            }
+            if (all || only.contains ("64"))
+            {
+                std::cout << "[64] MIDI tools after Live 12: Join, Fit, Deactivate, in-scale transpose, the transformations and generators" << std::endl;
+                live12test::tests (engine, dir);
+                capturetest::tests();
             }
         };
         if (! only.isEmpty())

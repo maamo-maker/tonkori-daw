@@ -266,3 +266,226 @@ namespace consolidatetest
         }
     }
 }
+
+#include "../src/midi/NoteVariation.h"
+
+namespace notevartest
+{
+    namespace nv = tonkori::notevar;
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile ("chance.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (1);
+        auto* t = te::getAudioTracks (*edit)[0];
+        auto& tempo = edit->tempoSequence;
+        auto clip = t->insertMIDIClip ("Chance", { tempo.toTime (te::BeatPosition::fromBeats (0)), tempo.toTime (te::BeatPosition::fromBeats (4)) }, nullptr);
+        auto& seq = clip->getSequence();
+        auto add = [&] (int pitch, double beat) { return seq.addNote (pitch, te::BeatPosition::fromBeats (beat), te::BeatDuration::fromBeats (0.5), 100, 0, nullptr); };
+        add (60, 0.0);                                   // always
+        auto* half = add (62, 1.0);     nv::setChance (*half, 0.5, nullptr);
+        auto* never = add (64, 2.0);    nv::setChance (*never, 0.0, nullptr);
+        auto* ga = add (67, 3.0);       nv::setGroup (*ga, 1, nullptr);
+        auto* gb = add (71, 3.0);       nv::setGroup (*gb, 1, nullptr);
+        auto* range = add (72, 3.5);    nv::setVelRange (*range, 27, nullptr);
+        nv::refresh (*clip);
+        check ((int) clip->state.getProperty (nv::variantsProp, 1) == nv::variations, "Note chance: a clip with chances asks the engine for 64 variations");
+
+        // 4000 passes
+        juce::Random rng (4949);
+        int c60 = 0, c62 = 0, c64 = 0, cA = 0, cB = 0, both = 0, c72 = 0, vMin = 200, vMax = -1;
+        const int passes = 4000;
+        for (int i = 0; i < passes; ++i)
+        {
+            auto ms = nv::rolled (seq, *clip, te::MidiList::TimeBase::beatsRaw, false, rng);
+            bool a = false, b = false;
+            for (auto* e : ms)
+            {
+                if (! e->message.isNoteOn()) continue;
+                const int p = e->message.getNoteNumber();
+                c60 += p == 60; c62 += p == 62; c64 += p == 64;
+                if (p == 67) a = true;
+                if (p == 71) b = true;
+                if (p == 72) { ++c72; vMin = juce::jmin (vMin, (int) e->message.getVelocity()); vMax = juce::jmax (vMax, (int) e->message.getVelocity()); }
+            }
+            cA += a; cB += b; both += a && b;
+        }
+        check (c60 == passes && c64 == 0, "Note chance: 100 % plays every pass, 0 % never (" + juce::String (c60) + ", " + juce::String (c64) + ")");
+        check (std::abs (c62 - passes / 2) < passes / 20, "Note chance: 50 % plays about half the passes (" + juce::String (c62) + " of " + juce::String (passes) + ")");
+        check (both == 0 && cA + cB == passes && std::abs (cA - passes / 2) < passes / 20,
+               "Note chance: of a probability group exactly one note plays each pass, each about half the time (" + juce::String (cA) + " / " + juce::String (cB) + ")");
+        check (c72 == passes && vMin >= 100 && vMax <= 127 && vMax - vMin >= 20,
+               "Note chance: a velocity range of +27 plays between 100 and 127 (" + juce::String (vMin) + " to " + juce::String (vMax) + ")");
+
+        // through the engine: the playback export varies; a MIDI file export writes every note
+        std::set<int> counts;
+        for (int i = 0; i < 64; ++i)
+        {
+            auto ms = seq.exportToPlaybackMidiSequence (*clip, te::MidiList::TimeBase::beatsRaw, false);
+            int n = 0;
+            for (auto* e : ms) n += e->message.isNoteOn();
+            counts.insert (n);
+        }
+        check (counts.size() >= 2, "Note chance: the engine's playback sequences differ from pass to pass (" + juce::String ((int) counts.size()) + " different note counts)");
+        {
+            const juce::ScopedValueSetter<bool> ex (nv::exporting(), true);
+            auto ms = seq.exportToPlaybackMidiSequence (*clip, te::MidiList::TimeBase::beatsRaw, false);
+            int n = 0;
+            for (auto* e : ms) n += e->message.isNoteOn();
+            check (n == 6, "Note chance: a MIDI file export writes every note as written (" + juce::String (n) + " of 6)");
+        }
+
+        // undo takes a chance back; a clip without any goes back to one sequence
+        auto& um = edit->getUndoManager();
+        um.beginNewTransaction ("Chance");
+        nv::setChance (*seq.getNotes()[0], 0.25, &um);
+        um.undo();
+        check (nv::chanceOf (*seq.getNotes()[0]) == 1.0, "Note chance: undo restores the chance");
+        for (auto* n : seq.getNotes()) { nv::setChance (*n, 1.0, nullptr); nv::setGroup (*n, 0, nullptr); nv::setVelRange (*n, 0, nullptr); }
+        nv::refresh (*clip);
+        check (! clip->state.hasProperty (nv::variantsProp), "Note chance: with every note certain again, the clip plays one sequence");
+    }
+}
+
+#include "../src/midi/MidiTools12.h"
+
+namespace live12test
+{
+    namespace mt = tonkori::midi;
+
+    inline juce::String notesOf (te::MidiClip& c)
+    {
+        auto n = mt::allNotes (c);
+        mt::sortByTime (n);
+        juce::StringArray s;
+        for (auto* x : n) s.add (juce::String (x->getNoteNumber()) + "@" + juce::String (mt::start (x), 3) + "+" + juce::String (mt::length (x), 3) + "v" + juce::String (x->getVelocity()));
+        return s.joinIntoString (" ");
+    }
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile ("live12.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (1);
+        auto* t = te::getAudioTracks (*edit)[0];
+        auto& tempo = edit->tempoSequence;
+        auto clip = t->insertMIDIClip ("Tools", { tempo.toTime (te::BeatPosition::fromBeats (0)), tempo.toTime (te::BeatPosition::fromBeats (16)) }, nullptr);
+        auto& seq = clip->getSequence();
+        auto reset = [&] (std::vector<std::tuple<int, double, double, int>> ns)
+        {
+            for (auto* n : mt::allNotes (*clip)) seq.removeNote (*n, nullptr);
+            for (auto [p, s, l, v] : ns) seq.addNote (p, te::BeatPosition::fromBeats (s), te::BeatDuration::fromBeats (l), v, 0, nullptr);
+        };
+        tonkori::notes::Scale cmaj; cmaj.root = 0; cmaj.type = 1;
+
+        reset ({ { 60, 0, 0.5, 100 }, { 60, 1, 0.5, 90 }, { 60, 3, 1, 80 }, { 64, 0, 1, 70 } });
+        mt::join (*clip, mt::allNotes (*clip));
+        check (notesOf (*clip) == "60@0.000+4.000v100 64@0.000+1.000v70", "Live 12 Join: three C notes with gaps become one from the first start to the last end (" + notesOf (*clip) + ")");
+
+        reset ({ { 60, 1, 1, 100 }, { 62, 2, 1, 100 }, { 64, 3, 1, 100 } });
+        mt::fitToRange (*clip, mt::allNotes (*clip), { 4.0, 10.0 });
+        check (notesOf (*clip) == "60@4.000+2.000v100 62@6.000+2.000v100 64@8.000+2.000v100", "Live 12 Fit to Time Range: 3 beats onto 6, starting at 4 (" + notesOf (*clip) + ")");
+
+        reset ({ { 60, 0, 1, 100 }, { 62, 1, 1, 100 } });
+        mt::toggleDeactivated (*clip, mt::allNotes (*clip));
+        bool allMuted = true; for (auto* n : mt::allNotes (*clip)) allMuted = allMuted && n->isMute();
+        mt::toggleDeactivated (*clip, mt::allNotes (*clip));
+        bool noneMuted = true; for (auto* n : mt::allNotes (*clip)) noneMuted = noneMuted && ! n->isMute();
+        check (allMuted && noneMuted, "Deactivate (0): the notes go quiet, and come back");
+        {
+            mt::toggleDeactivated (*clip, { mt::allNotes (*clip)[0] });
+            auto ms = seq.exportToPlaybackMidiSequence (*clip, te::MidiList::TimeBase::beatsRaw, false);
+            int ons = 0; for (auto* e : ms) ons += e->message.isNoteOn();
+            check (ons == 1, "Deactivate (0): a deactivated note does not play (" + juce::String (ons) + " of 2 play)");
+        }
+
+        reset ({ { 64, 0, 1, 100 }, { 71, 1, 1, 100 } });
+        mt::transposeInScale (*clip, mt::allNotes (*clip), 1, cmaj);
+        check (notesOf (*clip) == "65@0.000+1.000v100 72@1.000+1.000v100", "In-scale transpose: E up a degree is F, B is C (" + notesOf (*clip) + ")");
+        mt::transposeInScale (*clip, mt::allNotes (*clip), -2, cmaj);
+        check (notesOf (*clip) == "62@0.000+1.000v100 69@1.000+1.000v100", "In-scale transpose: two degrees down, D and A (" + notesOf (*clip) + ")");
+
+        reset ({ { 60, 0, 0.5, 100 }, { 67, 2, 0.5, 100 } });
+        mt::ConnectOptions co; co.rate = 0.5; co.density = 1.0;
+        const int conn = mt::connect (*clip, mt::allNotes (*clip), co, cmaj);
+        check (conn == 3 && notesOf (*clip) == "60@0.000+0.500v100 62@0.500+0.450v80 64@1.000+0.450v80 65@1.500+0.450v80 67@2.000+0.500v100",
+               "Connect: passing notes fill the gap, on the rate, rising in the scale (" + notesOf (*clip) + ")");
+
+        reset ({ { 60, 1, 0.5, 100 } });
+        mt::OrnamentOptions oo; oo.kind = mt::OrnamentKind::graceAbove; oo.count = 2; oo.offset = 0.125;
+        mt::ornament (*clip, mt::allNotes (*clip), oo, cmaj);
+        check (notesOf (*clip) == "64@0.750+0.113v60 62@0.875+0.113v60 60@1.000+0.500v100", "Ornament: two grace notes from above, in the scale, softer (" + notesOf (*clip) + ")");
+
+        reset ({ { 60, 0, 1, 100 }, { 62, 1, 1, 90 }, { 64, 2, 1, 80 } });
+        mt::recombine (*clip, mt::allNotes (*clip), mt::Dimension::pitch, mt::RecombineMode::rotate, 1);
+        check (notesOf (*clip) == "62@0.000+1.000v100 64@1.000+1.000v90 60@2.000+1.000v80", "Recombine: pitches rotate, positions and velocities stay (" + notesOf (*clip) + ")");
+        mt::recombine (*clip, mt::allNotes (*clip), mt::Dimension::velocity, mt::RecombineMode::mirror);
+        check (notesOf (*clip) == "62@0.000+1.000v80 64@1.000+1.000v90 60@2.000+1.000v100", "Recombine: velocities mirrored (" + notesOf (*clip) + ")");
+
+        reset ({ { 60, 0, 0.25, 100 }, { 62, 1, 0.25, 100 }, { 64, 3, 0.25, 100 } });
+        mt::SpanOptions so; so.mode = mt::SpanMode::legato;
+        mt::spanLengths (*clip, mt::allNotes (*clip), so);
+        check (notesOf (*clip).startsWith ("60@0.000+1.000v100 62@1.000+2.000v100"), "Span legato: each note runs to the next (" + notesOf (*clip) + ")");
+
+        reset ({ { 60, 0, 1, 100 }, { 60, 2, 1, 100 }, { 60, 4, 1, 100 } });
+        mt::timeWarp (*clip, mt::allNotes (*clip), 0.5);
+        auto warped = mt::allNotes (*clip); mt::sortByTime (warped);
+        check (std::abs (mt::start (warped[0])) < 1e-9 && mt::start (warped[1]) > 2.2 && mt::start (warped[1]) < 4.0,
+               "Time Warp: the middle note moves later (accelerando: notes bunch toward the end) (" + notesOf (*clip) + ")");
+
+        reset ({ { 60, 0, 1, 50 }, { 60, 1, 1, 50 }, { 60, 2, 1, 50 }, { 60, 3, 1, 50 }, { 60, 4, 1, 50 } });
+        mt::velocityShape (*clip, mt::allNotes (*clip), mt::Shape::arch, 40, 120);
+        check (notesOf (*clip) == "60@0.000+1.000v40 60@1.000+1.000v97 60@2.000+1.000v120 60@3.000+1.000v97 60@4.000+1.000v40", "Velocity Shaper: an arch from 40 to 120 over the onsets (" + notesOf (*clip) + ")");
+
+        reset ({});
+        mt::StacksOptions st;
+        const int chords = mt::stacks (*clip, { 0.0, 16.0 }, st, cmaj);
+        check (chords == 12 && notesOf (*clip).startsWith ("60@0.000+3.920v96 64@0.000+3.920v96 67@0.000+3.920v96 57@4.000"),
+               "Stacks: I vi IV V in C, triads near middle C (" + notesOf (*clip).substring (0, 120) + "...)");
+
+        reset ({});
+        mt::euclidean (*clip, { 0.0, 4.0 }, { { 36, 3, 8, 0, 100 } }, 0.5);
+        check (notesOf (*clip) == "36@0.000+0.450v100 36@1.500+0.450v100 36@3.000+0.450v100", "Euclidean: 3 in 8 is the tresillo (" + notesOf (*clip) + ")");
+
+        reset ({});
+        mt::SeedOptions sd; sd.count = 12; sd.low = 60; sd.high = 72; sd.seed = 7;
+        mt::seedNotes (*clip, { 0.0, 8.0 }, sd, cmaj);
+        bool inScale = true, inRange = true;
+        for (auto* n : mt::allNotes (*clip)) { const int pc = n->getNoteNumber() % 12; inScale = inScale && (pc == 0 || pc == 2 || pc == 4 || pc == 5 || pc == 7 || pc == 9 || pc == 11); inRange = inRange && n->getNoteNumber() >= 60 && n->getNoteNumber() <= 72; }
+        const auto first = notesOf (*clip);
+        reset ({});
+        mt::seedNotes (*clip, { 0.0, 8.0 }, sd, cmaj);
+        check (mt::allNotes (*clip).size() == 12 && inScale && inRange && notesOf (*clip) == first, "Seed: 12 notes in C major between C4 and C5, the same again for the same seed");
+
+        reset ({});
+        const int r = mt::shapeNotes (*clip, { 0.0, 4.0 }, mt::Shape::rampUp, 60, 72, 0.5, 1.0, cmaj);
+        auto sh = mt::allNotes (*clip); mt::sortByTime (sh);
+        bool rising = true; for (size_t i = 1; i < sh.size(); ++i) rising = rising && sh[i]->getNoteNumber() >= sh[i - 1]->getNoteNumber();
+        check (r == 8 && rising, "Shape: a rising ramp, eight notes, never falling (" + notesOf (*clip) + ")");
+
+        reset ({});
+        mt::RhythmOptions ro; ro.density = 0.5; ro.seed = 3;
+        const int hits = mt::rhythm (*clip, { 0.0, 4.0 }, ro);
+        check (hits >= 4 && hits <= 14, "Rhythm: a pattern of hits at the rate (" + juce::String (hits) + " in a bar of sixteenths)");
+    }
+}
+
+#include "../src/midi/Capture.h"
+
+namespace capturetest
+{
+    inline void tests()
+    {
+        // played onsets at 96 bpm, with human timing (+/- 12 ms) and a few rests
+        for (double bpm : { 96.0, 128.0, 82.0 })
+        {
+            std::vector<std::pair<double, int>> onsets;
+            juce::Random r (7);
+            const double beat = 60.0 / bpm;
+            const int pattern[] = { 0, 2, 3, 4, 6, 8, 10, 11, 12, 14, 16, 18, 19, 20, 22, 24, 26, 28, 30 };     // sixteenths
+            for (int k : pattern)
+                onsets.push_back ({ 1.37 + k * beat / 4.0 * 2.0 + (r.nextDouble() - 0.5) * 0.024, k % 4 == 0 ? 110 : 80 });
+            const double found = tonkori::capture::detectTempo (onsets);
+            check (std::abs (found - bpm) < 1.0, "Capture MIDI: the tempo of a played phrase at " + juce::String (bpm, 0) + " bpm is found (" + juce::String (found, 1) + ")");
+        }
+    }
+}

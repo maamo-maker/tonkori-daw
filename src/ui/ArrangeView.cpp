@@ -2648,7 +2648,10 @@ public:
 
         if (auto* mc = dynamic_cast<te::MidiClip*> (hit.clip); mc != nullptr && vs.openMidiEditor)
         {
-            vs.openMidiEditor (*mc, 0);
+            // several MIDI clips selected, this one among them: they open together (Live's multi-clip editing)
+            if (vs.selection.isSelected (mc) && vs.selection.getSelectedObjects().getItemsOfType<te::MidiClip>().size() > 1 && vs.runCommand)
+                vs.runCommand ("Open Piano Roll");
+            else vs.openMidiEditor (*mc, 0);
             return;
         }
 

@@ -1,0 +1,29 @@
+--- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+@@ -696,10 +696,15 @@
+     const auto channels = generateMPE ? juce::Range<int> (2, 15)
+                                       : juce::Range<int>::withStartAndLength (clip.getMidiChannel().getChannelNumber(), 1);
+ 
++    // Tonkori: notes with a chance, a velocity range or a probability group play a different variation each pass:
++    // the clip says how many to make (the step clip's way), and each export rolls its own dice
++    const int numVariations = juce::jlimit (1, 128, (int) clip.state.getProperty ("tkNoteVariants", 1));
++
+     if (timeBase == MidiList::TimeBase::beatsRaw)
+     {
+         std::vector<juce::MidiMessageSequence> sequences;
+-        sequences.emplace_back (clip.getSequence().exportToPlaybackMidiSequence (clip, timeBase, generateMPE));
++        for (int v = 0; v < numVariations; ++v)
++            sequences.emplace_back (clip.getSequence().exportToPlaybackMidiSequence (clip, timeBase, generateMPE));
+         const auto clipBeatRange = role == ClipRole::launcher ? getLauncherContentRange (clip)
+                                                               : BeatRange (clip.getStartBeat(), clip.getEndBeat());
+ 
+@@ -730,7 +735,8 @@
+     const juce::Range<double> editTimeRange { clipTimeRange.getStart().inSeconds(), clipTimeRange.getEnd().inSeconds() };
+ 
+     std::vector<juce::MidiMessageSequence> sequences;
+-    sequences.emplace_back (clip.getSequenceLooped().exportToPlaybackMidiSequence (clip, timeBase, generateMPE));
++    for (int v = 0; v < numVariations; ++v)
++        sequences.emplace_back (clip.getSequenceLooped().exportToPlaybackMidiSequence (clip, timeBase, generateMPE));
+ 
+     return graph::makeNode<MidiNode> (std::move (sequences),
+                                       timeBase,

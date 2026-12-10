@@ -2,6 +2,7 @@
 // MIDI editor, part 3: the editor itself (toolbar, views, MIDI tools, keys) and its window.
 
 #include "midi/MidiEditorViews.h"
+#include "midi/MidiToolsPanel.h"
 
 namespace tonkori::midiedit
 {
@@ -9,7 +10,7 @@ namespace tonkori::midiedit
     {
     public:
         MidiEditor (te::MidiClip& clip, View startView) : state (clip), ruler (state), keys (state), grid (state), lane (state),
-                                                          drumLabels (state), drums (state), score (state)
+                                                          drumLabels (state), drums (state), score (state), panel (state)
         {
             state.view = startView;
             state.addChangeListener (this);
@@ -64,14 +65,31 @@ namespace tonkori::midiedit
             toolsButton.setTooltip ("MIDI tools: quantise, humanise, legato, transpose, velocity, chords, arpeggiate and more");
             laneBox.onChange = [this]
             {
-                static const int types[] = { -1, 1, 11, 64, 7, 10, 74, 2, te::MidiControllerEvent::pitchWheelType, te::MidiControllerEvent::channelPressureType };
-                state.lane = types[juce::jlimit (0, 9, laneBox.getSelectedItemIndex())];
+                const auto types = laneTypes();
+                state.lane = types[(size_t) juce::jlimit (0, (int) types.size() - 1, laneBox.getSelectedItemIndex())];
                 state.changed();
             };
-            for (int t : { -1, 1, 11, 64, 7, 10, 74, 2, (int) te::MidiControllerEvent::pitchWheelType, (int) te::MidiControllerEvent::channelPressureType })
+            for (int t : laneTypes())
                 laneBox.addItem (ControllerLane::laneName (t), laneBox.getNumItems() + 1);
             laneBox.setSelectedItemIndex (0, juce::dontSendNotification);
             laneBox.setTooltip ("What the lane under the notes shows and edits");
+            panelButton.setClickingTogglesState (true);
+            panelButton.setToggleState (true, juce::dontSendNotification);
+            panelButton.setTooltip ("The notes panel: velocity, range and chance of the selection; Transform and Generate (Live's MIDI Tools)");
+            panelButton.onClick = [this] { panel.setVisible (panelButton.getToggleState()); resized(); };
+            popButton.setTooltip ("Open the editor in a window of its own, or dock it under the arrangement (Cmd-Opt-E: larger)");
+            popButton.onClick = [this] { if (onPopOut) onPopOut(); };
+            scaleKeyButton.setClickingTogglesState (true);
+            scaleKeyButton.setToggleState (true, juce::dontSendNotification);
+            scaleKeyButton.setTooltip ("Highlight the scale's rows (K). Fold to the scale: G");
+            scaleKeyButton.onClick = [this] { state.highlightScale = scaleKeyButton.getToggleState(); state.changed(); };
+            panel.onApplied = [this] { grab(); };
+            addAndMakeVisible (panel);
+            for (auto* c : std::initializer_list<juce::Component*> { &panelButton, &popButton, &scaleKeyButton })
+            {
+                c->setWantsKeyboardFocus (false);
+                addAndMakeVisible (c);
+            }
             for (auto* c : std::initializer_list<juce::Component*> { &gridBox, &snapButton, &keyBox, &scaleBox, &foldButton, &ghostButton, &toolsButton, &info, &laneBox })
             {
                 c->setWantsKeyboardFocus (false);
@@ -94,6 +112,34 @@ namespace tonkori::midiedit
 
         te::MidiClip* getClip() const { return state.clip.get(); }
         void showView (View v) { viewButtons[(int) v]->triggerClick(); }
+        EditorState& getState() { return state; }
+
+        /** Live's multi-clip editing: more clips shown (and edited) with this one, up to eight. */
+        void addClips (const std::vector<te::MidiClip*>& more)
+        {
+            for (auto* c : more)
+                if (c != nullptr && c != state.clip.get() && state.others.size() < 7) state.others.push_back (c);
+            state.changed();
+        }
+
+        /** The host's: move the editor between its dock and a window. */
+        std::function<void()> onPopOut;
+        /** The host's: Cmd-Opt-E, the docked editor larger or back. */
+        std::function<void()> onMaximise;
+        void setDocked (bool d) { popButton.setButtonText (d ? "Window" : "Dock"); }
+
+        void grab() { grid.grabKeyboardFocus(); }
+
+        /** Shows the clip as it opens: its length across, its notes down (Live opens on the clip). */
+        void fitOnOpen()
+        {
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MidiEditor> (this)]
+            {
+                if (safe == nullptr) return;
+                safe->state.fitTime();
+                safe->state.fitPitches();
+            });
+        }
 
         void paint (juce::Graphics& g) override
         {
@@ -115,6 +161,8 @@ namespace tonkori::midiedit
         {
             auto r = getLocalBounds();
             auto bar = r.removeFromTop (toolbarH).reduced (6, 5);
+            panelButton.setBounds (bar.removeFromLeft (52)); bar.removeFromLeft (6);
+            popButton.setBounds (bar.removeFromRight (64)); bar.removeFromRight (6);
             for (auto* b : viewButtons) { b->setBounds (bar.removeFromLeft (74)); bar.removeFromLeft (1); }
             bar.removeFromLeft (10);
             for (auto* b : toolButtons) { b->setBounds (bar.removeFromLeft (54)); bar.removeFromLeft (1); }
@@ -122,50 +170,118 @@ namespace tonkori::midiedit
             gridBox.setBounds (bar.removeFromLeft (92)); bar.removeFromLeft (3);
             snapButton.setBounds (bar.removeFromLeft (46)); bar.removeFromLeft (10);
             keyBox.setBounds (bar.removeFromLeft (54)); bar.removeFromLeft (3);
-            scaleBox.setBounds (bar.removeFromLeft (118)); bar.removeFromLeft (8);
+            scaleBox.setBounds (bar.removeFromLeft (118)); bar.removeFromLeft (3);
+            scaleKeyButton.setBounds (bar.removeFromLeft (26)); bar.removeFromLeft (8);
             foldButton.setBounds (bar.removeFromLeft (44)); bar.removeFromLeft (3);
             ghostButton.setBounds (bar.removeFromLeft (56)); bar.removeFromLeft (10);
             toolsButton.setBounds (bar.removeFromLeft (92)); bar.removeFromLeft (10);
             laneBox.setBounds (bar.removeFromLeft (150));
             info.setBounds (bar);
+            if (panel.isVisible()) panel.setBounds (r.removeFromLeft (232));
             content = r;
             layoutViews();
         }
 
+        /** Live 12's keys in its MIDI note editor, and a few from Logic and Cubase where Live has none. */
         bool keyPressed (const juce::KeyPress& k) override
         {
+            namespace mt = tonkori::midi;
             auto sel = state.selection();
             const auto mods = k.getModifiers();
             const int code = k.getKeyCode();
-            auto act = [this] (const juce::String& what, std::function<void()> f) { state.begin (what); f(); return true; };
+            const bool cmd = mods.isCommandDown(), shift = mods.isShiftDown(), opt = mods.isAltDown();
+            auto act = [this] (const juce::String& what, std::function<void()> f) { state.begin (what); f(); state.changed(); return true; };
+            const auto chr = juce::CharacterFunctions::toUpperCase (k.getTextCharacter());
+
+            if (code == juce::KeyPress::escapeKey) { state.clearSelection(); state.timeSel.reset(); state.changed(); return true; }
             if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey)
                 return act ("Delete notes", [this, sel] { for (auto* n : sel) state.seq().removeNote (*n, state.um()); });
+
+            // Up / down: transpose (a scale degree when a scale is set and shown, as Live 12 does); Shift: an octave.
+            // Opt-up / down: velocity (Logic)
             if (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey)
-                return act ("Transpose", [this, sel, code, mods]
+            {
+                const int dir = code == juce::KeyPress::upKey ? 1 : -1;
+                if (opt) return act ("Velocity", [this, sel, dir, shift] { mt::offsetVelocity (*state.clip, sel, dir * (shift ? 1 : 5)); });
+                return act ("Transpose", [this, sel, dir, shift]
                 {
-                    mt::transpose (*state.clip, sel, (code == juce::KeyPress::upKey ? 1 : -1) * (mods.isShiftDown() ? 12 : 1));
+                    if (shift) mt::transpose (*state.clip, sel, 12 * dir);
+                    else if (state.scale.type != 0 && state.highlightScale) mt::transposeInScale (*state.clip, sel, dir, state.scale);
+                    else mt::transpose (*state.clip, sel, dir);
                     if (! sel.empty()) state.audition (sel.front()->getNoteNumber(), sel.front()->getVelocity(), 160);
                 });
+            }
+            // Left / right: move by the grid; Shift: longer / shorter by the grid; Cmd: nudge off the grid (Live)
             if ((code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey) && ! sel.empty())
             {
-                const double step = (mods.isShiftDown() ? state.barBeats() : state.grid()) * (code == juce::KeyPress::leftKey ? -1 : 1);
-                if (mods.isAltDown())
-                    return act ("Note length", [this, sel, step] { for (auto* n : sel) mt::set (*state.clip, n, mt::start (n), juce::jmax (state.grid() * 0.25, mt::length (n) + step)); });
-                return act ("Nudge notes", [this, sel, step] { for (auto* n : sel) mt::set (*state.clip, n, mt::start (n) + step, mt::length (n)); });
+                const double dir = code == juce::KeyPress::leftKey ? -1.0 : 1.0;
+                if (shift || opt)
+                    return act ("Note length", [this, sel, dir] { for (auto* n : sel) mt::set (*state.clip, n, mt::start (n), juce::jmax (state.grid() * 0.25, mt::length (n) + dir * state.grid())); });
+                const double step = cmd ? state.grid() / 16.0 : state.grid();
+                return act ("Nudge notes", [this, sel, step, dir] { for (auto* n : sel) mt::set (*state.clip, n, juce::jmax (-state.contentStart(), mt::start (n) + dir * step), mt::length (n)); });
             }
-            if (mods.isCommandDown() && code == 'A') { state.selectAll(); return true; }
-            if (mods.isCommandDown() && code == 'D') return act ("Duplicate notes", [this] { duplicate(); });
-            if (mods.isCommandDown() && code == 'C') { copy(); return true; }
-            if (mods.isCommandDown() && code == 'X') { copy(); return act ("Cut notes", [this, sel] { for (auto* n : sel) state.seq().removeNote (*n, state.um()); }); }
-            if (mods.isCommandDown() && code == 'V') return act ("Paste notes", [this] { paste(); });
-            if (mods.isCommandDown() && code == 'Z') { mods.isShiftDown() ? state.edit.getUndoManager().redo() : state.edit.getUndoManager().undo(); return true; }
-            if (! mods.isAnyModifierKeyDown())
+            if (code == juce::KeyPress::pageUpKey || code == juce::KeyPress::pageDownKey)
             {
-                if (code == 'Q') return act ("Quantise", [this, sel] { mt::QuantiseOptions o; o.grid = state.grid(); mt::quantise (*state.clip, sel, o); });
-                if (code == 'L') return act ("Legato", [this, sel] { mt::legato (*state.clip, sel); });
-                if (code == 'G') return act ("Glue", [this, sel] { mt::glue (*state.clip, sel); });
-                if (code >= '1' && code <= '4') { toolButtons[code - '1']->triggerClick(); return true; }
-                if (code == 'B') { toolButtons[state.tool == Tool::draw ? 0 : 1]->triggerClick(); return true; }
+                state.topPitch = juce::jlimit (8, 127, state.topPitch + (code == juce::KeyPress::pageUpKey ? 12 : -12));
+                state.changed();
+                return true;
+            }
+
+            if (cmd && opt && chr == 'E') { if (onMaximise) onMaximise(); return true; }
+            if (cmd)
+            {
+                switch (chr)
+                {
+                    case 'A': state.selectAll(); return true;
+                    case 'D': return act ("Duplicate notes", [this] { duplicate(); });
+                    case 'C': copy(); return true;
+                    case 'X': copy(); return act ("Cut notes", [this, sel] { for (auto* n : sel) state.seq().removeNote (*n, state.um()); });
+                    case 'V': return act ("Paste notes", [this] { paste(); });
+                    case 'Z': shift ? state.edit.getUndoManager().redo() : state.edit.getUndoManager().undo(); return true;
+                    case 'J':
+                        if (opt) return act ("Fit to time range", [this, sel] { fitToTimeRange (sel); });
+                        return act ("Join notes", [this, sel] { mt::join (*state.clip, sel); });
+                    case 'E': return act ("Split notes", [this, sel] { splitNotes (sel); });
+                    case 'U':
+                        if (shift) { showQuantiseSettings(); return true; }
+                        return act ("Quantise", [this, sel] { quantiseWithSettings (sel); });
+                    case 'G':
+                        return act (shift ? "Ungroup notes" : "Group notes", [this, sel, shift]
+                        {
+                            const int g = shift ? 0 : notevar::nextGroup (state.seq());
+                            for (auto* n : sel) notevar::setGroup (*n, g, state.um());
+                            state.variationChanged();
+                        });
+                    case 'F': showFindAndSelect(); return true;
+                    case '1': state.gridIndex = narrowerGrid (state.gridIndex); gridBox.setSelectedItemIndex (state.gridIndex, juce::dontSendNotification); state.changed(); return true;
+                    case '2': state.gridIndex = widerGrid (state.gridIndex); gridBox.setSelectedItemIndex (state.gridIndex, juce::dontSendNotification); state.changed(); return true;
+                    case '3': state.gridIndex = tripletOf (state.gridIndex); gridBox.setSelectedItemIndex (state.gridIndex, juce::dontSendNotification); state.changed(); return true;
+                    case '4': snapButton.triggerClick(); return true;
+                    default: break;
+                }
+                return false;
+            }
+
+            if (! mods.isAnyModifierKeyDown() || shift)
+            {
+                switch (chr)
+                {
+                    case 'B': toolButtons[state.tool == Tool::draw ? 0 : 1]->triggerClick(); return true;          // draw mode
+                    case 'E': toolButtons[state.tool == Tool::split ? 0 : 3]->triggerClick(); return true;         // split tool
+                    case '0': return act ("Deactivate notes", [this, sel] { mt::toggleDeactivated (*state.clip, sel); });
+                    case 'F': foldButton.triggerClick(); return true;
+                    case 'K': scaleKeyButton.triggerClick(); return true;
+                    case 'G': state.foldToScale = ! state.foldToScale; state.changed(); return true;
+                    case 'N': state.focus = ! state.focus; state.changed(); return true;               // Focus: only the front clip
+                    case 'Z': state.zoomToSelection(); return true;
+                    case 'X': state.fitTime(); state.fitPitches(); return true;
+                    case '+': case '=': state.zoomBy (1.4, state.viewStart + state.viewWidth / state.pxPerBeat * 0.5); return true;
+                    case '-': state.zoomBy (1.0 / 1.4, state.viewStart + state.viewWidth / state.pxPerBeat * 0.5); return true;
+                    case 'Q': return act ("Quantise", [this, sel] { quantiseWithSettings (sel); });
+                    case 'L': return act ("Legato", [this, sel] { mt::legato (*state.clip, sel); });
+                    case '1': case '2': case '3': case '4': toolButtons[chr - '1']->triggerClick(); return true;
+                    default: break;
+                }
                 if (code == juce::KeyPress::spaceKey)
                 {
                     auto& t = state.edit.getTransport();
@@ -174,6 +290,139 @@ namespace tonkori::midiedit
                 }
             }
             return false;
+        }
+
+        /** Cmd-E: the selected notes split where the time selection starts and ends, else at the playhead, else
+            each in two (Live's split). */
+        void splitNotes (const mt::Notes& sel)
+        {
+            if (state.timeSel)
+            {
+                mt::splitAt (*state.clip, sel, state.contentBeatOf (state.timeSel->getStart()));
+                mt::splitAt (*state.clip, state.selection().empty() ? sel : state.selection(), state.contentBeatOf (state.timeSel->getEnd()));
+                return;
+            }
+            const double ph = state.contentBeatOf (state.playheadEditBeat());
+            bool any = false;
+            for (auto* n : mt::orAll (*state.clip, sel)) any = any || (ph > mt::start (n) + 1e-6 && ph < mt::start (n) + mt::length (n) - 1e-6);
+            if (any) { mt::splitAt (*state.clip, sel, ph); return; }
+            for (auto* n : mt::orAll (*state.clip, sel)) mt::splitAt (*state.clip, { n }, mt::start (n) + mt::length (n) * 0.5);
+        }
+
+        /** Cmd-Opt-J: the notes fill the time selection. */
+        void fitToTimeRange (const mt::Notes& sel)
+        {
+            if (! state.timeSel) return;
+            mt::fitToRange (*state.clip, sel, { state.contentBeatOf (state.timeSel->getStart()), state.contentBeatOf (state.timeSel->getEnd()) });
+        }
+
+        void quantiseWithSettings (const mt::Notes& sel)
+        {
+            mt::QuantiseOptions o;
+            const auto& q = state.quantise;
+            o.grid = q.gridIndex < 0 ? state.grid() : mt::grids()[(size_t) q.gridIndex].beats;
+            o.starts = q.starts; o.ends = q.ends; o.strength = q.amount; o.swing = q.swing;
+            mt::quantise (*state.clip, sel, o);
+        }
+
+        static int narrowerGrid (int i) { static const int next[] = { 1, 2, 3, 4, 5, 6, 6, 8, 9, 9, 3, 4, 5 }; return next[juce::jlimit (0, 12, i)]; }
+        static int widerGrid (int i)    { static const int prev[] = { 0, 0, 1, 2, 3, 4, 5, 7, 7, 8, 1, 2, 3 }; return prev[juce::jlimit (0, 12, i)]; }
+        static int tripletOf (int i)    { static const int t[] = { 7, 7, 7, 8, 9, 9, 9, 2, 3, 4, 7, 8, 9 }; return t[juce::jlimit (0, 12, i)]; }
+
+        /** Cmd-Shift-U: Live's quantise settings: grid, starts / ends, amount, swing. */
+        void showQuantiseSettings()
+        {
+            auto* aw = new juce::AlertWindow ("Quantise Settings", "Cmd-U quantises the selection (or every note) with these.", juce::MessageBoxIconType::NoIcon, this);
+            juce::StringArray grids { "The editor's grid" };
+            for (auto& g : mt::grids()) grids.add (g.name);
+            aw->addComboBox ("grid", grids, "Grid");
+            aw->getComboBoxComponent ("grid")->setSelectedItemIndex (state.quantise.gridIndex + 1);
+            aw->addComboBox ("what", { "Note starts", "Note ends", "Starts and ends" }, "Quantise");
+            aw->getComboBoxComponent ("what")->setSelectedItemIndex (state.quantise.starts && state.quantise.ends ? 2 : state.quantise.ends ? 1 : 0);
+            aw->addTextEditor ("amount", juce::String (juce::roundToInt (state.quantise.amount * 100.0)), "Amount (%)");
+            aw->addTextEditor ("swing", juce::String (juce::roundToInt (state.quantise.swing * 100.0)), "Swing (%)");
+            aw->addButton ("Quantise", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            aw->addButton ("Keep", 2);
+            aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MidiEditor> (this), aw] (int r)
+            {
+                if (r == 0 || safe == nullptr) return;
+                auto& q = safe->state.quantise;
+                q.gridIndex = aw->getComboBoxComponent ("grid")->getSelectedItemIndex() - 1;
+                const int what = aw->getComboBoxComponent ("what")->getSelectedItemIndex();
+                q.starts = what != 1; q.ends = what >= 1;
+                q.amount = juce::jlimit (0, 100, aw->getTextEditorContents ("amount").getIntValue()) / 100.0;
+                q.swing = juce::jlimit (0, 100, aw->getTextEditorContents ("swing").getIntValue()) / 100.0;
+                if (r == 1)
+                {
+                    safe->state.begin ("Quantise");
+                    safe->quantiseWithSettings (safe->state.selection());
+                    safe->state.changed();
+                }
+            }), true);
+        }
+
+        /** Cmd-F: Live 12's Find and Select Notes: by pitch, velocity, chance, length and position; new, add or narrow. */
+        void showFindAndSelect()
+        {
+            auto* aw = new juce::AlertWindow ("Find and Select Notes", "Notes that meet every condition.", juce::MessageBoxIconType::NoIcon, this);
+            aw->addTextEditor ("pitch", "C-1 - G9", "Pitch range (names or numbers, e.g. C3 - C4)");
+            aw->addTextEditor ("vel", "1 - 127", "Velocity range");
+            aw->addTextEditor ("chance", "0 - 100", "Chance range (%)");
+            aw->addTextEditor ("len", "0 - 999", "Length range (beats)");
+            aw->addComboBox ("pos", { "Anywhere", "On the grid", "Off the grid", "On the beat", "Off the beat" }, "Position");
+            aw->addComboBox ("scale", { "In or out of the scale", "In the scale", "Out of the scale" }, "Scale");
+            aw->addComboBox ("mode", { "New selection", "Add to the selection", "Within the selection" }, "Selection");
+            aw->addButton ("Select", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MidiEditor> (this), aw] (int r)
+            {
+                if (r == 0 || safe == nullptr) return;
+                auto& st = safe->state;
+                auto range = [] (const juce::String& t, double lo, double hi, bool pitch)
+                {
+                    auto parts = juce::StringArray::fromTokens (t.replace (" to ", "-").replace ("..", "-"), "-", {});
+                    parts.trim(); parts.removeEmptyStrings();
+                    auto val = [pitch] (const juce::String& x) -> double
+                    {
+                        if (pitch && x.containsAnyOf ("ABCDEFGabcdefg")) return (double) notes::parseNoteName (x);
+                        return x.getDoubleValue();
+                    };
+                    // "C-2 - G8": names with negative octaves keep their minus sign
+                    if (pitch && t.contains (" - ")) { auto p2 = juce::StringArray::fromTokens (t, " ", {}); p2.removeString ("-"); p2.removeEmptyStrings(); if (p2.size() == 2) parts = p2; }
+                    if (parts.size() >= 2) return juce::Range<double> (juce::jmin (val (parts[0]), val (parts[1])), juce::jmax (val (parts[0]), val (parts[1])));
+                    if (parts.size() == 1) return juce::Range<double> (val (parts[0]), val (parts[0]));
+                    return juce::Range<double> (lo, hi);
+                };
+                const auto pr = range (aw->getTextEditorContents ("pitch"), 0, 127, true);
+                const auto vr = range (aw->getTextEditorContents ("vel"), 1, 127, false);
+                const auto cr = range (aw->getTextEditorContents ("chance"), 0, 100, false);
+                const auto lr = range (aw->getTextEditorContents ("len"), 0, 1e9, false);
+                const int pos = aw->getComboBoxComponent ("pos")->getSelectedItemIndex();
+                const int sc = aw->getComboBoxComponent ("scale")->getSelectedItemIndex();
+                const int mode = aw->getComboBoxComponent ("mode")->getSelectedItemIndex();
+                auto matches = [&] (te::MidiNote* n)
+                {
+                    const double eb = st.editBeatOf (mt::start (n));
+                    const bool onGrid = std::abs (eb / st.grid() - std::round (eb / st.grid())) < 1e-6;
+                    const bool onBeat = std::abs (eb - std::round (eb)) < 1e-6;
+                    return n->getNoteNumber() >= pr.getStart() && n->getNoteNumber() <= pr.getEnd()
+                        && n->getVelocity() >= vr.getStart() && n->getVelocity() <= vr.getEnd()
+                        && notevar::chanceOf (*n) * 100.0 >= cr.getStart() - 1e-6 && notevar::chanceOf (*n) * 100.0 <= cr.getEnd() + 1e-6
+                        && mt::length (n) >= lr.getStart() - 1e-9 && mt::length (n) <= lr.getEnd() + 1e-9
+                        && (pos == 0 || (pos == 1 && onGrid) || (pos == 2 && ! onGrid) || (pos == 3 && onBeat) || (pos == 4 && ! onBeat))
+                        && (sc == 0 || (sc == 1 && st.inScale (n->getNoteNumber())) || (sc == 2 && ! st.inScale (n->getNoteNumber())));
+                };
+                std::set<te::MidiNote*> next;
+                if (mode == 1) next = st.selected;
+                for (auto* n : st.seq().getNotes())
+                {
+                    if (mode == 2 && ! st.isSelected (n)) continue;
+                    if (matches (n)) next.insert (n);
+                }
+                st.selected = next;
+                st.changed();
+            }), true);
         }
 
     private:
@@ -188,6 +437,14 @@ namespace tonkori::midiedit
         juce::OwnedArray<juce::TextButton> viewButtons, toolButtons;
         juce::ComboBox gridBox, keyBox, scaleBox, laneBox;
         juce::TextButton snapButton { "Snap" }, foldButton { "Fold" }, ghostButton { "Ghosts" }, toolsButton { "MIDI Tools" };
+        juce::TextButton panelButton { "Notes" }, popButton { "Window" }, scaleKeyButton { "K" };
+        ToolsPanel panel;
+
+        static std::vector<int> laneTypes()
+        {
+            return { EditorState::laneVelocity, EditorState::laneChance, EditorState::laneRelease, 1, 11, 64, 7, 10, 74, 2,
+                     (int) te::MidiControllerEvent::pitchWheelType, (int) te::MidiControllerEvent::channelPressureType };
+        }
         juce::Label info;
         juce::Rectangle<int> content;
         static constexpr int toolbarH = 36, laneH = 110, rulerH = 22;
@@ -426,12 +683,59 @@ namespace tonkori::midiedit
     };
 
     //==============================================================================
+    /** Live's clip view: the editor docked under the arrangement, its top edge dragged to make it taller. */
+    class ClipDock : public juce::Component
+    {
+    public:
+        ClipDock() { addAndMakeVisible (handle); handle.dock = this; }
+
+        void setEditor (std::unique_ptr<MidiEditor> e)
+        {
+            editor = std::move (e);
+            if (editor != nullptr) { addAndMakeVisible (*editor); editor->setDocked (true); }
+            resized();
+        }
+        MidiEditor* getEditor() const { return editor.get(); }
+
+        /** The host's: the dock asks for a height (it is dragged). */
+        std::function<void (int)> onHeightChange;
+
+        void resized() override
+        {
+            auto r = getLocalBounds();
+            handle.setBounds (r.removeFromTop (6));
+            if (editor != nullptr) editor->setBounds (r);
+        }
+
+        void paint (juce::Graphics& g) override { g.fillAll (colours::panel); }
+
+    private:
+        struct Handle : public juce::Component
+        {
+            ClipDock* dock = nullptr;
+            int startH = 0;
+            void paint (juce::Graphics& g) override
+            {
+                g.fillAll (colours::panelHi);
+                g.setColour (colours::lineStrong);
+                g.drawHorizontalLine (0, 0.0f, (float) getWidth());
+                g.setColour (colours::textFaint);
+                g.fillRoundedRectangle (getLocalBounds().toFloat().withSizeKeepingCentre (36.0f, 2.0f), 1.0f);
+            }
+            void mouseEnter (const juce::MouseEvent&) override { setMouseCursor (juce::MouseCursor::UpDownResizeCursor); }
+            void mouseDown (const juce::MouseEvent&) override { startH = dock->getHeight(); }
+            void mouseDrag (const juce::MouseEvent& e) override { if (dock->onHeightChange) dock->onHeightChange (startH - e.getDistanceFromDragStartY()); }
+        } handle;
+        std::unique_ptr<MidiEditor> editor;
+    };
+
+    //==============================================================================
     /** The editor's window: one at a time, retargeted to whichever MIDI clip is opened. */
     class MidiEditorWindow : public juce::DocumentWindow
     {
     public:
-        MidiEditorWindow (te::MidiClip& clip, View v, juce::KeyListener* transportKeys)
-            : juce::DocumentWindow ("MIDI Editor", colours::panel, juce::DocumentWindow::allButtons)
+        MidiEditorWindow (te::MidiClip& clip, View v, juce::KeyListener* transportKeys, std::function<void()> dockIt = {})
+            : juce::DocumentWindow ("MIDI Editor", colours::panel, juce::DocumentWindow::allButtons), dock (std::move (dockIt))
         {
             setUsingNativeTitleBar (true);
             setResizable (true, false);
@@ -446,7 +750,10 @@ namespace tonkori::midiedit
             if (editor == nullptr || editor->getClip() != &clip)
             {
                 editor = new MidiEditor (clip, v);
+                editor->setDocked (false);
+                editor->onPopOut = [this] { if (dock) juce::MessageManager::callAsync ([d = dock] { d(); }); };
                 setContentOwned (editor, false);
+                editor->fitOnOpen();
             }
             else editor->showView (v);
             setName ("MIDI Editor  -  " + clip.getName() + (clip.getTrack() ? "  (" + clip.getTrack()->getName() + ")" : juce::String()));
@@ -458,8 +765,10 @@ namespace tonkori::midiedit
         void closeButtonPressed() override { setVisible (false); }
 
         te::MidiClip* getClip() const { return editor != nullptr ? editor->getClip() : nullptr; }
+        MidiEditor* getEditor() const { return editor; }
 
     private:
         MidiEditor* editor = nullptr;   // owned by the window
+        std::function<void()> dock;
     };
 }
