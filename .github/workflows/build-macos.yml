@@ -36,6 +36,9 @@ jobs:
       - name: Build FFmpeg for video (static, LGPL; cached after the first run)
         run: bash scripts/build-ffmpeg.sh
 
+      - name: Mac-only compile traps (seconds, before the long build)
+        run: scripts/check-mac-traps.sh
+
       - name: Compiler cache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
