@@ -50,6 +50,7 @@
 #include "model/TrackSafe.h"
 #include "model/BatchRename.h"
 #include "model/StemPoly.h"
+#include "engine/LiveMeasure.h"
 #include "engine/Power.h"
 #include "ui/PowerPanel.h"
 #include "ui/AssistantPanel.h"
@@ -100,7 +101,7 @@ namespace Cmd
     {
         // File
         newSet = 0x2000, openSet, save, saveAs, exportAudio, importAudio, settings, pluginList, fullScreen,
-        importVideo, exportStems, exportVideo, removeVideo, videoWindow, shortcutSettings, latencySettings, loudnessWindow, markerList,
+        importVideo, exportStems, exportVideo, removeVideo, videoWindow, shortcutSettings, latencySettings, loudnessWindow, liveLoudness, markerList,
         heal, trimStartToCursor, trimEndToCursor, trimToSelection, crossfadeEditor,
         clipGainUp, clipGainDown, toggleGainLines, clearGainLine, resetStretch,
         toggleLanes, promoteToMain, insertBus,
@@ -552,6 +553,7 @@ private:
     void renameSelection();
     void batchRename();
     void commitTracks();
+    void measureLoudnessLive();
 public:
     /** Commit (Pro Tools): each selected track rendered as it plays onto a new track under it. Returns tracks made. */
     int runCommit (bool muteSource);

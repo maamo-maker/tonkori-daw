@@ -6,6 +6,7 @@
 #include "../src/model/TrackSafe.h"
 #include "../src/model/BatchRename.h"
 #include "../src/model/StemPoly.h"
+#include "../src/engine/LiveMeasure.h"
 
 namespace polytest
 {
@@ -587,5 +588,43 @@ namespace committest
         check (src->isMuted (false), "Commit with Mute Source: the source is muted");
         um.undo();
         check (te::getAudioTracks (*edit).size() == 1 && ! src->isMuted (false), "Commit: one Undo removes the new track and unmutes the source");
+    }
+}
+
+// Build 50, row 10: the live re-render for loudness. Measured during a render with no file written, it reads
+// what Loudness Check reads on the exported file, within 0.1 LU.
+namespace livemeasuretest
+{
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        const auto file = dir.getChildFile ("live-measure.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (2);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        te::getAudioTracks (*edit)[0]->insertWaveClip ("a", safetest::tone (dir.getChildFile ("live-a.wav"), 220.0), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        auto b = te::getAudioTracks (*edit)[1]->insertWaveClip ("b", safetest::tone (dir.getChildFile ("live-b.wav"), 1500.0), { { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (2.0) }, {} }, false);
+        te::getAudioTracks (*edit)[1]->getVolumePlugin()->setVolumeDb (-7.0f);
+        // a loop over the clips: four seconds of programme
+        b->setStart (te::TimePosition::fromSeconds (1.0), false, true);
+        const te::TimeRange range (te::TimePosition(), te::TimePosition::fromSeconds (4.0));
+
+        const auto dirBefore = dir.findChildFiles (juce::File::findFiles, true).size();
+        const auto live = tonkori::livemeasure::measure (*edit, range, 48000.0);
+        const auto dirAfter = dir.findChildFiles (juce::File::findFiles, true).size();
+
+        const auto exported = renderEdit (engine, *edit, dir.getChildFile ("live-exported.wav"), 48000.0, 4.0);
+        const auto ref = tonkori::loudness::analyse (exported, 48000.0);
+        const double diff = live.loudness.integrated - ref.integrated;
+        check (live.ok && std::abs (diff) < 0.1,
+               "Live re-render: integrated loudness " + juce::String (live.loudness.integrated, 2) + " LUFS against " + juce::String (ref.integrated, 2)
+               + " LUFS on the exported file (" + juce::String (diff, 3) + " LU; within 0.1)");
+        check (std::abs (live.loudness.truePeakDb - ref.truePeakDb) < 0.1, "Live re-render: true peak within 0.1 dB of the exported file's ("
+               + juce::String (live.loudness.truePeakDb, 2) + " against " + juce::String (ref.truePeakDb, 2) + " dBTP)");
+        check (dirAfter == dirBefore, "Live re-render: no file was written (" + juce::String (dirAfter - dirBefore) + " new files)");
+        int asked = 0;
+        const auto stopped = tonkori::livemeasure::measure (*edit, range, 48000.0, [&] (double) { return ++asked < 2; });
+        check (stopped.cancelled && ! stopped.ok, "Live re-render: a Cancel stops it and gives no figure");
     }
 }

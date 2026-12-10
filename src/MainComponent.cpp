@@ -235,6 +235,7 @@ namespace
             { Cmd::toggleInspector,    "Show/Hide Inspector",     "View", { KP ('i', cmdKey | altKey, 0) } },
             { Cmd::videoWindow,        "Show/Hide Video Window",  "View", { KP ('9', cmdKey | altKey, 0) } },
             { Cmd::loudnessWindow,     "Loudness Meter",          "View", { KP ('u', cmdKey | altKey, 0) } },
+            { Cmd::liveLoudness,       "Measure Loudness (Live Re-render)...", "View", { KP ('u', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::markerList,         "Marker List",             "View", { KP ('k', cmdKey | altKey, 0) } },
 
             // Tracks
@@ -4228,6 +4229,40 @@ void MainComponent::clearSelection()
     if (view) { view->timeSelection.reset(); view->rangeTracks.clear(); view->changed(); }
 }
 
+void MainComponent::measureLoudnessLive()
+{
+    // Pyramix's Final Check re-render: the mix rendered through the master as an export would be, measured as it
+    // comes out (BS.1770: integrated, range, true peak), with no file written. The loop if it is on, else the session.
+    if (edit == nullptr) return;
+    auto& tr = edit->getTransport();
+    te::TimeRange range (0_tp, te::TimePosition::fromSeconds (edit->getLength().inSeconds()));
+    juce::String what = "the whole session";
+    if (tr.looping.get() && tr.getLoopRange().getLength().inSeconds() > 0.5) { range = tr.getLoopRange(); what = "the loop"; }
+    if (range.getLength().inSeconds() < 0.5) { statusBar.flashMessage ("Measure Loudness: there is nothing to measure yet"); return; }
+    if (tr.isPlaying()) tr.stop (false, false);
+
+    auto cancelled = std::make_shared<bool> (false);
+    auto progress = std::make_shared<double> (0.0);
+    auto* aw = new juce::AlertWindow ("Measuring loudness", "Rendering " + what + " through the master and measuring it. No file is written.",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    aw->addProgressBarComponent (*progress);
+    aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    juce::Component::SafePointer<juce::AlertWindow> window (aw);
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([cancelled] (int) { *cancelled = true; }), true);
+    const double rate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
+    const auto out = tonkori::livemeasure::measure (*edit, range, rate, [cancelled, progress] (double p) { *progress = p; return ! *cancelled; });
+    if (window != nullptr && ! *cancelled) window->exitModalState (1);
+    if (out.cancelled) { statusBar.flashMessage ("Measure Loudness: stopped"); return; }
+    if (! out.ok) { statusBar.flashMessage ("Measure Loudness: " + (out.error.isNotEmpty() ? out.error : juce::String ("the mix could not be rendered"))); return; }
+    auto fmt = [] (double v, const char* unit) { return std::isfinite (v) ? juce::String (v, 1) + " " + unit : juce::String ("silent"); };
+    const auto& l = out.loudness;
+    const auto text = "Integrated: " + fmt (l.integrated, "LUFS") + "\nLoudness range: " + juce::String (l.lra, 1) + " LU\nTrue peak: " + fmt (l.truePeakDb, "dBTP")
+                    + "\nShort-term max: " + fmt (l.shortTermMax, "LUFS") + "\nMomentary max: " + fmt (l.momentaryMax, "LUFS")
+                    + "\n\nMeasured on " + what + " (" + juce::String (range.getLength().inSeconds(), 1) + " s) in " + juce::String (out.seconds, 1) + " s, through the master's processors, with no file written.";
+    statusBar.flashMessage ("Loudness of " + what + ": " + fmt (l.integrated, "LUFS") + ", true peak " + fmt (l.truePeakDb, "dBTP"));
+    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Loudness (live re-render)", text);
+}
+
 void MainComponent::commitTracks()
 {
     if (edit == nullptr) return;
@@ -5919,6 +5954,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::removeVideo:   removeVideo(); break;
         case Cmd::videoWindow:   showVideoWindow(); break;
         case Cmd::loudnessWindow: showLoudness(); break;
+        case Cmd::liveLoudness:   measureLoudnessLive(); break;
         case Cmd::markerList:    showMarkerList(); break;
         case Cmd::heal:          healSelection(); break;
         case Cmd::consolidate:   consolidateSelection(); break;
@@ -6433,7 +6469,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help
         {

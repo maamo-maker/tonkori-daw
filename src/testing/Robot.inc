@@ -5045,6 +5045,12 @@ private:
 
     // build 49: Separate Stems on the phrase (the fast model, from TONKORI_DEMUCS_MODELS when the machine has it)
     double gridLumaDim = -1.0, gridLumaBright = -1.0;
+    int liveFilesBefore = 0;
+    int audioFolderCount()
+    {
+        const auto session = tonkori::session::editFile (*edit()).getParentDirectory();
+        return session.isDirectory() ? session.findChildFiles (juce::File::findFiles, true).size() : 0;
+    }
     int lockClips = 0;
     bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
@@ -5175,6 +5181,19 @@ private:
                return gridLumaDim >= 0 && gridLumaBright > gridLumaDim && kept && back ? juce::String()
                     : "contrast dim " + juce::String (gridLumaDim, 5) + ", bright " + juce::String (gridLumaBright, 5) + (kept ? "" : ", not kept") + (back ? "" : ", not back to standard");
            }, 600);
+        S ("View > Measure Loudness (Live Re-render): the mix is measured with no file written, and the figure is shown", [this]
+           {
+               liveFilesBefore = audioFolderCount();
+               invoke (Cmd::liveLoudness);
+           },
+           [this]
+           {
+               const auto msg = mc.statusBar.lastMessage();
+               report.add ("      " + msg);
+               const bool none = audioFolderCount() == liveFilesBefore;
+               return msg.startsWith ("Loudness of") && msg.contains ("LUFS") && none ? juce::String()
+                    : "status: " + msg + (none ? juce::String() : ", and a file was written");
+           }, 1500);
         S ("RecordLock on: Record makes no take and the transport does not record; off again, the session is as it was", [this]
            {
                lockClips = 0;
