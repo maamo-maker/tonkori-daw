@@ -46,7 +46,7 @@ namespace tonkori::safe
     inline void setSoloSafe (te::Track& t, bool on)    { t.setSoloIsolate (on); }
     inline void setMuteSafe (te::Track& t, bool on, juce::UndoManager* um)
     {
-        if (on) { if (t.isMuted (false)) t.setMute (false); t.state.setProperty (muteSafeProp, true, um); }
+        if (on) { if (t.isMuted (false)) t.state.setProperty (te::IDs::mute, false, um); t.state.setProperty (muteSafeProp, true, um); }
         else t.state.removeProperty (muteSafeProp, um);
     }
     inline void setRecordSafe (te::AudioTrack& t, bool on, juce::UndoManager* um)

@@ -538,3 +538,54 @@ namespace stempolytest
                "Multi-stem bounce: the file still opens as a normal WAV with its iXML chunk added");
     }
 }
+
+// Build 50, row 4: Commit. The committed track nulls against the source played live; the source is muted only when asked.
+namespace committest
+{
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        const auto file = dir.getChildFile ("commit.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (1);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto* src = te::getAudioTracks (*edit)[0];
+        src->setName ("Gtr");
+        src->insertWaveClip ("gtr", safetest::tone (dir.getChildFile ("commit-src.wav"), 330.0), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        // its fader, pan and an automated fade on the fader
+        auto* vp = src->getVolumePlugin();
+        vp->setVolumeDb (-4.5f);
+        vp->setPan (0.35f);
+        auto& curve = vp->volParam->getCurve();
+        curve.addPoint (te::TimePosition::fromSeconds (0.2), vp->volParam->getCurrentValue(), 0.0f, nullptr);
+        curve.addPoint (te::TimePosition::fromSeconds (0.8), te::decibelsToVolumeFaderPosition (-20.0f), 0.0f, nullptr);
+        const auto rendered = dir.getChildFile ("commit-rendered.wav");
+        const auto live = renderEdit (engine, *edit, rendered, 48000.0, 1.5);
+        auto& um = edit->getUndoManager();
+        um.beginNewTransaction ("Commit");
+        auto* copy = tonkori::trackops::placeCommit (*src, rendered, { te::TimePosition(), te::TimePosition::fromSeconds (1.5) }, false);
+        check (copy != nullptr && te::getAudioTracks (*edit).size() == 2 && te::getAudioTracks (*edit)[1] == copy && ! src->isMuted (false),
+               "Commit, source left playing: a new track right under the source, and the source is not muted");
+        if (copy == nullptr) return;
+        src->setMute (true);
+        const auto committed = renderEdit (engine, *edit, dir.getChildFile ("commit-check.wav"), 48000.0, 1.5);
+        double err = 0, ref = 0;
+        for (int c = 0; c < std::min (live.getNumChannels(), committed.getNumChannels()); ++c)
+            for (int i = 0; i < std::min (live.getNumSamples(), committed.getNumSamples()); ++i)
+            {
+                const double d = committed.getSample (c, i) - live.getSample (c, i);
+                err += d * d; ref += (double) live.getSample (c, i) * live.getSample (c, i);
+            }
+        const double db = 10.0 * std::log10 ((err + 1e-30) / (ref + 1e-30));
+        check (ref > 0 && db < -90.0, "Commit: the committed track nulls against the source played live, with its fader, pan and automation ("
+                                      + juce::String (db, 1) + " dB)");
+        um.undo();
+        um.beginNewTransaction ("Commit");
+        src->setMute (false);
+        tonkori::trackops::placeCommit (*src, rendered, { te::TimePosition(), te::TimePosition::fromSeconds (1.5) }, true);
+        check (src->isMuted (false), "Commit with Mute Source: the source is muted");
+        um.undo();
+        check (te::getAudioTracks (*edit).size() == 1 && ! src->isMuted (false), "Commit: one Undo removes the new track and unmutes the source");
+    }
+}

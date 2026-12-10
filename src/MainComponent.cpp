@@ -223,6 +223,7 @@ namespace
             { Cmd::textLarger,         "Larger Text",             "View", { KP ('=', ctrlKey | altKey, 0) } },
             { Cmd::overwriteOnDrop,    "Overwrite on Drop",       "Edit", {} },
             { Cmd::freezeTrack,        "Freeze Selected Tracks",  "Track", {} },
+            { Cmd::commitTrack,        "Commit Selected Tracks...", "Track", {} },
             { Cmd::bufferTracking,     "Tracking Buffer (lowest latency)", "Transport", {} },
             { Cmd::bufferMixing,       "Mixing Buffer (most plug-ins)",    "Transport", {} },
             { Cmd::powerWindow,        "Power...",                "View", {} },
@@ -2929,7 +2930,7 @@ void MainComponent::convertToMidi (int kindIndex)
     const bool muteSource = props().getBoolValue ("tkMidiMuteSource", false);
     if (muteSource)
     {
-        if (wholeTracks) { for (auto& [src, midi] : madeFor) src->setMute (true); }
+        if (wholeTracks) { for (auto& [src, midi] : madeFor) tonkori::trackops::muteUndoably (*src, true); }
         else for (auto* c : ok) c->setMuted (true);
     }
     selectionManager.select (made);
@@ -4225,6 +4226,62 @@ void MainComponent::clearSelection()
 {
     selectionManager.deselectAll();
     if (view) { view->timeSelection.reset(); view->rangeTracks.clear(); view->changed(); }
+}
+
+void MainComponent::commitTracks()
+{
+    if (edit == nullptr) return;
+    if (getSelectedTracks().isEmpty()) { statusBar.flashMessage ("Commit: select the tracks to commit first"); return; }
+    auto* aw = new juce::AlertWindow ("Commit", "Each selected track is rendered as it plays (its clips, plug-ins, automation, fader and pan) "
+                                      "onto a new track right under it, playing to the same place. Its sends are not copied.",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    aw->addComboBox ("source", { "Mute the source track", "Leave the source track playing" }, "Source");
+    aw->getComboBoxComponent ("source")->setSelectedItemIndex (props().getBoolValue ("tkCommitMute", true) ? 0 : 1, juce::dontSendNotification);
+    aw->addButton ("Commit", 1, KP (KP::returnKey));
+    aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
+    {
+        if (r == 0 || edit == nullptr) return;
+        const bool mute = aw->getComboBoxComponent ("source")->getSelectedItemIndex() == 0;
+        props().setValue ("tkCommitMute", mute);
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this), mute] { if (safe != nullptr) safe->runCommit (mute); });
+    }), true);
+}
+
+int MainComponent::runCommit (bool muteSource)
+{
+    if (edit == nullptr) return 0;
+    juce::Array<te::AudioTrack*> sources;
+    for (auto* t : getSelectedTracks())
+        if (auto* at = dynamic_cast<te::AudioTrack*> (t); at != nullptr && ! tonkori::groups::isGroup (*at) && ! at->getClips().isEmpty()) sources.add (at);
+    if (sources.isEmpty()) { statusBar.flashMessage ("Commit: the selected tracks have no clips"); return 0; }
+
+    // render first, change the session after: a Cancel leaves it as it was
+    struct Rendered { te::AudioTrack* source; juce::File file; te::TimeRange range; };
+    std::vector<Rendered> done;
+    const auto folder = tonkori::consolidate::audioFolder (*edit);
+    for (auto* t : sources)
+    {
+        te::TimePosition s0 = te::TimePosition::fromSeconds (1.0e9), s1;
+        for (auto* c : t->getClips()) { s0 = std::min (s0, c->getPosition().getStart()); s1 = std::max (s1, c->getPosition().getEnd()); }
+        // the tails of reverbs and delays: two seconds past the last clip
+        const te::TimeRange range (s0, s1 + te::TimeDuration::fromSeconds (2.0));
+        const auto dest = folder.getNonexistentChildFile (juce::File::createLegalFileName (t->getName()) + " commit", ".wav", false);
+        auto f = renderRange (range, dest, 32, { t }, false);
+        if (tonkori::progressWasCancelled()) { for (auto& d : done) d.file.deleteFile(); statusBar.flashMessage ("Commit cancelled: nothing changed"); return 0; }
+        if (f.existsAsFile()) done.push_back ({ t, f, range });
+    }
+    if (done.empty()) { statusBar.flashMessage ("Commit: nothing could be rendered"); return 0; }
+
+    edit->getUndoManager().beginNewTransaction ("Commit");
+    te::SelectableList made;
+    for (auto& d : done)
+        if (auto* copy = tonkori::trackops::placeCommit (*d.source, d.file, d.range, muteSource)) made.add (copy);
+    selectionManager.select (made);
+    if (view) view->changed();
+    statusBar.flashMessage ("Committed " + juce::String (made.size()) + (made.size() == 1 ? " track" : " tracks") + " under the original"
+                            + (muteSource ? "; the source is muted" : "") + ". One Undo takes it back.");
+    return made.size();
 }
 
 void MainComponent::batchRename()
@@ -5795,6 +5852,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::takeNote:      addTakeNote(); break;
         case Cmd::takeLog:       showTakeLog(); break;
         case Cmd::freezeTrack:     freezeSelectedTracks(); break;
+        case Cmd::commitTrack:     commitTracks(); break;
         case Cmd::bufferTracking:  setBufferMode (false); break;
         case Cmd::bufferMixing:    setBufferMode (true); break;
         case Cmd::powerWindow:     showPowerWindow(); break;
@@ -6233,7 +6291,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Activate / Deactivate", { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,
                                                Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });
             m.addSeparator();
-            add (m, { Cmd::freezeTrack });
+            add (m, { Cmd::freezeTrack, Cmd::commitTrack });
             m.addSeparator();
             add (m, { Cmd::toggleLanes, Cmd::removeVideo });
             break;

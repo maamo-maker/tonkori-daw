@@ -106,7 +106,7 @@ namespace Cmd
         toggleLanes, promoteToMain, insertBus,
         addMarker, prevMarker, nextMarker, preRollToggle, postRollToggle, countInToggle, insertMarkerToEnd, stopOnly,
         // Edit
-        undo, redo, cut, copy, paste, duplicate, deleteSel, selectAll, clearSelection, rename, batchRename,
+        undo, redo, cut, copy, paste, duplicate, deleteSel, selectAll, clearSelection, rename, batchRename, commitTrack,
         splitClip, insertSilence, deleteTime, createFades, deleteFades, reverseClip,
         nudgeLeft, nudgeRight, deactivate, fadeEditor, toggleClipFades, toggleAutoFade, spotClip,
         // Tools / modes / grid
@@ -551,6 +551,11 @@ private:
     void clearSelection();
     void renameSelection();
     void batchRename();
+    void commitTracks();
+public:
+    /** Commit (Pro Tools): each selected track rendered as it plays onto a new track under it. Returns tracks made. */
+    int runCommit (bool muteSource);
+private:
     void splitAtCursor();
     void insertSilence();
     void deleteTime();

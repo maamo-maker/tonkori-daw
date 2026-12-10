@@ -28,6 +28,12 @@ namespace tonkori::trackops
         else t.state.setProperty (commentProp, clean, um);
     }
 
+    /** Mutes a track as one step of the undo history (the engine's own setMute is outside it). */
+    inline void muteUndoably (te::Track& t, bool mute)
+    {
+        if (t.isMuted (false) != mute) t.state.setProperty (te::IDs::mute, mute, &t.edit.getUndoManager());
+    }
+
     struct DuplicateOptions
     {
         bool comments = true;     // the track's comment
@@ -65,6 +71,25 @@ namespace tonkori::trackops
                         ac->setTimeStretchMode (te::TimeStretcher::defaultMode);
                 }
         return copy;
+    }
+
+    /** Commit's second half: a new track right under `source` with the rendered file at `range`, playing to the
+        same place (and in the same group). The fader and pan are in the audio, so the copy's sit at unity and
+        centre. The source is muted only when asked. Call inside an undo transaction. */
+    inline te::AudioTrack* placeCommit (te::AudioTrack& source, const juce::File& rendered, te::TimeRange range, bool muteSource)
+    {
+        auto& edit = source.edit;
+        auto copy = edit.insertNewAudioTrack (te::TrackInsertPoint (source.getParentTrack(), &source), nullptr);
+        if (copy == nullptr) return nullptr;
+        copy->setName (source.getName() + " commit");
+        copy->setColour (source.getColour());
+        if (auto* dst = source.getOutput().getDestinationTrack()) copy->getOutput().setOutputToTrack (dst);
+        else copy->getOutput().setOutputToDeviceID (source.getOutput().getOutputDeviceID());
+        if (auto g = source.state.getProperty ("tkGroupId").toString(); g.isNotEmpty()) copy->state.setProperty ("tkGroupId", g, &edit.getUndoManager());
+        if (auto* vp = copy->getVolumePlugin()) { vp->setVolumeDb (0.0f); vp->setPan (0.0f); }
+        copy->insertWaveClip (source.getName() + " commit", rendered, { range, {} }, false);
+        if (muteSource) muteUndoably (source, true);
+        return copy.get();
     }
 
     struct MissingPlugin
