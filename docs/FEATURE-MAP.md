@@ -81,7 +81,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Channel strips: inserts, pan, fader, peak-hold meter, M/S/R | all | ✓ |
 | Master strip with inserts | all | ✓ |
 | AU / VST3 hosting, built-in EQ, compressor, reverb, delay, etc. | all | ✓ |
-| Mixing and mastering suite, 64-bit: Multiband Dynamics, Imager, Exciter (build 41); Transient Shaper, De-esser (build 43); Dynamic EQ (build 45); Match EQ (build 46) | iZotope Ozone / Neutron, FabFilter | ✓ (tested by measurement) |
+| Mixing and mastering suite, 64-bit: Multiband Dynamics, Imager, Exciter (build 41); Transient Shaper, De-esser (build 43); Dynamic EQ (build 45); Match EQ (build 47) | iZotope Ozone / Neutron, FabFilter | ✓ (tested by measurement) |
 | Algorithmic reverb (FDN, per-band decay, freeze) and zero-latency convolution reverb with your own captured spaces | PX, LG, PT (Altiverb) | ✓ (build 33: Reverb, Space, Capture a Space) |
 | Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Halo, Tonkori original) |
 | Plug-in delay compensation, also when bypassed and across sends | all | ✓ (null-tested) |
@@ -101,10 +101,10 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Automation editing: click the line for a point, drag a segment whole, Option / Option-Command fine moves, typed values, curves, pencil in grid steps | LV, PT | ✓ (build 43, tested with the pointer) |
 | Automation shapes in a selection: rise, fall, S-curve, sine, triangle, square, saw, 1 to 8 cycles or one per beat | LV | ✓ (build 43; a square on the volume plays as drawn) |
 | Automation moves with its clips (moved or copied; fader and pan across tracks); envelopes drawn over the clips when the lanes are folded, worked there as in a lane | LV, PT, RP | ✓ (build 45, tested with the pointer) |
-| A curve stored in the clip itself on any parameter of its track (clip envelope, apart from the track's automation); the clip gain line (build 4) is one for gain | LV | ✓ (build 46: heard, moved, split, saved; worked with the pointer) |
-| Classic Console view: long strips with EQ and dynamics modules preloaded (any processor of the roster in either slot), console fader law and caps | PX, PT, CB | ✓ (build 46) |
-| Plug-ins in a process of their own: a crash or a hang leaves the session playing; restart with the last settings | RP | ✓ (build 46; same samples as inside, a crash and a hang survived) |
-| Mastering Assistant: a chain proposed from the measured mix for a loudness target | LG | ✓ (build 46) |
+| A curve stored in the clip itself on any parameter of its track (clip envelope, apart from the track's automation); the clip gain line (build 4) is one for gain | LV | ✓ (build 47: heard, moved, split, saved; worked with the pointer) |
+| Classic Console view: long strips with EQ and dynamics modules preloaded (any processor of the roster in either slot), console fader law and caps | PX, PT, CB | ✓ (build 47) |
+| Plug-ins in a process of their own: a crash or a hang leaves the session playing; restart with the last settings | RP | ✓ (build 47; same samples as inside, a crash and a hang survived) |
+| Mastering Assistant: a chain proposed from the measured mix for a loudness target | LG | ✓ (build 47) |
 | Sidechain | all | M3 |
 | VCA faders | PT, CB | M3 |
 | Every track the same object, any routing | RP | M3 (spine) |

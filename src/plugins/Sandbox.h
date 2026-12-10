@@ -9,7 +9,12 @@
  #include <signal.h>
  #include <sys/mman.h>
  #include <sys/stat.h>
+ #include <sys/wait.h>
  #include <unistd.h>
+ #include <chrono>
+ #include <condition_variable>
+ #include <mutex>
+ #include <thread>
  #define TONKORI_SANDBOX 1
 #else
  #define TONKORI_SANDBOX 0
@@ -29,8 +34,17 @@
     The audio: each block goes through a file mapped into both processes (the samples, MIDI, parameter changes
     and the transport) and a pair of FIFOs that wake the other side, so a block costs two wake-ups (tens of
     microseconds). Everything else (loading, settings, the editor's window, parameter names and texts) goes
-    through JUCE's child-process pipe. A block that does not come back in time (a quarter of a second) is
-    passed through, and the helper counts as hung. */
+    through JUCE's child-process pipe; a long message goes through a file beside the mapped one and only its
+    name through the pipe (see pack). A block that does not come back in time (a quarter of a second) is
+    passed through, and the helper counts as hung.
+
+    A helper that is let go is asked to leave and given a few seconds; one that hung is not asked. Either way
+    its process is ended if it is still there, and collected (Reaper). A helper whose host has gone leaves by
+    itself, even with its message thread held by the plug-in.
+
+    The plug-in's window is the helper's. It floats over Tonkori while Tonkori or the helper is in front, as
+    the windows of plug-ins inside Tonkori do; the keys it does not use go to Tonkori (Space plays), and
+    Command-Q with it in front is passed on to Tonkori. */
 
 namespace tonkori::sandbox
 {
@@ -70,11 +84,39 @@ namespace tonkori::sandbox
     inline juce::MemoryBlock toBlock (const juce::ValueTree& v) { juce::MemoryOutputStream o; v.writeToStream (o); return o.getMemoryBlock(); }
     inline juce::ValueTree fromBlock (const juce::MemoryBlock& b) { return juce::ValueTree::readFromData (b.getData(), b.getSize()); }
 
+    /** The longest message that goes through the pipe itself. JUCE's pipe is written by its own ping thread as well
+        as by ours, with no lock between them, and a write is only whole up to PIPE_BUF bytes (512 on macOS): a ping
+        could land inside a longer message and break the stream for good. JUCE adds 8 bytes of its own. */
+    constexpr size_t longestInPipe = 384;
+
+    /** A message ready for the pipe: itself if it is short, else written to a file in the link's folder and
+        replaced by that file's path. */
+    inline juce::MemoryBlock pack (const juce::ValueTree& v, const juce::File& folder, const char* side, std::atomic<int>& counter)
+    {
+        auto block = toBlock (v);
+        if (block.getSize() <= longestInPipe || folder == juce::File()) return block;
+        const auto file = folder.getChildFile (juce::String (side) + juce::String (++counter));
+        if (! file.replaceWithData (block.getData(), block.getSize())) return block;      // nowhere to put it: as it is
+        return toBlock (juce::ValueTree ("file").setProperty ("path", file.getFullPathName(), nullptr));
+    }
+
+    /** What pack sent: the message itself, read from its file (which is then removed) if it went that way. */
+    inline juce::ValueTree unpack (const juce::MemoryBlock& mb)
+    {
+        auto v = fromBlock (mb);
+        if (! v.hasType ("file")) return v;
+        const juce::File file (v["path"].toString());
+        juce::MemoryBlock data;
+        const bool read = file.loadFileAsData (data);
+        file.deleteFile();
+        return read ? fromBlock (data) : juce::ValueTree();
+    }
+
     //==============================================================================
     // what both processes map
     namespace shm
     {
-        constexpr int maxChannels = 32, maxBlock = 8192, maxMidi = 2048, maxChanges = 1024;
+        constexpr int maxChannels = 64, maxBlock = 8192, maxMidi = 2048, maxChanges = 1024;
         struct Midi { int32_t sample, size; uint8_t data[16]; };
         struct Change { int32_t index; float value; };
         struct Layout
@@ -82,7 +124,7 @@ namespace tonkori::sandbox
             uint32_t magic;
             std::atomic<int32_t> request, done;
             int32_t samples, channels, midiIn, midiOut, changes;
-            int32_t playing, recording, looping, sigNum, sigDen;
+            int32_t playing, recording, looping, sigNum, sigDen, nonRealtime;
             int64_t timeSamples;
             double ppq, ppqBar, bpm, loopStartPpq, loopEndPpq;
             Change change[maxChanges];
@@ -138,72 +180,367 @@ namespace tonkori::sandbox
             {
                 if (fd < 0) return false;
                 pollfd p { fd, POLLIN, 0 };
-                if (::poll (&p, 1, ms) <= 0 || (p.revents & POLLIN) == 0) return false;
+                if (::poll (&p, 1, ms) <= 0) return false;                 // nothing came in time
+                bool got = false;
                 char buf[64];
-                while (::read (fd, buf, sizeof (buf)) > 0) {}
-                return true;
+                while (::read (fd, buf, sizeof (buf)) > 0) got = true;
+                // Ready, and nothing to read: the other side has closed its end (it has gone, or is going), and poll
+                // says so at once, every time (as an end of file on macOS, as a hang-up on Linux). Waiting here keeps
+                // a thread that asks again and again (a realtime one, in the helper) from spinning on it.
+                if (! got) ::usleep ((useconds_t) (1000 * juce::jlimit (1, 20, ms)));
+                return got;
             }
         };
        #endif
     }
 
-    /** TONKORI_SANDBOX_LOG=<file>: what the helper does, line by line (for finding out why one does not answer). */
+    //==============================================================================
+    /** What the host and its helpers do, line by line, in one file (TONKORI_SANDBOX_LOG, which a helper gets from
+        its host): starts, loads, stops and what went wrong. It is what there is to go on when a helper does not
+        answer on a machine nobody can look into. */
+    inline juce::String& logPath()
+    {
+        static juce::String path = juce::SystemStats::getEnvironmentVariable ("TONKORI_SANDBOX_LOG", {});
+        return path;
+    }
     inline void log (const juce::String& line)
     {
-        static const auto path = juce::SystemStats::getEnvironmentVariable ("TONKORI_SANDBOX_LOG", {});
-        if (path.isNotEmpty()) juce::File (path).appendText (juce::Time::getCurrentTime().toString (false, true, true, true) + "  " + line + "\n");
+        const auto& path = logPath();
+        if (path.isEmpty()) return;
+        static juce::CriticalSection lock;
+        const juce::ScopedLock sl (lock);
+        juce::String stamped;
+        stamped << juce::Time::getCurrentTime().formatted ("%H:%M:%S.") << juce::String (juce::Time::getCurrentTime().getMilliseconds()).paddedLeft ('0', 3)
+               #if TONKORI_SANDBOX
+                << "  [" << (int) ::getpid() << "]  "
+               #else
+                << "  "
+               #endif
+                << line << "\n";
+        juce::File (path).appendText (stamped, false, false, "\n");
     }
+    /** The host's choice of file, for itself and for the helpers it starts from now on. A file that has grown
+        long starts again. */
+    inline void setLogFile (const juce::File& file)
+    {
+        if (file.getSize() > 256 * 1024) file.deleteFile();
+        logPath() = file.getFullPathName();
+       #if TONKORI_SANDBOX
+        ::setenv ("TONKORI_SANDBOX_LOG", file.getFullPathName().toRawUTF8(), 1);
+       #endif
+    }
+
+    /** What a Tonkori that crashed could not put away: the folders its helpers shared with it (each with the mapped
+        audio block, about 2 MB). Those nobody has touched for a day are removed; a running Tonkori touches its own. */
+    inline int clearLeftovers (const juce::File& in = juce::File::getSpecialLocation (juce::File::tempDirectory))
+    {
+        int removed = 0;
+        const auto before = juce::Time::getCurrentTime() - juce::RelativeTime::days (1.0);
+        for (auto& folder : in.findChildFiles (juce::File::findDirectories, false, "tonkori-host-*"))
+            if (folder.getLastModificationTime() < before && folder.deleteRecursively()) ++removed;
+        return removed;
+    }
+
+   #if TONKORI_SANDBOX
+    //==============================================================================
+    /** Helpers that were let go. Each has a while to leave by itself (a plug-in may have things to put away), then
+        is made to: a plug-in that hangs never would leave. Their end is collected here, so none stays behind as a
+        zombie. Plain C++ threads: this outlives JUCE at shutdown. */
+    class Reaper
+    {
+    public:
+        static Reaper& get() { static Reaper r; return r; }
+
+        /** The process is ended if it is still there after graceMs (0: now), and collected. */
+        void add (int pid, int graceMs)
+        {
+            if (pid <= 0) return;
+            {
+                const std::lock_guard<std::mutex> l (mutex);
+                const auto deadline = Clock::now() + std::chrono::milliseconds (graceMs);
+                bool known = false;
+                for (auto& e : list)
+                    if (e.pid == pid) { e.deadline = std::min (e.deadline, deadline); known = true; }
+                if (! known) list.push_back ({ pid, deadline, false });
+                if (! worker.joinable()) worker = std::thread ([this] { run(); });
+            }
+            wake.notify_all();
+        }
+
+        /** Whether a process is still there (a zombie counts: it has not been collected). */
+        static bool exists (int pid) { return pid > 0 && (::kill (pid, 0) == 0 || errno == EPERM); }
+
+        /** Whether a helper of this process still runs. One that has ended is collected by asking. */
+        static bool running (int pid)
+        {
+            int status = 0;
+            return pid > 0 && ::waitpid ((pid_t) pid, &status, WNOHANG) == 0;
+        }
+
+        ~Reaper()
+        {
+            {
+                const std::lock_guard<std::mutex> l (mutex);
+                quitting = true;
+                // Tonkori is quitting: what is still leaving has a second and a half more, and Tonkori waits
+                // three at the most for the last of them to be collected
+                const auto now = Clock::now();
+                for (auto& e : list) e.deadline = std::min (e.deadline, now + std::chrono::milliseconds (1500));
+                quitBy = now + std::chrono::milliseconds (3000);
+            }
+            wake.notify_all();
+            if (worker.joinable()) worker.join();
+        }
+
+    private:
+        using Clock = std::chrono::steady_clock;
+        struct Entry { int pid; Clock::time_point deadline; bool ended; };
+        std::mutex mutex;
+        std::condition_variable wake;
+        std::vector<Entry> list;
+        std::thread worker;
+        bool quitting = false;
+        Clock::time_point quitBy;
+
+        void run()
+        {
+            std::unique_lock<std::mutex> l (mutex);
+            for (;;)
+            {
+                for (size_t i = list.size(); i-- > 0;)
+                {
+                    int status = 0;
+                    const auto r = ::waitpid ((pid_t) list[i].pid, &status, WNOHANG);
+                    if (r != 0) { list.erase (list.begin() + (long) i); continue; }      // gone and collected, or not ours to wait for
+                    if (! list[i].ended && Clock::now() >= list[i].deadline)
+                    {
+                        ::kill ((pid_t) list[i].pid, SIGKILL);                           // still ours and still running (waitpid just said so)
+                        list[i].ended = true;
+                    }
+                }
+                if (quitting && (list.empty() || Clock::now() >= quitBy)) return;
+                if (list.empty()) wake.wait (l);
+                else wake.wait_for (l, std::chrono::milliseconds (20));
+            }
+        }
+    };
+   #endif
+
+   #if TONKORI_SANDBOX
+    //==============================================================================
+    /** A crash in a helper: the process ends at once, with a line in the log. Left to the system, macOS writes a
+        crash report first (seconds during which the helper is neither running nor gone) and may show "Tonkori DAW
+        quit unexpectedly" for a process the user never started. Tonkori says which plug-in stopped, and why. */
+    namespace crash
+    {
+        inline char logFile[1024] = {}, noteFile[1024] = {};
+        inline const char* const noteName = "crashed";
+
+        inline void handler (int sig)
+        {
+            // only what may be called from a signal handler
+            if (noteFile[0] != 0)
+            {
+                // for the host: that it was a crash, and which (the file's one byte is the signal's number)
+                const int fd = ::open (noteFile, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+                if (fd >= 0)
+                {
+                    const char c = (char) sig;
+                    [[maybe_unused]] const auto written = ::write (fd, &c, 1);
+                    ::close (fd);
+                }
+            }
+            if (logFile[0] != 0)
+            {
+                const int fd = ::open (logFile, O_WRONLY | O_APPEND | O_CREAT, 0600);
+                if (fd >= 0)
+                {
+                    const char* what = sig == SIGSEGV ? "              helper: its plug-in crashed it (bad memory access)\n"
+                                     : sig == SIGBUS  ? "              helper: its plug-in crashed it (bus error)\n"
+                                     : sig == SIGILL  ? "              helper: its plug-in crashed it (illegal instruction)\n"
+                                     : sig == SIGFPE  ? "              helper: its plug-in crashed it (arithmetic error)\n"
+                                     : sig == SIGTRAP ? "              helper: its plug-in crashed it (trap)\n"
+                                     : sig == SIGABRT ? "              helper: its plug-in crashed it (abort)\n"
+                                                      : "              helper: its plug-in crashed it (bad system call)\n";
+                    size_t n = 0;
+                    while (what[n] != 0) ++n;
+                    [[maybe_unused]] const auto written = ::write (fd, what, n);
+                    ::close (fd);
+                }
+            }
+            ::_exit (128 + sig);
+        }
+
+        inline void install()
+        {
+            logPath().copyToUTF8 (logFile, sizeof (logFile) - 1);
+            for (int sig : { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGABRT, SIGSYS }) ::signal (sig, handler);
+        }
+
+        /** The note a crashed helper left in its link's folder, in words; nothing if there is none. */
+        inline juce::String noteIn (const juce::File& folder)
+        {
+            juce::MemoryBlock note;
+            if (! folder.getChildFile (noteName).loadFileAsData (note) || note.getSize() < 1) return {};
+            const int sig = (int) note[0];
+            return sig == SIGSEGV ? "bad memory access" : sig == SIGBUS ? "bus error" : sig == SIGILL ? "illegal instruction"
+                 : sig == SIGFPE ? "arithmetic error" : sig == SIGTRAP ? "trap" : sig == SIGABRT ? "abort"
+                 : sig == SIGSYS ? "bad system call" : "signal " + juce::String (sig);
+        }
+    }
+   #endif
 
     //==============================================================================
     /** The helper's side: one plug-in, its window, its audio thread. Lives in the helper process. */
-    class Worker : public juce::ChildProcessWorker, private juce::Timer, private juce::AudioProcessorParameter::Listener
+    class Worker : public juce::ChildProcessWorker, private juce::Timer, private juce::AudioProcessorParameter::Listener,
+                   private juce::AudioProcessorListener
     {
     public:
         Worker()
         {
             juce::addDefaultFormatsToManager (formats);
             formats.addFormat (std::make_unique<fx::Format>());
+            if (moreFormats()) moreFormats() (formats);
            #if TONKORI_SANDBOX
             ::signal (SIGPIPE, SIG_IGN);                              // the host gone: a write fails, it does not kill us
+            crash::install();
            #endif
         }
 
+        /** Further plug-in formats for the helper to know (the self-test's own test plug-in). Set before a Worker is made. */
+        static std::function<void (juce::AudioPluginFormatManager&)>& moreFormats() { static std::function<void (juce::AudioPluginFormatManager&)> f; return f; }
+
+        /** Brings the host's windows back to the front when the plug-in's window closes (this helper is in front
+            then, so macOS lets it hand the front over). Set by the app when it starts as a helper. */
+        static std::function<void()>& hostToFront() { static std::function<void()> f; return f; }
+
         ~Worker() override
         {
+            living->store (false);
             stopTimer();
             stopAudio();
             window = nullptr;
-            if (instance != nullptr) for (auto* p : instance->getParameters()) p->removeListener (this);
+            if (instance != nullptr)
+            {
+                instance->removeListener (this);
+                for (auto* p : instance->getParameters()) p->removeListener (this);
+            }
             instance = nullptr;
         }
 
-        void handleConnectionLost() override
+        /** True once the host has gone, or has let this helper go. A program that is not a JUCE application
+            (the self-test, as its own helper) runs its message loop until then. */
+        bool hostGone() const { return gone->load(); }
+
+        /** The system asked this helper to quit (Command-Q with the plug-in's window in front): that was meant
+            for Tonkori, so Tonkori is told, and the helper stays. */
+        void askHostToQuit() { send (juce::ValueTree ("quit")); }
+
+        void handleConnectionLost() override { leave (gone, quitBegun, "helper: the host has let this helper go, or has gone"); }
+
+        /** The helper leaves: its message thread is asked to quit. As a last resort, since a plug-in that holds the
+            message thread would keep this process for ever: if the message thread has not begun to quit in five
+            seconds, or not finished in thirty, the process ends here. Touches nothing of the Worker (it may be on
+            its way out), so it can be called from any thread. */
+        static void leave (std::shared_ptr<std::atomic<bool>> gone, std::shared_ptr<std::atomic<bool>> begun, const char* why)
         {
-            juce::MessageManager::callAsync ([]
+            if (gone->exchange (true)) return;
+            log (why);
+           #if TONKORI_SANDBOX
+            std::thread ([begun]
             {
+                for (int i = 0; i < 50 && ! begun->load(); ++i) std::this_thread::sleep_for (std::chrono::milliseconds (100));
+                if (begun->load()) std::this_thread::sleep_for (std::chrono::seconds (30));
+                ::_exit (0);
+            }).detach();
+           #endif
+            juce::MessageManager::callAsync ([begun]
+            {
+                begun->store (true);
                 if (auto* app = juce::JUCEApplicationBase::getInstance()) app->quit();
-                else juce::MessageManager::getInstance()->stopDispatchLoop();
             });
         }
 
-        void handleConnectionMade() override { log ("helper: connected"); }
+        /** The host's process is looked for once a second. If it has gone without a word (it crashed, it was
+            force-quit), this helper is nobody's: it leaves, whatever its plug-in is doing. (The pipe would tell too,
+            but only through the message thread, or after its twenty seconds of silence.) */
+        void watchHost()
+        {
+           #if TONKORI_SANDBOX
+            const auto host = ::getppid();
+            std::thread ([host, alive = living, gonePtr = gone, begun = quitBegun]
+            {
+                while (alive->load() && ! gonePtr->load())
+                {
+                    if (::getppid() != host) { leave (gonePtr, begun, "helper: the host's process is no longer there"); return; }
+                    std::this_thread::sleep_for (std::chrono::milliseconds (500));
+                }
+            }).detach();
+           #endif
+        }
+
+        void handleConnectionMade() override
+        {
+            log ("helper: connected");
+            juce::ValueTree hello ("hello");
+           #if TONKORI_SANDBOX
+            hello.setProperty ("pid", (int) ::getpid(), nullptr);
+           #endif
+            send (hello);
+        }
 
         void handleMessageFromCoordinator (const juce::MemoryBlock& mb) override
         {
-            auto msg = fromBlock (mb);
-            log ("helper: message " + msg.getType().toString());
-            if (msg.hasType ("crash") && juce::SystemStats::getEnvironmentVariable ("TONKORI_SANDBOX_TEST", {}).isNotEmpty())
+            auto msg = unpack (mb);
+            static const bool everything = juce::SystemStats::getEnvironmentVariable ("TONKORI_SANDBOX_LOG_ALL", {}).isNotEmpty();
+            const bool routine = msg.hasType ("text") || msg.hasType ("front") || msg.hasType ("getState") || msg.hasType ("setState")
+                                  || msg.hasType ("prepare") || msg.hasType ("setParams");
+            if (! msg.hasType ("front") && (everything || ! routine)) log ("helper: asked to " + msg.getType().toString());
+            if (msg.hasType ("front")) { hostInFront = (bool) msg["front"]; return; }
+            static const bool testing = juce::SystemStats::getEnvironmentVariable ("TONKORI_SANDBOX_TEST", {}).isNotEmpty();
+            if (testing)
             {
-                // tests: a plug-in that crashes, as one would (on the audio thread or not)
-                volatile int* nowhere = nullptr;
-                *nowhere = 1;
+                if (msg.hasType ("crash"))
+                {
+                    // tests: a plug-in that crashes, as one would (on the audio thread or not)
+                    volatile int* nowhere = nullptr;
+                    *nowhere = 1;
+                }
+                if (msg.hasType ("hang"))
+                {
+                    // tests: a plug-in that hangs for good: the next block never comes back, and the message
+                    // thread is held, so nothing this process does by itself would ever end it
+                    hangAudio = true;
+                    juce::MessageManager::callAsync ([] { for (;;) juce::Thread::sleep (50); });
+                    return;
+                }
+                if (msg.hasType ("moveParam"))
+                {
+                    // tests: the plug-in's own window moves a parameter
+                    juce::MessageManager::callAsync ([this, msg, alive = living]
+                    {
+                        if (! alive->load() || instance == nullptr) return;
+                        if (auto* prm = instance->getParameters()[(int) msg["index"]]) prm->setValueNotifyingHost ((float) msg["value"]);
+                    });
+                    return;
+                }
+                if (msg.hasType ("closeWindow"))
+                {
+                    // tests: the plug-in's window closed with its own close button
+                    juce::MessageManager::callAsync ([this, alive = living] { if (alive->load() && window != nullptr) window->closeButtonPressed(); });
+                    return;
+                }
+                if (msg.hasType ("pressKey"))
+                {
+                    // tests: a key in the plug-in's window that the plug-in does not use
+                    juce::MessageManager::callAsync ([this, msg, alive = living]
+                    {
+                        if (alive->load() && window != nullptr) window->keyPressed (juce::KeyPress ((int) msg["code"], juce::ModifierKeys ((int) msg["mods"]), 0));
+                    });
+                    return;
+                }
             }
-            if (msg.hasType ("hang") && juce::SystemStats::getEnvironmentVariable ("TONKORI_SANDBOX_TEST", {}).isNotEmpty())
-            {
-                hangAudio = true;                                        // tests: the next block never comes back
-                return;
-            }
-            juce::MessageManager::callAsync ([this, msg] { handle (msg); });
+            juce::MessageManager::callAsync ([this, msg, alive = living] { if (alive->load()) handle (msg); });
         }
 
         /** Connects to the host that started this helper. The helper can be up before the host has opened its
@@ -213,9 +550,15 @@ namespace tonkori::sandbox
             // JUCE wants the command line to start with the "--tonkori-host:" argument (an app's does; argv has the program first)
             const auto prefix = "--" + uid + ":";
             const auto arg = prefix + commandLine.fromFirstOccurrenceOf (prefix, false, false).upToFirstOccurrenceOf (" ", false, false);
+            log ("helper: started (" + juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFileName() + " " + arg + ")");
             for (int i = 0; i < 500; ++i)                                    // up to 10 s
             {
-                if (initialiseFromCommandLine (arg, uid)) return true;
+                if (initialiseFromCommandLine (arg, uid, 20000))
+                {
+                    log ("helper: reached the host's pipe at try " + juce::String (i + 1));
+                    watchHost();
+                    return true;
+                }
                 juce::Thread::sleep (20);
             }
             log ("helper: could not reach the host");
@@ -231,7 +574,16 @@ namespace tonkori::sandbox
         std::atomic<bool> hangAudio { false };
         std::vector<std::atomic<float>> fromEditor;                      // values the plug-in's own window changed, to send
         std::vector<std::atomic<bool>> editorDirty;
+        std::vector<std::atomic<float>> fromHost;                        // the value the host last set (-1: none since the plug-in moved it)
         std::atomic<bool> applyingHost { false };
+        std::atomic<bool> hostInFront { true };
+        std::shared_ptr<std::atomic<bool>> gone { std::make_shared<std::atomic<bool>> (false) };        // the host has gone, or let this helper go
+        std::shared_ptr<std::atomic<bool>> living { std::make_shared<std::atomic<bool>> (true) };       // false once this is destroyed
+        std::shared_ptr<std::atomic<bool>> quitBegun { std::make_shared<std::atomic<bool>> (false) };
+        juce::File folder;                                               // the link's folder, for long messages
+        std::atomic<int> sent { 0 };
+
+        bool send (const juce::ValueTree& v) { return sendMessageToCoordinator (pack (v, folder, "helper-", sent)); }
 
        #if TONKORI_SANDBOX
         shm::Mapping mapping;
@@ -245,7 +597,16 @@ namespace tonkori::sandbox
             void run() override { w.audioLoop (*this); }
         };
         std::unique_ptr<AudioThread> audio;
-        juce::CriticalSection processLock;                               // the audio thread against prepare and settings
+        juce::CriticalSection processLock;                               // the audio thread against prepare
+        static constexpr int maxTotalChannels = 256;
+        juce::AudioBuffer<float> spare;                                  // the plug-in's channels beyond those the mapped file carries
+
+        /** Called where the plug-in is prepared (never on the audio thread). */
+        void sizeSpare()
+        {
+            const int total = juce::jlimit (0, maxTotalChannels, juce::jmax (instance->getTotalNumInputChannels(), instance->getTotalNumOutputChannels()));
+            spare.setSize (juce::jmax (0, total - shm::maxChannels), shm::maxBlock, false, true, true);
+        }
 
         struct PlayHead : juce::AudioPlayHead
         {
@@ -270,7 +631,7 @@ namespace tonkori::sandbox
         void reply (const juce::ValueTree& request, juce::ValueTree answer)
         {
             answer.setProperty ("rid", request["rid"], nullptr);
-            sendMessageToCoordinator (toBlock (answer));
+            send (answer);
         }
 
         static juce::ValueTree describeParams (juce::AudioPluginInstance& p)
@@ -327,26 +688,50 @@ namespace tonkori::sandbox
                     instance->releaseResources();
                     instance->setRateAndBufferSizeDetails (rate, block);
                     instance->prepareToPlay (rate, block);
+                    sizeSpare();
                 }
                 reply (msg, juce::ValueTree ("prepared").setProperty ("latency", instance->getLatencySamples(), nullptr)
                                                        .setProperty ("tail", instance->getTailLengthSeconds(), nullptr));
             }
             else if (msg.hasType ("getState"))
             {
+                // (as a host does it with a plug-in inside its own process: the audio thread is not held meanwhile; a
+                // plug-in whose settings take long to write would otherwise miss its block and be taken for hung)
                 juce::MemoryBlock state;
-                {
-                    const juce::ScopedLock sl (processLock);
-                    instance->getStateInformation (state);
-                }
+                instance->getStateInformation (state);
+                statePending.store (false);
                 reply (msg, juce::ValueTree ("state").setProperty ("data", state.toBase64Encoding(), nullptr));
+            }
+            else if (msg.hasType ("setParams"))
+            {
+                // after a restart: the parameters as the host last knew them, on top of the settings it started with
+                applyingHost.store (true);
+                for (auto p : msg)
+                {
+                    const int i = (int) p["index"];
+                    if (auto* prm = instance->getParameters()[i])
+                    {
+                        if (juce::isPositiveAndBelow (i, (int) fromHost.size())) fromHost[(size_t) i].store ((float) p["value"]);
+                        prm->setValue ((float) p["value"]);
+                    }
+                }
+                applyingHost.store (false);
+                auto answer = juce::ValueTree ("paramsSet");
+                answer.appendChild (values(), nullptr);
+                reply (msg, answer);
             }
             else if (msg.hasType ("setState"))
             {
                 juce::MemoryBlock state;
                 state.fromBase64Encoding (msg["data"].toString());
+                instance->setStateInformation (state.getData(), (int) state.getSize());
+                statePending.store (false);
+                // the answer carries every value as it now is: what the plug-in says about them afterwards (many say it
+                // late) is not news, and what it said before is out of date
+                for (size_t i = 0; i < fromHost.size(); ++i)
                 {
-                    const juce::ScopedLock sl (processLock);
-                    instance->setStateInformation (state.getData(), (int) state.getSize());
+                    editorDirty[i].store (false);
+                    if (auto* prm = instance->getParameters()[(int) i]) fromHost[i].store (prm->getValue());
                 }
                 auto answer = juce::ValueTree ("stateSet");
                 answer.appendChild (values(), nullptr);
@@ -361,8 +746,13 @@ namespace tonkori::sandbox
             }
             else if (msg.hasType ("editor"))
             {
-                showEditor ((bool) msg["show"]);
-                reply (msg, juce::ValueTree ("editor").setProperty ("showing", window != nullptr && window->isVisible(), nullptr));
+                if (msg.hasProperty ("show")) showEditor ((bool) msg["show"]);
+                const bool showing = window != nullptr && window->isVisible();
+                reply (msg, juce::ValueTree ("editor").setProperty ("showing", showing, nullptr)
+                                                      .setProperty ("width", showing ? window->getWidth() : 0, nullptr)
+                                                      .setProperty ("height", showing ? window->getHeight() : 0, nullptr)
+                                                      .setProperty ("floating", showing && window->isAlwaysOnTop(), nullptr)
+                                                      .setProperty ("inFront", juce::Process::isForegroundProcess(), nullptr));
             }
             else if (msg.hasType ("release"))
             {
@@ -374,15 +764,25 @@ namespace tonkori::sandbox
 
         void load (const juce::ValueTree& msg)
         {
-            log ("helper: loading");
+            folder = juce::File (msg["shm"].toString()).getParentDirectory();
+           #if TONKORI_SANDBOX
+            folder.getChildFile (crash::noteName).getFullPathName().copyToUTF8 (crash::noteFile, sizeof (crash::noteFile) - 1);
+           #endif
             auto xml = juce::parseXML (msg["desc"].toString());
             juce::PluginDescription d;
-            juce::String error = "the description could not be read";
-            if (xml != nullptr && d.loadFromXml (*xml))
+            if (xml == nullptr || ! d.loadFromXml (*xml)) { loaded (msg, {}, "the description could not be read"); return; }
+            log ("helper: loading " + d.name + " (" + d.pluginFormatName + ")");
+            rate = (double) msg["rate"]; block = juce::jlimit (16, shm::maxBlock, (int) msg["block"]);
+            // asynchronously: an Audio Unit of the newer kind (AUv3) cannot be made while the message thread waits for it
+            formats.createPluginInstanceAsync (d, rate, block, [this, msg, alive = living] (std::unique_ptr<juce::AudioPluginInstance> made, const juce::String& error)
             {
-                rate = (double) msg["rate"]; block = juce::jlimit (16, shm::maxBlock, (int) msg["block"]);
-                instance = formats.createPluginInstance (d, rate, block, error);
-            }
+                if (alive->load()) loaded (msg, std::move (made), error);
+            });
+        }
+
+        void loaded (const juce::ValueTree& msg, std::unique_ptr<juce::AudioPluginInstance> made, const juce::String& error)
+        {
+            instance = std::move (made);
            #if TONKORI_SANDBOX
             const bool mapped = instance != nullptr && mapping.open (juce::File (msg["shm"].toString()), false)
                                 && toChild.open (juce::File (msg["toChild"].toString()), O_RDONLY)
@@ -394,7 +794,8 @@ namespace tonkori::sandbox
             if (instance == nullptr || ! mapped)
             {
                 reply (msg, juce::ValueTree ("loaded").setProperty ("ok", false, nullptr)
-                                                      .setProperty ("error", instance == nullptr ? error : juce::String ("the helper could not reach the host's audio"), nullptr));
+                                                      .setProperty ("error", instance == nullptr ? (error.isNotEmpty() ? error : juce::String ("the plug-in did not open"))
+                                                                                                 : juce::String ("the helper could not reach the host's audio"), nullptr));
                 instance = nullptr;
                 return;
             }
@@ -411,11 +812,15 @@ namespace tonkori::sandbox
             }
             instance->setRateAndBufferSizeDetails (rate, block);
             instance->prepareToPlay (rate, block);
+            sizeSpare();
 
             const int n = instance->getParameters().size();
             fromEditor = std::vector<std::atomic<float>> ((size_t) n);
             editorDirty = std::vector<std::atomic<bool>> ((size_t) n);
+            fromHost = std::vector<std::atomic<float>> ((size_t) n);
+            for (auto& v : fromHost) v.store (-1.0f);
             for (auto* p : instance->getParameters()) p->addListener (this);
+            instance->addListener (this);
 
             auto answer = juce::ValueTree ("loaded");
             answer.setProperty ("ok", true, nullptr);
@@ -427,33 +832,58 @@ namespace tonkori::sandbox
             answer.setProperty ("midiIn", instance->acceptsMidi(), nullptr);
             answer.setProperty ("midiOut", instance->producesMidi(), nullptr);
             answer.setProperty ("editor", instance->hasEditor(), nullptr);
-           #if TONKORI_SANDBOX
-            answer.setProperty ("pid", (int) ::getpid(), nullptr);
-           #endif
             answer.appendChild (describeParams (*instance), nullptr);
-            reply (msg, answer);
             startAudio();
+            answer.setProperty ("realtime", audioIsRealtime, nullptr);
+            reply (msg, answer);
             startTimerHz (30);
+            log ("helper: " + instance->getName() + " is ready (" + juce::String (n) + " parameters, audio thread "
+                     + juce::String (audioIsRealtime ? "realtime" : "at the highest ordinary priority") + ")");
         }
+
+        /** The plug-in's window, in this process. It floats over Tonkori while Tonkori or this helper is in
+            front (as the windows of plug-ins inside Tonkori do), and passes on the keys the plug-in does not use. */
+        struct Window : juce::DocumentWindow
+        {
+            Window (Worker& w, const juce::String& n)
+                : juce::DocumentWindow (n + "  (in its own process)", juce::Colours::black, juce::DocumentWindow::closeButton | juce::DocumentWindow::minimiseButton),
+                  owner (w) {}
+            void closeButtonPressed() override
+            {
+                setVisible (false);
+                owner.settingsTouched();
+                owner.send (juce::ValueTree ("windowClosed"));
+                if (hostToFront()) hostToFront()();
+            }
+            bool keyPressed (const juce::KeyPress& k) override
+            {
+                if (k == juce::KeyPress ('w', juce::ModifierKeys::commandModifier, 0)) { closeButtonPressed(); return true; }
+                juce::ValueTree key ("key");
+                key.setProperty ("code", k.getKeyCode(), nullptr).setProperty ("mods", k.getModifiers().getRawFlags(), nullptr)
+                   .setProperty ("char", (int) k.getTextCharacter(), nullptr);
+                owner.send (key);
+                return true;
+            }
+            Worker& owner;
+        };
+
+        bool shouldFloat() const { return hostInFront.load() || juce::Process::isForegroundProcess(); }
 
         void showEditor (bool show)
         {
-            if (! show) { if (window != nullptr) window->setVisible (false); return; }
+            if (! show) { if (window != nullptr && window->isVisible()) { window->setVisible (false); settingsTouched(); } return; }
             if (window == nullptr)
             {
                 auto* ed = instance->hasEditor() ? instance->createEditorIfNeeded() : nullptr;
                 if (ed == nullptr) ed = new juce::GenericAudioProcessorEditor (*instance);
-                struct Window : juce::DocumentWindow
-                {
-                    Window (const juce::String& n) : juce::DocumentWindow (n + "  (in its own process)", juce::Colours::black, juce::DocumentWindow::closeButton | juce::DocumentWindow::minimiseButton) {}
-                    void closeButtonPressed() override { setVisible (false); }
-                };
-                window = std::make_unique<Window> (instance->getName());
+                window = std::make_unique<Window> (*this, instance->getName());
                 window->setUsingNativeTitleBar (true);
                 window->setContentOwned (ed, true);
                 window->setResizable (ed->isResizable(), false);
                 window->centreWithSize (window->getWidth(), window->getHeight());
+                log ("helper: window made for " + instance->getName() + " (" + juce::String (window->getWidth()) + " x " + juce::String (window->getHeight()) + ")");
             }
+            window->setAlwaysOnTop (shouldFloat());
             window->setVisible (true);
             window->toFront (true);
         }
@@ -462,14 +892,33 @@ namespace tonkori::sandbox
         void parameterValueChanged (int index, float value) override
         {
             if (applyingHost.load() || ! juce::isPositiveAndBelow (index, (int) fromEditor.size())) return;
+            // a plug-in that reports, late, the value the host has just set: that is the host's own change coming
+            // back, and sent on it would fight the automation that set it
+            if (std::abs (fromHost[(size_t) index].load() - value) < 1.0e-6f) return;
+            fromHost[(size_t) index].store (-1.0f);
             fromEditor[(size_t) index].store (value);
             editorDirty[(size_t) index].store (true);
+            settingsTouched();
         }
+        /** The plug-in changed something by itself (its window, a preset it loaded): two seconds after the last such
+            change its settings go to the host unasked, so that a crash later costs nothing that was set before it. */
+        void settingsTouched()
+        {
+            stateTouchedAt.store (juce::Time::getMillisecondCounter());
+            statePending.store (true);
+        }
+        void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details) override
+        {
+            if (details.programChanged || details.nonParameterStateChanged) settingsTouched();
+        }
+
         void parameterGestureChanged (int index, bool starting) override
         {
+            if (! starting) settingsTouched();
             juce::ValueTree g ("gesture");
             g.setProperty ("index", index, nullptr).setProperty ("begin", starting, nullptr);
-            juce::MessageManager::callAsync ([this, g] { sendMessageToCoordinator (toBlock (g)); });
+            juce::MessageManager::callAsync ([this, g, alive = living] { if (alive->load()) send (g); });
         }
         void timerCallback() override
         {
@@ -483,19 +932,31 @@ namespace tonkori::sandbox
                     if (auto* prm = instance->getParameters()[(int) i]) p.setProperty ("text", prm->getText (v, 128), nullptr);
                     changes.appendChild (p, nullptr);
                 }
-            if (changes.getNumChildren() > 0) sendMessageToCoordinator (toBlock (changes));
+            if (changes.getNumChildren() > 0) send (changes);
             if (instance != nullptr && instance->getLatencySamples() != lastLatency)
             {
                 lastLatency = instance->getLatencySamples();
-                sendMessageToCoordinator (toBlock (juce::ValueTree ("latency").setProperty ("samples", lastLatency, nullptr)));
+                send (juce::ValueTree ("latency").setProperty ("samples", lastLatency, nullptr));
+            }
+            if (window != nullptr && window->isVisible() && window->isAlwaysOnTop() != shouldFloat()) window->setAlwaysOnTop (shouldFloat());
+            if (instance != nullptr && statePending.load() && juce::Time::getMillisecondCounter() - stateTouchedAt.load() > 2000)
+            {
+                statePending.store (false);
+                juce::MemoryBlock state;
+                instance->getStateInformation (state);
+                send (juce::ValueTree ("state").setProperty ("data", state.toBase64Encoding(), nullptr));
             }
         }
+        std::atomic<bool> statePending { false };
+        std::atomic<juce::uint32> stateTouchedAt { 0 };
         int lastLatency = -1;
+        bool audioIsRealtime = false;
 
         void startAudio()
         {
             audio = std::make_unique<AudioThread> (*this);
-            audio->startRealtimeThread (juce::Thread::RealtimeOptions().withPriority (9).withPeriodHz (rate / juce::jmax (16, block)));
+            audioIsRealtime = audio->startRealtimeThread (juce::Thread::RealtimeOptions().withPriority (9).withPeriodHz (rate / juce::jmax (16, block)));
+            if (! audioIsRealtime) audio->startThread (juce::Thread::Priority::highest);       // not granted: still a thread, or no block would ever come back
         }
         void stopAudio()
         {
@@ -514,23 +975,40 @@ namespace tonkori::sandbox
                 const int want = l->request.load (std::memory_order_acquire);
                 if (want == l->done.load (std::memory_order_relaxed)) continue;
                 if (hangAudio.load()) { while (! thread.threadShouldExit()) juce::Thread::sleep (10); return; }
+                // (if the plug-in is being prepared at this moment the block is not kept waiting for it: it goes back as
+                // it came. The host does not send blocks while it prepares a plug-in; this is for the one that would.)
+                if (const juce::ScopedTryLock sl (processLock); sl.isLocked())
                 {
-                    const juce::ScopedLock sl (processLock);
+                    const juce::ScopedNoDenormals noDenormals;            // as on the engine's own audio thread
                     const int n = juce::jlimit (0, shm::maxBlock, l->samples);
-                    const int total = juce::jmax (instance->getTotalNumInputChannels(), instance->getTotalNumOutputChannels());
-                    const int ch = juce::jlimit (0, shm::maxChannels, total);
+                    if (instance->isNonRealtime() != (l->nonRealtime != 0)) instance->setNonRealtime (l->nonRealtime != 0);
+                    // every channel the plug-in has, on all its buses: the first ones are the mapped file's (the main
+                    // input and output, which is what the engine gives and takes); the rest (a side-chain nobody feeds,
+                    // an instrument's further outputs) are this helper's own, silent in and unheard out
+                    const int total = juce::jlimit (0, maxTotalChannels, juce::jmax (instance->getTotalNumInputChannels(), instance->getTotalNumOutputChannels()));
+                    const int ch = juce::jmin (total, shm::maxChannels);
                     // the changes the host made (automation, its own controls), before the block
                     applyingHost.store (true);
                     for (int i = 0; i < juce::jlimit (0, shm::maxChanges, l->changes); ++i)
-                        if (auto* prm = instance->getParameters()[l->change[i].index]) prm->setValue (l->change[i].value);
+                        if (auto* prm = instance->getParameters()[l->change[i].index])
+                        {
+                            fromHost[(size_t) l->change[i].index].store (l->change[i].value);
+                            prm->setValue (l->change[i].value);
+                        }
                     applyingHost.store (false);
-                    float* chans[shm::maxChannels];
+                    float* chans[maxTotalChannels];
                     for (int c = 0; c < ch; ++c)
                     {
                         chans[c] = l->audio + (size_t) c * shm::maxBlock;
-                        if (c >= l->channels) juce::FloatVectorOperations::clear (chans[c], n);        // a side-chain the host did not fill
+                        if (c >= l->channels) juce::FloatVectorOperations::clear (chans[c], n);        // a channel the host did not fill
                     }
-                    io.setDataToReferTo (chans, ch, n);
+                    const int more = juce::jmin (total - ch, spare.getNumChannels());
+                    for (int c = 0; c < more; ++c)
+                    {
+                        chans[ch + c] = spare.getWritePointer (c);
+                        juce::FloatVectorOperations::clear (chans[ch + c], juce::jmin (n, spare.getNumSamples()));
+                    }
+                    io.setDataToReferTo (chans, ch + more, n);
                     midi.clear();
                     for (int i = 0; i < juce::jlimit (0, shm::maxMidi, l->midiIn); ++i)
                         midi.addEvent (l->midi[i].data, juce::jlimit (0, 16, (int) l->midi[i].size), l->midi[i].sample);
@@ -546,6 +1024,8 @@ namespace tonkori::sandbox
                     }
                     l->midiOut = out;
                 }
+                else
+                    l->midiOut = 0;
                 l->done.store (want, std::memory_order_release);
                 toHost.signal();
             }
@@ -562,6 +1042,16 @@ namespace tonkori::sandbox
     public:
         /** Told when a helper goes (crashed, killed, hung): the plug-in's name. Set by the app. */
         static std::function<void (const juce::String&)>& onStopped() { static std::function<void (const juce::String&)> f; return f; }
+        /** A key pressed in a helper's window that the plug-in did not use: Tonkori's shortcuts take it. Set by the app. */
+        static std::function<void (const juce::KeyPress&)>& onKey() { static std::function<void (const juce::KeyPress&)> f; return f; }
+        /** Command-Q with a helper's window in front: Tonkori is asked to quit, as if it had been in front. Set by the app. */
+        static std::function<void()>& onQuitAsked() { static std::function<void()> f; return f; }
+        /** Brings another process's windows to the front (the helper's, when its window is asked for), and Tonkori's
+            own back when that window closes. Set by the app (macOS). */
+        static std::function<void (int pid)>& bringToFront() { static std::function<void (int)> f; return f; }
+        /** The plug-in's window was closed in the helper (its close button, Command-W): Tonkori's side of it closes
+            too, so the insert's slot says the same. Set by the app. */
+        static std::function<void (RemoteInstance&)>& onWindowClosed() { static std::function<void (RemoteInstance&)> f; return f; }
 
         static std::unique_ptr<RemoteInstance> create (const juce::PluginDescription& real, double rate, int block, juce::String& error,
                                                        const juce::File& helper = helperExecutable())
@@ -580,7 +1070,7 @@ namespace tonkori::sandbox
 
         ~RemoteInstance() override
         {
-            if (link != nullptr) { link->owner = nullptr; link->stop(); }
+            if (link != nullptr) { link->setOwner (nullptr); link->stop(); }
         }
 
         //==============================================================================
@@ -600,8 +1090,21 @@ namespace tonkori::sandbox
 
         bool isRunning() const    { return link != nullptr && link->alive.load(); }
         bool hasStopped() const   { return ! isRunning(); }
-        juce::String howItStopped() const { return stoppedHow; }
-        int helperPid() const     { return link != nullptr ? link->pid : -1; }
+        /** Why it stopped. Once its process has been collected, a crash is called a crash, with what it was. */
+        juce::String howItStopped() const
+        {
+           #if TONKORI_SANDBOX
+            if (link != nullptr && ! link->alive.load())
+                if (const auto crashed = link->crashedHow(); crashed.isNotEmpty())
+                    return "it crashed (" + crashed + ")";
+           #endif
+            return stoppedHow;
+        }
+        int helperPid() const     { return link != nullptr ? link->pid.load() : -1; }
+        /** Whether the helper's audio thread was granted realtime priority (else it runs at the highest ordinary one). */
+        bool helperAudioIsRealtime() const { return realtime; }
+        /** Blocks that went to the helper and came back. */
+        juce::int64 blocksThrough() const { return blocks.load(); }
 
         void prepareToPlay (double r, int b) override
         {
@@ -640,11 +1143,13 @@ namespace tonkori::sandbox
                     ++events;
                 }
                 l->midiIn = events;
+                l->nonRealtime = isNonRealtime() ? 1 : 0;
                 writeTransport (*l, start);
                 const int seq = ++sequence;
                 l->request.store (seq, std::memory_order_release);
                 link->toChild.signal();
                 if (! waitFor (*l, seq)) return;                            // gone or hung: what is left passes through
+                blocks.fetch_add (1, std::memory_order_relaxed);
                 for (int c = 0; c < ch; ++c) std::memcpy (buffer.getWritePointer (c, start), l->audio + (size_t) c * shm::maxBlock, sizeof (float) * (size_t) len);
                 if (start == 0)
                 {
@@ -663,31 +1168,53 @@ namespace tonkori::sandbox
             if (isRunning())
             {
                 auto answer = link->request (juce::ValueTree ("getState"), 8000);
-                if (answer.isValid()) { lastState.reset(); lastState.fromBase64Encoding (answer["data"].toString()); }
+                if (answer.isValid()) keepState (answer["data"].toString());
             }
-            dest = lastState;                                               // stopped: the last settings it gave
+            dest = lastKnownState();                                        // stopped: the last settings it gave
         }
 
         void setStateInformation (const void* data, int size) override
         {
-            lastState.replaceAll (data, (size_t) size);
+            juce::String encoded;
+            {
+                const juce::ScopedLock sl (stateLock);
+                lastState.replaceAll (data, (size_t) size);
+                encoded = lastState.toBase64Encoding();
+            }
             if (! isRunning()) return;
-            auto answer = link->request (juce::ValueTree ("setState").setProperty ("data", lastState.toBase64Encoding(), nullptr), 8000);
+            auto answer = link->request (juce::ValueTree ("setState").setProperty ("data", encoded, nullptr), 8000);
             takeValues (answer.getChildWithName ("values"));
         }
+
+        /** The settings the helper last gave: asked for (a save), or sent by it two seconds after its plug-in changed
+            something by itself. What a restart starts from. */
+        juce::MemoryBlock lastKnownState() const { const juce::ScopedLock sl (stateLock); return lastState; }
 
         /** Starts a new helper with the plug-in's last known settings. */
         bool restart()
         {
            #if TONKORI_SANDBOX
-            if (link != nullptr) { link->owner = nullptr; link->stop(); }
+            if (link != nullptr) { link->setOwner (nullptr); link->stop(); }
             auto fresh = std::make_unique<Link>();
             juce::String error;
-            auto loaded = fresh->start (real, rate, block, lastState, helper, error);
+            auto loaded = fresh->start (real, rate, block, lastKnownState(), helper, error);
             if (! loaded.isValid()) { stoppedHow = error; return false; }
-            fresh->owner = this;
+            fresh->setOwner (this);
             link = std::move (fresh);
-            takeValues (loaded.getChildWithName ("params"));
+            realtime = (bool) loaded["realtime"];
+            // It starts from the last settings it gave. The parameters are as this process last knew them (what the
+            // host set since, what its own window reported): where they differ they are put back on top, so what
+            // was set after those settings were given is not lost with the crash.
+            const auto started = loaded.getChildWithName ("params");
+            juce::ValueTree back ("setParams");
+            for (int i = 0; i < params.size() && i < started.getNumChildren(); ++i)
+                if (std::abs ((float) started.getChild (i)["value"] - params[i]->getValue()) > 1.0e-6f)
+                    back.appendChild (juce::ValueTree ("p").setProperty ("index", i, nullptr).setProperty ("value", params[i]->getValue(), nullptr), nullptr);
+            if (back.getNumChildren() > 0)
+            {
+                const auto answer = link->request (back, 5000);
+                takeValues (answer.getChildWithName ("values"));            // as the plug-in took them (a stepped one may round)
+            }
             setLatencySamples ((int) loaded["latency"]);
             stoppedHow.clear();
             return true;
@@ -696,14 +1223,32 @@ namespace tonkori::sandbox
            #endif
         }
 
+        /** Shows the plug-in's window (the helper makes it, which is waited for as it is for a plug-in inside
+            Tonkori, and the helper is then brought to the front), or hides it. */
         void showWindow (bool show)
         {
-            if (isRunning()) link->send (juce::ValueTree ("editor").setProperty ("show", show, nullptr));
+            if (! isRunning()) return;
+            if (! show) { link->send (juce::ValueTree ("editor").setProperty ("show", false, nullptr)); return; }
+            const auto answer = link->request (juce::ValueTree ("editor").setProperty ("show", true, nullptr), 8000);
+            if (answer.isValid() && (bool) answer["showing"] && bringToFront() && helperPid() > 0) bringToFront() (helperPid());
         }
 
-        /** Tests: make the helper crash, or stop answering. */
+        /** What the helper's window is doing: showing, width, height, floating (over other windows), inFront (the
+            helper is the application in front). Invalid if the helper does not answer. */
+        juce::ValueTree windowState() { return isRunning() ? link->request (juce::ValueTree ("editor"), 3000) : juce::ValueTree(); }
+
+        /** Tests: make the helper crash, or hang for good; press a key in its window that the plug-in does not use. */
+        void moveParamForTest (int index, float value)
+        {
+            if (isRunning()) link->send (juce::ValueTree ("moveParam").setProperty ("index", index, nullptr).setProperty ("value", value, nullptr));
+        }
         void crashForTest() { if (isRunning()) link->send (juce::ValueTree ("crash")); }
         void hangForTest()  { if (isRunning()) link->send (juce::ValueTree ("hang")); }
+        void closeWindowForTest() { if (isRunning()) link->send (juce::ValueTree ("closeWindow")); }
+        void pressKeyForTest (const juce::KeyPress& k)
+        {
+            if (isRunning()) link->send (juce::ValueTree ("pressKey").setProperty ("code", k.getKeyCode(), nullptr).setProperty ("mods", k.getModifiers().getRawFlags(), nullptr));
+        }
 
         /** A parameter's text for a value: the helper's own words (asked on the message thread), else the figure. */
         juce::String textFor (int index, float value, int maxLength)
@@ -761,31 +1306,54 @@ namespace tonkori::sandbox
 
         //==============================================================================
        #if TONKORI_SANDBOX
-        struct Link : juce::ChildProcessCoordinator
+        struct Link : juce::ChildProcessCoordinator, private juce::Timer
         {
             std::atomic<bool> alive { false };
             std::atomic<bool> stopping { false };
-            RemoteInstance* owner = nullptr;
-            int pid = -1;
+            std::atomic<int> pid { -1 };
             shm::Mapping mapping;
             shm::Wake toChild, toHost;
             juce::File folder;
+            juce::String name;
 
             ~Link() override { stop(); folder.deleteRecursively(); }
+
+            /** Whose helper this is: what the helper says on its own goes there. Cleared (under the lock, so
+                nothing is still on its way in) before the instance goes. */
+            void setOwner (RemoteInstance* o) { const juce::ScopedLock sl (ownerLock); owner = o; }
 
             /** Launches a helper and loads the plug-in in it; the helper's answer, or invalid (and error) if it failed. */
             juce::ValueTree start (const juce::PluginDescription& real, double rate, int block, const juce::MemoryBlock& state,
                                    const juce::File& helper, juce::String& error)
             {
+                name = real.name;
                 folder = juce::File::getSpecialLocation (juce::File::tempDirectory)
                              .getChildFile ("tonkori-host-" + juce::String::toHexString (juce::Random::getSystemRandom().nextInt64()));
                 folder.createDirectory();
                 const auto shmFile = folder.getChildFile ("audio"), down = folder.getChildFile ("to-helper"), up = folder.getChildFile ("to-host");
                 if (! mapping.open (shmFile, true) || ! shm::Wake::make (down) || ! shm::Wake::make (up)
                     || ! toHost.open (up, O_RDONLY) || ! toChild.openForWriting (down))
-                { error = "the files the helper shares could not be made"; return {}; }
-                if (! launchWorkerProcess (helper, uid, 20000, 0)) { error = "the helper did not start"; return {}; }
+                {
+                    error = "the files the helper shares could not be made in " + folder.getFullPathName();
+                    log ("host: " + name + ": " + error);
+                    return {};
+                }
+                log ("host: starting a helper for " + name + " (" + helper.getFullPathName() + ")");
+                if (! helper.existsAsFile() || ! launchWorkerProcess (helper, uid, 20000, 0))
+                {
+                    error = "the helper did not start (" + helper.getFullPathName() + ")";
+                    log ("host: " + name + ": " + error);
+                    return {};
+                }
                 alive = true;
+                // the helper says hello (with its process id) as soon as it has the pipe
+                if (! hello.wait (15000) || ! alive.load())
+                {
+                    error = "the helper started and did not answer";
+                    log ("host: " + name + ": " + error);
+                    stop();
+                    return {};
+                }
                 const auto xml = real.createXml();
                 juce::ValueTree load ("load");
                 load.setProperty ("desc", xml->toString (juce::XmlElement::TextFormat().singleLine().withoutHeader()), nullptr);
@@ -796,23 +1364,45 @@ namespace tonkori::sandbox
                 auto answer = request (load, 60000);                        // some plug-ins take their time the first time they open
                 if (! answer.isValid() || ! (bool) answer["ok"])
                 {
-                    error = answer.isValid() ? answer["error"].toString() : juce::String ("the helper did not answer");
-                    stop();
+                    error = answer.isValid() ? answer["error"].toString()
+                                             : juce::String (alive.load() ? "the plug-in did not open in a minute" : "the helper stopped while the plug-in opened (it may have crashed it)");
+                    log ("host: " + name + " did not load: " + error);
+                    if (answer.isValid()) stop(); else stop (true);         // no answer: it is not asked to leave, it is made to
                     return {};
                 }
-                pid = (int) answer["pid"];
+                log ("host: " + name + " runs in helper " + juce::String (pid.load())
+                         + ((bool) answer["realtime"] ? "" : " (its audio thread was not granted realtime priority)"));
+                startTimer (250);                                           // the helper takes Tonkori to be in front until told otherwise
                 return answer;
             }
 
-            void stop()
+            /** Lets the helper go: asked to leave and given three seconds, or (hung) ended at once. */
+            void stop (bool hung = false)
             {
+                stopTimer();
                 stopping = true;
-                if (alive.exchange (false)) killWorkerProcess();
-                const juce::ScopedLock sl (pendingLock);
-                for (auto& [rid, p] : pending) p->done.signal();
+                const bool was = alive.exchange (false);
+                killWorkerProcess();                                        // asks it to leave, and ends the pipe's thread
+                {
+                    const juce::ScopedLock sl (pendingLock);
+                    for (auto& [rid, p] : pending) p->done.signal();
+                }
+                if (const int id = pid.exchange (-1); id > 0)
+                {
+                    if (was || hung) log ("host: " + name + ": helper " + juce::String (id) + (hung ? " is ended" : " is let go"));
+                    Reaper::get().add (id, hung ? 0 : 3000);
+                }
             }
 
-            bool send (const juce::ValueTree& v) { return alive.load() && sendMessageToWorker (toBlock (v)); }
+            bool send (const juce::ValueTree& v) { return alive.load() && sendMessageToWorker (pack (v, folder, "host-", sent)); }
+
+            /** If the helper crashed: what its note says (read once it is there). */
+            juce::String crashedHow()
+            {
+                const juce::ScopedLock sl (crashLock);
+                if (crashNote.isEmpty()) crashNote = crash::noteIn (folder);
+                return crashNote;
+            }
 
             /** Sends and waits for the answer (on the message thread, or anywhere but the connection's own thread). */
             juce::ValueTree request (juce::ValueTree v, int timeoutMs)
@@ -825,8 +1415,8 @@ namespace tonkori::sandbox
                     pending[rid] = p;
                 }
                 v.setProperty ("rid", rid, nullptr);
-                const bool sent = sendMessageToWorker (toBlock (v));
-                if (sent) p->done.wait (timeoutMs);
+                const bool wasSent = sendMessageToWorker (pack (v, folder, "host-", sent));
+                if (wasSent) p->done.wait (timeoutMs);
                 const juce::ScopedLock sl (pendingLock);
                 pending.erase (rid);
                 return p->answer;
@@ -834,40 +1424,67 @@ namespace tonkori::sandbox
 
             void handleMessageFromWorker (const juce::MemoryBlock& mb) override
             {
-                auto v = fromBlock (mb);
+                auto v = unpack (mb);
+                if (v.hasType ("hello")) { pid = (int) v["pid"]; hello.signal(); return; }
                 if (v.hasProperty ("rid"))
                 {
                     const juce::ScopedLock sl (pendingLock);
                     if (auto it = pending.find ((int) v["rid"]); it != pending.end()) { it->second->answer = v; it->second->done.signal(); }
                     return;
                 }
+                const juce::ScopedLock sl (ownerLock);
                 if (owner != nullptr) owner->fromHelper (v);
             }
 
             void handleConnectionLost() override
             {
                 const bool wasAlive = alive.exchange (false);
+                hello.signal();
                 {
                     const juce::ScopedLock sl (pendingLock);
                     for (auto& [rid, p] : pending) p->done.signal();
                 }
-                if (wasAlive && ! stopping.load() && owner != nullptr) owner->helperStopped ("it stopped (crashed, or was closed)");
+                if (! wasAlive || stopping.load()) return;
+                log ("host: " + name + ": the helper has gone (it crashed, or was closed)");
+                if (const int id = pid.load(); id > 0) Reaper::get().add (id, 2000);       // collected; ended if it is somehow still there
+                const juce::ScopedLock sl (ownerLock);
+                if (owner != nullptr) owner->helperStopped ("it stopped (crashed, or was closed)");
+            }
+
+            /** The helper's window floats over Tonkori while Tonkori is in front: it is told when that changes. */
+            void timerCallback() override
+            {
+                const bool front = juce::Process::isForegroundProcess();
+                if (front != toldFront && send (juce::ValueTree ("front").setProperty ("front", front, nullptr))) toldFront = front;
             }
 
             struct Pending { juce::WaitableEvent done; juce::ValueTree answer; };
-            juce::CriticalSection pendingLock;
+            juce::CriticalSection pendingLock, ownerLock, crashLock;
+            juce::String crashNote;
             std::map<int, std::shared_ptr<Pending>> pending;
-            std::atomic<int> nextRid { 0 };
+            std::atomic<int> nextRid { 0 }, sent { 0 };
+            juce::WaitableEvent hello { true };                             // stays signalled once the helper has said it
+            RemoteInstance* owner = nullptr;
+            bool toldFront = true;
         };
        #else
-        struct Link { std::atomic<bool> alive { false }; RemoteInstance* owner = nullptr; int pid = -1; void stop() {} };
+        struct Link
+        {
+            std::atomic<bool> alive { false };
+            std::atomic<int> pid { -1 };
+            void setOwner (RemoteInstance*) {}
+            void stop (bool = false) {}
+            bool send (const juce::ValueTree&) { return false; }
+            juce::ValueTree request (juce::ValueTree, int) { return {}; }
+        };
        #endif
 
         RemoteInstance (const juce::PluginDescription& r, std::unique_ptr<Link> l, const juce::ValueTree& loaded, double rt, int b, const juce::File& h)
             : juce::AudioPluginInstance (busesFor ((int) loaded["ins"], (int) loaded["outs"])),
               real (r), link (std::move (l)), helper (h), rate (rt), block (b)
         {
-            link->owner = this;
+            link->setOwner (this);
+            realtime = (bool) loaded["realtime"];
             midiIn = (bool) loaded["midiIn"]; midiOut = (bool) loaded["midiOut"]; tail = (double) loaded["tail"];
             const auto list = loaded.getChildWithName ("params");
             dirty = std::vector<std::atomic<bool>> ((size_t) list.getNumChildren());
@@ -881,7 +1498,15 @@ namespace tonkori::sandbox
             setLatencySamples ((int) loaded["latency"]);
             // the settings it started with, in case it stops before it is ever asked
             auto answer = link->request (juce::ValueTree ("getState"), 8000);
-            if (answer.isValid()) lastState.fromBase64Encoding (answer["data"].toString());
+            if (answer.isValid()) keepState (answer["data"].toString());
+        }
+
+        void keepState (const juce::String& encoded)
+        {
+            juce::MemoryBlock state;
+            state.fromBase64Encoding (encoded);
+            const juce::ScopedLock sl (stateLock);
+            lastState = state;
         }
 
         static BusesProperties busesFor (int ins, int outs)
@@ -915,6 +1540,21 @@ namespace tonkori::sandbox
             }
             else if (v.hasType ("latency"))
                 setLatencySamples ((int) v["samples"]);
+            else if (v.hasType ("state"))
+                keepState (v["data"].toString());                           // sent unasked, after its plug-in changed something by itself
+            else if (v.hasType ("key"))
+            {
+                const juce::KeyPress key ((int) v["code"], juce::ModifierKeys ((int) v["mods"]), (juce::juce_wchar) (int) v["char"]);
+                juce::MessageManager::callAsync ([key] { if (onKey()) onKey() (key); });
+            }
+            else if (v.hasType ("quit"))
+                juce::MessageManager::callAsync ([] { if (onQuitAsked()) onQuitAsked()(); });
+            else if (v.hasType ("windowClosed"))
+                juce::MessageManager::callAsync ([safe = juce::WeakReference<RemoteInstance> (this)]
+                {
+                    if (safe != nullptr && onWindowClosed()) onWindowClosed() (*safe);
+                    if (bringToFront()) bringToFront() (0);                // 0: Tonkori itself
+                });
         }
 
         void helperStopped (const juce::String& how)
@@ -927,21 +1567,37 @@ namespace tonkori::sandbox
        #if TONKORI_SANDBOX
         bool waitFor (shm::Layout& l, int seq)
         {
-            const auto deadline = juce::Time::getMillisecondCounterHiRes() + 250.0;
+            // Playing, a block has a quarter of a second. Rendering, there is no clock to keep and a plug-in may take
+            // as long over a block as its best quality needs: it has a minute, and is only given up sooner if its
+            // process has gone.
+            const bool rendering = isNonRealtime();
+            const auto began = juce::Time::getMillisecondCounterHiRes();
+            const auto deadline = began + (rendering ? 60000.0 : 250.0);
+            auto nextLook = began + 250.0;
             while (l.done.load (std::memory_order_acquire) != seq)
             {
                 if (! link->alive.load()) return false;
-                if (juce::Time::getMillisecondCounterHiRes() > deadline)
+                const auto now = juce::Time::getMillisecondCounterHiRes();
+                bool gone = false;
+                if (rendering && now > nextLook)
+                {
+                    nextLook = now + 250.0;
+                    const int id = link->pid.load();
+                    gone = id > 0 && ! Reaper::running (id);
+                }
+                if (now > deadline || gone)
                 {
                     // hung: the helper is let go, so a crashed or frozen plug-in costs one late block and no more
                     if (link->alive.exchange (false))
                     {
-                        stoppedHow = "it stopped answering (hung)";
+                        stoppedHow = "it stopped answering (hung, or crashed)";
+                        if (const int id = link->pid.load(); id > 0) Reaper::get().add (id, 0);        // ended now: it is not asked
                         auto* lk = link.get();
                         const auto n = real.name;
                         juce::MessageManager::callAsync ([lk, n, safe = juce::WeakReference<RemoteInstance> (this)]
                         {
-                            if (safe != nullptr && safe->link.get() == lk) lk->killWorkerProcess();
+                            log ("host: " + n + ": a block did not come back in a quarter of a second; its helper is ended");
+                            if (safe != nullptr && safe->link.get() == lk) lk->stop (true);
                             if (onStopped()) onStopped() (n);
                         });
                     }
@@ -977,10 +1633,12 @@ namespace tonkori::sandbox
         const juce::File helper;
         double rate = 48000.0, tail = 0.0;
         int block = 512;
-        bool midiIn = false, midiOut = false;
+        bool midiIn = false, midiOut = false, realtime = false;
+        std::atomic<juce::int64> blocks { 0 };
         juce::Array<Param*> params;
         std::vector<std::atomic<bool>> dirty;
         juce::MemoryBlock lastState;
+        juce::CriticalSection stateLock;
         juce::String stoppedHow;
         int sequence = 0;
         JUCE_DECLARE_WEAK_REFERENCEABLE (RemoteInstance)
@@ -1001,11 +1659,10 @@ namespace tonkori::sandbox
             addAndMakeVisible (show);
             addChildComponent (restart);
             setSize (380, 116);
-            remote.showWindow (true);
             update();
-            startTimerHz (4);
+            startTimerHz (8);
         }
-        ~Placeholder() override { remote.showWindow (false); }
+        ~Placeholder() override { if (wasShowing) remote.showWindow (false); }
 
         void paint (juce::Graphics& g) override
         {
@@ -1029,9 +1686,26 @@ namespace tonkori::sandbox
     private:
         RemoteInstance& remote;
         juce::TextButton show, restart;
-        bool shownRunning = true;
+        bool shownRunning = true, wasShowing = false;
         void update() { show.setVisible (remote.isRunning()); restart.setVisible (! remote.isRunning()); repaint(); }
-        void timerCallback() override { if (remote.isRunning() != shownRunning) { shownRunning = remote.isRunning(); update(); } }
+
+        /** The helper's window goes with this one: shown when this is shown, hidden when this is hidden. Tonkori keeps a
+            plug-in's editor when its window closes, so this is not made and unmade with each opening: it is asked
+            whether it is showing. */
+        void timerCallback() override
+        {
+            if (const bool showing = isShowing(); showing != wasShowing)
+            {
+                wasShowing = showing;
+                remote.showWindow (showing);
+            }
+            if (remote.isRunning() != shownRunning)
+            {
+                shownRunning = remote.isRunning();
+                if (shownRunning && wasShowing) remote.showWindow (true);      // restarted (from its menu) with this open: its own window comes back
+                update();
+            }
+        }
     };
 
     inline juce::AudioProcessorEditor* RemoteInstance::createEditor() { return new Placeholder (*this); }

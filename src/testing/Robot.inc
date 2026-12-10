@@ -156,6 +156,7 @@ public:
         if (opt.mode == "assistant") buildAssistantScript();
         if (opt.mode == "templates") buildTemplateSteps();
         if (opt.mode == "drop") buildDropScript();
+        if (opt.mode == "ownprocess") buildOwnProcessScript();
         started = now();
         startTimer (opt.stepMs);
     }
@@ -183,6 +184,13 @@ private:
     juce::StringArray report;
 
     static double now() { return juce::Time::getMillisecondCounterHiRes(); }
+
+    /** The robots that run a script of steps, each checked (the chaos robot acts at random instead). */
+    bool scripted() const
+    {
+        return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
+            || opt.mode == "drop" || opt.mode == "ownprocess";
+    }
 
     void log (const juce::String& s)
     {
@@ -523,7 +531,7 @@ private:
         if (busy) return;                                        // inside an action's nested loop
         const juce::ScopedValueSetter<bool> guard (busy, true);
 
-        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates" || opt.mode == "drop") { fileMenuTick(); return; }
+        if (scripted()) { fileMenuTick(); return; }
 
         if ((now() - started) / 1000.0 > opt.seconds) { finish(); return; }
         chaosStep();
@@ -536,7 +544,7 @@ private:
         stopTimer();
         juce::String summary;
         summary << "robot " << opt.mode << " done: " << steps << " actions in " << juce::String ((now() - started) / 1000.0, 1) << " s";
-        if (opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates" || opt.mode == "drop") summary << ", " << passes << " passed, " << failures << " failed";
+        if (scripted()) summary << ", " << passes << " passed, " << failures << " failed";
         log (summary);
         for (auto& [k, n] : counts) log ("  " + juce::String (n).paddedLeft (' ', 5) + "  " + k);
         report.add (summary);
@@ -3916,6 +3924,361 @@ private:
         S ("Close Session", [this] { invoke (Cmd::closeSession); },
            [this] { return juce::String(); }, 1500);
     }
+
+    //==============================================================================
+    // A plug-in in a process of its own, with this app as its own helper. (The self-test is its own helper; this is
+    // the app's turn: its second start, its Dock-less life, its window, its keys, a crash, a hang, a session.)
+   #if TONKORI_SANDBOX
+    te::Plugin::Ptr ownPlugin;
+    int ownOldPid = -1;
+    juce::int64 ownBlocks = 0;
+    double ownLufsOff = 0.0, ownLufsOn = 0.0;
+    float ownIn12 = 0.5f;
+    juce::File ownSession;
+
+    tonkori::sandbox::RemoteInstance* ownRemote()
+    {
+        auto* ext = dynamic_cast<te::ExternalPlugin*> (ownPlugin.get());
+        return ext != nullptr ? dynamic_cast<tonkori::sandbox::RemoteInstance*> (ext->getAudioPluginInstance()) : nullptr;
+    }
+
+    /** Empty when the insert runs in a helper. */
+    juce::String ownProblem()
+    {
+        auto* ext = dynamic_cast<te::ExternalPlugin*> (ownPlugin.get());
+        if (ext == nullptr) return "no insert";
+        auto* r = ownRemote();
+        if (r == nullptr) return "not hosted by a helper" + (ext->getLoadError().isNotEmpty() ? ": " + ext->getLoadError() : juce::String());
+        if (! r->isRunning()) return "its helper has stopped: " + r->howItStopped();
+        return {};
+    }
+
+    double ownExport (const juce::String& name)
+    {
+        tonkori::loudness::Result m {};
+        m.complete = false;
+        juce::String error;
+        const auto f = mc.exportMixNow ({ te::TimePosition(), te::TimePosition::fromSeconds (4.0) }, name, tonkori::codec::Kind::wav, 24, error, &m);
+        if (! f.existsAsFile() || ! m.complete) { log ("    export \"" + name + "\": " + (error.isNotEmpty() ? error : juce::String ("not measured"))); return 0.0; }
+        return m.integrated;
+    }
+
+    float ownInputValue()
+    {
+        for (auto* a : ownPlugin != nullptr ? ownPlugin->getAutomatableParameters() : juce::Array<te::AutomatableParameter*>())
+            if (a->paramID == "in") return a->getCurrentValue();
+        return -1.0f;
+    }
+
+    void buildOwnProcessScript()
+    {
+        namespace sb = tonkori::sandbox;
+        S ("New Session", [this] { answer (sessions().getChildFile ("Own Process")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("Own Process") ? juce::String() : juce::String ("no session"); }, 1000);
+        S ("A track with a tone", [this]
+           {
+               transaction ("own process");
+               edit()->ensureNumberOfAudioTracks (1);
+               tracks()[0]->insertWaveClip ("Tone", tone, { { te::TimePosition(), te::TimePosition::fromSeconds (4.0) }, {} }, false);
+           },
+           [this] { return tracks().size() >= 1 && tracks()[0]->getClips().size() == 1 ? juce::String() : juce::String ("no clip"); }, 600);
+
+        S ("Own process: a Limiter is inserted in a process of its own; this app, started a second time, hosts it", [this]
+           {
+               ::setenv ("TONKORI_SANDBOX_TEST", "1", 1);                 // its helper may be made to crash, to hang, and to press a key
+               auto probe = tonkori::fx::create ("dyn.limiter");
+               juce::PluginDescription d;
+               probe->fillInPluginDescription (d);
+               for (auto* prm : probe->getParameters())
+                   if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (prm); ranged != nullptr && ranged->getParameterID() == "in")
+                       ownIn12 = ranged->convertTo0to1 (-12.0f);
+               transaction ("own process insert");
+               ownPlugin = edit()->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, sb::wrap (d));
+               tracks()[0]->pluginList.insertPlugin (ownPlugin, 0, nullptr);
+           },
+           [this]
+           {
+               if (const auto problem = ownProblem(); problem.isNotEmpty()) return problem;
+               auto* r = ownRemote();
+               report.add ("        its helper is process " + juce::String (r->helperPid()) + " (" + sb::helperExecutable().getFileName() + "); its audio thread "
+                               + (r->helperAudioIsRealtime() ? "is realtime" : "was not granted realtime priority"));
+               return r->helperPid() > 0 && r->helperPid() != (int) ::getpid() ? juce::String() : juce::String ("no process of its own");
+           }, 2000);
+
+        S ("Own process: the mix exported with the Limiter's input 12 dB down is 12 LU quieter than with the insert switched off", [this]
+           {
+               ownPlugin->setEnabled (false);
+               ownLufsOff = ownExport ("Own Process Off");
+               ownPlugin->setEnabled (true);
+               for (auto* a : ownPlugin->getAutomatableParameters())
+                   if (a->paramID == "in") a->setParameter (ownIn12, juce::sendNotificationSync);
+               ownLufsOn = ownExport ("Own Process On");
+           },
+           [this]
+           {
+               const bool ok = ownLufsOff < -1.0 && std::abs ((ownLufsOff - ownLufsOn) - 12.0) < 0.3 && ownProblem().isEmpty();
+               return ok ? juce::String() : juce::String (ownLufsOff, 2) + " LUFS off, " + juce::String (ownLufsOn, 2) + " LUFS on " + ownProblem();
+           }, 600);
+
+        S ("Own process: while the session plays, its blocks go to the helper and come back", [this]
+           {
+               if (auto* r = ownRemote()) ownBlocks = r->blocksThrough();
+               playLooping();
+           },
+           [this]
+           {
+               auto* r = ownRemote();
+               const auto through = r != nullptr ? r->blocksThrough() - ownBlocks : 0;
+               report.add ("        " + juce::String (through) + " blocks in a second and a half");
+               return isPlaying() && through > 20 && ownProblem().isEmpty() ? juce::String() : juce::String (through) + " blocks " + ownProblem();
+           }, 1500);
+
+        // its editor opened as any insert's is (the slot's click): Tonkori's own window for it is a note that it runs in a
+        // helper, and the plug-in's window is the helper's
+        S ("Own process: its editor opened from its slot: the plug-in's window is the helper's, and it shows", [this]
+           {
+               if (ownPlugin != nullptr) tonkori::ui::togglePluginWindow (*ownPlugin);
+           },
+           [this]
+           {
+               auto* r = ownRemote();
+               const auto w = r != nullptr ? r->windowState() : juce::ValueTree();
+               if (! w.isValid()) return juce::String ("the helper did not say what its window is doing " + ownProblem());
+               report.add ("        its window is " + w["width"].toString() + " x " + w["height"].toString() + "; it floats over Tonkori: "
+                               + ((bool) w["floating"] ? "yes" : "no") + "; the helper is the application in front: " + ((bool) w["inFront"] ? "yes" : "no"));
+               if (! tonkori::ui::pluginWindowShowing (*ownPlugin)) return juce::String ("Tonkori's own window for it is not showing");
+               return (bool) w["showing"] && (int) w["width"] > 50 && (int) w["height"] > 30 ? juce::String() : juce::String ("no window");
+           }, 1800);
+
+        S ("Own process: Space pressed in that window (a key the plug-in does not use) reaches Tonkori: it stops", [this]
+           {
+               if (auto* r = ownRemote()) r->pressKeyForTest (juce::KeyPress (juce::KeyPress::spaceKey));
+           },
+           [this] { return ! isPlaying() ? juce::String() : juce::String ("still playing"); }, 900);
+        S ("Own process: Space there again: it plays", [this]
+           {
+               if (auto* r = ownRemote()) r->pressKeyForTest (juce::KeyPress (juce::KeyPress::spaceKey));
+           },
+           [this] { return isPlaying() ? juce::String() : juce::String ("not playing"); }, 900);
+
+        auto helperWindowShowing = [this]
+        {
+            auto* r = ownRemote();
+            const auto w = r != nullptr ? r->windowState() : juce::ValueTree();
+            return w.isValid() && (bool) w["showing"];
+        };
+        S ("Own process: closed from its slot, the helper's window hides", [this] { if (ownPlugin != nullptr) tonkori::ui::togglePluginWindow (*ownPlugin); },
+           [this, helperWindowShowing]
+           {
+               if (tonkori::ui::pluginWindowShowing (*ownPlugin)) return juce::String ("Tonkori's own window for it is still showing");
+               return ! helperWindowShowing() ? juce::String() : juce::String ("the helper's window is still showing " + ownProblem());
+           }, 1000);
+        S ("Own process: opened again from its slot, it shows again (Tonkori keeps an editor it has closed)", [this] { if (ownPlugin != nullptr) tonkori::ui::togglePluginWindow (*ownPlugin); },
+           [this, helperWindowShowing]
+           {
+               if (! tonkori::ui::pluginWindowShowing (*ownPlugin)) return juce::String ("Tonkori's own window for it is not showing");
+               return helperWindowShowing() ? juce::String() : juce::String ("the helper's window is not showing " + ownProblem());
+           }, 1200);
+        S ("Own process: closed with the plug-in window's own close button, Tonkori's side of it closes too", [this] { if (auto* r = ownRemote()) r->closeWindowForTest(); },
+           [this, helperWindowShowing]
+           {
+               if (helperWindowShowing()) return juce::String ("the helper's window is still showing");
+               return ! tonkori::ui::pluginWindowShowing (*ownPlugin) ? juce::String() : juce::String ("Tonkori's own window for it is still showing");
+           }, 1200);
+
+        S ("Own process: its helper crashes while the session plays; Tonkori plays on, and the insert says it has stopped", [this]
+           {
+               playLooping();
+               if (auto* r = ownRemote()) { ownOldPid = r->helperPid(); r->crashForTest(); }
+           },
+           [this]
+           {
+               auto* r = ownRemote();
+               if (r == nullptr) return juce::String ("no insert");
+               return r->hasStopped() && isPlaying() ? juce::String() : juce::String (r->hasStopped() ? "not playing" : "its helper is still said to run");
+           }, 2500);
+
+        S ("Own process: Restart brings it back in a new helper with its settings (input still 12 dB down)", [this]
+           {
+               if (auto* r = ownRemote()) { r->restart(); edit()->restartPlayback(); }
+           },
+           [this]
+           {
+               if (const auto problem = ownProblem(); problem.isNotEmpty()) return problem;
+               auto* r = ownRemote();
+               const bool ok = r->helperPid() > 0 && r->helperPid() != ownOldPid && std::abs (ownInputValue() - ownIn12) < 0.001f;
+               return ok ? juce::String() : "process " + juce::String (r->helperPid()) + " (was " + juce::String (ownOldPid) + "), input at " + juce::String (ownInputValue(), 3);
+           }, 1500);
+
+        S ("Own process: its helper hangs for good while the session plays; it is ended, and Tonkori plays on", [this]
+           {
+               playLooping();
+               if (auto* r = ownRemote()) { ownOldPid = r->helperPid(); r->hangForTest(); }
+           },
+           [this]
+           {
+               auto* r = ownRemote();
+               if (r == nullptr) return juce::String ("no insert");
+               const bool ok = r->hasStopped() && r->howItStopped().contains ("hung") && isPlaying() && ! sb::Reaper::exists (ownOldPid);
+               return ok ? juce::String()
+                         : juce::String (r->hasStopped() ? "stopped (" + r->howItStopped() + ")" : juce::String ("still said to run")) + (isPlaying() ? "" : ", not playing")
+                               + (sb::Reaper::exists (ownOldPid) ? ", its process is still there" : "");
+           }, 2500);
+
+        S ("Own process: restarted, then Run inside Tonkori puts the same insert in this process", [this]
+           {
+               if (auto* r = ownRemote()) { r->restart(); edit()->restartPlayback(); }
+               transaction ("run inside");
+               if (ownPlugin != nullptr) ownPlugin = sb::setOwnProcess (*ownPlugin, false);
+           },
+           [this]
+           {
+               auto* ext = dynamic_cast<te::ExternalPlugin*> (ownPlugin.get());
+               if (ext == nullptr || tonkori::fx::asTonkori (ext->getAudioPluginInstance()) == nullptr || sb::runsInOwnProcess (*ownPlugin)) return juce::String ("not inside Tonkori");
+               if (tracks()[0]->pluginList.indexOf (ownPlugin.get()) != 0) return juce::String ("not in its place");
+               return std::abs (ownInputValue() - ownIn12) < 0.001f ? juce::String() : "its input moved (" + juce::String (ownInputValue(), 3) + ")";
+           }, 1200);
+        S ("Own process: and Run in its own process puts it back in a helper, settings kept", [this]
+           {
+               transaction ("run in its own process");
+               if (ownPlugin != nullptr) ownPlugin = sb::setOwnProcess (*ownPlugin, true);
+           },
+           [this]
+           {
+               if (const auto problem = ownProblem(); problem.isNotEmpty()) return problem;
+               return std::abs (ownInputValue() - ownIn12) < 0.001f ? juce::String() : "its input moved (" + juce::String (ownInputValue(), 3) + ")";
+           }, 1500);
+
+        // On a Mac: one of Apple's own Audio Units, as a plug-in from anyone else would be, with its own window.
+        // (Compiled everywhere, so that it is known to compile; the steps exist where Audio Units do.)
+        bool audioUnits = false;
+        for (auto* f : mc.engine.getPluginManager().pluginFormatManager.getFormats()) audioUnits |= f->getName() == "AudioUnit";
+        if (audioUnits)
+        {
+        S ("Own process (Mac): Apple's AULowpass, an Audio Unit, is inserted in a process of its own", [this]
+           {
+               juce::PluginDescription d;
+               for (auto* f : mc.engine.getPluginManager().pluginFormatManager.getFormats())
+                   if (f->getName() == "AudioUnit")
+                       for (auto& id : f->searchPathsForPlugins ({}, true, false))
+                           if (id.containsIgnoreCase ("aufx,lpas,appl")) { d.fileOrIdentifier = id; break; }
+               if (d.fileOrIdentifier.isEmpty()) return;
+               d.pluginFormatName = "AudioUnit";
+               d.name = d.descriptiveName = "AULowpass";
+               d.manufacturerName = "Apple";
+               d.numInputChannels = d.numOutputChannels = 2;
+               transaction ("own process audio unit");
+               ownAu = edit()->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, sb::wrap (d));
+               tracks()[0]->pluginList.insertPlugin (ownAu, 1, nullptr);
+           },
+           [this]
+           {
+               auto* ext = dynamic_cast<te::ExternalPlugin*> (ownAu.get());
+               if (ext == nullptr) return juce::String ("AULowpass was not found on this Mac");
+               auto* r = dynamic_cast<sb::RemoteInstance*> (ext->getAudioPluginInstance());
+               if (r == nullptr) return "not hosted by a helper" + (ext->getLoadError().isNotEmpty() ? ": " + ext->getLoadError() : juce::String());
+               report.add ("        " + juce::String (r->getParameters().size()) + " parameters; helper " + juce::String (r->helperPid()));
+               return r->isRunning() && r->getParameters().size() >= 1 ? juce::String() : juce::String ("its helper has stopped: " + r->howItStopped());
+           }, 3000);
+        S ("Own process (Mac): its editor opened from its slot: the Audio Unit's window is the helper's, and it shows", [this]
+           {
+               if (ownAu != nullptr) tonkori::ui::togglePluginWindow (*ownAu);
+           },
+           [this]
+           {
+               auto* ext = dynamic_cast<te::ExternalPlugin*> (ownAu.get());
+               auto* r = ext != nullptr ? dynamic_cast<sb::RemoteInstance*> (ext->getAudioPluginInstance()) : nullptr;
+               const auto w = r != nullptr ? r->windowState() : juce::ValueTree();
+               if (! w.isValid()) return juce::String ("the helper did not say what its window is doing");
+               report.add ("        its window is " + w["width"].toString() + " x " + w["height"].toString() + "; it floats over Tonkori: "
+                               + ((bool) w["floating"] ? "yes" : "no") + "; the helper is the application in front: " + ((bool) w["inFront"] ? "yes" : "no"));
+               const bool ok = (bool) w["showing"] && (int) w["width"] > 50 && (int) w["height"] > 30 && r->isRunning();
+               tonkori::ui::togglePluginWindow (*ownAu);                // closed again, as it was opened
+               return ok ? juce::String() : juce::String ("no window");
+           }, 3000);
+        }
+
+        S ("Own process: saved; a new session closes this one, and every helper leaves by itself", [this]
+           {
+               if (auto* tr = edit() != nullptr ? &edit()->getTransport() : nullptr) tr->stop (false, false);
+               ownPids.clear();
+               for (auto* r : ownRemotes()) ownPids.add (r->helperPid());
+               invoke (Cmd::save);
+               ownSession = current();
+               ownPlugin = nullptr;
+               ownAu = nullptr;
+               answer (sessions().getChildFile ("Own Process Two"));
+               invoke (Cmd::newSet);
+           },
+           [this]
+           {
+               int left = 0;
+               for (auto id : ownPids) left += sb::Reaper::exists (id) ? 1 : 0;
+               if (! current().getFileName().startsWith ("Own Process Two")) return juce::String ("the new session did not open");
+               return ! ownPids.isEmpty() && left == 0 ? juce::String() : juce::String (left) + " of " + juce::String (ownPids.size()) + " helper processes are still there";
+           }, 2500);
+
+        S ("Own process: the saved session opens with what it had in helpers again, settings kept", [this]
+           {
+               ownHad = ownPids.size();
+               answer (ownSession);
+               invoke (Cmd::openSet);
+           },
+           [this]
+           {
+               if (tracks().isEmpty() || tracks()[0]->pluginList.size() == 0) return juce::String ("the session did not open (" + current().getFileName() + ")");
+               auto& list = tracks()[0]->pluginList;
+               for (int i = 0; i < list.size(); ++i)
+                   if (auto* p = list[i]; p != nullptr && sb::runsInOwnProcess (*p) && p->getName().containsIgnoreCase ("Limiter")) ownPlugin = p;
+               if (const auto problem = ownProblem(); problem.isNotEmpty()) return problem;
+               int running = 0;
+               for (auto* r : ownRemotes()) running += r->isRunning() ? 1 : 0;
+               if (running != ownHad) return juce::String (running) + " of " + juce::String (ownHad) + " inserts run in helpers";
+               return std::abs (ownInputValue() - ownIn12) < 0.001f ? juce::String() : "its input moved (" + juce::String (ownInputValue(), 3) + ")";
+           }, 3500);
+
+        // The engine keeps a removed insert until the session's next change (it holds the playback graph that had it
+        // until it builds another), so the helper leaves then: the next edit here is a clip.
+        S ("Own process: the Limiter removed; with the session's next change the engine lets it go, and its helper leaves", [this]
+           {
+               if (auto* r = ownRemote()) ownOldPid = r->helperPid();
+               ownRemoved = ownPlugin.get();
+               transaction ("remove");
+               if (ownPlugin != nullptr) ownPlugin->deleteFromParent();
+               ownPlugin = nullptr;
+               juce::Timer::callAfterDelay (700, [this]
+               {
+                   if (tracks().isEmpty()) return;
+                   transaction ("next change");
+                   tracks()[0]->insertWaveClip ("Tone 2", tone, { { te::TimePosition::fromSeconds (5.0), te::TimePosition::fromSeconds (6.0) }, {} }, false);
+               });
+           },
+           [this]
+           {
+               if (ownOldPid > 0 && ! sb::Reaper::exists (ownOldPid)) return juce::String();
+               auto* still = ownRemoved.get();
+               return "its process is still there" + (still != nullptr ? " (the insert is still held: " + juce::String (still->getReferenceCount()) + " references)" : juce::String());
+           }, 3500);
+    }
+    te::Plugin::Ptr ownAu;
+    te::SafeSelectable<te::Plugin> ownRemoved;
+    juce::Array<int> ownPids;
+    int ownHad = 0;
+
+    /** Every insert of the first track that runs in a helper. */
+    juce::Array<tonkori::sandbox::RemoteInstance*> ownRemotes()
+    {
+        juce::Array<tonkori::sandbox::RemoteInstance*> all;
+        if (tracks().isEmpty()) return all;
+        auto& list = tracks()[0]->pluginList;
+        for (int i = 0; i < list.size(); ++i)
+            if (auto* ext = dynamic_cast<te::ExternalPlugin*> (list[i]))
+                if (auto* r = dynamic_cast<tonkori::sandbox::RemoteInstance*> (ext->getAudioPluginInstance())) all.add (r);
+        return all;
+    }
+   #else
+    void buildOwnProcessScript() {}
+   #endif
 
     void fileMenuTick()
     {

@@ -24,6 +24,15 @@ namespace tonkori::platform
                                                                   reason:@"Recording, playback and metering"];
     }
 
+    void activateApp (int pid)
+    {
+        @autoreleasepool
+        {
+            NSRunningApplication* app = [NSRunningApplication runningApplicationWithProcessIdentifier:(pid_t) pid];
+            if (app != nil) [app activateWithOptions:NSApplicationActivateAllWindows];
+        }
+    }
+
     void setWindowDocument (void* nativeView, const std::string& path, bool edited)
     {
         @autoreleasepool

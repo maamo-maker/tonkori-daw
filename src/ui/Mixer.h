@@ -31,6 +31,7 @@ namespace tonkori::ui
         std::unique_ptr<ChannelStrip> master;
         juce::Array<te::AudioTrack*> shown;
         bool shownConsole = false;
+        int hiddenTicks = 0;
         juce::Rectangle<int> badge;           // the console's badge, by the master
         void paintBadge (juce::Graphics&);
 

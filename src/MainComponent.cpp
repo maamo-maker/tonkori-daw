@@ -319,6 +319,31 @@ MainComponent::MainComponent()
             safe->statusBar.flashMessage (name + " stopped in its own process; Tonkori plays on and the insert lets the sound through. Restart it from its menu or its window.");
         tonkori::safety::note ("Plug-in in its own process stopped: " + name);
     };
+    // a key the plug-in did not use, pressed in its helper's window, runs its command here (Space plays)
+    tonkori::sandbox::RemoteInstance::onKey() = [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::KeyPress& k)
+    {
+        if (safe != nullptr)
+            if (auto* keys = tonkori::keys::appShortcuts()) keys->keyPressed (k, safe.getComponent());
+    };
+    // Command-Q with a helper's window in front was meant for Tonkori
+    tonkori::sandbox::RemoteInstance::onQuitAsked() = [] { if (auto* app = juce::JUCEApplicationBase::getInstance()) app->systemRequestedQuit(); };
+    // the helper's window is asked for: its process comes to the front; it closes: Tonkori does
+    tonkori::sandbox::RemoteInstance::bringToFront() = [] (int pid)
+    {
+        if (pid > 0) tonkori::platform::activateApp (pid);
+        else juce::Process::makeForegroundProcess();
+    };
+    // the plug-in's window closed in the helper: its editor here (a note that it runs in a helper) closes with it
+    tonkori::sandbox::RemoteInstance::onWindowClosed() = [safe = juce::Component::SafePointer<MainComponent> (this)] (tonkori::sandbox::RemoteInstance& r)
+    {
+        if (safe == nullptr || safe->edit == nullptr) return;
+        for (auto* p : te::getAllPlugins (*safe->edit, true))
+            if (auto* ext = dynamic_cast<te::ExternalPlugin*> (p); ext != nullptr && ext->getAudioPluginInstance() == &r)
+                tonkori::ui::hidePluginWindow (*p);
+    };
+    // what the helpers do (starts, loads, stops, what went wrong), beside the crash reports
+    tonkori::sandbox::setLogFile (tonkori::safety::logsFolder().getChildFile ("plug-in helpers.txt"));
+    tonkori::sandbox::clearLeftovers();                              // what a Tonkori that crashed left of its helpers
     // the engine ships this one without registering it (Tonkori Built-in > Engine classics > Impulse response)
     engine.getPluginManager().createBuiltInType<te::ImpulseResponsePlugin>();
     tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);

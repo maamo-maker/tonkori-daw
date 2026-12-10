@@ -32,6 +32,11 @@ public:
            #if JUCE_MAC
             juce::Process::setDockIconVisible (false);
            #endif
+            tonkori::platform::keepAwakeForAudio();                    // no App Nap: a helper has no window most of the time, and its audio must keep time
+           #if TONKORI_SANDBOX
+            // its plug-in's window closes: Tonkori (this helper's parent) comes back to the front
+            tonkori::sandbox::Worker::hostToFront() = [] { tonkori::platform::activateApp ((int) ::getppid()); };
+           #endif
             helper = std::make_unique<tonkori::sandbox::Worker>();
             if (! helper->connect (commandLine)) { helper = nullptr; quit(); }
             return;
@@ -70,6 +75,10 @@ public:
 
     void systemRequestedQuit() override
     {
+        // A helper is asked to quit by Command-Q with its plug-in's window in front: that was meant for Tonkori,
+        // which is told. The helper leaves when Tonkori lets it go.
+        if (helper != nullptr && ! helper->hostGone()) { helper->askHostToQuit(); return; }
+
         // A long job (export, DDP, conversion) runs its own event loop under a progress window;
         // quitting now would freeze that loop and the app with it. Quit once it has finished
         // or been cancelled.

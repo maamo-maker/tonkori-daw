@@ -984,6 +984,18 @@ private:
     juce::Array<int> joints;
 
     bool gone() const { return ! track.master && track.get() == nullptr; }
+
+public:
+    /** Hidden, a strip lets go of the inserts and sends that have left its track. It holds them otherwise (a slot
+        keeps its plug-in), and a plug-in that was removed would stay loaded, its helper process running, behind
+        a mixer nobody sees. Shown again, the strip finds its slots out of date and makes them anew. */
+    void letGoOfRemoved()
+    {
+        if (pluginSignature() != shownSignature) { inserts.clear(); shownSignature = "?"; }
+        if (sendSignature() != shownSends) { sendSliders.clear(); shownSends = "?"; }
+    }
+
+private:
     juce::Label name, db;
     tonkori::ui::FineSlider fader, pan;
     juce::TextButton mute { "M" }, solo { "S" }, arm { "R" }, addInsert, addSend, output;
@@ -1318,7 +1330,15 @@ void Mixer::resized()
 
 void Mixer::timerCallback()
 {
-    if (! isShowing()) return;
+    if (! isShowing())
+    {
+        if (++hiddenTicks % 15 == 0)                               // twice a second
+        {
+            for (auto* s : channelStrips) s->letGoOfRemoved();
+            if (master) master->letGoOfRemoved();
+        }
+        return;
+    }
     if (te::getAudioTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
     for (auto* s : channelStrips) s->update();
     if (master) master->update();

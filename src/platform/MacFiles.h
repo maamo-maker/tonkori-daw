@@ -16,9 +16,14 @@ namespace tonkori::platform
         drag it like the file) and the unsaved-changes dot in the close button. nativeView is the
         window's NSView (ComponentPeer::getNativeHandle()). */
     void setWindowDocument (void* nativeView, const std::string& path, bool edited);
+
+    /** Brings another application's windows to the front (a plug-in's helper process, when its window is asked
+        for). Tonkori is in front when it asks, so macOS lets it hand the front over on every version. */
+    void activateApp (int pid);
    #else
     inline void showFileExtension (const std::string&) {}
     inline void keepAwakeForAudio() {}
     inline void setWindowDocument (void*, const std::string&, bool) {}
+    inline void activateApp (int) {}
    #endif
 }

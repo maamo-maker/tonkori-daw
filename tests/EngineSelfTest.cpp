@@ -608,11 +608,16 @@ int main (int argc, char* argv[])
         for (auto& a : args)
             if (a.startsWith ("--" + tonkori::sandbox::uid + ":"))
             {
+                // (the own-process tests' own plug-in: this helper knows it, the app's helper does not)
+                tonkori::sandbox::Worker::moreFormats() = [] (juce::AudioPluginFormatManager& fm) { fm.addFormat (std::make_unique<sandboxtest::ProbeFormat>()); };
                 tonkori::sandbox::Worker worker;
                 if (! worker.connect (args.joinIntoString (" "))) return 1;
-                juce::MessageManager::getInstance()->runDispatchLoop();
+                // Not runDispatchLoop(): on macOS that is [NSApp run], and a program that is not an application has no
+                // NSApp, so it returned at once and the helper left as soon as it had connected (build 46 on the Mac).
+                while (! worker.hostGone()) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
                 return 0;
             }
+        if (const int i = args.indexOf (sandboxtest::orphanParentFlag); i >= 0) return sandboxtest::orphanParentMain (args[i + 1]);
         if (args.contains (crashChildFlag)) return crashChildMain();
         if (const int i = args.indexOf (reporttest::childFlag); i >= 0) return reporttest::childMain (args[i + 1]);
     }
