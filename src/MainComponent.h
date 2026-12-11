@@ -206,6 +206,8 @@ namespace Cmd
     enum : juce::CommandID { transcribeClips = 0x5810, separateByWord, transcriptWindow, findInTranscripts, transcriptLane };
     // Window configurations (Build 52): Recall 1 to 10, Store 1 to 10
     enum : juce::CommandID { windowConfigRecall1 = 0x5b00, windowConfigStore1 = 0x5b10 };
+    // Tonkori Immersive stems (lane D, Build 55)
+    enum : juce::CommandID { exportImmersiveStems = 0x5c00 };
 
     // MusicXML (Build 52, lane C): numbered in lane C's block
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
@@ -504,6 +506,7 @@ private:
     void midiControlSessionOpened();
     void showMidiLearn (bool startLearning);
     void showMidiClockOut();
+    void exportImmersiveStems();                      // MainImmersiveStems.inc
     std::vector<tonkori::rec::Spec> recorderSpecs();
     void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);
     void startRecorders (bool withRecord);
