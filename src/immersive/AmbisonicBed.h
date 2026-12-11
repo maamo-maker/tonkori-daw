@@ -2,6 +2,7 @@
 
 #include "ImmersivePlugins.h"
 #include "Ambisonics.h"
+#include "NearField.h"
 
 /*  Tonkori Immersive, phase 9 in the session (Build 55, main line): the ambisonic bed.
 
@@ -9,7 +10,14 @@
     ambisonic bed of order 1, 2 or 3: the Ambisonic Bed plug-in, last on the track, decodes it with phase 9's decoder
     (lane B's AllRAD, BS.2127's HOA path) to the session's output layout and plays to the speaker bus, as a bed does.
     The decoder is rebuilt when the output layout changes, off the audio thread; the audio thread never allocates. An
-    ambisonic bed is not part of the scene model (ADM export leaves HOA out, as phase 7 does). */
+    ambisonic bed is not part of the scene model (ADM export leaves HOA out, as phase 7 does).
+
+    After Build 55 (lane B), the decoder's options, kept with the session and off by default as in EAR:
+    - components: the ACN channels a mixed-order source holds ("0,3,1": FuMa's W X Y), decoded for exactly those
+      (B-format import sets it); empty, every component of the order.
+    - maxRE: maxRE weighting.
+    - nfcRefDist (metres; 0 off) and speakerDistance (metres): near-field compensation, each order filtered before
+      decoding; its 512 samples of latency go to the engine's delay compensation. */
 
 namespace tonkori::immersive::engine
 {
@@ -19,6 +27,10 @@ namespace tonkori::immersive::engine
         AmbisonicBedPlugin (te::PluginCreationInfo info) : te::Plugin (info)
         {
             order.referTo (state, "order", getUndoManager(), 1);
+            components.referTo (state, "components", getUndoManager(), juce::String());
+            maxRE.referTo (state, "maxRE", getUndoManager(), false);
+            nfcRefDist.referTo (state, "nfcRefDist", getUndoManager(), 0.0);
+            speakerDistance.referTo (state, "speakerDistance", getUndoManager(), 2.0);
         }
         ~AmbisonicBedPlugin() override { notifyListenersOfDeletion(); }
 
@@ -41,6 +53,25 @@ namespace tonkori::immersive::engine
         int inputChannels() const  { return ambi::channelsForOrder (std::clamp (order.get(), 1, ambi::maxOrder)); }
 
         juce::CachedValue<int> order;
+        juce::CachedValue<juce::String> components;
+        juce::CachedValue<bool> maxRE;
+        juce::CachedValue<double> nfcRefDist, speakerDistance;
+
+        /** The components decoded: `components` when it names some within the order, else every one. */
+        std::vector<int> componentList() const
+        {
+            const int o = std::clamp (order.get(), 1, ambi::maxOrder);
+            std::vector<int> set;
+            for (auto& t : juce::StringArray::fromTokens (components.get(), ",", ""))
+                if (t.trim().isNotEmpty()) { const int a = t.trim().getIntValue(); if (a >= 0 && a < ambi::channelsForOrder (o)) set.push_back (a); }
+            return set.empty() ? ambi::fullSet (o) : set;
+        }
+
+        double getLatencySeconds() override
+        {
+            const juce::SpinLock::ScopedLockType sl (lock);
+            return nearField != nullptr && nearField->active() && sampleRate > 0 ? nearField->latency() / sampleRate : 0.0;
+        }
 
         void initialiseWithoutStopping (const te::PluginInitialisationInfo& info) override { initialise (info); }
 
@@ -48,7 +79,13 @@ namespace tonkori::immersive::engine
         {
             const auto out = scene::outputLayout (edit);
             const int o = std::clamp (order.get(), 1, ambi::maxOrder);
-            const auto key = out.toState().toXmlString() + juce::String (o);
+            const auto set = componentList();
+            ambi::DecoderOptions opts;
+            opts.maxRE = maxRE.get();
+            const double r1 = nfcRefDist.get(), r2 = speakerDistance.get();
+            const bool nfcOn = r1 > 0 && r2 > 0;
+            const auto key = out.toState().toXmlString() + juce::String (o) + "|" + juce::StringArray::fromTokens (components.get(), ",", "").joinIntoString (",")
+                             + "|" + juce::String ((int) opts.maxRE) + "|" + (nfcOn ? juce::String (r1) + "/" + juce::String (r2) + "@" + juce::String (info.sampleRate) : juce::String());
             const int block = std::max (info.blockSizeSamples, 8192);
             std::shared_ptr<ambi::Decoder> d;
             {
@@ -56,12 +93,20 @@ namespace tonkori::immersive::engine
                 if (key == decoderKey && decoder != nullptr && ! bus.empty() && (int) bus[0].size() >= block) return;
                 d = decoder;
             }
-            if (key != decoderKey || d == nullptr) d = std::make_shared<ambi::Decoder> (out, o);
+            if (key != decoderKey || d == nullptr) d = std::make_shared<ambi::Decoder> (out, set, ambi::Norm::sn3d, opts);
+            std::shared_ptr<ambi::nfc::NearField> nf;
+            if (nfcOn)
+            {
+                nf = std::make_shared<ambi::nfc::NearField>();
+                nf->prepare (set, r1, r2, info.sampleRate, block);
+            }
             std::vector<std::vector<double>> b ((size_t) d->outputs(), std::vector<double> ((size_t) block, 0.0));
             std::vector<std::vector<float>> in ((size_t) d->inputs(), std::vector<float> ((size_t) block, 0.0f));
             const juce::SpinLock::ScopedLockType sl (lock);
             decoder = d;
             decoderKey = key;
+            nearField = nf;
+            sampleRate = info.sampleRate;
             bus = std::move (b);
             inCopy = std::move (in);
             busPtr.clear(); inPtr.clear();
@@ -82,11 +127,14 @@ namespace tonkori::immersive::engine
                 return;
             }
             const int ins = decoder->inputs(), outs = std::min (decoder->outputs(), buf.getNumChannels());
+            const auto& set = decoder->components();
             for (int c = 0; c < ins; ++c)
             {
-                if (c < buf.getNumChannels()) juce::FloatVectorOperations::copy (inPtr[(size_t) c], buf.getReadPointer (c, start), num);
+                const int ch = set[(size_t) c];                  // the decoder's input c is the track's channel (ACN) set[c]
+                if (ch < buf.getNumChannels()) juce::FloatVectorOperations::copy (inPtr[(size_t) c], buf.getReadPointer (ch, start), num);
                 else juce::FloatVectorOperations::clear (inPtr[(size_t) c], num);
             }
+            if (nearField != nullptr) nearField->process (inPtr.data(), ins, num);
             for (auto* b : busPtr) std::fill (b, b + num, 0.0);
             decoder->process (inPtr.data(), num, busPtr.data());
             for (int c = 0; c < buf.getNumChannels(); ++c)
@@ -98,11 +146,13 @@ namespace tonkori::immersive::engine
             }
         }
 
-        void restorePluginStateFromValueTree (const juce::ValueTree& v) override { te::copyPropertiesToCachedValues (v, order); }
+        void restorePluginStateFromValueTree (const juce::ValueTree& v) override { te::copyPropertiesToCachedValues (v, order, components, maxRE, nfcRefDist, speakerDistance); }
 
     private:
         juce::SpinLock lock;
         std::shared_ptr<ambi::Decoder> decoder;
+        std::shared_ptr<ambi::nfc::NearField> nearField;
+        double sampleRate = 0;
         juce::String decoderKey;
         std::vector<std::vector<double>> bus;
         std::vector<std::vector<float>> inCopy;

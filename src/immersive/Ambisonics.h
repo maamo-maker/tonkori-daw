@@ -9,7 +9,10 @@
     ambiX throughout: ACN channel order, SN3D normalisation, no Condon-Shortley phase, ADM directions (azimuth positive
     to the left). Encoding gives a direction's spherical harmonics. Decoding to a speaker layout is BS.2127's HOA path
     (section 8): an AllRAD decoder, the layout's point-source panner (phase 2) sampled at the 5200 virtual speakers of
-    EAR's spherical design, normalised to unit mean power over the sphere, no maxRE weighting, LFE silent.
+    EAR's spherical design, normalised to unit mean power over the sphere, LFE silent. After Build 55, as EAR's options:
+    maxRE weighting (off by default, as EAR; applied before the mean-power normalisation, so EAR's maxRE_scale choices
+    make no difference), and a decoder for any set of components, as a mixed-order file holds (designed for exactly the
+    components present, as EAR designs for the orders and degrees it is given).
 
     Ported from EAR's ear/core/hoa.py and scenebased/design.py (BSD-3-Clause-Clear, Copyright (c) 2018 British
     Broadcasting Corporation and EBU) and libear's src/hoa (Apache-2.0, Copyright 2019 The libear Authors).
@@ -105,12 +108,70 @@ namespace tonkori::immersive::ambi
     }
 
     //==============================================================================
+    /** The Legendre polynomial P_n (x). */
+    inline double legendreP (int n, double x)
+    {
+        double p0 = 1.0, p1 = x;
+        if (n == 0) return p0;
+        for (int k = 2; k <= n; ++k) { const double p2 = ((2.0 * k - 1.0) * x * p1 - (k - 1.0) * p0) / k; p0 = p1; p1 = p2; }
+        return p1;
+    }
+
+    /** maxRE weights for orders 0 to maxOrder: EAR's ApproxMaxRECoefficients (Zotter and Frank, 2012), P_n (r_E) with
+        r_E = cos (137.9 degrees / (N + 1.51)). */
+    inline std::vector<double> maxReWeights (int maxOrder)
+    {
+        const double rE = std::cos (juce::degreesToRadians (137.9 / (maxOrder + 1.51)));
+        std::vector<double> w ((size_t) maxOrder + 1);
+        for (int n = 0; n <= maxOrder; ++n) w[(size_t) n] = legendreP (n, rE);
+        return w;
+    }
+
+    /** The ACN channels of every component to an order (0, 1, ... (order + 1)^2 - 1). */
+    inline std::vector<int> fullSet (int order)
+    {
+        std::vector<int> v ((size_t) channelsForOrder (std::clamp (order, 0, maxOrder)));
+        for (size_t c = 0; c < v.size(); ++c) v[c] = (int) c;
+        return v;
+    }
+
+    /** The components a FuMa .amb of this many channels holds, as ACN channels in the file's order: the full orders (4, 9,
+        16) and the mixed ones the .amb convention names by their count (3 W X Y; 5 W X Y U V; 6 W X Y Z U V; 7 W X Y U V
+        P Q; 8 W X Y Z U V P Q; 11 W X Y Z R S T U V P Q). Empty for any other count. */
+    inline std::vector<int> fumaMixedSet (int channels)
+    {
+        switch (channels)
+        {
+            case 3:  return { 0, 3, 1 };
+            case 4:  return { 0, 3, 1, 2 };
+            case 5:  return { 0, 3, 1, 8, 4 };
+            case 6:  return { 0, 3, 1, 2, 8, 4 };
+            case 7:  return { 0, 3, 1, 8, 4, 15, 9 };
+            case 8:  return { 0, 3, 1, 2, 8, 4, 15, 9 };
+            case 9:  return { 0, 3, 1, 2, 6, 7, 5, 8, 4 };
+            case 11: return { 0, 3, 1, 2, 6, 7, 5, 8, 4, 15, 9 };
+            case 16: return { 0, 3, 1, 2, 6, 7, 5, 8, 4, 12, 13, 11, 14, 10, 15, 9 };
+            default: return {};
+        }
+    }
+
+    struct DecoderOptions
+    {
+        bool maxRE = false;           // EAR's default: off
+    };
+
+    //==============================================================================
     class Decoder
     {
     public:
-        Decoder (const Layout& layout, int order, Norm norm = Norm::sn3d)
-            : outs (layout.channels()), ins (channelsForOrder (std::clamp (order, 0, maxOrder)))
+        Decoder (const Layout& layout, int order, Norm norm = Norm::sn3d, DecoderOptions options = {})
+            : Decoder (layout, fullSet (order), norm, options) {}
+
+        /** A decoder for the components `acn` (ACN channels, each at most third order), its inputs in that order. */
+        Decoder (const Layout& layout, const std::vector<int>& acn, Norm norm = Norm::sn3d, DecoderOptions options = {})
+            : outs (layout.channels()), ins ((int) acn.size()), set (acn)
         {
+            for (auto& a : set) a = std::clamp (a, 0, channelsForOrder (maxOrder) - 1);
             matrixData.assign ((size_t) (outs * ins), 0.0);
             std::vector<render::ChannelPosition> chans;
             std::vector<int> index;
@@ -140,7 +201,8 @@ namespace tonkori::immersive::ambi
                 for (int o = 0; o < l; ++o) gv[(size_t) (o * k + p)] = g[(size_t) o];
             }
             std::vector<int> ns ((size_t) ins), ms ((size_t) ins);
-            for (int c = 0; c < ins; ++c) acnToDegree (c, ns[(size_t) c], ms[(size_t) c]);
+            int topOrder = 0;
+            for (int c = 0; c < ins; ++c) { acnToDegree (set[(size_t) c], ns[(size_t) c], ms[(size_t) c]); topOrder = std::max (topOrder, ns[(size_t) c]); }
             std::vector<double> yN3d ((size_t) (ins * k)), yNorm ((size_t) (ins * k));
             for (int c = 0; c < ins; ++c)
                 for (int p = 0; p < k; ++p)
@@ -178,6 +240,13 @@ namespace tonkori::immersive::ambi
                     const int a = std::abs (ms[(size_t) c]);
                     d[(size_t) (o * ins + c)] *= scale * normalisation (ns[(size_t) c], a, Norm::n3d) / normalisation (ns[(size_t) c], a, norm);
                 }
+            // maxRE: each order weighted by P_n (r_E), before the mean-power normalisation (EAR's order)
+            if (options.maxRE)
+            {
+                const auto w = maxReWeights (topOrder);
+                for (int o = 0; o < l; ++o)
+                    for (int c = 0; c < ins; ++c) d[(size_t) (o * ins + c)] *= w[(size_t) ns[(size_t) c]];
+            }
             // unit mean power over the sphere, for this normalisation
             const double meanPower = frobenius (yNorm) / k;
             const double norm2 = meanPower > 0 ? 1.0 / std::sqrt (meanPower) : 0.0;
@@ -187,6 +256,8 @@ namespace tonkori::immersive::ambi
 
         int outputs() const { return outs; }
         int inputs() const  { return ins; }
+        /** The ACN channel each input is. */
+        const std::vector<int>& components() const { return set; }
         double gain (int out, int in) const { return matrixData[(size_t) (out * ins + in)]; }
 
         /** Adds the decoded inputs (inputs() channels) into the 64-bit speaker bus (outputs() channels). No allocation. */
@@ -208,6 +279,7 @@ namespace tonkori::immersive::ambi
 
     private:
         int outs = 0, ins = 0;
+        std::vector<int> set;
         std::vector<double> matrixData;
     };
 
