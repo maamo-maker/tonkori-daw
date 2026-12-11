@@ -137,7 +137,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Tonkori Immersive scene: beds and objects with the ADM's metadata, eight speaker layouts (2.0 to 22.2 and 9.1.6), saved with the session | PX, PT, CB | ✓ (build 53) |
 | Object renderer (ITU-R BS.2127's object path, within 1e-4 of EAR) and beds by its direct-speakers path, to the speaker bus and your outputs | PX, PT, CB | ✓ (build 53; bounded ADM channels from build 55) |
 | Immersive monitor: the output layout edited, each speaker's trim, delay, mute and solo | PX, PT, CB | ✓ (build 53) |
-| 3D panner and the objects' position lanes (read, touch, latch, write, trim) | PT, PX | Build 54 (lane C's phase 4; X, Y, Z and Size are automation lanes from build 53) |
+| 3D panner (top, front and side views, snap to speakers, orbit and spin) and the objects' position lanes (read, touch, latch, write, trim) | PT, PX | ✓ (build 54) |
 | Binaural monitor: SOFA (AES69) HRTFs, a shipped set, your own imported, latency compensated | PT, LG | ✓ (build 54) |
 | Fold-down (BS.775 and documented tables), bass management, speaker solo | PX, PT, CB | ✓ (build 54) |
 | ADM BW64 import and export (beds and moving objects) | PX, PT | ✓ (build 55; EAR renders Tonkori's file within −118.8 dB) |

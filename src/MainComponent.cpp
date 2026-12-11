@@ -374,6 +374,7 @@ namespace
             { Cmd::immMakeAmbi,    "Make Ambisonic Bed",             "Track", {} },
             { Cmd::importBFormat,  "Import B-format (ambiX or FuMa)...", "File", {} },
             { Cmd::exportBFormat,  "Export B-format...",             "File", {} },
+            { Cmd::immPanner,      "Tonkori Immersive Panner...",    "Track", {} },
             { Cmd::immRemove,      "Remove from Tonkori Immersive",  "Track", {} },
             { Cmd::immMonitor,     "Tonkori Immersive Monitor",      "Window", {} },
             { Cmd::immMakeBed0 + 0, "Make Bed: 2.0", "Track", {} },
@@ -519,6 +520,7 @@ MainComponent::MainComponent()
     engine.getPluginManager().createBuiltInType<te::ImpulseResponsePlugin>();
     tonkori::immersive::engine::registerTypes (engine);           // Tonkori Immersive's Object, Bed and Monitor (Build 53)
     tonkori::immersive::engine::registerAmbisonicType (engine);   // and the Ambisonic Bed (Build 55)
+    installImmersivePanner();                                      // the Object plug-in's window (Build 54)
     tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
     pluginService = std::make_unique<tonkori::plugins::Service> (engine);
     meterHub = std::make_unique<tonkori::ui::MeterHub> (engine);
@@ -7114,6 +7116,7 @@ bool MainComponent::perform (const InvocationInfo& info)
     if (info.commandID == Cmd::immMakeAmbi)   { makeImmersiveAmbisonicBed(); return true; }
     if (info.commandID == Cmd::importBFormat) { importBFormat(); return true; }
     if (info.commandID == Cmd::exportBFormat) { exportBFormat(); return true; }
+    if (info.commandID == Cmd::immPanner)     { showImmersivePanner(); return true; }
     if (info.commandID == Cmd::immRemove)     { removeFromImmersive(); return true; }
     if (info.commandID == Cmd::immMonitor)    { showImmersiveMonitor(); return true; }
     if (info.commandID >= Cmd::windowConfigRecall1 && info.commandID < Cmd::windowConfigRecall1 + tonkori::windowconfigs::slots)
@@ -7958,6 +7961,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 for (int i = 0; i < (int) tonkori::immersive::presets().size(); ++i)
                     beds.addCommandItem (&commandManager, Cmd::immMakeBed0 + i, tonkori::immersive::presets()[(size_t) i].name);
                 imm.addCommandItem (&commandManager, Cmd::immMakeObject);
+                imm.addCommandItem (&commandManager, Cmd::immPanner, "Panner...");
                 imm.addSubMenu ("Make Bed", beds);
                 imm.addCommandItem (&commandManager, Cmd::immMakeAmbi);
                 imm.addCommandItem (&commandManager, Cmd::immRemove);
@@ -8156,6 +8160,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainWindowConfigs.inc"
 #include "MainImmersive.inc"
 #include "MainImmersiveAmbi.inc"
+#include "MainImmersivePanner.inc"
 #include "MainSoak.inc"
 #include "MainMusicXml.inc"
 #include "MainFoldown.inc"

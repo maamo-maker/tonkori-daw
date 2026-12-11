@@ -608,6 +608,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveAmbiTests.inc"           // Build 55, main line: the ambisonic bed and B-format in and out (group 81)
 #include "ImmersiveLoudnessTests.inc"       // lane D: phase 8, immersive loudness (group 77)
 #include "AdmTests.inc"                 // phase 7, ADM in BW64 (lane C, group 76)
+#include "ImmersivePannerTests.inc"         // phase 4, the panner and the position lanes (main line, group 73)
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
@@ -1039,6 +1040,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[76] Tonkori Immersive, phase 7: ADM in BW64, written and read, against EAR" << std::endl;
                 admtest::tests (engine, dir);
+            }
+            if (all || only.contains ("73"))
+            {
+                std::cout << "[73] Tonkori Immersive, phase 4: the panner, an automated orbit, and Read, Touch, Latch, Write and Trim on a position lane" << std::endl;
+                immersivepannertest::tests (engine, dir);
             }
         };
         // lane B: recording and DSD

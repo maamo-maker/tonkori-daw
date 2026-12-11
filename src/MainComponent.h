@@ -214,6 +214,8 @@ namespace Cmd
     enum : juce::CommandID { immMakeAmbi = 0x5c20, importBFormat, exportBFormat };
     // Tonkori Immersive stems (lane D, Build 55; 0x5c00 is Build 53's, 0x5d00 Build 56's control surfaces)
     enum : juce::CommandID { exportImmersiveStems = 0x5e00 };
+    // Tonkori Immersive, phase 4 (Build 54; MainImmersivePanner.inc): the panner
+    enum : juce::CommandID { immPanner = 0x5c30 };
 
     // MusicXML (Build 52, lane C): numbered in lane C's block
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
@@ -694,6 +696,8 @@ private:
     void makeImmersiveAmbisonicBed();                                             // Build 55: MainImmersiveAmbi.inc
     void importBFormat(); void importBFormatFile (const juce::File&);
     void exportBFormat(); void exportBFormatTo (juce::File, bool scene, int order, bool fuma);
+    void installImmersivePanner();                                                // Build 54: MainImmersivePanner.inc
+    void showImmersivePanner();
     void showImmersiveMonitor();
     juce::StringArray immersiveOutputs();
     void setImmersiveOutput (const juce::String& deviceName);

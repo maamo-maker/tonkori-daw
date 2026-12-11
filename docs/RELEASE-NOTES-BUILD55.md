@@ -30,7 +30,7 @@ Notes for build 54 are in `docs/RELEASE-NOTES-BUILD54.md`.
 
 | Item | Status |
 |---|---|
-| ADM movement as automation lanes | **Waits for phase 4** (the panner, Build 54, lane C): an imported object's ADM blocks are kept with the scene, so it exports again unchanged |
+| ADM movement as automation lanes | **Deferred**: phase 4's position lanes are in Build 54; turning an imported object's ADM blocks into them (and back on export) is the next step. Until then the blocks are kept with the scene, so an imported file exports again unchanged |
 | HOA and matrix items in ADM files | **Deferred**: named and left out on import |
 | Scene to B-format straight from the objects' positions | **Deferred**: the export goes through 22.2's 22 speakers, which is exact for the beds' and objects' rendered directions but not a direct encoding of each object |
 | Near-field compensation, maxRE weighting, mixed-order FuMa, orders above 3, RF64 for .amb files over 4 GB | **Deferred** (EAR's defaults leave NFC and maxRE off) |
