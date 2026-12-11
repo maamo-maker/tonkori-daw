@@ -149,6 +149,12 @@ namespace tonkori::ui
 
     namespace colours
     {
+        /** The Edit window's grid lines (View > Grid Lines; build 50): brightness 0 dim, 1 standard, 2 bright;
+            opacity 0..3 = 25, 50, 75, 100 %. Set from the settings at launch and when changed. */
+        struct GridLook { int brightness = 1, opacity = 3; };
+        inline GridLook& gridLook() { static GridLook g; return g; }
+        inline float gridOpacity (int step) { return 0.25f * (float) (juce::jlimit (0, 3, step) + 1); }
+
         // Set by the current scheme (applyPalette); read at paint time.
         inline juce::Colour bg         { 0xff121311 };
         inline juce::Colour panel      { 0xff1b1c19 };   // plate: raised surfaces (inspector, menus, dialogs)
@@ -191,6 +197,27 @@ namespace tonkori::ui
         {
             const auto dark = lightTheme ? text : bg, light = lightTheme ? bg : text;
             return contrastRatio (fill, dark) >= contrastRatio (fill, light) ? dark : light;
+        }
+
+        /** A hue moved in lightness (darker on a light body, lighter on a dark one) until it reads against the body:
+            the notes drawn inside a MIDI clip. */
+        inline juce::Colour inkOn (juce::Colour hue, juce::Colour body, float minContrast = 4.5f)
+        {
+            const bool darkInk = contrastRatio (body, juce::Colours::black) > contrastRatio (body, juce::Colours::white);
+            auto ink = hue.withAlpha (1.0f);
+            for (int i = 0; i < 60 && contrastRatio (ink, body) < minContrast; ++i)
+                ink = darkInk ? ink.darker (0.12f) : ink.brighter (0.12f);
+            if (contrastRatio (ink, body) < minContrast) ink = darkInk ? juce::Colours::black : juce::Colours::white;
+            return ink;
+        }
+
+        /** A MIDI note inside a clip of this track colour: the body is the lane floor tinted by the track colour, the
+            note is ink on it, and a soft note (velocity 0..1) is lighter in weight but still reads. */
+        inline juce::Colour clipBody (juce::Colour base, juce::Colour floor) { return floor.interpolatedWith (base, 0.28f); }
+        inline juce::Colour midiNoteColour (juce::Colour base, juce::Colour floor, float velocity)
+        {
+            const auto body = clipBody (base, floor);
+            return inkOn (base, body, 6.0f).interpolatedWith (body, 0.25f * (1.0f - juce::jlimit (0.0f, 1.0f, velocity)));
         }
 
         /** Meter colour for a level in dBFS: warm ink up to the reference (-18), ochre to -3, vermilion above. */
@@ -326,8 +353,13 @@ namespace tonkori::ui
             return m.isCommandDown() ? 0.01 : 0.1;
         }
 
+        /** Right-click: this instead of the slider's own handling (which would move it to the click). */
+        std::function<void (const juce::MouseEvent&)> onRightClick;
+
         void mouseDown (const juce::MouseEvent& e) override
         {
+            rightClicked = e.mods.isPopupMenu() && onRightClick != nullptr;
+            if (rightClicked) { onRightClick (e); return; }
             fineStep = isEnabled() && e.mods.isLeftButtonDown() ? stepFor (e.mods) : 0.0;
             if (fineStep <= 0.0) { juce::Slider::mouseDown (e); return; }
             startValue = getValue();
@@ -338,6 +370,7 @@ namespace tonkori::ui
 
         void mouseDrag (const juce::MouseEvent& e) override
         {
+            if (rightClicked) return;
             if (fineStep <= 0.0) { juce::Slider::mouseDrag (e); return; }
             // the step can change mid-drag (press or let go of Command); the value carries on from where it is
             const double now = stepFor (e.mods);
@@ -353,6 +386,7 @@ namespace tonkori::ui
 
         void mouseUp (const juce::MouseEvent& e) override
         {
+            if (rightClicked) { rightClicked = false; return; }
             if (fineStep <= 0.0) { juce::Slider::mouseUp (e); return; }
             fineStep = 0.0;
             notification = nullptr;
@@ -369,6 +403,7 @@ namespace tonkori::ui
 
     private:
         double fineStep = 0.0, startValue = 0.0;
+        bool rightClicked = false;
         juce::Point<float> startPos;
         std::unique_ptr<juce::Slider::ScopedDragNotification> notification;
 

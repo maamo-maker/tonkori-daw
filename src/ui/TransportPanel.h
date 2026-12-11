@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "ui/ContextMenu.h"
 #include "Theme.h"
 #include "Material.h"
 #include "ViewState.h"
@@ -124,7 +125,7 @@ namespace tonkori::ui
                 juce::PopupMenu m;
                 const char* names[] { "Timecode", "Bars | Beats", "Timecode and Bars | Beats", "Minutes:Seconds" };
                 for (int i = 0; i < 4; ++i) m.addItem (i + 1, names[i], true, (int) display == i);
-                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (e.eventComponent),
+                tonkori::ui::showMenu ("transport", m, juce::PopupMenu::Options().withTargetComponent (e.eventComponent),
                                  [safe = juce::Component::SafePointer<TransportPanel> (this)] (int r)
                                  {
                                      if (safe != nullptr && r > 0) safe->setDisplay ((Display) (r - 1));

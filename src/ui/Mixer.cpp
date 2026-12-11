@@ -1,4 +1,10 @@
 #include "Mixer.h"
+#include "ui/ContextMenu.h"
+#include "../model/Groups.h"
+#include "../model/TrackSafe.h"
+#include "../model/SoloModes.h"
+#include "../model/LinkGroups.h"
+#include "../model/ParamUndo.h"
 #include "Theme.h"
 #include "PluginMenu.h"
 #include "Material.h"
@@ -462,7 +468,7 @@ private:
                 pp->deleteFromParent();
             });
         }
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&name));
+        tonkori::ui::showMenu ("mixer.module", m, juce::PopupMenu::Options().withTargetComponent (&name));
     }
 };
 
@@ -485,17 +491,45 @@ public:
         fader.setNormalisableRange (faderlaw::range());            // the Tonkori fader: 0 dB at three quarters of the travel
         fader.getProperties().set ("tkFader", t == nullptr ? "master" : tonkori::routing::isBus (*t) ? "bus" : "channel");
         fader.setDoubleClickReturnValue (true, 0.0);
-        fader.onDragStart = [this] { vs.edit.getUndoManager().beginNewTransaction ("Fader"); };
-        fader.onValueChange = [this] { if (auto* vp = volumePlugin()) vp->setVolumeDb ((float) fader.getValue()); };
+        // a drag (or a double-click to 0 dB) is one undo step; a change from the menu is one too (the engine keeps the
+        // level outside the undo history, so the move itself is recorded: model/ParamUndo.h)
+        fader.onDragStart = [this]
+        {
+            vs.edit.getUndoManager().beginNewTransaction ("Fader");
+            if (auto* vp = volumePlugin()) faderGesture.begin (*vp->volParam);
+        };
+        fader.onDragEnd = [this] { faderGesture.end (vs.edit.getUndoManager()); };
+        fader.onValueChange = [this]
+        {
+            if (auto* vp = volumePlugin())
+            {
+                if (faderGesture.isActive()) vp->setVolumeDb ((float) fader.getValue());
+                else tonkori::paramundo::set (*vp->volParam, levelPosition ((float) fader.getValue()), vs.edit.getUndoManager());
+            }
+        };
         addAndMakeVisible (fader);
 
         pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         pan.setRange (-1.0, 1.0, 0.01);
         pan.setDoubleClickReturnValue (true, 0.0);
-        pan.onDragStart = [this] { vs.edit.getUndoManager().beginNewTransaction ("Pan"); };
-        pan.onValueChange = [this] { if (auto* vp = volumePlugin()) vp->setPan ((float) pan.getValue()); };
+        pan.onDragStart = [this]
+        {
+            vs.edit.getUndoManager().beginNewTransaction ("Pan");
+            if (auto* vp = volumePlugin()) panGesture.begin (*vp->panParam);
+        };
+        pan.onDragEnd = [this] { panGesture.end (vs.edit.getUndoManager()); };
+        pan.onValueChange = [this]
+        {
+            if (auto* vp = volumePlugin())
+            {
+                if (panGesture.isActive()) vp->setPan ((float) pan.getValue());
+                else tonkori::paramundo::set (*vp->panParam, panPosition ((float) pan.getValue()), vs.edit.getUndoManager());
+            }
+        };
         addAndMakeVisible (pan);
+        // right-click on the fader or the pan: the channel's menu (0 dB, centre, and the rest), not a jump to the click
+        fader.onRightClick = pan.onRightClick = [this] (const juce::MouseEvent&) { showStripMenu(); };
 
         db.setFont (mono (10.5f));
         db.setJustificationType (juce::Justification::centred);
@@ -505,7 +539,8 @@ public:
             if (auto* vp = volumePlugin())
             {
                 vs.edit.getUndoManager().beginNewTransaction ("Fader");
-                vp->setVolumeDb (db.getText().startsWithIgnoreCase ("-inf") ? -100.0f : juce::jlimit (-100.0f, 6.0f, db.getText().getFloatValue()));
+                tonkori::paramundo::set (*vp->volParam, levelPosition (db.getText().startsWithIgnoreCase ("-inf") ? -100.0f : juce::jlimit (-100.0f, 6.0f, db.getText().getFloatValue())),
+                                         vs.edit.getUndoManager());
             }
         };
         db.setTooltip ("Double-click to type a level");
@@ -524,23 +559,19 @@ public:
             mute.setColour (juce::TextButton::buttonOnColourId, colours::warn.darker (0.2f));
             solo.setColour (juce::TextButton::buttonOnColourId, colours::accent);
             arm.setColour (juce::TextButton::buttonOnColourId, colours::record);
-            mute.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Mute"); track->setMute (! track->isMuted (false)); };
-            solo.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); };
+            mute.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Mute"); tonkori::links::toggleMute (*track); };
+            solo.setTriggeredOnMouseDown (true);
+            solo.onClick = [this] { if (gone()) return; tonkori::links::soloPress (*track); };
+            solo.onStateChange = [this]
+            {
+                if (! gone() && tonkori::solo::mode (vs.edit) == tonkori::solo::Mode::momentary && ! solo.isDown() && track->isSolo (false))
+                    tonkori::links::soloRelease (*track);
+            };
             arm.onClick = [this]
             {
                 if (gone()) return;
-                auto ins = vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track);
-                bool armed = false;
-                for (auto* in : ins) armed = armed || in->isRecordingEnabled (track->itemID);
-                if (! armed && ins.isEmpty())
-                    for (auto* in : vs.edit.getAllInputDevices())
-                        if (in->getInputDevice().getDeviceType() == te::InputDevice::waveDevice && in->getTargets().isEmpty())
-                        {
-                            [[maybe_unused]] auto r = in->setTarget (track->itemID, true, &vs.edit.getUndoManager(), 0);
-                            ins = vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track);
-                            break;
-                        }
-                for (auto* in : ins) in->setRecordingEnabled (track->itemID, ! armed);
+                vs.edit.getUndoManager().beginNewTransaction ("Record arm");
+                tonkori::links::toggleArm (*track);       // record safe and locked arms stay as they are
             };
             if (tonkori::routing::isBus (*track)) arm.setVisible (false);
 
@@ -633,7 +664,7 @@ public:
         if (track)
         {
             mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
-            solo.setToggleState (track->isSolo (false), juce::dontSendNotification);
+            solo.setToggleState (tonkori::solo::isLit (*track), juce::dontSendNotification);
             bool armed = false;
             for (auto* in : vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track)) armed = armed || in->isRecordingEnabled (track->itemID);
             arm.setToggleState (armed, juce::dontSendNotification);
@@ -741,7 +772,9 @@ public:
     {
         if (gone() || ! track) return colours::panel.interpolatedWith (colours::text, colours::lightTheme ? 0.80f : 0.72f);
         if (tonkori::routing::isBus (*track)) return colours::warn;
-        return colours::trackColourFor (track->getColour(), (int) track->state.getProperty ("tkColourSlot", -1), index);
+        // by its place among all the tracks, as the timeline draws it (a folded group changes no one's colour)
+        return colours::trackColourFor (track->getColour(), (int) track->state.getProperty ("tkColourSlot", -1),
+                                        juce::jmax (0, te::getAudioTracks (vs.edit).indexOf (dynamic_cast<te::AudioTrack*> (track.get()))));
     }
 
     void mouseDown (const juce::MouseEvent&) override { if (track) vs.selection.selectOnly (track); }
@@ -770,8 +803,11 @@ public:
         te::AudioTrack::Ptr keep (track.get());
         auto& edit = vs.edit;
         edit.getUndoManager().beginNewTransaction ("Move track");
-        if (tonkori::trackorder::moveToIndex (edit, *keep, to))
+        if (tonkori::trackorder::moveToIndex (edit, *keep, tonkori::groups::indexForDrop (edit, *keep, to)) || tonkori::groups::groupOf (*keep) != nullptr)
+        {
+            tonkori::groups::afterMove (edit, *keep);            // a group brings its tracks; a track dropped among a group's joins it
             tonkori::safety::note ("Move track " + keep->getName() + " to position " + juce::String (to + 1) + " (mixer)");
+        }
         // this strip is replaced on the mixer's next tick: nothing after this touches it
     }
 
@@ -998,6 +1034,11 @@ public:
 private:
     juce::Label name, db;
     tonkori::ui::FineSlider fader, pan;
+    tonkori::paramundo::Gesture faderGesture, panGesture;         // a drag in progress, recorded as one undo step when it ends
+
+    // the values VolumeAndPanPlugin's setVolumeDb and setPan would set
+    static float levelPosition (float db) { return juce::jlimit (0.0f, 1.0f, te::decibelsToVolumeFaderPosition (db)); }
+    static float panPosition (float p)    { return (p >= -0.005f && p <= 0.005f) ? 0.0f : juce::jlimit (-1.0f, 1.0f, p); }
     juce::TextButton mute { "M" }, solo { "S" }, arm { "R" }, addInsert, addSend, output;
     juce::OwnedArray<InsertSlot> inserts;
     juce::OwnedArray<SendRow> sendSliders;
@@ -1053,7 +1094,7 @@ void showSendMenu (int i)
         m.addSeparator();
         m.addItem (3, "Remove send");
         te::Plugin::Ptr keep (sp);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (sendSliders[i]), [safe = Safe (this), keep, pre] (int r)
+        tonkori::ui::showMenu ("mixer.send", m, juce::PopupMenu::Options().withTargetComponent (sendSliders[i]), [safe = Safe (this), keep, pre] (int r)
         {
             auto* s2 = dynamic_cast<te::AuxSendPlugin*> (keep.get());
             if (r == 0 || s2 == nullptr || safe == nullptr || safe->track == nullptr) return;
@@ -1076,7 +1117,7 @@ void showSendMenu (int i)
         if (! buses.isEmpty()) m.addSeparator();
         m.addItem (1000, "New bus + post-fader send");
         m.addItem (1001, "New bus + pre-fader send");
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&addSend), [safe = Safe (this)] (int r)
+        tonkori::ui::showMenu ("mixer.addSend", m, juce::PopupMenu::Options().withTargetComponent (&addSend), [safe = Safe (this)] (int r)
         {
             if (r == 0 || safe == nullptr || safe->track == nullptr) return;
             const te::Selectable::WeakRef weakTrack (safe->track.get());
@@ -1115,7 +1156,7 @@ void showSendMenu (int i)
             else m.addItem (i + 1, d.label, true, current == d.label);
         }
         if (hw.getNumItems() > 0) m.addSubMenu ("Hardware outputs", hw);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&output), [safe = Safe (this), dests] (int r)
+        tonkori::ui::showMenu ("mixer.output", m, juce::PopupMenu::Options().withTargetComponent (&output), [safe = Safe (this), dests] (int r)
         {
             if (r <= 0 || r > (int) dests.size() || safe == nullptr || safe->track == nullptr) return;
             safe->vs.edit.getUndoManager().beginNewTransaction ("Track output");
@@ -1225,7 +1266,7 @@ void showSendMenu (int i)
                 });
             }));
         }
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe] (int r)
+        tonkori::ui::showMenu ("mixer.strip", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(), [safe] (int r)
         {
             if (safe != nullptr && ! safe->gone() && safe->track != nullptr && r >= 100 && r < 110)
             {
@@ -1295,7 +1336,7 @@ void Mixer::paintBadge (juce::Graphics& g)
 void Mixer::rebuild()
 {
     channelStrips.clear();
-    shown = te::getAudioTracks (vs.edit);
+    shown = tonkori::groups::mixerTracks (vs.edit);       // a folded group shows its own strip only; basic folders none
     shownConsole = vs.consoleView;
     if (vs.consoleView)
         for (auto* t : shown) console::preload (*t);              // a track added in the console view gets its modules (in the step that added it)
@@ -1339,7 +1380,7 @@ void Mixer::timerCallback()
         }
         return;
     }
-    if (te::getAudioTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
+    if (tonkori::groups::mixerTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
     for (auto* s : channelStrips) s->update();
     if (master) master->update();
     int ins = 0, sends = 0;

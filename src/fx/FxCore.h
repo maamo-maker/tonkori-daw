@@ -460,7 +460,8 @@ namespace tonkori::fx
         juce::AudioBuffer<float> dry;
         juce::AudioBuffer<double> dryD;
         std::vector<std::vector<double>> dryDelay;           // double: holds either precision exactly
-        int dryDelayPos = 0, dryDelayLen = 0, reportedLatency = 0;
+        int dryDelayPos = 0, dryDelayLen = 0;
+        std::atomic<int> reportedLatency { 0 };              // written on the message thread, compared on the audio thread
         std::atomic<juce::uint32> channelMask { 0xffffffff };
 
         static float gainNow (std::atomic<float>* on, std::atomic<float>* db)
@@ -517,7 +518,7 @@ namespace tonkori::fx
         void handleAsyncUpdate() override
         {
             reportedLatency = currentLatency();
-            setLatencySamples (reportedLatency);
+            setLatencySamples (reportedLatency.load());
         }
 
         static BusesProperties makeBuses (const Info& i)

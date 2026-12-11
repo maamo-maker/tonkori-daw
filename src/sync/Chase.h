@@ -167,21 +167,37 @@ namespace tonkori::sync
                 // The trims after a start can be spent on readings that a hiccup spoiled (a late audio block, a stalled
                 // machine), leaving it anywhere inside a frame, where the rule above would leave it for good. So an offset
                 // that then stands still is corrected once more: more than a quarter of a frame out, for a second and a
-                // half, without wandering (jitter) and without sliding (a clock running fast or slow is left to the frame rule).
-                double median = 0, spread = 0, slide = 0;
-                if (steadyOffset (now, median, spread, slide)
-                    && std::abs (median) > juce::jmax (0.003, 0.25 * settings.frameSeconds)
-                    && spread < 0.25 * settings.frameSeconds && std::abs (slide) < 0.0015)
+                // half, and surely so: the median of the readings is out by more than four times its own uncertainty
+                // (readings that jitter a great deal, as on a busy machine, still show a standing offset plainly; it is
+                // their median that is out, not one of them). Not when it slides, beyond what the jitter explains: a clock
+                // running fast or slow is left to the frame rule.
+                double median = 0, sigma = 0, slide = 0;
+                int n = 0;
+                if (steadyOffset (now, median, sigma, slide, n))
                 {
-                    t.locate (juce::jmax (0.0, target + locateLead));
-                    ++fineTrims;
-                    pending = Pending::locate;
-                    settleUntil = now + settle;
-                    errN = 0;
-                    steady.clear();
+                    const double medianSe = 1.2533 * sigma / std::sqrt ((double) n);      // the median's standard error
+                    const double slideSe = sigma * std::sqrt (4.0 / (double) n);          // of the difference of the two halves' means
+                    fineCheck = { median, sigma, slide, n };
+                    if (std::abs (median) > juce::jmax (0.003, 0.25 * settings.frameSeconds)
+                        && std::abs (median) > 4.0 * medianSe
+                        && sigma < settings.frameSeconds
+                        && std::abs (slide) < juce::jmax (0.0015, 3.0 * slideSe))
+                    {
+                        t.locate (juce::jmax (0.0, target + locateLead));
+                        ++fineTrims;
+                        pending = Pending::locate;
+                        settleUntil = now + settle;
+                        errN = 0;
+                        steady.clear();
+                    }
                 }
             }
         }
+
+        /** The last look at a standing offset (for the robot's report): the readings' median and spread (as a standard
+            deviation), how far they slid, and how many there were. */
+        struct FineCheck { double median = 0, sigma = 0, slide = 0; int n = 0; };
+        FineCheck fineCheck;
 
         /** The learned delays (for the status display and the tests). */
         double playDelay() const { return playLead; }
@@ -194,9 +210,10 @@ namespace tonkori::sync
         std::deque<Err> steady;                             // the error itself, unsmoothed, over the last second and a half
         static constexpr double steadyWindow = 1.5;
 
-        /** The error over the window, once the window is full: its median, how far the middle three fifths of the
-            readings spread, and how far it slid from the window's first half to its second. */
-        bool steadyOffset (double now, double& median, double& spread, double& slide) const
+        /** The error over the window, once the window is full: its median, its spread as a standard deviation (from the
+            middle three fifths of the readings, so a few wild ones do not count), how far it slid from the window's first
+            half to its second, and how many readings there were. */
+        bool steadyOffset (double now, double& median, double& sigma, double& slide, int& n) const
         {
             if (steady.size() < 20 || now - steady.front().at < steadyWindow * 0.95) return false;
             std::vector<double> v;
@@ -206,8 +223,9 @@ namespace tonkori::sync
             for (size_t i = 0; i < steady.size(); ++i) { v.push_back (steady[i].e); (i < half ? a : b) += steady[i].e; }
             std::sort (v.begin(), v.end());
             median = v[v.size() / 2];
-            spread = v[v.size() * 4 / 5] - v[v.size() / 5];
+            sigma = (v[v.size() * 4 / 5] - v[v.size() / 5]) / 1.683;          // the 20th to 80th percentile of a normal spread
             slide = b / (double) (steady.size() - half) - a / (double) half;
+            n = (int) v.size();
             return true;
         }
         double lastAt = -1.0e9, parkedTc = 0, cueTarget = 0, settleUntil = 0, errAvg = 0;

@@ -47,7 +47,8 @@ namespace tonkori::sync
             int incomingRate = -1;           // tc rate index it was read in
             bool rateMismatch = false;       // incoming frame type isn't the session's
             double errorMs = 0;
-            int relocks = 0;
+            int relocks = 0, fineTrims = 0;
+            Chase::FineCheck fineCheck;          // the last look at a standing offset (see Chase::update)
             juce::String lastMmc;
         };
 

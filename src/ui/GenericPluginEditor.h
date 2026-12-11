@@ -2,6 +2,8 @@
 
 #include <JuceHeader.h>
 #include "Theme.h"
+#include "Logo.h"
+#include "HardwareInsertPanel.h"
 
 namespace te = tracktion;
 
@@ -65,13 +67,19 @@ namespace tonkori::ui
         bool allowWindowResizing() override                          { return false; }
         juce::ComponentBoundsConstrainer* getBoundsConstrainer() override { return nullptr; }
 
-        void paint (juce::Graphics& g) override { g.fillAll (colours::panel); }
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (colours::panel);
+            // the Tonkori tree, left of the name, as on every Tonkori plug-in
+            drawPluginMark (g, { 12.0f, 7.0f, 22.0f, 28.0f }, colours::text.withAlpha (0.82f), relief::on() ? relief::amount() : 0.0f);
+        }
 
         void resized() override
         {
             auto r = getLocalBounds().reduced (12, 8);
             auto top = r.removeFromTop (26);
             bypass.setBounds (top.removeFromRight (70));
+            top.removeFromLeft (30);                     // the mark
             title.setBounds (top);
             r.removeFromTop (6);
             if (loadIR.isVisible())
@@ -269,6 +277,7 @@ namespace tonkori::ui
             if (auto* inst = ext->getAudioPluginInstance())
                 if (inst->getPluginDescription().pluginFormatName == "Tonkori")
                     return std::make_unique<TonkoriProcessorEditor> (*ext);
+        if (auto* ins = dynamic_cast<te::InsertPlugin*> (&p)) return std::make_unique<tonkori::hwinsert::Panel> (*ins);    // Build 52
         if (auto e = p.createEditor()) return e;
         if (dynamic_cast<te::ExternalPlugin*> (&p) != nullptr) return {};
         return std::make_unique<GenericPluginEditor> (p);

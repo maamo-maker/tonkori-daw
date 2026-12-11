@@ -17,6 +17,20 @@ namespace tonkori::automation
         return (p.getPlugin() != nullptr ? p.getPlugin()->itemID.toString() : juce::String()) + "/" + p.paramID;
     }
 
+    /** Parameters a person automates: not a VCA's hidden gain stage (build 50), which follows its VCA's lane. */
+    inline bool isOwn (const te::AutomatableParameter& p)
+    {
+        auto* pl = p.getPlugin();
+        return pl == nullptr || ! pl->state.hasProperty ("tkVcaGain");
+    }
+
+    inline juce::Array<te::AutomatableParameter*> ownParams (te::Track& t)
+    {
+        juce::Array<te::AutomatableParameter*> r;
+        for (auto* p : t.getAllAutomatableParams()) if (isOwn (*p)) r.add (p);
+        return r;
+    }
+
     inline te::AutomatableParameter* find (te::Track& t, const juce::String& key)
     {
         for (auto* p : t.getAllAutomatableParams()) if (keyOf (*p) == key) return p;
@@ -43,6 +57,30 @@ namespace tonkori::automation
 
     inline bool isShown (te::Track& t, const te::AutomatableParameter& p) { return laneKeys (t).contains (keyOf (p)); }
 
+    /** Build 51, row 6: isolate. An isolated lane is protected from writing: the engine never records it in a pass
+        (engine patch 0015 reads this list), a Latch, Write or Trim pass leaves it, and recalling an automation
+        snapshot skips it. Drawing on it by hand still works. Kept on the plug-in, so it saves with the session. */
+    inline const juce::Identifier isolatedProp { "tkIsolated" };
+
+    inline bool canIsolate (const te::AutomatableParameter& p) { return p.getPlugin() != nullptr; }
+
+    inline bool isolated (const te::AutomatableParameter& p)
+    {
+        auto* pl = p.getPlugin();
+        return pl != nullptr && pl->state.hasProperty (isolatedProp)
+            && juce::StringArray::fromTokens (pl->state[isolatedProp].toString(), ";", {}).contains (p.paramID);
+    }
+
+    inline void setIsolated (te::AutomatableParameter& p, bool on, juce::UndoManager* um)
+    {
+        auto* pl = p.getPlugin();
+        if (pl == nullptr || isolated (p) == on) return;
+        auto ids = juce::StringArray::fromTokens (pl->state[isolatedProp].toString(), ";", {});
+        if (on) ids.addIfNotAlreadyThere (p.paramID); else ids.removeString (p.paramID);
+        if (ids.isEmpty()) pl->state.removeProperty (isolatedProp, um);
+        else pl->state.setProperty (isolatedProp, ids.joinIntoString (";"), um);
+    }
+
     /** Folded: the lanes are kept (which parameters, in which order) but not drawn; the track's A button folds and unfolds them. */
     inline const juce::Identifier foldedProp { "tkAutomationFolded" };
     inline bool folded (te::Track& t)                { return (bool) t.state.getProperty (foldedProp, false); }
@@ -62,7 +100,7 @@ namespace tonkori::automation
     {
         if (! lanes (t).isEmpty()) { setFolded (t, ! folded (t)); return; }
         juce::Array<te::AutomatableParameter*> automated;
-        for (auto* p : t.getAllAutomatableParams()) if (p->hasAutomationPoints()) automated.add (p);
+        for (auto* p : ownParams (t)) if (p->hasAutomationPoints()) automated.add (p);
         if (automated.isEmpty())
             if (auto* at = dynamic_cast<te::AudioTrack*> (&t))
                 if (auto* vp = at->getVolumePlugin()) if (auto v = vp->volParam) automated.add (v.get());

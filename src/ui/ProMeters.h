@@ -513,7 +513,7 @@ namespace tonkori::ui
                 for (int i = 0; i < n; ++i)
                 {
                     const int idx = (w - n + i + tm::MeterCore::scopeSize) & (tm::MeterCore::scopeSize - 1);
-                    const float l = core->scopeL[(size_t) idx], rr = core->scopeR[(size_t) idx];
+                    const float l = core->scopeL[(size_t) idx].load (std::memory_order_relaxed), rr = core->scopeR[(size_t) idx].load (std::memory_order_relaxed);
                     const float side = (l - rr) * 0.7071f, mid = (l + rr) * 0.7071f;
                     g.fillRect (c.x + side * half - 0.6f, c.y - mid * half - 0.6f, 1.3f, 1.3f);
                 }
@@ -569,7 +569,7 @@ namespace tonkori::ui
                 for (int i = 0; i < n; ++i)
                 {
                     const int idx = (w - n + i + tm::MeterCore::scopeSize) & (tm::MeterCore::scopeSize - 1);
-                    const float l = core->scopeL[(size_t) idx], rr = core->scopeR[(size_t) idx];
+                    const float l = core->scopeL[(size_t) idx].load (std::memory_order_relaxed), rr = core->scopeR[(size_t) idx].load (std::memory_order_relaxed);
                     const float side = (l - rr) * 0.7071f, mid = (l + rr) * 0.7071f;
                     g.fillRect (c.x + side * half, c.y - mid * half, 1.2f, 1.2f);
                 }
@@ -610,7 +610,7 @@ namespace tonkori::ui
             {
                 const int idx = (w - fftSize + i + tm::MeterCore::scopeSize) & (tm::MeterCore::scopeSize - 1);
                 const float win = 0.5f - 0.5f * std::cos (juce::MathConstants<float>::twoPi * (float) i / (float) (fftSize - 1));
-                data[(size_t) i] = 0.5f * (core->scopeL[(size_t) idx] + core->scopeR[(size_t) idx]) * win;
+                data[(size_t) i] = 0.5f * (core->scopeL[(size_t) idx].load (std::memory_order_relaxed) + core->scopeR[(size_t) idx].load (std::memory_order_relaxed)) * win;
             }
             std::fill (data.begin() + fftSize, data.end(), 0.0f);
             fft.performFrequencyOnlyForwardTransform (data.data());

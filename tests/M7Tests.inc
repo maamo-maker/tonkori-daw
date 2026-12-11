@@ -107,6 +107,37 @@ static void audioToMidiTests()
         check (m.found == 5 && m.extra == 0, "Audio to MIDI (melody): every sung note, right pitch, start within 40 ms, nothing extra");
     }
 
+    // --- melody, build 49: what real singers and string players do. A wide vibrato (60-80 cents, 5-6.5 Hz), legato
+    //     with no gap, a scoop up into a note, the same note sung twice in a row, and slow drift. Before, vibrato
+    //     split every note into semitone pieces and a converted take came out as a scatter of notes. ---
+    {
+        auto v = notetest::voice (fs, { { 0.20, 0.90, 60, 70, 5.5, 0 }, { 0.90, 1.60, 62, 60, 6.5, 0 }, { 1.60, 2.40, 64, 80, 5.0, 0 },
+                                        { 2.40, 3.00, 67, 30, 5.5, 0, -120 }, { 3.00, 3.60, 67, 50, 6.0, 0 }, { 3.60, 4.40, 69, 0, 0, 40 } }, 4.6);
+        const auto ev = a2m::melody (v.getReadPointer (0), v.getNumSamples(), fs);
+        const auto m = match (ev, { { 0.20, 60 }, { 0.90, 62 }, { 1.60, 64 }, { 2.40, 67 }, { 3.00, 67 }, { 3.60, 69 } }, 0.03);
+        std::cout << "        melody, wide vibrato and legato: " << describe (m) << ":";
+        for (auto& e : ev) std::cout << " " << e.pitch << "@" << juce::String (e.start, 3) << "-" << juce::String (e.end, 3);
+        std::cout << std::endl;
+        check (m.found == 6 && m.extra == 0, "Audio to MIDI (melody): wide vibrato, legato, a scoop and a repeated note: six notes, each start within 30 ms (a scoop starts its note), nothing extra");
+    }
+    {
+        // a fast run: sixteenths at 140 bpm (107 ms each), legato, with a light vibrato
+        std::vector<notetest::SynthNote> run;
+        std::vector<a2mtest::Expected> want;
+        const int steps[] = { 60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65 };
+        for (int i = 0; i < 12; ++i)
+        {
+            const double t = 0.2 + i * 60.0 / 140.0 / 4.0;
+            run.push_back ({ t, t + 60.0 / 140.0 / 4.0, (double) steps[i], 20, 6.0, 0 });
+            want.push_back ({ t, steps[i] });
+        }
+        auto v = notetest::voice (fs, run, 1.8);
+        const auto ev = a2m::melody (v.getReadPointer (0), v.getNumSamples(), fs);
+        const auto m = match (ev, want, 0.035);
+        std::cout << "        melody, sixteenths at 140 bpm: " << describe (m) << std::endl;
+        check (m.found == 12 && m.extra == 0, "Audio to MIDI (melody): a run of sixteenths at 140 bpm, every note, nothing extra");
+    }
+
     // --- harmony: a progression of piano-like chords ---
     {
         const std::vector<std::pair<double, std::vector<int>>> chords {

@@ -1,11 +1,18 @@
 name: Build macOS app
 
-# Every push to main builds Tonkori DAW for Apple Silicon (macOS 13+) and
-# publishes it as a downloadable release.
+# Every pull request into main is built and tested here: the app for Apple Silicon (macOS 13+), the engine
+# self-test and the robots. The app is attached to the run as an artifact for the owner to try.
+# Main accepts a pull request only when this job, "self-tests", has passed (main's protection rule requires it).
+# Every push to main (a merged pull request) does the same and publishes the build as a downloadable release;
+# a change to the workflows alone publishes nothing.
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/**'
   workflow_dispatch:
 
 permissions:
@@ -17,6 +24,8 @@ concurrency:
 
 jobs:
   build:
+    # the check main's protection rule requires: it fails when the build or the engine self-test fails
+    name: self-tests
     runs-on: macos-15
     timeout-minutes: 150
 
@@ -36,11 +45,22 @@ jobs:
       - name: Build FFmpeg for video (static, LGPL; cached after the first run)
         run: bash scripts/build-ffmpeg.sh
 
+      - name: Mac-only compile traps (seconds, before the long build)
+        run: scripts/check-mac-traps.sh
+
       - name: Compiler cache
         uses: hendrikmuhs/ccache-action@v1.2
         with:
           key: macos-arm64-release
           max-size: 2G
+
+      - name: Build number (the build this commit's release notes are for, with the run number beside it)
+        run: |
+          B=$(readlink docs/RELEASE-NOTES.md 2>/dev/null | sed -nE 's/^RELEASE-NOTES-BUILD([0-9]+)\.md$/\1/p')
+          [ -n "$B" ] || B=${{ github.run_number }}
+          echo "TK_BUILD=$B" >> "$GITHUB_ENV"
+          echo "TK_NAME=build$B-run${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "Build $B, run ${{ github.run_number }}"
 
       - name: Configure
         run: |
@@ -51,7 +71,7 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "-DCMAKE_C_FLAGS=-g" "-DCMAKE_CXX_FLAGS=-g" \
-            -DTONKORI_BUILD_NUMBER=${{ github.run_number }} \
+            "-DTONKORI_BUILD_NUMBER=${TK_BUILD} (run ${{ github.run_number }})" \
             -DTONKORI_COMMIT=${{ github.sha }}
           # -g: debug information for the dSYM published with each release, so a crash report's
           # addresses read as function, file and line (atos -o ... -l <load address>)
@@ -59,10 +79,63 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --target TonkoriDAW TonkoriSelfTest TonkoriNotes_AU TonkoriNotes_VST3 -j 4
 
+      - name: Stem model for the self-test and the MIDI robot (the 4-stem weights, checked; cached)
+        id: stem-model
+        uses: actions/cache@v4
+        with:
+          path: ~/tonkori-models
+          key: demucs-4s-72b17c42
+
+      - name: Fetch the stem model if it is not cached
+        continue-on-error: true
+        run: |
+          mkdir -p ~/tonkori-models
+          F=~/tonkori-models/ggml-model-htdemucs-4s-f16.bin
+          if [ ! -f "$F" ]; then
+            curl -fsSL --retry 3 -o "$F.part" https://github.com/maamo-maker/tonkori-daw/releases/download/models-v1/ggml-model-htdemucs-4s-f16.bin \
+              || curl -fsSL --retry 3 -o "$F.part" https://huggingface.co/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-4s-f16.bin
+            echo "72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064  $F.part" | shasum -a 256 -c - && mv "$F.part" "$F"
+          fi
+          ls -la ~/tonkori-models
+
+      - name: Speech model for the self-test and the MIDI robot (Whisper tiny.en and its Core ML encoder; cached)
+        uses: actions/cache@v4
+        with:
+          path: ~/tonkori-whisper
+          key: whisper-tiny-en-c78c86eb-v1
+
+      - name: Fetch the speech model if it is not cached (its SHA-1 as whisper.cpp publishes it)
+        continue-on-error: true
+        run: |
+          mkdir -p ~/tonkori-whisper && cd ~/tonkori-whisper
+          if [ ! -f ggml-tiny.en.bin ]; then
+            curl -fsSL --retry 3 -o ggml-tiny.en.bin.part https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
+            echo "c78c86eb1a8faa21b369bcd33207cc90d64ae9df  ggml-tiny.en.bin.part" | shasum -a 1 -c - && mv ggml-tiny.en.bin.part ggml-tiny.en.bin
+          fi
+          # the Core ML encoders: whisper.cpp's model repository first, its older Core ML dataset second. Their SHA-256
+          # are measured here once (kept in coreml-hashes.txt with the cache) for src/speech/Recognizer.cpp to pin.
+          fetch_encoder () {
+            rm -f enc.zip
+            for u in https://huggingface.co/ggerganov/whisper.cpp/resolve/main https://huggingface.co/datasets/ggerganov/whisper.cpp-coreml/resolve/main; do
+              curl -fsSL --retry 3 -o enc.zip "$u/ggml-$1-encoder.mlmodelc.zip" && { echo "$1 $(shasum -a 256 enc.zip | cut -d' ' -f1) $(stat -f%z enc.zip) $u" >> coreml-hashes.txt; return 0; }
+            done
+            echo "$1 not found" >> coreml-hashes.txt; return 1
+          }
+          if [ ! -f coreml-hashes.txt ]; then
+            for m in base small large-v3-turbo; do fetch_encoder $m; rm -f enc.zip; done
+          fi
+          if [ ! -d ggml-tiny.en-encoder.mlmodelc ] && fetch_encoder tiny.en; then unzip -q enc.zip && rm -f enc.zip; fi
+          echo "== Core ML encoders (name, SHA-256, bytes, source):"; cat coreml-hashes.txt
+          ls -la
+
       - name: Engine self-test (audio, editing, loudness, latency, video, Tonkori Notes)
         env:
           TONKORI_REQUIRE_NOTES_PLUGIN: "1"
         run: |
+          # the stem model, when it was fetched: group 66 then checks a Cancel during separation
+          export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models"
+          # Speech-to-Text (group 93): Whisper tiny.en on the CPU and on Core ML; missing, it is a failure
+          export TONKORI_WHISPER_MODELS="$HOME/tonkori-whisper" TONKORI_REQUIRE_WHISPER=1
           T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
           # drop the engine's device chatter, never a test's own line (those start with spaces or "[")
           "$T" 2>&1 | grep -vE "^(MIDI|Audio|Rebuilding|Wave |Default Wave|Settings file|Creating Default|Cleaning up)" | tee selftest.txt
@@ -99,7 +172,7 @@ jobs:
         run: |
           APP=$(find build -name "Tonkori DAW.app" -type d -maxdepth 4 | head -1)
           BIN="$APP/Contents/MacOS/Tonkori DAW"
-          mkdir -p "$RUNNER_TEMP/robot-fm" "$RUNNER_TEMP/robot-menus" "$RUNNER_TEMP/robot-chaos" "$RUNNER_TEMP/robot-own" "$RUNNER_TEMP/robot-scribble" robot-shots
+          mkdir -p "$RUNNER_TEMP/robot-fm" "$RUNNER_TEMP/robot-menus" "$RUNNER_TEMP/robot-chaos" "$RUNNER_TEMP/robot-own" "$RUNNER_TEMP/robot-scribble" "$RUNNER_TEMP/robot-midi" robot-shots
           # run_robot NAME LIMIT_SECONDS ARGS...: a watchdog kills a run that hangs, after a screenshot
           run_robot () {
             local name=$1 limit=$2; shift 2
@@ -123,6 +196,12 @@ jobs:
           # a plug-in in a process of its own: the app starts itself a second time as the helper (a Tonkori Limiter, then
           # Apple's AULowpass): its sound, its window, its keys, a crash, a hang, a session saved and opened
           run_robot own 300 --robot ownprocess dir="$RUNNER_TEMP/robot-own"; OP=$?
+          # MIDI: conversion, the editor (Live's keys, step input, chords, shapes), capture, groups, consolidate,
+          # Separate Stems with the 4-stem model, and the right-click menus
+          export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models"
+          export TONKORI_WHISPER_MODELS="$HOME/tonkori-whisper"
+          run_robot midi 900 --robot midi dir="$RUNNER_TEMP/robot-midi"; MI=$?
+          unset TONKORI_DEMUCS_MODELS
           # macOS's allocator fills freed memory with 0x55: a use of freed memory then crashes
           # (and is reported) instead of passing by luck
           export MallocScribble=1 MallocPreScribble=1
@@ -130,7 +209,7 @@ jobs:
           unset MallocScribble MallocPreScribble
           set -e
           {
-            echo "Robot tests, build ${{ github.run_number }} ($(sw_vers -productVersion), $(uname -m))"
+            echo "Robot tests, build ${TK_BUILD}, run ${{ github.run_number }} ($(sw_vers -productVersion), $(uname -m))"
             echo; echo "== File menu (exit $FM)"
             cat "$RUNNER_TEMP/robot-fm/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-fm/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-fm.log"; }
             echo; echo "== Every menu command and the mixer, while playing (exit $MN)"
@@ -144,6 +223,8 @@ jobs:
             tail -60 "$RUNNER_TEMP/robot-chaos/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-chaos/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-chaos.log"; }
             echo; echo "== A plug-in in a process of its own, the app as its helper (exit $OP)"
             cat "$RUNNER_TEMP/robot-own/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-own/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-own.log"; }
+            echo; echo "== MIDI, the editor, Separate Stems and the right-click menus (exit $MI)"
+            cat "$RUNNER_TEMP/robot-midi/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-midi/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-midi.log"; }
             echo "-- what the app and its helpers wrote (the last 60 lines):"
             tail -60 ~/Library/Logs/"Tonkori DAW"/"plug-in helpers.txt" 2>/dev/null || echo "(no log)"
             echo; echo "== File menu with freed memory scribbled (exit $SC)"
@@ -152,7 +233,7 @@ jobs:
             true                                                  # no crash logs is the good case (set -e)
           } > robot.txt 2>&1
           tail -120 robot.txt
-          test $FM -eq 0 && test $MN -eq 0 && test $CH -eq 0 && test $OP -eq 0 && test $SC -eq 0
+          test $FM -eq 0 && test $MN -eq 0 && test $CH -eq 0 && test $OP -eq 0 && test $SC -eq 0 && test $MI -eq 0
 
       - name: Robot screenshots
         if: always()
@@ -167,7 +248,7 @@ jobs:
           python3 -m venv /tmp/booklet-env
           /tmp/booklet-env/bin/pip install --quiet reportlab
           VERSION=$(grep -m1 "project(TonkoriDAW VERSION" CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
-          /tmp/booklet-env/bin/python scripts/make-booklet.py . "Tonkori-DAW-Shortcuts.pdf" "$VERSION build ${{ github.run_number }}"
+          /tmp/booklet-env/bin/python scripts/make-booklet.py . "Tonkori-DAW-Shortcuts.pdf" "$VERSION build ${TK_BUILD}"
 
       - name: Sign (ad-hoc) and package
         id: pkg
@@ -185,72 +266,31 @@ jobs:
           lipo -info "$APP/Contents/MacOS/Tonkori DAW"
           VERSION=$(grep -m1 "project(TonkoriDAW VERSION" CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
           # the symbols for this exact binary: a crash report's addresses become names and lines
-          DSYM="Tonkori-DAW-${VERSION}-build${{ github.run_number }}.dSYM"
+          DSYM="Tonkori-DAW-${VERSION}-${TK_NAME}.dSYM"
           dsymutil "$APP/Contents/MacOS/Tonkori DAW" -o "$DSYM"
           dwarfdump --uuid "$DSYM"
           ditto -c -k --keepParent "$DSYM" "$DSYM.zip"
           echo "dsym=$DSYM.zip" >> "$GITHUB_OUTPUT"
-          NAME="Tonkori-DAW-${VERSION}-build${{ github.run_number }}-macOS-arm64.zip"
+          NAME="Tonkori-DAW-${VERSION}-${TK_NAME}-macOS-arm64.zip"
           ditto -c -k --keepParent "$APP" "$NAME"
           echo "zip=$NAME" >> "$GITHUB_OUTPUT"
           # the plug-ins on their own, for other DAWs on other Macs
           mkdir -p "notes-pkg/Tonkori Notes"
           cp -R "$APP/Contents/Resources/Plug-Ins/VST3/Tonkori Notes.vst3" "$APP/Contents/Resources/Plug-Ins/Components/Tonkori Notes.component" "notes-pkg/Tonkori Notes/"
-          NOTES="Tonkori-Notes-${VERSION}-build${{ github.run_number }}-macOS-arm64.zip"
+          NOTES="Tonkori-Notes-${VERSION}-${TK_NAME}-macOS-arm64.zip"
           (cd notes-pkg && ditto -c -k --keepParent "Tonkori Notes" "../$NOTES")
           echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
-          echo "tag=v${VERSION}-build${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}-${TK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "title=Tonkori DAW ${VERSION}, Build ${TK_BUILD} (run ${{ github.run_number }})" >> "$GITHUB_OUTPUT"
 
-      - name: Installer (one .pkg with the app, Tonkori Notes, the booklet and this build's reports)
-        id: installer
-        continue-on-error: true
-        run: |
-          set -o pipefail      # a check that fails inside the braces below must fail this step (the shell here is "bash -e" only)
-          APP=$(find build -name "Tonkori DAW.app" -type d -maxdepth 4 | head -1)
-          VERSION=$(grep -m1 "project(TonkoriDAW VERSION" CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
-          OUT="Tonkori-DAW-${VERSION}-build${{ github.run_number }}-Installer.pkg"
-          # the documents that go with the build: the booklet, the release notes, and the reports from this exact build
-          DOCS="$(mktemp -d)"
-          for f in Tonkori-DAW-Shortcuts.pdf selftest.txt robot.txt auval.txt pluginval.txt; do
-            if [ -f "$f" ]; then cp "$f" "$DOCS/"; fi
-          done
-          cp docs/RELEASE-NOTES.md "$DOCS/Release notes.md"
-          {
-            bash installer/build-installer.sh "$APP" "$VERSION" "${{ github.run_number }}" "$OUT" "$DOCS"
-            # then run it here, as it will be run on your Mac, and look at what it left
-            echo "== installed on the build machine"
-            # the Mac's own folders it installs into: their permissions must be the same afterwards
-            dirs=()
-            for d in /Applications /Users/Shared /Library/Audio/Plug-Ins /Library/Audio/Plug-Ins/Components /Library/Audio/Plug-Ins/VST3; do
-              if [ -d "$d" ]; then dirs+=("$d"); fi
-            done
-            before=$(stat -f "%Sp %Su:%Sg %N" "${dirs[@]}")
-            sudo installer -pkg "$OUT" -target /
-            for p in "/Applications/Tonkori DAW.app/Contents/MacOS/Tonkori DAW" \
-                     "/Applications/Tonkori DAW.app/Contents/Resources/Tonkori Shortcut Booklet.pdf" \
-                     "/Library/Audio/Plug-Ins/Components/Tonkori Notes.component/Contents/Info.plist" \
-                     "/Library/Audio/Plug-Ins/VST3/Tonkori Notes.vst3/Contents/Info.plist" \
-                     "/Users/Shared/Tonkori DAW/Tonkori-DAW-Shortcuts.pdf" \
-                     "/Users/Shared/Tonkori DAW/Release notes.md"; do
-              if [ -r "$p" ]; then echo "ok       $p"; else echo "MISSING  $p"; exit 1; fi
-            done
-            after=$(stat -f "%Sp %Su:%Sg %N" "${dirs[@]}")
-            if [ "$before" = "$after" ]; then echo "ok       the folders it installs into keep their permissions:"; echo "$after"
-            else echo "CHANGED  permissions of the folders it installs into:"; echo "$before"; echo "$after"; exit 1; fi
-            ls -l "/Users/Shared/Tonkori DAW"
-            # the installed app is the app that was built and packaged: same binary, signature whole
-            if cmp -s "$APP/Contents/MacOS/Tonkori DAW" "/Applications/Tonkori DAW.app/Contents/MacOS/Tonkori DAW"; then echo "ok       the installed app is the built app, byte for byte"
-            else echo "DIFFERENT  the installed app is not the built app"; exit 1; fi
-            if codesign --verify --verbose "/Applications/Tonkori DAW.app"; then echo "ok       its signature is whole"
-            else echo "BROKEN   the installed app's signature"; exit 1; fi
-          } 2>&1 | tee installer.txt
-          echo "pkg=$OUT" >> "$GITHUB_OUTPUT"
-
-      - name: Upload build artifact
+      - name: Attach the app to this run (what the owner downloads to try a pull request)
         uses: actions/upload-artifact@v4
         with:
-          name: tonkori-daw-macos-arm64
-          path: ${{ steps.pkg.outputs.zip }}
+          name: Tonkori-DAW-app-${{ env.TK_NAME }}
+          path: |
+            ${{ steps.pkg.outputs.zip }}
+            selftest.txt
+            robot.txt
           retention-days: 30
 
       - name: Release notes (docs/RELEASE-NOTES.md, then this build's facts)
@@ -264,15 +304,12 @@ jobs:
             Apple Silicon build for macOS 13 (Ventura) and later.
             Commit: COMMIT_SHA
 
-            selftest.txt is the engine test report from this exact build; robot.txt is the robot's report (every File menu function, every menu command and the mixer while playing, 3 minutes of random editing while playing, a plug-in in a process of its own with the app as its helper, and the File menu again with freed memory scribbled, on the build machine).
+            selftest.txt is the engine test report from this exact build; robot.txt is the robot's report (every File menu function, every menu command and the mixer while playing, 3 minutes of random editing while playing, a plug-in in a process of its own with the app as its helper, the MIDI editor with Separate Stems and the right-click menus, and the File menu again with freed memory scribbled, on the build machine).
             The .dSYM zip holds this build's symbols: with it, a crash report's addresses read as function names and lines.
             Tonkori-DAW-Shortcuts.pdf is the printable shortcut booklet (all four sets); it is also in Help > Shortcut Booklet.
             Tonkori Notes (AU + VST3, ARA 2) is inside the app and installs itself on first launch; the Tonkori-Notes zip is the same plug-in on its own.
             auval.txt and pluginval.txt are Apple's and Tracktion's validation reports for it.
-            installer.txt is the installer being built and then run on the build machine, with what it left where.
-
-            One download for everything: the Installer .pkg puts Tonkori DAW in Applications, Tonkori Notes (AU and VST3) in the plug-in folders, and the shortcut booklet, these release notes and this build's test reports in Users > Shared > Tonkori DAW; each can be left out under Customize. The other files on this page are the same things one by one (and the symbols for reading a crash report). It is not signed with an Apple Developer ID, so the first time macOS may refuse to open it: right-click it and choose Open, or go to System Settings → Privacy & Security and click "Open Anyway".
-            The app zip is the same app on its own: unzip, move "Tonkori DAW" to Applications, open it once.
+            To install: download the Tonkori-DAW zip, double-click it, move "Tonkori DAW" to Applications, and open it once (it installs Tonkori Notes into the plug-in folders itself). It is not signed with an Apple Developer ID, so the first time macOS may refuse to open it: right-click it and choose Open, or go to System Settings → Privacy & Security and click "Open Anyway".
           NOTES
           } | sed "s/COMMIT_SHA/${{ github.sha }}/" > release-body.md
           head -5 release-body.md
@@ -282,12 +319,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.pkg.outputs.tag }}
-          name: Tonkori DAW ${{ steps.pkg.outputs.tag }}
+          name: ${{ steps.pkg.outputs.title }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           body_path: release-body.md
           files: |
-            ${{ steps.installer.outputs.pkg }}
             ${{ steps.pkg.outputs.zip }}
             ${{ steps.pkg.outputs.notes }}
             ${{ steps.pkg.outputs.dsym }}
@@ -296,4 +332,3 @@ jobs:
             Tonkori-DAW-Shortcuts.pdf
             selftest.txt
             robot.txt
-            installer.txt

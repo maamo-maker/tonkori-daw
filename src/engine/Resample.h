@@ -1,6 +1,11 @@
 #pragma once
 
-#include <JuceHeader.h>
+#if __has_include(<JuceHeader.h>)
+ #include <JuceHeader.h>
+#else
+ #include <juce_audio_basics/juce_audio_basics.h>
+ #include <juce_audio_formats/juce_audio_formats.h>
+#endif
 #include <numeric>
 
 /*  Sample-rate conversion for exports (a 48 or 96 kHz session to a 44.1 kHz CD master, and so on).

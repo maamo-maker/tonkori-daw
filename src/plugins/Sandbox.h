@@ -482,6 +482,10 @@ namespace tonkori::sandbox
         void handleConnectionMade() override
         {
             log ("helper: connected");
+           #if TONKORI_SANDBOX
+            // tests: a helper that is gone the moment it has connected, before it says a word
+            if (juce::SystemStats::getEnvironmentVariable ("TONKORI_SANDBOX_TEST", {}) == "goneAtOnce") { log ("helper: (test) gone at once"); ::_exit (3); }
+           #endif
             juce::ValueTree hello ("hello");
            #if TONKORI_SANDBOX
             hello.setProperty ("pid", (int) ::getpid(), nullptr);
@@ -495,8 +499,9 @@ namespace tonkori::sandbox
             static const bool everything = juce::SystemStats::getEnvironmentVariable ("TONKORI_SANDBOX_LOG_ALL", {}).isNotEmpty();
             const bool routine = msg.hasType ("text") || msg.hasType ("front") || msg.hasType ("getState") || msg.hasType ("setState")
                                   || msg.hasType ("prepare") || msg.hasType ("setParams");
-            if (! msg.hasType ("front") && (everything || ! routine)) log ("helper: asked to " + msg.getType().toString());
+            if (! msg.hasType ("front") && ! msg.hasType ("still") && (everything || ! routine)) log ("helper: asked to " + msg.getType().toString());
             if (msg.hasType ("front")) { hostInFront = (bool) msg["front"]; return; }
+            if (msg.hasType ("still")) return;                                  // (the host making sure this helper is there)
             static const bool testing = juce::SystemStats::getEnvironmentVariable ("TONKORI_SANDBOX_TEST", {}).isNotEmpty();
             if (testing)
             {
@@ -773,15 +778,28 @@ namespace tonkori::sandbox
             if (xml == nullptr || ! d.loadFromXml (*xml)) { loaded (msg, {}, "the description could not be read"); return; }
             log ("helper: loading " + d.name + " (" + d.pluginFormatName + ")");
             rate = (double) msg["rate"]; block = juce::jlimit (16, shm::maxBlock, (int) msg["block"]);
-            // asynchronously: an Audio Unit of the newer kind (AUv3) cannot be made while the message thread waits for it
+            // asynchronously: an Audio Unit of the newer kind (AUv3) cannot be made while the message thread waits for it.
+            // Its answer can come on another thread (the system's): what follows it (the window, the pipe, the audio
+            // thread) is done on the message thread
             formats.createPluginInstanceAsync (d, rate, block, [this, msg, alive = living] (std::unique_ptr<juce::AudioPluginInstance> made, const juce::String& error)
             {
-                if (alive->load()) loaded (msg, std::move (made), error);
+                if (juce::MessageManager::getInstance()->isThisTheMessageThread())
+                {
+                    if (alive->load()) loaded (msg, std::move (made), error);
+                    return;
+                }
+                auto held = std::make_shared<std::unique_ptr<juce::AudioPluginInstance>> (std::move (made));
+                juce::MessageManager::callAsync ([this, msg, error, held, alive]
+                {
+                    if (alive->load()) loaded (msg, std::move (*held), error);
+                });
             });
         }
 
         void loaded (const juce::ValueTree& msg, std::unique_ptr<juce::AudioPluginInstance> made, const juce::String& error)
         {
+            log (juce::String ("helper: the plug-in's answer is taken on the ")
+                 + (juce::MessageManager::getInstance()->isThisTheMessageThread() ? "message thread" : "wrong thread"));
             instance = std::move (made);
            #if TONKORI_SANDBOX
             const bool mapped = instance != nullptr && mapping.open (juce::File (msg["shm"].toString()), false)
@@ -1339,19 +1357,30 @@ namespace tonkori::sandbox
                     return {};
                 }
                 log ("host: starting a helper for " + name + " (" + helper.getFullPathName() + ")");
+                // alive before the launch: a helper that connects and is gone at once (the launch returns after it has
+                // connected) is then seen to have gone, and not taken for one that is still to answer
+                alive = true;
                 if (! helper.existsAsFile() || ! launchWorkerProcess (helper, uid, 20000, 0))
                 {
+                    alive = false;
                     error = "the helper did not start (" + helper.getFullPathName() + ")";
                     log ("host: " + name + ": " + error);
                     return {};
                 }
-                alive = true;
-                // the helper says hello (with its process id) as soon as it has the pipe
-                if (! hello.wait (15000) || ! alive.load())
+                // The helper says hello (with its process id) as soon as it has the pipe. One that is gone before it
+                // says it is seen by a word sent to it, which no one is there to read: the pipe's own notice of a lost
+                // helper comes through the message thread, and that is the thread waiting here.
+                bool answered = false;
+                for (int waited = 0; waited < 15000 && alive.load(); waited += 100)
                 {
-                    error = "the helper started and did not answer";
+                    if (hello.wait (100)) { answered = true; break; }
+                    if (! sendMessageToWorker (pack (juce::ValueTree ("still"), folder, "host-", sent))) alive = false;
+                }
+                if (! answered || ! alive.load())
+                {
+                    error = alive.load() ? "the helper started and did not answer" : "the helper stopped as soon as it started (it may have crashed)";
                     log ("host: " + name + ": " + error);
-                    stop();
+                    stop (! answered);                                     // one that does not answer is ended, not asked
                     return {};
                 }
                 const auto xml = real.createXml();

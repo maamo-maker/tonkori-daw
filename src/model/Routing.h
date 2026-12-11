@@ -44,6 +44,20 @@ namespace tonkori::routing
         return -1;
     }
 
+    /** Where the track's own fader is: the last VolumeAndPan (as the engine's getVolumePlugin). A VCA's gain stage
+        (build 50) sits just before it, after the pre-fader sends. */
+    inline int mainFaderIndex (te::Track& t)
+    {
+        int i = 0, at = -1;
+        for (auto* p : t.pluginList)
+        {
+            if (dynamic_cast<te::VolumeAndPanPlugin*> (p)) at = i;
+            ++i;
+        }
+        return at >= 0 ? at : i;
+    }
+
+    /** The first VolumeAndPan: the fader, or the VCA gain stage before it. Pre-fader sends go before this. */
     inline int faderIndex (te::Track& t)
     {
         int i = 0;
@@ -107,8 +121,7 @@ namespace tonkori::routing
         auto* s = dynamic_cast<te::AuxSendPlugin*> (p.get());
         if (s == nullptr) return nullptr;
         s->busNumber = bus;
-        const int fi = faderIndex (t);
-        t.pluginList.insertPlugin (p, preFader ? fi : fi + 1, nullptr);
+        t.pluginList.insertPlugin (p, preFader ? faderIndex (t) : mainFaderIndex (t) + 1, nullptr);
         if (t.pluginList.indexOf (s) < 0) return nullptr;          // not taken: 'p' goes, and so must the pointer
         s->setGainDb (gainDb);
         return s;

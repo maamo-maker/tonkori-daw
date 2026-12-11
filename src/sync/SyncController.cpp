@@ -276,6 +276,8 @@ void SyncController::tick (double t)
         status.incomingRunning = chase.incomingRunning;
         status.errorMs = chase.error * 1000.0;
         status.relocks = chase.relocks;
+        status.fineTrims = chase.fineTrims;
+        status.fineCheck = chase.fineCheck;
     }
     sendMmcEdges();
 }

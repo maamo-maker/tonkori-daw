@@ -3,6 +3,7 @@
 // media), templates, MIDI file import, importing tracks from another session, marker export,
 // and the session's facts.
 
+#include "../midi/Mpe.h"
 #include <JuceHeader.h>
 
 namespace te = tracktion;
@@ -163,38 +164,134 @@ namespace tonkori::session
     }
 
     //==============================================================================
-    /** Standard MIDI file: one track (with an instrument) per MIDI track in the file. */
-    inline int importMidiFile (te::Edit& edit, const juce::File& file, te::TimePosition at, bool adoptTempo,
-                               std::function<void (te::AudioTrack&)> addInstrument)
+    /** A track that plays MIDI: it holds MIDI clips, or it holds no audio and has an instrument. */
+    inline bool isMidiTrack (te::AudioTrack& t)
+    {
+        bool midi = false, audio = false;
+        for (auto* c : t.getClips())
+        {
+            if (dynamic_cast<te::MidiClip*> (c) != nullptr) midi = true;
+            else if (dynamic_cast<te::AudioClipBase*> (c) != nullptr) audio = true;
+        }
+        if (midi) return true;
+        if (audio) return false;
+        for (auto* p : t.pluginList.getPlugins())
+            if (p->isSynth()) return true;
+        return false;
+    }
+
+    /** A MIDI file read once: one list per track in the file, with its tempo and metre. */
+    struct MidiFileContent
     {
         juce::OwnedArray<te::MidiList> lists;
+        juce::Array<bool> mpe;                      // per list: an MPE controller's track (Build 52), played as MPE
         juce::Array<te::BeatPosition> tempoBeats;
         juce::Array<double> bpms;
         juce::Array<int> nums, dens;
         te::BeatDuration songLength;
-        if (! te::MidiList::readSeparateTracksFromFile (file, lists, tempoBeats, bpms, nums, dens, songLength, false)) return 0;
-        auto& ts = edit.tempoSequence;
-        if (adoptTempo && ! bpms.isEmpty())
+
+        bool read (const juce::File& file)
         {
+            if (! te::MidiList::readSeparateTracksFromFile (file, lists, tempoBeats, bpms, nums, dens, songLength, false)) return false;
+            mpe.clear();
+            for (int i = 0; i < lists.size(); ++i) mpe.add (false);
+            // a track played on an MPE controller: one list whose notes carry their own expression, not one per channel
+            juce::MidiFile mf;
+            if (juce::FileInputStream in (file); in.openedOk() && mf.readFrom (in) && tonkori::mpe::fileHasMpe (mf))
+            {
+                tonkori::mpe::TrackLists read;
+                if (tonkori::mpe::readFile (file, read, songLength))
+                {
+                    lists.clear();
+                    mpe.clear();
+                    for (int i = 0; i < read.lists.size(); ++i) { mpe.add (read.mpe[i]); lists.add (read.lists[i]); }
+                    read.lists.clear (false);
+                }
+            }
+            for (int i = lists.size(); --i >= 0;)
+                if (lists[i]->getNumNotes() == 0 && lists[i]->getControllerEvents().isEmpty()) { lists.remove (i); mpe.remove (i); }
+            return true;
+        }
+
+        void adoptTempo (te::Edit& edit) const
+        {
+            auto& ts = edit.tempoSequence;
+            if (bpms.isEmpty()) return;
             if (auto* t0 = ts.getTempo (0)) t0->setBpm (bpms[0]);
             if (auto* s0 = ts.getTimeSig (0); s0 != nullptr && ! nums.isEmpty()) { s0->numerator = nums[0]; s0->denominator = dens[0]; }
             for (int i = 1; i < bpms.size(); ++i) ts.insertTempo (tempoBeats[i], bpms[i], 0.0f);
         }
-        int made = 0;
-        const auto startBeat = ts.toBeats (at);
-        for (auto* l : lists)
+
+        /** The list's notes as a MIDI clip on the track at `at`, whole bars long (at least the file's own length). */
+        te::MidiClip* place (te::Edit& edit, te::AudioTrack& track, const te::MidiList& list, te::TimePosition at, const juce::String& name) const
         {
-            if (l->getNumNotes() == 0 && l->getControllerEvents().isEmpty()) continue;
+            auto& ts = edit.tempoSequence;
+            const auto startBeat = ts.toBeats (at);
+            double lastBeat = 0;
+            for (auto* n : list.getNotes()) lastBeat = juce::jmax (lastBeat, n->getEndBeat().inBeats());
+            const auto len = juce::jmax (songLength.inBeats(), std::ceil (lastBeat / 4.0) * 4.0, 1.0);
+            auto clip = track.insertMIDIClip (name, { at, ts.toTime (startBeat + te::BeatDuration::fromBeats (len)) }, nullptr);
+            if (clip == nullptr) return nullptr;
+            clip->getSequence().copyFrom (list, nullptr);
+            if (mpe[lists.indexOf (&list)]) clip->setMPEMode (true);
+            return clip.get();
+        }
+
+        juce::String nameOf (const te::MidiList& l, const juce::File& file) const
+        {
+            return l.getImportedMidiTrackName().isNotEmpty() ? l.getImportedMidiTrackName() : file.getFileNameWithoutExtension();
+        }
+    };
+
+    /** Standard MIDI file: one track (with an instrument) per MIDI track in the file, after the last track. */
+    inline int importMidiFile (te::Edit& edit, const juce::File& file, te::TimePosition at, bool adoptTempo,
+                               std::function<void (te::AudioTrack&)> addInstrument)
+    {
+        MidiFileContent content;
+        if (! content.read (file)) return 0;
+        if (adoptTempo) content.adoptTempo (edit);
+        int made = 0;
+        for (auto* l : content.lists)
+        {
             auto track = edit.insertNewAudioTrack (te::TrackInsertPoint (nullptr, te::getAllTracks (edit).getLast()), nullptr);
             if (track == nullptr) continue;
-            track->setName (l->getImportedMidiTrackName().isNotEmpty() ? l->getImportedMidiTrackName() : file.getFileNameWithoutExtension());
-            double lastBeat = 0;
-            for (auto* n : l->getNotes()) lastBeat = juce::jmax (lastBeat, n->getEndBeat().inBeats());
-            const auto len = juce::jmax (songLength.inBeats(), std::ceil (lastBeat / 4.0) * 4.0);
-            auto clip = track->insertMIDIClip (track->getName(), { at, ts.toTime (startBeat + te::BeatDuration::fromBeats (len)) }, nullptr);
-            if (clip == nullptr) continue;
-            clip->getSequence().copyFrom (*l, nullptr);
+            track->setName (content.nameOf (*l, file));
+            if (content.place (edit, *track, *l, at, track->getName()) == nullptr) continue;
             if (addInstrument) addInstrument (*track);
+            ++made;
+        }
+        return made;
+    }
+
+    /** A MIDI file dropped onto a track. Onto a MIDI track (or one the caller says may take it, such as a new session's
+        empty track): the file's first track goes on it, where it was dropped. Onto an audio track: on a new MIDI track
+        right under it. Any further tracks in the file go on new tracks under those. `addInstrument` is called for each
+        track given notes that has no instrument yet. Returns the clips placed; `last` is the last track given notes. */
+    inline int importMidiFileOnto (te::Edit& edit, const juce::File& file, te::TimePosition at, te::AudioTrack& dropTarget,
+                                   bool targetMayTakeIt, std::function<void (te::AudioTrack&)> addInstrument,
+                                   te::AudioTrack** last = nullptr)
+    {
+        MidiFileContent content;
+        if (! content.read (file) || content.lists.isEmpty()) return 0;
+        auto hasInstrument = [] (te::AudioTrack& t) { for (auto* p : t.pluginList.getPlugins()) if (p->isSynth()) return true; return false; };
+        int made = 0;
+        te::Track* after = &dropTarget;
+        for (int i = 0; i < content.lists.size(); ++i)
+        {
+            auto& l = *content.lists[i];
+            te::AudioTrack* track = nullptr;
+            if (i == 0 && (targetMayTakeIt || isMidiTrack (dropTarget))) track = &dropTarget;
+            else
+            {
+                auto made = edit.insertNewAudioTrack (te::TrackInsertPoint (after->getParentTrack(), after), nullptr);
+                if (made == nullptr) continue;
+                made->setName (content.nameOf (l, file));
+                track = made.get();
+            }
+            after = track;
+            if (content.place (edit, *track, l, at, content.nameOf (l, file)) == nullptr) continue;
+            if (addInstrument && ! hasInstrument (*track)) addInstrument (*track);
+            if (last != nullptr) *last = track;
             ++made;
         }
         return made;

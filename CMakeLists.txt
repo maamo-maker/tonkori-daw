@@ -36,13 +36,14 @@ juce_generate_juce_header(TonkoriDAW)
 
 # Build number and commit (CI passes them; a local build says "local"). Only BuildInfo.cpp
 # includes the generated header, so a new number recompiles one small file.
-set(TONKORI_BUILD_NUMBER "local" CACHE STRING "Build number (the CI run number)")
+set(TONKORI_BUILD_NUMBER "local" CACHE STRING "Build number (the build the release notes are for, with the CI run number)")
 set(TONKORI_COMMIT "" CACHE STRING "Commit the build was made from")
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/safety/BuildInfo.h.in ${CMAKE_BINARY_DIR}/generated/TonkoriBuildInfo.h @ONLY)
 
 set(TONKORI_ENGINE_SOURCES
     src/safety/BuildInfo.cpp
     src/dsd/DsdDecoder.cpp
+    src/dsd/DsdExport.cpp
     src/model/FadeSpec.cpp
     src/engine/Loudness.cpp
     src/engine/Ddp.cpp
@@ -53,6 +54,8 @@ set(TONKORI_ENGINE_SOURCES
     src/exchange/Omf.cpp
     src/exchange/OmfImport.cpp
     src/sync/SyncController.cpp
+    src/stems/Separator.cpp
+    src/speech/Recognizer.cpp
     src/hw/TotalMix.cpp
     src/video/Video.cpp
     src/fx/FxRegistry.cpp
@@ -106,14 +109,84 @@ target_include_directories(tonkori_libaaf PUBLIC ${LIBAAF_DIR}/include ${CMAKE_B
 set_target_properties(tonkori_libaaf PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 target_compile_options(tonkori_libaaf PRIVATE -w)
 
+# Stem separation: demucs.cpp (MIT) on Eigen (MPL-2.0), pinned in deps.lock. Built optimised even in
+# debug builds (the network is unusably slow otherwise). On the Mac, Eigen's matrix products go to
+# Accelerate's BLAS (the M1's matrix units); threads come from Tonkori's own chunking, not OpenMP.
+set(DEMUCS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/demucs.cpp)
+if (NOT EXISTS ${DEMUCS_DIR}/src/model_inference.cpp OR NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/libs/eigen/Eigen/Dense)
+    message(FATAL_ERROR "demucs.cpp or Eigen missing: run scripts/fetch-deps.sh (CI does this automatically)")
+endif()
+add_library(tonkori_demucs STATIC
+    ${DEMUCS_DIR}/src/model_load.cpp
+    ${DEMUCS_DIR}/src/model_inference.cpp
+    ${DEMUCS_DIR}/src/model_apply.cpp
+    ${DEMUCS_DIR}/src/dsp.cpp
+    ${DEMUCS_DIR}/src/encdec.cpp
+    ${DEMUCS_DIR}/src/layers.cpp
+    ${DEMUCS_DIR}/src/crosstransformer.cpp
+    ${DEMUCS_DIR}/src/lstm.cpp)
+target_include_directories(tonkori_demucs SYSTEM PUBLIC ${DEMUCS_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/libs/eigen
+                                                         ${CMAKE_CURRENT_SOURCE_DIR}/libs/eigen/unsupported)
+set_target_properties(tonkori_demucs PROPERTIES CXX_STANDARD 17 POSITION_INDEPENDENT_CODE ON)
+target_compile_options(tonkori_demucs PRIVATE -O3 -w)
+target_compile_definitions(tonkori_demucs PUBLIC EIGEN_DONT_PARALLELIZE)
+if (APPLE)
+    target_compile_definitions(tonkori_demucs PRIVATE EIGEN_USE_BLAS)
+    target_link_libraries(tonkori_demucs PUBLIC "-framework Accelerate")
+endif()
+
+# Speech-to-Text: whisper.cpp (MIT) and its ggml (MIT), pinned in deps.lock, built static. On the Mac Whisper's
+# encoder runs on Core ML when its Core ML model is beside the weights, and falls back to the CPU otherwise; no Metal.
+set(WHISPER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/whisper.cpp)
+if (NOT EXISTS ${WHISPER_DIR}/include/whisper.h)
+    message(FATAL_ERROR "whisper.cpp missing: run scripts/fetch-deps.sh (CI does this automatically)")
+endif()
+set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)              # whisper.cpp's options take the values set here
+set(BUILD_SHARED_LIBS OFF)
+set(WHISPER_BUILD_TESTS OFF)
+set(WHISPER_BUILD_EXAMPLES OFF)
+set(WHISPER_BUILD_SERVER OFF)
+set(WHISPER_ALL_WARNINGS OFF)
+set(GGML_METAL OFF)
+set(GGML_NATIVE OFF)
+set(GGML_OPENMP OFF)
+if (APPLE)
+    set(WHISPER_COREML ON)
+    set(WHISPER_COREML_ALLOW_FALLBACK ON)
+endif()
+add_subdirectory(${WHISPER_DIR} ${CMAKE_BINARY_DIR}/whisper EXCLUDE_FROM_ALL)
+unset(BUILD_SHARED_LIBS)
+if (APPLE)
+    target_compile_definitions(whisper INTERFACE TONKORI_WHISPER_COREML=1)     # Tonkori's code knows Core ML is there
+endif()
+
 # Static FFmpeg (scripts/build-ffmpeg.sh), Rubber Band built from source by Tracktion.
 set(FFMPEG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/ffmpeg-install)
 if (NOT EXISTS ${FFMPEG_DIR}/lib/libavformat.a)
     message(FATAL_ERROR "FFmpeg missing: run scripts/build-ffmpeg.sh (CI does this automatically)")
 endif()
 
+# Ableton Link (GPL-2.0-or-later, with standalone Asio, Boost Software License 1.0), pinned in deps.lock: the
+# engine's Link binding is switched on in the one engine file that implements it (the class is laid out the same
+# either way on the Mac and Linux), so nothing else rebuilds.
+set(LINK_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/link)
+if (NOT EXISTS ${LINK_DIR}/include/ableton/Link.hpp)
+    message(FATAL_ERROR "Ableton Link missing: run scripts/fetch-deps.sh (CI does this automatically)")
+endif()
+function(tonkori_enable_link target)
+    set_source_files_properties(${TE_DIR}/modules/tracktion_engine/tracktion_engine_playback.cpp
+        TARGET_DIRECTORY ${target}
+        PROPERTIES COMPILE_DEFINITIONS "TRACKTION_ENABLE_ABLETON_LINK=1"
+                   INCLUDE_DIRECTORIES "${LINK_DIR}/include;${LINK_DIR}/modules/asio-standalone/asio/include")
+endfunction()
+
+# the self-test runs a Link peer of its own (tests/LinkPeer.h): Link's headers for that one file
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/tests/EngineSelfTest.cpp
+    PROPERTIES INCLUDE_DIRECTORIES "${LINK_DIR}/include;${LINK_DIR}/modules/asio-standalone/asio/include")
+
 function(tonkori_configure target)
     target_include_directories(${target} PRIVATE src ${FFMPEG_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/libs ${CMAKE_BINARY_DIR}/generated)
+    tonkori_enable_link(${target})
     target_compile_definitions(${target} PRIVATE
         JUCE_MODAL_LOOPS_PERMITTED=1
         JUCE_STRICT_REFCOUNTEDPOINTER=1
@@ -131,6 +204,7 @@ function(tonkori_configure target)
         juce::juce_audio_devices
         juce::juce_audio_processors
         juce::juce_audio_utils
+        juce::juce_cryptography
         juce::juce_recommended_config_flags
         ${FFMPEG_DIR}/lib/libavformat.a
         ${FFMPEG_DIR}/lib/libavcodec.a
@@ -140,6 +214,8 @@ function(tonkori_configure target)
         ${CMAKE_CURRENT_SOURCE_DIR}/libs/codec-deps/lib/libmp3lame.a
         ${CMAKE_CURRENT_SOURCE_DIR}/libs/codec-deps/lib/libopus.a
         tonkori_libaaf
+        tonkori_demucs
+        whisper
         z)
     if (APPLE)
         target_compile_options(${target} PRIVATE "-fno-aligned-allocation")
@@ -239,11 +315,12 @@ juce_add_plugin(TonkoriNotes
     VST3_CATEGORIES Fx Pitch Shift
     AU_MAIN_TYPE kAudioUnitType_Effect
     COPY_PLUGIN_AFTER_BUILD FALSE)
-target_sources(TonkoriNotes PRIVATE src/notes/NotesPlugin.cpp src/notes/RubberBandBuild.cpp)
+target_sources(TonkoriNotes PRIVATE src/notes/NotesPlugin.cpp src/notes/RubberBandBuild.cpp src/stems/Separator.cpp)
 target_include_directories(TonkoriNotes PRIVATE src ${CMAKE_CURRENT_SOURCE_DIR}/libs)
 target_compile_definitions(TonkoriNotes PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 target_link_libraries(TonkoriNotes PRIVATE
+    tonkori_demucs
     juce::juce_audio_utils juce::juce_dsp juce::juce_gui_extra
     juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 

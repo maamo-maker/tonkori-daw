@@ -4,6 +4,8 @@
 #include "model/ClipFades.h"
 #include "model/GainLine.h"
 #include "plugins/Sandbox.h"
+#include "midi/NoteVariation.h"
+#include "midi/Mpe.h"
 
 namespace te = tracktion;
 
@@ -42,6 +44,7 @@ namespace tonkori
             te::EditLimits l;
             l.maxPluginsOnTrack = 48;
             l.maxNumMasterPlugins = 24;
+            l.maxNumTracks = 4096;          // build 50: 2,000 basic and 128 routing folders, and their tracks
             return l;
         }
 
@@ -55,6 +58,20 @@ namespace tonkori
         std::shared_ptr<const te::ClipGainEnvelope> getClipGainEnvelope (const te::AudioClipBase& clip) override
         {
             return gainline::envelopeFor (clip);
+        }
+
+        // Note chance, velocity range and probability groups: a fresh roll for each variation the engine asks for (patch 0013).
+        // MPE (Build 52): an MPE clip starts with the MPE Configuration Message, so a synth reads its notes' channels and
+        // their bend over the 48 semitones the engine plays them at.
+        juce::MidiMessageSequence createPlaybackMidiSequence (const te::MidiList& list, te::MidiClip& clip, te::MidiList::TimeBase tb, bool generateMPE) override
+        {
+            auto seq = notevar::playbackSequence (list, clip, tb, generateMPE);
+            if (! generateMPE) return seq;
+            juce::MidiMessageSequence out;
+            for (auto& m : tonkori::mpe::configuration()) out.addEvent (m);
+            out.addSequence (seq, 0.0);
+            out.updateMatchedPairs();
+            return out;
         }
 
         // %projectdir% resolves to the session's folder; takes go in "<Session> Audio/".

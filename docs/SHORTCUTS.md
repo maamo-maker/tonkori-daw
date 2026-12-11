@@ -21,6 +21,9 @@ Live 12's default Mac shortcuts (Live manual, ch. 42 "Live Keyboard Shortcuts").
 | Move insert marker to playhead | Cmd Shift Space | ✓ |
 | Metronome | O | ✓ |
 | Audio engine on/off | Cmd Opt Shift E | ✓ |
+| Tab to next / previous transient in the selected clip | Ctrl Tab / Ctrl Opt Tab | Tonkori (Pro Tools' Tab to Transient) |
+| Shuttle back 4x / 1x / 1/4x, stop, forward 1/4x / 1x / 4x | Ctrl keypad 1 / 4 / 7, 5, 9 / 6 / 3 | Tonkori (Pro Tools' shuttle) |
+| Back and Play (2 s) | Ctrl keypad 0 | Tonkori |
 
 Clicking on an empty part of a track, or on a clip, sets the insert marker while stopped.
 
@@ -29,6 +32,7 @@ Clicking on an empty part of a track, or on a clip, sets the insert marker while
 | Action | Keys | From |
 |---|---|---|
 | Smart / Range / Grab / Trim / Fade / Split tool | 1 / 2 / 3 / 4 / 5 / 6 | Cubase |
+| Scrub tool | 7 | Tonkori |
 | Slip / Grid / Shuffle / Spot mode | Opt 1 / 2 / 3 / 4 | Pro Tools modes |
 | Narrow / widen grid, triplet, snap on/off | Cmd 1 / 2 / 3 / 4 | Live |
 | Clear selection | Esc | |
@@ -52,6 +56,7 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 | Undo / Redo | Cmd Z / Cmd Shift Z | ✓ |
 | Cut / Copy / Paste (paste goes to the insert marker on the selected track) | Cmd X / C / V | ✓ |
 | Duplicate (placed after the selection) | Cmd D | ✓ |
+| Batch rename (find and replace, prefix, suffix, numbering) | Ctrl Shift R | Tonkori |
 | Delete clip or track | Delete | ✓ |
 | Select all clips | Cmd A | ✓ |
 | Rename clip, track or marker (the name is selected, ready to type; Enter keeps, Esc cancels) | Opt R or Cmd R | Tonkori (Opt R), ✓ (Cmd R) |
@@ -90,6 +95,11 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 | Arm selected tracks (assigns a free input if none) | C | ✓ |
 | Solo selected tracks | S | ✓ |
 | Activate/deactivate tracks 1–8 | F1 … F8 | ✓ |
+| Group tracks / Ungroup | Cmd G / Cmd Shift G | ✓ |
+| Folder tracks (basic) | Ctrl Opt Cmd G | Tonkori |
+| New mix/edit group from selected tracks | Cmd Opt Shift G | Tonkori |
+| Track list window | Ctrl Opt Cmd T | Tonkori |
+| Group clips / Ungroup clips (build 51) | Ctrl Cmd G / Ctrl Shift Cmd G | Tonkori |
 
 ## Files
 
@@ -116,6 +126,8 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 | Promote the selected take (or its time selection) to the main lane | Cmd Opt V | Tonkori |
 | Swipe across a take lane to comp that range | mouse | Logic, Pro Tools |
 | Double-click a take to use all of it | mouse | |
+| Capture MIDI (the last phrase played, stopped or playing) | Cmd Shift C | Live |
+| Insert MIDI clip | Cmd Shift M | Live |
 
 ## Clip gain, crossfades, healing
 
@@ -124,7 +136,9 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 | Crossfade editor for the selected overlap (or double-click the overlap) | Cmd Opt X | Tonkori |
 | Clip gain +1 / −1 dB | Cmd Opt ↑ / ↓ | Tonkori |
 | Show/hide clip gain lines | Cmd Opt G | Tonkori |
-| Heal separation | Cmd J | Pro Tools |
+| Consolidate (audio rendered as it plays into one clip; MIDI merged) | Cmd J | Tonkori (Pro Tools' Consolidate) |
+| Heal separation | Cmd Shift J | Pro Tools |
+| Separate stems | Cmd Opt Shift U | Tonkori |
 | Trim clip start / end to the insert marker | Opt [ / Opt ] | Pro Tools |
 | Time-stretch: Opt-drag a clip edge | mouse | Pro Tools TCE |
 
@@ -176,6 +190,7 @@ Ruler (mouse): double-click the marker strip to add or rename a marker, drag to 
 | Video window | Cmd Opt 9 | |
 | Loudness meter window | Cmd Opt U | |
 | Meter bridge (VU needles, goniometer, correlation, spectrum) | Cmd Opt J | Tonkori |
+| Measure loudness (live re-render, no file written) | Ctrl Opt Cmd U | Tonkori |
 | Export mix | Cmd Shift R | Live |
 | Export stems | Cmd Opt R | Tonkori |
 | Export video | Cmd Opt Shift R | Tonkori |
@@ -185,7 +200,7 @@ Ruler (mouse): double-click the marker strip to add or rename a marker, drag to 
 
 - Tab: Session/Arrangement toggle (M3, clip launcher)
 - Cmd Shift J: crop. Cmd 5: adaptive grid. Cmd 6–0: global quantization
-- Cmd G: group tracks. A: automation mode. B: draw mode
+- A: automation mode. B: draw mode
 - Cmd M / Cmd K: MIDI and key map modes
 
 # Pro Tools set
@@ -202,6 +217,7 @@ Pro Tools' own keys for these commands. Everything else keeps its Live key.
 | Duplicate | Cmd D |
 | Split at Insert Marker / Selection | Cmd E or B |
 | Heal Separation | Cmd H |
+| Consolidate | Opt Shift 3 |
 | Trim Clip Start to Cursor | A |
 | Trim Clip End to Cursor | S |
 | Trim Clip to Selection | Cmd T |
@@ -251,7 +267,7 @@ Pro Tools' own keys for these commands. Everything else keeps its Live key.
 | Export Stems... | Shift Cmd E |
 | Duplicate | Cmd R |
 | Split at Insert Marker / Selection | Cmd T |
-| Heal Separation | Cmd J |
+| Consolidate (Logic's Join; Heal Separation has no key in this set) | Cmd J |
 | Trim Clip Start to Cursor | Cmd [ |
 | Trim Clip End to Cursor | Cmd ] |
 | Crossfade Editor... | Opt X |

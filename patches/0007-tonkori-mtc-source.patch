@@ -1,5 +1,5 @@
 diff --git a/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.cpp b/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.cpp
-index 6cc64fa..eefa83b 100644
+index 6cc64fa..073395f 100644
 --- a/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.cpp
 +++ b/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.cpp
 @@ -627,6 +627,12 @@ MidiOutputDeviceInstance::~MidiOutputDeviceInstance()
@@ -25,7 +25,7 @@ index 6cc64fa..eefa83b 100644
 -                                            editTimeRange.getEnd().inSeconds());
 +        {
 +            if (auto source = MidiOutputDevice::timecodeSource().load (std::memory_order_acquire))
-+                source (edit, isPlaying, isDragging, editTimeRange, midiMessages);
++                source (edit, isPlaying, isDragging, editTimeRange, midiMessages, timecodeState);
 +            else
 +                timecodeGenerator->addMessages (isPlaying, isDragging,
 +                                                &edit.getTransport(), midiMessages,
@@ -36,20 +36,31 @@ index 6cc64fa..eefa83b 100644
          if (midiOut.sendMidiClock || midiOut.sendControllerMidiClock)
              midiClockGenerator->addMessages (isPlaying,
 diff --git a/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.h b/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.h
-index fe61020..7e2ad1d 100644
+index fe61020..fa180ca 100644
 --- a/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.h
 +++ b/modules/tracktion_engine/playback/devices/tracktion_MidiOutputDevice.h
-@@ -46,6 +46,13 @@ public:
+@@ -46,6 +46,16 @@ public:
      //==============================================================================
      void updateMidiTC (Edit*);
  
 +    /** Tonkori patch 0007: where MIDI timecode comes from. When set, devices sending timecode call
 +        it instead of the built-in generator, on the audio thread, once per block with the edit
 +        time the block covers; it adds messages timed in seconds from the block's start. It is a
-+        plain function pointer, so it can be set while audio runs. */
-+    using TimecodeSource = void (*) (Edit&, bool isPlaying, bool isScrubbing, TimeRange editTime, MidiMessageArray&);
++        plain function pointer, so it can be set while audio runs. Each device instance keeps a
++        TimecodeState of its own for the source (whether it was playing, where it parked), made
++        and given back with the instance. */
++    struct TimecodeState { bool playing = false; double parked = -1.0; };
++    using TimecodeSource = void (*) (Edit&, bool isPlaying, bool isScrubbing, TimeRange editTime, MidiMessageArray&, TimecodeState&);
 +    static std::atomic<TimecodeSource>& timecodeSource();
 +
      void setSendingMMC (bool);
      bool isSendingMMC() const noexcept                  { return sendingMMC;    }
      bool isSendingClock() const noexcept                { return sendMidiClock; }
+@@ -161,6 +171,7 @@ private:
+     bool playing = false, shouldSendMidiTimecode = false;
+ 
+     MidiMessageArray midiMessages;
++    MidiOutputDevice::TimecodeState timecodeState;      // Tonkori patch 0007: the timecode source's, for this instance
+ 
+     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MidiOutputDeviceInstance)
+ };

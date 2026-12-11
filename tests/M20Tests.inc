@@ -390,5 +390,41 @@ namespace midiholdtest
         press (grid, at2);
         dragTo (grid, at2, at2.translated ((float) state.pxPerBeat, 0.0f), true);
         check (back->getStartBeat().inBeats() > 1.5, "MIDI editor: an ordinary drag still moves the note (to beat " + juce::String (back->getStartBeat().inBeats(), 2) + ")");
+
+        // A note played as it is clicked (audition) ends a moment later. The session closed within that moment: its track
+        // must go with it. (The note's end held the track itself, so the track outlived its session and was destroyed
+        // later, writing into memory the session had given back: found on the build Mac with AddressSanitizer.)
+        {
+            auto other = te::createEmptyEdit (engine, dir.getChildFile ("midi-audition.tki"));
+            other->ensureNumberOfAudioTracks (1);
+            auto* t = te::getAudioTracks (*other).getFirst();
+            te::Selectable::WeakRef trackRef (t);
+            {
+                auto c = t->insertMIDIClip ({ te::TimePosition(), te::TimePosition::fromSeconds (4.0) }, nullptr);
+                me::EditorState s (*c);
+                s.audition (60, 100, 300);
+            }                                                        // its editor closes, as the window does with the session
+            other = nullptr;                                         // the session closes within the note
+            const bool goneAtOnce = trackRef.get() == nullptr;
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (450);   // the note's end comes, and finds nothing
+            check (goneAtOnce, "MIDI editor: a note played as it is clicked does not keep its track past the session (the session closed within the note)");
+        }
+
+        // A call made after a delay (juce::Timer::callAfterDelay) whose function runs a message loop of its own for longer
+        // than the delay: a window with a progress bar, as the mastering Assistant's Apply measures the mix. Its timer ran
+        // on meanwhile and called it again from inside that loop, and the object behind it was deleted twice: the build
+        // Mac's menus robot crashed of it, the allocator finding a damaged block later. It is called once.
+        {
+            int calls = 0;
+            juce::Timer::callAfterDelay (40, [&calls]
+            {
+                // the first call runs a loop longer than the delay many times over, and long enough for the timer's own
+                // retry (every 300 ms) to come; a second call (the fault) returns at once, so the fault shows as a count
+                // of 2 and the double deletion behind it, not as calls nested without end
+                if (++calls == 1) juce::MessageManager::getInstance()->runDispatchLoopUntil (1200);
+            });
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (1700);
+            check (calls == 1, "A call made after a delay whose function runs a message loop longer than the delay is made once (" + juce::String (calls) + ")");
+        }
     }
 }

@@ -207,7 +207,7 @@ namespace tonkori::meters
                 if (doScope)
                 {
                     const int w = scopeWrite.load (std::memory_order_relaxed);
-                    scopeL[(size_t) w] = l; scopeR[(size_t) w] = r;
+                    scopeL[(size_t) w].store (l, std::memory_order_relaxed); scopeR[(size_t) w].store (r, std::memory_order_relaxed);
                     scopeWrite.store ((w + 1) & (scopeSize - 1), std::memory_order_release);
                 }
             }
@@ -245,7 +245,9 @@ namespace tonkori::meters
         float publishedPeak[2] {}, publishedTrue[2] {};
 
         static constexpr int scopeSize = 4096;
-        std::array<float, scopeSize> scopeL {}, scopeR {};
+        // read by the displays while the audio thread writes: atomic samples (relaxed; the same plain loads and stores
+        // on arm64 and x86-64), so a display may see a sample a block older or newer, and never a torn or undefined one
+        std::array<std::atomic<float>, scopeSize> scopeL {}, scopeR {};
         std::atomic<int> scopeWrite { 0 };
 
     private:

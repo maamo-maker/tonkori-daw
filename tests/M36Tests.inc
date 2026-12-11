@@ -8,6 +8,8 @@
 //   fails here prints what the host and its helpers wrote, a hung helper's process must be gone for good, a long
 //   message must go through a file, and on a Mac one of Apple's Audio Units is hosted in a helper too.
 
+#include "ui/PluginMenu.h"
+
 namespace sandboxtest
 {
     using namespace fxt;
@@ -163,7 +165,13 @@ namespace sandboxtest
         bool requiresUnblockedMessageThreadDuringCreation (const juce::PluginDescription&) const override { return false; }
 
     protected:
-        void createPluginInstance (const juce::PluginDescription&, double, int, PluginCreationCallback cb) override { cb (std::make_unique<Probe>(), {}); }
+        void createPluginInstance (const juce::PluginDescription&, double, int, PluginCreationCallback cb) override
+        {
+            // TONKORI_PROBE_ELSEWHERE: the answer comes on a thread of its own, as an Audio Unit of the newer kind (AUv3) gives it
+            static const bool elsewhere = juce::SystemStats::getEnvironmentVariable ("TONKORI_PROBE_ELSEWHERE", {}).isNotEmpty();
+            if (! elsewhere) { cb (std::make_unique<Probe>(), {}); return; }
+            std::thread ([cb] { juce::Thread::sleep (20); cb (std::make_unique<Probe>(), {}); }).detach();
+        }
     };
 
     /** On a Mac: one of Apple's own Audio Units in a helper, as a plug-in from anyone else would be (the processors
@@ -473,6 +481,41 @@ namespace sandboxtest
                                                                                                : juce::String (": it is still there after 2.6 s")));
         }
 
+        // ===== a helper that is gone the moment it has connected, before its hello: the start says so at once, and why
+        //       (the host marked the helper alive only after the launch, so a loss during the launch went unseen and the
+        //       start went on to ask a helper that was no longer there)
+        {
+            ::setenv ("TONKORI_SANDBOX_TEST", "goneAtOnce", 1);
+            juce::String error;
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            auto none = sb::RemoteInstance::create (Probe::description(), rate, 256, error);
+            const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+            ::setenv ("TONKORI_SANDBOX_TEST", "1", 1);
+            must (none == nullptr && error.contains ("as soon as it started") && ms < 5000.0,
+                  "Own process: a helper gone the moment it connects is reported at once (" + juce::String (juce::roundToInt (ms)) + " ms): " + error);
+        }
+
+        // ===== a plug-in whose answer comes on another thread (an Audio Unit of the newer kind gives it on the system's):
+        //       the helper takes it on its message thread, and the plug-in plays
+        {
+            ::setenv ("TONKORI_PROBE_ELSEWHERE", "1", 1);
+            juce::String error;
+            auto probe = sb::RemoteInstance::create (Probe::description(), rate, 256, error);
+            ::unsetenv ("TONKORI_PROBE_ELSEWHERE");
+            float worst = 1.0f;
+            if (probe != nullptr)
+            {
+                const auto in = sine (440.0, 0.4f, rate, 0.1);
+                const auto out = runAny (*probe, in, rate, 256);
+                worst = 0.0f;
+                for (int i = 0; i < in.getNumSamples(); ++i) worst = juce::jmax (worst, std::abs (out.getSample (0, i) - 0.5f * in.getSample (0, i)));
+            }
+            const auto said = helperLog.loadFileAsString();
+            must (probe != nullptr && probe->isRunning() && said.contains ("taken on the message thread") && ! said.contains ("taken on the wrong thread") && worst == 0.0f,
+                  "Own process: a plug-in that answers on another thread is taken on the helper's message thread, and plays (largest difference "
+                      + juce::String (worst, 9) + ")" + (error.isNotEmpty() ? ": " + error : juce::String()));
+        }
+
         // ===== a plug-in with more channels than the block mapped between the two processes carries; and one that takes
         //       its time over a block: waited for while the host renders, given up after a quarter of a second while it plays
         {
@@ -584,6 +627,24 @@ namespace sandboxtest
        #if JUCE_MAC
         macAudioUnit (rate, must);
        #endif
+
+        // ===== Reload Window (an insert's menu) shows the window again a moment later. The session closed within that
+        //       moment: the plug-in must go with it (the deferred call held the plug-in itself, so it outlived its
+        //       session, as a note played in the MIDI editor held its track)
+        {
+            auto edit = newEdit (engine, dir, "reload-window", 1);
+            te::Selectable::WeakRef ref;
+            {
+                auto p = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, descOf ("dyn.compressor"));
+                te::getAudioTracks (*edit).getFirst()->pluginList.insertPlugin (p, 0, nullptr);
+                ref = p.get();
+                tonkori::ui::reloadPluginWindow (*p);
+            }
+            edit = nullptr;                                           // the session closes within the moment
+            const bool goneAtOnce = ref.get() == nullptr;
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (300);   // the deferred call comes, and finds nothing
+            must (goneAtOnce, "Reload Window: the deferred call does not keep the plug-in past its session (the session closed meanwhile)");
+        }
 
         // ===== in a session: an insert whose description is wrapped renders like the same insert in this process
         {

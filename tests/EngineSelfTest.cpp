@@ -12,6 +12,7 @@
 #include "EngineProfile.h"
 #include "dsd/DsdDecoder.h"
 #include "TaskRunner.h"
+#include "ui/ProgressJob.h"
 #include "model/ClipFades.h"
 #include "safety/Safety.h"
 #include "exchange/AafImport.h"
@@ -593,6 +594,24 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M34Tests.inc"
 #include "M35Tests.inc"
 #include "M36Tests.inc"
+#include "M37Tests.inc"
+#include "M38Tests.inc"
+#include "M52Tests.inc"
+#include "ImmersiveSceneTests.inc"
+#include "ImmersiveRendererTests.inc"
+#include "ImmersiveOutputTests.inc"
+// lane B: recording and DSD (groups 90 to 92)
+#define TONKORI_RECDSD_ENGINE 1
+#include "RecordingDsdTests.inc"
+// lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
+#include "MidiControlTests.inc"
+#include "StabilityTests.inc"            // lane D: stability (groups 113 and 114)
+// lane B: Speech-to-Text (group 93)
+#define TONKORI_SPEECH_ENGINE 1
+#include "SpeechTests.inc"
+// Build 52: MusicXML (lane C, group 97)
+#include "MusicXmlTests.inc"
+#include "StemBench.inc"
 
 //==============================================================================
 int main (int argc, char* argv[])
@@ -619,6 +638,39 @@ int main (int argc, char* argv[])
             }
         if (const int i = args.indexOf (sandboxtest::orphanParentFlag); i >= 0) return sandboxtest::orphanParentMain (args[i + 1]);
         if (args.contains (crashChildFlag)) return crashChildMain();
+        // diagnostics: what Convert to MIDI finds in audio files (melody, harmony, drums), and the analysis's own view
+        if (const int i = args.indexOf ("--stem-bench"); i >= 0) return stembench::run (args, i);
+        if (const int i = args.indexOf ("--purify-bench"); i >= 0) return stembench::purifyRun (args, i);
+        if (const int i = args.indexOf ("--analyse-to-midi"); i >= 0)
+        {
+            juce::AudioFormatManager fm;
+            fm.registerBasicFormats();
+            for (int k = i + 1; k < args.size(); ++k)
+            {
+                const juce::File f (args[k]);
+                std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+                if (r == nullptr) { std::cout << f.getFileName() << ": unreadable" << std::endl; continue; }
+                const int n = (int) r->lengthInSamples;
+                juce::AudioBuffer<float> all ((int) r->numChannels, n);
+                r->read (&all, 0, n, 0, true, true);
+                juce::AudioBuffer<float> mono (1, n);
+                mono.clear();
+                for (int c = 0; c < all.getNumChannels(); ++c) mono.addFrom (0, 0, all, c, 0, n, 1.0f / (float) all.getNumChannels());
+                std::cout << f.getFileName() << ": " << r->sampleRate << " Hz, " << r->numChannels << " ch, " << juce::String (n / r->sampleRate, 2)
+                          << " s, peak " << juce::String (juce::Decibels::gainToDecibels (mono.getMagnitude (0, 0, n)), 1) << " dBFS" << std::endl;
+                for (auto kind : { tonkori::a2m::Kind::melody, tonkori::a2m::Kind::harmony, tonkori::a2m::Kind::drums })
+                {
+                    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                    const auto ev = tonkori::a2m::convert (kind, mono.getReadPointer (0), n, r->sampleRate);
+                    juce::String line = "   " + tonkori::a2m::kindName (kind) + ": " + juce::String ((int) ev.size()) + " notes ("
+                                        + juce::String (juce::roundToInt (juce::Time::getMillisecondCounterHiRes() - t0)) + " ms)";
+                    for (size_t j = 0; j < std::min<size_t> (ev.size(), 12); ++j)
+                        line << "  " << tonkori::notes::noteName (ev[j].pitch) << "@" << juce::String (ev[j].start, 2) << "v" << ev[j].velocity;
+                    std::cout << line << std::endl;
+                }
+            }
+            return 0;
+        }
         if (const int i = args.indexOf (reporttest::childFlag); i >= 0) return reporttest::childMain (args[i + 1]);
     }
     tonkori::EngineProfile::applyGlobal();
@@ -846,10 +898,164 @@ int main (int argc, char* argv[])
                 std::cout << "[59] Plug-ins in a process of their own: the same sound, parameters both ways, settings, a session, a crash and a hang survived" << std::endl;
                 sandboxtest::tests (engine, dir);
             }
+            if (all || only.contains ("61"))
+            {
+                std::cout << "[61] Group tracks: Cmd-G, summing, fold, nesting, drag in and out, ungroup, undo, save" << std::endl;
+                grouptest::tests (engine, dir);
+            }
+            if (all || only.contains ("62"))
+            {
+                std::cout << "[62] Consolidate: audio rendered as it plays (fader not printed), touching pieces joined, MIDI merged" << std::endl;
+                consolidatetest::tests (engine, dir);
+            }
+            if (all || only.contains ("63"))
+            {
+                std::cout << "[63] Note chance, velocity range and probability groups (Live 12), a fresh roll each pass" << std::endl;
+                notevartest::tests (engine, dir);
+            }
+            if (all || only.contains ("64"))
+            {
+                std::cout << "[64] MIDI tools after Live 12: Join, Fit, Deactivate, in-scale transpose, the transformations and generators" << std::endl;
+                live12test::tests (engine, dir);
+                capturetest::tests (engine, dir);
+                chordtest::tests();
+            }
+            if (all || only.contains ("65"))
+            {
+                std::cout << "[65] Komplete Kontrol S88 MK3: NI's host protocol, the transport, tracks, banks, knobs and screen" << std::endl;
+                kktest::tests (engine, dir);
+            }
+            if (all || only.contains ("66"))
+            {
+                std::cout << "[66] Polyphonic notes (Tonkori Notes): a chord's notes found, one muted, moved, turned down, recoloured inside it" << std::endl;
+                polytest::tests();
+                polyaratest::tests (engine, dir);
+                stemcanceltest::tests();
+            }
+            if (all || only.contains ("67"))
+            {
+                std::cout << "[67] Build 50: track comments, Duplicate Tracks with options, the Missing Plug-ins report, Tab to Transient, safes and RecordLock, Batch Rename, multi-stem bounce, Commit, live re-render for loudness, solo modes, shuttle, automation modes, pin and hide" << std::endl;
+                trackopstest::tests (engine, dir);
+                safetest::tests (engine, dir);
+                renametest::tests (engine, dir);
+                stempolytest::tests (dir);
+                committest::tests (engine, dir);
+                livemeasuretest::tests (engine, dir);
+                solomodetest::tests (engine, dir);
+                shuttletest::tests (engine, dir);
+                automodetest::tests (engine, dir);
+                pinhidetest::tests (engine, dir);
+                foldertest::tests (engine, dir);
+                logotest::tests (engine, dir);
+                linktest::tests (engine, dir);
+                renderreadytest::tests (engine, dir);
+            }
+            if (all || only.contains ("68"))
+            {
+                std::cout << "[68] Build 51: libraries, presets and delivery" << std::endl;
+                librarytest::tests (engine, dir);
+                clipgrouptest::tests (engine, dir);
+                cliplisttest::tests (engine, dir);
+                presettest::tests (engine, dir);
+                beatdetectivetest::tests (engine, dir);
+                autosnaptest::tests (engine, dir);
+                multiexporttest::tests (engine, dir);
+                abletonlinktest::tests (engine, dir);
+                spotcomputetest::tests (engine, dir);
+                recordresettest::tests (engine, dir);
+                passdeletetest::tests (engine, dir);
+            }
+            if (all || only.contains ("69"))
+            {
+                std::cout << "[69] Build 52: the prompt's defaults and Build 51's conditional rows" << std::endl;
+                processtest::tests (engine, dir);
+                contenttest::tests (engine, dir);
+                mpetest::tests (engine, dir);
+                referencetest::tests (engine, dir);
+                takelayouttest::tests (engine, dir);
+                windowconfigtest::tests();
+                hwinserttest::tests (engine, dir);
+            }
+            // Tonkori Immersive (Builds 53 to 55), one group per phase: docs/PLAN-52-TO-55.md
+            if (all || only.contains ("70"))
+            {
+                std::cout << "[70] Tonkori Immersive, phase 1: the scene and the speaker layouts" << std::endl;
+                immersivescenetest::tests (engine, dir);
+            }
+            if (all || only.contains ("71"))
+            {
+                std::cout << "[71] Tonkori Immersive, phase 2: the renderer core (BS.2127's object path against EAR's gains)" << std::endl;
+                immersiverenderertest::tests();
+            }
+            if (all || only.contains ("72"))
+            {
+                std::cout << "[72] Tonkori Immersive, phase 3: beds, the speaker bus and the monitor" << std::endl;
+                immersiveoutputtest::tests (engine, dir);
+            }
+        };
+        // lane B: recording and DSD
+        auto recDsdGroups = [&] (bool all)
+        {
+            if (all || only.contains ("90"))
+            {
+                std::cout << "[90] Recorders: two at once to two drives, one start and length, BWF and iXML; a slow and a full drive; DSD from DoP and from PCM" << std::endl;
+                recdsdtest::recorderTests (dir);
+            }
+            if (all || only.contains ("91"))
+            {
+                std::cout << "[91] DSD record and export: DSF and DSDIFF writers, the modulator at DSD64/128/256, untouched DSD exported bit for bit, edits re-modulated" << std::endl;
+                recdsdtest::dsdWriterTests (dir);
+                recdsdtest::dsdModulatorTests (dir);
+                recdsdtest::dsdExportTests (dir);
+                recdsdtest::dsdEngineTests (engine, dir);
+            }
+            if (all || only.contains ("92"))
+            {
+                std::cout << "[92] Field recorder: bext and iXML, matching by timecode and metadata, a guide track expanded to a track per channel, undo" << std::endl;
+                recdsdtest::fieldTests (dir);
+                recdsdtest::fieldEngineTests (engine, dir);
+            }
+            if (all || only.contains ("93"))
+            {
+                std::cout << "[93] Speech-to-Text: SHA-1, transcripts kept and searched, cuts in the quiet between words; Whisper on the CPU and Core ML; Separate Clip by Word bit-exact, one undo" << std::endl;
+                speechtest::coreTests (dir);
+                speechtest::recognitionTests (dir);
+                speechtest::sessionTests (engine, dir);
+            }
+        };
+        // lane D, Build 52 part: MIDI learn and MIDI clock out
+        auto midiControlGroups = [&] (bool all)
+        {
+            if (all || only.contains ("103"))
+            {
+                std::cout << "[103] MIDI learn and MIDI clock out: controls learnt and played on an Edit; 24 clocks a quarter note on the tempo map" << std::endl;
+                midicontroltest::tests (engine, dir);
+            }
+        };
+        // lane D: stability (Beat Detective while playing; fader undo and MTC timing)
+        auto stabilityGroups = [&] (bool all)
+        {
+            if (all || only.contains ("113"))
+            {
+                std::cout << "[113] Stability: Beat Detective's Conform while the session plays, on an audio thread of its own" << std::endl;
+                stabilitytest::tests (engine, dir, 113);
+            }
+            if (all || only.contains ("114"))
+            {
+                std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time" << std::endl;
+                stabilitytest::tests (engine, dir, 114);
+            }
         };
         if (! only.isEmpty())
         {
             fxGroups (false);
+            recDsdGroups (false);
+            midiControlGroups (false);
+            stabilityGroups (false);
+            if (only.contains ("97")) { std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl; musicxmltest::tests (engine, dir); }
+            // the note-detection groups, alone (they otherwise run only in the full pass)
+            if (only.contains ("21")) { std::cout << "[21] Tonkori Notes engine (pitch, notes, edits, rendering)" << std::endl; notesTests(); }
+            if (only.contains ("23")) { std::cout << "[23] Convert melody / harmony / drums to MIDI" << std::endl; audioToMidiTests(); convertInEditTests (engine, dir); }
             std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;
             return failures == 0 ? 0 : 1;
         }
@@ -900,6 +1106,11 @@ int main (int argc, char* argv[])
         std::cout << "[26] Tempo map and warp" << std::endl;
         tempoWarpTests (engine, dir);
         fxGroups (true);
+        recDsdGroups (true);
+        midiControlGroups (true);
+        stabilityGroups (true);
+        std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl;
+        musicxmltest::tests (engine, dir);
     }
 
     std::cout << "[16] Plug-in library (dedupe, versions, categories, search)" << std::endl;
@@ -930,6 +1141,33 @@ int main (int argc, char* argv[])
         const double gain = snrByRate[4][c] - snrByRate[1][c];
         std::cout << "        ch" << c << " SNR gain DSD64 -> DSD256: " << juce::String (gain, 1) << " dB (2nd-order theory: 30.1 dB)" << std::endl;
         check (gain > 27.0, "Decoder is transparent: SNR tracks the modulator (ch" + juce::String (c) + ")");
+    }
+
+    // Last, as it cannot be undone in this process: once the app is quitting, a long job (an export, a render) is not
+    // started. After JUCE's quit message the message loop handles nothing, so the job's progress window would never
+    // close and the app would spin for good: a quit, then an export whose file dialog finished just after it, froze
+    // the app this way (the chaos robot, build 48). A watchdog fails the check if it hangs anyway.
+    {
+        std::cout << "[60] A long job asked for while the app quits" << std::endl;
+        std::atomic<bool> finished { false };
+        std::thread guard ([&finished]
+        {
+            for (int i = 0; i < 150 && ! finished.load(); ++i) std::this_thread::sleep_for (std::chrono::milliseconds (100));
+            if (! finished.load())
+            {
+                std::cout << "  FAIL  A long job asked for while the app quits: it started, and its window never closed (stopped after 15 s)" << std::endl;
+                std::_Exit (1);
+            }
+        });
+        juce::MessageManager::getInstance()->stopDispatchLoop();          // what quit() does
+        bool ran = false;
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        const bool ok = tonkori::runWithProgress ("Export", [&ran] (std::function<bool (double)>) { ran = true; return true; });
+        const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+        finished = true;
+        guard.join();
+        check (! ok && ! ran && tonkori::progressWasCancelled() && ms < 1000.0,
+               "A long job asked for while the app quits is not started, and counts as cancelled (" + juce::String (ms, 1) + " ms)");
     }
 
     std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;

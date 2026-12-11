@@ -53,6 +53,15 @@ namespace tonkori
             bool completed = false;
         };
 
+        // not started once the app is quitting (see runCancellable): asked to stop, as a cancelled job is, so it cleans
+        // up after itself (a render deletes its partial file)
+        if (appIsQuitting())
+        {
+            job.signalJobShouldExit();
+            job.runJob();
+            progressCancelledFlag() = true;
+            return false;
+        }
         Window w (job);
         const bool finished = w.runThread();
         progressCancelledFlag() = ! finished || ! w.completed;
