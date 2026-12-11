@@ -11,7 +11,11 @@
     Configure (off the audio thread) pans a fixed spread of virtual sources over the sphere, 37 rows 5 degrees apart.
     Per block, the extent's weighting function (a rounded rectangle in azimuth and elevation around the source, faded
     over 10 degrees) weights those virtual sources' gains; the result is mixed with the point-source gains below 10
-    degrees of extent. Distance widens the extent towards the listener; depth averages two distances. No allocation. */
+    degrees of extent. Distance widens the extent towards the listener; depth averages two distances. No allocation.
+
+    The soak (Build 53, group 79): a virtual source further from the source's direction than the extent's reach and its
+    fade has no weight, so one dot product sets it aside before the trigonometry. The gains are the same, bit for bit
+    (the sum skips only terms that were zero), at a fraction of the cost for the sizes objects usually have. */
 
 namespace tonkori::immersive::render
 {
@@ -53,8 +57,9 @@ namespace tonkori::immersive::render
             return interp (4.0 * degrees (std::atan2 (size, distance)), { 0.0, extent1, 360.0 }, { 0.0, extent, 360.0 });
         }
 
-        /** Gains for a source at `position` with width, height (degrees) and depth into `out` (n). */
-        void handle (const V3& position, double width, double height, double depth, double* out, double* scratch) const
+        /** Gains for a source at `position` with width, height (degrees) and depth into `out` (n). With `cull` false,
+            every virtual source is weighed (phase 2's evaluation: the self-test's reference). */
+        void handle (const V3& position, double width, double height, double depth, double* out, double* scratch, bool cull = true) const
         {
             const double distance = norm (position);
             double* pv = scratch;
@@ -66,19 +71,19 @@ namespace tonkori::immersive::render
                 for (int i = 0; i < n; ++i) acc[i] = 0;
                 for (double d : ds)
                 {
-                    calcPvSpread (position, extentMod (width, d), extentMod (height, d), pv, rest);
+                    calcPvSpread (position, extentMod (width, d), extentMod (height, d), pv, rest, cull);
                     for (int i = 0; i < n; ++i) acc[i] += pv[i] * pv[i];
                 }
                 for (int i = 0; i < n; ++i) out[i] = std::sqrt (acc[i] / 2.0);
             }
             else
             {
-                calcPvSpread (position, extentMod (width, distance), extentMod (height, distance), out, rest);
+                calcPvSpread (position, extentMod (width, distance), extentMod (height, distance), out, rest, cull);
             }
         }
 
         /** EAR's calc_pv_spread. */
-        void calcPvSpread (const V3& position, double width, double height, double* out, double* scratch) const
+        void calcPvSpread (const V3& position, double width, double height, double* out, double* scratch, bool cull = true) const
         {
             const double spread = interp (std::max (width, height), { 0.0, fadeWidth }, { 0.0, 1.0 });
             const double point = 1.0 - spread;
@@ -92,7 +97,7 @@ namespace tonkori::immersive::render
             }
             if (spread > 1e-10)
             {
-                spreadGains (position, std::max (width, fadeWidth / 2.0), std::max (height, fadeWidth / 2.0), tmp);
+                spreadGains (position, std::max (width, fadeWidth / 2.0), std::max (height, fadeWidth / 2.0), tmp, cull);
                 for (int i = 0; i < n; ++i) out[i] += spread * tmp[i] * tmp[i];
             }
             for (int i = 0; i < n; ++i) out[i] = std::sqrt (out[i]);
@@ -100,7 +105,7 @@ namespace tonkori::immersive::render
 
     private:
         /** The virtual sources weighted by the extent's shape (EAR's get_weight_func and panning_values_for_weight). */
-        void spreadGains (const V3& position, double widthDeg, double heightDeg, double* out) const
+        void spreadGains (const V3& position, double widthDeg, double heightDeg, double* out, bool cull) const
         {
             double width = radians (widthDeg) / 2.0, height = radians (heightDeg) / 2.0;
 
@@ -133,13 +138,24 @@ namespace tonkori::immersive::render
             }
 
             const double fade = radians (fadeWidth);
+
+            // the reach: a virtual source with weight is within width + fade of the source's direction (flipped[1]).
+            // In the band, |azimuth| <= circlePos and |elevation| < circleRadius + fade; at the ends, within
+            // circleRadius + fade of a circle's centre, itself circlePos from the source: either way under
+            // circlePos + circleRadius + fade = width + fade. A margin of 1e-9 radians keeps every source whose
+            // weight could round to non-zero; near the back of the sphere (reach within 0.01 of pi) nothing is set aside.
+            const double reach = width + fade + 1.0e-9;
+            const double cosReach = cull && reach < pi - 0.01 ? std::cos (reach) : -2.0;
+
             for (int i = 0; i < n; ++i) out[i] = 0;
             const size_t count = positions.size();
             for (size_t v = 0; v < count; ++v)
             {
                 const V3& p = positions[v];
+                const double c1 = std::clamp (dot (p, flipped[1]), -1.0, 1.0);
+                if (c1 < cosReach) continue;
                 double d;
-                const double c0 = std::clamp (dot (p, flipped[0]), -1.0, 1.0), c1 = std::clamp (dot (p, flipped[1]), -1.0, 1.0), c2 = std::clamp (dot (p, flipped[2]), -1.0, 1.0);
+                const double c0 = std::clamp (dot (p, flipped[0]), -1.0, 1.0), c2 = std::clamp (dot (p, flipped[2]), -1.0, 1.0);
                 const double vaz = std::atan2 (c0, c1);
                 if (std::abs (vaz) <= circlePos)
                 {

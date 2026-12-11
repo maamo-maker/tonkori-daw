@@ -601,6 +601,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveRendererTests.inc"
 #include "ImmersiveOutputTests.inc"
 #include "ImmersiveStemsTests.inc"         // lane D: Tonkori Immersive stems (group 80)
+#include "ImmersiveSoakTests.inc"
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
@@ -996,6 +997,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[80] Tonkori Immersive stems: every layout from 5.0.2 to 9.1.6, its speakers named in order (iXML and BWF)" << std::endl;
                 immersivestemstest::tests (engine, dir);
+            }
+            if (all || only.contains ("79"))
+            {
+                std::cout << "[79] Tonkori Immersive soak: 64 moving objects at 64 samples (TONKORI_SOAK_MINUTES), and the CPU of 128" << std::endl;
+                immersivesoaktest::tests (engine, dir);
             }
         };
         // lane B: recording and DSD

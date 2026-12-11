@@ -2,6 +2,7 @@
 
 #include "RenderGeometry.h"
 #include <juce_core/juce_core.h>
+#include <cstring>
 
 /*  Tonkori Immersive, phase 2 (Build 53): BS.2127's Cartesian (allocentric) object path, sections 7.3.5 to 7.3.7.
 
@@ -14,7 +15,12 @@
     direction projected onto the cube, so that nothing is undefined.
 
     Point panning walks the speakers' planes, rows and columns with sine/cosine crossfades; extent weights a 40-point grid
-    on each axis. Both work on whichever speakers zone exclusion leaves, in scratch sized once (no allocation). */
+    on each axis. Both work on whichever speakers zone exclusion leaves, in scratch sized once (no allocation).
+
+    The soak (Build 53, group 79): a speaker's gains along an axis are often the same as another's (the speakers of one
+    row share their front-to-back gains, those of one layer their height gains), and zero outside a stretch of the
+    grid. The grid is read once per set of speakers in play: a speaker whose row of grid gains equals an earlier one's
+    takes that one's sum, and each sum runs over its non-zero stretch only. The gains are the same, bit for bit. */
 
 namespace tonkori::immersive::render::allocentric
 {
@@ -79,6 +85,9 @@ namespace tonkori::immersive::render::allocentric
         int planes = 0, rows = 0;
         // extent: the per-speaker axis gains on the grid, for the speakers in play (cached while they stay the same)
         std::vector<double> gx, gy, gz, fx, fy, fz, gIn, gBound, gSize, gPoint;
+        // per axis (x, y, z) and speaker: the earlier speaker with the same grid gains (itself when none), and the
+        // stretch [lo, hi) of the grid where its gains are not zero
+        std::vector<int> same[3], lo[3], hi[3];
         std::vector<char> cachedMask;
         bool cacheValid = false;
         int nz = 0;
@@ -91,6 +100,7 @@ namespace tonkori::immersive::render::allocentric
             active.assign (c, 0); pos.assign (c, {}); sorted.assign (c, 0); planeStart.assign (c + 1, 0); rowStart.assign (c + 1, 0); rowPlane.assign (c + 1, 0);
             for (auto* v : { &gx, &gy, &gz }) v->assign (c * grid, 0.0);
             for (auto* v : { &fx, &fy, &fz, &gIn, &gBound, &gSize, &gPoint }) v->assign (c, 0.0);
+            for (int a = 0; a < 3; ++a) { same[a].assign (c, 0); lo[a].assign (c, 0); hi[a].assign (c, 0); }
             cachedMask.assign (c, 0);
             cacheValid = false;
         }
@@ -271,6 +281,24 @@ namespace tonkori::immersive::render::allocentric
             for (int i = 0; i < N; ++i) s.gy[(size_t) (c * N + i)] = axisGain (s, c, 1, s.ys[i]);
             for (int i = 0; i < s.nz; ++i) s.gz[(size_t) (c * N + i)] = axisGain (s, c, 2, s.zs[i]);
         }
+        const std::vector<double>* rows[3] { &s.gx, &s.gy, &s.gz };
+        for (int a = 0; a < 3; ++a)
+        {
+            const int len = a == 2 ? s.nz : N;
+            const double* g = rows[a]->data();
+            for (int c = 0; c < s.count; ++c)
+            {
+                const double* row = g + c * N;
+                int k = 0;
+                while (k < c && std::memcmp (g + k * N, row, sizeof (double) * (size_t) len) != 0) ++k;
+                s.same[a][(size_t) c] = k;
+                int first = 0, last = len;
+                while (first < len && row[first] == 0.0) ++first;
+                while (last > first && row[last - 1] == 0.0) --last;
+                s.lo[a][(size_t) c] = first;
+                s.hi[a][(size_t) c] = last;
+            }
+        }
     }
 
     inline double h (double sz, double dBound)
@@ -285,7 +313,7 @@ namespace tonkori::immersive::render::allocentric
     }
 
     /** EAR's allo_extent.get_gains over the speakers in play (gains into out, indexed like `active`). */
-    inline void extentGains (Scratch& s, V3 p, double sizeX, double sizeY, double sizeZ, double* out)
+    inline void extentGains (Scratch& s, V3 p, double sizeX, double sizeY, double sizeZ, double* out, bool share = true)
     {
         const int N = Scratch::grid, n = s.count;
         if (n == 0) return;
@@ -333,18 +361,22 @@ namespace tonkori::immersive::render::allocentric
         for (int i = 0; i < s.nz; ++i)
             wz[i] = std::pow (10.0, -std::min (std::pow (1.5 * (s.zs[i] - zo) / sz, 4.0), neg130dbExp)) * std::cos (s.zs[i] * pi * (3.0 / 7.0));
 
-        auto f = [&] (const std::vector<double>& g, const double* w, int count, int c)
+        // a sum over the grid; with `share`, a speaker with an earlier one's grid gains takes its sum, and the sum skips
+        // the terms where the gain is zero (pow (0, pw) is 0, and adding 0 leaves a sum as it was)
+        auto f = [&] (int axis, std::vector<double>& fs, const std::vector<double>& g, const double* w, int count, int c)
         {
+            if (share && s.same[axis][(size_t) c] < c) return fs[(size_t) s.same[axis][(size_t) c]];
+            const int from = share ? s.lo[axis][(size_t) c] : 0, to = share ? s.hi[axis][(size_t) c] : count;
             double sum = 0;
-            for (int i = 0; i < count; ++i) sum += std::pow (g[(size_t) (c * N + i)] * w[i], pw);
+            for (int i = from; i < to; ++i) sum += std::pow (g[(size_t) (c * N + i)] * w[i], pw);
             return sum < neg130db() ? 0.0 : sum;
         };
         double inNorm = 0;
         for (int c = 0; c < n; ++c)
         {
-            s.fx[(size_t) c] = f (s.gx, wx, N, c);
-            s.fy[(size_t) c] = f (s.gy, wy, N, c);
-            s.fz[(size_t) c] = f (s.gz, wz, s.nz, c);
+            s.fx[(size_t) c] = f (0, s.fx, s.gx, wx, N, c);
+            s.fy[(size_t) c] = f (1, s.fy, s.gy, wy, N, c);
+            s.fz[(size_t) c] = f (2, s.fz, s.gz, wz, s.nz, c);
             s.gIn[(size_t) c] = s.fx[(size_t) c] * s.fy[(size_t) c] * s.fz[(size_t) c];
             inNorm += s.gIn[(size_t) c] * s.gIn[(size_t) c];
         }
