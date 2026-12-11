@@ -7,31 +7,39 @@
 // block's gains to its own over the whole block, or over its jumpPosition's interpolationLength (0: a step), then
 // holds; a sample s plays in a span from start to end when ceil(start) <= s < ceil(end), in samples. Times are
 // snapped to the sample they fall on first (EAR's are exact fractions; 0.2 s * 48 kHz is not exact in double).
-// Beds: each speaker plays on the output speaker with its label (LFE1, LFE2 for the LFEs); a speaker the output
-// layout lacks needs BS.2127's direct-speakers rules (phase 3), and is named and left out here.
+// Beds: BS.2127's direct-speakers path (phase 3's DirectSpeakersMatrix, main line): the mapping rules for an ITU bed,
+// then the speaker with the channel's label, the one inside its bounds, LFE to LFE1, and else the point-source panner.
 
 #include "Adm.h"
 #include "ObjectRenderer.h"
+#include "DirectSpeakers.h"
 
 namespace tonkori::immersive::adm
 {
     inline juce::AudioBuffer<float> render (const Document& d, const juce::AudioBuffer<float>& tracks, const Layout& layout, double gainDb,
                                             juce::StringArray& remarks)
     {
+        juce::ignoreUnused (remarks);                       // every bed channel has a place now (phase 3's rules)
         const int n = layout.channels(), frames = tracks.getNumSamples();
         const double fs = d.sampleRate, outGain = juce::Decibels::decibelsToGain (gainDb, -1000.0);
         std::vector<std::vector<double>> out ((size_t) n, std::vector<double> ((size_t) frames, 0.0));
 
         for (auto& bed : d.beds)
-            for (size_t i = 0; i < bed.layout.speakers.size() && i < bed.tracks.size(); ++i)
+        {
+            const render::DirectSpeakersMatrix m (bed.layout, layout);
+            for (int i = 0; i < m.inputs() && i < (int) bed.tracks.size(); ++i)
             {
-                const int to = layout.indexOf (bed.layout.speakers[i].label);
-                if (to < 0) { remarks.add (bed.name + ": " + bed.layout.speakers[i].label + " is not a speaker of " + layout.name + " (phase 3 renders it)"); continue; }
-                if (bed.tracks[i] >= tracks.getNumChannels()) continue;
-                const float* in = tracks.getReadPointer (bed.tracks[i]);
-                auto& o = out[(size_t) to];
-                for (int s = 0; s < frames; ++s) o[(size_t) s] += in[s];
+                if (bed.tracks[(size_t) i] >= tracks.getNumChannels()) continue;
+                const float* in = tracks.getReadPointer (bed.tracks[(size_t) i]);
+                for (int c = 0; c < n; ++c)
+                {
+                    const double g = m.gain (i, c);
+                    if (g == 0.0) continue;
+                    auto& o = out[(size_t) c];
+                    for (int s = 0; s < frames; ++s) o[(size_t) s] += (double) in[s] * g;
+                }
             }
+        }
 
         render::ObjectRenderer renderer (layout);
         auto state = renderer.makeState();

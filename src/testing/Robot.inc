@@ -6294,6 +6294,7 @@ private:
                while (tracks().size() > imTracksBefore) edit()->deleteTrack (tracks().getLast());
                return why;
            }, 1200);
+        #include "RobotImmersiveAmbi.inc"
         S ("Track > Compute Spot Mic Positions on a clap (Apply pressed): the Spot Aligner's spot is where the clap puts it", [this]
            {
                spTracksBefore = tracks().size();

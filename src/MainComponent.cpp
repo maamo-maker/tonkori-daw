@@ -18,6 +18,7 @@
 #include "ui/ReferenceStrip.h"
 #include "ui/ImmersiveMonitorWindow.h"
 #include "immersive/Scene.h"
+#include "immersive/AmbisonicBed.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -370,6 +371,9 @@ namespace
             { Cmd::transcriptLane,        "Transcription Lane",             "View", {} },
             // Tonkori Immersive (Build 53; MainImmersive.inc)
             { Cmd::immMakeObject,  "Make Object",                    "Track", {} },
+            { Cmd::immMakeAmbi,    "Make Ambisonic Bed",             "Track", {} },
+            { Cmd::importBFormat,  "Import B-format (ambiX or FuMa)...", "File", {} },
+            { Cmd::exportBFormat,  "Export B-format...",             "File", {} },
             { Cmd::immRemove,      "Remove from Tonkori Immersive",  "Track", {} },
             { Cmd::immMonitor,     "Tonkori Immersive Monitor",      "Window", {} },
             { Cmd::immMakeBed0 + 0, "Make Bed: 2.0", "Track", {} },
@@ -514,6 +518,7 @@ MainComponent::MainComponent()
     // the engine ships this one without registering it (Tonkori Built-in > Engine classics > Impulse response)
     engine.getPluginManager().createBuiltInType<te::ImpulseResponsePlugin>();
     tonkori::immersive::engine::registerTypes (engine);           // Tonkori Immersive's Object, Bed and Monitor (Build 53)
+    tonkori::immersive::engine::registerAmbisonicType (engine);   // and the Ambisonic Bed (Build 55)
     tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
     pluginService = std::make_unique<tonkori::plugins::Service> (engine);
     meterHub = std::make_unique<tonkori::ui::MeterHub> (engine);
@@ -7106,6 +7111,9 @@ bool MainComponent::perform (const InvocationInfo& info)
     if (info.commandID >= Cmd::immMakeBed0 && info.commandID < Cmd::immMakeBed0 + (int) tonkori::immersive::presets().size())
     { makeImmersiveBed ((int) (info.commandID - Cmd::immMakeBed0)); return true; }
     if (info.commandID == Cmd::immMakeObject) { makeImmersiveObjects(); return true; }
+    if (info.commandID == Cmd::immMakeAmbi)   { makeImmersiveAmbisonicBed(); return true; }
+    if (info.commandID == Cmd::importBFormat) { importBFormat(); return true; }
+    if (info.commandID == Cmd::exportBFormat) { exportBFormat(); return true; }
     if (info.commandID == Cmd::immRemove)     { removeFromImmersive(); return true; }
     if (info.commandID == Cmd::immMonitor)    { showImmersiveMonitor(); return true; }
     if (info.commandID >= Cmd::windowConfigRecall1 && info.commandID < Cmd::windowConfigRecall1 + tonkori::windowconfigs::slots)
@@ -7872,9 +7880,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::revertToSaved });
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
-            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importMusicXml, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importAdm, Cmd::importDdp });
+            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importMusicXml, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importAdm, Cmd::importBFormat, Cmd::importDdp });
             sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportImmersiveStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportMusicXml, Cmd::exportVideo,
-                                Cmd::exportAaf, Cmd::exportOmf, Cmd::exportAdm, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
+                                Cmd::exportAaf, Cmd::exportOmf, Cmd::exportAdm, Cmd::exportBFormat, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
             add (m, { Cmd::sessionInfo, Cmd::revealSession });
@@ -7951,6 +7959,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                     beds.addCommandItem (&commandManager, Cmd::immMakeBed0 + i, tonkori::immersive::presets()[(size_t) i].name);
                 imm.addCommandItem (&commandManager, Cmd::immMakeObject);
                 imm.addSubMenu ("Make Bed", beds);
+                imm.addCommandItem (&commandManager, Cmd::immMakeAmbi);
                 imm.addCommandItem (&commandManager, Cmd::immRemove);
                 imm.addSeparator();
                 imm.addCommandItem (&commandManager, Cmd::immMonitor, "Tonkori Immersive Monitor...");
@@ -8146,6 +8155,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainSpeech.inc"
 #include "MainWindowConfigs.inc"
 #include "MainImmersive.inc"
+#include "MainImmersiveAmbi.inc"
 #include "MainSoak.inc"
 #include "MainMusicXml.inc"
 #include "MainFoldown.inc"

@@ -11,6 +11,7 @@
 
 #include <JuceHeader.h>
 #include <map>
+#include <optional>
 #include <vector>
 #include "Scene.h"
 #include "Bw64.h"
@@ -621,13 +622,33 @@ namespace tonkori::immersive::adm
                             if (blk != nullptr)
                             {
                                 sp.label = bedLabel (text (child (*blk, "speakerLabel")));
+                                std::map<juce::String, std::pair<std::optional<double>, std::optional<double>>> bounds;   // coordinate: min, max
                                 for (auto* pe : children (*blk, "position"))
                                 {
-                                    if (pe->hasAttribute ("bound")) continue;            // a bounded position's min and max, not its value
                                     const auto c = pe->getStringAttribute ("coordinate");
-                                    if (c == "azimuth") sp.azimuth = text (pe).getDoubleValue();
-                                    else if (c == "elevation") sp.elevation = text (pe).getDoubleValue();
-                                    else if (c == "distance") sp.distance = text (pe).getDoubleValue();
+                                    const double v = text (pe).getDoubleValue();
+                                    if (pe->hasAttribute ("bound"))                  // a bounded position's min or max (BS.2076)
+                                    {
+                                        const auto which = pe->getStringAttribute ("bound");
+                                        if (which == "min") bounds[c].first = v; else if (which == "max") bounds[c].second = v;
+                                        continue;
+                                    }
+                                    if (c == "azimuth") sp.azimuth = v;
+                                    else if (c == "elevation") sp.elevation = v;
+                                    else if (c == "distance") sp.distance = v;
+                                }
+                                if (! bounds.empty())
+                                {
+                                    auto range = [&] (const char* c, double value, double& lo, double& hi)
+                                    {
+                                        auto it = bounds.find (c);
+                                        lo = it != bounds.end() && it->second.first.has_value() ? *it->second.first : value;
+                                        hi = it != bounds.end() && it->second.second.has_value() ? *it->second.second : value;
+                                    };
+                                    sp.bounded = true;
+                                    range ("azimuth", sp.azimuth, sp.azimuthMin, sp.azimuthMax);
+                                    range ("elevation", sp.elevation, sp.elevationMin, sp.elevationMax);
+                                    range ("distance", sp.distance, sp.distanceMin, sp.distanceMax);
                                 }
                             }
                             if (sp.label.isEmpty()) sp.label = it->second->getStringAttribute ("audioChannelFormatName");

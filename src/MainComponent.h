@@ -210,6 +210,8 @@ namespace Cmd
     enum : juce::CommandID { windowConfigRecall1 = 0x5b00, windowConfigStore1 = 0x5b10 };
     // Tonkori Immersive (Build 53; MainImmersive.inc): Make Bed in each of the eight presets from immMakeBed0
     enum : juce::CommandID { immMakeObject = 0x5c00, immRemove, immMonitor, immMakeBed0 = 0x5c10 };
+    // Tonkori Immersive, phase 9 in the session (Build 55; MainImmersiveAmbi.inc)
+    enum : juce::CommandID { immMakeAmbi = 0x5c20, importBFormat, exportBFormat };
     // Tonkori Immersive stems (lane D, Build 55; 0x5c00 is Build 53's, 0x5d00 Build 56's control surfaces)
     enum : juce::CommandID { exportImmersiveStems = 0x5e00 };
 
@@ -689,6 +691,9 @@ private:
     void makeImmersiveObjects();                                                  // Build 53: MainImmersive.inc
     void makeImmersiveBed (int presetIndex);
     void removeFromImmersive();
+    void makeImmersiveAmbisonicBed();                                             // Build 55: MainImmersiveAmbi.inc
+    void importBFormat(); void importBFormatFile (const juce::File&);
+    void exportBFormat(); void exportBFormatTo (juce::File, bool scene, int order, bool fuma);
     void showImmersiveMonitor();
     juce::StringArray immersiveOutputs();
     void setImmersiveOutput (const juce::String& deviceName);
