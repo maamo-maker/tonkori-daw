@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../engine/ReferenceAB.h"
 #include <JuceHeader.h>
 #include "Theme.h"
 #include "../engine/Loudness.h"
@@ -30,9 +31,13 @@ namespace tonkori::ui
             return true;
         }
 
+        /** The reference strip's player: B replaces the monitored mix after it is measured (Build 52). */
+        tonkori::reference::Player reference;
+
         void prepareToPlay (double sampleRate, int) override
         {
             rate = sampleRate;
+            reference.prepare (sampleRate);
             core.prepare (sampleRate, numChannels.load());
             preparedChannels = numChannels.load();
         }
@@ -52,6 +57,7 @@ namespace tonkori::ui
                 fifo.prepareToWrite (1, s1, n1, s2, n2);
                 if (n1 > 0) { blocks[(size_t) s1] = { ms, tp }; fifo.finishedWrite (1); }
             });
+            reference.process (buffer, first, used);
         }
 
         const juce::String getName() const override                     { return "Tonkori output tap"; }

@@ -24,11 +24,12 @@ namespace tonkori::cliplist
         bool wholeFile() const { return ! clip.isValid(); }
     };
 
-    /** Every clip on every track (take lanes too), then every audio file played, whole. */
+    /** Every clip on every track (take lanes too), then every audio file played, whole, then the files processed
+        clips played before (Build 52). */
     inline std::vector<Entry> entries (te::Edit& e)
     {
         std::vector<Entry> r;
-        juce::Array<juce::File> files;
+        juce::Array<juce::File> files, originals;
         for (auto* t : te::getClipTracks (e))
             for (auto* c : t->getClips())
             {
@@ -45,12 +46,25 @@ namespace tonkori::cliplist
                     x.file = x.source.getFileName();
                     if (x.source != juce::File()) files.addIfNotAlreadyThere (x.source);
                 }
+                // the files processed clips played before (Build 52: Process with Plug-in keeps them)
+                for (auto rec : c->state)
+                    if (rec.hasType ("TKPROCESS"))
+                        if (auto f = te::SourceFileReference::findFileFromString (e, rec["original"].toString()); f.existsAsFile()) originals.addIfNotAlreadyThere (f);
                 r.push_back (x);
             }
         for (auto& f : files)
         {
             Entry x;
             x.name = f.getFileNameWithoutExtension();
+            x.file = f.getFileName();
+            x.source = f;
+            r.push_back (x);
+        }
+        for (auto& f : originals)
+        {
+            if (files.contains (f)) continue;
+            Entry x;
+            x.name = f.getFileNameWithoutExtension() + " (before processing)";
             x.file = f.getFileName();
             x.source = f;
             r.push_back (x);
