@@ -1,5 +1,7 @@
 # Builds 52 to 55 on four branches
 
+`docs/SPRINT-TO-62.md` extends this plan to Build 62 and replaces it where they differ (ambisonics, phase 9, moved to lane B).
+
 The aim: Builds 52, 53, 54 and 55 released today. Four chats work at once. The main line owns
 the build branches and releases; each lane builds parts that go into a build branch.
 

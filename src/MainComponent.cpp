@@ -15,12 +15,17 @@
 #include "model/ClipProcess.h"
 #include "ui/ProcessPanel.h"
 #include "ui/ContentBrowserWindow.h"
+#include "ui/ReferenceStrip.h"
+#include "immersive/Scene.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
 #include "exchange/OmfImport.h"
 #include "fx/FxCore.h"
 #include "engine/Dither.h"
+#include "midi/MidiLearn.h"
+#include "sync/MidiClock.h"
+#include "ui/MidiControlWindows.h"
 
 using KP = juce::KeyPress;
 using MK = juce::ModifierKeys;
@@ -62,6 +67,8 @@ namespace
             { Cmd::importTracks,      "Import Tracks from Session...",   "File", {} },
             { Cmd::exportClips,       "Export Selected Clips as Files...", "File", {} },
             { Cmd::exportMidi,        "Export MIDI File...",             "File", {} },
+            { Cmd::importMusicXml,    "Import MusicXML...",              "File", {} },
+            { Cmd::exportMusicXml,    "Export MusicXML...",              "File", {} },
             { Cmd::exportMarkers,     "Export Markers (CSV)...",         "File", {} },
             { Cmd::exportClipList,    "Export Clip List (CSV)...",       "File", {} },
             { Cmd::missingPlugins,    "Missing Plug-ins Report...",      "File", {} },
@@ -97,6 +104,8 @@ namespace
             { Cmd::computeSpotPositions, "Compute Spot Mic Positions...", "Track", {} },
             { Cmd::processWithPlugin, "Process with Plug-in...", "Clip", {} },
             { Cmd::contentBrowser, "Content Browser",            "Window", {} },
+            { Cmd::referenceStrip, "Reference Strip",            "Window", {} },
+            { Cmd::referenceAB,    "Reference A/B",              "Window", {} },
             { Cmd::revertUnprocessed, "Revert to Unprocessed",   "Clip", {} },
             { Cmd::playAsMpe,         "Play as MPE",             "Clip", {} },
             { Cmd::exportStems,  "Export Stems...",          "File", { KP ('r', cmdKey | altKey, 0) } },
@@ -165,6 +174,7 @@ namespace
             { Cmd::sdOverwrite,  "Source-Destination Edit (Overwrite)", "Edit", { KP (KP::returnKey, ctrlKey, 0) } },
             { Cmd::sdInsert,     "Source-Destination Edit (Insert)",    "Edit", { KP (KP::returnKey, ctrlKey | shiftKey, 0) } },
             { Cmd::sdClear,      "Clear Source-Destination Points",     "Edit", { KP ('0', ctrlKey, 0) } },
+            { Cmd::sdTakeLayout, "Take Layout",                          "Edit", {} },
             { Cmd::bgRecToggle,  "Background Recording",     "Record", {} },
             { Cmd::bgRecSettings,"Background Recording Settings...", "Record", {} },
             { Cmd::capture10,    "Capture Last 10 Seconds",  "Record", {} },
@@ -343,6 +353,37 @@ namespace
             { Cmd::fieldExpandByNumber,   "Expand Channels to New Tracks by Number", "Clip", {} },
             { Cmd::fieldMatches,          "Show Field Recorder Matches",    "Clip", {} },
             { Cmd::fieldFolder,           "Choose Field Recordings Folder...", "Clip", {} },
+            // MIDI learn and MIDI clock out (lane D, Build 52; MainMidiControl.inc)
+            { Cmd::midiLearnWindow,       "MIDI Learn...",                  "Transport", {} },
+            { Cmd::midiLearnOnOff,        "MIDI Learn On / Off",            "Transport", { KP ('l', cmdKey | altKey | ctrlKey, 0) } },
+            { Cmd::midiClockOut,          "MIDI Clock Out...",              "Transport", {} },
+            // Speech-to-Text (Build 52, lane B)
+            { Cmd::transcribeClips,       "Transcribe Selected Clips",      "Clip", {} },
+            { Cmd::separateByWord,        "Separate Clip by Word",          "Clip", {} },
+            { Cmd::transcriptWindow,      "Transcript...",                  "View", {} },
+            { Cmd::findInTranscripts,     "Find in Transcripts...",         "Edit", {} },
+            { Cmd::transcriptLane,        "Transcription Lane",             "View", {} },
+            // Window configurations (Build 52; MainWindowConfigs.inc)
+            { Cmd::windowConfigRecall1 + 0, "Recall Window Configuration 1", "Window", {} },
+            { Cmd::windowConfigStore1 + 0,  "Store Window Configuration 1",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 1, "Recall Window Configuration 2", "Window", {} },
+            { Cmd::windowConfigStore1 + 1,  "Store Window Configuration 2",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 2, "Recall Window Configuration 3", "Window", {} },
+            { Cmd::windowConfigStore1 + 2,  "Store Window Configuration 3",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 3, "Recall Window Configuration 4", "Window", {} },
+            { Cmd::windowConfigStore1 + 3,  "Store Window Configuration 4",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 4, "Recall Window Configuration 5", "Window", {} },
+            { Cmd::windowConfigStore1 + 4,  "Store Window Configuration 5",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 5, "Recall Window Configuration 6", "Window", {} },
+            { Cmd::windowConfigStore1 + 5,  "Store Window Configuration 6",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 6, "Recall Window Configuration 7", "Window", {} },
+            { Cmd::windowConfigStore1 + 6,  "Store Window Configuration 7",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 7, "Recall Window Configuration 8", "Window", {} },
+            { Cmd::windowConfigStore1 + 7,  "Store Window Configuration 8",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 8, "Recall Window Configuration 9", "Window", {} },
+            { Cmd::windowConfigStore1 + 8,  "Store Window Configuration 9",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 9, "Recall Window Configuration 10", "Window", {} },
+            { Cmd::windowConfigStore1 + 9,  "Store Window Configuration 10",  "Window", {} },
         };
         return t;
     }
@@ -462,6 +503,7 @@ MainComponent::MainComponent()
     engine.getDeviceManager().deviceManager.addAudioCallback (&recorderBank);   // Record > Recorders
     engine.getDeviceManager().deviceManager.addAudioCallback (&clockWatch);   // the interface's clock, against the Mac's
     sync = std::make_unique<tonkori::sync::SyncController> (engine, props());
+    setUpMidiControl();                                            // MIDI learn and MIDI clock out (lane D)
     statusBar.syncText = [this] { return syncStatusText(); };
     bgRecorder.onProblem = [this] (const juce::String& what)
     {
@@ -543,6 +585,7 @@ MainComponent::~MainComponent()
     groupsListWindow = nullptr;
     clipListToolWindow = nullptr;
     contentBrowserWindow = nullptr;
+    referenceWindow = nullptr;
     linkFollower = nullptr;
     abletonLinkSync = nullptr;
     clearProcessChain();
@@ -556,6 +599,9 @@ MainComponent::~MainComponent()
     totalMix = nullptr;                  // puts back every TotalMix send it raised, while the session is still here
     statusBar.syncText = nullptr;
     sync = nullptr;                      // before the session and the devices go
+    midiLearnWindow = nullptr;
+    midiClockWindow = nullptr;
+    midiLearn = nullptr;                 // takes MIDI learn's filter off the engine's inputs, before the session goes
     te::ExternalPlugin::crashCallback() = nullptr;
    #if JUCE_MAC
     juce::MenuBarModel::setMacMainMenu (nullptr);
@@ -728,6 +774,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     tonkori::safety::markRunning (file);
     selectionManager.deselectAll();
     if (sync) sync->setEdit (nullptr);
+    midiControlSessionClosing();
     statusBar.setEdit (nullptr);
     statusBar.setInsertMarkerSource (nullptr);
 
@@ -773,6 +820,8 @@ void MainComponent::loadEdit (const juce::File& requested)
     groupsListWindow = nullptr;                                    // it lists the old session's groups
     clipListToolWindow = nullptr;                                  // it lists the old session's clips
     contentBrowserWindow = nullptr;                                // it inserts into the old session
+    referenceWindow = nullptr;
+    if (outputTap != nullptr) { outputTap->reference.listenB = false; outputTap->reference.setTrack (nullptr); }
     linkFollower = nullptr;                                        // it listens to the old session
     abletonLinkSync = nullptr;                                     // it is the old session's Link connection
     clearProcessChain();                                           // it holds a plug-in of the old session
@@ -836,6 +885,12 @@ void MainComponent::loadEdit (const juce::File& requested)
     view->spectralCache = spectralCache.get();
     view->waveMode = (tonkori::ui::spectral::Mode) juce::jlimit (0, 2, props().getIntValue ("tkWaveColours", 1));
     loudnessHub.setEdit (edit.get());
+    // the session's reference recording (Window > Reference Strip)
+    if (const auto r = edit->state.getChildWithName ("TKREFERENCE"); r.isValid())
+        loadReference (juce::File (r["file"].toString()), (double) r.getProperty ("offset", 0.0), (bool) r.getProperty ("match", true));
+    // a session from a build with Tonkori Immersive: say what this build cannot play (Build 52 knows no scene schema)
+    if (const auto said = tonkori::immersive::scene::unreadableMessage (*edit, 0); said.isNotEmpty())
+        statusBar.flashMessage (said);
     videoWindow = nullptr;
     markerWindow = nullptr;
     cdWindow = nullptr;
@@ -846,6 +901,7 @@ void MainComponent::loadEdit (const juce::File& requested)
 
     buildEditWindow();
     if (sync) sync->setEdit (edit.get());
+    midiControlSessionOpened();
     statusBar.setEdit (edit.get());
     statusBar.setInsertMarkerSource (&view->insertMarker);
     resized();
@@ -2678,6 +2734,17 @@ void MainComponent::setSourceDestPoint (int which)
     auto& p = view->srcDest;
     const bool source = which < 2;
     auto& tracks = source ? p.srcTracks : p.dstTracks;
+    // the take layout: a source point with takes selected takes its source from their lanes (a grouped take from every
+    // track of its group), and the destination defaults to the same tracks' main lanes
+    const auto takeSrc = source ? tonkori::srcdest::takeSource (*edit, selectionManager.getSelectedObjects().getItemsOfType<te::Clip>())
+                                : tonkori::srcdest::TakeSource();
+    if (! takeSrc.tracks.isEmpty())
+    {
+        ids = takeSrc.tracks;
+        p.srcLanes = takeSrc.lanes;
+        if (p.dstTracks.isEmpty()) p.dstTracks = takeSrc.tracks;
+    }
+    else if (source && ! ids.isEmpty()) p.srcLanes.clear();
     if (! ids.isEmpty()) tracks = ids;
     if (tracks.isEmpty()) { statusBar.flashMessage ("Select the " + juce::String (source ? "source" : "destination") + " track(s) first"); return; }
 
@@ -4123,6 +4190,7 @@ void MainComponent::timerCallback()
     if (edit == nullptr) return;
     autosaveIfDue();
     checkDiskSpace();
+    followReference();
     if (++titleTicks % 15 == 0) updateWindowTitle();
     auto& t = edit->getTransport();
     {
@@ -5327,6 +5395,93 @@ void MainComponent::showBeatDetective()
                                 + juce::String (group.size()) + (group.size() == 1 ? " track" : " tracks") + ". Undo restores the take.");
         if (view) view->changed();
     }), true);
+}
+
+void MainComponent::showReferenceStrip()
+{
+    if (edit == nullptr || outputTap == nullptr) return;
+    if (referenceWindow == nullptr)
+    {
+        tonkori::ui::ReferencePanel::Host h;
+        h.player = [this]() -> tonkori::reference::Player* { return outputTap != nullptr ? &outputTap->reference : nullptr; };
+        h.mixLufs = [this] { return tonkori::reference::mixLoudness (loudnessHub.stats); };
+        h.getOffset = [this] { return edit != nullptr ? (double) edit->state.getChildWithName ("TKREFERENCE").getProperty ("offset", 0.0) : 0.0; };
+        h.setOffset = [this] (double s)
+        {
+            if (edit == nullptr) return;
+            auto r = edit->state.getOrCreateChildWithName ("TKREFERENCE", nullptr);
+            r.setProperty ("offset", juce::jmax (0.0, s), nullptr);
+            refWasPlaying = false;                                     // re-line it up at the next tick
+        };
+        h.setMatching = [this] (bool on)
+        {
+            if (outputTap == nullptr || edit == nullptr) return;
+            outputTap->reference.matching = on;
+            if (! on) outputTap->reference.gainDb = 0.0f;
+            edit->state.getOrCreateChildWithName ("TKREFERENCE", nullptr).setProperty ("match", on, nullptr);
+        };
+        h.load = [this]
+        {
+            chooser = makeChooser ("A reference recording", juce::File::getSpecialLocation (juce::File::userMusicDirectory));
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                  [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::FileChooser& fc)
+            {
+                if (safe == nullptr || ! fc.getResult().existsAsFile()) return;
+                const auto r = safe->edit->state.getChildWithName ("TKREFERENCE");
+                safe->loadReference (fc.getResult(), (double) r.getProperty ("offset", 0.0), (bool) r.getProperty ("match", true));
+            });
+        };
+        referenceWindow = std::make_unique<ToolWindow> ("Reference Strip", new tonkori::ui::ReferencePanel (h), true, commandManager.getKeyMappings());
+    }
+    referenceWindow->setVisible (! referenceWindow->isVisible());
+}
+
+void MainComponent::loadReference (const juce::File& f, double offsetSeconds, bool matching)
+{
+    if (edit == nullptr || outputTap == nullptr || ! f.existsAsFile()) return;
+    auto r = edit->state.getOrCreateChildWithName ("TKREFERENCE", nullptr);
+    r.setProperty ("file", f.getFullPathName(), nullptr);
+    r.setProperty ("offset", offsetSeconds, nullptr);
+    r.setProperty ("match", matching, nullptr);
+    outputTap->reference.matching = matching;
+    const double rate = engine.getDeviceManager().getSampleRate();
+    statusBar.flashMessage ("Reading the reference " + f.getFileName() + "...");
+    // read and measured off the message thread; handed to the output when ready
+    juce::Thread::launch ([safe = juce::Component::SafePointer<MainComponent> (this), f, rate]
+    {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        juce::String error;
+        auto track = tonkori::reference::load (f, formats, rate, &error);
+        juce::MessageManager::callAsync ([safe, track, error, f]
+        {
+            if (safe == nullptr || safe->outputTap == nullptr) return;
+            if (track == nullptr) { safe->statusBar.flashMessage ("Reference: " + error); return; }
+            safe->outputTap->reference.setTrack (track);
+            safe->refWasPlaying = false;
+            safe->statusBar.flashMessage ("Reference: " + track->name + ", " + juce::String (track->lufs, 1) + " LUFS. Window > Reference A/B switches.");
+        });
+    });
+}
+
+void MainComponent::followReference()
+{
+    if (edit == nullptr || outputTap == nullptr) return;
+    auto& ref = outputTap->reference;
+    const auto track = ref.getTrack();
+    if (track == nullptr) return;
+    auto& t = edit->getTransport();
+    const bool playing = t.isPlaying();
+    const double pos = t.getPosition().inSeconds(), now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    const double offset = (double) edit->state.getChildWithName ("TKREFERENCE").getProperty ("offset", 0.0);
+    // line it up when the transport starts, or when the session moved further than it played (a locate)
+    const bool jumped = playing && refWasPlaying && std::abs ((pos - refLastPos) - (now - refLastTick)) > 0.25;
+    if (playing && (! refWasPlaying || jumped))
+        ref.syncTo (std::fmod (juce::jmax (0.0, pos - offset), juce::jmax (0.001, track->seconds())));
+    ref.playing = playing && pos >= offset;
+    refWasPlaying = playing; refLastPos = pos; refLastTick = now;
+    if (ref.matching.load())
+        ref.gainDb = tonkori::reference::matchDb (tonkori::reference::mixLoudness (loudnessHub.stats), track->lufs);
 }
 
 void MainComponent::showContentBrowser()
@@ -6808,6 +6963,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::redo:          info.setActive (edit->getUndoManager().canRedo()); break;
         case Cmd::paste:         info.setActive (te::Clipboard::getInstance()->hasContentWithType<te::Clipboard::Clips>()); break;
         case Cmd::metronome:     info.setTicked (edit->clickTrackEnabled.get()); break;
+        case Cmd::referenceAB:
+            info.setActive (outputTap != nullptr && outputTap->reference.getTrack() != nullptr);
+            info.setTicked (outputTap != nullptr && outputTap->reference.listenB.load());
+            break;
         case Cmd::playAsMpe:
         {
             auto sel = selectionManager.getSelectedObjects().getItemsOfType<te::MidiClip>();
@@ -6884,6 +7043,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::preRollToggle:   info.setTicked (preRollOn); break;
         case Cmd::bgRecToggle:     info.setTicked (bgRecorder.isRecording()); break;
         case Cmd::showRecorders:   info.setTicked (recordersWindow != nullptr && recordersWindow->isVisible()); break;
+        case Cmd::midiLearnWindow: info.setTicked (midiLearnWindow != nullptr && midiLearnWindow->isVisible()); break;
+        case Cmd::midiLearnOnOff:  info.setTicked (midiLearn != nullptr && midiLearn->isLearning()); break;
+        case Cmd::midiClockOut:    info.setTicked (midiClockWindow != nullptr && midiClockWindow->isVisible()); break;
+        case Cmd::transcriptWindow: info.setTicked (transcriptWindow != nullptr && transcriptWindow->isVisible()); break;
+        case Cmd::transcriptLane:  info.setTicked (tonkori::speech::laneShown (*edit)); break;
         case Cmd::runRecorders:    info.setTicked (recorderBank.isRunning()); break;
         case Cmd::recLock:         info.setTicked (props().getBoolValue ("tkRecLock", false)); break;
         case Cmd::recordLock:      info.setTicked (tonkori::safe::transportLocked (*edit)); break;
@@ -6911,6 +7075,10 @@ bool MainComponent::perform (const InvocationInfo& info)
 {
     if (edit == nullptr || view == nullptr) return false;
     if (auto* def = findCommand (info.commandID)) tonkori::safety::note (def->name);
+    if (info.commandID >= Cmd::windowConfigRecall1 && info.commandID < Cmd::windowConfigRecall1 + tonkori::windowconfigs::slots)
+    { recallWindowConfig ((int) (info.commandID - Cmd::windowConfigRecall1) + 1); return true; }
+    if (info.commandID >= Cmd::windowConfigStore1 && info.commandID < Cmd::windowConfigStore1 + tonkori::windowconfigs::slots)
+    { storeWindowConfig ((int) (info.commandID - Cmd::windowConfigStore1) + 1); return true; }
 
     // Pyramix-style keyboard lock: during a take, keys do nothing (the mouse still works).
     if (info.invocationMethod == InvocationInfo::fromKeyPress && edit->getTransport().isRecording()
@@ -6971,6 +7139,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             runFileCommand (info.commandID); break;
         case Cmd::saveAs:        saveSessionAs(); break;
         case Cmd::importAudio:   importAudio(); break;
+        case Cmd::importMusicXml: importMusicXml(); break;
+        case Cmd::exportMusicXml: exportMusicXml(); break;
         case Cmd::exportAudio:   exportAudio(); break;
         case Cmd::settings:      if (! hideIfShowing (settingsWindow.get())) showSettings (0); break;
         case Cmd::latencySettings: showSettings (1); break;
@@ -6989,6 +7159,14 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::meterBridge: showMeterBridge(); break;
         case Cmd::bgRecToggle:   setBackgroundRecording (! bgRecorder.isRecording()); break;
         case Cmd::showRecorders: showRecorders(); break;
+        case Cmd::midiLearnWindow: showMidiLearn (false); break;
+        case Cmd::midiLearnOnOff:  if (midiLearn != nullptr && midiLearn->isLearning()) midiLearn->setLearning (false); else showMidiLearn (true); break;
+        case Cmd::midiClockOut:    showMidiClockOut(); break;
+        case Cmd::transcribeClips:   transcribeSelectedClips(); break;
+        case Cmd::separateByWord:    separateSelectedByWord(); break;
+        case Cmd::transcriptWindow:  showTranscript (false); break;
+        case Cmd::findInTranscripts: showTranscript (true); break;
+        case Cmd::transcriptLane:    tonkori::speech::setLaneShown (*edit, ! tonkori::speech::laneShown (*edit)); if (view) view->changed(); break;
         case Cmd::runRecorders:  if (recorderBank.isRunning()) stopRecorders(); else startRecorders (false); break;
         case Cmd::exportDsd:     exportDsd(); break;
         case Cmd::fieldExpand:   fieldExpand (tonkori::rec::field::TrackBy::channelName); break;
@@ -7068,6 +7246,23 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::sdSrcOut: setSourceDestPoint (1); break;
         case Cmd::sdDstIn:  setSourceDestPoint (2); break;
         case Cmd::sdDstOut: setSourceDestPoint (3); break;
+        case Cmd::sdTakeLayout:
+        {
+            // the takes of the selected tracks (or of the selected take's group) shown as lanes: takes are the source,
+            // the main lanes the destination
+            if (view == nullptr) break;
+            auto clips = selectionManager.getSelectedObjects().getItemsOfType<te::Clip>();
+            const auto src = tonkori::srcdest::takeSource (*edit, clips);
+            juce::Array<te::EditItemID> ids = src.tracks;
+            if (ids.isEmpty()) for (auto* tr : getSelectedTracks()) if (dynamic_cast<te::AudioTrack*> (tr)) ids.add (tr->itemID);
+            if (ids.isEmpty()) { statusBar.flashMessage ("Select the tracks, or a take, to lay out"); break; }
+            for (auto id : ids) if (auto* t = te::findTrackForID (*edit, id)) tonkori::takes::showLanes (*t, true);
+            view->srcDest.dstTracks = ids;
+            if (! src.tracks.isEmpty()) { view->srcDest.srcTracks = src.tracks; view->srcDest.srcLanes = src.lanes; }
+            statusBar.flashMessage ("Take layout on " + juce::String (ids.size()) + " track(s): mark Source In and Out on a take, Destination In on the main lane, then Ctrl Return");
+            view->changed();
+            break;
+        }
         case Cmd::sdOverwrite: performSourceDest (false); break;
         case Cmd::sdInsert:    performSourceDest (true); break;
         case Cmd::sdClear: if (view) { view->srcDest.clear(); view->changed(); statusBar.flashMessage ("Source-destination points cleared"); } break;
@@ -7380,6 +7575,16 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::computeSpotPositions: computeSpotMicPositions(); break;
         case Cmd::processWithPlugin: processWithPlugin(); break;
         case Cmd::contentBrowser:    showContentBrowser(); break;
+        case Cmd::referenceStrip:    showReferenceStrip(); break;
+        case Cmd::referenceAB:
+            if (outputTap != nullptr && outputTap->reference.getTrack() != nullptr)
+            {
+                const bool b = ! outputTap->reference.listenB.load();
+                outputTap->reference.listenB = b;
+                statusBar.flashMessage (b ? "B: the reference " + outputTap->reference.getTrack()->name : juce::String ("A: the mix"));
+            }
+            else statusBar.flashMessage ("Load a reference in Window > Reference Strip first");
+            break;
         case Cmd::playAsMpe:
         {
             // a MIDI clip's notes spread over channels 2 to 16 with their own expression, or all on the clip's channel
@@ -7630,8 +7835,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::revertToSaved });
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
-            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
-            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
+            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importMusicXml, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
+            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportMusicXml, Cmd::exportVideo,
                                 Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
@@ -7651,7 +7856,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Nudge", { Cmd::nudgeLeft, Cmd::nudgeRight, Cmd::nudgeByGrid, Cmd::nudgeBySample, Cmd::nudgeBy1ms,
                                Cmd::nudgeBy10ms, Cmd::nudgeBy100ms, Cmd::nudgeByFrame, Cmd::nudgeByBar });
             add (m, { Cmd::insertSilence, Cmd::deleteTime, Cmd::spotClip }); m.addSeparator();
-            sub (m, "Source-Destination (Pyramix)", { Cmd::sdSrcIn, Cmd::sdSrcOut, Cmd::sdDstIn, Cmd::sdDstOut, Cmd::sdOverwrite, Cmd::sdInsert, Cmd::sdClear });
+            sub (m, "Source-Destination (Pyramix)", { Cmd::sdSrcIn, Cmd::sdSrcOut, Cmd::sdDstIn, Cmd::sdDstOut, Cmd::sdOverwrite, Cmd::sdInsert, Cmd::sdClear, Cmd::sdTakeLayout });
             m.addSeparator();
             sub (m, "Tool", { Cmd::toolSmart, Cmd::toolRange, Cmd::toolGrab, Cmd::toolTrim, Cmd::toolFade, Cmd::toolSplit, Cmd::toolScrub });
             sub (m, "Edit Mode", { Cmd::modeSlip, Cmd::modeGrid, Cmd::modeShuffle, Cmd::modeSpot });
@@ -7676,6 +7881,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSubMenu ("Time & Pitch", stretchMenu);
             sub (m, "Takes", { Cmd::toggleLanes, Cmd::promoteToMain });
             m.addSubMenu ("Field Recorder", fieldRecorderMenu());
+            m.addSubMenu ("Speech-to-Text", speechMenu());
             m.addSeparator();
             add (m, { Cmd::findSimilar, Cmd::nextSimilar, Cmd::prevSimilar, Cmd::clearSimilar });
             m.addSeparator();
@@ -7766,7 +7972,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::automationRead, Cmd::automationWrite, Cmd::automationFollowsClips, Cmd::envelopesOnClips });
             sub (m, "Automation Mode", { Cmd::autoModeRead, Cmd::autoModeTouch, Cmd::autoModeLatch, Cmd::autoModeWrite, Cmd::autoModeTrim });
             sub (m, "Automation Snapshots", { Cmd::takeAutoSnapshot, Cmd::recallAutoSnapshot, Cmd::deleteAutoSnapshot }); m.addSeparator();
-            add (m, { Cmd::syncSettings, Cmd::abletonLink }); m.addSeparator();
+            add (m, { Cmd::syncSettings, Cmd::abletonLink, Cmd::midiClockOut }); m.addSeparator();
+            add (m, { Cmd::midiLearnWindow, Cmd::midiLearnOnOff }); m.addSeparator();
             add (m, { Cmd::bufferTracking, Cmd::bufferMixing }); m.addSeparator();
             add (m, { Cmd::engineOnOff });
             break;
@@ -7837,6 +8044,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::classicConsole, Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
+            addWindowConfigMenu (m); m.addSeparator();
             {
                 juce::PopupMenu sizes;
                 for (int i = 0; i < 4; ++i)
@@ -7846,7 +8054,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::contentBrowser, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::contentBrowser, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help
         {
@@ -7882,4 +8090,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainExchange.inc"
 #include "MainSync.inc"
 #include "MainRecording.inc"
+#include "MainMidiControl.inc"
+#include "MainSpeech.inc"
+#include "MainWindowConfigs.inc"
+#include "MainMusicXml.inc"
 #include "testing/Robot.inc"
