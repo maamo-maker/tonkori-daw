@@ -1,4 +1,5 @@
 #include "Loudness.h"
+#include "../immersive/LoudnessWeights.h"
 
 namespace tonkori::loudness
 {
@@ -35,9 +36,9 @@ namespace tonkori::loudness
             stage2.fill (b);
         }
 
-        // Channel weights for 5.1 (L R C LFE Ls Rs): surrounds +1.5 dB, LFE excluded.
-        for (int ch = 0; ch < maxChannels; ++ch)
-            weights[(size_t) ch] = (channels == 6 && ch == 3) ? 0.0 : ((channels == 6 && ch >= 4) ? 1.41 : 1.0);
+        // Channel weights (BS.1770-5) for the preset of this channel count: 5.1's surrounds +1.5 dB, LFE excluded;
+        // immersive layouts by each speaker's position (Tonkori Immersive, phase 8). Other counts: 1.0 throughout.
+        setWeights (tonkori::immersive::loudnessWeightsForChannels (channels));
 
         // True-peak interpolator: Kaiser-windowed sinc, polyphase.
         factor = fs < 88000.0 ? 4 : (fs < 176000.0 ? 2 : 1);
