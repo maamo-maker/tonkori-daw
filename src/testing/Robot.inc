@@ -6252,6 +6252,7 @@ private:
                if (tonkori::immersive::scene::objects (*edit()).size() != 1 || tonkori::immersive::scene::beds (*edit()).size() != 1) why << "the scene does not hold them; ";
                return why;
            }, 1200);
+        #include "RobotImmersivePanner.inc"
         S ("Window > Tonkori Immersive Monitor: 5.1.4 chosen, speaker 1 trimmed -3 dB; Undo puts the trim back", [this]
            {
                invoke (Cmd::immMonitor);

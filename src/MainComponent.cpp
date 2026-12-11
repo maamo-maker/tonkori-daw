@@ -366,6 +366,7 @@ namespace
             { Cmd::transcriptLane,        "Transcription Lane",             "View", {} },
             // Tonkori Immersive (Build 53; MainImmersive.inc)
             { Cmd::immMakeObject,  "Make Object",                    "Track", {} },
+            { Cmd::immPanner,      "Tonkori Immersive Panner...",    "Track", {} },
             { Cmd::immRemove,      "Remove from Tonkori Immersive",  "Track", {} },
             { Cmd::immMonitor,     "Tonkori Immersive Monitor",      "Window", {} },
             { Cmd::immMakeBed0 + 0, "Make Bed: 2.0", "Track", {} },
@@ -510,6 +511,7 @@ MainComponent::MainComponent()
     // the engine ships this one without registering it (Tonkori Built-in > Engine classics > Impulse response)
     engine.getPluginManager().createBuiltInType<te::ImpulseResponsePlugin>();
     tonkori::immersive::engine::registerTypes (engine);           // Tonkori Immersive's Object, Bed and Monitor (Build 53)
+    installImmersivePanner();                                      // the Object plug-in's window (Build 54)
     tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
     pluginService = std::make_unique<tonkori::plugins::Service> (engine);
     meterHub = std::make_unique<tonkori::ui::MeterHub> (engine);
@@ -7102,6 +7104,7 @@ bool MainComponent::perform (const InvocationInfo& info)
     if (info.commandID >= Cmd::immMakeBed0 && info.commandID < Cmd::immMakeBed0 + (int) tonkori::immersive::presets().size())
     { makeImmersiveBed ((int) (info.commandID - Cmd::immMakeBed0)); return true; }
     if (info.commandID == Cmd::immMakeObject) { makeImmersiveObjects(); return true; }
+    if (info.commandID == Cmd::immPanner)     { showImmersivePanner(); return true; }
     if (info.commandID == Cmd::immRemove)     { removeFromImmersive(); return true; }
     if (info.commandID == Cmd::immMonitor)    { showImmersiveMonitor(); return true; }
     if (info.commandID >= Cmd::windowConfigRecall1 && info.commandID < Cmd::windowConfigRecall1 + tonkori::windowconfigs::slots)
@@ -7943,6 +7946,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 for (int i = 0; i < (int) tonkori::immersive::presets().size(); ++i)
                     beds.addCommandItem (&commandManager, Cmd::immMakeBed0 + i, tonkori::immersive::presets()[(size_t) i].name);
                 imm.addCommandItem (&commandManager, Cmd::immMakeObject);
+                imm.addCommandItem (&commandManager, Cmd::immPanner, "Panner...");
                 imm.addSubMenu ("Make Bed", beds);
                 imm.addCommandItem (&commandManager, Cmd::immRemove);
                 imm.addSeparator();
@@ -8138,6 +8142,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainSpeech.inc"
 #include "MainWindowConfigs.inc"
 #include "MainImmersive.inc"
+#include "MainImmersivePanner.inc"
 #include "MainSoak.inc"
 #include "MainMusicXml.inc"
 #include "MainFoldown.inc"
