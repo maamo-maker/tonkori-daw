@@ -2602,6 +2602,8 @@ public:
                 }
                 else drag.clickedSelected = true;
 
+                // edit groups: the lined-up clips on the other members join now, so this drag moves them too
+                for (auto* a : tonkori::links::expandSelection (vs.edit, vs.selection.getSelectedObjects())) vs.selection.addToSelection (a);
                 for (auto* c : vs.selection.getItemsOfType<te::Clip>())
                     drag.moving.push_back ({ c->itemID, c->getPosition(), laneIndexOfClip (c) });
                 drag.copy = e.mods.isAltDown();

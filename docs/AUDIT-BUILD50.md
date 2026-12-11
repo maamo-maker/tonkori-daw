@@ -60,3 +60,7 @@ Every item of the build prompt, checked against the code after Build 49 (commit 
 Built, so out of the work list: retrospective MIDI (Capture MIDI, build 49) and stem separation (Separate Stems, build 49).
 
 Rows the README says are built and the map still read as planned, corrected in `docs/FEATURE-MAP.md`: the MIDI editor with piano roll, drums and score (build 12); automation lanes (build 13); tempo map, warp markers and audio quantise (build 14); Remove Silence (build 41); sidechain on Tonkori's own processors; PanNoir, Final Check and MassCore recorded as built counterparts, with the remaining parts named above.
+
+## After build 50
+
+Every Build 50 row (50.1a to 50.15) ended the build as **Built**; 50.9 was already built in build 49. Interactive tutorials, from the Pro Tools 2026.4 list, are **Deferred** as the prompt asks. The figures and tests for each row are in `docs/RELEASE-NOTES-BUILD50.md`; the feature map marks each with build 50. The rows for Builds 51 to 62 stand as audited above.

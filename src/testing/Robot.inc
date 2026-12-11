@@ -5055,7 +5055,7 @@ private:
     int lockClips = 0, pinTracksBefore = 0;
     te::AudioTrack* pinA = nullptr; te::AudioTrack* pinB = nullptr; te::AudioTrack* pinHidden = nullptr;
     te::AudioTrack* folder = nullptr; juce::Array<te::AudioTrack*> folderKids; juce::StringArray folderOuts; int folderTracksBefore = 0;
-    juce::Array<te::AudioTrack*> linkKids; int linkTracksBefore = 0; te::AudioTrack* linkVca = nullptr;
+    juce::Array<te::AudioTrack*> linkKids; int linkTracksBefore = 0; te::AudioTrack* linkVca = nullptr; double linkStarts[2] {};
     juce::String pinFails;
     bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
@@ -5355,6 +5355,60 @@ private:
                folder = nullptr;
                return why;
            }, 900);
+        S ("Track List and Groups windows open: a track deleted is drawn at once as gone, never read after it went (the soak test's crash)", [this]
+           {
+               if (mc.trackListWindow == nullptr || ! mc.trackListWindow->isVisible()) invoke (Cmd::trackList);
+               if (mc.groupsListWindow == nullptr || ! mc.groupsListWindow->isVisible()) invoke (Cmd::groupsWindow);
+               linkTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (linkTracksBefore + 3);
+               mc.selectionManager.deselectAll();
+               tonkori::links::create (*edit(), { tracks()[linkTracksBefore], tracks()[linkTracksBefore + 1] }, {}, nullptr);
+           },
+           [this]
+           {
+               juce::String why;
+               auto* list = mc.trackListWindow != nullptr ? dynamic_cast<tracklistwindow::TrackList*> (mc.trackListWindow->getContentComponent()) : nullptr;
+               if (list == nullptr) return juce::String ("the Track List did not open");
+               if (list->rowsShown() != tracks().size()) why << "the list shows " << list->rowsShown() << " rows for " << tracks().size() << " tracks; ";
+               // delete two tracks (one in the group), then draw both windows before their refresh comes round
+               edit()->deleteTrack (tracks()[linkTracksBefore + 1]);
+               edit()->deleteTrack (tracks()[linkTracksBefore]);
+               for (auto* w : { mc.trackListWindow.get(), mc.groupsListWindow.get() })
+                   if (w != nullptr && w->getContentComponent() != nullptr)
+                   {
+                       auto* c = w->getContentComponent();
+                       auto img = c->createComponentSnapshot (c->getLocalBounds());
+                       juce::ignoreUnused (img);
+                   }
+               for (auto g : tonkori::links::groups (*edit())) tonkori::links::remove (*edit(), g, nullptr);
+               while (tracks().size() > linkTracksBefore) edit()->deleteTrack (tracks().getLast());
+               mc.trackListWindow->setVisible (false);
+               mc.groupsListWindow->setVisible (false);
+               return why;
+           }, 700);
+        S ("Keyboard shortcuts: in each of the four key sets, no key does two things", [] {},
+           []
+           {
+               juce::String why;
+               for (int p = 0; p < 4; ++p)
+               {
+                   std::map<juce::String, juce::String> owner;
+                   for (auto& d : commandTable())
+                       for (auto& k : tonkori::keys::keysFor ((tonkori::keys::Profile) p, d.name, d.keys))
+                       {
+                          #if ! JUCE_MAC
+                           // off the Mac, Cmd and Ctrl are one key, so two Mac keys can look the same here: the build Mac
+                           // checks those; here, the keys without either
+                           if (k.getModifiers().isCommandDown() || k.getModifiers().isCtrlDown()) continue;
+                          #endif
+                           const auto key = k.getTextDescription();
+                           if (auto it = owner.find (key); it != owner.end() && it->second != juce::String (d.name))
+                               why << tonkori::keys::profileNames()[p] << ": " << key << " is " << it->second << " and " << d.name << "; ";
+                           else owner[key] = d.name;
+                       }
+               }
+               return why;
+           }, 100);
         S ("New Mix/Edit Group from two selected tracks (its dialog answered): moving one fader by 4 dB moves the other by 4 dB", [this]
            {
                linkTracksBefore = tracks().size();
@@ -5405,9 +5459,39 @@ private:
                for (auto* t : linkKids) if (! t->getClips().isEmpty()) why << t->getName() << " still has its clip; ";
                return why;
            }, 900);
-        S ("New VCA from Selected Tracks: a VCA track that lowers both by exactly 6 dB, their faders unmoved, with a strip in the Mixer", [this]
+        S ("Edit group: dragging one member's clip (not selected before) by 1 s moves the lined-up clip with it", [this]
            {
                edit()->getUndoManager().undo();                          // the clips back
+               mc.selectionManager.deselectAll();
+               auto* canvas = autoCanvas();
+               if (canvas == nullptr || linkKids[0]->getClips().isEmpty() || linkKids[1]->getClips().isEmpty()) return;
+               for (int i = 0; i < 2; ++i) linkStarts[i] = linkKids[i]->getClips()[0]->getPosition().getStart().inSeconds();
+               mc.view->mode = tui::EditMode::slip;
+               mc.view->scrollY = 0; mc.view->changed();
+               mc.arrange->resized();
+               const auto r = mc.arrange->getScreenBoundsOfClip (*linkKids[0]->getClips()[0]);
+               const auto at = canvas->getLocalPoint (nullptr, juce::Point<int> (r.getCentreX(), r.getBottom() - 8)).toFloat();
+               autoDown = at;
+               const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+               canvas->mouseDown (autoEvent (*canvas, at, mods));
+               const float dx = (float) mc.view->pixelsPerSecond * 1.0f;
+               for (int k = 1; k <= 8; ++k) canvas->mouseDrag (autoEvent (*canvas, at + juce::Point<float> (dx * k / 8.0f, 0.0f), mods));
+               autoLast = at + juce::Point<float> (dx, 0.0f);
+               autoRelease();
+           },
+           [this]
+           {
+               juce::String why;
+               for (int i = 0; i < 2; ++i)
+               {
+                   if (linkKids[i]->getClips().isEmpty()) { why << linkKids[i]->getName() << " has no clip; "; continue; }
+                   const double moved = linkKids[i]->getClips()[0]->getPosition().getStart().inSeconds() - linkStarts[i];
+                   if (std::abs (moved - 1.0) > 0.05) why << linkKids[i]->getName() << "'s clip moved " << juce::String (moved, 3) << " s; ";
+               }
+               return why;
+           }, 900);
+        S ("New VCA from Selected Tracks: a VCA track that lowers both by exactly 6 dB, their faders unmoved, with a strip in the Mixer", [this]
+           {
                mc.selectionManager.selectOnly (linkKids[0]);
                mc.selectionManager.addToSelection (linkKids[1]);
                invoke (Cmd::newVca);

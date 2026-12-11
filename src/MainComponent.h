@@ -564,6 +564,7 @@ private:
     std::unique_ptr<ToolWindow> groupsListWindow;
     std::unique_ptr<tonkori::links::Follower> linkFollower;     // mix and edit groups and VCAs, while a session is open
     void showGroupsWindow();
+    bool renderSourcesReady (const juce::String& what);       // every clip's reversed or stretched copy made before a render
     void newLinkGroupFromSelection();
 public:
     std::unique_ptr<tonkori::scrub::Shuttle> shuttle;   // the keypad's shuttle (Ctrl + keypad), made on first use

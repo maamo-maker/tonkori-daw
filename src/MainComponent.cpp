@@ -5,6 +5,7 @@
 #include "stems/ModelDownload.h"
 #include "model/Groups.h"
 #include "model/Consolidate.h"
+#include "engine/RenderReady.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -116,7 +117,7 @@ namespace
             { Cmd::unpinAll,      "Unpin All Tracks",        "Track", {} },
             { Cmd::hideTracks,    "Hide Selected Tracks",    "Track", {} },
             { Cmd::showAllTracks, "Show All Tracks",         "Track", {} },
-            { Cmd::trackList,     "Track List...",           "Window", { KP ('t', cmdKey | altKey | shiftKey, 0) } },
+            { Cmd::trackList,     "Track List...",           "Window", { KP ('t', cmdKey | altKey | ctrlKey, 0) } },
             { Cmd::groupsWindow,  "Groups...",               "Window", {} },
             { Cmd::newLinkGroup,  "New Mix/Edit Group from Selected Tracks...", "Track", { KP ('g', cmdKey | shiftKey | altKey, 0) } },
             { Cmd::suspendGroups, "Suspend All Groups",      "Track", {} },
@@ -189,7 +190,7 @@ namespace
             { Cmd::heal,         "Heal Separation",          "Edit", { KP ('j', cmdKey | shiftKey, 0) } },
             { Cmd::consolidate,  "Consolidate",              "Edit", { KP ('j', cmdKey, 0) } },
             { Cmd::groupTracks,  "Group Tracks",             "Track", { KP ('g', cmdKey, 0) } },
-            { Cmd::folderTracks, "Folder Tracks (Basic)",    "Track", { KP ('g', cmdKey | altKey, 0) } },
+            { Cmd::folderTracks, "Folder Tracks (Basic)",    "Track", { KP ('g', cmdKey | altKey | ctrlKey, 0) } },
             { Cmd::newBasicFolder,   "New Basic Folder",     "Track", {} },
             { Cmd::newRoutingFolder, "New Routing Folder",   "Track", {} },
             { Cmd::ungroupTracks, "Ungroup Tracks",          "Track", { KP ('g', cmdKey | shiftKey, 0) } },
@@ -268,7 +269,7 @@ namespace
             { Cmd::toggleInspector,    "Show/Hide Inspector",     "View", { KP ('i', cmdKey | altKey, 0) } },
             { Cmd::videoWindow,        "Show/Hide Video Window",  "View", { KP ('9', cmdKey | altKey, 0) } },
             { Cmd::loudnessWindow,     "Loudness Meter",          "View", { KP ('u', cmdKey | altKey, 0) } },
-            { Cmd::liveLoudness,       "Measure Loudness (Live Re-render)...", "View", { KP ('u', cmdKey | altKey | shiftKey, 0) } },
+            { Cmd::liveLoudness,       "Measure Loudness (Live Re-render)...", "View", { KP ('u', cmdKey | altKey | ctrlKey, 0) } },
             { Cmd::markerList,         "Marker List",             "View", { KP ('k', cmdKey | altKey, 0) } },
 
             // Tracks
@@ -1407,6 +1408,7 @@ void MainComponent::runFileCommand (int cmd)
             {
                 const auto dir = fc.getResult();
                 if (! dir.isDirectory() || edit == nullptr) return;
+                if (! renderSourcesReady ("Export Selected Clips")) return;
                 int done = 0;
                 for (auto& ref : clips)
                 {
@@ -1621,6 +1623,7 @@ void MainComponent::consolidateSelection()
 {
     namespace co = tonkori::consolidate;
     if (edit == nullptr) return;
+    if (! renderSourcesReady ("Consolidate")) return;     // first, while nothing is held: the clips are read after it
     auto clips = clipsForCommand();
     if (clips.isEmpty()) { statusBar.flashMessage ("Select the clips to consolidate (or a time range over them)"); return; }
     std::optional<te::TimeRange> range;
@@ -4305,6 +4308,7 @@ void MainComponent::measureLoudnessLive()
     if (tr.looping.get() && tr.getLoopRange().getLength().inSeconds() > 0.5) { range = tr.getLoopRange(); what = "the loop"; }
     if (range.getLength().inSeconds() < 0.5) { statusBar.flashMessage ("Measure Loudness: there is nothing to measure yet"); return; }
     if (tr.isPlaying()) tr.stop (false, false);
+    if (! renderSourcesReady ("Measure Loudness")) return;
 
     auto cancelled = std::make_shared<bool> (false);
     auto progress = std::make_shared<double> (0.0);
@@ -4940,16 +4944,24 @@ namespace tracklistwindow
         void resized() override { table.setBounds (getLocalBounds()); }
 
         /** For tests: the track at a row, and a click in its Show (1) or Pin (2) column. */
-        void clickCell (int row, int column) { if (row >= 0 && row < tracks.size()) toggle (row, column); }
-        int rowOf (te::Track& t) const { return tracks.indexOf (dynamic_cast<te::AudioTrack*> (&t)); }
+        void clickCell (int row, int column) { if (row >= 0 && row < ids.size()) toggle (row, column); }
+        int rowOf (te::Track& t) const { return ids.indexOf (t.itemID); }
+        int rowsShown() const { return ids.size(); }
 
     private:
         te::Edit& edit;
         std::function<void()> onChange;
         juce::TableListBox table;
-        juce::Array<te::AudioTrack*> tracks;
+        // the tracks by id, looked up each time a row is drawn or clicked: a track deleted between two refreshes
+        // is then a row with nothing in it, never a track that is gone (build 50: the soak test found that crash)
+        juce::Array<te::EditItemID> ids;
         juce::String signature;
 
+        te::AudioTrack* trackAt (int row) const
+        {
+            if (row < 0 || row >= ids.size()) return nullptr;
+            return dynamic_cast<te::AudioTrack*> (edit.trackCache.findItem (ids.getReference (row)));
+        }
         void refresh()
         {
             namespace gr = tonkori::groups;
@@ -4958,7 +4970,8 @@ namespace tracklistwindow
             for (auto* t : now) sig << t->itemID.toString() << t->getName() << (gr::isHidden (*t) ? "h" : "") << (gr::isPinned (*t) ? "p" : "") << ";";
             if (sig == signature) return;
             signature = sig;
-            tracks = now;
+            ids.clearQuick();
+            for (auto* t : now) ids.add (t->itemID);
             table.updateContent();
             table.repaint();
         }
@@ -4966,7 +4979,7 @@ namespace tracklistwindow
         void toggle (int row, int column)
         {
             namespace gr = tonkori::groups;
-            auto* t = tracks[row];
+            auto* t = trackAt (row);
             if (t == nullptr) return;
             auto* um = &edit.getUndoManager();
             um->beginNewTransaction (column == 1 ? "Show or hide track" : "Pin track");
@@ -4976,7 +4989,7 @@ namespace tracklistwindow
             refresh();
             if (onChange) onChange();
         }
-        int getNumRows() override { return tracks.size(); }
+        int getNumRows() override { return ids.size(); }
         void paintRowBackground (juce::Graphics& g, int row, int, int, bool selected) override
         {
             g.fillAll (selected ? tui::colours::panelHi : (row % 2 ? tui::colours::lane : tui::colours::laneAlt));
@@ -4984,7 +4997,7 @@ namespace tracklistwindow
         void paintCell (juce::Graphics& g, int row, int column, int w, int h, bool) override
         {
             namespace gr = tonkori::groups;
-            auto* t = tracks[row];
+            auto* t = trackAt (row);
             if (t == nullptr) return;
             g.setColour (tui::colours::text);
             g.setFont (tui::font (12.0f));
@@ -5494,9 +5507,22 @@ void MainComponent::removeVideo()
     if (arrange) arrange->resized();
 }
 
+bool MainComponent::renderSourcesReady (const juce::String& what)
+{
+    if (edit == nullptr) return false;
+    const auto missing = tonkori::renderready::waitFor (*edit, true);
+    if (missing.isEmpty()) return true;
+    if (! tonkori::progressWasCancelled())
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, what,
+            "These clips' reversed or stretched audio is still being made: " + missing.joinIntoString (", ")
+            + ". Nothing was rendered. Try again in a moment.");
+    return false;
+}
+
 juce::File MainComponent::renderRange (te::TimeRange range, const juce::File& dest, int bits, juce::Array<te::Track*> tracks, bool masterPlugins,
                                       tonkori::dither::Shape shape, int targetRate)
 {
+    if (! renderSourcesReady ("Render")) return {};
     // Rendered in 32-bit float; a shorter word length is made by Tonkori's redither (TPDF, with
     // optional noise shaping), so the export matches the Redither processor exactly.
     const auto floatFile = bits < 32 ? dest.getSiblingFile (dest.getFileNameWithoutExtension() + ".float-render.wav") : dest;
@@ -6345,7 +6371,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::folderTracks:
         {
             auto tracks = selectedOrClipTracks();
-            if (tracks.isEmpty()) { statusBar.flashMessage ("Select the tracks to put in a folder, then Opt-Cmd-G"); break; }
+            if (tracks.isEmpty()) { statusBar.flashMessage ("Select the tracks to put in a folder, then Ctrl-Opt-Cmd-G"); break; }
             edit->getUndoManager().beginNewTransaction ("Folder tracks");
             if (auto* g = tonkori::groups::group (*edit, tracks, false))
             {

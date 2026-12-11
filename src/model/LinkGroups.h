@@ -418,7 +418,8 @@ namespace tonkori::links
         te::Edit& edit;
         te::SelectionManager* selection;
         std::map<te::AutomatableParameter*, float> lastPos;      // each linked fader's last position, for the relative move
-        juce::Array<te::AutomatableParameter*> watched;
+        // held by reference: a fader whose track is deleted stays a valid object until it is let go here
+        juce::ReferenceCountedArray<te::AutomatableParameter> watched;
         bool linking = false, mirroring = false, expanding = false;
 
         void detachFaders()
@@ -435,10 +436,10 @@ namespace tonkori::links
             for (auto* t : te::getAudioTracks (edit))
                 if (auto* v = t->getVolumePlugin())
                 {
-                    auto* p = v->volParam.get();
+                    te::AutomatableParameter::Ptr p (v->volParam.get());
                     p->addListener (this);
                     watched.add (p);
-                    lastPos[p] = p->getCurrentBaseValue();
+                    lastPos[p.get()] = p->getCurrentBaseValue();
                 }
         }
 

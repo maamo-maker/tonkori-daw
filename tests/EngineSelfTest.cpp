@@ -933,6 +933,7 @@ int main (int argc, char* argv[])
                 foldertest::tests (engine, dir);
                 logotest::tests (engine, dir);
                 linktest::tests (engine, dir);
+                renderreadytest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

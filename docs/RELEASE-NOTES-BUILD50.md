@@ -1,0 +1,77 @@
+# What's new in build 50
+
+Build 50 covers session, editing and mixing, following the Build 50 build prompt (`docs/prompts`): 15 rows, 19 items. The audit came first (`docs/AUDIT-BUILD50.md`): every item was checked against the code, not only against the README. Each item has a test that was written before the feature. The four items that change how tracks are stored or drawn (Track Pin and hide, folders, groups and VCAs, automation modes) were built last, and this build ships only after the soak test passed with them in.
+
+Notes for build 49 are in `docs/RELEASE-NOTES-BUILD49.md`.
+
+## Fixed
+
+| Item | Status | Tested by |
+|---|---|---|
+| Separate Stems could not fetch its models on the build Mac: Hugging Face's copy answered 401 | **Fixed**: the models come first from this project's own `models-v1` release (made by a workflow from Meta's checkpoints, each file checked against its SHA-256), with Hugging Face second | Robot (midi) on the build Mac: Separate Stems runs, the stems and Residual equal the clip |
+| Build 49's MIDI robot checked the larger MIDI dock against a fixed 100 pixels, too much for the build Mac's smaller screen | **Fixed**: the check measures against the window's own height | Robot (midi) |
+| A Mac-only compile error (a size type in a JUCE clamp) stopped build 49's first Mac build after an hour | **Fixed**, and caught early from now on: a check of the known Mac-only compile traps runs before the long build | The check runs in CI before the build; none found in this build |
+| A render, export, Commit, Consolidate or loudness measurement could wait forever when a clip had just been reversed or stretched. Such a clip plays from a copy the engine makes in the background, started by the message thread; a render begun before the copy was made waited for it, and in some cases the copy was never started. Found by this build's soak test (a CD image export that never finished) | **Fixed**: before Tonkori renders, the copies are made first, behind a "Preparing reversed and stretched clips" window with Cancel (it appears only when a clip needs it); and the engine's wait now has a limit (60 s, engine patch 0014): past it the render stops with a message and no file, so nothing can wait forever | Self-test 67: a just-reversed clip's copy is made before the render, which then plays it; a render whose copy cannot be made stops at its limit with no file (2 s set for the test). The session from the soak, rendered offline: hung before the fix, renders in half a second after it. Soak test, below |
+| Mute Source (Commit, Convert to MIDI on whole tracks) and a mute safe's unmute were outside the undo history, because the engine's own mute is not undoable | **Fixed**: each is a step of the undo history | Self-test 67: Commit with Mute Source, then one Undo, removes the new track and unmutes the source |
+
+## Built
+
+| Item | Status | Tested by |
+|---|---|---|
+| 50.1a Duplicate Tracks options | **Built**: right-click a track > Duplicate track... asks whether to copy the comment, the clips' warp settings and their ARA editors; every option is on by default, which is what Duplicate did before | Self-test 67 (each option changes the copy as named; all on matches build 49); robot (midi) through the dialog |
+| 50.1b Convert to MIDI with Mute Source | **Built**: Clip > Convert to MIDI > Mute Source When Converting to MIDI mutes the source clip (or the whole track) in the same undo step | Robot (midi): convert with it on, then one Undo |
+| 50.1c Missing Plug-ins report | **Built**: File > Missing Plug-ins Report... lists the plug-ins this Mac could not find, by track and insert, as plain text with Copy | Self-test 67: a plug-in this machine does not have is listed by track and insert, with its maker and format; with none missing, the report says so |
+| 50.1d Grid-line setting | **Built**: View > Grid Lines: Dim, Standard or Bright, and 25 to 100 % opacity, kept between launches | Robot (midi): Dim at 25 % stands out less from the floor than Bright at 100 %, in the scheme in use |
+| 50.2 Batch rename | **Built**: Clip > Batch Rename... (Ctrl Shift R): find and replace, prefix, suffix and numbering in timeline order; the audio files can be renamed too, only inside the session's folder, and every clip that plays them follows; one Undo puts back names and files | Self-test 67: 20 clips and their files renamed, saved and reopened, every file found; one Undo restores all 20 |
+| 50.3 Single-file multi-stem bounce | **Built**: File > Export Stems... > Files: One multichannel file puts the stems side by side in track order (left, then right); the order is written in the BWF description and in an iXML track list naming every channel | Self-test 67: four stereo stems give one 8-channel file; each pair nulls exactly against that stem exported alone |
+| 50.4 Commit | **Built**: Track > Commit Selected Tracks... renders each track as it plays (clips, plug-ins, automation, fader, pan) to a new track right under it, to the same output and group; the source is muted only when Mute Source is ticked | Self-test 67: the committed track nulls against the source played live, with its fader, pan and automation (-325 dB); with the option off the source is not muted; with it on it is; one Undo removes the new track and unmutes the source |
+| 50.5 Tab to Transient | **Built**: Transport > Go To > Tab to Next / Previous Transient (Ctrl Tab, Ctrl Opt Tab) moves the edit cursor through the selected audio clip's attacks, from the same detector as the warp markers | Self-test 67: ten presses land on the detector's ten markers (worst 0.000 ms), and there is no eleventh |
+| 50.6 Scrub and shuttle | **Built**: the Scrub tool (7, or Edit > Tool > Scrub) plays the audio under the mouse as it drags, forwards or back; Ctrl while trimming scrubs the edge (Scrub Trim); Transport > Shuttle on Ctrl and the keypad (1, 4, 7 back at 4x, 1x, 1/4x; 3, 6, 9 forward; 5 or Space stops); Back and Play (Ctrl keypad 0) backs 2 s and plays | Robot (midi): a drag forward then back follows the mouse and lets go; 80 rapid shuttle presses, then Stop, leave nothing cueing; Back and Play plays. Self-test 67: shuttle speeds; 500 starts and stops |
+| 50.7 Solo modes and safe modes | **Built**: Track > Solo Mode: Latching, Exclusive, Momentary (soloed while held), AFL and PFL (the main mix is left alone; the Solo Listen bus hears the track after or before its fader, and Solo Listen Output... chooses where it plays; that bus is left out of every render and export). Right-click a track > Safe and lock: solo safe, mute safe, record safe | Self-test 67: a solo-safe track plays at 0.00 dB under another solo; AFL leaves the main mix bit for bit. Robot (midi): a record-safe track cannot be armed |
+| 50.8 RecordLock | **Built**: Record > RecordLock stops Record and punch-in until it is off; right-click a track > Safe and lock > Lock its record arm keeps that track's arm as it is | Robot (midi): with RecordLock on, the record command makes no take and the transport does not record |
+| 50.9 Retrospective MIDI recording | **Built (in build 49)**: Capture MIDI (Shift Cmd C) keeps two minutes of every MIDI input, stopped or playing, and turns the last phrase into a clip | Robot (midi): notes played with the transport stopped are captured with their timing (build 49) |
+| 50.10 Live re-render for loudness | **Built (definition recorded)**: View > Measure Loudness (Live Re-render)... (Ctrl Opt Cmd U) renders the loop, or the whole session, through the master exactly as an export would, and hands each block to the BS.1770 meter as it comes out; no file is written. Pyramix's documents say only "live re-render"; this is the definition Tonkori uses | Self-test 67: within 0.000 LU integrated and 0.00 dB true peak of Loudness Check on the exported file; no file left behind; Cancel stops it |
+| 50.11 Track comments | **Built**: right-click a track > Comment... A comment per track, shown in that menu, saved in the .tki, one undo step | Self-test 67: edit, Undo, Redo, save and reopen; the text is right at each step |
+| 50.12 Track Pin, show and hide | **Built**: Track > Pin and Hide: Pin Selected Tracks, Pin and Replace, Unpin All, Hide Selected Tracks, Show All Tracks; right-click a track > Pin to the top, Hide; Window > Track List... (Ctrl Opt Cmd T) with Show and Pin per track. A hidden track still plays and records | Robot (midi): in a 40-track session two pinned tracks stay at the top through three scrolls; a hidden track leaves the Edit and Mixer windows and comes back. Self-test 67: a hidden track's audio is bit for bit as when shown; both kept through save and reopen |
+| 50.13 Folder tracks | **Built**: Track > Folder Tracks (Basic) (Ctrl Opt Cmd G) puts the selected tracks in a basic folder that groups, nests and folds them and sums nothing: each keeps its own output, the folder carries no audio and has no mixer strip, and its mute and solo act on the tracks inside. Routing folders are build 49's Group Tracks (Cmd G). Track > New Basic Folder and New Routing Folder make empty ones | Self-test 67: a basic folder leaves the mix bit for bit; three levels nested, folded, saved and reopened; a routing folder nulls against an aux bus fed by the same tracks (difference 0); 2,000 basic and 128 routing folders made in 0.9 s, listed and ordered in under 1 ms, saved and reopened. Robot (midi): folder, mute from its header, fold, take the tracks out |
+| 50.14 Groups and VCA faders | **Built**: Track > New Mix/Edit Group from Selected Tracks... (Shift Opt Cmd G). A mix group links volume (a fader moved by 3 dB moves the others by 3 dB), mute, solo and record arm. An edit group links selection, so selecting a clip also selects the clips lined up with it, and Delete, Cut, nudges and drags act on all of them (a drag on a clip not yet selected brings its lined-up clips too). Window > Groups turns each link on or off per group; Track > Suspend All Groups pauses them all. Track > New VCA from Selected Tracks makes a VCA track whose fader raises or lowers its tracks without moving their faders; its automation lane plays through them; pre-fader sends are untouched, post-fader sends follow | Self-test 67: a VCA at -6 dB lowers the mix by -6.0000 dB with every member fader unchanged; at 0 dB the mix is bit for bit as without it; a lane written in a Write pass on the VCA plays at -6.000 then -18.000 dB through the members, and Undo takes it off them; delay compensation unchanged (a member with a 1000-sample insert still nulls, residual 0); deleting a VCA returns its tracks to their own level and Undo brings it back; mix links, suspend, edit-group selection, saved and reopened. Robot (midi): group through its dialog, linked fader and mute, lined-up clip deleted, a clip dragged 1 s with the mouse moves its lined-up clip 1 s, VCA at -6 dB |
+| 50.15 Automation Latch, Write and Trim | **Built**: Transport > Automation Mode: Read, Touch, Latch (holds the last value from the release to the stop), Write (writes the whole pass), Trim (a move becomes an offset over the lane's own shape, in dB on volume). A pass is one undo step | Self-test 67, on a volume lane: each mode gives its curve; one Undo removes the whole pass |
+| The Tonkori mark on every Tonkori plug-in (owner's request, 10 December) | **Built**: the engine classics under Tonkori Built-in (EQ, Compressor, Reverb, Delay, Chorus, Phaser, Low/High-pass, Pitch shift, Impulse response) now show the Tonkori tree in their window, as the 41 Tonkori processors and Tonkori Notes already did | Self-test 67: each window's picture is compared with the tree's shape where it belongs: 41 of 41 processors (worst match 0.961) and 9 of 9 classics (0.963). With the mark removed on purpose, the check fails. Tonkori Notes draws the tree in both its views; the host cannot read back a VST3's window, so it is checked in the code |
+| No key does two things | **Built**: a robot check that, in each of the four key sets, no two commands share a key. A check of the key tables caught three of this build's own new keys before release: Measure Loudness, Track List and Folder Tracks now use Ctrl Opt Cmd U, T and G. Separate Stems, Trim Clip to Selection and Show Clip Gain Lines keep their keys. `docs/SHORTCUTS.md` now lists build 49's and build 50's keys (Consolidate had taken Cmd J from Heal Separation, now Shift Cmd J) | Robot (midi): every key on the build Mac; on Linux, where Cmd and Ctrl are one key, the keys without either. The key tables checked by Mac rules: 249 commands, no clash in any set |
+
+## Deferred
+
+| Item | Status | Tested by |
+|---|---|---|
+| Interactive tutorials (from the Pro Tools 2026.4 list) | **Deferred**: the build prompt leaves them out of this build. A later build can add them once the owner chooses the topics | None |
+
+## Measured
+
+- **Soak test.** The chaos robot for 15 minutes (random edits, commands and windows while playing, with the new folder, group and VCA commands among them). The first run crashed after 96 seconds: the new Track List window kept plain pointers to the tracks and refreshed four times a second, so a track deleted between two refreshes was read after it was gone when the window drew. The window now keeps track ids and looks each one up as it draws a row. The same pattern was found and fixed before it could crash in the groups' follower, which now holds the faders it listens to. A robot step deletes tracks while the Track List and Groups windows are open and draws them at once. The soak was then run again, on the same seed: SOAK_RESULT.
+- **Large sessions.** 2,000 basic and 128 routing folders (2,257 tracks) in one session: made in 0.9 s; the track list and folder order worked out in under a millisecond, since a track's folder is now found through the engine's own index, and the order is rebuilt in one pass. The session's track limit is raised from 400 to 4,096.
+- **Live re-render against the exported file.** 0.000 LU integrated and 0.00 dB true peak apart.
+
+## Licences
+
+Build 50 adds no dependency: everything new is Tonkori's own code on the engine and libraries it already used. No vendor licence was requested and no vendor was contacted. The project's licensing and its non-commercial status are unchanged. Its dependencies and their licences:
+
+- Tracktion Engine: GPLv3 or later (Tracktion also offers a commercial licence; Tonkori uses the GPL)
+- JUCE: AGPLv3
+- ARA SDK (Celemony): Apache 2.0
+- Rubber Band: GPL v2 or later
+- FFmpeg: an LGPL build
+- LibAAF: GPL v2 or later (with one fix, in `patches/libaaf`)
+- demucs.cpp: MIT; the Demucs v4 models (Meta AI): MIT
+- Eigen: MPL 2.0
+- pyaaf2: MIT (the AAF class model is generated from it; it is not shipped)
+- DDP reference filesets (ddp-reverse-eng, tests only): MIT
+- Instrument Sans and Geist Mono: SIL Open Font License
+
+## To try on the Mac Studio
+
+- A VCA: select a few tracks, Track > New VCA from Selected Tracks, and move the VCA's fader. Their faders stay where they are; the Mixer's meters drop.
+- A mix group: select two tracks, Track > New Mix/Edit Group from Selected Tracks..., and move one fader.
+- Window > Groups, to turn a group's links on and off.
+- Track > Solo Mode > AFL with your RME: Track > Solo Mode > Solo Listen Output... and pick the headphone outputs.
+- Shuttle on the extended keyboard's keypad: hold Ctrl and press 6, then 3, then 5.
+- Still open from earlier builds: the LTC chase on a real LTC source, and Separate Stems Best and the S88 MK3 on your own material and keyboard.

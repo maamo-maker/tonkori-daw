@@ -11,6 +11,7 @@
 #include "../src/model/Scrub.h"
 #include "../src/model/AutoModes.h"
 #include "../src/model/LinkGroups.h"
+#include "../src/engine/RenderReady.h"
 #include "../src/ui/GenericPluginEditor.h"
 #include "../src/ui/PluginMenu.h"
 
@@ -1307,5 +1308,54 @@ namespace linktest
             std::cout << "        VCA with a 1000-sample insert on one member: residual " << resid << std::endl;
             check (vca != nullptr && resid < 1.0e-6, "VCA: delay compensation unchanged (a latent member still nulls against its partner)");
         }
+    }
+}
+
+namespace renderreadytest
+{
+    // the soak test's stall: a render begun while a reversed clip's copy was still to be made waited for it forever
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        const auto file = dir.getChildFile ("renderready.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (2);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto tr = te::getAudioTracks (*edit);
+        // fresh files, so no copy of them exists yet
+        const auto stamp = juce::String (juce::Time::currentTimeMillis());
+        auto a = tr[0]->insertWaveClip ("a", safetest::tone (dir.getChildFile ("rr-a-" + stamp + ".wav"), 523.0), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        if (a == nullptr) { check (false, "Render readiness: a clip to reverse"); return; }
+        a->setIsReversed (true);
+        const bool waiting = ! tonkori::renderready::pending (*edit).isEmpty();
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        const auto missing = tonkori::renderready::waitFor (*edit, false, 20.0);
+        const double waited = juce::Time::getMillisecondCounterHiRes() - t0;
+        std::cout << "        a reversed clip's copy: " << (waiting ? "to be made" : "already there") << ", ready after " << (int) waited << " ms" << std::endl;
+        check (missing.isEmpty(), "Render readiness: a just-reversed clip's copy is made before the render (" + juce::String ((int) waited) + " ms)");
+        const auto out = renderEdit (engine, *edit, dir.getChildFile ("rr-out.wav"), 48000.0, 1.0);
+        check (out.getNumSamples() > 0 && out.getMagnitude (0, out.getNumSamples()) > 0.05f, "Render readiness: then the render plays the reversed clip");
+
+        // the engine's own limit: a render that cannot have its copy (this thread is the one that would start it)
+        // stops with no file after its limit, instead of waiting forever
+        auto b = tr[1]->insertWaveClip ("b", safetest::tone (dir.getChildFile ("rr-b-" + stamp + ".wav"), 659.0), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        if (b == nullptr) return;
+        b->setIsReversed (true);
+        te::Renderer::Parameters p (*edit);
+        p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { tr[1] });
+        p.destFile = dir.getChildFile ("rr-limit.wav");
+        p.destFile.deleteFile();
+        p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
+        p.bitDepth = 32;
+        p.sampleRateForAudio = 48000.0;
+        p.blockSizeForAudio = 512;
+        p.time = { te::TimePosition(), te::TimePosition::fromSeconds (1.0) };
+        p.maxSecondsWaitingForSources = 2.0;
+        const auto t1 = juce::Time::getMillisecondCounterHiRes();
+        const auto made = te::Renderer::renderToFile ("limit", p);
+        const double took = juce::Time::getMillisecondCounterHiRes() - t1;
+        std::cout << "        a render whose copy cannot be made: stopped after " << (int) took << " ms, file " << (made.existsAsFile() ? "written" : "none") << std::endl;
+        check (! made.existsAsFile() && took < 10000.0, "Render readiness: a render whose clip copy never comes stops after its limit (patch 0014), with no file");
     }
 }
