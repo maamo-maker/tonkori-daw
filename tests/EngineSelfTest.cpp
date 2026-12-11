@@ -598,6 +598,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M38Tests.inc"
 #include "M52Tests.inc"
 #include "ImmersiveSceneTests.inc"
+#include "ImmersiveRendererTests.inc"
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
@@ -978,6 +979,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[70] Tonkori Immersive, phase 1: the scene and the speaker layouts" << std::endl;
                 immersivescenetest::tests (engine, dir);
+            }
+            if (all || only.contains ("71"))
+            {
+                std::cout << "[71] Tonkori Immersive, phase 2: the renderer core (BS.2127's object path against EAR's gains)" << std::endl;
+                immersiverenderertest::tests();
             }
         };
         // lane B: recording and DSD
