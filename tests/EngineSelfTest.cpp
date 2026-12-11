@@ -601,6 +601,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveRendererTests.inc"
 #include "ImmersiveOutputTests.inc"
 #include "ImmersiveSoakTests.inc"
+#include "ImmersiveSoakCostTests.inc"
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
@@ -996,6 +997,7 @@ int main (int argc, char* argv[])
             if (all || only.contains ("79"))
             {
                 std::cout << "[79] Tonkori Immersive soak: 64 moving objects at 64 samples (TONKORI_SOAK_MINUTES), and the CPU of 128" << std::endl;
+                immersivesoakcosttest::tests (engine);            // lane-soak-ci: the object's cost, then the soak
                 immersivesoaktest::tests (engine, dir);
             }
         };

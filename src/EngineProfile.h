@@ -26,7 +26,15 @@ namespace tonkori
     class EngineBehaviour : public te::EngineBehaviour
     {
     public:
-        int getNumberOfCPUsToUseForAudio() override     { return juce::jmax (1, juce::SystemStats::getNumCpus()); }
+        int getNumberOfCPUsToUseForAudio() override
+        {
+            const int helpers = audioHelpers.load();
+            return helpers >= 0 ? helpers : juce::jmax (1, juce::SystemStats::getNumCpus());
+        }
+
+        /** The engine's helper threads beside the device's own: -1 (always, in the app) lets the engine use every core
+            but one; the self-test's soak (group 79) also measures the engine on the device's thread alone (0). */
+        static inline std::atomic<int> audioHelpers { -1 };
         bool autoAddClipEdgeFades() override            { return false; }
 
         /** A plug-in that runs in its own process is not in the scanned list: its description wraps the real one. */

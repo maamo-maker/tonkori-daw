@@ -127,7 +127,7 @@ namespace immersivesoaktest
 
     /** Plays the edit's loop through the hosted device in 64-sample blocks on a real-time thread, paced as the
         sound card paces it, for `seconds` after a short warm-up. */
-    inline Played play (te::Engine& engine, te::Edit& edit, lt::ProbePlugin& probe, double seconds)
+    inline Played play (te::Engine& engine, te::Edit& edit, lt::ProbePlugin& probe, double seconds, bool needSound = true)
     {
         Played r;
         const double rate = 48000.0;
@@ -154,7 +154,7 @@ namespace immersivesoaktest
             buf.clear();
             hosted.processBlock (buf, midi);
             if (i % 4 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
-            r.flowed = probe.counters().loudBlocks > 20;
+            r.flowed = needSound ? probe.counters().loudBlocks > 20 : probe.counters().samples > 64 * 1500;    // a silent scene: 2 s of blocks
         }
 
         struct AudioThread : juce::Thread
@@ -329,6 +329,27 @@ namespace immersivesoaktest
             lt::Scene sized; sized.objects = 128;
             const auto a = measure (points, "cpu-points");
             const auto b = measure (sized, "cpu-sized");
+
+            // where the time goes on this machine (lane-soak-ci): the engine's fixed cost with no objects, and the scenes on
+            // the device's thread alone (no helper threads to wake each block)
+            {
+                lt::Scene none; none.objects = 0;
+                auto fixed = [&] (const juce::String& name)
+                {
+                    auto s = make (engine, folder, name, none, tone);
+                    return play (engine, *s.edit, *s.probe, 10.0, false);
+                };
+                const auto f = fixed ("cpu-empty");
+                tonkori::EngineBehaviour::audioHelpers = 0;
+                const auto f1 = fixed ("cpu-empty-1");
+                const auto s1 = measure (soak, "cpu-soak-1");
+                const auto p1 = measure (points, "cpu-points-1");
+                tonkori::EngineBehaviour::audioHelpers = -1;
+                std::cout << "        the speaker bus alone (no objects): " << loadText (f).toStdString() << "; on the device's thread alone: " << loadText (f1).toStdString() << std::endl;
+                std::cout << "        on the device's thread alone: 64 objects " << loadText (s1).toStdString() << "; 128 points " << loadText (p1).toStdString() << std::endl;
+                check (f.flowed && f1.flowed && s1.flowed && p1.flowed && s1.nonFinite == 0 && p1.nonFinite == 0,
+                       "Immersive CPU, where the time goes: the speaker bus alone " + loadText (f) + "; 64 objects on the device's thread alone " + loadText (s1));
+            }
             check (a.flowed && b.flowed && a.callbacks > 0 && b.callbacks > 0 && a.nonFinite == 0 && b.nonFinite == 0,
                    "Immersive CPU, 128 objects to 7.1.4 at 64 samples: points " + loadText (a) + "; every fourth with a size " + loadText (b));
             if (lt::haveBinaural)

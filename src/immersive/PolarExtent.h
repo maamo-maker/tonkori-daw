@@ -29,6 +29,7 @@ namespace tonkori::immersive::render
             panner = &p;
             n = p.numChannels();
             positions.clear();
+            rowStart.clear(); rowElevation.clear();
             const int rows = 37;
             for (int r = 0; r < rows; ++r)
             {
@@ -36,8 +37,11 @@ namespace tonkori::immersive::render
                 const double radius = std::cos (radians (el));
                 int points = (int) std::nearbyint (radius * 2.0 * (rows - 1));
                 if (points == 0) points = 1;
+                rowStart.push_back (positions.size());
+                rowElevation.push_back (el);
                 for (int k = 0; k < points; ++k) positions.push_back (cart (360.0 / points * k, el, 1.0));
             }
+            rowStart.push_back (positions.size());
             results.assign (positions.size() * (size_t) n, 0.0);
             std::vector<double> scratch ((size_t) p.scratchSize() + 8);
             for (size_t i = 0; i < positions.size(); ++i)
@@ -148,8 +152,15 @@ namespace tonkori::immersive::render
             const double cosReach = cull && reach < pi - 0.01 ? std::cos (reach) : -2.0;
 
             for (int i = 0; i < n; ++i) out[i] = 0;
-            const size_t count = positions.size();
-            for (size_t v = 0; v < count; ++v)
+
+            // a whole row of virtual sources (one elevation) is out of reach when its elevation differs from the source's by
+            // more than the reach: the angle between two directions is at least the difference of their elevations
+            const bool rowsOut = cull && cosReach > -2.0;
+            const double sourceEl = elevation (sp), reachDeg = degrees (reach) + 1.0e-6;
+            for (size_t row = 0; row + 1 < rowStart.size(); ++row)
+            {
+                if (rowsOut && std::abs (rowElevation[row] - sourceEl) > reachDeg) continue;
+                for (size_t v = rowStart[row]; v < rowStart[row + 1]; ++v)
             {
                 const V3& p = positions[v];
                 const double c1 = std::clamp (dot (p, flipped[1]), -1.0, 1.0);
@@ -174,6 +185,7 @@ namespace tonkori::immersive::render
                 const double* r = results.data() + v * (size_t) n;
                 for (int i = 0; i < n; ++i) out[i] += w * r[i];
             }
+            }
             double s = 0;
             for (int i = 0; i < n; ++i) s += out[i] * out[i];
             s = std::sqrt (s);
@@ -183,6 +195,8 @@ namespace tonkori::immersive::render
         const PointSourcePanner* panner = nullptr;
         int n = 0;
         std::vector<V3> positions;
+        std::vector<size_t> rowStart;             // where each row of virtual sources starts in `positions` (and the end)
+        std::vector<double> rowElevation;         // each row's elevation, degrees
         std::vector<double> results;
     };
 }
