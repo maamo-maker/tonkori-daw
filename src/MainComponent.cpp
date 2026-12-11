@@ -101,6 +101,9 @@ namespace
             { Cmd::computeSpotPositions, "Compute Spot Mic Positions...", "Track", {} },
             { Cmd::processWithPlugin, "Process with Plug-in...", "Clip", {} },
             { Cmd::contentBrowser, "Content Browser",            "Window", {} },
+            { Cmd::launcherWindow, "Clip Launcher",              "Window", {} },
+            { Cmd::sketchPad,      "Sketch",                     "Window", {} },
+            { Cmd::printScorePdf,  "Print Score to PDF...",      "File", {} },
             { Cmd::referenceStrip, "Reference Strip",            "Window", {} },
             { Cmd::referenceAB,    "Reference A/B",              "Window", {} },
             { Cmd::revertUnprocessed, "Revert to Unprocessed",   "Clip", {} },
@@ -550,6 +553,7 @@ MainComponent::~MainComponent()
     groupsListWindow = nullptr;
     clipListToolWindow = nullptr;
     contentBrowserWindow = nullptr;
+    clipLauncherWindow = nullptr; sketchWindow = nullptr;
     referenceWindow = nullptr;
     linkFollower = nullptr;
     abletonLinkSync = nullptr;
@@ -781,6 +785,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     groupsListWindow = nullptr;                                    // it lists the old session's groups
     clipListToolWindow = nullptr;                                  // it lists the old session's clips
     contentBrowserWindow = nullptr;                                // it inserts into the old session
+    clipLauncherWindow = nullptr; sketchWindow = nullptr;          // they play the old session's slots
     referenceWindow = nullptr;
     if (outputTap != nullptr) { outputTap->reference.listenB = false; outputTap->reference.setTrack (nullptr); }
     linkFollower = nullptr;                                        // it listens to the old session
@@ -7518,6 +7523,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::computeSpotPositions: computeSpotMicPositions(); break;
         case Cmd::processWithPlugin: processWithPlugin(); break;
         case Cmd::contentBrowser:    showContentBrowser(); break;
+        case Cmd::launcherWindow:    showClipLauncher(); break;
+        case Cmd::sketchPad:         showSketch(); break;
+        case Cmd::printScorePdf:     printScore(); break;
         case Cmd::referenceStrip:    showReferenceStrip(); break;
         case Cmd::referenceAB:
             if (outputTap != nullptr && outputTap->reference.getTrack() != nullptr)
@@ -7779,7 +7787,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
             sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importMusicXml, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
-            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportMusicXml, Cmd::exportVideo,
+            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportMusicXml, Cmd::printScorePdf, Cmd::exportVideo,
                                 Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
@@ -7994,7 +8002,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::contentBrowser, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::contentBrowser, Cmd::launcherWindow, Cmd::sketchPad, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help
         {
@@ -8031,4 +8039,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainSync.inc"
 #include "MainRecording.inc"
 #include "MainMusicXml.inc"
+#include "MainMusicTools.inc"
 #include "testing/Robot.inc"

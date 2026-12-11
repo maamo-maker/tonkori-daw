@@ -1,0 +1,170 @@
+#pragma once
+// Build 61, music tools (lane C): Window > Clip Launcher. Scenes are rows, tracks are columns. Click a scene's button to
+// launch the scene, a filled slot to launch its clip, an empty slot to choose it; right-click a slot for its menu (put
+// the selected arrangement clip there, launch, clear). Launches land at the quantisation chosen at the top (a bar by
+// default). Colours: grey stopped, amber queued, green playing.
+
+#include <JuceHeader.h>
+#include "../music/Launcher.h"
+#include "Theme.h"
+
+namespace tonkori::ui
+{
+    class ClipLauncherPanel : public juce::Component, private juce::Timer
+    {
+    public:
+        struct Hooks
+        {
+            std::function<te::Edit*()> edit;                  // the session now open
+            std::function<te::Clip*()> selectedClip;           // the arrangement clip selected, if any
+        };
+
+        explicit ClipLauncherPanel (Hooks h) : hooks (std::move (h))
+        {
+            addAndMakeVisible (quantise);
+            const auto choices = te::getLaunchQTypeChoices();
+            for (int i = 0; i < choices.size(); ++i) quantise.addItem (choices[i], i + 1);
+            quantise.onChange = [this] { if (auto* e = hooks.edit()) launcher::setQuantisation (*e, (te::LaunchQType) (quantise.getSelectedId() - 1)); };
+            quantise.setTooltip ("Where a launch lands: the next bar, beat, or at once");
+            for (auto* b : { &addScene, &stopAll, &putSelected }) addAndMakeVisible (b);
+            addScene.onClick = [this] { if (auto* e = hooks.edit()) { e->getUndoManager().beginNewTransaction ("Add Scene"); launcher::ensureGrid (*e, launcher::numScenes (*e) + 1); repaint(); } };
+            stopAll.onClick = [this] { if (auto* e = hooks.edit()) launcher::stopAll (*e); };
+            putSelected.onClick = [this] { putSelectedClipInChosenSlot(); };
+            putSelected.setTooltip ("Copies the clip selected in the arrangement into the chosen slot (click an empty slot to choose it)");
+            setSize (720, 360);
+            startTimerHz (15);
+        }
+
+        /** The arrangement's selected clip into the chosen slot (or the first free slot of its track). */
+        bool putSelectedClipInChosenSlot()
+        {
+            auto* e = hooks.edit();
+            auto* clip = hooks.selectedClip ? hooks.selectedClip() : nullptr;
+            if (e == nullptr || clip == nullptr) return false;
+            auto* track = chosenTrack != nullptr ? chosenTrack : dynamic_cast<te::AudioTrack*> (clip->getTrack());
+            if (track == nullptr || launcher::isSketchTrack (*track)) return false;
+            int scene = chosenScene;
+            if (chosenTrack == nullptr)
+            {
+                launcher::ensureGrid (*e, 1);
+                scene = 0;
+                while (launcher::slot (*track, scene) != nullptr && launcher::slot (*track, scene)->getClip() != nullptr) ++scene;
+            }
+            e->getUndoManager().beginNewTransaction ("Put Clip in Slot");
+            const bool ok = launcher::putInSlot (*clip, *track, std::max (0, scene)) != nullptr;
+            repaint();
+            return ok;
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (8).removeFromTop (26);
+            quantise.setBounds (r.removeFromLeft (130));
+            r.removeFromLeft (8);
+            addScene.setBounds (r.removeFromLeft (100));
+            r.removeFromLeft (6);
+            stopAll.setBounds (r.removeFromLeft (80));
+            r.removeFromLeft (6);
+            putSelected.setBounds (r.removeFromLeft (190));
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (colours::panel);
+            auto* e = hooks.edit();
+            if (e == nullptr) return;
+            if (quantise.getSelectedId() != (int) launcher::quantisation (*e) + 1) quantise.setSelectedId ((int) launcher::quantisation (*e) + 1, juce::dontSendNotification);
+            const auto tracks = launcher::gridTracks (*e);
+            const int scenes = launcher::numScenes (*e);
+            const auto area = gridArea();
+            g.setFont (juce::FontOptions (12.0f));
+            for (int c = 0; c < tracks.size(); ++c)
+            {
+                g.setColour (colours::text);
+                g.drawText (tracks[c]->getName(), cell (c, -1).reduced (3), juce::Justification::centredLeft);
+            }
+            for (int s = 0; s < scenes; ++s)
+            {
+                auto b = sceneButton (s);
+                g.setColour (colours::panel.brighter (0.15f));
+                g.fillRoundedRectangle (b.toFloat(), 4.0f);
+                g.setColour (colours::text);
+                g.drawText (juce::String::fromUTF8 ("\xe2\x96\xb6 ") + launcher::sceneName (*e, s), b.reduced (4), juce::Justification::centredLeft);
+                for (int c = 0; c < tracks.size(); ++c)
+                {
+                    const auto r = cell (c, s).reduced (2);
+                    const int state = launcher::slotState (*tracks[c], s);
+                    auto fill = state == 0 ? colours::panel.darker (0.2f) : state == 3 ? juce::Colour (0xff3fa35b)
+                              : (state == 2 || state == 4) ? (((juce::Time::getMillisecondCounter() / 250) % 2) ? juce::Colour (0xffd99a2b) : juce::Colour (0xff8a6420))
+                              : colours::panel.brighter (0.3f);
+                    g.setColour (fill);
+                    g.fillRoundedRectangle (r.toFloat(), 3.0f);
+                    if (chosenTrack == tracks[c] && chosenScene == s) { g.setColour (colours::text); g.drawRoundedRectangle (r.toFloat(), 3.0f, 1.5f); }
+                    if (auto* sl = launcher::slot (*tracks[c], s); sl != nullptr && sl->getClip() != nullptr)
+                    {
+                        g.setColour (juce::Colours::black.withAlpha (0.85f));
+                        g.drawText (sl->getClip()->getName(), r.reduced (4), juce::Justification::centredLeft);
+                    }
+                }
+            }
+            juce::ignoreUnused (area);
+        }
+
+        void mouseDown (const juce::MouseEvent& m) override
+        {
+            auto* e = hooks.edit();
+            if (e == nullptr) return;
+            const auto tracks = launcher::gridTracks (*e);
+            for (int s = 0; s < launcher::numScenes (*e); ++s)
+            {
+                if (sceneButton (s).contains (m.getPosition())) { launcher::launchScene (*e, s); return; }
+                for (int c = 0; c < tracks.size(); ++c)
+                    if (cell (c, s).contains (m.getPosition()))
+                    {
+                        auto* sl = launcher::slot (*tracks[c], s);
+                        const bool filled = sl != nullptr && sl->getClip() != nullptr;
+                        if (m.mods.isPopupMenu())
+                        {
+                            juce::PopupMenu menu;
+                            menu.addItem ("Put Selected Clip Here", hooks.selectedClip && hooks.selectedClip() != nullptr, false, [this, t = tracks[c], s]
+                                          { chosenTrack = t; chosenScene = s; putSelectedClipInChosenSlot(); });
+                            menu.addItem ("Launch", filled, false, [t = tracks[c], s] { launcher::launchSlot (*t, s); });
+                            menu.addItem ("Clear Slot", filled, false, [this, sl, e]
+                                          { e->getUndoManager().beginNewTransaction ("Clear Slot"); if (auto* cl = sl->getClip()) cl->removeFromParent(); repaint(); });
+                            menu.showMenuAsync (juce::PopupMenu::Options());
+                            return;
+                        }
+                        if (filled) launcher::launchSlot (*tracks[c], s);
+                        else { chosenTrack = tracks[c]; chosenScene = s; }
+                        repaint();
+                        return;
+                    }
+            }
+        }
+
+        te::AudioTrack* chosenTrack = nullptr;
+        int chosenScene = 0;
+
+    private:
+        Hooks hooks;
+        juce::ComboBox quantise;
+        juce::TextButton addScene { "Add Scene" }, stopAll { "Stop All" }, putSelected { "Put Selected Clip in Slot" };
+
+        juce::Rectangle<int> gridArea() const { return getLocalBounds().reduced (8).withTrimmedTop (34); }
+        juce::Rectangle<int> sceneButton (int s) const { auto a = gridArea(); return { a.getX(), a.getY() + 22 + s * 30, 110, 28 }; }
+        juce::Rectangle<int> cell (int c, int s) const
+        {
+            auto a = gridArea();
+            const int x = a.getX() + 116 + c * 118;
+            return s < 0 ? juce::Rectangle<int> (x, a.getY(), 116, 20) : juce::Rectangle<int> (x, a.getY() + 22 + s * 30, 116, 28);
+        }
+
+        te::Edit* lastEdit = nullptr;
+
+        void timerCallback() override
+        {
+            if (auto* e = hooks.edit(); e != lastEdit) { lastEdit = e; chosenTrack = nullptr; chosenScene = 0; }     // another session: its tracks
+            repaint();
+        }
+    };
+}

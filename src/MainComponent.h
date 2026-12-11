@@ -198,6 +198,9 @@ namespace Cmd
 
     // MusicXML (Build 52, lane C): numbered in lane C's block
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
+
+    // Music tools (Build 61, lane C)
+    enum : juce::CommandID { launcherWindow = 0x59A0, sketchPad, printScorePdf };
 }
 
 //==============================================================================
@@ -574,6 +577,7 @@ private:
     void exportAudio();
     void importAudio();
     void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
+    void showClipLauncher(); void showSketch(); void printScore(); te::Clip* selectedClipForTools();   // MainMusicTools.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
     void showPluginList();
@@ -614,6 +618,7 @@ private:
     std::unique_ptr<ToolWindow> groupsListWindow;
     std::unique_ptr<ToolWindow> clipListToolWindow;
     std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
+    std::unique_ptr<ToolWindow> clipLauncherWindow, sketchWindow;   // Window > Clip Launcher, Window > Sketch (Build 61)
     std::unique_ptr<ToolWindow> referenceWindow;               // Window > Reference Strip (Build 52)
     bool refWasPlaying = false; double refLastPos = 0, refLastTick = 0;
     void showClipList();
