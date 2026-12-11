@@ -40,7 +40,16 @@ namespace tonkori::immersive
             return n.isNotEmpty() ? n : binaural::Library::shippedName();
         }
         juce::String layoutChoice() const { return apvts.state.getProperty ("layout", "auto").toString(); }
-        juce::String layoutInUse() const { return layoutChoice() == "auto" ? layoutForChannels (channels) : layoutChoice(); }
+        juce::String layoutInUse() const
+        {
+            if (layoutChoice() != "auto") return layoutChoice();
+            return autoLayout.isNotEmpty() ? autoLayout : layoutForChannels (channels);
+        }
+
+        /** What Auto stands for where the layout is known rather than guessed from the channel count (the headphones
+            beside the speakers: the session's output layout, a preset's id). Empty: from the channel count. Before
+            prepare(). */
+        void setAutoLayout (const juce::String& id) { autoLayout = id; }
         juce::String status() const { const juce::SpinLock::ScopedLockType sl (statusLock); return statusText; }
 
         /** Chooses an HRTF set from the library. False (and the choice as it was) if it can't be loaded. */
@@ -111,6 +120,7 @@ namespace tonkori::immersive
     private:
         double rate = 0;
         int channels = 2;
+        juce::String autoLayout;
         std::vector<float> left, right;
         std::unique_ptr<binaural::Renderer> active;
         juce::SpinLock swapLock;

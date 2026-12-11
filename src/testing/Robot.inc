@@ -5078,6 +5078,7 @@ private:
         buildStabilitySteps();                          // lane D: a fader drag undone and redone (RobotStability.inc)
         #include "RobotSpeech.inc"
         #include "RobotFoldown.inc"
+        #include "RobotImmersiveHeadphones.inc"       // lane D: the monitor section's Headphones output
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
     #include "RobotMidiControl.inc"

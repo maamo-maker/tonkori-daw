@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "../immersive/ImmersivePlugins.h"
+#include "ImmersiveHeadphonesRow.h"           // lane D: headphones beside the speakers
 
 namespace te = tracktion;
 
@@ -56,6 +57,8 @@ namespace tonkori::ui
             };
             addAndMakeVisible (viewport);
             viewport.setViewedComponent (&grid, false);
+            headphones = std::make_unique<ImmersiveHeadphonesRow> (m.edit);       // lane D
+            addAndMakeVisible (*headphones);
             setSize (760, 560);
             rebuild();
             startTimerHz (4);
@@ -86,6 +89,8 @@ namespace tonkori::ui
             clearSolo.setBounds (row.removeFromRight (100));
             int x = row.getX();
             for (auto* b : soloButtons) { b->setBounds (x, row.getY(), 58, row.getHeight()); x += 60; }
+            r.removeFromTop (6);
+            if (headphones != nullptr) headphones->setBounds (r.removeFromTop (26));
             r.removeFromTop (8);
             reset.setBounds (r.removeFromBottom (26).removeFromLeft (240));
             r.removeFromBottom (6);
@@ -122,6 +127,9 @@ namespace tonkori::ui
         juce::OwnedArray<juce::TextButton> soloButtons;
         juce::Viewport viewport;
         juce::String shownKey;
+    public:
+        std::unique_ptr<ImmersiveHeadphonesRow> headphones;     // lane D: the Headphones output (ImmersiveHeadphonesRow.h)
+    private:
 
         void applyBass()
         {
