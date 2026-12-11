@@ -29,6 +29,7 @@ namespace tonkori::ui
         virtual int getZoomStep() = 0;         virtual void setZoomStep (int) = 0;            // 0..3: 100, 110, 125, 150 %
         virtual int getMaterialStep() = 0;     virtual void setMaterialStep (int) = 0;        // 0..2: Off, Subtle, Present
         virtual int getReliefStep() = 0;       virtual void setReliefStep (int) = 0;          // 0..2: Flat, Soft, Full
+        virtual juce::File getLibraryFolder() = 0; virtual void chooseLibraryFolder (std::function<void()> then) = 0;   // Build 52: the global library
     };
 
     //==============================================================================
@@ -445,6 +446,58 @@ namespace tonkori::ui
     };
 
     //==============================================================================
+    /** Library (Build 52): the global library's folder. Sessions refer to what is in it where it lies; File > Save a
+        Copy with All Audio collects it. Window > Content Browser shows it. */
+    class LibraryPage : public juce::Component
+    {
+    public:
+        explicit LibraryPage (SettingsHost& h) : host (h)
+        {
+            label.setText ("Library folder", juce::dontSendNotification);
+            label.setColour (juce::Label::textColourId, colours::textDim);
+            addAndMakeVisible (label);
+            where.setFont (mono (12.0f));
+            where.setColour (juce::Label::textColourId, colours::text);
+            addAndMakeVisible (where);
+            choose.setButtonText ("Choose...");
+            choose.onClick = [this] { host.chooseLibraryFolder ([safe = juce::Component::SafePointer<LibraryPage> (this)] { if (safe != nullptr) safe->update(); }); };
+            reveal.setButtonText ("Reveal");
+            reveal.onClick = [this] { host.getLibraryFolder().revealToUser(); };
+            addAndMakeVisible (choose);
+            addAndMakeVisible (reveal);
+            note.setText ("Audio, MIDI and library items (clip groups, track and mixer presets) live here, in folders of your own. "
+                          "Window > Content Browser shows them. A session refers to what it uses from here and does not copy it; "
+                          "File > Save a Copy with All Audio collects everything a session uses beside the copy.", juce::dontSendNotification);
+            note.setFont (font (11.5f));
+            note.setColour (juce::Label::textColourId, colours::textFaint);
+            note.setJustificationType (juce::Justification::topLeft);
+            addAndMakeVisible (note);
+            update();
+        }
+
+        void update() { where.setText (host.getLibraryFolder().getFullPathName(), juce::dontSendNotification); }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (14);
+            auto row = r.removeFromTop (26);
+            label.setBounds (row.removeFromLeft (120));
+            reveal.setBounds (row.removeFromRight (80));
+            row.removeFromRight (6);
+            choose.setBounds (row.removeFromRight (90));
+            row.removeFromRight (8);
+            where.setBounds (row);
+            r.removeFromTop (12);
+            note.setBounds (r.removeFromTop (70));
+        }
+
+    private:
+        SettingsHost& host;
+        juce::Label label, where, note;
+        juce::TextButton choose, reveal;
+    };
+
+    //==============================================================================
     /** Appearance: the three Auto choices and the eight schemes, each drawn in its own colours with
         its track clavier and its measured text contrast. Click a row to use it. */
     class AppearancePage : public juce::Component
@@ -698,6 +751,7 @@ namespace tonkori::ui
             addTab ("Shortcuts", bg, new ShortcutsPage (h), true);
             addTab ("Editing & transport", bg, new EditingPage (h), true);
             addTab ("Appearance", bg, new AppearancePage (h), true);
+            addTab ("Library", bg, new LibraryPage (h), true);
             setCurrentTabIndex (initialTab);
             setSize (980, 760);
         }

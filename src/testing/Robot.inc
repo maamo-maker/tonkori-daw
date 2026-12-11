@@ -5110,6 +5110,8 @@ private:
     juce::File clapSpot, clapMain; int spTracksBefore = 0; tonkori::fx::Processor* spProc = nullptr;
     int cpTracksBefore = 0; te::EditItemID cpClip; juce::File cpOriginal;
     tonkori::ui::ProcessPanel* processPanelShown() { auto p = allById ("process.panel"); return p.isEmpty() ? nullptr : dynamic_cast<tonkori::ui::ProcessPanel*> (p.getFirst()); }
+    int cbTracksBefore = 0; juce::File cbLibrary, cbKeepFolder, cbKeepOverride, cbKick;
+    tonkori::ui::ContentBrowserPanel* contentBrowserShown() { auto p = allById ("content.browser"); return p.isEmpty() ? nullptr : dynamic_cast<tonkori::ui::ContentBrowserPanel*> (p.getFirst()); }
     double linkTempoBefore = 0;
     int asTracksBefore = 0; te::AudioTrack* asTrack = nullptr; std::vector<tonkori::autosnap::Point> asBefore; double asPlayStart = 0;
     te::AudioTrack* prA = nullptr; te::AudioTrack* prB = nullptr; int prTracksBefore = 0;
@@ -5955,6 +5957,99 @@ private:
                if (processPanelShown() != nullptr) why << "the panel is still open; ";
                if (mc.processChain != nullptr && ! mc.processChain->getPlugins().isEmpty()) why << "the plug-in is still held; ";
                while (tracks().size() > cpTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 1500);
+        S ("Window > Content Browser: the library folder from Settings > Library, its folders, audio and items listed", [this]
+           {
+               cbTracksBefore = tracks().size();
+               cbLibrary = opt.dir.getChildFile ("library");
+               cbLibrary.deleteRecursively();
+               cbKick = cbLibrary.getChildFile ("Drums").getChildFile ("kick.wav");
+               cbKick.getParentDirectory().createDirectory();
+               drums.copyFileTo (cbKick);
+               // a clip group saved from this session to the library as an item, then taken out of the session
+               edit()->ensureNumberOfAudioTracks (cbTracksBefore + 1);
+               auto* t = tracks()[cbTracksBefore];
+               auto a = t->insertWaveClip ("Riff", tone, { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+               auto b = t->insertWaveClip ("Riff 2", tone, { { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (2.0) }, {} }, false);
+               juce::Array<te::Clip*> both { a.get(), b.get() };
+               const auto gid = tonkori::clipgroups::group (both, nullptr);
+               auto item = tonkori::clipgroups::saveToLibrary (*edit(), gid, "Riff group", nullptr);
+               tonkori::library::exportItem (*edit(), item, cbLibrary);
+               for (auto v : tonkori::library::items (*edit())) tonkori::library::remove (*edit(), v, nullptr);
+               edit()->deleteTrack (t);
+               cbKeepFolder = tonkori::library::configuredFolder();
+               cbKeepOverride = tonkori::library::sharedFolderOverride();
+               tonkori::library::sharedFolderOverride() = juce::File();      // the Settings route, as a user has it
+               tonkori::library::configuredFolder() = cbLibrary;
+               invoke (Cmd::contentBrowser);
+           },
+           [this]
+           {
+               auto* p = contentBrowserShown();
+               if (p == nullptr) return juce::String ("no Content Browser");
+               juce::String why;
+               if (p->root() != cbLibrary) why << "it shows " << p->root().getFullPathName() << "; ";
+               if (p->rowOf ("Drums") < 0) why << "no Drums folder; ";
+               if (p->rowOf ("Riff group") < 0) why << "no Riff group item; ";
+               return why;
+           }, 900);
+        S ("Content Browser: search \"kick\", Insert: the clip on the selected track plays the library's file where it lies", [this]
+           {
+               edit()->ensureNumberOfAudioTracks (cbTracksBefore + 1);
+               mc.selectionManager.selectOnly (tracks()[cbTracksBefore]);
+               if (auto* p = contentBrowserShown()) { p->setSearch ("kick"); p->select (p->rowOf ("kick")); p->insertRow (p->rowOf ("kick")); }
+           },
+           [this]
+           {
+               auto* t = tracks()[cbTracksBefore];
+               if (t == nullptr) return juce::String ("no track");
+               for (auto* c : t->getClips())
+                   if (auto* w = dynamic_cast<te::WaveAudioClip*> (c))
+                       if (w->getSourceFileReference().getFile() == cbKick) return juce::String();
+               return juce::String ("no clip playing ") + cbKick.getFullPathName() + " (" + juce::String (t->getClips().size()) + " clips)";
+           }, 1500);
+        S ("Content Browser: Audition plays kick.wav on its own; Audition again stops it", [this]
+           {
+               if (auto* p = contentBrowserShown()) p->toggleAudition (p->rowOf ("kick"));
+           },
+           [this]
+           {
+               auto* p = contentBrowserShown();
+               if (p == nullptr || p->auditionPlayer() == nullptr) return juce::String ("no audition");
+               juce::String why;
+               if (p->auditionPlayer()->playing() != cbKick) why << "it is not playing kick.wav; ";
+               p->toggleAudition (p->rowOf ("kick"));
+               if (p->auditionPlayer()->isPlaying()) why << "the second press did not stop it; ";
+               return why;
+           }, 600);
+        S ("Content Browser: insert the Riff group item: its two clips, grouped, playing the library's audio where it lies; one Undo takes them away", [this]
+           {
+               mc.selectionManager.selectOnly (tracks()[cbTracksBefore]);
+               if (auto* p = contentBrowserShown()) { p->setSearch (""); p->insertRow (p->rowOf ("Riff group")); }
+           },
+           [this]
+           {
+               juce::String why;
+               auto* t = tracks()[cbTracksBefore];
+               int fromItem = 0, grouped = 0;
+               for (auto* c : t->getClips())
+                   if (auto* w = dynamic_cast<te::WaveAudioClip*> (c))
+                       if (w->getSourceFileReference().getFile().isAChildOf (cbLibrary) && w->getSourceFileReference().getFile() != cbKick)
+                       {
+                           ++fromItem;
+                           if (tonkori::clipgroups::idOf (*c).isNotEmpty()) ++grouped;
+                       }
+               if (fromItem != 2 || grouped != 2) why << fromItem << " clips from the item, " << grouped << " grouped; ";
+               invoke (Cmd::undo);
+               int after = 0;
+               for (auto* c : t->getClips()) if (dynamic_cast<te::WaveAudioClip*> (c) != nullptr && c->getName().startsWith ("Riff")) ++after;
+               if (after != 0) why << "Undo left " << after << " clips; ";
+               if (mc.contentBrowserWindow != nullptr) mc.contentBrowserWindow->setVisible (false);
+               tonkori::library::configuredFolder() = cbKeepFolder;
+               tonkori::library::sharedFolderOverride() = cbKeepOverride;
+               for (auto v : tonkori::library::items (*edit())) tonkori::library::remove (*edit(), v, nullptr);
+               while (tracks().size() > cbTracksBefore) edit()->deleteTrack (tracks().getLast());
                return why;
            }, 1500);
         S ("Track > Compute Spot Mic Positions on a clap (Apply pressed): the Spot Aligner's spot is where the clap puts it", [this]

@@ -14,6 +14,7 @@
 #include "model/SpotCompute.h"
 #include "model/ClipProcess.h"
 #include "ui/ProcessPanel.h"
+#include "ui/ContentBrowserWindow.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -95,6 +96,7 @@ namespace
             { Cmd::abletonLink,  "Ableton Link",             "Transport", {} },
             { Cmd::computeSpotPositions, "Compute Spot Mic Positions...", "Track", {} },
             { Cmd::processWithPlugin, "Process with Plug-in...", "Clip", {} },
+            { Cmd::contentBrowser, "Content Browser",            "Window", {} },
             { Cmd::revertUnprocessed, "Revert to Unprocessed",   "Clip", {} },
             { Cmd::exportStems,  "Export Stems...",          "File", { KP ('r', cmdKey | altKey, 0) } },
             { Cmd::exportVideo,  "Export Video...",          "File", { KP ('r', cmdKey | altKey | shiftKey, 0) } },
@@ -404,6 +406,8 @@ MainComponent::MainComponent()
     engine.getPluginManager().knownPluginList.setCustomScanner (std::make_unique<tonkori::scan::OutOfProcessScanner>());
     // Tonkori's own processors: hosted through their own plug-in format, always in the list.
     engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::fx::Format>());
+    if (const auto lf = props().getValue ("tkLibraryFolder"); lf.isNotEmpty() && juce::File::isAbsolutePath (lf) && juce::File (lf).isDirectory())
+        tonkori::library::configuredFolder() = juce::File (lf);    // Settings > Library (Build 52)
     engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::sandbox::Format>());
     tonkori::sandbox::RemoteInstance::onStopped() = [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& name)
     {
@@ -526,6 +530,7 @@ MainComponent::~MainComponent()
     trackListWindow = nullptr;
     groupsListWindow = nullptr;
     clipListToolWindow = nullptr;
+    contentBrowserWindow = nullptr;
     linkFollower = nullptr;
     abletonLinkSync = nullptr;
     clearProcessChain();
@@ -751,6 +756,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     trackListWindow = nullptr;                                     // it lists the old session's tracks
     groupsListWindow = nullptr;                                    // it lists the old session's groups
     clipListToolWindow = nullptr;                                  // it lists the old session's clips
+    contentBrowserWindow = nullptr;                                // it inserts into the old session
     linkFollower = nullptr;                                        // it listens to the old session
     abletonLinkSync = nullptr;                                     // it is the old session's Link connection
     clearProcessChain();                                           // it holds a plug-in of the old session
@@ -2818,6 +2824,24 @@ void MainComponent::applyReadingPrefs()
 }
 
 int MainComponent::getReliefStep() { return juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2)); }
+
+juce::File MainComponent::getLibraryFolder() { return tonkori::library::sharedFolder(); }
+
+void MainComponent::chooseLibraryFolder (std::function<void()> then)
+{
+    chooser = makeChooser ("The library folder", tonkori::library::sharedFolder());
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [safe = juce::Component::SafePointer<MainComponent> (this), then] (const juce::FileChooser& fc)
+    {
+        if (safe == nullptr) return;
+        const auto f = fc.getResult();
+        if (f == juce::File() || ! f.isDirectory()) return;
+        safe->props().setValue ("tkLibraryFolder", f.getFullPathName());
+        tonkori::library::configuredFolder() = f;
+        safe->statusBar.flashMessage ("Library: " + f.getFullPathName());
+        if (then) then();
+    });
+}
 
 /** Depth: Flat (as before build 40), Soft, Full. Layouts keep room for shadows, so every panel is made again. */
 void MainComponent::setReliefStep (int step)
@@ -5252,6 +5276,64 @@ void MainComponent::showBeatDetective()
     }), true);
 }
 
+void MainComponent::showContentBrowser()
+{
+    if (edit == nullptr) return;
+    if (contentBrowserWindow == nullptr)
+    {
+        tonkori::ui::ContentBrowserPanel::Host h;
+        h.libraryFolder = [] { return tonkori::library::sharedFolder(); };
+        h.chooseLibraryFolder = [this] { chooseLibraryFolder ([this] { if (contentBrowserWindow != nullptr)
+                                             if (auto* p = dynamic_cast<tonkori::ui::ContentBrowserPanel*> (contentBrowserWindow->getContentComponent())) p->open (tonkori::library::sharedFolder()); }); };
+        h.insert = [this] (const tonkori::content::Entry& e) { insertFromLibrary (e); };
+        h.formats = [this]() -> juce::AudioFormatManager& { return engine.getAudioFileFormatManager().readFormatManager; };
+        h.devices = [this]() -> juce::AudioDeviceManager& { return engine.getDeviceManager().deviceManager; };
+        contentBrowserWindow = std::make_unique<ToolWindow> ("Content Browser", new tonkori::ui::ContentBrowserPanel (h), true, commandManager.getKeyMappings());
+    }
+    contentBrowserWindow->setVisible (! contentBrowserWindow->isVisible());
+}
+
+void MainComponent::insertFromLibrary (const tonkori::content::Entry& e)
+{
+    if (edit == nullptr) return;
+    namespace lib = tonkori::library;
+    auto* target = dynamic_cast<te::AudioTrack*> (getTargetTrack());
+    const auto at = cursor();
+    if (e.kind == tonkori::content::Kind::audio || e.kind == tonkori::content::Kind::midi)
+    {
+        importFiles ({ e.file.getFullPathName() }, at, target);         // where it lies: the session refers to it
+        return;
+    }
+    if (e.kind != tonkori::content::Kind::item) return;
+    juce::String error;
+    auto& um = edit->getUndoManager();
+    um.beginNewTransaction ("Insert from Library");
+    auto item = lib::importItem (*edit, e.file, &um, &error);
+    if (! item.isValid()) { statusBar.flashMessage ("Library: " + error); return; }
+    const auto kind = item[lib::kindProp].toString(), name = item[lib::nameProp].toString();
+    if (kind == tonkori::clipgroups::libraryKind)
+    {
+        if (target == nullptr) { statusBar.flashMessage ("Select the track the clips should start on"); return; }
+        auto made = tonkori::clipgroups::insertPayload (*edit, lib::payloadOf (item), at, *target, &um);
+        te::SelectableList sel;
+        for (auto* c : made) sel.add (c);
+        selectionManager.select (sel);
+        statusBar.flashMessage (name + ": " + juce::String (made.size()) + " clips inserted, grouped, playing the library's audio where it lies");
+    }
+    else if (kind == tonkori::presets::trackKind)
+    {
+        if (target == nullptr) { statusBar.flashMessage ("Select the track for " + name); return; }
+        tonkori::presets::recallTrack (*target, lib::payloadOf (item), &um);
+        statusBar.flashMessage (target->getName() + " now has " + name + "'s chain");
+    }
+    else if (kind == tonkori::presets::mixerKind)
+    {
+        const int n = tonkori::presets::recallMixer (*edit, lib::payloadOf (item), &um);
+        statusBar.flashMessage (name + ": " + juce::String (n) + " strips set");
+    }
+    if (view) view->changed();
+}
+
 void MainComponent::clearProcessChain()
 {
     if (processPanel != nullptr) { auto* w = processPanel.getComponent(); processPanel = nullptr; w->setVisible (false); delete w; }
@@ -7214,6 +7296,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::exportMulti:       exportMixInSeveralFormats(); break;
         case Cmd::computeSpotPositions: computeSpotMicPositions(); break;
         case Cmd::processWithPlugin: processWithPlugin(); break;
+        case Cmd::contentBrowser:    showContentBrowser(); break;
         case Cmd::revertUnprocessed:
         {
             namespace cp = tonkori::clipprocess;
@@ -7665,7 +7748,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::contentBrowser, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help
         {

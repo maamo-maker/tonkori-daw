@@ -1,6 +1,8 @@
 // Included by EngineSelfTest.cpp. Build 52: the defaults of the Build 50 prompt and Build 51's conditional rows.
 
 #include "../src/model/ClipProcess.h"
+#include "../src/model/ContentBrowser.h"
+#include "../src/model/SessionFiles.h"
 
 namespace processtest
 {
@@ -167,5 +169,97 @@ namespace processtest
         auto* c2 = again != nullptr ? te::getAudioTracks (*again)[0]->getClips()[0] : nullptr;
         check (c2 != nullptr && cp::records (*c2).size() == 1 && cp::records (*c2)[0].getChild (0).getNumProperties() > 0,
                "Process with Plug-in: the record and the plug-in's settings are saved in the session");
+    }
+}
+
+namespace contenttest
+{
+    // 52.2: the content browser and the global library. The folder chosen in Settings is the library; the browser
+    // lists it (folders first) and finds files beneath it by name; a library item's audio is used where it lies,
+    // not copied; Save a Copy with All Audio collects it beside the copy.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace lib = tonkori::library;
+        namespace ct = tonkori::content;
+        const double rate = 48000.0;
+        const auto root = dir.getChildFile ("content");
+        root.deleteRecursively();
+        const auto library = root.getChildFile ("My Library");
+        library.getChildFile ("Drums").createDirectory();
+        library.getChildFile (".hidden").createDirectory();
+        auto writeTone = [&] (const juce::File& f, double hz, double seconds)
+        {
+            juce::AudioBuffer<float> b (2, (int) (rate * seconds));
+            for (int i = 0; i < b.getNumSamples(); ++i)
+                for (int c = 0; c < 2; ++c) b.setSample (c, i, 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * hz * i / rate));
+            juce::WavAudioFormat w;
+            if (auto os = f.createOutputStream())
+                if (std::unique_ptr<juce::AudioFormatWriter> wr (w.createWriterFor (os.get(), rate, 2, 24, {}, 0)); wr != nullptr)
+                { os.release(); wr->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+            return f;
+        };
+        writeTone (library.getChildFile ("Pad.wav"), 220.0, 2.0);
+        writeTone (library.getChildFile ("Drums").getChildFile ("Kick 2.wav"), 60.0, 0.5);
+        library.getChildFile ("phrase.mid").replaceWithText ("MThd");
+        library.getChildFile ("notes.txt").replaceWithText ("not for the browser");
+
+        // the folder chosen in Settings is the library
+        const auto keep = lib::configuredFolder();
+        lib::configuredFolder() = library;
+        check (lib::sharedFolder() == library, "Library: the folder chosen in Settings > Library is the global library");
+
+        // a clip group saved to it from one session, as an item
+        auto a = te::createEmptyEdit (engine, root.getChildFile ("A").getChildFile ("A.tracktionedit"));
+        root.getChildFile ("A").createDirectory();
+        a->ensureNumberOfAudioTracks (1);
+        tonkori::EngineProfile::applyToEdit (*a);
+        te::EditFileOperations (*a).save (true, true, false);
+        auto riff = writeTone (root.getChildFile ("A").getChildFile ("Riff.wav"), 330.0, 1.0);
+        auto rc = te::getAudioTracks (*a)[0]->insertWaveClip ("Riff", riff, { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        auto rc2 = te::getAudioTracks (*a)[0]->insertWaveClip ("Riff 2", riff, { { te::TimePosition::fromSeconds (1.5), te::TimePosition::fromSeconds (2.5) }, {} }, false);
+        juce::Array<te::Clip*> riffClips { rc.get(), rc2.get() };      // a group is two or more
+        const auto gid = tonkori::clipgroups::group (riffClips, nullptr);
+        auto item = tonkori::clipgroups::saveToLibrary (*a, gid, "Riff group", nullptr);
+        const auto itemFile = lib::exportItem (*a, item, lib::sharedFolder());
+
+        // the browser
+        const auto top = ct::list (library, {});
+        juce::StringArray names;
+        for (auto& e : top) names.add (ct::kindName (e) + ":" + e.name);
+        check (names.joinIntoString (",") == "Folder:Drums,Audio:Pad,MIDI:phrase,Clip group:Riff group",
+               "Content browser: a folder's folders, then its audio, MIDI and library items, by name (hidden folders, other files and items' own audio left out): " + names.joinIntoString (", "));
+        const auto found = ct::list (library, "kick");
+        check (found.size() == 1 && found[0].file == library.getChildFile ("Drums").getChildFile ("Kick 2.wav"), "Content browser: typing finds a file in a folder beneath");
+        auto fm = std::make_unique<juce::AudioFormatManager>();
+        fm->registerBasicFormats();
+        check (ct::audioInfo (library.getChildFile ("Pad.wav"), *fm) == "2.00 s, 48 kHz, stereo", "Content browser: an audio file's length, rate and channels");
+
+        // the item in another session: its audio is used where it lies
+        root.getChildFile ("B").createDirectory();
+        auto b = te::createEmptyEdit (engine, root.getChildFile ("B").getChildFile ("B.tracktionedit"));
+        b->ensureNumberOfAudioTracks (1);
+        tonkori::EngineProfile::applyToEdit (*b);
+        te::EditFileOperations (*b).save (true, true, false);
+        juce::String err;
+        auto inB = lib::importItem (*b, itemFile, nullptr, &err);
+        auto made = inB.isValid() ? tonkori::clipgroups::insertPayload (*b, lib::payloadOf (inB), te::TimePosition::fromSeconds (2.0), *te::getAudioTracks (*b)[0], nullptr)
+                                  : juce::Array<te::Clip*>();
+        auto* bc = made.isEmpty() ? nullptr : dynamic_cast<te::AudioClipBase*> (made.getFirst());
+        const auto played = bc != nullptr ? bc->getSourceFileReference().getFile() : juce::File();
+        check (bc != nullptr && played.isAChildOf (library) && ! tonkori::consolidate::audioFolder (*b).getChildFile ("Riff.wav").existsAsFile(),
+               "Library: an item inserted in another session plays its audio where it lies in the library, not a copy (" + played.getFullPathName() + ")" + (err.isNotEmpty() ? " " + err : juce::String()));
+
+        // Save a Copy with All Audio collects it
+        te::EditFileOperations (*b).save (true, true, false);
+        const auto copyFile = root.getChildFile ("Collected").getChildFile ("B copy.tracktionedit");
+        copyFile.getParentDirectory().createDirectory();
+        int copied = 0;
+        const bool ok = tonkori::session::saveCopy (*b, copyFile, true, &copied);
+        auto c = te::loadEditFromFile (engine, copyFile);
+        auto* cc = c != nullptr && ! te::getAudioTracks (*c)[0]->getClips().isEmpty() ? dynamic_cast<te::AudioClipBase*> (te::getAudioTracks (*c)[0]->getClips()[0]) : nullptr;
+        const auto collected = cc != nullptr ? cc->getSourceFileReference().getFile() : juce::File();
+        check (ok && copied >= 1 && collected.isAChildOf (copyFile.getParentDirectory()) && collected.existsAsFile(),
+               "Save a Copy with All Audio: the library's file is collected beside the copy, and the copy plays it from there");
+        lib::configuredFolder() = keep;
     }
 }

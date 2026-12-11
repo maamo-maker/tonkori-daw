@@ -1419,13 +1419,14 @@ namespace librarytest
         juce::String error;
         auto imported = lib::importItem (*b, exported, nullptr, &error);
         auto files = imported.isValid() ? lib::filesOf (*b, imported) : juce::Array<juce::File>();
-        bool inside = files.size() == 1 && files[0].existsAsFile() && files[0].isAChildOf (folderB);
+        // Build 52 (the global library default): the session refers to the library's audio where it lies, not a copy
+        bool inside = files.size() == 1 && files[0].existsAsFile() && files[0].isAChildOf (exported.getParentDirectory());
         // and once more after the session is saved and reopened
         te::EditFileOperations (*b).writeToFile (fileB, false);
         auto b2 = te::loadEditFromFile (engine, fileB);
         auto items2 = b2 != nullptr ? lib::items (*b2, "clipGroup") : juce::Array<juce::ValueTree>();
         inside = inside && items2.size() == 1 && lib::filesOf (*b2, items2[0]).size() == 1 && lib::filesOf (*b2, items2[0])[0].existsAsFile();
-        check (inside, "Library: the item recalled in another session loads without missing files (its audio copied into that session)"
+        check (inside, "Library: the item recalled in another session loads without missing files (its audio used where it lies in the library)"
                        + (error.isNotEmpty() ? " (" + error + ")" : juce::String()));
     }
 }
