@@ -122,7 +122,7 @@ namespace tonkori::automodes
             for (auto* p : edit.getAllAutomatableParams (true))
             {
                 p->addListener (this);
-                watched.add (p);
+                watched[p] = te::Selectable::WeakRef (p);
                 if (passMode == Mode::write) startValues[p] = p->getCurrentValue();
             }
         }
@@ -165,16 +165,25 @@ namespace tonkori::automodes
         te::Edit& edit;
         Mode passMode;
         double start = 0;
-        juce::ReferenceCountedArray<te::AutomatableParameter> watched;     // held, so a track deleted mid-pass can still be let go of
+        // each parameter listened to, weakly: one deleted with its track (its plug-in freed) goes from here by itself,
+        // and one still there after its track was deleted is still let go of; none is kept alive by the pass
+        std::map<te::AutomatableParameter*, te::Selectable::WeakRef> watched;
+        bool listening = true;
         std::map<te::AutomatableParameter*, float> startValues;
         std::map<te::AutomatableParameter*, State> state;
 
         double now() const { return edit.getTransport().getPosition().inSeconds(); }
-        bool alive (te::AutomatableParameter* p) const { return edit.getAllAutomatableParams (true).contains (p); }
+        bool alive (te::AutomatableParameter* p) const
+        {
+            auto it = watched.find (p);
+            return it != watched.end() && it->second != nullptr && edit.getAllAutomatableParams (true).contains (p);
+        }
         void detach()
         {
-            for (auto* p : watched) p->removeListener (this);       // every one, in the session or not: a listener left behind is called after this pass is gone
-            watched.clear();
+            if (! listening) return;
+            listening = false;
+            for (auto& [p, ref] : watched)
+                if (ref != nullptr) p->removeListener (this);       // every one that still exists, in the session or not
         }
         void curveHasChanged (te::AutomatableParameter&) override {}
         void parameterChangeGestureBegin (te::AutomatableParameter& p) override

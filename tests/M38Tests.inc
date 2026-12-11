@@ -2217,31 +2217,54 @@ namespace recordresettest
 
 namespace passdeletetest
 {
-    // Build 51's second soak crash: a track deleted during a Latch, Write or Trim pass. The pass let go only of the
-    // parameters still in the session, so the deleted track's fader kept a listener that no longer existed; at the
-    // stop, the recorder's last write to that lane called it.
+    // Build 51's soak crashes around a track deleted during a Latch, Write or Trim pass:
+    //  - the pass let go only of the parameters still in the session, so the deleted track's fader kept a listener that
+    //    no longer existed; at the stop, the recorder's last write to that lane called it (645 s into the soak);
+    //  - holding the parameters instead kept one alive after its plug-in was freed, and letting go of it then reached
+    //    into the freed plug-in (146 s into the next soak).
     inline void tests (te::Engine& engine, const juce::File& dir)
     {
         namespace am = tonkori::automodes;
         const auto file = dir.getChildFile ("pass-delete.tracktionedit");
         file.deleteFile();
         auto edit = te::createEmptyEdit (engine, file);
-        edit->ensureNumberOfAudioTracks (2);
+        edit->ensureNumberOfAudioTracks (3);
         tonkori::EngineProfile::applyToEdit (*edit);
         te::EditFileOperations (*edit).save (true, true, false);
-        auto* gone = te::getAudioTracks (*edit)[1];
-        te::AutomatableParameter::Ptr fader (gone->getVolumePlugin()->volParam);   // as the recorder holds it
-        auto pass = std::make_unique<am::Pass> (*edit, am::Mode::write);
-        pass->touched (*fader);
-        edit->deleteTrack (gone);
-        pass->finish (2.0);
-        pass.reset();
-        // whatever the pass was, its memory is reused at once (as anything allocated next would)
-        auto* junk = new char[sizeof (am::Pass)];
-        std::memset (junk, 0xA5, sizeof (am::Pass));
-        fader->getCurve().addPoint (te::TimePosition::fromSeconds (1.0), 0.5f, 0.0f, nullptr);   // the recorder's last write
-        fader->getCurve().clear (nullptr);
-        delete[] junk;
-        check (true, "Automation pass: a track deleted during the pass leaves no listener behind on its lanes (its lane written after the pass ends)");
+        auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+
+        // the lane written after the pass has ended, while its plug-in is still in the cache
+        {
+            auto* gone = te::getAudioTracks (*edit)[2];
+            te::Selectable::WeakRef fader (gone->getVolumePlugin()->volParam.get());
+            auto pass = std::make_unique<am::Pass> (*edit, am::Mode::write);
+            pass->touched (*gone->getVolumePlugin()->volParam);
+            edit->deleteTrack (gone);
+            pass->finish (2.0);
+            pass.reset();
+            auto* junk = new char[sizeof (am::Pass)];            // the pass's memory reused at once
+            std::memset (junk, 0xA5, sizeof (am::Pass));
+            if (auto* p = dynamic_cast<te::AutomatableParameter*> (fader.get()))
+            {
+                p->getCurve().addPoint (te::TimePosition::fromSeconds (1.0), 0.5f, 0.0f, nullptr);   // the recorder's last write
+                p->getCurve().clear (nullptr);
+            }
+            delete[] junk;
+            check (true, "Automation pass: a track deleted during the pass leaves no listener behind (its lane written after the pass ends)");
+        }
+
+        // the deleted track's plug-in freed while the pass still runs
+        {
+            auto* gone = te::getAudioTracks (*edit)[1];
+            te::Selectable::WeakRef fader (gone->getVolumePlugin()->volParam.get());
+            auto pass = std::make_unique<am::Pass> (*edit, am::Mode::latch);
+            pass->touched (*gone->getVolumePlugin()->volParam);
+            edit->deleteTrack (gone);
+            for (int i = 0; i < 60 && fader != nullptr; ++i) pump (100);    // the plug-in cache frees what nothing uses
+            const bool freed = fader == nullptr;
+            pass->finish (2.0);
+            pass.reset();
+            check (freed, "Automation pass: it does not keep a deleted track's parameters alive (the plug-in was freed while the pass ran), and ends without reaching into them");
+        }
     }
 }
