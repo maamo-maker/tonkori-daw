@@ -520,6 +520,7 @@ MainComponent::MainComponent()
     engine.getPluginManager().createBuiltInType<te::ImpulseResponsePlugin>();
     tonkori::immersive::engine::registerTypes (engine);           // Tonkori Immersive's Object, Bed and Monitor (Build 53)
     tonkori::immersive::engine::registerAmbisonicType (engine);   // and the Ambisonic Bed (Build 55)
+    tonkori::immersive::headphones::registerType (engine);         // and the headphones beside the speakers (lane D)
     installImmersivePanner();                                      // the Object plug-in's window (Build 54)
     tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
     pluginService = std::make_unique<tonkori::plugins::Service> (engine);
