@@ -165,6 +165,7 @@ namespace stabilitytest
         const double seconds = juce::SystemStats::getEnvironmentVariable ("TONKORI_STRESS_SECONDS", "20").getDoubleValue();
         const auto seedText = juce::SystemStats::getEnvironmentVariable ("TONKORI_STRESS_SEED", "52");
         juce::Random rng (seedText.getLargeIntValue());
+        const bool verbose = juce::SystemStats::getEnvironmentVariable ("TONKORI_STRESS_VERBOSE", {}).isNotEmpty();
         auto pump = [&] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (std::max (1, ms)); };
         auto pickClip = [&]() -> te::AudioClipBase*
         {
@@ -227,7 +228,16 @@ namespace stabilitytest
                         s.swing = std::array<double, 4> { 0.0, 0.25, 0.5, 0.66 }[(size_t) rng.nextInt (4)];
                         const auto beats = bd::analyse (group, range);
                         beatsSeen += (int) beats.size();
+                        if (verbose)
+                        {
+                            juce::StringArray names, b;
+                            for (auto* t : group) names.add (t->getName());
+                            for (auto x : beats) b.add (juce::String (x, 6));
+                            std::cout << "        conform " << names.joinIntoString ("+") << " over " << range.getStart().inSeconds() << "-" << range.getEnd().inSeconds()
+                                      << ", grid " << s.gridBeats << ", strength " << s.strength << ", swing " << s.swing << ", beats " << b.joinIntoString (" ") << "\n" << layout (*edit) << std::endl;
+                        }
                         bd::conform (*edit, group, beats, s);
+                        if (verbose) std::cout << "        after:\n" << layout (*edit) << std::endl;
                         ++conforms;
                     }
                     else if (auto* c = pickClip())
@@ -298,6 +308,86 @@ namespace stabilitytest
                "Beat Detective while playing: each of " + juce::String (rounds) + " rounds undone gives the session back as it was, and redone as it became"
                + (firstProblem.isEmpty() ? juce::String() : " (first problem: " + firstProblem + ")"));
         hosted.prepareToPlay (fs, block);
+    }
+
+    /** Two clips on a track that overlap by more than a crossfade (seconds), or none. */
+    inline juce::String overlap (te::AudioTrack& t, double allowed)
+    {
+        std::vector<std::pair<double, double>> spans;
+        for (auto* c : t.getClips()) spans.push_back ({ c->getPosition().getStart().inSeconds(), c->getPosition().getEnd().inSeconds() });
+        std::sort (spans.begin(), spans.end());
+        for (size_t i = 0; i + 1 < spans.size(); ++i)
+            if (spans[i].second - spans[i + 1].first > allowed + 1.0e-9)
+                return juce::String (spans[i].first, 4) + "-" + juce::String (spans[i].second, 4) + " under " + juce::String (spans[i + 1].first, 4);
+        return {};
+    }
+
+    /** The edit's audio, rendered (float). */
+    inline juce::AudioBuffer<float> renderAll (te::Engine& engine, te::Edit& edit, const juce::File& out, double seconds)
+    {
+        out.deleteFile();
+        te::Renderer::Parameters p (edit);
+        p.tracksToDo = te::toBitSet (te::getAllTracks (edit));
+        p.destFile = out;
+        p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
+        p.bitDepth = 32;
+        p.sampleRateForAudio = 48000.0;
+        p.blockSizeForAudio = 512;
+        p.time = { 0_tp, te::TimePosition::fromSeconds (seconds) };
+        p.canRenderInMono = false;
+        const auto f = te::Renderer::renderToFile ("render", p);
+        juce::AudioFormatManager fm;
+        fm.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+        if (r == nullptr) return {};
+        juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
+        r->read (&b, 0, (int) r->lengthInSamples, 0, true, true);
+        return b;
+    }
+
+    /** The seed-55 case, as a plain one: the first beat's grid line is the session's start, at 100%. Its piece (cut
+        5 ms before the attack) would start before 0, and the piece before it would lie under it: the engine clamped
+        the first to 0 and left the second in place, so a Conform left two clips on top of each other, and the next
+        Conform an empty one. */
+    inline void conformAtTheStart (te::Engine& engine, const juce::File& dir)
+    {
+        namespace bd = tonkori::beatdetective;
+        const double fs = 48000.0;
+        const auto folder = dir.getChildFile ("conform-at-start");
+        folder.deleteRecursively();
+        folder.createDirectory();
+        auto edit = te::createEmptyEdit (engine, folder.getChildFile ("Conform at the start.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (1);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        tonkori::tempo::setSessionTempo (*edit, 120.0);
+        te::EditFileOperations (*edit).save (true, true, false);
+        std::vector<double> hits { 0.23, 0.754, 1.266, 1.757, 2.006, 2.488, 3.012, 3.497 };
+        auto* t = te::getAudioTracks (*edit)[0];
+        t->insertWaveClip ("Kick", hitsFile (folder.getChildFile ("Kick.wav"), fs, 4.0, hits, 0.5f), { { 0_tp, te::TimePosition::fromSeconds (4.0) }, 0_td }, false);
+        juce::Array<te::AudioTrack*> group { t };
+        juce::String problem;
+        for (int pass = 0; pass < 3 && problem.isEmpty(); ++pass)                 // and again, on what the last one left
+        {
+            bd::Settings s;
+            s.gridBeats = pass == 1 ? 0.5 : 1.0;
+            edit->getUndoManager().beginNewTransaction ("Conform " + juce::String (pass));
+            bd::conform (*edit, group, bd::analyse (group, { 0_tp, te::TimePosition::fromSeconds (4.0) }), s);
+            if (auto b = badClip (*edit); b.isNotEmpty()) problem = "pass " + juce::String (pass + 1) + ": " + b;
+            else if (auto o = overlap (*t, s.fadeSeconds); o.isNotEmpty()) problem = "pass " + juce::String (pass + 1) + ": clips on top of each other (" + o + ")";
+        }
+        // the first attack on the session's start, the others on their quarter notes
+        const auto out = renderAll (engine, *edit, folder.getChildFile ("out.wav"), 4.0);
+        double worst = 0;
+        for (int k = 0; k < 8 && out.getNumSamples() > 0; ++k)
+        {
+            const int a = std::max (0, (int) ((0.5 * k - 0.05) * fs)), z = std::min (out.getNumSamples(), (int) ((0.5 * k + 0.05) * fs));
+            float peak = 0;
+            for (int i = a; i < z; ++i) peak = std::max (peak, std::abs (out.getSample (0, i)));
+            for (int i = a; i < z; ++i) if (peak > 0 && std::abs (out.getSample (0, i)) >= 0.25f * peak) { worst = std::max (worst, std::abs (i / fs - 0.5 * k)); break; }
+        }
+        check (problem.isEmpty() && out.getNumSamples() > 0 && worst <= 0.001,
+               "Beat Detective: a first beat whose grid line is the session's start: Conform leaves no clip under another and none empty, three times over, "
+               "every attack within 1 ms of its grid line (worst " + juce::String (worst * 1000.0, 3) + " ms)" + (problem.isEmpty() ? juce::String() : " (" + problem + ")"));
     }
 
     //==============================================================================
@@ -457,7 +547,7 @@ namespace stabilitytest
 
     inline void tests (te::Engine& engine, const juce::File& dir, int group)
     {
-        if (group == 113) conformWhilePlaying (engine, dir);
+        if (group == 113) { conformAtTheStart (engine, dir); conformWhilePlaying (engine, dir); }
         if (group == 114) { faderUndo (engine, dir); mtcStamps (engine, dir); }
     }
 }
