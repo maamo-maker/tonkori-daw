@@ -209,6 +209,8 @@ namespace Cmd
     enum : juce::CommandID { windowConfigRecall1 = 0x5b00, windowConfigStore1 = 0x5b10 };
     // Tonkori Immersive (Build 53; MainImmersive.inc): Make Bed in each of the eight presets from immMakeBed0
     enum : juce::CommandID { immMakeObject = 0x5c00, immRemove, immMonitor, immMakeBed0 = 0x5c10 };
+    // Tonkori Immersive, phase 4 (lane C; MainImmersivePanner.inc)
+    enum : juce::CommandID { immPanner = 0x59B0 };
 
     // MusicXML (Build 52, lane C): numbered in lane C's block
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
@@ -653,6 +655,9 @@ private:
     std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
     std::unique_ptr<ToolWindow> referenceWindow;               // Window > Reference Strip (Build 52)
     std::unique_ptr<ToolWindow> immersiveWindow;               // Window > Tonkori Immersive Monitor (Build 53)
+    std::unique_ptr<ToolWindow> immersivePannerWindow;         // Track > Tonkori Immersive > Panner... (phase 4, lane C)
+    te::AudioTrack* selectedTrackForPanner();
+    void showImmersivePanner();
     bool refWasPlaying = false; double refLastPos = 0, refLastTick = 0;
     void showClipList();
     void replaceSelectedClips();

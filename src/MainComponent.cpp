@@ -368,6 +368,7 @@ namespace
             { Cmd::immMakeObject,  "Make Object",                    "Track", {} },
             { Cmd::immRemove,      "Remove from Tonkori Immersive",  "Track", {} },
             { Cmd::immMonitor,     "Tonkori Immersive Monitor",      "Window", {} },
+            { Cmd::immPanner,      "Tonkori Immersive Panner...",    "Track", {} },
             { Cmd::immMakeBed0 + 0, "Make Bed: 2.0", "Track", {} },
             { Cmd::immMakeBed0 + 1, "Make Bed: 5.1", "Track", {} },
             { Cmd::immMakeBed0 + 2, "Make Bed: 7.1", "Track", {} },
@@ -601,6 +602,7 @@ MainComponent::~MainComponent()
     contentBrowserWindow = nullptr;
     referenceWindow = nullptr;
     immersiveWindow = nullptr;
+    immersivePannerWindow = nullptr;
     linkFollower = nullptr;
     abletonLinkSync = nullptr;
     clearProcessChain();
@@ -838,6 +840,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     contentBrowserWindow = nullptr;                                // it inserts into the old session
     referenceWindow = nullptr;
     immersiveWindow = nullptr;                                     // it edits the old session's layout
+    immersivePannerWindow = nullptr;
     if (outputTap != nullptr) { outputTap->reference.listenB = false; outputTap->reference.setTrack (nullptr); }
     linkFollower = nullptr;                                        // it listens to the old session
     abletonLinkSync = nullptr;                                     // it is the old session's Link connection
@@ -7098,6 +7101,7 @@ bool MainComponent::perform (const InvocationInfo& info)
     if (info.commandID == Cmd::immMakeObject) { makeImmersiveObjects(); return true; }
     if (info.commandID == Cmd::immRemove)     { removeFromImmersive(); return true; }
     if (info.commandID == Cmd::immMonitor)    { showImmersiveMonitor(); return true; }
+    if (info.commandID == Cmd::immPanner)     { showImmersivePanner(); return true; }
     if (info.commandID >= Cmd::windowConfigRecall1 && info.commandID < Cmd::windowConfigRecall1 + tonkori::windowconfigs::slots)
     { recallWindowConfig ((int) (info.commandID - Cmd::windowConfigRecall1) + 1); return true; }
     if (info.commandID >= Cmd::windowConfigStore1 && info.commandID < Cmd::windowConfigStore1 + tonkori::windowconfigs::slots)
@@ -7938,6 +7942,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 imm.addCommandItem (&commandManager, Cmd::immMakeObject);
                 imm.addSubMenu ("Make Bed", beds);
                 imm.addCommandItem (&commandManager, Cmd::immRemove);
+                imm.addCommandItem (&commandManager, Cmd::immPanner, "Panner...");
                 imm.addSeparator();
                 imm.addCommandItem (&commandManager, Cmd::immMonitor, "Tonkori Immersive Monitor...");
                 m.addSubMenu ("Tonkori Immersive", imm);
@@ -8130,6 +8135,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainSpeech.inc"
 #include "MainWindowConfigs.inc"
 #include "MainImmersive.inc"
+#include "MainImmersivePanner.inc"
 #include "MainSoak.inc"
 #include "MainMusicXml.inc"
 #include "testing/Robot.inc"

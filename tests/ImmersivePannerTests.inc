@@ -37,6 +37,8 @@ namespace immersivepannertest
     {
         auto* bus = ie::speakerBus (edit);
         if (bus == nullptr) return {};
+        edit.getTransport().stop (false, false);
+        pumpFor (100);                                      // the objects' lane copies made
         te::Renderer::Parameters p (edit);
         p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { bus });
         p.destFile = out;
@@ -66,7 +68,8 @@ namespace immersivepannertest
         return cart (-r * std::sin (az), r * std::cos (az), z);
     }
 
-    /** The engine's audio thread, as the app's device runs it: blocks of 512 at 96 kHz on a thread of its own. */
+    /** The engine's audio thread, as the app's device runs it: blocks of 512 at 96 kHz on a thread of its own, in real
+        time (the engine stamps what it records with the playhead's time, which it estimates from the clock). */
     struct Player
     {
         te::Edit& edit;
@@ -82,11 +85,16 @@ namespace immersivepannertest
             {
                 juce::AudioBuffer<float> buf (2, 512);
                 juce::MidiBuffer midi;
+                auto next = std::chrono::steady_clock::now();
                 while (! stopping.load())
                 {
                     buf.clear();
                     hosted.processBlock (buf, midi);
-                    std::this_thread::sleep_for (std::chrono::microseconds (2666));      // twice real time
+                    std::this_thread::sleep_until (next);
+                    next += std::chrono::microseconds (5333);                            // 512 samples at 96 kHz
+                    // fallen behind (a busy machine): carry on from now rather than race through the backlog, as a
+                    // device's callback would
+                    if (std::chrono::steady_clock::now() > next + std::chrono::milliseconds (20)) next = std::chrono::steady_clock::now();
                 }
             });
         }
@@ -109,8 +117,10 @@ namespace immersivepannertest
         folder.createDirectory();
         const auto file = folder.getChildFile ("panner.tracktionedit");
         auto edit = te::createEmptyEdit (engine, file);
+        tonkori::EngineProfile::applyToEdit (*edit);
         im::scene::setOutputLayout (*edit, im::preset ("7.1.4"), nullptr);
         edit->ensureNumberOfAudioTracks (2);
+        te::EditFileOperations (*edit).save (true, true, false);
         auto& um = edit->getUndoManager();
         auto* t = te::getAudioTracks (*edit)[0];
         auto* t2 = te::getAudioTracks (*edit)[1];
@@ -158,9 +168,19 @@ namespace immersivepannertest
         const bool undo3 = sameXyz (pn::position (*t), cart (0, 1, 0)) && sameXyz (im::scene::objectMeta (*edit, t->itemID).position, cart (0, 1, 0));
         um.redo(); um.redo(); um.redo();
         const bool redone = sameXyz (pn::position (*t), c);
+        um.undo(); um.undo(); um.undo();
+        // what plays after the Undos: the object straight ahead again, so the centre speaker (M+000) alone
+        const auto heard = renderBus (engine, *edit, 0.5, 12, folder.getChildFile ("undone.wav"));
+        double centre = 0, rest = 0;
+        if (heard.getNumChannels() == 12 && heard.getNumSamples() > 20000)
+            for (int ch = 0; ch < 12; ++ch) (ch == 2 ? centre : rest) = std::max (ch == 2 ? centre : rest, (double) std::abs (heard.getSample (ch, 20000)));
+
         check (edited && undo1 && undo2 && undo3 && redone,
                "Panner: a move, a size and a move out of range (clamped to the cube, NaN keeping the last value) are three undo steps; "
                "each Undo puts the plug-in and the scene back as they were, Redo forward again");
+        check (centre > 0.1 && rest < 1e-6,
+               "Fixed: after Undo the object plays where it was put back (straight ahead: the centre speaker alone, " + juce::String (centre, 3)
+               + "; the rest " + juce::String (rest, 7) + "). It kept playing where the undone move had put it");
 
         // --- an automated orbit, written by Write Orbit and played through the renderer: five checked blocks within 1e-4
         um.beginNewTransaction ("orbit");
@@ -189,6 +209,7 @@ namespace immersivepannertest
             double gn = 0, on = 0;
             for (int ch = 0; ch < 12; ++ch) { gn += g[(size_t) ch] * g[(size_t) ch]; on += (double) out.getSample (ch, sample) * out.getSample (ch, sample); }
             gn = std::sqrt (gn); on = std::sqrt (on);
+            if (on < 0.05) { worstGain = 1; continue; }                // a silent bounce compares nothing
             for (int ch = 0; ch < 12 && gn > 0 && on > 0; ++ch)
                 worstGain = std::max (worstGain, std::abs (out.getSample (ch, sample) / on - g[(size_t) ch] / gn));
             ++blocks;

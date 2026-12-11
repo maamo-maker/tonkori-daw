@@ -261,6 +261,23 @@ namespace tonkori::immersive::engine
             triggerAsyncUpdate();                            // a lane's points moved: copy them again
         }
 
+        /** Undo and Redo put the stored X, Y, Z or Size back, and the engine leaves the parameter for its owner to
+            update: without this the object kept playing where an undone move had put it. A parameter with a lane
+            plays its lane and is left alone. (Phase 4, lane C: every panner edit undoable.) */
+        void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id) override
+        {
+            te::Plugin::valueTreePropertyChanged (v, id);
+            if (v != state) return;
+            const std::pair<te::AutomatableParameter*, juce::CachedValue<float>*> pairs[] { { xParam.get(), &xValue }, { yParam.get(), &yValue },
+                                                                                          { zParam.get(), &zValue }, { sizeParam.get(), &sizeValue } };
+            for (auto& [p, cv] : pairs)
+                if (p != nullptr && id == cv->getPropertyID() && ! p->hasAutomationPoints())
+                {
+                    cv->forceUpdateOfCachedValue();          // (this may be heard before the value's own listener)
+                    p->updateFromAttachedValue();
+                }
+        }
+
     private:
         juce::CachedValue<float> xValue, yValue, zValue, sizeValue;
         juce::SpinLock lock;

@@ -82,7 +82,7 @@ namespace tonkori::automodes
         was taken. `before` is the lane before the pass; the curve holds the engine's absolute recording. On a volume
         lane the offset is in dB. */
     inline void finishTrim (te::AutomationCurve& c, const std::vector<Point>& before, const std::vector<std::pair<double, double>>& spans,
-                            float fallback, bool volume, juce::UndoManager* um)
+                            float fallback, bool volume, juce::UndoManager* um, juce::Range<float> limits = { 0.0f, 1.0f })
     {
         auto toDb = [] (float pos) { return (double) te::volumeFaderPositionToDB (pos); };
         auto fromDb = [] (double db) { return te::decibelsToVolumeFaderPosition ((float) db); };
@@ -99,7 +99,7 @@ namespace tonkori::automodes
             {
                 const float moved = valueOf (now, t, grabbed), old = valueOf (before, t, fallback);
                 const float v = volume ? fromDb (toDb (old) + (toDb (moved) - toDb (grabbed)))
-                                       : juce::jlimit (0.0f, 1.0f, old + (moved - grabbed));
+                                       : juce::jlimit (limits.getStart(), limits.getEnd(), old + (moved - grabbed));     // the lane's own range (a pan or position lane goes below 0)
                 out.push_back ({ t, v, 0.0f });
             }
             // after the span, the lane as it was (no glide of the engine's absolute value left behind)
@@ -140,7 +140,8 @@ namespace tonkori::automodes
                 auto& c = p->getCurve();
                 if (passMode == Mode::latch && s.lastRelease) finishLatch (c, s.lastRelease->first, s.lastRelease->second, stopTime, um);
                 if (passMode == Mode::write) finishWrite (c, start, startValues.count (p) ? startValues[p] : p->getCurrentValue(), s.firstTouch, s.lastRelease, stopTime, um);
-                if (passMode == Mode::trim) finishTrim (c, s.before, s.spans, p->getCurrentBaseValue(), p->getParameterName().containsIgnoreCase ("volume"), um);
+                if (passMode == Mode::trim) finishTrim (c, s.before, s.spans, p->getCurrentBaseValue(), p->getParameterName().containsIgnoreCase ("volume"), um,
+                                                        p->getValueRange());
                 done.insert (p);
             }
             if (passMode == Mode::write)
