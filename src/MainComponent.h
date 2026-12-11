@@ -195,6 +195,9 @@ namespace Cmd
     {
         showRecorders = 0x5800, runRecorders, exportDsd, fieldExpand, fieldExpandByNumber, fieldMatches, fieldFolder
     };
+
+    // MusicXML (Build 52, lane C): numbered in lane C's block
+    enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
 }
 
 //==============================================================================
@@ -570,6 +573,7 @@ private:
     void saveSessionAs();
     void exportAudio();
     void importAudio();
+    void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
     void showPluginList();

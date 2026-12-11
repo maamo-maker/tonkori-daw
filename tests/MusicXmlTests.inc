@@ -369,8 +369,8 @@ namespace musicxmltest
                     onGrid = onGrid && std::abs (a - std::round (a)) < 1e-6 && std::abs (b - std::round (b)) < 1e-6 && n.length > 0;
                 }
             const bool exact = ok && onGrid && std::abs (back.parts[0].notes[3].start - 3.0) < 1e-9 && std::abs (back.parts[0].notes[3].length - 1.0) < 1e-9;
-            check (exact && wr.moved == 3 && wr.mostMoved > 0 && wr.mostMoved <= 1.0 / 24 + 1e-9,
-                   "Notes off the notation grid (1/64 and 1/32-triplet) move onto it and are counted: " + juce::String (wr.moved) + " of 4 moved, by up to "
+            check (exact && wr.moved == 3 && wr.mostMoved > 0 && wr.mostMoved <= 1.0 / 16 + 1e-9,      // a note too short to write becomes a 64th
+                   "Notes off the notation grid (1/64 and 1/32-triplet) move onto it and are counted, and one too short to write becomes a 64th: " + juce::String (wr.moved) + " of 4 moved, by up to "
                    + juce::String (wr.mostMoved * 960.0, 1) + " ticks at 960 per quarter; the note on the grid is untouched");
         }
 
@@ -408,10 +408,10 @@ namespace musicxmltest
             want.parts = { cl };
             const auto diff = ok ? sameNotes (want, s, 1e-9) : r.error;
             const bool maps = s.tempos.size() == 1 && std::abs (s.tempos[0].bpm - 80) < 1e-9 && s.metres.size() == 1 && s.metres[0].num == 3
-                              && s.metres[0].den == 4 && s.keys.size() == 1 && s.keys[0].fifths == 2;
+                              && s.metres[0].den == 4 && s.keys.size() == 1 && s.keys[0].fifths == 0;    // written D major is concert C
             check (ok && diff.isEmpty() && maps && s.parts.size() == 1 && s.parts[0].name == "Clarinet in Bb" && s.parts[0].channel == 3,
                    "MusicXML as Finale writes it: the pickup bar starts at the first beat, divisions change from 1 to 4, the Bb clarinet sounds a tone "
-                   "below its written notes, <forward> leaves a gap, a half note = 40 mark alone sets 80 quarter-note bpm, a note's own dynamics sets its velocity"
+                   "below its written notes (and its D major key is concert C), <forward> leaves a gap, a half note = 40 mark alone sets 80 quarter-note bpm, a note's own dynamics sets its velocity"
                    + (diff.isEmpty() ? juce::String() : " (" + diff + ")") + (maps ? "" : " (tempo, metre or key)"));
         }
 
