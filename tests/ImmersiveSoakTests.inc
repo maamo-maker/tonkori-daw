@@ -7,6 +7,11 @@
 //      buffer and 48 kHz, played in real time through the engine's device on a real-time thread. No dropout (no block
 //      late, none missing, none silent, nothing but finite samples), no growth in memory, no allocation on the audio
 //      thread. Its length: TONKORI_SOAK_MINUTES (1 when unset; 30 on demand).
+//      Real time (no block late, no sample missing) is a check where TONKORI_SOAK_STRICT=1: the soak workflow, and on
+//      the owner's Mac Help > Tonkori Immersive Load Test. Elsewhere it is measured and printed: on GitHub's shared Mac
+//      runners the thread itself woke up to 3.66 ms late (a block is 1.33 ms), whatever the engine did (the owner's
+//      choice, 11 Dec). That the audio flows, never silent, always finite, with no growth and no allocation, is checked
+//      everywhere.
 //   3. The CPU use of 128 objects to 7.1.4 (points; then every fourth with a size) and to binaural (when this build
 //      has phase 5's binaural monitor), measured and printed for the release notes.
 
@@ -299,10 +304,15 @@ namespace immersivesoaktest
             std::cout << "        soak: " << lt::describe (soak).toStdString() << ", " << juce::String (minutes, 1) << " minutes" << std::endl;
             const auto p = play (engine, *s.edit, *s.probe, minutes * 60.0);
             const double expectSamples = (double) p.callbacks * 64.0;
-            check (p.flowed && p.callbacks > 0 && p.late == 0 && (double) p.probeSamples == expectSamples && p.silent == 0 && p.nonFinite == 0,
-                   "Immersive soak: " + juce::String (minutes, 1) + " minutes of 64 moving objects at a 64-sample buffer, no dropout: " + juce::String (p.callbacks)
-                   + " blocks, " + juce::String (p.late) + " late, " + juce::String ((juce::int64) expectSamples - p.probeSamples) + " samples missing at the speaker bus, "
-                   + juce::String (p.silent) + " silent, " + juce::String (p.nonFinite) + " not finite");
+            const bool strict = juce::SystemStats::getEnvironmentVariable ("TONKORI_SOAK_STRICT", "0") == "1";
+            const auto realTime = juce::String (p.late) + " late, " + juce::String ((juce::int64) expectSamples - p.probeSamples) + " samples missing at the speaker bus";
+            check (p.flowed && p.callbacks > 0 && p.silent == 0 && p.nonFinite == 0,
+                   "Immersive soak: " + juce::String (minutes, 1) + " minutes of 64 moving objects at a 64-sample buffer: " + juce::String (p.callbacks)
+                   + " blocks played, " + juce::String (p.silent) + " silent, " + juce::String (p.nonFinite) + " not finite");
+            if (strict)
+                check (p.late == 0 && (double) p.probeSamples == expectSamples, "Immersive soak, in real time: no dropout: " + realTime);
+            else
+                std::cout << "        in real time (a check in the soak workflow and the Load Test, TONKORI_SOAK_STRICT=1; measured here): " << realTime.toStdString() << std::endl;
             std::cout << "        soak load: " << loadText (p).toStdString() << std::endl;
             std::cout << "        blocks over their 1.333 ms: " << p.overBudget << "; the thread woke over 200 us late " << p.lateWakes << " times (at worst "
                       << juce::String (p.worstWakeUs / 1000.0, 2) << " ms)" << std::endl;
