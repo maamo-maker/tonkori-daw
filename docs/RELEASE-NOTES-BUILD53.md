@@ -29,7 +29,8 @@ Notes for build 52 are in `docs/RELEASE-NOTES-BUILD52.md`.
 
 | Item | Status |
 |---|---|
-| The 30-minute soak and the CPU of 128 objects, measured on the build Mac | **Pending**: the numbers are filled in here when the soak workflow's run finishes. The object limit stays 128 unless it fails |
+| The soak in real time on GitHub's Mac runner | **Measured, not gated there** (the owner's choice): on the shared macos-15 runner (run 104), 64 moving objects took 101.3% of a 64-sample block on average (99th percentile 408.8%), and the runner itself woke the audio thread up to 3.66 ms late, longer than a 1.33 ms block, so 18,955 of 45,000 blocks were late. Every pull request's run still checks that the audio flows, never silent, always finite, with no memory growth (1.17 MB, under 2) and no allocation (0), and prints the late count. No dropout is a check in the soak workflow (`TONKORI_SOAK_STRICT=1`) and in Help > Tonkori Immersive Load Test on the Mac Studio. Lane B is cutting the render's cost |
+| The 30-minute soak and the CPU of 128 objects on the Mac Studio | **Deferred to the owner**: Help > Tonkori Immersive Load Test, 64 then 128 objects at a 64-sample buffer. The object limit stays 128 unless it shows dropouts there |
 | The MADIface Pro's output count at 48, 96 and 192 kHz, measured on the Mac Studio | **Deferred to the owner**: Help > Tonkori Immersive Load Test names the sound card and its outputs; RME's specification gives 64, 32 and 16 MADI channels |
 | The 3D panner window | **Phase 4, Build 54** (lane C). Until then an object is placed by its X, Y, Z and Size lanes |
 | Fold-down, bass management | **Phase 6, Build 54** (lane B) |
