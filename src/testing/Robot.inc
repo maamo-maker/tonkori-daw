@@ -191,6 +191,7 @@ public:
         log ("robot " + opt.mode + ", seed " + juce::String (opt.seed) + ", " + juce::String (opt.seconds) + " s, step " + juce::String (opt.stepMs) + " ms");
         makeFixtures();
         buildActions();
+        buildStabilityActions();                        // lane D: --robot conform (RobotStability.inc)
         if (opt.mode == "filemenu") buildFileMenuScript();
         if (opt.mode == "menus") buildMenusScript();
         if (opt.mode == "shots") buildShotsScript();
@@ -5072,10 +5073,12 @@ private:
         #include "RobotSoak.inc"
         buildRightClickSteps();
         buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
+        buildStabilitySteps();                          // lane D: a fader drag undone and redone (RobotStability.inc)
         #include "RobotSpeech.inc"
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
     #include "RobotMidiControl.inc"
+    #include "RobotStability.inc"
 
     // build 49: the menus a right-click opens, on every surface, and an item chosen from each as a person would
     std::optional<tonkori::ui::ShownMenu> shown;

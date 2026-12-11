@@ -8,6 +8,7 @@
 #include "../model/GainLine.h"
 #include "../model/Routing.h"
 #include "../model/TempoWarp.h"
+#include "../model/ParamUndo.h"
 
 namespace tonkori::ui
 {
@@ -411,13 +412,21 @@ namespace
             vol->onCommit = [this] (const juce::String& s)
             {
                 if (auto* vp = track ? track->getVolumePlugin() : nullptr)
-                { tx ("Track volume"); vp->setVolumeDb (s.trim().startsWithIgnoreCase ("-inf") ? -100.0f : juce::jlimit (-100.0f, 6.0f, s.getFloatValue())); }
+                {
+                    tx ("Track volume");
+                    const float db = s.trim().startsWithIgnoreCase ("-inf") ? -100.0f : juce::jlimit (-100.0f, 6.0f, s.getFloatValue());
+                    tonkori::paramundo::set (*vp->volParam, juce::jlimit (0.0f, 1.0f, te::decibelsToVolumeFaderPosition (db)), vs.edit.getUndoManager());
+                }
                 refresh();
             };
             pan->onCommit = [this] (const juce::String& s)
             {
                 if (auto* vp = track ? track->getVolumePlugin() : nullptr)
-                { tx ("Track pan"); vp->setPan (juce::jlimit (-1.0f, 1.0f, s.getFloatValue() / 100.0f)); }
+                {
+                    tx ("Track pan");
+                    const float p = juce::jlimit (-1.0f, 1.0f, s.getFloatValue() / 100.0f);
+                    tonkori::paramundo::set (*vp->panParam, (p >= -0.005f && p <= 0.005f) ? 0.0f : p, vs.edit.getUndoManager());
+                }
                 refresh();
             };
             // the panel is replaced when the selection changes: menu callbacks check it is still here
