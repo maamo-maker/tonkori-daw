@@ -840,6 +840,9 @@ namespace tonkori::ui
             addTab ("Appearance", bg, new AppearancePage (h), true);
             addTab ("MIDI", bg, new MidiPage (h), true);
             addTab ("Library", bg, new LibraryPage (h), true);
+            setTabBarDepth (34);
+            // tabs keep their width: a window too narrow for all of them lists the rest under the bar's » button
+            getTabbedButtonBar().setMinimumTabScaleFactor (1.0);
             setCurrentTabIndex (initialTab);
             setSize (980, 760);
         }

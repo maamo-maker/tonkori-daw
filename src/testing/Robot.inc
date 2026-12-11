@@ -2596,6 +2596,12 @@ private:
                {
                    juce::FileOutputStream out (opt.dir.getChildFile ("appearance-tab.png"));
                    if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), out); }
+                   // at its narrowest the tabs still read apart (Build 52: they ran into each other)
+                   const auto wide = w->getBounds();
+                   w->setSize (780, w->getHeight());                  // the window's smallest
+                   juce::FileOutputStream narrow (opt.dir.getChildFile ("settings-narrowest.png"));
+                   if (narrow.openedOk()) { narrow.setPosition (0); narrow.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), narrow); }
+                   w->setBounds (wide);
                }
                return p->rowNames().size() == 11 ? juce::String() : "rows: " + juce::String (p->rowNames().size());
            }, 600);
@@ -5065,8 +5071,11 @@ private:
 
         buildStemSteps();
         buildRightClickSteps();
+        buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
+        #include "RobotSpeech.inc"
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
+    #include "RobotMidiControl.inc"
 
     // build 49: the menus a right-click opens, on every surface, and an item chosen from each as a person would
     std::optional<tonkori::ui::ShownMenu> shown;
@@ -5100,7 +5109,8 @@ private:
     int audioFolderCount()
     {
         const auto session = tonkori::session::editFile (*edit()).getParentDirectory();
-        return session.isDirectory() ? session.findChildFiles (juce::File::findFiles, true).size() : 0;
+        // audio files only: the background autosave writes into the session folder on its own schedule (every 2 minutes)
+        return session.isDirectory() ? session.findChildFiles (juce::File::findFiles, true, "*.wav;*.aif;*.aiff;*.caf;*.flac;*.w64;*.rf64").size() : 0;
     }
     int lockClips = 0, pinTracksBefore = 0;
     te::AudioTrack* pinA = nullptr; te::AudioTrack* pinB = nullptr; te::AudioTrack* pinHidden = nullptr;
@@ -5115,6 +5125,7 @@ private:
     tonkori::ui::ProcessPanel* processPanelShown() { auto p = allById ("process.panel"); return p.isEmpty() ? nullptr : dynamic_cast<tonkori::ui::ProcessPanel*> (p.getFirst()); }
     int mpTracksBefore = 0; te::EditItemID mpClip;
     int tlTracksBefore = 0;
+    juce::String wcKeep; bool wcMixer = false;
     int cbTracksBefore = 0; juce::File cbLibrary, cbKeepFolder, cbKeepOverride, cbKick;
     tonkori::ui::ContentBrowserPanel* contentBrowserShown() { auto p = allById ("content.browser"); return p.isEmpty() ? nullptr : dynamic_cast<tonkori::ui::ContentBrowserPanel*> (p.getFirst()); }
     double linkTempoBefore = 0;
@@ -6180,6 +6191,34 @@ private:
                if (! tonkori::takes::lanesShown (*t)) why << "the lanes are not shown; ";
                invoke (Cmd::sdClear);
                while (tracks().size() > tlTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 1200);
+        S ("Window configurations: Store 3 with the Clip List open and the mixer shown; both closed; Recall 3 brings them back where they were", [this]
+           {
+               wcKeep = mc.props().getValue ("tkWindowConfigs");
+               wcMixer = mc.view->showMixer;
+               if (mc.clipListToolWindow == nullptr || ! mc.clipListToolWindow->isVisible()) invoke (Cmd::clipListWindow);
+               if (mc.clipListToolWindow != nullptr) mc.clipListToolWindow->setBounds (120, 140, 500, 420);
+               if (! mc.view->showMixer) invoke (Cmd::toggleMixer);
+               invoke (Cmd::windowConfigStore1 + 2);
+               mc.clipListToolWindow->setBounds (300, 300, 460, 380);
+               mc.clipListToolWindow->setVisible (false);
+               invoke (Cmd::toggleMixer);
+               invoke (Cmd::windowConfigRecall1 + 2);
+           },
+           [this]
+           {
+               juce::String why;
+               if (mc.clipListToolWindow == nullptr || ! mc.clipListToolWindow->isVisible()) why << "the Clip List did not come back; ";
+               else if (mc.clipListToolWindow->getBounds().getWidth() != 500 || mc.clipListToolWindow->getBounds().getHeight() != 420) why << "the Clip List is " << mc.clipListToolWindow->getBounds().toString() << "; ";
+               if (! mc.view->showMixer) why << "the mixer did not come back; ";
+               const auto list = mc.windowConfigs();
+               if (list.find (3) == nullptr || ! list.find (3)->has ("Clip List")) why << "slot 3 does not hold the Clip List; ";
+               invoke (Cmd::windowConfigRecall1 + 8);                    // an empty slot: nothing changes
+               if (mc.clipListToolWindow == nullptr || ! mc.clipListToolWindow->isVisible()) why << "an empty slot closed the Clip List; ";
+               if (mc.clipListToolWindow != nullptr) mc.clipListToolWindow->setVisible (false);
+               if (mc.view->showMixer != wcMixer) invoke (Cmd::toggleMixer);
+               mc.props().setValue ("tkWindowConfigs", wcKeep);
                return why;
            }, 1200);
         S ("Track > Compute Spot Mic Positions on a clap (Apply pressed): the Spot Aligner's spot is where the clap puts it", [this]
