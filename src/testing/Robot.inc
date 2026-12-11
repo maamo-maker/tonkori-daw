@@ -5112,6 +5112,7 @@ private:
     int cpTracksBefore = 0; te::EditItemID cpClip; juce::File cpOriginal;
     tonkori::ui::ProcessPanel* processPanelShown() { auto p = allById ("process.panel"); return p.isEmpty() ? nullptr : dynamic_cast<tonkori::ui::ProcessPanel*> (p.getFirst()); }
     int mpTracksBefore = 0; te::EditItemID mpClip;
+    int tlTracksBefore = 0;
     int cbTracksBefore = 0; juce::File cbLibrary, cbKeepFolder, cbKeepOverride, cbKick;
     tonkori::ui::ContentBrowserPanel* contentBrowserShown() { auto p = allById ("content.browser"); return p.isEmpty() ? nullptr : dynamic_cast<tonkori::ui::ContentBrowserPanel*> (p.getFirst()); }
     double linkTempoBefore = 0;
@@ -6149,6 +6150,36 @@ private:
                if (mc.referenceWindow != nullptr) mc.referenceWindow->setVisible (false);
                return why;
            }, 600);
+        S ("Take layout: Source In and Out on a take, Destination In at 5 s, Ctrl Return: the take's second lands on the main lane", [this]
+           {
+               tlTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (tlTracksBefore + 1);
+               auto* t = tracks()[tlTracksBefore];
+               t->insertWaveClip ("Master", tone, { { {}, te::TimePosition::fromSeconds (8.0) }, {} }, false);
+               auto take = t->insertWaveClip ("Take 1", drums, { { {}, te::TimePosition::fromSeconds (8.0) }, {} }, false);
+               tonkori::takes::setLane (*take, 1);
+               mc.selectionManager.selectOnly (take.get());
+               invoke (Cmd::sdClear);
+               invoke (Cmd::sdTakeLayout);
+               mc.setInsertMarker (te::TimePosition::fromSeconds (1.0)); invoke (Cmd::sdSrcIn);
+               mc.setInsertMarker (te::TimePosition::fromSeconds (2.0)); invoke (Cmd::sdSrcOut);
+               mc.setInsertMarker (te::TimePosition::fromSeconds (5.0)); invoke (Cmd::sdDstIn);
+               invoke (Cmd::sdOverwrite);
+           },
+           [this]
+           {
+               auto* t = tracks()[tlTracksBefore];
+               juce::String why;
+               bool found = false;
+               for (auto* c : tonkori::takes::clipsOnLane (*t, 0))
+                   if (auto* w = dynamic_cast<te::WaveAudioClip*> (c))
+                       if (w->getSourceFileReference().getFile() == drums && std::abs (c->getPosition().getStart().inSeconds() - 5.0) < 0.02) found = true;   // the 10 ms crossfade is centred on the splice
+               if (! found) why << "no take material at 5 s on the main lane; ";
+               if (! tonkori::takes::lanesShown (*t)) why << "the lanes are not shown; ";
+               invoke (Cmd::sdClear);
+               while (tracks().size() > tlTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 1200);
         S ("Track > Compute Spot Mic Positions on a clap (Apply pressed): the Spot Aligner's spot is where the clap puts it", [this]
            {
                spTracksBefore = tracks().size();
