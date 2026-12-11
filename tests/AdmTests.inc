@@ -434,7 +434,8 @@ namespace admtest
 
     /** Tonkori's render of an ADM file against EAR's of the same file, stored by tools/ear-oracle/adm_vectors.py (both at
         -12 dB): docs/DESIGN-IMMERSIVE.md's -80 dB RMS. Beds are rendered where the layout has their speakers; EAR's own
-        test file (speakers the layout lacks, one with bounds) waits for phase 3's direct-speakers rules. */
+        test file (DirectSpeakers channels the layout lacks, one with bounds) goes through phase 3's direct-speakers rules
+        (main line, Build 55). */
     inline void renderTests (const juce::File& dir)
     {
        #if TONKORI_ADM_RENDER
@@ -442,7 +443,9 @@ namespace admtest
         const Case cases[] = { { dir.getChildFile ("phase7 scene.wav"), "ear-render-tonkori-4+7+0.wav", "7.1.4",
                                  "the file Tonkori wrote (the 7.1 bed and 16 moving objects) to 7.1.4" },
                                { vectors().getChildFile ("ear-written.wav"), "ear-render-written-4+5+0.wav", "5.1.4",
-                                 "the file EAR wrote (a 5.1 bed, a polar and a Cartesian object with jumps, extent, divergence, zones, channel lock) to 5.1.4" } };
+                                 "the file EAR wrote (a 5.1 bed, a polar and a Cartesian object with jumps, extent, divergence, zones, channel lock) to 5.1.4" },
+                               { vectors().getChildFile ("ear-test_bwf.wav"), "ear-render-test_bwf-4+7+0.wav", "7.1.4",
+                                 "EAR's own test file (two objects, one with a jump; DirectSpeakers U-030, M+045 bounded to 30..50 degrees and LFE1) to 7.1.4" } };
         for (auto& c : cases)
         {
             adm::Document d;

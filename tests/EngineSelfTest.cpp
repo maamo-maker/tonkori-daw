@@ -605,6 +605,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveBinauralTests.inc"       // lane D: phase 5, the binaural monitor (group 74)
 #include "ImmersiveFoldownTests.inc"
 #include "AmbisonicsTests.inc"
+#include "ImmersiveAmbiTests.inc"           // Build 55, main line: the ambisonic bed and B-format in and out (group 81)
 #include "ImmersiveLoudnessTests.inc"       // lane D: phase 8, immersive loudness (group 77)
 #include "AdmTests.inc"                 // phase 7, ADM in BW64 (lane C, group 76)
 // lane B: recording and DSD (groups 90 to 92)
@@ -1003,6 +1004,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[80] Tonkori Immersive stems: every layout from 5.0.2 to 9.1.6, its speakers named in order (iXML and BWF)" << std::endl;
                 immersivestemstest::tests (engine, dir);
+            }
+            if (all || only.contains ("81"))
+            {
+                std::cout << "[81] Tonkori Immersive ambisonic bed and B-format in and out, through the session" << std::endl;
+                immersiveambitest::tests (engine, dir);
             }
             if (all || only.contains ("79"))
             {
