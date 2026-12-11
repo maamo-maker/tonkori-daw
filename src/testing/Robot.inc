@@ -5094,6 +5094,7 @@ private:
     te::AudioTrack* clTrack = nullptr; te::EditItemID clTarget; int clTracksBefore = 0;
     int bdTracksBefore = 0; juce::Array<te::AudioTrack*> bdTracks;
     std::vector<tonkori::multiexport::Target> multiExportTargets; bool multiExportSeen = false;
+    double linkTempoBefore = 0;
     int asTracksBefore = 0; te::AudioTrack* asTrack = nullptr; std::vector<tonkori::autosnap::Point> asBefore; double asPlayStart = 0;
     te::AudioTrack* prA = nullptr; te::AudioTrack* prB = nullptr; int prTracksBefore = 0;
     juce::String pinFails;
@@ -5879,6 +5880,24 @@ private:
                asTrack = nullptr;
                return why;
            }, 900);
+        S ("Transport > Ableton Link: on, ticked in the menu; the session keeps its tempo while no other Link app is playing it", [this]
+           {
+               linkTempoBefore = edit()->tempoSequence.getTempo (0)->getBpm();
+               invoke (Cmd::abletonLink);
+           },
+           [this]
+           {
+               juce::String why;
+               if (mc.abletonLinkSync == nullptr || ! mc.abletonLinkSync->isEnabled()) why << "Link is not on; ";
+               juce::ApplicationCommandInfo info (Cmd::abletonLink);
+               mc.getCommandInfo (Cmd::abletonLink, info);
+               if ((info.flags & juce::ApplicationCommandInfo::isTicked) == 0) why << "the menu item is not ticked; ";
+               if (mc.abletonLinkSync != nullptr && mc.abletonLinkSync->peers() == 0 && edit()->tempoSequence.getTempo (0)->getBpm() != linkTempoBefore)
+                   why << "alone on the network, the tempo moved to " << edit()->tempoSequence.getTempo (0)->getBpm() << "; ";
+               return why;
+           }, 900);
+        S ("Transport > Ableton Link again: off", [this] { invoke (Cmd::abletonLink); },
+           [this] { return mc.abletonLinkSync != nullptr && ! mc.abletonLinkSync->isEnabled() ? juce::String() : juce::String ("Link is still on"); }, 400);
         S ("Track > Presets > Save Track Preset (its dialog answered): the track's chain goes into the library", [this]
            {
                tonkori::library::sharedFolderOverride() = out.getChildFile ("library");

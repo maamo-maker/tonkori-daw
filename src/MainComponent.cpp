@@ -89,6 +89,7 @@ namespace
             { Cmd::importVideo,  "Import Video...",          "File", { KP ('o', cmdKey | altKey, 0) } },
             { Cmd::exportAudio,  "Export Mix...",            "File", { KP ('r', cmdKey | shiftKey, 0) } },
             { Cmd::exportMulti,  "Export Mix in Several Formats...", "File", {} },
+            { Cmd::abletonLink,  "Ableton Link",             "Transport", {} },
             { Cmd::exportStems,  "Export Stems...",          "File", { KP ('r', cmdKey | altKey, 0) } },
             { Cmd::exportVideo,  "Export Video...",          "File", { KP ('r', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::settings,     "Settings...",              "Tonkori", { KP (',', cmdKey, 0) } },
@@ -520,6 +521,7 @@ MainComponent::~MainComponent()
     groupsListWindow = nullptr;
     clipListToolWindow = nullptr;
     linkFollower = nullptr;
+    abletonLinkSync = nullptr;
     autoPass = nullptr;
     if (listenOverlay) toggleListen();
     skinLight.shutdown();
@@ -743,6 +745,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     groupsListWindow = nullptr;                                    // it lists the old session's groups
     clipListToolWindow = nullptr;                                  // it lists the old session's clips
     linkFollower = nullptr;                                        // it listens to the old session
+    abletonLinkSync = nullptr;                                     // it is the old session's Link connection
     autoPass = nullptr; passWasPlaying = false;                    // it listens to the old session's parameters
     freezeGuard = nullptr;                                         // it listens to the old session
     powerWindow = nullptr;                                         // it shows the old session's tracks
@@ -772,6 +775,15 @@ void MainComponent::loadEdit (const juce::File& requested)
     }
     bestResampling = std::make_unique<tonkori::BestResampling> (*edit);
     linkFollower = std::make_unique<tonkori::links::Follower> (*edit, &selectionManager);
+    abletonLinkSync = std::make_unique<tonkori::linksync::Sync> (*edit);
+    abletonLinkSync->onPeersChanged = [safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        if (safe == nullptr || safe->abletonLinkSync == nullptr || ! safe->abletonLinkSync->isEnabled()) return;
+        const auto n = safe->abletonLinkSync->peers();
+        safe->statusBar.flashMessage ("Ableton Link: " + (n == 0 ? juce::String ("no other Link apps on the network yet") : juce::String ((int) n) + (n == 1 ? " other app" : " other apps")
+                                      + " sharing tempo, beat phase and start and stop"));
+        safe->menuItemsChanged();
+    };
     if (! edit->state.hasProperty (tonkori::tc::ids::rate))       // sessions from before per-session timecode
         tonkori::tc::setRate (*edit, tonkori::tc::defaultRate (&props()), nullptr);
     stopPosition = edit->getTransport().getPosition();
@@ -6544,6 +6556,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::cdWindow:        info.setTicked (cdWindow && cdWindow->isVisible()); break;
         case Cmd::burnCd:          info.setActive (tonkori::cdburn::isAvailable()); break;
         case Cmd::automationWrite: info.setTicked (edit->getAutomationRecordManager().isWritingAutomation()); break;
+        case Cmd::abletonLink:
+            info.setTicked (abletonLinkSync != nullptr && abletonLinkSync->isEnabled());
+            if (abletonLinkSync != nullptr && abletonLinkSync->isEnabled())
+                info.shortName = "Ableton Link (" + juce::String ((int) abletonLinkSync->peers()) + (abletonLinkSync->peers() == 1 ? " peer)" : " peers)");
+            break;
         case Cmd::autoModeRead: case Cmd::autoModeTouch: case Cmd::autoModeLatch: case Cmd::autoModeWrite: case Cmd::autoModeTrim:
             info.setTicked ((int) tonkori::automodes::mode (*edit) == (int) (info.commandID - Cmd::autoModeRead)
                             && (edit->getAutomationRecordManager().isWritingAutomation() == (info.commandID != Cmd::autoModeRead)));
@@ -7080,6 +7097,16 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::beatDetective:     showBeatDetective(); break;
         case Cmd::takeAutoSnapshot:  takeAutomationSnapshot(); break;
         case Cmd::exportMulti:       exportMixInSeveralFormats(); break;
+        case Cmd::abletonLink:
+            if (abletonLinkSync != nullptr)
+            {
+                const bool on = ! abletonLinkSync->isEnabled();
+                abletonLinkSync->setEnabled (on);
+                statusBar.flashMessage (on ? "Ableton Link on: this session joins any Link app on the network for tempo, beat phase and start and stop"
+                                           : "Ableton Link off: the network no longer changes this session");
+                menuItemsChanged();
+            }
+            break;
         case Cmd::recallAutoSnapshot: showAutomationVersions (false); break;
         case Cmd::deleteAutoSnapshot: showAutomationVersions (true); break;
         case Cmd::clipListWindow:    showClipList(); break;
@@ -7428,7 +7455,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::automationRead, Cmd::automationWrite, Cmd::automationFollowsClips, Cmd::envelopesOnClips });
             sub (m, "Automation Mode", { Cmd::autoModeRead, Cmd::autoModeTouch, Cmd::autoModeLatch, Cmd::autoModeWrite, Cmd::autoModeTrim });
             sub (m, "Automation Snapshots", { Cmd::takeAutoSnapshot, Cmd::recallAutoSnapshot, Cmd::deleteAutoSnapshot }); m.addSeparator();
-            add (m, { Cmd::syncSettings }); m.addSeparator();
+            add (m, { Cmd::syncSettings, Cmd::abletonLink }); m.addSeparator();
             add (m, { Cmd::bufferTracking, Cmd::bufferMixing }); m.addSeparator();
             add (m, { Cmd::engineOnOff });
             break;

@@ -945,6 +945,7 @@ int main (int argc, char* argv[])
                 beatdetectivetest::tests (engine, dir);
                 autosnaptest::tests (engine, dir);
                 multiexporttest::tests (engine, dir);
+                abletonlinktest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

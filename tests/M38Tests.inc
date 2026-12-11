@@ -19,6 +19,8 @@
 #include "../src/model/BeatDetective.h"
 #include "../src/model/AutoSnapshots.h"
 #include "../src/engine/MultiExport.h"
+#include "../src/engine/LinkSync.h"
+#include "LinkPeer.h"
 #include "../src/ui/GenericPluginEditor.h"
 #include "../src/ui/PluginMenu.h"
 
@@ -1976,5 +1978,79 @@ namespace multiexporttest
                                 + juce::String (diff * 32768.0, 2) + " LSB)");
             for (auto x : { one, f, conv, q, out }) x.deleteFile();
         }
+    }
+}
+
+namespace abletonlinktest
+{
+    // Build 51, row 8: with Link off, the session tempo never changes. With it on, Tonkori and a Link test peer
+    // hold tempo within 0.1 BPM.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace tw = tonkori::tempo;
+        const auto file = dir.getChildFile ("link.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        tw::setSessionTempo (*edit, 120.0);
+        auto here = [&] { return edit->tempoSequence.getTempo (0)->getBpm(); };
+        auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+
+        // another Link app on this machine, at 133 BPM
+        ableton::Link peer (133.0);
+        peer.enable (true);
+        auto peerTempo = [&] { return peer.captureAppSessionState().tempo(); };
+        auto setPeer = [&] (double bpm) { auto s = peer.captureAppSessionState(); s.setTempo (bpm, peer.clock().micros()); peer.commitAppSessionState (s); };
+
+        // Link off (as it starts): nothing from the network reaches the session
+        int changes = 0;
+        struct Counter : juce::ValueTree::Listener
+        {
+            int& n; explicit Counter (int& c) : n (c) {}
+            void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& id) override { if (id == te::IDs::bpm) ++n; }
+        } counter (changes);
+        auto tempoTree = edit->state.getChildWithName (te::IDs::TEMPOSEQUENCE);
+        tempoTree.addListener (&counter);
+        tonkori::linksync::Sync sync (*edit);
+        check (! sync.isEnabled(), "Ableton Link: off when a session opens");
+        for (double bpm : { 133.0, 90.0, 151.5 }) { setPeer (bpm); pump (400); }
+        check (here() == 120.0 && changes == 0, "Ableton Link off: the session tempo never changes while a peer on the network changes its tempo three times ("
+                                                + juce::String (here(), 3) + " BPM, " + juce::String (changes) + " changes)");
+
+        // on: it joins the session the peer is in, takes its tempo, and the two hold it together
+        setPeer (133.0);
+        sync.setEnabled (true);
+        auto waitFor = [&] (std::function<bool()> ok, int ms) { for (int t = 0; t < ms && ! ok(); t += 50) pump (50); return ok(); };
+        const bool met = waitFor ([&] { return sync.peers() >= 1; }, 8000);
+        auto holds = [&] (double seconds)
+        {
+            double worst = 0;
+            for (int i = 0; i < (int) (seconds * 10); ++i) { pump (100); worst = std::max (worst, std::abs (here() - peerTempo())); }
+            return worst;
+        };
+        waitFor ([&] { return std::abs (here() - peerTempo()) < 0.1; }, 3000);
+        const double joined = holds (1.5);
+        std::cout << "        Link: " << sync.peers() << " peer(s); joined at " << juce::String (here(), 3) << " BPM, the peer at " << juce::String (peerTempo(), 3)
+                  << " (worst " << juce::String (joined, 4) << " BPM apart over 1.5 s)" << std::endl;
+        check (met && std::abs (here() - 133.0) < 0.1 && joined < 0.1, "Ableton Link on: it finds the peer, takes the session's tempo and holds it within 0.1 BPM");
+        setPeer (97.5);
+        waitFor ([&] { return std::abs (here() - 97.5) < 0.1; }, 3000);
+        const double followed = holds (1.5);
+        check (std::abs (here() - 97.5) < 0.1 && followed < 0.1, "Ableton Link on: the peer changes to 97.5 BPM and the session follows, within 0.1 BPM ("
+                                                                 + juce::String (here(), 3) + ")");
+        edit->tempoSequence.getTempo (0)->setBpm (140.0);
+        waitFor ([&] { return std::abs (peerTempo() - 140.0) < 0.1; }, 3000);
+        const double led = holds (1.5);
+        check (std::abs (peerTempo() - 140.0) < 0.1 && led < 0.1, "Ableton Link on: a tempo set here (140 BPM) reaches the peer, and they hold it within 0.1 BPM ("
+                                                                  + juce::String (peerTempo(), 3) + ")");
+
+        // off again: the session keeps its tempo whatever the network does
+        sync.setEnabled (false);
+        changes = 0;
+        setPeer (88.0);
+        pump (1500);
+        check (! sync.isEnabled() && here() == 140.0 && changes == 0, "Ableton Link off again: the peer moves to 88 BPM, the session stays at 140");
+        tempoTree.removeListener (&counter);
+        peer.enable (false);
     }
 }
