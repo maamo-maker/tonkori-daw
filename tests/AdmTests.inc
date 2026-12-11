@@ -180,7 +180,7 @@ namespace admtest
                     if (tracks == nullptr || tracks->isEmpty() || (int) (*tracks)[0] != o.track) return o.name + ": track differs";
                     for (int k = 0; k < blocks->size(); ++k)
                     {
-                        auto& e = (*blocks)[k];
+                        const auto e = (*blocks)[k];
                         auto& b = o.blocks[(size_t) k];
                         if (std::abs ((double) e["rtime"] - b.rtime) > 1e-9) return o.name + " block " + juce::String (k) + ": rtime";
                         if (! e["duration"].isVoid() && std::abs ((double) e["duration"] - b.duration) > 1e-9) return o.name + " block " + juce::String (k) + ": duration";
@@ -212,7 +212,7 @@ namespace admtest
                 auto* tracks = item["tracks"].getArray();
                 for (int c = 0; c < chans->size(); ++c)
                 {
-                    auto& blk = (*chans)[c]["blocks"][0];
+                    const auto blk = (*chans)[c]["blocks"][0];
                     auto& sp = bed.layout.speakers[(size_t) c];
                     if (bedLabel (blk["label"].toString()) != sp.label) return bed.name + " channel " + juce::String (c) + ": label " + blk["label"].toString() + " against " + sp.label;
                     if (! (bool) item["common"]
@@ -277,21 +277,29 @@ namespace admtest
                 bw::Info info;
                 juce::AudioBuffer<float> b;
                 juce::String err;
-                if (! bw::read (f, info, &b, err)) { bad.add (juce::String (name) + ": " + err); continue; }
+                const bool read = bw::read (f, info, &b, err);
+                if (ear.isObject() && ear.hasProperty ("refused"))           // EAR refuses it as malformed: so must Tonkori
+                {
+                    if (! read && err.isNotEmpty()) ++n; else bad.add (juce::String (name) + ": read, but EAR refuses it (" + ear["refused"].toString() + ")");
+                    continue;
+                }
+                if (! read) { bad.add (juce::String (name) + ": " + err); continue; }
                 bool ok = ear.isObject() && (int) ear["channels"] == info.channels && (int) ear["rate"] == (int) info.rate && (int) ear["bits"] == info.bits
                           && (juce::int64) ear["frames"] == info.frames && (juce::String) ear["form"] == info.form;
+                // EAR scales integer samples by 2^(n-1) - 1; Tonkori, as JUCE and most DAWs, by 2^(n-1): the same integers either way
+                const double toTonkori = info.isFloat ? 1.0 : ((double) (1LL << (info.bits - 1)) - 1.0) / (double) (1LL << (info.bits - 1));
                 if (ok)
                     for (int c = 0; c < info.channels; ++c)
                     {
                         double sum = 0;
                         for (int i = 0; i < b.getNumSamples(); ++i) sum += b.getSample (c, i);
-                        ok = ok && std::abs (sum - (double) ear["sums"][c]) < 1e-6 * std::max (1.0, std::abs ((double) ear["sums"][c]));
-                        for (int i = 0; ok && i < 8; ++i) ok = std::abs ((double) b.getSample (c, i) - (double) ear["first"][c][i]) < 1e-9;
+                        ok = ok && std::abs (sum - (double) ear["sums"][c] * toTonkori) < 1e-7 * (double) info.frames;
+                        for (int i = 0; ok && i < 8; ++i) ok = std::abs ((double) b.getSample (c, i) - (double) ear["first"][c][i] * toTonkori) < 1e-7;
                     }
                 if (ok) ++n; else bad.add (name);
             }
-            check (n == 5, "EAR's BW64 test files (BW64 with ds64, RF64, BW64 without ds64, 16-bit, 32-bit) read as EAR reads them: form, channels, rate, "
-                           "bits, frames and every sample (sums and first samples) - " + juce::String (n) + " of 5" + (bad.isEmpty() ? juce::String() : " (" + bad.joinIntoString (", ") + ")"));
+            check (n == 5, "EAR's BW64 test files read as EAR reads them: BW64 with ds64, RF64, 16-bit and 32-bit by form, channels, rate, bits, frames "
+                           "and samples (sums and first samples), and a BW64 without its ds64 refused as EAR refuses it - " + juce::String (n) + " of 5" + (bad.isEmpty() ? juce::String() : " (" + bad.joinIntoString (", ") + ")"));
         }
     }
 
