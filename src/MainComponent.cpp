@@ -67,6 +67,8 @@ namespace
             { Cmd::importTracks,      "Import Tracks from Session...",   "File", {} },
             { Cmd::exportClips,       "Export Selected Clips as Files...", "File", {} },
             { Cmd::exportMidi,        "Export MIDI File...",             "File", {} },
+            { Cmd::importMusicXml,    "Import MusicXML...",              "File", {} },
+            { Cmd::exportMusicXml,    "Export MusicXML...",              "File", {} },
             { Cmd::exportMarkers,     "Export Markers (CSV)...",         "File", {} },
             { Cmd::exportClipList,    "Export Clip List (CSV)...",       "File", {} },
             { Cmd::missingPlugins,    "Missing Plug-ins Report...",      "File", {} },
@@ -7137,6 +7139,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             runFileCommand (info.commandID); break;
         case Cmd::saveAs:        saveSessionAs(); break;
         case Cmd::importAudio:   importAudio(); break;
+        case Cmd::importMusicXml: importMusicXml(); break;
+        case Cmd::exportMusicXml: exportMusicXml(); break;
         case Cmd::exportAudio:   exportAudio(); break;
         case Cmd::settings:      if (! hideIfShowing (settingsWindow.get())) showSettings (0); break;
         case Cmd::latencySettings: showSettings (1); break;
@@ -7831,8 +7835,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::revertToSaved });
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
-            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
-            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
+            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importMusicXml, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
+            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportMusicXml, Cmd::exportVideo,
                                 Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
@@ -8089,4 +8093,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainMidiControl.inc"
 #include "MainSpeech.inc"
 #include "MainWindowConfigs.inc"
+#include "MainMusicXml.inc"
 #include "testing/Robot.inc"
