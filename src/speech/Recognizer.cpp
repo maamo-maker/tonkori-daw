@@ -1,4 +1,4 @@
-#include "speech/Whisper.h"
+#include "speech/Recognizer.h"
 #include "engine/Resample.h"
 #include "whisper.h"
 #include <mutex>

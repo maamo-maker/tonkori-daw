@@ -113,7 +113,7 @@ jobs:
             echo "c78c86eb1a8faa21b369bcd33207cc90d64ae9df  ggml-tiny.en.bin.part" | shasum -a 1 -c - && mv ggml-tiny.en.bin.part ggml-tiny.en.bin
           fi
           # the Core ML encoders: whisper.cpp's model repository first, its older Core ML dataset second. Their SHA-256
-          # are measured here once (kept in coreml-hashes.txt with the cache) for src/speech/Whisper.cpp to pin.
+          # are measured here once (kept in coreml-hashes.txt with the cache) for src/speech/Recognizer.cpp to pin.
           fetch_encoder () {
             rm -f enc.zip
             for u in https://huggingface.co/ggerganov/whisper.cpp/resolve/main https://huggingface.co/datasets/ggerganov/whisper.cpp-coreml/resolve/main; do

@@ -8,7 +8,7 @@
     the timeline, Separate Clip by Word bit-exact with one Undo, and the transcription lane drawn. */
 
 #include "speech/Transcript.h"
-#include "speech/Whisper.h"
+#include "speech/Recognizer.h"
 #if TONKORI_SPEECH_ENGINE
  #include "speech/SpeechEdit.h"
 #endif

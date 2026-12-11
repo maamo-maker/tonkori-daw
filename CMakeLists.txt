@@ -55,7 +55,7 @@ set(TONKORI_ENGINE_SOURCES
     src/exchange/OmfImport.cpp
     src/sync/SyncController.cpp
     src/stems/Separator.cpp
-    src/speech/Whisper.cpp
+    src/speech/Recognizer.cpp
     src/hw/TotalMix.cpp
     src/video/Video.cpp
     src/fx/FxRegistry.cpp

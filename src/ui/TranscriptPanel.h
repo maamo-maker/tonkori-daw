@@ -3,7 +3,7 @@
 #include <JuceHeader.h>
 #include "ui/Theme.h"
 #include "speech/SpeechEdit.h"
-#include "speech/Whisper.h"
+#include "speech/Recognizer.h"
 
 /*  Clip > Speech-to-Text > Transcript...: search every transcript in the session (case, accents and punctuation
     do not count; type a phrase), each hit with its time, track and the words around it; a click goes there and
