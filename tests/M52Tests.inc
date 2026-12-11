@@ -143,7 +143,11 @@ namespace processtest
                 desc.category = "Effect"; desc.numInputChannels = desc.numOutputChannels = 2;
                 auto au = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, desc);
                 auto* ext = dynamic_cast<te::ExternalPlugin*> (au.get());
+                // it opens on the message thread: give it the time it needs
+                for (int waited = 0; ext != nullptr && ext->getAudioPluginInstance() == nullptr && waited < 20000; waited += 20)
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
                 auto* ai = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
+                check (ai != nullptr, "Process with Plug-in (Mac): Apple's AULowpass opens in this process, to be set");
                 if (ai != nullptr)
                 {
                     juce::AudioProcessorParameter* cutoff = ai->getParameters()[0];
