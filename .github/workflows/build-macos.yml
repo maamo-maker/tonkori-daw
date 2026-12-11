@@ -27,7 +27,7 @@ jobs:
     # the check main's protection rule requires: it fails when the build or the engine self-test fails
     name: self-tests
     runs-on: macos-15
-    timeout-minutes: 150
+    timeout-minutes: 180
 
     steps:
       - uses: actions/checkout@v4
@@ -168,7 +168,7 @@ jobs:
       - name: Robot tests on this Mac (every File menu function; every menu command and the mixer while playing; 3 minutes of random editing while playing; a plug-in in a process of its own, the app as its helper; the File menu again with freed memory scribbled)
         # Reported in robot.txt on the release; not yet a gate (first runs on the build Mac).
         continue-on-error: true
-        timeout-minutes: 60
+        timeout-minutes: 80
         run: |
           APP=$(find build -name "Tonkori DAW.app" -type d -maxdepth 4 | head -1)
           BIN="$APP/Contents/MacOS/Tonkori DAW"
@@ -192,7 +192,7 @@ jobs:
           set +e
           run_robot fm 480 --robot filemenu dir="$RUNNER_TEMP/robot-fm"; FM=$?
           run_robot menus 1200 --robot menus dir="$RUNNER_TEMP/robot-menus"; MN=$?
-          run_robot chaos 540 --robot chaos seconds=180 seed=${{ github.run_number }} dir="$RUNNER_TEMP/robot-chaos"; CH=$?
+          run_robot chaos 1260 --robot chaos seconds=900 seed=${{ github.run_number }} dir="$RUNNER_TEMP/robot-chaos"; CH=$?
           # a plug-in in a process of its own: the app starts itself a second time as the helper (a Tonkori Limiter, then
           # Apple's AULowpass): its sound, its window, its keys, a crash, a hang, a session saved and opened
           run_robot own 300 --robot ownprocess dir="$RUNNER_TEMP/robot-own"; OP=$?
