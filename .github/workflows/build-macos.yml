@@ -167,6 +167,8 @@ jobs:
 
       - name: Robot tests on this Mac (every File menu function; every menu command and the mixer while playing; 3 minutes of random editing while playing; a plug-in in a process of its own, the app as its helper; the File menu again with freed memory scribbled)
         # Reported in robot.txt on the release; not yet a gate (first runs on the build Mac).
+        # Soak branch only: the robots run even when the self-test failed (build-52's AULowpass checks); the job stays red.
+        if: always()
         continue-on-error: true
         timeout-minutes: 80
         run: |
