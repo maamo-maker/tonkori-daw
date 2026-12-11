@@ -207,7 +207,7 @@ namespace midicontroltest
         mc::Mapping c = a;
         c.target.param = "pan"; c.target.name = "Audio 1: Pan";
         map.set (c);
-        check (map.size() == 2 && map.find (g).size() == 1 && map.mappings()[0].target.param == "pan",
+        check (map.size() == 2 && map.find (g).size() == 1 && map.mappings()[(size_t) map.find (g)[0]].target.param == "pan",
                "MIDI learn map: learning a control again moves it to the new target (one control, one target)");
 
         auto tree = map.toValueTree();
@@ -233,7 +233,8 @@ namespace midicontroltest
         t2->setName ("Bass");
         auto lowPass = edit->getPluginCache().createNewPlugin (te::LowPassPlugin::xmlTypeName, {});
         t1->pluginList.insertPlugin (lowPass, 0, nullptr);
-        auto* cutoff = lowPass->getAutomatableParameterByID ("frequency");
+        auto* cutoff = lowPass->getAutomatableParameterByID ("frequency").get();
+        lowPass = nullptr;                                 // the track holds it (nothing may outlive the Edit)
         auto* vol = t1->getVolumePlugin()->volParam.get();
 
         mc::MidiLearn learn;
@@ -245,7 +246,7 @@ namespace midicontroltest
         vol->setNormalisedParameter (0.4f, juce::sendNotification);
         const bool takenWhileLearning = learn.handle ("Test Keys", cc (1, 7, 64));
         learn.processPending();
-        const auto* m1 = learn.map().findTarget (mc::Target::forParameter (*vol));
+        const auto* m1 = learn.map().findTarget (mc::MidiLearn::targetFor (*vol));
         check (takenWhileLearning && m1 != nullptr && m1->control.kind == mc::Kind::cc7 && m1->control.number == 7 && m1->control.input == "Test Keys"
                && std::abs (vol->getCurrentNormalisedValue() - 0.4f) < 1e-6f,
                "MIDI learn in a session: touch Lead's fader, move CC 7: mapped (and learning moves nothing)");
@@ -255,7 +256,7 @@ namespace midicontroltest
         learn.processPending();
         cutoff->setNormalisedParameter (0.5f, juce::sendNotification);
         learn.processPending();
-        const auto* m2 = learn.map().findTarget (mc::Target::forParameter (*cutoff));
+        const auto* m2 = learn.map().findTarget (mc::MidiLearn::targetFor (*cutoff));
         check (m2 != nullptr && m2->control.number == 74, "MIDI learn in a session: move CC 74 first, then touch the plug-in's cutoff: mapped");
 
         // a pad to mute
@@ -281,8 +282,10 @@ namespace midicontroltest
         check (allTaken && std::abs (vol->getCurrentNormalisedValue() - 1.0f) < 1e-6f,
                "MIDI learn: CC 7 swept up takes Lead's fader with it (picked up on the way) to the top; every message taken from the tracks");
         check (learn.gesturesBegun() == 1 && learn.gesturesEnded() == 1, "MIDI learn: one sweep is one touch of the fader (gesture begun and ended once), as automation recording needs");
+        const auto undoName = edit->getUndoManager().getUndoDescription();
         edit->getUndoManager().undo();
-        check (std::abs (vol->getCurrentNormalisedValue() - before) < 1e-6f, "MIDI learn: one undo takes the whole sweep back");
+        check (std::abs (vol->getCurrentNormalisedValue() - before) < 1e-6f, "MIDI learn: one undo takes the whole sweep back (" + undoName + ": "
+               + juce::String (before, 3) + " before, " + juce::String (vol->getCurrentNormalisedValue(), 3) + " after the undo)");
 
         learn.handle ("Test Keys", cc (1, 74, 127));
         learn.processPending();
@@ -318,9 +321,11 @@ namespace midicontroltest
                "MIDI learn: the three mappings are saved with the session; reopened, CC 7 moves Lead's fader");
 
         // a deleted target
-        auto plugins = te::getAudioTracks (*reopened)[0]->pluginList.getPlugins();
-        for (auto& pl : plugins)
-            if (dynamic_cast<te::LowPassPlugin*> (pl.get()) != nullptr) pl->deleteFromParent();
+        {
+            auto plugins = te::getAudioTracks (*reopened)[0]->pluginList.getPlugins();
+            for (auto& pl : plugins)
+                if (dynamic_cast<te::LowPassPlugin*> (pl) != nullptr) pl->deleteFromParent();
+        }
         bool missing = false;
         for (auto& m : learn.map().mappings())
             if (m.control.number == 74) missing = ! learn.isTargetPresent (m.target);
@@ -340,6 +345,7 @@ namespace midicontroltest
     {
         std::vector<Sent> out;
         const double sr = 48000.0;
+        edit.tempoSequence.toTime (te::BeatPosition());          // brings the engine's copy of the tempo map up to date, as the message thread does
         for (double t = from; t < to - 1e-12; )
         {
             const double end = std::min (to, t + block / sr);
