@@ -9,13 +9,14 @@ namespace tonkori::speech
 const std::vector<Model>& models()
 {
     // SHA-1s from whisper.cpp's models/README.md (v1.9.6). The Core ML encoders' SHA-256s were measured when
-    // fetched from the whisper.cpp project on the build Mac; an encoder whose hash is not known is not fetched.
+    // fetched from the whisper.cpp project on the build Mac (run 73, 11 December 2026); an encoder whose hash is not
+    // known (tiny.en's, the self-test's) is not fetched by the app, and that model runs on the CPU.
     static const std::vector<Model> m
     {
         { "tiny.en",             "Tiny, English only (75 MB): the fastest",            "c78c86eb1a8faa21b369bcd33207cc90d64ae9df", "tiny.en",        "", 75,  true,  0 },
-        { "base",                "Base, 99 languages (142 MB)",                        "465707469ff3a37a2b9b8d8f89f2f99de7299dac", "base",           "", 142, false, 0 },
-        { "small",               "Small, 99 languages (466 MB)",                       "55356645c2b361a969dfd0ef2c5a50d530afd8d5", "small",          "", 466, false, 0 },
-        { "large-v3-turbo-q5_0", "Large v3 Turbo, 99 languages (547 MB): the best",    "e050f7970618a659205450ad97eb95a18d69c9ee", "large-v3-turbo", "", 547, false, 0 },
+        { "base",                "Base, 99 languages (142 MB)",                        "465707469ff3a37a2b9b8d8f89f2f99de7299dac", "base",           "7e6ab77041942572f239b5b602f8aaa1c3ed29d73e3d8f20abea03a773541089", 142, false, 0 },
+        { "small",               "Small, 99 languages (466 MB)",                       "55356645c2b361a969dfd0ef2c5a50d530afd8d5", "small",          "de43fb9fed471e95c19e60ae67575c2bf09e8fb607016da171b06ddad313988b", 466, false, 0 },
+        { "large-v3-turbo-q5_0", "Large v3 Turbo, 99 languages (547 MB): the best",    "e050f7970618a659205450ad97eb95a18d69c9ee", "large-v3-turbo", "84bedfe895bd7b5de6e8e89a0803dfc5addf8c0c5bc4c937451716bf7cf7988a", 547, false, 0 },
     };
     return m;
 }
@@ -306,6 +307,8 @@ namespace
     {
         std::function<bool (double)> progress;
         std::atomic<bool> cancel { false };
+        std::atomic<double> fraction { 0.02 }, lastPoll { 0.0 };
+        std::mutex pollLock;
     };
 }
 
@@ -351,6 +354,7 @@ Result transcribe (const float* mono, juce::int64 numSamples, double sampleRate,
 
     Callbacks cb;
     cb.progress = progress;
+    if (progress && ! progress (0.02)) { res.cancelled = true; return res; }
     auto p = whisper_full_default_params (WHISPER_SAMPLING_BEAM_SEARCH);
     p.beam_search.beam_size = 5;
     const int cores = juce::SystemStats::getNumCpus();
@@ -365,10 +369,25 @@ Result transcribe (const float* mono, juce::int64 numSamples, double sampleRate,
     p.progress_callback = [] (whisper_context*, whisper_state*, int pct, void* user)
     {
         auto* c = static_cast<Callbacks*> (user);
-        if (c->progress && ! c->progress (0.02 + 0.98 * pct / 100.0)) c->cancel = true;
+        c->fraction = 0.02 + 0.98 * pct / 100.0;
+        if (c->progress && ! c->progress (c->fraction.load())) c->cancel = true;
     };
     p.progress_callback_user_data = &cb;
-    p.abort_callback = [] (void* user) { return static_cast<Callbacks*> (user)->cancel.load(); };
+    // Whisper reports progress only between its 30-second windows, so a short recording would hear no Cancel until
+    // it is done: the abort check, which Whisper polls all through its computation, asks too (every 50 ms at most)
+    p.abort_callback = [] (void* user)
+    {
+        auto* c = static_cast<Callbacks*> (user);
+        if (c->cancel.load()) return true;
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        if (c->progress && now - c->lastPoll.load() > 50.0 && c->pollLock.try_lock())
+        {
+            c->lastPoll = now;
+            if (! c->progress (c->fraction.load())) c->cancel = true;
+            c->pollLock.unlock();
+        }
+        return c->cancel.load();
+    };
     p.abort_callback_user_data = &cb;
 
     const int rc = whisper_full (l->ctx, p, pcm.data(), (int) pcm.size());
