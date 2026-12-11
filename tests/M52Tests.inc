@@ -1,0 +1,171 @@
+// Included by EngineSelfTest.cpp. Build 52: the defaults of the Build 50 prompt and Build 51's conditional rows.
+
+#include "../src/model/ClipProcess.h"
+
+namespace processtest
+{
+    // 52.1: offline processing with any plug-in. Process a clip through the Limiter (6 dB of gain, ceiling 0 dB,
+    // true peak off, 5 ms look-ahead, on a tone at -12 dB, so it never limits): the session plays exactly the gain
+    // times what it played, in time (its latency compensated), the clip keeps its place, length, fades and gain;
+    // the record holds the plug-in and its settings; the original stays in the Clip List; Undo and Revert to
+    // Unprocessed each put it back bit for bit; a trim into the handle after processing still plays processed audio.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace cp = tonkori::clipprocess;
+        namespace fx = tonkori::fx;
+        const double rate = 48000.0;
+        const auto folder = dir.getChildFile ("process");
+        folder.deleteRecursively(); folder.createDirectory();
+        auto edit = te::createEmptyEdit (engine, folder.getChildFile ("Process.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (1);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto tone = folder.getChildFile ("tone.wav");
+        {
+            juce::AudioBuffer<float> b (2, (int) (rate * 6));
+            for (int i = 0; i < b.getNumSamples(); ++i)
+            {
+                b.setSample (0, i, 0.25f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * i / rate));
+                b.setSample (1, i, 0.25f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 660.0 * i / rate + 0.4));
+            }
+            juce::WavAudioFormat w;
+            if (auto os = tone.createOutputStream())
+                if (std::unique_ptr<juce::AudioFormatWriter> wr (w.createWriterFor (os.get(), rate, 2, 32, {}, 0)); wr != nullptr)
+                { os.release(); wr->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+        }
+        auto* t = te::getAudioTracks (*edit)[0];
+        // 2 s to 4 s on the timeline, from 1 s into the file
+        auto clipPtr = t->insertWaveClip ("Take", tone, { { te::TimePosition::fromSeconds (2.0), te::TimePosition::fromSeconds (4.0) }, te::TimeDuration::fromSeconds (1.0) }, false);
+        auto* clip = clipPtr.get();
+        clip->setFadeIn (te::TimeDuration::fromSeconds (0.1));
+        clip->setFadeOut (te::TimeDuration::fromSeconds (0.2));
+        clip->setGainDB (-3.0f);
+        auto render = [&] (const juce::String& name) { return renderTracks (engine, *edit, { t }, folder.getChildFile (name + ".wav"), rate, 6.0); };
+        const auto before = render ("before");
+
+        // the Limiter, set in its window (here: its parameters)
+        auto proc = fx::makeLimiter();
+        juce::PluginDescription d;
+        proc->fillInPluginDescription (d);
+        auto lim = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+        auto* inst = fx::asTonkori (dynamic_cast<te::ExternalPlugin*> (lim.get())->getAudioPluginInstance());
+        auto set = [&] (const char* id, float v) { if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (inst->apvts.getParameter (id))) rp->setValueNotifyingHost (rp->convertTo0to1 (v)); };
+        set ("gain", 6.0f); set ("ceiling", 0.0f); set ("tp", 0.0f); set ("look", 5.0f);
+        const auto state = cp::stateOf (*lim);
+        inst->prepareToPlay (rate, 512);                 // the latency it reports when it runs
+        const int latency = inst->getLatencySamples();
+
+        auto& um = edit->getUndoManager();
+        const auto original = clip->getSourceFileReference().getFile();
+        auto r = cp::render (*clip, state, true, cp::newFileFor (*clip, cp::nameOf (state), folder.getChildFile ("Audio Files")));
+        check (r.ok(), "Process with Plug-in: the clip is rendered through the Limiter into a new file" + (r.error.isNotEmpty() ? " (" + r.error + ")" : juce::String()));
+        if (! r.ok()) return;
+        um.beginNewTransaction ("Process with Limiter");
+        cp::apply (*clip, r, state, true, &um);
+        const auto after = render ("after");
+        const double g = std::pow (10.0, 6.0 / 20.0);
+        double worst = 0, peak = 0;
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < before.getNumSamples(); ++i)
+            {
+                worst = std::max (worst, std::abs ((double) after.getSample (c, i) - g * before.getSample (c, i)));
+                peak = std::max (peak, std::abs ((double) before.getSample (c, i)));
+            }
+        std::cout << "        processed through the Limiter (" << latency << " samples of latency): the session plays " << juce::String (g, 5)
+                  << " x what it did, worst " << juce::String (20.0 * std::log10 (std::max (worst, 1e-12) / (g * peak)), 1) << " dB from it" << std::endl;
+        check (latency > 0 && worst < 1.0e-5, "Process with Plug-in: the session plays exactly 6 dB more of what it played, in time (the plug-in's "
+                                               + juce::String (latency) + "-sample latency compensated)");
+        const bool kept = std::abs (clip->getPosition().getStart().inSeconds() - 2.0) < 1e-9 && std::abs (clip->getPosition().getLength().inSeconds() - 2.0) < 1e-9
+                        && std::abs (clip->getFadeIn().inSeconds() - 0.1) < 1e-9 && std::abs (clip->getFadeOut().inSeconds() - 0.2) < 1e-9 && std::abs (clip->getGainDB() + 3.0f) < 1e-6f;
+        check (kept && clip->getSourceFileReference().getFile() == r.file && r.renderStart == 0.0 /* 1 s offset, 1 s handle */,
+               "Process with Plug-in: the clip plays the new file and keeps its place, length, fades and gain");
+        auto recs = cp::records (*clip);
+        check (recs.size() == 1 && recs[0][cp::pluginProp].toString() == "Limiter" && recs[0].getNumChildren() == 1
+               && cp::fileOf (*edit, recs[0][cp::originalProp]) == original,
+               "Process with Plug-in: the clip's record holds the plug-in with its settings and the file it played before");
+        bool listed = false;
+        for (auto& x : tonkori::cliplist::entries (*edit)) listed = listed || (x.wholeFile() && x.source == original);
+        check (listed, "Process with Plug-in: the original file is still in the Clip List");
+
+        // a trim into the handle still plays processed audio
+        um.beginNewTransaction ("trim");
+        clip->setStart (te::TimePosition::fromSeconds (1.5), false, false);
+        clip->setOffset (te::TimeDuration::fromSeconds (0.5));      // in sync: the new file starts at the original's 0 s, so 1.5 s plays its 0.5 s
+        clip->setLength (te::TimeDuration::fromSeconds (2.5), true);   // the same end, 4 s
+        const auto trimmed = render ("trimmed");
+        um.undo();
+        double tw = 0;
+        // 1.5 s to 2.0 s now plays the handle: it is the source's 0.5 s to 1.0 s, at 6 dB more (and -3 dB clip gain, the fade-in now from 1.5 s)
+        const int a0 = (int) (1.65 * rate), a1 = (int) (1.95 * rate);
+        for (int i = a0; i < a1; ++i)
+        {
+            const double src = 0.25 * std::sin (2.0 * juce::MathConstants<double>::pi * 440.0 * (i / rate - 1.0));
+            tw = std::max (tw, std::abs ((double) trimmed.getSample (0, i) - g * std::pow (10.0, -3.0 / 20.0) * src));
+        }
+        check (tw < 1.0e-4, "Process with Plug-in: trimmed half a second into its handle, the clip plays processed audio there (worst " + juce::String (tw, 6) + ")");
+
+        // Undo, then Redo and Revert to Unprocessed: each plays exactly what it did before
+        um.undo();
+        const auto undone = render ("undone");
+        double du = 0;
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < before.getNumSamples(); ++i) du = std::max (du, (double) std::abs (undone.getSample (c, i) - before.getSample (c, i)));
+        check (du == 0.0 && cp::records (*clip).isEmpty() && clip->getSourceFileReference().getFile() == original,
+               "Process with Plug-in: one Undo plays exactly what it did before, and the record goes");
+        um.redo();
+        um.beginNewTransaction ("Revert to Unprocessed");
+        cp::revertLast (*clip, &um);
+        const auto reverted = render ("reverted");
+        double dr = 0;
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < before.getNumSamples(); ++i) dr = std::max (dr, (double) std::abs (reverted.getSample (c, i) - before.getSample (c, i)));
+        check (dr == 0.0 && cp::records (*clip).isEmpty(), "Process with Plug-in: Revert to Unprocessed plays exactly what it did before");
+
+        // a third-party plug-in runs in the out-of-process host: on a Mac, Apple's AULowpass, its cutoff at its lowest
+        {
+            juce::AudioPluginFormatManager fm;
+            juce::addDefaultFormatsToManager (fm);
+            juce::PluginDescription desc;
+            for (auto* f : fm.getFormats())
+                if (f->getName() == "AudioUnit")
+                    for (auto& id : f->searchPathsForPlugins ({}, true, false))
+                        if (id.containsIgnoreCase ("aufx,lpas,appl")) { desc.fileOrIdentifier = id; break; }
+            if (desc.fileOrIdentifier.isEmpty()) check (true, "Process with Plug-in (Mac): Apple's AULowpass is not on this machine; its part is left out");
+            else
+            {
+                desc.pluginFormatName = "AudioUnit"; desc.name = desc.descriptiveName = "AULowpass"; desc.manufacturerName = "Apple";
+                desc.category = "Effect"; desc.numInputChannels = desc.numOutputChannels = 2;
+                auto au = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, desc);
+                auto* ext = dynamic_cast<te::ExternalPlugin*> (au.get());
+                auto* ai = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
+                if (ai != nullptr)
+                {
+                    juce::AudioProcessorParameter* cutoff = ai->getParameters()[0];
+                    for (auto* prm : ai->getParameters()) if (prm->getName (64).containsIgnoreCase ("cutoff")) { cutoff = prm; break; }
+                    cutoff->setValueNotifyingHost (0.0f);
+                }
+                const auto auState = cp::stateOf (*au);
+                auto ar = cp::render (*clip, auState, true, cp::newFileFor (*clip, "AULowpass", folder.getChildFile ("Audio Files")));
+                double inDb = -200, outDb = -200;
+                if (ar.ok())
+                {
+                    double ra = 0;
+                    const auto outBuf = readAll (ar.file, ra);
+                    auto rms = [] (const juce::AudioBuffer<float>& b, int a0, int a1) { double e = 0; for (int i = a0; i < a1; ++i) e += (double) b.getSample (0, i) * b.getSample (0, i); return 10.0 * std::log10 (e / std::max (1, a1 - a0) + 1e-30); };
+                    outDb = rms (outBuf, (int) (1.2 * rate), (int) (2.8 * rate));
+                    inDb = rms (before, (int) (2.2 * rate), (int) (3.8 * rate)) + 3.0;      // the clip's -3 dB gain taken off
+                }
+                check (ar.ok() && ar.ranInOwnProcess && outDb < inDb - 20.0,
+                       "Process with Plug-in (Mac): Apple's AULowpass runs in the out-of-process host and its settings go with it (the tone "
+                           + juce::String (outDb - inDb, 1) + " dB with its cutoff at its lowest)" + (ar.error.isNotEmpty() ? ": " + ar.error : juce::String()));
+                ar.file.deleteFile();
+            }
+        }
+
+        // saved and reopened, the record and its settings come back
+        um.undo();
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto again = te::loadEditFromFile (engine, folder.getChildFile ("Process.tracktionedit"));
+        auto* c2 = again != nullptr ? te::getAudioTracks (*again)[0]->getClips()[0] : nullptr;
+        check (c2 != nullptr && cp::records (*c2).size() == 1 && cp::records (*c2)[0].getChild (0).getNumProperties() > 0,
+               "Process with Plug-in: the record and the plug-in's settings are saved in the session");
+    }
+}

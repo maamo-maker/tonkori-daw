@@ -596,6 +596,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M36Tests.inc"
 #include "M37Tests.inc"
 #include "M38Tests.inc"
+#include "M52Tests.inc"
 #include "StemBench.inc"
 
 //==============================================================================
@@ -949,6 +950,11 @@ int main (int argc, char* argv[])
                 spotcomputetest::tests (engine, dir);
                 recordresettest::tests (engine, dir);
                 passdeletetest::tests (engine, dir);
+            }
+            if (all || only.contains ("69"))
+            {
+                std::cout << "[69] Build 52: the prompt's defaults and Build 51's conditional rows" << std::endl;
+                processtest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

@@ -12,6 +12,8 @@
 #include "model/AutoSnapshots.h"
 #include "ui/MultiExportDialog.h"
 #include "model/SpotCompute.h"
+#include "model/ClipProcess.h"
+#include "ui/ProcessPanel.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -92,6 +94,8 @@ namespace
             { Cmd::exportMulti,  "Export Mix in Several Formats...", "File", {} },
             { Cmd::abletonLink,  "Ableton Link",             "Transport", {} },
             { Cmd::computeSpotPositions, "Compute Spot Mic Positions...", "Track", {} },
+            { Cmd::processWithPlugin, "Process with Plug-in...", "Clip", {} },
+            { Cmd::revertUnprocessed, "Revert to Unprocessed",   "Clip", {} },
             { Cmd::exportStems,  "Export Stems...",          "File", { KP ('r', cmdKey | altKey, 0) } },
             { Cmd::exportVideo,  "Export Video...",          "File", { KP ('r', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::settings,     "Settings...",              "Tonkori", { KP (',', cmdKey, 0) } },
@@ -524,6 +528,7 @@ MainComponent::~MainComponent()
     clipListToolWindow = nullptr;
     linkFollower = nullptr;
     abletonLinkSync = nullptr;
+    clearProcessChain();
     autoPass = nullptr;
     if (listenOverlay) toggleListen();
     skinLight.shutdown();
@@ -748,6 +753,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     clipListToolWindow = nullptr;                                  // it lists the old session's clips
     linkFollower = nullptr;                                        // it listens to the old session
     abletonLinkSync = nullptr;                                     // it is the old session's Link connection
+    clearProcessChain();                                           // it holds a plug-in of the old session
     autoPass = nullptr; passWasPlaying = false;                    // it listens to the old session's parameters
     freezeGuard = nullptr;                                         // it listens to the old session
     powerWindow = nullptr;                                         // it shows the old session's tracks
@@ -5246,6 +5252,68 @@ void MainComponent::showBeatDetective()
     }), true);
 }
 
+void MainComponent::clearProcessChain()
+{
+    if (processPanel != nullptr) { auto* w = processPanel.getComponent(); processPanel = nullptr; w->setVisible (false); delete w; }
+    if (processChain != nullptr)
+        for (auto* p : processChain->getPlugins()) { tonkori::ui::hidePluginWindow (*p); p->deleteFromParent(); }
+    processChain = nullptr;
+    processChainState.removeAllChildren (nullptr);
+}
+
+void MainComponent::processWithPlugin()
+{
+    if (edit == nullptr) return;
+    juce::Array<te::EditItemID> ids;
+    for (auto* c : getSelectedClips()) if (dynamic_cast<te::AudioClipBase*> (c) != nullptr) ids.add (c->itemID);
+    if (ids.isEmpty()) { statusBar.flashMessage ("Process with Plug-in: select the audio clips to process"); return; }
+    clearProcessChain();
+    processChain = std::make_unique<te::PluginList> (*edit);
+    processChain->initialise (processChainState);
+    tonkori::ui::showAddPluginMenu (*edit, [this] { return processChain.get(); }, [] { return 0; }, this,
+                                    [safe = juce::Component::SafePointer<MainComponent> (this), ids]
+    {
+        if (safe == nullptr || safe->processChain == nullptr || safe->processChain->getPlugins().isEmpty()) return;
+        auto plugin = safe->processChain->getPlugins().getFirst();
+        const auto what = "Process " + juce::String (ids.size()) + (ids.size() == 1 ? " clip" : " clips") + " with " + plugin->getName();
+        safe->processPanel = tonkori::ui::showProcessPanel (std::make_unique<tonkori::ui::ProcessPanel> (what, tonkori::sandbox::canRunInOwnProcess (*plugin),
+            [safe, ids] (bool own) { if (safe != nullptr) safe->runProcessWithPlugin (ids, own); },
+            [safe] { if (safe != nullptr) juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->clearProcessChain(); }); }));
+    });
+}
+
+void MainComponent::runProcessWithPlugin (juce::Array<te::EditItemID> ids, bool ownProcess)
+{
+    namespace cp = tonkori::clipprocess;
+    if (edit == nullptr || processChain == nullptr || processChain->getPlugins().isEmpty()) return;
+    te::Plugin::Ptr plugin (processChain->getPlugins().getFirst());
+    tonkori::ui::hidePluginWindow (*plugin);
+    const auto state = cp::stateOf (*plugin);
+    const auto name = cp::nameOf (state);
+    plugin = nullptr;
+    processPanel = nullptr;
+    clearProcessChain();
+    if (! renderSourcesReady ("Process with Plug-in")) return;
+    auto& um = edit->getUndoManager();
+    um.beginNewTransaction ("Process with " + name);
+    int done = 0;
+    juce::String error;
+    for (auto id : ids)
+    {
+        auto* clip = dynamic_cast<te::AudioClipBase*> (te::findClipForID (*edit, id));
+        if (clip == nullptr) continue;
+        auto r = cp::render (*clip, state, ownProcess, cp::newFileFor (*clip, name, tonkori::consolidate::audioFolder (*edit)));
+        if (! r.ok()) { error = tonkori::progressWasCancelled() ? juce::String ("cancelled") : r.error; break; }
+        cp::apply (*clip, r, state, ownProcess && r.ranInOwnProcess, &um);
+        ++done;
+    }
+    if (view) view->changed();
+    if (error == "cancelled") statusBar.flashMessage ("Process with Plug-in cancelled: " + juce::String (done) + " processed before it (Undo puts them back)");
+    else if (error.isNotEmpty()) juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Process with Plug-in", error);
+    else statusBar.flashMessage (juce::String (done) + (done == 1 ? " clip" : " clips") + " processed with " + name
+                                 + ": each plays its new file; the originals stay in the Clip List (Undo, or Clip > Revert to Unprocessed, puts them back)");
+}
+
 void MainComponent::computeSpotMicPositions()
 {
     if (edit == nullptr) return;
@@ -7145,6 +7213,19 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::takeAutoSnapshot:  takeAutomationSnapshot(); break;
         case Cmd::exportMulti:       exportMixInSeveralFormats(); break;
         case Cmd::computeSpotPositions: computeSpotMicPositions(); break;
+        case Cmd::processWithPlugin: processWithPlugin(); break;
+        case Cmd::revertUnprocessed:
+        {
+            namespace cp = tonkori::clipprocess;
+            int n = 0;
+            edit->getUndoManager().beginNewTransaction ("Revert to Unprocessed");
+            for (auto* c : getSelectedClips())
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c)) n += cp::revertLast (*ac, &edit->getUndoManager()) ? 1 : 0;
+            statusBar.flashMessage (n == 0 ? juce::String ("Revert to Unprocessed: none of the selected clips has been processed")
+                                           : juce::String (n) + (n == 1 ? " clip plays" : " clips play") + " what it played before its last process");
+            if (view) view->changed();
+            break;
+        }
         case Cmd::abletonLink:
             if (abletonLinkSync != nullptr)
             {
@@ -7402,6 +7483,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::rename, Cmd::batchRename, Cmd::deactivate, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
             add (m, { Cmd::groupClips, Cmd::ungroupClips, Cmd::saveClipGroup, Cmd::insertLibraryItem }); m.addSeparator();
             add (m, { Cmd::replaceClip, Cmd::beatDetective }); m.addSeparator();
+            add (m, { Cmd::processWithPlugin, Cmd::revertUnprocessed }); m.addSeparator();
             add (m, { Cmd::overwriteOnDrop }); m.addSeparator();
             juce::PopupMenu fadesMenu;
             add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();

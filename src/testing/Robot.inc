@@ -5108,6 +5108,8 @@ private:
     int bdTracksBefore = 0; juce::Array<te::AudioTrack*> bdTracks;
     std::vector<tonkori::multiexport::Target> multiExportTargets; bool multiExportSeen = false;
     juce::File clapSpot, clapMain; int spTracksBefore = 0; tonkori::fx::Processor* spProc = nullptr;
+    int cpTracksBefore = 0; te::EditItemID cpClip; juce::File cpOriginal;
+    tonkori::ui::ProcessPanel* processPanelShown() { auto p = allById ("process.panel"); return p.isEmpty() ? nullptr : dynamic_cast<tonkori::ui::ProcessPanel*> (p.getFirst()); }
     double linkTempoBefore = 0;
     int asTracksBefore = 0; te::AudioTrack* asTrack = nullptr; std::vector<tonkori::autosnap::Point> asBefore; double asPlayStart = 0;
     te::AudioTrack* prA = nullptr; te::AudioTrack* prB = nullptr; int prTracksBefore = 0;
@@ -5894,6 +5896,67 @@ private:
                asTrack = nullptr;
                return why;
            }, 900);
+        S ("Clip > Process with Plug-in: the plug-in menu, then the Limiter's window and the Process panel beside it", [this]
+           {
+               cpTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (cpTracksBefore + 1);
+               auto* t = tracks()[cpTracksBefore];
+               auto c = t->insertWaveClip ("To process", tone, { { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (3.0) }, te::TimeDuration::fromSeconds (1.0) }, false);
+               cpClip = c->itemID;
+               cpOriginal = tone;
+               mc.selectionManager.selectOnly (c.get());
+               tonkori::ui::insertMenuHook() = [this] (const juce::PopupMenu& m)
+               {
+                   tonkori::ui::insertMenuHook() = nullptr;
+                   const juce::PopupMenu menu (m);
+                   juce::MessageManager::callAsync ([this, menu] { runMenuItem (menu, "Limiter"); });
+               };
+               invoke (Cmd::processWithPlugin);
+           },
+           [this]
+           {
+               tonkori::ui::insertMenuHook() = nullptr;
+               return processPanelShown() != nullptr ? juce::String() : juce::String ("no Process panel");
+           }, 1200);
+        S ("Process with Plug-in: Process pressed: the clip plays a new file, with the Limiter's record; one Undo puts the original back", [this]
+           {
+               if (auto* p = processPanelShown()) p->run();
+           },
+           [this]
+           {
+               juce::String why;
+               auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (*edit(), cpClip));
+               if (c == nullptr) return juce::String ("the clip is gone");
+               const auto recs = tonkori::clipprocess::records (*c);
+               if (recs.size() != 1 || recs[0][tonkori::clipprocess::pluginProp].toString() != "Limiter") why << recs.size() << " process records; ";
+               if (c->getSourceFileReference().getFile() == cpOriginal) why << "it still plays the original; ";
+               if (processPanelShown() != nullptr) why << "the panel is still open; ";
+               invoke (Cmd::undo);
+               if (c->getSourceFileReference().getFile() != cpOriginal || ! tonkori::clipprocess::records (*c).isEmpty()) why << "Undo left it processed; ";
+               return why;
+           }, 4000);
+        S ("Process with Plug-in again, then Cancel: nothing changes and the plug-in is let go", [this]
+           {
+               if (auto* c = te::findClipForID (*edit(), cpClip)) mc.selectionManager.selectOnly (c);
+               tonkori::ui::insertMenuHook() = [this] (const juce::PopupMenu& m)
+               {
+                   tonkori::ui::insertMenuHook() = nullptr;
+                   const juce::PopupMenu menu (m);
+                   juce::MessageManager::callAsync ([this, menu] { runMenuItem (menu, "Limiter"); if (auto* p = processPanelShown()) p->dismiss(); });
+               };
+               invoke (Cmd::processWithPlugin);
+           },
+           [this]
+           {
+               tonkori::ui::insertMenuHook() = nullptr;
+               juce::String why;
+               auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (*edit(), cpClip));
+               if (c == nullptr || c->getSourceFileReference().getFile() != cpOriginal) why << "the clip changed; ";
+               if (processPanelShown() != nullptr) why << "the panel is still open; ";
+               if (mc.processChain != nullptr && ! mc.processChain->getPlugins().isEmpty()) why << "the plug-in is still held; ";
+               while (tracks().size() > cpTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 1500);
         S ("Track > Compute Spot Mic Positions on a clap (Apply pressed): the Spot Aligner's spot is where the clap puts it", [this]
            {
                spTracksBefore = tracks().size();
