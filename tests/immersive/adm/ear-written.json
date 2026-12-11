@@ -1,0 +1,312 @@
+{
+ "bits": 24,
+ "channels": 8,
+ "first": [
+  [
+   0.03920042982106564,
+   0.2674513181985996,
+   0.2307913578499982,
+   -0.1963310475744066,
+   0.06117046608572794,
+   -0.13344527881685242,
+   0.20190265201361798,
+   0.2787946794980382
+  ],
+  [
+   0.18258764536233488,
+   -0.2514636816339113,
+   -0.16498293459212,
+   -0.10433389000104547,
+   -0.2793828582027982,
+   0.14287223134901897,
+   -0.08823050120240464,
+   0.27057913191069743
+  ],
+  [
+   -0.01705026829841951,
+   -0.2948583715985264,
+   0.20227077034363394,
+   0.12651778775665615,
+   -0.14831806997276187,
+   -0.13511337460438902,
+   0.07331121841802817,
+   0.1400969195481443
+  ],
+  [
+   0.289394293951308,
+   -0.11390901969778773,
+   -0.08953178996226668,
+   -0.13210441256814154,
+   -0.16226651218730356,
+   0.23334792057847029,
+   -0.19218757059425956,
+   0.02177369854136688
+  ],
+  [
+   -0.0567315884508596,
+   -0.13113762511463464,
+   0.18759407849241239,
+   0.1870548948114985,
+   -0.012108446610980822,
+   -0.20990934490076837,
+   0.16339184801481343,
+   -0.2812674380859659
+  ],
+  [
+   0.10871852740270226,
+   0.03679466686185203,
+   -0.18516769232364802,
+   -0.11193467520888749,
+   0.22053470856365068,
+   -0.06413329412141969,
+   -0.019701483214078334,
+   -0.2102390778349731
+  ],
+  [
+   0.28500357687515937,
+   -0.14055313355364007,
+   -0.002748132079617033,
+   -0.22807934618942097,
+   -0.045803552365726516,
+   -0.2610278440747075,
+   -0.20428910306562223,
+   0.11110164059420116
+  ],
+  [
+   0.13165785451625042,
+   0.2782014940025203,
+   -0.26422134211317805,
+   -0.29682127199426556,
+   0.24928680053792007,
+   0.2415758659334023,
+   -0.018213751103133096,
+   0.11851788979982016
+  ]
+ ],
+ "form": "RIFF",
+ "frames": 4800,
+ "items": [
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": 30.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "urn:itu:bs:2051:0:speaker:M+030"
+      }
+     ],
+     "name": "FrontLeft"
+    },
+    {
+     "blocks": [
+      {
+       "azimuth": -30.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "urn:itu:bs:2051:0:speaker:M-030"
+      }
+     ],
+     "name": "FrontRight"
+    },
+    {
+     "blocks": [
+      {
+       "azimuth": 0.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "urn:itu:bs:2051:0:speaker:M+000"
+      }
+     ],
+     "name": "FrontCentre"
+    },
+    {
+     "blocks": [
+      {
+       "azimuth": 0.0,
+       "distance": 1.0,
+       "elevation": -30.0,
+       "label": "urn:itu:bs:2051:0:speaker:LFE"
+      }
+     ],
+     "name": "LowFrequencyEffects"
+    },
+    {
+     "blocks": [
+      {
+       "azimuth": 110.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "urn:itu:bs:2051:0:speaker:M+110"
+      }
+     ],
+     "name": "SurroundLeft"
+    },
+    {
+     "blocks": [
+      {
+       "azimuth": -110.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "urn:itu:bs:2051:0:speaker:M-110"
+      }
+     ],
+     "name": "SurroundRight"
+    }
+   ],
+   "common": true,
+   "object": "Bed 5.1",
+   "tracks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "type": "DirectSpeakers"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": 30.0,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 1.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.05,
+       "elevation": 0.0,
+       "gain": 0.7,
+       "height": 5.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 20.0,
+       "zones": []
+      },
+      {
+       "azimuth": -60.0,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.8,
+       "divergence": 0.4,
+       "divergenceRange": 30.0,
+       "duration": 0.05,
+       "elevation": 15.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.01,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.05,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": [
+        {
+         "cartesian": false,
+         "maxX": 180.0,
+         "maxY": 10.0,
+         "maxZ": 0.0,
+         "minX": 100.0,
+         "minY": -10.0,
+         "minZ": 0.0
+        }
+       ]
+      }
+     ],
+     "name": "Polar Mover"
+    }
+   ],
+   "common": false,
+   "object": "Polar Mover",
+   "tracks": [
+    6
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "cartesian": true,
+       "channelLock": true,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.05,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": 0.3,
+       "rtime": 0.0,
+       "screenRef": true,
+       "width": 0.0,
+       "x": -0.5,
+       "y": 0.5,
+       "z": 0.0,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.1,
+       "divergence": 0.2,
+       "divergenceRange": 0.4,
+       "duration": 0.05,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.05,
+       "screenRef": false,
+       "width": 0.2,
+       "x": 0.25,
+       "y": -0.75,
+       "z": 0.5,
+       "zones": [
+        {
+         "cartesian": true,
+         "maxX": -0.8,
+         "maxY": 1.0,
+         "maxZ": 1.0,
+         "minX": -1.0,
+         "minY": -1.0,
+         "minZ": -1.0
+        }
+       ]
+      }
+     ],
+     "name": "Cartesian Mover"
+    }
+   ],
+   "common": false,
+   "object": "Cartesian Mover",
+   "tracks": [
+    7
+   ],
+   "type": "Objects"
+  }
+ ],
+ "rate": 48000,
+ "sums": [
+  -13.558950967663643,
+  0.6923062434561524,
+  -2.3503131091967937,
+  18.407529164258143,
+  29.894847380500718,
+  7.494065820463399,
+  -4.981410978008624,
+  0.5192443751388067
+ ]
+}

@@ -1,0 +1,188 @@
+#pragma once
+
+#include "PointSourcePanner.h"
+
+/*  Tonkori Immersive, phase 2 (Build 53): BS.2127's polar extent panner (section 7.3.8 and 7.3.9).
+
+    Ported from EAR's ear/core/objectbased/extent.py and gain_calc.py's PolarExtentHandler (BSD-3-Clause-Clear,
+    Copyright (c) 2018 British Broadcasting Corporation and EBU) and libear's src/object_based/polar_extent.cpp
+    (Apache-2.0, Copyright 2019 The libear Authors).
+
+    Configure (off the audio thread) pans a fixed spread of virtual sources over the sphere, 37 rows 5 degrees apart.
+    Per block, the extent's weighting function (a rounded rectangle in azimuth and elevation around the source, faded
+    over 10 degrees) weights those virtual sources' gains; the result is mixed with the point-source gains below 10
+    degrees of extent. Distance widens the extent towards the listener; depth averages two distances. No allocation.
+
+    The soak (Build 53, group 79): a virtual source further from the source's direction than the extent's reach and its
+    fade has no weight, so one dot product sets it aside before the trigonometry. The gains are the same, bit for bit
+    (the sum skips only terms that were zero), at a fraction of the cost for the sizes objects usually have. */
+
+namespace tonkori::immersive::render
+{
+    class PolarExtent
+    {
+    public:
+        static constexpr double fadeWidth = 10.0;   // degrees
+
+        void configure (const PointSourcePanner& p)
+        {
+            panner = &p;
+            n = p.numChannels();
+            positions.clear();
+            const int rows = 37;
+            for (int r = 0; r < rows; ++r)
+            {
+                const double el = -90.0 + 180.0 * r / (rows - 1);
+                const double radius = std::cos (radians (el));
+                int points = (int) std::nearbyint (radius * 2.0 * (rows - 1));
+                if (points == 0) points = 1;
+                for (int k = 0; k < points; ++k) positions.push_back (cart (360.0 / points * k, el, 1.0));
+            }
+            results.assign (positions.size() * (size_t) n, 0.0);
+            std::vector<double> scratch ((size_t) p.scratchSize() + 8);
+            for (size_t i = 0; i < positions.size(); ++i)
+                if (! p.handle (positions[i], results.data() + i * (size_t) n, scratch.data()))
+                    std::fill (results.begin() + (long) (i * (size_t) n), results.begin() + (long) ((i + 1) * (size_t) n), 0.0);
+        }
+
+        /** Doubles of scratch that handle needs. */
+        int scratchSize() const { return 3 * n + panner->scratchSize() + 8; }
+
+        /** EAR's PolarExtentHandler.extent_mod: the extent seen from `distance`. */
+        static double extentMod (double extent, double distance)
+        {
+            const double minSize = 0.2;
+            const double size = interp (extent, { 0.0, 360.0 }, { minSize, 1.0 });
+            const double extent1 = 4.0 * degrees (std::atan2 (size, 1.0));
+            return interp (4.0 * degrees (std::atan2 (size, distance)), { 0.0, extent1, 360.0 }, { 0.0, extent, 360.0 });
+        }
+
+        /** Gains for a source at `position` with width, height (degrees) and depth into `out` (n). With `cull` false,
+            every virtual source is weighed (phase 2's evaluation: the self-test's reference). */
+        void handle (const V3& position, double width, double height, double depth, double* out, double* scratch, bool cull = true) const
+        {
+            const double distance = norm (position);
+            double* pv = scratch;
+            double* acc = scratch + n;
+            double* rest = scratch + 2 * n;
+            if (depth != 0)
+            {
+                const double ds[2] { std::max (0.0, distance + depth / 2.0), std::max (0.0, distance - depth / 2.0) };
+                for (int i = 0; i < n; ++i) acc[i] = 0;
+                for (double d : ds)
+                {
+                    calcPvSpread (position, extentMod (width, d), extentMod (height, d), pv, rest, cull);
+                    for (int i = 0; i < n; ++i) acc[i] += pv[i] * pv[i];
+                }
+                for (int i = 0; i < n; ++i) out[i] = std::sqrt (acc[i] / 2.0);
+            }
+            else
+            {
+                calcPvSpread (position, extentMod (width, distance), extentMod (height, distance), out, rest, cull);
+            }
+        }
+
+        /** EAR's calc_pv_spread. */
+        void calcPvSpread (const V3& position, double width, double height, double* out, double* scratch, bool cull = true) const
+        {
+            const double spread = interp (std::max (width, height), { 0.0, fadeWidth }, { 0.0, 1.0 });
+            const double point = 1.0 - spread;
+            double* tmp = scratch;
+            double* panScratch = scratch + n;
+            for (int i = 0; i < n; ++i) out[i] = 0;
+            if (point > 1e-10)
+            {
+                if (! panner->handle (position, tmp, panScratch)) for (int i = 0; i < n; ++i) tmp[i] = std::numeric_limits<double>::quiet_NaN();
+                for (int i = 0; i < n; ++i) out[i] += point * tmp[i] * tmp[i];
+            }
+            if (spread > 1e-10)
+            {
+                spreadGains (position, std::max (width, fadeWidth / 2.0), std::max (height, fadeWidth / 2.0), tmp, cull);
+                for (int i = 0; i < n; ++i) out[i] += spread * tmp[i] * tmp[i];
+            }
+            for (int i = 0; i < n; ++i) out[i] = std::sqrt (out[i]);
+        }
+
+    private:
+        /** The virtual sources weighted by the extent's shape (EAR's get_weight_func and panning_values_for_weight). */
+        void spreadGains (const V3& position, double widthDeg, double heightDeg, double* out, bool cull) const
+        {
+            double width = radians (widthDeg) / 2.0, height = radians (heightDeg) / 2.0;
+
+            // basis vectors that rotate (0, 1, 0) onto the source
+            const V3 sp = safeNorm (position);
+            double az = azimuth (sp);
+            const double el = elevation (sp);
+            if (std::abs (el) > 90.0 - 1e-5) az = 0;
+            V3 basis[3];
+            localCoordinateSystem (az, el, basis);
+
+            const double circleRadius = std::min (width, height);
+            V3 flipped[3] { basis[0], basis[1], basis[2] };
+            if (height > width)
+            {
+                std::swap (width, height);
+                flipped[0] = basis[2]; flipped[2] = basis[0];
+            }
+            // widen so that a wide source meets itself at the back
+            const double widthFull = pi + height;
+            const double widthMod = interp (width, { 0.0, pi / 2.0, pi }, { 0.0, pi / 2.0, widthFull });
+            width = interp (height, { 0.0, pi / 4.0, pi / 2.0, pi }, { widthMod, widthMod, width, width });
+
+            const double circlePos = width - circleRadius;
+            V3 circles[2];
+            for (int k = 0; k < 2; ++k)
+            {
+                const double a = k == 0 ? -circlePos : circlePos;
+                circles[k] = flipped[0] * std::sin (a) + flipped[1] * std::cos (a);
+            }
+
+            const double fade = radians (fadeWidth);
+
+            // the reach: a virtual source with weight is within width + fade of the source's direction (flipped[1]).
+            // In the band, |azimuth| <= circlePos and |elevation| < circleRadius + fade; at the ends, within
+            // circleRadius + fade of a circle's centre, itself circlePos from the source: either way under
+            // circlePos + circleRadius + fade = width + fade. A margin of 1e-9 radians keeps every source whose
+            // weight could round to non-zero; near the back of the sphere (reach within 0.01 of pi) nothing is set aside.
+            const double reach = width + fade + 1.0e-9;
+            const double cosReach = cull && reach < pi - 0.01 ? std::cos (reach) : -2.0;
+
+            for (int i = 0; i < n; ++i) out[i] = 0;
+            const size_t count = positions.size();
+            for (size_t v = 0; v < count; ++v)
+            {
+                const V3& p = positions[v];
+                const double c1 = std::clamp (dot (p, flipped[1]), -1.0, 1.0);
+                if (c1 < cosReach) continue;
+                double d;
+                const double c0 = std::clamp (dot (p, flipped[0]), -1.0, 1.0), c2 = std::clamp (dot (p, flipped[2]), -1.0, 1.0);
+                const double vaz = std::atan2 (c0, c1);
+                if (std::abs (vaz) <= circlePos)
+                {
+                    d = std::abs (std::asin (c2)) - circleRadius;
+                }
+                else
+                {
+                    const double d0 = std::acos (std::clamp (dot (p, circles[0]), -1.0, 1.0)), d1 = std::acos (std::clamp (dot (p, circles[1]), -1.0, 1.0));
+                    d = std::min (d0, d1) - circleRadius;
+                }
+                double w;
+                if (d <= 0) w = 1.0;
+                else if (d >= fade) w = 0.0;
+                else w = interp (d, { 0.0, fade }, { 1.0, 0.0 });
+                if (w == 0.0) continue;
+                const double* r = results.data() + v * (size_t) n;
+                for (int i = 0; i < n; ++i) out[i] += w * r[i];
+            }
+            double s = 0;
+            for (int i = 0; i < n; ++i) s += out[i] * out[i];
+            s = std::sqrt (s);
+            for (int i = 0; i < n; ++i) out[i] /= s;
+        }
+
+        const PointSourcePanner* panner = nullptr;
+        int n = 0;
+        std::vector<V3> positions;
+        std::vector<double> results;
+    };
+}

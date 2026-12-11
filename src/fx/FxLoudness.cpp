@@ -1,4 +1,5 @@
 #include "MeterKit.h"
+#include "../immersive/LoudnessWeights.h"
 #include "FxProcessors.h"
 #include "../engine/Loudness.h"
 
@@ -58,6 +59,11 @@ namespace tonkori::fx
                 l.add (floatParam ("vuRef", "0 VU at", { -24.0f, 0.0f, 0.5f }, -18.0f, [] (float v, int) { return juce::String (v, 1) + " dBFS"; }));
                 l.add (choiceParam ("span", "History", { "2 minutes", "10 minutes", "30 minutes", "1 hour", "2 hours" }, 0));
                 l.add (choiceParam ("units", "Show", { "LUFS", "LU (relative to target)" }, 0));
+                // Tonkori Immersive, phase 8: the layout whose BS.1770 weights apply (Auto: from the channel count)
+                juce::StringArray layouts { "Auto (from the channel count)" };
+                for (auto& p : tonkori::immersive::presets()) layouts.add (p.id);
+                layouts.add ("Unweighted (every channel 1.0)");
+                l.add (choiceParam ("layout", "Layout", layouts, 0));
                 return l;
             }
 
@@ -71,8 +77,26 @@ namespace tonkori::fx
 
             void prepare (double r, int, int ch) override
             {
-                core.prepare (r, juce::jmin (ch, tonkori::loudness::LoudnessCore::maxChannels));
+                const int n = juce::jmin (ch, tonkori::loudness::LoudnessCore::maxChannels);
+                core.prepare (r, n);
+                // each layout's weights made here, so the audio thread only copies them
+                layoutWeights.clear();
+                layoutWeights.push_back (tonkori::immersive::loudnessWeightsForChannels (n));
+                for (auto& p : tonkori::immersive::presets()) layoutWeights.push_back (tonkori::immersive::loudnessWeights (p));
+                layoutWeights.push_back (std::vector<double> ((size_t) n, 1.0));
+                weightsInUse = -1;
+                applyLayout();
                 meter.prepare (r, ch);
+            }
+
+            void applyLayout()
+            {
+                const int i = juce::jlimit (0, (int) layoutWeights.size() - 1, (int) raw ("layout"));
+                if (i != weightsInUse && ! layoutWeights.empty())
+                {
+                    core.setWeights (layoutWeights[(size_t) i]);
+                    weightsInUse = i;
+                }
             }
 
             void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
@@ -83,6 +107,7 @@ namespace tonkori::fx
                     if (auto* ph = getPlayHead())
                         if (auto pos = ph->getPosition()) measure = pos->getIsPlaying();
                 if (! measure) return;
+                applyLayout();
                 core.process (io.getArrayOfReadPointers(), io.getNumChannels(), io.getNumSamples(), [this] (double ms, float tp)
                 {
                     int s1, n1, s2, n2;
@@ -128,6 +153,8 @@ namespace tonkori::fx
 
         private:
             tonkori::loudness::LoudnessCore core;
+            std::vector<std::vector<double>> layoutWeights;      // Auto, the presets, Unweighted
+            int weightsInUse = -1;
             struct Block { double ms; float tp; };
             std::array<Block, 512> blocks {};
             juce::AbstractFifo fifo { 512 };
@@ -261,12 +288,12 @@ namespace tonkori::fx
         public:
             explicit LoudnessPanel (LoudnessCheck& p)
                 : proc (p), graph (p), gonio (p.meter),
-                  standard (p, "standard"), ppmType (p, "ppm"), span (p, "span"), units (p, "units"),
+                  standard (p, "standard"), ppmType (p, "ppm"), span (p, "span"), units (p, "units"), layoutChoice (p, "layout"),
                   playing (p, "playing", "Only while playing"),
                   target (p, "target", "Target"), tol (p, "tol", "Tolerance"), maxTp (p, "maxTp", "TP limit"), vuRef (p, "vuRef", "0 VU")
             {
                 for (auto* c : std::initializer_list<juce::Component*> { &integrated, &shortTerm, &momentary, &lra, &truePk, &mMax, &sMax,
-                                                                          &graph, &gonio, &corr, &ppmBars, &vuBars, &tpBars, &standard, &ppmType, &span, &units, &playing,
+                                                                          &graph, &gonio, &corr, &ppmBars, &vuBars, &tpBars, &standard, &ppmType, &span, &units, &layoutChoice, &playing,
                                                                           &target, &tol, &maxTp, &vuRef, &reset, &exportReport, &status })
                     addAndMakeVisible (c);
                 integrated.title = "Integrated"; integrated.unit = "LUFS"; integrated.large = true;
@@ -315,7 +342,9 @@ namespace tonkori::fx
                 const int kw = knobs.getWidth() / 4;
                 target.setBounds (knobs.removeFromLeft (kw)); tol.setBounds (knobs.removeFromLeft (kw)); maxTp.setBounds (knobs.removeFromLeft (kw)); vuRef.setBounds (knobs);
                 controls.removeFromLeft (10);
-                ppmType.setBounds (controls.removeFromTop (24).removeFromLeft (150));
+                auto ppmRow = controls.removeFromTop (24);
+                ppmType.setBounds (ppmRow.removeFromLeft (150)); ppmRow.removeFromLeft (8);
+                layoutChoice.setBounds (ppmRow.removeFromLeft (240));            // the layout's BS.1770 weights (Tonkori Immersive)
                 status.setBounds (controls);
                 r.removeFromBottom (8);
 
@@ -351,7 +380,7 @@ namespace tonkori::fx
             Goniometer gonio;
             CorrelationBar corr;
             BarMeters ppmBars, vuBars, tpBars;
-            Choice standard, ppmType, span, units;
+            Choice standard, ppmType, span, units, layoutChoice;
             Toggle playing;
             Knob target, tol, maxTp, vuRef;
             juce::TextButton reset, exportReport;

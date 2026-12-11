@@ -1,0 +1,2322 @@
+{
+ "bits": 24,
+ "channels": 24,
+ "first": [
+  [
+   -0.2976495382368014,
+   -0.22783294055854567,
+   0.21148934501282513,
+   0.04111552728599635,
+   -0.07598389100836409,
+   -0.2974052783733938,
+   0.06934238306789196,
+   0.11574794241761475
+  ],
+  [
+   -0.06344259541542475,
+   0.06059242017178776,
+   0.07782996628641681,
+   -0.12387515591086816,
+   0.280387673424205,
+   0.08798647975760457,
+   -0.17362501306831993,
+   0.08561743326394955
+  ],
+  [
+   0.08712042416577627,
+   0.2335343639295535,
+   -0.1957038874273166,
+   -0.05517292680417619,
+   -0.05013573767372819,
+   0.28230169800540184,
+   0.2615819289185916,
+   0.21819236495403826
+  ],
+  [
+   0.24739065735228746,
+   0.04610169483443437,
+   -0.23096456896836387,
+   -0.16319729843107444,
+   0.12172760030360226,
+   -0.18423821738221852,
+   -0.006817460872824296,
+   -0.19503941476814923
+  ],
+  [
+   0.26075366267605576,
+   0.22623553588813972,
+   -0.024043682103595983,
+   0.12872530564371415,
+   0.03621268704088772,
+   0.25603905392158677,
+   -0.2383160875220403,
+   -0.25325730481830894
+  ],
+  [
+   -0.14898552286452327,
+   -0.0026091340314309632,
+   0.036101822388389396,
+   -0.24196901821720818,
+   -0.202898884165154,
+   0.04872787579630325,
+   -0.2709546412175466,
+   0.22538581197092675
+  ],
+  [
+   -0.055123931780330156,
+   -0.034363631530240954,
+   -0.25493028818729974,
+   -0.04689932428590349,
+   0.20408382464454466,
+   0.08665503104389084,
+   -0.24192455314690509,
+   0.16359557671494207
+  ],
+  [
+   -0.17790820335247556,
+   0.2383829639414506,
+   0.25647917467107473,
+   -0.18120934739224284,
+   0.20093669902523745,
+   -0.25755491942821973,
+   0.28787461374695467,
+   0.26104894412147334
+  ],
+  [
+   0.22608318639793235,
+   -0.2647948580735753,
+   -0.10898174154540796,
+   0.26661363442106656,
+   0.2841611247254759,
+   0.05364359064621814,
+   0.22904649127083912,
+   0.07004047275072012
+  ],
+  [
+   -0.0819538929407469,
+   0.26703408563543385,
+   0.07828331926862231,
+   0.1963167424579552,
+   -0.04883921728601662,
+   -0.2447171502968252,
+   0.22332718650426703,
+   -0.16049863821251847
+  ],
+  [
+   -0.020338656942684285,
+   -0.11348654192525648,
+   -0.026266697200143005,
+   -0.16998448014074327,
+   -0.08321119346752089,
+   0.25314477123555795,
+   -0.05725074496874153,
+   -0.025167706628764466
+  ],
+  [
+   -0.228845504384697,
+   -0.052573806354261204,
+   0.01634252266198667,
+   -0.12599517416896513,
+   0.15757038087491762,
+   -0.13181342265765936,
+   0.15717865910275686,
+   -0.09831012467266616
+  ],
+  [
+   0.04191327594676923,
+   0.2431892446505123,
+   0.1218350078862915,
+   0.08452082687864625,
+   -0.25593498419940286,
+   0.0018974544879739865,
+   0.03347802561259575,
+   -0.08999467968877312
+  ],
+  [
+   0.08064056404120494,
+   0.10581458876306876,
+   0.26010397197055485,
+   0.2176906129945055,
+   0.24950698012196781,
+   -0.023229482558904,
+   -0.2009095193039798,
+   0.01777076933035485
+  ],
+  [
+   0.22992518304886617,
+   0.10091675530871812,
+   -0.1594606828046659,
+   -0.2126115813984372,
+   0.21774890634404495,
+   0.22142651336509148,
+   -0.17065717824187018,
+   0.026919129719630445
+  ],
+  [
+   0.22848823410132338,
+   0.1464407618571236,
+   0.0775872561439581,
+   0.20727732268301519,
+   -0.23600402307558335,
+   0.09131837979774235,
+   -0.265250595241856,
+   0.175249359041376
+  ],
+  [
+   -0.06238604335618536,
+   0.015576483676014385,
+   -0.20020213129545825,
+   -0.21970632311181104,
+   -0.18887891636835533,
+   -0.13823749282807027,
+   -0.16749765485497176,
+   0.0002130270258220465
+  ],
+  [
+   0.06758178086063633,
+   -0.160327334443013,
+   0.19957103724134412,
+   0.013014794947480554,
+   0.13388706849659307,
+   -0.2592637847976428,
+   0.23377468988593697,
+   0.1829332331339399
+  ],
+  [
+   -0.07613421394040751,
+   0.015105249298244632,
+   0.04615796162580987,
+   0.009096265923531762,
+   -0.2126444831662754,
+   0.07376862451656158,
+   -0.06897533762160989,
+   0.21989813088156354
+  ],
+  [
+   -0.07829476336178343,
+   -0.08194888614998891,
+   -0.16064002044677977,
+   -0.1965929504147709,
+   -0.08051897055136806,
+   -0.23930767051072963,
+   0.05762482376394555,
+   0.2669792493557035
+  ],
+  [
+   -0.07164908309567965,
+   0.19554283565793462,
+   0.0027629140332834762,
+   0.11988605497909248,
+   0.027194145583408543,
+   0.03681362114115013,
+   -0.005066753037780885,
+   0.0032184127829566933
+  ],
+  [
+   -0.010503650963741656,
+   0.2881497488200365,
+   0.2690637432412795,
+   -0.2547884291158234,
+   0.17294909631599145,
+   -0.09056903011429669,
+   0.03587663601358366,
+   -0.12120021834376077
+  ],
+  [
+   -0.13638354973596928,
+   0.12498547136610405,
+   0.257491261660011,
+   0.05503011405826975,
+   0.22103979838368873,
+   -0.060994393944072,
+   -0.12379278228196887,
+   -0.021163466115411058
+  ],
+  [
+   -0.2516004147053259,
+   0.030575636693911157,
+   0.05122542991941332,
+   0.0034397844600420548,
+   0.2660073359021349,
+   0.05986572025605682,
+   0.0859929425707987,
+   0.07924962988491414
+  ]
+ ],
+ "form": "BW64",
+ "frames": 48000,
+ "items": [
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": 30.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "urn:itu:bs:2051:0:speaker:M+030"
+      }
+     ],
+     "name": "FrontLeft"
+    },
+    {
+     "blocks": [
+      {
+       "azimuth": -30.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "urn:itu:bs:2051:0:speaker:M-030"
+      }
+     ],
+     "name": "FrontRight"
+    },
+    {
+     "blocks": [
+      {
+       "azimuth": 0.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "urn:itu:bs:2051:0:speaker:M+000"
+      }
+     ],
+     "name": "FrontCentre"
+    },
+    {
+     "blocks": [
+      {
+       "azimuth": 0.0,
+       "distance": 1.0,
+       "elevation": -30.0,
+       "label": "urn:itu:bs:2051:0:speaker:LFE"
+      }
+     ],
+     "name": "LowFrequencyEffects"
+    },
+    {
+     "blocks": [
+      {
+       "azimuth": 90.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "urn:itu:bs:2051:0:speaker:M+090"
+      }
+     ],
+     "name": "SideLeft"
+    },
+    {
+     "blocks": [
+      {
+       "azimuth": -90.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "urn:itu:bs:2051:0:speaker:M-090"
+      }
+     ],
+     "name": "SideRight"
+    },
+    {
+     "blocks": [
+      {
+       "azimuth": 135.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "urn:itu:bs:2051:0:speaker:M+135"
+      }
+     ],
+     "name": "BackLeftMid"
+    },
+    {
+     "blocks": [
+      {
+       "azimuth": -135.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "urn:itu:bs:2051:0:speaker:M-135"
+      }
+     ],
+     "name": "BackRightMid"
+    }
+   ],
+   "common": true,
+   "object": "Bed 7.1",
+   "tracks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "type": "DirectSpeakers"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.3,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 0.5,
+       "height": 0.1,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.2,
+       "x": 0.8,
+       "y": 0.0,
+       "z": -0.2,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.3,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 0.5,
+       "height": 0.1,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.2,
+       "x": 0.692820323027551,
+       "y": 0.39999999999999997,
+       "z": -0.1,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.3,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 0.5,
+       "height": 0.1,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.2,
+       "x": 0.40000000000000013,
+       "y": 0.6928203230275509,
+       "z": 0.0,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.3,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 0.5,
+       "height": 0.1,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.2,
+       "x": 4.898587196589413e-17,
+       "y": 0.8,
+       "z": 0.10000000000000003,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.3,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 0.5,
+       "height": 0.1,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.2,
+       "x": -0.39999999999999986,
+       "y": 0.692820323027551,
+       "z": 0.2,
+       "zones": []
+      }
+     ],
+     "name": "Object 1"
+    }
+   ],
+   "common": false,
+   "object": "Object 1",
+   "tracks": [
+    8
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": 22.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.5,
+       "divergenceRange": 45.0,
+       "duration": 0.2,
+       "elevation": -20.0,
+       "gain": 1.0,
+       "height": 10.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 30.0,
+       "zones": []
+      },
+      {
+       "azimuth": 52.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.5,
+       "divergenceRange": 45.0,
+       "duration": 0.2,
+       "elevation": -10.0,
+       "gain": 1.0,
+       "height": 10.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 30.0,
+       "zones": []
+      },
+      {
+       "azimuth": 82.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.5,
+       "divergenceRange": 45.0,
+       "duration": 0.2,
+       "elevation": 0.0,
+       "gain": 1.0,
+       "height": 10.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 30.0,
+       "zones": []
+      },
+      {
+       "azimuth": 112.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.5,
+       "divergenceRange": 45.0,
+       "duration": 0.2,
+       "elevation": 10.0,
+       "gain": 1.0,
+       "height": 10.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 30.0,
+       "zones": []
+      },
+      {
+       "azimuth": 142.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.5,
+       "divergenceRange": 45.0,
+       "duration": 0.2,
+       "elevation": 20.0,
+       "gain": 1.0,
+       "height": 10.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 30.0,
+       "zones": []
+      }
+     ],
+     "name": "Object 2"
+    }
+   ],
+   "common": false,
+   "object": "Object 2",
+   "tracks": [
+    9
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.25,
+       "divergenceRange": 0.3,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.5656854249492381,
+       "y": 0.565685424949238,
+       "z": -0.2,
+       "zones": [
+        {
+         "cartesian": true,
+         "maxX": -0.5,
+         "maxY": 0.0,
+         "maxZ": 1.0,
+         "minX": -1.0,
+         "minY": -1.0,
+         "minZ": -1.0
+        }
+       ]
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.25,
+       "divergenceRange": 0.3,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.2070552360820166,
+       "y": 0.7727406610312547,
+       "z": -0.1,
+       "zones": [
+        {
+         "cartesian": true,
+         "maxX": -0.5,
+         "maxY": 0.0,
+         "maxZ": 1.0,
+         "minX": -1.0,
+         "minY": -1.0,
+         "minZ": -1.0
+        }
+       ]
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.25,
+       "divergenceRange": 0.3,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.2070552360820167,
+       "y": 0.7727406610312547,
+       "z": 0.0,
+       "zones": [
+        {
+         "cartesian": true,
+         "maxX": -0.5,
+         "maxY": 0.0,
+         "maxZ": 1.0,
+         "minX": -1.0,
+         "minY": -1.0,
+         "minZ": -1.0
+        }
+       ]
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.25,
+       "divergenceRange": 0.3,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.565685424949238,
+       "y": 0.5656854249492381,
+       "z": 0.10000000000000003,
+       "zones": [
+        {
+         "cartesian": true,
+         "maxX": -0.5,
+         "maxY": 0.0,
+         "maxZ": 1.0,
+         "minX": -1.0,
+         "minY": -1.0,
+         "minZ": -1.0
+        }
+       ]
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.25,
+       "divergenceRange": 0.3,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.7727406610312546,
+       "y": 0.2070552360820168,
+       "z": 0.2,
+       "zones": [
+        {
+         "cartesian": true,
+         "maxX": -0.5,
+         "maxY": 0.0,
+         "maxZ": 1.0,
+         "minX": -1.0,
+         "minY": -1.0,
+         "minZ": -1.0
+        }
+       ]
+      }
+     ],
+     "name": "Object 3"
+    }
+   ],
+   "common": false,
+   "object": "Object 3",
+   "tracks": [
+    10
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": 67.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": [
+        {
+         "cartesian": false,
+         "maxX": 180.0,
+         "maxY": 40.0,
+         "maxZ": 0.0,
+         "minX": 100.0,
+         "minY": -10.0,
+         "minZ": 0.0
+        }
+       ]
+      },
+      {
+       "azimuth": 97.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": [
+        {
+         "cartesian": false,
+         "maxX": 180.0,
+         "maxY": 40.0,
+         "maxZ": 0.0,
+         "minX": 100.0,
+         "minY": -10.0,
+         "minZ": 0.0
+        }
+       ]
+      },
+      {
+       "azimuth": 127.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 0.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": [
+        {
+         "cartesian": false,
+         "maxX": 180.0,
+         "maxY": 40.0,
+         "maxZ": 0.0,
+         "minX": 100.0,
+         "minY": -10.0,
+         "minZ": 0.0
+        }
+       ]
+      },
+      {
+       "azimuth": 157.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": [
+        {
+         "cartesian": false,
+         "maxX": 180.0,
+         "maxY": 40.0,
+         "maxZ": 0.0,
+         "minX": 100.0,
+         "minY": -10.0,
+         "minZ": 0.0
+        }
+       ]
+      },
+      {
+       "azimuth": -172.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": [
+        {
+         "cartesian": false,
+         "maxX": 180.0,
+         "maxY": 40.0,
+         "maxZ": 0.0,
+         "minX": 100.0,
+         "minY": -10.0,
+         "minZ": 0.0
+        }
+       ]
+      }
+     ],
+     "name": "Object 4"
+    }
+   ],
+   "common": false,
+   "object": "Object 4",
+   "tracks": [
+    11
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "cartesian": true,
+       "channelLock": true,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": 0.5,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 4.898587196589413e-17,
+       "y": 0.8,
+       "z": -0.2,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": true,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": 0.5,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.39999999999999986,
+       "y": 0.692820323027551,
+       "z": -0.1,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": true,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": 0.5,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.692820323027551,
+       "y": 0.39999999999999997,
+       "z": 0.0,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": true,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": 0.5,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.8,
+       "y": 9.797174393178826e-17,
+       "z": 0.10000000000000003,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": true,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": 0.5,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.6928203230275509,
+       "y": -0.40000000000000013,
+       "z": 0.2,
+       "zones": []
+      }
+     ],
+     "name": "Object 5"
+    }
+   ],
+   "common": false,
+   "object": "Object 5",
+   "tracks": [
+    12
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": 112.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": true,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": 142.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": true,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": 172.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 0.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": true,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -157.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": true,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -127.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": true,
+       "width": 0.0,
+       "zones": []
+      }
+     ],
+     "name": "Object 6"
+    }
+   ],
+   "common": false,
+   "object": "Object 6",
+   "tracks": [
+    13
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.565685424949238,
+       "y": 0.5656854249492381,
+       "z": -0.2,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.7727406610312546,
+       "y": 0.2070552360820168,
+       "z": -0.1,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.7727406610312547,
+       "y": -0.20705523608201665,
+       "z": 0.0,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.5656854249492381,
+       "y": -0.565685424949238,
+       "z": 0.10000000000000003,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.2070552360820165,
+       "y": -0.7727406610312547,
+       "z": 0.2,
+       "zones": []
+      }
+     ],
+     "name": "Object 7"
+    }
+   ],
+   "common": false,
+   "object": "Object 7",
+   "tracks": [
+    14
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": 157.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -172.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -142.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 0.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -112.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -82.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      }
+     ],
+     "name": "Object 8"
+    }
+   ],
+   "common": false,
+   "object": "Object 8",
+   "tracks": [
+    15
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.8,
+       "y": 9.797174393178826e-17,
+       "z": -0.2,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.6928203230275509,
+       "y": -0.40000000000000013,
+       "z": -0.1,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.40000000000000036,
+       "y": -0.6928203230275507,
+       "z": 0.0,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -1.4695761589768238e-16,
+       "y": -0.8,
+       "z": 0.10000000000000003,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.40000000000000013,
+       "y": -0.6928203230275509,
+       "z": 0.2,
+       "zones": []
+      }
+     ],
+     "name": "Object 9"
+    }
+   ],
+   "common": false,
+   "object": "Object 9",
+   "tracks": [
+    16
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": -157.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -127.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -97.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 0.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -67.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -37.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      }
+     ],
+     "name": "Object 10"
+    }
+   ],
+   "common": false,
+   "object": "Object 10",
+   "tracks": [
+    17
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.5656854249492381,
+       "y": -0.565685424949238,
+       "z": -0.2,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -0.2070552360820165,
+       "y": -0.7727406610312547,
+       "z": -0.1,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.20705523608201626,
+       "y": -0.7727406610312548,
+       "z": 0.0,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.5656854249492379,
+       "y": -0.5656854249492381,
+       "z": 0.10000000000000003,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.7727406610312547,
+       "y": -0.20705523608201656,
+       "z": 0.2,
+       "zones": []
+      }
+     ],
+     "name": "Object 11"
+    }
+   ],
+   "common": false,
+   "object": "Object 11",
+   "tracks": [
+    18
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": -112.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -82.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -52.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 0.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -22.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": 7.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      }
+     ],
+     "name": "Object 12"
+    }
+   ],
+   "common": false,
+   "object": "Object 12",
+   "tracks": [
+    19
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "x": -1.4695761589768238e-16,
+       "y": -0.8,
+       "z": -0.2,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.40000000000000013,
+       "y": -0.6928203230275509,
+       "z": -0.1,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.6928203230275507,
+       "y": -0.40000000000000036,
+       "z": 0.0,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.8,
+       "y": -1.9594348786357652e-16,
+       "z": 0.10000000000000003,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.6928203230275509,
+       "y": 0.4,
+       "z": 0.2,
+       "zones": []
+      }
+     ],
+     "name": "Object 13"
+    }
+   ],
+   "common": false,
+   "object": "Object 13",
+   "tracks": [
+    20
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": -67.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -37.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -7.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 0.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": 22.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": 52.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.05,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      }
+     ],
+     "name": "Object 14"
+    }
+   ],
+   "common": false,
+   "object": "Object 14",
+   "tracks": [
+    21
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.5656854249492379,
+       "y": -0.5656854249492381,
+       "z": -0.2,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.7727406610312547,
+       "y": -0.20705523608201656,
+       "z": -0.1,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.7727406610312548,
+       "y": 0.2070552360820162,
+       "z": 0.0,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.5656854249492381,
+       "y": 0.5656854249492379,
+       "z": 0.10000000000000003,
+       "zones": []
+      },
+      {
+       "cartesian": true,
+       "channelLock": false,
+       "depth": 0.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "x": 0.2070552360820166,
+       "y": 0.7727406610312547,
+       "z": 0.2,
+       "zones": []
+      }
+     ],
+     "name": "Object 15"
+    }
+   ],
+   "common": false,
+   "object": "Object 15",
+   "tracks": [
+    22
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": -22.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": 7.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": -10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.2,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": 37.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 0.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.4,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": 67.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 10.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.6,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": 97.5,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 0.9,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.2,
+       "elevation": 20.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.8,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      }
+     ],
+     "name": "Object 16"
+    }
+   ],
+   "common": false,
+   "object": "Object 16",
+   "tracks": [
+    23
+   ],
+   "type": "Objects"
+  }
+ ],
+ "rate": 48000,
+ "sums": [
+  48.274355682653876,
+  5.643918948640696,
+  70.1999747991532,
+  -65.18307676113568,
+  -2.0376229331043874,
+  -33.43565612264349,
+  4.59275073918711,
+  37.47322314658442,
+  7.194926761976089,
+  -19.804985857604258,
+  20.40074353226942,
+  15.779928181162866,
+  -27.212125326648383,
+  -64.09880424723679,
+  0.1346686046920489,
+  13.018089773427214,
+  -1.0187282584581752,
+  24.647704082453743,
+  53.399002838015875,
+  -19.458186085007906,
+  -7.276244315653361,
+  30.29955617184116,
+  26.34561840839605,
+  13.352433365873502
+ ]
+}

@@ -4,6 +4,7 @@
 #include "../model/TrackSafe.h"
 #include "../model/SoloModes.h"
 #include "../model/LinkGroups.h"
+#include "../model/ParamUndo.h"
 #include "Theme.h"
 #include "PluginMenu.h"
 #include "Material.h"
@@ -490,16 +491,42 @@ public:
         fader.setNormalisableRange (faderlaw::range());            // the Tonkori fader: 0 dB at three quarters of the travel
         fader.getProperties().set ("tkFader", t == nullptr ? "master" : tonkori::routing::isBus (*t) ? "bus" : "channel");
         fader.setDoubleClickReturnValue (true, 0.0);
-        fader.onDragStart = [this] { vs.edit.getUndoManager().beginNewTransaction ("Fader"); };
-        fader.onValueChange = [this] { if (auto* vp = volumePlugin()) vp->setVolumeDb ((float) fader.getValue()); };
+        // a drag (or a double-click to 0 dB) is one undo step; a change from the menu is one too (the engine keeps the
+        // level outside the undo history, so the move itself is recorded: model/ParamUndo.h)
+        fader.onDragStart = [this]
+        {
+            vs.edit.getUndoManager().beginNewTransaction ("Fader");
+            if (auto* vp = volumePlugin()) faderGesture.begin (*vp->volParam);
+        };
+        fader.onDragEnd = [this] { faderGesture.end (vs.edit.getUndoManager()); };
+        fader.onValueChange = [this]
+        {
+            if (auto* vp = volumePlugin())
+            {
+                if (faderGesture.isActive()) vp->setVolumeDb ((float) fader.getValue());
+                else tonkori::paramundo::set (*vp->volParam, levelPosition ((float) fader.getValue()), vs.edit.getUndoManager());
+            }
+        };
         addAndMakeVisible (fader);
 
         pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         pan.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         pan.setRange (-1.0, 1.0, 0.01);
         pan.setDoubleClickReturnValue (true, 0.0);
-        pan.onDragStart = [this] { vs.edit.getUndoManager().beginNewTransaction ("Pan"); };
-        pan.onValueChange = [this] { if (auto* vp = volumePlugin()) vp->setPan ((float) pan.getValue()); };
+        pan.onDragStart = [this]
+        {
+            vs.edit.getUndoManager().beginNewTransaction ("Pan");
+            if (auto* vp = volumePlugin()) panGesture.begin (*vp->panParam);
+        };
+        pan.onDragEnd = [this] { panGesture.end (vs.edit.getUndoManager()); };
+        pan.onValueChange = [this]
+        {
+            if (auto* vp = volumePlugin())
+            {
+                if (panGesture.isActive()) vp->setPan ((float) pan.getValue());
+                else tonkori::paramundo::set (*vp->panParam, panPosition ((float) pan.getValue()), vs.edit.getUndoManager());
+            }
+        };
         addAndMakeVisible (pan);
         // right-click on the fader or the pan: the channel's menu (0 dB, centre, and the rest), not a jump to the click
         fader.onRightClick = pan.onRightClick = [this] (const juce::MouseEvent&) { showStripMenu(); };
@@ -512,7 +539,8 @@ public:
             if (auto* vp = volumePlugin())
             {
                 vs.edit.getUndoManager().beginNewTransaction ("Fader");
-                vp->setVolumeDb (db.getText().startsWithIgnoreCase ("-inf") ? -100.0f : juce::jlimit (-100.0f, 6.0f, db.getText().getFloatValue()));
+                tonkori::paramundo::set (*vp->volParam, levelPosition (db.getText().startsWithIgnoreCase ("-inf") ? -100.0f : juce::jlimit (-100.0f, 6.0f, db.getText().getFloatValue())),
+                                         vs.edit.getUndoManager());
             }
         };
         db.setTooltip ("Double-click to type a level");
@@ -1006,6 +1034,11 @@ public:
 private:
     juce::Label name, db;
     tonkori::ui::FineSlider fader, pan;
+    tonkori::paramundo::Gesture faderGesture, panGesture;         // a drag in progress, recorded as one undo step when it ends
+
+    // the values VolumeAndPanPlugin's setVolumeDb and setPan would set
+    static float levelPosition (float db) { return juce::jlimit (0.0f, 1.0f, te::decibelsToVolumeFaderPosition (db)); }
+    static float panPosition (float p)    { return (p >= -0.005f && p <= 0.005f) ? 0.0f : juce::jlimit (-1.0f, 1.0f, p); }
     juce::TextButton mute { "M" }, solo { "S" }, arm { "R" }, addInsert, addSend, output;
     juce::OwnedArray<InsertSlot> inserts;
     juce::OwnedArray<SendRow> sendSliders;
