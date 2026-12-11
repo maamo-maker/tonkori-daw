@@ -48,6 +48,19 @@ namespace tonkori::midictl
             return c;
         }
 
+        /** The MIDI inputs a control surface uses (Build 56). Everything from them is taken from the tracks, as
+            Pro Tools does with a port assigned to a surface. */
+        static void setSurfacePorts (const juce::StringArray& names)
+        {
+            const juce::SpinLock::ScopedLockType sl (portLock());
+            surfacePortList() = names;
+        }
+        static bool isSurfacePort (const juce::String& name)
+        {
+            const juce::SpinLock::ScopedLockType sl (portLock());
+            return surfacePortList().contains (name);
+        }
+
         MidiLearn()
         {
             current().store (this);
@@ -325,11 +338,15 @@ namespace tonkori::midictl
         bool applying = false;
 
         static std::atomic<MidiLearn*>& current() { static std::atomic<MidiLearn*> c { nullptr }; return c; }
+        static juce::SpinLock& portLock() { static juce::SpinLock l; return l; }
+        static juce::StringArray& surfacePortList() { static juce::StringArray a; return a; }
 
         static bool filter (te::MidiInputDevice& device, const juce::MidiMessage& m)
         {
+            const auto name = device.getName();
+            if (isSurfacePort (name)) return true;                 // a control surface's port (Build 56): never a track's input
             if (auto* self = current().load (std::memory_order_acquire))
-                return self->handle (device.getName(), m);
+                return self->handle (name, m);
             return false;
         }
 

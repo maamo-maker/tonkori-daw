@@ -199,8 +199,14 @@ namespace Cmd
     {
         midiLearnWindow = 0x5a00, midiLearnOnOff, midiClockOut
     };
+    // Build 56: control surfaces (HUI, Mackie Control)
+    enum : juce::CommandID
+    {
+        controlSurfaces = 0x5b00
+    };
 }
 namespace tonkori::midictl { class MidiLearn; }
+namespace tonkori::surfaces { class Manager; struct Config; }
 
 //==============================================================================
 /** Example plugin-window behaviour plus the job runner Tracktion needs for renders. */
@@ -488,6 +494,12 @@ private:
     void midiControlSessionOpened();
     void showMidiLearn (bool startLearning);
     void showMidiClockOut();
+    // Build 56: control surfaces (MainSurfaces.inc)
+    std::unique_ptr<tonkori::surfaces::Manager> surfaceManager;
+    std::unique_ptr<ToolWindow> surfacesWindow;
+    void setUpSurfaces();
+    juce::StringArray applySurfaces (const std::vector<tonkori::surfaces::Config>&);
+    void showSurfaces();
     std::vector<tonkori::rec::Spec> recorderSpecs();
     void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);
     void startRecorders (bool withRecord);
