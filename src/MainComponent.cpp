@@ -5105,6 +5105,7 @@ void MainComponent::updateTapChannels()
 void MainComponent::showSettings (int tab)
 {
     settingsWindow = std::make_unique<ToolWindow> ("Tonkori Settings", new tui::SettingsComponent (*this, tab), true);
+    settingsWindow->setResizeLimits (780, 520, 4000, 3000);          // every tab fits across the top
     settingsWindow->setVisible (true);
     settingsWindow->toFront (true);
 }
