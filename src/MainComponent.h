@@ -46,6 +46,7 @@
 #include "dsd/DsdSession.h"
 #include "ui/RecordersWindow.h"
 #include "ui/TranscriptPanel.h"
+#include "ui/ImmersiveMonitorSection.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
 #include "PluginScanner.h"
@@ -209,6 +210,8 @@ namespace Cmd
 
     // MusicXML (Build 52, lane C): numbered in lane C's block
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
+    // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
+    enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -523,6 +526,12 @@ private:
     juce::Array<te::WaveAudioClip*> fieldGuideClips();
     // Speech-to-Text (Clip > Speech-to-Text; MainSpeech.inc)
     std::unique_ptr<ToolWindow> transcriptWindow;
+    // Tonkori Immersive's monitor section (phase 6; MainFoldown.inc)
+    std::unique_ptr<ToolWindow> immersiveMonitorWindow;
+    tonkori::ui::ImmersiveMonitorSection* immersiveMonitorSection = nullptr;     // owned by immersiveMonitorWindow
+    tonkori::immersive::engine::MonitorPlugin* immersiveMonitor (bool make);
+    void showImmersiveMonitorSection();
+    void closeImmersiveMonitorSection();
     tonkori::ui::TranscriptPanel* transcriptPanel = nullptr;
     const tonkori::speech::Model& speechModelChosen();
     void fetchSpeechModel (const tonkori::speech::Model&, std::function<void()> then);

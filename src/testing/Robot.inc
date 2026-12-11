@@ -5066,6 +5066,7 @@ private:
         buildRightClickSteps();
         buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
         #include "RobotSpeech.inc"
+        #include "RobotFoldown.inc"
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
     #include "RobotMidiControl.inc"

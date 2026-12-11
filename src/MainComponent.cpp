@@ -384,6 +384,8 @@ namespace
             { Cmd::windowConfigStore1 + 8,  "Store Window Configuration 9",  "Window", {} },
             { Cmd::windowConfigRecall1 + 9, "Recall Window Configuration 10", "Window", {} },
             { Cmd::windowConfigStore1 + 9,  "Store Window Configuration 10",  "Window", {} },
+            // Tonkori Immersive phase 6 (Build 54, lane B)
+            { Cmd::immersiveMonitorSection, "Tonkori Immersive Monitor Section", "Window", {} },
         };
         return t;
     }
@@ -631,6 +633,7 @@ MainComponent::~MainComponent()
     pluginService = nullptr;
     loudnessWindow = nullptr;
     videoWindow = nullptr;
+    closeImmersiveMonitorSection();
     markerWindow = nullptr;
     cdWindow = nullptr;
     cdContent = nullptr;
@@ -792,6 +795,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     arrange = nullptr;
     toolbar = nullptr;
     videoWindow = nullptr;
+    closeImmersiveMonitorSection();
     markerWindow = nullptr;
     cdWindow = nullptr;
     cdContent = nullptr;
@@ -892,6 +896,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     if (const auto said = tonkori::immersive::scene::unreadableMessage (*edit, 0); said.isNotEmpty())
         statusBar.flashMessage (said);
     videoWindow = nullptr;
+    closeImmersiveMonitorSection();
     markerWindow = nullptr;
     cdWindow = nullptr;
     cdContent = nullptr;
@@ -7048,6 +7053,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::midiClockOut:    info.setTicked (midiClockWindow != nullptr && midiClockWindow->isVisible()); break;
         case Cmd::transcriptWindow: info.setTicked (transcriptWindow != nullptr && transcriptWindow->isVisible()); break;
         case Cmd::transcriptLane:  info.setTicked (tonkori::speech::laneShown (*edit)); break;
+        case Cmd::immersiveMonitorSection: info.setTicked (immersiveMonitorWindow != nullptr && immersiveMonitorWindow->isVisible()); break;
         case Cmd::runRecorders:    info.setTicked (recorderBank.isRunning()); break;
         case Cmd::recLock:         info.setTicked (props().getBoolValue ("tkRecLock", false)); break;
         case Cmd::recordLock:      info.setTicked (tonkori::safe::transportLocked (*edit)); break;
@@ -7165,6 +7171,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::transcribeClips:   transcribeSelectedClips(); break;
         case Cmd::separateByWord:    separateSelectedByWord(); break;
         case Cmd::transcriptWindow:  showTranscript (false); break;
+        case Cmd::immersiveMonitorSection: showImmersiveMonitorSection(); break;
         case Cmd::findInTranscripts: showTranscript (true); break;
         case Cmd::transcriptLane:    tonkori::speech::setLaneShown (*edit, ! tonkori::speech::laneShown (*edit)); if (view) view->changed(); break;
         case Cmd::runRecorders:  if (recorderBank.isRunning()) stopRecorders(); else startRecorders (false); break;
@@ -8055,6 +8062,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSeparator();
             }
             add (m, { Cmd::contentBrowser, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::immersiveMonitorSection });
             break;
         case 10:  // Help
         {
@@ -8094,4 +8102,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainSpeech.inc"
 #include "MainWindowConfigs.inc"
 #include "MainMusicXml.inc"
+#include "MainFoldown.inc"
 #include "testing/Robot.inc"
