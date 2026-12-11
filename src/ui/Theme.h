@@ -591,6 +591,13 @@ namespace tonkori::ui
                 g.drawFittedText (b.getButtonText(), leftIndent, yIndent, textWidth, b.getHeight() - yIndent * 2, juce::Justification::centred, 2);
         }
 
+        /** A tab as wide as its name in the tab font, with room either side (the default measured a smaller font, so
+            the names ran into each other). */
+        int getTabButtonBestWidth (juce::TabBarButton& b, int) override
+        {
+            return juce::roundToInt (juce::GlyphArrangement::getStringWidth (font (12.5f, true), b.getButtonText())) + 36;
+        }
+
         void drawTabButton (juce::TabBarButton& b, juce::Graphics& g, bool over, bool) override
         {
             auto r = b.getActiveArea().toFloat();

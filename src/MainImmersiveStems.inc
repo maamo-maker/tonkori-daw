@@ -11,8 +11,8 @@ void MainComponent::exportImmersiveStems()
     if (tonkori::immersive::engine::speakerBus (*edit) == nullptr)
     {
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Tonkori Immersive Stems",
-                                                "This session has no Tonkori Immersive speaker bus yet: make a track an object or a bed first "
-                                                "(the Track menu's Tonkori Immersive items). Its objects and beds then play through the speaker bus, which these stems are made from.");
+                                                "This session has no Tonkori Immersive speaker bus yet. Select a track and choose Track > Tonkori Immersive > "
+                                                "Make Object (or one of the Make Bed items): its objects and beds play through the speaker bus, which these stems are made from.");
         return;
     }
     if (edit->getLength() <= te::TimeDuration()) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Tonkori Immersive Stems", "The session is empty."); return; }

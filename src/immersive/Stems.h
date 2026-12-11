@@ -467,7 +467,7 @@ namespace tonkori::immersive::stems
     {
         Result r;
         auto* bus = engine::speakerBus (edit);
-        if (bus == nullptr) { r.error = "This session has no Tonkori Immersive speaker bus yet: make a track an object or a bed first."; return r; }
+        if (bus == nullptr) { r.error = "This session has no Tonkori Immersive speaker bus yet: select a track and choose Track > Tonkori Immersive > Make Object (or a Make Bed item) first."; return r; }
         std::vector<const Layout*> chosen;
         for (auto& id : o.layouts)
         {
