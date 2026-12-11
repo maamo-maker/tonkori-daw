@@ -358,6 +358,14 @@ namespace
             { Cmd::recordSafeToggle,     "Record Safe (Selected Tracks)",        "Track", {} },
             { Cmd::trackComment,         "Track Comment...",                     "Track", {} },
             { Cmd::duplicateTracks,      "Duplicate Selected Tracks",            "Track", {} },
+            // Recording and DSD (lane B)
+            { Cmd::showRecorders,         "Recorders...",                   "Record", {} },
+            { Cmd::runRecorders,          "Run Recorders Now",              "Record", {} },
+            { Cmd::exportDsd,             "Export Mix as DSD...",           "File", {} },
+            { Cmd::fieldExpand,           "Expand Channels to New Tracks",  "Clip", {} },
+            { Cmd::fieldExpandByNumber,   "Expand Channels to New Tracks by Number", "Clip", {} },
+            { Cmd::fieldMatches,          "Show Field Recorder Matches",    "Clip", {} },
+            { Cmd::fieldFolder,           "Choose Field Recordings Folder...", "Clip", {} },
         };
         return t;
     }
@@ -490,6 +498,7 @@ MainComponent::MainComponent()
     spectralCache = std::make_unique<tonkori::ui::spectral::Cache> (engine);
     spectralCache->addChangeListener (this);
     engine.getDeviceManager().deviceManager.addAudioCallback (&bgRecorder);
+    engine.getDeviceManager().deviceManager.addAudioCallback (&recorderBank);   // Record > Recorders
     engine.getDeviceManager().deviceManager.addAudioCallback (&clockWatch);   // the interface's clock, against the Mac's
     sync = std::make_unique<tonkori::sync::SyncController> (engine, props());
     statusBar.syncText = [this] { return syncStatusText(); };
@@ -607,6 +616,10 @@ MainComponent::~MainComponent()
     midiEditorWindow = nullptr;
     clipDock = nullptr;
     engine.getDeviceManager().deviceManager.removeAudioCallback (&bgRecorder);
+    engine.getDeviceManager().deviceManager.removeAudioCallback (&recorderBank);
+    recorderBank.stop();
+    tonkori::rec::Bank::waitForFinishing (30000);                  // a pass stopped just before quitting: its files get their headers
+    recordersWindow = nullptr;
     engine.getDeviceManager().deviceManager.removeAudioCallback (&clockWatch);
     bgRecorder.stopRecording();
     if (spectralCache) spectralCache->removeChangeListener (this);
@@ -1966,6 +1979,7 @@ bool MainComponent::readableHere (const juce::File& f)
 bool MainComponent::importFile (const juce::File& source, std::optional<te::TimePosition> at, te::AudioTrack* explicitTrack)
 {
     auto f = source;
+    juce::File dsdDxd;                       // a DSD file's DXD: the clip remembers the DSD, for a bit-exact DSD export
 
     if (tonkori::dsd::isDsdFile (source))
     {
@@ -2002,6 +2016,7 @@ bool MainComponent::importFile (const juce::File& source, std::optional<te::Time
         }
 
         f = dest;
+        dsdDxd = dest;
         statusBar.flashMessage ("Imported " + job.result.source.describe() + " as DXD");
     }
     else if (! readableHere (source) && tonkori::codec::canDecode (source))
@@ -2076,7 +2091,11 @@ bool MainComponent::importFile (const juce::File& source, std::optional<te::Time
     const auto length = te::TimeDuration::fromSeconds (audioFile.getLength());
 
     if (auto clip = target->insertWaveClip (f.getFileNameWithoutExtension(), f, { { start, start + length }, {} }, false))
+    {
+        // still the DXD itself (not converted to another session rate): File > Export > Mix as DSD can copy its DSD
+        if (dsdDxd != juce::File() && f == dsdDxd) clip->state.setProperty (tonkori::dsd::dsdSourceProperty(), source.getFullPathName(), nullptr);
         selectionManager.selectOnly (clip.get());
+    }
     return true;
 }
 
@@ -2483,6 +2502,7 @@ void MainComponent::quickPunchToggle()
         if (tonkori::safe::transportLocked (*edit)) { statusBar.flashMessage ("RecordLock is on: nothing is recorded (Record > RecordLock turns it off)"); return; }
         beginRecordingSnapshot();
         t.record (false);
+        startRecorders (true);
         statusBar.flashMessage ("Punched in at " + view->format (t.getPosition()));
     }
 }
@@ -4039,6 +4059,7 @@ void MainComponent::toggleRecord()
         }
         else if (edit->recordingPunchInOut.get()) ensureLoopRange();
         t.record (false);
+        startRecorders (true);                                      // the recorders set to go with Record
     }
 }
 
@@ -4055,6 +4076,8 @@ void MainComponent::beginRecordingSnapshot()
 
 void MainComponent::absorbNewRecordings()
 {
+    // Record has stopped: so do the recorders that went with it (on the same sample for all of them)
+    if (recordersFollowRecord) stopRecorders();
     // Runs once the engine has added the new clips: keep every pass as a take lane.
     auto snapshot = clipsBeforeRecording;
     clipsBeforeRecording.clear();
@@ -4126,6 +4149,8 @@ void MainComponent::timerCallback()
         }
         passWasPlaying = playing;
     }
+    if (recordersFollowRecord && ! t.isRecording()) stopRecorders();     // Record stopped some other way (MMC, a lock)
+    pollRecorders();
     if (bgRecorder.isRecording())
     {
         transportHistory.push_back ({ bgRecorder.deviceSample(), t.getPosition().inSeconds(), t.isPlaying() });
@@ -6729,6 +6754,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::toggleGainLines: info.setTicked (tonkori::gainline::isShown (*edit)); break;
         case Cmd::preRollToggle:   info.setTicked (preRollOn); break;
         case Cmd::bgRecToggle:     info.setTicked (bgRecorder.isRecording()); break;
+        case Cmd::showRecorders:   info.setTicked (recordersWindow != nullptr && recordersWindow->isVisible()); break;
+        case Cmd::runRecorders:    info.setTicked (recorderBank.isRunning()); break;
         case Cmd::recLock:         info.setTicked (props().getBoolValue ("tkRecLock", false)); break;
         case Cmd::recordLock:      info.setTicked (tonkori::safe::transportLocked (*edit)); break;
         case Cmd::suspendGroups:   info.setTicked (tonkori::links::suspended (*edit)); break;
@@ -6853,6 +6880,13 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::insertInstrumentTrack: insertInstrumentTrack(); break;
         case Cmd::meterBridge: showMeterBridge(); break;
         case Cmd::bgRecToggle:   setBackgroundRecording (! bgRecorder.isRecording()); break;
+        case Cmd::showRecorders: showRecorders(); break;
+        case Cmd::runRecorders:  if (recorderBank.isRunning()) stopRecorders(); else startRecorders (false); break;
+        case Cmd::exportDsd:     exportDsd(); break;
+        case Cmd::fieldExpand:   fieldExpand (tonkori::rec::field::TrackBy::channelName); break;
+        case Cmd::fieldExpandByNumber: fieldExpand (tonkori::rec::field::TrackBy::channelNumber); break;
+        case Cmd::fieldMatches:  fieldShowMatches(); break;
+        case Cmd::fieldFolder:   chooseFieldFolder(); break;
         case Cmd::bgRecSettings: showBackgroundRecordingSettings(); break;
         case Cmd::capture10:     captureLast (10.0); break;
         case Cmd::capture30:     captureLast (30.0); break;
@@ -7497,7 +7531,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
             sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
-            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
+            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
                                 Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
@@ -7541,6 +7575,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
             m.addSubMenu ("Time & Pitch", stretchMenu);
             sub (m, "Tempo and Warp", { Cmd::followSessionTempo, Cmd::warpOnAttacks, Cmd::quantiseWarpGrid, Cmd::quantiseWarpHalf, Cmd::clearWarp });
             sub (m, "Takes", { Cmd::toggleLanes, Cmd::promoteToMain });
+            m.addSubMenu ("Field Recorder", fieldRecorderMenu());
             m.addSeparator();
             add (m, { Cmd::findSimilar, Cmd::nextSimilar, Cmd::prevSimilar, Cmd::clearSimilar });
             m.addSeparator();
@@ -7619,6 +7654,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
             add (m, { Cmd::bgRecToggle });
             sub (m, "Capture from Background Recording", { Cmd::capture10, Cmd::capture30, Cmd::capture60, Cmd::capture300 });
             add (m, { Cmd::bgRecSettings }); m.addSeparator();
+            add (m, { Cmd::showRecorders, Cmd::runRecorders }); m.addSeparator();
             add (m, { Cmd::takeNote, Cmd::takeLog, Cmd::recLock, Cmd::recordLock }); m.addSeparator();
             add (m, { Cmd::armSelected });
             break;
@@ -7750,4 +7786,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
 #include "MainExchange.inc"
 #include "MainSync.inc"
 #include "MainScripting.inc"
+#include "MainRecording.inc"
 #include "testing/Robot.inc"

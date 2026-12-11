@@ -4565,6 +4565,8 @@ private:
                 }
                 m.addSubMenu ("Source-destination", vs.commandMenu ({ "Set Source In", "Set Source Out", "Set Destination In", "Set Destination Out",
                                                                       "Source-Destination Edit (Overwrite)", "Source-Destination Edit (Insert)", "Clear Source-Destination Points" }));
+                m.addSubMenu ("Field recorder", vs.commandMenu ({ "Expand Channels to New Tracks", "Expand Channels to New Tracks by Number",
+                                                                  "Show Field Recorder Matches", "Choose Field Recordings Folder..." }));
             }
             m.addSeparator();
             vs.addCommands (m, { "Consolidate", "Export Selected Clips as Files..." });

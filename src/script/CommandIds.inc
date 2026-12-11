@@ -303,6 +303,14 @@ namespace
             { Cmd::recordSafeToggle, "track.recordSafeSelectedTracks" },
             { Cmd::trackComment, "track.trackComment" },
             { Cmd::duplicateTracks, "track.duplicateSelectedTracks" },
+            // lane B (Build 58): recording and DSD
+            { Cmd::showRecorders, "record.recorders" },
+            { Cmd::runRecorders, "record.runRecordersNow" },
+            { Cmd::exportDsd, "file.exportMixAsDsd" },
+            { Cmd::fieldExpand, "clip.expandChannelsToNewTracks" },
+            { Cmd::fieldExpandByNumber, "clip.expandChannelsToNewTracksByNumber" },
+            { Cmd::fieldMatches, "clip.showFieldRecorderMatches" },
+            { Cmd::fieldFolder, "clip.chooseFieldRecordingsFolder" },
         };
         return ids;
     }

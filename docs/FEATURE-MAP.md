@@ -20,6 +20,9 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | QuickPunch / on-the-fly punch | PT | ✓ |
 | Retrospective record (capture what you just played) | CB, LV | ✓ (from background recording) |
 | Background / continuous safety recording, mirror to a second drive | PX | ✓ (tested) |
+| Multiple simultaneous multitrack recorders, each to its own drive and format | PX | ✓ (build 58: two drives, same start sample) |
+| DSD record, DSD64/128/256, DSF and DSDIFF (DoP from a converter, or modulated from PCM) | PX | ✓ (build 58: DoP bit for bit) |
+| Field-recorder workflow: expand a guide clip into its original channels by timecode | PT | ✓ (build 58) |
 | Take logger, ratings, comments, CSV; keyboard lock while recording | PX | ✓ |
 | Destructive punch | PT | — |
 
@@ -206,7 +209,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Function | From | Status |
 |---|---|---|
 | 32-bit float end to end, bit-exact unity path (null-tested) | PX | ✓ |
-| DSD64/128/256 import as DXD | PX | ✓ |
+| DSD64/128/256 import as DXD | PX | ✓ (48 kHz-family DSD decodes to 384 kHz from build 58) |
+| DSD export, DSD64/128/256, DSF and DSDIFF; an untouched DSD clip's bits copied | PX | ✓ (build 58: same SHA-256) |
 | Real-time threads on Core Audio workgroups (MassCore counterpart) | PX | ✓ (nothing more planned; HDX-style DSP hardware is not planned) |
 | 64-bit float summing on every bus and the master | PT, LG | ✓ (build 32, tested) |
 | Sample-rate conversion on import, 140 dB SRC; best sinc for live-resampled clips | PX, SQ | ✓ (build 32, measured) |

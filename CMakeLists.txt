@@ -43,6 +43,7 @@ configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/safety/BuildInfo.h.in ${CMAKE_BIN
 set(TONKORI_ENGINE_SOURCES
     src/safety/BuildInfo.cpp
     src/dsd/DsdDecoder.cpp
+    src/dsd/DsdExport.cpp
     src/model/FadeSpec.cpp
     src/engine/Loudness.cpp
     src/engine/Ddp.cpp
