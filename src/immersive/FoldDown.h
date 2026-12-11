@@ -24,7 +24,25 @@
 
     5.1.4 to 5.1 and 7.1 to 5.1, the same rules on the speakers those layouts have:
         5.1.4: L += 0.7071 U+030, R += 0.7071 U-030, Ls += 0.7071 U+110, Rs += 0.7071 U-110
-        7.1:   Ls = 0.7071 M+090 + 0.7071 M+135,  Rs = 0.7071 M-090 + 0.7071 M-135 */
+        7.1:   Ls = 0.7071 M+090 + 0.7071 M+135,  Rs = 0.7071 M-090 + 0.7071 M-135
+
+    9.1.4, 9.1.6 and 22.2 to 7.1.4 (Tonkori's, after Build 55), by four rules:
+        1. A speaker 7.1.4 has plays on itself at 1.0.
+        2. A speaker between two of 7.1.4's in its own layer is split between them by angle at constant power (the sine/cosine
+           law), which at the midpoint is 0.7071 to each, as BS.775 splits the centre between L and R.
+        3. 22.2's overhead speaker (T+000) is shared among the four upper speakers at 0.5 each (constant power).
+        4. A speaker with no layer of its own in 7.1.4 folds into the layer above at -3 dB, as 7.1.4 to 5.1 folds the heights
+           into the layer below: 22.2's bottom layer into the middle one at its azimuth (then split by rule 2), and its
+           second LFE into LFE1.
+        9.1.4: C += 0.7071 M+SC + 0.7071 M-SC,  L += 0.7071 M+SC,  R += 0.7071 M-SC                (M+/-SC at +/-15 degrees)
+        9.1.6: L += 0.7071 M+060,  Lss += 0.7071 M+060,  Ltf += 0.7071 U+090,  Ltr += 0.7071 U+090  (and the right side alike)
+        22.2:  L   += 0.7071 M+060 + 0.6533 B+045            Lss += 0.7071 M+060 + 0.2706 B+045
+               C   += 0.7071 B+000                            Lrs += 0.7071 M+180,  Rrs += 0.7071 M+180
+               Ltf += 0.7071 U+000 + 0.7071 U+090 + 0.5 T+000
+               Ltr += 0.7071 U+090 + 0.7071 U+180 + 0.5 T+000
+               LFE1 += 0.7071 LFE2                            (and the right side alike; 0.6533 and 0.2706 are 0.7071 times
+                                                               cos and sin of 22.5 degrees: 45 degrees is a quarter of the way
+                                                               from 30 to 90) */
 
 namespace tonkori::immersive::fold
 {
@@ -52,13 +70,35 @@ namespace tonkori::immersive::fold
 
     constexpr double minus3dB = 0.70710678118654752;
 
-    inline Table make (const juce::String& from, const juce::String& to, std::initializer_list<std::tuple<const char*, const char*, double>> entries)
+    inline Table make (const juce::String& from, const juce::String& to, const std::vector<std::tuple<const char*, const char*, double>>& entries)
     {
         Table t;
         t.from = from; t.to = to;
         t.gains.assign ((size_t) preset (to).channels(), std::vector<double> ((size_t) preset (from).channels(), 0.0));
         for (auto& [toLabel, fromLabel, g] : entries) t.set (toLabel, fromLabel, g);
         return t;
+    }
+
+    inline Table make (const juce::String& from, const juce::String& to, std::initializer_list<std::tuple<const char*, const char*, double>> entries)
+    {
+        return make (from, to, std::vector<std::tuple<const char*, const char*, double>> (entries));
+    }
+
+    /** Constant-power panning by angle (rule 2): the gain at `az` towards the speaker at `a` (`towardsA`) or at `b`. */
+    inline double between (double az, double a, double b, bool towardsA)
+    {
+        const double p = (az - a) / (b - a) * juce::MathConstants<double>::halfPi;
+        return towardsA ? std::cos (p) : std::sin (p);
+    }
+
+    /** The entries of a table into 7.1.4: every speaker 7.1.4 has on itself at 1.0 (rule 1), then `rest`. */
+    inline std::vector<std::tuple<const char*, const char*, double>> withOwn (const juce::String& from, std::initializer_list<std::tuple<const char*, const char*, double>> rest)
+    {
+        static const char* own[] { "M+030", "M-030", "M+000", "LFE1", "M+090", "M-090", "M+135", "M-135", "U+045", "U-045", "U+135", "U-135" };
+        std::vector<std::tuple<const char*, const char*, double>> out;
+        for (auto* l : own) if (preset (from).indexOf (l) >= 0) out.push_back ({ l, l, 1.0 });
+        out.insert (out.end(), rest);
+        return out;
     }
 
     /** The documented tables (see above). */
@@ -78,6 +118,19 @@ namespace tonkori::immersive::fold
                                     { "M+110", "M+110", 1.0 }, { "M+110", "U+110", k }, { "M-110", "M-110", 1.0 }, { "M-110", "U-110", k } }),
             make ("7.1", "5.1", { { "M+030", "M+030", 1.0 }, { "M-030", "M-030", 1.0 }, { "M+000", "M+000", 1.0 }, { "LFE1", "LFE1", 1.0 },
                                   { "M+110", "M+090", k }, { "M+110", "M+135", k }, { "M-110", "M-090", k }, { "M-110", "M-135", k } }),
+            make ("9.1.4", "7.1.4", withOwn ("9.1.4", { { "M+000", "M+SC", k }, { "M+030", "M+SC", k }, { "M+000", "M-SC", k }, { "M-030", "M-SC", k } })),
+            make ("9.1.6", "7.1.4", withOwn ("9.1.6", { { "M+030", "M+060", k }, { "M+090", "M+060", k }, { "M-030", "M-060", k }, { "M-090", "M-060", k },
+                                                        { "U+045", "U+090", k }, { "U+135", "U+090", k }, { "U-045", "U-090", k }, { "U-135", "U-090", k } })),
+            make ("22.2", "7.1.4", withOwn ("22.2", { { "M+030", "M+060", k }, { "M+090", "M+060", k }, { "M-030", "M-060", k }, { "M-090", "M-060", k },
+                                                      { "M+135", "M+180", k }, { "M-135", "M+180", k },
+                                                      { "U+045", "U+000", k }, { "U-045", "U+000", k },
+                                                      { "U+045", "U+090", k }, { "U+135", "U+090", k }, { "U-045", "U-090", k }, { "U-135", "U-090", k },
+                                                      { "U+135", "U+180", k }, { "U-135", "U+180", k },
+                                                      { "U+045", "T+000", 0.5 }, { "U-045", "T+000", 0.5 }, { "U+135", "T+000", 0.5 }, { "U-135", "T+000", 0.5 },
+                                                      { "M+000", "B+000", k },
+                                                      { "M+030", "B+045", k * between (45, 30, 90, true) }, { "M+090", "B+045", k * between (45, 30, 90, false) },
+                                                      { "M-030", "B-045", k * between (45, 30, 90, true) }, { "M-090", "B-045", k * between (45, 30, 90, false) },
+                                                      { "LFE1", "LFE2", k } })),
         };
         return all;
     }
