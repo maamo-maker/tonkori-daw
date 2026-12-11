@@ -942,6 +942,7 @@ int main (int argc, char* argv[])
                 clipgrouptest::tests (engine, dir);
                 cliplisttest::tests (engine, dir);
                 presettest::tests (engine, dir);
+                beatdetectivetest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

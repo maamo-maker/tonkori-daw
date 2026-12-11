@@ -16,6 +16,7 @@
 #include "../src/model/ClipGroups.h"
 #include "../src/model/ClipList.h"
 #include "../src/model/Presets.h"
+#include "../src/model/BeatDetective.h"
 #include "../src/ui/GenericPluginEditor.h"
 #include "../src/ui/PluginMenu.h"
 
@@ -1620,5 +1621,110 @@ namespace presettest
         const int set = pr::recallMixer (*edit, mix, nullptr);
         const auto after = snapshot();
         check (set == te::getAudioTracks (*edit).size() && after == before, "Mixer preset: recalled, every fader, pan and send matches (" + juce::String (set) + " strips)");
+    }
+}
+
+namespace beatdetectivetest
+{
+    // Build 51, row 5: conform a four-track drum loop: attacks within 1 ms of the grid, the lag between every pair of
+    // tracks (by cross-correlation) unchanged
+    inline juce::File clicksFile (const juce::File& f, double fs, double seconds, const std::vector<double>& at, float level)
+    {
+        juce::AudioBuffer<float> b (1, (int) (fs * seconds));
+        b.clear();
+        for (auto t : at)
+        {
+            const int i0 = (int) std::llround (t * fs);
+            for (int k = 0; k < (int) (0.04 * fs) && i0 + k < b.getNumSamples(); ++k)        // a sharp attack, a 40 ms decay
+                b.setSample (0, i0 + k, level * (float) std::exp (-k / (0.006 * fs)) * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 180.0 * k / fs + 1.2));
+        }
+        juce::WavAudioFormat fmt;
+        f.deleteFile();
+        if (auto os = f.createOutputStream())
+            if (std::unique_ptr<juce::AudioFormatWriter> w (fmt.createWriterFor (os.get(), fs, 1, 32, {}, 0)); w != nullptr)
+            { os.release(); w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+        return f;
+    }
+
+    inline std::vector<double> edges (const juce::AudioBuffer<float>& b, double fs, int count, double near0, double step)
+    {
+        std::vector<double> r;
+        for (int k = 0; k < count; ++k)
+        {
+            const int a = std::max (0, (int) ((near0 + k * step - 0.05) * fs)), z = std::min (b.getNumSamples(), (int) ((near0 + k * step + 0.05) * fs));
+            float peak = 0;
+            for (int i = a; i < z; ++i) peak = std::max (peak, std::abs (b.getSample (0, i)));
+            for (int i = a; i < z; ++i) if (peak > 0 && std::abs (b.getSample (0, i)) >= 0.25f * peak) { r.push_back (i / fs); break; }
+        }
+        return r;
+    }
+
+    inline int lagOf (const juce::AudioBuffer<float>& x, const juce::AudioBuffer<float>& y, int maxLag)
+    {
+        double best = -1e30; int at = 0;
+        const int n = std::min (x.getNumSamples(), y.getNumSamples());
+        for (int l = -maxLag; l <= maxLag; ++l)
+        {
+            double s = 0;
+            for (int i = std::max (0, -l); i < n && i + l < n; i += 2) s += (double) x.getSample (0, i) * y.getSample (0, i + l);
+            if (s > best) { best = s; at = l; }
+        }
+        return at;
+    }
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace bd = tonkori::beatdetective;
+        const double fs = 48000.0;
+        const auto folder = dir.getChildFile ("bd");
+        folder.deleteRecursively(); folder.createDirectory();
+        auto edit = te::createEmptyEdit (engine, folder.getChildFile ("BD.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (4);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        tonkori::tempo::setSessionTempo (*edit, 120.0);
+        te::EditFileOperations (*edit).save (true, true, false);
+        // one loose performance, heard by four mics: the kick first, the others a little later
+        const double jitter[] = { 0.012, -0.009, 0.015, -0.004, 0.007, -0.013, 0.010 };
+        const double delay[] = { 0.0, 0.0005, 0.0012, 0.002 };
+        const char* names[] = { "Kick", "Snare", "Hat", "Room" };
+        auto tr = te::getAudioTracks (*edit);
+        std::vector<juce::AudioBuffer<float>> before;
+        for (int t = 0; t < 4; ++t)
+        {
+            std::vector<double> at;
+            for (int k = 0; k < 7; ++k) at.push_back (0.5 * (k + 1) + jitter[k] + delay[t]);
+            auto f = clicksFile (folder.getChildFile (juce::String (names[t]) + ".wav"), fs, 4.5, at, 0.5f - 0.08f * t);
+            tr[t]->setName (names[t]);
+            tr[t]->insertWaveClip (names[t], f, { { te::TimePosition(), te::TimePosition::fromSeconds (4.5) }, {} }, false);
+        }
+        for (int t = 0; t < 4; ++t) before.push_back (renderTracks (engine, *edit, { tr[t] }, folder.getChildFile ("before" + juce::String (t) + ".wav"), fs, 4.5));
+
+        juce::Array<te::AudioTrack*> group { tr[0], tr[1], tr[2], tr[3] };
+        const auto beats = bd::analyse (group, { te::TimePosition(), te::TimePosition::fromSeconds (4.5) });
+        double worstMarker = 0;
+        for (size_t k = 0; k < beats.size() && k < 7; ++k) worstMarker = std::max (worstMarker, std::abs (beats[k] - (0.5 * (double) (k + 1) + jitter[k])));
+        check (beats.size() == 7 && worstMarker < 0.0005, "Beat Detective: the four tracks analysed as one group give one beat marker per hit, on the first mic's attack ("
+                                                         + juce::String ((int) beats.size()) + " markers, worst " + juce::String (worstMarker * 1000.0, 3) + " ms)");
+        bd::Settings s;
+        s.gridBeats = 1.0;
+        const int moved = bd::conform (*edit, group, beats, s);
+        std::vector<juce::AudioBuffer<float>> after;
+        for (int t = 0; t < 4; ++t) after.push_back (renderTracks (engine, *edit, { tr[t] }, folder.getChildFile ("after" + juce::String (t) + ".wav"), fs, 4.5));
+        const auto hits = edges (after[0], fs, 7, 0.5, 0.5);
+        double worst = 0;
+        for (size_t k = 0; k < hits.size(); ++k) worst = std::max (worst, std::abs (hits[k] - 0.5 * (double) (k + 1)));
+        std::cout << "        conformed: " << moved << " pieces moved; the kick's attacks within " << juce::String (worst * 1000.0, 3) << " ms of the grid" << std::endl;
+        check (hits.size() == 7 && worst <= 0.001, "Beat Detective: conformed to quarter notes, every attack lands within 1 ms of the grid");
+        juce::String lags;
+        bool same = true;
+        for (int i = 0; i < 4; ++i)
+            for (int j = i + 1; j < 4; ++j)
+            {
+                const int l0 = lagOf (before[(size_t) i], before[(size_t) j], 240), l1 = lagOf (after[(size_t) i], after[(size_t) j], 240);
+                same = same && l0 == l1;
+                lags << names[i] << "-" << names[j] << " " << l0 << ">" << l1 << " ";
+            }
+        std::cout << "        lags in samples, before > after: " << lags << std::endl;
+        check (same, "Beat Detective: the lag between every pair of tracks, by cross-correlation, is unchanged");
     }
 }

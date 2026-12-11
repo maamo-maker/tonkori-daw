@@ -8,6 +8,7 @@
 #include "engine/RenderReady.h"
 #include "model/ClipList.h"
 #include "model/Presets.h"
+#include "model/BeatDetective.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -127,6 +128,7 @@ namespace
             { Cmd::groupClips,    "Group Clips",             "Clip", { KP ('g', cmdKey | ctrlKey, 0) } },
             { Cmd::ungroupClips,  "Ungroup Clips",           "Clip", { KP ('g', cmdKey | ctrlKey | shiftKey, 0) } },
             { Cmd::saveClipGroup, "Save Clip Group to Library...", "Clip", {} },
+            { Cmd::beatDetective, "Beat Detective...",       "Clip", {} },
             { Cmd::insertLibraryItem, "Insert from Library...", "Clip", {} },
             { Cmd::clipListWindow, "Clip List...",           "Window", {} },
             { Cmd::replaceClip,   "Replace Clip with Clip List Selection", "Clip", {} },
@@ -5167,6 +5169,61 @@ namespace groupswindow
     };
 }
 
+void MainComponent::showBeatDetective()
+{
+    if (edit == nullptr) return;
+    juce::Array<te::AudioTrack*> tracks;
+    for (auto* t : getSelectedTracks()) if (auto* at = dynamic_cast<te::AudioTrack*> (t)) tracks.add (at);
+    if (tracks.isEmpty())
+        for (auto* c : getSelectedClips()) if (auto* at = dynamic_cast<te::AudioTrack*> (c->getTrack())) tracks.addIfNotAlreadyThere (at);
+    if (tracks.isEmpty()) { statusBar.flashMessage ("Beat Detective: select the tracks to conform together (a drum kit's mics, say)"); return; }
+
+    const bool hasRange = view && view->timeSelection.has_value();
+    auto* aw = new juce::AlertWindow ("Beat Detective",
+                                      juce::String (tracks.size()) + (tracks.size() == 1 ? " track" : " tracks") + ", analysed as one group: an attack on any of them "
+                                      "is a beat for all. Each beat is separated just before its attack and moved onto the grid by the same amount on "
+                                      "every track, so the lag between mics is kept. Nothing is stretched.", juce::MessageBoxIconType::NoIcon);
+    aw->addComboBox ("grid", tonkori::beatdetective::gridNames, "Conform to");
+    aw->addComboBox ("strength", { "100%", "75%", "50%", "25%" }, "Strength");
+    aw->addComboBox ("swing", { "None", "25%", "50%", "66% (triplet feel)" }, "Swing");
+    aw->addComboBox ("range", hasRange ? juce::StringArray { "Time selection", "Whole session" } : juce::StringArray { "Whole session" }, "Range");
+    aw->getComboBoxComponent ("grid")->setSelectedItemIndex (juce::jlimit (0, 4, props().getIntValue ("tkBeatDetectiveGrid", 0)), juce::dontSendNotification);
+    aw->getComboBoxComponent ("strength")->setSelectedItemIndex (juce::jlimit (0, 3, props().getIntValue ("tkBeatDetectiveStrength", 0)), juce::dontSendNotification);
+    aw->getComboBoxComponent ("swing")->setSelectedItemIndex (juce::jlimit (0, 3, props().getIntValue ("tkBeatDetectiveSwing", 0)), juce::dontSendNotification);
+    aw->addButton ("Conform", 1, KP (KP::returnKey));
+    aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    juce::Array<te::EditItemID> ids;
+    for (auto* t : tracks) ids.add (t->itemID);
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, ids, hasRange] (int r)
+    {
+        if (r == 0 || edit == nullptr) return;
+        namespace bd = tonkori::beatdetective;
+        juce::Array<te::AudioTrack*> group;
+        for (auto id : ids) if (auto* t = dynamic_cast<te::AudioTrack*> (edit->trackCache.findItem (id))) group.add (t);
+        if (group.isEmpty()) return;
+        const int gi = aw->getComboBoxComponent ("grid")->getSelectedItemIndex(), si = aw->getComboBoxComponent ("strength")->getSelectedItemIndex(),
+                  wi = aw->getComboBoxComponent ("swing")->getSelectedItemIndex();
+        props().setValue ("tkBeatDetectiveGrid", gi);
+        props().setValue ("tkBeatDetectiveStrength", si);
+        props().setValue ("tkBeatDetectiveSwing", wi);
+        bd::Settings s;
+        s.gridBeats = bd::gridChoices[juce::jlimit (0, 4, gi)];
+        static const double strengths[] { 1.0, 0.75, 0.5, 0.25 }, swings[] { 0.0, 0.25, 0.5, 0.66 };
+        s.strength = strengths[juce::jlimit (0, 3, si)];
+        s.swing = swings[juce::jlimit (0, 3, wi)];
+        te::TimeRange range { te::TimePosition(), edit->getLength() + te::TimeDuration::fromSeconds (1.0) };
+        if (hasRange && aw->getComboBoxComponent ("range")->getSelectedItemIndex() == 0 && view && view->timeSelection)
+            range = *view->timeSelection;
+        const auto beats = bd::analyse (group, range);
+        if (beats.empty()) { statusBar.flashMessage ("Beat Detective found no attacks on these tracks in that range"); return; }
+        edit->getUndoManager().beginNewTransaction ("Beat Detective");
+        const int moved = bd::conform (*edit, group, beats, s);
+        statusBar.flashMessage ("Beat Detective: " + juce::String ((int) beats.size()) + " beats, " + juce::String (moved) + " pieces moved on "
+                                + juce::String (group.size()) + (group.size() == 1 ? " track" : " tracks") + ". Undo restores the take.");
+        if (view) view->changed();
+    }), true);
+}
+
 void MainComponent::saveClipGroupToLibrary()
 {
     if (edit == nullptr) return;
@@ -6907,6 +6964,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             break;
         }
         case Cmd::saveClipGroup:     saveClipGroupToLibrary(); break;
+        case Cmd::beatDetective:     showBeatDetective(); break;
         case Cmd::clipListWindow:    showClipList(); break;
         case Cmd::replaceClip:       replaceSelectedClips(); break;
         case Cmd::saveTrackPreset:
@@ -7151,7 +7209,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         {
             add (m, { Cmd::rename, Cmd::batchRename, Cmd::deactivate, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
             add (m, { Cmd::groupClips, Cmd::ungroupClips, Cmd::saveClipGroup, Cmd::insertLibraryItem }); m.addSeparator();
-            add (m, { Cmd::replaceClip }); m.addSeparator();
+            add (m, { Cmd::replaceClip, Cmd::beatDetective }); m.addSeparator();
             add (m, { Cmd::overwriteOnDrop }); m.addSeparator();
             juce::PopupMenu fadesMenu;
             add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();

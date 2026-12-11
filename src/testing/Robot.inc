@@ -5058,6 +5058,7 @@ private:
     juce::Array<te::AudioTrack*> linkKids; int linkTracksBefore = 0; te::AudioTrack* linkVca = nullptr; double linkStarts[2] {};
     juce::Array<te::AudioTrack*> cgTracks; int cgTracksBefore = 0; double cgStarts[3] {};
     te::AudioTrack* clTrack = nullptr; te::EditItemID clTarget; int clTracksBefore = 0;
+    int bdTracksBefore = 0; juce::Array<te::AudioTrack*> bdTracks;
     te::AudioTrack* prA = nullptr; te::AudioTrack* prB = nullptr; int prTracksBefore = 0;
     juce::String pinFails;
     bool lockRecorded = false;
@@ -5676,6 +5677,57 @@ private:
                while (tracks().size() > clTracksBefore) edit()->deleteTrack (tracks().getLast());
                return why;
            }, 900);
+        S ("Clip > Beat Detective on two mics of one loose loop (its dialog answered): both are cut at the same beats and moved alike, the 1 ms lag kept; Undo restores", [this]
+           {
+               bdTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (bdTracksBefore + 2);
+               bdTracks = { tracks()[bdTracksBefore], tracks()[bdTracksBefore + 1] };
+               // hits every 0.25 s, played 40 ms late against eighth notes at the session tempo; the second mic 1 ms later still
+               const double late = 0.04, eighth = 0.5 * 60.0 / edit()->tempoSequence.getTempoAt (te::TimePosition()).getBpm();
+               for (int i = 0; i < 2; ++i)
+                   bdTracks[i]->insertWaveClip ("BD" + juce::String (i), drums, { { te::TimePosition::fromSeconds (4 * eighth + late + 0.001 * i),
+                                                                                   te::TimePosition::fromSeconds (4 * eighth + late + 0.001 * i + 2.0) }, {} }, false);
+               mc.props().setValue ("tkBeatDetectiveGrid", 1);
+               mc.props().setValue ("tkBeatDetectiveStrength", 0);
+               mc.props().setValue ("tkBeatDetectiveSwing", 0);
+               if (mc.view) mc.view->timeSelection.reset();
+               mc.selectionManager.deselectAll();
+               for (auto* t : bdTracks) mc.selectionManager.addToSelection (t);
+               invoke (Cmd::beatDetective);
+           },
+           [this]
+           {
+               juce::String why;
+               auto pieces = [] (te::AudioTrack* t)
+               {
+                   std::vector<te::Clip*> v;
+                   for (auto* c : t->getClips()) v.push_back (c);
+                   std::sort (v.begin(), v.end(), [] (te::Clip* a, te::Clip* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
+                   return v;
+               };
+               auto a = pieces (bdTracks[0]), b = pieces (bdTracks[1]);
+               if (a.size() < 4 || a.size() != b.size()) why << "pieces: " << (int) a.size() << " and " << (int) b.size() << "; ";
+               else
+                   for (size_t i = 1; i < a.size(); ++i)
+                   {
+                       const double ds = a[i]->getPosition().getStart().inSeconds() - b[i]->getPosition().getStart().inSeconds();
+                       const double dof = a[i]->getPosition().getOffset().inSeconds() - b[i]->getPosition().getOffset().inSeconds();
+                       if (std::abs (ds) > 1e-6 || std::abs (dof - 0.001) > 1e-6)
+                       { why << "piece " << (int) i << " starts " << juce::String (ds * 1000.0, 3) << " ms apart, source " << juce::String (dof * 1000.0, 3) << " ms apart; "; break; }
+                   }
+               if (why.isEmpty())
+               {
+                   const double eighth = 0.5 * 60.0 / edit()->tempoSequence.getTempoAt (te::TimePosition()).getBpm();
+                   const double start = a[1]->getPosition().getStart().inSeconds() + 0.005;     // the cut is 5 ms before the attack
+                   const double off = std::remainder (start, eighth);
+                   if (std::abs (off) > 0.001) why << "the second hit lands " << juce::String (off * 1000.0, 2) << " ms off the eighth-note grid; ";
+               }
+               invoke (Cmd::undo);
+               if (bdTracks[0]->getClips().size() != 1 || bdTracks[1]->getClips().size() != 1) why << "Undo left " << bdTracks[0]->getClips().size() << " and " << bdTracks[1]->getClips().size() << " clips; ";
+               mc.props().setValue ("tkBeatDetectiveGrid", 0);
+               while (tracks().size() > bdTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 2500);
         S ("Track > Presets > Save Track Preset (its dialog answered): the track's chain goes into the library", [this]
            {
                tonkori::library::sharedFolderOverride() = out.getChildFile ("library");
