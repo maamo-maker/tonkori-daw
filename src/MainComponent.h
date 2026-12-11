@@ -215,6 +215,9 @@ namespace Cmd
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
     // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
     enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
+
+    // ADM BW64 (Tonkori Immersive phase 7, lane C): numbered in lane C's block
+    enum : juce::CommandID { importAdm = 0x5990, exportAdm };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -620,6 +623,7 @@ private:
     void exportAudio();
     void importAudio();
     void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
+    void importAdm(); void importAdmFile (const juce::File&); void exportAdm(); void exportAdmTo (juce::File);   // MainAdm.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
     void showPluginList();
