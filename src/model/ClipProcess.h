@@ -103,6 +103,29 @@ namespace tonkori::clipprocess
         if (ownProcess && tonkori::sandbox::canRunInOwnProcess (*plugin) && ! tonkori::sandbox::runsInOwnProcess (*plugin))
             if (auto moved = tonkori::sandbox::setOwnProcess (*plugin, true)) plugin = moved;
         r.ranInOwnProcess = tonkori::sandbox::runsInOwnProcess (*plugin);
+        // A plug-in from outside opens on the message thread, after this returns to it (in its own process, once its helper
+        // has started and loaded it): until then the render would pass the audio through untouched. Wait for it.
+        if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get()))
+        {
+            const auto until = juce::Time::getMillisecondCounterHiRes() + 60000.0;
+            auto ready = [ext]
+            {
+                auto* inst = ext->getAudioPluginInstance();
+                if (inst == nullptr) return false;
+                if (auto* remote = dynamic_cast<tonkori::sandbox::RemoteInstance*> (inst)) return remote->isRunning();
+                return true;
+            };
+            while (! ready() && juce::Time::getMillisecondCounterHiRes() < until)
+                if (juce::MessageManager::getInstanceWithoutCreating() == nullptr
+                    || ! juce::MessageManager::getInstance()->runDispatchLoopUntil (20))
+                    juce::Thread::sleep (20);
+            if (! ready())
+            {
+                r.error = nameOf (pluginState) + (r.ranInOwnProcess ? " did not start in its own process" : " did not open");
+                plugin = nullptr; temp = nullptr; scratch.deleteFile();
+                return r;
+            }
+        }
 
         te::Renderer::Parameters p (*temp);
         p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { t });
