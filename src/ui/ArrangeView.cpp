@@ -25,6 +25,7 @@
 #include "../model/Crossfade.h"
 #include "../model/Routing.h"
 #include "../model/Groups.h"
+#include "../model/ParamUndo.h"
 
 namespace tonkori::ui
 {
@@ -399,8 +400,22 @@ public:
         volume.setNormalisableRange (faderlaw::range());             // the same law as the mixer's faders
         volume.setDoubleClickReturnValue (true, 0.0);
         volume.setTooltip ("Volume (double-click: 0 dB)");
-        volume.onDragStart = [this] { vs.edit.getUndoManager().beginNewTransaction ("Volume"); };
-        volume.onValueChange = [this] { if (auto* vp = track ? track->getVolumePlugin() : nullptr) vp->setVolumeDb ((float) volume.getValue()); refresh(); };
+        // a drag is one undo step (the engine keeps the level outside the undo history: model/ParamUndo.h)
+        volume.onDragStart = [this]
+        {
+            vs.edit.getUndoManager().beginNewTransaction ("Volume");
+            if (auto* vp = track ? track->getVolumePlugin() : nullptr) volumeGesture.begin (*vp->volParam);
+        };
+        volume.onDragEnd = [this] { volumeGesture.end (vs.edit.getUndoManager()); };
+        volume.onValueChange = [this]
+        {
+            if (auto* vp = track ? track->getVolumePlugin() : nullptr)
+            {
+                if (volumeGesture.isActive()) vp->setVolumeDb ((float) volume.getValue());
+                else tonkori::paramundo::set (*vp->volParam, juce::jlimit (0.0f, 1.0f, te::decibelsToVolumeFaderPosition ((float) volume.getValue())), vs.edit.getUndoManager());
+            }
+            refresh();
+        };
         addAndMakeVisible (volume);
 
         pan.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
@@ -408,8 +423,21 @@ public:
         pan.setRange (-1.0, 1.0, 0.01);
         pan.setDoubleClickReturnValue (true, 0.0);
         pan.setTooltip ("Pan (double-click: centre)");
-        pan.onDragStart = [this] { vs.edit.getUndoManager().beginNewTransaction ("Pan"); };
-        pan.onValueChange = [this] { if (auto* vp = track ? track->getVolumePlugin() : nullptr) vp->setPan ((float) pan.getValue()); };
+        pan.onDragStart = [this]
+        {
+            vs.edit.getUndoManager().beginNewTransaction ("Pan");
+            if (auto* vp = track ? track->getVolumePlugin() : nullptr) panGesture.begin (*vp->panParam);
+        };
+        pan.onDragEnd = [this] { panGesture.end (vs.edit.getUndoManager()); };
+        pan.onValueChange = [this]
+        {
+            if (auto* vp = track ? track->getVolumePlugin() : nullptr)
+            {
+                const float p = (float) pan.getValue();
+                if (panGesture.isActive()) vp->setPan (p);
+                else tonkori::paramundo::set (*vp->panParam, (p >= -0.005f && p <= 0.005f) ? 0.0f : juce::jlimit (-1.0f, 1.0f, p), vs.edit.getUndoManager());
+            }
+        };
         addAndMakeVisible (pan);
 
         dbLabel.setFont (mono (10.0f));
@@ -704,6 +732,7 @@ private:
     bool chipsShown = false;
     juce::Rectangle<int> fxInNameRow;
     tonkori::ui::FineSlider volume, pan;
+    tonkori::paramundo::Gesture volumeGesture, panGesture;       // a drag in progress, one undo step when it ends
     bool resizing = false, isBus = false, isGroup = false, isBasic = false, isVca = false;
     int depth = 0;
     static constexpr int groupIndent = 10;

@@ -1,0 +1,74 @@
+name: Tonkori Immersive soak (macOS)
+
+# Not a release. The Tonkori Immersive soak at its full length (docs/DESIGN-IMMERSIVE.md, section 4): self-test group 79
+# on its own. 64 moving objects at a 64-sample buffer, played in real time through the engine for the minutes asked
+# (30 unless said), with no dropout and no growth in memory; then the CPU use of 128 objects. The pull requests' own
+# run plays it for 1 minute. Runs on a push to the branch "soak", or by hand: Actions > Tonkori Immersive soak (macOS)
+# > Run workflow, with the minutes.
+
+on:
+  push:
+    branches: [soak]
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How long the soak plays, in minutes"
+        required: false
+        default: "30"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: immersive-soak-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  soak:
+    name: immersive-soak
+    runs-on: macos-15
+    timeout-minutes: 240
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore pinned engine + JUCE (read only)
+        uses: actions/cache/restore@v4
+        with:
+          path: libs
+          key: deps-${{ hashFiles('deps.lock') }}
+
+      - name: Fetch pinned engine, JUCE and Rubber Band; apply Tonkori patches
+        run: bash scripts/fetch-deps.sh
+
+      - name: Build FFmpeg for video (static, LGPL; from the cache when it is there)
+        run: bash scripts/build-ffmpeg.sh
+
+      - name: Configure
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DTONKORI_BUILD_NUMBER=soak \
+            -DTONKORI_COMMIT=${{ github.sha }}
+
+      - name: Build the self-test
+        run: cmake --build build --config Release --target TonkoriSelfTest -j 4
+
+      - name: Soak (group 79)
+        timeout-minutes: 180
+        run: |
+          T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
+          export TONKORI_ONLY=79 TONKORI_SOAK_MINUTES="${{ github.event.inputs.minutes || '30' }}" TONKORI_SOAK_STRICT=1
+          echo "Soak: $TONKORI_SOAK_MINUTES minutes on $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) cores"
+          "$T" 2>&1 | grep -vE "^(MIDI|Audio|Rebuilding|Wave |Default Wave|Settings file|Creating Default|Cleaning up)" | tee soak.txt
+          echo "== failed checks:"; grep -E "^  FAIL" soak.txt || echo "(none)"
+          grep -q "ALL PASS" soak.txt
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: immersive-soak-run${{ github.run_number }}
+          path: soak.txt

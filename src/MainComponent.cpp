@@ -16,7 +16,9 @@
 #include "ui/ProcessPanel.h"
 #include "ui/ContentBrowserWindow.h"
 #include "ui/ReferenceStrip.h"
+#include "ui/ImmersiveMonitorWindow.h"
 #include "immersive/Scene.h"
+#include "immersive/AmbisonicBed.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -26,6 +28,7 @@
 #include "midi/MidiLearn.h"
 #include "sync/MidiClock.h"
 #include "ui/MidiControlWindows.h"
+#include "ui/ImmersiveStemsDialog.h"
 
 using KP = juce::KeyPress;
 using MK = juce::ModifierKeys;
@@ -69,6 +72,8 @@ namespace
             { Cmd::exportMidi,        "Export MIDI File...",             "File", {} },
             { Cmd::importMusicXml,    "Import MusicXML...",              "File", {} },
             { Cmd::exportMusicXml,    "Export MusicXML...",              "File", {} },
+            { Cmd::importAdm,         "Import ADM BW64...",              "File", {} },
+            { Cmd::exportAdm,         "Export ADM BW64...",              "File", {} },
             { Cmd::exportMarkers,     "Export Markers (CSV)...",         "File", {} },
             { Cmd::exportClipList,    "Export Clip List (CSV)...",       "File", {} },
             { Cmd::missingPlugins,    "Missing Plug-ins Report...",      "File", {} },
@@ -357,12 +362,29 @@ namespace
             { Cmd::midiLearnWindow,       "MIDI Learn...",                  "Transport", {} },
             { Cmd::midiLearnOnOff,        "MIDI Learn On / Off",            "Transport", { KP ('l', cmdKey | altKey | ctrlKey, 0) } },
             { Cmd::midiClockOut,          "MIDI Clock Out...",              "Transport", {} },
+            { Cmd::exportImmersiveStems,  "Tonkori Immersive Stems...",     "File", {} },
             // Speech-to-Text (Build 52, lane B)
             { Cmd::transcribeClips,       "Transcribe Selected Clips",      "Clip", {} },
             { Cmd::separateByWord,        "Separate Clip by Word",          "Clip", {} },
             { Cmd::transcriptWindow,      "Transcript...",                  "View", {} },
             { Cmd::findInTranscripts,     "Find in Transcripts...",         "Edit", {} },
             { Cmd::transcriptLane,        "Transcription Lane",             "View", {} },
+            // Tonkori Immersive (Build 53; MainImmersive.inc)
+            { Cmd::immMakeObject,  "Make Object",                    "Track", {} },
+            { Cmd::immMakeAmbi,    "Make Ambisonic Bed",             "Track", {} },
+            { Cmd::importBFormat,  "Import B-format (ambiX or FuMa)...", "File", {} },
+            { Cmd::exportBFormat,  "Export B-format...",             "File", {} },
+            { Cmd::immPanner,      "Tonkori Immersive Panner...",    "Track", {} },
+            { Cmd::immRemove,      "Remove from Tonkori Immersive",  "Track", {} },
+            { Cmd::immMonitor,     "Tonkori Immersive Monitor",      "Window", {} },
+            { Cmd::immMakeBed0 + 0, "Make Bed: 2.0", "Track", {} },
+            { Cmd::immMakeBed0 + 1, "Make Bed: 5.1", "Track", {} },
+            { Cmd::immMakeBed0 + 2, "Make Bed: 7.1", "Track", {} },
+            { Cmd::immMakeBed0 + 3, "Make Bed: 5.1.4", "Track", {} },
+            { Cmd::immMakeBed0 + 4, "Make Bed: 7.1.4", "Track", {} },
+            { Cmd::immMakeBed0 + 5, "Make Bed: 9.1.4", "Track", {} },
+            { Cmd::immMakeBed0 + 6, "Make Bed: 9.1.6", "Track", {} },
+            { Cmd::immMakeBed0 + 7, "Make Bed: 22.2", "Track", {} },
             // Window configurations (Build 52; MainWindowConfigs.inc)
             { Cmd::windowConfigRecall1 + 0, "Recall Window Configuration 1", "Window", {} },
             { Cmd::windowConfigStore1 + 0,  "Store Window Configuration 1",  "Window", {} },
@@ -393,6 +415,8 @@ namespace
             { Cmd::addVideoClip,          "Add Video Clip at Playhead...",  "Track", {} },
             { Cmd::splitVideoClip,        "Split Video Clip at Playhead",   "Edit", {} },
             { Cmd::exportBroadcastMxf,    "Export Broadcast MXF (IMX, DNxHD 440)...", "File", {} },
+            // Tonkori Immersive phase 6 (Build 54, lane B)
+            { Cmd::immersiveMonitorSection, "Tonkori Immersive Monitor Section", "Window", {} },
         };
         return t;
     }
@@ -503,6 +527,9 @@ MainComponent::MainComponent()
     tonkori::sandbox::clearLeftovers();                              // what a Tonkori that crashed left of its helpers
     // the engine ships this one without registering it (Tonkori Built-in > Engine classics > Impulse response)
     engine.getPluginManager().createBuiltInType<te::ImpulseResponsePlugin>();
+    tonkori::immersive::engine::registerTypes (engine);           // Tonkori Immersive's Object, Bed and Monitor (Build 53)
+    tonkori::immersive::engine::registerAmbisonicType (engine);   // and the Ambisonic Bed (Build 55)
+    installImmersivePanner();                                      // the Object plug-in's window (Build 54)
     tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
     pluginService = std::make_unique<tonkori::plugins::Service> (engine);
     meterHub = std::make_unique<tonkori::ui::MeterHub> (engine);
@@ -595,6 +622,7 @@ MainComponent::~MainComponent()
     clipListToolWindow = nullptr;
     contentBrowserWindow = nullptr;
     referenceWindow = nullptr;
+    immersiveWindow = nullptr;
     linkFollower = nullptr;
     abletonLinkSync = nullptr;
     clearProcessChain();
@@ -641,9 +669,11 @@ MainComponent::~MainComponent()
     loudnessWindow = nullptr;
     videoWindow = nullptr;
     closeVideoTrackWindows();
+    closeImmersiveMonitorSection();
     markerWindow = nullptr;
     cdWindow = nullptr;
     cdContent = nullptr;
+    closeImmersiveLoadTest();
     videoThumbs = nullptr;
     loudnessHub.setTap (nullptr);
     loudnessHub.setEdit (nullptr);
@@ -803,6 +833,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     toolbar = nullptr;
     videoWindow = nullptr;
     closeVideoTrackWindows();
+    closeImmersiveMonitorSection();
     markerWindow = nullptr;
     cdWindow = nullptr;
     cdContent = nullptr;
@@ -832,6 +863,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     clipListToolWindow = nullptr;                                  // it lists the old session's clips
     contentBrowserWindow = nullptr;                                // it inserts into the old session
     referenceWindow = nullptr;
+    immersiveWindow = nullptr;                                     // it edits the old session's layout
     if (outputTap != nullptr) { outputTap->reference.listenB = false; outputTap->reference.setTrack (nullptr); }
     linkFollower = nullptr;                                        // it listens to the old session
     abletonLinkSync = nullptr;                                     // it is the old session's Link connection
@@ -904,6 +936,7 @@ void MainComponent::loadEdit (const juce::File& requested)
         statusBar.flashMessage (said);
     videoWindow = nullptr;
     closeVideoTrackWindows();
+    closeImmersiveMonitorSection();
     markerWindow = nullptr;
     cdWindow = nullptr;
     cdContent = nullptr;
@@ -7064,6 +7097,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::videoTracksWindow: info.setTicked (videoTracksWindow != nullptr && videoTracksWindow->isVisible()); break;
         case Cmd::videoUniverse:   info.setTicked (videoUniverseWindow != nullptr && videoUniverseWindow->isVisible()); break;
         case Cmd::videoMonitor:    info.setTicked (videoMonitorWindow != nullptr && videoMonitorWindow->isVisible()); break;
+        case Cmd::immersiveMonitorSection: info.setTicked (immersiveMonitorWindow != nullptr && immersiveMonitorWindow->isVisible()); break;
         case Cmd::runRecorders:    info.setTicked (recorderBank.isRunning()); break;
         case Cmd::recLock:         info.setTicked (props().getBoolValue ("tkRecLock", false)); break;
         case Cmd::recordLock:      info.setTicked (tonkori::safe::transportLocked (*edit)); break;
@@ -7091,6 +7125,15 @@ bool MainComponent::perform (const InvocationInfo& info)
 {
     if (edit == nullptr || view == nullptr) return false;
     if (auto* def = findCommand (info.commandID)) tonkori::safety::note (def->name);
+    if (info.commandID >= Cmd::immMakeBed0 && info.commandID < Cmd::immMakeBed0 + (int) tonkori::immersive::presets().size())
+    { makeImmersiveBed ((int) (info.commandID - Cmd::immMakeBed0)); return true; }
+    if (info.commandID == Cmd::immMakeObject) { makeImmersiveObjects(); return true; }
+    if (info.commandID == Cmd::immMakeAmbi)   { makeImmersiveAmbisonicBed(); return true; }
+    if (info.commandID == Cmd::importBFormat) { importBFormat(); return true; }
+    if (info.commandID == Cmd::exportBFormat) { exportBFormat(); return true; }
+    if (info.commandID == Cmd::immPanner)     { showImmersivePanner(); return true; }
+    if (info.commandID == Cmd::immRemove)     { removeFromImmersive(); return true; }
+    if (info.commandID == Cmd::immMonitor)    { showImmersiveMonitor(); return true; }
     if (info.commandID >= Cmd::windowConfigRecall1 && info.commandID < Cmd::windowConfigRecall1 + tonkori::windowconfigs::slots)
     { recallWindowConfig ((int) (info.commandID - Cmd::windowConfigRecall1) + 1); return true; }
     if (info.commandID >= Cmd::windowConfigStore1 && info.commandID < Cmd::windowConfigStore1 + tonkori::windowconfigs::slots)
@@ -7157,6 +7200,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::importAudio:   importAudio(); break;
         case Cmd::importMusicXml: importMusicXml(); break;
         case Cmd::exportMusicXml: exportMusicXml(); break;
+        case Cmd::importAdm:     importAdm(); break;
+        case Cmd::exportAdm:     exportAdm(); break;
         case Cmd::exportAudio:   exportAudio(); break;
         case Cmd::settings:      if (! hideIfShowing (settingsWindow.get())) showSettings (0); break;
         case Cmd::latencySettings: showSettings (1); break;
@@ -7178,9 +7223,11 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::midiLearnWindow: showMidiLearn (false); break;
         case Cmd::midiLearnOnOff:  if (midiLearn != nullptr && midiLearn->isLearning()) midiLearn->setLearning (false); else showMidiLearn (true); break;
         case Cmd::midiClockOut:    showMidiClockOut(); break;
+        case Cmd::exportImmersiveStems: exportImmersiveStems(); break;
         case Cmd::transcribeClips:   transcribeSelectedClips(); break;
         case Cmd::separateByWord:    separateSelectedByWord(); break;
         case Cmd::transcriptWindow:  showTranscript (false); break;
+        case Cmd::immersiveMonitorSection: showImmersiveMonitorSection(); break;
         case Cmd::findInTranscripts: showTranscript (true); break;
         case Cmd::transcriptLane:    tonkori::speech::setLaneShown (*edit, ! tonkori::speech::laneShown (*edit)); if (view) view->changed(); break;
         case Cmd::runRecorders:  if (recorderBank.isRunning()) stopRecorders(); else startRecorders (false); break;
@@ -7858,9 +7905,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::revertToSaved });
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
-            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importMusicXml, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
-            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportMusicXml, Cmd::exportVideo, Cmd::exportBroadcastMxf,
-                                Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
+            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importMusicXml, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importAdm, Cmd::importBFormat, Cmd::importDdp });
+            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportImmersiveStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportMusicXml, Cmd::exportVideo, Cmd::exportBroadcastMxf,
+                                Cmd::exportAaf, Cmd::exportOmf, Cmd::exportAdm, Cmd::exportBFormat, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
             add (m, { Cmd::sessionInfo, Cmd::revealSession });
@@ -7930,6 +7977,20 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                                                Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });
             m.addSeparator();
             add (m, { Cmd::freezeTrack, Cmd::commitTrack });
+            m.addSeparator();
+            {
+                juce::PopupMenu imm, beds;
+                for (int i = 0; i < (int) tonkori::immersive::presets().size(); ++i)
+                    beds.addCommandItem (&commandManager, Cmd::immMakeBed0 + i, tonkori::immersive::presets()[(size_t) i].name);
+                imm.addCommandItem (&commandManager, Cmd::immMakeObject);
+                imm.addCommandItem (&commandManager, Cmd::immPanner, "Panner...");
+                imm.addSubMenu ("Make Bed", beds);
+                imm.addCommandItem (&commandManager, Cmd::immMakeAmbi);
+                imm.addCommandItem (&commandManager, Cmd::immRemove);
+                imm.addSeparator();
+                imm.addCommandItem (&commandManager, Cmd::immMonitor, "Tonkori Immersive Monitor...");
+                m.addSubMenu ("Tonkori Immersive", imm);
+            }
             m.addSeparator();
             add (m, { Cmd::toggleLanes, Cmd::removeVideo });
             break;
@@ -8079,6 +8140,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             }
             add (m, { Cmd::contentBrowser, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             m.addSubMenu ("Video Tracks", videoTracksMenu());
+            add (m, { Cmd::immersiveMonitorSection });
             break;
         case 10:  // Help
         {
@@ -8098,6 +8160,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             m.addItem ("Tonkori DAW on GitHub (releases, notes)", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/releases").launchInDefaultBrowser(); });
             m.addItem ("Feature Map", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/blob/main/docs/FEATURE-MAP.md").launchInDefaultBrowser(); });
+            m.addItem ("Tonkori Immersive Load Test...", [this] { showImmersiveLoadTest(); });
             m.addSeparator();
             m.addItem ("Version " + tonkori::build::describe (ProjectInfo::versionString), false, false, nullptr);
             m.addItem ("Engine: " + tonkori::EngineProfile::describe (engine), false, false, nullptr);
@@ -8115,8 +8178,15 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainSync.inc"
 #include "MainRecording.inc"
 #include "MainMidiControl.inc"
+#include "MainImmersiveStems.inc"
 #include "MainSpeech.inc"
 #include "MainWindowConfigs.inc"
+#include "MainImmersive.inc"
+#include "MainImmersiveAmbi.inc"
+#include "MainImmersivePanner.inc"
+#include "MainSoak.inc"
 #include "MainMusicXml.inc"
 #include "MainVideo.inc"
+#include "MainFoldown.inc"
+#include "MainAdm.inc"
 #include "testing/Robot.inc"

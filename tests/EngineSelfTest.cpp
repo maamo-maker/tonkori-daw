@@ -598,11 +598,23 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M38Tests.inc"
 #include "M52Tests.inc"
 #include "ImmersiveSceneTests.inc"
+#include "ImmersiveRendererTests.inc"
+#include "ImmersiveOutputTests.inc"
+#include "ImmersiveStemsTests.inc"         // lane D: Tonkori Immersive stems (group 80)
+#include "ImmersiveSoakTests.inc"
+#include "ImmersiveBinauralTests.inc"       // lane D: phase 5, the binaural monitor (group 74)
+#include "ImmersiveFoldownTests.inc"
+#include "AmbisonicsTests.inc"
+#include "ImmersiveAmbiTests.inc"           // Build 55, main line: the ambisonic bed and B-format in and out (group 81)
+#include "ImmersiveLoudnessTests.inc"       // lane D: phase 8, immersive loudness (group 77)
+#include "AdmTests.inc"                 // phase 7, ADM in BW64 (lane C, group 76)
+#include "ImmersivePannerTests.inc"         // phase 4, the panner and the position lanes (main line, group 73)
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
 // lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
 #include "MidiControlTests.inc"
+#include "StabilityTests.inc"            // lane D: stability (groups 113 and 114)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -981,6 +993,61 @@ int main (int argc, char* argv[])
                 std::cout << "[70] Tonkori Immersive, phase 1: the scene and the speaker layouts" << std::endl;
                 immersivescenetest::tests (engine, dir);
             }
+            if (all || only.contains ("71"))
+            {
+                std::cout << "[71] Tonkori Immersive, phase 2: the renderer core (BS.2127's object path against EAR's gains)" << std::endl;
+                immersiverenderertest::tests();
+            }
+            if (all || only.contains ("72"))
+            {
+                std::cout << "[72] Tonkori Immersive, phase 3: beds, the speaker bus and the monitor" << std::endl;
+                immersiveoutputtest::tests (engine, dir);
+            }
+            if (all || only.contains ("80"))
+            {
+                std::cout << "[80] Tonkori Immersive stems: every layout from 5.0.2 to 9.1.6, its speakers named in order (iXML and BWF)" << std::endl;
+                immersivestemstest::tests (engine, dir);
+            }
+            if (all || only.contains ("81"))
+            {
+                std::cout << "[81] Tonkori Immersive ambisonic bed and B-format in and out, through the session" << std::endl;
+                immersiveambitest::tests (engine, dir);
+            }
+            if (all || only.contains ("79"))
+            {
+                std::cout << "[79] Tonkori Immersive soak: 64 moving objects at 64 samples (TONKORI_SOAK_MINUTES), and the CPU of 128" << std::endl;
+                immersivesoaktest::tests (engine, dir);
+            }
+            if (all || only.contains ("74"))
+            {
+                std::cout << "[74] Tonkori Immersive, phase 5: the binaural monitor (SOFA through libmysofa, the shipped KU100 set, personal HRTFs, latency)" << std::endl;
+                binauraltest::tests (engine, dir);
+            }
+            if (all || only.contains ("75"))
+            {
+                std::cout << "[75] Tonkori Immersive, phase 6: fold-down, bass management, speaker solo and the speaker set monitored" << std::endl;
+                immersivefoldtest::tests (engine);
+            }
+            if (all || only.contains ("78"))
+            {
+                std::cout << "[78] Tonkori Immersive, phase 9: ambisonics (ambiX to third order, EAR's HOA decoders, B-format files)" << std::endl;
+                ambisonicstest::tests (dir);
+            }
+            if (all || only.contains ("77"))
+            {
+                std::cout << "[77] Tonkori Immersive, phase 8: immersive loudness (BS.1770's weights on any layout, up to 24 channels)" << std::endl;
+                immersiveloudnesstest::tests();
+            }
+            if (all || only.contains ("76"))
+            {
+                std::cout << "[76] Tonkori Immersive, phase 7: ADM in BW64, written and read, against EAR" << std::endl;
+                admtest::tests (engine, dir);
+            }
+            if (all || only.contains ("73"))
+            {
+                std::cout << "[73] Tonkori Immersive, phase 4: the panner, an automated orbit, and Read, Touch, Latch, Write and Trim on a position lane" << std::endl;
+                immersivepannertest::tests (engine, dir);
+            }
         };
         // lane B: recording and DSD
         auto recDsdGroups = [&] (bool all)
@@ -1037,11 +1104,26 @@ int main (int argc, char* argv[])
                 midicontroltest::tests (engine, dir);
             }
         };
+        // lane D: stability (Beat Detective while playing; fader undo and MTC timing)
+        auto stabilityGroups = [&] (bool all)
+        {
+            if (all || only.contains ("113"))
+            {
+                std::cout << "[113] Stability: Beat Detective's Conform while the session plays, on an audio thread of its own" << std::endl;
+                stabilitytest::tests (engine, dir, 113);
+            }
+            if (all || only.contains ("114"))
+            {
+                std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time" << std::endl;
+                stabilitytest::tests (engine, dir, 114);
+            }
+        };
         if (! only.isEmpty())
         {
             fxGroups (false);
             recDsdGroups (false);
             midiControlGroups (false);
+            stabilityGroups (false);
             if (only.contains ("97")) { std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl; musicxmltest::tests (engine, dir); }
             // the note-detection groups, alone (they otherwise run only in the full pass)
             if (only.contains ("21")) { std::cout << "[21] Tonkori Notes engine (pitch, notes, edits, rendering)" << std::endl; notesTests(); }
@@ -1098,6 +1180,7 @@ int main (int argc, char* argv[])
         fxGroups (true);
         recDsdGroups (true);
         midiControlGroups (true);
+        stabilityGroups (true);
         std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl;
         musicxmltest::tests (engine, dir);
     }
