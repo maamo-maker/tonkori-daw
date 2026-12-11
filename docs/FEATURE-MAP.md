@@ -134,7 +134,17 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Sidechain (key input with its own EQ) on Tonkori's dynamics processors | all | ✓ |
 | VCA faders: members scaled exactly in dB, their faders unmoved; automation; delay compensation unchanged | PT, CB | ✓ (build 50, tested) |
 | Every track the same object, any routing | RP | M3 (spine) |
-| Surround, object-based immersive, ADM, immersive buses | PX, PT, CB | Builds 53 to 55 (Tonkori Immersive, on open standards) |
+| Tonkori Immersive scene: beds and objects with the ADM's metadata, eight speaker layouts (2.0 to 22.2 and 9.1.6), saved with the session | PX, PT, CB | ✓ (build 53) |
+| Object renderer (ITU-R BS.2127's object path, within 1e-4 of EAR) and beds by its direct-speakers path, to the speaker bus and your outputs | PX, PT, CB | ✓ (build 53; bounded ADM channels from build 55) |
+| Immersive monitor: the output layout edited, each speaker's trim, delay, mute and solo | PX, PT, CB | ✓ (build 53) |
+| 3D panner and the objects' position lanes (read, touch, latch, write, trim) | PT, PX | Build 54 (lane C's phase 4; X, Y, Z and Size are automation lanes from build 53) |
+| Binaural monitor: SOFA (AES69) HRTFs, a shipped set, your own imported, latency compensated | PT, LG | ✓ (build 54) |
+| Fold-down (BS.775 and documented tables), bass management, speaker solo | PX, PT, CB | ✓ (build 54) |
+| ADM BW64 import and export (beds and moving objects) | PX, PT | ✓ (build 55; EAR renders Tonkori's file within −118.8 dB) |
+| Loudness on any layout (BS.1770's position weights, up to 24 channels) | PX, PT | ✓ (build 55) |
+| Ambisonics: ambiX and FuMa files in and out to third order, ambisonic beds decoded to any layout, the scene to B-format | PT, RP | ✓ (build 55) |
+| Immersive stems, one named multichannel BWF per layout from 5.0.2 to 9.1.6 | PT, PX | ✓ (build 55) |
+| Dolby Atmos (ADM in Dolby's profile, the Dolby renderer, .atmos files) | PT, PX, CB | — (Tonkori Immersive is not Dolby Atmos and does not read or write Dolby's proprietary formats) |
 | Control room / monitoring section | CB, PX | M6 |
 
 ## Time, tempo, sync
@@ -210,7 +220,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Audio CD-R burning, disc-at-once, with CD-Text, ISRC, UPC, index points | PX, SQ | ✓ (macOS DiscRecording) |
 | AAF / OMF interchange | PT, PX, CB | AAF import and export: build 24; OMF import and export: build 27 (not yet tested in other applications) |
 | Video export: ProRes 422 (Proxy to HQ), 4444, 4444 XQ (12-bit through Apple's encoder), DNxHR LB to 444 (MOV, MXF), H.264, HEVC 8 and 10-bit, stream copy; up to 8K | PX, PT, DaVinci | ✓ (build 43, every codec read back) |
-| ADM BWF | PX, PT | M6 |
+| ADM BWF | PX, PT | ✓ (build 55: ADM BW64 import and export, Tonkori Immersive) |
 
 ## Engine (the Pyramix profile)
 
