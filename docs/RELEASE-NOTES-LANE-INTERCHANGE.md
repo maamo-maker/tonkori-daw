@@ -41,9 +41,9 @@ No new dependency. The MXF work uses the FFmpeg build already in the app (LGPL; 
 
 ## For the main line at merge (lane rule 3: these files are the main line's)
 
-- `README.md` build list: add this build, from the summary above.
+- `README.md` build list: add **Build 59** (Lane C), from the summary above, after Build 58.
 - `docs/FEATURE-MAP.md`: the "AAF / OMF interchange" row stays; add rows marked with this build's number for CMX EDL, Final Cut XML (FCP 7 and FCPXML), AES31 ADL, MXF audio (import, OP-Atom export, MXF media through AAF) and the AAF for Media Composer; mark Open_TL, DAR, Sonic Solutions and OP1a audio-only MXF export as Deferred with the reasons above.
-- `docs/RELEASE-NOTES.md`: point it at this file renamed `RELEASE-NOTES-BUILD<N>.md`.
+- `docs/RELEASE-NOTES.md`: point it at this file renamed `RELEASE-NOTES-BUILD59.md`, with the heading "What's new in build 59" (as Build 58's notes are named).
 - Self-test groups 95 and 96 are this lane's (lane B uses 90 to 92); command IDs from 0x5900 (lane B uses 0x5800).
 
 ## To try on the Mac Studio
