@@ -135,12 +135,19 @@ namespace processtest
             for (auto* f : fm.getFormats())
                 if (f->getName() == "AudioUnit")
                     for (auto& id : f->searchPathsForPlugins ({}, true, false))
-                        if (id.containsIgnoreCase ("aufx,lpas,appl")) { desc.fileOrIdentifier = id; break; }
+                        if (id.containsIgnoreCase ("aufx,lpas,appl"))
+                        {
+                            // its full description, as a scan finds it: the engine opens a plug-in only from its known
+                            // list (ExternalPlugin::findMatchingPlugin), as the app's own scan fills it
+                            juce::OwnedArray<juce::PluginDescription> found;
+                            f->findAllTypesForFile (found, id);
+                            if (! found.isEmpty()) desc = *found[0];
+                            break;
+                        }
             if (desc.fileOrIdentifier.isEmpty()) check (true, "Process with Plug-in (Mac): Apple's AULowpass is not on this machine; its part is left out");
             else
             {
-                desc.pluginFormatName = "AudioUnit"; desc.name = desc.descriptiveName = "AULowpass"; desc.manufacturerName = "Apple";
-                desc.category = "Effect"; desc.numInputChannels = desc.numOutputChannels = 2;
+                edit->engine.getPluginManager().knownPluginList.addType (desc);
                 auto au = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, desc);
                 auto* ext = dynamic_cast<te::ExternalPlugin*> (au.get());
                 // it opens on the message thread: give it the time it needs
