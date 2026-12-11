@@ -14,6 +14,10 @@
         Cartesian:  position -> zones (which speakers play) -> channel lock -> divergence -> allocentric extent or point
         both:       screen reference, NaN cleaned, gain, LFE silent
 
+    BS.2127's allocentric path is defined for BS.2051's layouts only. On any other (9.1.6, a custom layout) a Cartesian
+    object is converted to polar with BS.2127's conversion functions (section 10) and rendered by the polar path, as
+    docs/DESIGN-IMMERSIVE.md decides; cartesianAsPolar() says so, for the panner to show.
+
     Ported from EAR (BSD-3-Clause-Clear, Copyright (c) 2018 British Broadcasting Corporation and EBU) and libear
     (Apache-2.0, Copyright 2019 The libear Authors); see each file's header for which parts come from which.
 
@@ -54,6 +58,7 @@ namespace tonkori::immersive::render
             }
             n = (int) chans.size();
             alloPositions = allos;
+            asPolar = layout.bs2051.isEmpty();
             panner.configure (chans, layout.bs2051 == "0+2+0");
             if (n > 0) extent.configure (panner);
             zones.configure (zone);
@@ -68,6 +73,8 @@ namespace tonkori::immersive::render
         int channels() const { return total; }
         /** True when the layout is one BS.2127 cannot triangulate, and objects pan by direction (Tonkori's rule). */
         bool fallbackPanning() const { return panner.isFallback(); }
+        /** True when Cartesian objects render by the polar path, the layout being outside BS.2051. */
+        bool cartesianAsPolar() const { return asPolar; }
 
         /** One object's working storage and its last valid position; made off the audio thread. */
         struct State
@@ -96,17 +103,34 @@ namespace tonkori::immersive::render
             if (n == 0) return;
 
             // clean the metadata: non-finite values never reach the panners
-            const Position pos = clamped (metaIn.position, st.last);
+            Position pos = clamped (metaIn.position, st.last);
             st.last = pos;
-            const bool cartesian = pos.cartesian;
             auto finiteOr = [] (double v, double fallback) { return std::isfinite (v) ? v : fallback; };
             const double gain = finiteOr (metaIn.gain, 0.0);
-            const double maxExtent = cartesian ? 1.0 : 360.0;
-            const double width = std::clamp (finiteOr (metaIn.width, 0.0), 0.0, maxExtent);
-            const double height = std::clamp (finiteOr (metaIn.height, 0.0), 0.0, maxExtent);
-            const double depth = std::clamp (finiteOr (metaIn.depth, 0.0), 0.0, cartesian ? 1.0 : 2.0);
+            const double maxExtent = pos.cartesian ? 1.0 : 360.0;
+            double width = std::clamp (finiteOr (metaIn.width, 0.0), 0.0, maxExtent);
+            double height = std::clamp (finiteOr (metaIn.height, 0.0), 0.0, maxExtent);
+            double depth = std::clamp (finiteOr (metaIn.depth, 0.0), 0.0, pos.cartesian ? 1.0 : 2.0);
             const double divergence = std::clamp (finiteOr (metaIn.divergence, 0.0), 0.0, 1.0);
-            const double divRange = std::clamp (finiteOr (metaIn.divergenceRange, cartesian ? 0.0 : 45.0), 0.0, cartesian ? 1.0 : 180.0);
+            double divRange = std::clamp (finiteOr (metaIn.divergenceRange, pos.cartesian ? 0.0 : 45.0), 0.0, pos.cartesian ? 1.0 : 180.0);
+            if (pos.cartesian && asPolar)
+            {
+                // outside BS.2051: BS.2127's conversion to polar (position, extent; divergence's range as the azimuth it spans)
+                const V3 c { pos.x, pos.y, pos.z };
+                double az, el, dist, w, h, d;
+                conversion::extentCartToPolar (c, width, depth, height, az, el, dist, w, h, d);
+                if (divergence > 0)
+                {
+                    double laz, lel, ld;
+                    conversion::cartToPolar (clip (c + V3 { divRange, 0, 0 }, -1.0, 1.0), laz, lel, ld);
+                    double span = std::abs (laz - az);
+                    divRange = std::clamp (std::min (span, 360.0 - span), 0.0, 180.0);
+                }
+                pos.cartesian = false;
+                pos.azimuth = az; pos.elevation = el; pos.distance = std::clamp (dist, 0.0, 1.0);
+                width = std::clamp (w, 0.0, 360.0); height = std::clamp (h, 0.0, 360.0); depth = std::clamp (d, 0.0, 2.0);
+            }
+            const bool cartesian = pos.cartesian;
             const bool lock = metaIn.channelLock && ! std::isnan (metaIn.channelLockMaxDistance);
             const double lockMax = std::max (0.0, metaIn.channelLockMaxDistance);
 
@@ -212,7 +236,7 @@ namespace tonkori::immersive::render
         }
 
         int total = 0, n = 0;
-        bool compensateU045 = false;
+        bool compensateU045 = false, asPolar = false;
         std::vector<int> speakerIndex;          // renderable speaker -> channel
         std::vector<V3> alloPositions;
         PointSourcePanner panner;

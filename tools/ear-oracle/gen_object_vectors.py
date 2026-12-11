@@ -191,9 +191,33 @@ def cases_for(layout, count, rng):
     return [c.rounded() for c in out[:count]]
 
 
+def write_conversions(out_dir):
+    """BS.2127 section 10, both ways, position and extent: tests/immersive/conversion.txt.
+    Lines "c x y z xs ys zs : az el dist width height depth" and "p az el dist width height depth : x y z xs ys zs"."""
+    from ear.core.objectbased.conversion import extent_cart_to_polar, extent_polar_to_cart
+    rng = np.random.default_rng(20261211 + 100)
+    lines = ["# Tonkori Immersive phase 2: EAR's conversions between polar and Cartesian (BS.2127 section 10)",
+             "# EAR (BSD-3-Clause-Clear) at 5bb17b4278e8e67f24f90efb7a81a8aea7aed4f3; tools/ear-oracle/gen_object_vectors.py"]
+    for i in range(300):
+        x, y, z = [r6(v) for v in (rng.choice([-1.0, 0.0, 1.0], 3) if i % 7 == 0 else rng.uniform(-1, 1, 3))]
+        xs, ys, zs = [r6(v) for v in (rng.uniform(0, 1, 3) if i % 3 else (0.0, 0.0, 0.0))]
+        out = extent_cart_to_polar(x, y, z, xs, ys, zs)
+        lines.append("c " + " ".join(fmt(v) for v in (x, y, z, xs, ys, zs)) + " : " + " ".join("%.12g" % v for v in out))
+    for i in range(300):
+        az, el, d = r6(rng.uniform(-180, 180)), r6(rng.choice([rng.uniform(-90, 90), rng.uniform(-30, 30)])), r6(rng.uniform(0, 1))
+        w, h, dp = [r6(v) for v in (rng.uniform(0, 360), rng.uniform(0, 360), rng.uniform(0, 1))] if i % 3 else (0.0, 0.0, 0.0)
+        out = extent_polar_to_cart(az, el, d, w, h, dp)
+        lines.append("p " + " ".join(fmt(v) for v in (az, el, d, w, h, dp)) + " : " + " ".join("%.12g" % v for v in out))
+    path = os.path.join(out_dir, "conversion.txt")
+    with open(path, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    print(path, len(lines) - 2)
+
+
 def main():
     out_dir = os.path.join(HERE, "..", "..", "tests", "immersive")
     os.makedirs(out_dir, exist_ok=True)
+    write_conversions(out_dir)
     for seed, (tonkori_id, name, count) in enumerate(LAYOUTS):
         layout = bs2051.get_layout(name)
         gc = GainCalc(layout)

@@ -263,5 +263,61 @@ namespace tonkori::immersive::render
                 d = rxy;
             }
         }
+
+        // EAR's _whd2xyz and _xyz2whd
+        inline void whdToXyz (double width, double height, double depth, double& xs, double& ys, double& zs)
+        {
+            xs = width < 180.0 ? std::sin (radians (width / 2.0)) : 1.0;
+            const double yWidth = (1.0 - std::cos (radians (width / 2.0))) / 2.0;
+            zs = height < 180.0 ? std::sin (radians (height / 2.0)) : 1.0;
+            const double yHeight = (1.0 - std::cos (radians (height / 2.0))) / 2.0;
+            ys = std::max ({ yWidth, yHeight, depth });
+        }
+
+        inline void xyzToWhd (double sx, double sy, double sz, double& width, double& height, double& depth)
+        {
+            const double wsx = 2.0 * degrees (std::asin (sx)), wsy = 2.0 * degrees (std::acos (1.0 - 2.0 * sy));
+            width = wsx + sx * std::max (wsy - wsx, 0.0);
+            const double hsz = 2.0 * degrees (std::asin (sz)), hsy = 2.0 * degrees (std::acos (1.0 - 2.0 * sy));
+            height = hsz + sz * std::max (hsy - hsz, 0.0);
+            double ex, ey, ez;
+            whdToXyz (width, height, 0.0, ex, ey, ez);
+            depth = std::max (0.0, sy - ey);
+        }
+
+        /** EAR's extent_cart_to_polar: position and sizes (x: width, y: depth, z: height) to polar. */
+        inline void extentCartToPolar (const V3& c, double xs, double ys, double zs, double& az, double& el, double& dist, double& width, double& height, double& depth)
+        {
+            cartToPolar (c, az, el, dist);
+            V3 b[3];
+            localCoordinateSystem (az, el, b);
+            const double s[3] { xs, ys, zs };
+            double m[3];
+            for (int j = 0; j < 3; ++j)
+            {
+                const double a0 = b[j].x * s[0], a1 = b[j].y * s[1], a2 = b[j].z * s[2];
+                m[j] = std::sqrt (a0 * a0 + a1 * a1 + a2 * a2);
+            }
+            xyzToWhd (m[0], m[1], m[2], width, height, depth);
+        }
+
+        /** EAR's extent_polar_to_cart: position and extent to Cartesian, with sizes x (width), y (depth), z (height). */
+        inline void extentPolarToCart (double az, double el, double dist, double width, double height, double depth, V3& c, double& xs, double& ys, double& zs)
+        {
+            c = polarToCart (az, el, dist);
+            double fx, fy, fz;
+            whdToXyz (width, height, depth, fx, fy, fz);
+            V3 b[3];
+            localCoordinateSystem (az, el, b);
+            const double f[3] { fx, fy, fz };
+            double out[3] {};
+            for (int j = 0; j < 3; ++j)
+            {
+                double sum = 0;
+                for (int i = 0; i < 3; ++i) { const double v = b[i][j] * f[i]; sum += v * v; }
+                out[j] = std::sqrt (sum);
+            }
+            xs = out[0]; ys = out[1]; zs = out[2];
+        }
     }
 }

@@ -9,8 +9,9 @@
     (BSD-3-Clause-Clear, Copyright (c) 2018 British Broadcasting Corporation and EBU). libear leaves this path out.
 
     Speakers sit on the cube at BS.2127's allocentric positions (EAR's allo_positions.yaml, which agrees by label across
-    every layout it lists); M+SC and M-SC map from their azimuth as BS.2127 says. A label BS.2127 does not list (a
-    Tonkori custom layout) is projected from its direction onto the cube: Tonkori's own rule.
+    every layout it lists); M+SC and M-SC map from their azimuth as BS.2127 says. Layouts outside BS.2051 never take
+    this path (ObjectRenderer converts their Cartesian objects to polar); position() still gives any other label its
+    direction projected onto the cube, so that nothing is undefined.
 
     Point panning walks the speakers' planes, rows and columns with sine/cosine crossfades; extent weights a 40-point grid
     on each axis. Both work on whichever speakers zone exclusion leaves, in scratch sized once (no allocation). */

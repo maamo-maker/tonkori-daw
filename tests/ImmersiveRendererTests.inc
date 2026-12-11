@@ -389,9 +389,73 @@ namespace immersiverenderertest
         check (ramp, "Immersive renderer: gains move linearly across a block from the last block's to this block's, this block's reached on its last sample");
     }
 
+    //==============================================================================
+    /** BS.2127 section 10 against EAR, and Cartesian objects on layouts outside BS.2051 rendered by the polar path. */
+    inline void conversionTests()
+    {
+        const auto f = juce::File (TONKORI_SOURCE_DIR).getChildFile ("tests/immersive/conversion.txt");
+        juce::StringArray lines;
+        f.readLines (lines);
+        int count = 0;
+        double worst = 0;
+        juce::String worstLine;
+        for (const auto& line : lines)
+        {
+            if (line.startsWith ("#") || line.trim().isEmpty()) continue;
+            const auto in = juce::StringArray::fromTokens (line.upToFirstOccurrenceOf (":", false, false).trim(), " ", "");
+            const auto ear = juce::StringArray::fromTokens (line.fromFirstOccurrenceOf (":", false, false).trim(), " ", "");
+            if (in.size() != 7 || ear.size() != 6) { worst = 1; worstLine = line; break; }
+            double v[6], out[6];
+            for (int i = 0; i < 6; ++i) v[i] = in[i + 1].getDoubleValue();
+            const bool toPolar = in[0] == "c";
+            if (toPolar) ir::conversion::extentCartToPolar ({ v[0], v[1], v[2] }, v[3], v[4], v[5], out[0], out[1], out[2], out[3], out[4], out[5]);
+            else
+            {
+                ir::V3 p; double xs, ys, zs;
+                ir::conversion::extentPolarToCart (v[0], v[1], v[2], v[3], v[4], v[5], p, xs, ys, zs);
+                out[0] = p.x; out[1] = p.y; out[2] = p.z; out[3] = xs; out[4] = ys; out[5] = zs;
+            }
+            for (int i = 0; i < 6; ++i)
+            {
+                double d = std::abs (out[i] - ear[i].getDoubleValue());
+                if (toPolar && i == 0) d = std::min (d, std::abs (360.0 - d));          // azimuth: -180 and 180 are one
+                if (! std::isfinite (d)) d = 1;
+                if (d > worst) { worst = d; worstLine = line; }
+            }
+            ++count;
+        }
+        check (count == 600 && worst <= 1e-6, "Immersive renderer: BS.2127's conversions between polar and Cartesian (position and extent, both ways) equal EAR's for "
+                                                  + juce::String (count) + " cases within 1e-6 (worst " + juce::String (worst, 9) + (worstLine.isEmpty() ? juce::String() : " at " + worstLine.substring (0, 60)) + ")");
+
+        // a Cartesian object on 9.1.6 or a custom layout: converted to polar and rendered by the polar path, and the renderer says so
+        bool says = ir::ObjectRenderer (im::preset ("9.1.6")).cartesianAsPolar();
+        for (auto& p : im::presets()) if (p.id != "9.1.6") says = says && ! ir::ObjectRenderer (p).cartesianAsPolar();
+        const ir::ObjectRenderer r (im::preset ("9.1.6"));
+        auto st = r.makeState();
+        std::vector<double> a ((size_t) r.channels()), b ((size_t) r.channels());
+        double diff = 0;
+        for (int i = 0; i < 100; ++i)
+        {
+            im::ObjectMeta m;
+            m.position.cartesian = true;
+            m.position.x = std::sin (i * 0.37); m.position.y = std::cos (i * 0.53); m.position.z = std::sin (i * 0.71) * 0.9;
+            m.width = (i % 3) * 0.2; m.height = (i % 4) * 0.1; m.depth = (i % 5) * 0.1;
+            r.gains (m, *st, a.data());
+            im::ObjectMeta q = m;
+            q.position.cartesian = false;
+            ir::conversion::extentCartToPolar ({ m.position.x, m.position.y, m.position.z }, m.width, m.depth, m.height,
+                                               q.position.azimuth, q.position.elevation, q.position.distance, q.width, q.height, q.depth);
+            r.gains (q, *st, b.data());
+            for (size_t k = 0; k < a.size(); ++k) diff = std::max (diff, std::abs (a[k] - b[k]));
+        }
+        check (says && diff < 1e-12, "Immersive renderer: on 9.1.6 (outside BS.2051) a Cartesian object renders as BS.2127's conversion to polar, and the renderer says so; every BS.2051 preset keeps the allocentric path (difference "
+                                         + juce::String (diff, 15) + ")");
+    }
+
     inline void tests()
     {
         earTests();
+        conversionTests();
         allocationTests();
         edgeTests();
     }
