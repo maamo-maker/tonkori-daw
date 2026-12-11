@@ -602,6 +602,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveOutputTests.inc"
 #include "ImmersiveSoakTests.inc"
 #include "ImmersiveBinauralTests.inc"       // lane D: phase 5, the binaural monitor (group 74)
+#include "ImmersiveFoldownTests.inc"
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
@@ -1002,6 +1003,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[74] Tonkori Immersive, phase 5: the binaural monitor (SOFA through libmysofa, the shipped KU100 set, personal HRTFs, latency)" << std::endl;
                 binauraltest::tests (engine, dir);
+            }
+            if (all || only.contains ("75"))
+            {
+                std::cout << "[75] Tonkori Immersive, phase 6: fold-down, bass management, speaker solo and the speaker set monitored" << std::endl;
+                immersivefoldtest::tests (engine);
             }
         };
         // lane B: recording and DSD
