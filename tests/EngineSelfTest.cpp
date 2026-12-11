@@ -608,6 +608,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "RecordingDsdTests.inc"
 // lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
 #include "MidiControlTests.inc"
+#include "StabilityTests.inc"            // lane D: stability (groups 113 and 114)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1049,11 +1050,26 @@ int main (int argc, char* argv[])
                 midicontroltest::tests (engine, dir);
             }
         };
+        // lane D: stability (Beat Detective while playing; fader undo and MTC timing)
+        auto stabilityGroups = [&] (bool all)
+        {
+            if (all || only.contains ("113"))
+            {
+                std::cout << "[113] Stability: Beat Detective's Conform while the session plays, on an audio thread of its own" << std::endl;
+                stabilitytest::tests (engine, dir, 113);
+            }
+            if (all || only.contains ("114"))
+            {
+                std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time" << std::endl;
+                stabilitytest::tests (engine, dir, 114);
+            }
+        };
         if (! only.isEmpty())
         {
             fxGroups (false);
             recDsdGroups (false);
             midiControlGroups (false);
+            stabilityGroups (false);
             if (only.contains ("97")) { std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl; musicxmltest::tests (engine, dir); }
             // the note-detection groups, alone (they otherwise run only in the full pass)
             if (only.contains ("21")) { std::cout << "[21] Tonkori Notes engine (pitch, notes, edits, rendering)" << std::endl; notesTests(); }
@@ -1110,6 +1126,7 @@ int main (int argc, char* argv[])
         fxGroups (true);
         recDsdGroups (true);
         midiControlGroups (true);
+        stabilityGroups (true);
         std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl;
         musicxmltest::tests (engine, dir);
     }
