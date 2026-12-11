@@ -40,4 +40,14 @@
        {
            return tracks().size() > tracksBefore && im::scene::objects (*edit()).size() == *objectsBefore + 1 ? juce::String() : juce::String ("no object track imported");
        }, 3000);
+    // lane D: an imported object plays (its Object plug-in, out to the speaker bus the import makes). Undone, so the
+    // steps after this one find the session as it was (a speaker bus makes the mix render on the bus's speakers)
+    S ("Edit > Undo: the ADM import goes, its track, its object and the speaker bus it made with it", [this] { invoke (Cmd::undo); },
+       [this, objectsBefore]
+       {
+           const bool gone = tracks().size() == tracksBefore && im::scene::objects (*edit()).size() == *objectsBefore
+                             && tonkori::immersive::engine::speakerBus (*edit()) == nullptr;
+           return gone ? juce::String() : "after Undo: " + juce::String (tracks().size()) + " tracks (" + juce::String (tracksBefore) + " before), "
+                                          + juce::String (im::scene::objects (*edit()).size()) + " objects";
+       }, 1500);
 }
