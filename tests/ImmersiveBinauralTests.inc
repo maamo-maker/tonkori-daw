@@ -219,6 +219,23 @@ namespace binauraltest
             render (r, quiet, q, q2, 512);
             check (energy (q) == 0.0 && energy (q2) == 0.0, "Binaural renderer: silence in, silence out (no noise, no denormals)");
         }
+        // what it costs: 22.2 (the largest layout) at a 64-sample buffer, timed (for the release notes)
+        {
+            const auto& big = im::preset ("22.2");
+            bi::Renderer b;
+            b.prepare (big, *shipped.set, rate);
+            const int n = (int) rate * 10;
+            std::vector<std::vector<float>> in ((size_t) big.channels(), std::vector<float> ((size_t) n));
+            juce::Random rnd (22);
+            for (auto& ch : in) for (auto& v : ch) v = 0.1f * (rnd.nextFloat() - 0.5f);
+            std::vector<float> L, R;
+            const double t0 = juce::Time::getMillisecondCounterHiRes();
+            render (b, in, L, R, 64);
+            const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+            const double share = ms / 10000.0 * 100.0;
+            check (share < 25.0, "Binaural renderer: 22.2 (24 speakers) for 10 s at a 64-sample buffer took " + juce::String (ms, 0) + " ms: "
+                                 + juce::String (share, 2) + " % of one core");
+        }
         // delayed responses
         {
             auto delayed = bi::diracSet (rate, 0, 20);
