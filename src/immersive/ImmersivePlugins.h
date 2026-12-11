@@ -156,16 +156,29 @@ namespace tonkori::immersive::engine
             }
         }
 
+        /** A graph rebuilt while playing (the output layout changed, say): a new renderer if the layout did. */
+        void initialiseWithoutStopping (const te::PluginInitialisationInfo& info) override
+        {
+            const auto layout = scene::outputLayout (edit);
+            const bool same = [&] { const juce::SpinLock::ScopedLockType sl (lock); return renderer != nullptr && (int) prev.size() == layout.channels() && layoutKey == key (layout); }();
+            if (! same) initialise (info);
+            else { refreshFromScene(); rebuildCurves(); }
+        }
+
+        static juce::String key (const Layout& l) { return l.toState().toXmlString (juce::XmlElement::TextFormat().singleLine()); }
+
         void initialise (const te::PluginInitialisationInfo& info) override
         {
             rate = info.sampleRate;
             auto layout = scene::outputLayout (edit);
+            const auto k = key (layout);
             auto r = rendererFor (layout);
             auto st = r->makeState();
             const size_t n = (size_t) r->channels();
             {
                 const juce::SpinLock::ScopedLockType sl (lock);
                 renderer = r;
+                layoutKey = k;
                 rstate = std::move (st);
                 prev.assign (n, 0.0); next.assign (n, 0.0);
                 gridValid = false;
@@ -252,6 +265,7 @@ namespace tonkori::immersive::engine
         juce::CachedValue<float> xValue, yValue, zValue, sizeValue;
         juce::SpinLock lock;
         std::shared_ptr<const render::ObjectRenderer> renderer;
+        juce::String layoutKey;
         std::unique_ptr<render::ObjectRenderer::State> rstate;
         ObjectMeta meta, pendingMeta;
         bool metaChanged = false;
@@ -332,6 +346,8 @@ namespace tonkori::immersive::engine
 
         juce::CachedValue<juce::String> layoutId;
         int bedChannels() const { return preset (layoutId.get()).channels(); }
+
+        void initialiseWithoutStopping (const te::PluginInitialisationInfo& info) override { initialise (info); }
 
         void initialise (const te::PluginInitialisationInfo& info) override
         {

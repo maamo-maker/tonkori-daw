@@ -82,6 +82,9 @@ namespace tonkori::beatdetective
         return beat + (grid - beat) * s.strength;
     }
 
+    /** The shortest piece Conform leaves: a millisecond. */
+    inline constexpr double minPieceSeconds = 0.001;
+
     /** Separates, moves and smooths the tracks' clips so each beat lands where targetOf puts it. Call inside an
         undo transaction. Returns how many pieces moved. */
     inline int conform (te::Edit& e, const juce::Array<te::AudioTrack*>& tracks, const std::vector<double>& beats, const Settings& s)
@@ -102,27 +105,45 @@ namespace tonkori::beatdetective
                         && c->getPosition().getStart().inSeconds() < cut - 1e-6)
                         t->splitClip (*c, te::TimePosition::fromSeconds (cut));
             }
-            // each piece that starts at a cut moves with its beat (the piece before the first beat stays)
-            struct Piece { te::Clip* clip; double start, origin, delta; };
+            // each piece that starts at a cut moves with its beat (the piece before the first beat stays). A piece the
+            // move would start before the session's start begins at 0 instead, its audio from the same point, so its
+            // attack still lands on the grid; one that would end before 0 is taken out. (The engine clamped such a
+            // piece to 0 and kept its length: it lay over the piece before it, or came out empty.)
+            struct Piece { te::Clip* clip; double start, origin, delta; bool gone = false; };
             std::vector<Piece> pieces;
             for (auto* c : t->getClips())
                 if (dynamic_cast<te::AudioClipBase*> (c) != nullptr)
                     pieces.push_back ({ c, c->getPosition().getStart().inSeconds(), c->getPosition().getStart().inSeconds(), 0.0 });
-            std::sort (pieces.begin(), pieces.end(), [] (const Piece& a, const Piece& b) { return a.start < b.start; });
+            // in time order; pieces that start together, the later audio last (it is the one a move brought there)
+            auto inOrder = [] (const Piece& a, const Piece& b) { return a.start != b.start ? a.start < b.start : a.origin < b.origin; };
+            std::sort (pieces.begin(), pieces.end(), inOrder);
             for (auto& p : pieces)
                 for (size_t i = 0; i < cuts.size(); ++i)
                     if (std::abs (p.start - cuts[i]) < 1e-6 && deltas[i] != 0.0)
                     {
-                        p.clip->setStart (te::TimePosition::fromSeconds (p.start + deltas[i]), false, true);
-                        p.start += deltas[i];
+                        const auto pos = p.clip->getPosition();
+                        const double to = p.start + deltas[i], length = pos.getLength().inSeconds();
+                        if (to + length <= minPieceSeconds)
+                        {
+                            p.clip->removeFromParent();
+                            p.gone = true;
+                        }
+                        else if (to < 0.0)
+                            p.clip->setPosition ({ { te::TimePosition(), te::TimePosition::fromSeconds (to + length) },
+                                                   pos.getOffset() + te::TimeDuration::fromSeconds (-to) });
+                        else
+                            p.clip->setStart (te::TimePosition::fromSeconds (to), false, true);
+                        p.start = std::max (0.0, to);
                         p.delta = deltas[i];
                         ++moved;
                         break;
                     }
+            pieces.erase (std::remove_if (pieces.begin(), pieces.end(), [] (const Piece& p) { return p.gone; }), pieces.end());
             // smoothing: each piece runs on to the next one's start, with a short crossfade. It is trimmed where they
             // overlap; where a gap opened, it runs on only until just before the next beat's attack in its own audio
-            // (further would play that attack early, a flam), and the rest of the gap is silence
-            std::sort (pieces.begin(), pieces.end(), [] (const Piece& a, const Piece& b) { return a.start < b.start; });
+            // (further would play that attack early, a flam), and the rest of the gap is silence. A piece left with
+            // less than a millisecond before the next one (a move brought the next onto it) is taken out.
+            std::sort (pieces.begin(), pieces.end(), inOrder);
             for (size_t i = 0; i + 1 < pieces.size(); ++i)
             {
                 auto* a = pieces[i].clip;
@@ -130,9 +151,17 @@ namespace tonkori::beatdetective
                 const double end = a->getPosition().getEnd().inSeconds(), next = pieces[i + 1].start;
                 const double limit = pieces[i + 1].origin + s.padSeconds - 0.001 + pieces[i].delta;      // its own audio, before the next attack
                 const double want = std::min (next, std::max (end, std::min (next, limit)));
-                if (std::abs (want - end) > 1e-6 && want > pieces[i].start)
-                    a->setLength (te::TimeDuration::fromSeconds (want - pieces[i].start), true);
-                if (auto* aa = dynamic_cast<te::AudioClipBase*> (a)) aa->setFadeOut (te::TimeDuration::fromSeconds (s.fadeSeconds));
+                if (want - pieces[i].start < minPieceSeconds)
+                {
+                    a->removeFromParent();
+                    pieces[i].gone = true;
+                }
+                else
+                {
+                    if (std::abs (want - end) > 1e-6)
+                        a->setLength (te::TimeDuration::fromSeconds (want - pieces[i].start), true);
+                    if (auto* aa = dynamic_cast<te::AudioClipBase*> (a)) aa->setFadeOut (te::TimeDuration::fromSeconds (s.fadeSeconds));
+                }
                 if (auto* bb = dynamic_cast<te::AudioClipBase*> (b)) bb->setFadeIn (te::TimeDuration::fromSeconds (s.fadeSeconds));
             }
         }

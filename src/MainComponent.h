@@ -48,6 +48,7 @@
 #include "ui/TranscriptPanel.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
+#include "ui/ImmersiveLoadTest.h"
 #include "PluginScanner.h"
 #include "model/GainLine.h"
 #include "model/Takes.h"
@@ -206,6 +207,8 @@ namespace Cmd
     enum : juce::CommandID { transcribeClips = 0x5810, separateByWord, transcriptWindow, findInTranscripts, transcriptLane };
     // Window configurations (Build 52): Recall 1 to 10, Store 1 to 10
     enum : juce::CommandID { windowConfigRecall1 = 0x5b00, windowConfigStore1 = 0x5b10 };
+    // Tonkori Immersive (Build 53; MainImmersive.inc): Make Bed in each of the eight presets from immMakeBed0
+    enum : juce::CommandID { immMakeObject = 0x5c00, immRemove, immMonitor, immMakeBed0 = 0x5c10 };
 
     // MusicXML (Build 52, lane C): numbered in lane C's block
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
@@ -376,6 +379,11 @@ private:
         void closeButtonPressed() override { setVisible (false); }
     };
     std::unique_ptr<ToolWindow> settingsWindow, loudnessWindow, videoWindow, markerWindow, powerWindow;
+    // Help > Tonkori Immersive Load Test (Build 53, lane B; MainSoak.inc)
+    std::unique_ptr<ToolWindow> immersiveLoadTestWindow;
+    tonkori::ui::ImmersiveLoadTest* immersiveLoadTest = nullptr;      // owned by immersiveLoadTestWindow
+    void showImmersiveLoadTest();
+    void closeImmersiveLoadTest();
     std::unique_ptr<tonkori::power::FreezeGuard> freezeGuard;
     void freezeSelectedTracks();
     void setFrozen (te::AudioTrack&, bool);
@@ -644,6 +652,7 @@ private:
     std::unique_ptr<ToolWindow> clipListToolWindow;
     std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
     std::unique_ptr<ToolWindow> referenceWindow;               // Window > Reference Strip (Build 52)
+    std::unique_ptr<ToolWindow> immersiveWindow;               // Window > Tonkori Immersive Monitor (Build 53)
     bool refWasPlaying = false; double refLastPos = 0, refLastTick = 0;
     void showClipList();
     void replaceSelectedClips();
@@ -661,6 +670,12 @@ private:
     void clearProcessChain();
     void showContentBrowser();
     void showReferenceStrip();
+    void makeImmersiveObjects();                                                  // Build 53: MainImmersive.inc
+    void makeImmersiveBed (int presetIndex);
+    void removeFromImmersive();
+    void showImmersiveMonitor();
+    juce::StringArray immersiveOutputs();
+    void setImmersiveOutput (const juce::String& deviceName);
     tonkori::windowconfigs::List windowConfigs();                                  // Build 52: MainWindowConfigs.inc
     tonkori::windowconfigs::Config currentWindowConfig (int slot, const juce::String& name);
     void storeWindowConfig (int slot);

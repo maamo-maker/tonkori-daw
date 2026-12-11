@@ -2596,6 +2596,12 @@ private:
                {
                    juce::FileOutputStream out (opt.dir.getChildFile ("appearance-tab.png"));
                    if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), out); }
+                   // at its narrowest the tabs still read apart (Build 52: they ran into each other)
+                   const auto wide = w->getBounds();
+                   w->setSize (780, w->getHeight());                  // the window's smallest
+                   juce::FileOutputStream narrow (opt.dir.getChildFile ("settings-narrowest.png"));
+                   if (narrow.openedOk()) { narrow.setPosition (0); narrow.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), narrow); }
+                   w->setBounds (wide);
                }
                return p->rowNames().size() == 11 ? juce::String() : "rows: " + juce::String (p->rowNames().size());
            }, 600);
@@ -5064,6 +5070,7 @@ private:
            }, 4200);
 
         buildStemSteps();
+        #include "RobotSoak.inc"
         buildRightClickSteps();
         buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
         buildStabilitySteps();                          // lane D: a fader drag undone and redone (RobotStability.inc)
@@ -5122,6 +5129,7 @@ private:
     int mpTracksBefore = 0; te::EditItemID mpClip;
     int tlTracksBefore = 0;
     juce::String wcKeep; bool wcMixer = false;
+    int imTracksBefore = 0;
     int cbTracksBefore = 0; juce::File cbLibrary, cbKeepFolder, cbKeepOverride, cbKick;
     tonkori::ui::ContentBrowserPanel* contentBrowserShown() { auto p = allById ("content.browser"); return p.isEmpty() ? nullptr : dynamic_cast<tonkori::ui::ContentBrowserPanel*> (p.getFirst()); }
     double linkTempoBefore = 0;
@@ -6215,6 +6223,71 @@ private:
                if (mc.clipListToolWindow != nullptr) mc.clipListToolWindow->setVisible (false);
                if (mc.view->showMixer != wcMixer) invoke (Cmd::toggleMixer);
                mc.props().setValue ("tkWindowConfigs", wcKeep);
+               return why;
+           }, 1200);
+        S ("Track > Tonkori Immersive: Make Object and Make Bed (5.1): both play to the speaker bus, in the scene", [this]
+           {
+               imTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (imTracksBefore + 2);
+               auto* a = tracks()[imTracksBefore];
+               auto* b = tracks()[imTracksBefore + 1];
+               a->insertWaveClip ("object", mono, { { {}, te::TimePosition::fromSeconds (2.0) }, {} }, false);
+               mc.selectionManager.selectOnly (a);
+               invoke (Cmd::immMakeObject);
+               mc.selectionManager.selectOnly (b);
+               invoke (Cmd::immMakeBed0 + 1);
+           },
+           [this]
+           {
+               namespace ie = tonkori::immersive::engine;
+               juce::String why;
+               auto* a = tracks()[imTracksBefore];
+               auto* b = tracks()[imTracksBefore + 1];
+               auto* bus = ie::speakerBus (*edit());
+               if (bus == nullptr) return juce::String ("no speaker bus");
+               if (ie::rendererOn<ie::ObjectPlugin> (*a) == nullptr) why << "no Object plug-in; ";
+               if (ie::rendererOn<ie::BedPlugin> (*b) == nullptr || ie::rendererOn<ie::BedPlugin> (*b)->layoutId.get() != "5.1") why << "no 5.1 Bed plug-in; ";
+               if (a->getOutput().getDestinationTrack() != bus || b->getOutput().getDestinationTrack() != bus) why << "they do not play to the speaker bus; ";
+               if (tonkori::immersive::scene::objects (*edit()).size() != 1 || tonkori::immersive::scene::beds (*edit()).size() != 1) why << "the scene does not hold them; ";
+               return why;
+           }, 1200);
+        S ("Window > Tonkori Immersive Monitor: 5.1.4 chosen, speaker 1 trimmed -3 dB; Undo puts the trim back", [this]
+           {
+               invoke (Cmd::immMonitor);
+               auto p = allById ("immersive.monitor");
+               if (auto* m = p.isEmpty() ? nullptr : dynamic_cast<tonkori::ui::ImmersiveMonitorPanel*> (p.getFirst()))
+               {
+                   m->choose ("5.1.4");
+                   m->setTrim (0, -3.0f);
+               }
+           },
+           [this]
+           {
+               juce::String why;
+               if (allById ("immersive.monitor").isEmpty()) return juce::String ("no Monitor window");
+               auto l = tonkori::immersive::scene::outputLayout (*edit());
+               if (l.channels() != 10 || l.bs2051 != "4+5+0") why << "the layout is " << l.name << "; ";
+               if (l.speakers.empty() || std::abs (l.speakers[0].trimDb + 3.0f) > 1e-4f) why << "speaker 1 is not trimmed; ";
+               invoke (Cmd::undo);
+               l = tonkori::immersive::scene::outputLayout (*edit());
+               if (! l.speakers.empty() && l.speakers[0].trimDb != 0.0f) why << "Undo left the trim; ";
+               if (mc.immersiveWindow != nullptr) mc.immersiveWindow->setVisible (false);
+               return why;
+           }, 1500);
+        S ("Track > Tonkori Immersive > Remove: the object plays to the master again and leaves the scene", [this]
+           {
+               mc.selectionManager.selectOnly (tracks()[imTracksBefore]);
+               invoke (Cmd::immRemove);
+           },
+           [this]
+           {
+               namespace ie = tonkori::immersive::engine;
+               juce::String why;
+               auto* a = tracks()[imTracksBefore];
+               if (ie::rendererOn<ie::ObjectPlugin> (*a) != nullptr) why << "the Object plug-in is still there; ";
+               if (a->getOutput().getDestinationTrack() != nullptr) why << "it still plays to a track; ";
+               if (! tonkori::immersive::scene::objects (*edit()).isEmpty()) why << "the scene still holds it; ";
+               while (tracks().size() > imTracksBefore) edit()->deleteTrack (tracks().getLast());
                return why;
            }, 1200);
         S ("Track > Compute Spot Mic Positions on a clap (Apply pressed): the Spot Aligner's spot is where the clap puts it", [this]
