@@ -50,6 +50,7 @@ namespace tonkori::immersive::engine
             rate = info.sampleRate;
             refresh();
         }
+        void initialiseWithoutStopping (const te::PluginInitialisationInfo& info) override { initialise (info); }
         void deinitialise() override {}
 
         /** Message thread: the output layout's calibration (and the solo) to the audio thread. */
