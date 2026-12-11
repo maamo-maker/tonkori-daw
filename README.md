@@ -4,7 +4,7 @@
 
 A personal DAW for the Tonkori studio rig. It is not a commercial product.
 
-**Get the app:** open the [latest release](../../releases/latest) and download the **Installer `.pkg`**. It is one download with everything: Tonkori DAW into Applications, Tonkori Notes (Audio Unit and VST3) into the Mac's plug-in folders, and the shortcut booklet, release notes and test reports into Users > Shared > Tonkori DAW. It is not signed with an Apple Developer ID, so the first time macOS asks: right-click it and choose **Open**, or go to **System Settings → Privacy & Security** and click **Open Anyway**. The `.zip` on the same page is the app on its own (unzip it, move **Tonkori DAW** to Applications, open it once).
+**Get the app:** open the [latest release](../../releases/latest) and download the **Tonkori-DAW `.zip`**. Double-click it, move **Tonkori DAW** to Applications, and open it once: it installs Tonkori Notes (Audio Unit and VST3) into the Mac's plug-in folders itself, and the shortcut booklet is in **Help → Shortcut Booklet**. It is not signed with an Apple Developer ID, so the first time macOS asks: right-click it and choose **Open**, or go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
 Target: Mac Studio (Apple M1 Max), macOS 13.7.1 (Ventura) and later, Apple Silicon only.
 
@@ -406,7 +406,7 @@ Tonkori talks to TotalMix FX 2.1 or later over its **Global OSC** interface, whi
 
 ## Build
 
-Fully automated: every push to `main` builds on GitHub's Apple Silicon machines (see `.github/workflows/build-macos.yml`) and publishes a release.
+Fully automated on GitHub's Apple Silicon machines (`.github/workflows/build-macos.yml`). Changes reach `main` only through pull requests. Each pull request is built and tested by the **self-tests** check (the app, the engine self-test and the robots), and that check must pass before it can be merged. The app is attached to the run: open the pull request, click **Checks**, then the run, and download **Tonkori-DAW-app** under Artifacts. Each merge into `main` builds again and publishes a release.
 
 The app icon and toolbar mark are the Tree Mountain Studios tree.
 
