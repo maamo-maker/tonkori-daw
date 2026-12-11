@@ -195,7 +195,13 @@ namespace Cmd
     {
         showRecorders = 0x5800, runRecorders, exportDsd, fieldExpand, fieldExpandByNumber, fieldMatches, fieldFolder
     };
+    // MIDI learn and MIDI clock out (lane D, Build 52): numbered on their own, as lane B's are
+    enum : juce::CommandID
+    {
+        midiLearnWindow = 0x5a00, midiLearnOnOff, midiClockOut
+    };
 }
+namespace tonkori::midictl { class MidiLearn; }
 
 //==============================================================================
 /** Example plugin-window behaviour plus the job runner Tracktion needs for renders. */
@@ -481,6 +487,14 @@ private:
     std::vector<tonkori::rec::Take> lastRecorderPass;
     double lastPassTimeline = 0.0;                    // where the last pass started on the timeline (seconds)
     std::unique_ptr<ToolWindow> recordersWindow;
+    // MIDI learn and MIDI clock out (lane D, Build 52; MainMidiControl.inc)
+    std::unique_ptr<tonkori::midictl::MidiLearn> midiLearn;
+    std::unique_ptr<ToolWindow> midiLearnWindow, midiClockWindow;
+    void setUpMidiControl();
+    void midiControlSessionClosing();
+    void midiControlSessionOpened();
+    void showMidiLearn (bool startLearning);
+    void showMidiClockOut();
     std::vector<tonkori::rec::Spec> recorderSpecs();
     void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);
     void startRecorders (bool withRecord);

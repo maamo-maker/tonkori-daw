@@ -601,6 +601,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
+// lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
+#include "MidiControlTests.inc"
 #include "StemBench.inc"
 
 //==============================================================================
@@ -994,10 +996,20 @@ int main (int argc, char* argv[])
                 recdsdtest::fieldEngineTests (engine, dir);
             }
         };
+        // lane D, Build 52 part: MIDI learn and MIDI clock out
+        auto midiControlGroups = [&] (bool all)
+        {
+            if (all || only.contains ("103"))
+            {
+                std::cout << "[103] MIDI learn and MIDI clock out: controls learnt and played on an Edit; 24 clocks a quarter note on the tempo map" << std::endl;
+                midicontroltest::tests (engine, dir);
+            }
+        };
         if (! only.isEmpty())
         {
             fxGroups (false);
             recDsdGroups (false);
+            midiControlGroups (false);
             // the note-detection groups, alone (they otherwise run only in the full pass)
             if (only.contains ("21")) { std::cout << "[21] Tonkori Notes engine (pitch, notes, edits, rendering)" << std::endl; notesTests(); }
             if (only.contains ("23")) { std::cout << "[23] Convert melody / harmony / drums to MIDI" << std::endl; audioToMidiTests(); convertInEditTests (engine, dir); }
@@ -1052,6 +1064,7 @@ int main (int argc, char* argv[])
         tempoWarpTests (engine, dir);
         fxGroups (true);
         recDsdGroups (true);
+        midiControlGroups (true);
     }
 
     std::cout << "[16] Plug-in library (dedupe, versions, categories, search)" << std::endl;

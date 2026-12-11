@@ -23,6 +23,9 @@
 #include "exchange/OmfImport.h"
 #include "fx/FxCore.h"
 #include "engine/Dither.h"
+#include "midi/MidiLearn.h"
+#include "sync/MidiClock.h"
+#include "ui/MidiControlWindows.h"
 
 using KP = juce::KeyPress;
 using MK = juce::ModifierKeys;
@@ -348,6 +351,10 @@ namespace
             { Cmd::fieldExpandByNumber,   "Expand Channels to New Tracks by Number", "Clip", {} },
             { Cmd::fieldMatches,          "Show Field Recorder Matches",    "Clip", {} },
             { Cmd::fieldFolder,           "Choose Field Recordings Folder...", "Clip", {} },
+            // MIDI learn and MIDI clock out (lane D, Build 52; MainMidiControl.inc)
+            { Cmd::midiLearnWindow,       "MIDI Learn...",                  "Transport", {} },
+            { Cmd::midiLearnOnOff,        "MIDI Learn On / Off",            "Transport", { KP ('l', cmdKey | altKey | ctrlKey, 0) } },
+            { Cmd::midiClockOut,          "MIDI Clock Out...",              "Transport", {} },
         };
         return t;
     }
@@ -467,6 +474,7 @@ MainComponent::MainComponent()
     engine.getDeviceManager().deviceManager.addAudioCallback (&recorderBank);   // Record > Recorders
     engine.getDeviceManager().deviceManager.addAudioCallback (&clockWatch);   // the interface's clock, against the Mac's
     sync = std::make_unique<tonkori::sync::SyncController> (engine, props());
+    setUpMidiControl();                                            // MIDI learn and MIDI clock out (lane D)
     statusBar.syncText = [this] { return syncStatusText(); };
     bgRecorder.onProblem = [this] (const juce::String& what)
     {
@@ -562,6 +570,9 @@ MainComponent::~MainComponent()
     totalMix = nullptr;                  // puts back every TotalMix send it raised, while the session is still here
     statusBar.syncText = nullptr;
     sync = nullptr;                      // before the session and the devices go
+    midiLearnWindow = nullptr;
+    midiClockWindow = nullptr;
+    midiLearn = nullptr;                 // takes MIDI learn's filter off the engine's inputs, before the session goes
     te::ExternalPlugin::crashCallback() = nullptr;
    #if JUCE_MAC
     juce::MenuBarModel::setMacMainMenu (nullptr);
@@ -734,6 +745,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     tonkori::safety::markRunning (file);
     selectionManager.deselectAll();
     if (sync) sync->setEdit (nullptr);
+    midiControlSessionClosing();
     statusBar.setEdit (nullptr);
     statusBar.setInsertMarkerSource (nullptr);
 
@@ -860,6 +872,7 @@ void MainComponent::loadEdit (const juce::File& requested)
 
     buildEditWindow();
     if (sync) sync->setEdit (edit.get());
+    midiControlSessionOpened();
     statusBar.setEdit (edit.get());
     statusBar.setInsertMarkerSource (&view->insertMarker);
     resized();
@@ -7001,6 +7014,9 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::preRollToggle:   info.setTicked (preRollOn); break;
         case Cmd::bgRecToggle:     info.setTicked (bgRecorder.isRecording()); break;
         case Cmd::showRecorders:   info.setTicked (recordersWindow != nullptr && recordersWindow->isVisible()); break;
+        case Cmd::midiLearnWindow: info.setTicked (midiLearnWindow != nullptr && midiLearnWindow->isVisible()); break;
+        case Cmd::midiLearnOnOff:  info.setTicked (midiLearn != nullptr && midiLearn->isLearning()); break;
+        case Cmd::midiClockOut:    info.setTicked (midiClockWindow != nullptr && midiClockWindow->isVisible()); break;
         case Cmd::runRecorders:    info.setTicked (recorderBank.isRunning()); break;
         case Cmd::recLock:         info.setTicked (props().getBoolValue ("tkRecLock", false)); break;
         case Cmd::recordLock:      info.setTicked (tonkori::safe::transportLocked (*edit)); break;
@@ -7106,6 +7122,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::meterBridge: showMeterBridge(); break;
         case Cmd::bgRecToggle:   setBackgroundRecording (! bgRecorder.isRecording()); break;
         case Cmd::showRecorders: showRecorders(); break;
+        case Cmd::midiLearnWindow: showMidiLearn (false); break;
+        case Cmd::midiLearnOnOff:  if (midiLearn != nullptr && midiLearn->isLearning()) midiLearn->setLearning (false); else showMidiLearn (true); break;
+        case Cmd::midiClockOut:    showMidiClockOut(); break;
         case Cmd::runRecorders:  if (recorderBank.isRunning()) stopRecorders(); else startRecorders (false); break;
         case Cmd::exportDsd:     exportDsd(); break;
         case Cmd::fieldExpand:   fieldExpand (tonkori::rec::field::TrackBy::channelName); break;
@@ -7910,7 +7929,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::automationRead, Cmd::automationWrite, Cmd::automationFollowsClips, Cmd::envelopesOnClips });
             sub (m, "Automation Mode", { Cmd::autoModeRead, Cmd::autoModeTouch, Cmd::autoModeLatch, Cmd::autoModeWrite, Cmd::autoModeTrim });
             sub (m, "Automation Snapshots", { Cmd::takeAutoSnapshot, Cmd::recallAutoSnapshot, Cmd::deleteAutoSnapshot }); m.addSeparator();
-            add (m, { Cmd::syncSettings, Cmd::abletonLink }); m.addSeparator();
+            add (m, { Cmd::syncSettings, Cmd::abletonLink, Cmd::midiClockOut }); m.addSeparator();
+            add (m, { Cmd::midiLearnWindow, Cmd::midiLearnOnOff }); m.addSeparator();
             add (m, { Cmd::bufferTracking, Cmd::bufferMixing }); m.addSeparator();
             add (m, { Cmd::engineOnOff });
             break;
@@ -8026,4 +8046,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainExchange.inc"
 #include "MainSync.inc"
 #include "MainRecording.inc"
+#include "MainMidiControl.inc"
 #include "testing/Robot.inc"
