@@ -23,6 +23,11 @@ namespace te = tracktion;
     the source is already at that rate; otherwise through the session's polyphase resampler, as
     32-bit float), either in a folder beside the AAF (linked) or inside the AAF (embedded).
 
+    Media Composer (File > Export > AAF for Media Composer...): the same AAF, with every media channel
+    written as an OP-Atom MXF file (mono PCM, 48 kHz, 16 or 24-bit) in "Avid MediaFiles/MXF/<name>"
+    beside the AAF, where Media Composer finds media; each master and source mob has the MXF file's own
+    material and file package UMID, so Media Composer links the clips to the files it indexes.
+
     OMF export (File > Export > OMF...) shares all of that up to the file itself, and writes OMF
     Interchange 2.0 as the OMF Toolkit 2.1 writes it: a composition with a timecode track and one
     sequence per mono track, source clips with their fade-in and fade-out (OMF's own clip fades),
@@ -39,6 +44,8 @@ namespace tonkori::exchange
         Format format = Format::aaf;
         juce::File destination;                 // the .aaf (or .omf) file
         bool embedMedia = false;                // media inside the AAF instead of a folder beside it
+        bool mediaComposer = false;             // AAF only: the media as OP-Atom MXF (48 kHz) in an "Avid MediaFiles/MXF"
+                                                // folder beside the AAF, the AAF's mobs taken from the MXF files' own UMIDs
         int sampleRate = 48000;                 // composition and media rate
         int rateIndex = 0;                      // tonkori::tc rate for the timecode track
         double timecodeStartSeconds = 0;        // the session's start timecode (seconds)
@@ -58,6 +65,10 @@ namespace tonkori::exchange
 
         juce::String summary() const;
     };
+
+    /** An MXF package UMID as FFmpeg reports it ("0x" + 64 hex digits) as the 32 bytes of an AAF MobID,
+        as stored in an AAF (and as LibAAF reads them). False if it isn't one. */
+    bool aafMobIdFromUmid (const juce::String& umid, std::array<uint8_t, 32>& out);
 
     /** Construct on the message thread (it copies what it needs from the session), then run()
         on any thread: it writes the media and the AAF. */

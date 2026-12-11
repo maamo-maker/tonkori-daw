@@ -83,6 +83,16 @@ namespace
             { Cmd::importOmf,         "Import OMF...",                   "File", {} },
             { Cmd::newFromOmf,        "New Session from OMF...",         "File", {} },
             { Cmd::exportOmf,         "Export OMF...",                   "File", {} },
+            // Interchange (lane C)
+            { Cmd::importEdl,         "Import CMX EDL...",               "File", {} },
+            { Cmd::importFcpXml,      "Import Final Cut XML...",         "File", {} },
+            { Cmd::importAdl,         "Import AES31 ADL...",             "File", {} },
+            { Cmd::exportEdl,         "Export CMX EDL...",               "File", {} },
+            { Cmd::exportXmeml,       "Export Final Cut XML (FCP 7, Premiere, Resolve)...", "File", {} },
+            { Cmd::exportFcpxml,      "Export FCPXML (Final Cut Pro)...", "File", {} },
+            { Cmd::exportAdl,         "Export AES31 ADL...",             "File", {} },
+            { Cmd::exportAafMediaComposer, "Export AAF for Media Composer (MXF media)...", "File", {} },
+            { Cmd::exportMixMxf,      "Export Mix as MXF (OP-Atom)...",  "File", {} },
             { Cmd::syncSettings,      "Timecode Sync (MTC, LTC, MMC)...", "Transport", {} },
             { Cmd::verifyDdp,         "Verify DDP Image...",             "File", {} },
             { Cmd::burnCd,            "Burn Audio CD...",                "File", {} },
@@ -1548,7 +1558,7 @@ void MainComponent::importAudio()
 {
     if (edit == nullptr) return;
 
-    auto wildcard = engine.getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats() + ";*.dsf;*.dff;*.opus;*.oga;*.w64;*.caf;*.m4a;*.mp3;*.aac;*.flac;*.aif;*.aiff;*.aifc;*.ogg;*.rf64;*.bw64";
+    auto wildcard = engine.getAudioFileFormatManager().readFormatManager.getWildcardForAllFormats() + ";*.dsf;*.dff;*.opus;*.oga;*.w64;*.caf;*.m4a;*.mp3;*.aac;*.flac;*.aif;*.aiff;*.aifc;*.ogg;*.rf64;*.bw64;*.mxf";
     chooser = makeChooser ("Import audio or DSD", juce::File::getSpecialLocation (juce::File::userMusicDirectory), wildcard);
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
@@ -1568,7 +1578,7 @@ void MainComponent::importFiles (const juce::StringArray& paths, std::optional<t
     {
         juce::File f (p);
         if (! f.existsAsFile()) continue;
-        if (tonkori::video::isVideoFile (f)) { importVideoFile (f); continue; }
+        if (tonkori::video::isVideoFile (f) && ! tonkori::exchange::mxf::isAudioOnly (f)) { importVideoFile (f); continue; }   // an MXF with no picture is audio
 
         // A MIDI file onto a track: onto that track if it plays MIDI, else onto a new MIDI track right under it
         // (it used to be read as audio, and failed as an unreadable audio file)
@@ -1944,6 +1954,26 @@ bool MainComponent::importFile (const juce::File& source, std::optional<te::Time
         f = dest;
         statusBar.flashMessage ("Imported " + job.result.source.describe() + " as DXD");
     }
+    else if (tonkori::exchange::mxf::isAudioOnly (source))
+    {
+        // MXF audio (Media Composer's OP-Atom media, OP1a from servers and recorders): every track, one WAV, the timecode kept
+        auto dest = getSessionAudioFolder().getNonexistentChildFile (source.getFileNameWithoutExtension(), ".wav", false);
+        juce::Result result = juce::Result::ok();
+        const double fps = tonkori::tc::rateOf (*edit, &props()).fps();
+        const bool finished = tonkori::runWithProgress ("Reading " + source.getFileName() + "...", [&] (std::function<bool (double)> progress)
+        {
+            result = tonkori::exchange::mxf::decodeToWav (source, dest, fps, progress);
+            return result.wasOk();
+        });
+        if (! finished)
+        {
+            dest.deleteFile();
+            if (tonkori::progressWasCancelled()) { cancelledSo ("Import of " + source.getFileName()); return false; }
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Import failed", result.getErrorMessage());
+            return true;
+        }
+        f = dest;
+    }
     else if (! readableHere (source) && tonkori::codec::canDecode (source))
     {
         // a file the engine can't open itself (Opus, BW64, 64-bit float WAV, ...): converted once to a 32-bit float WAV at its own rate
@@ -2054,7 +2084,7 @@ void MainComponent::dropAsTracks (const juce::StringArray& paths, te::TimePositi
     {
         juce::File f (p);
         if (! f.existsAsFile()) continue;
-        if (tonkori::video::isVideoFile (f)) { importVideoFile (f); continue; }
+        if (tonkori::video::isVideoFile (f) && ! tonkori::exchange::mxf::isAudioOnly (f)) { importVideoFile (f); continue; }   // an MXF with no picture is audio
         if (f.hasFileExtension ("mid;midi;smf"))
         {
             bool empty = true;
@@ -6736,6 +6766,15 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::importOmf:     importAaf (false, true); break;
         case Cmd::newFromOmf:    importAaf (true, true); break;
         case Cmd::exportOmf:     exportAaf (true); break;
+        case Cmd::importEdl:     importList (ListFormat::edl); break;
+        case Cmd::importFcpXml:  importList (ListFormat::xmeml); break;
+        case Cmd::importAdl:     importList (ListFormat::adl); break;
+        case Cmd::exportEdl:     exportList (ListFormat::edl); break;
+        case Cmd::exportXmeml:   exportList (ListFormat::xmeml); break;
+        case Cmd::exportFcpxml:  exportList (ListFormat::fcpxml); break;
+        case Cmd::exportAdl:     exportList (ListFormat::adl); break;
+        case Cmd::exportAafMediaComposer: exportAafForMediaComposer(); break;
+        case Cmd::exportMixMxf:  exportMixMxf(); break;
         case Cmd::syncSettings:  showSyncSettings(); break;
         case Cmd::verifyDdp:     verifyDdp(); break;
         case Cmd::burnCd:        burnCd(); break;
@@ -7370,9 +7409,11 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::revertToSaved });
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
-            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
+            sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf,
+                                Cmd::importEdl, Cmd::importFcpXml, Cmd::importAdl, Cmd::importDdp });
             sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
-                                Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
+                                Cmd::exportAaf, Cmd::exportAafMediaComposer, Cmd::exportOmf, Cmd::exportEdl, Cmd::exportXmeml, Cmd::exportFcpxml,
+                                Cmd::exportAdl, Cmd::exportMixMxf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
             add (m, { Cmd::sessionInfo, Cmd::revealSession });
@@ -7617,5 +7658,6 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainCd.inc"
 #include "MainSafety.inc"
 #include "MainExchange.inc"
+#include "MainInterchange.inc"
 #include "MainSync.inc"
 #include "testing/Robot.inc"

@@ -596,6 +596,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M36Tests.inc"
 #include "M37Tests.inc"
 #include "M38Tests.inc"
+// lane C: interchange (groups 95 and 96)
+#include "InterchangeTests.inc"
 #include "StemBench.inc"
 
 //==============================================================================
@@ -951,9 +953,24 @@ int main (int argc, char* argv[])
                 passdeletetest::tests (engine, dir);
             }
         };
+        // lane C: interchange
+        auto interchangeGroups = [&] (bool all)
+        {
+            if (all || only.contains ("95"))
+            {
+                std::cout << "[95] Interchange lists: CMX EDL, FCP 7 XML, FCPXML and AES31 ADL written and read back, every clip within one sample; other applications' lists read" << std::endl;
+                interchangetest::listTests (engine, dir);
+            }
+            if (all || only.contains ("96"))
+            {
+                std::cout << "[96] MXF audio and the AAF for Media Composer: OP-Atom written and read bit for bit, the AAF's mobs named by the MXF UMIDs, read back within one sample" << std::endl;
+                interchangetest::mxfTests (engine, dir);
+            }
+        };
         if (! only.isEmpty())
         {
             fxGroups (false);
+            interchangeGroups (false);
             // the note-detection groups, alone (they otherwise run only in the full pass)
             if (only.contains ("21")) { std::cout << "[21] Tonkori Notes engine (pitch, notes, edits, rendering)" << std::endl; notesTests(); }
             if (only.contains ("23")) { std::cout << "[23] Convert melody / harmony / drums to MIDI" << std::endl; audioToMidiTests(); convertInEditTests (engine, dir); }
@@ -1007,6 +1024,7 @@ int main (int argc, char* argv[])
         std::cout << "[26] Tempo map and warp" << std::endl;
         tempoWarpTests (engine, dir);
         fxGroups (true);
+        interchangeGroups (true);
     }
 
     std::cout << "[16] Plug-in library (dedupe, versions, categories, search)" << std::endl;

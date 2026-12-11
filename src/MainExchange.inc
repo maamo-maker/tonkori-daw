@@ -205,7 +205,7 @@ void MainComponent::exportAaf (bool omf)
     }), true);
 }
 
-void MainComponent::exportAafFile (const juce::File& aaf, bool embed, int sampleRate, bool omf)
+void MainComponent::exportAafFile (const juce::File& aaf, bool embed, int sampleRate, bool omf, bool mediaComposer)
 {
     if (edit == nullptr) return;
     const juce::String format = omf ? "OMF" : "AAF";
@@ -214,8 +214,9 @@ void MainComponent::exportAafFile (const juce::File& aaf, bool embed, int sample
     tonkori::exchange::AafExportOptions o;
     o.format = omf ? tonkori::exchange::AafExportOptions::Format::omf : tonkori::exchange::AafExportOptions::Format::aaf;
     o.destination = aaf;
-    o.embedMedia = embed;
-    o.sampleRate = sampleRate;
+    o.embedMedia = embed && ! mediaComposer;
+    o.mediaComposer = mediaComposer && ! omf;
+    o.sampleRate = mediaComposer ? 48000 : sampleRate;
     o.rateIndex = tonkori::tc::rateIndex (*edit, &props());
     o.timecodeStartSeconds = tonkori::tc::startSeconds (*edit);
     o.productVersion = ProjectInfo::versionString;
@@ -242,10 +243,13 @@ void MainComponent::exportAafFile (const juce::File& aaf, bool embed, int sample
     statusBar.flashMessage ("Exported " + aaf.getFileName() + ": " + r.summary());
     juce::String text;
     text << r.summary() << ".\n";
-    text << (embed ? "The media is inside the " + format + "."
-                   : "The media is in \"" + r.mediaFolder.getFileName() + "\" beside it: keep the two together.") << "\n";
+    if (mediaComposer)
+        text << "The media is OP-Atom MXF in \"Avid MediaFiles/MXF/" << r.mediaFolder.getFileName() << "\" beside it.\n";
+    else
+        text << (embed ? "The media is inside the " + format + "."
+                       : "The media is in \"" + r.mediaFolder.getFileName() + "\" beside it: keep the two together.") << "\n";
     text << "Timecode " << tonkori::tc::rate (o.rateIndex).name << " from " << tonkori::tc::format (*edit, te::TimePosition()) << ", "
-         << juce::String (sampleRate / 1000.0, sampleRate % 1000 == 0 ? 0 : 1) << " kHz.";
+         << juce::String (o.sampleRate / 1000.0, o.sampleRate % 1000 == 0 ? 0 : 1) << " kHz.";
     if (! r.notes.isEmpty()) text << "\n\n" << r.notes.joinIntoString ("\n");
     juce::AlertWindow::showMessageBoxAsync (r.notes.isEmpty() ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
                                             "Exported " + aaf.getFileName(), text);
