@@ -382,7 +382,7 @@ Tonkori talks to TotalMix FX 2.1 or later over its **Global OSC** interface, whi
 
 ## Build
 
-Fully automated: every push to `main` builds on GitHub's Apple Silicon machines (see `.github/workflows/build-macos.yml`) and publishes a release.
+Fully automated on GitHub's Apple Silicon machines (`.github/workflows/build-macos.yml`). Changes reach `main` only through pull requests. Each pull request is built and tested by the **self-tests** check (the app, the engine self-test, the robots and the installer), and that check must pass before it can be merged. Its installer is attached to the run: open the pull request, click **Checks**, then the run, and download **Tonkori-DAW-installer** under Artifacts. Each merge into `main` builds again and publishes a release.
 
 The app icon and toolbar mark are the Tree Mountain Studios tree.
 

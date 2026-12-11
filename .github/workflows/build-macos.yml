@@ -1,11 +1,18 @@
 name: Build macOS app
 
-# Every push to main builds Tonkori DAW for Apple Silicon (macOS 13+) and
-# publishes it as a downloadable release.
+# Every pull request into main is built and tested here: the app for Apple Silicon (macOS 13+), the engine
+# self-test, the robots and the installer, which is attached to the run as an artifact for the owner to try.
+# Main accepts a pull request only when this job, "self-tests", has passed (main's protection rule requires it).
+# Every push to main (a merged pull request) does the same and publishes the build as a downloadable release;
+# a change to the workflows alone publishes nothing.
 
 on:
+  pull_request:
+    branches: [main]
   push:
     branches: [main]
+    paths-ignore:
+      - '.github/**'
   workflow_dispatch:
 
 permissions:
@@ -17,6 +24,8 @@ concurrency:
 
 jobs:
   build:
+    # the check main's protection rule requires: it fails when the build or the engine self-test fails
+    name: self-tests
     runs-on: macos-15
     timeout-minutes: 150
 
@@ -272,6 +281,18 @@ jobs:
             else echo "BROKEN   the installed app's signature"; exit 1; fi
           } 2>&1 | tee installer.txt
           echo "pkg=$OUT" >> "$GITHUB_OUTPUT"
+
+      - name: Attach the installer to this run (what the owner downloads to test a pull request)
+        if: steps.installer.outputs.pkg != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tonkori-DAW-installer-build${{ github.run_number }}
+          path: |
+            ${{ steps.installer.outputs.pkg }}
+            installer.txt
+            selftest.txt
+            robot.txt
+          retention-days: 30
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
