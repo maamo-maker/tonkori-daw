@@ -4,6 +4,7 @@
 #include "../src/model/ContentBrowser.h"
 #include "../src/model/SessionFiles.h"
 #include "../src/midi/Mpe.h"
+#include "../src/engine/ReferenceAB.h"
 
 namespace processtest
 {
@@ -536,5 +537,93 @@ namespace mpetest
             check (need.size() == 2 && need.contains (rec) && need.contains (chordTrack) && ! need.contains (tracks[2]),
                    "MPE: the tracks with MPE clips are the ones sent the configuration when the transport starts");
         }
+    }
+}
+
+namespace referencetest
+{
+    // 52.7: the reference strip. A reference at -23 LUFS (a 44.1 kHz file, resampled once on load) beside a mix at about
+    // -14 LUFS: matched, B is as loud as the mix within 0.1 LU; A is the mix bit for bit; switching never steps; the
+    // reference starts where the session asks.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace rf = tonkori::reference;
+        const auto folder = dir.getChildFile ("reference");
+        folder.deleteRecursively(); folder.createDirectory();
+        const double rate = 48000.0, fileRate = 44100.0;
+        auto tone = [] (int n, double sr, double hz, float amp)
+        {
+            juce::AudioBuffer<float> b (2, n);
+            for (int i = 0; i < n; ++i)
+                for (int c = 0; c < 2; ++c) b.setSample (c, i, amp * (float) std::sin (2.0 * juce::MathConstants<double>::pi * hz * i / sr + c * 0.3));
+            return b;
+        };
+        // the reference: 997 Hz, scaled to -23 LUFS
+        auto refAudio = tone ((int) (fileRate * 8), fileRate, 997.0, 0.1f);
+        const double raw = tonkori::loudness::analyse (refAudio, fileRate).integrated;
+        refAudio.applyGain (juce::Decibels::decibelsToGain ((float) (-23.0 - raw)));
+        const auto refFile = folder.getChildFile ("reference.wav");
+        {
+            juce::WavAudioFormat w;
+            if (auto os = refFile.createOutputStream())
+                if (std::unique_ptr<juce::AudioFormatWriter> wr (w.createWriterFor (os.get(), fileRate, 2, 24, {}, 0)); wr != nullptr)
+                { os.release(); wr->writeFromAudioSampleBuffer (refAudio, 0, refAudio.getNumSamples()); }
+        }
+        auto track = rf::load (refFile, engine.getAudioFileFormatManager().readFormatManager, rate);
+        check (track != nullptr && std::abs (track->rate - rate) < 1e-9 && std::abs (track->seconds() - 8.0) < 0.01 && std::abs (track->lufs + 23.0) < 0.1,
+               "Reference strip: a 44.1 kHz reference loads at the session's 48 kHz, 8 s long, measured at " + (track != nullptr ? juce::String (track->lufs, 2) : juce::String ("?")) + " LUFS");
+        if (track == nullptr) return;
+
+        // the mix: 440 Hz at about -14 LUFS
+        auto mix = tone ((int) (rate * 6), rate, 440.0, 0.25f);
+        const double mixLufs = tonkori::loudness::analyse (mix, rate).integrated;
+        rf::Player player;
+        player.prepare (rate);
+        player.setTrack (track);
+        player.gainDb = rf::matchDb (mixLufs, track->lufs);
+        player.playing = true;
+        player.syncTo (0.0);
+
+        // A: the mix untouched
+        {
+            auto io = mix; io.setSize (2, 4800, true);
+            const auto before = io;
+            player.process (io, 0, 2);
+            bool same = true;
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < io.getNumSamples(); ++i) same = same && io.getSample (c, i) == before.getSample (c, i);
+            check (same, "Reference strip: on A the monitored mix passes bit for bit");
+        }
+        // switch to B in the middle of the mix: no step bigger than the signals' own, then the reference, as loud as the mix
+        player.listenB = true;
+        juce::AudioBuffer<float> out (2, mix.getNumSamples());
+        for (int start = 0; start < mix.getNumSamples(); start += 512)
+        {
+            const int n = juce::jmin (512, mix.getNumSamples() - start);
+            juce::AudioBuffer<float> io (2, n);
+            for (int c = 0; c < 2; ++c) io.copyFrom (c, 0, mix, c, start, n);
+            player.process (io, 0, 2);
+            for (int c = 0; c < 2; ++c) out.copyFrom (c, start, io, c, 0, n);
+        }
+        float maxStep = 0, ownStep = 0;
+        for (int i = 1; i < (int) (rate * 0.05); ++i) maxStep = std::max (maxStep, std::abs (out.getSample (0, i) - out.getSample (0, i - 1)));
+        for (int i = 1; i < mix.getNumSamples(); ++i) ownStep = std::max (ownStep, std::abs (mix.getSample (0, i) - mix.getSample (0, i - 1)));
+        const float g = juce::Decibels::decibelsToGain (player.gainDb.load());
+        for (int i = 1; i < track->audio.getNumSamples(); ++i) ownStep = std::max (ownStep, g * std::abs (track->audio.getSample (0, i) - track->audio.getSample (0, i - 1)));
+        juce::AudioBuffer<float> tail (2, (int) (rate * 5));
+        for (int c = 0; c < 2; ++c) tail.copyFrom (c, 0, out, c, (int) rate, tail.getNumSamples());
+        const double bLufs = tonkori::loudness::analyse (tail, rate).integrated;
+        check (std::abs (bLufs - mixLufs) < 0.1 && maxStep <= ownStep * 1.05f,
+               "Reference strip: on B the reference, turned " + juce::String (player.gainDb.load(), 1) + " dB, reads " + juce::String (bLufs, 2) + " LUFS against the mix's "
+               + juce::String (mixLufs, 2) + "; the switch steps no more than the signals do (" + juce::String (maxStep, 4) + ")");
+
+        // the reference follows the session: synced to 1.5 s, its next sample is the file's at 1.5 s (gain applied)
+        player.syncTo (1.5);
+        juce::AudioBuffer<float> io (2, 16);
+        io.clear();
+        player.process (io, 0, 2);
+        const float expect = track->audio.getSample (0, (int) (1.5 * rate)) * juce::Decibels::decibelsToGain (player.gainDb.load());
+        check (std::abs (io.getSample (0, 0) - expect) < 1e-6f, "Reference strip: when the session moves to 1.5 s, the reference plays from its 1.5 s");
+        check (std::abs (rf::matchDb (-14.0, -23.0) - 9.0f) < 1e-6f && rf::matchDb (-60.0, -6.0) == -24.0f && rf::matchDb (-14.0, -std::numeric_limits<double>::infinity()) == 0.0f,
+               "Reference strip: the match is the mix's loudness minus the reference's, within 24 dB, and nothing when either is silent");
     }
 }

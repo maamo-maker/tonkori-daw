@@ -143,7 +143,7 @@ namespace Cmd
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, recordLock, soloLatching, soloExclusive, soloMomentary, soloAfl, soloPfl, soloListenOutput, takeNote, takeLog,
         // build 9
         melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
-        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, beatDetective, takeAutoSnapshot, recallAutoSnapshot, deleteAutoSnapshot, exportMulti, abletonLink, computeSpotPositions, processWithPlugin, revertUnprocessed, contentBrowser, playAsMpe, insertLibraryItem, clipListWindow, replaceClip, saveTrackPreset, recallTrackPreset, saveMixerPreset, recallMixerPreset, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
+        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, beatDetective, takeAutoSnapshot, recallAutoSnapshot, deleteAutoSnapshot, exportMulti, abletonLink, computeSpotPositions, processWithPlugin, revertUnprocessed, contentBrowser, playAsMpe, referenceStrip, referenceAB, insertLibraryItem, clipListWindow, replaceClip, saveTrackPreset, recallTrackPreset, saveMixerPreset, recallMixerPreset, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
         exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
@@ -610,6 +610,8 @@ private:
     std::unique_ptr<ToolWindow> groupsListWindow;
     std::unique_ptr<ToolWindow> clipListToolWindow;
     std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
+    std::unique_ptr<ToolWindow> referenceWindow;               // Window > Reference Strip (Build 52)
+    bool refWasPlaying = false; double refLastPos = 0, refLastTick = 0;
     void showClipList();
     void replaceSelectedClips();
     std::unique_ptr<tonkori::links::Follower> linkFollower;     // mix and edit groups and VCAs, while a session is open
@@ -625,6 +627,9 @@ private:
     void runProcessWithPlugin (juce::Array<te::EditItemID> clips, bool ownProcess);
     void clearProcessChain();
     void showContentBrowser();
+    void showReferenceStrip();
+    void loadReference (const juce::File&, double offsetSeconds, bool matching);   // the session's reference (TKREFERENCE)
+    void followReference();                                                        // the main timer: sync and loudness match
     void insertFromLibrary (const tonkori::content::Entry&);
     void showAutomationVersions (bool toDelete);
     void showInsertFromLibrary();

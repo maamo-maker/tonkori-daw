@@ -961,6 +961,7 @@ int main (int argc, char* argv[])
                 processtest::tests (engine, dir);
                 contenttest::tests (engine, dir);
                 mpetest::tests (engine, dir);
+                referencetest::tests (engine, dir);
             }
             // Tonkori Immersive (Builds 53 to 55), one group per phase: docs/PLAN-52-TO-55.md
             if (all || only.contains ("70"))

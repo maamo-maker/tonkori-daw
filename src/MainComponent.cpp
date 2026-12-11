@@ -15,6 +15,8 @@
 #include "model/ClipProcess.h"
 #include "ui/ProcessPanel.h"
 #include "ui/ContentBrowserWindow.h"
+#include "ui/ReferenceStrip.h"
+#include "immersive/Scene.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -97,6 +99,8 @@ namespace
             { Cmd::computeSpotPositions, "Compute Spot Mic Positions...", "Track", {} },
             { Cmd::processWithPlugin, "Process with Plug-in...", "Clip", {} },
             { Cmd::contentBrowser, "Content Browser",            "Window", {} },
+            { Cmd::referenceStrip, "Reference Strip",            "Window", {} },
+            { Cmd::referenceAB,    "Reference A/B",              "Window", {} },
             { Cmd::revertUnprocessed, "Revert to Unprocessed",   "Clip", {} },
             { Cmd::playAsMpe,         "Play as MPE",             "Clip", {} },
             { Cmd::exportStems,  "Export Stems...",          "File", { KP ('r', cmdKey | altKey, 0) } },
@@ -543,6 +547,7 @@ MainComponent::~MainComponent()
     groupsListWindow = nullptr;
     clipListToolWindow = nullptr;
     contentBrowserWindow = nullptr;
+    referenceWindow = nullptr;
     linkFollower = nullptr;
     abletonLinkSync = nullptr;
     clearProcessChain();
@@ -773,6 +778,8 @@ void MainComponent::loadEdit (const juce::File& requested)
     groupsListWindow = nullptr;                                    // it lists the old session's groups
     clipListToolWindow = nullptr;                                  // it lists the old session's clips
     contentBrowserWindow = nullptr;                                // it inserts into the old session
+    referenceWindow = nullptr;
+    if (outputTap != nullptr) { outputTap->reference.listenB = false; outputTap->reference.setTrack (nullptr); }
     linkFollower = nullptr;                                        // it listens to the old session
     abletonLinkSync = nullptr;                                     // it is the old session's Link connection
     clearProcessChain();                                           // it holds a plug-in of the old session
@@ -836,6 +843,12 @@ void MainComponent::loadEdit (const juce::File& requested)
     view->spectralCache = spectralCache.get();
     view->waveMode = (tonkori::ui::spectral::Mode) juce::jlimit (0, 2, props().getIntValue ("tkWaveColours", 1));
     loudnessHub.setEdit (edit.get());
+    // the session's reference recording (Window > Reference Strip)
+    if (const auto r = edit->state.getChildWithName ("TKREFERENCE"); r.isValid())
+        loadReference (juce::File (r["file"].toString()), (double) r.getProperty ("offset", 0.0), (bool) r.getProperty ("match", true));
+    // a session from a build with Tonkori Immersive: say what this build cannot play (Build 52 knows no scene schema)
+    if (const auto said = tonkori::immersive::scene::unreadableMessage (*edit, 0); said.isNotEmpty())
+        statusBar.flashMessage (said);
     videoWindow = nullptr;
     markerWindow = nullptr;
     cdWindow = nullptr;
@@ -4123,6 +4136,7 @@ void MainComponent::timerCallback()
     if (edit == nullptr) return;
     autosaveIfDue();
     checkDiskSpace();
+    followReference();
     if (++titleTicks % 15 == 0) updateWindowTitle();
     auto& t = edit->getTransport();
     {
@@ -5327,6 +5341,93 @@ void MainComponent::showBeatDetective()
                                 + juce::String (group.size()) + (group.size() == 1 ? " track" : " tracks") + ". Undo restores the take.");
         if (view) view->changed();
     }), true);
+}
+
+void MainComponent::showReferenceStrip()
+{
+    if (edit == nullptr || outputTap == nullptr) return;
+    if (referenceWindow == nullptr)
+    {
+        tonkori::ui::ReferencePanel::Host h;
+        h.player = [this]() -> tonkori::reference::Player* { return outputTap != nullptr ? &outputTap->reference : nullptr; };
+        h.mixLufs = [this] { return tonkori::reference::mixLoudness (loudnessHub.stats); };
+        h.getOffset = [this] { return edit != nullptr ? (double) edit->state.getChildWithName ("TKREFERENCE").getProperty ("offset", 0.0) : 0.0; };
+        h.setOffset = [this] (double s)
+        {
+            if (edit == nullptr) return;
+            auto r = edit->state.getOrCreateChildWithName ("TKREFERENCE", nullptr);
+            r.setProperty ("offset", juce::jmax (0.0, s), nullptr);
+            refWasPlaying = false;                                     // re-line it up at the next tick
+        };
+        h.setMatching = [this] (bool on)
+        {
+            if (outputTap == nullptr || edit == nullptr) return;
+            outputTap->reference.matching = on;
+            if (! on) outputTap->reference.gainDb = 0.0f;
+            edit->state.getOrCreateChildWithName ("TKREFERENCE", nullptr).setProperty ("match", on, nullptr);
+        };
+        h.load = [this]
+        {
+            chooser = makeChooser ("A reference recording", juce::File::getSpecialLocation (juce::File::userMusicDirectory));
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                  [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::FileChooser& fc)
+            {
+                if (safe == nullptr || ! fc.getResult().existsAsFile()) return;
+                const auto r = safe->edit->state.getChildWithName ("TKREFERENCE");
+                safe->loadReference (fc.getResult(), (double) r.getProperty ("offset", 0.0), (bool) r.getProperty ("match", true));
+            });
+        };
+        referenceWindow = std::make_unique<ToolWindow> ("Reference Strip", new tonkori::ui::ReferencePanel (h), true, commandManager.getKeyMappings());
+    }
+    referenceWindow->setVisible (! referenceWindow->isVisible());
+}
+
+void MainComponent::loadReference (const juce::File& f, double offsetSeconds, bool matching)
+{
+    if (edit == nullptr || outputTap == nullptr || ! f.existsAsFile()) return;
+    auto r = edit->state.getOrCreateChildWithName ("TKREFERENCE", nullptr);
+    r.setProperty ("file", f.getFullPathName(), nullptr);
+    r.setProperty ("offset", offsetSeconds, nullptr);
+    r.setProperty ("match", matching, nullptr);
+    outputTap->reference.matching = matching;
+    const double rate = engine.getDeviceManager().getSampleRate();
+    statusBar.flashMessage ("Reading the reference " + f.getFileName() + "...");
+    // read and measured off the message thread; handed to the output when ready
+    juce::Thread::launch ([safe = juce::Component::SafePointer<MainComponent> (this), f, rate]
+    {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        juce::String error;
+        auto track = tonkori::reference::load (f, formats, rate, &error);
+        juce::MessageManager::callAsync ([safe, track, error, f]
+        {
+            if (safe == nullptr || safe->outputTap == nullptr) return;
+            if (track == nullptr) { safe->statusBar.flashMessage ("Reference: " + error); return; }
+            safe->outputTap->reference.setTrack (track);
+            safe->refWasPlaying = false;
+            safe->statusBar.flashMessage ("Reference: " + track->name + ", " + juce::String (track->lufs, 1) + " LUFS. Window > Reference A/B switches.");
+        });
+    });
+}
+
+void MainComponent::followReference()
+{
+    if (edit == nullptr || outputTap == nullptr) return;
+    auto& ref = outputTap->reference;
+    const auto track = ref.getTrack();
+    if (track == nullptr) return;
+    auto& t = edit->getTransport();
+    const bool playing = t.isPlaying();
+    const double pos = t.getPosition().inSeconds(), now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+    const double offset = (double) edit->state.getChildWithName ("TKREFERENCE").getProperty ("offset", 0.0);
+    // line it up when the transport starts, or when the session moved further than it played (a locate)
+    const bool jumped = playing && refWasPlaying && std::abs ((pos - refLastPos) - (now - refLastTick)) > 0.25;
+    if (playing && (! refWasPlaying || jumped))
+        ref.syncTo (std::fmod (juce::jmax (0.0, pos - offset), juce::jmax (0.001, track->seconds())));
+    ref.playing = playing && pos >= offset;
+    refWasPlaying = playing; refLastPos = pos; refLastTick = now;
+    if (ref.matching.load())
+        ref.gainDb = tonkori::reference::matchDb (tonkori::reference::mixLoudness (loudnessHub.stats), track->lufs);
 }
 
 void MainComponent::showContentBrowser()
@@ -6808,6 +6909,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::redo:          info.setActive (edit->getUndoManager().canRedo()); break;
         case Cmd::paste:         info.setActive (te::Clipboard::getInstance()->hasContentWithType<te::Clipboard::Clips>()); break;
         case Cmd::metronome:     info.setTicked (edit->clickTrackEnabled.get()); break;
+        case Cmd::referenceAB:
+            info.setActive (outputTap != nullptr && outputTap->reference.getTrack() != nullptr);
+            info.setTicked (outputTap != nullptr && outputTap->reference.listenB.load());
+            break;
         case Cmd::playAsMpe:
         {
             auto sel = selectionManager.getSelectedObjects().getItemsOfType<te::MidiClip>();
@@ -7380,6 +7485,16 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::computeSpotPositions: computeSpotMicPositions(); break;
         case Cmd::processWithPlugin: processWithPlugin(); break;
         case Cmd::contentBrowser:    showContentBrowser(); break;
+        case Cmd::referenceStrip:    showReferenceStrip(); break;
+        case Cmd::referenceAB:
+            if (outputTap != nullptr && outputTap->reference.getTrack() != nullptr)
+            {
+                const bool b = ! outputTap->reference.listenB.load();
+                outputTap->reference.listenB = b;
+                statusBar.flashMessage (b ? "B: the reference " + outputTap->reference.getTrack()->name : juce::String ("A: the mix"));
+            }
+            else statusBar.flashMessage ("Load a reference in Window > Reference Strip first");
+            break;
         case Cmd::playAsMpe:
         {
             // a MIDI clip's notes spread over channels 2 to 16 with their own expression, or all on the clip's channel
@@ -7846,7 +7961,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::contentBrowser, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::contentBrowser, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help
         {

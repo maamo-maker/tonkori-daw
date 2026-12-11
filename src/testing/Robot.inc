@@ -6124,6 +6124,31 @@ private:
                while (tracks().size() > mpTracksBefore) edit()->deleteTrack (tracks().getLast());
                return why;
            }, 900);
+        S ("Window > Reference Strip: a reference loads, measured, and the session keeps it", [this]
+           {
+               invoke (Cmd::referenceStrip);
+               mc.loadReference (tone, 0.0, true);
+           },
+           [this]
+           {
+               juce::String why;
+               if (allById ("reference.strip").isEmpty()) why << "no Reference Strip; ";
+               auto t = mc.outputTap != nullptr ? mc.outputTap->reference.getTrack() : nullptr;
+               if (t == nullptr) why << "the reference did not load; ";
+               else if (! std::isfinite (t->lufs)) why << "the reference was not measured; ";
+               if (edit()->state.getChildWithName ("TKREFERENCE")["file"].toString() != tone.getFullPathName()) why << "the session does not keep it; ";
+               return why;
+           }, 2500);
+        S ("Window > Reference A/B: B, then A again", [this] { invoke (Cmd::referenceAB); },
+           [this]
+           {
+               juce::String why;
+               if (mc.outputTap == nullptr || ! mc.outputTap->reference.listenB.load()) why << "not on B; ";
+               invoke (Cmd::referenceAB);
+               if (mc.outputTap != nullptr && mc.outputTap->reference.listenB.load()) why << "still on B; ";
+               if (mc.referenceWindow != nullptr) mc.referenceWindow->setVisible (false);
+               return why;
+           }, 600);
         S ("Track > Compute Spot Mic Positions on a clap (Apply pressed): the Spot Aligner's spot is where the clap puts it", [this]
            {
                spTracksBefore = tracks().size();
