@@ -5102,7 +5102,8 @@ private:
     int audioFolderCount()
     {
         const auto session = tonkori::session::editFile (*edit()).getParentDirectory();
-        return session.isDirectory() ? session.findChildFiles (juce::File::findFiles, true).size() : 0;
+        // audio files only: the background autosave writes into the session folder on its own schedule (every 2 minutes)
+        return session.isDirectory() ? session.findChildFiles (juce::File::findFiles, true, "*.wav;*.aif;*.aiff;*.caf;*.flac;*.w64;*.rf64").size() : 0;
     }
     int lockClips = 0, pinTracksBefore = 0;
     te::AudioTrack* pinA = nullptr; te::AudioTrack* pinB = nullptr; te::AudioTrack* pinHidden = nullptr;
