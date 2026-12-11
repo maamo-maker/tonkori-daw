@@ -308,8 +308,11 @@ namespace tonkori::ui
                 g.fillPath (h);
                 g.fillPath (v);
                 g.setFont (juce::FontOptions (9.5f));
-                g.drawText (axisName[horizontalAxis()], juce::Rectangle<float> (10.0f, 9.0f).withCentre ({ c.x + 11.0f, r.getBottom() + 5.0f }), juce::Justification::centred);
-                g.drawText (axisName[verticalAxis()], juce::Rectangle<float> (10.0f, 9.0f).withCentre ({ r.getRight() + 5.0f, c.y - 11.0f }), juce::Justification::centred);
+                // each letter beside its handle, on the side away from the view's edge so it is never cut off
+                const float hx = c.x + 16.0f > (float) getWidth() ? c.x - 11.0f : c.x + 11.0f;
+                const float vy = c.y - 16.0f < 0.0f ? c.y + 11.0f : c.y - 11.0f;
+                g.drawText (axisName[horizontalAxis()], juce::Rectangle<float> (10.0f, 9.0f).withCentre ({ hx, r.getBottom() + 5.0f }), juce::Justification::centred);
+                g.drawText (axisName[verticalAxis()], juce::Rectangle<float> (10.0f, 9.0f).withCentre ({ r.getRight() + 5.0f, vy }), juce::Justification::centred);
             }
 
             V3 target (const juce::MouseEvent& e) const
