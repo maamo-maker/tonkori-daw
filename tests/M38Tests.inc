@@ -2169,3 +2169,48 @@ namespace spotcomputetest
                                                                        + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
     }
 }
+
+namespace recordresettest
+{
+    // Build 51's soak crash: while the transport plays and writes, a plug-in re-initialised by a graph rebuild (a clip
+    // split does it) resets its parameters' recording state, and the engine's recorder still holds its entry for each.
+    // The next move started a second, empty entry for the same parameter, and the recorder's next flush read its first
+    // change from an empty list.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        const auto file = dir.getChildFile ("record-reset.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (1);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto* vp = te::getAudioTracks (*edit)[0]->getVolumePlugin();
+        auto& tc = edit->getTransport();
+        auto& arm = edit->getAutomationRecordManager();
+        auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+        // the playhead stands still here (no audio device), so each flush writes over the glide after it
+        const auto glide = te::AutomationRecordManager::getGlideSeconds (engine);
+        te::AutomationRecordManager::setGlideSeconds (engine, te::TimeDuration::fromSeconds (0.1));
+        tc.ensureContextAllocated();
+        tc.setPosition (te::TimePosition());
+        arm.setWritingAutomation (true);
+        tc.play (false);
+        for (int i = 0; i < 40 && ! tc.isPlaying(); ++i) pump (50);
+        vp->setVolumeDb (-10.0f);                        // a fader moved while playing: recorded
+        pump (250);                                      // the recorder flushes (10 times a second)
+        vp->resetRecordingStatus();                      // what a plug-in does when a graph rebuild re-initialises it
+        vp->setVolumeDb (-20.0f);                        // moved again
+        pump (400);                                      // flushes: this is where it crashed
+        tc.stop (false, true);
+        pump (100);
+        arm.punchOut (false);
+        arm.setWritingAutomation (false);
+        te::AutomationRecordManager::setGlideSeconds (engine, glide);
+        bool at20 = false;
+        auto& c = vp->volParam->getCurve();
+        for (int i = 0; i < c.getNumPoints(); ++i) at20 = at20 || std::abs (te::volumeFaderPositionToDB (c.getPointValue (i)) + 20.0f) < 0.1f;
+        check (tc.isPlaying() == false && ! arm.isParameterRecording (vp->volParam.get()) && at20,
+               "Automation recording: a plug-in re-initialised while it records (a graph rebuild during playback) neither crashes the recorder "
+               "nor loses the next move (" + juce::String (c.getNumPoints()) + " points, -20 dB " + (at20 ? "written)" : "missing)"));
+    }
+}
