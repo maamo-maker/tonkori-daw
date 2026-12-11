@@ -297,14 +297,16 @@ namespace speechtest
                "Speech: Separate Clip by Word makes a clip per word it holds, named by it, and the pauses (" + names.joinIntoString (" | ") + ")"
                + (res.problem.isEmpty() ? juce::String() : ": " + res.problem));
         bool touching = clips.size() > 1;
-        for (int i = 1; touching && i < clips.size(); ++i) touching = clips[i]->getPosition().getStart() == clips[i - 1]->getPosition().getEnd();
+        for (int i = 1; touching && i < clips.size(); ++i) touching = std::abs ((clips[i]->getPosition().getStart() - clips[i - 1]->getPosition().getEnd()).inSeconds()) < 0.5 / 48000.0;   // within half a sample: x86 and ARM round the seconds differently
         const auto after = render ("speech-after.wav");
         double worst = 0;
         for (int c = 0; c < juce::jmin (before.getNumChannels(), after.getNumChannels()); ++c)
             for (int i = 0; i < juce::jmin (before.getNumSamples(), after.getNumSamples()); ++i)
                 worst = juce::jmax (worst, (double) std::abs (before.getSample (c, i) - after.getSample (c, i)));
         check (touching && before.getNumSamples() > 0 && after.getNumSamples() == before.getNumSamples() && worst == 0.0,
-               "Speech: the pieces touch and play exactly what the clip played (largest difference " + juce::String (worst) + ")");
+               "Speech: the pieces touch and play exactly what the clip played (largest difference " + juce::String (worst) + ")"
+               + (touching ? juce::String() : [&] { juce::String t (", the pieces do not touch:"); for (auto* c : clips) t << " " << c->getName() << " " << juce::String (c->getPosition().getStart().inSeconds(), 6) << "-" << juce::String (c->getPosition().getEnd().inSeconds(), 6); return t; }()) + (after.getNumSamples() == before.getNumSamples() ? juce::String()
+               : ", " + juce::String (before.getNumSamples()) + " samples before and " + juce::String (after.getNumSamples()) + " after"));
         edit->getUndoManager().undo();
         check (track->getClips().size() == 1 && track->getClips()[0]->getName() == "Dialogue", "Speech: one Undo puts the clip back whole");
 

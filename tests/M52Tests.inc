@@ -7,6 +7,8 @@
 #include "../src/engine/ReferenceAB.h"
 #include "../src/model/SourceDest.h"
 #include "../src/model/ClipGroups.h"
+#include "../src/model/WindowConfigs.h"
+#include "../src/ui/HardwareInsertPanel.h"
 
 namespace processtest
 {
@@ -701,5 +703,113 @@ namespace takelayouttest
         check (why.isEmpty() && p.srcLanes.size() == 2, "Take layout: a 3-point edit puts take 2's 1 s - 2 s at 5 s on both main lanes, the takes as they were; the source stays the take" + (why.isEmpty() ? juce::String() : ": " + why));
         edit->getUndoManager().undo();
         check (edit->state.isEquivalentTo (snapshot), "Take layout: one Undo restores both tracks");
+    }
+}
+
+namespace windowconfigtest
+{
+    // Window configurations: stored by slot, kept through their saved form, replaced and removed, and put back on a
+    // screen that changed.
+    inline void tests()
+    {
+        namespace wc = tonkori::windowconfigs;
+        wc::List list;
+        wc::Config mix;
+        mix.slot = 2; mix.name = "Mix"; mix.inspector = false; mix.mixer = true; mix.mainBounds = { 0, 25, 1720, 1000 };
+        mix.windows = { { "Loudness", { 1300, 60, 380, 420 } }, { "Meter Bridge", { 40, 700, 900, 240 } } };
+        wc::Config edit;
+        edit.slot = 1; edit.windows = { { "Clip List", { 1200, 80, 480, 600 } } };
+        check (list.store (mix) && list.store (edit) && ! list.store (wc::Config()) && list.configs.size() == 2 && list.configs[0].slot == 1
+               && list.find (1)->name == "Configuration 1",
+               "Window configurations: stored by slot (1 to 10), in slot order; an unnamed one is called Configuration 1; slot 0 is refused");
+        const auto back = wc::List::fromXmlString (list.toXmlString());
+        check (back.configs == list.configs && back.find (2)->has ("Meter Bridge") && ! back.find (2)->has ("Clip List"),
+               "Window configurations: two configurations survive their saved form, windows, places, inspector and mixer");
+        auto mix2 = mix; mix2.windows.pop_back();
+        list.store (mix2);
+        check (list.configs.size() == 2 && list.find (2)->windows.size() == 1 && list.remove (1) && ! list.remove (1) && list.configs.size() == 1,
+               "Window configurations: storing into a used slot replaces it; a removed slot is gone");
+        const juce::Rectangle<int> display (0, 25, 1440, 875);
+        const auto moved = wc::onScreen ({ 1700, 60, 380, 420 }, display), kept = wc::onScreen ({ 100, 100, 400, 300 }, display),
+                   shrunk = wc::onScreen ({ 0, 25, 2560, 1400 }, display);
+        check (display.contains (moved) && kept == juce::Rectangle<int> (100, 100, 400, 300) && shrunk == display,
+               "Window configurations: a window stored on a larger screen comes back inside this one; one that fits stays where it was");
+    }
+}
+
+namespace hwinserttest
+{
+    // Hardware inserts: the insert's round trip is what delay compensation is told (the driver's latency plus the extra
+    // delay); it keeps its routing and delay through a save; with no send or return chosen it passes the track untouched.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace hw = tonkori::hwinsert;
+        check (hw::reportedSamples (2.0, 64, 96, true, true, 48000.0) == 256 && hw::reportedSamples (0.0, 64, 96, true, false, 48000.0) == 64
+               && hw::reportedSamples (-50.0, 64, 96, true, true, 48000.0) == 0 && std::abs (hw::extraMsFor (352, 256, 48000.0) - 2.0) < 1e-9,
+               "Hardware insert: the compensated round trip is the driver's output and input latency plus the extra delay (64 + 96 + 2 ms at 48 kHz = 256 samples); a measured 352 against a reported 256 is 2 ms extra");
+        const auto folder = dir.getChildFile ("hwinsert");
+        folder.deleteRecursively(); folder.createDirectory();
+        const auto file = folder.getChildFile ("Insert.tracktionedit");
+        const double rate = 48000.0;
+        juce::AudioBuffer<float> dry;
+        {
+            auto edit = te::createEmptyEdit (engine, file);
+            edit->ensureNumberOfAudioTracks (1);
+            tonkori::EngineProfile::applyToEdit (*edit);
+            te::EditFileOperations (*edit).save (true, true, false);
+            auto src = folder.getChildFile ("src.wav");
+            {
+                juce::AudioBuffer<float> b (2, (int) rate * 2);
+                juce::Random r (52);
+                for (int c = 0; c < 2; ++c) for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (c, i, r.nextFloat() * 0.5f - 0.25f);
+                juce::WavAudioFormat w;
+                if (auto os = src.createOutputStream())
+                    if (std::unique_ptr<juce::AudioFormatWriter> wr (w.createWriterFor (os.get(), rate, 2, 32, {}, 0)); wr != nullptr)
+                    { os.release(); wr->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+            }
+            auto* t = te::getAudioTracks (*edit)[0];
+            t->insertWaveClip ("src", src, { { {}, te::TimePosition::fromSeconds (2.0) }, {} }, false);
+            auto render = [&] (const juce::String& name)
+            {
+                te::Renderer::Parameters p (*edit);
+                p.tracksToDo = te::toBitSet (te::getAllTracks (*edit));
+                p.destFile = folder.getChildFile (name + ".wav");
+                p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
+                p.bitDepth = 32; p.sampleRateForAudio = rate; p.blockSizeForAudio = 512;
+                p.time = { {}, te::TimePosition::fromSeconds (2.0) };
+                p.usePlugins = true; p.canRenderInMono = false;
+                p.destFile.deleteFile();
+                double r = 0;
+                return readAll (te::Renderer::renderToFile ("hw", p), r);
+            };
+            dry = render ("dry");
+            auto plugin = edit->getPluginCache().createNewPlugin (te::InsertPlugin::xmlTypeName, {});
+            auto* ins = dynamic_cast<te::InsertPlugin*> (plugin.get());
+            check (ins != nullptr, "Hardware insert: the insert can be made");
+            if (ins == nullptr) return;
+            t->pluginList.insertPlugin (plugin, 0, nullptr);
+            const auto through = render ("through");
+            bool same = through.getNumSamples() == dry.getNumSamples() && dry.getNumSamples() > 0;
+            for (int c = 0; same && c < 2; ++c) for (int i = 0; i < dry.getNumSamples(); ++i) if (through.getSample (c, i) != dry.getSample (c, i)) { same = false; break; }
+            check (same, "Hardware insert: with no send or return chosen, the track renders bit for bit as without it");
+            ins->outputDevice = "Output 3 + 4";
+            ins->inputDevice = "Input 3 + 4";
+            ins->manualAdjustMs = 2.5;
+            check (hw::describe (*ins) == "Hardware insert: out Output 3 + 4, back Input 3 + 4", "Hardware insert: it names its send and return (" + hw::describe (*ins) + ")");
+            te::EditFileOperations (*edit).save (true, true, false);
+        }
+        auto edit = te::loadEditFromFile (engine, file, te::Edit::forEditing);
+        te::InsertPlugin* back = nullptr;
+        for (auto* p : te::getAudioTracks (*edit)[0]->pluginList) if (auto* i = dynamic_cast<te::InsertPlugin*> (p)) back = i;
+        check (back != nullptr && back->outputDevice.get() == "Output 3 + 4" && back->inputDevice.get() == "Input 3 + 4" && std::abs (back->manualAdjustMs.get() - 2.5) < 1e-9,
+               "Hardware insert: its send, return and extra delay come back with the session");
+        if (back != nullptr)
+        {
+            te::PluginInitialisationInfo info { te::TimePosition(), rate, 512 };
+            back->baseClassInitialise (info);
+            check (back->getLatencyNumSamples() >= (int) std::floor (2.5e-3 * rate) && std::abs (back->getLatencySeconds() - back->getLatencyNumSamples() / rate) < 1e-9,
+                   "Hardware insert: 2.5 ms of extra delay is reported to delay compensation (" + juce::String (back->getLatencyNumSamples()) + " samples)");
+            back->baseClassDeinitialise();
+        }
     }
 }

@@ -361,6 +361,27 @@ namespace
             { Cmd::transcriptWindow,      "Transcript...",                  "View", {} },
             { Cmd::findInTranscripts,     "Find in Transcripts...",         "Edit", {} },
             { Cmd::transcriptLane,        "Transcription Lane",             "View", {} },
+            // Window configurations (Build 52; MainWindowConfigs.inc)
+            { Cmd::windowConfigRecall1 + 0, "Recall Window Configuration 1", "Window", {} },
+            { Cmd::windowConfigStore1 + 0,  "Store Window Configuration 1",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 1, "Recall Window Configuration 2", "Window", {} },
+            { Cmd::windowConfigStore1 + 1,  "Store Window Configuration 2",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 2, "Recall Window Configuration 3", "Window", {} },
+            { Cmd::windowConfigStore1 + 2,  "Store Window Configuration 3",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 3, "Recall Window Configuration 4", "Window", {} },
+            { Cmd::windowConfigStore1 + 3,  "Store Window Configuration 4",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 4, "Recall Window Configuration 5", "Window", {} },
+            { Cmd::windowConfigStore1 + 4,  "Store Window Configuration 5",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 5, "Recall Window Configuration 6", "Window", {} },
+            { Cmd::windowConfigStore1 + 5,  "Store Window Configuration 6",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 6, "Recall Window Configuration 7", "Window", {} },
+            { Cmd::windowConfigStore1 + 6,  "Store Window Configuration 7",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 7, "Recall Window Configuration 8", "Window", {} },
+            { Cmd::windowConfigStore1 + 7,  "Store Window Configuration 8",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 8, "Recall Window Configuration 9", "Window", {} },
+            { Cmd::windowConfigStore1 + 8,  "Store Window Configuration 9",  "Window", {} },
+            { Cmd::windowConfigRecall1 + 9, "Recall Window Configuration 10", "Window", {} },
+            { Cmd::windowConfigStore1 + 9,  "Store Window Configuration 10",  "Window", {} },
         };
         return t;
     }
@@ -7052,6 +7073,10 @@ bool MainComponent::perform (const InvocationInfo& info)
 {
     if (edit == nullptr || view == nullptr) return false;
     if (auto* def = findCommand (info.commandID)) tonkori::safety::note (def->name);
+    if (info.commandID >= Cmd::windowConfigRecall1 && info.commandID < Cmd::windowConfigRecall1 + tonkori::windowconfigs::slots)
+    { recallWindowConfig ((int) (info.commandID - Cmd::windowConfigRecall1) + 1); return true; }
+    if (info.commandID >= Cmd::windowConfigStore1 && info.commandID < Cmd::windowConfigStore1 + tonkori::windowconfigs::slots)
+    { storeWindowConfig ((int) (info.commandID - Cmd::windowConfigStore1) + 1); return true; }
 
     // Pyramix-style keyboard lock: during a take, keys do nothing (the mouse still works).
     if (info.invocationMethod == InvocationInfo::fromKeyPress && edit->getTransport().isRecording()
@@ -8015,6 +8040,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::classicConsole, Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
+            addWindowConfigMenu (m); m.addSeparator();
             {
                 juce::PopupMenu sizes;
                 for (int i = 0; i < 4; ++i)
@@ -8062,4 +8088,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainRecording.inc"
 #include "MainMidiControl.inc"
 #include "MainSpeech.inc"
+#include "MainWindowConfigs.inc"
 #include "testing/Robot.inc"

@@ -59,6 +59,7 @@
 #include "model/Scrub.h"
 #include "engine/LinkSync.h"
 #include "model/ContentBrowser.h"
+#include "model/WindowConfigs.h"
 #include "model/AutoModes.h"
 #include "model/BatchRename.h"
 #include "model/StemPoly.h"
@@ -203,6 +204,8 @@ namespace Cmd
     };
     // Speech-to-Text (Build 52, lane B)
     enum : juce::CommandID { transcribeClips = 0x5810, separateByWord, transcriptWindow, findInTranscripts, transcriptLane };
+    // Window configurations (Build 52): Recall 1 to 10, Store 1 to 10
+    enum : juce::CommandID { windowConfigRecall1 = 0x5b00, windowConfigStore1 = 0x5b10 };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -654,6 +657,11 @@ private:
     void clearProcessChain();
     void showContentBrowser();
     void showReferenceStrip();
+    tonkori::windowconfigs::List windowConfigs();                                  // Build 52: MainWindowConfigs.inc
+    tonkori::windowconfigs::Config currentWindowConfig (int slot, const juce::String& name);
+    void storeWindowConfig (int slot);
+    void recallWindowConfig (int slot);
+    void addWindowConfigMenu (juce::PopupMenu&);
     void loadReference (const juce::File&, double offsetSeconds, bool matching);   // the session's reference (TKREFERENCE)
     void followReference();                                                        // the main timer: sync and loudness match
     void insertFromLibrary (const tonkori::content::Entry&);
