@@ -604,6 +604,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveBinauralTests.inc"       // lane D: phase 5, the binaural monitor (group 74)
 #include "ImmersiveFoldownTests.inc"
 #include "ImmersivePannerTests.inc"         // phase 4, the panner and the position lanes (main line, group 73)
+#include "ImmersivePannerExtrasTests.inc"   // phase 4, lane C's follow-up: the Undo fix, the speakers bounced, the panner's extras (group 73)
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
@@ -1015,6 +1016,7 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[73] Tonkori Immersive, phase 4: the panner, an automated orbit, and Read, Touch, Latch, Write and Trim on a position lane" << std::endl;
                 immersivepannertest::tests (engine, dir);
+                immersivepannerextrastest::tests (engine, dir);
             }
         };
         // lane B: recording and DSD
