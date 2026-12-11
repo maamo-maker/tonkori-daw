@@ -390,6 +390,43 @@ namespace stabilitytest
                "every attack within 1 ms of its grid line (worst " + juce::String (worst * 1000.0, 3) + " ms)" + (problem.isEmpty() ? juce::String() : " (" + problem + ")"));
     }
 
+    /** Found by the sanitizer workflow on the Mac (the conform robot, seed 53): a session closed while the engine was
+        recording automation. The edit lets its parameters' plug-ins go before its automation recorder, and once the
+        edit is going a parameter can no longer tell the recorder it is deleted: the recorder then let go of parameters
+        already freed (AddressSanitizer: heap-use-after-free in ~AutomationRecordManager, from ~Edit, from New Session).
+        Here a fader is recorded in latch while the session plays, and the session is closed without stopping; under
+        AddressSanitizer this read freed memory. */
+    inline void automationAcrossClose (te::Engine& engine, const juce::File& dir)
+    {
+        auto edit = te::createEmptyEdit (engine, dir.getChildFile ("automation-across-close.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (2);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        auto tracks = te::getAudioTracks (*edit);
+        for (auto* t : tracks) t->automationMode = te::AutomationMode::latch;
+        auto& arm = edit->getAutomationRecordManager();
+        auto& transport = edit->getTransport();
+        transport.ensureContextAllocated();
+        arm.setWritingAutomation (true);
+        transport.play (false);
+        // as a hand does: a touch on each fader while the transport plays and writes (as group 51's Touch test does,
+        // before the transport's timer would stop it here, with no sound card to move the playhead)
+        bool recording = false;
+        if (transport.getCurrentPlaybackContext() != nullptr && transport.getCurrentPlaybackContext()->isPlaying())
+        {
+            for (auto* t : tracks)
+            {
+                auto* p = t->getVolumePlugin()->volParam.get();
+                p->parameterChangeGestureBegin();
+                t->getVolumePlugin()->setVolumeDb (-9.0f);
+            }
+            recording = arm.isRecordingAutomation();
+        }
+        edit.reset();                                            // New Session, Open Session or quitting, while it records
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        check (recording, "Session closed while automation records: the edit goes with two faders being recorded in latch, and lets go of them before their plug-ins "
+                          "(under AddressSanitizer this used freed memory)");
+    }
+
     //==============================================================================
     inline void faderUndo (te::Engine& engine, const juce::File& dir)
     {
@@ -547,7 +584,7 @@ namespace stabilitytest
 
     inline void tests (te::Engine& engine, const juce::File& dir, int group)
     {
-        if (group == 113) { conformAtTheStart (engine, dir); conformWhilePlaying (engine, dir); }
+        if (group == 113) { conformAtTheStart (engine, dir); automationAcrossClose (engine, dir); conformWhilePlaying (engine, dir); }
         if (group == 114) { faderUndo (engine, dir); mtcStamps (engine, dir); }
     }
 }
