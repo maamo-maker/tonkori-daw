@@ -731,7 +731,8 @@ private:
                                                       Cmd::exportAaf,       // writes a copy of all the media every time (the File menu robot covers it)
                                                       Cmd::importOmf, Cmd::exportOmf,     // as AAF (the File menu robot covers them)
                                                       Cmd::importEdl, Cmd::importFcpXml, Cmd::importAdl, Cmd::exportEdl, Cmd::exportXmeml,   // lists and MXF: as AAF
-                                                      Cmd::exportFcpxml, Cmd::exportAdl, Cmd::exportAafMediaComposer, Cmd::exportMixMxf };
+                                                      Cmd::exportFcpxml, Cmd::exportAdl, Cmd::exportAafMediaComposer, Cmd::exportMixMxf,
+                                                      Cmd::exportDsd };                   // renders at DXD and writes a DSD file each time (the menu robot covers it)
         std::vector<juce::CommandID> v;
         juce::Array<juce::CommandID> all;
         mc.getAllCommands (all);

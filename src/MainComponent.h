@@ -40,6 +40,11 @@
 #include "midi/MidiEditor.h"
 #include "ui/ProMeters.h"
 #include "engine/BackgroundRecorder.h"
+#include "rec/Recorders.h"
+#include "rec/FieldRecorderExpand.h"
+#include "dsd/DsdExport.h"
+#include "dsd/DsdSession.h"
+#include "ui/RecordersWindow.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
 #include "PluginScanner.h"
@@ -185,6 +190,12 @@ namespace Cmd
 
 namespace Cmd
 {
+    // Recording and DSD (lane B): numbered on their own, so commands added to the list above never collide with them
+    enum : juce::CommandID
+    {
+        showRecorders = 0x5800, runRecorders, exportDsd, fieldExpand, fieldExpandByNumber, fieldMatches, fieldFolder
+    };
+
     // Interchange (lane C): numbered on their own, so commands added to the list above never collide with them
     enum : juce::CommandID
     {
@@ -472,6 +483,30 @@ private:
     juce::Array<te::AudioTrack*> selectedOrClipTracks();
     void setSourceDestPoint (int which);
     tonkori::bgrec::Recorder bgRecorder;
+    // Recorders (Record > Recorders...): several multitrack recorders at once, each to a drive and format of its own
+    tonkori::rec::Bank recorderBank;
+    bool recordersFollowRecord = false;               // the pass running was started by Record, and stops with it
+    juce::StringArray recorderProblemsTold;
+    std::vector<tonkori::rec::Take> lastRecorderPass;
+    double lastPassTimeline = 0.0;                    // where the last pass started on the timeline (seconds)
+    std::unique_ptr<ToolWindow> recordersWindow;
+    std::vector<tonkori::rec::Spec> recorderSpecs();
+    void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);
+    void startRecorders (bool withRecord);
+    void stopRecorders();
+    void pollRecorders();
+    void showRecorders();
+    juce::String recordersStatus();
+    void importLastRecorderPass();
+    // DSD (File > Export > Mix as DSD)
+    void exportDsd();
+    // the field-recorder workflow (Clip > Field Recorder)
+    tonkori::rec::field::Index fieldIndex;
+    void fieldExpand (tonkori::rec::field::TrackBy);
+    void fieldShowMatches();
+    void chooseFieldFolder();
+    juce::PopupMenu fieldRecorderMenu();
+    juce::Array<te::WaveAudioClip*> fieldGuideClips();
     tonkori::audio::ClockWatch clockWatch;
     struct TransportSample { juce::int64 deviceSample; double seconds; bool playing; };
     std::deque<TransportSample> transportHistory;

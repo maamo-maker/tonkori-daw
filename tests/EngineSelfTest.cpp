@@ -596,6 +596,9 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M36Tests.inc"
 #include "M37Tests.inc"
 #include "M38Tests.inc"
+// lane B: recording and DSD (groups 90 to 92)
+#define TONKORI_RECDSD_ENGINE 1
+#include "RecordingDsdTests.inc"
 // lane C: interchange (groups 95 and 96)
 #include "InterchangeTests.inc"
 #include "StemBench.inc"
@@ -953,6 +956,29 @@ int main (int argc, char* argv[])
                 passdeletetest::tests (engine, dir);
             }
         };
+        // lane B: recording and DSD
+        auto recDsdGroups = [&] (bool all)
+        {
+            if (all || only.contains ("90"))
+            {
+                std::cout << "[90] Recorders: two at once to two drives, one start and length, BWF and iXML; a slow and a full drive; DSD from DoP and from PCM" << std::endl;
+                recdsdtest::recorderTests (dir);
+            }
+            if (all || only.contains ("91"))
+            {
+                std::cout << "[91] DSD record and export: DSF and DSDIFF writers, the modulator at DSD64/128/256, untouched DSD exported bit for bit, edits re-modulated" << std::endl;
+                recdsdtest::dsdWriterTests (dir);
+                recdsdtest::dsdModulatorTests (dir);
+                recdsdtest::dsdExportTests (dir);
+                recdsdtest::dsdEngineTests (engine, dir);
+            }
+            if (all || only.contains ("92"))
+            {
+                std::cout << "[92] Field recorder: bext and iXML, matching by timecode and metadata, a guide track expanded to a track per channel, undo" << std::endl;
+                recdsdtest::fieldTests (dir);
+                recdsdtest::fieldEngineTests (engine, dir);
+            }
+        };
         // lane C: interchange
         auto interchangeGroups = [&] (bool all)
         {
@@ -970,6 +996,7 @@ int main (int argc, char* argv[])
         if (! only.isEmpty())
         {
             fxGroups (false);
+            recDsdGroups (false);
             interchangeGroups (false);
             // the note-detection groups, alone (they otherwise run only in the full pass)
             if (only.contains ("21")) { std::cout << "[21] Tonkori Notes engine (pitch, notes, edits, rendering)" << std::endl; notesTests(); }
@@ -1024,6 +1051,7 @@ int main (int argc, char* argv[])
         std::cout << "[26] Tempo map and warp" << std::endl;
         tempoWarpTests (engine, dir);
         fxGroups (true);
+        recDsdGroups (true);
         interchangeGroups (true);
     }
 
