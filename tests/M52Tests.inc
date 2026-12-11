@@ -4,6 +4,11 @@
 #include "../src/model/ContentBrowser.h"
 #include "../src/model/SessionFiles.h"
 #include "../src/midi/Mpe.h"
+#include "../src/engine/ReferenceAB.h"
+#include "../src/model/SourceDest.h"
+#include "../src/model/ClipGroups.h"
+#include "../src/model/WindowConfigs.h"
+#include "../src/ui/HardwareInsertPanel.h"
 
 namespace processtest
 {
@@ -138,7 +143,11 @@ namespace processtest
                 desc.category = "Effect"; desc.numInputChannels = desc.numOutputChannels = 2;
                 auto au = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, desc);
                 auto* ext = dynamic_cast<te::ExternalPlugin*> (au.get());
+                // it opens on the message thread: give it the time it needs
+                for (int waited = 0; ext != nullptr && ext->getAudioPluginInstance() == nullptr && waited < 20000; waited += 20)
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
                 auto* ai = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
+                check (ai != nullptr, "Process with Plug-in (Mac): Apple's AULowpass opens in this process, to be set");
                 if (ai != nullptr)
                 {
                     juce::AudioProcessorParameter* cutoff = ai->getParameters()[0];
@@ -535,6 +544,276 @@ namespace mpetest
             const auto need = mpe::tracksPlayingMpe (*edit);
             check (need.size() == 2 && need.contains (rec) && need.contains (chordTrack) && ! need.contains (tracks[2]),
                    "MPE: the tracks with MPE clips are the ones sent the configuration when the transport starts");
+        }
+    }
+}
+
+namespace referencetest
+{
+    // 52.7: the reference strip. A reference at -23 LUFS (a 44.1 kHz file, resampled once on load) beside a mix at about
+    // -14 LUFS: matched, B is as loud as the mix within 0.1 LU; A is the mix bit for bit; switching never steps; the
+    // reference starts where the session asks.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace rf = tonkori::reference;
+        const auto folder = dir.getChildFile ("reference");
+        folder.deleteRecursively(); folder.createDirectory();
+        const double rate = 48000.0, fileRate = 44100.0;
+        auto tone = [] (int n, double sr, double hz, float amp)
+        {
+            juce::AudioBuffer<float> b (2, n);
+            for (int i = 0; i < n; ++i)
+                for (int c = 0; c < 2; ++c) b.setSample (c, i, amp * (float) std::sin (2.0 * juce::MathConstants<double>::pi * hz * i / sr + c * 0.3));
+            return b;
+        };
+        // the reference: 997 Hz, scaled to -23 LUFS
+        auto refAudio = tone ((int) (fileRate * 8), fileRate, 997.0, 0.1f);
+        const double raw = tonkori::loudness::analyse (refAudio, fileRate).integrated;
+        refAudio.applyGain (juce::Decibels::decibelsToGain ((float) (-23.0 - raw)));
+        const auto refFile = folder.getChildFile ("reference.wav");
+        {
+            juce::WavAudioFormat w;
+            if (auto os = refFile.createOutputStream())
+                if (std::unique_ptr<juce::AudioFormatWriter> wr (w.createWriterFor (os.get(), fileRate, 2, 24, {}, 0)); wr != nullptr)
+                { os.release(); wr->writeFromAudioSampleBuffer (refAudio, 0, refAudio.getNumSamples()); }
+        }
+        auto track = rf::load (refFile, engine.getAudioFileFormatManager().readFormatManager, rate);
+        check (track != nullptr && std::abs (track->rate - rate) < 1e-9 && std::abs (track->seconds() - 8.0) < 0.01 && std::abs (track->lufs + 23.0) < 0.1,
+               "Reference strip: a 44.1 kHz reference loads at the session's 48 kHz, 8 s long, measured at " + (track != nullptr ? juce::String (track->lufs, 2) : juce::String ("?")) + " LUFS");
+        if (track == nullptr) return;
+
+        // the mix: 440 Hz at about -14 LUFS
+        auto mix = tone ((int) (rate * 6), rate, 440.0, 0.25f);
+        const double mixLufs = tonkori::loudness::analyse (mix, rate).integrated;
+        rf::Player player;
+        player.prepare (rate);
+        player.setTrack (track);
+        player.gainDb = rf::matchDb (mixLufs, track->lufs);
+        player.playing = true;
+        player.syncTo (0.0);
+
+        // A: the mix untouched
+        {
+            auto io = mix; io.setSize (2, 4800, true);
+            const auto before = io;
+            player.process (io, 0, 2);
+            bool same = true;
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < io.getNumSamples(); ++i) same = same && io.getSample (c, i) == before.getSample (c, i);
+            check (same, "Reference strip: on A the monitored mix passes bit for bit");
+        }
+        // switch to B in the middle of the mix: no step bigger than the signals' own, then the reference, as loud as the mix
+        player.listenB = true;
+        juce::AudioBuffer<float> out (2, mix.getNumSamples());
+        for (int start = 0; start < mix.getNumSamples(); start += 512)
+        {
+            const int n = juce::jmin (512, mix.getNumSamples() - start);
+            juce::AudioBuffer<float> io (2, n);
+            for (int c = 0; c < 2; ++c) io.copyFrom (c, 0, mix, c, start, n);
+            player.process (io, 0, 2);
+            for (int c = 0; c < 2; ++c) out.copyFrom (c, start, io, c, 0, n);
+        }
+        float maxStep = 0, ownStep = 0;
+        for (int i = 1; i < (int) (rate * 0.05); ++i) maxStep = std::max (maxStep, std::abs (out.getSample (0, i) - out.getSample (0, i - 1)));
+        for (int i = 1; i < mix.getNumSamples(); ++i) ownStep = std::max (ownStep, std::abs (mix.getSample (0, i) - mix.getSample (0, i - 1)));
+        const float g = juce::Decibels::decibelsToGain (player.gainDb.load());
+        for (int i = 1; i < track->audio.getNumSamples(); ++i) ownStep = std::max (ownStep, g * std::abs (track->audio.getSample (0, i) - track->audio.getSample (0, i - 1)));
+        juce::AudioBuffer<float> tail (2, (int) (rate * 5));
+        for (int c = 0; c < 2; ++c) tail.copyFrom (c, 0, out, c, (int) rate, tail.getNumSamples());
+        const double bLufs = tonkori::loudness::analyse (tail, rate).integrated;
+        check (std::abs (bLufs - mixLufs) < 0.1 && maxStep <= ownStep * 1.05f,
+               "Reference strip: on B the reference, turned " + juce::String (player.gainDb.load(), 1) + " dB, reads " + juce::String (bLufs, 2) + " LUFS against the mix's "
+               + juce::String (mixLufs, 2) + "; the switch steps no more than the signals do (" + juce::String (maxStep, 4) + ")");
+
+        // the reference follows the session: synced to 1.5 s, its next sample is the file's at 1.5 s (gain applied)
+        player.syncTo (1.5);
+        juce::AudioBuffer<float> io (2, 16);
+        io.clear();
+        player.process (io, 0, 2);
+        const float expect = track->audio.getSample (0, (int) (1.5 * rate)) * juce::Decibels::decibelsToGain (player.gainDb.load());
+        check (std::abs (io.getSample (0, 0) - expect) < 1e-6f, "Reference strip: when the session moves to 1.5 s, the reference plays from its 1.5 s");
+        check (std::abs (rf::matchDb (-14.0, -23.0) - 9.0f) < 1e-6f && rf::matchDb (-60.0, -6.0) == -24.0f && rf::matchDb (-14.0, -std::numeric_limits<double>::infinity()) == 0.0f,
+               "Reference strip: the match is the mix's loudness minus the reference's, within 24 dB, and nothing when either is silent");
+    }
+}
+
+namespace takelayouttest
+{
+    // 52.6: the source-destination take layout, a view over groups of takes. Two tracks (two mics) each hold a main lane
+    // and takes on lanes 1 and 2; take 2 is grouped across both tracks. A source point set on a take of the group takes
+    // its source from that lane on both tracks; the destination is the same tracks' main lanes. A 3-point edit then puts
+    // take 2's 1 s - 2 s at 5 s on both main lanes, the takes untouched, and one Undo restores everything.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace sd = tonkori::srcdest;
+        namespace tk = tonkori::takes;
+        const auto folder = dir.getChildFile ("takelayout");
+        folder.deleteRecursively(); folder.createDirectory();
+        auto edit = te::createEmptyEdit (engine, folder.getChildFile ("Takes.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (2);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto file = [&] (const juce::String& name, double hz)
+        {
+            const auto f = folder.getChildFile (name + ".wav");
+            juce::AudioBuffer<float> b (1, 48000 * 10);
+            for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * hz * i / 48000.0));
+            juce::WavAudioFormat w;
+            if (auto os = f.createOutputStream())
+                if (std::unique_ptr<juce::AudioFormatWriter> wr (w.createWriterFor (os.get(), 48000.0, 1, 24, {}, 0)); wr != nullptr)
+                { os.release(); wr->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+            return f;
+        };
+        auto tracks = te::getAudioTracks (*edit);
+        juce::Array<te::Clip*> take2;
+        for (int t = 0; t < 2; ++t)
+        {
+            const juce::String mic = "Mic" + juce::String (t + 1);
+            auto main = tracks[t]->insertWaveClip (mic + " master", file (mic + "-master", 220.0 + t), { { {}, te::TimePosition::fromSeconds (10.0) }, {} }, false);
+            juce::ignoreUnused (main);
+            for (int lane = 1; lane <= 2; ++lane)
+            {
+                auto c = tracks[t]->insertWaveClip (mic + " take " + juce::String (lane), file (mic + "-take" + juce::String (lane), 300.0 + 100 * lane + t),
+                                                    { { {}, te::TimePosition::fromSeconds (10.0) }, {} }, false);
+                tk::setLane (*c, lane);
+                if (lane == 2) take2.add (c.get());
+            }
+        }
+        const auto gid = tonkori::clipgroups::group (take2, nullptr);
+        check (gid.isNotEmpty(), "Take layout: take 2 grouped across both mics");
+
+        // a source point on one take of the group: both tracks, lane 2 on each
+        const auto src = sd::takeSource (*edit, { take2[0] });
+        check (src.tracks.size() == 2 && src.lanes.size() == 2 && src.lanes[0] == 2 && src.lanes[1] == 2,
+               "Take layout: a source point on one take of a group takes that take on every track of the group (" + juce::String (src.tracks.size()) + " tracks)");
+
+        const auto snapshot = edit->state.createCopy();
+        sd::Points p;
+        p.srcTracks = src.tracks; p.srcLanes = src.lanes;
+        p.dstTracks = src.tracks;
+        p.srcIn = 1.0; p.srcOut = 2.0; p.dstIn = 5.0;
+        auto plan = sd::perform (*edit, p, sd::Mode::overwrite, 0.0);
+        juce::String why;
+        if (! plan.ok) why << plan.error << "; ";
+        for (int t = 0; t < 2; ++t)
+        {
+            bool found = false;
+            for (auto* c : tk::clipsOnLane (*tracks[t], 0))
+                if (auto* w = dynamic_cast<te::WaveAudioClip*> (c))
+                    if (std::abs (c->getPosition().getStart().inSeconds() - 5.0) < 1e-9 && std::abs (c->getPosition().getLength().inSeconds() - 1.0) < 1e-9
+                        && w->getSourceFileReference().getFile().getFileName().contains ("take2") && std::abs (c->getPosition().getOffset().inSeconds() - 1.0) < 1e-9)
+                        found = true;
+            if (! found) why << "track " << (t + 1) << " has no take 2 at 5 s on its main lane; ";
+            if (tk::clipsOnLane (*tracks[t], 2).size() != 1 || tk::clipsOnLane (*tracks[t], 1).size() != 1) why << "track " << (t + 1) << "'s takes changed; ";
+        }
+        check (why.isEmpty() && p.srcLanes.size() == 2, "Take layout: a 3-point edit puts take 2's 1 s - 2 s at 5 s on both main lanes, the takes as they were; the source stays the take" + (why.isEmpty() ? juce::String() : ": " + why));
+        edit->getUndoManager().undo();
+        check (edit->state.isEquivalentTo (snapshot), "Take layout: one Undo restores both tracks");
+    }
+}
+
+namespace windowconfigtest
+{
+    // Window configurations: stored by slot, kept through their saved form, replaced and removed, and put back on a
+    // screen that changed.
+    inline void tests()
+    {
+        namespace wc = tonkori::windowconfigs;
+        wc::List list;
+        wc::Config mix;
+        mix.slot = 2; mix.name = "Mix"; mix.inspector = false; mix.mixer = true; mix.mainBounds = { 0, 25, 1720, 1000 };
+        mix.windows = { { "Loudness", { 1300, 60, 380, 420 } }, { "Meter Bridge", { 40, 700, 900, 240 } } };
+        wc::Config edit;
+        edit.slot = 1; edit.windows = { { "Clip List", { 1200, 80, 480, 600 } } };
+        check (list.store (mix) && list.store (edit) && ! list.store (wc::Config()) && list.configs.size() == 2 && list.configs[0].slot == 1
+               && list.find (1)->name == "Configuration 1",
+               "Window configurations: stored by slot (1 to 10), in slot order; an unnamed one is called Configuration 1; slot 0 is refused");
+        const auto back = wc::List::fromXmlString (list.toXmlString());
+        check (back.configs == list.configs && back.find (2)->has ("Meter Bridge") && ! back.find (2)->has ("Clip List"),
+               "Window configurations: two configurations survive their saved form, windows, places, inspector and mixer");
+        auto mix2 = mix; mix2.windows.pop_back();
+        list.store (mix2);
+        check (list.configs.size() == 2 && list.find (2)->windows.size() == 1 && list.remove (1) && ! list.remove (1) && list.configs.size() == 1,
+               "Window configurations: storing into a used slot replaces it; a removed slot is gone");
+        const juce::Rectangle<int> display (0, 25, 1440, 875);
+        const auto moved = wc::onScreen ({ 1700, 60, 380, 420 }, display), kept = wc::onScreen ({ 100, 100, 400, 300 }, display),
+                   shrunk = wc::onScreen ({ 0, 25, 2560, 1400 }, display);
+        check (display.contains (moved) && kept == juce::Rectangle<int> (100, 100, 400, 300) && shrunk == display,
+               "Window configurations: a window stored on a larger screen comes back inside this one; one that fits stays where it was");
+    }
+}
+
+namespace hwinserttest
+{
+    // Hardware inserts: the insert's round trip is what delay compensation is told (the driver's latency plus the extra
+    // delay); it keeps its routing and delay through a save; with no send or return chosen it passes the track untouched.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace hw = tonkori::hwinsert;
+        check (hw::reportedSamples (2.0, 64, 96, true, true, 48000.0) == 256 && hw::reportedSamples (0.0, 64, 96, true, false, 48000.0) == 64
+               && hw::reportedSamples (-50.0, 64, 96, true, true, 48000.0) == 0 && std::abs (hw::extraMsFor (352, 256, 48000.0) - 2.0) < 1e-9,
+               "Hardware insert: the compensated round trip is the driver's output and input latency plus the extra delay (64 + 96 + 2 ms at 48 kHz = 256 samples); a measured 352 against a reported 256 is 2 ms extra");
+        const auto folder = dir.getChildFile ("hwinsert");
+        folder.deleteRecursively(); folder.createDirectory();
+        const auto file = folder.getChildFile ("Insert.tracktionedit");
+        const double rate = 48000.0;
+        juce::AudioBuffer<float> dry;
+        {
+            auto edit = te::createEmptyEdit (engine, file);
+            edit->ensureNumberOfAudioTracks (1);
+            tonkori::EngineProfile::applyToEdit (*edit);
+            te::EditFileOperations (*edit).save (true, true, false);
+            auto src = folder.getChildFile ("src.wav");
+            {
+                juce::AudioBuffer<float> b (2, (int) rate * 2);
+                juce::Random r (52);
+                for (int c = 0; c < 2; ++c) for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (c, i, r.nextFloat() * 0.5f - 0.25f);
+                juce::WavAudioFormat w;
+                if (auto os = src.createOutputStream())
+                    if (std::unique_ptr<juce::AudioFormatWriter> wr (w.createWriterFor (os.get(), rate, 2, 32, {}, 0)); wr != nullptr)
+                    { os.release(); wr->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+            }
+            auto* t = te::getAudioTracks (*edit)[0];
+            t->insertWaveClip ("src", src, { { {}, te::TimePosition::fromSeconds (2.0) }, {} }, false);
+            auto render = [&] (const juce::String& name)
+            {
+                te::Renderer::Parameters p (*edit);
+                p.tracksToDo = te::toBitSet (te::getAllTracks (*edit));
+                p.destFile = folder.getChildFile (name + ".wav");
+                p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
+                p.bitDepth = 32; p.sampleRateForAudio = rate; p.blockSizeForAudio = 512;
+                p.time = { {}, te::TimePosition::fromSeconds (2.0) };
+                p.usePlugins = true; p.canRenderInMono = false;
+                p.destFile.deleteFile();
+                double r = 0;
+                return readAll (te::Renderer::renderToFile ("hw", p), r);
+            };
+            dry = render ("dry");
+            auto plugin = edit->getPluginCache().createNewPlugin (te::InsertPlugin::xmlTypeName, {});
+            auto* ins = dynamic_cast<te::InsertPlugin*> (plugin.get());
+            check (ins != nullptr, "Hardware insert: the insert can be made");
+            if (ins == nullptr) return;
+            t->pluginList.insertPlugin (plugin, 0, nullptr);
+            const auto through = render ("through");
+            bool same = through.getNumSamples() == dry.getNumSamples() && dry.getNumSamples() > 0;
+            for (int c = 0; same && c < 2; ++c) for (int i = 0; i < dry.getNumSamples(); ++i) if (through.getSample (c, i) != dry.getSample (c, i)) { same = false; break; }
+            check (same, "Hardware insert: with no send or return chosen, the track renders bit for bit as without it");
+            ins->outputDevice = "Output 3 + 4";
+            ins->inputDevice = "Input 3 + 4";
+            ins->manualAdjustMs = 2.5;
+            check (hw::describe (*ins) == "Hardware insert: out Output 3 + 4, back Input 3 + 4", "Hardware insert: it names its send and return (" + hw::describe (*ins) + ")");
+            te::EditFileOperations (*edit).save (true, true, false);
+        }
+        auto edit = te::loadEditFromFile (engine, file, te::Edit::forEditing);
+        te::InsertPlugin* back = nullptr;
+        for (auto* p : te::getAudioTracks (*edit)[0]->pluginList) if (auto* i = dynamic_cast<te::InsertPlugin*> (p)) back = i;
+        check (back != nullptr && back->outputDevice.get() == "Output 3 + 4" && back->inputDevice.get() == "Input 3 + 4" && std::abs (back->manualAdjustMs.get() - 2.5) < 1e-9,
+               "Hardware insert: its send, return and extra delay come back with the session");
+        if (back != nullptr)
+        {
+            te::PluginInitialisationInfo info { te::TimePosition(), rate, 512 };
+            back->baseClassInitialise (info);
+            check (back->getLatencyNumSamples() >= (int) std::floor (2.5e-3 * rate) && std::abs (back->getLatencySeconds() - back->getLatencyNumSamples() / rate) < 1e-9,
+                   "Hardware insert: 2.5 ms of extra delay is reported to delay compensation (" + juce::String (back->getLatencyNumSamples()) + " samples)");
+            back->baseClassDeinitialise();
         }
     }
 }

@@ -4,6 +4,7 @@
 #include "Takes.h"
 #include "Crossfade.h"
 #include "Stretch.h"
+#include "ClipGroups.h"
 
 namespace te = tracktion;
 
@@ -29,7 +30,9 @@ namespace tonkori::srcdest
     {
         std::optional<double> srcIn, srcOut, dstIn, dstOut;
         juce::Array<te::EditItemID> srcTracks, dstTracks;
+        juce::Array<int> srcLanes;      // the take layout (Build 52): the source's lane on each source track; empty: the main lanes
 
+        int laneOf (int i) const { return i < srcLanes.size() ? srcLanes[i] : 0; }
         int count() const { return (int) srcIn.has_value() + (int) srcOut.has_value() + (int) dstIn.has_value() + (int) dstOut.has_value(); }
         void clear() { *this = {}; }
     };
@@ -53,9 +56,9 @@ namespace tonkori::srcdest
     inline double sourceEnd (te::Edit& e, const Points& p)
     {
         double end = 0;
-        for (auto id : p.srcTracks)
-            if (auto* t = trackFor (e, id))
-                for (auto* c : tonkori::takes::clipsOnLane (*t, 0))
+        for (int i = 0; i < p.srcTracks.size(); ++i)
+            if (auto* t = trackFor (e, p.srcTracks[i]))
+                for (auto* c : tonkori::takes::clipsOnLane (*t, p.laneOf (i)))
                     end = juce::jmax (end, c->getPosition().getEnd().inSeconds());
         return end;
     }
@@ -126,7 +129,7 @@ namespace tonkori::srcdest
 
             // 1. copies of the source range, made first (source and destination may be one track)
             juce::Array<te::Clip*> sources, copies;
-            for (auto* c : tonkori::takes::clipsOnLane (*src, 0))
+            for (auto* c : tonkori::takes::clipsOnLane (*src, p.laneOf (i)))
                 if (c->getPosition().time.overlaps (srcRange)) sources.add (c);
             for (auto* c : sources)
             {
@@ -186,10 +189,41 @@ namespace tonkori::srcdest
         // ready for the next edit: Destination In at the end of this one
         const double next = plan.dstOut;
         const auto dstTracks = p.dstTracks, srcTracks = p.srcTracks;
+        const auto srcLanes = p.srcLanes;
         p.clear();
         p.dstIn = next;
         p.dstTracks = dstTracks;
         p.srcTracks = srcTracks;
+        p.srcLanes = srcLanes;
         return plan;
+    }
+
+    //==============================================================================
+    /** The take layout (Build 52, a view over groups of takes): the source a source point takes from the selected
+        clips. Takes on take lanes are the source, each on its own track and lane; a take in a clip group brings every
+        take of the group (the same take on every mic). Empty when no selected clip is a take. */
+    struct TakeSource { juce::Array<te::EditItemID> tracks; juce::Array<int> lanes; };
+
+    inline TakeSource takeSource (te::Edit& e, const juce::Array<te::Clip*>& selected)
+    {
+        TakeSource out;
+        juce::Array<te::Clip*> all;
+        for (auto* c : selected)
+        {
+            if (c == nullptr || ! tonkori::takes::isTake (*c)) continue;
+            all.addIfNotAlreadyThere (c);
+            if (const auto gid = tonkori::clipgroups::idOf (*c); gid.isNotEmpty())
+                for (auto* m : tonkori::clipgroups::members (e, gid))
+                    if (tonkori::takes::isTake (*m)) all.addIfNotAlreadyThere (m);
+        }
+        // in track order, one lane per track
+        for (auto* t : te::getAudioTracks (e))
+            for (auto* c : all)
+                if (c->getTrack() == t && ! out.tracks.contains (t->itemID))
+                {
+                    out.tracks.add (t->itemID);
+                    out.lanes.add (tonkori::takes::laneOf (*c));
+                }
+        return out;
     }
 }

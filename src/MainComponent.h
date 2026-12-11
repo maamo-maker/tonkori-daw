@@ -45,6 +45,7 @@
 #include "dsd/DsdExport.h"
 #include "dsd/DsdSession.h"
 #include "ui/RecordersWindow.h"
+#include "ui/TranscriptPanel.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
 #include "PluginScanner.h"
@@ -58,6 +59,7 @@
 #include "model/Scrub.h"
 #include "engine/LinkSync.h"
 #include "model/ContentBrowser.h"
+#include "model/WindowConfigs.h"
 #include "model/AutoModes.h"
 #include "model/BatchRename.h"
 #include "model/StemPoly.h"
@@ -139,11 +141,11 @@ namespace Cmd
         // Plug-ins and tracks (build 5)
         pluginSearch, pluginScanNew, pluginRescanAll, pluginRetryFailed, insertInstrumentTrack, goToStart,
         meterBridge, findSimilar, nextSimilar, prevSimilar, clearSimilar,
-        sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear,
+        sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear, sdTakeLayout,
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, recordLock, soloLatching, soloExclusive, soloMomentary, soloAfl, soloPfl, soloListenOutput, takeNote, takeLog,
         // build 9
         melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
-        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, beatDetective, takeAutoSnapshot, recallAutoSnapshot, deleteAutoSnapshot, exportMulti, abletonLink, computeSpotPositions, processWithPlugin, revertUnprocessed, contentBrowser, playAsMpe, insertLibraryItem, clipListWindow, replaceClip, saveTrackPreset, recallTrackPreset, saveMixerPreset, recallMixerPreset, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
+        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, beatDetective, takeAutoSnapshot, recallAutoSnapshot, deleteAutoSnapshot, exportMulti, abletonLink, computeSpotPositions, processWithPlugin, revertUnprocessed, contentBrowser, playAsMpe, referenceStrip, referenceAB, insertLibraryItem, clipListWindow, replaceClip, saveTrackPreset, recallTrackPreset, saveMixerPreset, recallMixerPreset, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
         exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
@@ -195,7 +197,20 @@ namespace Cmd
     {
         showRecorders = 0x5800, runRecorders, exportDsd, fieldExpand, fieldExpandByNumber, fieldMatches, fieldFolder
     };
+    // MIDI learn and MIDI clock out (lane D, Build 52): numbered on their own, as lane B's are
+    enum : juce::CommandID
+    {
+        midiLearnWindow = 0x5a00, midiLearnOnOff, midiClockOut
+    };
+    // Speech-to-Text (Build 52, lane B)
+    enum : juce::CommandID { transcribeClips = 0x5810, separateByWord, transcriptWindow, findInTranscripts, transcriptLane };
+    // Window configurations (Build 52): Recall 1 to 10, Store 1 to 10
+    enum : juce::CommandID { windowConfigRecall1 = 0x5b00, windowConfigStore1 = 0x5b10 };
+
+    // MusicXML (Build 52, lane C): numbered in lane C's block
+    enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
 }
+namespace tonkori::midictl { class MidiLearn; }
 
 //==============================================================================
 /** Example plugin-window behaviour plus the job runner Tracktion needs for renders. */
@@ -481,6 +496,14 @@ private:
     std::vector<tonkori::rec::Take> lastRecorderPass;
     double lastPassTimeline = 0.0;                    // where the last pass started on the timeline (seconds)
     std::unique_ptr<ToolWindow> recordersWindow;
+    // MIDI learn and MIDI clock out (lane D, Build 52; MainMidiControl.inc)
+    std::unique_ptr<tonkori::midictl::MidiLearn> midiLearn;
+    std::unique_ptr<ToolWindow> midiLearnWindow, midiClockWindow;
+    void setUpMidiControl();
+    void midiControlSessionClosing();
+    void midiControlSessionOpened();
+    void showMidiLearn (bool startLearning);
+    void showMidiClockOut();
     std::vector<tonkori::rec::Spec> recorderSpecs();
     void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);
     void startRecorders (bool withRecord);
@@ -498,6 +521,15 @@ private:
     void chooseFieldFolder();
     juce::PopupMenu fieldRecorderMenu();
     juce::Array<te::WaveAudioClip*> fieldGuideClips();
+    // Speech-to-Text (Clip > Speech-to-Text; MainSpeech.inc)
+    std::unique_ptr<ToolWindow> transcriptWindow;
+    tonkori::ui::TranscriptPanel* transcriptPanel = nullptr;
+    const tonkori::speech::Model& speechModelChosen();
+    void fetchSpeechModel (const tonkori::speech::Model&, std::function<void()> then);
+    void transcribeSelectedClips();
+    void separateSelectedByWord();
+    void showTranscript (bool focusSearch);
+    juce::PopupMenu speechMenu();
     tonkori::audio::ClockWatch clockWatch;
     struct TransportSample { juce::int64 deviceSample; double seconds; bool playing; };
     std::deque<TransportSample> transportHistory;
@@ -570,6 +602,7 @@ private:
     void saveSessionAs();
     void exportAudio();
     void importAudio();
+    void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
     void showPluginList();
@@ -610,6 +643,8 @@ private:
     std::unique_ptr<ToolWindow> groupsListWindow;
     std::unique_ptr<ToolWindow> clipListToolWindow;
     std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
+    std::unique_ptr<ToolWindow> referenceWindow;               // Window > Reference Strip (Build 52)
+    bool refWasPlaying = false; double refLastPos = 0, refLastTick = 0;
     void showClipList();
     void replaceSelectedClips();
     std::unique_ptr<tonkori::links::Follower> linkFollower;     // mix and edit groups and VCAs, while a session is open
@@ -625,6 +660,14 @@ private:
     void runProcessWithPlugin (juce::Array<te::EditItemID> clips, bool ownProcess);
     void clearProcessChain();
     void showContentBrowser();
+    void showReferenceStrip();
+    tonkori::windowconfigs::List windowConfigs();                                  // Build 52: MainWindowConfigs.inc
+    tonkori::windowconfigs::Config currentWindowConfig (int slot, const juce::String& name);
+    void storeWindowConfig (int slot);
+    void recallWindowConfig (int slot);
+    void addWindowConfigMenu (juce::PopupMenu&);
+    void loadReference (const juce::File&, double offsetSeconds, bool matching);   // the session's reference (TKREFERENCE)
+    void followReference();                                                        // the main timer: sync and loudness match
     void insertFromLibrary (const tonkori::content::Entry&);
     void showAutomationVersions (bool toDelete);
     void showInsertFromLibrary();

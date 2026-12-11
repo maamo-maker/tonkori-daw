@@ -19,6 +19,7 @@
 #include "../model/GainLine.h"
 #include "../model/ClipEnvelopes.h"
 #include "../model/Takes.h"
+#include "../speech/SpeechEdit.h"
 #include "../model/Overwrite.h"
 #include "../model/Stretch.h"
 #include "../model/Crossfade.h"
@@ -3436,6 +3437,7 @@ private:
             drawGainLine (g, c, wave, alpha);
 
         if (! isTake) drawClipEnvelope (g, c, wave, alpha);
+        if (ac != nullptr && ! isTake) tonkori::speech::drawWords (g, vs.edit, *ac, wave, [this] (double s) { return vs.timeToX (te::TimePosition::fromSeconds (s)); }, alpha);
 
         g.setColour (selected ? colours::text : base.withAlpha (0.8f * alpha));
         g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, selected ? 1.6f : 1.0f);
@@ -4565,6 +4567,7 @@ private:
                 }
                 m.addSubMenu ("Source-destination", vs.commandMenu ({ "Set Source In", "Set Source Out", "Set Destination In", "Set Destination Out",
                                                                       "Source-Destination Edit (Overwrite)", "Source-Destination Edit (Insert)", "Clear Source-Destination Points" }));
+                m.addSubMenu ("Speech-to-Text", vs.commandMenu ({ "Transcribe Selected Clips", "Separate Clip by Word", "Transcript...", "Transcription Lane" }));
                 m.addSubMenu ("Field recorder", vs.commandMenu ({ "Expand Channels to New Tracks", "Expand Channels to New Tracks by Number",
                                                                   "Show Field Recorder Matches", "Choose Field Recordings Folder..." }));
             }

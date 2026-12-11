@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "Theme.h"
 #include "Logo.h"
+#include "HardwareInsertPanel.h"
 
 namespace te = tracktion;
 
@@ -276,6 +277,7 @@ namespace tonkori::ui
             if (auto* inst = ext->getAudioPluginInstance())
                 if (inst->getPluginDescription().pluginFormatName == "Tonkori")
                     return std::make_unique<TonkoriProcessorEditor> (*ext);
+        if (auto* ins = dynamic_cast<te::InsertPlugin*> (&p)) return std::make_unique<tonkori::hwinsert::Panel> (*ins);    // Build 52
         if (auto e = p.createEditor()) return e;
         if (dynamic_cast<te::ExternalPlugin*> (&p) != nullptr) return {};
         return std::make_unique<GenericPluginEditor> (p);
