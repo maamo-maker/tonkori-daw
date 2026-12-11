@@ -706,7 +706,8 @@ private:
                                                       Cmd::revertToSaved, Cmd::insertInstrumentTrack, Cmd::pluginSearch,
                                                       Cmd::importAaf,       // an AAF at 01:00:00:00 lands an hour in: hour-long exports (the File menu robot covers it)
                                                       Cmd::exportAaf,       // writes a copy of all the media every time (the File menu robot covers it)
-                                                      Cmd::importOmf, Cmd::exportOmf };   // as AAF (the File menu robot covers them)
+                                                      Cmd::importOmf, Cmd::exportOmf,     // as AAF (the File menu robot covers them)
+                                                      Cmd::exportDsd };                   // renders at DXD and writes a DSD file each time (the menu robot covers it)
         std::vector<juce::CommandID> v;
         juce::Array<juce::CommandID> all;
         mc.getAllCommands (all);
