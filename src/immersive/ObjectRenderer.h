@@ -80,6 +80,7 @@ namespace tonkori::immersive::render
         struct State
         {
             Position last;
+            bool reference = false;          // the self-test: the extents evaluated in full, as phase 2 did (group 79 compares)
             std::vector<double> a, b, c, d, scratch;
             std::unique_ptr<bool[]> excluded, alloExcluded;
             allocentric::Scratch allo;
@@ -143,7 +144,7 @@ namespace tonkori::immersive::render
                 V3 p = cart (pos.azimuth, pos.elevation, pos.distance);
                 // screen reference: the identity between BS.2127's default screens
                 if (lock) p = egoLock.handle (p, lockMax, nullptr);
-                renderDiverged (p, divergence, divRange, false, [&] (const V3& q, double* o) { extent.handle (q, width, height, depth, o, st.scratch.data()); }, g, st);
+                renderDiverged (p, divergence, divRange, false, [&] (const V3& q, double* o) { extent.handle (q, width, height, depth, o, st.scratch.data(), ! st.reference); }, g, st);
                 zones.apply (g, excluded, st.d.data());
             }
             else
@@ -167,7 +168,7 @@ namespace tonkori::immersive::render
                 {
                     double* local = st.d.data();
                     if (point) allocentric::pointGains (st.allo, q, local);
-                    else allocentric::extentGains (st.allo, q, width, height, depth, local);
+                    else allocentric::extentGains (st.allo, q, width, height, depth, local, ! st.reference);
                     for (int i = 0; i < n; ++i) o[i] = 0;
                     for (int k = 0; k < st.allo.count; ++k) o[st.allo.active[(size_t) k]] = local[k];
                 }, g, st);

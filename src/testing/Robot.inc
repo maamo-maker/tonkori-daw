@@ -5070,6 +5070,7 @@ private:
            }, 4200);
 
         buildStemSteps();
+        #include "RobotSoak.inc"
         buildRightClickSteps();
         buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
         buildStabilitySteps();                          // lane D: a fader drag undone and redone (RobotStability.inc)
