@@ -39,6 +39,11 @@ namespace tonkori::dsd
         /** Fills perChannel[c] with up to maxBytes bytes. Returns bytes per channel read (0 at end). */
         int read (std::vector<std::vector<uint8_t>>& perChannel, int maxBytes);
 
+        /** Moves to byte 'index' of every channel (the next read starts there). */
+        bool seekToByte (uint64_t index);
+
+        uint64_t bytesPerChannel() const noexcept       { return bytesPerChannelTotal; }
+
     private:
         bool openDsf (juce::String& error);
         bool openDff (juce::String& error);
@@ -97,7 +102,15 @@ namespace tonkori::dsd
         int64_t outputSamples = 0;
     };
 
-    /** Decodes a .dsf/.dff into a 32-bit float WAV at 352.8 kHz (DXD).
+    /** The PCM rate a DSD stream decodes to: 352.8 kHz (DXD) for the 44.1 kHz family, 384 kHz for the
+        48 kHz family (3.072 MHz and its multiples), so the decimation is always 8 x the multiple. */
+    inline double decodedRateFor (double dsdRate)
+    {
+        const bool family48 = std::abs (dsdRate / 3072000.0 - std::round (dsdRate / 3072000.0)) < 1.0e-9;
+        return family48 ? 384000.0 : 352800.0;
+    }
+
+    /** Decodes a .dsf/.dff into a 32-bit float WAV at 352.8 kHz (DXD; 384 kHz for the 48 kHz family).
         The FIR's group delay is compensated so the PCM is time-aligned with the DSD. */
     ConversionResult convertToDxd (const juce::File& source, const juce::File& destWav,
                                    std::function<bool (double progress)> progressCallback = {});
