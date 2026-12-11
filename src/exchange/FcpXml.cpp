@@ -430,14 +430,7 @@ juce::String writeFcpxml (const tl::Timeline& t, const WriteOptions& o, tl::Repo
         mk->setAttribute ("value", tl::plain (m.name));
         ++report.markers;
     }
-    // FCP lists the gap's children by kind: markers before the clips
-    for (auto* mk = gap->getChildByName ("marker"); mk != nullptr;)
-    {
-        auto* next = mk->getNextElementWithTagName ("marker");
-        gap->removeChildElement (mk, false);
-        gap->insertChildElement (mk, 0);
-        mk = next;
-    }
+    // (the DTD's order for a gap: its connected clips, then its markers, as written above)
     report.ok = true;
     return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE fcpxml>\n" + root.toString (juce::XmlElement::TextFormat().withoutHeader());
 }

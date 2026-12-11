@@ -3,7 +3,7 @@
 #include "../model/ClipFades.h"
 #include "../model/FadeSpec.h"
 #include "../engine/Resample.h"
-#include "../engine/AudioCodec.h"
+#include "Mxf.h"
 
 namespace tonkori::exchange::tl
 {
@@ -323,7 +323,7 @@ bool Importer::prepare (const std::function<bool (double)>& progress)
         {
             options.mediaFolder.createDirectory();
             const auto wav = options.mediaFolder.getNonexistentChildFile (f.getFileNameWithoutExtension(), ".wav", false);
-            if (codec::decodeToWav (f, wav).wasOk()) f = wav;
+            if (mxf::decodeToWav (f, wav, timeline.rate().fps()).wasOk()) f = wav;
             else { report.note ("Couldn't decode " + f.getFileName()); wav.deleteFile(); f = juce::File(); }
         }
         found[key] = f;
