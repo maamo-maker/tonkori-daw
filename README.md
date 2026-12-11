@@ -409,7 +409,7 @@ Tonkori talks to TotalMix FX 2.1 or later over its **Global OSC** interface, whi
 
 ## Build
 
-Fully automated on GitHub's Apple Silicon machines (`.github/workflows/build-macos.yml`). Changes reach `main` only through pull requests. Each pull request is built and tested by the **self-tests** check (the app, the engine self-test and the robots), and that check must pass before it can be merged. The app is attached to the run: open the pull request, click **Checks**, then the run, and download **Tonkori-DAW-app** under Artifacts. Each merge into `main` builds again and publishes a release.
+Fully automated on GitHub's Apple Silicon machines (`.github/workflows/build-macos.yml`). Changes reach `main` only through pull requests. Each pull request is built and tested by the **self-tests** check (the app, the engine self-test and the robots), and that check must pass before it can be merged. The app is attached to the run: open the pull request, click **Checks**, then the run, and download **Tonkori-DAW-app** under Artifacts. Each merge into `main` builds again and publishes a release. Builds are numbered by the release notes they carry (`docs/RELEASE-NOTES.md` points to the current build's), with the CI run number beside it: Tonkori-DAW-app-build51-run62, Tonkori DAW 0.5.0, Build 51 (run 62).
 
 The app icon and toolbar mark are the Tree Mountain Studios tree.
 

@@ -36,7 +36,7 @@ juce_generate_juce_header(TonkoriDAW)
 
 # Build number and commit (CI passes them; a local build says "local"). Only BuildInfo.cpp
 # includes the generated header, so a new number recompiles one small file.
-set(TONKORI_BUILD_NUMBER "local" CACHE STRING "Build number (the CI run number)")
+set(TONKORI_BUILD_NUMBER "local" CACHE STRING "Build number (the build the release notes are for, with the CI run number)")
 set(TONKORI_COMMIT "" CACHE STRING "Commit the build was made from")
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/safety/BuildInfo.h.in ${CMAKE_BINARY_DIR}/generated/TonkoriBuildInfo.h @ONLY)
 

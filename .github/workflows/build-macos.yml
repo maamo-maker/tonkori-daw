@@ -54,6 +54,14 @@ jobs:
           key: macos-arm64-release
           max-size: 2G
 
+      - name: Build number (the build this commit's release notes are for, with the run number beside it)
+        run: |
+          B=$(readlink docs/RELEASE-NOTES.md 2>/dev/null | sed -nE 's/^RELEASE-NOTES-BUILD([0-9]+)\.md$/\1/p')
+          [ -n "$B" ] || B=${{ github.run_number }}
+          echo "TK_BUILD=$B" >> "$GITHUB_ENV"
+          echo "TK_NAME=build$B-run${{ github.run_number }}" >> "$GITHUB_ENV"
+          echo "Build $B, run ${{ github.run_number }}"
+
       - name: Configure
         run: |
           cmake -S . -B build \
@@ -63,7 +71,7 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "-DCMAKE_C_FLAGS=-g" "-DCMAKE_CXX_FLAGS=-g" \
-            -DTONKORI_BUILD_NUMBER=${{ github.run_number }} \
+            "-DTONKORI_BUILD_NUMBER=${TK_BUILD} (run ${{ github.run_number }})" \
             -DTONKORI_COMMIT=${{ github.sha }}
           # -g: debug information for the dSYM published with each release, so a crash report's
           # addresses read as function, file and line (atos -o ... -l <load address>)
@@ -168,7 +176,7 @@ jobs:
           unset MallocScribble MallocPreScribble
           set -e
           {
-            echo "Robot tests, build ${{ github.run_number }} ($(sw_vers -productVersion), $(uname -m))"
+            echo "Robot tests, build ${TK_BUILD}, run ${{ github.run_number }} ($(sw_vers -productVersion), $(uname -m))"
             echo; echo "== File menu (exit $FM)"
             cat "$RUNNER_TEMP/robot-fm/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-fm/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-fm.log"; }
             echo; echo "== Every menu command and the mixer, while playing (exit $MN)"
@@ -207,7 +215,7 @@ jobs:
           python3 -m venv /tmp/booklet-env
           /tmp/booklet-env/bin/pip install --quiet reportlab
           VERSION=$(grep -m1 "project(TonkoriDAW VERSION" CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
-          /tmp/booklet-env/bin/python scripts/make-booklet.py . "Tonkori-DAW-Shortcuts.pdf" "$VERSION build ${{ github.run_number }}"
+          /tmp/booklet-env/bin/python scripts/make-booklet.py . "Tonkori-DAW-Shortcuts.pdf" "$VERSION build ${TK_BUILD}"
 
       - name: Sign (ad-hoc) and package
         id: pkg
@@ -225,26 +233,27 @@ jobs:
           lipo -info "$APP/Contents/MacOS/Tonkori DAW"
           VERSION=$(grep -m1 "project(TonkoriDAW VERSION" CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
           # the symbols for this exact binary: a crash report's addresses become names and lines
-          DSYM="Tonkori-DAW-${VERSION}-build${{ github.run_number }}.dSYM"
+          DSYM="Tonkori-DAW-${VERSION}-${TK_NAME}.dSYM"
           dsymutil "$APP/Contents/MacOS/Tonkori DAW" -o "$DSYM"
           dwarfdump --uuid "$DSYM"
           ditto -c -k --keepParent "$DSYM" "$DSYM.zip"
           echo "dsym=$DSYM.zip" >> "$GITHUB_OUTPUT"
-          NAME="Tonkori-DAW-${VERSION}-build${{ github.run_number }}-macOS-arm64.zip"
+          NAME="Tonkori-DAW-${VERSION}-${TK_NAME}-macOS-arm64.zip"
           ditto -c -k --keepParent "$APP" "$NAME"
           echo "zip=$NAME" >> "$GITHUB_OUTPUT"
           # the plug-ins on their own, for other DAWs on other Macs
           mkdir -p "notes-pkg/Tonkori Notes"
           cp -R "$APP/Contents/Resources/Plug-Ins/VST3/Tonkori Notes.vst3" "$APP/Contents/Resources/Plug-Ins/Components/Tonkori Notes.component" "notes-pkg/Tonkori Notes/"
-          NOTES="Tonkori-Notes-${VERSION}-build${{ github.run_number }}-macOS-arm64.zip"
+          NOTES="Tonkori-Notes-${VERSION}-${TK_NAME}-macOS-arm64.zip"
           (cd notes-pkg && ditto -c -k --keepParent "Tonkori Notes" "../$NOTES")
           echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
-          echo "tag=v${VERSION}-build${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}-${TK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "title=Tonkori DAW ${VERSION}, Build ${TK_BUILD} (run ${{ github.run_number }})" >> "$GITHUB_OUTPUT"
 
       - name: Attach the app to this run (what the owner downloads to try a pull request)
         uses: actions/upload-artifact@v4
         with:
-          name: Tonkori-DAW-app-build${{ github.run_number }}
+          name: Tonkori-DAW-app-${{ env.TK_NAME }}
           path: |
             ${{ steps.pkg.outputs.zip }}
             selftest.txt
@@ -277,7 +286,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.pkg.outputs.tag }}
-          name: Tonkori DAW ${{ steps.pkg.outputs.tag }}
+          name: ${{ steps.pkg.outputs.title }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           body_path: release-body.md
