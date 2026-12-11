@@ -35,6 +35,9 @@ clone_at "$RB_URL" "$RB_REV" libs/rubberband
 clone_at "$(awk '$1=="link"{print $2}' deps.lock)" "$(awk '$1=="link"{print $3}' deps.lock)" libs/link
 clone_at "$(awk '$1=="asio"{print $2}' deps.lock)" "$(awk '$1=="asio"{print $3}' deps.lock)" libs/link/modules/asio-standalone
 
+# libmysofa (BSD-3-Clause): reading SOFA (AES69) HRTF files for the binaural monitor (Tonkori Immersive, phase 5).
+clone_at "$(awk '$1=="libmysofa"{print $2}' deps.lock)" "$(awk '$1=="libmysofa"{print $3}' deps.lock)" libs/libmysofa
+
 # LibAAF (GPL-2.0-or-later): reading AAF files (Pro Tools, Media Composer, Premiere, Resolve).
 clone_at "$(awk '$1=="libaaf"{print $2}' deps.lock)" "$(awk '$1=="libaaf"{print $3}' deps.lock)" libs/libaaf
 # LibAAF fixes (patches/libaaf): reset to the pinned tree (and remove files a patch added on an

@@ -81,7 +81,7 @@ namespace binauraltest
             refused = refused && r.failed() && r.getErrorMessage().isNotEmpty();
             messages.add (f.getFileName() + ": " + r.getErrorMessage());
         }
-        check (refused && lib.names() == namesBefore && ! folder.containsChildFile ("not a sofa.sofa") && folder.findChildFiles (juce::File::findFiles, false).isEmpty(),
+        check (refused && lib.names() == namesBefore && ! folder.getChildFile ("not a sofa.sofa").exists() && folder.findChildFiles (juce::File::findFiles, false).isEmpty(),
                "Binaural: invalid SOFA files are refused with a message, and the library is as it was (" + messages.joinIntoString ("; ") + ")");
 
         // a personal HRTF
@@ -97,6 +97,23 @@ namespace binauraltest
                "Binaural: a personal HRTF (a SOFA file) is imported into the library and loads by its name");
         bi::Library again (folder);
         check (again.names().contains ("My Ears"), "Binaural: the personal HRTF is still there when the library is opened again (after a restart)");
+        // a set that keeps its interaural delays in a field of its own (libmysofa's CIPIC subject 3, both ways)
+        {
+            auto tests = juce::File (TONKORI_SOURCE_DIR).getChildFile ("libs/libmysofa/tests");
+            auto plain = bi::loadSofa (tests.getChildFile ("CIPIC_subject_003_hrir_final.sofa"), 48000.0);
+            auto split = bi::loadSofa (tests.getChildFile ("CIPIC_subject_003_hrir_final_itdInDelayField.sofa"), 48000.0);
+            if (plain.ok() && split.ok())
+            {
+                std::vector<float> pl, pr, sl, sr;
+                plain.set->filter (80.0, 0.0, pl, pr);
+                split.set->filter (80.0, 0.0, sl, sr);
+                const int a = bi::onsetSample (pr.data(), (int) pr.size()) - bi::onsetSample (pl.data(), (int) pl.size());
+                const int b = bi::onsetSample (sr.data(), (int) sr.size()) - bi::onsetSample (sl.data(), (int) sl.size());
+                check (std::abs (a - b) <= 1 && a > 10, "Binaural: a set with its delays in a separate field (Data.Delay) gives the same interaural time difference as the "
+                                                        "same set with them in the responses (" + juce::String (b) + " and " + juce::String (a) + " samples at 80 degrees)");
+            }
+            else check (false, "Binaural: the CIPIC pair from libmysofa's tests did not load: " + plain.error + " / " + split.error);
+        }
         auto missing = lib.load ("Nobody's Ears", 48000.0);
         check (! missing.ok() && missing.error.isNotEmpty(), "Binaural: asking for a set that isn't there says so");
     }
@@ -137,7 +154,8 @@ namespace binauraltest
             std::vector<float> L, R;
             render (r, in, L, R, 512);
             const double diff = 10.0 * std::log10 (energy (L) / std::max (1e-30, energy (R)));
-            check (std::abs (diff) < 0.5, "Binaural renderer: straight ahead (M+000), left and right within 0.5 dB (" + juce::String (diff, 3) + " dB)");
+            check (std::abs (diff) < 0.5, "Binaural renderer: straight ahead (M+000), left and right within 0.5 dB (" + juce::String (diff, 3)
+                                          + " dB; the shipped KU100's mirror levels evened out, its raw measurement being 1.0 dB apart here)");
         }
         // the null against a direct convolution, with the latency taken off
         {
@@ -201,7 +219,7 @@ namespace binauraltest
             render (r, quiet, q, q2, 512);
             check (energy (q) == 0.0 && energy (q2) == 0.0, "Binaural renderer: silence in, silence out (no noise, no denormals)");
         }
-        // a set whose delays are in a field of their own: the delays are part of what is rendered
+        // delayed responses
         {
             auto delayed = bi::diracSet (rate, 0, 20);
             bi::Renderer d;
@@ -213,7 +231,7 @@ namespace binauraltest
             auto in = impulseOn (1, 0, 2048, 300);
             std::vector<float> L, R;
             render (d, in, L, R, 256);
-            check (bi::onsetSample (R.data(), 2048) - bi::onsetSample (L.data(), 2048) == 20, "Binaural renderer: a set's separate delay field (20 samples on the right ear) is rendered");
+            check (bi::onsetSample (R.data(), 2048) - bi::onsetSample (L.data(), 2048) == 20, "Binaural renderer: responses delayed in the set (20 samples on the right ear) come out delayed by as much");
         }
     }
 
@@ -235,6 +253,8 @@ namespace binauraltest
         auto file = dir.getChildFile ("binaural.tracktionedit");
         auto edit = te::createEmptyEdit (engine, file);
         edit->ensureNumberOfAudioTracks (1);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);  // source paths resolve relative to the saved edit
         auto* t = te::getAudioTracks (*edit)[0];
         const int at = 24000;                                       // 0.5 s
         juce::AudioBuffer<float> b (2, 48000);
@@ -242,7 +262,7 @@ namespace binauraltest
         b.setSample (0, at, 0.5f);                                   // the left channel: M+030 of 2.0
         auto wav = dir.getChildFile ("binaural impulse.wav");
         writeWav (wav, b, rate, 32);
-        auto clip = t->insertWaveClip ("impulse", wav, { { 0_tp, te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        const bool haveClip = t->insertWaveClip ("impulse", wav, { { 0_tp, te::TimePosition::fromSeconds (1.0) }, {} }, false) != nullptr;   // (the track holds it)
         juce::PluginDescription d;
         proc->fillInPluginDescription (d);
         auto plug = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
@@ -256,7 +276,7 @@ namespace binauraltest
         const int expectL = at + bi::onsetSample (hl.data(), (int) hl.size()), expectR = at + bi::onsetSample (hr.data(), (int) hr.size());
         const int gotL = out.getNumSamples() > 0 ? bi::onsetSample (out.getReadPointer (0), out.getNumSamples()) : -1;
         const int gotR = out.getNumChannels() > 1 ? bi::onsetSample (out.getReadPointer (1), out.getNumSamples()) : -1;
-        check (clip != nullptr && gotL == expectL && gotR == expectR && plug->getLatencySeconds() > 0.0026,
+        check (haveClip && gotL == expectL && gotR == expectR && std::abs (plug->getLatencySeconds() - 128.0 / rate) < 1.0e-9,
                "Binaural: in a session the engine compensates the 128 samples: the ears' onsets fall at the timeline's own ("
                + juce::String (gotL) + " and " + juce::String (gotR) + ", expected " + juce::String (expectL) + " and " + juce::String (expectR) + ")");
 
