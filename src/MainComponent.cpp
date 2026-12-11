@@ -27,6 +27,7 @@
 #include "midi/MidiLearn.h"
 #include "sync/MidiClock.h"
 #include "ui/MidiControlWindows.h"
+#include "ui/ImmersiveStemsDialog.h"
 
 using KP = juce::KeyPress;
 using MK = juce::ModifierKeys;
@@ -360,6 +361,7 @@ namespace
             { Cmd::midiLearnWindow,       "MIDI Learn...",                  "Transport", {} },
             { Cmd::midiLearnOnOff,        "MIDI Learn On / Off",            "Transport", { KP ('l', cmdKey | altKey | ctrlKey, 0) } },
             { Cmd::midiClockOut,          "MIDI Clock Out...",              "Transport", {} },
+            { Cmd::exportImmersiveStems,  "Tonkori Immersive Stems...",     "File", {} },
             // Speech-to-Text (Build 52, lane B)
             { Cmd::transcribeClips,       "Transcribe Selected Clips",      "Clip", {} },
             { Cmd::separateByWord,        "Separate Clip by Word",          "Clip", {} },
@@ -7195,6 +7197,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::midiLearnWindow: showMidiLearn (false); break;
         case Cmd::midiLearnOnOff:  if (midiLearn != nullptr && midiLearn->isLearning()) midiLearn->setLearning (false); else showMidiLearn (true); break;
         case Cmd::midiClockOut:    showMidiClockOut(); break;
+        case Cmd::exportImmersiveStems: exportImmersiveStems(); break;
         case Cmd::transcribeClips:   transcribeSelectedClips(); break;
         case Cmd::separateByWord:    separateSelectedByWord(); break;
         case Cmd::transcriptWindow:  showTranscript (false); break;
@@ -7870,7 +7873,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
             sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importMusicXml, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importAdm, Cmd::importDdp });
-            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportMusicXml, Cmd::exportVideo,
+            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportImmersiveStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportMusicXml, Cmd::exportVideo,
                                 Cmd::exportAaf, Cmd::exportOmf, Cmd::exportAdm, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
@@ -8139,6 +8142,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainSync.inc"
 #include "MainRecording.inc"
 #include "MainMidiControl.inc"
+#include "MainImmersiveStems.inc"
 #include "MainSpeech.inc"
 #include "MainWindowConfigs.inc"
 #include "MainImmersive.inc"

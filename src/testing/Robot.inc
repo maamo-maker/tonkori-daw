@@ -1383,6 +1383,7 @@ private:
         S ("Keyboard Shortcuts (Settings, tab 3)", [this] { invoke (Cmd::shortcutSettings); }, [this] { return closeWindowNamed ("Settings", 2); }, 1200);
         S ("Plug-in Manager window", [this] { invoke (Cmd::pluginList); }, [this] { return closeWindowNamed ("Plug-in"); }, 1200);
         S ("Import Video (cancelled)", [this] { answers.push_back ({ {}, true }); invoke (Cmd::importVideo); }, [] { return juce::String(); }, 1000);
+        buildImmersiveStemsSteps();                     // lane D: Tonkori Immersive stems (RobotImmersiveStems.inc)
         S ("Save on the way out", [this] { invoke (Cmd::save); }, [this] { return expectFile (current()); });
     }
 
@@ -5081,6 +5082,7 @@ private:
     }
     #include "RobotMidiControl.inc"
     #include "RobotStability.inc"
+    #include "RobotImmersiveStems.inc"
 
     // build 49: the menus a right-click opens, on every surface, and an item chosen from each as a person would
     std::optional<tonkori::ui::ShownMenu> shown;

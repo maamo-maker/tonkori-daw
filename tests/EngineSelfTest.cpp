@@ -600,6 +600,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveSceneTests.inc"
 #include "ImmersiveRendererTests.inc"
 #include "ImmersiveOutputTests.inc"
+#include "ImmersiveStemsTests.inc"         // lane D: Tonkori Immersive stems (group 80)
 #include "ImmersiveSoakTests.inc"
 #include "ImmersiveBinauralTests.inc"       // lane D: phase 5, the binaural monitor (group 74)
 #include "ImmersiveFoldownTests.inc"
@@ -997,6 +998,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[72] Tonkori Immersive, phase 3: beds, the speaker bus and the monitor" << std::endl;
                 immersiveoutputtest::tests (engine, dir);
+            }
+            if (all || only.contains ("80"))
+            {
+                std::cout << "[80] Tonkori Immersive stems: every layout from 5.0.2 to 9.1.6, its speakers named in order (iXML and BWF)" << std::endl;
+                immersivestemstest::tests (engine, dir);
             }
             if (all || only.contains ("79"))
             {
