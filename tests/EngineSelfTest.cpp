@@ -599,6 +599,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M52Tests.inc"
 #include "ImmersiveSceneTests.inc"
 #include "ImmersiveRendererTests.inc"
+#include "AmbisonicsTests.inc"
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
@@ -973,6 +974,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[71] Tonkori Immersive, phase 2: the renderer core (BS.2127's object path against EAR's gains)" << std::endl;
                 immersiverenderertest::tests();
+            }
+            if (all || only.contains ("78"))
+            {
+                std::cout << "[78] Tonkori Immersive, phase 9: ambisonics (ambiX to third order, EAR's HOA decoders, B-format files)" << std::endl;
+                ambisonicstest::tests (dir);
             }
         };
         // lane B: recording and DSD
