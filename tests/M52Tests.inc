@@ -3,6 +3,7 @@
 #include "../src/model/ClipProcess.h"
 #include "../src/model/ContentBrowser.h"
 #include "../src/model/SessionFiles.h"
+#include "../src/midi/Mpe.h"
 
 namespace processtest
 {
@@ -261,5 +262,279 @@ namespace contenttest
         check (ok && copied >= 1 && collected.isAChildOf (copyFile.getParentDirectory()) && collected.existsAsFile(),
                "Save a Copy with All Audio: the library's file is collected beside the copy, and the copy plays it from there");
         lib::configuredFolder() = keep;
+    }
+}
+
+namespace mpetest
+{
+    // 52.3: MPE. A plug-in on the track hears what the track sends it.
+    class MidiCapture : public te::Plugin
+    {
+    public:
+        MidiCapture (te::PluginCreationInfo info) : te::Plugin (info) {}
+        ~MidiCapture() override { notifyListenersOfDeletion(); }
+        static const char* getPluginName() { return "MIDI Capture"; }
+        static inline const char* xmlTypeName = "tkMidiCapture";
+        static inline juce::CriticalSection lock;
+        static inline std::vector<juce::MidiMessage> heard;
+        juce::String getName() const override                { return getPluginName(); }
+        juce::String getPluginType() override                { return xmlTypeName; }
+        juce::String getSelectableDescription() override     { return getName(); }
+        bool takesMidiInput() override                       { return true; }
+        bool isSynth() override                              { return true; }     // an instrument: the track has audio to render
+        bool producesAudioWhenNoAudioInput() override        { return true; }
+        int getNumOutputChannelsGivenInputs (int) override   { return 2; }
+        BusLayout getBusses() const override                 { BusLayout b; b.outputs.push_back (te::ChannelConfiguration::stereo()); return b; }
+        void initialise (const te::PluginInitialisationInfo&) override {}
+        void deinitialise() override {}
+        void applyToBuffer (const te::PluginRenderContext& rc) override
+        {
+            if (rc.bufferForMidiMessages == nullptr) return;
+            const juce::ScopedLock sl (lock);
+            for (auto& m : *rc.bufferForMidiMessages) heard.push_back (juce::MidiMessage (m));
+        }
+        static std::vector<juce::MidiMessage> take() { const juce::ScopedLock sl (lock); auto h = heard; heard.clear(); return h; }
+    };
+
+    inline juce::MidiMessage at (juce::MidiMessage m, double t) { m.setTimeStamp (t); return m; }
+
+    // Three notes an MPE controller played: each on its own channel, bending, pressing and sliding on its own.
+    inline juce::MidiMessageSequence played (double scale)          // scale: seconds (or beats) per unit
+    {
+        juce::MidiMessageSequence s;
+        auto bend = [] (float semis) { return juce::MidiMessage::pitchbendToPitchwheelPos (semis, (float) tonkori::mpe::noteBendRange); };
+        s.addEvent (at (juce::MidiMessage::noteOn (2, 60, (juce::uint8) 100), 0.0));
+        s.addEvent (at (juce::MidiMessage::pitchWheel (2, bend (1.0f)), 0.25 * scale));
+        s.addEvent (at (juce::MidiMessage::pitchWheel (2, bend (2.0f)), 0.5 * scale));
+        s.addEvent (at (juce::MidiMessage::noteOn (3, 64, (juce::uint8) 90), 0.5 * scale));
+        s.addEvent (at (juce::MidiMessage::channelPressureChange (3, 100), 0.75 * scale));
+        s.addEvent (at (juce::MidiMessage::controllerEvent (3, 74, 20), 0.8 * scale));
+        s.addEvent (at (juce::MidiMessage::noteOff (2, 60), 1.0 * scale));
+        s.addEvent (at (juce::MidiMessage::noteOn (4, 67, (juce::uint8) 80), 1.0 * scale));
+        s.addEvent (at (juce::MidiMessage::pitchWheel (4, bend (-1.0f)), 1.25 * scale));
+        s.addEvent (at (juce::MidiMessage::noteOff (3, 64), 1.5 * scale));
+        s.addEvent (at (juce::MidiMessage::noteOff (4, 67), 2.0 * scale));
+        s.updateMatchedPairs();
+        return s;
+    }
+
+    inline std::vector<juce::MidiMessage> render (te::Engine& engine, te::Edit& edit, te::AudioTrack& t, double from, double to, const juce::File& out)
+    {
+        MidiCapture::take();
+        te::Renderer::Parameters p (edit);
+        p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { &t });
+        p.destFile = out;
+        p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
+        p.bitDepth = 32;
+        p.sampleRateForAudio = 48000.0;
+        p.blockSizeForAudio = 512;
+        p.time = { te::TimePosition::fromSeconds (from), te::TimePosition::fromSeconds (to) };
+        p.usePlugins = true;
+        out.deleteFile();
+        te::Renderer::renderToFile ("mpe", p);
+        return MidiCapture::take();
+    }
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace mpe = tonkori::mpe;
+        const auto folder = dir.getChildFile ("mpe");
+        folder.deleteRecursively(); folder.createDirectory();
+
+        // which inputs are MPE controllers, and which MIDI is MPE
+        check (mpe::isKnownController ("Seaboard RISE 2") && mpe::isKnownController ("LinnStrument MIDI") && mpe::isKnownController ("Osmose")
+               && ! mpe::isKnownController ("IAC Driver Bus 1") && ! mpe::isKnownController ("Arturia KeyLab mkII 61 MIDI"),
+               "MPE: Auto takes a Seaboard, a LinnStrument and an Osmose as MPE controllers, not a bus or a keyboard");
+        juce::MidiMessageSequence gm;
+        for (int n : { 60, 64, 67 }) { gm.addEvent (at (juce::MidiMessage::noteOn (1, n, (juce::uint8) 90), 0.0)); gm.addEvent (at (juce::MidiMessage::noteOff (1, n), 1.0)); }
+        gm.addEvent (at (juce::MidiMessage::programChange (1, 0), 0.0));
+        gm.addEvent (at (juce::MidiMessage::programChange (2, 33), 0.0));
+        gm.addEvent (at (juce::MidiMessage::noteOn (2, 36, (juce::uint8) 90), 0.0));
+        gm.addEvent (at (juce::MidiMessage::pitchWheel (2, 9000), 0.5));
+        gm.addEvent (at (juce::MidiMessage::noteOff (2, 36), 1.0));
+        gm.addEvent (at (juce::MidiMessage::noteOn (3, 72, (juce::uint8) 90), 0.0));
+        gm.addEvent (at (juce::MidiMessage::pitchWheel (3, 9000), 0.5));
+        gm.addEvent (at (juce::MidiMessage::noteOff (3, 72), 1.0));
+        gm.updateMatchedPairs();
+        juce::MidiMessageSequence configured;
+        for (auto& m : mpe::configuration()) configured.addEvent (m);
+        configured.addEvent (at (juce::MidiMessage::noteOn (2, 60, (juce::uint8) 90), 0.0));
+        configured.addEvent (at (juce::MidiMessage::noteOff (2, 60), 1.0));
+        check (mpe::looksLikeMpe (played (1.0)) && ! mpe::looksLikeMpe (gm) && mpe::looksLikeMpe (configured),
+               "MPE: a track played on an MPE controller reads as MPE; a General MIDI part (chords, a program per part) does not; the configuration message says so");
+
+        // an input set to MPE keeps every note's channel and records expression into the notes
+        {
+            auto& dm = engine.getDeviceManager();
+            const juce::String name ("Tonkori MPE test");
+            (void) dm.createVirtualMidiDevice (name);
+            std::shared_ptr<te::MidiInputDevice> in;
+            for (int i = 0; i < 40 && in == nullptr; ++i)
+            {
+                for (auto& d : dm.getMidiInDevices()) if (d->getName() == name) in = d;
+                if (in == nullptr) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            }
+            if (in == nullptr) check (false, "MPE: the test's virtual MIDI input did not appear");
+            else
+            {
+                in->setChannelToUse (1);
+                in->recordToNoteAutomation = false;
+                mpe::applyToInput (*in, mpe::resolves (mpe::InputMode::on, in->getName()));
+                check (in->recordToNoteAutomation && in->getChannelToUse().getChannelNumber() == 0,
+                       "MPE: an input set to MPE records note expression and keeps each note's channel (not folded onto channel 1)");
+                mpe::applyToInput (*in, mpe::resolves (mpe::InputMode::automatic, in->getName()));
+                check (! in->recordToNoteAutomation, "MPE: on Auto, an input that is not an MPE controller records plain MIDI");
+                if (auto* v = dynamic_cast<te::VirtualMidiInputDevice*> (in.get())) dm.deleteVirtualMidiDevice (*v);
+            }
+        }
+
+        engine.getPluginManager().createBuiltInType<MidiCapture>();
+        auto edit = te::createEmptyEdit (engine, folder.getChildFile ("Mpe.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (3);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        edit->tempoSequence.getTempo (0)->setBpm (120.0);              // a beat is half a second
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto tracks = te::getAudioTracks (*edit);
+
+        // recorded from an MPE input: the recorder's path, as the engine takes it
+        auto* rec = tracks[0];
+        auto recorded = rec->insertMIDIClip ("Recorded", { te::TimePosition(), te::TimePosition::fromSeconds (2.0) }, nullptr);
+        {
+            auto seq = played (0.5);                                       // seconds, 120 BPM: one unit a beat
+            rec->mergeInMidiSequence (seq, te::TimePosition(), recorded.get(), te::MidiList::NoteAutomationType::expression);
+            recorded->setMPEMode (true);
+        }
+        auto& rs = recorded->getSequence();
+        float maxBend = 0, maxPressure = 0;
+        for (auto* n : rs.getNotes())
+            for (const auto& c : n->state)
+            {
+                if (c.hasType (te::IDs::PITCHBEND)) maxBend = std::max (maxBend, std::abs ((float) c[te::IDs::v]));
+                if (c.hasType (te::IDs::PRESSURE)) maxPressure = std::max (maxPressure, (float) c[te::IDs::v]);
+            }
+        check (rs.getNumNotes() == 3 && std::abs (maxBend - 2.0f) < 0.01f && maxPressure > 0.7f && mpe::isMpe (*recorded),
+               "MPE: recorded from an MPE input, 3 notes each carry their own expression (bend to " + juce::String (maxBend, 2)
+               + " semitones, pressure " + juce::String (maxPressure, 2) + "); the clip plays as MPE");
+
+        // played back: each note on a channel of its own, after the configuration message, its bend intact
+        rec->pluginList.insertPlugin (edit->getPluginCache().createNewPlugin (MidiCapture::xmlTypeName, {}), 0, nullptr);
+        {
+            const auto heard = render (engine, *edit, *rec, 0.0, 2.0, folder.getChildFile ("recorded.wav"));
+            int firstNote = -1, configAt = -1, bendsOnNoteChannel = 0;
+            std::set<int> noteChannels;
+            for (int i = 0; i < (int) heard.size(); ++i)
+            {
+                const auto& m = heard[(size_t) i];
+                if (m.isNoteOn()) { noteChannels.insert (m.getChannel()); if (firstNote < 0) firstNote = i; }
+                if (m.isController() && m.getChannel() == 1 && m.getControllerNumber() == 6 && m.getControllerValue() == mpe::memberChannels && configAt < 0) configAt = i;
+                if (m.isPitchWheel() && m.getChannel() >= 2 && std::abs (juce::MidiMessage::pitchbendToPitchwheelPos (2.0f, 48.0f) - m.getPitchWheelValue()) <= 2) ++bendsOnNoteChannel;
+            }
+            check (noteChannels.size() == 3 && ! noteChannels.count (1) && configAt >= 0 && configAt < firstNote && bendsOnNoteChannel >= 1,
+                   "MPE: the plug-in hears the 3 notes on 3 note channels, the MPE configuration first, and the bend of 2 semitones on its note's channel");
+        }
+
+        // a chord of 15: every note channel, 2 to 16. Played from inside it, every note sounds again, its bend restored
+        auto* chordTrack = tracks[1];
+        auto chord = chordTrack->insertMIDIClip ("Chord", { te::TimePosition(), te::TimePosition::fromSeconds (4.0) }, nullptr);
+        chord->setMPEMode (true);
+        for (int i = 0; i < 15; ++i)
+        {
+            auto* n = chord->getSequence().addNote (48 + i, te::BeatPosition(), te::BeatDuration::fromBeats (6.0), 100, 0, nullptr);
+            auto v = n->state;
+            te::MidiExpression::createAndAddExpressionToNote (v, te::IDs::PITCHBEND, te::BeatPosition(), 0.0f, nullptr);
+            te::MidiExpression::createAndAddExpressionToNote (v, te::IDs::PITCHBEND, te::BeatPosition::fromBeats (1.0), 0.5f + 0.1f * i, nullptr);
+        }
+        chordTrack->pluginList.insertPlugin (edit->getPluginCache().createNewPlugin (MidiCapture::xmlTypeName, {}), 0, nullptr);
+        {
+            const auto whole = render (engine, *edit, *chordTrack, 0.0, 3.5, folder.getChildFile ("chord.wav"));
+            std::set<int> used;
+            for (auto& m : whole) if (m.isNoteOn()) used.insert (m.getChannel());
+            const auto inside = render (engine, *edit, *chordTrack, 1.5, 3.5, folder.getChildFile ("chord-inside.wav"));
+            std::set<int> resumed;
+            for (auto& m : inside) if (m.isNoteOn()) resumed.insert (m.getChannel());
+            juce::StringArray missing;
+            for (int ch : used) if (! resumed.count (ch)) missing.add (juce::String (ch));
+            check (used.size() == 15 && resumed.size() == 15,
+                   "MPE: a chord of 15 uses note channels 2 to 16 (" + juce::String ((int) used.size()) + "); played from inside it, all 15 sound again ("
+                   + juce::String ((int) resumed.size()) + (missing.isEmpty() ? juce::String() : ", channels " + missing.joinIntoString (", ") + " silent") + ")");
+        }
+
+        // MIDI files: an MPE track imports as one MPE clip with its expression; a General MIDI track as before
+        {
+            juce::MidiFile mf;
+            mf.setTicksPerQuarterNote (960);
+            juce::MidiMessageSequence mpeTrack, gmTrack;
+            mpeTrack.addEvent (juce::MidiMessage::textMetaEvent (3, "Seaboard"));
+            for (auto* e : played (960.0)) mpeTrack.addEvent (e->message);
+            gmTrack.addEvent (juce::MidiMessage::textMetaEvent (3, "Piano"));
+            for (auto* e : gm) { auto m = e->message; m.setTimeStamp (m.getTimeStamp() * 960.0); gmTrack.addEvent (m); }
+            mpeTrack.updateMatchedPairs(); gmTrack.updateMatchedPairs();
+            mf.addTrack (mpeTrack);
+            mf.addTrack (gmTrack);
+            const auto file = folder.getChildFile ("played.mid");
+            { juce::FileOutputStream os (file); os.setPosition (0); os.truncate(); mf.writeTo (os); }
+            const int before = te::getAudioTracks (*edit).size();
+            const int made = tonkori::session::importMidiFile (*edit, file, te::TimePosition(), false, {});
+            auto all = te::getAudioTracks (*edit);
+            int mpeClips = 0, plainClips = 0, withExpression = 0;
+            for (int i = before; i < all.size(); ++i)
+                for (auto* c : all[i]->getClips())
+                    if (auto* mc = dynamic_cast<te::MidiClip*> (c))
+                    {
+                        (mc->getMPEMode() ? mpeClips : plainClips)++;
+                        for (auto* n : mc->getSequence().getNotes()) if (mpe::hasExpression (*n)) ++withExpression;
+                    }
+            check (made >= 2 && mpeClips == 1 && plainClips >= 1 && withExpression == 3,
+                   "MPE: a MIDI file's MPE track imports as one MPE clip whose 3 notes keep their expression; its General MIDI track as plain clips ("
+                   + juce::String (mpeClips) + " MPE, " + juce::String (plainClips) + " plain, " + juce::String (withExpression) + " notes with expression)");
+            while (te::getAudioTracks (*edit).size() > before) edit->deleteTrack (te::getAudioTracks (*edit).getLast());
+
+            // exported: the configuration message first, then the notes on their own channels
+            const auto out = folder.getChildFile ("exported.mid");
+            te::Renderer::Parameters p (*edit);
+            p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { rec });
+            p.destFile = out;
+            p.createMidiFile = true;
+            p.time = { te::TimePosition(), te::TimePosition::fromSeconds (2.0) };
+            out.deleteFile();
+            te::Renderer::renderToFile ("mpe midi", p);
+            mpe::addConfigurationToFile (out);
+            juce::MidiFile back;
+            { juce::FileInputStream is (out); back.readFrom (is); }
+            bool configured2 = false, mpeNotes = false;
+            for (int t = 0; t < back.getNumTracks(); ++t)
+            {
+                configured2 = configured2 || mpe::hasConfiguration (*back.getTrack (t));
+                mpeNotes = mpeNotes || mpe::looksLikeMpe (*back.getTrack (t));
+            }
+            check (configured2 && mpeNotes, "MPE: File > Export MIDI File writes the configuration message and each note on its own channel");
+        }
+
+        // editing keeps each note's expression: duplicate, split
+        {
+            auto& seq = recorded->getSequence();
+            auto* first = seq.getNotes().getFirst();
+            const int pointsBefore = (int) mpe::bendPoints (*first).size();
+            auto* copy = mpe::copyNote (seq, *first, te::BeatPosition::fromBeats (4.0), nullptr);
+            check (copy != nullptr && (int) mpe::bendPoints (*copy).size() == pointsBefore && std::abs (copy->getStartBeat().inBeats() - 4.0) < 1e-9,
+                   "MPE: a duplicated note keeps its " + juce::String (pointsBefore) + " bend points");
+            // split at 0.6 beats: the first keeps up to there, the second starts at the bend there (2 semitones) and keeps the rest
+            const double len = first->getLengthBeats().inBeats();
+            auto* second = mpe::copyNote (seq, *first, first->getStartBeat() + te::BeatDuration::fromBeats (0.6), nullptr);
+            second->setStartAndLength (first->getStartBeat() + te::BeatDuration::fromBeats (0.6), te::BeatDuration::fromBeats (len - 0.6), nullptr);
+            first->setStartAndLength (first->getStartBeat(), te::BeatDuration::fromBeats (0.6), nullptr);
+            mpe::splitExpression (*first, *second, 0.6, nullptr);
+            const auto b1 = mpe::bendPoints (*first), b2 = mpe::bendPoints (*second);
+            const bool firstOk = ! b1.empty() && b1.back().first <= 0.6 + 1e-9;
+            const bool secondOk = ! b2.empty() && b2.front().first == 0.0 && std::abs (b2.front().second - 2.0f) < 0.01f;
+            check (firstOk && secondOk, "MPE: a split note's halves keep their own bends (the second starts at 2 semitones, where the first left off)");
+        }
+
+        // the transport sends the configuration to the tracks with MPE clips only
+        {
+            const auto need = mpe::tracksPlayingMpe (*edit);
+            check (need.size() == 2 && need.contains (rec) && need.contains (chordTrack) && ! need.contains (tracks[2]),
+                   "MPE: the tracks with MPE clips are the ones sent the configuration when the transport starts");
+        }
     }
 }

@@ -5110,6 +5110,7 @@ private:
     juce::File clapSpot, clapMain; int spTracksBefore = 0; tonkori::fx::Processor* spProc = nullptr;
     int cpTracksBefore = 0; te::EditItemID cpClip; juce::File cpOriginal;
     tonkori::ui::ProcessPanel* processPanelShown() { auto p = allById ("process.panel"); return p.isEmpty() ? nullptr : dynamic_cast<tonkori::ui::ProcessPanel*> (p.getFirst()); }
+    int mpTracksBefore = 0; te::EditItemID mpClip;
     int cbTracksBefore = 0; juce::File cbLibrary, cbKeepFolder, cbKeepOverride, cbKick;
     tonkori::ui::ContentBrowserPanel* contentBrowserShown() { auto p = allById ("content.browser"); return p.isEmpty() ? nullptr : dynamic_cast<tonkori::ui::ContentBrowserPanel*> (p.getFirst()); }
     double linkTempoBefore = 0;
@@ -6052,6 +6053,76 @@ private:
                while (tracks().size() > cbTracksBefore) edit()->deleteTrack (tracks().getLast());
                return why;
            }, 1500);
+        S ("Settings > MIDI: the MPE page, one row per MIDI input (Auto, MPE, Not MPE)", [this]
+           {
+               mc.showSettings (0);
+               if (mc.settingsWindow != nullptr)
+                   if (auto* tabs = dynamic_cast<juce::TabbedComponent*> (mc.settingsWindow->getContentComponent()))
+                       for (int i = 0; i < tabs->getNumTabs(); ++i)
+                           if (tabs->getTabNames()[i] == "MIDI") tabs->setCurrentTabIndex (i);
+           },
+           [this]
+           {
+               juce::String why;
+               tonkori::ui::MidiPage* page = nullptr;
+               if (mc.settingsWindow != nullptr)
+                   if (auto* tabs = dynamic_cast<juce::TabbedComponent*> (mc.settingsWindow->getContentComponent()))
+                       page = dynamic_cast<tonkori::ui::MidiPage*> (tabs->getCurrentContentComponent());
+               if (page == nullptr) why << "no MIDI tab; ";
+               why << closeWindowNamed ("Settings");
+               return why;
+           }, 900);
+        S ("Clip > Play as MPE: a MIDI clip with a bending note plays as MPE; again, as plain MIDI; Undo puts MPE back", [this]
+           {
+               mpTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (mpTracksBefore + 1);
+               auto c = tracks()[mpTracksBefore]->insertMIDIClip ("Bends", { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (3.0) }, nullptr);
+               auto* n = c->getSequence().addNote (60, te::BeatPosition(), te::BeatDuration::fromBeats (2.0), 100, 0, nullptr);
+               auto v = n->state;
+               te::MidiExpression::createAndAddExpressionToNote (v, te::IDs::PITCHBEND, te::BeatPosition(), 0.0f, nullptr);
+               te::MidiExpression::createAndAddExpressionToNote (v, te::IDs::PITCHBEND, te::BeatPosition::fromBeats (1.0), 2.0f, nullptr);
+               mpClip = c->itemID;
+               mc.selectionManager.selectOnly (c.get());
+               invoke (Cmd::playAsMpe);
+           },
+           [this]
+           {
+               auto* c = dynamic_cast<te::MidiClip*> (te::findClipForID (*edit(), mpClip));
+               if (c == nullptr) return juce::String ("the clip is gone");
+               juce::String why;
+               if (! c->getMPEMode()) why << "not MPE after Play as MPE; ";
+               invoke (Cmd::playAsMpe);
+               if (c->getMPEMode()) why << "still MPE after the second Play as MPE; ";
+               invoke (Cmd::undo);
+               if (! c->getMPEMode()) why << "Undo did not put MPE back; ";
+               return why;
+           }, 900);
+        S ("MIDI split: a bending note split in two, each half keeps its own bend (the second starts at the bend there)", [this]
+           {
+               if (auto* c = dynamic_cast<te::MidiClip*> (te::findClipForID (*edit(), mpClip)))
+               {
+                   edit()->getUndoManager().beginNewTransaction ("Split notes");
+                   tonkori::midi::splitAt (*c, {}, 1.5);
+               }
+           },
+           [this]
+           {
+               auto* c = dynamic_cast<te::MidiClip*> (te::findClipForID (*edit(), mpClip));
+               if (c == nullptr) return juce::String ("the clip is gone");
+               juce::String why;
+               const auto& notes = c->getSequence().getNotes();
+               if (notes.size() != 2) why << notes.size() << " notes; ";
+               else
+               {
+                   const auto a = tonkori::mpe::bendPoints (*notes[0]), b = tonkori::mpe::bendPoints (*notes[1]);
+                   const auto& first = notes[0]->getStartBeat() < notes[1]->getStartBeat() ? a : b;
+                   const auto& second = notes[0]->getStartBeat() < notes[1]->getStartBeat() ? b : a;
+                   if (first.size() != 2) why << "the first half has " << (int) first.size() << " bend points; ";
+                   if (second.empty() || std::abs (second.front().second - 2.0f) > 0.01f) why << "the second half does not start at 2 semitones; ";
+               }
+               while (tracks().size() > mpTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 900);
         S ("Track > Compute Spot Mic Positions on a clap (Apply pressed): the Spot Aligner's spot is where the clap puts it", [this]
            {
                spTracksBefore = tracks().size();

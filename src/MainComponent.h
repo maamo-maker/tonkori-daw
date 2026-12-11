@@ -138,7 +138,7 @@ namespace Cmd
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, recordLock, soloLatching, soloExclusive, soloMomentary, soloAfl, soloPfl, soloListenOutput, takeNote, takeLog,
         // build 9
         melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
-        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, beatDetective, takeAutoSnapshot, recallAutoSnapshot, deleteAutoSnapshot, exportMulti, abletonLink, computeSpotPositions, processWithPlugin, revertUnprocessed, contentBrowser, insertLibraryItem, clipListWindow, replaceClip, saveTrackPreset, recallTrackPreset, saveMixerPreset, recallMixerPreset, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
+        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, beatDetective, takeAutoSnapshot, recallAutoSnapshot, deleteAutoSnapshot, exportMulti, abletonLink, computeSpotPositions, processWithPlugin, revertUnprocessed, contentBrowser, playAsMpe, insertLibraryItem, clipListWindow, replaceClip, saveTrackPreset, recallTrackPreset, saveMixerPreset, recallMixerPreset, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
         exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
@@ -287,6 +287,10 @@ private:
     void setReliefStep (int) override;
     juce::File getLibraryFolder() override;
     void chooseLibraryFolder (std::function<void()> then) override;
+    int getMpeMode (const juce::String& input) override;
+    void setMpeMode (const juce::String& input, int) override;
+    void applyMpeInputs();                                     // Build 52: Settings > MIDI on every MIDI input
+    bool transportWasPlaying = false;                          // to send MPE configuration when the transport starts
     void applyReadingPrefs();               // text size, zoom and material, from the preferences
     void rebuildInterface();                // after a text size change: every panel made again at the new size
     te::Engine engine { ProjectInfo::projectName, std::make_unique<TonkoriUIBehaviour>(),

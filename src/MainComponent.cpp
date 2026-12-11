@@ -98,6 +98,7 @@ namespace
             { Cmd::processWithPlugin, "Process with Plug-in...", "Clip", {} },
             { Cmd::contentBrowser, "Content Browser",            "Window", {} },
             { Cmd::revertUnprocessed, "Revert to Unprocessed",   "Clip", {} },
+            { Cmd::playAsMpe,         "Play as MPE",             "Clip", {} },
             { Cmd::exportStems,  "Export Stems...",          "File", { KP ('r', cmdKey | altKey, 0) } },
             { Cmd::exportVideo,  "Export Video...",          "File", { KP ('r', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::settings,     "Settings...",              "Tonkori", { KP (',', cmdKey, 0) } },
@@ -384,6 +385,7 @@ MainComponent::MainComponent()
 
     // Inputs: mono channels (MADI-friendly) unless set otherwise, all enabled, 32-bit float takes.
     configureInputs (true);
+    applyMpeInputs();
 
     // Master loudness / true-peak tap on the final output.
     {
@@ -1507,6 +1509,11 @@ void MainComponent::runFileCommand (int cmd)
                 f.deleteFile();
                 const auto out = te::Renderer::renderToFile ("Exporting MIDI", p);
                 if (tonkori::progressWasCancelled()) { f.deleteFile(); statusBar.flashMessage ("MIDI export cancelled"); return; }
+                // MPE clips: the configuration message first, so another program reads the notes' channels as MPE
+                bool mpeClips = false;
+                for (auto* t : tracks) if (auto* at = dynamic_cast<te::AudioTrack*> (t))
+                    for (auto* c : at->getClips()) if (auto* mc = dynamic_cast<te::MidiClip*> (c)) mpeClips = mpeClips || mc->getMPEMode();
+                if (mpeClips && out.existsAsFile()) tonkori::mpe::addConfigurationToFile (out);
                 statusBar.flashMessage (out.existsAsFile() ? "MIDI file written: " + f.getFileName() + " (" + juce::String (tracks.size()) + " track(s), with the tempo map)"
                                                            : "Could not write the MIDI file");
             });
@@ -2826,6 +2833,26 @@ void MainComponent::applyReadingPrefs()
 int MainComponent::getReliefStep() { return juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2)); }
 
 juce::File MainComponent::getLibraryFolder() { return tonkori::library::sharedFolder(); }
+
+int MainComponent::getMpeMode (const juce::String& input) { return juce::jlimit (0, 2, props().getIntValue ("tkMpe " + input, 0)); }
+
+void MainComponent::setMpeMode (const juce::String& input, int mode)
+{
+    props().setValue ("tkMpe " + input, juce::jlimit (0, 2, mode));
+    applyMpeInputs();
+}
+
+void MainComponent::applyMpeInputs()
+{
+    juce::StringArray nowMpe;
+    for (auto& d : engine.getDeviceManager().getMidiInDevices())
+    {
+        if (d == nullptr || d->getDeviceType() != te::InputDevice::physicalMidiDevice) continue;
+        const bool on = tonkori::mpe::resolves ((tonkori::mpe::InputMode) getMpeMode (d->getName()), d->getName());
+        if (tonkori::mpe::applyToInput (*d, on) && on) nowMpe.add (d->getName());
+    }
+    if (! nowMpe.isEmpty()) statusBar.flashMessage ("MPE input: " + nowMpe.joinIntoString (", ") + " (each note's bend, pressure and slide recorded into the note)");
+}
 
 void MainComponent::chooseLibraryFolder (std::function<void()> then)
 {
@@ -6673,6 +6700,18 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
     {
         configureInputs (false);                          // new device: enable its inputs, 32f takes
         updateTapChannels();
+        applyMpeInputs();                                 // an MPE controller plugged in
+    }
+
+    if (edit != nullptr && source == &edit->getTransport())
+    {
+        // MPE: the transport started, perhaps inside a clip, after its configuration message: send it to the instruments
+        // of the tracks with MPE clips again, so a synth reads the notes' channels and their bend range
+        const bool playing = edit->getTransport().isPlaying();
+        if (playing && ! transportWasPlaying)
+            for (auto* t : tonkori::mpe::tracksPlayingMpe (*edit))
+                for (auto& m : tonkori::mpe::configuration()) t->injectLiveMidiMessage (m, {});
+        transportWasPlaying = playing;
     }
 
     if (view && source == view.get())
@@ -6743,6 +6782,15 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::redo:          info.setActive (edit->getUndoManager().canRedo()); break;
         case Cmd::paste:         info.setActive (te::Clipboard::getInstance()->hasContentWithType<te::Clipboard::Clips>()); break;
         case Cmd::metronome:     info.setTicked (edit->clickTrackEnabled.get()); break;
+        case Cmd::playAsMpe:
+        {
+            auto sel = selectionManager.getSelectedObjects().getItemsOfType<te::MidiClip>();
+            bool all = ! sel.isEmpty();
+            for (auto* c : sel) all = all && c->getMPEMode();
+            info.setActive (! sel.isEmpty());
+            info.setTicked (all);
+            break;
+        }
         case Cmd::automationRead:  info.setTicked (edit->getAutomationRecordManager().isReadingAutomation()); break;
         case Cmd::showTempoTrack:  info.setTicked (view != nullptr && view->showTempo); break;
         case Cmd::gridDim: case Cmd::gridStandard: case Cmd::gridBright:
@@ -7297,6 +7345,19 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::computeSpotPositions: computeSpotMicPositions(); break;
         case Cmd::processWithPlugin: processWithPlugin(); break;
         case Cmd::contentBrowser:    showContentBrowser(); break;
+        case Cmd::playAsMpe:
+        {
+            // a MIDI clip's notes spread over channels 2 to 16 with their own expression, or all on the clip's channel
+            auto sel = selectionManager.getSelectedObjects().getItemsOfType<te::MidiClip>();
+            if (sel.isEmpty()) { statusBar.flashMessage ("Select a MIDI clip"); break; }
+            bool all = true;
+            for (auto* c : sel) all = all && c->getMPEMode();
+            edit->getUndoManager().beginNewTransaction (all ? "Play as plain MIDI" : "Play as MPE");
+            for (auto* c : sel) c->setMPEMode (! all);
+            statusBar.flashMessage (all ? "Plays on the clip's channel; per-note expression kept but not sent"
+                                        : "Plays as MPE: each note on its own channel (2 to 16), with its bend, pressure and slide");
+            break;
+        }
         case Cmd::revertUnprocessed:
         {
             namespace cp = tonkori::clipprocess;
@@ -7566,7 +7627,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::rename, Cmd::batchRename, Cmd::deactivate, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
             add (m, { Cmd::groupClips, Cmd::ungroupClips, Cmd::saveClipGroup, Cmd::insertLibraryItem }); m.addSeparator();
             add (m, { Cmd::replaceClip, Cmd::beatDetective }); m.addSeparator();
-            add (m, { Cmd::processWithPlugin, Cmd::revertUnprocessed }); m.addSeparator();
+            add (m, { Cmd::processWithPlugin, Cmd::revertUnprocessed, Cmd::playAsMpe }); m.addSeparator();
             add (m, { Cmd::overwriteOnDrop }); m.addSeparator();
             juce::PopupMenu fadesMenu;
             add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();
