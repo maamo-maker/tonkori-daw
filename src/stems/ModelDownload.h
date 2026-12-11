@@ -14,8 +14,10 @@ namespace tonkori::stems
 {
     inline juce::StringArray sourcesFor (const ModelFile& m)
     {
-        return { "https://huggingface.co/Retrobear/demucs.cpp/resolve/main/" + juce::String (m.file),
-                 "https://github.com/maamo-maker/tonkori-daw/releases/download/models-v1/" + juce::String (m.file) };
+        // this project's own release first (made from Meta's checkpoints by .github/workflows/models.yml, hashes
+        // checked there); Hugging Face's copy answered 401 to the build Mac on 10 Dec 2026, so it is the second source
+        return { "https://github.com/maamo-maker/tonkori-daw/releases/download/models-v1/" + juce::String (m.file),
+                 "https://huggingface.co/Retrobear/demucs.cpp/resolve/main/" + juce::String (m.file) };
     }
 
     inline juce::String sha256Of (const juce::File& f) { return juce::SHA256 (f).toHexString(); }

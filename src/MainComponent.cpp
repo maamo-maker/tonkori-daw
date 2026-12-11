@@ -5,6 +5,7 @@
 #include "stems/ModelDownload.h"
 #include "model/Groups.h"
 #include "model/Consolidate.h"
+#include "engine/RenderReady.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -54,9 +55,17 @@ namespace
             { Cmd::exportMidi,        "Export MIDI File...",             "File", {} },
             { Cmd::exportMarkers,     "Export Markers (CSV)...",         "File", {} },
             { Cmd::exportClipList,    "Export Clip List (CSV)...",       "File", {} },
+            { Cmd::missingPlugins,    "Missing Plug-ins Report...",      "File", {} },
             { Cmd::sessionInfo,       "Session Info...",                 "File", { KP ('i', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::revealSession,     "Reveal Session in Finder",        "File", {} },
             { Cmd::showTempoTrack,    "Show Tempo Track",                "View", {} },
+            { Cmd::gridDim,           "Grid Lines Dim",                  "View", {} },
+            { Cmd::gridStandard,      "Grid Lines Standard",             "View", {} },
+            { Cmd::gridBright,        "Grid Lines Bright",               "View", {} },
+            { Cmd::gridOpacity25,     "Grid Lines at 25 %",              "View", {} },
+            { Cmd::gridOpacity50,     "Grid Lines at 50 %",              "View", {} },
+            { Cmd::gridOpacity75,     "Grid Lines at 75 %",              "View", {} },
+            { Cmd::gridOpacity100,    "Grid Lines at 100 %",             "View", {} },
             { Cmd::showCdStrip,       "Show CD Strip",                   "View", {} },
             { Cmd::cdWindow,          "CD / DDP",                        "Window", { KP ('d', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::exportDdp,         "Export DDP Image...",             "File", {} },
@@ -92,6 +101,9 @@ namespace
             { Cmd::prevSimilar,  "Previous Similar Sound",   "Clip", { KP (',', cmdKey | altKey, 0) } },
             { Cmd::clearSimilar, "Clear Similar Sound Marks", "Clip", {} },
             { Cmd::melodyToMidi,  "Convert Melody to MIDI",  "Clip", {} },
+            { Cmd::midiMuteSource, "Mute Source When Converting to MIDI", "Clip", {} },
+            { Cmd::nextTransient, "Tab to Next Transient",   "Transport", { KP (KP::tabKey, ctrlKey, 0) } },
+            { Cmd::prevTransient, "Tab to Previous Transient", "Transport", { KP (KP::tabKey, ctrlKey | altKey, 0) } },
             { Cmd::harmonyToMidi, "Convert Harmony to MIDI", "Clip", {} },
             { Cmd::drumsToMidi,   "Convert Drums to MIDI",   "Clip", {} },
             { Cmd::separateStems, "Separate Stems...",       "Clip", { KP ('u', cmdKey | altKey | shiftKey, 0) } },
@@ -100,6 +112,21 @@ namespace
             { Cmd::openScore,      "Open Score",       "Clip", { KP ('s', cmdKey | altKey, 0) } },
             { Cmd::automationRead,  "Automation Read",          "Transport", {} },
             { Cmd::automationWrite, "Automation Write (Touch)", "Transport", {} },
+            { Cmd::pinTracks,     "Pin Selected Tracks",     "Track", {} },
+            { Cmd::pinAndReplace, "Pin and Replace",         "Track", {} },
+            { Cmd::unpinAll,      "Unpin All Tracks",        "Track", {} },
+            { Cmd::hideTracks,    "Hide Selected Tracks",    "Track", {} },
+            { Cmd::showAllTracks, "Show All Tracks",         "Track", {} },
+            { Cmd::trackList,     "Track List...",           "Window", { KP ('t', cmdKey | altKey | ctrlKey, 0) } },
+            { Cmd::groupsWindow,  "Groups...",               "Window", {} },
+            { Cmd::newLinkGroup,  "New Mix/Edit Group from Selected Tracks...", "Track", { KP ('g', cmdKey | shiftKey | altKey, 0) } },
+            { Cmd::suspendGroups, "Suspend All Groups",      "Track", {} },
+            { Cmd::newVca,        "New VCA from Selected Tracks", "Track", {} },
+            { Cmd::autoModeRead,  "Automation Mode: Read",  "Transport", {} },
+            { Cmd::autoModeTouch, "Automation Mode: Touch", "Transport", {} },
+            { Cmd::autoModeLatch, "Automation Mode: Latch", "Transport", {} },
+            { Cmd::autoModeWrite, "Automation Mode: Write", "Transport", {} },
+            { Cmd::autoModeTrim,  "Automation Mode: Trim",  "Transport", {} },
             { Cmd::showVolumeAutomation, "Show Volume Automation", "Track", { KP ('a', cmdKey | altKey, 0) } },
             { Cmd::sdSrcIn,      "Set Source In",            "Edit", { KP ('1', ctrlKey, 0) } },
             { Cmd::sdSrcOut,     "Set Source Out",           "Edit", { KP ('2', ctrlKey, 0) } },
@@ -116,6 +143,13 @@ namespace
             { Cmd::capture300,   "Capture Last 5 Minutes",   "Record", {} },
             { Cmd::quickPunch,   "Punch In/Out on the Fly",  "Record", { KP (KP::F9Key, altKey, 0) } },
             { Cmd::recLock,      "Lock Keyboard While Recording", "Record", {} },
+            { Cmd::recordLock,   "RecordLock (no recording until it is off)", "Record", {} },
+            { Cmd::soloLatching,  "Solo Mode: Latching",      "Track", {} },
+            { Cmd::soloExclusive, "Solo Mode: Exclusive",     "Track", {} },
+            { Cmd::soloMomentary, "Solo Mode: Momentary",     "Track", {} },
+            { Cmd::soloAfl,       "Solo Mode: AFL (Solo Listen bus)", "Track", {} },
+            { Cmd::soloPfl,       "Solo Mode: PFL (Solo Listen bus)", "Track", {} },
+            { Cmd::soloListenOutput, "Solo Listen Output...", "Track", {} },
             { Cmd::takeNote,     "Add Take Note...",         "Record", { KP ('n', cmdKey | altKey, 0) } },
             { Cmd::takeLog,      "Take Log",                 "Window", { KP ('l', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::removeVideo,  "Remove Video",             "Track", {} },
@@ -132,6 +166,7 @@ namespace
             { Cmd::selectAll,    "Select All",               "Edit", { KP ('a', cmdKey, 0) } },
             { Cmd::clearSelection, "Clear Selection",        "Edit", { KP (KP::escapeKey, 0, 0) } },
             { Cmd::rename,       "Rename",                   "Edit", { KP ('r', altKey, 0), KP ('r', cmdKey, 0) } },
+            { Cmd::batchRename,  "Batch Rename...",          "Clip", { KP ('r', ctrlKey | shiftKey, 0) } },
             { Cmd::splitClip,    "Split at Insert Marker / Selection", "Edit", { KP ('e', cmdKey, 0) } },
             { Cmd::insertSilence,"Insert Silence",           "Edit", { KP ('i', cmdKey, 0) } },
             { Cmd::deleteTime,   "Delete Time",              "Edit", { KP (KP::backspaceKey, cmdKey | shiftKey, 0), KP (KP::deleteKey, cmdKey | shiftKey, 0) } },
@@ -155,6 +190,9 @@ namespace
             { Cmd::heal,         "Heal Separation",          "Edit", { KP ('j', cmdKey | shiftKey, 0) } },
             { Cmd::consolidate,  "Consolidate",              "Edit", { KP ('j', cmdKey, 0) } },
             { Cmd::groupTracks,  "Group Tracks",             "Track", { KP ('g', cmdKey, 0) } },
+            { Cmd::folderTracks, "Folder Tracks (Basic)",    "Track", { KP ('g', cmdKey | altKey | ctrlKey, 0) } },
+            { Cmd::newBasicFolder,   "New Basic Folder",     "Track", {} },
+            { Cmd::newRoutingFolder, "New Routing Folder",   "Track", {} },
             { Cmd::ungroupTracks, "Ungroup Tracks",          "Track", { KP ('g', cmdKey | shiftKey, 0) } },
             { Cmd::foldGroup,    "Fold / Unfold Group",      "Track", {} },
             { Cmd::captureMidi,  "Capture MIDI",             "Record", { KP ('c', cmdKey | shiftKey, 0) } },
@@ -179,6 +217,15 @@ namespace
             { Cmd::toolTrim,     "Trim Tool",                "Edit", { KP ('4', 0, 0) } },
             { Cmd::toolFade,     "Fade Tool",                "Edit", { KP ('5', 0, 0) } },
             { Cmd::toolSplit,    "Split Tool",               "Edit", { KP ('6', 0, 0) } },
+            { Cmd::toolScrub,    "Scrub Tool",               "Edit", { KP ('7', 0, 0) } },
+            { Cmd::shuttleBack4,       "Shuttle Back 4x",        "Transport", { KP (KP::numberPad1, ctrlKey, 0) } },
+            { Cmd::shuttleBack1,       "Shuttle Back 1x",        "Transport", { KP (KP::numberPad4, ctrlKey, 0) } },
+            { Cmd::shuttleBackQuarter, "Shuttle Back 1/4x",      "Transport", { KP (KP::numberPad7, ctrlKey, 0) } },
+            { Cmd::shuttleStop,        "Shuttle Stop",           "Transport", { KP (KP::numberPad5, ctrlKey, 0) } },
+            { Cmd::shuttleFwdQuarter,  "Shuttle Forward 1/4x",   "Transport", { KP (KP::numberPad9, ctrlKey, 0) } },
+            { Cmd::shuttleFwd1,        "Shuttle Forward 1x",     "Transport", { KP (KP::numberPad6, ctrlKey, 0) } },
+            { Cmd::shuttleFwd4,        "Shuttle Forward 4x",     "Transport", { KP (KP::numberPad3, ctrlKey, 0) } },
+            { Cmd::backAndPlay,        "Back and Play",          "Transport", { KP (KP::numberPad0, ctrlKey, 0) } },
             { Cmd::modeSlip,     "Slip Mode",                "Edit", { KP ('1', altKey, 0) } },
             { Cmd::modeGrid,     "Grid Mode",                "Edit", { KP ('2', altKey, 0) } },
             { Cmd::modeShuffle,  "Shuffle Mode",             "Edit", { KP ('3', altKey, 0) } },
@@ -210,6 +257,7 @@ namespace
             { Cmd::textLarger,         "Larger Text",             "View", { KP ('=', ctrlKey | altKey, 0) } },
             { Cmd::overwriteOnDrop,    "Overwrite on Drop",       "Edit", {} },
             { Cmd::freezeTrack,        "Freeze Selected Tracks",  "Track", {} },
+            { Cmd::commitTrack,        "Commit Selected Tracks...", "Track", {} },
             { Cmd::bufferTracking,     "Tracking Buffer (lowest latency)", "Transport", {} },
             { Cmd::bufferMixing,       "Mixing Buffer (most plug-ins)",    "Transport", {} },
             { Cmd::powerWindow,        "Power...",                "View", {} },
@@ -221,6 +269,7 @@ namespace
             { Cmd::toggleInspector,    "Show/Hide Inspector",     "View", { KP ('i', cmdKey | altKey, 0) } },
             { Cmd::videoWindow,        "Show/Hide Video Window",  "View", { KP ('9', cmdKey | altKey, 0) } },
             { Cmd::loudnessWindow,     "Loudness Meter",          "View", { KP ('u', cmdKey | altKey, 0) } },
+            { Cmd::liveLoudness,       "Measure Loudness (Live Re-render)...", "View", { KP ('u', cmdKey | altKey | ctrlKey, 0) } },
             { Cmd::markerList,         "Marker List",             "View", { KP ('k', cmdKey | altKey, 0) } },
 
             // Tracks
@@ -446,6 +495,11 @@ MainComponent::~MainComponent()
     tonkori::keys::appShortcuts() = nullptr;                     // (plug-in windows still open must not reach for it)
     if (auto* ui = dynamic_cast<TonkoriUIBehaviour*> (&engine.getUIBehaviour())) ui->focusedEdit = nullptr;
     robot = nullptr;
+    shuttle = nullptr;
+    trackListWindow = nullptr;
+    groupsListWindow = nullptr;
+    linkFollower = nullptr;
+    autoPass = nullptr;
     if (listenOverlay) toggleListen();
     skinLight.shutdown();
     tonkori::fx::spaceCaptureHook() = nullptr;
@@ -663,6 +717,11 @@ void MainComponent::loadEdit (const juce::File& requested)
             if (p->windowState != nullptr) p->windowState->hideWindowForShutdown();      // hidden ones too (closing keeps editors)
     }
 
+    shuttle = nullptr;                                             // it moves the old session's transport
+    trackListWindow = nullptr;                                     // it lists the old session's tracks
+    groupsListWindow = nullptr;                                    // it lists the old session's groups
+    linkFollower = nullptr;                                        // it listens to the old session
+    autoPass = nullptr; passWasPlaying = false;                    // it listens to the old session's parameters
     freezeGuard = nullptr;                                         // it listens to the old session
     powerWindow = nullptr;                                         // it shows the old session's tracks
     skinLight.detach();                                            // let go of the old session's playback context first
@@ -690,6 +749,7 @@ void MainComponent::loadEdit (const juce::File& requested)
         if (! names.isEmpty()) tonkori::safety::note ("Session plug-ins: " + names.joinIntoString (", "));
     }
     bestResampling = std::make_unique<tonkori::BestResampling> (*edit);
+    linkFollower = std::make_unique<tonkori::links::Follower> (*edit, &selectionManager);
     if (! edit->state.hasProperty (tonkori::tc::ids::rate))       // sessions from before per-session timecode
         tonkori::tc::setRate (*edit, tonkori::tc::defaultRate (&props()), nullptr);
     stopPosition = edit->getTransport().getPosition();
@@ -1348,6 +1408,7 @@ void MainComponent::runFileCommand (int cmd)
             {
                 const auto dir = fc.getResult();
                 if (! dir.isDirectory() || edit == nullptr) return;
+                if (! renderSourcesReady ("Export Selected Clips")) return;
                 int done = 0;
                 for (auto& ref : clips)
                 {
@@ -1391,7 +1452,7 @@ void MainComponent::runFileCommand (int cmd)
                         for (auto* c : t->getClips()) if (dynamic_cast<te::MidiClip*> (c)) { tracks.addIfNotAlreadyThere (t); break; }
                 if (tracks.isEmpty()) { statusBar.flashMessage ("There is no MIDI to export"); return; }
                 te::Renderer::Parameters p (*edit);
-                p.tracksToDo = te::toBitSet (tracks);
+                p.tracksToDo = te::toBitSet (tonkori::solo::withoutListenBus (tracks));
                 p.destFile = f;
                 p.createMidiFile = true;
                 p.time = { te::TimePosition(), edit->getLength() };
@@ -1410,6 +1471,17 @@ void MainComponent::runFileCommand (int cmd)
                 statusBar.flashMessage (tonkori::session::exportMarkersCsv (*edit, f) ? "Markers written to " + f.getFileName() : "Could not write the markers");
             });
             break;
+
+        case Cmd::missingPlugins:
+        {
+            // plain text in a window, with Copy: the plug-ins this Mac could not find, by track and insert
+            const auto text = tonkori::trackops::missingReport (tonkori::trackops::missingPlugins (*edit), current.getFileNameWithoutExtension());
+            auto* aw = new juce::AlertWindow ("Missing Plug-ins", text, juce::MessageBoxIconType::NoIcon, this);
+            aw->addButton ("OK", 0, juce::KeyPress (juce::KeyPress::returnKey));
+            aw->addButton ("Copy the report", 1);
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([text] (int r) { if (r == 1) juce::SystemClipboard::copyTextToClipboard (text); }), true);
+            break;
+        }
 
         case Cmd::exportClipList:
             saveDialog ("Export clip list", current.getSiblingFile (current.getFileNameWithoutExtension() + " clips.csv"), "*.csv", [this] (juce::File f)
@@ -1537,11 +1609,13 @@ void MainComponent::ungroupSelectedTracks()
     if (groups.isEmpty()) { statusBar.flashMessage ("Select a group track (or a track in a group) to ungroup"); return; }
     edit->getUndoManager().beginNewTransaction ("Ungroup tracks");
     juce::StringArray names;
-    for (auto* g : groups) names.add (g->getName());
+    bool allBasic = true;
+    for (auto* g : groups) { names.add (g->getName()); allBasic = allBasic && tonkori::groups::isBasic (*g); }
     for (auto* g : groups)
         if (te::findTrackForID (*edit, g->itemID) != nullptr) tonkori::groups::ungroup (*g);
     selectionManager.deselectAll();
-    statusBar.flashMessage ("Ungrouped " + names.joinIntoString (", ") + ": its tracks play where it played");
+    statusBar.flashMessage (allBasic ? "Took the tracks out of " + names.joinIntoString (", ") + ": each still plays where it did"
+                                     : "Ungrouped " + names.joinIntoString (", ") + ": its tracks play where it played");
     if (view) view->changed();
 }
 
@@ -1549,6 +1623,7 @@ void MainComponent::consolidateSelection()
 {
     namespace co = tonkori::consolidate;
     if (edit == nullptr) return;
+    if (! renderSourcesReady ("Consolidate")) return;     // first, while nothing is held: the clips are read after it
     auto clips = clipsForCommand();
     if (clips.isEmpty()) { statusBar.flashMessage ("Select the clips to consolidate (or a time range over them)"); return; }
     std::optional<te::TimeRange> range;
@@ -2305,6 +2380,7 @@ void MainComponent::quickPunchToggle()
     }
     else
     {
+        if (tonkori::safe::transportLocked (*edit)) { statusBar.flashMessage ("RecordLock is on: nothing is recorded (Record > RecordLock turns it off)"); return; }
         beginRecordingSnapshot();
         t.record (false);
         statusBar.flashMessage ("Punched in at " + view->format (t.getPosition()));
@@ -2695,6 +2771,8 @@ void MainComponent::applyReadingPrefs()
     juce::Desktop::getInstance().setGlobalScaleFactor (zooms[juce::jlimit (0, 3, props().getIntValue ("tkUiZoom", 0))]);
     tu::material::strength() = (tu::material::Strength) juce::jlimit (0, 2, props().getIntValue ("tkMaterial", 1));
     tu::relief::amount() = tu::relief::steps()[(size_t) juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2))];
+    tu::colours::gridLook().brightness = juce::jlimit (0, 2, props().getIntValue ("tkGridBrightness", 1));
+    tu::colours::gridLook().opacity = juce::jlimit (0, 3, props().getIntValue ("tkGridOpacity", 3));
 }
 
 int MainComponent::getReliefStep() { return juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2)); }
@@ -2804,6 +2882,32 @@ void MainComponent::setTheme (const juce::String& choice)
     statusBar.flashMessage ("Interface colors: " + choice + (tonkori::ui::themes::isAuto (choice) ? " (now " + tonkori::ui::colours::schemeName + ")" : juce::String()));
 }
 
+void MainComponent::tabToTransient (bool forward)
+{
+    // Pro Tools' Tab to Transient: the edit cursor goes to the next (or previous) attack of the selected audio clip,
+    // or of the clip under the cursor on the selected track. The attacks are those the warp markers are placed on.
+    if (edit == nullptr) return;
+    const auto at = insertMarker();
+    te::AudioClipBase* clip = nullptr;
+    for (auto* c : getSelectedClips()) if (auto* ac = dynamic_cast<te::AudioClipBase*> (c)) { clip = ac; break; }
+    if (clip == nullptr)
+        for (auto* t : selectionManager.getSelectedObjects().getItemsOfType<te::AudioTrack>())
+            for (auto* c : t->getClips())
+                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c); ac != nullptr && clip == nullptr && c->getPosition().time.containsInclusive (at)) clip = ac;
+    if (clip == nullptr) { statusBar.flashMessage ("Tab to Transient: select an audio clip first"); return; }
+    const auto pos = clip->getPosition();
+    const auto key = clip->itemID.toString() + "|" + tonkori::tempo::originalOf (*clip).getFullPathName() + "|" + juce::String (pos.getStart().inSeconds(), 6)
+                   + "|" + juce::String (pos.getOffset().inSeconds(), 6) + "|" + juce::String (pos.getLength().inSeconds(), 6) + "|" + juce::String (clip->getSpeedRatio(), 6);
+    auto it = attackCache.find (key);
+    if (it == attackCache.end())
+    {
+        if (attackCache.size() > 64) attackCache.clear();
+        it = attackCache.emplace (key, tonkori::tempo::attackTimes (*clip)).first;
+    }
+    if (auto t = tonkori::tempo::attackFrom (it->second, at.inSeconds(), forward)) setInsertMarker (te::TimePosition::fromSeconds (*t));
+    else setInsertMarker (forward ? pos.getEnd() : pos.getStart());      // past the last attack: the clip's edge, as Pro Tools does
+}
+
 void MainComponent::convertToMidi (int kindIndex)
 {
     namespace a2m = tonkori::a2m;
@@ -2871,6 +2975,13 @@ void MainComponent::convertToMidi (int kindIndex)
             if (src != nullptr) madeFor[src] = dynamic_cast<te::AudioTrack*> (mc->getTrack());
         }
         notes += (int) results[i].size();
+    }
+    // Mute Source (Clip > Convert to MIDI): whole tracks are muted as tracks, single clips as clips; in the same undo step
+    const bool muteSource = props().getBoolValue ("tkMidiMuteSource", false);
+    if (muteSource)
+    {
+        if (wholeTracks) { for (auto& [src, midi] : madeFor) tonkori::trackops::muteUndoably (*src, true); }
+        else for (auto* c : ok) c->setMuted (true);
     }
     selectionManager.select (made);
     const int tracksMade = (int) madeFor.size();
@@ -3733,6 +3844,7 @@ void MainComponent::playStop()
 {
     if (edit == nullptr) return;
     auto& t = edit->getTransport();
+    if (shuttle != nullptr && shuttle->isRunning()) { shuttle->stop(); statusBar.flashMessage ("Shuttle stopped"); return; }   // Space ends a shuttle
 
     if (t.isPlaying())
     {
@@ -3805,6 +3917,11 @@ void MainComponent::toggleRecord()
     }
     else
     {
+        if (tonkori::safe::transportLocked (*edit))
+        {
+            statusBar.flashMessage ("RecordLock is on: nothing is recorded (Record > RecordLock turns it off)");
+            return;
+        }
         if (const auto clock = clockWatch.analyse(); clock.isProblem())
             statusBar.flashMessage ("Clock warning: " + clock.text());      // recording anyway: the user decides
         beginRecordingSnapshot();
@@ -3891,6 +4008,24 @@ void MainComponent::timerCallback()
     checkDiskSpace();
     if (++titleTicks % 15 == 0) updateWindowTitle();
     auto& t = edit->getTransport();
+    {
+        // automation passes: Latch, Write and Trim finish what Touch recorded when the transport stops
+        namespace am = tonkori::automodes;
+        const bool playing = t.isPlaying() && ! t.isUserDragging();
+        if (playing && ! passWasPlaying)
+        {
+            const auto m = am::mode (*edit);
+            if ((m == am::Mode::latch || m == am::Mode::write || m == am::Mode::trim) && edit->getAutomationRecordManager().isWritingAutomation())
+                autoPass = std::make_unique<am::Pass> (*edit, m);
+        }
+        if (playing) passLastPosition = t.getPosition().inSeconds();
+        if (! playing && passWasPlaying && autoPass != nullptr)
+        {
+            autoPass->finish (passLastPosition);
+            autoPass = nullptr;
+        }
+        passWasPlaying = playing;
+    }
     if (bgRecorder.isRecording())
     {
         transportHistory.push_back ({ bgRecorder.deviceSample(), t.getPosition().inSeconds(), t.isPlaying() });
@@ -4162,6 +4297,144 @@ void MainComponent::clearSelection()
     if (view) { view->timeSelection.reset(); view->rangeTracks.clear(); view->changed(); }
 }
 
+void MainComponent::measureLoudnessLive()
+{
+    // Pyramix's Final Check re-render: the mix rendered through the master as an export would be, measured as it
+    // comes out (BS.1770: integrated, range, true peak), with no file written. The loop if it is on, else the session.
+    if (edit == nullptr) return;
+    auto& tr = edit->getTransport();
+    te::TimeRange range (0_tp, te::TimePosition::fromSeconds (edit->getLength().inSeconds()));
+    juce::String what = "the whole session";
+    if (tr.looping.get() && tr.getLoopRange().getLength().inSeconds() > 0.5) { range = tr.getLoopRange(); what = "the loop"; }
+    if (range.getLength().inSeconds() < 0.5) { statusBar.flashMessage ("Measure Loudness: there is nothing to measure yet"); return; }
+    if (tr.isPlaying()) tr.stop (false, false);
+    if (! renderSourcesReady ("Measure Loudness")) return;
+
+    auto cancelled = std::make_shared<bool> (false);
+    auto progress = std::make_shared<double> (0.0);
+    auto* aw = new juce::AlertWindow ("Measuring loudness", "Rendering " + what + " through the master and measuring it. No file is written.",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    aw->addProgressBarComponent (*progress);
+    aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    juce::Component::SafePointer<juce::AlertWindow> window (aw);
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([cancelled] (int) { *cancelled = true; }), true);
+    const double rate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
+    const auto out = tonkori::livemeasure::measure (*edit, range, rate, [cancelled, progress] (double p) { *progress = p; return ! *cancelled; });
+    if (window != nullptr && ! *cancelled) window->exitModalState (1);
+    if (out.cancelled) { statusBar.flashMessage ("Measure Loudness: stopped"); return; }
+    if (! out.ok) { statusBar.flashMessage ("Measure Loudness: " + (out.error.isNotEmpty() ? out.error : juce::String ("the mix could not be rendered"))); return; }
+    auto fmt = [] (double v, const char* unit) { return std::isfinite (v) ? juce::String (v, 1) + " " + unit : juce::String ("silent"); };
+    const auto& l = out.loudness;
+    const auto text = "Integrated: " + fmt (l.integrated, "LUFS") + "\nLoudness range: " + juce::String (l.lra, 1) + " LU\nTrue peak: " + fmt (l.truePeakDb, "dBTP")
+                    + "\nShort-term max: " + fmt (l.shortTermMax, "LUFS") + "\nMomentary max: " + fmt (l.momentaryMax, "LUFS")
+                    + "\n\nMeasured on " + what + " (" + juce::String (range.getLength().inSeconds(), 1) + " s) in " + juce::String (out.seconds, 1) + " s, through the master's processors, with no file written.";
+    statusBar.flashMessage ("Loudness of " + what + ": " + fmt (l.integrated, "LUFS") + ", true peak " + fmt (l.truePeakDb, "dBTP"));
+    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Loudness (live re-render)", text);
+}
+
+void MainComponent::commitTracks()
+{
+    if (edit == nullptr) return;
+    if (getSelectedTracks().isEmpty()) { statusBar.flashMessage ("Commit: select the tracks to commit first"); return; }
+    auto* aw = new juce::AlertWindow ("Commit", "Each selected track is rendered as it plays (its clips, plug-ins, automation, fader and pan) "
+                                      "onto a new track right under it, playing to the same place. Its sends are not copied.",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    aw->addComboBox ("source", { "Mute the source track", "Leave the source track playing" }, "Source");
+    aw->getComboBoxComponent ("source")->setSelectedItemIndex (props().getBoolValue ("tkCommitMute", true) ? 0 : 1, juce::dontSendNotification);
+    aw->addButton ("Commit", 1, KP (KP::returnKey));
+    aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
+    {
+        if (r == 0 || edit == nullptr) return;
+        const bool mute = aw->getComboBoxComponent ("source")->getSelectedItemIndex() == 0;
+        props().setValue ("tkCommitMute", mute);
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this), mute] { if (safe != nullptr) safe->runCommit (mute); });
+    }), true);
+}
+
+int MainComponent::runCommit (bool muteSource)
+{
+    if (edit == nullptr) return 0;
+    juce::Array<te::AudioTrack*> sources;
+    for (auto* t : getSelectedTracks())
+        if (auto* at = dynamic_cast<te::AudioTrack*> (t); at != nullptr && ! tonkori::groups::isGroup (*at) && ! at->getClips().isEmpty()) sources.add (at);
+    if (sources.isEmpty()) { statusBar.flashMessage ("Commit: the selected tracks have no clips"); return 0; }
+
+    // render first, change the session after: a Cancel leaves it as it was
+    struct Rendered { te::AudioTrack* source; juce::File file; te::TimeRange range; };
+    std::vector<Rendered> done;
+    const auto folder = tonkori::consolidate::audioFolder (*edit);
+    for (auto* t : sources)
+    {
+        te::TimePosition s0 = te::TimePosition::fromSeconds (1.0e9), s1;
+        for (auto* c : t->getClips()) { s0 = std::min (s0, c->getPosition().getStart()); s1 = std::max (s1, c->getPosition().getEnd()); }
+        // the tails of reverbs and delays: two seconds past the last clip
+        const te::TimeRange range (s0, s1 + te::TimeDuration::fromSeconds (2.0));
+        const auto dest = folder.getNonexistentChildFile (juce::File::createLegalFileName (t->getName()) + " commit", ".wav", false);
+        auto f = renderRange (range, dest, 32, { t }, false);
+        if (tonkori::progressWasCancelled()) { for (auto& d : done) d.file.deleteFile(); statusBar.flashMessage ("Commit cancelled: nothing changed"); return 0; }
+        if (f.existsAsFile()) done.push_back ({ t, f, range });
+    }
+    if (done.empty()) { statusBar.flashMessage ("Commit: nothing could be rendered"); return 0; }
+
+    edit->getUndoManager().beginNewTransaction ("Commit");
+    te::SelectableList made;
+    for (auto& d : done)
+        if (auto* copy = tonkori::trackops::placeCommit (*d.source, d.file, d.range, muteSource)) made.add (copy);
+    selectionManager.select (made);
+    if (view) view->changed();
+    statusBar.flashMessage ("Committed " + juce::String (made.size()) + (made.size() == 1 ? " track" : " tracks") + " under the original"
+                            + (muteSource ? "; the source is muted" : "") + ". One Undo takes it back.");
+    return made.size();
+}
+
+void MainComponent::batchRename()
+{
+    // Pro Tools' Batch Clip Rename: the selected clips (in timeline order), and their files if asked
+    if (edit == nullptr) return;
+    auto clips = getSelectedClips();
+    if (clips.isEmpty()) { statusBar.flashMessage ("Batch Rename: select the clips to rename first"); return; }
+    auto& p = props();
+    auto* aw = new juce::AlertWindow ("Batch Rename", juce::String (clips.size()) + (clips.size() == 1 ? " clip" : " clips")
+                                      + ", in timeline order. Leave a field empty to skip it. One Undo puts back every name (and file).",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    aw->addTextEditor ("find", p.getValue ("tkRenFind"), "Find");
+    aw->addTextEditor ("replace", p.getValue ("tkRenReplace"), "Replace with");
+    aw->addTextEditor ("prefix", p.getValue ("tkRenPrefix"), "Add before");
+    aw->addTextEditor ("suffix", p.getValue ("tkRenSuffix"), "Add after");
+    aw->addComboBox ("number", { "No numbers", "Number them, from 1 (01, 02, ...)", "Number them, from 1 (001, 002, ...)" }, "Numbering");
+    aw->getComboBoxComponent ("number")->setSelectedItemIndex (juce::jlimit (0, 2, p.getIntValue ("tkRenNumber", 0)), juce::dontSendNotification);
+    aw->addComboBox ("files", { "Rename the clips only", "Rename their audio files too (inside this session's folder)" }, "Files");
+    aw->getComboBoxComponent ("files")->setSelectedItemIndex (p.getBoolValue ("tkRenFiles", false) ? 1 : 0, juce::dontSendNotification);
+    aw->addButton ("Rename", 1, KP (KP::returnKey));
+    aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    juce::Array<te::EditItemID> ids;
+    for (auto* c : clips) ids.add (c->itemID);
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, ids] (int r)
+    {
+        if (r == 0 || edit == nullptr) return;
+        tonkori::rename::Rule rule;
+        rule.find = aw->getTextEditorContents ("find");
+        rule.replace = aw->getTextEditorContents ("replace");
+        rule.prefix = aw->getTextEditorContents ("prefix");
+        rule.suffix = aw->getTextEditorContents ("suffix");
+        const int num = aw->getComboBoxComponent ("number")->getSelectedItemIndex();
+        rule.number = num > 0; rule.digits = num == 2 ? 3 : 2;
+        rule.files = aw->getComboBoxComponent ("files")->getSelectedItemIndex() == 1;
+        auto& pp = props();
+        pp.setValue ("tkRenFind", rule.find); pp.setValue ("tkRenReplace", rule.replace); pp.setValue ("tkRenPrefix", rule.prefix);
+        pp.setValue ("tkRenSuffix", rule.suffix); pp.setValue ("tkRenNumber", num); pp.setValue ("tkRenFiles", rule.files);
+        juce::Array<te::Clip*> list;
+        for (auto& id : ids) if (auto* c = te::findClipForID (*edit, id)) list.add (c);
+        edit->getUndoManager().beginNewTransaction ("Batch Rename");
+        const auto res = tonkori::rename::run (*edit, list, rule, tonkori::session::editFile (*edit).getParentDirectory());
+        if (res.files > 0) saveCurrentEdit();       // the session on disk must point at the renamed files at once
+        statusBar.flashMessage ("Batch Rename: " + juce::String (res.clips) + " clips" + (rule.files ? ", " + juce::String (res.files) + " files" : juce::String())
+                                + (res.skipped.isEmpty() ? juce::String() : ". Skipped: " + res.skipped.joinIntoString ("; ")));
+        if (view) view->changed();
+    }), true);
+}
+
 void MainComponent::renameSelection()
 {
     te::EditItemID targetID;
@@ -4420,8 +4693,18 @@ void MainComponent::deactivateSelection()
         return;
     }
 
-    for (auto* t : selectionManager.getItemsOfType<te::Track>())
-        t->setMute (! t->isMuted (false));
+    // the selected tracks (and the tracks their mix groups link) go to the opposite of the first one's state
+    auto chosen = selectionManager.getItemsOfType<te::Track>();
+    if (chosen.isEmpty()) return;
+    const bool on = ! chosen.getFirst()->isMuted (false);
+    juce::Array<te::Track*> all;
+    for (auto* t : chosen)
+    {
+        if (auto* at = dynamic_cast<te::AudioTrack*> (t)) for (auto* m : tonkori::links::linked (*at, tonkori::links::Attr::mute)) all.addIfNotAlreadyThere (m);
+        else all.addIfNotAlreadyThere (t);
+    }
+    for (auto* t : all)
+        if (t->isMuted (false) != on && ! (on && tonkori::safe::muteSafe (*t))) t->setMute (on);
 }
 
 void MainComponent::ensureLoopRange()
@@ -4483,35 +4766,31 @@ void MainComponent::insertTrack (bool midi)
 void MainComponent::armSelectedTracks()
 {
     if (edit == nullptr) return;
-
+    // the selected tracks and the tracks their mix groups link go to the opposite of the first one's state
+    juce::Array<te::AudioTrack*> all;
     for (auto* t : getSelectedTracks())
         if (auto* at = dynamic_cast<te::AudioTrack*> (t))
-        {
-            const bool armed = EngineHelpers::isTrackArmed (*at);
-
-            if (! armed)
-            {
-                bool hasInput = false;
-                for (auto* in : edit->getAllInputDevices())
-                    if (in->getTargets().contains (at->itemID)) hasInput = true;
-
-                if (! hasInput)
-                    for (auto* in : edit->getAllInputDevices())
-                        if (in->getInputDevice().getDeviceType() == te::InputDevice::waveDevice && in->getTargets().isEmpty())
-                        {
-                            [[maybe_unused]] auto r = in->setTarget (at->itemID, true, &edit->getUndoManager(), 0);
-                            break;
-                        }
-            }
-
-            EngineHelpers::armTrack (*at, ! armed);
-        }
+            for (auto* m : tonkori::links::linked (*at, tonkori::links::Attr::arm)) all.addIfNotAlreadyThere (m);
+    if (all.isEmpty()) return;
+    const bool arm = ! EngineHelpers::isTrackArmed (*all.getFirst());
+    edit->getUndoManager().beginNewTransaction ("Record arm");
+    for (auto* at : all)
+        if (const auto why = tonkori::links::setArm (*at, arm); why.isNotEmpty()) statusBar.flashMessage (why);
 }
 
 void MainComponent::soloSelectedTracks()
 {
+    // a command toggles in every mode but momentary (a key has no "held" here): there it latches
     for (auto* t : getSelectedTracks())
-        t->setSolo (! t->isSolo (false));
+        if (auto* at = dynamic_cast<te::AudioTrack*> (t))
+        {
+            if (tonkori::solo::mode (*edit) == tonkori::solo::Mode::momentary)
+            {
+                const bool on = ! at->isSolo (false);
+                for (auto* m : tonkori::links::linked (*at, tonkori::links::Attr::solo)) m->setSolo (on);
+            }
+            else tonkori::links::soloPress (*at);
+        }
 }
 
 void MainComponent::toggleTrackActive (int index)
@@ -4519,7 +4798,7 @@ void MainComponent::toggleTrackActive (int index)
     if (edit == nullptr) return;
     auto tracks = te::getAudioTracks (*edit);
     if (auto* t = tracks[index])
-        t->setMute (! t->isMuted (false));
+        tonkori::links::toggleMute (*t);
 }
 
 void MainComponent::openFadeEditor (te::AudioClipBase& clip, bool fadeIn, juce::Rectangle<int> screenArea)
@@ -4641,6 +4920,283 @@ void MainComponent::showLoudness()
         loudnessWindow->setAlwaysOnTop (true);
     }
     loudnessWindow->setVisible (! loudnessWindow->isVisible());
+}
+
+namespace tracklistwindow
+{
+    /** Window > Track List (Pro Tools' Tracks list): every track, with Show and Pin; hidden tracks still play and record. */
+    class TrackList : public juce::Component, private juce::TableListBoxModel, private juce::Timer
+    {
+    public:
+        explicit TrackList (te::Edit& e, std::function<void()> changed) : edit (e), onChange (std::move (changed))
+        {
+            table.setModel (this);
+            table.getHeader().addColumn ("Show", 1, 50);
+            table.getHeader().addColumn ("Pin", 2, 40);
+            table.getHeader().addColumn ("Track", 3, 260);
+            table.setColour (juce::ListBox::backgroundColourId, tui::colours::bg);
+            table.setRowHeight (24);
+            addAndMakeVisible (table);
+            refresh();
+            startTimerHz (4);
+            setSize (370, 420);
+        }
+        void resized() override { table.setBounds (getLocalBounds()); }
+
+        /** For tests: the track at a row, and a click in its Show (1) or Pin (2) column. */
+        void clickCell (int row, int column) { if (row >= 0 && row < ids.size()) toggle (row, column); }
+        int rowOf (te::Track& t) const { return ids.indexOf (t.itemID); }
+        int rowsShown() const { return ids.size(); }
+
+    private:
+        te::Edit& edit;
+        std::function<void()> onChange;
+        juce::TableListBox table;
+        // the tracks by id, looked up each time a row is drawn or clicked: a track deleted between two refreshes
+        // is then a row with nothing in it, never a track that is gone (build 50: the soak test found that crash)
+        juce::Array<te::EditItemID> ids;
+        juce::String signature;
+
+        te::AudioTrack* trackAt (int row) const
+        {
+            if (row < 0 || row >= ids.size()) return nullptr;
+            return dynamic_cast<te::AudioTrack*> (edit.trackCache.findItem (ids.getReference (row)));
+        }
+        void refresh()
+        {
+            namespace gr = tonkori::groups;
+            juce::String sig;
+            auto now = te::getAudioTracks (edit);
+            for (auto* t : now) sig << t->itemID.toString() << t->getName() << (gr::isHidden (*t) ? "h" : "") << (gr::isPinned (*t) ? "p" : "") << ";";
+            if (sig == signature) return;
+            signature = sig;
+            ids.clearQuick();
+            for (auto* t : now) ids.add (t->itemID);
+            table.updateContent();
+            table.repaint();
+        }
+        void timerCallback() override { refresh(); }
+        void toggle (int row, int column)
+        {
+            namespace gr = tonkori::groups;
+            auto* t = trackAt (row);
+            if (t == nullptr) return;
+            auto* um = &edit.getUndoManager();
+            um->beginNewTransaction (column == 1 ? "Show or hide track" : "Pin track");
+            if (column == 1) gr::setHidden (*t, ! gr::isHidden (*t), um);
+            if (column == 2) gr::setPinned (*t, ! gr::isPinned (*t), um);
+            signature.clear();
+            refresh();
+            if (onChange) onChange();
+        }
+        int getNumRows() override { return ids.size(); }
+        void paintRowBackground (juce::Graphics& g, int row, int, int, bool selected) override
+        {
+            g.fillAll (selected ? tui::colours::panelHi : (row % 2 ? tui::colours::lane : tui::colours::laneAlt));
+        }
+        void paintCell (juce::Graphics& g, int row, int column, int w, int h, bool) override
+        {
+            namespace gr = tonkori::groups;
+            auto* t = trackAt (row);
+            if (t == nullptr) return;
+            g.setColour (tui::colours::text);
+            g.setFont (tui::font (12.0f));
+            if (column == 3) { g.setColour (gr::isHidden (*t) ? tui::colours::textFaint : tui::colours::text); g.drawText (t->getName(), 6, 0, w - 8, h, juce::Justification::centredLeft); return; }
+            const bool on = column == 1 ? ! gr::isHidden (*t) : gr::isPinned (*t);
+            auto box = juce::Rectangle<float> (14.0f, 14.0f).withCentre ({ w * 0.5f, h * 0.5f });
+            g.setColour (tui::colours::line);
+            g.drawRoundedRectangle (box, 3.0f, 1.0f);
+            if (on) { g.setColour (tui::colours::accent); g.fillRoundedRectangle (box.reduced (3.0f), 2.0f); }
+        }
+        void cellClicked (int row, int column, const juce::MouseEvent&) override { if (column == 1 || column == 2) toggle (row, column); }
+    };
+}
+
+namespace groupswindow
+{
+    /** Window > Groups (Pro Tools' Groups list): each mix/edit group with what it links, on or off per group. */
+    class GroupsList : public juce::Component, private juce::TableListBoxModel, private juce::Timer
+    {
+    public:
+        GroupsList (te::Edit& e, te::SelectionManager& sm, std::function<void()> changed) : edit (e), selection (sm), onChange (std::move (changed))
+        {
+            table.setModel (this);
+            int id = 1;
+            for (auto* n : { "On", "Vol", "Mute", "Solo", "Arm", "Edit" }) table.getHeader().addColumn (n, id++, 44);
+            table.getHeader().addColumn ("Group", 7, 150);
+            table.getHeader().addColumn ("Tracks", 8, 260);
+            table.setColour (juce::ListBox::backgroundColourId, tui::colours::bg);
+            table.setRowHeight (24);
+            addAndMakeVisible (table);
+            refresh();
+            startTimerHz (4);
+            setSize (690, 300);
+        }
+        void resized() override { table.setBounds (getLocalBounds()); }
+        void clickCell (int row, int column) { toggle (row, column); }      // for tests
+
+    private:
+        te::Edit& edit;
+        te::SelectionManager& selection;
+        std::function<void()> onChange;
+        juce::TableListBox table;
+        juce::Array<juce::ValueTree> groups;
+        juce::String signature;
+
+        static const juce::Identifier& propFor (int column)
+        {
+            namespace lk = tonkori::links;
+            static const juce::Identifier* ids[] = { &lk::activeProp, &lk::gainProp, &lk::muteProp, &lk::soloProp, &lk::armProp, &lk::editProp };
+            return *ids[juce::jlimit (0, 5, column - 1)];
+        }
+        void refresh()
+        {
+            juce::String sig;
+            auto now = tonkori::links::groups (edit);
+            for (auto g : now) sig << g.toXmlString().hashCode64() << ";";
+            for (auto* t : te::getAudioTracks (edit)) sig << t->getName().hashCode() << ",";
+            if (sig == signature) return;
+            signature = sig;
+            groups = now;
+            table.updateContent();
+            table.repaint();
+        }
+        void timerCallback() override { refresh(); }
+        void toggle (int row, int column)
+        {
+            if (row < 0 || row >= groups.size() || column < 1 || column > 6) return;
+            auto g = groups[row];
+            auto* um = &edit.getUndoManager();
+            um->beginNewTransaction ("Group settings");
+            g.setProperty (propFor (column), ! (bool) g.getProperty (propFor (column), column == 1), um);
+            signature.clear();
+            refresh();
+            if (onChange) onChange();
+        }
+        int getNumRows() override { return groups.size(); }
+        void paintRowBackground (juce::Graphics& g, int row, int, int, bool selected) override
+        {
+            g.fillAll (selected ? tui::colours::panelHi : (row % 2 ? tui::colours::lane : tui::colours::laneAlt));
+        }
+        void paintCell (juce::Graphics& g, int row, int column, int w, int h, bool) override
+        {
+            if (row >= groups.size()) return;
+            auto gr = groups[row];
+            g.setFont (tui::font (12.0f));
+            const bool active = (bool) gr.getProperty (tonkori::links::activeProp, true);
+            if (column >= 7)
+            {
+                juce::String text = gr[tonkori::links::nameProp].toString();
+                if (column == 8)
+                {
+                    juce::StringArray names;
+                    for (auto* t : tonkori::links::members (edit, gr)) names.add (t->getName());
+                    text = names.joinIntoString (", ");
+                }
+                g.setColour (active ? tui::colours::text : tui::colours::textFaint);
+                g.drawText (text, 6, 0, w - 8, h, juce::Justification::centredLeft);
+                return;
+            }
+            const bool on = (bool) gr.getProperty (propFor (column), column == 1);
+            auto box = juce::Rectangle<float> (14.0f, 14.0f).withCentre ({ w * 0.5f, h * 0.5f });
+            g.setColour (tui::colours::line);
+            g.drawRoundedRectangle (box, 3.0f, 1.0f);
+            if (on) { g.setColour ((active || column == 1) ? tui::colours::accent : tui::colours::textFaint); g.fillRoundedRectangle (box.reduced (3.0f), 2.0f); }
+        }
+        void cellClicked (int row, int column, const juce::MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu()) { rowMenu (row); return; }
+            toggle (row, column);
+        }
+        void rowMenu (int row)
+        {
+            if (row < 0 || row >= groups.size()) return;
+            juce::PopupMenu m;
+            m.addItem (1, "Select its tracks");
+            m.addItem (2, "Add the selected tracks to it");
+            m.addItem (3, "Delete group (its tracks stay as they are)");
+            m.showMenuAsync ({}, [safe = juce::Component::SafePointer<GroupsList> (this), g = groups[row]] (int r)
+            {
+                if (safe == nullptr || r == 0) return;
+                auto& e = safe->edit;
+                auto* um = &e.getUndoManager();
+                if (r == 1)
+                {
+                    safe->selection.deselectAll();
+                    for (auto* t : tonkori::links::members (e, g)) safe->selection.addToSelection (t);
+                }
+                if (r == 2)
+                {
+                    auto ms = tonkori::links::members (e, g);
+                    for (auto* t : safe->selection.getItemsOfType<te::AudioTrack>()) ms.addIfNotAlreadyThere (t);
+                    um->beginNewTransaction ("Add tracks to group");
+                    tonkori::links::setMembers (g, ms, um);
+                }
+                if (r == 3) { um->beginNewTransaction ("Delete group"); tonkori::links::remove (e, g, um); }
+                safe->signature.clear();
+                safe->refresh();
+                if (safe->onChange) safe->onChange();
+            });
+        }
+    };
+}
+
+void MainComponent::showGroupsWindow()
+{
+    if (edit == nullptr) return;
+    if (groupsListWindow == nullptr)
+    {
+        auto* list = new groupswindow::GroupsList (*edit, selectionManager, [this] { if (view) view->changed(); });
+        groupsListWindow = std::make_unique<ToolWindow> ("Groups", list, true, commandManager.getKeyMappings());
+    }
+    groupsListWindow->setVisible (! groupsListWindow->isVisible());
+    if (groupsListWindow->isVisible()) groupsListWindow->toFront (true);
+}
+
+void MainComponent::newLinkGroupFromSelection()
+{
+    if (edit == nullptr) return;
+    juce::Array<te::AudioTrack*> tracks;
+    for (auto* t : selectedOrClipTracks()) if (! tonkori::groups::isBasic (*t)) tracks.add (t);
+    if (tracks.size() < 2) { statusBar.flashMessage ("Select two or more tracks to group (click a header, Shift-click for more)"); return; }
+    auto* aw = new juce::AlertWindow ("New group", juce::String (tracks.size()) + " tracks. A mix group moves their faders, mute, solo and record arm together; "
+                                      "an edit group selects and edits them together. Window > Groups turns each link on or off.",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    aw->addTextEditor ("name", "Group " + juce::String (tonkori::links::groups (*edit).size() + 1), "Name");
+    aw->addComboBox ("kind", { "Mix and edit", "Mix (volume, mute, solo, record arm)", "Edit (selection and edits)" }, "Links");
+    aw->addButton ("Group", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    juce::StringArray ids;
+    for (auto* t : tracks) ids.add (t->itemID.toString());
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), aw, ids] (int ok)
+    {
+        if (ok == 0 || safe == nullptr || safe->edit == nullptr) return;
+        auto& e = *safe->edit;
+        juce::Array<te::AudioTrack*> chosen;
+        for (auto& id : ids) if (auto* t = dynamic_cast<te::AudioTrack*> (e.trackCache.findItem (te::EditItemID::fromVar (id)))) chosen.add (t);
+        tonkori::links::NewGroup spec;
+        spec.name = aw->getTextEditorContents ("name").trim();
+        const int kind = aw->getComboBoxComponent ("kind")->getSelectedItemIndex();
+        spec.gain = spec.mute = spec.solo = spec.arm = kind != 2;
+        spec.edit = kind != 1;
+        e.getUndoManager().beginNewTransaction ("New group");
+        auto g = tonkori::links::create (e, chosen, spec, &e.getUndoManager());
+        safe->statusBar.flashMessage (g[tonkori::links::nameProp].toString() + ": " + juce::String (chosen.size()) + " tracks linked ("
+                                      + (kind == 0 ? "mix and edit" : kind == 1 ? "mix" : "edit") + "). Track > Suspend All Groups to move one on its own.");
+        if (safe->view) safe->view->changed();
+    }), true);
+}
+
+void MainComponent::showTrackList()
+{
+    if (edit == nullptr) return;
+    if (trackListWindow == nullptr)
+    {
+        auto* list = new tracklistwindow::TrackList (*edit, [this] { if (view) view->changed(); });
+        trackListWindow = std::make_unique<ToolWindow> ("Track List", list, true, commandManager.getKeyMappings());
+    }
+    trackListWindow->setVisible (! trackListWindow->isVisible());
+    if (trackListWindow->isVisible()) trackListWindow->toFront (true);
 }
 
 namespace markerlist
@@ -4951,14 +5507,27 @@ void MainComponent::removeVideo()
     if (arrange) arrange->resized();
 }
 
+bool MainComponent::renderSourcesReady (const juce::String& what)
+{
+    if (edit == nullptr) return false;
+    const auto missing = tonkori::renderready::waitFor (*edit, true);
+    if (missing.isEmpty()) return true;
+    if (! tonkori::progressWasCancelled())
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, what,
+            "These clips' reversed or stretched audio is still being made: " + missing.joinIntoString (", ")
+            + ". Nothing was rendered. Try again in a moment.");
+    return false;
+}
+
 juce::File MainComponent::renderRange (te::TimeRange range, const juce::File& dest, int bits, juce::Array<te::Track*> tracks, bool masterPlugins,
                                       tonkori::dither::Shape shape, int targetRate)
 {
+    if (! renderSourcesReady ("Render")) return {};
     // Rendered in 32-bit float; a shorter word length is made by Tonkori's redither (TPDF, with
     // optional noise shaping), so the export matches the Redither processor exactly.
     const auto floatFile = bits < 32 ? dest.getSiblingFile (dest.getFileNameWithoutExtension() + ".float-render.wav") : dest;
     te::Renderer::Parameters p (*edit);
-    p.tracksToDo = te::toBitSet (tracks);
+    p.tracksToDo = te::toBitSet (tonkori::solo::withoutListenBus (tracks));
     p.destFile = floatFile;
     p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
     p.bitDepth = 32;
@@ -5105,6 +5674,8 @@ void MainComponent::exportStems()
     aw->addComboBox ("dither", tonkori::dither::shapeNames(), "Dither (24 / 16-bit)");
     aw->getComboBoxComponent ("dither")->setSelectedItemIndex (props().getIntValue ("tkExportDither", 1), juce::dontSendNotification);
     aw->addComboBox ("master", { "Without master bus processing", "Through master bus processing" }, "Master");
+    aw->addComboBox ("files", { "One file per track", "One multichannel file: the stems in track order, each its own channels" }, "Files");
+    aw->getComboBoxComponent ("files")->setSelectedItemIndex (props().getBoolValue ("tkStemsOneFile", false) ? 1 : 0, juce::dontSendNotification);
     aw->addComboBox ("range", hasRange ? juce::StringArray { "Time selection", "Whole session" } : juce::StringArray { "Whole session" }, "Range");
     aw->addButton ("Choose Folder...", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -5116,6 +5687,8 @@ void MainComponent::exportStems()
         const int fmt = aw->getComboBoxComponent ("format")->getSelectedItemIndex();
         const bool master = aw->getComboBoxComponent ("master")->getSelectedItemIndex() == 1;
         const bool useRange = hasRange && aw->getComboBoxComponent ("range")->getSelectedItemIndex() == 0;
+        const bool oneFile = aw->getComboBoxComponent ("files")->getSelectedItemIndex() == 1;
+        props().setValue ("tkStemsOneFile", oneFile);
         const int bits = fmt == 0 ? 32 : (fmt == 1 ? 24 : 16);
         const int ditherIdx = aw->getComboBoxComponent ("dither")->getSelectedItemIndex();
         props().setValue ("tkExportDither", ditherIdx);
@@ -5125,6 +5698,7 @@ void MainComponent::exportStems()
         juce::Array<te::Selectable::WeakRef> tracks;    // may be deleted while the dialog is open
         for (auto* t : te::getAudioTracks (*edit))
         {
+            if (t == tonkori::solo::listenBus (*edit)) continue;          // the Solo Listen bus is never a stem
             const bool bus = tonkori::routing::isBus (*t);
             if (which == 0 && ! bus) tracks.add (t);
             if (which == 1) tracks.add (t);
@@ -5136,7 +5710,7 @@ void MainComponent::exportStems()
         start.createDirectory();
         chooser = makeChooser ("Folder for stems", start, "*");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-                              [this, tracks, bits, master, range, shape] (const juce::FileChooser& fc)
+                              [this, tracks, bits, master, range, shape, oneFile] (const juce::FileChooser& fc)
         {
             auto dir = fc.getResult();
             if (! dir.isDirectory() || edit == nullptr) return;
@@ -5144,14 +5718,39 @@ void MainComponent::exportStems()
             folder.createDirectory();
             int done = 0, idx = 1;
             bool cancelled = false;
+            std::vector<tonkori::stempoly::Stem> parts;
+            const auto partsDir = folder.getChildFile (".stems in progress");
+            if (oneFile) partsDir.createDirectory();
             for (auto& ref : tracks)
             {
                 auto* t = dynamic_cast<te::AudioTrack*> (ref.get());
                 if (t == nullptr || &t->edit != edit.get()) continue;
                 auto name = juce::String (idx++).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (t->getName());
-                auto f = renderRange (range, folder.getChildFile (exportName() + " - " + name + ".wav"), bits, { t }, master, shape);
-                if (f.existsAsFile()) ++done;
+                auto f = renderRange (range, (oneFile ? partsDir : folder).getChildFile (exportName() + " - " + name + ".wav"), bits, { t }, master, shape);
+                if (f.existsAsFile()) { ++done; parts.push_back ({ t->getName(), f }); }
                 if (tonkori::progressWasCancelled()) { cancelled = true; break; }       // Cancel stops the whole export
+            }
+            if (oneFile)
+            {
+                // the stems, already at their word length and dither, side by side in one file; the order goes in its metadata
+                juce::StringArray order;
+                if (! cancelled && ! parts.empty())
+                {
+                    juce::String desc = "Stems in channel order: ";
+                    for (size_t i = 0; i < parts.size(); ++i) desc << (i > 0 ? ", " : "") << parts[i].name;
+                    const auto out = folder.getChildFile (exportName() + " stems.wav");
+                    order = tonkori::stempoly::combine (parts, out, bits, engine.getAudioFileFormatManager().readFormatManager, desc);
+                }
+                partsDir.deleteRecursively();
+                if (cancelled || order.isEmpty())
+                {
+                    folder.deleteRecursively();
+                    statusBar.flashMessage (cancelled ? "Stem export cancelled: nothing written" : "The multichannel stem file could not be written");
+                    return;
+                }
+                statusBar.flashMessage ("Exported " + juce::String ((int) parts.size()) + " stems in one " + juce::String (order.size()) + "-channel file: " + order.joinIntoString (", "));
+                tonkori::reveal (folder);
+                return;
             }
             if (cancelled && done == 0)
             {
@@ -5484,10 +6083,19 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::metronome:     info.setTicked (edit->clickTrackEnabled.get()); break;
         case Cmd::automationRead:  info.setTicked (edit->getAutomationRecordManager().isReadingAutomation()); break;
         case Cmd::showTempoTrack:  info.setTicked (view != nullptr && view->showTempo); break;
+        case Cmd::gridDim: case Cmd::gridStandard: case Cmd::gridBright:
+            info.setTicked (tonkori::ui::colours::gridLook().brightness == (int) (info.commandID - Cmd::gridDim)); break;
+        case Cmd::gridOpacity25: case Cmd::gridOpacity50: case Cmd::gridOpacity75: case Cmd::gridOpacity100:
+            info.setTicked (tonkori::ui::colours::gridLook().opacity == (int) (info.commandID - Cmd::gridOpacity25)); break;
         case Cmd::showCdStrip:     info.setTicked (view != nullptr && view->showCd); break;
         case Cmd::cdWindow:        info.setTicked (cdWindow && cdWindow->isVisible()); break;
         case Cmd::burnCd:          info.setActive (tonkori::cdburn::isAvailable()); break;
         case Cmd::automationWrite: info.setTicked (edit->getAutomationRecordManager().isWritingAutomation()); break;
+        case Cmd::autoModeRead: case Cmd::autoModeTouch: case Cmd::autoModeLatch: case Cmd::autoModeWrite: case Cmd::autoModeTrim:
+            info.setTicked ((int) tonkori::automodes::mode (*edit) == (int) (info.commandID - Cmd::autoModeRead)
+                            && (edit->getAutomationRecordManager().isWritingAutomation() == (info.commandID != Cmd::autoModeRead)));
+            break;
+        case Cmd::midiMuteSource:  info.setTicked (props().getBoolValue ("tkMidiMuteSource", false)); break;
         case Cmd::automationFollowsClips: info.setTicked (tonkori::automation::followsClips()); break;
         case Cmd::envelopesOnClips: info.setTicked (tonkori::automation::onClips()); break;
         case Cmd::loopSelection: info.setTicked (t.looping.get()); break;
@@ -5527,7 +6135,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::toggleAutoFade:  info.setTicked (fades::isAutoFadeOn (*edit)); break;
         case Cmd::snapToggle:    info.setTicked (view->mode == tui::EditMode::grid); break;
         case Cmd::gridTriplet:   info.setTicked (view->triplet); break;
-        case Cmd::toolSmart: case Cmd::toolRange: case Cmd::toolGrab: case Cmd::toolTrim: case Cmd::toolFade: case Cmd::toolSplit:
+        case Cmd::toolSmart: case Cmd::toolRange: case Cmd::toolGrab: case Cmd::toolTrim: case Cmd::toolFade: case Cmd::toolSplit: case Cmd::toolScrub:
             info.setTicked ((int) view->tool == (int) (id - Cmd::toolSmart)); break;
         case Cmd::modeSlip: case Cmd::modeGrid: case Cmd::modeShuffle: case Cmd::modeSpot:
             info.setTicked ((int) view->mode == (int) (id - Cmd::modeSlip)); break;
@@ -5535,6 +6143,10 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::preRollToggle:   info.setTicked (preRollOn); break;
         case Cmd::bgRecToggle:     info.setTicked (bgRecorder.isRecording()); break;
         case Cmd::recLock:         info.setTicked (props().getBoolValue ("tkRecLock", false)); break;
+        case Cmd::recordLock:      info.setTicked (tonkori::safe::transportLocked (*edit)); break;
+        case Cmd::suspendGroups:   info.setTicked (tonkori::links::suspended (*edit)); break;
+        case Cmd::soloLatching: case Cmd::soloExclusive: case Cmd::soloMomentary: case Cmd::soloAfl: case Cmd::soloPfl:
+            info.setTicked ((int) tonkori::solo::mode (*edit) == (int) (info.commandID - Cmd::soloLatching)); break;
         case Cmd::capture10: case Cmd::capture30: case Cmd::capture60: case Cmd::capture300:
             info.setActive (bgRecorder.isRecording()); break;
         case Cmd::postRollToggle:  info.setTicked (postRollOn); break;
@@ -5576,6 +6188,18 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::newSet:        newSession(); break;
         case Cmd::openSet:       openSession(); break;
         case Cmd::save:          saveWithBackup(); break;
+        case Cmd::gridDim: case Cmd::gridStandard: case Cmd::gridBright:
+            props().setValue ("tkGridBrightness", (int) (info.commandID - Cmd::gridDim));
+            applyReadingPrefs();
+            if (arrange) arrange->repaint();
+            menuItemsChanged();
+            break;
+        case Cmd::gridOpacity25: case Cmd::gridOpacity50: case Cmd::gridOpacity75: case Cmd::gridOpacity100:
+            props().setValue ("tkGridOpacity", (int) (info.commandID - Cmd::gridOpacity25));
+            applyReadingPrefs();
+            if (arrange) arrange->repaint();
+            menuItemsChanged();
+            break;
         case Cmd::showTempoTrack:
             if (view) { view->showTempo = ! view->showTempo; view->changed(); }
             if (arrange) arrange->resized();
@@ -5600,7 +6224,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::burnCd:        burnCd(); break;
         case Cmd::revertToSaved: case Cmd::closeSession: case Cmd::saveCopy: case Cmd::saveCopyWithMedia: case Cmd::saveTemplate:
         case Cmd::importMidi: case Cmd::importTracks: case Cmd::exportClips: case Cmd::exportMidi: case Cmd::exportMarkers:
-        case Cmd::exportClipList: case Cmd::sessionInfo: case Cmd::revealSession:
+        case Cmd::exportClipList: case Cmd::missingPlugins: case Cmd::sessionInfo: case Cmd::revealSession:
             runFileCommand (info.commandID); break;
         case Cmd::saveAs:        saveSessionAs(); break;
         case Cmd::importAudio:   importAudio(); break;
@@ -5628,9 +6252,48 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::capture300:    captureLast (300.0); break;
         case Cmd::quickPunch:    quickPunchToggle(); break;
         case Cmd::recLock:       props().setValue ("tkRecLock", ! props().getBoolValue ("tkRecLock", false)); break;
+        case Cmd::soloLatching: case Cmd::soloExclusive: case Cmd::soloMomentary: case Cmd::soloAfl: case Cmd::soloPfl:
+        {
+            const auto m = (tonkori::solo::Mode) (int) (info.commandID - Cmd::soloLatching);
+            tonkori::solo::setMode (*edit, m);
+            statusBar.flashMessage (juce::String ("Solo mode: ") + tonkori::solo::modeName (m) + ". Every solo was taken off.");
+            if (view) view->changed();
+            menuItemsChanged();
+            break;
+        }
+        case Cmd::soloListenOutput:
+        {
+            // where the Solo Listen bus plays: Master, or a hardware output (headphones, a cue mix)
+            auto* bus = tonkori::solo::ensureListenBus (*edit);
+            if (bus == nullptr) { statusBar.flashMessage ("No room for the Solo Listen bus"); break; }
+            auto dests = tonkori::routing::destinationsFor (*bus);
+            juce::StringArray labels;
+            for (auto& d : dests) if (d.track == nullptr) labels.add (d.label);
+            auto* aw = new juce::AlertWindow ("Solo Listen Output", "Where AFL and PFL solos are heard.", juce::MessageBoxIconType::NoIcon, this);
+            aw->addComboBox ("out", labels, "Output");
+            aw->getComboBoxComponent ("out")->setText (tonkori::routing::currentDestination (*bus), juce::dontSendNotification);
+            aw->addButton ("OK", 1, KP (KP::returnKey));
+            aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
+            {
+                if (r == 0 || edit == nullptr) return;
+                auto* b = tonkori::solo::listenBus (*edit);
+                if (b == nullptr) return;
+                const auto chosen = aw->getComboBoxComponent ("out")->getText();
+                for (auto& d : tonkori::routing::destinationsFor (*b))
+                    if (d.track == nullptr && d.label == chosen) { tonkori::routing::setDestination (*b, d); break; }
+                statusBar.flashMessage ("Solo Listen plays to " + tonkori::routing::currentDestination (*b));
+            }), true);
+            break;
+        }
+        case Cmd::recordLock:
+            tonkori::safe::setTransportLocked (*edit, ! tonkori::safe::transportLocked (*edit), &edit->getUndoManager());
+            statusBar.flashMessage (tonkori::safe::transportLocked (*edit) ? "RecordLock on: Record does nothing until it is turned off" : "RecordLock off");
+            break;
         case Cmd::takeNote:      addTakeNote(); break;
         case Cmd::takeLog:       showTakeLog(); break;
         case Cmd::freezeTrack:     freezeSelectedTracks(); break;
+        case Cmd::commitTrack:     commitTracks(); break;
         case Cmd::bufferTracking:  setBufferMode (false); break;
         case Cmd::bufferMixing:    setBufferMode (true); break;
         case Cmd::powerWindow:     showPowerWindow(); break;
@@ -5662,6 +6325,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::melodyToMidi:  convertToMidi ((int) tonkori::a2m::Kind::melody); break;
         case Cmd::harmonyToMidi: convertToMidi ((int) tonkori::a2m::Kind::harmony); break;
         case Cmd::drumsToMidi:   convertToMidi ((int) tonkori::a2m::Kind::drums); break;
+        case Cmd::midiMuteSource: props().setValue ("tkMidiMuteSource", ! props().getBoolValue ("tkMidiMuteSource", false)); break;
+        case Cmd::nextTransient: tabToTransient (true); break;
+        case Cmd::prevTransient: tabToTransient (false); break;
         case Cmd::separateStems: separateStems(); break;
         case Cmd::openPianoRoll: case Cmd::openDrumEditor: case Cmd::openScore:
         {
@@ -5694,6 +6360,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::removeVideo:   removeVideo(); break;
         case Cmd::videoWindow:   showVideoWindow(); break;
         case Cmd::loudnessWindow: showLoudness(); break;
+        case Cmd::liveLoudness:   measureLoudnessLive(); break;
         case Cmd::markerList:    showMarkerList(); break;
         case Cmd::heal:          healSelection(); break;
         case Cmd::consolidate:   consolidateSelection(); break;
@@ -5701,6 +6368,31 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::insertMidiClip: insertMidiClipAtCursor(); break;
         case Cmd::quantiseMidi:  quantiseMidi(); break;
         case Cmd::groupTracks:   groupSelectedTracks(); break;
+        case Cmd::folderTracks:
+        {
+            auto tracks = selectedOrClipTracks();
+            if (tracks.isEmpty()) { statusBar.flashMessage ("Select the tracks to put in a folder, then Ctrl-Opt-Cmd-G"); break; }
+            edit->getUndoManager().beginNewTransaction ("Folder tracks");
+            if (auto* g = tonkori::groups::group (*edit, tracks, false))
+            {
+                selectionManager.selectOnly (g);
+                statusBar.flashMessage (juce::String (tonkori::groups::membersOf (*g, false).size()) + " tracks in " + g->getName()
+                                        + ": a basic folder groups and folds them; each keeps its own output. Cmd-Shift-G takes them out.");
+                if (view) view->changed();
+            }
+            break;
+        }
+        case Cmd::newBasicFolder: case Cmd::newRoutingFolder:
+        {
+            edit->getUndoManager().beginNewTransaction ("New folder");
+            if (auto* g = tonkori::groups::emptyFolder (*edit, info.commandID == Cmd::newRoutingFolder))
+            {
+                selectionManager.selectOnly (g);
+                statusBar.flashMessage (g->getName() + ": drag tracks under it to put them in");
+                if (view) view->changed();
+            }
+            break;
+        }
         case Cmd::ungroupTracks: ungroupSelectedTracks(); break;
         case Cmd::foldGroup:
             for (auto* t : selectedOrClipTracks())
@@ -5750,6 +6442,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::selectAll:     selectAllClips(); break;
         case Cmd::clearSelection: clearSelection(); break;
         case Cmd::rename:        renameSelection(); break;
+        case Cmd::batchRename:   batchRename(); break;
         case Cmd::splitClip:     splitAtCursor(); break;
         case Cmd::insertSilence: insertSilence(); break;
         case Cmd::deleteTime:    deleteTime(); break;
@@ -5788,7 +6481,7 @@ bool MainComponent::perform (const InvocationInfo& info)
             if (auto clips = getSelectedClips(); ! clips.isEmpty()) spotClip (*clips.getFirst());
             break;
 
-        case Cmd::toolSmart: case Cmd::toolRange: case Cmd::toolGrab: case Cmd::toolTrim: case Cmd::toolFade: case Cmd::toolSplit:
+        case Cmd::toolSmart: case Cmd::toolRange: case Cmd::toolGrab: case Cmd::toolTrim: case Cmd::toolFade: case Cmd::toolSplit: case Cmd::toolScrub:
             vs.tool = (tui::Tool) (info.commandID - Cmd::toolSmart);
             break;
         case Cmd::modeSlip: case Cmd::modeGrid: case Cmd::modeShuffle: case Cmd::modeSpot:
@@ -5864,6 +6557,20 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::insertMarkerToStart:    locateLive (0_tp); break;      // live: playing goes on from the top
         case Cmd::playFromStart:          locateLive (0_tp); if (! edit->getTransport().isPlaying()) { stopAt.reset(); edit->getTransport().play (false); } break;
         case Cmd::insertMarkerToPlayhead: setInsertMarker (edit->getTransport().getPosition()); break;
+        case Cmd::shuttleBack4: case Cmd::shuttleBack1: case Cmd::shuttleBackQuarter: case Cmd::shuttleStop:
+        case Cmd::shuttleFwdQuarter: case Cmd::shuttleFwd1: case Cmd::shuttleFwd4:
+        {
+            static const double speeds[] { -4.0, -1.0, -0.25, 0.0, 0.25, 1.0, 4.0 };
+            if (shuttle == nullptr) shuttle = std::make_unique<tonkori::scrub::Shuttle> (edit->getTransport());
+            const double s = speeds[(int) (info.commandID - Cmd::shuttleBack4)];
+            shuttle->start (s);
+            statusBar.flashMessage (s == 0.0 ? juce::String ("Shuttle stopped") : "Shuttle " + juce::String (s > 0 ? "forward " : "back ") + (std::abs (s) == 0.25 ? juce::String ("1/4") : juce::String ((int) std::abs (s))) + "x (Ctrl 5 or Space stops)");
+            break;
+        }
+        case Cmd::backAndPlay:
+            if (shuttle) shuttle->stop();
+            tonkori::scrub::backAndPlay (edit->getTransport(), insertMarker(), props().getDoubleValue ("tkBackAndPlay", 2.0));
+            break;
         case Cmd::metronome:              toggleMetronome(); break;
         case Cmd::automationRead:
         {
@@ -5873,10 +6580,69 @@ bool MainComponent::perform (const InvocationInfo& info)
             menuItemsChanged();
             break;
         }
+        case Cmd::pinTracks: case Cmd::pinAndReplace: case Cmd::unpinAll: case Cmd::hideTracks: case Cmd::showAllTracks:
+        {
+            namespace gr = tonkori::groups;
+            auto* um = &edit->getUndoManager();
+            const auto selected = getSelectedTracks();
+            um->beginNewTransaction ("Track list");
+            if (info.commandID == Cmd::pinAndReplace || info.commandID == Cmd::unpinAll)
+                for (auto* t : te::getAudioTracks (*edit)) gr::setPinned (*t, false, um);
+            if (info.commandID == Cmd::pinTracks || info.commandID == Cmd::pinAndReplace)
+                for (auto* t : selected) gr::setPinned (*t, true, um);
+            if (info.commandID == Cmd::hideTracks)
+                for (auto* t : selected) gr::setHidden (*t, true, um);
+            if (info.commandID == Cmd::showAllTracks)
+                for (auto* t : te::getAudioTracks (*edit)) gr::setHidden (*t, false, um);
+            int hidden = 0, pinned = 0;
+            for (auto* t : te::getAudioTracks (*edit)) { hidden += gr::isHidden (*t) ? 1 : 0; pinned += gr::isPinned (*t) ? 1 : 0; }
+            statusBar.flashMessage (juce::String (pinned) + " pinned, " + juce::String (hidden) + " hidden (hidden tracks still play and record; Window > Track List shows them all)");
+            if (view) view->changed();
+            break;
+        }
+        case Cmd::trackList: showTrackList(); break;
+        case Cmd::groupsWindow: showGroupsWindow(); break;
+        case Cmd::newLinkGroup: newLinkGroupFromSelection(); break;
+        case Cmd::suspendGroups:
+            tonkori::links::setSuspended (*edit, ! tonkori::links::suspended (*edit));
+            statusBar.flashMessage (tonkori::links::suspended (*edit) ? "All groups suspended: each track moves on its own until you turn this off"
+                                                                     : "Groups are on again");
+            commandManager.commandStatusChanged();
+            break;
+        case Cmd::newVca:
+        {
+            juce::Array<te::AudioTrack*> tracks;
+            for (auto* t : selectedOrClipTracks()) if (! tonkori::links::isVca (*t) && ! tonkori::groups::isBasic (*t)) tracks.add (t);
+            if (tracks.isEmpty()) { statusBar.flashMessage ("Select the tracks the VCA should control, then Track > New VCA from Selected Tracks"); break; }
+            edit->getUndoManager().beginNewTransaction ("New VCA");
+            if (auto* v = tonkori::links::newVca (*edit, tracks))
+            {
+                selectionManager.selectOnly (v);
+                statusBar.flashMessage (v->getName() + " controls " + juce::String (tracks.size()) + (tracks.size() == 1 ? " track" : " tracks")
+                                        + ": its fader lowers or raises them without moving their faders");
+                if (view) view->changed();
+            }
+            break;
+        }
+        case Cmd::autoModeRead: case Cmd::autoModeTouch: case Cmd::autoModeLatch: case Cmd::autoModeWrite: case Cmd::autoModeTrim:
+        {
+            namespace am = tonkori::automodes;
+            const auto m = (am::Mode) (int) (info.commandID - Cmd::autoModeRead);
+            am::setMode (*edit, m);
+            static const char* what[] { "automation plays back; nothing is written",
+                                        "a control writes while it is held, and goes back to the lane when let go",
+                                        "a control writes from its first touch and holds its last value to the end of the pass",
+                                        "the whole pass is written: shown lanes hold their starting value, touched controls write their moves",
+                                        "a move is an offset: the lane keeps its shape and goes up or down by how far the control moves" };
+            statusBar.flashMessage (juce::String ("Automation ") + am::modeName (m) + ": " + what[(int) m]);
+            menuItemsChanged();
+            break;
+        }
         case Cmd::automationWrite:
         {
             auto& arm = edit->getAutomationRecordManager();
             arm.setWritingAutomation (! arm.isWritingAutomation());
+            tonkori::automodes::setMode (*edit, arm.isWritingAutomation() ? tonkori::automodes::Mode::touch : tonkori::automodes::Mode::read);
             statusBar.flashMessage (arm.isWritingAutomation() ? "Automation write: move a fader, knob or plug-in control while playing to record it"
                                                               : "Automation write off");
             menuItemsChanged();
@@ -6005,7 +6771,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
             sub (m, "Export", { Cmd::exportAudio, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
-                                Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::exportDdp, Cmd::exportCdWav });
+                                Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
             add (m, { Cmd::sessionInfo, Cmd::revealSession });
@@ -6026,13 +6792,13 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::insertSilence, Cmd::deleteTime, Cmd::spotClip }); m.addSeparator();
             sub (m, "Source-Destination (Pyramix)", { Cmd::sdSrcIn, Cmd::sdSrcOut, Cmd::sdDstIn, Cmd::sdDstOut, Cmd::sdOverwrite, Cmd::sdInsert, Cmd::sdClear });
             m.addSeparator();
-            sub (m, "Tool", { Cmd::toolSmart, Cmd::toolRange, Cmd::toolGrab, Cmd::toolTrim, Cmd::toolFade, Cmd::toolSplit });
+            sub (m, "Tool", { Cmd::toolSmart, Cmd::toolRange, Cmd::toolGrab, Cmd::toolTrim, Cmd::toolFade, Cmd::toolSplit, Cmd::toolScrub });
             sub (m, "Edit Mode", { Cmd::modeSlip, Cmd::modeGrid, Cmd::modeShuffle, Cmd::modeSpot });
             sub (m, "Grid", { Cmd::gridNarrow, Cmd::gridWiden, Cmd::gridTriplet, Cmd::snapToggle });
             break;
         case 2:   // Clip
         {
-            add (m, { Cmd::rename, Cmd::deactivate, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
+            add (m, { Cmd::rename, Cmd::batchRename, Cmd::deactivate, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
             add (m, { Cmd::overwriteOnDrop }); m.addSeparator();
             juce::PopupMenu fadesMenu;
             add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();
@@ -6049,7 +6815,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::findSimilar, Cmd::nextSimilar, Cmd::prevSimilar, Cmd::clearSimilar });
             m.addSeparator();
             add (m, { Cmd::separateStems });
-            sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi });
+            sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi, Cmd::midiMuteSource });
             sub (m, "MIDI Editor", { Cmd::openPianoRoll, Cmd::openDrumEditor, Cmd::openScore });
             add (m, { Cmd::insertMidiClip, Cmd::captureMidi, Cmd::quantiseMidi });
             break;
@@ -6058,14 +6824,17 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         {
             add (m, { Cmd::insertAudioTrack, Cmd::insertInstrumentTrack, Cmd::insertMidiTrack, Cmd::insertBus }); m.addSeparator();
             add (m, { Cmd::armSelected, Cmd::soloSelected, Cmd::showVolumeAutomation });
+            sub (m, "Solo Mode", { Cmd::soloLatching, Cmd::soloExclusive, Cmd::soloMomentary, Cmd::soloAfl, Cmd::soloPfl, Cmd::soloListenOutput });
+            sub (m, "Pin and Hide", { Cmd::pinTracks, Cmd::pinAndReplace, Cmd::unpinAll, Cmd::hideTracks, Cmd::showAllTracks, Cmd::trackList });
             m.addSeparator();
-            add (m, { Cmd::groupTracks, Cmd::ungroupTracks, Cmd::foldGroup });
+            add (m, { Cmd::groupTracks, Cmd::folderTracks, Cmd::ungroupTracks, Cmd::foldGroup, Cmd::newBasicFolder, Cmd::newRoutingFolder });
+            add (m, { Cmd::newLinkGroup, Cmd::suspendGroups, Cmd::newVca, Cmd::groupsWindow });
             add (m, { Cmd::separateStems });
-            sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi });
+            sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi, Cmd::midiMuteSource });
             sub (m, "Activate / Deactivate", { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,
                                                Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });
             m.addSeparator();
-            add (m, { Cmd::freezeTrack });
+            add (m, { Cmd::freezeTrack, Cmd::commitTrack });
             m.addSeparator();
             add (m, { Cmd::toggleLanes, Cmd::removeVideo });
             break;
@@ -6117,16 +6886,18 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::bgRecToggle });
             sub (m, "Capture from Background Recording", { Cmd::capture10, Cmd::capture30, Cmd::capture60, Cmd::capture300 });
             add (m, { Cmd::bgRecSettings }); m.addSeparator();
-            add (m, { Cmd::takeNote, Cmd::takeLog, Cmd::recLock }); m.addSeparator();
+            add (m, { Cmd::takeNote, Cmd::takeLog, Cmd::recLock, Cmd::recordLock }); m.addSeparator();
             add (m, { Cmd::armSelected });
             break;
         case 6:   // Transport
             add (m, { Cmd::playStop, Cmd::continuePlay, Cmd::stopOnly }); m.addSeparator();
             add (m, { Cmd::loopSelection, Cmd::selectLoopContents, Cmd::setLoopStart, Cmd::setLoopEnd }); m.addSeparator();
-            sub (m, "Go To", { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead, Cmd::prevMarker, Cmd::nextMarker });
+            sub (m, "Go To", { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead, Cmd::prevMarker, Cmd::nextMarker, Cmd::prevTransient, Cmd::nextTransient });
+            sub (m, "Shuttle", { Cmd::shuttleBack4, Cmd::shuttleBack1, Cmd::shuttleBackQuarter, Cmd::shuttleStop, Cmd::shuttleFwdQuarter, Cmd::shuttleFwd1, Cmd::shuttleFwd4, Cmd::backAndPlay });
             add (m, { Cmd::playFromStart });
             m.addSeparator();
-            add (m, { Cmd::automationRead, Cmd::automationWrite, Cmd::automationFollowsClips, Cmd::envelopesOnClips }); m.addSeparator();
+            add (m, { Cmd::automationRead, Cmd::automationWrite, Cmd::automationFollowsClips, Cmd::envelopesOnClips });
+            sub (m, "Automation Mode", { Cmd::autoModeRead, Cmd::autoModeTouch, Cmd::autoModeLatch, Cmd::autoModeWrite, Cmd::autoModeTrim }); m.addSeparator();
             add (m, { Cmd::syncSettings }); m.addSeparator();
             add (m, { Cmd::bufferTracking, Cmd::bufferMixing }); m.addSeparator();
             add (m, { Cmd::engineOnOff });
@@ -6148,6 +6919,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         {
             add (m, { Cmd::zoomIn, Cmd::zoomOut, Cmd::fitWidth, Cmd::zoomToSelection, Cmd::zoomBack }); m.addSeparator();
             add (m, { Cmd::showTempoTrack, Cmd::showCdStrip });
+            sub (m, "Grid Lines", { Cmd::gridDim, Cmd::gridStandard, Cmd::gridBright, Cmd::gridOpacity25, Cmd::gridOpacity50, Cmd::gridOpacity75, Cmd::gridOpacity100 });
             {
                 namespace th = tonkori::ui;
                 const auto current = getTheme();
@@ -6206,7 +6978,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::meterBridge, Cmd::loudnessWindow, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::trackList, Cmd::groupsWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help
         {

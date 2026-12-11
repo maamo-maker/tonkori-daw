@@ -43,6 +43,7 @@ namespace tonkori
             te::EditLimits l;
             l.maxPluginsOnTrack = 48;
             l.maxNumMasterPlugins = 24;
+            l.maxNumTracks = 4096;          // build 50: 2,000 basic and 128 routing folders, and their tracks
             return l;
         }
 

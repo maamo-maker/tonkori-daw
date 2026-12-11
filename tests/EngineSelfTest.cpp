@@ -917,6 +917,24 @@ int main (int argc, char* argv[])
                 polyaratest::tests (engine, dir);
                 stemcanceltest::tests();
             }
+            if (all || only.contains ("67"))
+            {
+                std::cout << "[67] Build 50: track comments, Duplicate Tracks with options, the Missing Plug-ins report, Tab to Transient, safes and RecordLock, Batch Rename, multi-stem bounce, Commit, live re-render for loudness, solo modes, shuttle, automation modes, pin and hide" << std::endl;
+                trackopstest::tests (engine, dir);
+                safetest::tests (engine, dir);
+                renametest::tests (engine, dir);
+                stempolytest::tests (dir);
+                committest::tests (engine, dir);
+                livemeasuretest::tests (engine, dir);
+                solomodetest::tests (engine, dir);
+                shuttletest::tests (engine, dir);
+                automodetest::tests (engine, dir);
+                pinhidetest::tests (engine, dir);
+                foldertest::tests (engine, dir);
+                logotest::tests (engine, dir);
+                linktest::tests (engine, dir);
+                renderreadytest::tests (engine, dir);
+            }
         };
         if (! only.isEmpty())
         {

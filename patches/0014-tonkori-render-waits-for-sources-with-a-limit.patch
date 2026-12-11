@@ -1,0 +1,54 @@
+--- a/modules/tracktion_engine/model/export/tracktion_Renderer.h
++++ b/modules/tracktion_engine/model/export/tracktion_Renderer.h
+@@ -97,6 +97,7 @@
+         bool usePlugins = true;                                 ///< If false, clip/tracks plugins will be ommited from the render
+         bool useMasterPlugins = false;                          ///< If true, master plugins will be included
+         bool realTimeRender = false;                            ///< If true, there will be a pause between each rendered block to simulate real-time
++        double maxSecondsWaitingForSources = 60.0;              ///< Tonkori: how long a render waits for a clip's proxy (a reversed or stretched copy) before it stops with an error, rather than waiting forever
+         bool ditheringEnabled = false;                          ///< If true, low-level noise will be added to the output for non-float formats
+         bool checkNodesForAudio = true;                         ///< If true, attempting to render an Edit that doesn't produce audio will fail
+ 
+--- a/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.h
+@@ -104,6 +104,7 @@
+     int realTimePerBlock = 0;
+ 
+     double lastTime = 0;
++    double waitingForSourcesSince = 0;     // Tonkori: when the render began waiting for a clip's proxy (0: not waiting)
+     static const int sleepCounterMax = 100;
+     int sleepCounter = 0;
+ 
+--- a/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp
+@@ -293,8 +293,30 @@
+         return true;
+     }();
+ 
+-    while (! (leafNodesReady || owner.shouldCancel()))
++    if (! (leafNodesReady || owner.shouldCancel()))
++    {
++        // Tonkori: a proxy that is never made (its job never started, or the thread that starts it is the one
++        // running this render) would keep this render waiting forever. Give it a limit, then stop with an error
++        // and no file, as a cancel does
++        const auto now = juce::Time::getMillisecondCounterHiRes();
++
++        if (waitingForSourcesSince <= 0)
++            waitingForSourcesSince = now;
++        else if (now - waitingForSourcesSince > 1000.0 * r.maxSecondsWaitingForSources)
++        {
++            wasCancelled = true;
++            writer->closeForWriting();
++            r.destFile.deleteFile();
++            playHead->stop();
++            Renderer::RenderTask::setAllPluginsRealtime (plugins, true);
++            owner.errorMessage = TRANS("A clip's audio (a reversed or stretched copy) was not ready to render. Nothing was written: try again in a moment");
++            return true;
++        }
++
+         return false;
++    }
++
++    waitingForSourcesSince = 0;
+ 
+     const auto bufferSize = r.blockSizeForAudio + 256;
+     const auto numFrames = (choc::buffer::FrameCount) referenceSampleRange.getLength();

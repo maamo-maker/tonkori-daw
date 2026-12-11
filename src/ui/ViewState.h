@@ -14,10 +14,10 @@ namespace tonkori::ui
     class MeterHub;
 
     enum class TimeFormat { barsBeats, timecode, minSec, samples };
-    enum class Tool       { smart, range, grab, trim, fade, split };      // keys 1–6 (Cubase-style)
+    enum class Tool       { smart, range, grab, trim, fade, split, scrub };      // keys 1–7 (Cubase-style; 7 Pro Tools' Scrubber)
     enum class EditMode   { slip, grid, shuffle, spot };                  // Pro Tools edit modes
 
-    inline juce::StringArray toolNames()     { return { "Smart", "Range", "Grab", "Trim", "Fade", "Split" }; }
+    inline juce::StringArray toolNames()     { return { "Smart", "Range", "Grab", "Trim", "Fade", "Split", "Scrub" }; }
     inline juce::StringArray editModeNames() { return { "Slip", "Grid", "Shuffle", "Spot" }; }
 
     struct GridDivision { const char* name; double beats; };

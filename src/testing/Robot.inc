@@ -4594,8 +4594,10 @@ private:
                screenshot ("midi-dock-large");
                mc.currentMidiEditor()->keyPressed (juce::KeyPress ('e', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier, 'e'));
                const int back = mc.clipDock->getHeight();
-               return large > dockHeightBefore + 100 && back == dockHeightBefore ? juce::String()
-                    : juce::String (dockHeightBefore) + " px, large " + juce::String (large) + ", back " + juce::String (back);
+               // "most of the window": taller than before and over half the window (a small screen, as on the build
+               // Mac, leaves less room to grow than a tall one)
+               return large > dockHeightBefore && large * 2 > mc.getHeight() && back == dockHeightBefore ? juce::String()
+                    : juce::String (dockHeightBefore) + " px, large " + juce::String (large) + " of a " + juce::String (mc.getHeight()) + " px window, back " + juce::String (back);
            }, 600);
         S ("Editor: Window pops it out into a window of its own, Dock puts it back", [this]
            {
@@ -5042,6 +5044,20 @@ private:
     }
 
     // build 49: Separate Stems on the phrase (the fast model, from TONKORI_DEMUCS_MODELS when the machine has it)
+    double gridLumaDim = -1.0, gridLumaBright = -1.0, shuttleMoved = 0.0;
+    juce::String scrubFails;
+    int liveFilesBefore = 0;
+    int audioFolderCount()
+    {
+        const auto session = tonkori::session::editFile (*edit()).getParentDirectory();
+        return session.isDirectory() ? session.findChildFiles (juce::File::findFiles, true).size() : 0;
+    }
+    int lockClips = 0, pinTracksBefore = 0;
+    te::AudioTrack* pinA = nullptr; te::AudioTrack* pinB = nullptr; te::AudioTrack* pinHidden = nullptr;
+    te::AudioTrack* folder = nullptr; juce::Array<te::AudioTrack*> folderKids; juce::StringArray folderOuts; int folderTracksBefore = 0;
+    juce::Array<te::AudioTrack*> linkKids; int linkTracksBefore = 0; te::AudioTrack* linkVca = nullptr; double linkStarts[2] {};
+    juce::String pinFails;
+    bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
     double stemCancelSecs = -1.0;
     juce::String stemNull;
@@ -5114,6 +5130,432 @@ private:
                for (auto* c : tracks()[0]->getClips()) if (c->isMuted()) return juce::String ("the phrase is still muted");
                return juce::String();
            }, 600);
+        S ("Convert to MIDI with Mute Source on: the phrase is muted in the same step, and one Undo unmutes it and removes the MIDI track", [this]
+           {
+               tracksAtMenu = tracks().size();
+               te::WaveAudioClip* phrase = nullptr;
+               for (auto* c : tracks()[0]->getClips()) if (auto* w = dynamic_cast<te::WaveAudioClip*> (c); w != nullptr && ! w->isMuted()) { phrase = w; break; }
+               if (phrase == nullptr) return;
+               mc.selectionManager.selectOnly (phrase);
+               mc.props().setValue ("tkMidiMuteSource", true);
+               invoke (Cmd::melodyToMidi);
+           },
+           [this]
+           {
+               mc.props().setValue ("tkMidiMuteSource", false);
+               bool muted = false;
+               for (auto* c : tracks()[0]->getClips()) muted = muted || c->isMuted();
+               const bool made = tracks().size() == tracksAtMenu + 1;
+               edit()->getUndoManager().undo();
+               bool still = false;
+               for (auto* c : tracks()[0]->getClips()) still = still || c->isMuted();
+               return muted && made && ! still && tracks().size() == tracksAtMenu ? juce::String()
+                    : juce::String ("muted ") + (muted ? "yes" : "no") + ", MIDI track " + (made ? "yes" : "no") + ", muted after Undo " + (still ? "yes" : "no");
+           }, 2500);
+        S ("View > Grid Lines: dim at 25 % stands out less than bright at 100 %, and the choice is kept as a setting", [this]
+           {
+               gridLumaDim = gridLumaBright = -1.0;
+               auto luma = [this]
+               {
+                   auto list = allById ("arrange.canvas"); auto* canvas = list.isEmpty() ? nullptr : list.getFirst();
+                   if (canvas == nullptr) return -1.0;
+                   const auto img = canvas->createComponentSnapshot (canvas->getLocalBounds(), false, 1.0f);
+                   // how far the picture stands off its floor: the mean distance of each pixel's brightness from the
+                   // median one (the floor). Grid lines that stand out more raise it, in a dark scheme or a light one
+                   std::vector<float> v;
+                   for (int y = 0; y < img.getHeight(); y += 3)
+                       for (int x = 0; x < img.getWidth(); ++x) v.push_back (img.getPixelAt (x, y).getPerceivedBrightness());
+                   if (v.empty()) return -1.0;
+                   auto sorted = v;
+                   std::nth_element (sorted.begin(), sorted.begin() + (long) sorted.size() / 2, sorted.end());
+                   const float floor = sorted[sorted.size() / 2];
+                   double sum = 0;
+                   for (auto x : v) sum += std::abs (x - floor);
+                   return sum / (double) v.size();
+               };
+               invoke (Cmd::gridDim); invoke (Cmd::gridOpacity25);
+               gridLumaDim = luma();
+               invoke (Cmd::gridBright); invoke (Cmd::gridOpacity100);
+               gridLumaBright = luma();
+           },
+           [this]
+           {
+               const bool kept = mc.props().getIntValue ("tkGridBrightness", -1) == 2 && mc.props().getIntValue ("tkGridOpacity", -1) == 3;
+               invoke (Cmd::gridStandard);
+               const bool back = mc.props().getIntValue ("tkGridBrightness", -1) == 1;
+               return gridLumaDim >= 0 && gridLumaBright > gridLumaDim && kept && back ? juce::String()
+                    : "contrast dim " + juce::String (gridLumaDim, 5) + ", bright " + juce::String (gridLumaBright, 5) + (kept ? "" : ", not kept") + (back ? "" : ", not back to standard");
+           }, 600);
+        S ("View > Measure Loudness (Live Re-render): the mix is measured with no file written, and the figure is shown", [this]
+           {
+               liveFilesBefore = audioFolderCount();
+               invoke (Cmd::liveLoudness);
+           },
+           [this]
+           {
+               const auto msg = mc.statusBar.lastMessage();
+               report.add ("      " + msg);
+               const bool none = audioFolderCount() == liveFilesBefore;
+               return msg.startsWith ("Loudness of") && msg.contains ("LUFS") && none ? juce::String()
+                    : "status: " + msg + (none ? juce::String() : ", and a file was written");
+           }, 1500);
+        S ("Scrub tool (7): a drag forwards then back puts the transport under the mouse at each point, scrubbing, and lets go at the end", [this]
+           {
+               scrubFails.clear();
+               invoke (Cmd::toolScrub);
+               auto list = allById ("arrange.canvas");
+               auto* canvas = list.isEmpty() ? nullptr : list.getFirst();
+               if (canvas == nullptr || mc.view == nullptr) { scrubFails = "no canvas"; return; }
+               auto& tc = edit()->getTransport();
+               auto source = juce::Desktop::getInstance().getMainMouseSource();
+               const juce::ModifierKeys left (juce::ModifierKeys::leftButtonModifier);
+               const float y = 40.0f + (float) canvas->getHeight() * 0.3f;
+               const juce::Point<float> from (120.0f, y);
+               const auto t0 = juce::Time::getCurrentTime();
+               auto ev = [&] (float x, bool dragged) { return juce::MouseEvent (source, { x, y }, left, juce::MouseInputSource::defaultPressure, 0, 0, 0, 0,
+                                                                                canvas, canvas, juce::Time::getCurrentTime(), from, t0, 1, dragged); };
+               canvas->mouseDown (ev (120.0f, false));
+               for (float x : { 160.0f, 220.0f, 300.0f, 260.0f, 180.0f, 140.0f })
+               {
+                   canvas->mouseDrag (ev (x, true));
+                   const double want = mc.view->xToTime (x).inSeconds(), got = tc.getPosition().inSeconds();
+                   if (std::abs (want - got) > 1.0e-6 || ! tc.isUserDragging())
+                       scrubFails << "at x " << x << ": " << juce::String (got, 3) << " s (wanted " << juce::String (want, 3) << ")" << (tc.isUserDragging() ? "" : ", not scrubbing") << "; ";
+               }
+               canvas->mouseUp (ev (140.0f, true));
+               if (tc.isUserDragging()) scrubFails << "still scrubbing after the release";
+               invoke (Cmd::toolSmart);
+           },
+           [this] { return scrubFails; }, 500);
+        S ("Shuttle: 80 key presses in a row (Ctrl and the keypad), then Shuttle Stop: the transport is stopped and not left cueing", [this]
+           {
+               juce::Random r (50);
+               const juce::CommandID keys[] { Cmd::shuttleBack4, Cmd::shuttleBack1, Cmd::shuttleBackQuarter, Cmd::shuttleStop, Cmd::shuttleFwdQuarter, Cmd::shuttleFwd1, Cmd::shuttleFwd4 };
+               edit()->getTransport().setPosition (te::TimePosition::fromSeconds (4.0));
+               for (int i = 0; i < 80; ++i) invoke (keys[r.nextInt (7)]);
+               invoke (Cmd::shuttleFwd4);
+               shuttleMoved = edit()->getTransport().getPosition().inSeconds();
+           },
+           [this]
+           {
+               auto& tc = edit()->getTransport();
+               const bool moved = std::abs (tc.getPosition().inSeconds() - shuttleMoved) > 1.0e-3;    // 4x forward, still running
+               invoke (Cmd::shuttleStop);
+               const bool stuck = tc.isUserDragging() || (mc.shuttle != nullptr && mc.shuttle->isRunning()) || tc.isPlaying();
+               invoke (Cmd::backAndPlay);
+               const bool played = tc.isPlaying() && ! tc.isUserDragging();
+               tc.stop (false, false);
+               return moved && ! stuck && played ? juce::String()
+                    : juce::String ("moving at 4x ") + (moved ? "yes" : "no") + ", stuck after Stop " + (stuck ? "yes" : "no") + ", Back and Play plays " + (played ? "yes" : "no");
+           }, 700);
+        S ("Track Pin: in a 40-track session, two pinned tracks stay at the top of the Edit window while it scrolls; a hidden track leaves both windows", [this]
+           {
+               pinFails.clear();
+               edit()->getUndoManager().beginNewTransaction ("robot: 40 tracks");
+               pinTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (pinTracksBefore + 40);
+               auto all = tracks();
+               pinA = all[pinTracksBefore + 12]; pinB = all[pinTracksBefore + 30];
+               mc.selectionManager.selectOnly (pinA);
+               mc.selectionManager.addToSelection (pinB);
+               invoke (Cmd::pinAndReplace);
+               mc.view->scrollY = 0; mc.view->changed();
+           },
+           [this]
+           {
+               auto* ha = headerOf (pinA); auto* hb = headerOf (pinB);
+               if (ha == nullptr || hb == nullptr) return juce::String ("the pinned tracks have no headers");
+               const int ya = ha->getY(), yb = hb->getY();
+               for (int scroll : { 400, 1500, 3000 })
+               {
+                   mc.view->scrollY = scroll; mc.view->changed();
+                   mc.arrange->resized();
+                   if (ha->getY() != ya || hb->getY() != yb || ! ha->isVisible() || ! hb->isVisible())
+                       pinFails << "scrolled " << scroll << " px: the pinned headers moved to " << ha->getY() << " and " << hb->getY() << "; ";
+               }
+               mc.view->scrollY = 0; mc.view->changed();
+               return pinFails;
+           }, 900);
+        S ("Hide a track: it leaves the Edit window and the Mixer, and Show All Tracks brings it back", [this]
+           {
+               pinHidden = tracks()[pinTracksBefore + 5];
+               mc.selectionManager.selectOnly (pinHidden);
+               invoke (Cmd::hideTracks);
+           },
+           [this]
+           {
+               juce::String why;
+               auto* hh = headerOf (pinHidden);
+               if (hh != nullptr && hh->isVisible()) why << "a hidden track still has a header; ";
+               if (tonkori::groups::visibleTracks (*edit()).contains (pinHidden)) why << "a hidden track is still listed for the mixer; ";
+               invoke (Cmd::showAllTracks);
+               if (! tonkori::groups::visibleTracks (*edit()).contains (pinHidden)) why << "Show All Tracks left it hidden; ";
+               invoke (Cmd::unpinAll);
+               while (tracks().size() > pinTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 900);
+        S ("Folder Tracks (Basic): two tracks go in a folder that keeps their outputs, has no fader and no mixer strip, and folds them away", [this]
+           {
+               folderTracksBefore = tracks().size();
+               edit()->getUndoManager().beginNewTransaction ("robot: folder tracks");
+               edit()->ensureNumberOfAudioTracks (folderTracksBefore + 2);
+               folderKids.clear(); folderOuts.clear();
+               for (int i = 0; i < 2; ++i) { folderKids.add (tracks()[folderTracksBefore + i]); folderOuts.add (folderKids[i]->getOutput().getOutputName()); }
+               mc.selectionManager.selectOnly (folderKids[0]);
+               mc.selectionManager.addToSelection (folderKids[1]);
+               invoke (Cmd::folderTracks);
+               folder = tonkori::groups::groupOf (*folderKids[0]);
+           },
+           [this]
+           {
+               juce::String why;
+               if (folder == nullptr || ! tonkori::groups::isBasic (*folder)) return juce::String ("no basic folder was made");
+               for (int i = 0; i < folderKids.size(); ++i)
+                   if (folderKids[i]->getOutput().getOutputName() != folderOuts[i]) why << folderKids[i]->getName() << " now plays to " << folderKids[i]->getOutput().getOutputName() << "; ";
+               auto* h = headerOf (folder);
+               if (h == nullptr || ! h->isVisible()) why << "the folder has no header; ";
+               else for (auto* c : h->getChildren()) if (auto* s = dynamic_cast<juce::Slider*> (c); s != nullptr && s->isVisible() && s->getSliderStyle() == juce::Slider::LinearHorizontal) why << "the folder header shows a fader; ";
+               if (tonkori::groups::mixerTracks (*edit()).contains (folder)) why << "the folder has a mixer strip; ";
+               return why;
+           }, 900);
+        S ("Folder mute from its header mutes the tracks inside it; folding hides them in the Edit window and keeps their mixer strips", [this]
+           {
+               if (folder == nullptr) return;
+               if (auto* h = headerOf (folder))
+                   if (auto* b = dynamic_cast<juce::Button*> (findChildById (h, "header.mute"))) b->triggerClick();
+           },
+           [this]
+           {
+               juce::String why;
+               if (folder == nullptr) return juce::String ("no folder");
+               for (auto* t : folderKids) if (! t->isMuted (false)) why << t->getName() << " is not muted; ";
+               if (auto* h = headerOf (folder))
+                   if (auto* b = dynamic_cast<juce::Button*> (findChildById (h, "header.mute"))) b->triggerClick();
+               mc.selectionManager.selectOnly (folder);
+               invoke (Cmd::foldGroup);
+               return why;
+           }, 900);
+        S ("Folded folder: its tracks leave the Edit window, keep their mixer strips, and Cmd-Shift-G takes them out of the folder unchanged", [this] {},
+           [this]
+           {
+               juce::String why;
+               if (folder == nullptr) return juce::String ("no folder");
+               for (auto* t : folderKids)
+               {
+                   if (t->isMuted (false)) why << t->getName() << " is still muted; ";
+                   if (auto* h = headerOf (t); h != nullptr && h->isVisible()) why << t->getName() << " still shows in the Edit window; ";
+                   if (! tonkori::groups::mixerTracks (*edit()).contains (t)) why << t->getName() << " lost its mixer strip; ";
+               }
+               mc.selectionManager.selectOnly (folder);
+               invoke (Cmd::ungroupTracks);
+               for (int i = 0; i < folderKids.size(); ++i)
+                   if (tonkori::groups::groupOf (*folderKids[i]) != nullptr || folderKids[i]->getOutput().getOutputName() != folderOuts[i])
+                       why << folderKids[i]->getName() << " is not back as it was; ";
+               while (tracks().size() > folderTracksBefore) edit()->deleteTrack (tracks().getLast());
+               folder = nullptr;
+               return why;
+           }, 900);
+        S ("Track List and Groups windows open: a track deleted is drawn at once as gone, never read after it went (the soak test's crash)", [this]
+           {
+               if (mc.trackListWindow == nullptr || ! mc.trackListWindow->isVisible()) invoke (Cmd::trackList);
+               if (mc.groupsListWindow == nullptr || ! mc.groupsListWindow->isVisible()) invoke (Cmd::groupsWindow);
+               linkTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (linkTracksBefore + 3);
+               mc.selectionManager.deselectAll();
+               tonkori::links::create (*edit(), { tracks()[linkTracksBefore], tracks()[linkTracksBefore + 1] }, {}, nullptr);
+           },
+           [this]
+           {
+               juce::String why;
+               auto* list = mc.trackListWindow != nullptr ? dynamic_cast<tracklistwindow::TrackList*> (mc.trackListWindow->getContentComponent()) : nullptr;
+               if (list == nullptr) return juce::String ("the Track List did not open");
+               if (list->rowsShown() != tracks().size()) why << "the list shows " << list->rowsShown() << " rows for " << tracks().size() << " tracks; ";
+               // delete two tracks (one in the group), then draw both windows before their refresh comes round
+               edit()->deleteTrack (tracks()[linkTracksBefore + 1]);
+               edit()->deleteTrack (tracks()[linkTracksBefore]);
+               for (auto* w : { mc.trackListWindow.get(), mc.groupsListWindow.get() })
+                   if (w != nullptr && w->getContentComponent() != nullptr)
+                   {
+                       auto* c = w->getContentComponent();
+                       auto img = c->createComponentSnapshot (c->getLocalBounds());
+                       juce::ignoreUnused (img);
+                   }
+               for (auto g : tonkori::links::groups (*edit())) tonkori::links::remove (*edit(), g, nullptr);
+               while (tracks().size() > linkTracksBefore) edit()->deleteTrack (tracks().getLast());
+               mc.trackListWindow->setVisible (false);
+               mc.groupsListWindow->setVisible (false);
+               return why;
+           }, 700);
+        S ("Keyboard shortcuts: in each of the four key sets, no key does two things", [] {},
+           []
+           {
+               juce::String why;
+               for (int p = 0; p < 4; ++p)
+               {
+                   std::map<juce::String, juce::String> owner;
+                   for (auto& d : commandTable())
+                       for (auto& k : tonkori::keys::keysFor ((tonkori::keys::Profile) p, d.name, d.keys))
+                       {
+                          #if ! JUCE_MAC
+                           // off the Mac, Cmd and Ctrl are one key, so two Mac keys can look the same here: the build Mac
+                           // checks those; here, the keys without either
+                           if (k.getModifiers().isCommandDown() || k.getModifiers().isCtrlDown()) continue;
+                          #endif
+                           const auto key = k.getTextDescription();
+                           if (auto it = owner.find (key); it != owner.end() && it->second != juce::String (d.name))
+                               why << tonkori::keys::profileNames()[p] << ": " << key << " is " << it->second << " and " << d.name << "; ";
+                           else owner[key] = d.name;
+                       }
+               }
+               return why;
+           }, 100);
+        S ("New Mix/Edit Group from two selected tracks (its dialog answered): moving one fader by 4 dB moves the other by 4 dB", [this]
+           {
+               linkTracksBefore = tracks().size();
+               edit()->getUndoManager().beginNewTransaction ("robot: link tracks");
+               edit()->ensureNumberOfAudioTracks (linkTracksBefore + 2);
+               linkKids.clear();
+               for (int i = 0; i < 2; ++i)
+               {
+                   linkKids.add (tracks()[linkTracksBefore + i]);
+                   linkKids[i]->insertWaveClip ("L", tone, { { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (3.0) }, {} }, false);
+               }
+               linkKids[1]->getVolumePlugin()->setVolumeDb (-6.0f);
+               mc.selectionManager.selectOnly (linkKids[0]);
+               mc.selectionManager.addToSelection (linkKids[1]);
+               invoke (Cmd::newLinkGroup);
+           },
+           [this]
+           {
+               auto gs = tonkori::links::groupsOf (*linkKids[0]);
+               if (gs.size() != 1 || tonkori::links::members (*edit(), gs[0]).size() != 2) return juce::String ("no group of the two tracks was made");
+               linkKids[0]->getVolumePlugin()->setVolumeDb (-4.0f);            // as the fader does: one change, with notification
+               const float other = linkKids[1]->getVolumePlugin()->getVolumeDb();
+               return std::abs (other - (-10.0f)) < 0.01f ? juce::String() : "the other fader went to " + juce::String (other, 2) + " dB, not -10 dB";
+           }, 1500);
+        S ("Mix group mute from a header button mutes both; an edit group selects the lined-up clip, and Delete removes both clips", [this]
+           {
+               if (auto* h = headerOf (linkKids[0]))
+                   if (auto* b = dynamic_cast<juce::Button*> (findChildById (h, "header.mute"))) b->triggerClick();
+           },
+           [this]
+           {
+               juce::String why;
+               for (auto* t : linkKids) if (! t->isMuted (false)) why << t->getName() << " is not muted; ";
+               if (auto* h = headerOf (linkKids[0]))
+                   if (auto* b = dynamic_cast<juce::Button*> (findChildById (h, "header.mute"))) b->triggerClick();     // (a click lands on the next message)
+               mc.selectionManager.selectOnly (linkKids[0]->getClips()[0]);
+               return why;
+           }, 900);
+        S ("Edit group: unmuting one unmutes both; the lined-up clip is selected with it, and Delete takes both", [this] {},
+           [this]
+           {
+               juce::String why;
+               for (auto* t : linkKids) if (t->isMuted (false)) why << t->getName() << " stayed muted; ";
+               if (linkKids[1]->getClips().isEmpty() || ! mc.selectionManager.isSelected (linkKids[1]->getClips()[0]))
+                   return why + "the clip on the other member was not selected";
+               if (why.isNotEmpty()) return why;
+               invoke (Cmd::deleteSel);
+               for (auto* t : linkKids) if (! t->getClips().isEmpty()) why << t->getName() << " still has its clip; ";
+               return why;
+           }, 900);
+        S ("Edit group: dragging one member's clip (not selected before) by 1 s moves the lined-up clip with it", [this]
+           {
+               edit()->getUndoManager().undo();                          // the clips back
+               mc.selectionManager.deselectAll();
+               auto* canvas = autoCanvas();
+               if (canvas == nullptr || linkKids[0]->getClips().isEmpty() || linkKids[1]->getClips().isEmpty()) return;
+               for (int i = 0; i < 2; ++i) linkStarts[i] = linkKids[i]->getClips()[0]->getPosition().getStart().inSeconds();
+               mc.view->mode = tui::EditMode::slip;
+               mc.view->scrollY = 0; mc.view->changed();
+               mc.arrange->resized();
+               const auto r = mc.arrange->getScreenBoundsOfClip (*linkKids[0]->getClips()[0]);
+               const auto at = canvas->getLocalPoint (nullptr, juce::Point<int> (r.getCentreX(), r.getBottom() - 8)).toFloat();
+               autoDown = at;
+               const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+               canvas->mouseDown (autoEvent (*canvas, at, mods));
+               const float dx = (float) mc.view->pixelsPerSecond * 1.0f;
+               for (int k = 1; k <= 8; ++k) canvas->mouseDrag (autoEvent (*canvas, at + juce::Point<float> (dx * k / 8.0f, 0.0f), mods));
+               autoLast = at + juce::Point<float> (dx, 0.0f);
+               autoRelease();
+           },
+           [this]
+           {
+               juce::String why;
+               for (int i = 0; i < 2; ++i)
+               {
+                   if (linkKids[i]->getClips().isEmpty()) { why << linkKids[i]->getName() << " has no clip; "; continue; }
+                   const double moved = linkKids[i]->getClips()[0]->getPosition().getStart().inSeconds() - linkStarts[i];
+                   if (std::abs (moved - 1.0) > 0.05) why << linkKids[i]->getName() << "'s clip moved " << juce::String (moved, 3) << " s; ";
+               }
+               return why;
+           }, 900);
+        S ("New VCA from Selected Tracks: a VCA track that lowers both by exactly 6 dB, their faders unmoved, with a strip in the Mixer", [this]
+           {
+               mc.selectionManager.selectOnly (linkKids[0]);
+               mc.selectionManager.addToSelection (linkKids[1]);
+               invoke (Cmd::newVca);
+               linkVca = nullptr;
+               for (auto* t : tracks()) if (tonkori::links::isVca (*t)) linkVca = t;
+               if (linkVca) linkVca->getVolumePlugin()->setVolumeDb (-6.0f);
+           },
+           [this]
+           {
+               if (linkVca == nullptr) return juce::String ("no VCA track was made");
+               juce::String why;
+               const float faders[] = { -4.0f, -10.0f };
+               for (int i = 0; i < 2; ++i)
+               {
+                   auto* g = tonkori::links::gainFor (*linkKids[i], *linkVca);
+                   if (g == nullptr) { why << linkKids[i]->getName() << " is not under the VCA; "; continue; }
+                   if (std::abs (g->getVolumeDb() + 6.0f) > 0.01f) why << linkKids[i]->getName() << " is lowered " << juce::String (-g->getVolumeDb(), 2) << " dB; ";
+                   if (std::abs (linkKids[i]->getVolumePlugin()->getVolumeDb() - faders[i]) > 0.01f) why << linkKids[i]->getName() << "'s fader moved; ";
+               }
+               if (! tonkori::groups::mixerTracks (*edit()).contains (linkVca)) why << "the VCA has no mixer strip; ";
+               if (auto* h = headerOf (linkVca); h == nullptr || ! h->isVisible()) why << "the VCA has no header; ";
+               // tidy: the VCA, the group and the two tracks go
+               edit()->deleteTrack (linkVca);
+               for (auto g : tonkori::links::groupsOf (*linkKids[0])) tonkori::links::remove (*edit(), g, nullptr);
+               while (tracks().size() > linkTracksBefore) edit()->deleteTrack (tracks().getLast());
+               linkVca = nullptr;
+               return why;
+           }, 1500);
+        S ("RecordLock on: Record makes no take and the transport does not record; off again, the session is as it was", [this]
+           {
+               lockClips = 0;
+               for (auto* t : tracks()) lockClips += t->getClips().size();
+               lockRecorded = false;
+               mc.selectionManager.selectOnly (tracks()[0]);
+               invoke (Cmd::recordLock);
+               invoke (Cmd::record);
+               lockRecorded = edit()->getTransport().isRecording();
+           },
+           [this]
+           {
+               const bool locked = tonkori::safe::transportLocked (*edit());
+               const bool recording = lockRecorded || edit()->getTransport().isRecording();
+               if (edit()->getTransport().isPlaying()) edit()->getTransport().stop (false, false);
+               int clips = 0;
+               for (auto* t : tracks()) clips += t->getClips().size();
+               invoke (Cmd::recordLock);
+               const bool off = ! tonkori::safe::transportLocked (*edit());
+               return locked && ! recording && clips == lockClips && off ? juce::String()
+                    : juce::String ("locked ") + (locked ? "yes" : "no") + ", recording " + (recording ? "yes" : "no") + ", clips " + juce::String (clips) + " (before " + juce::String (lockClips) + "), off again " + (off ? "yes" : "no");
+           }, 900);
+        S ("Record safe: Arm Selected Tracks leaves the track unarmed; with its arm locked, an unarmed track stays unarmed too", [this]
+           {
+               auto* t = tracks()[0];
+               mc.selectionManager.selectOnly (t);
+               tonkori::safe::setRecordSafe (*t, true, nullptr);
+               invoke (Cmd::armSelected);
+               lockRecorded = tonkori::safe::isArmed (*t);
+               tonkori::safe::setRecordSafe (*t, false, nullptr);
+               tonkori::safe::setArmLocked (*t, true, nullptr);
+               invoke (Cmd::armSelected);
+               lockRecorded = lockRecorded || tonkori::safe::isArmed (*t);
+               tonkori::safe::setArmLocked (*t, false, nullptr);
+           },
+           [this] { return lockRecorded ? juce::String ("the track was armed") : juce::String(); }, 600);
         S ("Separate Stems, Cancel while it runs: it stops within 10 s (it used to wait for the model and end the app), and nothing changes", [this]
            {
                stemCancelSecs = -1.0;
@@ -5274,18 +5716,18 @@ private:
                tracksAtMenu = tracks().size();
                firstPitch = tracks().indexOf (midiTrack);
                shown = rightClick (*h, { 30.0f, 10.0f });
-               chooseIn (shown, "Duplicate track");
+               chooseIn (shown, "Duplicate track...");
            },
            [this]
            {
-               const auto lacks = menuLacks (shown, "track.header", { "Capture MIDI", "Duplicate track", "Group Tracks", "Rename", "Delete track" });
+               const auto lacks = menuLacks (shown, "track.header", { "Capture MIDI", "Duplicate track...", "Comment...", "Group Tracks", "Rename", "Delete track" });
                if (lacks.isNotEmpty()) return lacks;
                const bool copied = tracks().size() == tracksAtMenu + 1 && firstPitch + 1 < tracks().size()
                                    && tracks()[firstPitch + 1]->getName() == tracks()[firstPitch]->getName() + " copy"
                                    && tracks()[firstPitch + 1]->getClips().size() == tracks()[firstPitch]->getClips().size();
                edit()->getUndoManager().undo();
                return copied && tracks().size() == tracksAtMenu ? juce::String() : juce::String ("no copy with its clips under it (or undo left it)");
-           }, 600);
+           }, 1200);
         S ("Show the mixer", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); }, [] { return juce::String(); }, 800);
         S ("Right-click a mixer fader: the channel's menu opens and the fader stays where it was", [this]
            {
