@@ -55,6 +55,7 @@ set(TONKORI_ENGINE_SOURCES
     src/exchange/OmfImport.cpp
     src/sync/SyncController.cpp
     src/stems/Separator.cpp
+    src/speech/Recognizer.cpp
     src/hw/TotalMix.cpp
     src/video/Video.cpp
     src/fx/FxRegistry.cpp
@@ -134,6 +135,31 @@ if (APPLE)
     target_link_libraries(tonkori_demucs PUBLIC "-framework Accelerate")
 endif()
 
+# Speech-to-Text: whisper.cpp (MIT) and its ggml (MIT), pinned in deps.lock, built static. On the Mac Whisper's
+# encoder runs on Core ML when its Core ML model is beside the weights, and falls back to the CPU otherwise; no Metal.
+set(WHISPER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/whisper.cpp)
+if (NOT EXISTS ${WHISPER_DIR}/include/whisper.h)
+    message(FATAL_ERROR "whisper.cpp missing: run scripts/fetch-deps.sh (CI does this automatically)")
+endif()
+set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)              # whisper.cpp's options take the values set here
+set(BUILD_SHARED_LIBS OFF)
+set(WHISPER_BUILD_TESTS OFF)
+set(WHISPER_BUILD_EXAMPLES OFF)
+set(WHISPER_BUILD_SERVER OFF)
+set(WHISPER_ALL_WARNINGS OFF)
+set(GGML_METAL OFF)
+set(GGML_NATIVE OFF)
+set(GGML_OPENMP OFF)
+if (APPLE)
+    set(WHISPER_COREML ON)
+    set(WHISPER_COREML_ALLOW_FALLBACK ON)
+endif()
+add_subdirectory(${WHISPER_DIR} ${CMAKE_BINARY_DIR}/whisper EXCLUDE_FROM_ALL)
+unset(BUILD_SHARED_LIBS)
+if (APPLE)
+    target_compile_definitions(whisper INTERFACE TONKORI_WHISPER_COREML=1)     # Tonkori's code knows Core ML is there
+endif()
+
 # Static FFmpeg (scripts/build-ffmpeg.sh), Rubber Band built from source by Tracktion.
 set(FFMPEG_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/ffmpeg-install)
 if (NOT EXISTS ${FFMPEG_DIR}/lib/libavformat.a)
@@ -190,6 +216,7 @@ function(tonkori_configure target)
         ${CMAKE_CURRENT_SOURCE_DIR}/libs/codec-deps/lib/libopus.a
         tonkori_libaaf
         tonkori_demucs
+        whisper
         z)
     if (APPLE)
         target_compile_options(${target} PRIVATE "-fno-aligned-allocation")

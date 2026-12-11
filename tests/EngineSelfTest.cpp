@@ -596,11 +596,20 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M36Tests.inc"
 #include "M37Tests.inc"
 #include "M38Tests.inc"
+#include "M52Tests.inc"
+#include "ImmersiveSceneTests.inc"
 // lane D: scripting and Extensions (groups 100 to 102)
 #include "ScriptingTests.inc"
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
+// lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
+#include "MidiControlTests.inc"
+// lane B: Speech-to-Text (group 93)
+#define TONKORI_SPEECH_ENGINE 1
+#include "SpeechTests.inc"
+// Build 52: MusicXML (lane C, group 97)
+#include "MusicXmlTests.inc"
 #include "StemBench.inc"
 
 //==============================================================================
@@ -970,6 +979,23 @@ int main (int argc, char* argv[])
                 std::cout << "[102] Extensions: the example loads and works; broken ones refused with their reasons; hooks and settings" << std::endl;
                 scripttest::extensions (engine, dir);
             }
+            if (all || only.contains ("69"))
+            {
+                std::cout << "[69] Build 52: the prompt's defaults and Build 51's conditional rows" << std::endl;
+                processtest::tests (engine, dir);
+                contenttest::tests (engine, dir);
+                mpetest::tests (engine, dir);
+                referencetest::tests (engine, dir);
+                takelayouttest::tests (engine, dir);
+                windowconfigtest::tests();
+                hwinserttest::tests (engine, dir);
+            }
+            // Tonkori Immersive (Builds 53 to 55), one group per phase: docs/PLAN-52-TO-55.md
+            if (all || only.contains ("70"))
+            {
+                std::cout << "[70] Tonkori Immersive, phase 1: the scene and the speaker layouts" << std::endl;
+                immersivescenetest::tests (engine, dir);
+            }
         };
         // lane B: recording and DSD
         auto recDsdGroups = [&] (bool all)
@@ -993,11 +1019,29 @@ int main (int argc, char* argv[])
                 recdsdtest::fieldTests (dir);
                 recdsdtest::fieldEngineTests (engine, dir);
             }
+            if (all || only.contains ("93"))
+            {
+                std::cout << "[93] Speech-to-Text: SHA-1, transcripts kept and searched, cuts in the quiet between words; Whisper on the CPU and Core ML; Separate Clip by Word bit-exact, one undo" << std::endl;
+                speechtest::coreTests (dir);
+                speechtest::recognitionTests (dir);
+                speechtest::sessionTests (engine, dir);
+            }
+        };
+        // lane D, Build 52 part: MIDI learn and MIDI clock out
+        auto midiControlGroups = [&] (bool all)
+        {
+            if (all || only.contains ("103"))
+            {
+                std::cout << "[103] MIDI learn and MIDI clock out: controls learnt and played on an Edit; 24 clocks a quarter note on the tempo map" << std::endl;
+                midicontroltest::tests (engine, dir);
+            }
         };
         if (! only.isEmpty())
         {
             fxGroups (false);
             recDsdGroups (false);
+            midiControlGroups (false);
+            if (only.contains ("97")) { std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl; musicxmltest::tests (engine, dir); }
             // the note-detection groups, alone (they otherwise run only in the full pass)
             if (only.contains ("21")) { std::cout << "[21] Tonkori Notes engine (pitch, notes, edits, rendering)" << std::endl; notesTests(); }
             if (only.contains ("23")) { std::cout << "[23] Convert melody / harmony / drums to MIDI" << std::endl; audioToMidiTests(); convertInEditTests (engine, dir); }
@@ -1052,6 +1096,9 @@ int main (int argc, char* argv[])
         tempoWarpTests (engine, dir);
         fxGroups (true);
         recDsdGroups (true);
+        midiControlGroups (true);
+        std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl;
+        musicxmltest::tests (engine, dir);
     }
 
     std::cout << "[16] Plug-in library (dedupe, versions, categories, search)" << std::endl;

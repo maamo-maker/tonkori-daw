@@ -6,6 +6,7 @@
 #include "midi/NoteVariation.h"
 #include "midi/MidiTools12.h"
 #include "midi/Chords.h"
+#include "midi/Mpe.h"
 #include "ui/Theme.h"
 #include "ui/Material.h"
 #include "ui/ContextMenu.h"
@@ -909,6 +910,24 @@ namespace tonkori::midiedit
                 // velocity bar inside the note
                 g.setColour (juce::Colours::black.withAlpha (0.25f));
                 g.fillRect (r.getX() + 2, r.getBottom() - 3.0f, (r.getWidth() - 4) * (float) n->getVelocity() / 127.0f, 1.5f);
+                // MPE: the note's own pitch bend, a line through it a row per semitone (a note bent up an octave reaches 12 rows up)
+                if (const auto bends = tonkori::mpe::bendPoints (*n); bends.size() > 1 || (bends.size() == 1 && std::abs (bends.front().second) > 0.01f))
+                {
+                    juce::Path line;
+                    const float mid = r.getCentreY(), x0 = r.getX();
+                    float lastY = mid - bends.front().second * s.rowH;
+                    line.startNewSubPath (x0 + (float) (bends.front().first * s.pxPerBeat), lastY);
+                    for (size_t i = 1; i < bends.size(); ++i)
+                    {
+                        const float x = x0 + (float) (bends[i].first * s.pxPerBeat), y = mid - bends[i].second * s.rowH;
+                        line.lineTo (x, lastY);                 // held until the next point (the engine steps between them)
+                        line.lineTo (x, y);
+                        lastY = y;
+                    }
+                    line.lineTo (r.getRight(), lastY);
+                    g.setColour (colours::onFill (c).withAlpha (0.85f));
+                    g.strokePath (line, juce::PathStrokeType (1.3f));
+                }
                 if (r.getWidth() > 26 && s.rowH >= 11)
                 {
                     g.setColour (colours::onFill (c));
@@ -1029,7 +1048,7 @@ namespace tonkori::midiedit
                 s.begin ("Duplicate notes");
                 std::set<te::MidiNote*> copies;
                 for (auto* x : s.selection())
-                    if (auto* c = s.seq().addNote (x->getNoteNumber(), x->getStartBeat(), x->getLengthBeats(), x->getVelocity(), x->getColour(), s.um()))
+                    if (auto* c = tonkori::mpe::copyNote (s.seq(), *x, x->getStartBeat(), s.um()))
                         copies.insert (c);
                 // keep moving the originals' positions via the copies: swap roles
                 s.selected = copies;

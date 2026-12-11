@@ -19,6 +19,7 @@
 #include "../model/GainLine.h"
 #include "../model/ClipEnvelopes.h"
 #include "../model/Takes.h"
+#include "../speech/SpeechEdit.h"
 #include "../model/Overwrite.h"
 #include "../model/Stretch.h"
 #include "../model/Crossfade.h"
@@ -439,23 +440,25 @@ public:
             // a plate per track: lit along its top, a shadow joint to the next; its colour is a
             // band let into the left edge; the selected one stands in the light
             material::fill (g, *this, getLocalBounds(), colours::panel, colours::schemeName);
+            washInColour (g);
             if (selected) { g.setColour (colours::selection.withMultipliedAlpha (1.6f)); g.fillRect (getLocalBounds()); }
             g.setColour (relief::lit (selected ? 1.6f : 0.9f));
-            g.fillRect (5.0f, 0.0f, (float) getWidth() - 5.0f, 1.0f);
-            relief::jointH (g, 5.0f, (float) getHeight() - 1.0f, (float) getWidth() - 5.0f);
-            const auto band = juce::Rectangle<float> (0.0f, 0.0f, 5.0f, (float) getHeight());
+            g.fillRect (bandWidth, 0.0f, (float) getWidth() - bandWidth, 1.0f);
+            relief::jointH (g, bandWidth, (float) getHeight() - 1.0f, (float) getWidth() - bandWidth);
+            const auto band = juce::Rectangle<float> (0.0f, 0.0f, bandWidth, (float) getHeight());
             g.setColour (track ? colourOf (*track) : colours::accent);
             g.fillRect (band);
             g.setGradientFill (juce::ColourGradient (relief::shade (0.55f), 0.0f, 0.0f, relief::shade (0.0f), 0.0f, 5.0f, false));
             g.fillRect (band.withHeight (5.0f));
             g.setColour (relief::shade (0.8f));
-            g.fillRect (5.0f, 0.0f, 1.0f, (float) getHeight());
+            g.fillRect (bandWidth, 0.0f, 1.0f, (float) getHeight());
         }
         else
         {
             material::fill (g, *this, getLocalBounds(), selected ? colours::panelHi : colours::panel, colours::schemeName);
+            washInColour (g);
             g.setColour (track ? colourOf (*track) : colours::accent);
-            g.fillRect (0, 0, 4, getHeight());
+            g.fillRect (0.0f, 0.0f, bandWidth, (float) getHeight());
             g.setColour (colours::line);
             g.drawHorizontalLine (getHeight() - 1, 0.0f, (float) getWidth());
         }
@@ -466,8 +469,8 @@ public:
             for (auto* gr = tonkori::groups::groupOf (*track); gr != nullptr && chain.size() < 32; gr = tonkori::groups::groupOf (*gr)) chain.insert (0, gr);
             for (int k = 0; k < chain.size(); ++k)
             {
-                g.setColour (colourOf (*chain[k]).withAlpha (0.85f));
-                g.fillRect (8.0f + (float) k * groupIndent, 0.0f, 3.0f, (float) getHeight());
+                g.setColour (colourOf (*chain[k]));
+                g.fillRect (bandWidth + 3.0f + (float) k * groupIndent, 0.0f, 4.0f, (float) getHeight());
             }
         }
         g.setColour (colours::textFaint);
@@ -479,7 +482,7 @@ public:
             g.setColour (colours::textDim);
             g.setFont (font (10.5f));
             g.drawText (juce::String (n) + (n == 1 ? " track" : " tracks") + (tonkori::groups::isFolded (*track) ? ", folded" : ""),
-                        14 + depth * groupIndent + 18, 27, getWidth() - 140, 16, juce::Justification::left);
+                        18 + depth * groupIndent + 18, 27, getWidth() - 140, 16, juce::Justification::left);
         }
         if (track && tonkori::power::isFrozen (*track))
         {
@@ -518,14 +521,14 @@ public:
             {
                 g.setColour (tonkori::links::suspended (track->edit) ? colours::textFaint : colours::accent.withAlpha (0.8f));
                 g.setFont (font (9.5f));
-                g.drawText (tags.joinIntoString (" \u00b7 "), 12 + depth * groupIndent, getHeight() - 14, getWidth() - 20 - depth * groupIndent, 12, juce::Justification::left, true);
+                g.drawText (tags.joinIntoString (" \u00b7 "), 18 + depth * groupIndent, getHeight() - 14, getWidth() - 26 - depth * groupIndent, 12, juce::Justification::left, true);
             }
         }
     }
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced (8, 4).withTrimmedLeft (2 + depth * groupIndent);
+        auto r = getLocalBounds().reduced (8, 4).withTrimmedLeft (6 + depth * groupIndent);
         auto top = r.removeFromTop (20);
         if (isGroup) { fold.setBounds (top.removeFromLeft (16)); top.removeFromLeft (2); }
         top.removeFromRight (isGroup ? 40 : 26);
@@ -703,7 +706,17 @@ private:
     tonkori::ui::FineSlider volume, pan;
     bool resizing = false, isBus = false, isGroup = false, isBasic = false, isVca = false;
     int depth = 0;
-    static constexpr int groupIndent = 9;
+    static constexpr int groupIndent = 10;
+    static constexpr float bandWidth = 10.0f;        // the track's colour along its left edge (was 4 to 5 px: too faint)
+
+    /** The whole header lightly in the track's colour, more so for a group, so the colours read at a glance. */
+    void washInColour (juce::Graphics& g)
+    {
+        if (track == nullptr) return;
+        const bool group = tonkori::groups::isGroup (*track);
+        g.setColour (colourOf (*track).withAlpha (group ? 0.32f : 0.14f));
+        g.fillRect (getLocalBounds().toFloat().withTrimmedLeft (bandWidth));
+    }
     FoldArrow fold;
     int startHeight = 0;
     ReorderDrag<TrackHeader> reorder;
@@ -3436,6 +3449,7 @@ private:
             drawGainLine (g, c, wave, alpha);
 
         if (! isTake) drawClipEnvelope (g, c, wave, alpha);
+        if (ac != nullptr && ! isTake) tonkori::speech::drawWords (g, vs.edit, *ac, wave, [this] (double s) { return vs.timeToX (te::TimePosition::fromSeconds (s)); }, alpha);
 
         g.setColour (selected ? colours::text : base.withAlpha (0.8f * alpha));
         g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, selected ? 1.6f : 1.0f);
@@ -4565,6 +4579,7 @@ private:
                 }
                 m.addSubMenu ("Source-destination", vs.commandMenu ({ "Set Source In", "Set Source Out", "Set Destination In", "Set Destination Out",
                                                                       "Source-Destination Edit (Overwrite)", "Source-Destination Edit (Insert)", "Clear Source-Destination Points" }));
+                m.addSubMenu ("Speech-to-Text", vs.commandMenu ({ "Transcribe Selected Clips", "Separate Clip by Word", "Transcript...", "Transcription Lane" }));
                 m.addSubMenu ("Field recorder", vs.commandMenu ({ "Expand Channels to New Tracks", "Expand Channels to New Tracks by Number",
                                                                   "Show Field Recorder Matches", "Choose Field Recordings Folder..." }));
             }
