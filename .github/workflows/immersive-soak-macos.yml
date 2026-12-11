@@ -60,7 +60,7 @@ jobs:
         timeout-minutes: 180
         run: |
           T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
-          export TONKORI_ONLY=79 TONKORI_SOAK_MINUTES="${{ github.event.inputs.minutes || '30' }}"
+          export TONKORI_ONLY=79 TONKORI_SOAK_MINUTES="${{ github.event.inputs.minutes || '30' }}" TONKORI_SOAK_STRICT=1
           echo "Soak: $TONKORI_SOAK_MINUTES minutes on $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) cores"
           "$T" 2>&1 | grep -vE "^(MIDI|Audio|Rebuilding|Wave |Default Wave|Settings file|Creating Default|Cleaning up)" | tee soak.txt
           echo "== failed checks:"; grep -E "^  FAIL" soak.txt || echo "(none)"
