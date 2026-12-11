@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../midi/Mpe.h"
 #include <JuceHeader.h>
 #include "Theme.h"
 #include "Material.h"
@@ -29,6 +30,8 @@ namespace tonkori::ui
         virtual int getZoomStep() = 0;         virtual void setZoomStep (int) = 0;            // 0..3: 100, 110, 125, 150 %
         virtual int getMaterialStep() = 0;     virtual void setMaterialStep (int) = 0;        // 0..2: Off, Subtle, Present
         virtual int getReliefStep() = 0;       virtual void setReliefStep (int) = 0;          // 0..2: Flat, Soft, Full
+        virtual juce::File getLibraryFolder() = 0; virtual void chooseLibraryFolder (std::function<void()> then) = 0;   // Build 52: the global library
+        virtual int getMpeMode (const juce::String& input) = 0; virtual void setMpeMode (const juce::String& input, int) = 0;   // 0..2: Auto, On, Off
     };
 
     //==============================================================================
@@ -445,6 +448,143 @@ namespace tonkori::ui
     };
 
     //==============================================================================
+    /** MIDI (Build 52): which inputs are MPE controllers. An MPE input keeps each note's channel, and records each note's
+        pitch bend, pressure and slide into the note; Auto knows the common MPE controllers by name. */
+    class MidiPage : public juce::Component, private juce::Timer
+    {
+    public:
+        explicit MidiPage (SettingsHost& h) : host (h)
+        {
+            title.setText ("MPE (per-note pitch bend, pressure and slide)", juce::dontSendNotification);
+            title.setColour (juce::Label::textColourId, colours::textDim);
+            addAndMakeVisible (title);
+            note.setText ("An MPE input passes each note's channel to the track's plug-ins as it is, and records each note's bend, "
+                          "pressure and slide into the note; its clips play back as MPE, starting with the MPE Configuration "
+                          "Message (15 note channels, 48 semitones of bend), so set the synth to MPE. Auto treats Seaboard, LUMI, "
+                          "LinnStrument, Osmose, Continuum and similar controllers as MPE.", juce::dontSendNotification);
+            note.setFont (font (11.5f));
+            note.setColour (juce::Label::textColourId, colours::textFaint);
+            note.setJustificationType (juce::Justification::topLeft);
+            addAndMakeVisible (note);
+            rebuild();
+            startTimer (1500);                 // inputs plugged in or out while the window is open
+        }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (14);
+            title.setBounds (r.removeFromTop (22));
+            r.removeFromTop (6);
+            for (auto& row : rows)
+            {
+                auto line = r.removeFromTop (26);
+                row->mode.setBounds (line.removeFromRight (160));
+                line.removeFromRight (8);
+                row->name.setBounds (line);
+                r.removeFromTop (4);
+            }
+            if (rows.empty()) none.setBounds (r.removeFromTop (24));
+            r.removeFromTop (10);
+            note.setBounds (r.removeFromTop (80));
+        }
+
+    private:
+        struct Row { juce::Label name; juce::ComboBox mode; };
+        SettingsHost& host;
+        juce::Label title, note, none;
+        std::vector<std::unique_ptr<Row>> rows;
+        juce::StringArray shown;
+
+        static juce::StringArray inputs (te::Engine& e)
+        {
+            juce::StringArray names;
+            for (auto& d : e.getDeviceManager().getMidiInDevices())
+                if (d != nullptr && d->getDeviceType() == te::InputDevice::physicalMidiDevice) names.add (d->getName());
+            return names;
+        }
+
+        void rebuild()
+        {
+            rows.clear();
+            shown = inputs (host.getEngine());
+            for (auto& n : shown)
+            {
+                auto row = std::make_unique<Row>();
+                row->name.setText (n, juce::dontSendNotification);
+                row->name.setColour (juce::Label::textColourId, colours::text);
+                const bool known = tonkori::mpe::isKnownController (n);
+                row->mode.addItem (known ? "Auto (MPE)" : "Auto (not MPE)", 1);
+                row->mode.addItem ("MPE", 2);
+                row->mode.addItem ("Not MPE", 3);
+                row->mode.setSelectedId (host.getMpeMode (n) + 1, juce::dontSendNotification);
+                row->mode.onChange = [this, n, box = &row->mode] { host.setMpeMode (n, box->getSelectedId() - 1); };
+                addAndMakeVisible (row->name);
+                addAndMakeVisible (row->mode);
+                rows.push_back (std::move (row));
+            }
+            none.setText ("No MIDI inputs connected.", juce::dontSendNotification);
+            none.setColour (juce::Label::textColourId, colours::textFaint);
+            addAndMakeVisible (none);
+            none.setVisible (rows.empty());
+            resized();
+        }
+
+        void timerCallback() override { if (inputs (host.getEngine()) != shown) rebuild(); }
+    };
+
+    //==============================================================================
+    /** Library (Build 52): the global library's folder. Sessions refer to what is in it where it lies; File > Save a
+        Copy with All Audio collects it. Window > Content Browser shows it. */
+    class LibraryPage : public juce::Component
+    {
+    public:
+        explicit LibraryPage (SettingsHost& h) : host (h)
+        {
+            label.setText ("Library folder", juce::dontSendNotification);
+            label.setColour (juce::Label::textColourId, colours::textDim);
+            addAndMakeVisible (label);
+            where.setFont (mono (12.0f));
+            where.setColour (juce::Label::textColourId, colours::text);
+            addAndMakeVisible (where);
+            choose.setButtonText ("Choose...");
+            choose.onClick = [this] { host.chooseLibraryFolder ([safe = juce::Component::SafePointer<LibraryPage> (this)] { if (safe != nullptr) safe->update(); }); };
+            reveal.setButtonText ("Reveal");
+            reveal.onClick = [this] { host.getLibraryFolder().revealToUser(); };
+            addAndMakeVisible (choose);
+            addAndMakeVisible (reveal);
+            note.setText ("Audio, MIDI and library items (clip groups, track and mixer presets) live here, in folders of your own. "
+                          "Window > Content Browser shows them. A session refers to what it uses from here and does not copy it; "
+                          "File > Save a Copy with All Audio collects everything a session uses beside the copy.", juce::dontSendNotification);
+            note.setFont (font (11.5f));
+            note.setColour (juce::Label::textColourId, colours::textFaint);
+            note.setJustificationType (juce::Justification::topLeft);
+            addAndMakeVisible (note);
+            update();
+        }
+
+        void update() { where.setText (host.getLibraryFolder().getFullPathName(), juce::dontSendNotification); }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (14);
+            auto row = r.removeFromTop (26);
+            label.setBounds (row.removeFromLeft (120));
+            reveal.setBounds (row.removeFromRight (80));
+            row.removeFromRight (6);
+            choose.setBounds (row.removeFromRight (90));
+            row.removeFromRight (8);
+            where.setBounds (row);
+            r.removeFromTop (12);
+            note.setBounds (r.removeFromTop (70));
+        }
+
+    private:
+        SettingsHost& host;
+        juce::Label label, where, note;
+        juce::TextButton choose, reveal;
+    };
+
+    //==============================================================================
     /** Appearance: the three Auto choices and the eight schemes, each drawn in its own colours with
         its track clavier and its measured text contrast. Click a row to use it. */
     class AppearancePage : public juce::Component
@@ -698,6 +838,11 @@ namespace tonkori::ui
             addTab ("Shortcuts", bg, new ShortcutsPage (h), true);
             addTab ("Editing & transport", bg, new EditingPage (h), true);
             addTab ("Appearance", bg, new AppearancePage (h), true);
+            addTab ("MIDI", bg, new MidiPage (h), true);
+            addTab ("Library", bg, new LibraryPage (h), true);
+            setTabBarDepth (34);
+            // tabs keep their width: a window too narrow for all of them lists the rest under the bar's » button
+            getTabbedButtonBar().setMinimumTabScaleFactor (1.0);
             setCurrentTabIndex (initialTab);
             setSize (980, 760);
         }

@@ -45,6 +45,7 @@
 #include "dsd/DsdExport.h"
 #include "dsd/DsdSession.h"
 #include "ui/RecordersWindow.h"
+#include "ui/TranscriptPanel.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
 #include "PluginScanner.h"
@@ -57,6 +58,8 @@
 #include "model/LinkGroups.h"
 #include "model/Scrub.h"
 #include "engine/LinkSync.h"
+#include "model/ContentBrowser.h"
+#include "model/WindowConfigs.h"
 #include "model/AutoModes.h"
 #include "model/BatchRename.h"
 #include "model/StemPoly.h"
@@ -138,11 +141,11 @@ namespace Cmd
         // Plug-ins and tracks (build 5)
         pluginSearch, pluginScanNew, pluginRescanAll, pluginRetryFailed, insertInstrumentTrack, goToStart,
         meterBridge, findSimilar, nextSimilar, prevSimilar, clearSimilar,
-        sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear,
+        sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear, sdTakeLayout,
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, recordLock, soloLatching, soloExclusive, soloMomentary, soloAfl, soloPfl, soloListenOutput, takeNote, takeLog,
         // build 9
         melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
-        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, beatDetective, takeAutoSnapshot, recallAutoSnapshot, deleteAutoSnapshot, exportMulti, abletonLink, computeSpotPositions, insertLibraryItem, clipListWindow, replaceClip, saveTrackPreset, recallTrackPreset, saveMixerPreset, recallMixerPreset, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
+        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, beatDetective, takeAutoSnapshot, recallAutoSnapshot, deleteAutoSnapshot, exportMulti, abletonLink, computeSpotPositions, processWithPlugin, revertUnprocessed, contentBrowser, playAsMpe, referenceStrip, referenceAB, insertLibraryItem, clipListWindow, replaceClip, saveTrackPreset, recallTrackPreset, saveMixerPreset, recallMixerPreset, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
         exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
@@ -199,6 +202,13 @@ namespace Cmd
     {
         midiLearnWindow = 0x5a00, midiLearnOnOff, midiClockOut
     };
+    // Speech-to-Text (Build 52, lane B)
+    enum : juce::CommandID { transcribeClips = 0x5810, separateByWord, transcriptWindow, findInTranscripts, transcriptLane };
+    // Window configurations (Build 52): Recall 1 to 10, Store 1 to 10
+    enum : juce::CommandID { windowConfigRecall1 = 0x5b00, windowConfigStore1 = 0x5b10 };
+
+    // MusicXML (Build 52, lane C): numbered in lane C's block
+    enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
     // Build 56: control surfaces (HUI, Mackie Control)
     enum : juce::CommandID
     {
@@ -310,6 +320,12 @@ private:
     void setMaterialStep (int) override;
     int getReliefStep() override;
     void setReliefStep (int) override;
+    juce::File getLibraryFolder() override;
+    void chooseLibraryFolder (std::function<void()> then) override;
+    int getMpeMode (const juce::String& input) override;
+    void setMpeMode (const juce::String& input, int) override;
+    void applyMpeInputs();                                     // Build 52: Settings > MIDI on every MIDI input
+    bool transportWasPlaying = false;                          // to send MPE configuration when the transport starts
     void applyReadingPrefs();               // text size, zoom and material, from the preferences
     void rebuildInterface();                // after a text size change: every panel made again at the new size
     te::Engine engine { ProjectInfo::projectName, std::make_unique<TonkoriUIBehaviour>(),
@@ -517,6 +533,15 @@ private:
     void chooseFieldFolder();
     juce::PopupMenu fieldRecorderMenu();
     juce::Array<te::WaveAudioClip*> fieldGuideClips();
+    // Speech-to-Text (Clip > Speech-to-Text; MainSpeech.inc)
+    std::unique_ptr<ToolWindow> transcriptWindow;
+    tonkori::ui::TranscriptPanel* transcriptPanel = nullptr;
+    const tonkori::speech::Model& speechModelChosen();
+    void fetchSpeechModel (const tonkori::speech::Model&, std::function<void()> then);
+    void transcribeSelectedClips();
+    void separateSelectedByWord();
+    void showTranscript (bool focusSearch);
+    juce::PopupMenu speechMenu();
     tonkori::audio::ClockWatch clockWatch;
     struct TransportSample { juce::int64 deviceSample; double seconds; bool playing; };
     std::deque<TransportSample> transportHistory;
@@ -589,6 +614,7 @@ private:
     void saveSessionAs();
     void exportAudio();
     void importAudio();
+    void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
     void showPluginList();
@@ -628,6 +654,9 @@ private:
     std::unique_ptr<ToolWindow> trackListWindow;
     std::unique_ptr<ToolWindow> groupsListWindow;
     std::unique_ptr<ToolWindow> clipListToolWindow;
+    std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
+    std::unique_ptr<ToolWindow> referenceWindow;               // Window > Reference Strip (Build 52)
+    bool refWasPlaying = false; double refLastPos = 0, refLastTick = 0;
     void showClipList();
     void replaceSelectedClips();
     std::unique_ptr<tonkori::links::Follower> linkFollower;     // mix and edit groups and VCAs, while a session is open
@@ -639,6 +668,19 @@ private:
     void takeAutomationSnapshot();
     void exportMixInSeveralFormats();
     void computeSpotMicPositions();
+    void processWithPlugin();
+    void runProcessWithPlugin (juce::Array<te::EditItemID> clips, bool ownProcess);
+    void clearProcessChain();
+    void showContentBrowser();
+    void showReferenceStrip();
+    tonkori::windowconfigs::List windowConfigs();                                  // Build 52: MainWindowConfigs.inc
+    tonkori::windowconfigs::Config currentWindowConfig (int slot, const juce::String& name);
+    void storeWindowConfig (int slot);
+    void recallWindowConfig (int slot);
+    void addWindowConfigMenu (juce::PopupMenu&);
+    void loadReference (const juce::File&, double offsetSeconds, bool matching);   // the session's reference (TKREFERENCE)
+    void followReference();                                                        // the main timer: sync and loudness match
+    void insertFromLibrary (const tonkori::content::Entry&);
     void showAutomationVersions (bool toDelete);
     void showInsertFromLibrary();
     void showLibraryMenu (const juce::String& kind, const juce::String& header, std::function<void (juce::ValueTree)> apply);
@@ -647,6 +689,10 @@ private:
 public:
     std::unique_ptr<tonkori::scrub::Shuttle> shuttle;   // the keypad's shuttle (Ctrl + keypad), made on first use
     std::unique_ptr<tonkori::linksync::Sync> abletonLinkSync;   // Transport > Ableton Link (off by default)
+    // Clip > Process with Plug-in: a chain of its own (no track plays it) holding the plug-in while it is set
+    juce::ValueTree processChainState { "TKPROCESSCHAIN" };
+    std::unique_ptr<te::PluginList> processChain;
+    juce::Component::SafePointer<juce::DialogWindow> processPanel;
     std::unique_ptr<tonkori::automodes::Pass> autoPass;  // a Latch, Write or Trim pass while the transport plays
     bool passWasPlaying = false;
     double passLastPosition = 0.0;
