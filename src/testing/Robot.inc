@@ -5056,6 +5056,7 @@ private:
     te::AudioTrack* pinA = nullptr; te::AudioTrack* pinB = nullptr; te::AudioTrack* pinHidden = nullptr;
     te::AudioTrack* folder = nullptr; juce::Array<te::AudioTrack*> folderKids; juce::StringArray folderOuts; int folderTracksBefore = 0;
     juce::Array<te::AudioTrack*> linkKids; int linkTracksBefore = 0; te::AudioTrack* linkVca = nullptr; double linkStarts[2] {};
+    juce::Array<te::AudioTrack*> cgTracks; int cgTracksBefore = 0; double cgStarts[3] {};
     juce::String pinFails;
     bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
@@ -5520,6 +5521,114 @@ private:
                linkVca = nullptr;
                return why;
            }, 1500);
+        S ("Clip > Group Clips: three clips on three tracks become one group", [this]
+           {
+               cgTracksBefore = tracks().size();
+               edit()->getUndoManager().beginNewTransaction ("robot: clip group tracks");
+               edit()->ensureNumberOfAudioTracks (cgTracksBefore + 3);
+               cgTracks.clear();
+               mc.selectionManager.deselectAll();
+               for (int i = 0; i < 3; ++i)
+               {
+                   cgTracks.add (tracks()[cgTracksBefore + i]);
+                   cgStarts[i] = 1.0 + 0.5 * i;
+                   if (auto c = cgTracks[i]->insertWaveClip ("G" + juce::String (i), tone, { { te::TimePosition::fromSeconds (cgStarts[i]), te::TimePosition::fromSeconds (cgStarts[i] + 2.0) }, {} }, false))
+                       mc.selectionManager.addToSelection (c.get());
+               }
+               invoke (Cmd::groupClips);
+           },
+           [this]
+           {
+               juce::StringArray ids;
+               for (auto* t : cgTracks) for (auto* c : t->getClips()) ids.addIfNotAlreadyThere (tonkori::clipgroups::idOf (*c));
+               return ids.size() == 1 && ids[0].isNotEmpty() ? juce::String() : "the clips carry " + juce::String (ids.size()) + " group ids";
+           }, 700);
+        S ("Clip group: dragging one clip (not selected before) by 1 s with the mouse moves all three", [this]
+           {
+               mc.selectionManager.deselectAll();
+               auto* canvas = autoCanvas();
+               if (canvas == nullptr || cgTracks[1]->getClips().isEmpty()) return;
+               mc.view->mode = tui::EditMode::slip;
+               mc.view->scrollY = 0; mc.view->changed();
+               mc.arrange->resized();
+               const auto r = mc.arrange->getScreenBoundsOfClip (*cgTracks[1]->getClips()[0]);
+               const auto at = canvas->getLocalPoint (nullptr, juce::Point<int> (r.getCentreX(), r.getBottom() - 8)).toFloat();
+               autoDown = at;
+               const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+               canvas->mouseDown (autoEvent (*canvas, at, mods));
+               const float dx = (float) mc.view->pixelsPerSecond * 1.0f;
+               for (int k = 1; k <= 8; ++k) canvas->mouseDrag (autoEvent (*canvas, at + juce::Point<float> (dx * k / 8.0f, 0.0f), mods));
+               autoLast = at + juce::Point<float> (dx, 0.0f);
+               autoRelease();
+           },
+           [this]
+           {
+               juce::String why;
+               for (int i = 0; i < 3; ++i)
+               {
+                   if (cgTracks[i]->getClips().isEmpty()) { why << "track " << i << " lost its clip; "; continue; }
+                   const double moved = cgTracks[i]->getClips()[0]->getPosition().getStart().inSeconds() - cgStarts[i];
+                   if (std::abs (moved - 1.0) > 0.05) why << "clip " << i << " moved " << juce::String (moved, 3) << " s; ";
+               }
+               return why;
+           }, 900);
+        S ("Clip group: Split at the insert marker on one clip splits all three; the pieces after it are a group of their own", [this]
+           {
+               mc.setInsertMarker (te::TimePosition::fromSeconds (3.6));
+               if (! cgTracks[0]->getClips().isEmpty()) mc.selectionManager.selectOnly (cgTracks[0]->getClips()[0]);
+               invoke (Cmd::splitClip);
+           },
+           [this]
+           {
+               int clips = 0;
+               juce::StringArray ids;
+               for (auto* t : cgTracks) for (auto* c : t->getClips()) { ++clips; ids.addIfNotAlreadyThere (tonkori::clipgroups::idOf (*c)); }
+               return clips == 6 && ids.size() == 2 && ! ids.contains ({}) ? juce::String()
+                    : juce::String (clips) + " clips in " + juce::String (ids.size()) + " groups";
+           }, 700);
+        S ("Save Clip Group to Library (its dialog answered): in the session's library and the shared folder", [this]
+           {
+               tonkori::library::sharedFolderOverride() = out.getChildFile ("library");
+               if (! cgTracks[0]->getClips().isEmpty()) mc.selectionManager.selectOnly (cgTracks[0]->getClips()[0]);
+               invoke (Cmd::saveClipGroup);
+           },
+           [this]
+           {
+               auto items = tonkori::library::items (*edit(), tonkori::clipgroups::libraryKind);
+               const auto files = out.getChildFile ("library").findChildFiles (juce::File::findFiles, false, "*.tkitem");
+               return items.size() == 1 && files.size() == 1 ? juce::String()
+                    : juce::String (items.size()) + " items in the session, " + juce::String (files.size()) + " in the shared folder";
+           }, 1200);
+        S ("Clip > Insert from Library: the group lands at the insert marker, from the chosen track down, at the same offsets, as a new group", [this]
+           {
+               mc.setInsertMarker (te::TimePosition::fromSeconds (20.0));
+               mc.selectionManager.selectOnly (cgTracks[0]);
+               librarymenu::hook() = [this] (const juce::PopupMenu& m)
+               {
+                   librarymenu::hook() = nullptr;
+                   const juce::PopupMenu menu (m);
+                   juce::MessageManager::callAsync ([this, menu] { runMenuItem (menu, "Clip group"); });
+               };
+               invoke (Cmd::insertLibraryItem);
+           },
+           [this]
+           {
+               librarymenu::hook() = nullptr;
+               juce::String why;
+               juce::Array<te::Clip*> late;
+               for (auto* t : cgTracks) for (auto* c : t->getClips()) if (c->getPosition().getStart().inSeconds() >= 19.9) late.add (c);
+               if (late.size() != 3) why << late.size() << " clips inserted; ";
+               for (int i = 0; i < late.size() && i < 3; ++i)
+               {
+                   const double expect = 20.0 + 0.5 * cgTracks.indexOf (dynamic_cast<te::AudioTrack*> (late[i]->getTrack()));
+                   if (std::abs (late[i]->getPosition().getStart().inSeconds() - expect) > 0.01) why << "a clip at " << juce::String (late[i]->getPosition().getStart().inSeconds(), 2) << " s; ";
+               }
+               if (late.size() == 3 && (tonkori::clipgroups::idOf (*late[0]).isEmpty() || tonkori::clipgroups::idOf (*late[0]) != tonkori::clipgroups::idOf (*late[2])))
+                   why << "the inserted clips are not one group; ";
+               while (tracks().size() > cgTracksBefore) edit()->deleteTrack (tracks().getLast());
+               for (auto v : tonkori::library::items (*edit())) tonkori::library::remove (*edit(), v, nullptr);
+               return why;
+           }, 1200);
         S ("RecordLock on: Record makes no take and the transport does not record; off again, the session is as it was", [this]
            {
                lockClips = 0;

@@ -935,6 +935,12 @@ int main (int argc, char* argv[])
                 linktest::tests (engine, dir);
                 renderreadytest::tests (engine, dir);
             }
+            if (all || only.contains ("68"))
+            {
+                std::cout << "[68] Build 51: libraries, presets and delivery" << std::endl;
+                librarytest::tests (engine, dir);
+                clipgrouptest::tests (engine, dir);
+            }
         };
         if (! only.isEmpty())
         {

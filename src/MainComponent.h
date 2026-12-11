@@ -136,7 +136,7 @@ namespace Cmd
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, recordLock, soloLatching, soloExclusive, soloMomentary, soloAfl, soloPfl, soloListenOutput, takeNote, takeLog,
         // build 9
         melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
-        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
+        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, insertLibraryItem, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
         exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
@@ -566,6 +566,8 @@ private:
     void showGroupsWindow();
     bool renderSourcesReady (const juce::String& what);       // every clip's reversed or stretched copy made before a render
     void newLinkGroupFromSelection();
+    void saveClipGroupToLibrary();
+    void showInsertFromLibrary();
 public:
     std::unique_ptr<tonkori::scrub::Shuttle> shuttle;   // the keypad's shuttle (Ctrl + keypad), made on first use
     std::unique_ptr<tonkori::automodes::Pass> autoPass;  // a Latch, Write or Trim pass while the transport plays

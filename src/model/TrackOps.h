@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "ClipGroups.h"
 #include "TempoWarp.h"
 
 namespace te = tracktion;
@@ -70,6 +71,13 @@ namespace tonkori::trackops
                     if (! o.ara && ac->isUsingARA())
                         ac->setTimeStretchMode (te::TimeStretcher::defaultMode);
                 }
+        // its clips in clip groups form groups of their own, apart from the original track's (build 51)
+        if (auto* ct = dynamic_cast<te::ClipTrack*> (copy.get()))
+        {
+            juce::Array<te::Clip*> clips;
+            for (auto* c : ct->getClips()) clips.add (c);
+            clipgroups::regroup (clips, um);
+        }
         return copy;
     }
 

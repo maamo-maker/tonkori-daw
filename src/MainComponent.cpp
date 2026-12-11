@@ -122,6 +122,10 @@ namespace
             { Cmd::newLinkGroup,  "New Mix/Edit Group from Selected Tracks...", "Track", { KP ('g', cmdKey | shiftKey | altKey, 0) } },
             { Cmd::suspendGroups, "Suspend All Groups",      "Track", {} },
             { Cmd::newVca,        "New VCA from Selected Tracks", "Track", {} },
+            { Cmd::groupClips,    "Group Clips",             "Clip", { KP ('g', cmdKey | ctrlKey, 0) } },
+            { Cmd::ungroupClips,  "Ungroup Clips",           "Clip", { KP ('g', cmdKey | ctrlKey | shiftKey, 0) } },
+            { Cmd::saveClipGroup, "Save Clip Group to Library...", "Clip", {} },
+            { Cmd::insertLibraryItem, "Insert from Library...", "Clip", {} },
             { Cmd::autoModeRead,  "Automation Mode: Read",  "Transport", {} },
             { Cmd::autoModeTouch, "Automation Mode: Touch", "Transport", {} },
             { Cmd::autoModeLatch, "Automation Mode: Latch", "Transport", {} },
@@ -4192,6 +4196,10 @@ void MainComponent::pasteAtCursor()
     auto rangeTracks = getRangeTracks();
     opts.startTrack = (view && view->timeSelection && ! rangeTracks.isEmpty()) ? rangeTracks.getFirst() : getTargetTrack();
     content->pasteIntoEdit (opts);
+    // pasted clips of a clip group form a group of their own (the paste selects what it made)
+    juce::Array<te::Clip*> pasted;
+    for (auto* c : selectionManager.getItemsOfType<te::Clip>()) pasted.add (c);
+    tonkori::clipgroups::regroup (pasted, &edit->getUndoManager());
 }
 
 void MainComponent::duplicateSelection()
@@ -4208,6 +4216,9 @@ void MainComponent::duplicateSelection()
             auto rt = getRangeTracks();
             opts.startTrack = rt.isEmpty() ? getTargetTrack() : rt.getFirst();
             content->pasteIntoEdit (opts);
+            juce::Array<te::Clip*> pasted;
+            for (auto* c : selectionManager.getItemsOfType<te::Clip>()) pasted.add (c);
+            tonkori::clipgroups::regroup (pasted, &edit->getUndoManager());
             view->timeSelection = te::TimeRange (range.getEnd(), range.getEnd() + range.getLength());
             view->changed();
         }
@@ -4228,6 +4239,11 @@ void MainComponent::duplicateSelection()
             n->setStart (c->getPosition().getStart() + offset, false, true);
             newOnes.add (n.get());
         }
+    {
+        juce::Array<te::Clip*> made;
+        for (auto* n : newOnes.getItemsOfType<te::Clip>()) made.add (n);
+        tonkori::clipgroups::regroup (made, &edit->getUndoManager());
+    }
 
     selectionManager.select (newOnes);
 }
@@ -4483,7 +4499,7 @@ void MainComponent::splitAtCursor()
                 if (auto* ct = dynamic_cast<te::ClipTrack*> (tr))
                     for (auto* c : mainClips (*ct))
                         if (c->getPosition().time.contains (t) && c->getPosition().getStart() != t) targets.add (c);
-            if (! targets.isEmpty()) te::splitClips (targets, t);
+            if (! targets.isEmpty()) tonkori::clipgroups::split (*edit, targets, t, &edit->getUndoManager());
         }
         return;
     }
@@ -4504,7 +4520,7 @@ void MainComponent::splitAtCursor()
     }
 
     if (! targets.isEmpty())
-        selectionManager.select (te::splitClips (targets, pos));
+        selectionManager.select (tonkori::clipgroups::split (*edit, targets, pos, &edit->getUndoManager()));
 }
 
 void MainComponent::insertSilence()
@@ -5139,6 +5155,79 @@ namespace groupswindow
             });
         }
     };
+}
+
+void MainComponent::saveClipGroupToLibrary()
+{
+    if (edit == nullptr) return;
+    juce::String id;
+    for (auto* c : getSelectedClips()) if ((id = tonkori::clipgroups::idOf (*c)).isNotEmpty()) break;
+    if (id.isEmpty()) { statusBar.flashMessage ("Select a grouped clip (Clip > Group Clips first)"); return; }
+    auto* aw = new juce::AlertWindow ("Save Clip Group to Library", "The group's clips, with their places, go into this session's library and into "
+                                      + tonkori::library::sharedFolder().getFullPathName() + ", so other sessions can insert it.",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    aw->addTextEditor ("name", "Clip group " + juce::String (tonkori::library::items (*edit, tonkori::clipgroups::libraryKind).size() + 1), "Name");
+    aw->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), aw, id] (int ok)
+    {
+        if (ok == 0 || safe == nullptr || safe->edit == nullptr) return;
+        auto& e = *safe->edit;
+        e.getUndoManager().beginNewTransaction ("Save clip group to library");
+        auto item = tonkori::clipgroups::saveToLibrary (e, id, aw->getTextEditorContents ("name").trim(), &e.getUndoManager());
+        if (! item.isValid()) return;
+        const auto shared = tonkori::library::exportItem (e, item, tonkori::library::sharedFolder());
+        safe->statusBar.flashMessage ("Saved " + item[tonkori::library::nameProp].toString()
+                                      + (shared.existsAsFile() ? " to the library (this session and " + shared.getParentDirectory().getFileName() + ")" : " to this session's library"));
+    }), true);
+}
+
+namespace librarymenu { inline std::function<void (const juce::PopupMenu&)>& hook() { static std::function<void (const juce::PopupMenu&)> h; return h; } }
+
+void MainComponent::showInsertFromLibrary()
+{
+    if (edit == nullptr) return;
+    namespace lib = tonkori::library;
+    auto* target = dynamic_cast<te::AudioTrack*> (getTargetTrack());
+    if (target == nullptr) { statusBar.flashMessage ("Select the track the clips should start on"); return; }
+    const auto at = cursor();
+    // each item inserts at the insert marker, from the chosen track down; a shared item is copied into the session first
+    auto insert = [safe = juce::Component::SafePointer<MainComponent> (this), at, trackId = target->itemID] (std::function<juce::ValueTree (te::Edit&, juce::String&)> getItem)
+    {
+        if (safe == nullptr || safe->edit == nullptr) return;
+        auto& e = *safe->edit;
+        auto* track = dynamic_cast<te::AudioTrack*> (te::findTrackForID (e, trackId));
+        if (track == nullptr) return;
+        e.getUndoManager().beginNewTransaction ("Insert from library");
+        juce::String error;
+        auto item = getItem (e, error);
+        if (! item.isValid()) { safe->statusBar.flashMessage ("Insert from Library: " + error); return; }
+        auto made = tonkori::clipgroups::insertPayload (e, lib::payloadOf (item), at, *track, &e.getUndoManager());
+        te::SelectableList sel;
+        for (auto* c : made) sel.add (c);
+        safe->selectionManager.select (sel);
+        safe->statusBar.flashMessage (item[lib::nameProp].toString() + ": " + juce::String (made.size()) + " clips inserted, grouped");
+        if (safe->view) safe->view->changed();
+    };
+    juce::PopupMenu m;
+    m.addSectionHeader ("Insert at the insert marker, from " + target->getName() + " down");
+    juce::StringArray names;
+    for (auto& v : lib::items (*edit, tonkori::clipgroups::libraryKind))
+    {
+        names.add (v[lib::nameProp].toString());
+        const auto id = v[lib::idProp].toString();
+        m.addItem (v[lib::nameProp].toString(), [insert, id] { insert ([id] (te::Edit& e, juce::String& err) { auto it = lib::find (e, id); if (! it.isValid()) err = "that item is gone"; return it; }); });
+    }
+    bool sharedAny = false;
+    for (auto& f : lib::sharedFolder().findChildFiles (juce::File::findFiles, false, juce::String ("*") + lib::fileExtension))
+    {
+        if (names.contains (f.getFileNameWithoutExtension())) continue;
+        if (! sharedAny) { m.addSeparator(); sharedAny = true; }
+        m.addItem (f.getFileNameWithoutExtension() + "  (shared library)", [insert, f] { insert ([f] (te::Edit& e, juce::String& err) { return lib::importItem (e, f, &e.getUndoManager(), &err); }); });
+    }
+    if (names.isEmpty() && ! sharedAny) m.addItem ("The library is empty: Clip > Save Clip Group to Library... adds to it", false, false, [] {});
+    if (auto& h = librarymenu::hook()) { h (m); return; }
+    m.showMenuAsync ({});
 }
 
 void MainComponent::showGroupsWindow()
@@ -6602,6 +6691,29 @@ bool MainComponent::perform (const InvocationInfo& info)
         }
         case Cmd::trackList: showTrackList(); break;
         case Cmd::groupsWindow: showGroupsWindow(); break;
+        case Cmd::groupClips:
+        {
+            auto clips = getSelectedClips();
+            if (clips.size() < 2) { statusBar.flashMessage ("Select two or more clips to group (they can be on different tracks)"); break; }
+            edit->getUndoManager().beginNewTransaction ("Group clips");
+            tonkori::clipgroups::ungroup (*edit, clips, &edit->getUndoManager());
+            tonkori::clipgroups::group (clips, &edit->getUndoManager());
+            statusBar.flashMessage (juce::String (clips.size()) + " clips grouped: they move, split, copy and delete as one. Ctrl Shift Cmd G ungroups.");
+            if (view) view->changed();
+            break;
+        }
+        case Cmd::ungroupClips:
+        {
+            auto clips = getSelectedClips();
+            if (clips.isEmpty()) break;
+            edit->getUndoManager().beginNewTransaction ("Ungroup clips");
+            tonkori::clipgroups::ungroup (*edit, clips, &edit->getUndoManager());
+            statusBar.flashMessage ("Ungrouped: each clip moves on its own again");
+            if (view) view->changed();
+            break;
+        }
+        case Cmd::saveClipGroup:     saveClipGroupToLibrary(); break;
+        case Cmd::insertLibraryItem: showInsertFromLibrary(); break;
         case Cmd::newLinkGroup: newLinkGroupFromSelection(); break;
         case Cmd::suspendGroups:
             tonkori::links::setSuspended (*edit, ! tonkori::links::suspended (*edit));
@@ -6799,6 +6911,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 2:   // Clip
         {
             add (m, { Cmd::rename, Cmd::batchRename, Cmd::deactivate, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
+            add (m, { Cmd::groupClips, Cmd::ungroupClips, Cmd::saveClipGroup, Cmd::insertLibraryItem }); m.addSeparator();
             add (m, { Cmd::overwriteOnDrop }); m.addSeparator();
             juce::PopupMenu fadesMenu;
             add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();

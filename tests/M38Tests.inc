@@ -12,6 +12,8 @@
 #include "../src/model/AutoModes.h"
 #include "../src/model/LinkGroups.h"
 #include "../src/engine/RenderReady.h"
+#include "../src/model/Library.h"
+#include "../src/model/ClipGroups.h"
 #include "../src/ui/GenericPluginEditor.h"
 #include "../src/ui/PluginMenu.h"
 
@@ -1357,5 +1359,142 @@ namespace renderreadytest
         const double took = juce::Time::getMillisecondCounterHiRes() - t1;
         std::cout << "        a render whose copy cannot be made: stopped after " << (int) took << " ms, file " << (made.existsAsFile() ? "written" : "none") << std::endl;
         check (! made.existsAsFile() && took < 10000.0, "Render readiness: a render whose clip copy never comes stops after its limit (patch 0014), with no file");
+    }
+}
+
+namespace librarytest
+{
+    // Build 51, row 1: save two items, reopen, recall both; an item recalled in another session loads without missing files
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace lib = tonkori::library;
+        const auto folderA = dir.getChildFile ("lib-a"), folderB = dir.getChildFile ("lib-b"), shared = dir.getChildFile ("lib-shared");
+        for (auto f : { folderA, folderB, shared }) { f.deleteRecursively(); f.createDirectory(); }
+        const auto fileA = folderA.getChildFile ("A.tracktionedit");
+        auto a = te::createEmptyEdit (engine, fileA);
+        a->ensureNumberOfAudioTracks (1);
+        te::EditFileOperations (*a).save (true, true, false);
+        folderA.getChildFile ("Audio Files").createDirectory();
+        const auto toneFile = safetest::tone (folderA.getChildFile ("Audio Files/lib tone.wav"), 440.0);
+        auto clip = te::getAudioTracks (*a)[0]->insertWaveClip ("Kick", toneFile, { { te::TimePosition::fromSeconds (2.0), te::TimePosition::fromSeconds (3.0) }, {} }, false);
+        if (clip == nullptr) { check (false, "Library: a clip to save"); return; }
+
+        juce::ValueTree group ("CLIPGROUP");
+        group.appendChild (clip->state.createCopy(), nullptr);
+        juce::ValueTree mixer ("MIXERPRESET");
+        mixer.setProperty ("note", "two faders", nullptr);
+        auto i1 = lib::add (*a, "clipGroup", "Kick hit", group, nullptr);
+        auto i2 = lib::add (*a, "mixerPreset", "Rough mix", mixer, nullptr);
+        const auto id1 = i1[lib::idProp].toString(), id2 = i2[lib::idProp].toString();
+        te::EditFileOperations (*a).writeToFile (fileA, false);
+
+        auto again = te::loadEditFromFile (engine, fileA);
+        bool ok = again != nullptr;
+        if (ok)
+        {
+            auto r1 = lib::find (*again, id1), r2 = lib::find (*again, id2);
+            ok = r1.isValid() && r2.isValid() && r1[lib::nameProp].toString() == "Kick hit" && r2[lib::kindProp].toString() == "mixerPreset"
+                 && (int) r1[lib::versionProp] == lib::currentVersion && r1[lib::createdProp].toString().isNotEmpty()
+                 && lib::filesOf (*again, r1).size() == 1 && lib::filesOf (*again, r1)[0].existsAsFile()
+                 && lib::payloadOf (r2)["note"].toString() == "two faders";
+        }
+        check (ok, "Library: two items saved, reopened and recalled, each with its id, name, kind, date, version and content");
+
+        const auto exported = lib::exportItem (*a, i1, shared);
+        check (exported.existsAsFile() && shared.getChildFile ("Kick hit Audio/lib tone.wav").existsAsFile(),
+               "Library: an item exported to the shared folder, with its audio beside it");
+
+        const auto fileB = folderB.getChildFile ("B.tracktionedit");
+        auto b = te::createEmptyEdit (engine, fileB);
+        b->ensureNumberOfAudioTracks (1);
+        te::EditFileOperations (*b).save (true, true, false);
+        juce::String error;
+        auto imported = lib::importItem (*b, exported, nullptr, &error);
+        auto files = imported.isValid() ? lib::filesOf (*b, imported) : juce::Array<juce::File>();
+        bool inside = files.size() == 1 && files[0].existsAsFile() && files[0].isAChildOf (folderB);
+        // and once more after the session is saved and reopened
+        te::EditFileOperations (*b).writeToFile (fileB, false);
+        auto b2 = te::loadEditFromFile (engine, fileB);
+        auto items2 = b2 != nullptr ? lib::items (*b2, "clipGroup") : juce::Array<juce::ValueTree>();
+        inside = inside && items2.size() == 1 && lib::filesOf (*b2, items2[0]).size() == 1 && lib::filesOf (*b2, items2[0])[0].existsAsFile();
+        check (inside, "Library: the item recalled in another session loads without missing files (its audio copied into that session)"
+                       + (error.isNotEmpty() ? " (" + error + ")" : juce::String()));
+    }
+}
+
+namespace clipgrouptest
+{
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace cg = tonkori::clipgroups;
+        namespace lib = tonkori::library;
+        const auto folder = dir.getChildFile ("cg-a");
+        folder.deleteRecursively(); folder.getChildFile ("Audio Files").createDirectory();
+        const auto file = folder.getChildFile ("A.tracktionedit");
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (3);
+        te::EditFileOperations (*edit).save (true, true, false);
+        const auto tone = safetest::tone (folder.getChildFile ("Audio Files/cg tone.wav"), 220.0);
+        auto tr = te::getAudioTracks (*edit);
+        juce::Array<te::Clip*> clips;
+        const double starts[] = { 1.0, 1.5, 2.0 };
+        for (int i = 0; i < 3; ++i)
+            if (auto c = tr[i]->insertWaveClip ("c" + juce::String (i), tone, { { te::TimePosition::fromSeconds (starts[i]), te::TimePosition::fromSeconds (starts[i] + 2.0) }, {} }, false))
+                clips.add (c.get());
+        if (clips.size() != 3) { check (false, "Clip groups: three clips"); return; }
+        const auto id = cg::group (clips, nullptr);
+        te::SelectableList sel; sel.add (clips[1]);
+        auto more = cg::expand (*edit, sel);
+        check (id.isNotEmpty() && more.size() == 2 && more.contains (clips[0]) && more.contains (clips[2]), "Clip groups: selecting one clip selects its group");
+
+        // move the whole selection by 1 s, as a drag of the selection does
+        for (auto* c : clips) c->setStart (c->getPosition().getStart() + te::TimeDuration::fromSeconds (1.0), false, true);
+        bool inStep = true;
+        for (int i = 0; i < 3; ++i) inStep = inStep && std::abs (clips[i]->getPosition().getStart().inSeconds() - (starts[i] + 1.0)) < 1e-9;
+        check (inStep, "Clip groups: moved, positions stay in step");
+
+        te::SelectableList one; one.add (clips[0]);
+        cg::split (*edit, one, te::TimePosition::fromSeconds (3.5), nullptr);
+        auto left = cg::members (*edit, id);
+        juce::StringArray others;
+        for (auto* t : tr) for (auto* c : t->getClips()) if (cg::idOf (*c).isNotEmpty() && cg::idOf (*c) != id) others.addIfNotAlreadyThere (cg::idOf (*c));
+        auto right = others.size() == 1 ? cg::members (*edit, others[0]) : juce::Array<te::Clip*>();
+        bool splitOk = left.size() == 3 && right.size() == 3;
+        for (auto* c : left) splitOk = splitOk && std::abs (c->getPosition().getEnd().inSeconds() - 3.5) < 1e-6;
+        for (auto* c : right) splitOk = splitOk && std::abs (c->getPosition().getStart().inSeconds() - 3.5) < 1e-6;
+        for (int i = 0; i < 3 && splitOk; ++i) splitOk = std::abs (left[i]->getPosition().getStart().inSeconds() - (starts[i] + 1.0)) < 1e-9;
+        check (splitOk, "Clip groups: split from one clip, every clip of the group splits; the pieces after it are a group of their own ("
+                        + juce::String (left.size()) + " + " + juce::String (right.size()) + ")");
+
+        juce::Array<te::Clip*> copies;
+        for (auto* c : left) if (auto n = te::duplicateClip (*c)) copies.add (n.get());
+        cg::regroup (copies, nullptr);
+        check (copies.size() == 3 && cg::idOf (*copies[0]) != id && cg::idOf (*copies[0]) == cg::idOf (*copies[2]) && cg::members (*edit, id).size() == 3,
+               "Clip groups: copies form a group of their own; the original group is unchanged");
+        for (auto* c : copies) c->removeFromParent();
+
+        // saved to the library, exported, and inserted in another session: relative positions kept
+        auto item = cg::saveToLibrary (*edit, id, "Three hits", nullptr);
+        const auto shared = dir.getChildFile ("cg-shared");
+        shared.deleteRecursively();
+        const auto exported = lib::exportItem (*edit, item, shared);
+        const auto folderB = dir.getChildFile ("cg-b");
+        folderB.deleteRecursively(); folderB.createDirectory();
+        auto b = te::createEmptyEdit (engine, folderB.getChildFile ("B.tracktionedit"));
+        b->ensureNumberOfAudioTracks (1);
+        te::EditFileOperations (*b).save (true, true, false);
+        auto imported = lib::importItem (*b, exported, nullptr);
+        auto made = imported.isValid() ? cg::insertPayload (*b, lib::payloadOf (imported), te::TimePosition::fromSeconds (10.0), *te::getAudioTracks (*b)[0], nullptr)
+                                       : juce::Array<te::Clip*>();
+        bool placed = made.size() == 3 && te::getAudioTracks (*b).size() == 3;
+        for (int i = 0; i < made.size() && placed; ++i)
+        {
+            auto* c = made[i];
+            const int ti = te::getAudioTracks (*b).indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack()));
+            placed = ti == i && std::abs (c->getPosition().getStart().inSeconds() - (10.0 + (starts[i] - 1.0))) < 1e-6
+                     && dynamic_cast<te::AudioClipBase*> (c) != nullptr && dynamic_cast<te::AudioClipBase*> (c)->getAudioFile().isValid()
+                     && cg::idOf (*c).isNotEmpty() && cg::idOf (*c) == cg::idOf (*made[0]);
+        }
+        check (placed, "Clip groups: a group saved to the library and inserted in another session keeps its relative positions, tracks and audio");
     }
 }
