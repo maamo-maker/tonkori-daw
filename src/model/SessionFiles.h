@@ -3,6 +3,7 @@
 // media), templates, MIDI file import, importing tracks from another session, marker export,
 // and the session's facts.
 
+#include "../midi/Mpe.h"
 #include <JuceHeader.h>
 
 namespace te = tracktion;
@@ -183,6 +184,7 @@ namespace tonkori::session
     struct MidiFileContent
     {
         juce::OwnedArray<te::MidiList> lists;
+        juce::Array<bool> mpe;                      // per list: an MPE controller's track (Build 52), played as MPE
         juce::Array<te::BeatPosition> tempoBeats;
         juce::Array<double> bpms;
         juce::Array<int> nums, dens;
@@ -191,8 +193,23 @@ namespace tonkori::session
         bool read (const juce::File& file)
         {
             if (! te::MidiList::readSeparateTracksFromFile (file, lists, tempoBeats, bpms, nums, dens, songLength, false)) return false;
+            mpe.clear();
+            for (int i = 0; i < lists.size(); ++i) mpe.add (false);
+            // a track played on an MPE controller: one list whose notes carry their own expression, not one per channel
+            juce::MidiFile mf;
+            if (juce::FileInputStream in (file); in.openedOk() && mf.readFrom (in) && tonkori::mpe::fileHasMpe (mf))
+            {
+                tonkori::mpe::TrackLists read;
+                if (tonkori::mpe::readFile (file, read, songLength))
+                {
+                    lists.clear();
+                    mpe.clear();
+                    for (int i = 0; i < read.lists.size(); ++i) { mpe.add (read.mpe[i]); lists.add (read.lists[i]); }
+                    read.lists.clear (false);
+                }
+            }
             for (int i = lists.size(); --i >= 0;)
-                if (lists[i]->getNumNotes() == 0 && lists[i]->getControllerEvents().isEmpty()) lists.remove (i);
+                if (lists[i]->getNumNotes() == 0 && lists[i]->getControllerEvents().isEmpty()) { lists.remove (i); mpe.remove (i); }
             return true;
         }
 
@@ -216,6 +233,7 @@ namespace tonkori::session
             auto clip = track.insertMIDIClip (name, { at, ts.toTime (startBeat + te::BeatDuration::fromBeats (len)) }, nullptr);
             if (clip == nullptr) return nullptr;
             clip->getSequence().copyFrom (list, nullptr);
+            if (mpe[lists.indexOf (&list)]) clip->setMPEMode (true);
             return clip.get();
         }
 

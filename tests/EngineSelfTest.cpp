@@ -596,6 +596,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "M36Tests.inc"
 #include "M37Tests.inc"
 #include "M38Tests.inc"
+#include "M52Tests.inc"
+#include "ImmersiveSceneTests.inc"
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
@@ -954,6 +956,19 @@ int main (int argc, char* argv[])
                 spotcomputetest::tests (engine, dir);
                 recordresettest::tests (engine, dir);
                 passdeletetest::tests (engine, dir);
+            }
+            if (all || only.contains ("69"))
+            {
+                std::cout << "[69] Build 52: the prompt's defaults and Build 51's conditional rows" << std::endl;
+                processtest::tests (engine, dir);
+                contenttest::tests (engine, dir);
+                mpetest::tests (engine, dir);
+            }
+            // Tonkori Immersive (Builds 53 to 55), one group per phase: docs/PLAN-52-TO-55.md
+            if (all || only.contains ("70"))
+            {
+                std::cout << "[70] Tonkori Immersive, phase 1: the scene and the speaker layouts" << std::endl;
+                immersivescenetest::tests (engine, dir);
             }
         };
         // lane B: recording and DSD

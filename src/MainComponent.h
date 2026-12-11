@@ -57,6 +57,7 @@
 #include "model/LinkGroups.h"
 #include "model/Scrub.h"
 #include "engine/LinkSync.h"
+#include "model/ContentBrowser.h"
 #include "model/AutoModes.h"
 #include "model/BatchRename.h"
 #include "model/StemPoly.h"
@@ -142,7 +143,7 @@ namespace Cmd
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, recordLock, soloLatching, soloExclusive, soloMomentary, soloAfl, soloPfl, soloListenOutput, takeNote, takeLog,
         // build 9
         melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
-        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, beatDetective, takeAutoSnapshot, recallAutoSnapshot, deleteAutoSnapshot, exportMulti, abletonLink, computeSpotPositions, insertLibraryItem, clipListWindow, replaceClip, saveTrackPreset, recallTrackPreset, saveMixerPreset, recallMixerPreset, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
+        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, beatDetective, takeAutoSnapshot, recallAutoSnapshot, deleteAutoSnapshot, exportMulti, abletonLink, computeSpotPositions, processWithPlugin, revertUnprocessed, contentBrowser, playAsMpe, insertLibraryItem, clipListWindow, replaceClip, saveTrackPreset, recallTrackPreset, saveMixerPreset, recallMixerPreset, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
         exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
@@ -304,6 +305,12 @@ private:
     void setMaterialStep (int) override;
     int getReliefStep() override;
     void setReliefStep (int) override;
+    juce::File getLibraryFolder() override;
+    void chooseLibraryFolder (std::function<void()> then) override;
+    int getMpeMode (const juce::String& input) override;
+    void setMpeMode (const juce::String& input, int) override;
+    void applyMpeInputs();                                     // Build 52: Settings > MIDI on every MIDI input
+    bool transportWasPlaying = false;                          // to send MPE configuration when the transport starts
     void applyReadingPrefs();               // text size, zoom and material, from the preferences
     void rebuildInterface();                // after a text size change: every panel made again at the new size
     te::Engine engine { ProjectInfo::projectName, std::make_unique<TonkoriUIBehaviour>(),
@@ -616,6 +623,7 @@ private:
     std::unique_ptr<ToolWindow> trackListWindow;
     std::unique_ptr<ToolWindow> groupsListWindow;
     std::unique_ptr<ToolWindow> clipListToolWindow;
+    std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
     void showClipList();
     void replaceSelectedClips();
     std::unique_ptr<tonkori::links::Follower> linkFollower;     // mix and edit groups and VCAs, while a session is open
@@ -627,6 +635,11 @@ private:
     void takeAutomationSnapshot();
     void exportMixInSeveralFormats();
     void computeSpotMicPositions();
+    void processWithPlugin();
+    void runProcessWithPlugin (juce::Array<te::EditItemID> clips, bool ownProcess);
+    void clearProcessChain();
+    void showContentBrowser();
+    void insertFromLibrary (const tonkori::content::Entry&);
     void showAutomationVersions (bool toDelete);
     void showInsertFromLibrary();
     void showLibraryMenu (const juce::String& kind, const juce::String& header, std::function<void (juce::ValueTree)> apply);
@@ -635,6 +648,10 @@ private:
 public:
     std::unique_ptr<tonkori::scrub::Shuttle> shuttle;   // the keypad's shuttle (Ctrl + keypad), made on first use
     std::unique_ptr<tonkori::linksync::Sync> abletonLinkSync;   // Transport > Ableton Link (off by default)
+    // Clip > Process with Plug-in: a chain of its own (no track plays it) holding the plug-in while it is set
+    juce::ValueTree processChainState { "TKPROCESSCHAIN" };
+    std::unique_ptr<te::PluginList> processChain;
+    juce::Component::SafePointer<juce::DialogWindow> processPanel;
     std::unique_ptr<tonkori::automodes::Pass> autoPass;  // a Latch, Write or Trim pass while the transport plays
     bool passWasPlaying = false;
     double passLastPosition = 0.0;

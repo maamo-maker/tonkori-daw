@@ -68,10 +68,16 @@ namespace tonkori::library
     /** The folder items are exported to and imported from: Settings can change it; by default
         Music/Tonkori DAW/Library. */
     inline juce::File& sharedFolderOverride() { static juce::File f; return f; }
+    /** The global library folder the owner chose in Settings > Library (Build 52); none: the default. */
+    inline juce::File& configuredFolder() { static juce::File f; return f; }
+
+    inline juce::File defaultFolder() { return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Tonkori DAW").getChildFile ("Library"); }
+
     inline juce::File sharedFolder()
     {
         if (sharedFolderOverride() != juce::File()) return sharedFolderOverride();
-        return juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("Tonkori DAW").getChildFile ("Library");
+        if (configuredFolder() != juce::File()) return configuredFolder();
+        return defaultFolder();
     }
 
     /** Every node of the payload that names a source file. */
@@ -117,8 +123,9 @@ namespace tonkori::library
         return file;
     }
 
-    /** Reads a .tkitem into the session: its audio is copied into the session's Audio Files folder and the item
-        points there. Returns the new item, or an invalid tree with the reason in `error`. */
+    /** Reads a .tkitem into the session. Its audio is used where it lies (Build 52: the session refers to the
+        library, it does not copy it; Save a Copy with All Audio collects it). Returns the new item, or an invalid
+        tree with the reason in `error`. */
     inline juce::ValueTree importItem (te::Edit& e, const juce::File& file, juce::UndoManager* um, juce::String* error = nullptr)
     {
         auto fail = [&] (const juce::String& why) { if (error) *error = why; return juce::ValueTree(); };
@@ -127,17 +134,13 @@ namespace tonkori::library
         auto v = juce::ValueTree::fromXml (*xml);
         if (! v.hasType (itemType)) return fail (file.getFileName() + " is not a library item");
         if ((int) v[versionProp] > currentVersion) return fail (file.getFileName() + " was made by a newer Tonkori (version " + v[versionProp].toString() + ")");
-        const auto folder = consolidate::audioFolder (e);
         bool ok = true;
         juce::String missing;
         visitSources (payloadOf (v), [&] (juce::ValueTree& n)
         {
             const auto src = file.getParentDirectory().getChildFile (n[sourceProp].toString());
             if (! src.existsAsFile()) { ok = false; missing = src.getFileName(); return; }
-            auto dest = folder.getChildFile (src.getFileName());
-            if (dest.existsAsFile() && dest.getSize() != src.getSize()) dest = folder.getNonexistentChildFile (src.getFileNameWithoutExtension(), src.getFileExtension(), false);
-            if (! dest.existsAsFile() && ! src.copyFileTo (dest)) { ok = false; missing = src.getFileName(); return; }
-            n.setProperty (sourceProp, dest.getFullPathName(), nullptr);
+            n.setProperty (sourceProp, src.getFullPathName(), nullptr);       // where it lies
         });
         if (! ok) return fail ("The item's audio is missing: " + missing);
         v.setProperty (idProp, juce::Uuid().toString(), nullptr);       // a new item here, whatever it was elsewhere
