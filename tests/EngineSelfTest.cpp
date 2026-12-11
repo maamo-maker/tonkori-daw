@@ -955,6 +955,7 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[69] Build 52: the prompt's defaults and Build 51's conditional rows" << std::endl;
                 processtest::tests (engine, dir);
+                contenttest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())
