@@ -39,6 +39,12 @@ void MainComponent::saveRecorderSpecs (const std::vector<tonkori::rec::Spec>& sp
 void MainComponent::startRecorders (bool withRecord)
 {
     if (recorderBank.isRunning()) return;                       // a pass already running (Run Now) carries on
+    if (edit != nullptr && tonkori::safe::transportLocked (*edit))
+    {
+        // RecordLock (Build 50) means nothing is recorded: the recorders included, with Record or without it
+        if (! withRecord) statusBar.flashMessage ("RecordLock is on: the recorders do not run (Record > RecordLock turns it off)");
+        return;
+    }
     std::vector<tonkori::rec::Spec> run;
     for (auto& s : recorderSpecs())
         if (s.on && (! withRecord || s.followsRecord)) run.push_back (s);

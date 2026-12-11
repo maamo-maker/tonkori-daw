@@ -51,6 +51,15 @@
 #include "model/GainLine.h"
 #include "model/Takes.h"
 #include "model/TrackOrder.h"
+#include "model/TrackOps.h"
+#include "model/TrackSafe.h"
+#include "model/SoloModes.h"
+#include "model/LinkGroups.h"
+#include "model/Scrub.h"
+#include "model/AutoModes.h"
+#include "model/BatchRename.h"
+#include "model/StemPoly.h"
+#include "engine/LiveMeasure.h"
 #include "engine/Power.h"
 #include "ui/PowerPanel.h"
 #include "ui/AssistantPanel.h"
@@ -101,17 +110,18 @@ namespace Cmd
     {
         // File
         newSet = 0x2000, openSet, save, saveAs, exportAudio, importAudio, settings, pluginList, fullScreen,
-        importVideo, exportStems, exportVideo, removeVideo, videoWindow, shortcutSettings, latencySettings, loudnessWindow, markerList,
+        importVideo, exportStems, exportVideo, removeVideo, videoWindow, shortcutSettings, latencySettings, loudnessWindow, liveLoudness, markerList,
         heal, trimStartToCursor, trimEndToCursor, trimToSelection, crossfadeEditor,
         clipGainUp, clipGainDown, toggleGainLines, clearGainLine, resetStretch,
         toggleLanes, promoteToMain, insertBus,
         addMarker, prevMarker, nextMarker, preRollToggle, postRollToggle, countInToggle, insertMarkerToEnd, stopOnly,
         // Edit
-        undo, redo, cut, copy, paste, duplicate, deleteSel, selectAll, clearSelection, rename,
+        undo, redo, cut, copy, paste, duplicate, deleteSel, selectAll, clearSelection, rename, batchRename, commitTrack,
         splitClip, insertSilence, deleteTime, createFades, deleteFades, reverseClip,
         nudgeLeft, nudgeRight, deactivate, fadeEditor, toggleClipFades, toggleAutoFade, spotClip,
         // Tools / modes / grid
-        toolSmart, toolRange, toolGrab, toolTrim, toolFade, toolSplit,
+        toolSmart, toolRange, toolGrab, toolTrim, toolFade, toolSplit, toolScrub,
+        shuttleBack4, shuttleBack1, shuttleBackQuarter, shuttleStop, shuttleFwdQuarter, shuttleFwd1, shuttleFwd4, backAndPlay,
         modeSlip, modeGrid, modeShuffle, modeSpot,
         gridNarrow, gridWiden, gridTriplet, snapToggle,
         // Loop / view
@@ -128,14 +138,14 @@ namespace Cmd
         pluginSearch, pluginScanNew, pluginRescanAll, pluginRetryFailed, insertInstrumentTrack, goToStart,
         meterBridge, findSimilar, nextSimilar, prevSimilar, clearSimilar,
         sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear,
-        bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, takeNote, takeLog,
+        bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, recordLock, soloLatching, soloExclusive, soloMomentary, soloAfl, soloPfl, soloListenOutput, takeNote, takeLog,
         // build 9
-        melodyToMidi, harmonyToMidi, drumsToMidi, separateStems, openPianoRoll, openDrumEditor, openScore,
-        automationRead, automationWrite, showVolumeAutomation,
+        melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
+        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
-        exportClips, exportMidi, exportMarkers, exportClipList, sessionInfo, revealSession,
-        showTempoTrack,
+        exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
+        showTempoTrack, gridDim, gridStandard, gridBright, gridOpacity25, gridOpacity50, gridOpacity75, gridOpacity100,
         // CD mastering and delivery
         showCdStrip, cdWindow, exportDdp, exportCdWav, importDdp, verifyDdp, burnCd,
         importAaf, newFromAaf, exportAaf,
@@ -558,6 +568,8 @@ private:
 
     // Transport (Live semantics)
     te::TimePosition insertMarker() const;
+    void tabToTransient (bool forward);
+    std::map<juce::String, std::vector<double>> attackCache;   // a clip's attacks on the timeline, by what places them
     void setInsertMarker (te::TimePosition);
     void playStop();
     void continuePlay();
@@ -582,6 +594,26 @@ private:
     void selectAllClips();
     void clearSelection();
     void renameSelection();
+    void batchRename();
+    void commitTracks();
+    void measureLoudnessLive();
+    void showTrackList();
+    std::unique_ptr<ToolWindow> trackListWindow;
+    std::unique_ptr<ToolWindow> groupsListWindow;
+    std::unique_ptr<tonkori::links::Follower> linkFollower;     // mix and edit groups and VCAs, while a session is open
+    void showGroupsWindow();
+    bool renderSourcesReady (const juce::String& what);       // every clip's reversed or stretched copy made before a render
+    void newLinkGroupFromSelection();
+public:
+    std::unique_ptr<tonkori::scrub::Shuttle> shuttle;   // the keypad's shuttle (Ctrl + keypad), made on first use
+    std::unique_ptr<tonkori::automodes::Pass> autoPass;  // a Latch, Write or Trim pass while the transport plays
+    bool passWasPlaying = false;
+    double passLastPosition = 0.0;
+private:
+public:
+    /** Commit (Pro Tools): each selected track rendered as it plays onto a new track under it. Returns tracks made. */
+    int runCommit (bool muteSource);
+private:
     void splitAtCursor();
     void insertSilence();
     void deleteTime();

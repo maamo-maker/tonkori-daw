@@ -1,6 +1,9 @@
 #include "Mixer.h"
 #include "ui/ContextMenu.h"
 #include "../model/Groups.h"
+#include "../model/TrackSafe.h"
+#include "../model/SoloModes.h"
+#include "../model/LinkGroups.h"
 #include "Theme.h"
 #include "PluginMenu.h"
 #include "Material.h"
@@ -528,23 +531,19 @@ public:
             mute.setColour (juce::TextButton::buttonOnColourId, colours::warn.darker (0.2f));
             solo.setColour (juce::TextButton::buttonOnColourId, colours::accent);
             arm.setColour (juce::TextButton::buttonOnColourId, colours::record);
-            mute.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Mute"); track->setMute (! track->isMuted (false)); };
-            solo.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Solo"); track->setSolo (! track->isSolo (false)); };
+            mute.onClick = [this] { if (gone()) return; vs.edit.getUndoManager().beginNewTransaction ("Mute"); tonkori::links::toggleMute (*track); };
+            solo.setTriggeredOnMouseDown (true);
+            solo.onClick = [this] { if (gone()) return; tonkori::links::soloPress (*track); };
+            solo.onStateChange = [this]
+            {
+                if (! gone() && tonkori::solo::mode (vs.edit) == tonkori::solo::Mode::momentary && ! solo.isDown() && track->isSolo (false))
+                    tonkori::links::soloRelease (*track);
+            };
             arm.onClick = [this]
             {
                 if (gone()) return;
-                auto ins = vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track);
-                bool armed = false;
-                for (auto* in : ins) armed = armed || in->isRecordingEnabled (track->itemID);
-                if (! armed && ins.isEmpty())
-                    for (auto* in : vs.edit.getAllInputDevices())
-                        if (in->getInputDevice().getDeviceType() == te::InputDevice::waveDevice && in->getTargets().isEmpty())
-                        {
-                            [[maybe_unused]] auto r = in->setTarget (track->itemID, true, &vs.edit.getUndoManager(), 0);
-                            ins = vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track);
-                            break;
-                        }
-                for (auto* in : ins) in->setRecordingEnabled (track->itemID, ! armed);
+                vs.edit.getUndoManager().beginNewTransaction ("Record arm");
+                tonkori::links::toggleArm (*track);       // record safe and locked arms stay as they are
             };
             if (tonkori::routing::isBus (*track)) arm.setVisible (false);
 
@@ -637,7 +636,7 @@ public:
         if (track)
         {
             mute.setToggleState (track->isMuted (false), juce::dontSendNotification);
-            solo.setToggleState (track->isSolo (false), juce::dontSendNotification);
+            solo.setToggleState (tonkori::solo::isLit (*track), juce::dontSendNotification);
             bool armed = false;
             for (auto* in : vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track)) armed = armed || in->isRecordingEnabled (track->itemID);
             arm.setToggleState (armed, juce::dontSendNotification);
@@ -1304,7 +1303,7 @@ void Mixer::paintBadge (juce::Graphics& g)
 void Mixer::rebuild()
 {
     channelStrips.clear();
-    shown = tonkori::groups::visibleTracks (vs.edit);     // a folded group shows its own strip only
+    shown = tonkori::groups::mixerTracks (vs.edit);       // a folded group shows its own strip only; basic folders none
     shownConsole = vs.consoleView;
     if (vs.consoleView)
         for (auto* t : shown) console::preload (*t);              // a track added in the console view gets its modules (in the step that added it)
@@ -1348,7 +1347,7 @@ void Mixer::timerCallback()
         }
         return;
     }
-    if (tonkori::groups::visibleTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
+    if (tonkori::groups::mixerTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
     for (auto* s : channelStrips) s->update();
     if (master) master->update();
     int ins = 0, sends = 0;
