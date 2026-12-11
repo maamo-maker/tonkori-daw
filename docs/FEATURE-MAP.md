@@ -54,11 +54,12 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Grid lines: brightness and opacity | PT, LG | ✓ (build 50) |
 | Strip silence (Clip > Remove Silence) | PT, CB | ✓ (build 41) |
 | Tab to Transient | PT | ✓ (build 50, on the warp markers' attack detector; ten presses, ten markers) |
-| Clip groups | PT | Build 51 |
+| Clip groups: move, split, copy and delete as one; saved to the library and inserted in another session, relative positions kept | PT | ✓ (build 51, tested) |
+| Clip List window with a filter; Replace Clip keeps position, fades and gain | PT, PX | ✓ (build 51: 200 clips filtered in 0.05 ms) |
 | Time stretch and pitch per clip (Rubber Band R3, Signalsmith, SoundTouch, varispeed); Opt-drag an edge (TCE) | PT, CB, LV | ✓ |
 | Warp markers inside a clip, from the attacks | PT, CB, LV | ✓ (build 14) |
 | Quantise audio (one clip's warp markers to the grid) | PT, CB | ✓ (build 14) |
-| Beat Detective across several tracks, phase kept | PT | Build 51 |
+| Beat Detective across several tracks, phase kept | PT | ✓ (build 51: attacks on the grid to the sample, every pair's lag unchanged) |
 | ARA 2 editors on clips (Melodyne, VocAlign, SpectraLayers, RX) | PT, LG, CB, PX | ✓ |
 | Frequency-coloured waveforms (Comparisonics, WaveColor) and Find Similar Sound | SQ, Samplitude | ✓ (tested) |
 | Note-level editing of audio (VariAudio, RipX) | CB, RX | ✓ (Tonkori Notes; every voice of a chord or mix, build 49) |
@@ -87,7 +88,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Function | From | Status |
 |---|---|---|
 | Channel strips: inserts, pan, fader, peak-hold meter, M/S/R | all | ✓ |
-| PanNoir counterpart: Spot Aligner, delay and level from pair spacing, angle, pattern and a stage map, with Learn | PX | ✓ (mic-position autodetection and directivity presets: Build 51) |
+| PanNoir counterpart: Spot Aligner, delay and level from pair spacing, angle, pattern and a stage map, with Learn; Compute Mic Position from a test signal and Neumann directivity presets (PanNoir 2.0) | PX | ✓ (build 51: distances within 1 cm) |
 | Master strip with inserts | all | ✓ |
 | AU / VST3 hosting, built-in EQ, compressor, reverb, delay, etc. | all | ✓ |
 | Mixing and mastering suite, 64-bit: Multiband Dynamics, Imager, Exciter (build 41); Transient Shaper, De-esser (build 43); Dynamic EQ (build 45); Match EQ (build 47) | iZotope Ozone / Neutron, FabFilter | ✓ (tested by measurement) |
@@ -113,7 +114,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Track Pin, hidden tracks, Track List window | PT | ✓ (build 50, tested) |
 | Solo modes: latching, exclusive, momentary, AFL and PFL to a Solo Listen bus; solo, mute and record safe; RecordLock | PT, PX | ✓ (build 50, tested) |
 | Automation lanes: device and parameter chooser, the A button folds and unfolds them, read / touch write | PT, PX, CB, LV | ✓ (build 13; redrawn in build 43) |
-| Automation latch, write (whole pass) and trim | PT, PX | ✓ (build 50: each mode's curve on a volume lane; one undo per pass) |
+| Automation latch, write (whole pass) and trim | PT, PX | ✓ (build 50; recorded during playback from build 51, which fixed the engine's per-track mode) |
+| Automation snapshots and versions; isolate (a lane no pass writes) | PT, PX | ✓ (build 51: recall identical by value) |
 | Automation editing: click the line for a point, drag a segment whole, Option / Option-Command fine moves, typed values, curves, pencil in grid steps | LV, PT | ✓ (build 43, tested with the pointer) |
 | Automation shapes in a selection: rise, fall, S-curve, sine, triangle, square, saw, 1 to 8 cycles or one per beat | LV | ✓ (build 43; a square on the volume plays as drawn) |
 | Automation moves with its clips (moved or copied; fader and pan across tracks); envelopes drawn over the clips when the lanes are folded, worked there as in a lane | LV, PT, RP | ✓ (build 45, tested with the pointer) |
@@ -139,6 +141,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Video export: ProRes Proxy–4444, DNxHR LB–444, H.264/HEVC (VideoToolbox), stream copy | PT, CB | ✓ |
 | Video sync offset, thumbnails, video window | PT | ✓ |
 | MTC / LTC sync | PT, PX | ✓ chase MTC/LTC, MTC/MMC out, MMC in (build 25) |
+| Ableton Link: shared tempo, beat phase, start and stop; off by default | LV, RP, CB | ✓ (build 51: within 0.1 BPM of a Link peer) |
 
 ## MIDI and instruments
 
@@ -184,6 +187,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Export WAV 32f, or 24/16-bit with TPDF dither | all | ✓ |
 | Export WAV / BWF (16, 24, 32, 32f, 64f; description, originator, time reference; RF64), AIFF, CAF, FLAC, ALAC, AAC, MP3, Ogg Vorbis, Opus, to 384 kHz | all | ✓ (build 43; every format read back) |
 | Export at another sample rate (44.1 to 192 kHz, 140 dB SRC) | PX, SQ | ✓ (tone error under -120 dB, no aliasing, tested) |
+| Several formats and rates from one render pass, each with its metadata | PT, PX | ✓ (build 51: one render, a log, each file read back) |
 | Export time selection or whole session | all | ✓ |
 | Stem / multitrack / bus export | all | ✓ (stems sum to the mix, tested) |
 | All stems in one multichannel file, the channel order in its BWF and iXML metadata | PT | ✓ (build 50: each pair nulls against the stem alone) |
@@ -244,5 +248,5 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | A zoom or scroll while playing pauses Follow until Play | LG, PT | ✓ (build 36) |
 | Session templates: Film Scoring, Recording Session, Editing Session, Sound Design, Symphonic Orchestra Recording, Podcast / Dialogue, Mixing, Mastering, and your own | PT, CB, PX | ✓ (build 43) |
 | Files dropped into a new session each get a track named for the instrument in the file name | — | ✓ (build 43, tested) |
-| Track presets | PT, CB | M3 |
+| Track presets (chain, sends, routing, automation optional) and mixer presets; a shared library of named items | PT, CB | ✓ (build 51: a recalled track nulls against the original) |
 | Action list, scripting, macros | RP, CB | M5 |

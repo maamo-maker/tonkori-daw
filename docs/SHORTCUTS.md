@@ -99,6 +99,7 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 | Folder tracks (basic) | Ctrl Opt Cmd G | Tonkori |
 | New mix/edit group from selected tracks | Cmd Opt Shift G | Tonkori |
 | Track list window | Ctrl Opt Cmd T | Tonkori |
+| Group clips / Ungroup clips (build 51) | Ctrl Cmd G / Ctrl Shift Cmd G | Tonkori |
 
 ## Files
 
