@@ -122,7 +122,7 @@ namespace tonkori::automodes
             for (auto* p : edit.getAllAutomatableParams (true))
             {
                 p->addListener (this);
-                watched.add (p);
+                watched[p] = te::Selectable::WeakRef (p);
                 if (passMode == Mode::write) startValues[p] = p->getCurrentValue();
             }
         }
@@ -136,7 +136,7 @@ namespace tonkori::automodes
             std::set<te::AutomatableParameter*> done;
             for (auto& [p, s] : state)
             {
-                if (! alive (p)) continue;
+                if (! alive (p) || automation::isolated (*p)) continue;
                 auto& c = p->getCurve();
                 if (passMode == Mode::latch && s.lastRelease) finishLatch (c, s.lastRelease->first, s.lastRelease->second, stopTime, um);
                 if (passMode == Mode::write) finishWrite (c, start, startValues.count (p) ? startValues[p] : p->getCurrentValue(), s.firstTouch, s.lastRelease, stopTime, um);
@@ -146,7 +146,7 @@ namespace tonkori::automodes
             if (passMode == Mode::write)
                 for (auto* t : te::getAudioTracks (edit))
                     for (auto* p : automation::lanes (*t))
-                        if (! done.count (p) && startValues.count (p)) finishWrite (p->getCurve(), start, startValues[p], {}, {}, stopTime, um);
+                        if (! done.count (p) && startValues.count (p) && ! automation::isolated (*p)) finishWrite (p->getCurve(), start, startValues[p], {}, {}, stopTime, um);
         }
 
         // what the listeners hear, for tests (a person's touch arrives here the same way)
@@ -165,16 +165,25 @@ namespace tonkori::automodes
         te::Edit& edit;
         Mode passMode;
         double start = 0;
-        juce::Array<te::AutomatableParameter*> watched;
+        // each parameter listened to, weakly: one deleted with its track (its plug-in freed) goes from here by itself,
+        // and one still there after its track was deleted is still let go of; none is kept alive by the pass
+        std::map<te::AutomatableParameter*, te::Selectable::WeakRef> watched;
+        bool listening = true;
         std::map<te::AutomatableParameter*, float> startValues;
         std::map<te::AutomatableParameter*, State> state;
 
         double now() const { return edit.getTransport().getPosition().inSeconds(); }
-        bool alive (te::AutomatableParameter* p) const { return edit.getAllAutomatableParams (true).contains (p); }
+        bool alive (te::AutomatableParameter* p) const
+        {
+            auto it = watched.find (p);
+            return it != watched.end() && it->second != nullptr && edit.getAllAutomatableParams (true).contains (p);
+        }
         void detach()
         {
-            for (auto* p : watched) if (alive (p)) p->removeListener (this);
-            watched.clear();
+            if (! listening) return;
+            listening = false;
+            for (auto& [p, ref] : watched)
+                if (ref != nullptr) p->removeListener (this);       // every one that still exists, in the session or not
         }
         void curveHasChanged (te::AutomatableParameter&) override {}
         void parameterChangeGestureBegin (te::AutomatableParameter& p) override

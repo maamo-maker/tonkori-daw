@@ -8,6 +8,7 @@ Notes for build 49 are in `docs/RELEASE-NOTES-BUILD49.md`.
 
 | Item | Status | Tested by |
 |---|---|---|
+| Cancel during Separate Stems waited for each worker's current model layer, which took 5.5 s on main's build Mac after the Build 50 merge (its check allows 5 s) | **Fixed**: the workers own what they use, so a cancelled separation returns at once; each worker stops at its model's next layer on its own | Self-test 66: Cancel returns in under 0.5 s (0.00 s here); Robot (midi): a full separation still makes its stems, and Cancel leaves nothing behind |
 | Separate Stems could not fetch its models on the build Mac: Hugging Face's copy answered 401 | **Fixed**: the models come first from this project's own `models-v1` release (made by a workflow from Meta's checkpoints, each file checked against its SHA-256), with Hugging Face second | Robot (midi) on the build Mac: Separate Stems runs, the stems and Residual equal the clip |
 | Build 49's MIDI robot checked the larger MIDI dock against a fixed 100 pixels, too much for the build Mac's smaller screen | **Fixed**: the check measures against the window's own height | Robot (midi) |
 | A Mac-only compile error (a size type in a JUCE clamp) stopped build 49's first Mac build after an hour | **Fixed**, and caught early from now on: a check of the known Mac-only compile traps runs before the long build | The check runs in CI before the build; none found in this build |

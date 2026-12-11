@@ -11,3 +11,5 @@ opus https://github.com/xiph/opus.git 5ec2f3c915d0529b94a3a302969c673531654824
 lame https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz sha256:ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
 demucs_cpp https://github.com/sevagh/demucs.cpp.git 4edae497a114de1ccb17ac9b4a2b8fc0144714d7
 eigen https://gitlab.com/libeigen/eigen/-/archive/dd8c71e62852b2fe429edb6682ac91fd1c578a26/eigen-dd8c71e62852b2fe429edb6682ac91fd1c578a26.tar.gz sha256:e8cbc003b1fa5e0d0d142c58155aaf341f87783d213d31a605a19b2f13d27acc
+link https://github.com/Ableton/link.git 5ba907ae027a8c2ec8824463e37296dcefc5e9be
+asio https://github.com/chriskohlhoff/asio.git 8806a6803cde7054c3049d3666d3ec36786568c5

@@ -1,0 +1,42 @@
+--- a/modules/tracktion_engine/model/automation/tracktion_AutomatableParameter.cpp
++++ b/modules/tracktion_engine/model/automation/tracktion_AutomatableParameter.cpp
+@@ -10,6 +10,8 @@
+ 
+ namespace tracktion::inline engine {
+ 
++bool isIsolatedFromWriting (const AutomatableParameter&);   // Tonkori: an isolated lane (below)
++
+ namespace AutomationScaleHelpers
+ {
+     inline float getQuadraticBezierControlPoint (float y1, float y2, float curve) noexcept
+@@ -1453,7 +1455,7 @@
+                     }
+                     else
+                     {
+-                        if (numPoints == 1)
++                        if (numPoints == 1 && ! isIsolatedFromWriting (*this))
+                             curve.movePoint (*this, 0, curve.getPointTime (0), value, false, &ed.getUndoManager());
+                     }
+                 }
+@@ -1676,8 +1678,21 @@
+ 
+ 
+ //==============================================================================
++bool isIsolatedFromWriting (const AutomatableParameter& ap)
++{
++    // Tonkori: a lane its plug-in's "tkIsolated" list names is protected; no pass writes it
++    if (auto pl = ap.getPlugin())
++        if (pl->state.hasProperty ("tkIsolated"))
++            return juce::StringArray::fromTokens (pl->state.getProperty ("tkIsolated").toString(), ";", {}).contains (ap.paramID);
++
++    return false;
++}
++
+ AutomationMode getAutomationMode (const AutomatableParameter& ap)
+ {
++    if (isIsolatedFromWriting (ap))
++        return AutomationMode::read;
++
+     if (auto t = ap.getTrack())
+         return t->automationMode;
+ 

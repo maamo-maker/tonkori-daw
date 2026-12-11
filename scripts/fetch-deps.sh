@@ -30,6 +30,11 @@ RB_URL=$(awk '$1=="rubberband"{print $2}' deps.lock)
 RB_REV=$(awk '$1=="rubberband"{print $3}' deps.lock)
 clone_at "$RB_URL" "$RB_REV" libs/rubberband
 
+# Ableton Link (GPL-2.0-or-later) and the standalone Asio it uses (Boost Software License 1.0), headers only:
+# Transport > Ableton Link. Asio is pinned to the commit Link's own submodule names.
+clone_at "$(awk '$1=="link"{print $2}' deps.lock)" "$(awk '$1=="link"{print $3}' deps.lock)" libs/link
+clone_at "$(awk '$1=="asio"{print $2}' deps.lock)" "$(awk '$1=="asio"{print $3}' deps.lock)" libs/link/modules/asio-standalone
+
 # LibAAF (GPL-2.0-or-later): reading AAF files (Pro Tools, Media Composer, Premiere, Resolve).
 clone_at "$(awk '$1=="libaaf"{print $2}' deps.lock)" "$(awk '$1=="libaaf"{print $3}' deps.lock)" libs/libaaf
 # LibAAF fixes (patches/libaaf): reset to the pinned tree (and remove files a patch added on an

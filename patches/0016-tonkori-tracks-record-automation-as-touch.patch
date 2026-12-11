@@ -1,0 +1,11 @@
+--- a/modules/tracktion_engine/model/tracks/tracktion_Track.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_Track.cpp
+@@ -24,7 +24,7 @@
+     currentAutoParamPlugin.referTo (state, IDs::currentAutoParamPluginID, um, EditItemID());
+     currentAutoParamID.referTo (state, IDs::currentAutoParamTag, um, {});
+ 
+-    automationMode.referTo (state, IDs::automationMode, um, {});
++    automationMode.referTo (state, IDs::automationMode, um, AutomationMode::touch);   // Tonkori: a track records as Touch unless told otherwise (unset was Read, so a pass recorded nothing)
+ 
+     if (hasModifierList)
+         modifierList = std::make_unique<ModifierList> (edit, state.getOrCreateChildWithName (IDs::MODIFIERS, um));

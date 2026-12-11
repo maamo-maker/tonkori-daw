@@ -36,7 +36,7 @@ juce_generate_juce_header(TonkoriDAW)
 
 # Build number and commit (CI passes them; a local build says "local"). Only BuildInfo.cpp
 # includes the generated header, so a new number recompiles one small file.
-set(TONKORI_BUILD_NUMBER "local" CACHE STRING "Build number (the CI run number)")
+set(TONKORI_BUILD_NUMBER "local" CACHE STRING "Build number (the build the release notes are for, with the CI run number)")
 set(TONKORI_COMMIT "" CACHE STRING "Commit the build was made from")
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/safety/BuildInfo.h.in ${CMAKE_BINARY_DIR}/generated/TonkoriBuildInfo.h @ONLY)
 
@@ -140,8 +140,27 @@ if (NOT EXISTS ${FFMPEG_DIR}/lib/libavformat.a)
     message(FATAL_ERROR "FFmpeg missing: run scripts/build-ffmpeg.sh (CI does this automatically)")
 endif()
 
+# Ableton Link (GPL-2.0-or-later, with standalone Asio, Boost Software License 1.0), pinned in deps.lock: the
+# engine's Link binding is switched on in the one engine file that implements it (the class is laid out the same
+# either way on the Mac and Linux), so nothing else rebuilds.
+set(LINK_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/link)
+if (NOT EXISTS ${LINK_DIR}/include/ableton/Link.hpp)
+    message(FATAL_ERROR "Ableton Link missing: run scripts/fetch-deps.sh (CI does this automatically)")
+endif()
+function(tonkori_enable_link target)
+    set_source_files_properties(${TE_DIR}/modules/tracktion_engine/tracktion_engine_playback.cpp
+        TARGET_DIRECTORY ${target}
+        PROPERTIES COMPILE_DEFINITIONS "TRACKTION_ENABLE_ABLETON_LINK=1"
+                   INCLUDE_DIRECTORIES "${LINK_DIR}/include;${LINK_DIR}/modules/asio-standalone/asio/include")
+endfunction()
+
+# the self-test runs a Link peer of its own (tests/LinkPeer.h): Link's headers for that one file
+set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/tests/EngineSelfTest.cpp
+    PROPERTIES INCLUDE_DIRECTORIES "${LINK_DIR}/include;${LINK_DIR}/modules/asio-standalone/asio/include")
+
 function(tonkori_configure target)
     target_include_directories(${target} PRIVATE src ${FFMPEG_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/libs ${CMAKE_BINARY_DIR}/generated)
+    tonkori_enable_link(${target})
     target_compile_definitions(${target} PRIVATE
         JUCE_MODAL_LOOPS_PERMITTED=1
         JUCE_STRICT_REFCOUNTEDPOINTER=1

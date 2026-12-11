@@ -275,6 +275,19 @@ private:
         writeWav (drums, 2, 4.0, [&r] (int, int i) { const int k = i % 12000; return k < 2400 ? (r.nextFloat() * 2.0f - 1.0f) * 0.5f * (1.0f - k / 2400.0f) : 0.0f; });
         writeWav (mono, 1, 3.0, [] (int, int i) { return 0.25f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * i / 48000.0); });
         {
+            // a clap made at a spot mic 1.8 m left and 5.2 m out of an AB pair 60 cm wide, heard on both (Compute Spot Mic Positions)
+            std::vector<float> burst (1440);
+            juce::Random br (11);
+            for (size_t k = 0; k < burst.size(); ++k) burst[k] = (br.nextFloat() * 2.0f - 1.0f) * 0.8f * (float) std::exp (-(double) k / 192.0);
+            const double c = 331.3 + 0.606 * 20.0, dL = std::sqrt (1.5 * 1.5 + 5.2 * 5.2), dR = std::sqrt (2.1 * 2.1 + 5.2 * 5.2);
+            const int t0 = 48000, iL = t0 + juce::roundToInt (dL / c * 48000.0), iR = t0 + juce::roundToInt (dR / c * 48000.0);
+            auto at = [&burst] (int i, int start, float g) { const int k = i - start; return k >= 0 && k < (int) burst.size() ? g * burst[(size_t) k] : 0.0f; };
+            clapSpot = fixtures.getChildFile ("robot clap spot.wav");
+            clapMain = fixtures.getChildFile ("robot clap main.wav");
+            writeWav (clapSpot, 1, 3.0, [&] (int, int i) { return at (i, t0, 1.0f); });
+            writeWav (clapMain, 2, 3.0, [&] (int ch, int i) { return ch == 0 ? at (i, iL, (float) (1.0 / dL)) : at (i, iR, (float) (1.0 / dR)); });
+        }
+        {
             // A phrase as an instrument plays it: A3 C4 E4 G4 A4 G4 E4 C4, half a second each, with harmonics (1/n),
             // 5 Hz vibrato of 15 cents, a 10 ms attack and a decay, the right channel 0.4 ms later, and room noise at -60 dB
             melody = fixtures.getChildFile ("robot melody.wav");
@@ -593,6 +606,16 @@ private:
                 log ("  file dialog: could not select " + currentAnswer.file.getFullPathName() + ", cancelling");
                 press (top, [] (const juce::String& s) { return s == "Cancel"; });
             }
+            return true;
+        }
+
+        if (auto* mx = dynamic_cast<tonkori::ui::MultiExportDialog*> (findChildById (top, "multiexport.panel")))
+        {
+            // Export Mix in Several Formats: the formats the step asked for, then Export..., as a person would
+            if (age < 250) return true;
+            if (! multiExportTargets.empty()) mx->setTargets (multiExportTargets);
+            multiExportSeen = true;
+            mx->confirm();
             return true;
         }
 
@@ -1104,6 +1127,30 @@ private:
            [this] { return checkWav (out.getChildFile ("FM Mix.wav"), 0); }, 4000);
         S ("Export Mix converted to 44.1 kHz", [this] { mc.props().setValue ("tkExportRate", 1); answer (out.getChildFile ("FM Mix 44k")); invoke (Cmd::exportAudio); },
            [this] { auto r = checkWav (out.getChildFile ("FM Mix 44k.wav"), 44100); mc.props().setValue ("tkExportRate", 0); return r; }, 5000);
+        S ("File > Export > Export Mix in Several Formats (WAV 24-bit 96 kHz, WAV 16-bit 44.1 kHz, MP3): three files and a log with one render pass", [this]
+           {
+               namespace cd = tonkori::codec;
+               multiExportTargets = { { cd::Kind::wav, 24, 0, 96000 }, { cd::Kind::wav, 16, 0, 44100 }, { cd::Kind::mp3, 0, 320, 44100 } };
+               multiExportSeen = false;
+               if (mc.view) mc.view->timeSelection.reset();
+               answer (out.getChildFile ("FM Multi"));
+               invoke (Cmd::exportMulti);
+           },
+           [this]
+           {
+               juce::String why;
+               if (! multiExportSeen) why << "its window did not open; ";
+               for (auto [name, rate] : { std::pair<const char*, int> { "FM Multi 24-96.wav", 96000 }, { "FM Multi 16-44.1.wav", 44100 } })
+                   if (auto r = checkWav (out.getChildFile (name), rate); r.isNotEmpty()) why << r << "; ";
+               const auto mp3 = tonkori::codec::probe (out.getChildFile ("FM Multi 320-44.1.mp3"));
+               if (! mp3.opened || mp3.rate != 44100) why << "the MP3 did not open at 44.1 kHz; ";
+               const auto log = out.getChildFile ("FM Multi export log.txt").loadFileAsString();
+               int passes = 0;
+               for (auto& l : juce::StringArray::fromLines (log)) if (l.startsWith ("Render pass")) ++passes;
+               if (passes != 1) why << "the log shows " << passes << " render passes; ";
+               multiExportTargets.clear();
+               return why;
+           }, 8000);
         S ("Export Stems", [this, stems] { stems.createDirectory(); answer (stems); invoke (Cmd::exportStems); },
            [stems] { auto f = stems.findChildFiles (juce::File::findFiles, true, "*.wav"); return f.size() >= 2 ? juce::String() : "stems: " + juce::String (f.size()) + " files"; }, 6000);
         S ("Export AAF (linked media)", [this] { answer (out.getChildFile ("FM AAF.aaf")); invoke (Cmd::exportAaf); },
@@ -5057,6 +5104,14 @@ private:
     te::AudioTrack* pinA = nullptr; te::AudioTrack* pinB = nullptr; te::AudioTrack* pinHidden = nullptr;
     te::AudioTrack* folder = nullptr; juce::Array<te::AudioTrack*> folderKids; juce::StringArray folderOuts; int folderTracksBefore = 0;
     juce::Array<te::AudioTrack*> linkKids; int linkTracksBefore = 0; te::AudioTrack* linkVca = nullptr; double linkStarts[2] {};
+    juce::Array<te::AudioTrack*> cgTracks; int cgTracksBefore = 0; double cgStarts[3] {};
+    te::AudioTrack* clTrack = nullptr; te::EditItemID clTarget; int clTracksBefore = 0;
+    int bdTracksBefore = 0; juce::Array<te::AudioTrack*> bdTracks;
+    std::vector<tonkori::multiexport::Target> multiExportTargets; bool multiExportSeen = false;
+    juce::File clapSpot, clapMain; int spTracksBefore = 0; tonkori::fx::Processor* spProc = nullptr;
+    double linkTempoBefore = 0;
+    int asTracksBefore = 0; te::AudioTrack* asTrack = nullptr; std::vector<tonkori::autosnap::Point> asBefore; double asPlayStart = 0;
+    te::AudioTrack* prA = nullptr; te::AudioTrack* prB = nullptr; int prTracksBefore = 0;
     juce::String pinFails;
     bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
@@ -5521,6 +5576,439 @@ private:
                linkVca = nullptr;
                return why;
            }, 1500);
+        S ("Clip > Group Clips: three clips on three tracks become one group", [this]
+           {
+               cgTracksBefore = tracks().size();
+               edit()->getUndoManager().beginNewTransaction ("robot: clip group tracks");
+               edit()->ensureNumberOfAudioTracks (cgTracksBefore + 3);
+               cgTracks.clear();
+               mc.selectionManager.deselectAll();
+               for (int i = 0; i < 3; ++i)
+               {
+                   cgTracks.add (tracks()[cgTracksBefore + i]);
+                   cgStarts[i] = 1.0 + 0.5 * i;
+                   if (auto c = cgTracks[i]->insertWaveClip ("G" + juce::String (i), tone, { { te::TimePosition::fromSeconds (cgStarts[i]), te::TimePosition::fromSeconds (cgStarts[i] + 2.0) }, {} }, false))
+                       mc.selectionManager.addToSelection (c.get());
+               }
+               invoke (Cmd::groupClips);
+           },
+           [this]
+           {
+               juce::StringArray ids;
+               for (auto* t : cgTracks) for (auto* c : t->getClips()) ids.addIfNotAlreadyThere (tonkori::clipgroups::idOf (*c));
+               return ids.size() == 1 && ids[0].isNotEmpty() ? juce::String() : "the clips carry " + juce::String (ids.size()) + " group ids";
+           }, 700);
+        S ("Clip group: dragging one clip (not selected before) by 1 s with the mouse moves all three", [this]
+           {
+               mc.selectionManager.deselectAll();
+               auto* canvas = autoCanvas();
+               if (canvas == nullptr || cgTracks[1]->getClips().isEmpty()) return;
+               mc.view->mode = tui::EditMode::slip;
+               mc.view->scrollY = 0; mc.view->changed();
+               mc.arrange->resized();
+               const auto r = mc.arrange->getScreenBoundsOfClip (*cgTracks[1]->getClips()[0]);
+               const auto at = canvas->getLocalPoint (nullptr, juce::Point<int> (r.getCentreX(), r.getBottom() - 8)).toFloat();
+               autoDown = at;
+               const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+               canvas->mouseDown (autoEvent (*canvas, at, mods));
+               const float dx = (float) mc.view->pixelsPerSecond * 1.0f;
+               for (int k = 1; k <= 8; ++k) canvas->mouseDrag (autoEvent (*canvas, at + juce::Point<float> (dx * k / 8.0f, 0.0f), mods));
+               autoLast = at + juce::Point<float> (dx, 0.0f);
+               autoRelease();
+           },
+           [this]
+           {
+               juce::String why;
+               for (int i = 0; i < 3; ++i)
+               {
+                   if (cgTracks[i]->getClips().isEmpty()) { why << "track " << i << " lost its clip; "; continue; }
+                   const double moved = cgTracks[i]->getClips()[0]->getPosition().getStart().inSeconds() - cgStarts[i];
+                   if (std::abs (moved - 1.0) > 0.05) why << "clip " << i << " moved " << juce::String (moved, 3) << " s; ";
+               }
+               return why;
+           }, 900);
+        S ("Clip group: Split at the insert marker on one clip splits all three; the pieces after it are a group of their own", [this]
+           {
+               mc.setInsertMarker (te::TimePosition::fromSeconds (3.6));
+               if (! cgTracks[0]->getClips().isEmpty()) mc.selectionManager.selectOnly (cgTracks[0]->getClips()[0]);
+               invoke (Cmd::splitClip);
+           },
+           [this]
+           {
+               int clips = 0;
+               juce::StringArray ids;
+               for (auto* t : cgTracks) for (auto* c : t->getClips()) { ++clips; ids.addIfNotAlreadyThere (tonkori::clipgroups::idOf (*c)); }
+               return clips == 6 && ids.size() == 2 && ! ids.contains ({}) ? juce::String()
+                    : juce::String (clips) + " clips in " + juce::String (ids.size()) + " groups";
+           }, 700);
+        S ("Save Clip Group to Library (its dialog answered): in the session's library and the shared folder", [this]
+           {
+               tonkori::library::sharedFolderOverride() = out.getChildFile ("library");
+               if (! cgTracks[0]->getClips().isEmpty()) mc.selectionManager.selectOnly (cgTracks[0]->getClips()[0]);
+               invoke (Cmd::saveClipGroup);
+           },
+           [this]
+           {
+               auto items = tonkori::library::items (*edit(), tonkori::clipgroups::libraryKind);
+               const auto files = out.getChildFile ("library").findChildFiles (juce::File::findFiles, false, "*.tkitem");
+               return items.size() == 1 && files.size() == 1 ? juce::String()
+                    : juce::String (items.size()) + " items in the session, " + juce::String (files.size()) + " in the shared folder";
+           }, 1200);
+        S ("Clip > Insert from Library: the group lands at the insert marker, from the chosen track down, at the same offsets, as a new group", [this]
+           {
+               mc.setInsertMarker (te::TimePosition::fromSeconds (20.0));
+               mc.selectionManager.selectOnly (cgTracks[0]);
+               librarymenu::hook() = [this] (const juce::PopupMenu& m)
+               {
+                   librarymenu::hook() = nullptr;
+                   const juce::PopupMenu menu (m);
+                   juce::MessageManager::callAsync ([this, menu] { runMenuItem (menu, "Clip group"); });
+               };
+               invoke (Cmd::insertLibraryItem);
+           },
+           [this]
+           {
+               librarymenu::hook() = nullptr;
+               juce::String why;
+               juce::Array<te::Clip*> late;
+               for (auto* t : cgTracks) for (auto* c : t->getClips()) if (c->getPosition().getStart().inSeconds() >= 19.9) late.add (c);
+               if (late.size() != 3) why << late.size() << " clips inserted; ";
+               for (int i = 0; i < late.size() && i < 3; ++i)
+               {
+                   const double expect = 20.0 + 0.5 * cgTracks.indexOf (dynamic_cast<te::AudioTrack*> (late[i]->getTrack()));
+                   if (std::abs (late[i]->getPosition().getStart().inSeconds() - expect) > 0.01) why << "a clip at " << juce::String (late[i]->getPosition().getStart().inSeconds(), 2) << " s; ";
+               }
+               if (late.size() == 3 && (tonkori::clipgroups::idOf (*late[0]).isEmpty() || tonkori::clipgroups::idOf (*late[0]) != tonkori::clipgroups::idOf (*late[2])))
+                   why << "the inserted clips are not one group; ";
+               while (tracks().size() > cgTracksBefore) edit()->deleteTrack (tracks().getLast());
+               for (auto v : tonkori::library::items (*edit())) tonkori::library::remove (*edit(), v, nullptr);
+               return why;
+           }, 1200);
+        S ("Window > Clip List: filtered by name, it shows the matching clips", [this]
+           {
+               clTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (clTracksBefore + 1);
+               clTrack = tracks()[clTracksBefore];
+               for (int i = 0; i < 3; ++i)
+                   if (auto c = clTrack->insertWaveClip ("ListA " + juce::String (i + 1), tone, { { te::TimePosition::fromSeconds (2.0 * i), te::TimePosition::fromSeconds (2.0 * i + 1.0) }, {} }, false))
+                       if (i == 1) clTarget = c->itemID;
+               clTrack->insertWaveClip ("ListB", drums, { { te::TimePosition::fromSeconds (8.0), te::TimePosition::fromSeconds (9.0) }, {} }, false);
+               if (mc.clipListToolWindow == nullptr || ! mc.clipListToolWindow->isVisible()) invoke (Cmd::clipListWindow);
+           },
+           [this]
+           {
+               auto* list = mc.clipListToolWindow != nullptr ? dynamic_cast<cliplistwindow::ClipList*> (mc.clipListToolWindow->getContentComponent()) : nullptr;
+               if (list == nullptr) return juce::String ("the Clip List did not open");
+               list->setFilter ("lista");
+               return list->rowsShown() == 3 ? juce::String() : "filter \"lista\" shows " + juce::String (list->rowsShown()) + " rows, not 3: " + list->rowNames();
+           }, 900);
+        S ("Clip > Replace Clip with Clip List Selection: the clip plays the chosen file, in place; Undo puts its own back", [this]
+           {
+               auto* list = dynamic_cast<cliplistwindow::ClipList*> (mc.clipListToolWindow->getContentComponent());
+               list->setFilter ("robot drums");
+               list->choose (0);
+               if (auto* c = te::findClipForID (*edit(), clTarget)) mc.selectionManager.selectOnly (c);
+               invoke (Cmd::replaceClip);
+           },
+           [this]
+           {
+               juce::String why;
+               auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (*edit(), clTarget));
+               if (c == nullptr) return juce::String ("the clip is gone");
+               if (c->getSourceFileReference().getFile() != drums)
+               {
+                   auto* list = dynamic_cast<cliplistwindow::ClipList*> (mc.clipListToolWindow->getContentComponent());
+                   auto ch = list->chosen();
+                   why << "it plays " << c->getSourceFileReference().getFile().getFileName() << " (chosen: " << (ch ? ch->name + " / " + ch->source.getFullPathName() : juce::String ("none"))
+                       << "; rows " << list->rowsShown() << "; selected clips " << mc.getSelectedClips().size() << "); ";
+               }
+               if (std::abs (c->getPosition().getStart().inSeconds() - 2.0) > 1e-6 || std::abs (c->getPosition().getLength().inSeconds() - 1.0) > 1e-6) why << "it moved; ";
+               invoke (Cmd::undo);
+               if (c->getSourceFileReference().getFile() != tone) why << "Undo left it on " << c->getSourceFileReference().getFile().getFileName() << "; ";
+               mc.clipListToolWindow->setVisible (false);
+               while (tracks().size() > clTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 900);
+        S ("Clip > Beat Detective on two mics of one loose loop (its dialog answered): both are cut at the same beats and moved alike, the 1 ms lag kept; Undo restores", [this]
+           {
+               bdTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (bdTracksBefore + 2);
+               bdTracks = { tracks()[bdTracksBefore], tracks()[bdTracksBefore + 1] };
+               // hits every 0.25 s, played 40 ms late against eighth notes at the session tempo; the second mic 1 ms later still
+               const double late = 0.04, eighth = 0.5 * 60.0 / edit()->tempoSequence.getTempoAt (te::TimePosition()).getBpm();
+               for (int i = 0; i < 2; ++i)
+                   bdTracks[i]->insertWaveClip ("BD" + juce::String (i), drums, { { te::TimePosition::fromSeconds (4 * eighth + late + 0.001 * i),
+                                                                                   te::TimePosition::fromSeconds (4 * eighth + late + 0.001 * i + 2.0) }, {} }, false);
+               mc.props().setValue ("tkBeatDetectiveGrid", 1);
+               mc.props().setValue ("tkBeatDetectiveStrength", 0);
+               mc.props().setValue ("tkBeatDetectiveSwing", 0);
+               if (mc.view) mc.view->timeSelection.reset();
+               mc.selectionManager.deselectAll();
+               for (auto* t : bdTracks) mc.selectionManager.addToSelection (t);
+               invoke (Cmd::beatDetective);
+           },
+           [this]
+           {
+               juce::String why;
+               auto pieces = [] (te::AudioTrack* t)
+               {
+                   std::vector<te::Clip*> v;
+                   for (auto* c : t->getClips()) v.push_back (c);
+                   std::sort (v.begin(), v.end(), [] (te::Clip* a, te::Clip* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
+                   return v;
+               };
+               auto a = pieces (bdTracks[0]), b = pieces (bdTracks[1]);
+               if (a.size() < 4 || a.size() != b.size()) why << "pieces: " << (int) a.size() << " and " << (int) b.size() << "; ";
+               else
+                   for (size_t i = 1; i < a.size(); ++i)
+                   {
+                       const double ds = a[i]->getPosition().getStart().inSeconds() - b[i]->getPosition().getStart().inSeconds();
+                       const double dof = a[i]->getPosition().getOffset().inSeconds() - b[i]->getPosition().getOffset().inSeconds();
+                       if (std::abs (ds) > 1e-6 || std::abs (dof - 0.001) > 1e-6)
+                       { why << "piece " << (int) i << " starts " << juce::String (ds * 1000.0, 3) << " ms apart, source " << juce::String (dof * 1000.0, 3) << " ms apart; "; break; }
+                   }
+               if (why.isEmpty())
+               {
+                   const double eighth = 0.5 * 60.0 / edit()->tempoSequence.getTempoAt (te::TimePosition()).getBpm();
+                   const double start = a[1]->getPosition().getStart().inSeconds() + 0.005;     // the cut is 5 ms before the attack
+                   const double off = std::remainder (start, eighth);
+                   if (std::abs (off) > 0.001) why << "the second hit lands " << juce::String (off * 1000.0, 2) << " ms off the eighth-note grid; ";
+               }
+               invoke (Cmd::undo);
+               if (bdTracks[0]->getClips().size() != 1 || bdTracks[1]->getClips().size() != 1) why << "Undo left " << bdTracks[0]->getClips().size() << " and " << bdTracks[1]->getClips().size() << " clips; ";
+               mc.props().setValue ("tkBeatDetectiveGrid", 0);
+               while (tracks().size() > bdTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 2500);
+        S ("Automation Touch while playing: a fader held at -12 dB is being recorded", [this]
+           {
+               asTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (asTracksBefore + 1);
+               asTrack = tracks()[asTracksBefore];
+               asTrack->insertWaveClip ("AS", tone, { { te::TimePosition(), te::TimePosition::fromSeconds (8.0) }, {} }, false);
+               invoke (Cmd::autoModeTouch);
+               auto& tr = edit()->getTransport();
+               tr.looping = false;
+               tr.setPosition (te::TimePosition());
+               tr.play (false);
+               asPlayStart = tr.getPosition().inSeconds();
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               vol->parameterChangeGestureBegin();
+               asTrack->getVolumePlugin()->setVolumeDb (-12.0f);
+           },
+           [this]
+           {
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               const bool rec = edit()->getAutomationRecordManager().isParameterRecording (vol);
+               return rec ? juce::String() : juce::String ("the fader is not being recorded (playing ") + (isPlaying() ? "yes" : "no") + ")";
+           }, 700);
+        S ("Automation Touch: moved on to -18 dB, let go, stopped: the lane holds both moves", [this]
+           {
+               asTrack->getVolumePlugin()->setVolumeDb (-18.0f);
+           },
+           [this]
+           {
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               vol->parameterChangeGestureEnd();
+               const double played = edit()->getTransport().getPosition().inSeconds() - asPlayStart;
+               edit()->getTransport().stop (false, true);
+               juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+               bool at12 = false, at18 = false;
+               for (auto& p : tonkori::autosnap::pointsOf (vol->getCurve()))
+               {
+                   const float db = te::volumeFaderPositionToDB (p.v);
+                   at12 = at12 || std::abs (db + 12.0f) < 0.1f;
+                   at18 = at18 || std::abs (db + 18.0f) < 0.1f;
+               }
+               return at12 && at18 ? juce::String() : "the lane has " + juce::String (vol->getCurve().getNumPoints()) + " points (-12 dB " + (at12 ? "yes" : "no")
+                                                      + ", -18 dB " + (at18 ? "yes" : "no") + "; the playhead moved " + juce::String (played, 2) + " s)";
+           }, 600);
+        S ("Automation lane menu > Isolate this lane: the lane is protected", [this]
+           {
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               tonkori::automation::show (*asTrack, *vol, true);
+               tonkori::automation::setFolded (*asTrack, false);
+               mc.view->changed();
+               juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+               asBefore = tonkori::autosnap::pointsOf (vol->getCurve());
+               auto* canvas = autoCanvas();
+               if (canvas == nullptr) return;
+               const auto shown = rightClick (*canvas, autoLocal (*canvas, *vol, 3.0, tonkori::automation::valueAt (*vol, te::TimePosition::fromSeconds (3.0))));
+               chooseIn (shown, "Isolate this lane");
+           },
+           [this]
+           {
+               return tonkori::automation::isolated (*asTrack->getVolumePlugin()->volParam) ? juce::String() : juce::String ("not isolated (was the lane menu shown?)");
+           }, 500);
+        S ("Automation Write pass with the isolated fader moved: its lane is identical, point for point", [this]
+           {
+               invoke (Cmd::autoModeWrite);
+               auto& tr = edit()->getTransport();
+               tr.setPosition (te::TimePosition::fromSeconds (0.5));
+               tr.play (false);
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               vol->parameterChangeGestureBegin();
+               asTrack->getVolumePlugin()->setVolumeDb (-30.0f);
+           },
+           [this]
+           {
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               vol->parameterChangeGestureEnd();
+               edit()->getTransport().stop (false, true);
+               juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+               const auto now = tonkori::autosnap::pointsOf (vol->getCurve());
+               invoke (Cmd::autoModeTouch);
+               return now == asBefore ? juce::String() : "the lane went from " + juce::String ((int) asBefore.size()) + " to " + juce::String ((int) now.size()) + " points or moved";
+           }, 700);
+        S ("Transport > Automation Snapshots > Take Automation Snapshot (its dialog answered): one version in the list", [this]
+           {
+               invoke (Cmd::takeAutoSnapshot);
+           },
+           [this]
+           {
+               const int n = tonkori::autosnap::versions (*edit()).size();
+               return n == 1 ? juce::String() : juce::String (n) + " snapshots";
+           }, 800);
+        S ("Automation Versions: after the lane is cleared, recalling the snapshot brings it back exactly", [this]
+           {
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               tonkori::automation::setIsolated (*vol, false, nullptr);
+               edit()->getUndoManager().beginNewTransaction ("robot: clear");
+               vol->getCurve().clear (&edit()->getUndoManager());
+               librarymenu::hook() = [this] (const juce::PopupMenu& m)
+               {
+                   librarymenu::hook() = nullptr;
+                   const juce::PopupMenu menu (m);
+                   juce::MessageManager::callAsync ([this, menu] { runMenuItem (menu, "Snapshot 1"); });
+               };
+               invoke (Cmd::recallAutoSnapshot);
+           },
+           [this]
+           {
+               librarymenu::hook() = nullptr;
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               const auto now = tonkori::autosnap::pointsOf (vol->getCurve());
+               juce::String why;
+               if (now != asBefore) why << "the lane has " << (int) now.size() << " points, the snapshot " << (int) asBefore.size() << "; ";
+               for (auto v : tonkori::library::items (*edit())) tonkori::library::remove (*edit(), v, nullptr);
+               while (tracks().size() > asTracksBefore) edit()->deleteTrack (tracks().getLast());
+               asTrack = nullptr;
+               return why;
+           }, 900);
+        S ("Track > Compute Spot Mic Positions on a clap (Apply pressed): the Spot Aligner's spot is where the clap puts it", [this]
+           {
+               spTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (spTracksBefore + 2);
+               auto* mainT = tracks()[spTracksBefore];
+               auto* spotT = tracks()[spTracksBefore + 1];
+               mainT->insertWaveClip ("clap main", clapMain, { { te::TimePosition(), te::TimePosition::fromSeconds (3.0) }, {} }, false);
+               spotT->insertWaveClip ("clap spot", clapSpot, { { te::TimePosition(), te::TimePosition::fromSeconds (3.0) }, {} }, false);
+               auto proc = tonkori::fx::makeSpotAligner();
+               juce::PluginDescription d;
+               proc->fillInPluginDescription (d);
+               auto plug = edit()->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+               spotT->pluginList.insertPlugin (plug, 0, nullptr);
+               plug->setSidechainSourceID (mainT->itemID);
+               auto* ext = dynamic_cast<te::ExternalPlugin*> (plug.get());
+               spProc = ext != nullptr ? tonkori::fx::asTonkori (ext->getAudioPluginInstance()) : nullptr;
+               if (spProc == nullptr) return;
+               for (auto [id, v] : { std::pair<const char*, float> { "spacing", 0.6f }, { "z", 0.0f }, { "temp", 20.0f }, { "x", 0.0f }, { "y", 4.0f } })
+                   tonkori::spotcompute::setParam (*spProc, id, v);
+               if (mc.view) mc.view->timeSelection = te::TimeRange (te::TimePosition::fromSeconds (0.8), te::TimePosition::fromSeconds (1.8));
+               invoke (Cmd::computeSpotPositions);
+           },
+           [this]
+           {
+               juce::String why;
+               if (spProc == nullptr) why << "no Spot Aligner; ";
+               else
+               {
+                   const float x = tonkori::spotcompute::param (*spProc, "x"), y = tonkori::spotcompute::param (*spProc, "y");
+                   if (std::abs (x + 1.8f) > 0.1f || std::abs (y - 5.2f) > 0.1f) why << "the spot is at " << juce::String (x, 2) << " m across, " << juce::String (y, 2) << " m out; ";
+               }
+               if (mc.view) mc.view->timeSelection.reset();
+               spProc = nullptr;
+               while (tracks().size() > spTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 2500);
+        S ("Transport > Ableton Link: on, ticked in the menu; the session keeps its tempo while no other Link app is playing it", [this]
+           {
+               linkTempoBefore = edit()->tempoSequence.getTempo (0)->getBpm();
+               invoke (Cmd::abletonLink);
+           },
+           [this]
+           {
+               juce::String why;
+               if (mc.abletonLinkSync == nullptr || ! mc.abletonLinkSync->isEnabled()) why << "Link is not on; ";
+               juce::ApplicationCommandInfo info (Cmd::abletonLink);
+               mc.getCommandInfo (Cmd::abletonLink, info);
+               if ((info.flags & juce::ApplicationCommandInfo::isTicked) == 0) why << "the menu item is not ticked; ";
+               if (mc.abletonLinkSync != nullptr && mc.abletonLinkSync->peers() == 0 && edit()->tempoSequence.getTempo (0)->getBpm() != linkTempoBefore)
+                   why << "alone on the network, the tempo moved to " << edit()->tempoSequence.getTempo (0)->getBpm() << "; ";
+               return why;
+           }, 900);
+        S ("Transport > Ableton Link again: off", [this] { invoke (Cmd::abletonLink); },
+           [this] { return mc.abletonLinkSync != nullptr && ! mc.abletonLinkSync->isEnabled() ? juce::String() : juce::String ("Link is still on"); }, 400);
+        S ("Track > Presets > Save Track Preset (its dialog answered): the track's chain goes into the library", [this]
+           {
+               tonkori::library::sharedFolderOverride() = out.getChildFile ("library");
+               prTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (prTracksBefore + 2);
+               prA = tracks()[prTracksBefore]; prB = tracks()[prTracksBefore + 1];
+               prA->pluginList.insertPlugin (edit()->getPluginCache().createNewPlugin (te::EqualiserPlugin::xmlTypeName, {}), 0, nullptr);
+               prA->getVolumePlugin()->setVolumeDb (-5.0f);
+               prA->getVolumePlugin()->setPan (0.25f);
+               mc.selectionManager.selectOnly (prA);
+               invoke (Cmd::saveTrackPreset);
+           },
+           [this]
+           {
+               auto items = tonkori::library::items (*edit(), tonkori::presets::trackKind);
+               return items.size() == 1 ? juce::String() : juce::String (items.size()) + " track presets in the library";
+           }, 1200);
+        S ("Recall Track Preset on another track (from its menu): that track now has the same chain, fader and pan", [this]
+           {
+               mc.selectionManager.selectOnly (prB);
+               librarymenu::hook() = [this] (const juce::PopupMenu& m)
+               {
+                   librarymenu::hook() = nullptr;
+                   const juce::PopupMenu menu (m);
+                   juce::MessageManager::callAsync ([this, menu] { runMenuItem (menu, "Track Preset"); });
+               };
+               invoke (Cmd::recallTrackPreset);
+           },
+           [this]
+           {
+               librarymenu::hook() = nullptr;
+               juce::String why;
+               bool eq = false;
+               for (auto* p : prB->pluginList) eq = eq || dynamic_cast<te::EqualiserPlugin*> (p) != nullptr;
+               if (! eq) why << "no EQ on the track; ";
+               if (std::abs (prB->getVolumePlugin()->getVolumeDb() + 5.0f) > 0.01f) why << "fader at " << juce::String (prB->getVolumePlugin()->getVolumeDb(), 2) << " dB; ";
+               if (std::abs (prB->getVolumePlugin()->getPan() - 0.25f) > 0.001f) why << "pan at " << juce::String (prB->getVolumePlugin()->getPan(), 3) << "; ";
+               return why;
+           }, 1200);
+        S ("Save Mixer Preset, move a fader, Recall Mixer Preset: the fader is back where it was", [this]
+           {
+               invoke (Cmd::saveMixerPreset);
+           },
+           [this]
+           {
+               if (tonkori::library::items (*edit(), tonkori::presets::mixerKind).size() != 1) return juce::String ("no mixer preset saved");
+               prA->getVolumePlugin()->setVolumeDb (0.0f);
+               librarymenu::hook() = [this] (const juce::PopupMenu& m)
+               {
+                   librarymenu::hook() = nullptr;
+                   runMenuItem (m, "Mixer Preset");
+               };
+               invoke (Cmd::recallMixerPreset);
+               librarymenu::hook() = nullptr;
+               juce::String why;
+               if (std::abs (prA->getVolumePlugin()->getVolumeDb() + 5.0f) > 0.01f) why << "fader at " << juce::String (prA->getVolumePlugin()->getVolumeDb(), 2) << " dB after recall; ";
+               while (tracks().size() > prTracksBefore) edit()->deleteTrack (tracks().getLast());
+               for (auto v : tonkori::library::items (*edit())) tonkori::library::remove (*edit(), v, nullptr);
+               return why;
+           }, 1200);
         S ("RecordLock on: Record makes no take and the transport does not record; off again, the session is as it was", [this]
            {
                lockClips = 0;

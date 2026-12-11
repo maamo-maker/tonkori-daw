@@ -5,6 +5,7 @@
 #include <set>
 #include "TrackSafe.h"
 #include "SoloModes.h"
+#include "ClipGroups.h"
 
 namespace te = tracktion;
 
@@ -220,10 +221,12 @@ namespace tonkori::links
         shorter of the two overlaps). */
     inline juce::Array<te::Selectable*> expandSelection (te::Edit& e, const te::SelectableList& sel)
     {
-        juce::Array<te::Selectable*> add;
+        // clip groups (build 51) always act as one, whatever Suspend All Groups says (it is for mix and edit groups)
+        juce::Array<te::Selectable*> add = clipgroups::expand (e, sel);
         if (suspended (e)) return add;
         std::set<te::Selectable*> have;
         for (auto* s : sel) have.insert (s);
+        for (auto* s : add) have.insert (s);
         auto editLinked = [&] (te::AudioTrack& t)
         {
             auto r = linked (t, Attr::edit);

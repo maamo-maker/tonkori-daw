@@ -6,6 +6,12 @@
 #include "model/Groups.h"
 #include "model/Consolidate.h"
 #include "engine/RenderReady.h"
+#include "model/ClipList.h"
+#include "model/Presets.h"
+#include "model/BeatDetective.h"
+#include "model/AutoSnapshots.h"
+#include "ui/MultiExportDialog.h"
+#include "model/SpotCompute.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -83,6 +89,9 @@ namespace
             { Cmd::importAudio,  "Import Audio / DSD...",    "File", { KP ('o', cmdKey | shiftKey, 0) } },
             { Cmd::importVideo,  "Import Video...",          "File", { KP ('o', cmdKey | altKey, 0) } },
             { Cmd::exportAudio,  "Export Mix...",            "File", { KP ('r', cmdKey | shiftKey, 0) } },
+            { Cmd::exportMulti,  "Export Mix in Several Formats...", "File", {} },
+            { Cmd::abletonLink,  "Ableton Link",             "Transport", {} },
+            { Cmd::computeSpotPositions, "Compute Spot Mic Positions...", "Track", {} },
             { Cmd::exportStems,  "Export Stems...",          "File", { KP ('r', cmdKey | altKey, 0) } },
             { Cmd::exportVideo,  "Export Video...",          "File", { KP ('r', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::settings,     "Settings...",              "Tonkori", { KP (',', cmdKey, 0) } },
@@ -122,6 +131,20 @@ namespace
             { Cmd::newLinkGroup,  "New Mix/Edit Group from Selected Tracks...", "Track", { KP ('g', cmdKey | shiftKey | altKey, 0) } },
             { Cmd::suspendGroups, "Suspend All Groups",      "Track", {} },
             { Cmd::newVca,        "New VCA from Selected Tracks", "Track", {} },
+            { Cmd::groupClips,    "Group Clips",             "Clip", { KP ('g', cmdKey | ctrlKey, 0) } },
+            { Cmd::ungroupClips,  "Ungroup Clips",           "Clip", { KP ('g', cmdKey | ctrlKey | shiftKey, 0) } },
+            { Cmd::saveClipGroup, "Save Clip Group to Library...", "Clip", {} },
+            { Cmd::beatDetective, "Beat Detective...",       "Clip", {} },
+            { Cmd::takeAutoSnapshot, "Take Automation Snapshot...", "Transport", {} },
+            { Cmd::recallAutoSnapshot, "Automation Versions (Recall)...", "Transport", {} },
+            { Cmd::deleteAutoSnapshot, "Delete Automation Snapshot...", "Transport", {} },
+            { Cmd::insertLibraryItem, "Insert from Library...", "Clip", {} },
+            { Cmd::clipListWindow, "Clip List...",           "Window", {} },
+            { Cmd::replaceClip,   "Replace Clip with Clip List Selection", "Clip", {} },
+            { Cmd::saveTrackPreset,   "Save Track Preset...",    "Track", {} },
+            { Cmd::recallTrackPreset, "Recall Track Preset...",  "Track", {} },
+            { Cmd::saveMixerPreset,   "Save Mixer Preset...",    "Track", {} },
+            { Cmd::recallMixerPreset, "Recall Mixer Preset...",  "Track", {} },
             { Cmd::autoModeRead,  "Automation Mode: Read",  "Transport", {} },
             { Cmd::autoModeTouch, "Automation Mode: Touch", "Transport", {} },
             { Cmd::autoModeLatch, "Automation Mode: Latch", "Transport", {} },
@@ -508,7 +531,9 @@ MainComponent::~MainComponent()
     shuttle = nullptr;
     trackListWindow = nullptr;
     groupsListWindow = nullptr;
+    clipListToolWindow = nullptr;
     linkFollower = nullptr;
+    abletonLinkSync = nullptr;
     autoPass = nullptr;
     if (listenOverlay) toggleListen();
     skinLight.shutdown();
@@ -734,7 +759,9 @@ void MainComponent::loadEdit (const juce::File& requested)
     shuttle = nullptr;                                             // it moves the old session's transport
     trackListWindow = nullptr;                                     // it lists the old session's tracks
     groupsListWindow = nullptr;                                    // it lists the old session's groups
+    clipListToolWindow = nullptr;                                  // it lists the old session's clips
     linkFollower = nullptr;                                        // it listens to the old session
+    abletonLinkSync = nullptr;                                     // it is the old session's Link connection
     autoPass = nullptr; passWasPlaying = false;                    // it listens to the old session's parameters
     freezeGuard = nullptr;                                         // it listens to the old session
     powerWindow = nullptr;                                         // it shows the old session's tracks
@@ -764,6 +791,15 @@ void MainComponent::loadEdit (const juce::File& requested)
     }
     bestResampling = std::make_unique<tonkori::BestResampling> (*edit);
     linkFollower = std::make_unique<tonkori::links::Follower> (*edit, &selectionManager);
+    abletonLinkSync = std::make_unique<tonkori::linksync::Sync> (*edit);
+    abletonLinkSync->onPeersChanged = [safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        if (safe == nullptr || safe->abletonLinkSync == nullptr || ! safe->abletonLinkSync->isEnabled()) return;
+        const auto n = safe->abletonLinkSync->peers();
+        safe->statusBar.flashMessage ("Ableton Link: " + (n == 0 ? juce::String ("no other Link apps on the network yet") : juce::String ((int) n) + (n == 1 ? " other app" : " other apps")
+                                      + " sharing tempo, beat phase and start and stop"));
+        safe->menuItemsChanged();
+    };
     if (! edit->state.hasProperty (tonkori::tc::ids::rate))       // sessions from before per-session timecode
         tonkori::tc::setRate (*edit, tonkori::tc::defaultRate (&props()), nullptr);
     stopPosition = edit->getTransport().getPosition();
@@ -4218,6 +4254,10 @@ void MainComponent::pasteAtCursor()
     auto rangeTracks = getRangeTracks();
     opts.startTrack = (view && view->timeSelection && ! rangeTracks.isEmpty()) ? rangeTracks.getFirst() : getTargetTrack();
     content->pasteIntoEdit (opts);
+    // pasted clips of a clip group form a group of their own (the paste selects what it made)
+    juce::Array<te::Clip*> pasted;
+    for (auto* c : selectionManager.getItemsOfType<te::Clip>()) pasted.add (c);
+    tonkori::clipgroups::regroup (pasted, &edit->getUndoManager());
 }
 
 void MainComponent::duplicateSelection()
@@ -4234,6 +4274,9 @@ void MainComponent::duplicateSelection()
             auto rt = getRangeTracks();
             opts.startTrack = rt.isEmpty() ? getTargetTrack() : rt.getFirst();
             content->pasteIntoEdit (opts);
+            juce::Array<te::Clip*> pasted;
+            for (auto* c : selectionManager.getItemsOfType<te::Clip>()) pasted.add (c);
+            tonkori::clipgroups::regroup (pasted, &edit->getUndoManager());
             view->timeSelection = te::TimeRange (range.getEnd(), range.getEnd() + range.getLength());
             view->changed();
         }
@@ -4254,6 +4297,11 @@ void MainComponent::duplicateSelection()
             n->setStart (c->getPosition().getStart() + offset, false, true);
             newOnes.add (n.get());
         }
+    {
+        juce::Array<te::Clip*> made;
+        for (auto* n : newOnes.getItemsOfType<te::Clip>()) made.add (n);
+        tonkori::clipgroups::regroup (made, &edit->getUndoManager());
+    }
 
     selectionManager.select (newOnes);
 }
@@ -4509,7 +4557,7 @@ void MainComponent::splitAtCursor()
                 if (auto* ct = dynamic_cast<te::ClipTrack*> (tr))
                     for (auto* c : mainClips (*ct))
                         if (c->getPosition().time.contains (t) && c->getPosition().getStart() != t) targets.add (c);
-            if (! targets.isEmpty()) te::splitClips (targets, t);
+            if (! targets.isEmpty()) tonkori::clipgroups::split (*edit, targets, t, &edit->getUndoManager());
         }
         return;
     }
@@ -4530,7 +4578,7 @@ void MainComponent::splitAtCursor()
     }
 
     if (! targets.isEmpty())
-        selectionManager.select (te::splitClips (targets, pos));
+        selectionManager.select (tonkori::clipgroups::split (*edit, targets, pos, &edit->getUndoManager()));
 }
 
 void MainComponent::insertSilence()
@@ -5165,6 +5213,470 @@ namespace groupswindow
             });
         }
     };
+}
+
+namespace librarymenu { inline std::function<void (const juce::PopupMenu&)>& hook() { static std::function<void (const juce::PopupMenu&)> h; return h; } }
+
+void MainComponent::showBeatDetective()
+{
+    if (edit == nullptr) return;
+    juce::Array<te::AudioTrack*> tracks;
+    for (auto* t : getSelectedTracks()) if (auto* at = dynamic_cast<te::AudioTrack*> (t)) tracks.add (at);
+    if (tracks.isEmpty())
+        for (auto* c : getSelectedClips()) if (auto* at = dynamic_cast<te::AudioTrack*> (c->getTrack())) tracks.addIfNotAlreadyThere (at);
+    if (tracks.isEmpty()) { statusBar.flashMessage ("Beat Detective: select the tracks to conform together (a drum kit's mics, say)"); return; }
+
+    const bool hasRange = view && view->timeSelection.has_value();
+    auto* aw = new juce::AlertWindow ("Beat Detective",
+                                      juce::String (tracks.size()) + (tracks.size() == 1 ? " track" : " tracks") + ", analysed as one group: an attack on any of them "
+                                      "is a beat for all. Each beat is separated just before its attack and moved onto the grid by the same amount on "
+                                      "every track, so the lag between mics is kept. Nothing is stretched.", juce::MessageBoxIconType::NoIcon);
+    aw->addComboBox ("grid", tonkori::beatdetective::gridNames, "Conform to");
+    aw->addComboBox ("strength", { "100%", "75%", "50%", "25%" }, "Strength");
+    aw->addComboBox ("swing", { "None", "25%", "50%", "66% (triplet feel)" }, "Swing");
+    aw->addComboBox ("range", hasRange ? juce::StringArray { "Time selection", "Whole session" } : juce::StringArray { "Whole session" }, "Range");
+    aw->getComboBoxComponent ("grid")->setSelectedItemIndex (juce::jlimit (0, 4, props().getIntValue ("tkBeatDetectiveGrid", 0)), juce::dontSendNotification);
+    aw->getComboBoxComponent ("strength")->setSelectedItemIndex (juce::jlimit (0, 3, props().getIntValue ("tkBeatDetectiveStrength", 0)), juce::dontSendNotification);
+    aw->getComboBoxComponent ("swing")->setSelectedItemIndex (juce::jlimit (0, 3, props().getIntValue ("tkBeatDetectiveSwing", 0)), juce::dontSendNotification);
+    aw->addButton ("Conform", 1, KP (KP::returnKey));
+    aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    juce::Array<te::EditItemID> ids;
+    for (auto* t : tracks) ids.add (t->itemID);
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, ids, hasRange] (int r)
+    {
+        if (r == 0 || edit == nullptr) return;
+        namespace bd = tonkori::beatdetective;
+        juce::Array<te::AudioTrack*> group;
+        for (auto id : ids) if (auto* t = dynamic_cast<te::AudioTrack*> (edit->trackCache.findItem (id))) group.add (t);
+        if (group.isEmpty()) return;
+        const int gi = aw->getComboBoxComponent ("grid")->getSelectedItemIndex(), si = aw->getComboBoxComponent ("strength")->getSelectedItemIndex(),
+                  wi = aw->getComboBoxComponent ("swing")->getSelectedItemIndex();
+        props().setValue ("tkBeatDetectiveGrid", gi);
+        props().setValue ("tkBeatDetectiveStrength", si);
+        props().setValue ("tkBeatDetectiveSwing", wi);
+        bd::Settings s;
+        s.gridBeats = bd::gridChoices[juce::jlimit (0, 4, gi)];
+        static const double strengths[] { 1.0, 0.75, 0.5, 0.25 }, swings[] { 0.0, 0.25, 0.5, 0.66 };
+        s.strength = strengths[juce::jlimit (0, 3, si)];
+        s.swing = swings[juce::jlimit (0, 3, wi)];
+        te::TimeRange range { te::TimePosition(), edit->getLength() + te::TimeDuration::fromSeconds (1.0) };
+        if (hasRange && aw->getComboBoxComponent ("range")->getSelectedItemIndex() == 0 && view && view->timeSelection)
+            range = *view->timeSelection;
+        const auto beats = bd::analyse (group, range);
+        if (beats.empty()) { statusBar.flashMessage ("Beat Detective found no attacks on these tracks in that range"); return; }
+        edit->getUndoManager().beginNewTransaction ("Beat Detective");
+        const int moved = bd::conform (*edit, group, beats, s);
+        statusBar.flashMessage ("Beat Detective: " + juce::String ((int) beats.size()) + " beats, " + juce::String (moved) + " pieces moved on "
+                                + juce::String (group.size()) + (group.size() == 1 ? " track" : " tracks") + ". Undo restores the take.");
+        if (view) view->changed();
+    }), true);
+}
+
+void MainComponent::computeSpotMicPositions()
+{
+    if (edit == nullptr) return;
+    namespace sc = tonkori::spotcompute;
+    if (sc::spots (*edit).empty())
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Compute Spot Mic Positions",
+            "There is no Spot Aligner in this session. Put one on each spot mic's track (Plug-ins > Tonkori Built-in > Stereo & Space), "
+            "with the main pair's track on its key input.");
+        return;
+    }
+    if (view == nullptr || ! view->timeSelection || view->timeSelection->getLength() < te::TimeDuration::fromSeconds (0.1))
+    {
+        statusBar.flashMessage ("Compute Spot Mic Positions: select the time range of the test signal first (a clap or click made at each spot mic)");
+        return;
+    }
+    const double rate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
+    if (! renderSourcesReady ("Compute Spot Mic Positions")) return;
+    auto results = std::make_shared<std::vector<sc::Spot>> (sc::compute (*edit, *view->timeSelection, juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                                                                                             .getChildFile ("Tonkori spot compute"), rate));
+    auto* aw = new juce::AlertWindow ("Compute Spot Mic Positions",
+                                      "From the test signal in the time selection: each spot mic's distance to the main pair's two capsules, and where that puts it. "
+                                      "Tick the ones to apply.", juce::MessageBoxIconType::NoIcon, this);
+    auto toggles = std::make_shared<juce::OwnedArray<juce::ToggleButton>>();
+    for (auto& s : *results)
+    {
+        auto* t = toggles->add (new juce::ToggleButton (sc::describe (s)));
+        t->setToggleState (s.placement.ok, juce::dontSendNotification);
+        t->setEnabled (s.placement.ok);
+        t->setSize (620, 26);
+        aw->addCustomComponent (t);
+    }
+    aw->addButton ("Apply", 1, KP (KP::returnKey));
+    aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), results, toggles] (int r)
+    {
+        if (r == 0 || safe == nullptr || safe->edit == nullptr) return;
+        int applied = 0;
+        for (size_t i = 0; i < results->size(); ++i)
+            if ((*toggles)[(int) i]->getToggleState() && (*results)[i].placement.ok) { sc::apply ((*results)[i]); ++applied; }
+        safe->statusBar.flashMessage ("Compute Spot Mic Positions: " + juce::String (applied) + (applied == 1 ? " spot placed" : " spots placed")
+                                      + " where the test signal puts them");
+    }), true);
+}
+
+void MainComponent::exportMixInSeveralFormats()
+{
+    if (edit == nullptr) return;
+    if (edit->getLength() <= te::TimeDuration()) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Export", "The session is empty."); return; }
+    namespace mx = tonkori::multiexport;
+    const bool hasRange = view && view->timeSelection.has_value();
+    const double sessionRate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
+    tonkori::ui::showMultiExportDialog (mx::fromString (props().getValue ("tkMultiExport")), juce::roundToInt (sessionRate), props().getIntValue ("tkExportDither", 1), hasRange,
+                                        [safe = juce::Component::SafePointer<MainComponent> (this)] (tonkori::ui::MultiExportDialog::Choice c)
+    {
+        if (safe == nullptr || safe->edit == nullptr) return;
+        auto& self = *safe;
+        self.props().setValue ("tkMultiExport", mx::toString (c.targets));
+        self.props().setValue ("tkExportDither", c.ditherIndex);
+        const te::TimeRange range = c.timeSelection && self.view && self.view->timeSelection ? *self.view->timeSelection
+                                                                                              : te::TimeRange (0_tp, te::TimePosition::fromSeconds (self.edit->getLength().inSeconds()));
+        auto start = self.getSessionsFolder().getParentDirectory().getChildFile ("Exports");
+        start.createDirectory();
+        self.chooser = self.makeChooser ("Export mix in several formats: the name and folder (each file adds what it is)", start.getChildFile (self.exportName()), "*");
+        self.chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles, [safe, c, range] (const juce::FileChooser& fc)
+        {
+            if (safe == nullptr || safe->edit == nullptr) return;
+            auto& me = *safe;
+            const auto f = fc.getResult();
+            if (f == juce::File()) return;
+            tonkori::codec::Options o;
+            o.title = me.exportName();
+            o.description = me.edit->getName();
+            const double startSeconds = tonkori::tc::startSeconds (*me.edit) + range.getStart().inSeconds();
+            const auto rep = mx::run ([&me, range] (const juce::File& dest)
+                                      { return me.renderRange (range, dest, 32, te::getAllTracks (*me.edit), true, tonkori::dither::Shape::none, 0); },
+                                      c.targets, f.getParentDirectory(), f.getFileNameWithoutExtension(), o, startSeconds,
+                                      (tonkori::dither::Shape) juce::jlimit (0, 5, c.ditherIndex), me.engine.getAudioFileFormatManager().readFormatManager,
+                                      [] (const juce::String& title, std::function<bool (std::function<bool (double)>)> work) { return tonkori::runWithProgress (title, work); });
+            if (rep.error.isNotEmpty())
+            {
+                if (tonkori::progressWasCancelled()) me.statusBar.flashMessage ("Export cancelled: no files written");
+                else juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Export failed", rep.error + "\n\nThe log: " + rep.logFile.getFullPathName());
+                return;
+            }
+            juce::StringArray names;
+            for (auto& file : rep.files) names.add (file.getFileName());
+            me.statusBar.flashMessage (juce::String (rep.files.size()) + " files from one render: " + names.joinIntoString (", ") + " (the log is beside them)");
+        });
+    });
+}
+
+void MainComponent::takeAutomationSnapshot()
+{
+    if (edit == nullptr) return;
+    namespace as = tonkori::autosnap;
+    const int lanes = as::lanesIn (as::payload (*edit));
+    auto* aw = new juce::AlertWindow ("Take Automation Snapshot", "Keeps every automation lane as it is now (" + juce::String (lanes) + (lanes == 1 ? " lane" : " lanes")
+                                      + " with points). Transport > Automation Snapshots > Automation Versions brings any snapshot back.",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    aw->addTextEditor ("name", "Snapshot " + juce::String (as::versions (*edit).size() + 1), "Name");
+    aw->addButton ("Take", 1, KP (KP::returnKey));
+    aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), aw] (int ok)
+    {
+        if (ok == 0 || safe == nullptr || safe->edit == nullptr) return;
+        auto& e = *safe->edit;
+        e.getUndoManager().beginNewTransaction ("Automation snapshot");
+        auto item = tonkori::autosnap::take (e, aw->getTextEditorContents ("name").trim(), &e.getUndoManager());
+        safe->statusBar.flashMessage ("Automation snapshot " + item[tonkori::library::nameProp].toString() + ": "
+                                      + juce::String (tonkori::autosnap::lanesIn (tonkori::library::payloadOf (item))) + " lanes kept");
+    }), true);
+}
+
+void MainComponent::showAutomationVersions (bool toDelete)
+{
+    if (edit == nullptr) return;
+    namespace as = tonkori::autosnap;
+    juce::PopupMenu m;
+    m.addSectionHeader (toDelete ? "Delete a snapshot" : "Recall: the automation becomes the snapshot's (isolated lanes are kept)");
+    for (auto& v : as::versions (*edit))
+    {
+        const auto id = v[tonkori::library::idProp].toString();
+        m.addItem (as::label (v), [safe = juce::Component::SafePointer<MainComponent> (this), id, toDelete]
+        {
+            if (safe == nullptr || safe->edit == nullptr) return;
+            auto& e = *safe->edit;
+            auto item = tonkori::library::find (e, id);
+            if (! item.isValid()) return;
+            const auto name = item[tonkori::library::nameProp].toString();
+            if (toDelete)
+            {
+                e.getUndoManager().beginNewTransaction ("Delete automation snapshot");
+                tonkori::library::remove (e, item, &e.getUndoManager());
+                safe->statusBar.flashMessage ("Automation snapshot " + name + " deleted (Undo brings it back)");
+                return;
+            }
+            e.getUndoManager().beginNewTransaction ("Recall automation snapshot");
+            const auto r = as::recall (e, tonkori::library::payloadOf (item), &e.getUndoManager());
+            juce::String msg = name + ": " + juce::String (r.changed) + (r.changed == 1 ? " lane" : " lanes") + " set";
+            if (r.isolatedKept > 0) msg << ", " << r.isolatedKept << " isolated kept as they are";
+            if (r.missing > 0)      msg << ", " << r.missing << " for plug-ins no longer here";
+            safe->statusBar.flashMessage (msg);
+            if (safe->view) safe->view->changed();
+        });
+    }
+    if (as::versions (*edit).isEmpty()) m.addItem ("No snapshots yet: Transport > Automation Snapshots > Take Automation Snapshot", false, false, [] {});
+    if (auto& h = librarymenu::hook()) { h (m); return; }
+    m.showMenuAsync ({});
+}
+
+void MainComponent::saveClipGroupToLibrary()
+{
+    if (edit == nullptr) return;
+    juce::String id;
+    for (auto* c : getSelectedClips()) if ((id = tonkori::clipgroups::idOf (*c)).isNotEmpty()) break;
+    if (id.isEmpty()) { statusBar.flashMessage ("Select a grouped clip (Clip > Group Clips first)"); return; }
+    auto* aw = new juce::AlertWindow ("Save Clip Group to Library", "The group's clips, with their places, go into this session's library and into "
+                                      + tonkori::library::sharedFolder().getFullPathName() + ", so other sessions can insert it.",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    aw->addTextEditor ("name", "Clip group " + juce::String (tonkori::library::items (*edit, tonkori::clipgroups::libraryKind).size() + 1), "Name");
+    aw->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), aw, id] (int ok)
+    {
+        if (ok == 0 || safe == nullptr || safe->edit == nullptr) return;
+        auto& e = *safe->edit;
+        e.getUndoManager().beginNewTransaction ("Save clip group to library");
+        auto item = tonkori::clipgroups::saveToLibrary (e, id, aw->getTextEditorContents ("name").trim(), &e.getUndoManager());
+        if (! item.isValid()) return;
+        const auto shared = tonkori::library::exportItem (e, item, tonkori::library::sharedFolder());
+        safe->statusBar.flashMessage ("Saved " + item[tonkori::library::nameProp].toString()
+                                      + (shared.existsAsFile() ? " to the library (this session and " + shared.getParentDirectory().getFileName() + ")" : " to this session's library"));
+    }), true);
+}
+
+namespace cliplistwindow
+{
+    /** Window > Clip List (Pro Tools' Clip List): every clip and every file the session plays, with a filter.
+        Double-click a clip to select it on the timeline; Replace puts the chosen entry's audio into the selected clips. */
+    class ClipList : public juce::Component, private juce::TableListBoxModel, private juce::Timer
+    {
+    public:
+        ClipList (te::Edit& e, std::function<void (te::EditItemID)> show, std::function<void()> replace)
+            : edit (e), onShow (std::move (show)), onReplace (std::move (replace))
+        {
+            filterBox.setTextToShowWhenEmpty ("Filter: name, track or file", tui::colours::textFaint);
+            filterBox.onTextChange = [this] { refilter(); };
+            addAndMakeVisible (filterBox);
+            replaceButton.setButtonText ("Replace selected clips with this");
+            replaceButton.onClick = [this] { if (onReplace) onReplace(); };
+            addAndMakeVisible (replaceButton);
+            table.setModel (this);
+            table.getHeader().addColumn ("Name", 1, 200);
+            table.getHeader().addColumn ("Track", 2, 120);
+            table.getHeader().addColumn ("Start", 3, 80);
+            table.getHeader().addColumn ("Length", 4, 70);
+            table.getHeader().addColumn ("File", 5, 180);
+            table.setColour (juce::ListBox::backgroundColourId, tui::colours::bg);
+            table.setRowHeight (22);
+            addAndMakeVisible (table);
+            refresh();
+            startTimerHz (3);
+            setSize (680, 420);
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (6);
+            auto top = r.removeFromTop (26);
+            replaceButton.setBounds (top.removeFromRight (230));
+            top.removeFromRight (6);
+            filterBox.setBounds (top);
+            r.removeFromTop (6);
+            table.setBounds (r);
+        }
+
+        /** The entry chosen in the list (Replace Clip uses it). */
+        std::optional<tonkori::cliplist::Entry> chosen() const
+        {
+            const int row = table.getSelectedRow();
+            if (row < 0 || row >= (int) shown.size()) return {};
+            return shown[(size_t) row];
+        }
+        // for tests
+        void setFilter (const juce::String& t) { filterBox.setText (t, juce::dontSendNotification); refilter(); }
+        int rowsShown() const { return (int) shown.size(); }
+        juce::String rowNames() const { juce::StringArray n; for (auto& x : shown) n.add (x.name + "/" + x.track + "/" + x.file); return n.joinIntoString ("; "); }
+        void choose (int row) { table.selectRow (row); }
+
+    private:
+        te::Edit& edit;
+        std::function<void (te::EditItemID)> onShow;
+        std::function<void()> onReplace;
+        juce::TextEditor filterBox;
+        juce::TextButton replaceButton;
+        juce::TableListBox table;
+        std::vector<tonkori::cliplist::Entry> all, shown;
+        juce::int64 signature = 0;
+
+        void refresh()
+        {
+            juce::int64 sig = 0;
+            for (auto* t : te::getClipTracks (edit))
+                for (auto* c : t->getClips())
+                    sig = sig * 31 + (juce::int64) c->itemID.getRawID() + c->getName().hashCode64() + (juce::int64) (c->getPosition().getStart().inSeconds() * 1000.0);
+            if (sig == signature && ! all.empty()) return;
+            signature = sig;
+            all = tonkori::cliplist::entries (edit);
+            refilter();
+        }
+        void refilter()
+        {
+            shown = tonkori::cliplist::filter (all, filterBox.getText());
+            table.updateContent();
+            table.repaint();
+        }
+        void timerCallback() override { refresh(); }
+        int getNumRows() override { return (int) shown.size(); }
+        void paintRowBackground (juce::Graphics& g, int row, int, int, bool selected) override
+        {
+            g.fillAll (selected ? tui::colours::panelHi : (row % 2 ? tui::colours::lane : tui::colours::laneAlt));
+        }
+        void paintCell (juce::Graphics& g, int row, int column, int w, int h, bool) override
+        {
+            if (row >= (int) shown.size()) return;
+            const auto& x = shown[(size_t) row];
+            juce::String text;
+            switch (column)
+            {
+                case 1: text = x.wholeFile() ? x.name + "  (whole file)" : x.name; break;
+                case 2: text = x.track; break;
+                case 3: text = x.wholeFile() ? juce::String() : juce::String (x.start, 3) + " s"; break;
+                case 4: text = x.wholeFile() ? juce::String() : juce::String (x.length, 3) + " s"; break;
+                case 5: text = x.file; break;
+                default: break;
+            }
+            g.setColour (x.wholeFile() ? tui::colours::textDim : tui::colours::text);
+            g.setFont (tui::font (12.0f));
+            g.drawText (text, 6, 0, w - 8, h, juce::Justification::centredLeft, true);
+        }
+        void cellDoubleClicked (int row, int, const juce::MouseEvent&) override
+        {
+            if (row >= 0 && row < (int) shown.size() && ! shown[(size_t) row].wholeFile() && onShow) onShow (shown[(size_t) row].clip);
+        }
+    };
+}
+
+void MainComponent::showClipList()
+{
+    if (edit == nullptr) return;
+    if (clipListToolWindow == nullptr)
+    {
+        auto* list = new cliplistwindow::ClipList (*edit,
+            [this] (te::EditItemID id)
+            {
+                if (edit == nullptr) return;
+                if (auto* c = te::findClipForID (*edit, id)) { selectionManager.selectOnly (c); setInsertMarker (c->getPosition().getStart()); }
+            },
+            [this] { replaceSelectedClips(); });
+        clipListToolWindow = std::make_unique<ToolWindow> ("Clip List", list, true, commandManager.getKeyMappings());
+    }
+    clipListToolWindow->setVisible (! clipListToolWindow->isVisible());
+    if (clipListToolWindow->isVisible()) clipListToolWindow->toFront (true);
+}
+
+void MainComponent::replaceSelectedClips()
+{
+    if (edit == nullptr) return;
+    auto* list = clipListToolWindow != nullptr ? dynamic_cast<cliplistwindow::ClipList*> (clipListToolWindow->getContentComponent()) : nullptr;
+    const auto with = list != nullptr ? list->chosen() : std::optional<tonkori::cliplist::Entry>();
+    if (! with) { statusBar.flashMessage ("Choose the clip or file to put in, in Window > Clip List, then Replace"); if (list == nullptr) showClipList(); return; }
+    int done = 0;
+    edit->getUndoManager().beginNewTransaction ("Replace clip");
+    for (auto* c : getSelectedClips())
+        if (auto* ac = dynamic_cast<te::AudioClipBase*> (c); ac != nullptr && ac->itemID != with->clip)
+            if (tonkori::cliplist::replace (*ac, *with, &edit->getUndoManager())) ++done;
+    statusBar.flashMessage (done == 0 ? juce::String ("Select the clips to replace on the timeline first")
+                                      : juce::String (done) + (done == 1 ? " clip now plays " : " clips now play ") + with->name + ", in place, with its fades and gain");
+}
+
+
+void MainComponent::showLibraryMenu (const juce::String& kind, const juce::String& header, std::function<void (juce::ValueTree)> apply)
+{
+    if (edit == nullptr) return;
+    namespace lib = tonkori::library;
+    // each item: from this session's library, or from the shared folder (copied into the session first)
+    auto run = [safe = juce::Component::SafePointer<MainComponent> (this), apply] (std::function<juce::ValueTree (te::Edit&, juce::String&)> getItem)
+    {
+        if (safe == nullptr || safe->edit == nullptr) return;
+        juce::String error;
+        auto item = getItem (*safe->edit, error);
+        if (! item.isValid()) { safe->statusBar.flashMessage ("Library: " + error); return; }
+        apply (item);
+    };
+    juce::PopupMenu m;
+    m.addSectionHeader (header);
+    juce::StringArray names;
+    for (auto& v : lib::items (*edit, kind))
+    {
+        names.add (v[lib::nameProp].toString());
+        const auto id = v[lib::idProp].toString();
+        m.addItem (v[lib::nameProp].toString(), [run, id] { run ([id] (te::Edit& e, juce::String& err) { auto it = lib::find (e, id); if (! it.isValid()) err = "that item is gone"; return it; }); });
+    }
+    bool sharedAny = false;
+    for (auto& f : lib::sharedFolder().findChildFiles (juce::File::findFiles, false, juce::String ("*") + lib::fileExtension))
+    {
+        if (names.contains (f.getFileNameWithoutExtension())) continue;
+        auto xml = juce::parseXMLIfTagMatches (f, lib::itemType.toString());
+        if (xml == nullptr || xml->getStringAttribute (lib::kindProp.toString()) != kind) continue;
+        if (! sharedAny) { m.addSeparator(); sharedAny = true; }
+        m.addItem (f.getFileNameWithoutExtension() + "  (shared library)", [run, f] { run ([f] (te::Edit& e, juce::String& err)
+        {
+            e.getUndoManager().beginNewTransaction ("Library item");
+            return lib::importItem (e, f, &e.getUndoManager(), &err);
+        }); });
+    }
+    if (names.isEmpty() && ! sharedAny) m.addItem ("Nothing of this kind in the library yet", false, false, [] {});
+    if (auto& h = librarymenu::hook()) { h (m); return; }
+    m.showMenuAsync ({});
+}
+
+void MainComponent::saveToLibraryAsked (const juce::String& kind, const juce::String& title, const juce::String& what, bool askAutomation,
+                                        std::function<juce::ValueTree (bool)> makePayload)
+{
+    if (edit == nullptr) return;
+    auto* aw = new juce::AlertWindow (title, "Saves " + what + " to this session's library and to " + tonkori::library::sharedFolder().getFullPathName()
+                                      + ", so other sessions can recall it.", juce::MessageBoxIconType::NoIcon, this);
+    aw->addTextEditor ("name", title.fromFirstOccurrenceOf ("Save ", false, false) + " " + juce::String (tonkori::library::items (*edit, kind).size() + 1), "Name");
+    if (askAutomation) aw->addComboBox ("auto", { "Without automation", "With its automation" }, "Automation");
+    aw->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), aw, kind, askAutomation, makePayload] (int ok)
+    {
+        if (ok == 0 || safe == nullptr || safe->edit == nullptr) return;
+        auto& e = *safe->edit;
+        const bool withAuto = askAutomation && aw->getComboBoxComponent ("auto")->getSelectedItemIndex() == 1;
+        auto payload = makePayload (withAuto);
+        if (! payload.isValid()) return;
+        e.getUndoManager().beginNewTransaction ("Save to library");
+        auto item = tonkori::library::add (e, kind, aw->getTextEditorContents ("name").trim(), payload, &e.getUndoManager());
+        const auto shared = tonkori::library::exportItem (e, item, tonkori::library::sharedFolder());
+        safe->statusBar.flashMessage ("Saved " + item[tonkori::library::nameProp].toString() + (shared.existsAsFile() ? " to the library (this session and the shared folder)" : " to this session's library"));
+    }), true);
+}
+
+void MainComponent::showInsertFromLibrary()
+{
+    if (edit == nullptr) return;
+    auto* target = dynamic_cast<te::AudioTrack*> (getTargetTrack());
+    if (target == nullptr) { statusBar.flashMessage ("Select the track the clips should start on"); return; }
+    const auto at = cursor();
+    showLibraryMenu (tonkori::clipgroups::libraryKind, "Insert at the insert marker, from " + target->getName() + " down",
+                     [this, at, trackId = target->itemID] (juce::ValueTree item)
+    {
+        if (edit == nullptr) return;
+        auto* track = dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, trackId));
+        if (track == nullptr) return;
+        edit->getUndoManager().beginNewTransaction ("Insert from library");
+        auto made = tonkori::clipgroups::insertPayload (*edit, tonkori::library::payloadOf (item), at, *track, &edit->getUndoManager());
+        te::SelectableList sel;
+        for (auto* c : made) sel.add (c);
+        selectionManager.select (sel);
+        statusBar.flashMessage (item[tonkori::library::nameProp].toString() + ": " + juce::String (made.size()) + " clips inserted, grouped");
+        if (view) view->changed();
+    });
 }
 
 void MainComponent::showGroupsWindow()
@@ -6117,6 +6629,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::cdWindow:        info.setTicked (cdWindow && cdWindow->isVisible()); break;
         case Cmd::burnCd:          info.setActive (tonkori::cdburn::isAvailable()); break;
         case Cmd::automationWrite: info.setTicked (edit->getAutomationRecordManager().isWritingAutomation()); break;
+        case Cmd::abletonLink:
+            info.setTicked (abletonLinkSync != nullptr && abletonLinkSync->isEnabled());
+            if (abletonLinkSync != nullptr && abletonLinkSync->isEnabled())
+                info.shortName = "Ableton Link (" + juce::String ((int) abletonLinkSync->peers()) + (abletonLinkSync->peers() == 1 ? " peer)" : " peers)");
+            break;
         case Cmd::autoModeRead: case Cmd::autoModeTouch: case Cmd::autoModeLatch: case Cmd::autoModeWrite: case Cmd::autoModeTrim:
             info.setTicked ((int) tonkori::automodes::mode (*edit) == (int) (info.commandID - Cmd::autoModeRead)
                             && (edit->getAutomationRecordManager().isWritingAutomation() == (info.commandID != Cmd::autoModeRead)));
@@ -6637,6 +7154,90 @@ bool MainComponent::perform (const InvocationInfo& info)
         }
         case Cmd::trackList: showTrackList(); break;
         case Cmd::groupsWindow: showGroupsWindow(); break;
+        case Cmd::groupClips:
+        {
+            auto clips = getSelectedClips();
+            if (clips.size() < 2) { statusBar.flashMessage ("Select two or more clips to group (they can be on different tracks)"); break; }
+            edit->getUndoManager().beginNewTransaction ("Group clips");
+            tonkori::clipgroups::ungroup (*edit, clips, &edit->getUndoManager());
+            tonkori::clipgroups::group (clips, &edit->getUndoManager());
+            statusBar.flashMessage (juce::String (clips.size()) + " clips grouped: they move, split, copy and delete as one. Ctrl Shift Cmd G ungroups.");
+            if (view) view->changed();
+            break;
+        }
+        case Cmd::ungroupClips:
+        {
+            auto clips = getSelectedClips();
+            if (clips.isEmpty()) break;
+            edit->getUndoManager().beginNewTransaction ("Ungroup clips");
+            tonkori::clipgroups::ungroup (*edit, clips, &edit->getUndoManager());
+            statusBar.flashMessage ("Ungrouped: each clip moves on its own again");
+            if (view) view->changed();
+            break;
+        }
+        case Cmd::saveClipGroup:     saveClipGroupToLibrary(); break;
+        case Cmd::beatDetective:     showBeatDetective(); break;
+        case Cmd::takeAutoSnapshot:  takeAutomationSnapshot(); break;
+        case Cmd::exportMulti:       exportMixInSeveralFormats(); break;
+        case Cmd::computeSpotPositions: computeSpotMicPositions(); break;
+        case Cmd::abletonLink:
+            if (abletonLinkSync != nullptr)
+            {
+                const bool on = ! abletonLinkSync->isEnabled();
+                abletonLinkSync->setEnabled (on);
+                statusBar.flashMessage (on ? "Ableton Link on: this session joins any Link app on the network for tempo, beat phase and start and stop"
+                                           : "Ableton Link off: the network no longer changes this session");
+                menuItemsChanged();
+            }
+            break;
+        case Cmd::recallAutoSnapshot: showAutomationVersions (false); break;
+        case Cmd::deleteAutoSnapshot: showAutomationVersions (true); break;
+        case Cmd::clipListWindow:    showClipList(); break;
+        case Cmd::replaceClip:       replaceSelectedClips(); break;
+        case Cmd::saveTrackPreset:
+        {
+            auto* t = getTargetTrack();
+            if (t == nullptr) break;
+            const auto id = t->itemID;
+            saveToLibraryAsked (tonkori::presets::trackKind, "Save Track Preset", t->getName() + "'s plug-ins, sends, fader, pan and output", true,
+                                [this, id] (bool withAuto)
+                                {
+                                    auto* tr = edit != nullptr ? dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, id)) : nullptr;
+                                    return tr != nullptr ? tonkori::presets::trackPayload (*tr, withAuto) : juce::ValueTree();
+                                });
+            break;
+        }
+        case Cmd::saveMixerPreset:
+            saveToLibraryAsked (tonkori::presets::mixerKind, "Save Mixer Preset", "every strip's fader, pan, mute, solo and sends, and the master", false,
+                                [this] (bool) { return edit != nullptr ? tonkori::presets::mixerPayload (*edit) : juce::ValueTree(); });
+            break;
+        case Cmd::recallTrackPreset:
+        {
+            auto* t = getTargetTrack();
+            if (t == nullptr) break;
+            const auto id = t->itemID;
+            showLibraryMenu (tonkori::presets::trackKind, "Recall on " + t->getName() + " (its own chain is replaced)", [this, id] (juce::ValueTree item)
+            {
+                auto* tr = edit != nullptr ? dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit, id)) : nullptr;
+                if (tr == nullptr) return;
+                edit->getUndoManager().beginNewTransaction ("Recall track preset");
+                tonkori::presets::recallTrack (*tr, tonkori::library::payloadOf (item), &edit->getUndoManager());
+                statusBar.flashMessage (tr->getName() + " now has " + item[tonkori::library::nameProp].toString() + "'s chain");
+                if (view) view->changed();
+            });
+            break;
+        }
+        case Cmd::recallMixerPreset:
+            showLibraryMenu (tonkori::presets::mixerKind, "Recall on every strip", [this] (juce::ValueTree item)
+            {
+                if (edit == nullptr) return;
+                edit->getUndoManager().beginNewTransaction ("Recall mixer preset");
+                const int n = tonkori::presets::recallMixer (*edit, tonkori::library::payloadOf (item), &edit->getUndoManager());
+                statusBar.flashMessage (item[tonkori::library::nameProp].toString() + ": " + juce::String (n) + " strips set");
+                if (view) view->changed();
+            });
+            break;
+        case Cmd::insertLibraryItem: showInsertFromLibrary(); break;
         case Cmd::newLinkGroup: newLinkGroupFromSelection(); break;
         case Cmd::suspendGroups:
             tonkori::links::setSuspended (*edit, ! tonkori::links::suspended (*edit));
@@ -6805,7 +7406,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
             sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
-            sub (m, "Export", { Cmd::exportAudio, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
+            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
                                 Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
@@ -6834,6 +7435,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 2:   // Clip
         {
             add (m, { Cmd::rename, Cmd::batchRename, Cmd::deactivate, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
+            add (m, { Cmd::groupClips, Cmd::ungroupClips, Cmd::saveClipGroup, Cmd::insertLibraryItem }); m.addSeparator();
+            add (m, { Cmd::replaceClip, Cmd::beatDetective }); m.addSeparator();
             add (m, { Cmd::overwriteOnDrop }); m.addSeparator();
             juce::PopupMenu fadesMenu;
             add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();
@@ -6862,10 +7465,11 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::armSelected, Cmd::soloSelected, Cmd::showVolumeAutomation });
             sub (m, "Solo Mode", { Cmd::soloLatching, Cmd::soloExclusive, Cmd::soloMomentary, Cmd::soloAfl, Cmd::soloPfl, Cmd::soloListenOutput });
             sub (m, "Pin and Hide", { Cmd::pinTracks, Cmd::pinAndReplace, Cmd::unpinAll, Cmd::hideTracks, Cmd::showAllTracks, Cmd::trackList });
+            sub (m, "Presets", { Cmd::saveTrackPreset, Cmd::recallTrackPreset, Cmd::saveMixerPreset, Cmd::recallMixerPreset });
             m.addSeparator();
             add (m, { Cmd::groupTracks, Cmd::folderTracks, Cmd::ungroupTracks, Cmd::foldGroup, Cmd::newBasicFolder, Cmd::newRoutingFolder });
             add (m, { Cmd::newLinkGroup, Cmd::suspendGroups, Cmd::newVca, Cmd::groupsWindow });
-            add (m, { Cmd::separateStems });
+            add (m, { Cmd::separateStems, Cmd::computeSpotPositions });
             sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi, Cmd::midiMuteSource });
             sub (m, "Activate / Deactivate", { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,
                                                Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });
@@ -6934,8 +7538,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::playFromStart });
             m.addSeparator();
             add (m, { Cmd::automationRead, Cmd::automationWrite, Cmd::automationFollowsClips, Cmd::envelopesOnClips });
-            sub (m, "Automation Mode", { Cmd::autoModeRead, Cmd::autoModeTouch, Cmd::autoModeLatch, Cmd::autoModeWrite, Cmd::autoModeTrim }); m.addSeparator();
-            add (m, { Cmd::syncSettings }); m.addSeparator();
+            sub (m, "Automation Mode", { Cmd::autoModeRead, Cmd::autoModeTouch, Cmd::autoModeLatch, Cmd::autoModeWrite, Cmd::autoModeTrim });
+            sub (m, "Automation Snapshots", { Cmd::takeAutoSnapshot, Cmd::recallAutoSnapshot, Cmd::deleteAutoSnapshot }); m.addSeparator();
+            add (m, { Cmd::syncSettings, Cmd::abletonLink }); m.addSeparator();
             add (m, { Cmd::bufferTracking, Cmd::bufferMixing }); m.addSeparator();
             add (m, { Cmd::engineOnOff });
             break;
@@ -7015,7 +7620,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::trackList, Cmd::groupsWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help
         {

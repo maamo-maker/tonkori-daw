@@ -938,6 +938,21 @@ int main (int argc, char* argv[])
                 linktest::tests (engine, dir);
                 renderreadytest::tests (engine, dir);
             }
+            if (all || only.contains ("68"))
+            {
+                std::cout << "[68] Build 51: libraries, presets and delivery" << std::endl;
+                librarytest::tests (engine, dir);
+                clipgrouptest::tests (engine, dir);
+                cliplisttest::tests (engine, dir);
+                presettest::tests (engine, dir);
+                beatdetectivetest::tests (engine, dir);
+                autosnaptest::tests (engine, dir);
+                multiexporttest::tests (engine, dir);
+                abletonlinktest::tests (engine, dir);
+                spotcomputetest::tests (engine, dir);
+                recordresettest::tests (engine, dir);
+                passdeletetest::tests (engine, dir);
+            }
         };
         // lane B: recording and DSD
         auto recDsdGroups = [&] (bool all)
