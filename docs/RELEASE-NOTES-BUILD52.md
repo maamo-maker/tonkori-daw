@@ -52,6 +52,13 @@ Notes for build 51 are in `docs/RELEASE-NOTES-BUILD51.md`, and for build 58 (rec
 - The mixer's fader drag is not undoable (found by lane D): the engine writes the value outside the undo history. MIDI learn's moves are undoable through an undo action of their own.
 - MTC quarter frames leave at the start of their block, not at their own time (found by lane D).
 
+## Measured
+
+- **Self-tests.** Groups 69 (Build 52), 70 (Tonkori Immersive's scene), 93 (Speech-to-Text), 97 (MusicXML) and 103 (MIDI learn and clock): 141 checks, all passing.
+- **Robots.** Every menu command (1,224 steps), the MIDI and editing robot (109), the File menu robot (51): all passed.
+- **Soak test.** The chaos robot for 15 minutes on seed 52: one run crashed at 290 s (see below); the next full run passed, 8,000-odd actions with 22 Beat Detective Conforms among them.
+- **Offline processing.** A clip through the Limiter: 240 samples of latency compensated, the result within -135 dB of exact.
+
 ## Try it
 
 1. **Content browser:** Window > Content Browser. Type in the search box, select a file, press Audition, then Insert.
