@@ -279,6 +279,23 @@ int Reader::read (std::vector<std::vector<uint8_t>>& out, int maxBytes)
     return got;
 }
 
+bool Reader::seekToByte (uint64_t index)
+{
+    if (in == nullptr || index > bytesPerChannelTotal) return false;
+    if (info.container == StreamInfo::Container::dsf)
+    {
+        const auto block = index / dsfBlockSize;
+        if (! in->setPosition (dataStart + (int64_t) (block * dsfBlockSize * (uint64_t) info.numChannels))) return false;
+        if (index < bytesPerChannelTotal && ! fillDsfBlock()) return false;
+        if (index == bytesPerChannelTotal) for (auto& p : pending) p.clear();
+        pendingPos = (size_t) (index % dsfBlockSize);
+    }
+    else if (! in->setPosition (dataStart + (int64_t) (index * (uint64_t) info.numChannels)))
+        return false;
+    bytesPerChannelDone = index;
+    return true;
+}
+
 //==============================================================================
 Decimator::Decimator (double dsdRate, double outRate)
     : inputRate (dsdRate), outputRate (outRate)
@@ -383,12 +400,13 @@ ConversionResult convertToDxd (const juce::File& source, const juce::File& destW
 
     const auto& info = reader.getInfo();
     result.source = info;
-    result.outputRate = dxdRate;
+    const double outRate = decodedRateFor (info.sampleRate);    // 48 kHz-family DSD: 384 kHz, so the decimation stays 8 x the multiple
+    result.outputRate = outRate;
 
     const int numCh = info.numChannels;
     std::vector<Decimator> decimators;
     for (int c = 0; c < numCh; ++c)
-        decimators.emplace_back (info.sampleRate, dxdRate);
+        decimators.emplace_back (info.sampleRate, outRate);
 
     const int D = decimators[0].getDecimation();
     const int skip = 23;                                     // filter delay in output samples
@@ -405,7 +423,7 @@ ConversionResult convertToDxd (const juce::File& source, const juce::File& destW
 
     juce::WavAudioFormat wav;
     auto writer = wav.createWriterFor (os, juce::AudioFormatWriterOptions{}
-                                              .withSampleRate (dxdRate)
+                                              .withSampleRate (outRate)
                                               .withNumChannels (numCh)
                                               .withBitsPerSample (32)
                                               .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint)
