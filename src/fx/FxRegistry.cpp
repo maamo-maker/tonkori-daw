@@ -1,5 +1,6 @@
 #include "FxProcessors.h"
 #include "FxUI.h"
+#include "../immersive/BinauralProcessor.h"     // Tonkori Immersive, phase 5 (lane D)
 
 namespace tonkori::fx
 {
@@ -47,6 +48,7 @@ namespace tonkori::fx
             { reverbInfo(),         makeReverb },
             { spaceInfo(),          makeSpace },
             { haloInfo(),           makeHalo },
+            { immersive::binauralInfo(), immersive::makeBinaural },
         };
         return list;
     }
