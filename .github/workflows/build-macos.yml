@@ -1,7 +1,7 @@
 name: Build macOS app
 
 # Every pull request into main is built and tested here: the app for Apple Silicon (macOS 13+), the engine
-# self-test, the robots and the installer, which is attached to the run as an artifact for the owner to try.
+# self-test and the robots. The app is attached to the run as an artifact for the owner to try.
 # Main accepts a pull request only when this job, "self-tests", has passed (main's protection rule requires it).
 # Every push to main (a merged pull request) does the same and publishes the build as a downloadable release;
 # a change to the workflows alone publishes nothing.
@@ -237,68 +237,14 @@ jobs:
           echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
           echo "tag=v${VERSION}-build${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
-      - name: Installer (one .pkg with the app, Tonkori Notes, the booklet and this build's reports)
-        id: installer
-        continue-on-error: true
-        run: |
-          set -o pipefail      # a check that fails inside the braces below must fail this step (the shell here is "bash -e" only)
-          APP=$(find build -name "Tonkori DAW.app" -type d -maxdepth 4 | head -1)
-          VERSION=$(grep -m1 "project(TonkoriDAW VERSION" CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
-          OUT="Tonkori-DAW-${VERSION}-build${{ github.run_number }}-Installer.pkg"
-          # the documents that go with the build: the booklet, the release notes, and the reports from this exact build
-          DOCS="$(mktemp -d)"
-          for f in Tonkori-DAW-Shortcuts.pdf selftest.txt robot.txt auval.txt pluginval.txt; do
-            if [ -f "$f" ]; then cp "$f" "$DOCS/"; fi
-          done
-          cp docs/RELEASE-NOTES.md "$DOCS/Release notes.md"
-          {
-            bash installer/build-installer.sh "$APP" "$VERSION" "${{ github.run_number }}" "$OUT" "$DOCS"
-            # then run it here, as it will be run on your Mac, and look at what it left
-            echo "== installed on the build machine"
-            # the Mac's own folders it installs into: their permissions must be the same afterwards
-            dirs=()
-            for d in /Applications /Users/Shared /Library/Audio/Plug-Ins /Library/Audio/Plug-Ins/Components /Library/Audio/Plug-Ins/VST3; do
-              if [ -d "$d" ]; then dirs+=("$d"); fi
-            done
-            before=$(stat -f "%Sp %Su:%Sg %N" "${dirs[@]}")
-            sudo installer -pkg "$OUT" -target /
-            for p in "/Applications/Tonkori DAW.app/Contents/MacOS/Tonkori DAW" \
-                     "/Applications/Tonkori DAW.app/Contents/Resources/Tonkori Shortcut Booklet.pdf" \
-                     "/Library/Audio/Plug-Ins/Components/Tonkori Notes.component/Contents/Info.plist" \
-                     "/Library/Audio/Plug-Ins/VST3/Tonkori Notes.vst3/Contents/Info.plist" \
-                     "/Users/Shared/Tonkori DAW/Tonkori-DAW-Shortcuts.pdf" \
-                     "/Users/Shared/Tonkori DAW/Release notes.md"; do
-              if [ -r "$p" ]; then echo "ok       $p"; else echo "MISSING  $p"; exit 1; fi
-            done
-            after=$(stat -f "%Sp %Su:%Sg %N" "${dirs[@]}")
-            if [ "$before" = "$after" ]; then echo "ok       the folders it installs into keep their permissions:"; echo "$after"
-            else echo "CHANGED  permissions of the folders it installs into:"; echo "$before"; echo "$after"; exit 1; fi
-            ls -l "/Users/Shared/Tonkori DAW"
-            # the installed app is the app that was built and packaged: same binary, signature whole
-            if cmp -s "$APP/Contents/MacOS/Tonkori DAW" "/Applications/Tonkori DAW.app/Contents/MacOS/Tonkori DAW"; then echo "ok       the installed app is the built app, byte for byte"
-            else echo "DIFFERENT  the installed app is not the built app"; exit 1; fi
-            if codesign --verify --verbose "/Applications/Tonkori DAW.app"; then echo "ok       its signature is whole"
-            else echo "BROKEN   the installed app's signature"; exit 1; fi
-          } 2>&1 | tee installer.txt
-          echo "pkg=$OUT" >> "$GITHUB_OUTPUT"
-
-      - name: Attach the installer to this run (what the owner downloads to test a pull request)
-        if: steps.installer.outputs.pkg != ''
+      - name: Attach the app to this run (what the owner downloads to try a pull request)
         uses: actions/upload-artifact@v4
         with:
-          name: Tonkori-DAW-installer-build${{ github.run_number }}
+          name: Tonkori-DAW-app-build${{ github.run_number }}
           path: |
-            ${{ steps.installer.outputs.pkg }}
-            installer.txt
+            ${{ steps.pkg.outputs.zip }}
             selftest.txt
             robot.txt
-          retention-days: 30
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: tonkori-daw-macos-arm64
-          path: ${{ steps.pkg.outputs.zip }}
           retention-days: 30
 
       - name: Release notes (docs/RELEASE-NOTES.md, then this build's facts)
@@ -317,10 +263,7 @@ jobs:
             Tonkori-DAW-Shortcuts.pdf is the printable shortcut booklet (all four sets); it is also in Help > Shortcut Booklet.
             Tonkori Notes (AU + VST3, ARA 2) is inside the app and installs itself on first launch; the Tonkori-Notes zip is the same plug-in on its own.
             auval.txt and pluginval.txt are Apple's and Tracktion's validation reports for it.
-            installer.txt is the installer being built and then run on the build machine, with what it left where.
-
-            One download for everything: the Installer .pkg puts Tonkori DAW in Applications, Tonkori Notes (AU and VST3) in the plug-in folders, and the shortcut booklet, these release notes and this build's test reports in Users > Shared > Tonkori DAW; each can be left out under Customize. The other files on this page are the same things one by one (and the symbols for reading a crash report). It is not signed with an Apple Developer ID, so the first time macOS may refuse to open it: right-click it and choose Open, or go to System Settings → Privacy & Security and click "Open Anyway".
-            The app zip is the same app on its own: unzip, move "Tonkori DAW" to Applications, open it once.
+            To install: download the Tonkori-DAW zip, double-click it, move "Tonkori DAW" to Applications, and open it once (it installs Tonkori Notes into the plug-in folders itself). It is not signed with an Apple Developer ID, so the first time macOS may refuse to open it: right-click it and choose Open, or go to System Settings → Privacy & Security and click "Open Anyway".
           NOTES
           } | sed "s/COMMIT_SHA/${{ github.sha }}/" > release-body.md
           head -5 release-body.md
@@ -335,7 +278,6 @@ jobs:
           make_latest: true
           body_path: release-body.md
           files: |
-            ${{ steps.installer.outputs.pkg }}
             ${{ steps.pkg.outputs.zip }}
             ${{ steps.pkg.outputs.notes }}
             ${{ steps.pkg.outputs.dsym }}
@@ -344,4 +286,3 @@ jobs:
             Tonkori-DAW-Shortcuts.pdf
             selftest.txt
             robot.txt
-            installer.txt
