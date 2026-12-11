@@ -47,6 +47,8 @@
 #include "ui/RecordersWindow.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
+#include "ui/VideoTracksPanel.h"
+#include "video/BroadcastMxf.h"
 #include "PluginScanner.h"
 #include "model/GainLine.h"
 #include "model/Takes.h"
@@ -193,6 +195,11 @@ namespace Cmd
     enum : juce::CommandID
     {
         showRecorders = 0x5800, runRecorders, exportDsd, fieldExpand, fieldExpandByNumber, fieldMatches, fieldFolder
+    };
+    // Video (Build 57)
+    enum : juce::CommandID
+    {
+        videoTracksWindow = 0x5820, videoUniverse, videoMonitor, newVideoTrack, addVideoClip, splitVideoClip, exportBroadcastMxf
     };
 }
 
@@ -484,6 +491,23 @@ private:
     void importLastRecorderPass();
     // DSD (File > Export > Mix as DSD)
     void exportDsd();
+    // Video tracks, the Video Universe, the video monitor, broadcast MXF (Build 57; MainVideo.inc)
+    std::unique_ptr<ToolWindow> videoTracksWindow, videoUniverseWindow, videoMonitorWindow;
+    tonkori::ui::VideoTracksPanel* videoTracksPanel = nullptr;     // owned by videoTracksWindow
+    double sessionFps();
+    void adoptVideoTracks();
+    void closeVideoTrackWindows();
+    void locateVideo (double seconds);
+    void videoTracksChanged();
+    void showVideoTracks();
+    void showVideoUniverse();
+    void showVideoMonitor();
+    void newVideoTrack();
+    void addVideoClip (const juce::String& trackId);
+    juce::String addVideoClipFile (const juce::String& trackId, const juce::File&);
+    void splitVideoAtPlayhead();
+    void exportBroadcastMxf();
+    juce::PopupMenu videoTracksMenu();
     // the field-recorder workflow (Clip > Field Recorder)
     tonkori::rec::field::Index fieldIndex;
     void fieldExpand (tonkori::rec::field::TrackBy);

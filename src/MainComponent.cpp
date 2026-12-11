@@ -336,6 +336,15 @@ namespace
             { Cmd::fieldExpandByNumber,   "Expand Channels to New Tracks by Number", "Clip", {} },
             { Cmd::fieldMatches,          "Show Field Recorder Matches",    "Clip", {} },
             { Cmd::fieldFolder,           "Choose Field Recordings Folder...", "Clip", {} },
+
+            // Video (Build 57)
+            { Cmd::videoTracksWindow,     "Video Tracks...",                "View", {} },
+            { Cmd::videoUniverse,         "Video Universe",                 "View", {} },
+            { Cmd::videoMonitor,          "Video Monitor",                  "View", {} },
+            { Cmd::newVideoTrack,         "New Video Track",                "Track", {} },
+            { Cmd::addVideoClip,          "Add Video Clip at Playhead...",  "Track", {} },
+            { Cmd::splitVideoClip,        "Split Video Clip at Playhead",   "Edit", {} },
+            { Cmd::exportBroadcastMxf,    "Export Broadcast MXF (IMX, DNxHD 440)...", "File", {} },
         };
         return t;
     }
@@ -573,6 +582,7 @@ MainComponent::~MainComponent()
     pluginService = nullptr;
     loudnessWindow = nullptr;
     videoWindow = nullptr;
+    closeVideoTrackWindows();
     markerWindow = nullptr;
     cdWindow = nullptr;
     cdContent = nullptr;
@@ -733,6 +743,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     arrange = nullptr;
     toolbar = nullptr;
     videoWindow = nullptr;
+    closeVideoTrackWindows();
     markerWindow = nullptr;
     cdWindow = nullptr;
     cdContent = nullptr;
@@ -823,6 +834,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     view->waveMode = (tonkori::ui::spectral::Mode) juce::jlimit (0, 2, props().getIntValue ("tkWaveColours", 1));
     loudnessHub.setEdit (edit.get());
     videoWindow = nullptr;
+    closeVideoTrackWindows();
     markerWindow = nullptr;
     cdWindow = nullptr;
     cdContent = nullptr;
@@ -6686,6 +6698,9 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::preRollToggle:   info.setTicked (preRollOn); break;
         case Cmd::bgRecToggle:     info.setTicked (bgRecorder.isRecording()); break;
         case Cmd::showRecorders:   info.setTicked (recordersWindow != nullptr && recordersWindow->isVisible()); break;
+        case Cmd::videoTracksWindow: info.setTicked (videoTracksWindow != nullptr && videoTracksWindow->isVisible()); break;
+        case Cmd::videoUniverse:   info.setTicked (videoUniverseWindow != nullptr && videoUniverseWindow->isVisible()); break;
+        case Cmd::videoMonitor:    info.setTicked (videoMonitorWindow != nullptr && videoMonitorWindow->isVisible()); break;
         case Cmd::runRecorders:    info.setTicked (recorderBank.isRunning()); break;
         case Cmd::recLock:         info.setTicked (props().getBoolValue ("tkRecLock", false)); break;
         case Cmd::recordLock:      info.setTicked (tonkori::safe::transportLocked (*edit)); break;
@@ -6797,6 +6812,13 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::fieldExpandByNumber: fieldExpand (tonkori::rec::field::TrackBy::channelNumber); break;
         case Cmd::fieldMatches:  fieldShowMatches(); break;
         case Cmd::fieldFolder:   chooseFieldFolder(); break;
+        case Cmd::videoTracksWindow: showVideoTracks(); break;
+        case Cmd::videoUniverse: showVideoUniverse(); break;
+        case Cmd::videoMonitor:  showVideoMonitor(); break;
+        case Cmd::newVideoTrack: newVideoTrack(); break;
+        case Cmd::addVideoClip:  addVideoClip ({}); break;
+        case Cmd::splitVideoClip: splitVideoAtPlayhead(); break;
+        case Cmd::exportBroadcastMxf: exportBroadcastMxf(); break;
         case Cmd::bgRecSettings: showBackgroundRecordingSettings(); break;
         case Cmd::capture10:     captureLast (10.0); break;
         case Cmd::capture30:     captureLast (30.0); break;
@@ -7406,7 +7428,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
             sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
-            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
+            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo, Cmd::exportBroadcastMxf,
                                 Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
@@ -7621,6 +7643,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSeparator();
             }
             add (m, { Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            m.addSubMenu ("Video Tracks", videoTracksMenu());
             break;
         case 10:  // Help
         {
@@ -7656,4 +7679,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainExchange.inc"
 #include "MainSync.inc"
 #include "MainRecording.inc"
+#include "MainVideo.inc"
 #include "testing/Robot.inc"

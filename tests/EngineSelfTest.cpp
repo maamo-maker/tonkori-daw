@@ -599,6 +599,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
+// Build 57: video (groups 107 to 109)
+#include "VideoTracksTests.inc"
 #include "StemBench.inc"
 
 //==============================================================================
@@ -975,6 +977,22 @@ int main (int argc, char* argv[])
                 std::cout << "[92] Field recorder: bext and iXML, matching by timecode and metadata, a guide track expanded to a track per channel, undo" << std::endl;
                 recdsdtest::fieldTests (dir);
                 recdsdtest::fieldEngineTests (engine, dir);
+            }
+            // Build 57: video
+            if (all || only.contains ("107"))
+            {
+                std::cout << "[107] Video tracks: three tracks with playlists play together in sync, several codecs on a track, satellite and offline tracks" << std::endl;
+                videotrackstest::group107 (engine, dir);
+            }
+            if (all || only.contains ("108"))
+            {
+                std::cout << "[108] Video: the timecode overlay is the session's timecode, the Video Universe, video editing" << std::endl;
+                videotrackstest::group108 (engine, dir);
+            }
+            if (all || only.contains ("109"))
+            {
+                std::cout << "[109] Broadcast MXF: IMX (D-10) and DNxHD 440 written and read back; AVC-Intra's encoder declined with the reason" << std::endl;
+                videotrackstest::group109 (dir);
             }
         };
         if (! only.isEmpty())

@@ -57,6 +57,7 @@ set(TONKORI_ENGINE_SOURCES
     src/stems/Separator.cpp
     src/hw/TotalMix.cpp
     src/video/Video.cpp
+    src/video/BroadcastMxf.cpp
     src/fx/FxRegistry.cpp
     src/fx/FxEq.cpp
     src/fx/FxDynamics.cpp
