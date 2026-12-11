@@ -260,7 +260,10 @@ namespace tonkori::ui
                                       : juce::String (xruns) + " overloads reported by the sound card, " + juce::String (silent) + " blocks silent at the speaker bus, "
                                         + juce::String (bad) + " samples not finite")
                   << ".\nMemory: " << juce::String (memory.front() / 1048576.0, 1) << " MB at the start, " << juce::String (memory.back() / 1048576.0, 1)
-                  << " MB at the end (" << (grew >= 0 ? "+" : "") << juce::String (grew / 1048576.0, 2) << " MB).";
+                  << " MB at the end (" << (grew >= 0 ? "+" : "") << juce::String (grew / 1048576.0, 2) << " MB).\n"
+                  << (xruns == 0 && silent == 0 && bad == 0
+                        ? "In real time: yes. The scene played without a dropout on this Mac at this buffer."
+                        : "In real time: no. The scene did not play without dropouts on this Mac at this buffer (fewer objects, or a larger buffer).");
                 say (p);
             }
             else if (report) say ("Stopped before the measurement began.");
