@@ -118,7 +118,9 @@ namespace tonkori::scoreedit
             return stepPitch (st, idx, code == juce::KeyPress::upKey ? 1 : -1, keyOf (st)) || true;
         }
         if (mods.isCommandDown() || mods.isCtrlDown() || mods.isAltDown()) return false;
-        const auto c = juce::CharacterFunctions::toLowerCase (k.getTextCharacter());
+        auto ch = k.getTextCharacter();
+        if (ch == 0) ch = (juce::juce_wchar) k.getKeyCode();                 // a key made from its code alone
+        const auto c = juce::CharacterFunctions::toLowerCase (ch);
         if (c >= 'a' && c <= 'g')
         {
             static const int letterOf[] = { 5, 6, 0, 1, 2, 3, 4 };          // a..g -> A=5 .. G=4 (C = 0)

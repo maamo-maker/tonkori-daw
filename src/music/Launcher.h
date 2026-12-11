@@ -50,6 +50,17 @@ namespace tonkori::launcher
 
     /** A copy of an arrangement clip (what its window plays: its audio region or its notes) in a track's slot, looping
         over its length. Returns the slot's clip. */
+    /** Launched audio starts on time. The engine time-stretches every audio clip it launches (it plays a slot clip at
+        the session's tempo); with RubberBand, its default, the sound starts 1024 samples late at 96 kHz (the stretcher's
+        start delay is not reported to the engine), with Signalsmith 14,400 late, with SoundTouch on the sample. So a
+        launcher clip stretches with SoundTouch (better quality); its stretch mode can still be changed like any clip's. */
+    inline void onTime (te::Clip& c)
+    {
+        if (auto* acb = dynamic_cast<te::AudioClipBase*> (&c))
+            if (acb->getTimeStretchMode() == te::TimeStretcher::disabled || acb->getTimeStretchMode() == te::TimeStretcher::defaultMode)
+                acb->setTimeStretchMode (te::TimeStretcher::soundtouchBetter);
+    }
+
     inline te::Clip* putInSlot (te::Clip& source, te::AudioTrack& track, int scene)
     {
         auto& edit = track.edit;
@@ -65,6 +76,7 @@ namespace tonkori::launcher
             auto c = te::insertWaveClip (*s, wave->getName(), wave->getAudioFile().getFile(), { { te::TimePosition(), te::TimePosition() + length }, pos.getOffset() },
                                          te::DeleteExistingClips::yes);
             if (c != nullptr) c->setGainDB (wave->getGainDB());
+            if (c != nullptr) onTime (*c);
             return c.get();
         }
         if (auto* midi = dynamic_cast<te::MidiClip*> (&source))
@@ -127,6 +139,10 @@ namespace tonkori::launcher
                         h->stop (at);
     }
 
+    /** The track plays its slots rather than its arrangement. Set as a launch is made, so the switch is in place before
+        the launch lands (the engine would otherwise switch only once a slot clip is already playing, a little late). */
+    inline void playSlots (te::AudioTrack& t) { if (! t.playSlotClips.get()) t.playSlotClips = true; }
+
     /** The clip in one slot starts at the next launch position; whatever else plays on its track stops there. */
     inline bool launchSlot (te::AudioTrack& t, int scene)
     {
@@ -134,6 +150,7 @@ namespace tonkori::launcher
         auto* c = s != nullptr ? s->getClip() : nullptr;
         if (c == nullptr || c->getLaunchHandle() == nullptr) return false;
         ensurePlaying (t.edit);
+        playSlots (t);
         const auto at = nextLaunch (t.edit);
         const std::optional<te::MonotonicBeat> pos = at ? std::optional<te::MonotonicBeat> (at->monotonic) : std::nullopt;
         stopTrack (t, pos, c);
@@ -154,6 +171,7 @@ namespace tonkori::launcher
         {
             auto* s = slot (*t, scene);
             auto* c = s != nullptr ? s->getClip() : nullptr;
+            playSlots (*t);
             stopTrack (*t, pos, c);
             if (c != nullptr && c->getLaunchHandle() != nullptr) { c->getLaunchHandle()->play (pos); ++n; }
         }
@@ -167,6 +185,21 @@ namespace tonkori::launcher
         const std::optional<te::MonotonicBeat> pos = at ? std::optional<te::MonotonicBeat> (at->monotonic) : std::nullopt;
         for (auto* t : gridTracks (edit)) stopTrack (*t, pos);
     }
+
+    /** Back to the arrangement, at once: the slot clips stop and the tracks play their arrangement again (the engine
+        crossfades the change). */
+    inline void backToArrangement (te::Edit& edit)
+    {
+        for (auto* t : gridTracks (edit))
+        {
+            stopTrack (*t, std::nullopt);
+            t->returnToArrangementRequested = true;          // so the engine doesn't switch back while the clips stop
+            if (t->playSlotClips.get()) t->playSlotClips = false;
+        }
+    }
+
+    /** True when the track plays its slots rather than its arrangement. */
+    inline bool playingSlots (te::AudioTrack& t) { return t.playSlotClips.get(); }
 
     /** What a slot shows: 0 empty, 1 stopped, 2 queued to play, 3 playing, 4 queued to stop. */
     inline int slotState (te::AudioTrack& t, int scene)

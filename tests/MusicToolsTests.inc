@@ -28,45 +28,95 @@ namespace musictoolstest
 
     inline void pumpFor (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
 
-    /** Plays the edit through the engine's hosted device, block by block, keeping the left output and the session time
-        each block started at. */
+    /** Plays the edit through the engine's hosted device on an audio thread of its own (as a sound card would), keeping
+        the left output and the session time each block started at, while the message thread stays free to launch. */
     struct Player
     {
         te::Edit& edit;
         double rate;
         int block;
+        std::mutex lock;
         std::vector<float> out;
         std::vector<double> blockStart;       // session seconds at each block's first sample
+        std::atomic<bool> stopping { false };
+        std::thread audio;
 
-        Player (te::Edit& e, double r, int b) : edit (e), rate (r), block (b) {}
-
-        void runTo (double seconds)
+        Player (te::Edit& e, double r, int b) : edit (e), rate (r), block (b)
         {
             auto& hosted = edit.engine.getDeviceManager().getHostedAudioDeviceInterface();
-            juce::AudioBuffer<float> buf (2, block);
-            juce::MidiBuffer midi;
-            int guard = 0;
-            while (edit.getTransport().getPosition().inSeconds() < seconds && ++guard < 200000)
+            hosted.prepareToPlay (rate, block);
+            pumpFor (50);
+            audio = std::thread ([this, &hosted]
             {
-                blockStart.push_back (edit.getTransport().getPosition().inSeconds());
-                buf.clear();
-                hosted.processBlock (buf, midi);
-                for (int i = 0; i < block; ++i) out.push_back (buf.getSample (0, i));
-                if (out.size() % (size_t) (block * 16) == 0) pumpFor (1);
-            }
+                juce::AudioBuffer<float> buf (2, block);
+                juce::MidiBuffer midi;
+                while (! stopping.load())
+                {
+                    const double before = now();
+                    buf.clear();
+                    hosted.processBlock (buf, midi);
+                    {
+                        const std::lock_guard<std::mutex> g (lock);
+                        blockStart.push_back (before);
+                        for (int i = 0; i < block; ++i) out.push_back (buf.getSample (0, i));
+                    }
+                    std::this_thread::sleep_for (std::chrono::microseconds ((int) (block / rate * 1.0e6 * 0.5)));
+                }
+            });
         }
 
-        /** The session time of the first output sample from `fromSeconds` on where `pred` holds. */
-        std::optional<double> firstWhere (double fromSeconds, std::function<bool (float)> pred) const
+        ~Player() { stopping = true; if (audio.joinable()) audio.join(); }
+
+        /** The session time of the next sample the engine plays: its sync point, set at the end of each block. */
+        double now() const
         {
+            if (auto* epc = edit.getTransport().getCurrentPlaybackContext())
+                if (auto sp = epc->getSyncPoint()) return sp->time.inSeconds();
+            return 0.0;
+        }
+
+        /** Lets the audio play on until the session reaches `seconds` (30 s of waiting at most). */
+        void runTo (double seconds)
+        {
+            for (int i = 0; i < 6000 && now() < seconds; ++i) pumpFor (5);
+        }
+
+        /** A block the engine played: its playhead moved on by exactly one block (the hosted device hands back a silent
+            block, without playing, while the session's graph is rebuilt). */
+        bool played (size_t k) const
+        {
+            return k + 1 < blockStart.size() && std::abs ((blockStart[k + 1] - blockStart[k]) * rate - block) < 0.5;
+        }
+
+        /** The session time of the first played sample from `fromSeconds` on where `pred` holds. */
+        std::optional<double> firstWhere (double fromSeconds, std::function<bool (float)> pred)
+        {
+            const std::lock_guard<std::mutex> g (lock);
             for (size_t k = 0; k < blockStart.size(); ++k)
-                for (int i = 0; i < block; ++i)
-                {
-                    const double t = blockStart[k] + (double) i / rate;
-                    if (t + 0.5 / rate < fromSeconds) continue;
-                    if (pred (out[k * (size_t) block + (size_t) i])) return t;
-                }
+                if (played (k))
+                    for (int i = 0; i < block; ++i)
+                    {
+                        const double t = blockStart[k] + (double) i / rate;
+                        if (t + 0.5 / rate < fromSeconds) continue;
+                        if (pred (out[k * (size_t) block + (size_t) i])) return t;
+                    }
             return {};
+        }
+
+        /** The level played at session time t (0 when no played block holds it). */
+        float valueAt (double t)
+        {
+            const std::lock_guard<std::mutex> g (lock);
+            for (size_t k = 0; k < blockStart.size(); ++k)
+                if (played (k) && t >= blockStart[k] && t < blockStart[k] + block / rate)
+                    return out[k * (size_t) block + (size_t) std::min (block - 1, (int) ((t - blockStart[k]) * rate))];
+            return 0.0f;
+        }
+
+        float last()
+        {
+            const std::lock_guard<std::mutex> g (lock);
+            return out.empty() ? 0.0f : out.back();
         }
     };
 
@@ -97,48 +147,64 @@ namespace musictoolstest
 
         // play, launch scene 1 half way through bar 2: it starts at bar 3 (4.0 s), to the sample
         la::setQuantisation (*edit, te::LaunchQType::bar);
+        Player p (*edit, rate, 512);                 // the device first: preparing it later would stop the transport
         auto& transport = edit->getTransport();
         transport.ensureContextAllocated();
         transport.setPosition (te::TimePosition());
         transport.play (false);
         pumpFor (50);
-        Player p (*edit, rate, 512);
         p.runTo (2.75);
         const auto next = la::nextLaunchBeat (*edit);
         const int launched = la::launchScene (*edit, 0);
         const bool queued = s1->getLaunchHandle()->getQueuedStatus() == te::LaunchHandle::QueueState::playQueued
                             && s2->getLaunchHandle()->getQueuedStatus() == te::LaunchHandle::QueueState::playQueued;
         p.runTo (5.0);
-        const auto start = p.firstWhere (2.75, [] (float v) { return std::abs (v - 0.75f) < 1e-4f; });
-        const bool silentBefore = ! p.firstWhere (2.75, [] (float v) { return std::abs (v) > 1e-6f; }).has_value()
-                                  || std::abs (*p.firstWhere (2.75, [] (float v) { return std::abs (v) > 1e-6f; }) - 4.0) < 1.5 / rate;
-        const bool playing = s1->getLaunchHandle()->getPlayingStatus() == te::LaunchHandle::PlayState::playing;
+        // launches and stops fade in and out over a few milliseconds, from the quantised point on: a start is the first
+        // sound after silence, a change or a stop the first sample that leaves the level held before it
+        const auto start = p.firstWhere (2.75, [] (float v) { return std::abs (v) > 1e-6f; });
+        const float both = p.valueAt (4.5);
+        const bool playing = s1->getLaunchHandle()->getPlayingStatus() == te::LaunchHandle::PlayState::playing && both > 0.7f && both < 0.8f;
+        const double tol = 1.5 / rate;
         check (launched == 2 && queued && next.has_value() && std::abs (next->inBeats() - 8.0) < 1e-9 && start.has_value()
-               && std::abs (*start - 4.0) < 1.5 / rate && silentBefore && playing,
+               && std::abs (*start - 4.0) < tol && playing,
                "A launched scene starts on the next bar: launched at 2.75 s (bar 2, beat 2.5), queued for beat 8, both clips heard together from "
                + (start ? juce::String (*start, 6) : juce::String ("never")) + " s, the next bar at 4.000000 s, to the sample at 96 kHz");
 
         // scene 2: the Keys slot changes clip and the Bass track, empty in that scene, stops, both at the next bar (6.0 s)
-        p.runTo (5.0);
         la::launchScene (*edit, 1);
         p.runTo (7.0);
-        const auto change = p.firstWhere (5.0, [] (float v) { return std::abs (v - 0.125f) < 1e-4f; });
-        const bool heldBefore = change && ! p.firstWhere (5.0, [&] (float v) { return std::abs (v - 0.75f) > 1e-4f && std::abs (v - 0.125f) > 1e-4f; }).has_value();
-        check (change.has_value() && std::abs (*change - 6.0) < 1.5 / rate && heldBefore,
+        const auto change = p.firstWhere (5.0, [both] (float v) { return std::abs (v - both) > 1e-3f; });
+        const float keysOnly = p.valueAt (6.5);
+        check (change.has_value() && std::abs (*change - 6.0) < tol && keysOnly > 0.1f && keysOnly < 0.15f,
                "Launching the second scene at 5.0 s: Keys changes clip and Bass (empty in that scene) stops, both at the next bar, 6.0 s ("
-               + (change ? juce::String (*change, 6) : juce::String ("never")) + " s)");
+               + (change ? juce::String (*change, 6) : juce::String ("never")) + " s), the Keys clip alone after it");
 
         // stop all at the next bar; a quarter-note quantisation starts the next launch on the next beat
         la::stopAll (*edit);
         p.runTo (8.25);
-        const auto silence = p.firstWhere (7.0, [] (float v) { return std::abs (v) < 1e-6f; });
+        const auto stopped = p.firstWhere (7.0, [keysOnly] (float v) { return std::abs (v - keysOnly) > 1e-3f; });
+        const bool silent = std::abs (p.valueAt (8.2)) < 1e-6f;
         la::setQuantisation (*edit, te::LaunchQType::quarter);
         la::launchScene (*edit, 0);
         p.runTo (9.0);
-        const auto again = p.firstWhere (8.25, [] (float v) { return std::abs (v - 0.75f) < 1e-4f; });
+        const auto again = p.firstWhere (8.25, [] (float v) { return std::abs (v) > 1e-6f; });
+        check (stopped.has_value() && std::abs (*stopped - 8.0) < tol && silent && again.has_value() && std::abs (*again - 8.5) < tol,
+               "Stop All stops at the next bar (" + (stopped ? juce::String (*stopped, 6) : juce::String ("never")) + " s), and with quarter-note "
+               "quantisation a launch at 8.25 s starts on the next beat (" + (again ? juce::String (*again, 6) : juce::String ("never")) + " s)");
+
+        // Back to Arrangement: the slots stop at once and the tracks play their arrangement again
+        auto arr = tr[0]->insertWaveClip ("Arrangement", dc (dir, "arr", 0.0625f, 30.0, rate), { { sec (0), sec (30) }, {} }, false);
+        p.runTo (9.5);
+        const float slotsLevel = p.valueAt (9.45);
+        la::backToArrangement (*edit);
+        p.runTo (10.2);
+        pumpFor (300);                                           // the engine's own switching timer has run
+        const float arrLevel = p.valueAt (10.1);
+        const bool switched = ! la::playingSlots (*tr[0]) && ! la::playingSlots (*tr[1]) && la::slotState (*tr[0], 0) == 1 && la::slotState (*tr[1], 0) == 1;
         transport.stop (false, false);
-        check (silence.has_value() && std::abs (*silence - 8.0) < 1.5 / rate && again.has_value() && std::abs (*again - 8.5) < 1.5 / rate,
-               "Stop All stops at the next bar (8.0 s), and with quarter-note quantisation a launch at 8.25 s starts on the next beat, 8.5 s");
+        check (arr != nullptr && slotsLevel > 0.7f && switched && arrLevel > 0.055f && arrLevel < 0.07f,
+               "Back to Arrangement: the slot clips stop and the tracks play their arrangement again (level " + juce::String (slotsLevel, 3)
+               + " from the slots, then " + juce::String (arrLevel, 4) + " from the arrangement clip)");
 
         // the launcher is part of the session
         te::EditFileOperations (*edit).save (true, true, false);
@@ -207,18 +273,19 @@ namespace musictoolstest
         auto* inSlot = sk::sendToLauncher (*edit, m, *first, 0);
         const bool slotted = inSlot != nullptr && la::slot (*first, 0)->getClip() == inSlot
                              && dynamic_cast<te::MidiClip*> (inSlot)->getSequence().getNumNotes() == 3;
+        Player p (*edit, 96000.0, 512);
         auto& transport = edit->getTransport();
         transport.ensureContextAllocated();
+        transport.setPosition (te::TimePosition());
         transport.play (false);
         pumpFor (50);
-        Player p (*edit, 96000.0, 512);
         p.runTo (0.5);
         const bool played = sk::play (*edit, a);
         auto* idea = la::slot (*sk::track (*edit, false), a)->getClip();
         const bool queuedNext = played && idea != nullptr && idea->getLaunchHandle()->getQueuedStatus() == te::LaunchHandle::QueueState::playQueued
                                 && sk::playingIdea (*edit) == a;
         p.runTo (2.5);
-        const auto heard = p.firstWhere (0.5, [] (float v) { return std::abs (v - 0.3f) < 1e-4f; });
+        const auto heard = p.firstWhere (0.5, [] (float v) { return std::abs (v) > 1e-6f; });
         sk::stop (*edit);
         transport.stop (false, false);
         check (slotted && queuedNext && heard.has_value() && std::abs (*heard - 2.0) < 1.5 / 96000.0,
@@ -357,15 +424,23 @@ namespace musictoolstest
             auto* px = (const juce::uint8*) info.firstImage.getData();
             for (int y = 0; y < info.height; ++y)
             {
-                int rowDark = 0;
-                for (int x = 0; x < info.width; ++x) if (px[y * info.width + x] < 128) ++rowDark;
+                // a staff line is one unbroken dark run across the row (a short score's staff need not fill the page)
+                int rowDark = 0, run = 0, longest = 0;
+                for (int x = 0; x < info.width; ++x)
+                {
+                    const bool d = px[y * info.width + x] < 128;
+                    rowDark += d ? 1 : 0;
+                    run = d ? run + 1 : 0;
+                    longest = std::max (longest, run);
+                }
                 dark += rowDark;
-                if (rowDark > info.width / 2) ++staffRows;
+                if (longest > info.width / 6) ++staffRows;
             }
         }
         check (wrote && info.ok && info.pages == 1 && dark > 1000 && staffRows >= 5,
                "Print Score to PDF: a PDF 1.4 file, its cross-references right, one page holding the score as an image (" + juce::String (info.width) + " x "
-               + juce::String (info.height) + "), staff lines and notes in it" + (info.error.isEmpty() ? juce::String() : " (" + info.error + err + ")"));
+               + juce::String (info.height) + "), staff lines and notes in it (" + juce::String (info.pages) + " page, " + juce::String (dark) + " dark pixels, "
+               + juce::String (staffRows) + " staff-line rows)" + (info.error.isEmpty() ? juce::String() : " (" + info.error + err + ")"));
 
         um->beginNewTransaction ("Step");
         se::stepPitch (st, { 1 }, 2, 0);

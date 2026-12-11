@@ -110,8 +110,7 @@ namespace tonkori::sketch
         const double beats = std::max (1.0, std::ceil (fileBeats / beatsPerBar (edit) - 1e-9)) * beatsPerBar (edit);
         auto c = te::insertWaveClip (*s, name, file, { { te::TimePosition(), te::TimePosition() + durationOfBeats (edit, beats) } }, te::DeleteExistingClips::yes);
         if (c == nullptr) return -1;
-        c->setAutoTempo (false);
-        c->setLoopRange ({ te::TimePosition(), te::TimePosition() + durationOfBeats (edit, beats) });
+        launcher::onTime (*c);                       // (the engine plays a slot's audio at the session's tempo)
         return (int) ideaSlots (edit).size() - 1;
     }
 

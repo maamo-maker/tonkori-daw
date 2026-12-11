@@ -26,9 +26,11 @@ namespace tonkori::ui
             for (int i = 0; i < choices.size(); ++i) quantise.addItem (choices[i], i + 1);
             quantise.onChange = [this] { if (auto* e = hooks.edit()) launcher::setQuantisation (*e, (te::LaunchQType) (quantise.getSelectedId() - 1)); };
             quantise.setTooltip ("Where a launch lands: the next bar, beat, or at once");
-            for (auto* b : { &addScene, &stopAll, &putSelected }) addAndMakeVisible (b);
+            for (auto* b : { &addScene, &stopAll, &backToArrangement, &putSelected }) addAndMakeVisible (b);
             addScene.onClick = [this] { if (auto* e = hooks.edit()) { e->getUndoManager().beginNewTransaction ("Add Scene"); launcher::ensureGrid (*e, launcher::numScenes (*e) + 1); repaint(); } };
             stopAll.onClick = [this] { if (auto* e = hooks.edit()) launcher::stopAll (*e); };
+            backToArrangement.onClick = [this] { if (auto* e = hooks.edit()) { launcher::backToArrangement (*e); repaint(); } };
+            backToArrangement.setTooltip ("The launcher's clips stop now and every track plays its arrangement again");
             putSelected.onClick = [this] { putSelectedClipInChosenSlot(); };
             putSelected.setTooltip ("Copies the clip selected in the arrangement into the chosen slot (click an empty slot to choose it)");
             setSize (720, 360);
@@ -64,6 +66,8 @@ namespace tonkori::ui
             addScene.setBounds (r.removeFromLeft (100));
             r.removeFromLeft (6);
             stopAll.setBounds (r.removeFromLeft (80));
+            r.removeFromLeft (6);
+            backToArrangement.setBounds (r.removeFromLeft (150));
             r.removeFromLeft (6);
             putSelected.setBounds (r.removeFromLeft (190));
         }
@@ -145,10 +149,14 @@ namespace tonkori::ui
         te::AudioTrack* chosenTrack = nullptr;
         int chosenScene = 0;
 
+        /** Presses Back to Arrangement (as the robot does), at once. */
+        void pressBackToArrangement() { if (backToArrangement.onClick) backToArrangement.onClick(); }
+
     private:
         Hooks hooks;
         juce::ComboBox quantise;
-        juce::TextButton addScene { "Add Scene" }, stopAll { "Stop All" }, putSelected { "Put Selected Clip in Slot" };
+        juce::TextButton addScene { "Add Scene" }, stopAll { "Stop All" }, backToArrangement { "Back to Arrangement" },
+                         putSelected { "Put Selected Clip in Slot" };
 
         juce::Rectangle<int> gridArea() const { return getLocalBounds().reduced (8).withTrimmedTop (34); }
         juce::Rectangle<int> sceneButton (int s) const { auto a = gridArea(); return { a.getX(), a.getY() + 22 + s * 30, 110, 28 }; }

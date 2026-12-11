@@ -36,10 +36,15 @@
            if (mc.clipLauncherWindow == nullptr || ! mc.clipLauncherWindow->isVisible()) return juce::String ("the Clip Launcher window is not open");
            int state = 0;
            for (auto* t : tonkori::launcher::gridTracks (*edit())) state = std::max (state, tonkori::launcher::slotState (*t, 0));
-           tonkori::launcher::stopAll (*edit());
+           // Back to Arrangement: the slots stop and the tracks play their arrangement again
+           if (auto* p = dynamic_cast<tonkori::ui::ClipLauncherPanel*> (mc.clipLauncherWindow->getContentComponent()))
+               p->pressBackToArrangement();
+           bool back = true;
+           for (auto* t : tonkori::launcher::gridTracks (*edit())) back = back && ! tonkori::launcher::playingSlots (*t);
            edit()->getTransport().stop (false, false);
            invoke (Cmd::launcherWindow);
-           return state >= 2 ? juce::String() : "no slot queued or playing (state " + juce::String (state) + ")";
+           if (state < 2) return "no slot queued or playing (state " + juce::String (state) + ")";
+           return back ? juce::String() : juce::String ("Back to Arrangement left a track playing its slots");
        }, 1500);
     S ("Window > Sketch: the selected MIDI clip becomes an idea and goes to the arrangement on a new track", [this, midiClip]
        {
