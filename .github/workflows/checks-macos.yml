@@ -30,18 +30,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: address-robots
-            sanitizer: address
-            target: TonkoriDAW
+          # lane D's checks branch for the render job crash (groups 67 then 69): the self-test only
           - name: address-selftest
             sanitizer: address
             target: TonkoriSelfTest
-          - name: thread-robots
-            sanitizer: thread
-            target: TonkoriDAW
-          - name: plain-robots
-            sanitizer: none
-            target: TonkoriDAW
 
     steps:
       - uses: actions/checkout@v4
@@ -163,12 +155,15 @@ jobs:
           dsymutil "$T" -o "$T.dSYM" 2>/dev/null || true
           SAN="$RUNNER_TEMP/san"; mkdir -p "$SAN"
           export ASAN_OPTIONS="halt_on_error=0:abort_on_error=0:detect_odr_violation=0:log_path=$SAN/report"
-          set +e
-          "$T" > selftest.txt 2>&1; code=$?
-          set -e
-          echo "================ self-test: exit $code"
-          grep -E "^  FAIL" selftest.txt | cut -c1-400 | head -80 || true
-          tail -5 selftest.txt | cut -c1-300
+          # as the main line ran it on Linux (groups 67 then 69 in one process), then lane D's group 114 alone
+          for only in "67,69" "114"; do
+            set +e
+            TONKORI_ONLY="$only" "$T" > "selftest-$only.txt" 2>&1; code=$?
+            set -e
+            echo "================ self-test, groups $only: exit $code"
+            grep -E "^\[|^  FAIL|^  PASS  Render job|^  PASS  MPE" "selftest-$only.txt" | cut -c1-400 | head -80 || true
+            tail -5 "selftest-$only.txt" | cut -c1-300
+          done
           echo; echo "================ sanitizer reports"
           ls -la "$SAN" 2>/dev/null || true
           python3 scripts/sanitizer-summary.py "$SAN" || true
