@@ -37,7 +37,8 @@ Notes for build 50 are in `docs/RELEASE-NOTES-BUILD50.md`.
 
 ## Measured
 
-- **Soak test.** (see the pull request)
+- **Soak test.** The chaos robot for 15 minutes on Build 50's seed: random edits, commands and windows while playing, with Build 51's commands among them. Automation was recorded during playback again, and the soak found two crashes from that (see Fixed), plus one in the first fix for the second. After the fixes, it ran 15 minutes and 12,123 actions with no failure, no stall and no crash.
+- **Robots.** Every menu command (1,098 steps), the MIDI and editing robot (81), the File menu robot (48): all passed.
 - **One render pass for several files.** WAV 24-bit 96 kHz, WAV 16-bit 44.1 kHz and MP3: one render of 6 s of audio in 0.61 s, two conversions (96 and 44.1 kHz), three files.
 - **Beat Detective.** Seven beats found on four tracks, each on its first mic's attack to the sample, 28 pieces moved.
 
