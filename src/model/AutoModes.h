@@ -136,7 +136,7 @@ namespace tonkori::automodes
             std::set<te::AutomatableParameter*> done;
             for (auto& [p, s] : state)
             {
-                if (! alive (p)) continue;
+                if (! alive (p) || automation::isolated (*p)) continue;
                 auto& c = p->getCurve();
                 if (passMode == Mode::latch && s.lastRelease) finishLatch (c, s.lastRelease->first, s.lastRelease->second, stopTime, um);
                 if (passMode == Mode::write) finishWrite (c, start, startValues.count (p) ? startValues[p] : p->getCurrentValue(), s.firstTouch, s.lastRelease, stopTime, um);
@@ -146,7 +146,7 @@ namespace tonkori::automodes
             if (passMode == Mode::write)
                 for (auto* t : te::getAudioTracks (edit))
                     for (auto* p : automation::lanes (*t))
-                        if (! done.count (p) && startValues.count (p)) finishWrite (p->getCurve(), start, startValues[p], {}, {}, stopTime, um);
+                        if (! done.count (p) && startValues.count (p) && ! automation::isolated (*p)) finishWrite (p->getCurve(), start, startValues[p], {}, {}, stopTime, um);
         }
 
         // what the listeners hear, for tests (a person's touch arrives here the same way)

@@ -17,6 +17,7 @@
 #include "../src/model/ClipList.h"
 #include "../src/model/Presets.h"
 #include "../src/model/BeatDetective.h"
+#include "../src/model/AutoSnapshots.h"
 #include "../src/ui/GenericPluginEditor.h"
 #include "../src/ui/PluginMenu.h"
 
@@ -1726,5 +1727,156 @@ namespace beatdetectivetest
             }
         std::cout << "        lags in samples, before > after: " << lags << std::endl;
         check (same, "Beat Detective: the lag between every pair of tracks, by cross-correlation, is unchanged");
+    }
+}
+
+namespace autosnaptest
+{
+    // Build 51, row 6: snapshot, edit three lanes, recall: the automation is the snapshot's, compared by value.
+    // An isolated lane is untouched by a write pass.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace as = tonkori::autosnap;
+        namespace au = tonkori::automation;
+        namespace am = tonkori::automodes;
+        const auto file = dir.getChildFile ("autosnap.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (3);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        auto tr = te::getAudioTracks (*edit);
+        auto& um = edit->getUndoManager();
+        auto* vol0 = tr[0]->getVolumePlugin()->volParam.get();
+        auto* pan1 = tr[1]->getVolumePlugin()->panParam.get();
+        auto* vol2 = tr[2]->getVolumePlugin()->volParam.get();
+        auto pos = [] (float db) { return te::decibelsToVolumeFaderPosition (db); };
+        auto at = [] (double s) { return te::TimePosition::fromSeconds (s); };
+        vol0->getCurve().addPoint (at (0.0), pos (0.0f), 0.0f, &um);
+        vol0->getCurve().addPoint (at (1.5), pos (-9.0f), 0.3f, &um);
+        vol0->getCurve().addPoint (at (3.25), pos (-2.5f), 0.0f, &um);
+        pan1->getCurve().addPoint (at (0.5), -0.7f, 0.0f, &um);
+        pan1->getCurve().addPoint (at (2.0), 0.4f, -0.2f, &um);
+        const auto v0 = as::pointsOf (vol0->getCurve()), p1 = as::pointsOf (pan1->getCurve());
+        te::EditFileOperations (*edit).save (true, true, false);
+
+        um.beginNewTransaction ("snapshot");
+        auto first = as::take (*edit, "Verse", &um);
+        check (as::lanesIn (tonkori::library::payloadOf (first)) == 2, "Automation snapshot: it holds every lane with points (2 here)");
+
+        // edit three lanes: move points on one, clear another, write a lane that had nothing
+        um.beginNewTransaction ("edit three lanes");
+        vol0->getCurve().movePoint (*vol0, 1, at (1.7), pos (-14.0f), false, &um);
+        vol0->getCurve().addPoint (at (2.5), pos (-20.0f), 0.0f, &um);
+        pan1->getCurve().clear (&um);
+        vol2->getCurve().addPoint (at (1.0), pos (-6.0f), 0.0f, &um);
+        check (! as::matches (*edit, tonkori::library::payloadOf (first)), "Automation snapshot: after editing three lanes, the session no longer matches it");
+        um.beginNewTransaction ("second snapshot");
+        auto second = as::take (*edit, "Chorus", &um);
+
+        um.beginNewTransaction ("recall");
+        const auto r = as::recall (*edit, tonkori::library::payloadOf (first), &um);
+        juce::String diff;
+        const bool same = as::matches (*edit, tonkori::library::payloadOf (first), &diff);
+        check (same && r.changed == 3 && as::pointsOf (vol0->getCurve()) == v0 && as::pointsOf (pan1->getCurve()) == p1 && vol2->getCurve().getNumPoints() == 0,
+               "Automation snapshot: recalled, all three lanes are identical to the snapshot, compared by value (" + juce::String (r.changed) + " lanes changed"
+               + (diff.isNotEmpty() ? ", differs on " + diff : juce::String()) + ")");
+
+        auto versions = as::versions (*edit);
+        check (versions.size() == 2 && versions[0] == second && versions[1] == first, "Automation versions: the list holds both snapshots, newest first");
+        um.beginNewTransaction ("recall second");
+        as::recall (*edit, tonkori::library::payloadOf (second), &um);
+        check (as::matches (*edit, tonkori::library::payloadOf (second)), "Automation versions: recalling the other version gives its automation exactly");
+        um.undo();
+        check (as::matches (*edit, tonkori::library::payloadOf (first)), "Automation versions: one Undo takes a recall back");
+
+        // isolate: the engine never records the lane, a Write pass leaves it, and a recall skips it
+        um.beginNewTransaction ("isolate");
+        au::setIsolated (*vol0, true, &um);
+        check (au::isolated (*vol0) && ! au::isolated (*pan1) && te::getAutomationMode (*vol0) == te::AutomationMode::read
+               && te::getAutomationMode (*pan1) != te::AutomationMode::read,
+               "Isolate: the engine treats an isolated lane as read-only and the others as written");
+        // a real pass: the transport playing, writing on, a touch on each control, as a person's hands make them
+        auto& arm = edit->getAutomationRecordManager();
+        {
+            auto& tcp = edit->getTransport();
+            tcp.ensureContextAllocated();
+            tcp.setPosition (te::TimePosition());
+            arm.setWritingAutomation (true);
+            tcp.play (false);
+            const auto playStarted = juce::Time::getMillisecondCounter();
+            while (! tcp.isPlaying() && juce::Time::getMillisecondCounter() - playStarted < 2000) juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+            const bool playing = tcp.getCurrentPlaybackContext() != nullptr && tcp.getCurrentPlaybackContext()->isPlaying();
+            const int panPointsBefore = pan1->getCurve().getNumPoints();
+            vol0->parameterChangeGestureBegin();
+            pan1->parameterChangeGestureBegin();
+            const bool volRec = arm.isParameterRecording (vol0), panRec = arm.isParameterRecording (pan1);
+            tr[0]->getVolumePlugin()->setVolumeDb (-27.0f);
+            pan1->setParameter (0.6f, juce::sendNotificationSync);
+            vol0->parameterChangeGestureEnd();
+            pan1->parameterChangeGestureEnd();
+            tcp.stop (false, true);
+            arm.punchOut (false);
+            arm.setWritingAutomation (false);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            juce::ignoreUnused (panPointsBefore);
+            // the points themselves need the playhead moving (no audio device here); the robot checks them in the app
+            check (playing && panRec, "Automation Touch (regression: every track's engine mode read as Read, so nothing was recorded): "
+                                      "a control touched while the transport plays and writes is recorded");
+            check (playing && ! volRec && panRec, juce::String ("Isolate: when a touch begins while the transport plays and writes, the engine records the other lane and not the isolated one")
+                                                  + (playing ? "" : " (the transport did not play here)"));
+        }
+
+        const auto volBefore = as::pointsOf (vol0->getCurve());
+        const auto panBefore = as::pointsOf (pan1->getCurve());
+        auto& tc = edit->getTransport();
+        tc.setPosition (te::TimePosition());
+        {
+            am::Pass write (*edit, am::Mode::write);
+            tc.setPosition (at (1.0));
+            write.touched (*vol0);
+            write.touched (*pan1);
+            // the engine writes the other lane's moves (the isolated one it does not record)
+            pan1->getCurve().addPoint (at (1.0), 0.0f, 0.0f, &um);
+            pan1->getCurve().addPoint (at (1.5), 0.9f, 0.0f, &um);
+            tr[0]->getVolumePlugin()->setVolumeDb (-30.0f);
+            tc.setPosition (at (2.0));
+            write.released (*vol0);
+            write.released (*pan1);
+            write.finish (4.0);
+        }
+        check (as::pointsOf (vol0->getCurve()) == volBefore && as::pointsOf (pan1->getCurve()) != panBefore,
+               "Isolate: a Write pass leaves the isolated lane identical, point for point, and writes the other");
+
+        // with the transport stopped, moving the control of a one-point lane moves that point; not when isolated
+        tc.ensureContextAllocated();
+        um.beginNewTransaction ("one-point lanes");
+        vol2->getCurve().clear (&um);
+        vol2->getCurve().addPoint (at (1.0), pos (-6.0f), 0.0f, &um);
+        auto* pan2 = tr[2]->getVolumePlugin()->panParam.get();
+        pan2->getCurve().addPoint (at (1.0), 0.0f, 0.0f, &um);
+        au::setIsolated (*vol2, true, &um);
+        tr[2]->getVolumePlugin()->setVolumeDb (-24.0f);
+        tr[2]->getVolumePlugin()->setPan (0.5f);
+        const bool panFollowed = std::abs (pan2->getCurve().getPointValue (0) - 0.5f) < 1e-4f;
+        const bool volKept = std::abs (vol2->getCurve().getPointValue (0) - pos (-6.0f)) < 1e-6f;
+        check (panFollowed && volKept, "Isolate: moving the fader of an isolated one-point lane does not rewrite its point (the pan lane, not isolated, follows its control)");
+
+        // a recall skips the isolated lane and says so
+        um.beginNewTransaction ("recall with isolate");
+        const auto keep = as::pointsOf (vol0->getCurve());
+        const auto r2 = as::recall (*edit, tonkori::library::payloadOf (second), &um);
+        check (as::pointsOf (vol0->getCurve()) == keep && r2.isolatedKept >= 1 && as::matches (*edit, tonkori::library::payloadOf (second)),
+               "Isolate: recalling a snapshot leaves the isolated lane as it is and sets every other lane (" + juce::String (r2.isolatedKept) + " kept)");
+
+        // saved and reopened: both snapshots and the isolation are there
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto again = te::loadEditFromFile (engine, file);
+        auto tr2 = te::getAudioTracks (*again);
+        check (again != nullptr && as::versions (*again).size() == 2 && au::isolated (*tr2[0]->getVolumePlugin()->volParam)
+               && ! au::isolated (*tr2[1]->getVolumePlugin()->panParam),
+               "Automation snapshots and isolated lanes are saved with the session and reopened");
+        um.beginNewTransaction ("release");
+        au::setIsolated (*vol0, false, &um);
+        check (te::getAutomationMode (*vol0) != te::AutomationMode::read, "Isolate off: the lane is written again");
     }
 }

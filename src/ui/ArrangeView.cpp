@@ -1290,7 +1290,8 @@ private:
         {
             const auto full = tonkori::automation::displayName (*p);
             const auto dev = full.containsChar (':') ? full.upToFirstOccurrenceOf (":", false, false).trim() : juce::String ("Mixer");
-            const auto nm = full.containsChar (':') ? full.fromFirstOccurrenceOf (":", false, false).trim() : full;
+            const auto nm = (full.containsChar (':') ? full.fromFirstOccurrenceOf (":", false, false).trim() : full)
+                          + (tonkori::automation::isolated (*p) ? " (isolated)" : "");
             if (dev != param.device || nm != param.name) { param.device = dev; param.name = nm; param.repaint(); }
         }
     }
@@ -4008,8 +4009,8 @@ private:
                 g.drawText (text, box, juce::Justification::centred, false);
             }
         }
-        // which parameter this is, small, at the left edge of what is seen
-        const auto name = tonkori::automation::displayName (*p);
+        // which parameter this is, small, at the left edge of what is seen (and whether it is isolated)
+        const auto name = tonkori::automation::displayName (*p) + (tonkori::automation::isolated (*p) ? "  (isolated)" : "");
         g.setFont (font (10.0f));
         const float tw = (float) name.length() * 5.6f + 12.0f;
         const auto tag = juce::Rectangle<float> (4.0f, (float) l.y + (float) l.h - 17.0f, tw, 13.0f);
@@ -4363,6 +4364,13 @@ private:
             repaint();
         });
         m.addItem ("Clear this lane", pp->hasAutomationPoints(), false, [this, pp, um] { um->beginNewTransaction ("Clear automation"); pp->getCurve().clear (um); repaint(); });
+        m.addItem ("Isolate this lane (no pass writes it)", tonkori::automation::canIsolate (*pp), tonkori::automation::isolated (*pp), [this, pp, um]
+        {
+            const bool on = ! tonkori::automation::isolated (*pp);
+            um->beginNewTransaction (on ? "Isolate automation lane" : "Release isolated lane");
+            tonkori::automation::setIsolated (*pp, on, um);
+            vs.changed();
+        });
         m.addSeparator();
         vs.addCommands (m, { "Automation Read", "Automation Write (Touch)" });
         m.addSeparator();

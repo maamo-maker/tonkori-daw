@@ -5059,6 +5059,7 @@ private:
     juce::Array<te::AudioTrack*> cgTracks; int cgTracksBefore = 0; double cgStarts[3] {};
     te::AudioTrack* clTrack = nullptr; te::EditItemID clTarget; int clTracksBefore = 0;
     int bdTracksBefore = 0; juce::Array<te::AudioTrack*> bdTracks;
+    int asTracksBefore = 0; te::AudioTrack* asTrack = nullptr; std::vector<tonkori::autosnap::Point> asBefore; double asPlayStart = 0;
     te::AudioTrack* prA = nullptr; te::AudioTrack* prB = nullptr; int prTracksBefore = 0;
     juce::String pinFails;
     bool lockRecorded = false;
@@ -5728,6 +5729,121 @@ private:
                while (tracks().size() > bdTracksBefore) edit()->deleteTrack (tracks().getLast());
                return why;
            }, 2500);
+        S ("Automation Touch while playing: a fader held at -12 dB is being recorded", [this]
+           {
+               asTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (asTracksBefore + 1);
+               asTrack = tracks()[asTracksBefore];
+               asTrack->insertWaveClip ("AS", tone, { { te::TimePosition(), te::TimePosition::fromSeconds (8.0) }, {} }, false);
+               invoke (Cmd::autoModeTouch);
+               auto& tr = edit()->getTransport();
+               tr.looping = false;
+               tr.setPosition (te::TimePosition());
+               tr.play (false);
+               asPlayStart = tr.getPosition().inSeconds();
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               vol->parameterChangeGestureBegin();
+               asTrack->getVolumePlugin()->setVolumeDb (-12.0f);
+           },
+           [this]
+           {
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               const bool rec = edit()->getAutomationRecordManager().isParameterRecording (vol);
+               return rec ? juce::String() : juce::String ("the fader is not being recorded (playing ") + (isPlaying() ? "yes" : "no") + ")";
+           }, 700);
+        S ("Automation Touch: moved on to -18 dB, let go, stopped: the lane holds both moves", [this]
+           {
+               asTrack->getVolumePlugin()->setVolumeDb (-18.0f);
+           },
+           [this]
+           {
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               vol->parameterChangeGestureEnd();
+               const double played = edit()->getTransport().getPosition().inSeconds() - asPlayStart;
+               edit()->getTransport().stop (false, true);
+               juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+               bool at12 = false, at18 = false;
+               for (auto& p : tonkori::autosnap::pointsOf (vol->getCurve()))
+               {
+                   const float db = te::volumeFaderPositionToDB (p.v);
+                   at12 = at12 || std::abs (db + 12.0f) < 0.1f;
+                   at18 = at18 || std::abs (db + 18.0f) < 0.1f;
+               }
+               return at12 && at18 ? juce::String() : "the lane has " + juce::String (vol->getCurve().getNumPoints()) + " points (-12 dB " + (at12 ? "yes" : "no")
+                                                      + ", -18 dB " + (at18 ? "yes" : "no") + "; the playhead moved " + juce::String (played, 2) + " s)";
+           }, 600);
+        S ("Automation lane menu > Isolate this lane: the lane is protected", [this]
+           {
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               tonkori::automation::show (*asTrack, *vol, true);
+               tonkori::automation::setFolded (*asTrack, false);
+               mc.view->changed();
+               juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+               asBefore = tonkori::autosnap::pointsOf (vol->getCurve());
+               auto* canvas = autoCanvas();
+               if (canvas == nullptr) return;
+               const auto shown = rightClick (*canvas, autoLocal (*canvas, *vol, 3.0, tonkori::automation::valueAt (*vol, te::TimePosition::fromSeconds (3.0))));
+               chooseIn (shown, "Isolate this lane");
+           },
+           [this]
+           {
+               return tonkori::automation::isolated (*asTrack->getVolumePlugin()->volParam) ? juce::String() : juce::String ("not isolated (was the lane menu shown?)");
+           }, 500);
+        S ("Automation Write pass with the isolated fader moved: its lane is identical, point for point", [this]
+           {
+               invoke (Cmd::autoModeWrite);
+               auto& tr = edit()->getTransport();
+               tr.setPosition (te::TimePosition::fromSeconds (0.5));
+               tr.play (false);
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               vol->parameterChangeGestureBegin();
+               asTrack->getVolumePlugin()->setVolumeDb (-30.0f);
+           },
+           [this]
+           {
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               vol->parameterChangeGestureEnd();
+               edit()->getTransport().stop (false, true);
+               juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+               const auto now = tonkori::autosnap::pointsOf (vol->getCurve());
+               invoke (Cmd::autoModeTouch);
+               return now == asBefore ? juce::String() : "the lane went from " + juce::String ((int) asBefore.size()) + " to " + juce::String ((int) now.size()) + " points or moved";
+           }, 700);
+        S ("Transport > Automation Snapshots > Take Automation Snapshot (its dialog answered): one version in the list", [this]
+           {
+               invoke (Cmd::takeAutoSnapshot);
+           },
+           [this]
+           {
+               const int n = tonkori::autosnap::versions (*edit()).size();
+               return n == 1 ? juce::String() : juce::String (n) + " snapshots";
+           }, 800);
+        S ("Automation Versions: after the lane is cleared, recalling the snapshot brings it back exactly", [this]
+           {
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               tonkori::automation::setIsolated (*vol, false, nullptr);
+               edit()->getUndoManager().beginNewTransaction ("robot: clear");
+               vol->getCurve().clear (&edit()->getUndoManager());
+               librarymenu::hook() = [this] (const juce::PopupMenu& m)
+               {
+                   librarymenu::hook() = nullptr;
+                   const juce::PopupMenu menu (m);
+                   juce::MessageManager::callAsync ([this, menu] { runMenuItem (menu, "Snapshot 1"); });
+               };
+               invoke (Cmd::recallAutoSnapshot);
+           },
+           [this]
+           {
+               librarymenu::hook() = nullptr;
+               auto* vol = asTrack->getVolumePlugin()->volParam.get();
+               const auto now = tonkori::autosnap::pointsOf (vol->getCurve());
+               juce::String why;
+               if (now != asBefore) why << "the lane has " << (int) now.size() << " points, the snapshot " << (int) asBefore.size() << "; ";
+               for (auto v : tonkori::library::items (*edit())) tonkori::library::remove (*edit(), v, nullptr);
+               while (tracks().size() > asTracksBefore) edit()->deleteTrack (tracks().getLast());
+               asTrack = nullptr;
+               return why;
+           }, 900);
         S ("Track > Presets > Save Track Preset (its dialog answered): the track's chain goes into the library", [this]
            {
                tonkori::library::sharedFolderOverride() = out.getChildFile ("library");

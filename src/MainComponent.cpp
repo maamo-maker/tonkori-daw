@@ -9,6 +9,7 @@
 #include "model/ClipList.h"
 #include "model/Presets.h"
 #include "model/BeatDetective.h"
+#include "model/AutoSnapshots.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -129,6 +130,9 @@ namespace
             { Cmd::ungroupClips,  "Ungroup Clips",           "Clip", { KP ('g', cmdKey | ctrlKey | shiftKey, 0) } },
             { Cmd::saveClipGroup, "Save Clip Group to Library...", "Clip", {} },
             { Cmd::beatDetective, "Beat Detective...",       "Clip", {} },
+            { Cmd::takeAutoSnapshot, "Take Automation Snapshot...", "Transport", {} },
+            { Cmd::recallAutoSnapshot, "Automation Versions (Recall)...", "Transport", {} },
+            { Cmd::deleteAutoSnapshot, "Delete Automation Snapshot...", "Transport", {} },
             { Cmd::insertLibraryItem, "Insert from Library...", "Clip", {} },
             { Cmd::clipListWindow, "Clip List...",           "Window", {} },
             { Cmd::replaceClip,   "Replace Clip with Clip List Selection", "Clip", {} },
@@ -5169,6 +5173,8 @@ namespace groupswindow
     };
 }
 
+namespace librarymenu { inline std::function<void (const juce::PopupMenu&)>& hook() { static std::function<void (const juce::PopupMenu&)> h; return h; } }
+
 void MainComponent::showBeatDetective()
 {
     if (edit == nullptr) return;
@@ -5222,6 +5228,65 @@ void MainComponent::showBeatDetective()
                                 + juce::String (group.size()) + (group.size() == 1 ? " track" : " tracks") + ". Undo restores the take.");
         if (view) view->changed();
     }), true);
+}
+
+void MainComponent::takeAutomationSnapshot()
+{
+    if (edit == nullptr) return;
+    namespace as = tonkori::autosnap;
+    const int lanes = as::lanesIn (as::payload (*edit));
+    auto* aw = new juce::AlertWindow ("Take Automation Snapshot", "Keeps every automation lane as it is now (" + juce::String (lanes) + (lanes == 1 ? " lane" : " lanes")
+                                      + " with points). Transport > Automation Snapshots > Automation Versions brings any snapshot back.",
+                                      juce::MessageBoxIconType::NoIcon, this);
+    aw->addTextEditor ("name", "Snapshot " + juce::String (as::versions (*edit).size() + 1), "Name");
+    aw->addButton ("Take", 1, KP (KP::returnKey));
+    aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), aw] (int ok)
+    {
+        if (ok == 0 || safe == nullptr || safe->edit == nullptr) return;
+        auto& e = *safe->edit;
+        e.getUndoManager().beginNewTransaction ("Automation snapshot");
+        auto item = tonkori::autosnap::take (e, aw->getTextEditorContents ("name").trim(), &e.getUndoManager());
+        safe->statusBar.flashMessage ("Automation snapshot " + item[tonkori::library::nameProp].toString() + ": "
+                                      + juce::String (tonkori::autosnap::lanesIn (tonkori::library::payloadOf (item))) + " lanes kept");
+    }), true);
+}
+
+void MainComponent::showAutomationVersions (bool toDelete)
+{
+    if (edit == nullptr) return;
+    namespace as = tonkori::autosnap;
+    juce::PopupMenu m;
+    m.addSectionHeader (toDelete ? "Delete a snapshot" : "Recall: the automation becomes the snapshot's (isolated lanes are kept)");
+    for (auto& v : as::versions (*edit))
+    {
+        const auto id = v[tonkori::library::idProp].toString();
+        m.addItem (as::label (v), [safe = juce::Component::SafePointer<MainComponent> (this), id, toDelete]
+        {
+            if (safe == nullptr || safe->edit == nullptr) return;
+            auto& e = *safe->edit;
+            auto item = tonkori::library::find (e, id);
+            if (! item.isValid()) return;
+            const auto name = item[tonkori::library::nameProp].toString();
+            if (toDelete)
+            {
+                e.getUndoManager().beginNewTransaction ("Delete automation snapshot");
+                tonkori::library::remove (e, item, &e.getUndoManager());
+                safe->statusBar.flashMessage ("Automation snapshot " + name + " deleted (Undo brings it back)");
+                return;
+            }
+            e.getUndoManager().beginNewTransaction ("Recall automation snapshot");
+            const auto r = as::recall (e, tonkori::library::payloadOf (item), &e.getUndoManager());
+            juce::String msg = name + ": " + juce::String (r.changed) + (r.changed == 1 ? " lane" : " lanes") + " set";
+            if (r.isolatedKept > 0) msg << ", " << r.isolatedKept << " isolated kept as they are";
+            if (r.missing > 0)      msg << ", " << r.missing << " for plug-ins no longer here";
+            safe->statusBar.flashMessage (msg);
+            if (safe->view) safe->view->changed();
+        });
+    }
+    if (as::versions (*edit).isEmpty()) m.addItem ("No snapshots yet: Transport > Automation Snapshots > Take Automation Snapshot", false, false, [] {});
+    if (auto& h = librarymenu::hook()) { h (m); return; }
+    m.showMenuAsync ({});
 }
 
 void MainComponent::saveClipGroupToLibrary()
@@ -5393,7 +5458,6 @@ void MainComponent::replaceSelectedClips()
                                       : juce::String (done) + (done == 1 ? " clip now plays " : " clips now play ") + with->name + ", in place, with its fades and gain");
 }
 
-namespace librarymenu { inline std::function<void (const juce::PopupMenu&)>& hook() { static std::function<void (const juce::PopupMenu&)> h; return h; } }
 
 void MainComponent::showLibraryMenu (const juce::String& kind, const juce::String& header, std::function<void (juce::ValueTree)> apply)
 {
@@ -6965,6 +7029,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         }
         case Cmd::saveClipGroup:     saveClipGroupToLibrary(); break;
         case Cmd::beatDetective:     showBeatDetective(); break;
+        case Cmd::takeAutoSnapshot:  takeAutomationSnapshot(); break;
+        case Cmd::recallAutoSnapshot: showAutomationVersions (false); break;
+        case Cmd::deleteAutoSnapshot: showAutomationVersions (true); break;
         case Cmd::clipListWindow:    showClipList(); break;
         case Cmd::replaceClip:       replaceSelectedClips(); break;
         case Cmd::saveTrackPreset:
@@ -7309,7 +7376,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::playFromStart });
             m.addSeparator();
             add (m, { Cmd::automationRead, Cmd::automationWrite, Cmd::automationFollowsClips, Cmd::envelopesOnClips });
-            sub (m, "Automation Mode", { Cmd::autoModeRead, Cmd::autoModeTouch, Cmd::autoModeLatch, Cmd::autoModeWrite, Cmd::autoModeTrim }); m.addSeparator();
+            sub (m, "Automation Mode", { Cmd::autoModeRead, Cmd::autoModeTouch, Cmd::autoModeLatch, Cmd::autoModeWrite, Cmd::autoModeTrim });
+            sub (m, "Automation Snapshots", { Cmd::takeAutoSnapshot, Cmd::recallAutoSnapshot, Cmd::deleteAutoSnapshot }); m.addSeparator();
             add (m, { Cmd::syncSettings }); m.addSeparator();
             add (m, { Cmd::bufferTracking, Cmd::bufferMixing }); m.addSeparator();
             add (m, { Cmd::engineOnOff });
