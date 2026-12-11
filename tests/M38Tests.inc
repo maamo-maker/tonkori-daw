@@ -18,6 +18,7 @@
 #include "../src/model/Presets.h"
 #include "../src/model/BeatDetective.h"
 #include "../src/model/AutoSnapshots.h"
+#include "../src/engine/MultiExport.h"
 #include "../src/ui/GenericPluginEditor.h"
 #include "../src/ui/PluginMenu.h"
 
@@ -1878,5 +1879,102 @@ namespace autosnaptest
         um.beginNewTransaction ("release");
         au::setIsolated (*vol0, false, &um);
         check (te::getAutomationMode (*vol0) != te::AutomationMode::read, "Isolate off: the lane is written again");
+    }
+}
+
+namespace multiexporttest
+{
+    // Build 51, row 7: WAV 24-bit 96 kHz, WAV 16-bit 44.1 kHz and MP3 in one run; the log shows one render pass;
+    // every file opens and carries its metadata
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace mx = tonkori::multiexport;
+        namespace cd = tonkori::codec;
+        auto edit = foldertest::twoTones (engine, dir, "multi-export");
+        te::EditFileOperations (*edit).save (true, true, false);
+        const auto folder = dir.getChildFile ("multi-export-out");
+        folder.deleteRecursively();
+        int renders = 0;
+        auto render = [&] (const juce::File& dest)
+        {
+            ++renders;
+            te::Renderer::Parameters p (*edit);
+            p.tracksToDo = te::toBitSet (te::getAllTracks (*edit));
+            p.destFile = dest;
+            p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
+            p.bitDepth = 32;
+            p.sampleRateForAudio = 48000.0;
+            p.blockSizeForAudio = 512;
+            p.time = { 0_tp, te::TimePosition::fromSeconds (1.0) };
+            p.usePlugins = true;
+            p.useMasterPlugins = true;
+            p.canRenderInMono = false;
+            return te::Renderer::renderToFile ("render", p);
+        };
+        const bool haveMp3 = cd::available (cd::Kind::mp3);
+        std::vector<mx::Target> targets { { cd::Kind::wav, 24, 0, 96000 }, { cd::Kind::wav, 16, 0, 44100 } };
+        if (haveMp3) targets.push_back ({ cd::Kind::mp3, 0, 320, 44100 });
+        cd::Options meta;
+        meta.title = "Multi Export Mix";
+        meta.description = "Tonkori session multi-export";
+        auto& fm = engine.getAudioFileFormatManager().readFormatManager;
+        const auto rep = mx::run (render, targets, folder, "Mix", meta, 3600.0 + 2.5, tonkori::dither::Shape::flat, fm,
+                                  [] (const juce::String&, std::function<bool (std::function<bool (double)>)> fn) { return fn ([] (double) { return true; }); });
+        const auto logText = rep.logFile.loadFileAsString();
+        std::cout << logText.replace ("\n", "\n          ").trimEnd() << std::endl;
+        int passLines = 0;
+        for (auto& l : juce::StringArray::fromLines (logText)) if (l.startsWith ("Render pass")) ++passLines;
+        check (renders == 1 && passLines == 1 && rep.renderPasses == 1, "Multi-format export: one run, one render pass (the log says so: "
+                                                                         + juce::String (passLines) + " render line; " + juce::String (renders) + " render)");
+        check (haveMp3, "Multi-format export: this build writes MP3");
+        check (rep.error.isEmpty() && rep.files.size() == (int) targets.size(), "Multi-format export: every file written ("
+                                                                                + juce::String (rep.files.size()) + " of " + juce::String ((int) targets.size()) + ")"
+                                                                                + (rep.error.isNotEmpty() ? ": " + rep.error : juce::String()));
+        // every file opens as a player reads it, at its rate and word length, with its metadata
+        juce::StringArray bad;
+        const int wantRate[] { 96000, 44100, 44100 }, wantBits[] { 24, 16, 0 };
+        for (int i = 0; i < rep.files.size(); ++i)
+        {
+            const auto pr = cd::probe (rep.files[i]);
+            const bool wav = targets[(size_t) i].kind == cd::Kind::wav;
+            juce::StringArray why;
+            if (! pr.opened) why.add ("does not open");
+            if (pr.rate != wantRate[i]) why.add (juce::String (pr.rate) + " Hz");
+            if (wav && pr.bits != wantBits[i]) why.add (juce::String (pr.bits) + "-bit");
+            if (pr.tags["title"] != meta.title) why.add ("title '" + pr.tags["title"] + "'");
+            if (wav)
+            {
+                // the BWF chunk, as JUCE reads it (not FFmpeg, which wrote it)
+                juce::WavAudioFormat wf;
+                std::unique_ptr<juce::AudioFormatReader> r (wf.createReaderFor (rep.files[i].createInputStream().release(), true));
+                const auto m = r != nullptr ? r->metadataValues : juce::StringPairArray();
+                if (m[juce::WavAudioFormat::bwavDescription] != meta.description) why.add ("BWF description '" + m[juce::WavAudioFormat::bwavDescription] + "'");
+                if (m[juce::WavAudioFormat::bwavTimeReference].getLargeIntValue() != (juce::int64) std::llround (3602.5 * wantRate[i]))
+                    why.add ("BWF time reference " + m[juce::WavAudioFormat::bwavTimeReference]);
+            }
+            else if (pr.tags["comment"] != meta.description) why.add ("no description in its comment tag");
+            if (std::abs (pr.seconds - 1.0) > 0.06) why.add ("length " + juce::String (pr.seconds, 3) + " s");
+            if (why.size() > 0) bad.add (rep.files[i].getFileName() + ": " + why.joinIntoString (", "));
+        }
+        check (rep.files.size() > 0 && bad.isEmpty(), "Multi-format export: each file opens at its rate and word length, with its title, description and (WAV) time reference"
+                                                       + (bad.isEmpty() ? juce::String() : " -- " + bad.joinIntoString ("; ")));
+        // the same file as Export Mix makes on its own: the 16-bit 44.1 kHz one, sample for sample
+        {
+            const auto one = folder.getChildFile ("single.export-render.wav");
+            auto f = render (one);
+            const auto conv = folder.getChildFile ("single-44.wav"), q = folder.getChildFile ("single-44-16.wav"), out = folder.getChildFile ("single.wav");
+            tonkori::src::resampleFile (f, conv, 44100, fm);
+            tonkori::dither::requantiseFile (conv, q, 16, tonkori::dither::Shape::flat, fm);
+            auto o = meta; o.bits = 16;
+            cd::encode (q, out, cd::Kind::wav, o);
+            double ra = 0, rb = 0;
+            const auto a = readAll (out, ra), b = rep.files.size() > 1 ? readAll (rep.files[1], rb) : juce::AudioBuffer<float>();
+            double diff = a.getNumSamples() == b.getNumSamples() ? 0.0 : 1.0;
+            for (int c = 0; c < std::min (a.getNumChannels(), b.getNumChannels()) && diff == 0.0; ++c)
+                for (int i = 0; i < a.getNumSamples(); ++i) diff = std::max (diff, (double) std::abs (a.getSample (c, i) - b.getSample (c, i)));
+            check (diff == 0.0, "Multi-format export: the 16-bit 44.1 kHz file is what Export Mix makes on its own, sample for sample (max difference "
+                                + juce::String (diff * 32768.0, 2) + " LSB)");
+            for (auto x : { one, f, conv, q, out }) x.deleteFile();
+        }
     }
 }

@@ -944,6 +944,7 @@ int main (int argc, char* argv[])
                 presettest::tests (engine, dir);
                 beatdetectivetest::tests (engine, dir);
                 autosnaptest::tests (engine, dir);
+                multiexporttest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

@@ -193,6 +193,8 @@ namespace tonkori::codec
             av_dict_set (&muxOpts, "write_bext", "1", 0);
             av_dict_set (&muxOpts, "rf64", "auto", 0);                  // RF64 past 4 GB
         }
+        else if (o.description.isNotEmpty())
+            av_dict_set (&oc->metadata, "comment", o.description.toRawUTF8(), 0);   // the session, where the format has no BWF chunk
 
         if (! (oc->oformat->flags & AVFMT_NOFILE))
             if ((r = avio_open (&oc->pb, out.getFullPathName().toRawUTF8(), AVIO_FLAG_WRITE)) < 0) { av_dict_free (&muxOpts); return juce::Result::fail ("Can't write " + out.getFullPathName() + ": " + avErr (r)); }
@@ -280,6 +282,32 @@ namespace tonkori::codec
         if (avformat_find_stream_info (ic.p, nullptr) < 0) return false;
         const AVCodec* dec = nullptr;
         return av_find_best_stream (ic.p, AVMEDIA_TYPE_AUDIO, -1, -1, &dec, 0) >= 0 && dec != nullptr;
+    }
+
+    Probe probe (const juce::File& f)
+    {
+        Probe p;
+        Ptr<AVFormatContext, closeInput> ic;
+        if (avformat_open_input (&ic.p, f.getFullPathName().toRawUTF8(), nullptr, nullptr) < 0) return p;
+        if (avformat_find_stream_info (ic.p, nullptr) < 0) return p;
+        const AVCodec* dec = nullptr;
+        const int si = av_find_best_stream (ic.p, AVMEDIA_TYPE_AUDIO, -1, -1, &dec, 0);
+        if (si < 0) return p;
+        auto* par = ic->streams[si]->codecpar;
+        p.opened = true;
+        p.rate = par->sample_rate;
+        p.channels = par->ch_layout.nb_channels;
+        p.bits = par->bits_per_raw_sample > 0 ? par->bits_per_raw_sample : 0;
+        if (p.bits == 0 && par->codec_id != AV_CODEC_ID_MP3 && par->codec_id != AV_CODEC_ID_AAC) p.bits = par->bits_per_coded_sample;
+        p.codec = avcodec_get_name (par->codec_id);
+        p.seconds = ic->duration > 0 ? (double) ic->duration / AV_TIME_BASE : 0.0;
+        for (AVDictionary* d : { ic->metadata, ic->streams[si]->metadata })
+        {
+            const AVDictionaryEntry* e = nullptr;
+            while ((e = av_dict_get (d, "", e, AV_DICT_IGNORE_SUFFIX)) != nullptr)
+                p.tags.set (juce::String::fromUTF8 (e->key).toLowerCase(), juce::String::fromUTF8 (e->value));
+        }
+        return p;
     }
 
     juce::Result decodeToWav (const juce::File& in, const juce::File& wavOut, std::function<bool (double)> progress)

@@ -10,6 +10,7 @@
 #include "model/Presets.h"
 #include "model/BeatDetective.h"
 #include "model/AutoSnapshots.h"
+#include "ui/MultiExportDialog.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -87,6 +88,7 @@ namespace
             { Cmd::importAudio,  "Import Audio / DSD...",    "File", { KP ('o', cmdKey | shiftKey, 0) } },
             { Cmd::importVideo,  "Import Video...",          "File", { KP ('o', cmdKey | altKey, 0) } },
             { Cmd::exportAudio,  "Export Mix...",            "File", { KP ('r', cmdKey | shiftKey, 0) } },
+            { Cmd::exportMulti,  "Export Mix in Several Formats...", "File", {} },
             { Cmd::exportStems,  "Export Stems...",          "File", { KP ('r', cmdKey | altKey, 0) } },
             { Cmd::exportVideo,  "Export Video...",          "File", { KP ('r', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::settings,     "Settings...",              "Tonkori", { KP (',', cmdKey, 0) } },
@@ -5230,6 +5232,53 @@ void MainComponent::showBeatDetective()
     }), true);
 }
 
+void MainComponent::exportMixInSeveralFormats()
+{
+    if (edit == nullptr) return;
+    if (edit->getLength() <= te::TimeDuration()) { juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Export", "The session is empty."); return; }
+    namespace mx = tonkori::multiexport;
+    const bool hasRange = view && view->timeSelection.has_value();
+    const double sessionRate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
+    tonkori::ui::showMultiExportDialog (mx::fromString (props().getValue ("tkMultiExport")), juce::roundToInt (sessionRate), props().getIntValue ("tkExportDither", 1), hasRange,
+                                        [safe = juce::Component::SafePointer<MainComponent> (this)] (tonkori::ui::MultiExportDialog::Choice c)
+    {
+        if (safe == nullptr || safe->edit == nullptr) return;
+        auto& self = *safe;
+        self.props().setValue ("tkMultiExport", mx::toString (c.targets));
+        self.props().setValue ("tkExportDither", c.ditherIndex);
+        const te::TimeRange range = c.timeSelection && self.view && self.view->timeSelection ? *self.view->timeSelection
+                                                                                              : te::TimeRange (0_tp, te::TimePosition::fromSeconds (self.edit->getLength().inSeconds()));
+        auto start = self.getSessionsFolder().getParentDirectory().getChildFile ("Exports");
+        start.createDirectory();
+        self.chooser = self.makeChooser ("Export mix in several formats: the name and folder (each file adds what it is)", start.getChildFile (self.exportName()), "*");
+        self.chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles, [safe, c, range] (const juce::FileChooser& fc)
+        {
+            if (safe == nullptr || safe->edit == nullptr) return;
+            auto& me = *safe;
+            const auto f = fc.getResult();
+            if (f == juce::File()) return;
+            tonkori::codec::Options o;
+            o.title = me.exportName();
+            o.description = me.edit->getName();
+            const double startSeconds = tonkori::tc::startSeconds (*me.edit) + range.getStart().inSeconds();
+            const auto rep = mx::run ([&me, range] (const juce::File& dest)
+                                      { return me.renderRange (range, dest, 32, te::getAllTracks (*me.edit), true, tonkori::dither::Shape::none, 0); },
+                                      c.targets, f.getParentDirectory(), f.getFileNameWithoutExtension(), o, startSeconds,
+                                      (tonkori::dither::Shape) juce::jlimit (0, 5, c.ditherIndex), me.engine.getAudioFileFormatManager().readFormatManager,
+                                      [] (const juce::String& title, std::function<bool (std::function<bool (double)>)> work) { return tonkori::runWithProgress (title, work); });
+            if (rep.error.isNotEmpty())
+            {
+                if (tonkori::progressWasCancelled()) me.statusBar.flashMessage ("Export cancelled: no files written");
+                else juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Export failed", rep.error + "\n\nThe log: " + rep.logFile.getFullPathName());
+                return;
+            }
+            juce::StringArray names;
+            for (auto& file : rep.files) names.add (file.getFileName());
+            me.statusBar.flashMessage (juce::String (rep.files.size()) + " files from one render: " + names.joinIntoString (", ") + " (the log is beside them)");
+        });
+    });
+}
+
 void MainComponent::takeAutomationSnapshot()
 {
     if (edit == nullptr) return;
@@ -7030,6 +7079,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::saveClipGroup:     saveClipGroupToLibrary(); break;
         case Cmd::beatDetective:     showBeatDetective(); break;
         case Cmd::takeAutoSnapshot:  takeAutomationSnapshot(); break;
+        case Cmd::exportMulti:       exportMixInSeveralFormats(); break;
         case Cmd::recallAutoSnapshot: showAutomationVersions (false); break;
         case Cmd::deleteAutoSnapshot: showAutomationVersions (true); break;
         case Cmd::clipListWindow:    showClipList(); break;
@@ -7246,7 +7296,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
             sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importDdp });
-            sub (m, "Export", { Cmd::exportAudio, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
+            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportVideo,
                                 Cmd::exportAaf, Cmd::exportOmf, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();

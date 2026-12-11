@@ -596,6 +596,16 @@ private:
             return true;
         }
 
+        if (auto* mx = dynamic_cast<tonkori::ui::MultiExportDialog*> (findChildById (top, "multiexport.panel")))
+        {
+            // Export Mix in Several Formats: the formats the step asked for, then Export..., as a person would
+            if (age < 250) return true;
+            if (! multiExportTargets.empty()) mx->setTargets (multiExportTargets);
+            multiExportSeen = true;
+            mx->confirm();
+            return true;
+        }
+
         if (findChildById (top, "tk.templateChooser") != nullptr)
         {
             // New Session's cards: the one remembered is chosen (the robot sets tkNewSessionFrom first)
@@ -1103,6 +1113,30 @@ private:
            [this] { return checkWav (out.getChildFile ("FM Mix.wav"), 0); }, 4000);
         S ("Export Mix converted to 44.1 kHz", [this] { mc.props().setValue ("tkExportRate", 1); answer (out.getChildFile ("FM Mix 44k")); invoke (Cmd::exportAudio); },
            [this] { auto r = checkWav (out.getChildFile ("FM Mix 44k.wav"), 44100); mc.props().setValue ("tkExportRate", 0); return r; }, 5000);
+        S ("File > Export > Export Mix in Several Formats (WAV 24-bit 96 kHz, WAV 16-bit 44.1 kHz, MP3): three files and a log with one render pass", [this]
+           {
+               namespace cd = tonkori::codec;
+               multiExportTargets = { { cd::Kind::wav, 24, 0, 96000 }, { cd::Kind::wav, 16, 0, 44100 }, { cd::Kind::mp3, 0, 320, 44100 } };
+               multiExportSeen = false;
+               if (mc.view) mc.view->timeSelection.reset();
+               answer (out.getChildFile ("FM Multi"));
+               invoke (Cmd::exportMulti);
+           },
+           [this]
+           {
+               juce::String why;
+               if (! multiExportSeen) why << "its window did not open; ";
+               for (auto [name, rate] : { std::pair<const char*, int> { "FM Multi 24-96.wav", 96000 }, { "FM Multi 16-44.1.wav", 44100 } })
+                   if (auto r = checkWav (out.getChildFile (name), rate); r.isNotEmpty()) why << r << "; ";
+               const auto mp3 = tonkori::codec::probe (out.getChildFile ("FM Multi 320-44.1.mp3"));
+               if (! mp3.opened || mp3.rate != 44100) why << "the MP3 did not open at 44.1 kHz; ";
+               const auto log = out.getChildFile ("FM Multi export log.txt").loadFileAsString();
+               int passes = 0;
+               for (auto& l : juce::StringArray::fromLines (log)) if (l.startsWith ("Render pass")) ++passes;
+               if (passes != 1) why << "the log shows " << passes << " render passes; ";
+               multiExportTargets.clear();
+               return why;
+           }, 8000);
         S ("Export Stems", [this, stems] { stems.createDirectory(); answer (stems); invoke (Cmd::exportStems); },
            [stems] { auto f = stems.findChildFiles (juce::File::findFiles, true, "*.wav"); return f.size() >= 2 ? juce::String() : "stems: " + juce::String (f.size()) + " files"; }, 6000);
         S ("Export AAF (linked media)", [this] { answer (out.getChildFile ("FM AAF.aaf")); invoke (Cmd::exportAaf); },
@@ -5059,6 +5093,7 @@ private:
     juce::Array<te::AudioTrack*> cgTracks; int cgTracksBefore = 0; double cgStarts[3] {};
     te::AudioTrack* clTrack = nullptr; te::EditItemID clTarget; int clTracksBefore = 0;
     int bdTracksBefore = 0; juce::Array<te::AudioTrack*> bdTracks;
+    std::vector<tonkori::multiexport::Target> multiExportTargets; bool multiExportSeen = false;
     int asTracksBefore = 0; te::AudioTrack* asTrack = nullptr; std::vector<tonkori::autosnap::Point> asBefore; double asPlayStart = 0;
     te::AudioTrack* prA = nullptr; te::AudioTrack* prB = nullptr; int prTracksBefore = 0;
     juce::String pinFails;
