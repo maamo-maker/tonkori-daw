@@ -173,22 +173,22 @@ def main():
     written = os.path.join(OUT, "ear-written.wav")
     ear_written(written)
     write_json("ear-written", adm_reading(written))
-    # EAR's BS.2127 renders to 4+7+0 (7.1.4) at -12 dB output gain (so the test noise never clips; EAR writes at the
+    # EAR's BS.2127 renders (Tonkori's scene and EAR's test file to 4+7+0, EAR's written file to 4+5+0) at -12 dB output gain (so the test noise never clips; EAR writes at the
     # input's 24 bits): the reference Tonkori's own render (phase 2's renderer), at the same gain, is held to within
     # -80 dB RMS once it exists
     from ear.cmdline.render_file import OfflineRenderDriver
 
-    def render(src, name):
+    def render(src, name, layout="4+7+0"):
         dst = os.path.join(OUT, name)
-        OfflineRenderDriver(target_layout="4+7+0", speakers_file=None, output_gain_db=-12.0, fail_on_overload=True,
+        OfflineRenderDriver(target_layout=layout, speakers_file=None, output_gain_db=-12.0, fail_on_overload=True,
                             enable_block_duration_fix=False).run(src, dst)
         with openBw64(dst) as r:
             out = r.read(len(r))
-            print("EAR rendered", os.path.basename(src), "to 4+7+0:", out.shape[1], "speakers,", out.shape[0], "frames; RMS",
+            print("EAR rendered", os.path.basename(src), "to", layout + ":", out.shape[1], "speakers,", out.shape[0], "frames; RMS",
                   ", ".join("%.4f" % np.sqrt(np.mean(out[:, c] ** 2)) for c in range(out.shape[1])))
 
     render(os.path.join(OUT, "ear-test_bwf.wav"), "ear-render-test_bwf-4+7+0.wav")
-    render(written, "ear-render-written-4+7+0.wav")
+    render(written, "ear-render-written-4+5+0.wav", "4+5+0")      # its 5.1 bed's speakers are all in 4+5+0
     if len(sys.argv) > 1:
         tonkori = sys.argv[1]
         write_json("ear-reads-tonkori", adm_reading(tonkori))

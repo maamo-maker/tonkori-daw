@@ -12,6 +12,10 @@
 
 #include "immersive/Adm.h"
 #include "immersive/AdmSession.h"
+#if __has_include("immersive/ObjectRenderer.h")      // phase 2's renderer (lane B): the render comparison runs once it is in the build
+ #include "immersive/AdmRender.h"
+ #define TONKORI_ADM_RENDER 1
+#endif
 
 namespace admtest
 {
@@ -428,6 +432,46 @@ namespace admtest
                + "'), broken ADM XML ('" + r3.error + "'), a damaged file ('" + r4.error + "')");
     }
 
+    /** Tonkori's render of an ADM file against EAR's of the same file, stored by tools/ear-oracle/adm_vectors.py (both at
+        -12 dB): docs/DESIGN-IMMERSIVE.md's -80 dB RMS. Beds are rendered where the layout has their speakers; EAR's own
+        test file (speakers the layout lacks, one with bounds) waits for phase 3's direct-speakers rules. */
+    inline void renderTests (const juce::File& dir)
+    {
+       #if TONKORI_ADM_RENDER
+        struct Case { juce::File file; const char* ear; const char* layout; const char* what; };
+        const Case cases[] = { { dir.getChildFile ("phase7 scene.wav"), "ear-render-tonkori-4+7+0.wav", "7.1.4",
+                                 "the file Tonkori wrote (the 7.1 bed and 16 moving objects) to 7.1.4" },
+                               { vectors().getChildFile ("ear-written.wav"), "ear-render-written-4+5+0.wav", "5.1.4",
+                                 "the file EAR wrote (a 5.1 bed, a polar and a Cartesian object with jumps, extent, divergence, zones, channel lock) to 5.1.4" } };
+        for (auto& c : cases)
+        {
+            adm::Document d;
+            adm::Report r;
+            juce::AudioBuffer<float> tracks, ear;
+            bw::Info info;
+            juce::String err;
+            const bool ok = adm::readFile (c.file, d, &tracks, r) && bw::read (vectors().getChildFile (c.ear), info, &ear, err);
+            juce::StringArray remarks;
+            const auto mine = ok ? adm::render (d, tracks, im::preset (c.layout), -12.0, remarks) : juce::AudioBuffer<float>();
+            double e = 0, ref = 0;
+            const bool shape = ok && mine.getNumChannels() == ear.getNumChannels() && mine.getNumSamples() == ear.getNumSamples();
+            for (int ch = 0; shape && ch < ear.getNumChannels(); ++ch)
+                for (int i = 0; i < ear.getNumSamples(); ++i)
+                {
+                    const double x = ear.getSample (ch, i), y = mine.getSample (ch, i);
+                    e += (x - y) * (x - y); ref += x * x;
+                }
+            const double db = shape && ref > 0 ? 10.0 * std::log10 (std::max (e, 1e-30) / ref) : 0.0;
+            check (shape && remarks.isEmpty() && db <= -80.0,
+                   juce::String ("Tonkori renders ") + c.what + " within -80 dB RMS of EAR's render: " + juce::String (db, 1) + " dB"
+                   + (remarks.isEmpty() ? juce::String() : " (" + remarks.joinIntoString ("; ") + ")") + (ok ? juce::String() : " (" + r.error + err + ")"));
+        }
+       #else
+        juce::ignoreUnused (dir);
+        std::cout << "        the render comparison with EAR runs once phase 2's renderer (immersive/ObjectRenderer.h) is in this build" << std::endl;
+       #endif
+    }
+
     inline juce::File wav (const juce::File& f, const juce::AudioBuffer<float>& b)
     {
         writeWav (f, b, rate, 24);
@@ -519,6 +563,7 @@ namespace admtest
         sceneTests (d);
         earFileTests();
         refusalTests (d);
+        renderTests (d);
         sessionTests (engine, d);
     }
 }
