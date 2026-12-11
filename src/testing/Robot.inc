@@ -5058,6 +5058,7 @@ private:
     juce::Array<te::AudioTrack*> linkKids; int linkTracksBefore = 0; te::AudioTrack* linkVca = nullptr; double linkStarts[2] {};
     juce::Array<te::AudioTrack*> cgTracks; int cgTracksBefore = 0; double cgStarts[3] {};
     te::AudioTrack* clTrack = nullptr; te::EditItemID clTarget; int clTracksBefore = 0;
+    te::AudioTrack* prA = nullptr; te::AudioTrack* prB = nullptr; int prTracksBefore = 0;
     juce::String pinFails;
     bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
@@ -5675,6 +5676,66 @@ private:
                while (tracks().size() > clTracksBefore) edit()->deleteTrack (tracks().getLast());
                return why;
            }, 900);
+        S ("Track > Presets > Save Track Preset (its dialog answered): the track's chain goes into the library", [this]
+           {
+               tonkori::library::sharedFolderOverride() = out.getChildFile ("library");
+               prTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (prTracksBefore + 2);
+               prA = tracks()[prTracksBefore]; prB = tracks()[prTracksBefore + 1];
+               prA->pluginList.insertPlugin (edit()->getPluginCache().createNewPlugin (te::EqualiserPlugin::xmlTypeName, {}), 0, nullptr);
+               prA->getVolumePlugin()->setVolumeDb (-5.0f);
+               prA->getVolumePlugin()->setPan (0.25f);
+               mc.selectionManager.selectOnly (prA);
+               invoke (Cmd::saveTrackPreset);
+           },
+           [this]
+           {
+               auto items = tonkori::library::items (*edit(), tonkori::presets::trackKind);
+               return items.size() == 1 ? juce::String() : juce::String (items.size()) + " track presets in the library";
+           }, 1200);
+        S ("Recall Track Preset on another track (from its menu): that track now has the same chain, fader and pan", [this]
+           {
+               mc.selectionManager.selectOnly (prB);
+               librarymenu::hook() = [this] (const juce::PopupMenu& m)
+               {
+                   librarymenu::hook() = nullptr;
+                   const juce::PopupMenu menu (m);
+                   juce::MessageManager::callAsync ([this, menu] { runMenuItem (menu, "Track Preset"); });
+               };
+               invoke (Cmd::recallTrackPreset);
+           },
+           [this]
+           {
+               librarymenu::hook() = nullptr;
+               juce::String why;
+               bool eq = false;
+               for (auto* p : prB->pluginList) eq = eq || dynamic_cast<te::EqualiserPlugin*> (p) != nullptr;
+               if (! eq) why << "no EQ on the track; ";
+               if (std::abs (prB->getVolumePlugin()->getVolumeDb() + 5.0f) > 0.01f) why << "fader at " << juce::String (prB->getVolumePlugin()->getVolumeDb(), 2) << " dB; ";
+               if (std::abs (prB->getVolumePlugin()->getPan() - 0.25f) > 0.001f) why << "pan at " << juce::String (prB->getVolumePlugin()->getPan(), 3) << "; ";
+               return why;
+           }, 1200);
+        S ("Save Mixer Preset, move a fader, Recall Mixer Preset: the fader is back where it was", [this]
+           {
+               invoke (Cmd::saveMixerPreset);
+           },
+           [this]
+           {
+               if (tonkori::library::items (*edit(), tonkori::presets::mixerKind).size() != 1) return juce::String ("no mixer preset saved");
+               prA->getVolumePlugin()->setVolumeDb (0.0f);
+               librarymenu::hook() = [this] (const juce::PopupMenu& m)
+               {
+                   librarymenu::hook() = nullptr;
+                   runMenuItem (m, "Mixer Preset");
+               };
+               invoke (Cmd::recallMixerPreset);
+               librarymenu::hook() = nullptr;
+               juce::String why;
+               if (std::abs (prA->getVolumePlugin()->getVolumeDb() + 5.0f) > 0.01f) why << "fader at " << juce::String (prA->getVolumePlugin()->getVolumeDb(), 2) << " dB after recall; ";
+               while (tracks().size() > prTracksBefore) edit()->deleteTrack (tracks().getLast());
+               for (auto v : tonkori::library::items (*edit())) tonkori::library::remove (*edit(), v, nullptr);
+               return why;
+           }, 1200);
         S ("RecordLock on: Record makes no take and the transport does not record; off again, the session is as it was", [this]
            {
                lockClips = 0;

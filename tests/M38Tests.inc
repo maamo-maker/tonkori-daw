@@ -15,6 +15,7 @@
 #include "../src/model/Library.h"
 #include "../src/model/ClipGroups.h"
 #include "../src/model/ClipList.h"
+#include "../src/model/Presets.h"
 #include "../src/ui/GenericPluginEditor.h"
 #include "../src/ui/PluginMenu.h"
 
@@ -1548,5 +1549,76 @@ namespace cliplisttest
                "Replace Clip: the clip plays the new file, with its position, fades and gain unchanged");
         um.undo();
         check (clip->getSourceFileReference().getFile() == a, "Replace Clip: Undo restores the source");
+    }
+}
+
+namespace presettest
+{
+    // Build 51, row 4: a track preset recalled on an empty track nulls against the original; a mixer preset restores
+    // every fader, pan and send
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace pr = tonkori::presets;
+        auto edit = foldertest::twoTones (engine, dir, "presets");
+        auto tr = te::getAudioTracks (*edit);
+        auto *a = tr[0], *b = tr[1];
+        // B plays the same clip as A, on its own default chain
+        for (auto* c : b->getClips()) c->removeFromParent();
+        b->insertWaveClip ("a", dir.getChildFile ("fold-a.wav"), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        b->getVolumePlugin()->setPan (0.0f);
+        // A: an EQ with its settings changed, fader, pan, and volume automation
+        auto eq = edit->getPluginCache().createNewPlugin (te::EqualiserPlugin::xmlTypeName, {});
+        a->pluginList.insertPlugin (eq, 0, nullptr);
+        int n = 0;
+        for (auto* p : eq->getAutomatableParameters()) if (n++ < 4) p->setParameter (p->valueRange.convertFrom0to1 (0.3f + 0.1f * n), juce::sendNotification);
+        a->getVolumePlugin()->setVolumeDb (-4.0f);
+        a->getVolumePlugin()->setPan (0.3f);
+        auto& c = a->getVolumePlugin()->volParam->getCurve();
+        c.addPoint (te::TimePosition(), te::decibelsToVolumeFaderPosition (-4.0f), 0.0f, nullptr);
+        c.addPoint (te::TimePosition::fromSeconds (1.0), te::decibelsToVolumeFaderPosition (-14.0f), 0.0f, nullptr);
+
+        const auto payload = pr::trackPayload (*a, true);
+        pr::recallTrack (*b, payload, nullptr);
+        auto ra = renderTracks (engine, *edit, { a }, dir.getChildFile ("preset-a.wav"), 48000.0, 1.0);
+        auto rb = renderTracks (engine, *edit, { b }, dir.getChildFile ("preset-b.wav"), 48000.0, 1.0);
+        const double d = foldertest::maxDiff (ra, rb);
+        std::cout << "        track preset recalled on a track with the same clip: max diff " << d << ", peak " << ra.getMagnitude (0, ra.getNumSamples()) << std::endl;
+        check (d == 0.0 && ra.getMagnitude (0, ra.getNumSamples()) > 0.01f, "Track preset: recalled on an empty track, it nulls against the original (EQ, fader, pan, automation)");
+        check (pr::trackPayload (*a, false).getChildWithName ("PLUGIN").isValid() && ! pr::trackPayload (*a, false).toXmlString().contains ("AUTOMATIONCURVE ")
+               && payload.toXmlString().contains ("AUTOMATIONCURVE"), "Track preset: automation comes along only when asked");
+
+        // mixer preset
+        auto* bus1 = tonkori::routing::createBus (*edit, "FX1");
+        auto* bus2 = tonkori::routing::createBus (*edit, "FX2");
+        const int b1 = tonkori::routing::busNumberOf (*bus1), b2 = tonkori::routing::busNumberOf (*bus2);
+        tonkori::routing::addSend (*a, b1, false, -6.0f);
+        tonkori::routing::addSend (*a, b2, true, -12.0f);
+        tonkori::routing::addSend (*b, b1, false, -3.0f);
+        b->getVolumePlugin()->setVolumeDb (-7.5f);
+        b->getVolumePlugin()->setPan (-0.6f);
+        edit->getMasterVolumePlugin()->setVolumeDb (-1.5f);
+        const auto mix = pr::mixerPayload (*edit);
+        auto snapshot = [&]
+        {
+            juce::StringArray r;
+            for (auto* t : te::getAudioTracks (*edit))
+            {
+                r.add (t->getName() + " " + juce::String (t->getVolumePlugin()->getSliderPos(), 6) + " " + juce::String (t->getVolumePlugin()->getPan(), 6));
+                for (auto& s : tonkori::routing::sendsOf (*t)) r.add ("  send " + juce::String (s.plugin->busNumber.get()) + " " + juce::String (s.plugin->getGainDb(), 4));
+            }
+            r.add ("master " + juce::String (edit->getMasterVolumePlugin()->getSliderPos(), 6));
+            return r.joinIntoString ("\n");
+        };
+        const auto before = snapshot();
+        for (auto* t : te::getAudioTracks (*edit))
+        {
+            t->getVolumePlugin()->setVolumeDb (0.0f);
+            t->getVolumePlugin()->setPan (0.0f);
+            for (auto& s : tonkori::routing::sendsOf (*t)) s.plugin->setGainDb (0.0f);
+        }
+        edit->getMasterVolumePlugin()->setVolumeDb (0.0f);
+        const int set = pr::recallMixer (*edit, mix, nullptr);
+        const auto after = snapshot();
+        check (set == te::getAudioTracks (*edit).size() && after == before, "Mixer preset: recalled, every fader, pan and send matches (" + juce::String (set) + " strips)");
     }
 }

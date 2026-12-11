@@ -941,6 +941,7 @@ int main (int argc, char* argv[])
                 librarytest::tests (engine, dir);
                 clipgrouptest::tests (engine, dir);
                 cliplisttest::tests (engine, dir);
+                presettest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())
