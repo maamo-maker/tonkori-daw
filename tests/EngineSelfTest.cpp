@@ -610,6 +610,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 // lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
 #include "MidiControlTests.inc"
 #include "StabilityTests.inc"            // lane D: stability (groups 113 and 114)
+#include "RenderJobTests.inc"            // lane D: a render job whose clip is gone (group 114)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1066,8 +1067,9 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("114"))
             {
-                std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time" << std::endl;
+                std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time; a render job outlives its clip" << std::endl;
                 stabilitytest::tests (engine, dir, 114);
+                renderjobtest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())
