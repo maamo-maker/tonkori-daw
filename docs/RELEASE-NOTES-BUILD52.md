@@ -47,6 +47,8 @@ Notes for build 51 are in `docs/RELEASE-NOTES-BUILD51.md`, and for build 58 (rec
 
 ## Found, not changed here
 
+- The 15-minute chaos soak crashed once, at 290 s, during Beat Detective's Conform while the session played (seed 52). It did not recur: not under the debugger with the same seed, not in a second full 15-minute soak with the same seed (22 Conforms), and not in 300 random clip layouts (overlapping, grouped, looped, stretched, on take lanes) conformed and undone under the debugger. Left open, with its log, until it can be reproduced.
+
 - The mixer's fader drag is not undoable (found by lane D): the engine writes the value outside the undo history. MIDI learn's moves are undoable through an undo action of their own.
 - MTC quarter frames leave at the start of their block, not at their own time (found by lane D).
 
