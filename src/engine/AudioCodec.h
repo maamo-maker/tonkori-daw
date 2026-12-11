@@ -61,6 +61,11 @@ namespace tonkori::codec
     /** Whether FFmpeg finds an audio stream it can decode. */
     bool canDecode (const juce::File&);
 
+    /** What a file says about itself, as a player would read it: its rate, channels, word length (0 for lossy),
+        codec, length, and its tags (title, description, time_reference, comment, encoder ...). */
+    struct Probe { bool opened = false; int rate = 0, channels = 0, bits = 0; juce::String codec; double seconds = 0; juce::StringPairArray tags; };
+    Probe probe (const juce::File&);
+
     /** Converts any audio FFmpeg decodes into a 32-bit float WAV at its own rate, keeping the
         BWF description and time reference. progress as above. */
     juce::Result decodeToWav (const juce::File& in, const juce::File& wavOut, std::function<bool (double)> progress = {});

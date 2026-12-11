@@ -1290,7 +1290,8 @@ private:
         {
             const auto full = tonkori::automation::displayName (*p);
             const auto dev = full.containsChar (':') ? full.upToFirstOccurrenceOf (":", false, false).trim() : juce::String ("Mixer");
-            const auto nm = full.containsChar (':') ? full.fromFirstOccurrenceOf (":", false, false).trim() : full;
+            const auto nm = (full.containsChar (':') ? full.fromFirstOccurrenceOf (":", false, false).trim() : full)
+                          + (tonkori::automation::isolated (*p) ? " (isolated)" : "");
             if (dev != param.device || nm != param.name) { param.device = dev; param.name = nm; param.repaint(); }
         }
     }
@@ -2457,7 +2458,7 @@ public:
         {
             um.beginNewTransaction ("Split");
             te::SelectableList l; l.add (hit.clip);
-            vs.selection.select (te::splitClips (l, vs.snap (vs.xToTime (e.x))));
+            vs.selection.select (tonkori::clipgroups::split (vs.edit, l, vs.snap (vs.xToTime (e.x)), &um));
             return;
         }
 
@@ -3269,6 +3270,12 @@ private:
             moved.add (target);
             dropped.add (target);
         }
+        if (drag.copy)      // copies of a clip group form a group of their own
+        {
+            juce::Array<te::Clip*> made;
+            for (auto* c : moved.getItemsOfType<te::Clip>()) made.add (c);
+            tonkori::clipgroups::regroup (made, &um);
+        }
 
         // the automation under each clip goes with it (Edit > Automation Moves with Clips): every automated
         // parameter of the track it came from; to another track, its fader and pan
@@ -3394,6 +3401,7 @@ private:
             }
             if (c.state.hasProperty (tonkori::takes::fromLaneProp) && ! isTake)
                 title += "   take " + c.state.getProperty (tonkori::takes::fromLaneProp).toString();
+            if (tonkori::clipgroups::idOf (c).isNotEmpty()) title = "\xe2\x96\xa3 " + title;      // ▣ in a clip group
             g.drawText (title, header.reduced (5, 0).toNearestInt(), juce::Justification::centredLeft, true);
             wave = r.withTrimmedTop (15.0f);
         }
@@ -4001,8 +4009,8 @@ private:
                 g.drawText (text, box, juce::Justification::centred, false);
             }
         }
-        // which parameter this is, small, at the left edge of what is seen
-        const auto name = tonkori::automation::displayName (*p);
+        // which parameter this is, small, at the left edge of what is seen (and whether it is isolated)
+        const auto name = tonkori::automation::displayName (*p) + (tonkori::automation::isolated (*p) ? "  (isolated)" : "");
         g.setFont (font (10.0f));
         const float tw = (float) name.length() * 5.6f + 12.0f;
         const auto tag = juce::Rectangle<float> (4.0f, (float) l.y + (float) l.h - 17.0f, tw, 13.0f);
@@ -4356,6 +4364,13 @@ private:
             repaint();
         });
         m.addItem ("Clear this lane", pp->hasAutomationPoints(), false, [this, pp, um] { um->beginNewTransaction ("Clear automation"); pp->getCurve().clear (um); repaint(); });
+        m.addItem ("Isolate this lane (no pass writes it)", tonkori::automation::canIsolate (*pp), tonkori::automation::isolated (*pp), [this, pp, um]
+        {
+            const bool on = ! tonkori::automation::isolated (*pp);
+            um->beginNewTransaction (on ? "Isolate automation lane" : "Release isolated lane");
+            tonkori::automation::setIsolated (*pp, on, um);
+            vs.changed();
+        });
         m.addSeparator();
         vs.addCommands (m, { "Automation Read", "Automation Write (Touch)" });
         m.addSeparator();
@@ -4620,7 +4635,7 @@ private:
                 case 4: if (ac) { fades::setLength (*ac, true, {}); fades::setLength (*ac, false, {}); } break;
                 case 5: if (ac) ac->setIsReversed (! ac->getIsReversed()); break;
                 case 6: if (clip) clip->setMuted (! clip->isMuted()); break;
-                case 7: if (clip) { te::SelectableList l; l.add (clip); vs.selection.select (te::splitClips (l, clickTime)); } break;
+                case 7: if (clip) { te::SelectableList l; l.add (clip); vs.selection.select (tonkori::clipgroups::split (vs.edit, l, clickTime, &vs.edit.getUndoManager())); } break;
                 case 8: if (clip && safe->owner.onSpotClip) safe->owner.onSpotClip (*clip); break;
                 case 9: if (clip) clip->removeFromParent(); break;
                 case 998: if (clip) { tonkori::clipenv::show (*clip, nullptr); vs.changed(); } break;

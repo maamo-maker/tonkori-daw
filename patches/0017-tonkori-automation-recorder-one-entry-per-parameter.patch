@@ -1,0 +1,39 @@
+--- a/modules/tracktion_engine/model/automation/tracktion_AutomationRecordManager.cpp
++++ b/modules/tracktion_engine/model/automation/tracktion_AutomationRecordManager.cpp
+@@ -247,6 +247,17 @@
+             void postFirstAutomationChange (AutomatableParameter& param, float originalValue, AutomationTrigger trigger) override
+             {
+                 TRACKTION_ASSERT_MESSAGE_THREAD
++
++                {
++                    // Tonkori: one entry per parameter. A plug-in re-initialised during the pass (a graph rebuild while
++                    // playing) resets its parameters' recording flag, so the next move arrives here again: a second entry
++                    // would get no changes (they go to the first) and its flush would read from an empty list.
++                    const juce::ScopedLock sl (lock);
++
++                    for (auto p : recordedParams)
++                        if (&p->parameter == &param)
++                            return;
++                }
+                 auto mode = getAutomationMode (param);
+ 
+                 if (mode == AutomationMode::read)
+@@ -318,7 +329,7 @@
+                 assert (autoParamData.lastChangeFlushed);
+ 
+                 // Glide last param
+-                if (autoParamData.glideTime != 0_td)
++                if (autoParamData.glideTime != 0_td && autoParamData.lastChangeFlushed)   // Tonkori: only after something was written
+                 {
+                     const TimeRange glideRange (autoParamData.lastChangeFlushed->time, autoParamData.glideTime);
+                     const auto valueAtGlideEnd = curve.getValueAt (glideRange.getEnd(), param.getCurrentBaseValue());
+@@ -410,6 +421,9 @@
+ 
+                     // If this is the first change, add the original value just
+                     // before the first event to anchor the curve
++                    if (! paramData->lastChangeFlushed && paramData->changes.isEmpty())
++                        continue;   // Tonkori: nothing recorded on it yet
++
+                     if (! paramData->lastChangeFlushed)
+                     {
+                         assert (! paramData->changes.isEmpty());

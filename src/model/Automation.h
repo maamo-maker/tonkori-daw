@@ -57,6 +57,30 @@ namespace tonkori::automation
 
     inline bool isShown (te::Track& t, const te::AutomatableParameter& p) { return laneKeys (t).contains (keyOf (p)); }
 
+    /** Build 51, row 6: isolate. An isolated lane is protected from writing: the engine never records it in a pass
+        (engine patch 0015 reads this list), a Latch, Write or Trim pass leaves it, and recalling an automation
+        snapshot skips it. Drawing on it by hand still works. Kept on the plug-in, so it saves with the session. */
+    inline const juce::Identifier isolatedProp { "tkIsolated" };
+
+    inline bool canIsolate (const te::AutomatableParameter& p) { return p.getPlugin() != nullptr; }
+
+    inline bool isolated (const te::AutomatableParameter& p)
+    {
+        auto* pl = p.getPlugin();
+        return pl != nullptr && pl->state.hasProperty (isolatedProp)
+            && juce::StringArray::fromTokens (pl->state[isolatedProp].toString(), ";", {}).contains (p.paramID);
+    }
+
+    inline void setIsolated (te::AutomatableParameter& p, bool on, juce::UndoManager* um)
+    {
+        auto* pl = p.getPlugin();
+        if (pl == nullptr || isolated (p) == on) return;
+        auto ids = juce::StringArray::fromTokens (pl->state[isolatedProp].toString(), ";", {});
+        if (on) ids.addIfNotAlreadyThere (p.paramID); else ids.removeString (p.paramID);
+        if (ids.isEmpty()) pl->state.removeProperty (isolatedProp, um);
+        else pl->state.setProperty (isolatedProp, ids.joinIntoString (";"), um);
+    }
+
     /** Folded: the lanes are kept (which parameters, in which order) but not drawn; the track's A button folds and unfolds them. */
     inline const juce::Identifier foldedProp { "tkAutomationFolded" };
     inline bool folded (te::Track& t)                { return (bool) t.state.getProperty (foldedProp, false); }

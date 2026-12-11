@@ -12,6 +12,16 @@
 #include "../src/model/AutoModes.h"
 #include "../src/model/LinkGroups.h"
 #include "../src/engine/RenderReady.h"
+#include "../src/model/Library.h"
+#include "../src/model/ClipGroups.h"
+#include "../src/model/ClipList.h"
+#include "../src/model/Presets.h"
+#include "../src/model/BeatDetective.h"
+#include "../src/model/AutoSnapshots.h"
+#include "../src/engine/MultiExport.h"
+#include "../src/engine/LinkSync.h"
+#include "LinkPeer.h"
+#include "../src/model/SpotCompute.h"
 #include "../src/ui/GenericPluginEditor.h"
 #include "../src/ui/PluginMenu.h"
 
@@ -1357,5 +1367,904 @@ namespace renderreadytest
         const double took = juce::Time::getMillisecondCounterHiRes() - t1;
         std::cout << "        a render whose copy cannot be made: stopped after " << (int) took << " ms, file " << (made.existsAsFile() ? "written" : "none") << std::endl;
         check (! made.existsAsFile() && took < 10000.0, "Render readiness: a render whose clip copy never comes stops after its limit (patch 0014), with no file");
+    }
+}
+
+namespace librarytest
+{
+    // Build 51, row 1: save two items, reopen, recall both; an item recalled in another session loads without missing files
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace lib = tonkori::library;
+        const auto folderA = dir.getChildFile ("lib-a"), folderB = dir.getChildFile ("lib-b"), shared = dir.getChildFile ("lib-shared");
+        for (auto f : { folderA, folderB, shared }) { f.deleteRecursively(); f.createDirectory(); }
+        const auto fileA = folderA.getChildFile ("A.tracktionedit");
+        auto a = te::createEmptyEdit (engine, fileA);
+        a->ensureNumberOfAudioTracks (1);
+        te::EditFileOperations (*a).save (true, true, false);
+        folderA.getChildFile ("Audio Files").createDirectory();
+        const auto toneFile = safetest::tone (folderA.getChildFile ("Audio Files/lib tone.wav"), 440.0);
+        auto clip = te::getAudioTracks (*a)[0]->insertWaveClip ("Kick", toneFile, { { te::TimePosition::fromSeconds (2.0), te::TimePosition::fromSeconds (3.0) }, {} }, false);
+        if (clip == nullptr) { check (false, "Library: a clip to save"); return; }
+
+        juce::ValueTree group ("CLIPGROUP");
+        group.appendChild (clip->state.createCopy(), nullptr);
+        juce::ValueTree mixer ("MIXERPRESET");
+        mixer.setProperty ("note", "two faders", nullptr);
+        auto i1 = lib::add (*a, "clipGroup", "Kick hit", group, nullptr);
+        auto i2 = lib::add (*a, "mixerPreset", "Rough mix", mixer, nullptr);
+        const auto id1 = i1[lib::idProp].toString(), id2 = i2[lib::idProp].toString();
+        te::EditFileOperations (*a).writeToFile (fileA, false);
+
+        auto again = te::loadEditFromFile (engine, fileA);
+        bool ok = again != nullptr;
+        if (ok)
+        {
+            auto r1 = lib::find (*again, id1), r2 = lib::find (*again, id2);
+            ok = r1.isValid() && r2.isValid() && r1[lib::nameProp].toString() == "Kick hit" && r2[lib::kindProp].toString() == "mixerPreset"
+                 && (int) r1[lib::versionProp] == lib::currentVersion && r1[lib::createdProp].toString().isNotEmpty()
+                 && lib::filesOf (*again, r1).size() == 1 && lib::filesOf (*again, r1)[0].existsAsFile()
+                 && lib::payloadOf (r2)["note"].toString() == "two faders";
+        }
+        check (ok, "Library: two items saved, reopened and recalled, each with its id, name, kind, date, version and content");
+
+        const auto exported = lib::exportItem (*a, i1, shared);
+        check (exported.existsAsFile() && shared.getChildFile ("Kick hit Audio/lib tone.wav").existsAsFile(),
+               "Library: an item exported to the shared folder, with its audio beside it");
+
+        const auto fileB = folderB.getChildFile ("B.tracktionedit");
+        auto b = te::createEmptyEdit (engine, fileB);
+        b->ensureNumberOfAudioTracks (1);
+        te::EditFileOperations (*b).save (true, true, false);
+        juce::String error;
+        auto imported = lib::importItem (*b, exported, nullptr, &error);
+        auto files = imported.isValid() ? lib::filesOf (*b, imported) : juce::Array<juce::File>();
+        bool inside = files.size() == 1 && files[0].existsAsFile() && files[0].isAChildOf (folderB);
+        // and once more after the session is saved and reopened
+        te::EditFileOperations (*b).writeToFile (fileB, false);
+        auto b2 = te::loadEditFromFile (engine, fileB);
+        auto items2 = b2 != nullptr ? lib::items (*b2, "clipGroup") : juce::Array<juce::ValueTree>();
+        inside = inside && items2.size() == 1 && lib::filesOf (*b2, items2[0]).size() == 1 && lib::filesOf (*b2, items2[0])[0].existsAsFile();
+        check (inside, "Library: the item recalled in another session loads without missing files (its audio copied into that session)"
+                       + (error.isNotEmpty() ? " (" + error + ")" : juce::String()));
+    }
+}
+
+namespace clipgrouptest
+{
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace cg = tonkori::clipgroups;
+        namespace lib = tonkori::library;
+        const auto folder = dir.getChildFile ("cg-a");
+        folder.deleteRecursively(); folder.getChildFile ("Audio Files").createDirectory();
+        const auto file = folder.getChildFile ("A.tracktionedit");
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (3);
+        te::EditFileOperations (*edit).save (true, true, false);
+        const auto tone = safetest::tone (folder.getChildFile ("Audio Files/cg tone.wav"), 220.0);
+        auto tr = te::getAudioTracks (*edit);
+        juce::Array<te::Clip*> clips;
+        const double starts[] = { 1.0, 1.5, 2.0 };
+        for (int i = 0; i < 3; ++i)
+            if (auto c = tr[i]->insertWaveClip ("c" + juce::String (i), tone, { { te::TimePosition::fromSeconds (starts[i]), te::TimePosition::fromSeconds (starts[i] + 2.0) }, {} }, false))
+                clips.add (c.get());
+        if (clips.size() != 3) { check (false, "Clip groups: three clips"); return; }
+        const auto id = cg::group (clips, nullptr);
+        te::SelectableList sel; sel.add (clips[1]);
+        auto more = cg::expand (*edit, sel);
+        check (id.isNotEmpty() && more.size() == 2 && more.contains (clips[0]) && more.contains (clips[2]), "Clip groups: selecting one clip selects its group");
+
+        // move the whole selection by 1 s, as a drag of the selection does
+        for (auto* c : clips) c->setStart (c->getPosition().getStart() + te::TimeDuration::fromSeconds (1.0), false, true);
+        bool inStep = true;
+        for (int i = 0; i < 3; ++i) inStep = inStep && std::abs (clips[i]->getPosition().getStart().inSeconds() - (starts[i] + 1.0)) < 1e-9;
+        check (inStep, "Clip groups: moved, positions stay in step");
+
+        te::SelectableList one; one.add (clips[0]);
+        cg::split (*edit, one, te::TimePosition::fromSeconds (3.5), nullptr);
+        auto left = cg::members (*edit, id);
+        juce::StringArray others;
+        for (auto* t : tr) for (auto* c : t->getClips()) if (cg::idOf (*c).isNotEmpty() && cg::idOf (*c) != id) others.addIfNotAlreadyThere (cg::idOf (*c));
+        auto right = others.size() == 1 ? cg::members (*edit, others[0]) : juce::Array<te::Clip*>();
+        bool splitOk = left.size() == 3 && right.size() == 3;
+        for (auto* c : left) splitOk = splitOk && std::abs (c->getPosition().getEnd().inSeconds() - 3.5) < 1e-6;
+        for (auto* c : right) splitOk = splitOk && std::abs (c->getPosition().getStart().inSeconds() - 3.5) < 1e-6;
+        for (int i = 0; i < 3 && splitOk; ++i) splitOk = std::abs (left[i]->getPosition().getStart().inSeconds() - (starts[i] + 1.0)) < 1e-9;
+        check (splitOk, "Clip groups: split from one clip, every clip of the group splits; the pieces after it are a group of their own ("
+                        + juce::String (left.size()) + " + " + juce::String (right.size()) + ")");
+
+        juce::Array<te::Clip*> copies;
+        for (auto* c : left) if (auto n = te::duplicateClip (*c)) copies.add (n.get());
+        cg::regroup (copies, nullptr);
+        check (copies.size() == 3 && cg::idOf (*copies[0]) != id && cg::idOf (*copies[0]) == cg::idOf (*copies[2]) && cg::members (*edit, id).size() == 3,
+               "Clip groups: copies form a group of their own; the original group is unchanged");
+        for (auto* c : copies) c->removeFromParent();
+
+        // saved to the library, exported, and inserted in another session: relative positions kept
+        auto item = cg::saveToLibrary (*edit, id, "Three hits", nullptr);
+        const auto shared = dir.getChildFile ("cg-shared");
+        shared.deleteRecursively();
+        const auto exported = lib::exportItem (*edit, item, shared);
+        const auto folderB = dir.getChildFile ("cg-b");
+        folderB.deleteRecursively(); folderB.createDirectory();
+        auto b = te::createEmptyEdit (engine, folderB.getChildFile ("B.tracktionedit"));
+        b->ensureNumberOfAudioTracks (1);
+        te::EditFileOperations (*b).save (true, true, false);
+        auto imported = lib::importItem (*b, exported, nullptr);
+        auto made = imported.isValid() ? cg::insertPayload (*b, lib::payloadOf (imported), te::TimePosition::fromSeconds (10.0), *te::getAudioTracks (*b)[0], nullptr)
+                                       : juce::Array<te::Clip*>();
+        bool placed = made.size() == 3 && te::getAudioTracks (*b).size() == 3;
+        for (int i = 0; i < made.size() && placed; ++i)
+        {
+            auto* c = made[i];
+            const int ti = te::getAudioTracks (*b).indexOf (dynamic_cast<te::AudioTrack*> (c->getTrack()));
+            placed = ti == i && std::abs (c->getPosition().getStart().inSeconds() - (10.0 + (starts[i] - 1.0))) < 1e-6
+                     && dynamic_cast<te::AudioClipBase*> (c) != nullptr && dynamic_cast<te::AudioClipBase*> (c)->getAudioFile().isValid()
+                     && cg::idOf (*c).isNotEmpty() && cg::idOf (*c) == cg::idOf (*made[0]);
+        }
+        check (placed, "Clip groups: a group saved to the library and inserted in another session keeps its relative positions, tracks and audio");
+    }
+}
+
+namespace cliplisttest
+{
+    // Build 51, row 3: filter 200 clips by name; Replace Clip keeps position, fades and gain; Undo restores the source
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace cl = tonkori::cliplist;
+        const auto folder = dir.getChildFile ("cl");
+        folder.deleteRecursively(); folder.createDirectory();
+        auto edit = te::createEmptyEdit (engine, folder.getChildFile ("CL.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (2);
+        te::EditFileOperations (*edit).save (true, true, false);
+        const auto a = safetest::tone (folder.getChildFile ("cl-a.wav"), 300.0), b = safetest::tone (folder.getChildFile ("cl-b.wav"), 600.0);
+        auto tr = te::getAudioTracks (*edit);
+        for (int i = 1; i <= 100; ++i)
+            for (int k = 0; k < 2; ++k)
+                if (auto c = tr[k]->insertWaveClip ((k == 0 ? "Kick " : "Snare ") + juce::String (i).paddedLeft ('0', 3), a,
+                                                    { { te::TimePosition::fromSeconds (i * 1.1), te::TimePosition::fromSeconds (i * 1.1 + 0.5) }, {} }, false))
+                    juce::ignoreUnused (c);
+        const auto all = cl::entries (*edit);
+        int clips = 0; for (auto& x : all) clips += x.wholeFile() ? 0 : 1;
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        const auto found = cl::filter (all, "snare 05");
+        const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+        std::cout << "        Clip List: " << clips << " clips, filter \"snare 05\" keeps " << found.size() << " in " << juce::String (ms, 2) << " ms" << std::endl;
+        bool names = found.size() == 10;
+        for (auto& x : found) names = names && x.name.startsWith ("Snare 05");
+        check (clips == 200 && names, "Clip List: 200 clips, filtered by name to the 10 that match");
+
+        auto* clip = dynamic_cast<te::AudioClipBase*> (tr[0]->getClips()[4]);
+        if (clip == nullptr) { check (false, "Clip List: a clip to replace"); return; }
+        clip->setFadeIn (te::TimeDuration::fromSeconds (0.1));
+        clip->setFadeOut (te::TimeDuration::fromSeconds (0.2));
+        clip->setGainDB (-3.0f);
+        const auto pos = clip->getPosition();
+        cl::Entry with;
+        for (auto& x : cl::entries (*edit)) if (x.wholeFile() && x.source == b) with = x;
+        if (with.source == juce::File()) { with.source = b; with.name = "cl-b"; }
+        auto& um = edit->getUndoManager();
+        um.beginNewTransaction ("Replace clip");
+        const bool replaced = cl::replace (*clip, with, &um);
+        const bool kept = clip->getPosition().getStart() == pos.getStart() && clip->getPosition().getLength() == pos.getLength()
+                          && clip->getPosition().getOffset() == pos.getOffset()
+                          && std::abs (clip->getFadeIn().inSeconds() - 0.1) < 1e-9 && std::abs (clip->getFadeOut().inSeconds() - 0.2) < 1e-9
+                          && std::abs (clip->getGainDB() + 3.0f) < 1e-6f;
+        check (replaced && clip->getSourceFileReference().getFile() == b && kept,
+               "Replace Clip: the clip plays the new file, with its position, fades and gain unchanged");
+        um.undo();
+        check (clip->getSourceFileReference().getFile() == a, "Replace Clip: Undo restores the source");
+    }
+}
+
+namespace presettest
+{
+    // Build 51, row 4: a track preset recalled on an empty track nulls against the original; a mixer preset restores
+    // every fader, pan and send
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace pr = tonkori::presets;
+        auto edit = foldertest::twoTones (engine, dir, "presets");
+        auto tr = te::getAudioTracks (*edit);
+        auto *a = tr[0], *b = tr[1];
+        // B plays the same clip as A, on its own default chain
+        for (auto* c : b->getClips()) c->removeFromParent();
+        b->insertWaveClip ("a", dir.getChildFile ("fold-a.wav"), { { te::TimePosition(), te::TimePosition::fromSeconds (1.0) }, {} }, false);
+        b->getVolumePlugin()->setPan (0.0f);
+        // A: an EQ with its settings changed, fader, pan, and volume automation
+        auto eq = edit->getPluginCache().createNewPlugin (te::EqualiserPlugin::xmlTypeName, {});
+        a->pluginList.insertPlugin (eq, 0, nullptr);
+        int n = 0;
+        for (auto* p : eq->getAutomatableParameters()) if (n++ < 4) p->setParameter (p->valueRange.convertFrom0to1 (0.3f + 0.1f * n), juce::sendNotification);
+        a->getVolumePlugin()->setVolumeDb (-4.0f);
+        a->getVolumePlugin()->setPan (0.3f);
+        auto& c = a->getVolumePlugin()->volParam->getCurve();
+        c.addPoint (te::TimePosition(), te::decibelsToVolumeFaderPosition (-4.0f), 0.0f, nullptr);
+        c.addPoint (te::TimePosition::fromSeconds (1.0), te::decibelsToVolumeFaderPosition (-14.0f), 0.0f, nullptr);
+
+        const auto payload = pr::trackPayload (*a, true);
+        pr::recallTrack (*b, payload, nullptr);
+        auto ra = renderTracks (engine, *edit, { a }, dir.getChildFile ("preset-a.wav"), 48000.0, 1.0);
+        auto rb = renderTracks (engine, *edit, { b }, dir.getChildFile ("preset-b.wav"), 48000.0, 1.0);
+        const double d = foldertest::maxDiff (ra, rb);
+        std::cout << "        track preset recalled on a track with the same clip: max diff " << d << ", peak " << ra.getMagnitude (0, ra.getNumSamples()) << std::endl;
+        check (d == 0.0 && ra.getMagnitude (0, ra.getNumSamples()) > 0.01f, "Track preset: recalled on an empty track, it nulls against the original (EQ, fader, pan, automation)");
+        check (pr::trackPayload (*a, false).getChildWithName ("PLUGIN").isValid() && ! pr::trackPayload (*a, false).toXmlString().contains ("AUTOMATIONCURVE ")
+               && payload.toXmlString().contains ("AUTOMATIONCURVE"), "Track preset: automation comes along only when asked");
+
+        // mixer preset
+        auto* bus1 = tonkori::routing::createBus (*edit, "FX1");
+        auto* bus2 = tonkori::routing::createBus (*edit, "FX2");
+        const int b1 = tonkori::routing::busNumberOf (*bus1), b2 = tonkori::routing::busNumberOf (*bus2);
+        tonkori::routing::addSend (*a, b1, false, -6.0f);
+        tonkori::routing::addSend (*a, b2, true, -12.0f);
+        tonkori::routing::addSend (*b, b1, false, -3.0f);
+        b->getVolumePlugin()->setVolumeDb (-7.5f);
+        b->getVolumePlugin()->setPan (-0.6f);
+        edit->getMasterVolumePlugin()->setVolumeDb (-1.5f);
+        const auto mix = pr::mixerPayload (*edit);
+        auto snapshot = [&]
+        {
+            juce::StringArray r;
+            for (auto* t : te::getAudioTracks (*edit))
+            {
+                r.add (t->getName() + " " + juce::String (t->getVolumePlugin()->getSliderPos(), 6) + " " + juce::String (t->getVolumePlugin()->getPan(), 6));
+                for (auto& s : tonkori::routing::sendsOf (*t)) r.add ("  send " + juce::String (s.plugin->busNumber.get()) + " " + juce::String (s.plugin->getGainDb(), 4));
+            }
+            r.add ("master " + juce::String (edit->getMasterVolumePlugin()->getSliderPos(), 6));
+            return r.joinIntoString ("\n");
+        };
+        const auto before = snapshot();
+        for (auto* t : te::getAudioTracks (*edit))
+        {
+            t->getVolumePlugin()->setVolumeDb (0.0f);
+            t->getVolumePlugin()->setPan (0.0f);
+            for (auto& s : tonkori::routing::sendsOf (*t)) s.plugin->setGainDb (0.0f);
+        }
+        edit->getMasterVolumePlugin()->setVolumeDb (0.0f);
+        const int set = pr::recallMixer (*edit, mix, nullptr);
+        const auto after = snapshot();
+        check (set == te::getAudioTracks (*edit).size() && after == before, "Mixer preset: recalled, every fader, pan and send matches (" + juce::String (set) + " strips)");
+    }
+}
+
+namespace beatdetectivetest
+{
+    // Build 51, row 5: conform a four-track drum loop: attacks within 1 ms of the grid, the lag between every pair of
+    // tracks (by cross-correlation) unchanged
+    inline juce::File clicksFile (const juce::File& f, double fs, double seconds, const std::vector<double>& at, float level)
+    {
+        juce::AudioBuffer<float> b (1, (int) (fs * seconds));
+        b.clear();
+        for (auto t : at)
+        {
+            const int i0 = (int) std::llround (t * fs);
+            for (int k = 0; k < (int) (0.04 * fs) && i0 + k < b.getNumSamples(); ++k)        // a sharp attack, a 40 ms decay
+                b.setSample (0, i0 + k, level * (float) std::exp (-k / (0.006 * fs)) * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 180.0 * k / fs + 1.2));
+        }
+        juce::WavAudioFormat fmt;
+        f.deleteFile();
+        if (auto os = f.createOutputStream())
+            if (std::unique_ptr<juce::AudioFormatWriter> w (fmt.createWriterFor (os.get(), fs, 1, 32, {}, 0)); w != nullptr)
+            { os.release(); w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+        return f;
+    }
+
+    inline std::vector<double> edges (const juce::AudioBuffer<float>& b, double fs, int count, double near0, double step)
+    {
+        std::vector<double> r;
+        for (int k = 0; k < count; ++k)
+        {
+            const int a = std::max (0, (int) ((near0 + k * step - 0.05) * fs)), z = std::min (b.getNumSamples(), (int) ((near0 + k * step + 0.05) * fs));
+            float peak = 0;
+            for (int i = a; i < z; ++i) peak = std::max (peak, std::abs (b.getSample (0, i)));
+            for (int i = a; i < z; ++i) if (peak > 0 && std::abs (b.getSample (0, i)) >= 0.25f * peak) { r.push_back (i / fs); break; }
+        }
+        return r;
+    }
+
+    inline int lagOf (const juce::AudioBuffer<float>& x, const juce::AudioBuffer<float>& y, int maxLag)
+    {
+        double best = -1e30; int at = 0;
+        const int n = std::min (x.getNumSamples(), y.getNumSamples());
+        for (int l = -maxLag; l <= maxLag; ++l)
+        {
+            double s = 0;
+            for (int i = std::max (0, -l); i < n && i + l < n; i += 2) s += (double) x.getSample (0, i) * y.getSample (0, i + l);
+            if (s > best) { best = s; at = l; }
+        }
+        return at;
+    }
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace bd = tonkori::beatdetective;
+        const double fs = 48000.0;
+        const auto folder = dir.getChildFile ("bd");
+        folder.deleteRecursively(); folder.createDirectory();
+        auto edit = te::createEmptyEdit (engine, folder.getChildFile ("BD.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (4);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        tonkori::tempo::setSessionTempo (*edit, 120.0);
+        te::EditFileOperations (*edit).save (true, true, false);
+        // one loose performance, heard by four mics: the kick first, the others a little later
+        const double jitter[] = { 0.012, -0.009, 0.015, -0.004, 0.007, -0.013, 0.010 };
+        const double delay[] = { 0.0, 0.0005, 0.0012, 0.002 };
+        const char* names[] = { "Kick", "Snare", "Hat", "Room" };
+        auto tr = te::getAudioTracks (*edit);
+        std::vector<juce::AudioBuffer<float>> before;
+        for (int t = 0; t < 4; ++t)
+        {
+            std::vector<double> at;
+            for (int k = 0; k < 7; ++k) at.push_back (0.5 * (k + 1) + jitter[k] + delay[t]);
+            auto f = clicksFile (folder.getChildFile (juce::String (names[t]) + ".wav"), fs, 4.5, at, 0.5f - 0.08f * t);
+            tr[t]->setName (names[t]);
+            tr[t]->insertWaveClip (names[t], f, { { te::TimePosition(), te::TimePosition::fromSeconds (4.5) }, {} }, false);
+        }
+        for (int t = 0; t < 4; ++t) before.push_back (renderTracks (engine, *edit, { tr[t] }, folder.getChildFile ("before" + juce::String (t) + ".wav"), fs, 4.5));
+
+        juce::Array<te::AudioTrack*> group { tr[0], tr[1], tr[2], tr[3] };
+        const auto beats = bd::analyse (group, { te::TimePosition(), te::TimePosition::fromSeconds (4.5) });
+        double worstMarker = 0;
+        for (size_t k = 0; k < beats.size() && k < 7; ++k) worstMarker = std::max (worstMarker, std::abs (beats[k] - (0.5 * (double) (k + 1) + jitter[k])));
+        check (beats.size() == 7 && worstMarker < 0.0005, "Beat Detective: the four tracks analysed as one group give one beat marker per hit, on the first mic's attack ("
+                                                         + juce::String ((int) beats.size()) + " markers, worst " + juce::String (worstMarker * 1000.0, 3) + " ms)");
+        bd::Settings s;
+        s.gridBeats = 1.0;
+        const int moved = bd::conform (*edit, group, beats, s);
+        std::vector<juce::AudioBuffer<float>> after;
+        for (int t = 0; t < 4; ++t) after.push_back (renderTracks (engine, *edit, { tr[t] }, folder.getChildFile ("after" + juce::String (t) + ".wav"), fs, 4.5));
+        const auto hits = edges (after[0], fs, 7, 0.5, 0.5);
+        double worst = 0;
+        for (size_t k = 0; k < hits.size(); ++k) worst = std::max (worst, std::abs (hits[k] - 0.5 * (double) (k + 1)));
+        std::cout << "        conformed: " << moved << " pieces moved; the kick's attacks within " << juce::String (worst * 1000.0, 3) << " ms of the grid" << std::endl;
+        check (hits.size() == 7 && worst <= 0.001, "Beat Detective: conformed to quarter notes, every attack lands within 1 ms of the grid");
+        juce::String lags;
+        bool same = true;
+        for (int i = 0; i < 4; ++i)
+            for (int j = i + 1; j < 4; ++j)
+            {
+                const int l0 = lagOf (before[(size_t) i], before[(size_t) j], 240), l1 = lagOf (after[(size_t) i], after[(size_t) j], 240);
+                same = same && l0 == l1;
+                lags << names[i] << "-" << names[j] << " " << l0 << ">" << l1 << " ";
+            }
+        std::cout << "        lags in samples, before > after: " << lags << std::endl;
+        check (same, "Beat Detective: the lag between every pair of tracks, by cross-correlation, is unchanged");
+    }
+}
+
+namespace autosnaptest
+{
+    // Build 51, row 6: snapshot, edit three lanes, recall: the automation is the snapshot's, compared by value.
+    // An isolated lane is untouched by a write pass.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace as = tonkori::autosnap;
+        namespace au = tonkori::automation;
+        namespace am = tonkori::automodes;
+        const auto file = dir.getChildFile ("autosnap.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (3);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        auto tr = te::getAudioTracks (*edit);
+        auto& um = edit->getUndoManager();
+        auto* vol0 = tr[0]->getVolumePlugin()->volParam.get();
+        auto* pan1 = tr[1]->getVolumePlugin()->panParam.get();
+        auto* vol2 = tr[2]->getVolumePlugin()->volParam.get();
+        auto pos = [] (float db) { return te::decibelsToVolumeFaderPosition (db); };
+        auto at = [] (double s) { return te::TimePosition::fromSeconds (s); };
+        vol0->getCurve().addPoint (at (0.0), pos (0.0f), 0.0f, &um);
+        vol0->getCurve().addPoint (at (1.5), pos (-9.0f), 0.3f, &um);
+        vol0->getCurve().addPoint (at (3.25), pos (-2.5f), 0.0f, &um);
+        pan1->getCurve().addPoint (at (0.5), -0.7f, 0.0f, &um);
+        pan1->getCurve().addPoint (at (2.0), 0.4f, -0.2f, &um);
+        const auto v0 = as::pointsOf (vol0->getCurve()), p1 = as::pointsOf (pan1->getCurve());
+        te::EditFileOperations (*edit).save (true, true, false);
+
+        um.beginNewTransaction ("snapshot");
+        auto first = as::take (*edit, "Verse", &um);
+        check (as::lanesIn (tonkori::library::payloadOf (first)) == 2, "Automation snapshot: it holds every lane with points (2 here)");
+
+        // edit three lanes: move points on one, clear another, write a lane that had nothing
+        um.beginNewTransaction ("edit three lanes");
+        vol0->getCurve().movePoint (*vol0, 1, at (1.7), pos (-14.0f), false, &um);
+        vol0->getCurve().addPoint (at (2.5), pos (-20.0f), 0.0f, &um);
+        pan1->getCurve().clear (&um);
+        vol2->getCurve().addPoint (at (1.0), pos (-6.0f), 0.0f, &um);
+        check (! as::matches (*edit, tonkori::library::payloadOf (first)), "Automation snapshot: after editing three lanes, the session no longer matches it");
+        um.beginNewTransaction ("second snapshot");
+        auto second = as::take (*edit, "Chorus", &um);
+
+        um.beginNewTransaction ("recall");
+        const auto r = as::recall (*edit, tonkori::library::payloadOf (first), &um);
+        juce::String diff;
+        const bool same = as::matches (*edit, tonkori::library::payloadOf (first), &diff);
+        check (same && r.changed == 3 && as::pointsOf (vol0->getCurve()) == v0 && as::pointsOf (pan1->getCurve()) == p1 && vol2->getCurve().getNumPoints() == 0,
+               "Automation snapshot: recalled, all three lanes are identical to the snapshot, compared by value (" + juce::String (r.changed) + " lanes changed"
+               + (diff.isNotEmpty() ? ", differs on " + diff : juce::String()) + ")");
+
+        auto versions = as::versions (*edit);
+        check (versions.size() == 2 && versions[0] == second && versions[1] == first, "Automation versions: the list holds both snapshots, newest first");
+        um.beginNewTransaction ("recall second");
+        as::recall (*edit, tonkori::library::payloadOf (second), &um);
+        check (as::matches (*edit, tonkori::library::payloadOf (second)), "Automation versions: recalling the other version gives its automation exactly");
+        um.undo();
+        check (as::matches (*edit, tonkori::library::payloadOf (first)), "Automation versions: one Undo takes a recall back");
+
+        // isolate: the engine never records the lane, a Write pass leaves it, and a recall skips it
+        um.beginNewTransaction ("isolate");
+        au::setIsolated (*vol0, true, &um);
+        check (au::isolated (*vol0) && ! au::isolated (*pan1) && te::getAutomationMode (*vol0) == te::AutomationMode::read
+               && te::getAutomationMode (*pan1) != te::AutomationMode::read,
+               "Isolate: the engine treats an isolated lane as read-only and the others as written");
+        // a real pass: the transport playing, writing on, a touch on each control, as a person's hands make them
+        auto& arm = edit->getAutomationRecordManager();
+        {
+            auto& tcp = edit->getTransport();
+            tcp.ensureContextAllocated();
+            tcp.setPosition (te::TimePosition());
+            arm.setWritingAutomation (true);
+            tcp.play (false);
+            const auto playStarted = juce::Time::getMillisecondCounter();
+            while (! tcp.isPlaying() && juce::Time::getMillisecondCounter() - playStarted < 2000) juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+            const bool playing = tcp.getCurrentPlaybackContext() != nullptr && tcp.getCurrentPlaybackContext()->isPlaying();
+            const int panPointsBefore = pan1->getCurve().getNumPoints();
+            vol0->parameterChangeGestureBegin();
+            pan1->parameterChangeGestureBegin();
+            const bool volRec = arm.isParameterRecording (vol0), panRec = arm.isParameterRecording (pan1);
+            tr[0]->getVolumePlugin()->setVolumeDb (-27.0f);
+            pan1->setParameter (0.6f, juce::sendNotificationSync);
+            vol0->parameterChangeGestureEnd();
+            pan1->parameterChangeGestureEnd();
+            tcp.stop (false, true);
+            arm.punchOut (false);
+            arm.setWritingAutomation (false);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            juce::ignoreUnused (panPointsBefore);
+            // the points themselves need the playhead moving (no audio device here); the robot checks them in the app
+            check (playing && panRec, "Automation Touch (regression: every track's engine mode read as Read, so nothing was recorded): "
+                                      "a control touched while the transport plays and writes is recorded");
+            check (playing && ! volRec && panRec, juce::String ("Isolate: when a touch begins while the transport plays and writes, the engine records the other lane and not the isolated one")
+                                                  + (playing ? "" : " (the transport did not play here)"));
+        }
+
+        const auto volBefore = as::pointsOf (vol0->getCurve());
+        const auto panBefore = as::pointsOf (pan1->getCurve());
+        auto& tc = edit->getTransport();
+        tc.setPosition (te::TimePosition());
+        {
+            am::Pass write (*edit, am::Mode::write);
+            tc.setPosition (at (1.0));
+            write.touched (*vol0);
+            write.touched (*pan1);
+            // the engine writes the other lane's moves (the isolated one it does not record)
+            pan1->getCurve().addPoint (at (1.0), 0.0f, 0.0f, &um);
+            pan1->getCurve().addPoint (at (1.5), 0.9f, 0.0f, &um);
+            tr[0]->getVolumePlugin()->setVolumeDb (-30.0f);
+            tc.setPosition (at (2.0));
+            write.released (*vol0);
+            write.released (*pan1);
+            write.finish (4.0);
+        }
+        check (as::pointsOf (vol0->getCurve()) == volBefore && as::pointsOf (pan1->getCurve()) != panBefore,
+               "Isolate: a Write pass leaves the isolated lane identical, point for point, and writes the other");
+
+        // with the transport stopped, moving the control of a one-point lane moves that point; not when isolated
+        tc.ensureContextAllocated();
+        um.beginNewTransaction ("one-point lanes");
+        vol2->getCurve().clear (&um);
+        vol2->getCurve().addPoint (at (1.0), pos (-6.0f), 0.0f, &um);
+        auto* pan2 = tr[2]->getVolumePlugin()->panParam.get();
+        pan2->getCurve().addPoint (at (1.0), 0.0f, 0.0f, &um);
+        au::setIsolated (*vol2, true, &um);
+        tr[2]->getVolumePlugin()->setVolumeDb (-24.0f);
+        tr[2]->getVolumePlugin()->setPan (0.5f);
+        const bool panFollowed = std::abs (pan2->getCurve().getPointValue (0) - 0.5f) < 1e-4f;
+        const bool volKept = std::abs (vol2->getCurve().getPointValue (0) - pos (-6.0f)) < 1e-6f;
+        check (panFollowed && volKept, "Isolate: moving the fader of an isolated one-point lane does not rewrite its point (the pan lane, not isolated, follows its control)");
+
+        // a recall skips the isolated lane and says so
+        um.beginNewTransaction ("recall with isolate");
+        const auto keep = as::pointsOf (vol0->getCurve());
+        const auto r2 = as::recall (*edit, tonkori::library::payloadOf (second), &um);
+        check (as::pointsOf (vol0->getCurve()) == keep && r2.isolatedKept >= 1 && as::matches (*edit, tonkori::library::payloadOf (second)),
+               "Isolate: recalling a snapshot leaves the isolated lane as it is and sets every other lane (" + juce::String (r2.isolatedKept) + " kept)");
+
+        // saved and reopened: both snapshots and the isolation are there
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto again = te::loadEditFromFile (engine, file);
+        auto tr2 = te::getAudioTracks (*again);
+        check (again != nullptr && as::versions (*again).size() == 2 && au::isolated (*tr2[0]->getVolumePlugin()->volParam)
+               && ! au::isolated (*tr2[1]->getVolumePlugin()->panParam),
+               "Automation snapshots and isolated lanes are saved with the session and reopened");
+        um.beginNewTransaction ("release");
+        au::setIsolated (*vol0, false, &um);
+        check (te::getAutomationMode (*vol0) != te::AutomationMode::read, "Isolate off: the lane is written again");
+    }
+}
+
+namespace multiexporttest
+{
+    // Build 51, row 7: WAV 24-bit 96 kHz, WAV 16-bit 44.1 kHz and MP3 in one run; the log shows one render pass;
+    // every file opens and carries its metadata
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace mx = tonkori::multiexport;
+        namespace cd = tonkori::codec;
+        auto edit = foldertest::twoTones (engine, dir, "multi-export");
+        te::EditFileOperations (*edit).save (true, true, false);
+        const auto folder = dir.getChildFile ("multi-export-out");
+        folder.deleteRecursively();
+        int renders = 0;
+        auto render = [&] (const juce::File& dest)
+        {
+            ++renders;
+            te::Renderer::Parameters p (*edit);
+            p.tracksToDo = te::toBitSet (te::getAllTracks (*edit));
+            p.destFile = dest;
+            p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
+            p.bitDepth = 32;
+            p.sampleRateForAudio = 48000.0;
+            p.blockSizeForAudio = 512;
+            p.time = { 0_tp, te::TimePosition::fromSeconds (1.0) };
+            p.usePlugins = true;
+            p.useMasterPlugins = true;
+            p.canRenderInMono = false;
+            return te::Renderer::renderToFile ("render", p);
+        };
+        const bool haveMp3 = cd::available (cd::Kind::mp3);
+        std::vector<mx::Target> targets { { cd::Kind::wav, 24, 0, 96000 }, { cd::Kind::wav, 16, 0, 44100 } };
+        if (haveMp3) targets.push_back ({ cd::Kind::mp3, 0, 320, 44100 });
+        cd::Options meta;
+        meta.title = "Multi Export Mix";
+        meta.description = "Tonkori session multi-export";
+        auto& fm = engine.getAudioFileFormatManager().readFormatManager;
+        const auto rep = mx::run (render, targets, folder, "Mix", meta, 3600.0 + 2.5, tonkori::dither::Shape::flat, fm,
+                                  [] (const juce::String&, std::function<bool (std::function<bool (double)>)> fn) { return fn ([] (double) { return true; }); });
+        const auto logText = rep.logFile.loadFileAsString();
+        std::cout << logText.replace ("\n", "\n          ").trimEnd() << std::endl;
+        int passLines = 0;
+        for (auto& l : juce::StringArray::fromLines (logText)) if (l.startsWith ("Render pass")) ++passLines;
+        check (renders == 1 && passLines == 1 && rep.renderPasses == 1, "Multi-format export: one run, one render pass (the log says so: "
+                                                                         + juce::String (passLines) + " render line; " + juce::String (renders) + " render)");
+        check (haveMp3, "Multi-format export: this build writes MP3");
+        check (rep.error.isEmpty() && rep.files.size() == (int) targets.size(), "Multi-format export: every file written ("
+                                                                                + juce::String (rep.files.size()) + " of " + juce::String ((int) targets.size()) + ")"
+                                                                                + (rep.error.isNotEmpty() ? ": " + rep.error : juce::String()));
+        // every file opens as a player reads it, at its rate and word length, with its metadata
+        juce::StringArray bad;
+        const int wantRate[] { 96000, 44100, 44100 }, wantBits[] { 24, 16, 0 };
+        for (int i = 0; i < rep.files.size(); ++i)
+        {
+            const auto pr = cd::probe (rep.files[i]);
+            const bool wav = targets[(size_t) i].kind == cd::Kind::wav;
+            juce::StringArray why;
+            if (! pr.opened) why.add ("does not open");
+            if (pr.rate != wantRate[i]) why.add (juce::String (pr.rate) + " Hz");
+            if (wav && pr.bits != wantBits[i]) why.add (juce::String (pr.bits) + "-bit");
+            if (pr.tags["title"] != meta.title) why.add ("title '" + pr.tags["title"] + "'");
+            if (wav)
+            {
+                // the BWF chunk, as JUCE reads it (not FFmpeg, which wrote it)
+                juce::WavAudioFormat wf;
+                std::unique_ptr<juce::AudioFormatReader> r (wf.createReaderFor (rep.files[i].createInputStream().release(), true));
+                const auto m = r != nullptr ? r->metadataValues : juce::StringPairArray();
+                if (m[juce::WavAudioFormat::bwavDescription] != meta.description) why.add ("BWF description '" + m[juce::WavAudioFormat::bwavDescription] + "'");
+                if (m[juce::WavAudioFormat::bwavTimeReference].getLargeIntValue() != (juce::int64) std::llround (3602.5 * wantRate[i]))
+                    why.add ("BWF time reference " + m[juce::WavAudioFormat::bwavTimeReference]);
+            }
+            else if (pr.tags["comment"] != meta.description) why.add ("no description in its comment tag");
+            if (std::abs (pr.seconds - 1.0) > 0.06) why.add ("length " + juce::String (pr.seconds, 3) + " s");
+            if (why.size() > 0) bad.add (rep.files[i].getFileName() + ": " + why.joinIntoString (", "));
+        }
+        check (rep.files.size() > 0 && bad.isEmpty(), "Multi-format export: each file opens at its rate and word length, with its title, description and (WAV) time reference"
+                                                       + (bad.isEmpty() ? juce::String() : " -- " + bad.joinIntoString ("; ")));
+        // the same file as Export Mix makes on its own: the 16-bit 44.1 kHz one, sample for sample
+        {
+            const auto one = folder.getChildFile ("single.export-render.wav");
+            auto f = render (one);
+            const auto conv = folder.getChildFile ("single-44.wav"), q = folder.getChildFile ("single-44-16.wav"), out = folder.getChildFile ("single.wav");
+            tonkori::src::resampleFile (f, conv, 44100, fm);
+            tonkori::dither::requantiseFile (conv, q, 16, tonkori::dither::Shape::flat, fm);
+            auto o = meta; o.bits = 16;
+            cd::encode (q, out, cd::Kind::wav, o);
+            double ra = 0, rb = 0;
+            const auto a = readAll (out, ra), b = rep.files.size() > 1 ? readAll (rep.files[1], rb) : juce::AudioBuffer<float>();
+            double diff = a.getNumSamples() == b.getNumSamples() ? 0.0 : 1.0;
+            for (int c = 0; c < std::min (a.getNumChannels(), b.getNumChannels()) && diff == 0.0; ++c)
+                for (int i = 0; i < a.getNumSamples(); ++i) diff = std::max (diff, (double) std::abs (a.getSample (c, i) - b.getSample (c, i)));
+            check (diff == 0.0, "Multi-format export: the 16-bit 44.1 kHz file is what Export Mix makes on its own, sample for sample (max difference "
+                                + juce::String (diff * 32768.0, 2) + " LSB)");
+            for (auto x : { one, f, conv, q, out }) x.deleteFile();
+        }
+    }
+}
+
+namespace abletonlinktest
+{
+    // Build 51, row 8: with Link off, the session tempo never changes. With it on, Tonkori and a Link test peer
+    // hold tempo within 0.1 BPM.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace tw = tonkori::tempo;
+        const auto file = dir.getChildFile ("link.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        tw::setSessionTempo (*edit, 120.0);
+        auto here = [&] { return edit->tempoSequence.getTempo (0)->getBpm(); };
+        auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+
+        // another Link app on this machine, at 133 BPM
+        ableton::Link peer (133.0);
+        peer.enable (true);
+        auto peerTempo = [&] { return peer.captureAppSessionState().tempo(); };
+        auto setPeer = [&] (double bpm) { auto s = peer.captureAppSessionState(); s.setTempo (bpm, peer.clock().micros()); peer.commitAppSessionState (s); };
+
+        // Link off (as it starts): nothing from the network reaches the session
+        int changes = 0;
+        struct Counter : juce::ValueTree::Listener
+        {
+            int& n; explicit Counter (int& c) : n (c) {}
+            void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& id) override { if (id == te::IDs::bpm) ++n; }
+        } counter (changes);
+        auto tempoTree = edit->state.getChildWithName (te::IDs::TEMPOSEQUENCE);
+        tempoTree.addListener (&counter);
+        tonkori::linksync::Sync sync (*edit);
+        check (! sync.isEnabled(), "Ableton Link: off when a session opens");
+        for (double bpm : { 133.0, 90.0, 151.5 }) { setPeer (bpm); pump (400); }
+        check (here() == 120.0 && changes == 0, "Ableton Link off: the session tempo never changes while a peer on the network changes its tempo three times ("
+                                                + juce::String (here(), 3) + " BPM, " + juce::String (changes) + " changes)");
+
+        // on: it joins the session the peer is in, takes its tempo, and the two hold it together
+        setPeer (133.0);
+        sync.setEnabled (true);
+        auto waitFor = [&] (std::function<bool()> ok, int ms) { for (int t = 0; t < ms && ! ok(); t += 50) pump (50); return ok(); };
+        const bool met = waitFor ([&] { return sync.peers() >= 1; }, 8000);
+        auto holds = [&] (double seconds)
+        {
+            double worst = 0;
+            for (int i = 0; i < (int) (seconds * 10); ++i) { pump (100); worst = std::max (worst, std::abs (here() - peerTempo())); }
+            return worst;
+        };
+        waitFor ([&] { return std::abs (here() - peerTempo()) < 0.1; }, 3000);
+        const double joined = holds (1.5);
+        std::cout << "        Link: " << sync.peers() << " peer(s); joined at " << juce::String (here(), 3) << " BPM, the peer at " << juce::String (peerTempo(), 3)
+                  << " (worst " << juce::String (joined, 4) << " BPM apart over 1.5 s)" << std::endl;
+        check (met && std::abs (here() - 133.0) < 0.1 && joined < 0.1, "Ableton Link on: it finds the peer, takes the session's tempo and holds it within 0.1 BPM");
+        setPeer (97.5);
+        waitFor ([&] { return std::abs (here() - 97.5) < 0.1; }, 3000);
+        const double followed = holds (1.5);
+        check (std::abs (here() - 97.5) < 0.1 && followed < 0.1, "Ableton Link on: the peer changes to 97.5 BPM and the session follows, within 0.1 BPM ("
+                                                                 + juce::String (here(), 3) + ")");
+        edit->tempoSequence.getTempo (0)->setBpm (140.0);
+        waitFor ([&] { return std::abs (peerTempo() - 140.0) < 0.1; }, 3000);
+        const double led = holds (1.5);
+        check (std::abs (peerTempo() - 140.0) < 0.1 && led < 0.1, "Ableton Link on: a tempo set here (140 BPM) reaches the peer, and they hold it within 0.1 BPM ("
+                                                                  + juce::String (peerTempo(), 3) + ")");
+
+        // off again: the session keeps its tempo whatever the network does
+        sync.setEnabled (false);
+        changes = 0;
+        setPeer (88.0);
+        pump (1500);
+        check (! sync.isEnabled() && here() == 140.0 && changes == 0, "Ableton Link off again: the peer moves to 88 BPM, the session stays at 140");
+        tempoTree.removeListener (&counter);
+        peer.enable (false);
+    }
+}
+
+namespace spotcomputetest
+{
+    // Build 51, row 9 (PanNoir remainder, as Neumann documents PanNoir 2.0):
+    //   Compute Mic Position: from a test signal on the timeline (a clap at the spot mic, heard on the main pair),
+    //   the spot's distances to the pair's two capsules and its position, applied or not.
+    //   Directivity presets: the main pair's pattern set to a Neumann model's published polar pattern.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace sc = tonkori::spotcompute;
+        namespace fx = tonkori::fx;
+        const double rate = 48000.0, c = 331.3 + 0.606 * 20.0;
+        // the scene: AB pair 60 cm, a spot 1.8 m left, 5.2 m out, 1.5 m lower
+        const double a = 0.3, sx = -1.8, sy = 5.2, sz = -1.5;
+        const double dL = std::sqrt ((sx + a) * (sx + a) + sy * sy + sz * sz), dR = std::sqrt ((sx - a) * (sx - a) + sy * sy + sz * sz);
+        const double t0 = 1.25;                                  // the clap, at the spot mic
+        auto clap = [&] (juce::AudioBuffer<float>& b, int ch, double at, float g)
+        {
+            juce::Random r (77);
+            const double start = at * rate;
+            const int i0 = (int) std::floor (start);
+            const double frac = start - i0;
+            for (int k = 0; k < (int) (0.03 * rate); ++k)
+            {
+                const float v = g * (r.nextFloat() * 2.0f - 1.0f) * (float) std::exp (-k / (0.004 * rate));
+                if (i0 + k < b.getNumSamples()) b.addSample (ch, i0 + k, v * (float) (1.0 - frac));
+                if (i0 + k + 1 < b.getNumSamples()) b.addSample (ch, i0 + k + 1, v * (float) frac);
+            }
+        };
+        juce::AudioBuffer<float> spot (1, (int) (rate * 3)), main (2, (int) (rate * 3));
+        spot.clear(); main.clear();
+        juce::Random hiss (5);
+        for (int i = 0; i < main.getNumSamples(); ++i)            // the hall's own noise, on every mic
+        {
+            spot.setSample (0, i, 0.002f * (hiss.nextFloat() - 0.5f));
+            for (int ch = 0; ch < 2; ++ch) main.setSample (ch, i, 0.002f * (hiss.nextFloat() - 0.5f));
+        }
+        clap (spot, 0, t0, 0.8f);
+        clap (main, 0, t0 + dL / c, (float) (0.8 / dL));
+        clap (main, 1, t0 + dR / c, (float) (0.8 / dR));
+        auto write = [&] (const juce::String& name, const juce::AudioBuffer<float>& b)
+        {
+            auto f = dir.getChildFile (name);
+            f.deleteFile();
+            juce::WavAudioFormat w;
+            if (auto os = f.createOutputStream())
+                if (std::unique_ptr<juce::AudioFormatWriter> wr (w.createWriterFor (os.get(), rate, (unsigned) b.getNumChannels(), 32, {}, 0)); wr != nullptr)
+                { os.release(); wr->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+            return f;
+        };
+        const auto file = dir.getChildFile ("spotcompute.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (2);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto tr = te::getAudioTracks (*edit);
+        tr[0]->setName ("Main AB");
+        tr[1]->setName ("Spot");
+        tr[0]->insertWaveClip ("main", write ("spot-main-ab.wav", main), { { 0_tp, te::TimePosition::fromSeconds (3.0) }, {} }, false);
+        tr[1]->insertWaveClip ("spot", write ("spot-spot.wav", spot), { { 0_tp, te::TimePosition::fromSeconds (3.0) }, {} }, false);
+        auto proc = fx::makeSpotAligner();
+        juce::PluginDescription d;
+        proc->fillInPluginDescription (d);
+        auto plug = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+        tr[1]->pluginList.insertPlugin (plug, 0, nullptr);
+        plug->setSidechainSourceID (tr[0]->itemID);
+        auto* ext = dynamic_cast<te::ExternalPlugin*> (plug.get());
+        auto* inst = ext != nullptr ? fx::asTonkori (ext->getAudioPluginInstance()) : nullptr;
+        check (inst != nullptr, "Compute Mic Position: a Spot Aligner on the spot track, the main pair on its key input");
+        if (inst == nullptr) return;
+        sc::setParam (*inst, "spacing", 0.6f);
+        sc::setParam (*inst, "z", (float) sz);
+        sc::setParam (*inst, "temp", 20.0f);
+        sc::setParam (*inst, "x", 0.0f);
+        sc::setParam (*inst, "y", 4.0f);
+
+        // the time selection holds the test signal
+        const te::TimeRange sel (te::TimePosition::fromSeconds (0.9), te::TimePosition::fromSeconds (1.9));
+        auto spots = sc::compute (*edit, sel, dir.getChildFile ("spotcompute-scratch"), rate);
+        check (spots.size() == 1 && spots[0].placement.ok, "Compute Mic Position: the clap is found on the spot mic and on both capsules"
+                                                           + (spots.size() == 1 && ! spots[0].placement.ok ? " (" + spots[0].placement.why + ")" : juce::String()));
+        if (spots.size() != 1 || ! spots[0].placement.ok) return;
+        const auto& p = spots[0].placement;
+        std::cout << "        " << sc::describe (spots[0]) << " (true: " << juce::String (dL, 3) << " m and " << juce::String (dR, 3) << " m; "
+                  << juce::String (sx, 2) << " m across, " << juce::String (sy, 2) << " m out)" << std::endl;
+        check (std::abs (p.dL - dL) < 0.01 && std::abs (p.dR - dR) < 0.01,
+               "Compute Mic Position: the spot's distance to each capsule of the main pair, within 1 cm");
+        check (std::abs (p.x - sx) < 0.05 && std::abs (p.y - sy) < 0.05, "Compute Mic Position: the spot's position, within 5 cm across and out");
+        // don't apply: nothing moves; apply: the spot is where it was measured
+        check (std::abs (sc::param (*inst, "x")) < 1e-6f && std::abs (sc::param (*inst, "y") - 4.0f) < 1e-6f, "Compute Mic Position: not applied, the spot stays where it was");
+        sc::apply (spots[0]);
+        check (std::abs (sc::param (*inst, "x") - (float) sx) < 0.06f && std::abs (sc::param (*inst, "y") - (float) sy) < 0.06f,
+               "Compute Mic Position: applied, the Spot Aligner's spot is at the measured position");
+        // no clap in the selection: it says so rather than guess
+        auto none = sc::compute (*edit, { te::TimePosition::fromSeconds (2.2), te::TimePosition::fromSeconds (2.9) }, dir.getChildFile ("spotcompute-scratch"), rate);
+        check (none.size() == 1 && ! none[0].placement.ok, "Compute Mic Position: a selection with no test signal in it gives no position");
+
+        // directivity presets: each Neumann model sets the pair's pattern to its published polar pattern
+        const std::map<juce::String, double> at90 { { "omni", 1.0 }, { "wide cardioid", 0.7 }, { "cardioid", 0.5 }, { "supercardioid", 0.37 },
+                                                    { "hypercardioid", 0.25 }, { "figure-8", 0.0 } };
+        juce::StringArray bad;
+        for (auto& pr : fx::neumannDirectivity())
+        {
+            const juce::String name (pr.model);
+            const auto kind = name.fromLastOccurrenceOf ("(", false, false).upToFirstOccurrenceOf (")", false, false);
+            const double g = fx::spotPatternGainForTest (pr.pattern, 90.0);
+            if (! at90.count (kind) || std::abs (g - at90.at (kind)) > 0.01) bad.add (name + " at 90 degrees: " + juce::String (g, 2));
+        }
+        check (fx::neumannDirectivity().size() >= 10 && bad.isEmpty(), "Directivity presets: " + juce::String ((int) fx::neumannDirectivity().size())
+                                                                       + " Neumann models, each with its published pattern's level 90 degrees off axis"
+                                                                       + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
+    }
+}
+
+namespace recordresettest
+{
+    // Build 51's soak crash: while the transport plays and writes, a plug-in re-initialised by a graph rebuild (a clip
+    // split does it) resets its parameters' recording state, and the engine's recorder still holds its entry for each.
+    // The next move started a second, empty entry for the same parameter, and the recorder's next flush read its first
+    // change from an empty list.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        const auto file = dir.getChildFile ("record-reset.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (1);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto* vp = te::getAudioTracks (*edit)[0]->getVolumePlugin();
+        auto& tc = edit->getTransport();
+        auto& arm = edit->getAutomationRecordManager();
+        auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+        // the playhead stands still here (no audio device), so each flush writes over the glide after it
+        const auto glide = te::AutomationRecordManager::getGlideSeconds (engine);
+        te::AutomationRecordManager::setGlideSeconds (engine, te::TimeDuration::fromSeconds (0.1));
+        tc.ensureContextAllocated();
+        tc.setPosition (te::TimePosition());
+        arm.setWritingAutomation (true);
+        tc.play (false);
+        for (int i = 0; i < 40 && ! tc.isPlaying(); ++i) pump (50);
+        vp->setVolumeDb (-10.0f);                        // a fader moved while playing: recorded
+        pump (250);                                      // the recorder flushes (10 times a second)
+        vp->resetRecordingStatus();                      // what a plug-in does when a graph rebuild re-initialises it
+        vp->setVolumeDb (-20.0f);                        // moved again
+        pump (400);                                      // flushes: this is where it crashed
+        tc.stop (false, true);
+        pump (100);
+        arm.punchOut (false);
+        arm.setWritingAutomation (false);
+        te::AutomationRecordManager::setGlideSeconds (engine, glide);
+        bool at20 = false;
+        auto& c = vp->volParam->getCurve();
+        for (int i = 0; i < c.getNumPoints(); ++i) at20 = at20 || std::abs (te::volumeFaderPositionToDB (c.getPointValue (i)) + 20.0f) < 0.1f;
+        check (tc.isPlaying() == false && ! arm.isParameterRecording (vp->volParam.get()) && at20,
+               "Automation recording: a plug-in re-initialised while it records (a graph rebuild during playback) neither crashes the recorder "
+               "nor loses the next move (" + juce::String (c.getNumPoints()) + " points, -20 dB " + (at20 ? "written)" : "missing)"));
+    }
+}
+
+namespace passdeletetest
+{
+    // Build 51's soak crashes around a track deleted during a Latch, Write or Trim pass:
+    //  - the pass let go only of the parameters still in the session, so the deleted track's fader kept a listener that
+    //    no longer existed; at the stop, the recorder's last write to that lane called it (645 s into the soak);
+    //  - holding the parameters instead kept one alive after its plug-in was freed, and letting go of it then reached
+    //    into the freed plug-in (146 s into the next soak).
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace am = tonkori::automodes;
+        const auto file = dir.getChildFile ("pass-delete.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (3);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto pump = [] (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); };
+
+        // the lane written after the pass has ended, while its plug-in is still in the cache
+        {
+            auto* gone = te::getAudioTracks (*edit)[2];
+            te::Selectable::WeakRef fader (gone->getVolumePlugin()->volParam.get());
+            auto pass = std::make_unique<am::Pass> (*edit, am::Mode::write);
+            pass->touched (*gone->getVolumePlugin()->volParam);
+            edit->deleteTrack (gone);
+            pass->finish (2.0);
+            pass.reset();
+            auto* junk = new char[sizeof (am::Pass)];            // the pass's memory reused at once
+            std::memset (junk, 0xA5, sizeof (am::Pass));
+            if (auto* p = dynamic_cast<te::AutomatableParameter*> (fader.get()))
+            {
+                p->getCurve().addPoint (te::TimePosition::fromSeconds (1.0), 0.5f, 0.0f, nullptr);   // the recorder's last write
+                p->getCurve().clear (nullptr);
+            }
+            delete[] junk;
+            check (true, "Automation pass: a track deleted during the pass leaves no listener behind (its lane written after the pass ends)");
+        }
+
+        // the deleted track's plug-in freed while the pass still runs
+        {
+            auto* gone = te::getAudioTracks (*edit)[1];
+            te::Selectable::WeakRef fader (gone->getVolumePlugin()->volParam.get());
+            auto pass = std::make_unique<am::Pass> (*edit, am::Mode::latch);
+            pass->touched (*gone->getVolumePlugin()->volParam);
+            edit->deleteTrack (gone);
+            for (int i = 0; i < 60 && fader != nullptr; ++i) pump (100);    // the plug-in cache frees what nothing uses
+            const bool freed = fader == nullptr;
+            pass->finish (2.0);
+            pass.reset();
+            check (freed, "Automation pass: it does not keep a deleted track's parameters alive (the plug-in was freed while the pass ran), and ends without reaching into them");
+        }
     }
 }

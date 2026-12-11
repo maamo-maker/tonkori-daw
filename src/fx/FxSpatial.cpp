@@ -367,6 +367,25 @@ namespace tonkori::fx
                 return best + frac;
             }
 
+            /** Where the spot is, from its distances to the pair's left and right capsules (a: half the spacing; z: the
+                height difference). x and y come in as the current position: a coincident pair only gives the distance,
+                so the direction is kept. */
+            static void solvePosition (double dL, double dR, double a, double z, double& x, double& y)
+            {
+                if (a > 0.02)
+                {
+                    x = (dL * dL - dR * dR) / (4.0 * a);
+                    const double yy = dL * dL - (x + a) * (x + a) - z * z;
+                    y = std::sqrt (juce::jmax (0.01, yy));
+                }
+                else
+                {
+                    const double az = std::atan2 (x, juce::jmax (0.01, y));
+                    const double d = std::sqrt (juce::jmax (0.0, 0.5 * (dL + dR) * 0.5 * (dL + dR) - z * z));
+                    x = d * std::sin (az); y = d * std::cos (az);
+                }
+            }
+
             /** Sets the spot position from the learnt delays; returns a description. */
             juce::String finishLearn()
             {
@@ -379,21 +398,8 @@ namespace tonkori::fx
                     return "No clear match between the spot and the main pair (play a passage where the spot's instrument is heard in both).";
                 const double c = soundSpeed(), src = p.at ("src")->load();
                 const double dL = lagL / sampleRate * c + src, dR = lagR / sampleRate * c + src;
-                const double a = p.at ("spacing")->load() * 0.5, z = p.at ("z")->load();
-                double x, y;
-                if (a > 0.02)
-                {
-                    x = (dL * dL - dR * dR) / (4.0 * a);
-                    const double yy = dL * dL - (x + a) * (x + a) - z * z;
-                    y = std::sqrt (juce::jmax (0.01, yy));
-                }
-                else
-                {
-                    // coincident pair: only the distance is known; keep the direction
-                    const double az = std::atan2 ((double) p.at ("x")->load(), juce::jmax (0.01, (double) p.at ("y")->load()));
-                    const double d = std::sqrt (juce::jmax (0.0, 0.5 * (dL + dR) * 0.5 * (dL + dR) - z * z));
-                    x = d * std::sin (az); y = d * std::cos (az);
-                }
+                double x = p.at ("x")->load(), y = p.at ("y")->load();
+                solvePosition (dL, dR, p.at ("spacing")->load() * 0.5, p.at ("z")->load(), x, y);
                 setParam ("x", (float) juce::jlimit (-30.0, 30.0, x));
                 setParam ("y", (float) juce::jlimit (0.0, 50.0, y));
                 return "Measured " + juce::String (1000.0 * lagL / sampleRate, 2) + " ms (left) and " + juce::String (1000.0 * lagR / sampleRate, 2)
@@ -555,6 +561,16 @@ namespace tonkori::fx
                 g2 = { c ("input"), k ("x", "Across"), k ("y", "Out"), k ("z", "Height"), k ("src", "To source"), k ("width", "Width") };
                 g3 = { k ("level", "Level"), k ("trim", "Delay trim"), k ("temp", "Temp"), t ("polarity", "Polarity"), t ("delayOn", "Delay"), t ("levelOn", "Levels") };
 
+                directivity.setTextWhenNothingSelected ("Directivity preset (Neumann)...");
+                directivity.setTooltip ("Sets the main pair's pattern to the microphone's published polar pattern");
+                for (int i = 0; i < (int) neumannDirectivity().size(); ++i) directivity.addItem (neumannDirectivity()[(size_t) i].model, i + 1);
+                directivity.onChange = [this]
+                {
+                    const int i = directivity.getSelectedId() - 1;
+                    if (i >= 0) proc.setParam ("pattern", (float) neumannDirectivity()[(size_t) i].pattern);
+                };
+                addAndMakeVisible (directivity);
+
                 presets.setTextWhenNothingSelected ("Main pair preset...");
                 for (int i = 0; i < (int) std::size (pairPresets); ++i) presets.addItem (pairPresets[i].name, i + 1);
                 presets.onChange = [this]
@@ -587,6 +603,8 @@ namespace tonkori::fx
                 presets.setBounds (top.removeFromLeft (top.getWidth() / 2 - 4));
                 top.removeFromLeft (8);
                 learn.setBounds (top);
+                r.removeFromTop (6);
+                directivity.setBounds (r.removeFromTop (26).removeFromLeft (r.getWidth() / 2 - 4));
                 r.removeFromTop (8);
                 const int h = (r.getHeight() - 16) / 3;
                 layoutSection (pairS, r.removeFromTop (h), g1); r.removeFromTop (8);
@@ -602,7 +620,7 @@ namespace tonkori::fx
             juce::OwnedArray<Toggle> toggles;
             juce::OwnedArray<Choice> choices;
             std::vector<juce::Component*> g1, g2, g3;
-            juce::ComboBox presets;
+            juce::ComboBox presets, directivity;
             juce::TextButton learn;
         };
 
@@ -613,6 +631,51 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makeSpotAligner() { return std::make_unique<SpotAligner>(); }
     Info msEncoderInfo()   { return MsEncoder::info(); }
     Info spotAlignerInfo() { return SpotAligner::info(); }
+
+    const std::vector<DirectivityPreset>& neumannDirectivity()
+    {
+        // each model by the polar pattern its data sheet gives (index into the Spot Aligner's Pair pattern list:
+        // 0 omni, 1 subcardioid / wide cardioid, 2 cardioid, 3 supercardioid, 4 hypercardioid, 5 figure-8)
+        static const std::vector<DirectivityPreset> list {
+            { "Neumann KM 183 (omni)", 0 },          { "Neumann KM 143 (wide cardioid)", 1 }, { "Neumann KM 184 (cardioid)", 2 },
+            { "Neumann KM 185 (hypercardioid)", 4 }, { "Neumann KM 120 (figure-8)", 5 },      { "Neumann KMS 105 (supercardioid)", 3 },
+            { "Neumann M 150 Tube (omni)", 0 },      { "Neumann TLM 103 (cardioid)", 2 },
+            { "Neumann U 87 Ai (omni)", 0 },         { "Neumann U 87 Ai (cardioid)", 2 },     { "Neumann U 87 Ai (figure-8)", 5 },
+            { "Neumann TLM 170 R (omni)", 0 },       { "Neumann TLM 170 R (wide cardioid)", 1 }, { "Neumann TLM 170 R (cardioid)", 2 },
+            { "Neumann TLM 170 R (hypercardioid)", 4 }, { "Neumann TLM 170 R (figure-8)", 5 } };
+        return list;
+    }
+
+    SpotPlacement computeSpotPosition (const float* spot, const float* mainL, const float* mainR, int n, double rate,
+                                       double spacing, double heightDiff, double tempC)
+    {
+        SpotPlacement r;
+        double cl = 0, cr = 0;
+        const double lagL = SpotAligner::measureLag (spot, mainL, n, rate, 0.2, cl);
+        const double lagR = SpotAligner::measureLag (spot, mainR, n, rate, 0.2, cr);
+        r.confidence = juce::jmin (cl, cr);
+        if (r.confidence < 8.0 || lagL < 0 || lagR < 0)
+        {
+            r.why = "no clear test signal in the time selection (a clap or click made at the spot mic, heard on the main pair; match "
+                  + juce::String (r.confidence, 1) + ", lags " + juce::String (lagL, 1) + " / " + juce::String (lagR, 1) + " samples)";
+            return r;
+        }
+        const double c = 331.3 + 0.606 * tempC;
+        r.dL = lagL / rate * c;           // the test signal is made at the spot mic: its delay to each capsule is that distance
+        r.dR = lagR / rate * c;
+        r.x = 0; r.y = 1;
+        SpotAligner::solvePosition (r.dL, r.dR, spacing * 0.5, heightDiff, r.x, r.y);
+        r.x = juce::jlimit (-30.0, 30.0, r.x);
+        r.y = juce::jlimit (0.0, 50.0, r.y);
+        r.ok = true;
+        return r;
+    }
+
+    double spotPatternGainForTest (int pattern, double offAxisDegrees)
+    {
+        const double a = patternAlpha (pattern);
+        return (1.0 - a) + a * std::cos (offAxisDegrees * dsp::pi / 180.0);
+    }
 
     // test access
     double spotLagForTest (const float* spot, const float* main, int n, double rate, double& confidence)

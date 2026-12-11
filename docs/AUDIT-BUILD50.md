@@ -64,3 +64,8 @@ Rows the README says are built and the map still read as planned, corrected in `
 ## After build 50
 
 Every Build 50 row (50.1a to 50.15) ended the build as **Built**; 50.9 was already built in build 49. Interactive tutorials, from the Pro Tools 2026.4 list, are **Deferred** as the prompt asks. The figures and tests for each row are in `docs/RELEASE-NOTES-BUILD50.md`; the feature map marks each with build 50. The rows for Builds 51 to 62 stand as audited above.
+
+## Build 51 follow-up (written during Build 51)
+
+- **51.9 PanNoir remainder, confirmed.** Neumann's help pages for PanNoir 2.0 (Pyramix; Merging is part of Neumann) describe both features. "Compute Mic Position" works out each spot mic's distances to the main array automatically from a test signal on the timeline, and each result can be applied or not. A "Directivity Preset" region sets the main pair's directivity to Neumann microphones' specifications. Written definitions, as built and tested: (1) from a clap made at the spot mic within the time selection, the spot's distance to each capsule of the main pair and its position, listed to apply or not; (2) a preset per Neumann model and pattern that sets the pair's pattern to the model's published polar pattern. The frequency-dependent polar curves of the data sheets are not modelled.
+- **51 conditional rows.** All six are confirmed absent and described by the references. Build 51 carries its nine rows plus two fixes found while building it, so the six move to Build 52, as the prompt says to do when the build is full.
