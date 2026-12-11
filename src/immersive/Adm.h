@@ -2,8 +2,9 @@
 // Tonkori Immersive, phase 7 (Build 55, lane C): the Audio Definition Model (ITU-R BS.2076) in BW64 (BS.2088).
 // Tonkori's own code, no library. A Document is what an ADM file holds that Tonkori plays: beds (DirectSpeakers
 // packs, by the BS.2094 common definitions when the layout is one of them, else defined in the file) and objects
-// (Objects channels, each a list of audioBlockFormats over time with the scene's metadata). Times are written in
-// BS.2076-2's sample form (hh:mm:ss.nnnnnS48000) so they come back exact; positions to 17 significant digits.
+// (Objects channels, each a list of audioBlockFormats over time with the scene's metadata). Times are written as
+// BS.2076-1's hh:mm:ss.zzzzz, which most tools read, when every time falls on 10 microseconds, else in BS.2076-2's
+// sample form (hh:mm:ss.nnnnnS48000); either way they come back exact. Positions go to 17 significant digits.
 // Between blocks an object moves as the ADM says: from the previous block's position to its own, over the whole
 // block, or over its jumpPosition's interpolationLength (0: a step). HOA, Matrix and Binaural items are named and
 // left out (ambisonics is phase 9).
@@ -102,13 +103,20 @@ namespace tonkori::immersive::adm
 
         inline juce::String hex (int n, int digits) { return juce::String::toHexString (n).paddedLeft ('0', digits).toUpperCase(); }
 
-        /** BS.2076-2 time: the sample form when the time falls on a sample, else decimal. */
-        inline juce::String timeString (double seconds, double rate)
+        inline bool onTenMicroseconds (double seconds) { return std::abs (seconds * 1e5 - std::round (seconds * 1e5)) < 1e-6; }
+
+        /** An ADM time: BS.2076-1's hh:mm:ss.zzzzz when `decimal5` (every time in the file falls on 10 microseconds), else
+            BS.2076-2's sample form when the time falls on a sample, else nine decimals. */
+        inline juce::String timeString (double seconds, double rate, bool decimal5)
         {
             const auto r = (juce::int64) std::llround (rate);
             const double samples = seconds * (double) r;
-            juce::String hms;
             auto prefix = [] (juce::int64 whole) { return juce::String::formatted ("%02d:%02d:%02d", (int) (whole / 3600), (int) ((whole / 60) % 60), (int) (whole % 60)); };
+            if (decimal5)
+            {
+                const auto units = (juce::int64) std::llround (seconds * 1e5);
+                return prefix (units / 100000) + "." + juce::String::formatted ("%05d", (int) (units % 100000));
+            }
             if (r > 0 && std::abs (samples - std::round (samples)) < 1e-6)
             {
                 const auto s = (juce::int64) std::llround (samples);
@@ -223,12 +231,12 @@ namespace tonkori::immersive::adm
             return nullptr;
         }
 
-        inline void writeBlock (juce::XmlElement& parent, const juce::String& id, const Block& b, double rate)
+        inline void writeBlock (juce::XmlElement& parent, const juce::String& id, const Block& b, double rate, bool decimal5)
         {
             auto* e = add (parent, "audioBlockFormat");
             e->setAttribute ("audioBlockFormatID", id);
-            e->setAttribute ("rtime", timeString (b.rtime, rate));
-            if (b.duration > 0) e->setAttribute ("duration", timeString (b.duration, rate));
+            e->setAttribute ("rtime", timeString (b.rtime, rate, decimal5));
+            if (b.duration > 0) e->setAttribute ("duration", timeString (b.duration, rate, decimal5));
             const auto& m = b.meta;
             const auto& p = m.position;
             if (p.cartesian)
@@ -340,7 +348,10 @@ namespace tonkori::immersive::adm
         juce::XmlElement root ("ebuCoreMain");
         root.setAttribute ("xmlns", "urn:ebu:metadata-schema:ebuCore_2017");
         auto* afe = add (*add (*add (root, "coreMetadata"), "format"), "audioFormatExtended");
-        afe->setAttribute ("version", "ITU-R_BS.2076-2");
+        // BS.2076-1, which most tools read, when every time fits its five decimals; else BS.2076-2's sample-exact times
+        bool decimal5 = true;
+        for (auto& o : d.objects) for (auto& b : o.blocks) decimal5 = decimal5 && onTenMicroseconds (b.rtime) && onTenMicroseconds (b.duration);
+        afe->setAttribute ("version", decimal5 ? "ITU-R_BS.2076-1" : "ITU-R_BS.2076-2");
 
         auto* prog = add (*afe, "audioProgramme");
         prog->setAttribute ("audioProgrammeID", "APR_1001");
@@ -444,7 +455,7 @@ namespace tonkori::immersive::adm
                 for (auto& [ch, blocks] : ownBlocks)
                     if (ch == w.channel)
                         for (size_t k = 0; k < blocks.size(); ++k)
-                            writeBlock (*cf, "AB_" + w.channel.substring (3) + "_" + hex ((int) k + 1, 8), blocks[k], d.sampleRate);
+                            writeBlock (*cf, "AB_" + w.channel.substring (3) + "_" + hex ((int) k + 1, 8), blocks[k], d.sampleRate, decimal5);
             }
             else
                 for (auto& [ch, sp] : ownSpeakers)

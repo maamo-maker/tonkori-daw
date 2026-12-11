@@ -353,6 +353,28 @@ namespace admtest
                                                 "length with it, and a step when that length is 0");
         }
 
+        // the time form: BS.2076-1's five decimals when every time fits them, else BS.2076-2's sample-exact times
+        {
+            bw::Info info;
+            juce::String err;
+            bw::read (f, info, nullptr, err);
+            auto third = scene();
+            third.objects[0].blocks[1].rtime = 1.0 / 3.0;
+            third.objects[0].blocks[0].duration = 1.0 / 3.0;
+            third.objects[0].blocks[1].duration = 0.4 - 1.0 / 3.0;
+            const auto g = dir.getChildFile ("third.wav");
+            adm::Report w3, r3;
+            adm::Document back3;
+            const bool ok = adm::writeFile (third, sound, 24, g, w3) && adm::readFile (g, back3, nullptr, r3);
+            bw::Info info3;
+            bw::read (g, info3, nullptr, err);
+            const auto diff3 = ok ? sameDocument (third, back3, 1e-9) : r3.error;
+            check (info.axml.contains ("version=\"ITU-R_BS.2076-1\"") && info.axml.contains ("rtime=\"00:00:00.20000\"")
+                   && info3.axml.contains ("version=\"ITU-R_BS.2076-2\"") && info3.axml.contains ("rtime=\"00:00:00.16000S48000\"") && diff3.isEmpty(),
+                   "Times are written as BS.2076-1's hh:mm:ss.zzzzz when every time fits five decimals, and as BS.2076-2's sample-exact form "
+                   "(a block at 1/3 s: 00:00:00.16000S48000) when one does not, and read back exact either way" + (diff3.isEmpty() ? juce::String() : " (" + diff3 + ")"));
+        }
+
         // EAR reads the file Tonkori wrote
         {
             bw::Info info;
@@ -484,8 +506,8 @@ namespace admtest
         adm::Document none;
         juce::AudioBuffer<float> noAudio;
         adm::Report nr;
-        check (! adm::fromScene (*fresh, rate, none, noAudio, nr) && nr.error.isNotEmpty(),
-               "A session with no beds or objects writes no ADM and says why ('" + nr.error + "')");
+        const bool refused = ! adm::fromScene (*fresh, rate, none, noAudio, nr);
+        check (refused && nr.error.isNotEmpty(), "A session with no beds or objects writes no ADM and says why ('" + nr.error + "')");
     }
 
     inline void tests (te::Engine& engine, const juce::File& dir)

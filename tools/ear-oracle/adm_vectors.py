@@ -173,19 +173,26 @@ def main():
     written = os.path.join(OUT, "ear-written.wav")
     ear_written(written)
     write_json("ear-written", adm_reading(written))
+    # EAR's BS.2127 renders to 4+7+0 (7.1.4) at -12 dB output gain (so the test noise never clips; EAR writes at the
+    # input's 24 bits): the reference Tonkori's own render (phase 2's renderer), at the same gain, is held to within
+    # -80 dB RMS once it exists
+    from ear.cmdline.render_file import OfflineRenderDriver
+
+    def render(src, name):
+        dst = os.path.join(OUT, name)
+        OfflineRenderDriver(target_layout="4+7+0", speakers_file=None, output_gain_db=-12.0, fail_on_overload=True,
+                            enable_block_duration_fix=False).run(src, dst)
+        with openBw64(dst) as r:
+            out = r.read(len(r))
+            print("EAR rendered", os.path.basename(src), "to 4+7+0:", out.shape[1], "speakers,", out.shape[0], "frames; RMS",
+                  ", ".join("%.4f" % np.sqrt(np.mean(out[:, c] ** 2)) for c in range(out.shape[1])))
+
+    render(os.path.join(OUT, "ear-test_bwf.wav"), "ear-render-test_bwf-4+7+0.wav")
+    render(written, "ear-render-written-4+7+0.wav")
     if len(sys.argv) > 1:
         tonkori = sys.argv[1]
         write_json("ear-reads-tonkori", adm_reading(tonkori))
-        # EAR renders it: BS.2127 to 4+7+0
-        from ear.cmdline.render_file import OfflineRenderDriver
-        from ear.core import layout as ear_layout
-        rendered = os.path.join(os.path.dirname(tonkori), "phase7 scene EAR 4+7+0.wav")
-        OfflineRenderDriver(target_layout="4+7+0", speakers_file=None, output_gain_db=0.0, fail_on_overload=False,
-                            enable_block_duration_fix=False).run(tonkori, rendered)
-        with openBw64(rendered) as r:
-            out = r.read(len(r))
-            print("EAR rendered the Tonkori file to 4+7+0:", out.shape[1], "speakers,", out.shape[0], "frames; RMS per speaker:",
-                  ", ".join("%.4f" % np.sqrt(np.mean(out[:, c] ** 2)) for c in range(out.shape[1])))
+        render(tonkori, "ear-render-tonkori-4+7+0.wav")
 
 
 if __name__ == "__main__":
