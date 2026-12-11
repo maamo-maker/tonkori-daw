@@ -136,7 +136,7 @@ namespace Cmd
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, recordLock, soloLatching, soloExclusive, soloMomentary, soloAfl, soloPfl, soloListenOutput, takeNote, takeLog,
         // build 9
         melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
-        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, insertLibraryItem, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
+        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, insertLibraryItem, clipListWindow, replaceClip, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
         exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
@@ -562,6 +562,9 @@ private:
     void showTrackList();
     std::unique_ptr<ToolWindow> trackListWindow;
     std::unique_ptr<ToolWindow> groupsListWindow;
+    std::unique_ptr<ToolWindow> clipListToolWindow;
+    void showClipList();
+    void replaceSelectedClips();
     std::unique_ptr<tonkori::links::Follower> linkFollower;     // mix and edit groups and VCAs, while a session is open
     void showGroupsWindow();
     bool renderSourcesReady (const juce::String& what);       // every clip's reversed or stretched copy made before a render

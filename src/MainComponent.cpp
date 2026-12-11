@@ -6,6 +6,7 @@
 #include "model/Groups.h"
 #include "model/Consolidate.h"
 #include "engine/RenderReady.h"
+#include "model/ClipList.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -126,6 +127,8 @@ namespace
             { Cmd::ungroupClips,  "Ungroup Clips",           "Clip", { KP ('g', cmdKey | ctrlKey | shiftKey, 0) } },
             { Cmd::saveClipGroup, "Save Clip Group to Library...", "Clip", {} },
             { Cmd::insertLibraryItem, "Insert from Library...", "Clip", {} },
+            { Cmd::clipListWindow, "Clip List...",           "Window", {} },
+            { Cmd::replaceClip,   "Replace Clip with Clip List Selection", "Clip", {} },
             { Cmd::autoModeRead,  "Automation Mode: Read",  "Transport", {} },
             { Cmd::autoModeTouch, "Automation Mode: Touch", "Transport", {} },
             { Cmd::autoModeLatch, "Automation Mode: Latch", "Transport", {} },
@@ -502,6 +505,7 @@ MainComponent::~MainComponent()
     shuttle = nullptr;
     trackListWindow = nullptr;
     groupsListWindow = nullptr;
+    clipListToolWindow = nullptr;
     linkFollower = nullptr;
     autoPass = nullptr;
     if (listenOverlay) toggleListen();
@@ -724,6 +728,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     shuttle = nullptr;                                             // it moves the old session's transport
     trackListWindow = nullptr;                                     // it lists the old session's tracks
     groupsListWindow = nullptr;                                    // it lists the old session's groups
+    clipListToolWindow = nullptr;                                  // it lists the old session's clips
     linkFollower = nullptr;                                        // it listens to the old session
     autoPass = nullptr; passWasPlaying = false;                    // it listens to the old session's parameters
     freezeGuard = nullptr;                                         // it listens to the old session
@@ -5182,6 +5187,150 @@ void MainComponent::saveClipGroupToLibrary()
     }), true);
 }
 
+namespace cliplistwindow
+{
+    /** Window > Clip List (Pro Tools' Clip List): every clip and every file the session plays, with a filter.
+        Double-click a clip to select it on the timeline; Replace puts the chosen entry's audio into the selected clips. */
+    class ClipList : public juce::Component, private juce::TableListBoxModel, private juce::Timer
+    {
+    public:
+        ClipList (te::Edit& e, std::function<void (te::EditItemID)> show, std::function<void()> replace)
+            : edit (e), onShow (std::move (show)), onReplace (std::move (replace))
+        {
+            filterBox.setTextToShowWhenEmpty ("Filter: name, track or file", tui::colours::textFaint);
+            filterBox.onTextChange = [this] { refilter(); };
+            addAndMakeVisible (filterBox);
+            replaceButton.setButtonText ("Replace selected clips with this");
+            replaceButton.onClick = [this] { if (onReplace) onReplace(); };
+            addAndMakeVisible (replaceButton);
+            table.setModel (this);
+            table.getHeader().addColumn ("Name", 1, 200);
+            table.getHeader().addColumn ("Track", 2, 120);
+            table.getHeader().addColumn ("Start", 3, 80);
+            table.getHeader().addColumn ("Length", 4, 70);
+            table.getHeader().addColumn ("File", 5, 180);
+            table.setColour (juce::ListBox::backgroundColourId, tui::colours::bg);
+            table.setRowHeight (22);
+            addAndMakeVisible (table);
+            refresh();
+            startTimerHz (3);
+            setSize (680, 420);
+        }
+        void resized() override
+        {
+            auto r = getLocalBounds().reduced (6);
+            auto top = r.removeFromTop (26);
+            replaceButton.setBounds (top.removeFromRight (230));
+            top.removeFromRight (6);
+            filterBox.setBounds (top);
+            r.removeFromTop (6);
+            table.setBounds (r);
+        }
+
+        /** The entry chosen in the list (Replace Clip uses it). */
+        std::optional<tonkori::cliplist::Entry> chosen() const
+        {
+            const int row = table.getSelectedRow();
+            if (row < 0 || row >= (int) shown.size()) return {};
+            return shown[(size_t) row];
+        }
+        // for tests
+        void setFilter (const juce::String& t) { filterBox.setText (t, juce::dontSendNotification); refilter(); }
+        int rowsShown() const { return (int) shown.size(); }
+        juce::String rowNames() const { juce::StringArray n; for (auto& x : shown) n.add (x.name + "/" + x.track + "/" + x.file); return n.joinIntoString ("; "); }
+        void choose (int row) { table.selectRow (row); }
+
+    private:
+        te::Edit& edit;
+        std::function<void (te::EditItemID)> onShow;
+        std::function<void()> onReplace;
+        juce::TextEditor filterBox;
+        juce::TextButton replaceButton;
+        juce::TableListBox table;
+        std::vector<tonkori::cliplist::Entry> all, shown;
+        juce::int64 signature = 0;
+
+        void refresh()
+        {
+            juce::int64 sig = 0;
+            for (auto* t : te::getClipTracks (edit))
+                for (auto* c : t->getClips())
+                    sig = sig * 31 + (juce::int64) c->itemID.getRawID() + c->getName().hashCode64() + (juce::int64) (c->getPosition().getStart().inSeconds() * 1000.0);
+            if (sig == signature && ! all.empty()) return;
+            signature = sig;
+            all = tonkori::cliplist::entries (edit);
+            refilter();
+        }
+        void refilter()
+        {
+            shown = tonkori::cliplist::filter (all, filterBox.getText());
+            table.updateContent();
+            table.repaint();
+        }
+        void timerCallback() override { refresh(); }
+        int getNumRows() override { return (int) shown.size(); }
+        void paintRowBackground (juce::Graphics& g, int row, int, int, bool selected) override
+        {
+            g.fillAll (selected ? tui::colours::panelHi : (row % 2 ? tui::colours::lane : tui::colours::laneAlt));
+        }
+        void paintCell (juce::Graphics& g, int row, int column, int w, int h, bool) override
+        {
+            if (row >= (int) shown.size()) return;
+            const auto& x = shown[(size_t) row];
+            juce::String text;
+            switch (column)
+            {
+                case 1: text = x.wholeFile() ? x.name + "  (whole file)" : x.name; break;
+                case 2: text = x.track; break;
+                case 3: text = x.wholeFile() ? juce::String() : juce::String (x.start, 3) + " s"; break;
+                case 4: text = x.wholeFile() ? juce::String() : juce::String (x.length, 3) + " s"; break;
+                case 5: text = x.file; break;
+                default: break;
+            }
+            g.setColour (x.wholeFile() ? tui::colours::textDim : tui::colours::text);
+            g.setFont (tui::font (12.0f));
+            g.drawText (text, 6, 0, w - 8, h, juce::Justification::centredLeft, true);
+        }
+        void cellDoubleClicked (int row, int, const juce::MouseEvent&) override
+        {
+            if (row >= 0 && row < (int) shown.size() && ! shown[(size_t) row].wholeFile() && onShow) onShow (shown[(size_t) row].clip);
+        }
+    };
+}
+
+void MainComponent::showClipList()
+{
+    if (edit == nullptr) return;
+    if (clipListToolWindow == nullptr)
+    {
+        auto* list = new cliplistwindow::ClipList (*edit,
+            [this] (te::EditItemID id)
+            {
+                if (edit == nullptr) return;
+                if (auto* c = te::findClipForID (*edit, id)) { selectionManager.selectOnly (c); setInsertMarker (c->getPosition().getStart()); }
+            },
+            [this] { replaceSelectedClips(); });
+        clipListToolWindow = std::make_unique<ToolWindow> ("Clip List", list, true, commandManager.getKeyMappings());
+    }
+    clipListToolWindow->setVisible (! clipListToolWindow->isVisible());
+    if (clipListToolWindow->isVisible()) clipListToolWindow->toFront (true);
+}
+
+void MainComponent::replaceSelectedClips()
+{
+    if (edit == nullptr) return;
+    auto* list = clipListToolWindow != nullptr ? dynamic_cast<cliplistwindow::ClipList*> (clipListToolWindow->getContentComponent()) : nullptr;
+    const auto with = list != nullptr ? list->chosen() : std::optional<tonkori::cliplist::Entry>();
+    if (! with) { statusBar.flashMessage ("Choose the clip or file to put in, in Window > Clip List, then Replace"); if (list == nullptr) showClipList(); return; }
+    int done = 0;
+    edit->getUndoManager().beginNewTransaction ("Replace clip");
+    for (auto* c : getSelectedClips())
+        if (auto* ac = dynamic_cast<te::AudioClipBase*> (c); ac != nullptr && ac->itemID != with->clip)
+            if (tonkori::cliplist::replace (*ac, *with, &edit->getUndoManager())) ++done;
+    statusBar.flashMessage (done == 0 ? juce::String ("Select the clips to replace on the timeline first")
+                                      : juce::String (done) + (done == 1 ? " clip now plays " : " clips now play ") + with->name + ", in place, with its fades and gain");
+}
+
 namespace librarymenu { inline std::function<void (const juce::PopupMenu&)>& hook() { static std::function<void (const juce::PopupMenu&)> h; return h; } }
 
 void MainComponent::showInsertFromLibrary()
@@ -6713,6 +6862,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             break;
         }
         case Cmd::saveClipGroup:     saveClipGroupToLibrary(); break;
+        case Cmd::clipListWindow:    showClipList(); break;
+        case Cmd::replaceClip:       replaceSelectedClips(); break;
         case Cmd::insertLibraryItem: showInsertFromLibrary(); break;
         case Cmd::newLinkGroup: newLinkGroupFromSelection(); break;
         case Cmd::suspendGroups:
@@ -6912,6 +7063,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         {
             add (m, { Cmd::rename, Cmd::batchRename, Cmd::deactivate, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
             add (m, { Cmd::groupClips, Cmd::ungroupClips, Cmd::saveClipGroup, Cmd::insertLibraryItem }); m.addSeparator();
+            add (m, { Cmd::replaceClip }); m.addSeparator();
             add (m, { Cmd::overwriteOnDrop }); m.addSeparator();
             juce::PopupMenu fadesMenu;
             add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();
@@ -7091,7 +7243,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::trackList, Cmd::groupsWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
             break;
         case 10:  // Help
         {

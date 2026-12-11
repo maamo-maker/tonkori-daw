@@ -14,6 +14,7 @@
 #include "../src/engine/RenderReady.h"
 #include "../src/model/Library.h"
 #include "../src/model/ClipGroups.h"
+#include "../src/model/ClipList.h"
 #include "../src/ui/GenericPluginEditor.h"
 #include "../src/ui/PluginMenu.h"
 
@@ -1496,5 +1497,56 @@ namespace clipgrouptest
                      && cg::idOf (*c).isNotEmpty() && cg::idOf (*c) == cg::idOf (*made[0]);
         }
         check (placed, "Clip groups: a group saved to the library and inserted in another session keeps its relative positions, tracks and audio");
+    }
+}
+
+namespace cliplisttest
+{
+    // Build 51, row 3: filter 200 clips by name; Replace Clip keeps position, fades and gain; Undo restores the source
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace cl = tonkori::cliplist;
+        const auto folder = dir.getChildFile ("cl");
+        folder.deleteRecursively(); folder.createDirectory();
+        auto edit = te::createEmptyEdit (engine, folder.getChildFile ("CL.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (2);
+        te::EditFileOperations (*edit).save (true, true, false);
+        const auto a = safetest::tone (folder.getChildFile ("cl-a.wav"), 300.0), b = safetest::tone (folder.getChildFile ("cl-b.wav"), 600.0);
+        auto tr = te::getAudioTracks (*edit);
+        for (int i = 1; i <= 100; ++i)
+            for (int k = 0; k < 2; ++k)
+                if (auto c = tr[k]->insertWaveClip ((k == 0 ? "Kick " : "Snare ") + juce::String (i).paddedLeft ('0', 3), a,
+                                                    { { te::TimePosition::fromSeconds (i * 1.1), te::TimePosition::fromSeconds (i * 1.1 + 0.5) }, {} }, false))
+                    juce::ignoreUnused (c);
+        const auto all = cl::entries (*edit);
+        int clips = 0; for (auto& x : all) clips += x.wholeFile() ? 0 : 1;
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        const auto found = cl::filter (all, "snare 05");
+        const double ms = juce::Time::getMillisecondCounterHiRes() - t0;
+        std::cout << "        Clip List: " << clips << " clips, filter \"snare 05\" keeps " << found.size() << " in " << juce::String (ms, 2) << " ms" << std::endl;
+        bool names = found.size() == 10;
+        for (auto& x : found) names = names && x.name.startsWith ("Snare 05");
+        check (clips == 200 && names, "Clip List: 200 clips, filtered by name to the 10 that match");
+
+        auto* clip = dynamic_cast<te::AudioClipBase*> (tr[0]->getClips()[4]);
+        if (clip == nullptr) { check (false, "Clip List: a clip to replace"); return; }
+        clip->setFadeIn (te::TimeDuration::fromSeconds (0.1));
+        clip->setFadeOut (te::TimeDuration::fromSeconds (0.2));
+        clip->setGainDB (-3.0f);
+        const auto pos = clip->getPosition();
+        cl::Entry with;
+        for (auto& x : cl::entries (*edit)) if (x.wholeFile() && x.source == b) with = x;
+        if (with.source == juce::File()) { with.source = b; with.name = "cl-b"; }
+        auto& um = edit->getUndoManager();
+        um.beginNewTransaction ("Replace clip");
+        const bool replaced = cl::replace (*clip, with, &um);
+        const bool kept = clip->getPosition().getStart() == pos.getStart() && clip->getPosition().getLength() == pos.getLength()
+                          && clip->getPosition().getOffset() == pos.getOffset()
+                          && std::abs (clip->getFadeIn().inSeconds() - 0.1) < 1e-9 && std::abs (clip->getFadeOut().inSeconds() - 0.2) < 1e-9
+                          && std::abs (clip->getGainDB() + 3.0f) < 1e-6f;
+        check (replaced && clip->getSourceFileReference().getFile() == b && kept,
+               "Replace Clip: the clip plays the new file, with its position, fades and gain unchanged");
+        um.undo();
+        check (clip->getSourceFileReference().getFile() == a, "Replace Clip: Undo restores the source");
     }
 }

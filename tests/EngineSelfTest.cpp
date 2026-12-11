@@ -940,6 +940,7 @@ int main (int argc, char* argv[])
                 std::cout << "[68] Build 51: libraries, presets and delivery" << std::endl;
                 librarytest::tests (engine, dir);
                 clipgrouptest::tests (engine, dir);
+                cliplisttest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

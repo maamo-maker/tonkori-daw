@@ -5057,6 +5057,7 @@ private:
     te::AudioTrack* folder = nullptr; juce::Array<te::AudioTrack*> folderKids; juce::StringArray folderOuts; int folderTracksBefore = 0;
     juce::Array<te::AudioTrack*> linkKids; int linkTracksBefore = 0; te::AudioTrack* linkVca = nullptr; double linkStarts[2] {};
     juce::Array<te::AudioTrack*> cgTracks; int cgTracksBefore = 0; double cgStarts[3] {};
+    te::AudioTrack* clTrack = nullptr; te::EditItemID clTarget; int clTracksBefore = 0;
     juce::String pinFails;
     bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
@@ -5629,6 +5630,51 @@ private:
                for (auto v : tonkori::library::items (*edit())) tonkori::library::remove (*edit(), v, nullptr);
                return why;
            }, 1200);
+        S ("Window > Clip List: filtered by name, it shows the matching clips", [this]
+           {
+               clTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (clTracksBefore + 1);
+               clTrack = tracks()[clTracksBefore];
+               for (int i = 0; i < 3; ++i)
+                   if (auto c = clTrack->insertWaveClip ("ListA " + juce::String (i + 1), tone, { { te::TimePosition::fromSeconds (2.0 * i), te::TimePosition::fromSeconds (2.0 * i + 1.0) }, {} }, false))
+                       if (i == 1) clTarget = c->itemID;
+               clTrack->insertWaveClip ("ListB", drums, { { te::TimePosition::fromSeconds (8.0), te::TimePosition::fromSeconds (9.0) }, {} }, false);
+               if (mc.clipListToolWindow == nullptr || ! mc.clipListToolWindow->isVisible()) invoke (Cmd::clipListWindow);
+           },
+           [this]
+           {
+               auto* list = mc.clipListToolWindow != nullptr ? dynamic_cast<cliplistwindow::ClipList*> (mc.clipListToolWindow->getContentComponent()) : nullptr;
+               if (list == nullptr) return juce::String ("the Clip List did not open");
+               list->setFilter ("lista");
+               return list->rowsShown() == 3 ? juce::String() : "filter \"lista\" shows " + juce::String (list->rowsShown()) + " rows, not 3: " + list->rowNames();
+           }, 900);
+        S ("Clip > Replace Clip with Clip List Selection: the clip plays the chosen file, in place; Undo puts its own back", [this]
+           {
+               auto* list = dynamic_cast<cliplistwindow::ClipList*> (mc.clipListToolWindow->getContentComponent());
+               list->setFilter ("robot drums");
+               list->choose (0);
+               if (auto* c = te::findClipForID (*edit(), clTarget)) mc.selectionManager.selectOnly (c);
+               invoke (Cmd::replaceClip);
+           },
+           [this]
+           {
+               juce::String why;
+               auto* c = dynamic_cast<te::AudioClipBase*> (te::findClipForID (*edit(), clTarget));
+               if (c == nullptr) return juce::String ("the clip is gone");
+               if (c->getSourceFileReference().getFile() != drums)
+               {
+                   auto* list = dynamic_cast<cliplistwindow::ClipList*> (mc.clipListToolWindow->getContentComponent());
+                   auto ch = list->chosen();
+                   why << "it plays " << c->getSourceFileReference().getFile().getFileName() << " (chosen: " << (ch ? ch->name + " / " + ch->source.getFullPathName() : juce::String ("none"))
+                       << "; rows " << list->rowsShown() << "; selected clips " << mc.getSelectedClips().size() << "); ";
+               }
+               if (std::abs (c->getPosition().getStart().inSeconds() - 2.0) > 1e-6 || std::abs (c->getPosition().getLength().inSeconds() - 1.0) > 1e-6) why << "it moved; ";
+               invoke (Cmd::undo);
+               if (c->getSourceFileReference().getFile() != tone) why << "Undo left it on " << c->getSourceFileReference().getFile().getFileName() << "; ";
+               mc.clipListToolWindow->setVisible (false);
+               while (tracks().size() > clTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 900);
         S ("RecordLock on: Record makes no take and the transport does not record; off again, the session is as it was", [this]
            {
                lockClips = 0;
