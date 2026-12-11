@@ -148,79 +148,97 @@ namespace tonkori::stems
             uses.push_back ({ files[3], { { 4, 3 }, { 5, 4 }, { 2, 5 } } });                // 6-stem: guitar, piano, other
         }
 
+        // What the workers use is theirs (shared, not borrowed): a cancelled separation returns at once, and a worker
+        // still inside a model layer finishes that layer on its own and stops at the next one, with nothing waiting
+        // for it. (A layer can take several seconds on a busy machine; Cancel used to wait for every worker's.)
+        struct Job
+        {
+            juce::AudioBuffer<float> in;
+            std::vector<Chunk> chunks;
+            juce::int64 n = 0;
+            std::vector<juce::AudioBuffer<float>> acc;
+            juce::CriticalSection accLock;
+            std::atomic<size_t> done { 0 };
+            std::atomic<bool> stop { false };
+        };
+        auto job = std::make_shared<Job>();
+        job->in = std::move (in);
+        job->chunks = chunks;
+        job->n = n;
         const int numStems = res.names.size();
-        std::vector<juce::AudioBuffer<float>> acc ((size_t) numStems);
-        for (auto& a : acc) { a.setSize (2, (int) n); a.clear(); }
+        job->acc.resize ((size_t) numStems);
+        for (auto& a : job->acc) { a.setSize (2, (int) n); a.clear(); }
         std::vector<float> weightSum ((size_t) n, 0.0f);
         for (auto& c : chunks)
             for (juce::int64 i = 0; i < c.length; ++i) weightSum[(size_t) (c.start + i)] += weightAt (c, c.start + i, n);
 
         const size_t totalTasks = uses.size() * chunks.size();
-        std::atomic<size_t> done { 0 };
-        std::atomic<bool> stop { false };
-        juce::CriticalSection accLock;
+        auto& done = job->done;
+        auto& stop = job->stop;
 
         for (auto& use : uses)
         {
             if (stop) break;
-            auto model = std::make_unique<demucscpp::demucs_model>();
+            auto model = std::make_shared<demucscpp::demucs_model>();
             if (! demucscpp::load_demucs_model (folder.getChildFile (use.file.file).getFullPathName().toStdString(), model.get()))
             {
                 res.error = juce::String ("Could not load ") + use.file.file;
                 return res;
             }
-            std::atomic<size_t> next { 0 };
-            auto worker = [&]
+            auto next = std::make_shared<std::atomic<size_t>> (0);
+            auto worker = [job, model, next, map = use.map]
             {
                 for (;;)
                 {
-                    const size_t k = next++;
-                    if (k >= chunks.size() || stop) return;
-                    const auto& c = chunks[k];
+                    const size_t k = (*next)++;
+                    if (k >= job->chunks.size() || job->stop) return;
+                    const auto& c = job->chunks[k];
                     Eigen::MatrixXf seg (2, (Eigen::Index) c.length);
                     for (int ch = 0; ch < 2; ++ch)
-                        for (juce::int64 i = 0; i < c.length; ++i) seg ((Eigen::Index) ch, (Eigen::Index) i) = in.getSample (ch, (int) (c.start + i));
-                    // a cancel is heard inside the model too, at each of its layers (the model reports after every
-                    // one): a chunk can take minutes on a slow machine, and a cancel must not wait for it to end
+                        for (juce::int64 i = 0; i < c.length; ++i) seg ((Eigen::Index) ch, (Eigen::Index) i) = job->in.getSample (ch, (int) (c.start + i));
+                    // a cancel is heard inside the model too, at each of its layers (the model reports after every one)
                     struct Stopped {};
                     Eigen::Tensor3dXf out;
                     try
                     {
-                        out = demucscpp::demucs_inference (*model, seg, [&stop] (float, const std::string&) { if (stop) throw Stopped {}; });
+                        out = demucscpp::demucs_inference (*model, seg, [&job] (float, const std::string&) { if (job->stop) throw Stopped {}; });
                     }
                     catch (const Stopped&) { return; }
+                    if (job->stop) return;
                     {
-                        const juce::ScopedLock sl (accLock);
-                        for (auto [src, stem] : use.map)
+                        const juce::ScopedLock sl (job->accLock);
+                        for (auto [src, stem] : map)
                             for (int ch = 0; ch < 2; ++ch)
                             {
-                                auto* d = acc[(size_t) stem].getWritePointer (ch);
+                                auto* d = job->acc[(size_t) stem].getWritePointer (ch);
                                 for (juce::int64 i = 0; i < c.length; ++i)
-                                    d[c.start + i] += out ((Eigen::Index) src, (Eigen::Index) ch, (Eigen::Index) i) * weightAt (c, c.start + i, n);
+                                    d[c.start + i] += out ((Eigen::Index) src, (Eigen::Index) ch, (Eigen::Index) i) * weightAt (c, c.start + i, job->n);
                             }
                     }
-                    ++done;
+                    ++job->done;
                 }
             };
             std::vector<std::thread> pool;
             const size_t target = done + chunks.size();
             for (int t = 0; t < juce::jmin (threads, (int) chunks.size()); ++t) pool.emplace_back (worker);
-            // the workers run; this thread reports progress and hears a cancel (the workers stop at their model's next layer)
-            while (done < target && ! (stop && next >= chunks.size()))
+            // the workers run; this thread reports progress and hears a cancel
+            while (done < target && ! stop)
             {
-                if (progress && ! progress ((double) done / (double) totalTasks)) stop = true;
-                bool anyAlive = false;
-                for (auto& th : pool) anyAlive = anyAlive || th.joinable();
-                if (! anyAlive) break;
+                if (progress && ! progress ((double) done / (double) totalTasks)) { stop = true; break; }
                 juce::Thread::sleep (40);
-                if (stop) break;
             }
-            for (auto& th : pool) if (th.joinable()) th.join();
+            for (auto& th : pool)
+            {
+                if (! th.joinable()) continue;
+                if (stop) th.detach();       // it ends at its model's next layer, holding what it uses
+                else th.join();
+            }
         }
         if (stop) { res.cancelled = true; return res; }
         if (progress) progress (1.0);
 
         // divide out the crossfade weights, back to the input's rate
+        auto& acc = job->acc;
         for (auto& a : acc)
             for (int ch = 0; ch < 2; ++ch)
             {

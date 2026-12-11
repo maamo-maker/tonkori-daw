@@ -229,10 +229,10 @@ namespace stemcanceltest
             return pressed < 0;
         });
         const double after = pressed > 0 ? (ms() - pressed) / 1000.0 : -1.0;
-        // the model is heard at each layer of a 6 s segment: on this project's slowest machine (two cores) a layer
-        // takes up to about 3.5 s; the job's window waits 30 s before JUCE would end its thread by force
-        check (r.cancelled && pressed > 0 && after < 5.0,
-               "Separate Stems: a Cancel while the model runs stops it in " + juce::String (after, 2) + " s (under 5 s; the window waits up to 30 s)");
+        // a layer of the model can take several seconds on a busy machine (main's build 56 waited 5.5 s for one): the
+        // separation no longer waits for it, and the workers stop at their next layer on their own
+        check (r.cancelled && pressed > 0 && after < 0.5,
+               "Separate Stems: a Cancel while the model runs returns in " + juce::String (after, 2) + " s (under 0.5 s: it no longer waits for a layer to end)");
         check (r.audio.empty(), "Separate Stems: a cancelled separation returns no stems");
     }
 }
