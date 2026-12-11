@@ -9,6 +9,7 @@
 
 #include "../src/immersive/LoudnessWeights.h"
 #include "../src/engine/Loudness.h"
+#include "../src/fx/FxProcessors.h"
 
 namespace immersiveloudnesstest
 {
