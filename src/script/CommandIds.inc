@@ -349,6 +349,26 @@ namespace
             { Cmd::windowConfigStore1 + 8, "window.storeWindowConfiguration9" },
             { Cmd::windowConfigRecall1 + 9, "window.recallWindowConfiguration10" },
             { Cmd::windowConfigStore1 + 9, "window.storeWindowConfiguration10" },
+            // Builds 53 to 55 (main): Tonkori Immersive, ADM, B-format, the immersive stems, as makeId made them
+            { Cmd::importAdm, "file.importAdmBw64" },
+            { Cmd::exportAdm, "file.exportAdmBw64" },
+            { Cmd::exportImmersiveStems, "file.tonkoriImmersiveStems" },
+            { Cmd::immMakeObject, "track.makeObject" },
+            { Cmd::immMakeAmbi, "track.makeAmbisonicBed" },
+            { Cmd::importBFormat, "file.importBFormatAmbixOrFuma" },
+            { Cmd::exportBFormat, "file.exportBFormat" },
+            { Cmd::immPanner, "track.tonkoriImmersivePanner" },
+            { Cmd::immRemove, "track.removeFromTonkoriImmersive" },
+            { Cmd::immMonitor, "window.tonkoriImmersiveMonitor" },
+            { Cmd::immMakeBed0 + 0, "track.makeBed20" },
+            { Cmd::immMakeBed0 + 1, "track.makeBed51" },
+            { Cmd::immMakeBed0 + 2, "track.makeBed71" },
+            { Cmd::immMakeBed0 + 3, "track.makeBed514" },
+            { Cmd::immMakeBed0 + 4, "track.makeBed714" },
+            { Cmd::immMakeBed0 + 5, "track.makeBed914" },
+            { Cmd::immMakeBed0 + 6, "track.makeBed916" },
+            { Cmd::immMakeBed0 + 7, "track.makeBed222" },
+            { Cmd::immersiveMonitorSection, "window.tonkoriImmersiveMonitorSection" },
         };
         return ids;
     }
