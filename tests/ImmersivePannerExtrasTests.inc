@@ -96,7 +96,7 @@ namespace immersivepannerextrastest
             obj->yParam->setParameter (1.0f, juce::sendNotificationSync);
             um.beginNewTransaction ("after");
             um.undo();
-            const float stored = (float) obj->state.getProperty ("x", 9.0);
+            const float stored = (float) obj->state.getProperty ("x", 0.0);           // (no property: the default, 0)
             const float playing = obj->xParam->getCurrentValue();
             const auto out = bounce (engine, *edit, 0.5, 12, folder.getChildFile ("undone.wav"));
             int which = -1; double rest = 1;

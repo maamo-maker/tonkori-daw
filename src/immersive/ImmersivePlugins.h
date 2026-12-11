@@ -276,6 +276,29 @@ namespace tonkori::immersive::engine
             triggerAsyncUpdate();                            // a lane's points moved: copy them again
         }
 
+        /** Undo and Redo put the stored X, Y, Z or Size back, and the engine leaves the parameter for its owner to update:
+            after an Undo of a change made outside the panner (a controller, MIDI learn, a script) the object kept playing
+            the undone value while the session held the other. A parameter with a lane plays its lane and is left alone.
+            (Lane C's follow-up to phase 4.) */
+        void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id) override
+        {
+            te::Plugin::valueTreePropertyChanged (v, id);
+            if (v != state || refreshingFromState) return;
+            const std::pair<te::AutomatableParameter*, juce::CachedValue<float>*> pairs[] { { xParam.get(), &xValue }, { yParam.get(), &yValue },
+                                                                                          { zParam.get(), &zValue }, { sizeParam.get(), &sizeValue } };
+            for (auto& [p, cv] : pairs)
+                if (p != nullptr && id == cv->getPropertyID() && ! p->hasAutomationPoints())
+                {
+                    cv->forceUpdateOfCachedValue();          // (this may be heard before the value's own listener)
+                    const float stored = cv->get();
+                    // a value the parameter already has (its own change, written back) or not a number: nothing to do,
+                    // and nothing to loop on (NaN is never equal to itself)
+                    if (! std::isfinite (stored) || stored == p->getCurrentBaseValue()) continue;
+                    const juce::ScopedValueSetter<bool> svs (refreshingFromState, true);
+                    p->updateFromAttachedValue();
+                }
+        }
+
     private:
         juce::CachedValue<float> xValue, yValue, zValue, sizeValue;
         juce::SpinLock lock;
@@ -287,6 +310,7 @@ namespace tonkori::immersive::engine
         struct Curves { CurveCopy x, y, z, size; bool any = false; };
         Curves curves, pendingCurves;
         bool curvesChanged = false;
+        bool refreshingFromState = false;                    // valueTreePropertyChanged, while it updates a parameter
         std::vector<double> prev, next;
         std::vector<float> mono = std::vector<float> (8192, 0.0f);
         double rate = 48000.0;
