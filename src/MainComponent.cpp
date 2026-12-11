@@ -16,6 +16,7 @@
 #include "ui/ProcessPanel.h"
 #include "ui/ContentBrowserWindow.h"
 #include "ui/ReferenceStrip.h"
+#include "ui/ImmersiveMonitorWindow.h"
 #include "immersive/Scene.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
@@ -363,6 +364,18 @@ namespace
             { Cmd::transcriptWindow,      "Transcript...",                  "View", {} },
             { Cmd::findInTranscripts,     "Find in Transcripts...",         "Edit", {} },
             { Cmd::transcriptLane,        "Transcription Lane",             "View", {} },
+            // Tonkori Immersive (Build 53; MainImmersive.inc)
+            { Cmd::immMakeObject,  "Make Object",                    "Track", {} },
+            { Cmd::immRemove,      "Remove from Tonkori Immersive",  "Track", {} },
+            { Cmd::immMonitor,     "Tonkori Immersive Monitor",      "Window", {} },
+            { Cmd::immMakeBed0 + 0, "Make Bed: 2.0", "Track", {} },
+            { Cmd::immMakeBed0 + 1, "Make Bed: 5.1", "Track", {} },
+            { Cmd::immMakeBed0 + 2, "Make Bed: 7.1", "Track", {} },
+            { Cmd::immMakeBed0 + 3, "Make Bed: 5.1.4", "Track", {} },
+            { Cmd::immMakeBed0 + 4, "Make Bed: 7.1.4", "Track", {} },
+            { Cmd::immMakeBed0 + 5, "Make Bed: 9.1.4", "Track", {} },
+            { Cmd::immMakeBed0 + 6, "Make Bed: 9.1.6", "Track", {} },
+            { Cmd::immMakeBed0 + 7, "Make Bed: 22.2", "Track", {} },
             // Window configurations (Build 52; MainWindowConfigs.inc)
             { Cmd::windowConfigRecall1 + 0, "Recall Window Configuration 1", "Window", {} },
             { Cmd::windowConfigStore1 + 0,  "Store Window Configuration 1",  "Window", {} },
@@ -494,6 +507,7 @@ MainComponent::MainComponent()
     tonkori::sandbox::clearLeftovers();                              // what a Tonkori that crashed left of its helpers
     // the engine ships this one without registering it (Tonkori Built-in > Engine classics > Impulse response)
     engine.getPluginManager().createBuiltInType<te::ImpulseResponsePlugin>();
+    tonkori::immersive::engine::registerTypes (engine);           // Tonkori Immersive's Object, Bed and Monitor (Build 53)
     tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
     pluginService = std::make_unique<tonkori::plugins::Service> (engine);
     meterHub = std::make_unique<tonkori::ui::MeterHub> (engine);
@@ -586,6 +600,7 @@ MainComponent::~MainComponent()
     clipListToolWindow = nullptr;
     contentBrowserWindow = nullptr;
     referenceWindow = nullptr;
+    immersiveWindow = nullptr;
     linkFollower = nullptr;
     abletonLinkSync = nullptr;
     clearProcessChain();
@@ -821,6 +836,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     clipListToolWindow = nullptr;                                  // it lists the old session's clips
     contentBrowserWindow = nullptr;                                // it inserts into the old session
     referenceWindow = nullptr;
+    immersiveWindow = nullptr;                                     // it edits the old session's layout
     if (outputTap != nullptr) { outputTap->reference.listenB = false; outputTap->reference.setTrack (nullptr); }
     linkFollower = nullptr;                                        // it listens to the old session
     abletonLinkSync = nullptr;                                     // it is the old session's Link connection
@@ -7076,6 +7092,11 @@ bool MainComponent::perform (const InvocationInfo& info)
 {
     if (edit == nullptr || view == nullptr) return false;
     if (auto* def = findCommand (info.commandID)) tonkori::safety::note (def->name);
+    if (info.commandID >= Cmd::immMakeBed0 && info.commandID < Cmd::immMakeBed0 + (int) tonkori::immersive::presets().size())
+    { makeImmersiveBed ((int) (info.commandID - Cmd::immMakeBed0)); return true; }
+    if (info.commandID == Cmd::immMakeObject) { makeImmersiveObjects(); return true; }
+    if (info.commandID == Cmd::immRemove)     { removeFromImmersive(); return true; }
+    if (info.commandID == Cmd::immMonitor)    { showImmersiveMonitor(); return true; }
     if (info.commandID >= Cmd::windowConfigRecall1 && info.commandID < Cmd::windowConfigRecall1 + tonkori::windowconfigs::slots)
     { recallWindowConfig ((int) (info.commandID - Cmd::windowConfigRecall1) + 1); return true; }
     if (info.commandID >= Cmd::windowConfigStore1 && info.commandID < Cmd::windowConfigStore1 + tonkori::windowconfigs::slots)
@@ -7909,6 +7930,18 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (m, { Cmd::freezeTrack, Cmd::commitTrack });
             m.addSeparator();
+            {
+                juce::PopupMenu imm, beds;
+                for (int i = 0; i < (int) tonkori::immersive::presets().size(); ++i)
+                    beds.addCommandItem (&commandManager, Cmd::immMakeBed0 + i, tonkori::immersive::presets()[(size_t) i].name);
+                imm.addCommandItem (&commandManager, Cmd::immMakeObject);
+                imm.addSubMenu ("Make Bed", beds);
+                imm.addCommandItem (&commandManager, Cmd::immRemove);
+                imm.addSeparator();
+                imm.addCommandItem (&commandManager, Cmd::immMonitor, "Tonkori Immersive Monitor...");
+                m.addSubMenu ("Tonkori Immersive", imm);
+            }
+            m.addSeparator();
             add (m, { Cmd::toggleLanes, Cmd::removeVideo });
             break;
         }
@@ -8094,5 +8127,6 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainMidiControl.inc"
 #include "MainSpeech.inc"
 #include "MainWindowConfigs.inc"
+#include "MainImmersive.inc"
 #include "MainMusicXml.inc"
 #include "testing/Robot.inc"
