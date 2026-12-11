@@ -86,6 +86,19 @@ namespace tonkori::fx
     double passiveEqResponseForTest (Processor&, double hz);
     double deskResponseForTest (Processor&, double hz);
 
+    /** Spot Aligner (PanNoir): directivity presets, each Neumann model by its published polar pattern
+        (an index into the Pair pattern list: omni, subcardioid, cardioid, supercardioid, hypercardioid, figure-8). */
+    struct DirectivityPreset { const char* model; int pattern; };
+    const std::vector<DirectivityPreset>& neumannDirectivity();
+
+    /** Spot Aligner (PanNoir's Compute Mic Position): from a test signal on the timeline (a clap or click made at
+        the spot mic), recorded on the spot mic and on the main pair, the spot's distances to the pair's two capsules
+        and its position (across, out), for a pair of this spacing and a spot this much lower or higher. */
+    struct SpotPlacement { bool ok = false; double dL = 0, dR = 0, x = 0, y = 0, confidence = 0; juce::String why; };
+    SpotPlacement computeSpotPosition (const float* spot, const float* mainL, const float* mainR, int n, double rate,
+                                       double spacing, double heightDiff, double tempC);
+    double spotPatternGainForTest (int pattern, double offAxisDegrees);
+
     /** GCC-PHAT lag used by the Spot Aligner's Learn (exposed for the self-test). */
     double spotLagForTest (const float* spot, const float* main, int n, double rate, double& confidence);
 }

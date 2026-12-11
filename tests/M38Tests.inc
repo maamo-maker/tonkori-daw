@@ -21,6 +21,7 @@
 #include "../src/engine/MultiExport.h"
 #include "../src/engine/LinkSync.h"
 #include "LinkPeer.h"
+#include "../src/model/SpotCompute.h"
 #include "../src/ui/GenericPluginEditor.h"
 #include "../src/ui/PluginMenu.h"
 
@@ -2052,5 +2053,119 @@ namespace abletonlinktest
         check (! sync.isEnabled() && here() == 140.0 && changes == 0, "Ableton Link off again: the peer moves to 88 BPM, the session stays at 140");
         tempoTree.removeListener (&counter);
         peer.enable (false);
+    }
+}
+
+namespace spotcomputetest
+{
+    // Build 51, row 9 (PanNoir remainder, as Neumann documents PanNoir 2.0):
+    //   Compute Mic Position: from a test signal on the timeline (a clap at the spot mic, heard on the main pair),
+    //   the spot's distances to the pair's two capsules and its position, applied or not.
+    //   Directivity presets: the main pair's pattern set to a Neumann model's published polar pattern.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace sc = tonkori::spotcompute;
+        namespace fx = tonkori::fx;
+        const double rate = 48000.0, c = 331.3 + 0.606 * 20.0;
+        // the scene: AB pair 60 cm, a spot 1.8 m left, 5.2 m out, 1.5 m lower
+        const double a = 0.3, sx = -1.8, sy = 5.2, sz = -1.5;
+        const double dL = std::sqrt ((sx + a) * (sx + a) + sy * sy + sz * sz), dR = std::sqrt ((sx - a) * (sx - a) + sy * sy + sz * sz);
+        const double t0 = 1.25;                                  // the clap, at the spot mic
+        auto clap = [&] (juce::AudioBuffer<float>& b, int ch, double at, float g)
+        {
+            juce::Random r (77);
+            const double start = at * rate;
+            const int i0 = (int) std::floor (start);
+            const double frac = start - i0;
+            for (int k = 0; k < (int) (0.03 * rate); ++k)
+            {
+                const float v = g * (r.nextFloat() * 2.0f - 1.0f) * (float) std::exp (-k / (0.004 * rate));
+                if (i0 + k < b.getNumSamples()) b.addSample (ch, i0 + k, v * (float) (1.0 - frac));
+                if (i0 + k + 1 < b.getNumSamples()) b.addSample (ch, i0 + k + 1, v * (float) frac);
+            }
+        };
+        juce::AudioBuffer<float> spot (1, (int) (rate * 3)), main (2, (int) (rate * 3));
+        spot.clear(); main.clear();
+        juce::Random hiss (5);
+        for (int i = 0; i < main.getNumSamples(); ++i)            // the hall's own noise, on every mic
+        {
+            spot.setSample (0, i, 0.002f * (hiss.nextFloat() - 0.5f));
+            for (int ch = 0; ch < 2; ++ch) main.setSample (ch, i, 0.002f * (hiss.nextFloat() - 0.5f));
+        }
+        clap (spot, 0, t0, 0.8f);
+        clap (main, 0, t0 + dL / c, (float) (0.8 / dL));
+        clap (main, 1, t0 + dR / c, (float) (0.8 / dR));
+        auto write = [&] (const juce::String& name, const juce::AudioBuffer<float>& b)
+        {
+            auto f = dir.getChildFile (name);
+            f.deleteFile();
+            juce::WavAudioFormat w;
+            if (auto os = f.createOutputStream())
+                if (std::unique_ptr<juce::AudioFormatWriter> wr (w.createWriterFor (os.get(), rate, (unsigned) b.getNumChannels(), 32, {}, 0)); wr != nullptr)
+                { os.release(); wr->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+            return f;
+        };
+        const auto file = dir.getChildFile ("spotcompute.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (2);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto tr = te::getAudioTracks (*edit);
+        tr[0]->setName ("Main AB");
+        tr[1]->setName ("Spot");
+        tr[0]->insertWaveClip ("main", write ("spot-main-ab.wav", main), { { 0_tp, te::TimePosition::fromSeconds (3.0) }, {} }, false);
+        tr[1]->insertWaveClip ("spot", write ("spot-spot.wav", spot), { { 0_tp, te::TimePosition::fromSeconds (3.0) }, {} }, false);
+        auto proc = fx::makeSpotAligner();
+        juce::PluginDescription d;
+        proc->fillInPluginDescription (d);
+        auto plug = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+        tr[1]->pluginList.insertPlugin (plug, 0, nullptr);
+        plug->setSidechainSourceID (tr[0]->itemID);
+        auto* ext = dynamic_cast<te::ExternalPlugin*> (plug.get());
+        auto* inst = ext != nullptr ? fx::asTonkori (ext->getAudioPluginInstance()) : nullptr;
+        check (inst != nullptr, "Compute Mic Position: a Spot Aligner on the spot track, the main pair on its key input");
+        if (inst == nullptr) return;
+        sc::setParam (*inst, "spacing", 0.6f);
+        sc::setParam (*inst, "z", (float) sz);
+        sc::setParam (*inst, "temp", 20.0f);
+        sc::setParam (*inst, "x", 0.0f);
+        sc::setParam (*inst, "y", 4.0f);
+
+        // the time selection holds the test signal
+        const te::TimeRange sel (te::TimePosition::fromSeconds (0.9), te::TimePosition::fromSeconds (1.9));
+        auto spots = sc::compute (*edit, sel, dir.getChildFile ("spotcompute-scratch"), rate);
+        check (spots.size() == 1 && spots[0].placement.ok, "Compute Mic Position: the clap is found on the spot mic and on both capsules"
+                                                           + (spots.size() == 1 && ! spots[0].placement.ok ? " (" + spots[0].placement.why + ")" : juce::String()));
+        if (spots.size() != 1 || ! spots[0].placement.ok) return;
+        const auto& p = spots[0].placement;
+        std::cout << "        " << sc::describe (spots[0]) << " (true: " << juce::String (dL, 3) << " m and " << juce::String (dR, 3) << " m; "
+                  << juce::String (sx, 2) << " m across, " << juce::String (sy, 2) << " m out)" << std::endl;
+        check (std::abs (p.dL - dL) < 0.01 && std::abs (p.dR - dR) < 0.01,
+               "Compute Mic Position: the spot's distance to each capsule of the main pair, within 1 cm");
+        check (std::abs (p.x - sx) < 0.05 && std::abs (p.y - sy) < 0.05, "Compute Mic Position: the spot's position, within 5 cm across and out");
+        // don't apply: nothing moves; apply: the spot is where it was measured
+        check (std::abs (sc::param (*inst, "x")) < 1e-6f && std::abs (sc::param (*inst, "y") - 4.0f) < 1e-6f, "Compute Mic Position: not applied, the spot stays where it was");
+        sc::apply (spots[0]);
+        check (std::abs (sc::param (*inst, "x") - (float) sx) < 0.06f && std::abs (sc::param (*inst, "y") - (float) sy) < 0.06f,
+               "Compute Mic Position: applied, the Spot Aligner's spot is at the measured position");
+        // no clap in the selection: it says so rather than guess
+        auto none = sc::compute (*edit, { te::TimePosition::fromSeconds (2.2), te::TimePosition::fromSeconds (2.9) }, dir.getChildFile ("spotcompute-scratch"), rate);
+        check (none.size() == 1 && ! none[0].placement.ok, "Compute Mic Position: a selection with no test signal in it gives no position");
+
+        // directivity presets: each Neumann model sets the pair's pattern to its published polar pattern
+        const std::map<juce::String, double> at90 { { "omni", 1.0 }, { "wide cardioid", 0.7 }, { "cardioid", 0.5 }, { "supercardioid", 0.37 },
+                                                    { "hypercardioid", 0.25 }, { "figure-8", 0.0 } };
+        juce::StringArray bad;
+        for (auto& pr : fx::neumannDirectivity())
+        {
+            const juce::String name (pr.model);
+            const auto kind = name.fromLastOccurrenceOf ("(", false, false).upToFirstOccurrenceOf (")", false, false);
+            const double g = fx::spotPatternGainForTest (pr.pattern, 90.0);
+            if (! at90.count (kind) || std::abs (g - at90.at (kind)) > 0.01) bad.add (name + " at 90 degrees: " + juce::String (g, 2));
+        }
+        check (fx::neumannDirectivity().size() >= 10 && bad.isEmpty(), "Directivity presets: " + juce::String ((int) fx::neumannDirectivity().size())
+                                                                       + " Neumann models, each with its published pattern's level 90 degrees off axis"
+                                                                       + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
     }
 }

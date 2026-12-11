@@ -275,6 +275,19 @@ private:
         writeWav (drums, 2, 4.0, [&r] (int, int i) { const int k = i % 12000; return k < 2400 ? (r.nextFloat() * 2.0f - 1.0f) * 0.5f * (1.0f - k / 2400.0f) : 0.0f; });
         writeWav (mono, 1, 3.0, [] (int, int i) { return 0.25f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * i / 48000.0); });
         {
+            // a clap made at a spot mic 1.8 m left and 5.2 m out of an AB pair 60 cm wide, heard on both (Compute Spot Mic Positions)
+            std::vector<float> burst (1440);
+            juce::Random br (11);
+            for (size_t k = 0; k < burst.size(); ++k) burst[k] = (br.nextFloat() * 2.0f - 1.0f) * 0.8f * (float) std::exp (-(double) k / 192.0);
+            const double c = 331.3 + 0.606 * 20.0, dL = std::sqrt (1.5 * 1.5 + 5.2 * 5.2), dR = std::sqrt (2.1 * 2.1 + 5.2 * 5.2);
+            const int t0 = 48000, iL = t0 + juce::roundToInt (dL / c * 48000.0), iR = t0 + juce::roundToInt (dR / c * 48000.0);
+            auto at = [&burst] (int i, int start, float g) { const int k = i - start; return k >= 0 && k < (int) burst.size() ? g * burst[(size_t) k] : 0.0f; };
+            clapSpot = fixtures.getChildFile ("robot clap spot.wav");
+            clapMain = fixtures.getChildFile ("robot clap main.wav");
+            writeWav (clapSpot, 1, 3.0, [&] (int, int i) { return at (i, t0, 1.0f); });
+            writeWav (clapMain, 2, 3.0, [&] (int ch, int i) { return ch == 0 ? at (i, iL, (float) (1.0 / dL)) : at (i, iR, (float) (1.0 / dR)); });
+        }
+        {
             // A phrase as an instrument plays it: A3 C4 E4 G4 A4 G4 E4 C4, half a second each, with harmonics (1/n),
             // 5 Hz vibrato of 15 cents, a 10 ms attack and a decay, the right channel 0.4 ms later, and room noise at -60 dB
             melody = fixtures.getChildFile ("robot melody.wav");
@@ -5094,6 +5107,7 @@ private:
     te::AudioTrack* clTrack = nullptr; te::EditItemID clTarget; int clTracksBefore = 0;
     int bdTracksBefore = 0; juce::Array<te::AudioTrack*> bdTracks;
     std::vector<tonkori::multiexport::Target> multiExportTargets; bool multiExportSeen = false;
+    juce::File clapSpot, clapMain; int spTracksBefore = 0; tonkori::fx::Processor* spProc = nullptr;
     double linkTempoBefore = 0;
     int asTracksBefore = 0; te::AudioTrack* asTrack = nullptr; std::vector<tonkori::autosnap::Point> asBefore; double asPlayStart = 0;
     te::AudioTrack* prA = nullptr; te::AudioTrack* prB = nullptr; int prTracksBefore = 0;
@@ -5880,6 +5894,42 @@ private:
                asTrack = nullptr;
                return why;
            }, 900);
+        S ("Track > Compute Spot Mic Positions on a clap (Apply pressed): the Spot Aligner's spot is where the clap puts it", [this]
+           {
+               spTracksBefore = tracks().size();
+               edit()->ensureNumberOfAudioTracks (spTracksBefore + 2);
+               auto* mainT = tracks()[spTracksBefore];
+               auto* spotT = tracks()[spTracksBefore + 1];
+               mainT->insertWaveClip ("clap main", clapMain, { { te::TimePosition(), te::TimePosition::fromSeconds (3.0) }, {} }, false);
+               spotT->insertWaveClip ("clap spot", clapSpot, { { te::TimePosition(), te::TimePosition::fromSeconds (3.0) }, {} }, false);
+               auto proc = tonkori::fx::makeSpotAligner();
+               juce::PluginDescription d;
+               proc->fillInPluginDescription (d);
+               auto plug = edit()->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+               spotT->pluginList.insertPlugin (plug, 0, nullptr);
+               plug->setSidechainSourceID (mainT->itemID);
+               auto* ext = dynamic_cast<te::ExternalPlugin*> (plug.get());
+               spProc = ext != nullptr ? tonkori::fx::asTonkori (ext->getAudioPluginInstance()) : nullptr;
+               if (spProc == nullptr) return;
+               for (auto [id, v] : { std::pair<const char*, float> { "spacing", 0.6f }, { "z", 0.0f }, { "temp", 20.0f }, { "x", 0.0f }, { "y", 4.0f } })
+                   tonkori::spotcompute::setParam (*spProc, id, v);
+               if (mc.view) mc.view->timeSelection = te::TimeRange (te::TimePosition::fromSeconds (0.8), te::TimePosition::fromSeconds (1.8));
+               invoke (Cmd::computeSpotPositions);
+           },
+           [this]
+           {
+               juce::String why;
+               if (spProc == nullptr) why << "no Spot Aligner; ";
+               else
+               {
+                   const float x = tonkori::spotcompute::param (*spProc, "x"), y = tonkori::spotcompute::param (*spProc, "y");
+                   if (std::abs (x + 1.8f) > 0.1f || std::abs (y - 5.2f) > 0.1f) why << "the spot is at " << juce::String (x, 2) << " m across, " << juce::String (y, 2) << " m out; ";
+               }
+               if (mc.view) mc.view->timeSelection.reset();
+               spProc = nullptr;
+               while (tracks().size() > spTracksBefore) edit()->deleteTrack (tracks().getLast());
+               return why;
+           }, 2500);
         S ("Transport > Ableton Link: on, ticked in the menu; the session keeps its tempo while no other Link app is playing it", [this]
            {
                linkTempoBefore = edit()->tempoSequence.getTempo (0)->getBpm();

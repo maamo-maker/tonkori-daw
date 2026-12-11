@@ -11,6 +11,7 @@
 #include "model/BeatDetective.h"
 #include "model/AutoSnapshots.h"
 #include "ui/MultiExportDialog.h"
+#include "model/SpotCompute.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -90,6 +91,7 @@ namespace
             { Cmd::exportAudio,  "Export Mix...",            "File", { KP ('r', cmdKey | shiftKey, 0) } },
             { Cmd::exportMulti,  "Export Mix in Several Formats...", "File", {} },
             { Cmd::abletonLink,  "Ableton Link",             "Transport", {} },
+            { Cmd::computeSpotPositions, "Compute Spot Mic Positions...", "Track", {} },
             { Cmd::exportStems,  "Export Stems...",          "File", { KP ('r', cmdKey | altKey, 0) } },
             { Cmd::exportVideo,  "Export Video...",          "File", { KP ('r', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::settings,     "Settings...",              "Tonkori", { KP (',', cmdKey, 0) } },
@@ -5244,6 +5246,51 @@ void MainComponent::showBeatDetective()
     }), true);
 }
 
+void MainComponent::computeSpotMicPositions()
+{
+    if (edit == nullptr) return;
+    namespace sc = tonkori::spotcompute;
+    if (sc::spots (*edit).empty())
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Compute Spot Mic Positions",
+            "There is no Spot Aligner in this session. Put one on each spot mic's track (Plug-ins > Tonkori Built-in > Stereo & Space), "
+            "with the main pair's track on its key input.");
+        return;
+    }
+    if (view == nullptr || ! view->timeSelection || view->timeSelection->getLength() < te::TimeDuration::fromSeconds (0.1))
+    {
+        statusBar.flashMessage ("Compute Spot Mic Positions: select the time range of the test signal first (a clap or click made at each spot mic)");
+        return;
+    }
+    const double rate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
+    if (! renderSourcesReady ("Compute Spot Mic Positions")) return;
+    auto results = std::make_shared<std::vector<sc::Spot>> (sc::compute (*edit, *view->timeSelection, juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                                                                                             .getChildFile ("Tonkori spot compute"), rate));
+    auto* aw = new juce::AlertWindow ("Compute Spot Mic Positions",
+                                      "From the test signal in the time selection: each spot mic's distance to the main pair's two capsules, and where that puts it. "
+                                      "Tick the ones to apply.", juce::MessageBoxIconType::NoIcon, this);
+    auto toggles = std::make_shared<juce::OwnedArray<juce::ToggleButton>>();
+    for (auto& s : *results)
+    {
+        auto* t = toggles->add (new juce::ToggleButton (sc::describe (s)));
+        t->setToggleState (s.placement.ok, juce::dontSendNotification);
+        t->setEnabled (s.placement.ok);
+        t->setSize (620, 26);
+        aw->addCustomComponent (t);
+    }
+    aw->addButton ("Apply", 1, KP (KP::returnKey));
+    aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MainComponent> (this), results, toggles] (int r)
+    {
+        if (r == 0 || safe == nullptr || safe->edit == nullptr) return;
+        int applied = 0;
+        for (size_t i = 0; i < results->size(); ++i)
+            if ((*toggles)[(int) i]->getToggleState() && (*results)[i].placement.ok) { sc::apply ((*results)[i]); ++applied; }
+        safe->statusBar.flashMessage ("Compute Spot Mic Positions: " + juce::String (applied) + (applied == 1 ? " spot placed" : " spots placed")
+                                      + " where the test signal puts them");
+    }), true);
+}
+
 void MainComponent::exportMixInSeveralFormats()
 {
     if (edit == nullptr) return;
@@ -7097,6 +7144,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::beatDetective:     showBeatDetective(); break;
         case Cmd::takeAutoSnapshot:  takeAutomationSnapshot(); break;
         case Cmd::exportMulti:       exportMixInSeveralFormats(); break;
+        case Cmd::computeSpotPositions: computeSpotMicPositions(); break;
         case Cmd::abletonLink:
             if (abletonLinkSync != nullptr)
             {
@@ -7385,7 +7433,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             add (m, { Cmd::groupTracks, Cmd::folderTracks, Cmd::ungroupTracks, Cmd::foldGroup, Cmd::newBasicFolder, Cmd::newRoutingFolder });
             add (m, { Cmd::newLinkGroup, Cmd::suspendGroups, Cmd::newVca, Cmd::groupsWindow });
-            add (m, { Cmd::separateStems });
+            add (m, { Cmd::separateStems, Cmd::computeSpotPositions });
             sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi, Cmd::midiMuteSource });
             sub (m, "Activate / Deactivate", { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,
                                                Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });
