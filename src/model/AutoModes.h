@@ -165,7 +165,7 @@ namespace tonkori::automodes
         te::Edit& edit;
         Mode passMode;
         double start = 0;
-        juce::Array<te::AutomatableParameter*> watched;
+        juce::ReferenceCountedArray<te::AutomatableParameter> watched;     // held, so a track deleted mid-pass can still be let go of
         std::map<te::AutomatableParameter*, float> startValues;
         std::map<te::AutomatableParameter*, State> state;
 
@@ -173,7 +173,7 @@ namespace tonkori::automodes
         bool alive (te::AutomatableParameter* p) const { return edit.getAllAutomatableParams (true).contains (p); }
         void detach()
         {
-            for (auto* p : watched) if (alive (p)) p->removeListener (this);
+            for (auto* p : watched) p->removeListener (this);       // every one, in the session or not: a listener left behind is called after this pass is gone
             watched.clear();
         }
         void curveHasChanged (te::AutomatableParameter&) override {}

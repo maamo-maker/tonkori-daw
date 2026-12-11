@@ -2214,3 +2214,34 @@ namespace recordresettest
                "nor loses the next move (" + juce::String (c.getNumPoints()) + " points, -20 dB " + (at20 ? "written)" : "missing)"));
     }
 }
+
+namespace passdeletetest
+{
+    // Build 51's second soak crash: a track deleted during a Latch, Write or Trim pass. The pass let go only of the
+    // parameters still in the session, so the deleted track's fader kept a listener that no longer existed; at the
+    // stop, the recorder's last write to that lane called it.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace am = tonkori::automodes;
+        const auto file = dir.getChildFile ("pass-delete.tracktionedit");
+        file.deleteFile();
+        auto edit = te::createEmptyEdit (engine, file);
+        edit->ensureNumberOfAudioTracks (2);
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto* gone = te::getAudioTracks (*edit)[1];
+        te::AutomatableParameter::Ptr fader (gone->getVolumePlugin()->volParam);   // as the recorder holds it
+        auto pass = std::make_unique<am::Pass> (*edit, am::Mode::write);
+        pass->touched (*fader);
+        edit->deleteTrack (gone);
+        pass->finish (2.0);
+        pass.reset();
+        // whatever the pass was, its memory is reused at once (as anything allocated next would)
+        auto* junk = new char[sizeof (am::Pass)];
+        std::memset (junk, 0xA5, sizeof (am::Pass));
+        fader->getCurve().addPoint (te::TimePosition::fromSeconds (1.0), 0.5f, 0.0f, nullptr);   // the recorder's last write
+        fader->getCurve().clear (nullptr);
+        delete[] junk;
+        check (true, "Automation pass: a track deleted during the pass leaves no listener behind on its lanes (its lane written after the pass ends)");
+    }
+}
