@@ -4,12 +4,15 @@
 // Export writes each bed and object track's own audio (its clips as placed: position, offset, clip gain and fades;
 // no plug-ins and no fader, which belong to the render) with the scene's metadata. Import puts each bed and object
 // on a track of its own, its audio written beside the session in Audio Files, and makes it a bed or an object in the
-// scene. An object's movement over time, until phase 4 ties positions to automation, is kept as its ADM blocks in a
-// child of the scene's object (TKADMMOTION), so an imported file exports again unchanged; its first block is the
-// object's metadata. A bed whose layout is not a preset keeps its layout as a child of the bed.
+// scene. An object's movement over time is its Object plug-in's X, Y, Z (and Size) lanes (lane D, AdmMotion.h): an
+// import writes them from its blocks, an export writes them back one block per segment. Its blocks are also kept in a
+// child of the scene's object (TKADMMOTION): while the lanes are still those the import wrote, the export writes those
+// blocks, so an imported file exports again unchanged. Its first block is the object's metadata. A bed whose layout
+// is not a preset keeps its layout as a child of the bed.
 
 #include <JuceHeader.h>
 #include "Adm.h"
+#include "AdmMotion.h"                 // lane D: an object's movement as its Object plug-in's lanes
 #include "../model/ClipFades.h"
 #include "../model/Consolidate.h"
 
@@ -111,21 +114,29 @@ namespace tonkori::immersive::adm
             Object obj;
             obj.name = t->getName();
             obj.track = next++;
-            if (auto motion = o.getChildWithName (motionType); motion.isValid() && motion.getNumChildren() > 0)
-                for (const auto& mb : motion)
-                {
-                    Block b;
-                    b.rtime = mb["rtime"]; b.duration = mb["duration"];
-                    b.jump = mb["jump"]; b.interpolationLength = mb["interpolationLength"];
-                    b.meta = scene::readMeta (mb);
-                    obj.blocks.push_back (b);
-                }
+            // lane D: the movement is the Object plug-in's lanes, one block per segment; while they are still those an
+            // import wrote, the object's own blocks, as the file had them
+            const auto kept = motion::keptBlocks (o, motionType);
+            const auto meta = scene::readMeta (o);
+            auto* plug = engine::rendererOn<engine::ObjectPlugin> (*t);
+            if (plug != nullptr && motion::hasLanes (*plug) && (kept.empty() || ! motion::lanesAre (*plug, motion::fromBlocks (kept))))
+                obj.blocks = motion::toBlocks (*plug, meta, kept, rate);
+            else if (! kept.empty())
+                obj.blocks = kept;
             else
             {
                 Block b;
                 b.rtime = 0;
                 b.duration = length;
-                b.meta = scene::readMeta (o);
+                b.meta = meta;
+                // a plug-in moved since (the panner, without lanes): where it is now, beyond the parameters' float rounding
+                if (plug != nullptr && plug->xParam != nullptr)
+                {
+                    const motion::Xyz now { plug->xParam->getCurrentValue(), plug->yParam->getCurrentValue(), plug->zParam->getCurrentValue() };
+                    const auto was = motion::toXyz (meta.position);
+                    if (std::abs (now.x - was.x) > 1e-6 || std::abs (now.y - was.y) > 1e-6 || std::abs (now.z - was.z) > 1e-6)
+                        b.meta.position = motion::fromXyz (now, meta.position.cartesian);
+                }
                 obj.blocks.push_back (b);
             }
             sources.push_back ({ t, 1 });
@@ -196,9 +207,23 @@ namespace tonkori::immersive::adm
             if (f == juce::File()) { report.remarks.add (o.name + ": its audio could not be written"); continue; }
             auto* t = newTrack (o.name, f);
             if (t == nullptr) continue;
-            auto node = scene::addObject (edit, t->itemID, o.blocks.empty() ? ObjectMeta() : o.blocks.front().meta, um);
+            // lane D: an object that plays (the Object plug-in last on its track, its output to the speaker bus), at its
+            // first position, its blocks its X, Y, Z (and Size) lanes
+            const auto firstMeta = o.blocks.empty() ? ObjectMeta() : o.blocks.front().meta;
+            engine::registerTypes (edit.engine);
+            auto* plug = engine::makeObject (edit, *t, firstMeta, um);
+            auto node = scene::findFor (edit, t->itemID);
+            if (! node.isValid()) node = scene::addObject (edit, t->itemID, firstMeta, um);
+            if (plug != nullptr && plug->xParam != nullptr)
+            {
+                const auto at = motion::toXyz (firstMeta.position);
+                plug->xParam->setParameter ((float) at.x, juce::dontSendNotification);
+                plug->yParam->setParameter ((float) at.y, juce::dontSendNotification);
+                plug->zParam->setParameter ((float) at.z, juce::dontSendNotification);
+            }
             if (o.blocks.size() > 1 || (o.blocks.size() == 1 && o.blocks.front().rtime > 0))
             {
+                if (plug != nullptr) motion::write (*plug, motion::fromBlocks (o.blocks), um);
                 juce::ValueTree motion (motionType);
                 for (auto& b : o.blocks)
                 {
