@@ -634,6 +634,7 @@ MainComponent::~MainComponent()
     markerWindow = nullptr;
     cdWindow = nullptr;
     cdContent = nullptr;
+    closeImmersiveLoadTest();
     videoThumbs = nullptr;
     loudnessHub.setTap (nullptr);
     loudnessHub.setEdit (nullptr);
@@ -8074,6 +8075,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             m.addItem ("Tonkori DAW on GitHub (releases, notes)", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/releases").launchInDefaultBrowser(); });
             m.addItem ("Feature Map", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/blob/main/docs/FEATURE-MAP.md").launchInDefaultBrowser(); });
+            m.addItem ("Tonkori Immersive Load Test...", [this] { showImmersiveLoadTest(); });
             m.addSeparator();
             m.addItem ("Version " + tonkori::build::describe (ProjectInfo::versionString), false, false, nullptr);
             m.addItem ("Engine: " + tonkori::EngineProfile::describe (engine), false, false, nullptr);
@@ -8093,5 +8095,6 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainMidiControl.inc"
 #include "MainSpeech.inc"
 #include "MainWindowConfigs.inc"
+#include "MainSoak.inc"
 #include "MainMusicXml.inc"
 #include "testing/Robot.inc"

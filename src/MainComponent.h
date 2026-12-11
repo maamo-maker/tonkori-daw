@@ -48,6 +48,7 @@
 #include "ui/TranscriptPanel.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
+#include "ui/ImmersiveLoadTest.h"
 #include "PluginScanner.h"
 #include "model/GainLine.h"
 #include "model/Takes.h"
@@ -376,6 +377,11 @@ private:
         void closeButtonPressed() override { setVisible (false); }
     };
     std::unique_ptr<ToolWindow> settingsWindow, loudnessWindow, videoWindow, markerWindow, powerWindow;
+    // Help > Tonkori Immersive Load Test (Build 53, lane B; MainSoak.inc)
+    std::unique_ptr<ToolWindow> immersiveLoadTestWindow;
+    tonkori::ui::ImmersiveLoadTest* immersiveLoadTest = nullptr;      // owned by immersiveLoadTestWindow
+    void showImmersiveLoadTest();
+    void closeImmersiveLoadTest();
     std::unique_ptr<tonkori::power::FreezeGuard> freezeGuard;
     void freezeSelectedTracks();
     void setFrozen (te::AudioTrack&, bool);

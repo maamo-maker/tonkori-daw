@@ -5063,6 +5063,7 @@ private:
            }, 4200);
 
         buildStemSteps();
+        #include "RobotSoak.inc"
         buildRightClickSteps();
         buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
         #include "RobotSpeech.inc"
