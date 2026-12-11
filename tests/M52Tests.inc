@@ -5,6 +5,8 @@
 #include "../src/model/SessionFiles.h"
 #include "../src/midi/Mpe.h"
 #include "../src/engine/ReferenceAB.h"
+#include "../src/model/SourceDest.h"
+#include "../src/model/ClipGroups.h"
 
 namespace processtest
 {
@@ -625,5 +627,79 @@ namespace referencetest
         check (std::abs (io.getSample (0, 0) - expect) < 1e-6f, "Reference strip: when the session moves to 1.5 s, the reference plays from its 1.5 s");
         check (std::abs (rf::matchDb (-14.0, -23.0) - 9.0f) < 1e-6f && rf::matchDb (-60.0, -6.0) == -24.0f && rf::matchDb (-14.0, -std::numeric_limits<double>::infinity()) == 0.0f,
                "Reference strip: the match is the mix's loudness minus the reference's, within 24 dB, and nothing when either is silent");
+    }
+}
+
+namespace takelayouttest
+{
+    // 52.6: the source-destination take layout, a view over groups of takes. Two tracks (two mics) each hold a main lane
+    // and takes on lanes 1 and 2; take 2 is grouped across both tracks. A source point set on a take of the group takes
+    // its source from that lane on both tracks; the destination is the same tracks' main lanes. A 3-point edit then puts
+    // take 2's 1 s - 2 s at 5 s on both main lanes, the takes untouched, and one Undo restores everything.
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        namespace sd = tonkori::srcdest;
+        namespace tk = tonkori::takes;
+        const auto folder = dir.getChildFile ("takelayout");
+        folder.deleteRecursively(); folder.createDirectory();
+        auto edit = te::createEmptyEdit (engine, folder.getChildFile ("Takes.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (2);
+        te::EditFileOperations (*edit).save (true, true, false);
+        auto file = [&] (const juce::String& name, double hz)
+        {
+            const auto f = folder.getChildFile (name + ".wav");
+            juce::AudioBuffer<float> b (1, 48000 * 10);
+            for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * hz * i / 48000.0));
+            juce::WavAudioFormat w;
+            if (auto os = f.createOutputStream())
+                if (std::unique_ptr<juce::AudioFormatWriter> wr (w.createWriterFor (os.get(), 48000.0, 1, 24, {}, 0)); wr != nullptr)
+                { os.release(); wr->writeFromAudioSampleBuffer (b, 0, b.getNumSamples()); }
+            return f;
+        };
+        auto tracks = te::getAudioTracks (*edit);
+        juce::Array<te::Clip*> take2;
+        for (int t = 0; t < 2; ++t)
+        {
+            const juce::String mic = "Mic" + juce::String (t + 1);
+            auto main = tracks[t]->insertWaveClip (mic + " master", file (mic + "-master", 220.0 + t), { { {}, te::TimePosition::fromSeconds (10.0) }, {} }, false);
+            juce::ignoreUnused (main);
+            for (int lane = 1; lane <= 2; ++lane)
+            {
+                auto c = tracks[t]->insertWaveClip (mic + " take " + juce::String (lane), file (mic + "-take" + juce::String (lane), 300.0 + 100 * lane + t),
+                                                    { { {}, te::TimePosition::fromSeconds (10.0) }, {} }, false);
+                tk::setLane (*c, lane);
+                if (lane == 2) take2.add (c.get());
+            }
+        }
+        const auto gid = tonkori::clipgroups::group (take2, nullptr);
+        check (gid.isNotEmpty(), "Take layout: take 2 grouped across both mics");
+
+        // a source point on one take of the group: both tracks, lane 2 on each
+        const auto src = sd::takeSource (*edit, { take2[0] });
+        check (src.tracks.size() == 2 && src.lanes.size() == 2 && src.lanes[0] == 2 && src.lanes[1] == 2,
+               "Take layout: a source point on one take of a group takes that take on every track of the group (" + juce::String (src.tracks.size()) + " tracks)");
+
+        const auto snapshot = edit->state.createCopy();
+        sd::Points p;
+        p.srcTracks = src.tracks; p.srcLanes = src.lanes;
+        p.dstTracks = src.tracks;
+        p.srcIn = 1.0; p.srcOut = 2.0; p.dstIn = 5.0;
+        auto plan = sd::perform (*edit, p, sd::Mode::overwrite, 0.0);
+        juce::String why;
+        if (! plan.ok) why << plan.error << "; ";
+        for (int t = 0; t < 2; ++t)
+        {
+            bool found = false;
+            for (auto* c : tk::clipsOnLane (*tracks[t], 0))
+                if (auto* w = dynamic_cast<te::WaveAudioClip*> (c))
+                    if (std::abs (c->getPosition().getStart().inSeconds() - 5.0) < 1e-9 && std::abs (c->getPosition().getLength().inSeconds() - 1.0) < 1e-9
+                        && w->getSourceFileReference().getFile().getFileName().contains ("take2") && std::abs (c->getPosition().getOffset().inSeconds() - 1.0) < 1e-9)
+                        found = true;
+            if (! found) why << "track " << (t + 1) << " has no take 2 at 5 s on its main lane; ";
+            if (tk::clipsOnLane (*tracks[t], 2).size() != 1 || tk::clipsOnLane (*tracks[t], 1).size() != 1) why << "track " << (t + 1) << "'s takes changed; ";
+        }
+        check (why.isEmpty() && p.srcLanes.size() == 2, "Take layout: a 3-point edit puts take 2's 1 s - 2 s at 5 s on both main lanes, the takes as they were; the source stays the take" + (why.isEmpty() ? juce::String() : ": " + why));
+        edit->getUndoManager().undo();
+        check (edit->state.isEquivalentTo (snapshot), "Take layout: one Undo restores both tracks");
     }
 }

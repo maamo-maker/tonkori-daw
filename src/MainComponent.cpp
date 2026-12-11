@@ -171,6 +171,7 @@ namespace
             { Cmd::sdOverwrite,  "Source-Destination Edit (Overwrite)", "Edit", { KP (KP::returnKey, ctrlKey, 0) } },
             { Cmd::sdInsert,     "Source-Destination Edit (Insert)",    "Edit", { KP (KP::returnKey, ctrlKey | shiftKey, 0) } },
             { Cmd::sdClear,      "Clear Source-Destination Points",     "Edit", { KP ('0', ctrlKey, 0) } },
+            { Cmd::sdTakeLayout, "Take Layout",                          "Edit", {} },
             { Cmd::bgRecToggle,  "Background Recording",     "Record", {} },
             { Cmd::bgRecSettings,"Background Recording Settings...", "Record", {} },
             { Cmd::capture10,    "Capture Last 10 Seconds",  "Record", {} },
@@ -2693,6 +2694,17 @@ void MainComponent::setSourceDestPoint (int which)
     auto& p = view->srcDest;
     const bool source = which < 2;
     auto& tracks = source ? p.srcTracks : p.dstTracks;
+    // the take layout: a source point with takes selected takes its source from their lanes (a grouped take from every
+    // track of its group), and the destination defaults to the same tracks' main lanes
+    const auto takeSrc = source ? tonkori::srcdest::takeSource (*edit, selectionManager.getSelectedObjects().getItemsOfType<te::Clip>())
+                                : tonkori::srcdest::TakeSource();
+    if (! takeSrc.tracks.isEmpty())
+    {
+        ids = takeSrc.tracks;
+        p.srcLanes = takeSrc.lanes;
+        if (p.dstTracks.isEmpty()) p.dstTracks = takeSrc.tracks;
+    }
+    else if (source && ! ids.isEmpty()) p.srcLanes.clear();
     if (! ids.isEmpty()) tracks = ids;
     if (tracks.isEmpty()) { statusBar.flashMessage ("Select the " + juce::String (source ? "source" : "destination") + " track(s) first"); return; }
 
@@ -7177,6 +7189,23 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::sdSrcOut: setSourceDestPoint (1); break;
         case Cmd::sdDstIn:  setSourceDestPoint (2); break;
         case Cmd::sdDstOut: setSourceDestPoint (3); break;
+        case Cmd::sdTakeLayout:
+        {
+            // the takes of the selected tracks (or of the selected take's group) shown as lanes: takes are the source,
+            // the main lanes the destination
+            if (view == nullptr) break;
+            auto clips = selectionManager.getSelectedObjects().getItemsOfType<te::Clip>();
+            const auto src = tonkori::srcdest::takeSource (*edit, clips);
+            juce::Array<te::EditItemID> ids = src.tracks;
+            if (ids.isEmpty()) for (auto* tr : getSelectedTracks()) if (dynamic_cast<te::AudioTrack*> (tr)) ids.add (tr->itemID);
+            if (ids.isEmpty()) { statusBar.flashMessage ("Select the tracks, or a take, to lay out"); break; }
+            for (auto id : ids) if (auto* t = te::findTrackForID (*edit, id)) tonkori::takes::showLanes (*t, true);
+            view->srcDest.dstTracks = ids;
+            if (! src.tracks.isEmpty()) { view->srcDest.srcTracks = src.tracks; view->srcDest.srcLanes = src.lanes; }
+            statusBar.flashMessage ("Take layout on " + juce::String (ids.size()) + " track(s): mark Source In and Out on a take, Destination In on the main lane, then Ctrl Return");
+            view->changed();
+            break;
+        }
         case Cmd::sdOverwrite: performSourceDest (false); break;
         case Cmd::sdInsert:    performSourceDest (true); break;
         case Cmd::sdClear: if (view) { view->srcDest.clear(); view->changed(); statusBar.flashMessage ("Source-destination points cleared"); } break;
@@ -7770,7 +7799,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Nudge", { Cmd::nudgeLeft, Cmd::nudgeRight, Cmd::nudgeByGrid, Cmd::nudgeBySample, Cmd::nudgeBy1ms,
                                Cmd::nudgeBy10ms, Cmd::nudgeBy100ms, Cmd::nudgeByFrame, Cmd::nudgeByBar });
             add (m, { Cmd::insertSilence, Cmd::deleteTime, Cmd::spotClip }); m.addSeparator();
-            sub (m, "Source-Destination (Pyramix)", { Cmd::sdSrcIn, Cmd::sdSrcOut, Cmd::sdDstIn, Cmd::sdDstOut, Cmd::sdOverwrite, Cmd::sdInsert, Cmd::sdClear });
+            sub (m, "Source-Destination (Pyramix)", { Cmd::sdSrcIn, Cmd::sdSrcOut, Cmd::sdDstIn, Cmd::sdDstOut, Cmd::sdOverwrite, Cmd::sdInsert, Cmd::sdClear, Cmd::sdTakeLayout });
             m.addSeparator();
             sub (m, "Tool", { Cmd::toolSmart, Cmd::toolRange, Cmd::toolGrab, Cmd::toolTrim, Cmd::toolFade, Cmd::toolSplit, Cmd::toolScrub });
             sub (m, "Edit Mode", { Cmd::modeSlip, Cmd::modeGrid, Cmd::modeShuffle, Cmd::modeSpot });
