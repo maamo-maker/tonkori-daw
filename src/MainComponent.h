@@ -202,7 +202,7 @@ namespace Cmd
     // Build 56: control surfaces (HUI, Mackie Control)
     enum : juce::CommandID
     {
-        controlSurfaces = 0x5b00
+        controlSurfaces = 0x5d00      // (0x5b00 is Build 52's window configurations)
     };
 }
 namespace tonkori::midictl { class MidiLearn; }
