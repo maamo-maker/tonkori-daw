@@ -228,7 +228,7 @@ never has to choose between them.
 The cases that remain:
 
 1. **Two versions of one slot from the same parent.** Both are kept, and the owner picks. The Collaboration window
-   plays them A/B, loudness matched as the reference strip does.
+   plays them A/B, loudness matched as Window > Reference Strip does.
 2. **A stem made for an older version of the song.** The tempo map or the form changed since. The manifest's
    song version shows it: "made for version 3; the song is at version 5". The stem still imports at its timeline
    position, flagged.
@@ -241,7 +241,7 @@ The cases that remain:
    clears it.
 7. **Two people changing the same session.** This doesn't happen by design: the session doesn't leave. If the owner
    sends it, the copy is a fork. Its changes come back as stems, or as a returned session the owner opens beside
-   theirs (File > Import Tracks from Session already does this).
+   theirs (File > Import Tracks from Session... already does this).
 
 ## 6. Sources
 
