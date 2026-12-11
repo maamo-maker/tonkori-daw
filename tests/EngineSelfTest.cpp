@@ -601,6 +601,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
+// Build 52: MusicXML (lane C, group 97)
+#include "MusicXmlTests.inc"
 #include "StemBench.inc"
 
 //==============================================================================
@@ -997,6 +999,7 @@ int main (int argc, char* argv[])
         {
             fxGroups (false);
             recDsdGroups (false);
+            if (only.contains ("97")) { std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl; musicxmltest::tests (engine, dir); }
             // the note-detection groups, alone (they otherwise run only in the full pass)
             if (only.contains ("21")) { std::cout << "[21] Tonkori Notes engine (pitch, notes, edits, rendering)" << std::endl; notesTests(); }
             if (only.contains ("23")) { std::cout << "[23] Convert melody / harmony / drums to MIDI" << std::endl; audioToMidiTests(); convertInEditTests (engine, dir); }
@@ -1051,6 +1054,8 @@ int main (int argc, char* argv[])
         tempoWarpTests (engine, dir);
         fxGroups (true);
         recDsdGroups (true);
+        std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl;
+        musicxmltest::tests (engine, dir);
     }
 
     std::cout << "[16] Plug-in library (dedupe, versions, categories, search)" << std::endl;
