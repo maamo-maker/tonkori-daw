@@ -344,6 +344,20 @@ namespace tonkori::ui
             });
         }
         builtIn.addSubMenu ("Engine classics", classic);
+        // Build 52: an outboard unit in the chain, its round trip compensated
+        builtIn.addItem ("Hardware Insert", [targetNow, insertIndex, onAdded]
+        {
+            auto [ed, list] = targetNow();
+            if (list == nullptr || ! roomIn (*list)) return;
+            if (auto p = ed->getPluginCache().createNewPlugin (te::InsertPlugin::xmlTypeName, {}))
+            {
+                tonkori::safety::note ("Insert hardware insert");
+                ed->getUndoManager().beginNewTransaction ("Hardware insert");
+                list->insertPlugin (p, insertIndex(), nullptr);
+                p->showWindowExplicitly();
+                if (onAdded) onAdded();
+            }
+        });
         m.addSubMenu ("Tonkori Built-in", builtIn);
         m.addSeparator();
         m.addItem ("Plug-in Manager...", [] { tp::ui::showManager(); });

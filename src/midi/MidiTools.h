@@ -4,6 +4,7 @@
 
 #include <JuceHeader.h>
 #include "notes/NotesCore.h"
+#include "midi/Mpe.h"
 
 namespace te = tracktion;
 
@@ -326,8 +327,13 @@ namespace tonkori::midi
         {
             const double s = start (n), e = s + length (n);
             if (beat <= s + 1e-6 || beat >= e - 1e-6) continue;
+            auto* second = tonkori::mpe::copyNote (seq, *n, te::BeatPosition::fromBeats (beat), um (c));
             set (c, n, s, beat - s);
-            seq.addNote (n->getNoteNumber(), te::BeatPosition::fromBeats (beat), te::BeatDuration::fromBeats (e - beat), n->getVelocity(), n->getColour(), um (c));
+            if (second != nullptr)
+            {
+                second->setStartAndLength (te::BeatPosition::fromBeats (beat), te::BeatDuration::fromBeats (e - beat), um (c));
+                tonkori::mpe::splitExpression (*n, *second, beat - s, um (c));    // each half keeps its own bend, pressure and slide
+            }
         }
     }
 

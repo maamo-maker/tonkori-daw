@@ -5,6 +5,7 @@
 #include "model/GainLine.h"
 #include "plugins/Sandbox.h"
 #include "midi/NoteVariation.h"
+#include "midi/Mpe.h"
 
 namespace te = tracktion;
 
@@ -60,9 +61,17 @@ namespace tonkori
         }
 
         // Note chance, velocity range and probability groups: a fresh roll for each variation the engine asks for (patch 0013).
-        juce::MidiMessageSequence createPlaybackMidiSequence (const te::MidiList& list, te::MidiClip& clip, te::MidiList::TimeBase tb, bool mpe) override
+        // MPE (Build 52): an MPE clip starts with the MPE Configuration Message, so a synth reads its notes' channels and
+        // their bend over the 48 semitones the engine plays them at.
+        juce::MidiMessageSequence createPlaybackMidiSequence (const te::MidiList& list, te::MidiClip& clip, te::MidiList::TimeBase tb, bool generateMPE) override
         {
-            return notevar::playbackSequence (list, clip, tb, mpe);
+            auto seq = notevar::playbackSequence (list, clip, tb, generateMPE);
+            if (! generateMPE) return seq;
+            juce::MidiMessageSequence out;
+            for (auto& m : tonkori::mpe::configuration()) out.addEvent (m);
+            out.addSequence (seq, 0.0);
+            out.updateMatchedPairs();
+            return out;
         }
 
         // %projectdir% resolves to the session's folder; takes go in "<Session> Audio/".

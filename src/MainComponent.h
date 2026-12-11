@@ -45,8 +45,11 @@
 #include "dsd/DsdExport.h"
 #include "dsd/DsdSession.h"
 #include "ui/RecordersWindow.h"
+#include "ui/TranscriptPanel.h"
+#include "ui/ImmersiveMonitorSection.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
+#include "ui/ImmersiveLoadTest.h"
 #include "PluginScanner.h"
 #include "exchange/Mxf.h"
 #include "model/GainLine.h"
@@ -58,6 +61,8 @@
 #include "model/LinkGroups.h"
 #include "model/Scrub.h"
 #include "engine/LinkSync.h"
+#include "model/ContentBrowser.h"
+#include "model/WindowConfigs.h"
 #include "model/AutoModes.h"
 #include "model/BatchRename.h"
 #include "model/StemPoly.h"
@@ -139,11 +144,11 @@ namespace Cmd
         // Plug-ins and tracks (build 5)
         pluginSearch, pluginScanNew, pluginRescanAll, pluginRetryFailed, insertInstrumentTrack, goToStart,
         meterBridge, findSimilar, nextSimilar, prevSimilar, clearSimilar,
-        sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear,
+        sdSrcIn, sdSrcOut, sdDstIn, sdDstOut, sdOverwrite, sdInsert, sdClear, sdTakeLayout,
         bgRecToggle, bgRecSettings, capture10, capture30, capture60, capture300, quickPunch, recLock, recordLock, soloLatching, soloExclusive, soloMomentary, soloAfl, soloPfl, soloListenOutput, takeNote, takeLog,
         // build 9
         melodyToMidi, harmonyToMidi, drumsToMidi, midiMuteSource, nextTransient, prevTransient, separateStems, openPianoRoll, openDrumEditor, openScore,
-        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, beatDetective, takeAutoSnapshot, recallAutoSnapshot, deleteAutoSnapshot, exportMulti, abletonLink, computeSpotPositions, insertLibraryItem, clipListWindow, replaceClip, saveTrackPreset, recallTrackPreset, saveMixerPreset, recallMixerPreset, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
+        folderTracks, newBasicFolder, newRoutingFolder, newLinkGroup, suspendGroups, groupsWindow, newVca, groupClips, ungroupClips, saveClipGroup, beatDetective, takeAutoSnapshot, recallAutoSnapshot, deleteAutoSnapshot, exportMulti, abletonLink, computeSpotPositions, processWithPlugin, revertUnprocessed, contentBrowser, playAsMpe, referenceStrip, referenceAB, insertLibraryItem, clipListWindow, replaceClip, saveTrackPreset, recallTrackPreset, saveMixerPreset, recallMixerPreset, pinTracks, pinAndReplace, unpinAll, hideTracks, showAllTracks, trackList, automationRead, automationWrite, autoModeRead, autoModeTouch, autoModeLatch, autoModeWrite, autoModeTrim, showVolumeAutomation,
         // File menu (pro DAW set)
         revertToSaved, closeSession, saveCopy, saveCopyWithMedia, saveTemplate, importMidi, importTracks,
         exportClips, exportMidi, exportMarkers, exportClipList, missingPlugins, sessionInfo, revealSession,
@@ -201,7 +206,33 @@ namespace Cmd
     {
         importEdl = 0x5900, importFcpXml, importAdl, exportEdl, exportXmeml, exportFcpxml, exportAdl, exportAafMediaComposer, exportMixMxf
     };
+    // MIDI learn and MIDI clock out (lane D, Build 52): numbered on their own, as lane B's are
+    enum : juce::CommandID
+    {
+        midiLearnWindow = 0x5a00, midiLearnOnOff, midiClockOut
+    };
+    // Speech-to-Text (Build 52, lane B)
+    enum : juce::CommandID { transcribeClips = 0x5810, separateByWord, transcriptWindow, findInTranscripts, transcriptLane };
+    // Window configurations (Build 52): Recall 1 to 10, Store 1 to 10
+    enum : juce::CommandID { windowConfigRecall1 = 0x5b00, windowConfigStore1 = 0x5b10 };
+    // Tonkori Immersive (Build 53; MainImmersive.inc): Make Bed in each of the eight presets from immMakeBed0
+    enum : juce::CommandID { immMakeObject = 0x5c00, immRemove, immMonitor, immMakeBed0 = 0x5c10 };
+    // Tonkori Immersive, phase 9 in the session (Build 55; MainImmersiveAmbi.inc)
+    enum : juce::CommandID { immMakeAmbi = 0x5c20, importBFormat, exportBFormat };
+    // Tonkori Immersive stems (lane D, Build 55; 0x5c00 is Build 53's, 0x5d00 Build 56's control surfaces)
+    enum : juce::CommandID { exportImmersiveStems = 0x5e00 };
+    // Tonkori Immersive, phase 4 (Build 54; MainImmersivePanner.inc): the panner
+    enum : juce::CommandID { immPanner = 0x5c30 };
+
+    // MusicXML (Build 52, lane C): numbered in lane C's block
+    enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
+    // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
+    enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
+
+    // ADM BW64 (Tonkori Immersive phase 7, lane C): numbered in lane C's block
+    enum : juce::CommandID { importAdm = 0x5990, exportAdm };
 }
+namespace tonkori::midictl { class MidiLearn; }
 
 //==============================================================================
 /** Example plugin-window behaviour plus the job runner Tracktion needs for renders. */
@@ -305,6 +336,12 @@ private:
     void setMaterialStep (int) override;
     int getReliefStep() override;
     void setReliefStep (int) override;
+    juce::File getLibraryFolder() override;
+    void chooseLibraryFolder (std::function<void()> then) override;
+    int getMpeMode (const juce::String& input) override;
+    void setMpeMode (const juce::String& input, int) override;
+    void applyMpeInputs();                                     // Build 52: Settings > MIDI on every MIDI input
+    bool transportWasPlaying = false;                          // to send MPE configuration when the transport starts
     void applyReadingPrefs();               // text size, zoom and material, from the preferences
     void rebuildInterface();                // after a text size change: every panel made again at the new size
     te::Engine engine { ProjectInfo::projectName, std::make_unique<TonkoriUIBehaviour>(),
@@ -361,6 +398,11 @@ private:
         void closeButtonPressed() override { setVisible (false); }
     };
     std::unique_ptr<ToolWindow> settingsWindow, loudnessWindow, videoWindow, markerWindow, powerWindow;
+    // Help > Tonkori Immersive Load Test (Build 53, lane B; MainSoak.inc)
+    std::unique_ptr<ToolWindow> immersiveLoadTestWindow;
+    tonkori::ui::ImmersiveLoadTest* immersiveLoadTest = nullptr;      // owned by immersiveLoadTestWindow
+    void showImmersiveLoadTest();
+    void closeImmersiveLoadTest();
     std::unique_ptr<tonkori::power::FreezeGuard> freezeGuard;
     void freezeSelectedTracks();
     void setFrozen (te::AudioTrack&, bool);
@@ -490,6 +532,15 @@ private:
     std::vector<tonkori::rec::Take> lastRecorderPass;
     double lastPassTimeline = 0.0;                    // where the last pass started on the timeline (seconds)
     std::unique_ptr<ToolWindow> recordersWindow;
+    // MIDI learn and MIDI clock out (lane D, Build 52; MainMidiControl.inc)
+    std::unique_ptr<tonkori::midictl::MidiLearn> midiLearn;
+    std::unique_ptr<ToolWindow> midiLearnWindow, midiClockWindow;
+    void setUpMidiControl();
+    void midiControlSessionClosing();
+    void midiControlSessionOpened();
+    void showMidiLearn (bool startLearning);
+    void showMidiClockOut();
+    void exportImmersiveStems();                      // MainImmersiveStems.inc
     std::vector<tonkori::rec::Spec> recorderSpecs();
     void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);
     void startRecorders (bool withRecord);
@@ -507,6 +558,21 @@ private:
     void chooseFieldFolder();
     juce::PopupMenu fieldRecorderMenu();
     juce::Array<te::WaveAudioClip*> fieldGuideClips();
+    // Speech-to-Text (Clip > Speech-to-Text; MainSpeech.inc)
+    std::unique_ptr<ToolWindow> transcriptWindow;
+    // Tonkori Immersive's monitor section (phase 6; MainFoldown.inc)
+    std::unique_ptr<ToolWindow> immersiveMonitorWindow;
+    tonkori::ui::ImmersiveMonitorSection* immersiveMonitorSection = nullptr;     // owned by immersiveMonitorWindow
+    tonkori::immersive::engine::MonitorPlugin* immersiveMonitor (bool make);
+    void showImmersiveMonitorSection();
+    void closeImmersiveMonitorSection();
+    tonkori::ui::TranscriptPanel* transcriptPanel = nullptr;
+    const tonkori::speech::Model& speechModelChosen();
+    void fetchSpeechModel (const tonkori::speech::Model&, std::function<void()> then);
+    void transcribeSelectedClips();
+    void separateSelectedByWord();
+    void showTranscript (bool focusSearch);
+    juce::PopupMenu speechMenu();
     tonkori::audio::ClockWatch clockWatch;
     struct TransportSample { juce::int64 deviceSample; double seconds; bool playing; };
     std::deque<TransportSample> transportHistory;
@@ -579,6 +645,8 @@ private:
     void saveSessionAs();
     void exportAudio();
     void importAudio();
+    void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
+    void importAdm(); void importAdmFile (const juce::File&); void exportAdm(); void exportAdmTo (juce::File);   // MainAdm.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
     void showPluginList();
@@ -618,6 +686,10 @@ private:
     std::unique_ptr<ToolWindow> trackListWindow;
     std::unique_ptr<ToolWindow> groupsListWindow;
     std::unique_ptr<ToolWindow> clipListToolWindow;
+    std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
+    std::unique_ptr<ToolWindow> referenceWindow;               // Window > Reference Strip (Build 52)
+    std::unique_ptr<ToolWindow> immersiveWindow;               // Window > Tonkori Immersive Monitor (Build 53)
+    bool refWasPlaying = false; double refLastPos = 0, refLastTick = 0;
     void showClipList();
     void replaceSelectedClips();
     std::unique_ptr<tonkori::links::Follower> linkFollower;     // mix and edit groups and VCAs, while a session is open
@@ -629,6 +701,30 @@ private:
     void takeAutomationSnapshot();
     void exportMixInSeveralFormats();
     void computeSpotMicPositions();
+    void processWithPlugin();
+    void runProcessWithPlugin (juce::Array<te::EditItemID> clips, bool ownProcess);
+    void clearProcessChain();
+    void showContentBrowser();
+    void showReferenceStrip();
+    void makeImmersiveObjects();                                                  // Build 53: MainImmersive.inc
+    void makeImmersiveBed (int presetIndex);
+    void removeFromImmersive();
+    void makeImmersiveAmbisonicBed();                                             // Build 55: MainImmersiveAmbi.inc
+    void importBFormat(); void importBFormatFile (const juce::File&);
+    void exportBFormat(); void exportBFormatTo (juce::File, bool scene, int order, bool fuma);
+    void installImmersivePanner();                                                // Build 54: MainImmersivePanner.inc
+    void showImmersivePanner();
+    void showImmersiveMonitor();
+    juce::StringArray immersiveOutputs();
+    void setImmersiveOutput (const juce::String& deviceName);
+    tonkori::windowconfigs::List windowConfigs();                                  // Build 52: MainWindowConfigs.inc
+    tonkori::windowconfigs::Config currentWindowConfig (int slot, const juce::String& name);
+    void storeWindowConfig (int slot);
+    void recallWindowConfig (int slot);
+    void addWindowConfigMenu (juce::PopupMenu&);
+    void loadReference (const juce::File&, double offsetSeconds, bool matching);   // the session's reference (TKREFERENCE)
+    void followReference();                                                        // the main timer: sync and loudness match
+    void insertFromLibrary (const tonkori::content::Entry&);
     void showAutomationVersions (bool toDelete);
     void showInsertFromLibrary();
     void showLibraryMenu (const juce::String& kind, const juce::String& header, std::function<void (juce::ValueTree)> apply);
@@ -637,6 +733,10 @@ private:
 public:
     std::unique_ptr<tonkori::scrub::Shuttle> shuttle;   // the keypad's shuttle (Ctrl + keypad), made on first use
     std::unique_ptr<tonkori::linksync::Sync> abletonLinkSync;   // Transport > Ableton Link (off by default)
+    // Clip > Process with Plug-in: a chain of its own (no track plays it) holding the plug-in while it is set
+    juce::ValueTree processChainState { "TKPROCESSCHAIN" };
+    std::unique_ptr<te::PluginList> processChain;
+    juce::Component::SafePointer<juce::DialogWindow> processPanel;
     std::unique_ptr<tonkori::automodes::Pass> autoPass;  // a Latch, Write or Trim pass while the transport plays
     bool passWasPlaying = false;
     double passLastPosition = 0.0;

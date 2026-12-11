@@ -35,6 +35,9 @@ clone_at "$RB_URL" "$RB_REV" libs/rubberband
 clone_at "$(awk '$1=="link"{print $2}' deps.lock)" "$(awk '$1=="link"{print $3}' deps.lock)" libs/link
 clone_at "$(awk '$1=="asio"{print $2}' deps.lock)" "$(awk '$1=="asio"{print $3}' deps.lock)" libs/link/modules/asio-standalone
 
+# libmysofa (BSD-3-Clause): reading SOFA (AES69) HRTF files for the binaural monitor (Tonkori Immersive, phase 5).
+clone_at "$(awk '$1=="libmysofa"{print $2}' deps.lock)" "$(awk '$1=="libmysofa"{print $3}' deps.lock)" libs/libmysofa
+
 # LibAAF (GPL-2.0-or-later): reading AAF files (Pro Tools, Media Composer, Premiere, Resolve).
 clone_at "$(awk '$1=="libaaf"{print $2}' deps.lock)" "$(awk '$1=="libaaf"{print $3}' deps.lock)" libs/libaaf
 # LibAAF fixes (patches/libaaf): reset to the pinned tree (and remove files a patch added on an
@@ -49,6 +52,8 @@ done
 
 # Stem separation: demucs.cpp (MIT, Sevag H), Demucs v4 inference in C++, and Eigen (MPL-2.0), the maths it runs on.
 clone_at "$(awk '$1=="demucs_cpp"{print $2}' deps.lock)" "$(awk '$1=="demucs_cpp"{print $3}' deps.lock)" libs/demucs.cpp
+# Speech-to-Text: whisper.cpp (MIT, the ggml authors) v1.9.6, with its ggml (MIT); its samples/jfk.wav (public domain) is the self-test's speech.
+clone_at "$(awk '$1=="whisper_cpp"{print $2}' deps.lock)" "$(awk '$1=="whisper_cpp"{print $3}' deps.lock)" libs/whisper.cpp
 EIGEN_URL=$(awk '$1=="eigen"{print $2}' deps.lock)
 EIGEN_SHA=$(awk '$1=="eigen"{print $3}' deps.lock | sed 's/^sha256://')
 if [ ! -f libs/eigen/.tonkori-$EIGEN_SHA ]; then

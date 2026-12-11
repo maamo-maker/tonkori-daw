@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "Takes.h"
+#include "../midi/Mpe.h"
 
 namespace te = tracktion;
 
@@ -75,14 +76,16 @@ namespace tonkori::consolidate
         if (clips.isEmpty()) return nullptr;
         const auto name = clips.getFirst()->getName();
         // the notes, in session beats, before the clips go
-        struct N { int pitch, vel; double start, len; };
+        struct N { int pitch, vel; double start, len; juce::ValueTree note; double cut = 0; };   // the note itself when it carries MPE expression; beats cut off its front
         struct Cc { int type; double beat; int value; };
         std::vector<N> notes;
         std::vector<Cc> ccs;
+        bool anyMpe = false;                    // read before the clips go
         for (auto* c : clips)
         {
             auto* mc = dynamic_cast<te::MidiClip*> (c);
             if (mc == nullptr) continue;
+            anyMpe = anyMpe || mc->getMPEMode();
             const auto clipRange = mc->getEditTimeRange();
             for (auto* n : mc->getSequence().getNotes())
             {
@@ -90,7 +93,8 @@ namespace tonkori::consolidate
                 if (e <= clipRange.getStart() || s >= clipRange.getEnd()) continue;      // outside the clip's window: not heard, not kept
                 const auto s2 = juce::jmax (s, clipRange.getStart()), e2 = juce::jmin (e, clipRange.getEnd());
                 const double sb = tempo.toBeats (s2).inBeats(), eb = tempo.toBeats (e2).inBeats();
-                notes.push_back ({ n->getNoteNumber(), n->getVelocity(), sb, juce::jmax (0.001, eb - sb) });
+                notes.push_back ({ n->getNoteNumber(), n->getVelocity(), sb, juce::jmax (0.001, eb - sb),
+                                   mpe::hasExpression (*n) ? n->state.createCopy() : juce::ValueTree(), sb - tempo.toBeats (s).inBeats() });
             }
             for (auto* ev : mc->getSequence().getControllerEvents())
             {
@@ -105,7 +109,18 @@ namespace tonkori::consolidate
         auto& seq = made->getSequence();
         const double base = tempo.toBeats (range.getStart()).inBeats();
         for (auto& n : notes)
-            seq.addNote (n.pitch, te::BeatPosition::fromBeats (n.start - base), te::BeatDuration::fromBeats (n.len), n.vel, 0, &edit.getUndoManager());
+        {
+            if (n.note.isValid())
+            {
+                if (auto* made2 = mpe::copyNote (seq, te::MidiNote (n.note), te::BeatPosition::fromBeats (n.start - base), &edit.getUndoManager()))
+                {
+                    made2->setStartAndLength (te::BeatPosition::fromBeats (n.start - base), te::BeatDuration::fromBeats (n.len), &edit.getUndoManager());
+                    if (n.cut > 1e-9) { te::MidiNote before (n.note.createCopy()); mpe::splitExpression (before, *made2, n.cut, &edit.getUndoManager()); }
+                }
+            }
+            else seq.addNote (n.pitch, te::BeatPosition::fromBeats (n.start - base), te::BeatDuration::fromBeats (n.len), n.vel, 0, &edit.getUndoManager());
+        }
+        if (anyMpe) made->setMPEMode (true);
         for (auto& c : ccs)
             seq.addControllerEvent (te::BeatPosition::fromBeats (c.beat - base), c.type, c.value, &edit.getUndoManager());
         return made.get();

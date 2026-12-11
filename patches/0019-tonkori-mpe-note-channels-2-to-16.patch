@@ -1,0 +1,13 @@
+--- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+@@ -693,7 +693,9 @@
+     const auto timeBase = clip.canUseProxy() ? MidiList::TimeBase::seconds
+                                              : MidiList::TimeBase::beatsRaw;
+ 
+-    const auto channels = generateMPE ? juce::Range<int> (2, 15)
++    // Tonkori: the lower zone's note channels are 2 to 16 (the range's end is exclusive); 2 to 15 left the notes on
++    // channels 15 and 16 out when playback started inside them, and out of the notes stopped at a jump.
++    const auto channels = generateMPE ? juce::Range<int> (2, 17)
+                                       : juce::Range<int>::withStartAndLength (clip.getMidiChannel().getChannelNumber(), 1);
+ 
+     // Tonkori: notes with a chance, a velocity range or a probability group play a different variation each pass:

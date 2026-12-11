@@ -60,6 +60,7 @@ set(TONKORI_ENGINE_SOURCES
     src/exchange/Mxf.cpp
     src/sync/SyncController.cpp
     src/stems/Separator.cpp
+    src/speech/Recognizer.cpp
     src/hw/TotalMix.cpp
     src/video/Video.cpp
     src/fx/FxRegistry.cpp
@@ -113,6 +114,31 @@ target_include_directories(tonkori_libaaf PUBLIC ${LIBAAF_DIR}/include ${CMAKE_B
 set_target_properties(tonkori_libaaf PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
 target_compile_options(tonkori_libaaf PRIVATE -w)
 
+# SOFA (AES69) HRTF files for the binaural monitor: libmysofa (BSD-3-Clause), pinned in deps.lock, built from its
+# sources with the zlib the app already links. Its two generated headers are written here.
+set(MYSOFA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/libmysofa)
+if (NOT EXISTS ${MYSOFA_DIR}/src/hrtf/mysofa.h)
+    message(FATAL_ERROR "libmysofa missing: run scripts/fetch-deps.sh (CI does this automatically)")
+endif()
+file(WRITE ${CMAKE_BINARY_DIR}/mysofa-include/config.h
+    "#define CMAKE_INSTALL_PREFIX \"/usr/local\"\n#define CPACK_PACKAGE_VERSION_MAJOR 1\n#define CPACK_PACKAGE_VERSION_MINOR 3\n#define CPACK_PACKAGE_VERSION_PATCH 5\n")
+file(WRITE ${CMAKE_BINARY_DIR}/mysofa-include/mysofa_export.h "#define MYSOFA_EXPORT\n")
+add_library(tonkori_mysofa STATIC
+    ${MYSOFA_DIR}/src/hrtf/reader.c ${MYSOFA_DIR}/src/hdf/superblock.c ${MYSOFA_DIR}/src/hdf/dataobject.c
+    ${MYSOFA_DIR}/src/hdf/btree.c ${MYSOFA_DIR}/src/hdf/fractalhead.c ${MYSOFA_DIR}/src/hdf/gunzip.c
+    ${MYSOFA_DIR}/src/hdf/gcol.c ${MYSOFA_DIR}/src/hrtf/check.c ${MYSOFA_DIR}/src/hrtf/spherical.c
+    ${MYSOFA_DIR}/src/hrtf/lookup.c ${MYSOFA_DIR}/src/hrtf/tools.c ${MYSOFA_DIR}/src/hrtf/kdtree.c
+    ${MYSOFA_DIR}/src/hrtf/neighbors.c ${MYSOFA_DIR}/src/hrtf/interpolate.c ${MYSOFA_DIR}/src/hrtf/resample.c
+    ${MYSOFA_DIR}/src/hrtf/loudness.c ${MYSOFA_DIR}/src/hrtf/minphase.c ${MYSOFA_DIR}/src/hrtf/easy.c
+    ${MYSOFA_DIR}/src/hrtf/cache.c ${MYSOFA_DIR}/src/resampler/speex_resampler.c)
+target_include_directories(tonkori_mysofa PUBLIC ${MYSOFA_DIR}/src/hrtf ${CMAKE_BINARY_DIR}/mysofa-include)
+set_target_properties(tonkori_mysofa PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
+target_compile_options(tonkori_mysofa PRIVATE -w)
+# the shipped HRTF set (resources/hrtf/README.md: TH Koeln's Neumann KU100, CC BY-SA 3.0)
+juce_add_binary_data(TonkoriHrtf NAMESPACE TonkoriHrtf HEADER_NAME TonkoriHrtf.h
+    SOURCES resources/hrtf/TH-Koeln-KU100-L2354.sofa)
+set_target_properties(TonkoriHrtf PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # Stem separation: demucs.cpp (MIT) on Eigen (MPL-2.0), pinned in deps.lock. Built optimised even in
 # debug builds (the network is unusably slow otherwise). On the Mac, Eigen's matrix products go to
 # Accelerate's BLAS (the M1's matrix units); threads come from Tonkori's own chunking, not OpenMP.
@@ -137,6 +163,31 @@ target_compile_definitions(tonkori_demucs PUBLIC EIGEN_DONT_PARALLELIZE)
 if (APPLE)
     target_compile_definitions(tonkori_demucs PRIVATE EIGEN_USE_BLAS)
     target_link_libraries(tonkori_demucs PUBLIC "-framework Accelerate")
+endif()
+
+# Speech-to-Text: whisper.cpp (MIT) and its ggml (MIT), pinned in deps.lock, built static. On the Mac Whisper's
+# encoder runs on Core ML when its Core ML model is beside the weights, and falls back to the CPU otherwise; no Metal.
+set(WHISPER_DIR ${CMAKE_CURRENT_SOURCE_DIR}/libs/whisper.cpp)
+if (NOT EXISTS ${WHISPER_DIR}/include/whisper.h)
+    message(FATAL_ERROR "whisper.cpp missing: run scripts/fetch-deps.sh (CI does this automatically)")
+endif()
+set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)              # whisper.cpp's options take the values set here
+set(BUILD_SHARED_LIBS OFF)
+set(WHISPER_BUILD_TESTS OFF)
+set(WHISPER_BUILD_EXAMPLES OFF)
+set(WHISPER_BUILD_SERVER OFF)
+set(WHISPER_ALL_WARNINGS OFF)
+set(GGML_METAL OFF)
+set(GGML_NATIVE OFF)
+set(GGML_OPENMP OFF)
+if (APPLE)
+    set(WHISPER_COREML ON)
+    set(WHISPER_COREML_ALLOW_FALLBACK ON)
+endif()
+add_subdirectory(${WHISPER_DIR} ${CMAKE_BINARY_DIR}/whisper EXCLUDE_FROM_ALL)
+unset(BUILD_SHARED_LIBS)
+if (APPLE)
+    target_compile_definitions(whisper INTERFACE TONKORI_WHISPER_COREML=1)     # Tonkori's code knows Core ML is there
 endif()
 
 # Static FFmpeg (scripts/build-ffmpeg.sh), Rubber Band built from source by Tracktion.
@@ -194,6 +245,9 @@ function(tonkori_configure target)
         ${CMAKE_CURRENT_SOURCE_DIR}/libs/codec-deps/lib/libopus.a
         tonkori_libaaf
         tonkori_demucs
+        tonkori_mysofa
+        TonkoriHrtf
+        whisper
         z)
     if (APPLE)
         target_compile_options(${target} PRIVATE "-fno-aligned-allocation")
