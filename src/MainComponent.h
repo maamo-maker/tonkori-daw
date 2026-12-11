@@ -45,6 +45,7 @@
 #include "dsd/DsdExport.h"
 #include "dsd/DsdSession.h"
 #include "ui/RecordersWindow.h"
+#include "ui/TranscriptPanel.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
 #include "PluginScanner.h"
@@ -200,6 +201,8 @@ namespace Cmd
     {
         midiLearnWindow = 0x5a00, midiLearnOnOff, midiClockOut
     };
+    // Speech-to-Text (Build 52, lane B)
+    enum : juce::CommandID { transcribeClips = 0x5810, separateByWord, transcriptWindow, findInTranscripts, transcriptLane };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -512,6 +515,15 @@ private:
     void chooseFieldFolder();
     juce::PopupMenu fieldRecorderMenu();
     juce::Array<te::WaveAudioClip*> fieldGuideClips();
+    // Speech-to-Text (Clip > Speech-to-Text; MainSpeech.inc)
+    std::unique_ptr<ToolWindow> transcriptWindow;
+    tonkori::ui::TranscriptPanel* transcriptPanel = nullptr;
+    const tonkori::speech::Model& speechModelChosen();
+    void fetchSpeechModel (const tonkori::speech::Model&, std::function<void()> then);
+    void transcribeSelectedClips();
+    void separateSelectedByWord();
+    void showTranscript (bool focusSearch);
+    juce::PopupMenu speechMenu();
     tonkori::audio::ClockWatch clockWatch;
     struct TransportSample { juce::int64 deviceSample; double seconds; bool playing; };
     std::deque<TransportSample> transportHistory;
