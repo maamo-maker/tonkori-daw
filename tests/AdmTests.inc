@@ -11,6 +11,7 @@
 // Tonkori's reading within 1e-4.
 
 #include "immersive/Adm.h"
+#include "immersive/AdmSession.h"
 
 namespace admtest
 {
@@ -405,7 +406,89 @@ namespace admtest
                + "'), broken ADM XML ('" + r3.error + "'), a damaged file ('" + r4.error + "')");
     }
 
-    inline void tests (te::Engine&, const juce::File& dir)
+    inline juce::File wav (const juce::File& f, const juce::AudioBuffer<float>& b)
+    {
+        writeWav (f, b, rate, 24);
+        return f;
+    }
+
+    /** A session's scene out to ADM and into a new session: a 5.1 bed track and two object tracks (one moving, with a
+        clip offset, clip gain and a fade), their audio as the clips place it, metadata and movement unchanged. */
+    inline void sessionTests (te::Engine& engine, const juce::File& dir)
+    {
+        auto edit = aaftest::freshEdit (engine, dir.getChildFile ("adm source.tracktionedit"));
+        auto* um = &edit->getUndoManager();
+        edit->ensureNumberOfAudioTracks (3);
+        auto tr = te::getAudioTracks (*edit);
+        tr[0]->setName ("Bed 5.1"); tr[1]->setName ("Flyer"); tr[2]->setName ("Static");
+        const auto bedAudio = audio (6, (int) rate, 11), flyAudio = audio (1, (int) rate, 12), staticAudio = audio (1, (int) rate, 13);
+        auto sec = [] (double s) { return te::TimePosition::fromSeconds (s); };
+        tr[0]->insertWaveClip ("bed", wav (dir.getChildFile ("bed 5.1.wav"), bedAudio), { { sec (0), sec (1) }, te::TimeDuration() }, false);
+        auto fly = tr[1]->insertWaveClip ("fly", wav (dir.getChildFile ("fly.wav"), flyAudio), { { sec (0.25), sec (1) }, te::TimeDuration::fromSeconds (0.1) }, false);
+        fly->setGainDB (-6.0f);
+        tonkori::fades::setLength (*fly, true, te::TimeDuration::fromSeconds (0.05));
+        tr[2]->insertWaveClip ("static", wav (dir.getChildFile ("static.wav"), staticAudio), { { sec (0), sec (1) }, te::TimeDuration() }, false);
+        im::scene::addBed (*edit, tr[0]->itemID, "5.1", um);
+        auto source = scene();
+        auto flyNode = im::scene::addObject (*edit, tr[1]->itemID, source.objects[1].blocks[0].meta, um);
+        juce::ValueTree motion (adm::motionType);
+        for (auto& b : source.objects[1].blocks)
+        {
+            juce::ValueTree mb (adm::motionBlockType);
+            mb.setProperty ("rtime", b.rtime, nullptr); mb.setProperty ("duration", b.duration, nullptr);
+            mb.setProperty ("jump", b.jump, nullptr); mb.setProperty ("interpolationLength", b.interpolationLength, nullptr);
+            im::scene::writeMeta (mb, b.meta, nullptr);
+            motion.appendChild (mb, nullptr);
+        }
+        flyNode.appendChild (motion, um);
+        im::scene::addObject (*edit, tr[2]->itemID, source.objects[0].blocks[0].meta, um);
+
+        adm::Document out;
+        juce::AudioBuffer<float> outAudio;
+        adm::Report sr, wr, rr, pr;
+        const bool snap = adm::fromScene (*edit, rate, out, outAudio, sr);
+        // what the clips play: the flyer from 0.25 s, its source from 0.1 s, at -6 dB, faded in over 0.05 s
+        bool placedRight = snap && outAudio.getNumChannels() == 8 && outAudio.getNumSamples() == (int) rate;
+        if (placedRight)
+        {
+            const double g = juce::Decibels::decibelsToGain (-6.0);
+            const int at = (int) (0.25 * rate), from = (int) (0.1 * rate), past = at + (int) (0.05 * rate) + 10;
+            placedRight = outAudio.getSample (6, at - 1) == 0.0f && std::abs (outAudio.getSample (6, at)) < 1e-6
+                          && std::abs (outAudio.getSample (6, past) - (float) (flyAudio.getSample (0, from + past - at) * g)) < 1e-6
+                          && outAudio.getSample (0, 1234) == bedAudio.getSample (0, 1234) && outAudio.getSample (5, 999) == bedAudio.getSample (5, 999)
+                          && outAudio.getSample (7, 4321) == staticAudio.getSample (0, 4321);
+        }
+        const auto f = dir.getChildFile ("session.wav");
+        adm::Document back;
+        juce::AudioBuffer<float> backAudio;
+        const bool io = snap && adm::writeFile (out, outAudio, 24, f, wr) && adm::readFile (f, back, &backAudio, rr);
+        auto fresh = aaftest::freshEdit (engine, dir.getChildFile ("adm back.tracktionedit"));
+        fresh->getUndoManager().beginNewTransaction ("Import ADM BW64");
+        const int made = io ? adm::toScene (*fresh, back, backAudio, dir.getChildFile ("Audio Files"), "session", te::TimePosition(), pr) : 0;
+        adm::Document again;
+        juce::AudioBuffer<float> againAudio;
+        adm::Report ar;
+        const bool snap2 = made > 0 && adm::fromScene (*fresh, rate, again, againAudio, ar);
+        const auto diff = snap2 ? sameDocument (out, again, 1e-12) : ar.error + pr.error;
+        const bool sameSound = snap2 && sameAudio (backAudio, againAudio) && sameAudio (outAudio, againAudio, 1.0f / 8388608.0f);
+        const bool sceneBack = im::scene::beds (*fresh).size() == 1 && (juce::String) im::scene::beds (*fresh)[0][im::layoutProp] == "5.1"
+                               && im::scene::objects (*fresh).size() == 2;
+        check (snap && placedRight && io && made == 3 && diff.isEmpty() && sameSound && sceneBack,
+               "A session's scene to ADM BW64 and into a new session: a 5.1 bed track and two object tracks, the audio as the clips place it (offset, "
+               "-6 dB clip gain, a fade in), the moving object's 5 blocks and both objects' metadata back unchanged, the audio to the 24-bit step"
+               + (diff.isEmpty() ? juce::String() : " (" + diff + ")") + (placedRight ? "" : " (clip audio misplaced)") + (sameSound ? "" : " (audio differs)")
+               + " [" + rr.summary() + "]");
+        fresh->getUndoManager().undo();
+        check (te::getAudioTracks (*fresh).isEmpty() && im::scene::objects (*fresh).isEmpty() && im::scene::beds (*fresh).isEmpty(),
+               "One undo takes an ADM import away: its tracks, its bed and its objects");
+        adm::Document none;
+        juce::AudioBuffer<float> noAudio;
+        adm::Report nr;
+        check (! adm::fromScene (*fresh, rate, none, noAudio, nr) && nr.error.isNotEmpty(),
+               "A session with no beds or objects writes no ADM and says why ('" + nr.error + "')");
+    }
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
     {
         const auto d = dir.getChildFile ("adm");
         d.deleteRecursively();
@@ -414,5 +497,6 @@ namespace admtest
         sceneTests (d);
         earFileTests();
         refusalTests (d);
+        sessionTests (engine, d);
     }
 }

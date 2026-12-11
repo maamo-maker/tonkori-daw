@@ -195,6 +195,9 @@ namespace Cmd
     {
         showRecorders = 0x5800, runRecorders, exportDsd, fieldExpand, fieldExpandByNumber, fieldMatches, fieldFolder
     };
+
+    // ADM BW64 (Tonkori Immersive phase 7, lane C): numbered in lane C's block
+    enum : juce::CommandID { importAdm = 0x5990, exportAdm };
 }
 
 //==============================================================================
@@ -570,6 +573,7 @@ private:
     void saveSessionAs();
     void exportAudio();
     void importAudio();
+    void importAdm(); void importAdmFile (const juce::File&); void exportAdm(); void exportAdmTo (juce::File);   // MainAdm.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
     void showPluginList();
