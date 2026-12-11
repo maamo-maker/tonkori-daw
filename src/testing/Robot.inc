@@ -2595,6 +2595,12 @@ private:
                {
                    juce::FileOutputStream out (opt.dir.getChildFile ("appearance-tab.png"));
                    if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), out); }
+                   // at its narrowest the tabs still read apart (Build 52: they ran into each other)
+                   const auto wide = w->getBounds();
+                   w->setSize (780, w->getHeight());                  // the window's smallest
+                   juce::FileOutputStream narrow (opt.dir.getChildFile ("settings-narrowest.png"));
+                   if (narrow.openedOk()) { narrow.setPosition (0); narrow.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), narrow); }
+                   w->setBounds (wide);
                }
                return p->rowNames().size() == 11 ? juce::String() : "rows: " + juce::String (p->rowNames().size());
            }, 600);
