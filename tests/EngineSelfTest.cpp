@@ -605,6 +605,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveBinauralTests.inc"       // lane D: phase 5, the binaural monitor (group 74)
 #include "ImmersiveFoldownTests.inc"
 #include "AmbisonicsTests.inc"
+#include "AmbisonicsExtrasTests.inc"
 #include "ImmersiveAmbiTests.inc"           // Build 55, main line: the ambisonic bed and B-format in and out (group 81)
 #include "ImmersiveLoudnessTests.inc"       // lane D: phase 8, immersive loudness (group 77)
 #include "AdmTests.inc"                 // phase 7, ADM in BW64 (lane C, group 76)
@@ -1030,6 +1031,7 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[78] Tonkori Immersive, phase 9: ambisonics (ambiX to third order, EAR's HOA decoders, B-format files)" << std::endl;
                 ambisonicstest::tests (dir);
+                ambisonicsextrastest::tests (engine, dir);         // after Build 55: maxRE, NFC, mixed-order FuMa, RF64
             }
             if (all || only.contains ("77"))
             {
