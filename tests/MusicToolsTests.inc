@@ -295,7 +295,7 @@ namespace musictoolstest
         seq.addNote (64, te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (1), 100, 0, nullptr);      // E4
         seq.addNote (69, te::BeatPosition::fromBeats (1), te::BeatDuration::fromBeats (1), 100, 0, nullptr);      // A4
         seq.addNote (72, te::BeatPosition::fromBeats (2), te::BeatDuration::fromBeats (2), 100, 0, nullptr);      // C5
-        tonkori::midi::EditorState st (*clip);
+        tonkori::midiedit::EditorState st (*clip);
 
         // a staff step in the key: E4 up is F4 in C; A4 up is Bb4 in two flats; C5 down three steps is G4; seven is an octave
         um->beginNewTransaction ("Step");
@@ -326,7 +326,7 @@ namespace musictoolstest
         auto clip8 = te::getAudioTracks (*edit)[0]->insertMIDIClip ("Jig", { edit->tempoSequence.toTime (te::BeatPosition::fromBeats (8)),
                                                                                edit->tempoSequence.toTime (te::BeatPosition::fromBeats (20)) }, nullptr);
         clip8->getSequence().addNote (60, te::BeatPosition(), te::BeatDuration::fromBeats (1), 100, 0, nullptr);
-        tonkori::midi::EditorState st8 (*clip8);
+        tonkori::midiedit::EditorState st8 (*clip8);
         se::setValue (st8, { 0 }, sc::Value::quarter, true);
         const bool dotted = std::abs (clip8->getSequence().getNotes()[0]->getLengthBeats().inBeats() - 3.0) < 1e-9;
         check (half && dotted, "Score: setting a note value gives its length through the metre (a half note, 2 beats in 4/4; a dotted quarter, 3 eighth-note beats in 6/8)");
