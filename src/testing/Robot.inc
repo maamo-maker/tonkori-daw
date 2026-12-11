@@ -5063,6 +5063,7 @@ private:
 
         buildStemSteps();
         buildRightClickSteps();
+        #include "RobotSpeech.inc"
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
 

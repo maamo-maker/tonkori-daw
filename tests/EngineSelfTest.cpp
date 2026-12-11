@@ -599,6 +599,9 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
+// lane B: Speech-to-Text (group 93)
+#define TONKORI_SPEECH_ENGINE 1
+#include "SpeechTests.inc"
 #include "StemBench.inc"
 
 //==============================================================================
@@ -975,6 +978,13 @@ int main (int argc, char* argv[])
                 std::cout << "[92] Field recorder: bext and iXML, matching by timecode and metadata, a guide track expanded to a track per channel, undo" << std::endl;
                 recdsdtest::fieldTests (dir);
                 recdsdtest::fieldEngineTests (engine, dir);
+            }
+            if (all || only.contains ("93"))
+            {
+                std::cout << "[93] Speech-to-Text: SHA-1, transcripts kept and searched, cuts in the quiet between words; Whisper on the CPU and Core ML; Separate Clip by Word bit-exact, one undo" << std::endl;
+                speechtest::coreTests (dir);
+                speechtest::recognitionTests (dir);
+                speechtest::sessionTests (engine, dir);
             }
         };
         if (! only.isEmpty())

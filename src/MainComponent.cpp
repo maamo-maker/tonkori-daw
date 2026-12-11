@@ -336,6 +336,12 @@ namespace
             { Cmd::fieldExpandByNumber,   "Expand Channels to New Tracks by Number", "Clip", {} },
             { Cmd::fieldMatches,          "Show Field Recorder Matches",    "Clip", {} },
             { Cmd::fieldFolder,           "Choose Field Recordings Folder...", "Clip", {} },
+            // Speech-to-Text (Build 52, lane B)
+            { Cmd::transcribeClips,       "Transcribe Selected Clips",      "Clip", {} },
+            { Cmd::separateByWord,        "Separate Clip by Word",          "Clip", {} },
+            { Cmd::transcriptWindow,      "Transcript...",                  "View", {} },
+            { Cmd::findInTranscripts,     "Find in Transcripts...",         "Edit", {} },
+            { Cmd::transcriptLane,        "Transcription Lane",             "View", {} },
         };
         return t;
     }
@@ -6686,6 +6692,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::preRollToggle:   info.setTicked (preRollOn); break;
         case Cmd::bgRecToggle:     info.setTicked (bgRecorder.isRecording()); break;
         case Cmd::showRecorders:   info.setTicked (recordersWindow != nullptr && recordersWindow->isVisible()); break;
+        case Cmd::transcriptWindow: info.setTicked (transcriptWindow != nullptr && transcriptWindow->isVisible()); break;
+        case Cmd::transcriptLane:  info.setTicked (tonkori::speech::laneShown (*edit)); break;
         case Cmd::runRecorders:    info.setTicked (recorderBank.isRunning()); break;
         case Cmd::recLock:         info.setTicked (props().getBoolValue ("tkRecLock", false)); break;
         case Cmd::recordLock:      info.setTicked (tonkori::safe::transportLocked (*edit)); break;
@@ -6791,6 +6799,11 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::meterBridge: showMeterBridge(); break;
         case Cmd::bgRecToggle:   setBackgroundRecording (! bgRecorder.isRecording()); break;
         case Cmd::showRecorders: showRecorders(); break;
+        case Cmd::transcribeClips:   transcribeSelectedClips(); break;
+        case Cmd::separateByWord:    separateSelectedByWord(); break;
+        case Cmd::transcriptWindow:  showTranscript (false); break;
+        case Cmd::findInTranscripts: showTranscript (true); break;
+        case Cmd::transcriptLane:    tonkori::speech::setLaneShown (*edit, ! tonkori::speech::laneShown (*edit)); if (view) view->changed(); break;
         case Cmd::runRecorders:  if (recorderBank.isRunning()) stopRecorders(); else startRecorders (false); break;
         case Cmd::exportDsd:     exportDsd(); break;
         case Cmd::fieldExpand:   fieldExpand (tonkori::rec::field::TrackBy::channelName); break;
@@ -7450,6 +7463,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSubMenu ("Time & Pitch", stretchMenu);
             sub (m, "Takes", { Cmd::toggleLanes, Cmd::promoteToMain });
             m.addSubMenu ("Field Recorder", fieldRecorderMenu());
+            m.addSubMenu ("Speech-to-Text", speechMenu());
             m.addSeparator();
             add (m, { Cmd::findSimilar, Cmd::nextSimilar, Cmd::prevSimilar, Cmd::clearSimilar });
             m.addSeparator();
@@ -7656,4 +7670,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainExchange.inc"
 #include "MainSync.inc"
 #include "MainRecording.inc"
+#include "MainSpeech.inc"
 #include "testing/Robot.inc"
