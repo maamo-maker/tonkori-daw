@@ -688,7 +688,7 @@ namespace tonkori::midiedit
         juce::Label info;
         juce::Rectangle<int> content;
         static constexpr int toolbarH = 36, laneH = 110, rulerH = 22, chordH = 20;
-        struct Clip { int pitch; double start, length; int velocity; };
+        struct Clip { int pitch; double start, length; int velocity; juce::ValueTree note; };   // the note itself: MPE expression goes with it
         static std::vector<Clip>& clipboard() { static std::vector<Clip> c; return c; }
 
         void layoutViews()
@@ -747,7 +747,7 @@ namespace tonkori::midiedit
             if (sel.empty()) return;
             double s0 = 1e12;
             for (auto* n : sel) s0 = juce::jmin (s0, mt::start (n));
-            for (auto* n : sel) clipboard().push_back ({ n->getNoteNumber(), mt::start (n) - s0, mt::length (n), n->getVelocity() });
+            for (auto* n : sel) clipboard().push_back ({ n->getNoteNumber(), mt::start (n) - s0, mt::length (n), n->getVelocity(), n->state.createCopy() });
         }
 
         void paste()
@@ -759,8 +759,13 @@ namespace tonkori::midiedit
                 at = mt::span (state.selection()).getEnd();
             std::set<te::MidiNote*> made;
             for (auto& c : clipboard())
-                if (auto* n = state.seq().addNote (c.pitch, te::BeatPosition::fromBeats (at + c.start), te::BeatDuration::fromBeats (c.length), c.velocity, 0, state.um()))
-                    made.insert (n);
+            {
+                te::MidiNote* n = nullptr;
+                if (c.note.isValid() && tonkori::mpe::hasExpression (te::MidiNote (c.note)))
+                    n = tonkori::mpe::copyNote (state.seq(), te::MidiNote (c.note), te::BeatPosition::fromBeats (at + c.start), state.um());
+                else n = state.seq().addNote (c.pitch, te::BeatPosition::fromBeats (at + c.start), te::BeatDuration::fromBeats (c.length), c.velocity, 0, state.um());
+                if (n != nullptr) made.insert (n);
+            }
             state.selected = made;
             state.changed();
         }
@@ -774,7 +779,7 @@ namespace tonkori::midiedit
             const double len = std::ceil (sp.getLength() / state.grid() - 1e-9) * state.grid();
             std::set<te::MidiNote*> made;
             for (auto* n : sel)
-                if (auto* c = state.seq().addNote (n->getNoteNumber(), te::BeatPosition::fromBeats (mt::start (n) + len), n->getLengthBeats(), n->getVelocity(), n->getColour(), state.um()))
+                if (auto* c = tonkori::mpe::copyNote (state.seq(), *n, te::BeatPosition::fromBeats (mt::start (n) + len), state.um()))
                     made.insert (c);
             state.selected = made;
             state.changed();

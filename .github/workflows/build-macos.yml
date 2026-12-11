@@ -98,12 +98,44 @@ jobs:
           fi
           ls -la ~/tonkori-models
 
+      - name: Speech model for the self-test and the MIDI robot (Whisper tiny.en and its Core ML encoder; cached)
+        uses: actions/cache@v4
+        with:
+          path: ~/tonkori-whisper
+          key: whisper-tiny-en-c78c86eb-v1
+
+      - name: Fetch the speech model if it is not cached (its SHA-1 as whisper.cpp publishes it)
+        continue-on-error: true
+        run: |
+          mkdir -p ~/tonkori-whisper && cd ~/tonkori-whisper
+          if [ ! -f ggml-tiny.en.bin ]; then
+            curl -fsSL --retry 3 -o ggml-tiny.en.bin.part https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
+            echo "c78c86eb1a8faa21b369bcd33207cc90d64ae9df  ggml-tiny.en.bin.part" | shasum -a 1 -c - && mv ggml-tiny.en.bin.part ggml-tiny.en.bin
+          fi
+          # the Core ML encoders: whisper.cpp's model repository first, its older Core ML dataset second. Their SHA-256
+          # are measured here once (kept in coreml-hashes.txt with the cache) for src/speech/Recognizer.cpp to pin.
+          fetch_encoder () {
+            rm -f enc.zip
+            for u in https://huggingface.co/ggerganov/whisper.cpp/resolve/main https://huggingface.co/datasets/ggerganov/whisper.cpp-coreml/resolve/main; do
+              curl -fsSL --retry 3 -o enc.zip "$u/ggml-$1-encoder.mlmodelc.zip" && { echo "$1 $(shasum -a 256 enc.zip | cut -d' ' -f1) $(stat -f%z enc.zip) $u" >> coreml-hashes.txt; return 0; }
+            done
+            echo "$1 not found" >> coreml-hashes.txt; return 1
+          }
+          if [ ! -f coreml-hashes.txt ]; then
+            for m in base small large-v3-turbo; do fetch_encoder $m; rm -f enc.zip; done
+          fi
+          if [ ! -d ggml-tiny.en-encoder.mlmodelc ] && fetch_encoder tiny.en; then unzip -q enc.zip && rm -f enc.zip; fi
+          echo "== Core ML encoders (name, SHA-256, bytes, source):"; cat coreml-hashes.txt
+          ls -la
+
       - name: Engine self-test (audio, editing, loudness, latency, video, Tonkori Notes)
         env:
           TONKORI_REQUIRE_NOTES_PLUGIN: "1"
         run: |
           # the stem model, when it was fetched: group 66 then checks a Cancel during separation
           export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models"
+          # Speech-to-Text (group 93): Whisper tiny.en on the CPU and on Core ML; missing, it is a failure
+          export TONKORI_WHISPER_MODELS="$HOME/tonkori-whisper" TONKORI_REQUIRE_WHISPER=1
           T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
           # drop the engine's device chatter, never a test's own line (those start with spaces or "[")
           "$T" 2>&1 | grep -vE "^(MIDI|Audio|Rebuilding|Wave |Default Wave|Settings file|Creating Default|Cleaning up)" | tee selftest.txt
@@ -167,6 +199,7 @@ jobs:
           # MIDI: conversion, the editor (Live's keys, step input, chords, shapes), capture, groups, consolidate,
           # Separate Stems with the 4-stem model, and the right-click menus
           export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models"
+          export TONKORI_WHISPER_MODELS="$HOME/tonkori-whisper"
           run_robot midi 900 --robot midi dir="$RUNNER_TEMP/robot-midi"; MI=$?
           unset TONKORI_DEMUCS_MODELS
           # macOS's allocator fills freed memory with 0x55: a use of freed memory then crashes

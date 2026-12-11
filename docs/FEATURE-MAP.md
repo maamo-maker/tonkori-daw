@@ -59,6 +59,9 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Tab to Transient | PT | ✓ (build 50, on the warp markers' attack detector; ten presses, ten markers) |
 | Clip groups: move, split, copy and delete as one; saved to the library and inserted in another session, relative positions kept | PT | ✓ (build 51, tested) |
 | Clip List window with a filter; Replace Clip keeps position, fades and gain | PT, PX | ✓ (build 51: 200 clips filtered in 0.05 ms) |
+| Offline processing with any plug-in (AudioSuite): the clip rendered through it with handles, latency compensated; the original kept; Revert to Unprocessed | PT, PX | ✓ (build 52: exact against the plug-in's gain, undo bit for bit) |
+| Source-destination take layout: takes as lanes, a grouped take the source on every mic | PX | ✓ (build 52, tested) |
+| Speech-to-Text on the Mac: transcription lane, search across transcripts, Separate Clip by Word | PT | ✓ (build 52: Whisper, Core ML or CPU; tested) |
 | Time stretch and pitch per clip (Rubber Band R3, Signalsmith, SoundTouch, varispeed); Opt-drag an edge (TCE) | PT, CB, LV | ✓ |
 | Warp markers inside a clip, from the attacks | PT, CB, LV | ✓ (build 14) |
 | Quantise audio (one clip's warp markers to the grid) | PT, CB | ✓ (build 14) |
@@ -98,6 +101,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Algorithmic reverb (FDN, per-band decay, freeze) and zero-latency convolution reverb with your own captured spaces | PX, LG, PT (Altiverb) | ✓ (build 33: Reverb, Space, Capture a Space) |
 | Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Halo, Tonkori original) |
 | Plug-in delay compensation, also when bypassed and across sends | all | ✓ (null-tested) |
+| Hardware inserts: send and return on hardware channels, the round trip compensated | PT, PX, CB | ✓ (build 52: model tested; to try with an outboard unit) |
+| Reference strip: a reference recording A/B with the mix at the monitor, loudness matched | PX (Neumann), CB | ✓ (build 52: B within 0.1 LU of the mix) |
 | Out-of-process plug-in scan with validation (open, prepare, process), 4 in parallel | LG (auval), LV, RP | ✓ (crash and hang tested) |
 | Plug-in library: AU/VST3 merged, newest version, categories, favourites, hide, recent | LG, PT, LV | ✓ |
 | Plug-in search (type and Return), Plug-in Manager, scan new / rescan / retry failed | LV, LG | ✓ |
@@ -145,6 +150,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Video sync offset, thumbnails, video window | PT | ✓ |
 | MTC / LTC sync | PT, PX | ✓ chase MTC/LTC, MTC/MMC out, MMC in (build 25) |
 | Ableton Link: shared tempo, beat phase, start and stop; off by default | LV, RP, CB | ✓ (build 51: within 0.1 BPM of a Link peer) |
+| MIDI clock out: 24 clocks a quarter on the tempo map, Song Position, Start, Continue, Stop | all | ✓ (build 52: each clock within a sample of its time) |
 
 ## MIDI and instruments
 
@@ -158,7 +164,9 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Komplete Kontrol S88 MK3 host protocol: transport, banks, knobs, screens | LV, LG, CB | ✓ (build 49; protocol tested, to try on the keyboard) |
 | A `.mid` file dropped on a track lands where it was dropped | all | ✓ (build 49, tested) |
 | Convert audio to MIDI, onto a new track underneath | LV | ✓ (build 49, tested) |
-| MPE: pitch bend, pressure and slide per note | LV, LG, CB | Build 52 (the build prompt's default) |
+| MPE: per-note pitch bend, pressure and slide passed to plug-ins, recorded into the notes and played back; MIDI files in and out; kept through editing; drawn on the notes | LV, LG, CB | ✓ (build 52, tested; no per-note expression lanes yet) |
+| MIDI learn and controller mapping: CC, 14-bit CC, NRPN, pitch bend, notes; pick-up, relative encoders, ranges | all | ✓ (build 52, tested) |
+| MusicXML import and export (.musicxml, .mxl): parts, voices, ties, tuplets, percussion, repeats played out | LG, CB | ✓ (build 52: read back note for note; schema-valid) |
 
 ## Arrangement and performance
 
@@ -254,3 +262,5 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Files dropped into a new session each get a track named for the instrument in the file name | — | ✓ (build 43, tested) |
 | Track presets (chain, sends, routing, automation optional) and mixer presets; a shared library of named items | PT, CB | ✓ (build 51: a recalled track nulls against the original) |
 | Action list, scripting, macros | RP, CB | M5 |
+| Content browser over a global library folder: search, audition, insert where it lies; sessions refer, Save a Copy collects | LV, CB, PT | ✓ (build 52, tested) |
+| Window configurations: ten stored layouts of windows, inspector and mixer, each with a command | PT, CB | ✓ (build 52, tested) |
