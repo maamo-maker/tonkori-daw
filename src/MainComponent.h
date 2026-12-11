@@ -178,9 +178,16 @@ namespace Cmd
         // build 49: group tracks, consolidate, convert a whole track
         groupTracks, ungroupTracks, foldGroup, consolidate,
         // Live: Capture MIDI, Insert MIDI Clip
-        captureMidi, insertMidiClip, quantiseMidi
+        captureMidi, insertMidiClip, quantiseMidi,
+        // lane D: the Actions list, macros, scripts and extensions; and the edit functions that were only in right-click
+        // menus. At the end, so no command's number moves (keys are saved by number)
+        actionsList, recordMacro, scriptConsole, scriptsFolder, reloadExtensions, extensionsFolder, copyExampleExtension,
+        clipMuteToggle, timePitchOffline, restoreOriginalAudio, followSessionTempo, warpOnAttacks, quantiseWarpGrid, quantiseWarpHalf, clearWarp,
+        muteSelectedTracks, selectTrackClips, soloSafeToggle, muteSafeToggle, recordSafeToggle, trackComment, duplicateTracks
     };
 }
+
+namespace tonkori::script { class Scripting; class CommandNumbers; struct ActionInfo; }
 
 //==============================================================================
 /** Example plugin-window behaviour plus the job runner Tracktion needs for renders. */
@@ -650,6 +657,33 @@ private:
     double lastAutosave = 0;
     juce::ThreadPool autosaveWriter { juce::ThreadPoolOptions{}.withThreadName ("Tonkori autosave").withNumberOfThreads (1) };
     static constexpr double autosaveIntervalMs = 60000.0;
+
+    // Scripting and Extensions (MainScripting.inc): the Actions list, macros, scripts and extensions, all run on one worker
+    std::unique_ptr<tonkori::script::CommandNumbers> actionNumbers;  // macros', scripts' and extension actions' command numbers
+    std::unique_ptr<tonkori::script::Scripting> scripting;
+    std::unique_ptr<ToolWindow> actionsWindow, scriptConsoleWindow;
+    void setUpScripting();
+    void showActionsWindow();
+    void showScriptConsole (const juce::String& scriptName = {});
+    void toggleMacroRecording();
+    juce::PopupMenu actionsMenu();
+    juce::PopupMenu extensionsMenu();
+    /** The menu commands as actions, with their IDs (script/CommandIds.inc) and the values a command can take. */
+    std::vector<tonkori::script::ActionInfo> menuActions();
+    juce::String actionIdFor (juce::CommandID);
+    /** A menu command run for a macro or a script: with values, without its dialog (where it has one). */
+    bool runCommandForScript (const tonkori::script::ActionInfo&, const juce::var& values, juce::String& error);
+    bool fillDynamicCommandInfo (juce::CommandID, juce::ApplicationCommandInfo&);
+    bool performDynamic (juce::CommandID);
+    void scriptingActionsChanged();
+    juce::var scriptSelection();
+    bool scriptSelect (const juce::var&, juce::String&);
+    juce::var askForValues (const juce::String& title, const juce::var& fields);
+    void copyExampleExtension();
+    /** The edit functions that were only in right-click menus, as commands (keys, macros, scripts). */
+    void runEditFunction (juce::CommandID);
+    void renameSelectionTo (const juce::String& name);
+    void exportMixForScript (const juce::var& values, juce::String& error);
 
     friend class Robot;
     std::unique_ptr<tonkori::testing::RobotBase> robot;      // last: goes first
