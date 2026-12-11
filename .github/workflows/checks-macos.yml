@@ -11,7 +11,7 @@ name: Memory and thread checks (macOS)
 
 on:
   push:
-    branches: [checks]
+    branches: [checks, 'checks-*']
   workflow_dispatch:
 
 permissions:
@@ -39,6 +39,9 @@ jobs:
           - name: thread-robots
             sanitizer: thread
             target: TonkoriDAW
+          - name: thread-selftest
+            sanitizer: thread
+            target: TonkoriSelfTest
           - name: plain-robots
             sanitizer: none
             target: TonkoriDAW
@@ -128,24 +131,23 @@ jobs:
           }
           set +e
           case "${{ matrix.name }}" in
+            # lane-stability: Build 52's soak crash (Beat Detective's Conform while playing, seed 52, at 290 s)
             address-robots)
-              run_robot menus 3000 --robot menus
-              run_robot chaos 1200 --robot chaos seconds=180 seed=47
-              run_robot own 1200 --robot ownprocess
-              run_robot fm 1500 --robot filemenu
-              run_robot menus2 3000 --robot menus
+              run_robot conform 1800 --robot conform seconds=900 seed=52
+              run_robot chaos52 1800 --robot chaos seconds=900 seed=52
+              run_robot conform53 1800 --robot conform seconds=900 seed=53
               ;;
             thread-robots)
-              run_robot menus 7200 --robot menus
+              run_robot conform 3600 --robot conform seconds=900 seed=52
               ;;
             plain-robots)
-              for i in 1 2 3; do run_robot menus$i 1500 --robot menus; macos_report; done
+              for i in 1 2; do run_robot conform$i 1200 --robot conform seconds=900 seed=$((51 + i)); macos_report; done
+              run_robot chaos52 1200 --robot chaos seconds=900 seed=52; macos_report
               export MallocScribble=1 MallocPreScribble=1
-              run_robot menus-scribbled 1500 --robot menus; macos_report
               # the whole heap checked every 20000 allocations (small blocks in the zone that checks them): a damaged
               # block is found near the time it was damaged, and the robot's step then names what was running
               export MallocNanoZone=0 MallocCheckHeapStart=200000 MallocCheckHeapEach=20000 MallocCheckHeapAbort=1 MallocErrorAbort=1
-              run_robot menus-heapcheck 3600 --robot menus; macos_report
+              run_robot conform-heapcheck 3600 --robot conform seconds=900 seed=52; macos_report
               ;;
           esac
           set -e
@@ -163,6 +165,9 @@ jobs:
           dsymutil "$T" -o "$T.dSYM" 2>/dev/null || true
           SAN="$RUNNER_TEMP/san"; mkdir -p "$SAN"
           export ASAN_OPTIONS="halt_on_error=0:abort_on_error=0:detect_odr_violation=0:log_path=$SAN/report"
+          export TSAN_OPTIONS="halt_on_error=0:report_signal_unsafe=0:history_size=4:suppress_equal_stacks=1:log_path=$SAN/report"
+          # lane-stability: Conform while playing for five minutes, then the fader and MTC checks
+          export TONKORI_ONLY="113,114" TONKORI_STRESS_SECONDS=300
           set +e
           "$T" > selftest.txt 2>&1; code=$?
           set -e
