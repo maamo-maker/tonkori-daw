@@ -16,7 +16,8 @@
 
     Ported from EAR's ear/core/direct_speakers/panner.py (BSD-3-Clause-Clear, Copyright (c) 2018 British Broadcasting
     Corporation and EBU), the mapping rules transcribed with their symmetric counterparts. Positions are the
-    channels' nominal ones; Tonkori's beds have no bounds and no screen edge lock.
+    channels' nominal ones. Step 3 honours an ADM channel's bounds (Speaker::bounded: the speakers inside its azimuth,
+    elevation and distance ranges, the closest one if several); Tonkori's own beds have no bounds. No screen edge lock.
 
     A matrix (bed channels by output channels) is built once per bed layout and output layout, off the audio thread;
     applying it is a multiply-add per channel pair, as for objects. */
@@ -164,6 +165,17 @@ namespace tonkori::immersive::render
         }
 
         /** The ITU layouts EAR applies the rules to (its common-definition packs). */
+        /** EAR's inside_angle_range: whether azimuth x is in the range anticlockwise from start to end, within tol. */
+        inline bool insideAngleRange (double x, double start, double end, double tol)
+        {
+            while (end - 360.0 > start) end -= 360.0;
+            while (end < start) end += 360.0;
+            const double startTol = start - tol;
+            while (x - 360.0 >= startTol) x -= 360.0;
+            while (x < startTol) x += 360.0;
+            return x <= end + tol;
+        }
+
         inline bool isItuLayout (const juce::String& bs2051)
         {
             static const juce::StringArray itu { "0+1+0", "0+2+0", "0+5+0", "2+5+0", "4+5+0", "4+5+1", "3+7+0", "4+9+0", "9+10+3", "0+7+0", "4+7+0" };
@@ -225,7 +237,7 @@ namespace tonkori::immersive::render
                 if (done) continue;
                 // 2. the speaker with its label
                 if (const int i = output.indexOf (ch.label); i >= 0 && output.speakers[(size_t) i].lfe == ch.lfe) { at (r, i) = 1.0; continue; }
-                // 3. the one speaker at its position
+                // 3. the one speaker inside its bounds (its position, when it has none); the closest if several are
                 {
                     const auto p = cart (ch.azimuth, ch.elevation, 1.0);
                     const double tol = 1e-5;
@@ -235,8 +247,10 @@ namespace tonkori::immersive::render
                     for (int i = 0; i < cols; ++i)
                     {
                         const auto& s = output.speakers[(size_t) i];
-                        const bool azOk = std::abs (std::remainder (s.azimuth - ch.azimuth, 360.0)) < tol || std::abs (s.elevation) >= 90.0 - tol;
-                        if (s.lfe != ch.lfe || ! azOk || std::abs (s.elevation - ch.elevation) >= tol || std::abs (s.distance - 1.0) >= tol) continue;
+                        const bool azOk = directspeakers::insideAngleRange (s.azimuth, ch.azMin(), ch.azMax(), tol) || std::abs (s.elevation) >= 90.0 - tol;
+                        const bool elOk = s.elevation >= ch.elMin() - tol && s.elevation <= ch.elMax() + tol;
+                        const bool distOk = s.distance >= ch.distMin() - tol && s.distance <= ch.distMax() + tol;
+                        if (s.lfe != ch.lfe || ! azOk || ! elOk || ! distOk) continue;
                         const auto q = cart (s.azimuth, s.elevation, 1.0);
                         const double d = std::sqrt ((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) + (q.z - p.z) * (q.z - p.z));
                         dist.push_back (d);

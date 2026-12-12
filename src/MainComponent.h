@@ -46,6 +46,7 @@
 #include "dsd/DsdSession.h"
 #include "ui/RecordersWindow.h"
 #include "ui/TranscriptPanel.h"
+#include "ui/ImmersiveMonitorSection.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
 #include "ui/ImmersiveLoadTest.h"
@@ -209,9 +210,20 @@ namespace Cmd
     enum : juce::CommandID { windowConfigRecall1 = 0x5b00, windowConfigStore1 = 0x5b10 };
     // Tonkori Immersive (Build 53; MainImmersive.inc): Make Bed in each of the eight presets from immMakeBed0
     enum : juce::CommandID { immMakeObject = 0x5c00, immRemove, immMonitor, immMakeBed0 = 0x5c10 };
+    // Tonkori Immersive, phase 9 in the session (Build 55; MainImmersiveAmbi.inc)
+    enum : juce::CommandID { immMakeAmbi = 0x5c20, importBFormat, exportBFormat };
+    // Tonkori Immersive stems (lane D, Build 55; 0x5c00 is Build 53's, 0x5d00 Build 56's control surfaces)
+    enum : juce::CommandID { exportImmersiveStems = 0x5e00 };
+    // Tonkori Immersive, phase 4 (Build 54; MainImmersivePanner.inc): the panner
+    enum : juce::CommandID { immPanner = 0x5c30 };
 
     // MusicXML (Build 52, lane C): numbered in lane C's block
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
+    // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
+    enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
+
+    // ADM BW64 (Tonkori Immersive phase 7, lane C): numbered in lane C's block
+    enum : juce::CommandID { importAdm = 0x5990, exportAdm };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -512,6 +524,7 @@ private:
     void midiControlSessionOpened();
     void showMidiLearn (bool startLearning);
     void showMidiClockOut();
+    void exportImmersiveStems();                      // MainImmersiveStems.inc
     std::vector<tonkori::rec::Spec> recorderSpecs();
     void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);
     void startRecorders (bool withRecord);
@@ -531,6 +544,12 @@ private:
     juce::Array<te::WaveAudioClip*> fieldGuideClips();
     // Speech-to-Text (Clip > Speech-to-Text; MainSpeech.inc)
     std::unique_ptr<ToolWindow> transcriptWindow;
+    // Tonkori Immersive's monitor section (phase 6; MainFoldown.inc)
+    std::unique_ptr<ToolWindow> immersiveMonitorWindow;
+    tonkori::ui::ImmersiveMonitorSection* immersiveMonitorSection = nullptr;     // owned by immersiveMonitorWindow
+    tonkori::immersive::engine::MonitorPlugin* immersiveMonitor (bool make);
+    void showImmersiveMonitorSection();
+    void closeImmersiveMonitorSection();
     tonkori::ui::TranscriptPanel* transcriptPanel = nullptr;
     const tonkori::speech::Model& speechModelChosen();
     void fetchSpeechModel (const tonkori::speech::Model&, std::function<void()> then);
@@ -611,6 +630,7 @@ private:
     void exportAudio();
     void importAudio();
     void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
+    void importAdm(); void importAdmFile (const juce::File&); void exportAdm(); void exportAdmTo (juce::File);   // MainAdm.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
     void showPluginList();
@@ -673,6 +693,11 @@ private:
     void makeImmersiveObjects();                                                  // Build 53: MainImmersive.inc
     void makeImmersiveBed (int presetIndex);
     void removeFromImmersive();
+    void makeImmersiveAmbisonicBed();                                             // Build 55: MainImmersiveAmbi.inc
+    void importBFormat(); void importBFormatFile (const juce::File&);
+    void exportBFormat(); void exportBFormatTo (juce::File, bool scene, int order, bool fuma);
+    void installImmersivePanner();                                                // Build 54: MainImmersivePanner.inc
+    void showImmersivePanner();
     void showImmersiveMonitor();
     juce::StringArray immersiveOutputs();
     void setImmersiveOutput (const juce::String& deviceName);

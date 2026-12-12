@@ -1117,6 +1117,7 @@ private:
                     juce::MidiFile mf;
                     return in.openedOk() && mf.readFrom (in) && mf.getNumTracks() > 0 ? juce::String() : "MIDI file missing or unreadable"; }, 2500);
 #include "RobotMusicXml.inc"
+#include "RobotAdm.inc"
         S ("Export Selected Clips as Files", [this, clipsDir]
            {
                clipsDir.createDirectory();
@@ -1382,6 +1383,7 @@ private:
         S ("Keyboard Shortcuts (Settings, tab 3)", [this] { invoke (Cmd::shortcutSettings); }, [this] { return closeWindowNamed ("Settings", 2); }, 1200);
         S ("Plug-in Manager window", [this] { invoke (Cmd::pluginList); }, [this] { return closeWindowNamed ("Plug-in"); }, 1200);
         S ("Import Video (cancelled)", [this] { answers.push_back ({ {}, true }); invoke (Cmd::importVideo); }, [] { return juce::String(); }, 1000);
+        buildImmersiveStemsSteps();                     // lane D: Tonkori Immersive stems (RobotImmersiveStems.inc)
         S ("Save on the way out", [this] { invoke (Cmd::save); }, [this] { return expectFile (current()); });
     }
 
@@ -5075,10 +5077,12 @@ private:
         buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
         buildStabilitySteps();                          // lane D: a fader drag undone and redone (RobotStability.inc)
         #include "RobotSpeech.inc"
+        #include "RobotFoldown.inc"
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
     #include "RobotMidiControl.inc"
     #include "RobotStability.inc"
+    #include "RobotImmersiveStems.inc"
 
     // build 49: the menus a right-click opens, on every surface, and an item chosen from each as a person would
     std::optional<tonkori::ui::ShownMenu> shown;
@@ -6251,6 +6255,7 @@ private:
                if (tonkori::immersive::scene::objects (*edit()).size() != 1 || tonkori::immersive::scene::beds (*edit()).size() != 1) why << "the scene does not hold them; ";
                return why;
            }, 1200);
+        #include "RobotImmersivePanner.inc"
         S ("Window > Tonkori Immersive Monitor: 5.1.4 chosen, speaker 1 trimmed -3 dB; Undo puts the trim back", [this]
            {
                invoke (Cmd::immMonitor);
@@ -6290,6 +6295,7 @@ private:
                while (tracks().size() > imTracksBefore) edit()->deleteTrack (tracks().getLast());
                return why;
            }, 1200);
+        #include "RobotImmersiveAmbi.inc"
         S ("Track > Compute Spot Mic Positions on a clap (Apply pressed): the Spot Aligner's spot is where the clap puts it", [this]
            {
                spTracksBefore = tracks().size();

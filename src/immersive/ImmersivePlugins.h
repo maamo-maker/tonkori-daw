@@ -160,6 +160,21 @@ namespace tonkori::immersive::engine
 
         te::AutomatableParameter::Ptr xParam, yParam, zParam, sizeParam;     // held: they outlive the deletion notice
 
+        /** Tests (phase 4's orbit): the position (X, Y, Z, Size) the renderer used at each grid point, in session
+            samples, written on the audio thread into arrays the message thread made, while `probe` is set. */
+        struct Probe
+        {
+            std::vector<juce::int64> sample;
+            std::vector<std::array<float, 4>> pos;
+            std::atomic<size_t> count { 0 };
+            void reserve (size_t n) { sample.assign (n, 0); pos.assign (n, {}); count.store (0); }
+        };
+        std::atomic<Probe*> probe { nullptr };
+
+        /** The panner (phase 4) is this plug-in's window; the app sets the factory (src/MainImmersivePanner.inc). */
+        static inline std::function<std::unique_ptr<te::Plugin::EditorComponent> (ObjectPlugin&)> editorFactory;
+        std::unique_ptr<te::Plugin::EditorComponent> createEditor() override { return editorFactory ? editorFactory (*this) : nullptr; }
+
         /** Message thread: the scene's metadata for this track (gain, extent, divergence, zones...); X, Y, Z and Size
             come from the parameters. */
         void refreshFromScene()
@@ -358,6 +373,13 @@ namespace tonkori::immersive::engine
             const double s = (double) sample / rate;
             auto pick = [s] (const CurveCopy& c, te::AutomatableParameter* p) { return c.empty() ? p->getCurrentValue() : c.valueAt (s); };
             const float x = pick (curves.x, xParam.get()), y = pick (curves.y, yParam.get()), z = pick (curves.z, zParam.get()), size = pick (curves.size, sizeParam.get());
+            if (auto* pr = probe.load (std::memory_order_acquire))
+                if (const auto i = pr->count.load (std::memory_order_relaxed); i < pr->sample.size())
+                {
+                    pr->sample[i] = sample;
+                    pr->pos[i] = { x, y, z, size };
+                    pr->count.store (i + 1, std::memory_order_release);
+                }
             const size_t n = prev.size();
             if (cacheValid && ! referenceEvaluation.load (std::memory_order_relaxed) && x == lastX && y == lastY && z == lastZ && size == lastSize && lastGains.size() == n)
             {

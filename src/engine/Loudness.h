@@ -32,10 +32,16 @@ namespace tonkori::loudness
     class LoudnessCore
     {
     public:
-        static constexpr int maxChannels = 8;
+        static constexpr int maxChannels = 24;           // 22.2 (Tonkori Immersive, phase 8)
 
+        /** The channel weights follow the channel count (BS.1770-5 for the preset of that size: immersive/LoudnessWeights.h). */
         void prepare (double sampleRate, int numChannels);
         void reset();
+        /** Weights for a layout given outright (one per channel; missing ones 1.0). */
+        void setWeights (const std::vector<double>& w)
+        {
+            for (int ch = 0; ch < maxChannels; ++ch) weights[(size_t) ch] = ch < (int) w.size() ? w[(size_t) ch] : 1.0;
+        }
 
         /** Calls onSubBlock (weightedMeanSquare, truePeakLinear) every 100 ms of audio. */
         template <typename Fn>
