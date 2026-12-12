@@ -1,0 +1,122 @@
+{
+  "plugin": "dyn.bridge",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Thick Drum Bus",
+      "formerly": [
+        "Drum bus: thick"
+      ],
+      "category": "Drums",
+      "description": "Fast bridge compression that fattens a drum bus; set Threshold for 3-5 dB of reduction.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": -22,
+        "ratio": 3,
+        "rec": 0,
+        "makeup": 5
+      }
+    },
+    {
+      "name": "Firm Close Vocal",
+      "formerly": [
+        "Vocal: firm and close"
+      ],
+      "category": "Vocals",
+      "description": "Holds a close-miked vocal steady and forward; ease Ratio for a softer hold.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": -24,
+        "ratio": 2,
+        "rec": 3,
+        "makeup": 5
+      }
+    },
+    {
+      "name": "Slow Glue Mix Bus",
+      "formerly": [
+        "Mix bus: slow glue"
+      ],
+      "category": "Mix Bus",
+      "description": "Slow attack and auto release for 1-2 dB of glue on the whole mix.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": -16,
+        "ratio": 0,
+        "rec": 2,
+        "makeup": 1.5
+      }
+    },
+    {
+      "name": "Held Bass",
+      "formerly": [
+        "Bass: held"
+      ],
+      "category": "Bass",
+      "description": "Keeps every bass note at one level; adjust Threshold to the playing.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": -22,
+        "ratio": 3,
+        "rec": 1,
+        "makeup": 4
+      }
+    },
+    {
+      "name": "Peak Catcher",
+      "formerly": [
+        "Limiter alone: catch the peaks"
+      ],
+      "category": "Utility",
+      "description": "Limiter stage only: catches stray peaks and leaves the rest alone.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": 0,
+        "ratio": 0,
+        "limOn": 1,
+        "limLevel": -8,
+        "limRec": 3
+      }
+    },
+    {
+      "name": "Crushed Underneath",
+      "formerly": [
+        "Parallel: crushed underneath"
+      ],
+      "category": "Drums",
+      "description": "Heavy compression blended under the dry signal for density; Mix sets how much.",
+      "basis": "parallel (New York) compression, widely documented",
+      "tags": [],
+      "values": {
+        "thr": -34,
+        "ratio": 4,
+        "rec": 0,
+        "fast": 1,
+        "makeup": 10,
+        "mix": 35
+      }
+    },
+    {
+      "name": "Clean Timing",
+      "formerly": [
+        "Clean: the timing without the tone"
+      ],
+      "category": "Starting Points",
+      "description": "The bridge compressor's timing with its colour switched off.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": -20,
+        "ratio": 2,
+        "rec": 3,
+        "color": 0,
+        "makeup": 3
+      }
+    }
+  ]
+}

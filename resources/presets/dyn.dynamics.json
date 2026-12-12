@@ -1,0 +1,126 @@
+{
+  "plugin": "dyn.dynamics",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Gentle Glue",
+      "formerly": [
+        "Gentle glue"
+      ],
+      "category": "Buses & Groups",
+      "description": "Low ratio, slow attack: holds a group together with 1-3 dB of reduction.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "c1.thr": -18,
+        "c1.ratio": 1.8,
+        "att": 20,
+        "rel": 250,
+        "knee": 10,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Vocal Leveller",
+      "formerly": [
+        "Vocal leveller"
+      ],
+      "category": "Vocals",
+      "description": "Two compressors in series plus a de-esser: the level of a lead vocal held steady.",
+      "basis": "serial compression, widely documented",
+      "tags": [],
+      "values": {
+        "c1.thr": -24,
+        "c1.ratio": 3,
+        "c2.on": 1,
+        "c2.thr": -10,
+        "c2.ratio": 8,
+        "att": 3,
+        "rel": 90,
+        "det": 1,
+        "ds.on": 1,
+        "ds.freq": 7000,
+        "ds.thr": -30
+      }
+    },
+    {
+      "name": "Tight Drum Gate",
+      "formerly": [
+        "Drum gate"
+      ],
+      "category": "Drums",
+      "description": "Gate with a filtered key: closes between hits; set Threshold just under the hits.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "g.on": 1,
+        "g.thr": -35,
+        "g.range": -60,
+        "g.hold": 40,
+        "g.rel": 80,
+        "c1.on": 0,
+        "sc.eq": 1,
+        "sc.type": 1,
+        "sc.freq": 120
+      }
+    },
+    {
+      "name": "Broadcast Dialogue",
+      "formerly": [
+        "Dialogue (broadcast)"
+      ],
+      "category": "Post & Dialogue",
+      "description": "Expander, compressor and limiter for dialogue that sits steady for broadcast.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "e.on": 1,
+        "e.thr": -50,
+        "e.ratio": 2,
+        "c1.thr": -26,
+        "c1.ratio": 2.5,
+        "l.on": 1,
+        "l.thr": -3,
+        "att": 8,
+        "rel": 180,
+        "delay": 2
+      }
+    },
+    {
+      "name": "Peak Limiter",
+      "formerly": [
+        "Peak limiter"
+      ],
+      "category": "Utility",
+      "description": "Limiter stage only, ceiling -1 dB.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "c1.on": 0,
+        "l.on": 1,
+        "l.thr": -1,
+        "att": 0.05,
+        "rel": 60,
+        "delay": 1.5,
+        "knee": 0
+      }
+    },
+    {
+      "name": "De-esser Only",
+      "formerly": [
+        "De-esser only"
+      ],
+      "category": "Vocals",
+      "description": "Only the de-esser stage, at 6.5 kHz.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "c1.on": 0,
+        "ds.on": 1,
+        "ds.freq": 6500,
+        "ds.thr": -32,
+        "ds.range": 10
+      }
+    }
+  ]
+}

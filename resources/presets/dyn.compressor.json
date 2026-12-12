@@ -1,0 +1,119 @@
+{
+  "plugin": "dyn.compressor",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Even Clear Vocal",
+      "formerly": [
+        "Vocal: even and clear"
+      ],
+      "category": "Vocals",
+      "description": "Moderate ratio, medium attack: a lead vocal held level without dulling it.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": -22,
+        "ratio": 3,
+        "knee": 10,
+        "attack": 8,
+        "release": 140,
+        "autoRel": 1,
+        "keyHp": 90
+      }
+    },
+    {
+      "name": "Steady Bass",
+      "formerly": [
+        "Bass: steady"
+      ],
+      "category": "Bass",
+      "description": "Evens out bass notes; slower attack keeps the pluck.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": -20,
+        "ratio": 4,
+        "knee": 6,
+        "attack": 25,
+        "release": 180,
+        "det": 0
+      }
+    },
+    {
+      "name": "Parallel Drum Bus",
+      "formerly": [
+        "Drum bus: parallel"
+      ],
+      "category": "Drums",
+      "description": "Hard compression mixed under the dry drums for weight; Mix sets the blend.",
+      "basis": "parallel (New York) compression, widely documented",
+      "tags": [],
+      "values": {
+        "thr": -30,
+        "ratio": 8,
+        "knee": 4,
+        "attack": 3,
+        "release": 90,
+        "mix": 40,
+        "keyHp": 120
+      }
+    },
+    {
+      "name": "Glue the Bus 2 dB",
+      "formerly": [
+        "Mix bus: 2 dB of glue"
+      ],
+      "category": "Mix Bus",
+      "description": "Low ratio, slow attack, auto release: about 2 dB of gain reduction on the mix.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": -16,
+        "ratio": 1.8,
+        "knee": 12,
+        "attack": 30,
+        "release": 250,
+        "autoRel": 1,
+        "keyHp": 60
+      }
+    },
+    {
+      "name": "Look-Ahead Peaks",
+      "formerly": [
+        "Peaks only, with look-ahead"
+      ],
+      "category": "Utility",
+      "description": "High threshold with look-ahead: touches only the loudest peaks.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": -10,
+        "ratio": 10,
+        "knee": 2,
+        "attack": 0.5,
+        "release": 60,
+        "look": 2,
+        "det": 1,
+        "autoMakeup": 0
+      }
+    },
+    {
+      "name": "Duck from the Key",
+      "formerly": [
+        "Ducking from the key"
+      ],
+      "category": "Utility",
+      "description": "Lowers this track when the key input plays: music under a voice, bass under a kick.",
+      "basis": "sidechain ducking, widely documented",
+      "tags": [],
+      "values": {
+        "thr": -30,
+        "ratio": 6,
+        "attack": 15,
+        "release": 300,
+        "keyExt": 1,
+        "autoMakeup": 0
+      }
+    }
+  ]
+}

@@ -239,21 +239,6 @@ namespace tonkori::fx
 
             std::unique_ptr<juce::Component> createPanel() override;
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Gentle glue", { { "c1.thr", -18 }, { "c1.ratio", 1.8f }, { "att", 20 }, { "rel", 250 }, { "knee", 10 }, { "auto", 1 } } },
-                    { "Vocal leveller", { { "c1.thr", -24 }, { "c1.ratio", 3 }, { "c2.on", 1 }, { "c2.thr", -10 }, { "c2.ratio", 8 }, { "att", 3 }, { "rel", 90 },
-                                          { "det", 1 }, { "ds.on", 1 }, { "ds.freq", 7000 }, { "ds.thr", -30 } } },
-                    { "Drum gate", { { "g.on", 1 }, { "g.thr", -35 }, { "g.range", -60 }, { "g.hold", 40 }, { "g.rel", 80 }, { "c1.on", 0 },
-                                     { "sc.eq", 1 }, { "sc.type", 1 }, { "sc.freq", 120 } } },
-                    { "Dialogue (broadcast)", { { "e.on", 1 }, { "e.thr", -50 }, { "e.ratio", 2 }, { "c1.thr", -26 }, { "c1.ratio", 2.5f }, { "l.on", 1 },
-                                                { "l.thr", -3 }, { "att", 8 }, { "rel", 180 }, { "delay", 2 } } },
-                    { "Peak limiter", { { "c1.on", 0 }, { "l.on", 1 }, { "l.thr", -1 }, { "att", 0.05f }, { "rel", 60 }, { "delay", 1.5f }, { "knee", 0 } } },
-                    { "De-esser only", { { "c1.on", 0 }, { "ds.on", 1 }, { "ds.freq", 6500 }, { "ds.thr", -32 }, { "ds.range", 10 } } },
-                };
-            }
-
             std::map<juce::String, std::atomic<float>*> p;
 
         private:

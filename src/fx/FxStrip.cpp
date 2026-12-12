@@ -199,19 +199,6 @@ namespace tonkori::fx
 
             std::unique_ptr<juce::Component> createPanel() override;
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Clean vocal", { { "b1.on", 1 }, { "b1.freq", 85 }, { "b2.gain", -1.5f }, { "b2.freq", 250 }, { "b3.freq", 3200 }, { "b3.gain", 2 },
-                                       { "b4.gain", 2.5f }, { "b4.freq", 11000 }, { "c.thr", -22 }, { "c.ratio", 3 }, { "c.att", 4 }, { "c.rel", 100 } } },
-                    { "Acoustic guitar", { { "b1.on", 1 }, { "b1.freq", 70 }, { "b3.freq", 400 }, { "b3.gain", -2 }, { "b3.q", 1.4f }, { "b4.gain", 2 },
-                                           { "c.thr", -20 }, { "c.ratio", 2.2f }, { "c.att", 15 }, { "c.rel", 220 } } },
-                    { "Bring up the quiet parts", { { "c.up", 1 }, { "c.thr", -30 }, { "c.ratio", 2 }, { "c.att", 10 }, { "c.rel", 300 } } },
-                    { "Kick gate", { { "c.on", 0 }, { "e.on", 1 }, { "e.thr", -30 }, { "e.ratio", 6 }, { "c.att", 0.5f }, { "c.rel", 80 },
-                                     { "sc.eq", 1 }, { "sc.type", 4 }, { "sc.freq", 150 } } },
-                };
-            }
-
             DynMeters meters;
             SpectrumTap spectrum;
             std::map<juce::String, std::atomic<float>*> p;
@@ -313,16 +300,6 @@ namespace tonkori::fx
             }
 
             std::unique_ptr<juce::Component> createPanel() override;
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Transparent master (-1 dBTP)", { { "l.thr", -1 }, { "l.tp", 1 }, { "l.rel", 150 }, { "l.off", 10 }, { "l.ant", 3 } } },
-                    { "Loud and punchy", { { "l.thr", -0.3f }, { "l.tp", 1 }, { "l.rel", 60 }, { "l.off", 3 }, { "l.vel", 120 }, { "l.ant", 1.5f } } },
-                    { "Streaming safe (-1 dBTP, slow)", { { "l.thr", -1 }, { "l.tp", 1 }, { "l.rel", 300 }, { "l.off", 30 }, { "l.ant", 5 } } },
-                    { "Broadcast bus (-3 dBTP)", { { "l.thr", -3 }, { "l.tp", 1 }, { "l.rel", 200 }, { "l.ant", 4 } } },
-                };
-            }
 
             DynMeters meters;
             SpectrumTap spectrum;

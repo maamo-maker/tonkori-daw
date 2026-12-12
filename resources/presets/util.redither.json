@@ -1,0 +1,62 @@
+{
+  "plugin": "util.redither",
+  "format": 1,
+  "presets": [
+    {
+      "name": "CD 16-Bit Moderate",
+      "formerly": [
+        "CD master (16 bit, moderate shaping)"
+      ],
+      "category": "Mastering",
+      "description": "Redither to 16 bit with moderate noise shaping.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "bits": 3,
+        "shape": 3
+      }
+    },
+    {
+      "name": "CD 16-Bit Strong",
+      "formerly": [
+        "CD master (16 bit, strong shaping)"
+      ],
+      "category": "Mastering",
+      "description": "Redither to 16 bit with strong noise shaping.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "bits": 3,
+        "shape": 4
+      }
+    },
+    {
+      "name": "16-Bit Flat TPDF",
+      "formerly": [
+        "16 bit, flat TPDF (for further processing)"
+      ],
+      "category": "Utility",
+      "description": "Flat TPDF dither to 16 bit, for files processed again later.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "bits": 3,
+        "shape": 1
+      }
+    },
+    {
+      "name": "24-Bit Delivery",
+      "formerly": [
+        "24 bit delivery (flat TPDF)"
+      ],
+      "category": "Broadcast & Delivery",
+      "description": "Flat TPDF dither to 24 bit for delivery.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "bits": 0,
+        "shape": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "plugin": "dyn.limiter",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Streaming Ceiling -1 dBTP",
+      "formerly": [
+        "Streaming master: -1 dBTP"
+      ],
+      "category": "Mastering",
+      "description": "True-peak ceiling of -1 dBTP, the margin streaming services ask for after encoding.",
+      "basis": "AES TD1008 (streaming loudness recommendation)",
+      "tags": [],
+      "values": {
+        "ceiling": -1,
+        "look": 5,
+        "release": 200,
+        "tp": 1
+      }
+    },
+    {
+      "name": "CD Ceiling -0.3 dBTP",
+      "formerly": [
+        "CD master: -0.3 dBTP"
+      ],
+      "category": "Mastering",
+      "description": "Ceiling just under full scale for 16-bit CD masters.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "ceiling": -0.3,
+        "look": 4,
+        "release": 150,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Broadcast Ceiling -2 dBTP",
+      "formerly": [
+        "Broadcast: -2 dBTP"
+      ],
+      "category": "Broadcast & Delivery",
+      "description": "Ceiling of -2 dBTP for broadcast and film deliveries that require it.",
+      "basis": "EBU R128 / ATSC A/85 practice",
+      "tags": [],
+      "values": {
+        "ceiling": -2,
+        "look": 6,
+        "release": 300,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Bus Safety Net",
+      "formerly": [
+        "Safety on a bus"
+      ],
+      "category": "Buses & Groups",
+      "description": "Catches overs on a bus; does nothing until a peak arrives.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "ceiling": -0.5,
+        "look": 2,
+        "release": 80,
+        "tp": 0
+      }
+    },
+    {
+      "name": "Loud 6 dB In",
+      "formerly": [
+        "Loud: 6 dB in"
+      ],
+      "category": "Mastering",
+      "description": "Drives 6 dB into the limiter for a loud master; listen for pumping.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "gain": 6,
+        "ceiling": -1,
+        "look": 5,
+        "release": 250,
+        "tp": 1
+      }
+    }
+  ]
+}

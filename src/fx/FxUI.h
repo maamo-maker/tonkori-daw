@@ -363,8 +363,18 @@ namespace tonkori::fx::ui
             }
 
             presets.setButtonText ("Presets");
+            presets.setComponentID ("fx.presets");
             presets.onClick = [this] { showPresetMenu(); };
             addAndMakeVisible (presets);
+            prevPreset.setTooltip ("The previous preset");
+            nextPreset.setTooltip ("The next preset");
+            prevPreset.setComponentID ("fx.presetPrev");
+            nextPreset.setComponentID ("fx.presetNext");
+            prevPreset.onClick = [this] { proc.stepPreset (-1); refreshPresetLabel(); };
+            nextPreset.onClick = [this] { proc.stepPreset (+1); refreshPresetLabel(); };
+            addAndMakeVisible (prevPreset);
+            addAndMakeVisible (nextPreset);
+            refreshPresetLabel();
             reset.setButtonText ("Reset");
             reset.setTooltip ("Every control back to its default");
             reset.onClick = [this] { proc.resetToDefaults(); };
@@ -418,7 +428,9 @@ namespace tonkori::fx::ui
             auto right = line1;
             layoutAt (scaleButton, right.removeFromRight (52)); right.removeFromRight (4);
             layoutAt (reset, right.removeFromRight (54)); right.removeFromRight (4);
-            layoutAt (presets, right.removeFromRight (70)); right.removeFromRight (8);
+            layoutAt (nextPreset, right.removeFromRight (20));
+            layoutAt (presets, right.removeFromRight (132));
+            layoutAt (prevPreset, right.removeFromRight (20)); right.removeFromRight (8);
             for (int i = 4; i >= 0; --i) { layoutAt (*slots[i], right.removeFromRight (24)); right.removeFromRight (2); }
             right.removeFromRight (6);
             layoutAt (channels, right.removeFromRight (72)); right.removeFromRight (6);
@@ -467,6 +479,7 @@ namespace tonkori::fx::ui
         InlineGain inKnob, outKnob;
         juce::OwnedArray<juce::TextButton> slots;
         juce::TextButton presets, reset, channels, scaleButton;
+        juce::TextButton prevPreset { "<" }, nextPreset { ">" };
         std::unique_ptr<juce::Component> panel;
         float scale = 1.0f;
 
@@ -500,7 +513,18 @@ namespace tonkori::fx::ui
                 slots[i]->setColour (juce::TextButton::buttonColourId, proc.quickSlotUsed (i) ? col::accent.withAlpha (0.35f) : col::panelHi);
         }
 
-        void timerCallback() override { refreshSlots(); }
+        void timerCallback() override { refreshSlots(); refreshPresetLabel(); }
+
+        /** The preset button names the preset loaded, with "*" once a setting has moved from it. */
+        void refreshPresetLabel()
+        {
+            const auto name = proc.currentPresetName();
+            const auto text = name.isEmpty() ? juce::String ("Presets") : name + (proc.currentPresetModified() ? " *" : "");
+            if (presets.getButtonText() != text) presets.setButtonText (text);
+            juce::String tip;
+            for (auto& pr : proc.factoryPresets()) if (pr.name == name) { tip = pr.description; break; }
+            presets.setTooltip (name.isEmpty() ? juce::String ("Factory presets and yours") : name + (tip.isNotEmpty() ? ": " + tip : juce::String()));
+        }
 
         void showScaleMenu()
         {
@@ -535,39 +559,182 @@ namespace tonkori::fx::ui
         void showPresetMenu()
         {
             juce::PopupMenu m;
+            const auto current = proc.currentPresetName();
+            m.addItem ("Find a Preset...", [this] { showPresetBrowser(); });
+            m.addSeparator();
             auto factory = proc.factoryPresets();
             if (! factory.empty())
             {
                 m.addSectionHeader ("Factory");
-                for (auto& pr : factory) m.addItem (pr.name, [this, pr] { proc.applyPreset (pr); });
+                juce::StringArray cats (presetCategories());
+                for (auto& pr : factory) if (! cats.contains (pr.category)) cats.add (pr.category);
+                for (auto& c : cats)
+                {
+                    juce::PopupMenu sub;
+                    for (auto& pr : factory)
+                        if (pr.category == c)
+                            sub.addItem (pr.name, true, pr.name == current, [this, pr] { proc.applyFactoryPreset (pr); refreshPresetLabel(); });
+                    if (sub.getNumItems() > 0) m.addSubMenu (c.isEmpty() ? juce::String ("Other") : c, sub);
+                }
             }
-            auto files = proc.userPresetFolder().findChildFiles (juce::File::findFiles, false, "*.tkpreset");
-            files.sort();
+            auto files = proc.userPresetFiles();
             if (! files.isEmpty())
             {
                 m.addSectionHeader ("Yours");
-                for (auto& f : files) m.addItem (f.getFileNameWithoutExtension(), [this, f] { proc.loadUserPreset (f); });
+                for (auto& f : files)
+                    m.addItem (f.getFileNameWithoutExtension(), true, f.getFileNameWithoutExtension() == current,
+                               [this, f] { proc.loadUserPreset (f); refreshPresetLabel(); });
             }
             m.addSeparator();
-            m.addItem ("Save preset...", [this]
+            m.addItem ("Save Preset As...", [this] { askToSave(); });
+            const auto mine = proc.userPresetFile (current);
+            const bool currentIsMine = current.isNotEmpty() && mine.existsAsFile();
+            m.addItem ("Rename This Preset...", currentIsMine, false, [this, mine] { askToRename (mine); });
+            m.addItem ("Delete This Preset", currentIsMine, false, [this, mine]
             {
-                auto* aw = new juce::AlertWindow ("Save preset", "Name for this setting of " + proc.info.name + ":", juce::MessageBoxIconType::NoIcon);
-                aw->addTextEditor ("name", "My preset");
-                aw->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-                aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-                tonkori::ui::focusField (*aw, "name");
-                aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
-                {
-                    if (r == 1) proc.saveUserPreset (aw->getTextEditorContents ("name").trim());
-                }), true);
+                proc.deleteUserPreset (mine);
+                proc.apvts.state.removeProperty ("tkPresetName", nullptr);
+                refreshPresetLabel();
             });
-            m.addItem ("Show presets folder", [this]
+            m.addItem ("Show Presets Folder", [this]
             {
                 auto f = proc.userPresetFolder();
                 f.createDirectory();
                 f.revealToUser();
             });
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (presets));
+        }
+
+        void askToSave()
+        {
+            auto* aw = new juce::AlertWindow ("Save Preset As", "A name for this setting of " + proc.info.name + ", and a line about it:", juce::MessageBoxIconType::NoIcon);
+            aw->addTextEditor ("name", proc.currentPresetName().isNotEmpty() ? proc.currentPresetName() : juce::String ("My Preset"), "Name");
+            aw->addTextEditor ("description", {}, "What it does (optional)");
+            aw->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            tonkori::ui::focusField (*aw, "name");
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
+            {
+                if (r == 1) proc.saveUserPreset (aw->getTextEditorContents ("name").trim(), aw->getTextEditorContents ("description").trim());
+                refreshPresetLabel();
+            }), true);
+        }
+
+        void askToRename (juce::File f)
+        {
+            auto* aw = new juce::AlertWindow ("Rename Preset", "A new name for \"" + f.getFileNameWithoutExtension() + "\":", juce::MessageBoxIconType::NoIcon);
+            aw->addTextEditor ("name", f.getFileNameWithoutExtension());
+            aw->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            tonkori::ui::focusField (*aw, "name");
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, f] (int r)
+            {
+                if (r == 1) proc.renameUserPreset (f, aw->getTextEditorContents ("name").trim());
+                refreshPresetLabel();
+            }), true);
+        }
+
+        /** Find a Preset: every preset (factory and yours) by name, category, tag or description; choosing one loads it,
+            so the arrow keys audition them; Return or a double-click closes the list. */
+        class PresetBrowser : public juce::Component, private juce::ListBoxModel, private juce::TextEditor::Listener
+        {
+        public:
+            PresetBrowser (Processor& p, std::function<void()> changed) : proc (p), onChange (std::move (changed))
+            {
+                setComponentID ("fx.presetBrowser");
+                all = proc.allPresetEntries();
+                search.setTextToShowWhenEmpty ("Search " + juce::String ((int) all.size()) + " presets", juce::Colours::grey);
+                search.addListener (this);
+                addAndMakeVisible (search);
+                list.setModel (this);
+                list.setRowHeight (22);
+                addAndMakeVisible (list);
+                about.setJustificationType (juce::Justification::topLeft);
+                about.setMinimumHorizontalScale (1.0f);
+                addAndMakeVisible (about);
+                filter();
+                setSize (420, 420);
+            }
+            void resized() override
+            {
+                auto r = getLocalBounds().reduced (8);
+                search.setBounds (r.removeFromTop (26));
+                r.removeFromTop (6);
+                about.setBounds (r.removeFromBottom (54));
+                r.removeFromBottom (6);
+                list.setBounds (r);
+            }
+            void visibilityChanged() override { if (isShowing()) search.grabKeyboardFocus(); }
+            void setQuery (const juce::String& q) { search.setText (q, juce::sendNotificationSync); }
+            int shownCount() const { return (int) shown.size(); }
+            void choose (int row) { list.selectRow (row); }
+
+        private:
+            Processor& proc;
+            std::function<void()> onChange;
+            std::vector<Processor::PresetEntry> all;
+            std::vector<int> shown;
+            juce::TextEditor search;
+            juce::ListBox list;
+            juce::Label about;
+
+            void filter()
+            {
+                shown.clear();
+                juce::StringArray words;
+                words.addTokens (search.getText().toLowerCase(), " ", "\"");
+                words.removeEmptyStrings();
+                for (int i = 0; i < (int) all.size(); ++i)
+                {
+                    const auto& e = all[(size_t) i];
+                    const auto hay = (e.name + " " + e.category + " " + e.description + " " + e.basis + " " + e.preset.tags.joinIntoString (" ")).toLowerCase();
+                    bool ok = true;
+                    for (auto& w : words) if (! hay.contains (w)) { ok = false; break; }
+                    if (ok) shown.push_back (i);
+                }
+                list.updateContent();
+                list.repaint();
+            }
+            void textEditorTextChanged (juce::TextEditor&) override { filter(); }
+            void textEditorReturnKeyPressed (juce::TextEditor&) override
+            {
+                if (! shown.empty()) { list.selectRow (juce::jmax (0, list.getSelectedRow())); close(); }
+            }
+            void textEditorEscapeKeyPressed (juce::TextEditor&) override { close(); }
+            int getNumRows() override { return (int) shown.size(); }
+            void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected) override
+            {
+                if (row < 0 || row >= (int) shown.size()) return;
+                const auto& e = all[(size_t) shown[(size_t) row]];
+                if (selected) g.fillAll (col::accent.withAlpha (0.35f));
+                g.setColour (col::text);
+                g.setFont (13.0f);
+                g.drawText (e.name, 6, 0, w - 140, h, juce::Justification::centredLeft, true);
+                g.setColour (col::text.withAlpha (0.55f));
+                g.setFont (11.0f);
+                g.drawText (e.factory ? e.category : juce::String ("Yours"), w - 134, 0, 128, h, juce::Justification::centredRight, true);
+            }
+            void selectedRowsChanged (int row) override
+            {
+                if (row < 0 || row >= (int) shown.size()) return;
+                const auto& e = all[(size_t) shown[(size_t) row]];
+                proc.loadEntry (e);
+                about.setText (e.description + (e.basis.isNotEmpty() && e.basis != "Tonkori's original set" ? "\nBasis: " + e.basis : juce::String()),
+                               juce::dontSendNotification);
+                if (onChange) onChange();
+            }
+            void listBoxItemDoubleClicked (int, const juce::MouseEvent&) override { close(); }
+            void close()
+            {
+                if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
+            }
+        };
+
+        void showPresetBrowser()
+        {
+            juce::Component::SafePointer<Editor> safe (this);
+            auto b = std::make_unique<PresetBrowser> (proc, [safe] { if (safe != nullptr) safe->refreshPresetLabel(); });
+            juce::CallOutBox::launchAsynchronously (std::move (b), presets.getScreenBounds(), nullptr);
         }
     };
 

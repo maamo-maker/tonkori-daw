@@ -1,0 +1,63 @@
+{
+  "plugin": "master.shaper",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Gentle Finish",
+      "formerly": [
+        "Gentle finish"
+      ],
+      "category": "Mastering",
+      "description": "A light finishing chain for a master.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 20,
+        "velocity": 40
+      }
+    },
+    {
+      "name": "Punch",
+      "category": "Mastering",
+      "description": "More punch in the low mids and transients.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 45,
+        "velocity": 70,
+        "mode": 1
+      }
+    },
+    {
+      "name": "Dense and Smooth",
+      "formerly": [
+        "Dense and smooth"
+      ],
+      "category": "Mastering",
+      "description": "Denser and smoother.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 60,
+        "velocity": 30,
+        "mode": 0,
+        "drive": 3
+      }
+    },
+    {
+      "name": "Wider Master",
+      "formerly": [
+        "Wider"
+      ],
+      "category": "Mastering",
+      "description": "A wider stereo image.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 25,
+        "wideOn": 1,
+        "wide": 25
+      }
+    }
+  ]
+}

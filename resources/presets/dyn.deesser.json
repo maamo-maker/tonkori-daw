@@ -1,0 +1,82 @@
+{
+  "plugin": "dyn.deesser",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Higher Voice Sibilance",
+      "formerly": [
+        "Female voice"
+      ],
+      "category": "Vocals",
+      "description": "Centred near 7-8 kHz for higher voices; lower Threshold for more.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 7500,
+        "thr": -30,
+        "range": 8
+      }
+    },
+    {
+      "name": "Lower Voice Sibilance",
+      "formerly": [
+        "Male voice"
+      ],
+      "category": "Vocals",
+      "description": "Centred near 5-6 kHz for lower voices; lower Threshold for more.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 5500,
+        "thr": -30,
+        "range": 8
+      }
+    },
+    {
+      "name": "Bright Mic Firm",
+      "formerly": [
+        "Close, bright mic: firm"
+      ],
+      "category": "Vocals",
+      "description": "Firm de-essing for a close condenser that exaggerates S and T sounds.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 6500,
+        "thr": -36,
+        "range": 14
+      }
+    },
+    {
+      "name": "Gentle Dialogue",
+      "formerly": [
+        "Dialogue: gentle, whole signal"
+      ],
+      "category": "Post & Dialogue",
+      "description": "Reduces the whole signal gently on sibilance, as dialogue editors prefer.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 5000,
+        "thr": -28,
+        "range": 5,
+        "mode": 1
+      }
+    },
+    {
+      "name": "Tame the Cymbals",
+      "formerly": [
+        "Cymbals: tame the top"
+      ],
+      "category": "Drums",
+      "description": "Catches splashy cymbal peaks on overheads without dulling the kit.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 9000,
+        "thr": -24,
+        "range": 6
+      }
+    }
+  ]
+}

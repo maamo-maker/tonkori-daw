@@ -127,18 +127,6 @@ namespace tonkori::fx
 
             std::unique_ptr<juce::Component> createPanel() override;
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Align: 1 m further", { { "time", 1000.0f / 343.0f } } },
-                    { "Slap back", { { "mode", 1 }, { "time", 110 }, { "gain", 0.45f }, { "damp", 7000 } } },
-                    { "Quarter-note echo", { { "mode", 1 }, { "sync", 1 }, { "note", 9 }, { "gain", 0.5f }, { "fb", 0.35f }, { "damp", 5000 } } },
-                    { "Dotted eighth", { { "mode", 1 }, { "sync", 1 }, { "note", 7 }, { "gain", 0.5f }, { "fb", 0.4f }, { "damp", 4500 }, { "link", 0 } } },
-                    { "Comb resonator 220 Hz", { { "mode", 2 }, { "time", 1000.0f / 220.0f }, { "gain", 0.9f } } },
-                    { "All-pass diffuser", { { "mode", 3 }, { "time", 7.3f }, { "gain", 0.6f } } },
-                };
-            }
-
             std::map<juce::String, std::atomic<float>*> p;
             double lastL = 0, lastR = 0;
 
@@ -326,16 +314,6 @@ namespace tonkori::fx
                     std::vector<juce::Component*> g;
                 };
                 return std::make_unique<Panel> (*this);
-            }
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Classic jet", { { "rate", 0.15f }, { "depth", 4 }, { "delay", 0.5f }, { "fb", 0.75f }, { "mix", 50 } } },
-                    { "Subtle motion", { { "rate", 0.3f }, { "depth", 1.5f }, { "delay", 2 }, { "fb", 0.2f }, { "mix", 35 } } },
-                    { "Negative feedback", { { "rate", 0.2f }, { "depth", 3 }, { "delay", 1 }, { "fb", -0.7f }, { "mix", 50 } } },
-                    { "Through-zero tape", { { "tz", 1 }, { "rate", 0.1f }, { "depth", 2 }, { "delay", 2 }, { "fb", 0 }, { "mix", 100 } } },
-                };
             }
 
             std::map<juce::String, std::atomic<float>*> p;

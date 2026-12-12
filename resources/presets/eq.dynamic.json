@@ -1,0 +1,89 @@
+{
+  "plugin": "eq.dynamic",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Shout Tamer 3k",
+      "formerly": [
+        "Vocal: harsh 3 kHz only when it shouts"
+      ],
+      "category": "Vocals",
+      "description": "Cuts 3 kHz only when the singer pushes; untouched when quiet.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "f3": 3200,
+        "q3": 2,
+        "t3": -32,
+        "d3": -6
+      }
+    },
+    {
+      "name": "Boom Control",
+      "formerly": [
+        "Bass: boom down on the loud notes"
+      ],
+      "category": "Bass",
+      "description": "Pulls down the low boom only on loud notes.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "type1": 0,
+        "f1": 90,
+        "q1": 1.4,
+        "t1": -24,
+        "d1": -6
+      }
+    },
+    {
+      "name": "Air on the Cymbals",
+      "formerly": [
+        "Mix: air that follows the cymbals"
+      ],
+      "category": "Mix Bus",
+      "description": "Adds air when the cymbals play, and not otherwise.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "f4": 10000,
+        "t4": -40,
+        "d4": 3
+      }
+    },
+    {
+      "name": "Body Not Boom",
+      "formerly": [
+        "Acoustic guitar: body, not boom"
+      ],
+      "category": "Guitars",
+      "description": "Keeps the body of an acoustic guitar, trims the boom when it swells.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "type1": 0,
+        "f1": 180,
+        "q1": 1.2,
+        "t1": -28,
+        "d1": -5,
+        "g3": 1.5
+      }
+    },
+    {
+      "name": "Tame the 200 Hz",
+      "formerly": [
+        "Master: tame 200 Hz build-ups"
+      ],
+      "category": "Mastering",
+      "description": "Dynamic cut at 200 Hz that only acts on build-ups.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "type1": 0,
+        "f1": 220,
+        "q1": 1,
+        "t1": -22,
+        "d1": -3
+      }
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "plugin": "master.imager",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Mono Lows 120 Hz",
+      "formerly": [
+        "Mono below 120 Hz"
+      ],
+      "category": "Mastering",
+      "description": "Everything below 120 Hz in mono; the rest untouched.",
+      "basis": "mono bass for vinyl and clubs",
+      "tags": [],
+      "values": {
+        "w1": 0,
+        "x1": 120
+      }
+    },
+    {
+      "name": "Firm Bottom Open Top",
+      "formerly": [
+        "Master: firm bottom, open top"
+      ],
+      "category": "Mastering",
+      "description": "Narrower lows, wider highs.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "w1": 0,
+        "w2": 90,
+        "w3": 115,
+        "w4": 130
+      }
+    },
+    {
+      "name": "Wider Highs",
+      "formerly": [
+        "Wider highs"
+      ],
+      "category": "Mix Bus",
+      "description": "Widens the top band only.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "w4": 140,
+        "x3": 6000
+      }
+    },
+    {
+      "name": "Narrow a Little",
+      "formerly": [
+        "Narrow everything a little"
+      ],
+      "category": "Mix Bus",
+      "description": "Every band slightly narrower.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "w1": 60,
+        "w2": 80,
+        "w3": 80,
+        "w4": 80
+      }
+    },
+    {
+      "name": "Mono Check",
+      "formerly": [
+        "Check in mono"
+      ],
+      "category": "Utility",
+      "description": "Everything in mono, to check the mix.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "w1": 0,
+        "w2": 0,
+        "w3": 0,
+        "w4": 0
+      }
+    }
+  ]
+}

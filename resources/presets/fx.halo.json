@@ -1,0 +1,110 @@
+{
+  "plugin": "fx.halo",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Piano Pedal",
+      "category": "Keys & Synths",
+      "description": "A sympathetic resonance like a held sustain pedal.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "scale": 8,
+        "low": 28,
+        "high": 96,
+        "courses": 24,
+        "sustain": 6,
+        "brightness": 55,
+        "mix": 25,
+        "detune": 1.5
+      }
+    },
+    {
+      "name": "Sitar Halo",
+      "category": "Creative",
+      "description": "Buzzing sympathetic strings around the source.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "scale": 0,
+        "low": 50,
+        "high": 86,
+        "courses": 13,
+        "sustain": 5,
+        "brightness": 90,
+        "stiffness": 10,
+        "mix": 40,
+        "detune": 4
+      }
+    },
+    {
+      "name": "Vocal Shimmer",
+      "category": "Vocals",
+      "description": "A shimmering halo above a vocal.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "low": 52,
+        "high": 96,
+        "courses": 18,
+        "sustain": 3,
+        "brightness": 75,
+        "mix": 22,
+        "duck": 40,
+        "excite": 4
+      }
+    },
+    {
+      "name": "Tuned Drums",
+      "category": "Drums",
+      "description": "Resonances tuned to the key, under the drums.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "scale": 4,
+        "low": 36,
+        "high": 72,
+        "courses": 10,
+        "sustain": 1.6,
+        "brightness": 45,
+        "mix": 30,
+        "excite": -4
+      }
+    },
+    {
+      "name": "Gamelan",
+      "category": "Creative",
+      "description": "Inharmonic metallic resonances.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "scale": 4,
+        "low": 55,
+        "high": 96,
+        "courses": 12,
+        "sustain": 8,
+        "brightness": 80,
+        "stiffness": 55,
+        "detune": 12,
+        "mix": 45
+      }
+    },
+    {
+      "name": "Harmonic Drone",
+      "category": "Creative",
+      "description": "A sustained harmonic drone from the input.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "scale": 6,
+        "low": 33,
+        "high": 81,
+        "courses": 16,
+        "sustain": 20,
+        "brightness": 50,
+        "mix": 50
+      }
+    }
+  ]
+}

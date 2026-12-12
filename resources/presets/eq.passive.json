@@ -1,0 +1,100 @@
+{
+  "plugin": "eq.passive",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Low End Tighter",
+      "formerly": [
+        "Low end: more, and tighter"
+      ],
+      "category": "Bass",
+      "description": "Boost and cut near one frequency for more low end that stays tight.",
+      "basis": "passive EQ boost-and-cut technique",
+      "tags": [],
+      "values": {
+        "lowFreq": 2,
+        "lowBoost": 5,
+        "lowAtten": 3
+      }
+    },
+    {
+      "name": "Kick Weight 30",
+      "formerly": [
+        "Kick: weight at 30"
+      ],
+      "category": "Drums",
+      "description": "Low boost at 30 Hz for kick weight.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "lowFreq": 1,
+        "lowBoost": 6,
+        "lowAtten": 2.5
+      }
+    },
+    {
+      "name": "Passive Air",
+      "formerly": [
+        "Air"
+      ],
+      "category": "Mastering",
+      "description": "A soft passive high shelf for air.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "highFreq": 5,
+        "highBoost": 3.5,
+        "bandwidth": 8
+      }
+    },
+    {
+      "name": "Passive Vocal Presence",
+      "formerly": [
+        "Vocal: presence"
+      ],
+      "category": "Vocals",
+      "description": "Mid boost for vocal presence with a gentle passive curve.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "highFreq": 2,
+        "highBoost": 3,
+        "bandwidth": 6,
+        "lowFreq": 3,
+        "lowAtten": 2
+      }
+    },
+    {
+      "name": "Soften the Top",
+      "formerly": [
+        "Soften the top"
+      ],
+      "category": "Mastering",
+      "description": "A gentle high cut to calm a bright source.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "attenFreq": 1,
+        "highAtten": 4
+      }
+    },
+    {
+      "name": "Both Ends a Little",
+      "formerly": [
+        "Master: a little of both ends"
+      ],
+      "category": "Mastering",
+      "description": "A little low and a little high on a master.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "lowFreq": 1,
+        "lowBoost": 2,
+        "highFreq": 6,
+        "highBoost": 2,
+        "bandwidth": 9,
+        "color": 30
+      }
+    }
+  ]
+}

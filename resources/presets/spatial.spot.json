@@ -1,0 +1,75 @@
+{
+  "plugin": "spatial.spot",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Soloist Front Left",
+      "formerly": [
+        "Soloist front left (AB 60 cm)"
+      ],
+      "category": "Recording & Mics",
+      "description": "A soloist front left of an AB pair 60 cm apart.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "x": -1.5,
+        "y": 4,
+        "z": -1.5
+      }
+    },
+    {
+      "name": "Woodwinds Centre ORTF",
+      "formerly": [
+        "Woodwinds centre (ORTF)"
+      ],
+      "category": "Recording & Mics",
+      "description": "Woodwinds centre of an ORTF pair.",
+      "basis": "ORTF technique",
+      "tags": [],
+      "values": {
+        "spacing": 0.17,
+        "angle": 110,
+        "pattern": 2,
+        "x": 0,
+        "y": 7,
+        "z": -2
+      }
+    },
+    {
+      "name": "Piano Right NOS",
+      "formerly": [
+        "Piano right (NOS)"
+      ],
+      "category": "Recording & Mics",
+      "description": "A piano right of a NOS pair.",
+      "basis": "NOS technique",
+      "tags": [],
+      "values": {
+        "spacing": 0.3,
+        "angle": 90,
+        "pattern": 2,
+        "x": 2.5,
+        "y": 5,
+        "z": -1.8
+      }
+    },
+    {
+      "name": "Choir Wide AB",
+      "formerly": [
+        "Stereo spot, choir (wide AB)"
+      ],
+      "category": "Recording & Mics",
+      "description": "A stereo spot on a choir with a wide AB main pair.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "spacing": 2,
+        "input": 3,
+        "width": 4,
+        "x": 0,
+        "y": 9,
+        "z": -0.5
+      }
+    }
+  ]
+}

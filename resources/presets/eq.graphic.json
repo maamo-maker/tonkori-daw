@@ -1,0 +1,53 @@
+{
+  "plugin": "eq.graphic",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Flat",
+      "category": "Starting Points",
+      "description": "Every band at 0 dB.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {}
+    },
+    {
+      "name": "Smile Curve",
+      "formerly": [
+        "Smile"
+      ],
+      "category": "Creative",
+      "description": "Lows and highs up, mids down: the classic loudness smile.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "g1.gain": 4,
+        "g2.gain": 3,
+        "g3.gain": 1.5,
+        "g5.gain": -1,
+        "g6.gain": -1.5,
+        "g7.gain": -0.5,
+        "g8.gain": 1,
+        "g9.gain": 2.5,
+        "g10.gain": 3.5
+      }
+    },
+    {
+      "name": "Telephone",
+      "category": "Creative",
+      "description": "Only the mid band: a voice through a phone line.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "g1.gain": -24,
+        "g2.gain": -24,
+        "g3.gain": -18,
+        "g4.gain": -6,
+        "g6.gain": 4,
+        "g7.gain": 6,
+        "g8.gain": -6,
+        "g9.gain": -24,
+        "g10.gain": -24
+      }
+    }
+  ]
+}

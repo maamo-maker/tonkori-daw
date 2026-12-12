@@ -1,0 +1,66 @@
+{
+  "plugin": "eq.match",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Close Match",
+      "formerly": [
+        "Close: all the way, a sixth of an octave"
+      ],
+      "category": "Mastering",
+      "description": "Matches all the way, smoothed to a sixth of an octave.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 100,
+        "smooth": 0.166667,
+        "range": 12
+      }
+    },
+    {
+      "name": "Gentle Match",
+      "formerly": [
+        "Gentle: half way, broad strokes"
+      ],
+      "category": "Mastering",
+      "description": "Half the difference, smoothed to an octave: broad strokes only.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 50,
+        "smooth": 1,
+        "range": 6
+      }
+    },
+    {
+      "name": "Colour Only",
+      "formerly": [
+        "Colour only: mids and highs"
+      ],
+      "category": "Starting Points",
+      "description": "Matches 200 Hz and up; leaves the low end alone.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 80,
+        "smooth": 0.333333,
+        "low": 200
+      }
+    },
+    {
+      "name": "Master to Reference",
+      "formerly": [
+        "Master to a reference: 60 %, a third"
+      ],
+      "category": "Mastering",
+      "description": "60 % of the difference, smoothed to a third of an octave.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 60,
+        "smooth": 0.333333,
+        "range": 6
+      }
+    }
+  ]
+}

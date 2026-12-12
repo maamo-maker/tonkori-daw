@@ -99,17 +99,6 @@ namespace tonkori::fx
 
             std::unique_ptr<juce::Component> createPanel() override { return std::make_unique<EqPanel> (*this, 220); }
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Flat", {} },
-                    { "Vocal presence", { { "b1.type", 2 }, { "b1.freq", 90 }, { "b2.gain", -2.5f }, { "b2.freq", 300 }, { "b2.q", 1.2f },
-                                          { "b3.freq", 3500 }, { "b3.gain", 2.5f }, { "b3.q", 0.9f }, { "b4.freq", 12000 }, { "b4.gain", 2.0f } } },
-                    { "Remove rumble and hum", { { "b1.type", 2 }, { "b1.freq", 45 }, { "b2.type", 1 }, { "b2.freq", 50 }, { "b2.q", 12 },
-                                                 { "b3.type", 1 }, { "b3.freq", 100 }, { "b3.q", 12 } } },
-                    { "Air", { { "b4.freq", 14000 }, { "b4.gain", 3.0f }, { "b4.q", 0.6f } } },
-                };
-            }
         };
 
         class GraphicEq : public EqProcessor
@@ -172,16 +161,6 @@ namespace tonkori::fx
                 return std::make_unique<Panel> (*this);
             }
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Flat", {} },
-                    { "Smile", { { "g1.gain", 4 }, { "g2.gain", 3 }, { "g3.gain", 1.5f }, { "g5.gain", -1 }, { "g6.gain", -1.5f }, { "g7.gain", -0.5f },
-                                 { "g8.gain", 1 }, { "g9.gain", 2.5f }, { "g10.gain", 3.5f } } },
-                    { "Telephone", { { "g1.gain", -24 }, { "g2.gain", -24 }, { "g3.gain", -18 }, { "g4.gain", -6 }, { "g6.gain", 4 }, { "g7.gain", 6 },
-                                     { "g8.gain", -6 }, { "g9.gain", -24 }, { "g10.gain", -24 } } },
-                };
-            }
         };
 
         class PrecisionEq : public EqProcessor
@@ -222,16 +201,6 @@ namespace tonkori::fx
 
             std::unique_ptr<juce::Component> createPanel() override { return std::make_unique<EqPanel> (*this, 230); }
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Flat", {} },
-                    { "Mastering polish", { { "b1.on", 1 }, { "b1.freq", 25 }, { "b1.slope", 2 }, { "b2.freq", 180 }, { "b2.gain", -0.8f }, { "b2.q", 0.8f },
-                                            { "b3.freq", 2800 }, { "b3.gain", -0.6f }, { "b3.q", 1.4f }, { "b5.freq", 11000 }, { "b5.gain", 1.2f }, { "b5.q", 0.6f } } },
-                    { "Surgical notch 60 Hz + harmonics", { { "b2.type", 5 }, { "b2.freq", 60 }, { "b2.q", 30 }, { "b3.type", 5 }, { "b3.freq", 120 }, { "b3.q", 30 },
-                                                            { "b4.type", 5 }, { "b4.freq", 180 }, { "b4.q", 30 }, { "b5.on", 0 } } },
-                };
-            }
         };
     }
 

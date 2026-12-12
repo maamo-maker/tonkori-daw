@@ -1,0 +1,90 @@
+{
+  "plugin": "strip.channel",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Clean Vocal Strip",
+      "formerly": [
+        "Clean vocal"
+      ],
+      "category": "Vocals",
+      "description": "Low cut, light compression and presence for a vocal.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 85,
+        "b2.gain": -1.5,
+        "b2.freq": 250,
+        "b3.freq": 3200,
+        "b3.gain": 2,
+        "b4.gain": 2.5,
+        "b4.freq": 11000,
+        "c.thr": -22,
+        "c.ratio": 3,
+        "c.att": 4,
+        "c.rel": 100
+      }
+    },
+    {
+      "name": "Acoustic Guitar Strip",
+      "formerly": [
+        "Acoustic guitar"
+      ],
+      "category": "Guitars",
+      "description": "Low cut and gentle compression for acoustic guitar.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 70,
+        "b3.freq": 400,
+        "b3.gain": -2,
+        "b3.q": 1.4,
+        "b4.gain": 2,
+        "c.thr": -20,
+        "c.ratio": 2.2,
+        "c.att": 15,
+        "c.rel": 220
+      }
+    },
+    {
+      "name": "Lift the Quiet Parts",
+      "formerly": [
+        "Bring up the quiet parts"
+      ],
+      "category": "Starting Points",
+      "description": "Upward levelling that brings up quiet passages.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "c.up": 1,
+        "c.thr": -30,
+        "c.ratio": 2,
+        "c.att": 10,
+        "c.rel": 300
+      }
+    },
+    {
+      "name": "Kick Gate",
+      "formerly": [
+        "Kick gate"
+      ],
+      "category": "Drums",
+      "description": "A gate tuned for a kick drum.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "c.on": 0,
+        "e.on": 1,
+        "e.thr": -30,
+        "e.ratio": 6,
+        "c.att": 0.5,
+        "c.rel": 80,
+        "sc.eq": 1,
+        "sc.type": 4,
+        "sc.freq": 150
+      }
+    }
+  ]
+}

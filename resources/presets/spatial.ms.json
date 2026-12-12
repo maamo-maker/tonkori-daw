@@ -1,0 +1,60 @@
+{
+  "plugin": "spatial.ms",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Encode LR to MS",
+      "formerly": [
+        "Encode"
+      ],
+      "category": "Utility",
+      "description": "Left-right in, mid-side out.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {}
+    },
+    {
+      "name": "Decode MS to LR",
+      "formerly": [
+        "Decode",
+        "MS mic: mid on left, side on right",
+        "MS Mic Pair"
+      ],
+      "category": "Recording & Mics",
+      "description": "Mid-side in, left-right out; also an MS mic pair recorded mid left, side right.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1
+      }
+    },
+    {
+      "name": "Decode Wider +3 dB",
+      "formerly": [
+        "Decode, wider (+3 dB side)"
+      ],
+      "category": "Recording & Mics",
+      "description": "Mid-side decode with the side 3 dB up.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "side": 3
+      }
+    },
+    {
+      "name": "Decode Mono",
+      "formerly": [
+        "Decode, mono (no side)"
+      ],
+      "category": "Utility",
+      "description": "Mid only: the mono fold of a mid-side pair.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "side": -48
+      }
+    }
+  ]
+}

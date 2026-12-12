@@ -1,0 +1,60 @@
+{
+  "plugin": "eq.precision",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Flat",
+      "category": "Starting Points",
+      "description": "Every band at 0 dB.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {}
+    },
+    {
+      "name": "Mastering Polish",
+      "formerly": [
+        "Mastering polish"
+      ],
+      "category": "Mastering",
+      "description": "Gentle low shelf, slight low-mid dip, soft air: a starting curve for a master.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 25,
+        "b1.slope": 2,
+        "b2.freq": 180,
+        "b2.gain": -0.8,
+        "b2.q": 0.8,
+        "b3.freq": 2800,
+        "b3.gain": -0.6,
+        "b3.q": 1.4,
+        "b5.freq": 11000,
+        "b5.gain": 1.2,
+        "b5.q": 0.6
+      }
+    },
+    {
+      "name": "Hum Notches 60 Hz",
+      "formerly": [
+        "Surgical notch 60 Hz + harmonics"
+      ],
+      "category": "Utility",
+      "description": "Narrow notches at 60 Hz and its harmonics for mains hum.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b2.type": 5,
+        "b2.freq": 60,
+        "b2.q": 30,
+        "b3.type": 5,
+        "b3.freq": 120,
+        "b3.q": 30,
+        "b4.type": 5,
+        "b4.freq": 180,
+        "b4.q": 30,
+        "b5.on": 0
+      }
+    }
+  ]
+}

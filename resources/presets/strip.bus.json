@@ -1,0 +1,74 @@
+{
+  "plugin": "strip.bus",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Transparent Master",
+      "formerly": [
+        "Transparent master (-1 dBTP)"
+      ],
+      "category": "Mastering",
+      "description": "Clean bus processing to a -1 dBTP ceiling.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "l.thr": -1,
+        "l.tp": 1,
+        "l.rel": 150,
+        "l.off": 10,
+        "l.ant": 3
+      }
+    },
+    {
+      "name": "Loud and Punchy",
+      "formerly": [
+        "Loud and punchy"
+      ],
+      "category": "Mastering",
+      "description": "More compression and saturation for a loud, punchy bus.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "l.thr": -0.3,
+        "l.tp": 1,
+        "l.rel": 60,
+        "l.off": 3,
+        "l.vel": 120,
+        "l.ant": 1.5
+      }
+    },
+    {
+      "name": "Streaming Safe",
+      "formerly": [
+        "Streaming safe (-1 dBTP, slow)"
+      ],
+      "category": "Broadcast & Delivery",
+      "description": "Slow, safe settings to -1 dBTP for streaming.",
+      "basis": "AES TD1008",
+      "tags": [],
+      "values": {
+        "l.thr": -1,
+        "l.tp": 1,
+        "l.rel": 300,
+        "l.off": 30,
+        "l.ant": 5
+      }
+    },
+    {
+      "name": "Broadcast Bus",
+      "formerly": [
+        "Broadcast bus (-3 dBTP)"
+      ],
+      "category": "Broadcast & Delivery",
+      "description": "Broadcast-safe bus to -3 dBTP.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "l.thr": -3,
+        "l.tp": 1,
+        "l.rel": 200,
+        "l.ant": 4
+      }
+    }
+  ]
+}

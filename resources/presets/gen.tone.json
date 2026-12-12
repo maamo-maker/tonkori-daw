@@ -1,0 +1,63 @@
+{
+  "plugin": "gen.tone",
+  "format": 1,
+  "presets": [
+    {
+      "name": "1 kHz -18 dBFS",
+      "formerly": [
+        "1 kHz at -18 dBFS (EBU R68)"
+      ],
+      "category": "Test & Alignment",
+      "description": "Alignment tone at -18 dBFS, the EBU reference level.",
+      "basis": "EBU R68",
+      "tags": [],
+      "values": {
+        "freq": 1000,
+        "level": -18
+      }
+    },
+    {
+      "name": "1 kHz -20 dBFS",
+      "formerly": [
+        "1 kHz at -20 dBFS (SMPTE RP155)"
+      ],
+      "category": "Test & Alignment",
+      "description": "Alignment tone at -20 dBFS, the SMPTE reference level.",
+      "basis": "SMPTE RP155",
+      "tags": [],
+      "values": {
+        "freq": 1000,
+        "level": -20
+      }
+    },
+    {
+      "name": "EBU Stereo Ident",
+      "formerly": [
+        "EBU stereo ident"
+      ],
+      "category": "Test & Alignment",
+      "description": "The EBU stereo ident: left interrupted, right continuous.",
+      "basis": "EBU Tech 3304",
+      "tags": [],
+      "values": {
+        "freq": 1000,
+        "level": -18,
+        "ident": 1
+      }
+    },
+    {
+      "name": "A440 -12 dBFS",
+      "formerly": [
+        "440 Hz at -12 dBFS"
+      ],
+      "category": "Test & Alignment",
+      "description": "A 440 Hz tone at -12 dBFS for tuning.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 440,
+        "level": -12
+      }
+    }
+  ]
+}

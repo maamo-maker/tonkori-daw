@@ -1,0 +1,95 @@
+{
+  "plugin": "gen.function",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Pink Noise -20 dBFS",
+      "formerly": [
+        "Pink noise -20 dBFS RMS"
+      ],
+      "category": "Test & Alignment",
+      "description": "Pink noise at -20 dBFS RMS for speaker and room alignment.",
+      "basis": "SMPTE RP200 / ISO 2969 practice",
+      "tags": [],
+      "values": {
+        "wave": 6,
+        "level": -20
+      }
+    },
+    {
+      "name": "White Noise -20 dBFS",
+      "formerly": [
+        "White noise -20 dBFS RMS"
+      ],
+      "category": "Test & Alignment",
+      "description": "White noise at -20 dBFS RMS.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "wave": 5,
+        "level": -20
+      }
+    },
+    {
+      "name": "Sweep 20 Hz-20 kHz",
+      "formerly": [
+        "Sweep 20 Hz - 20 kHz, 10 s"
+      ],
+      "category": "Test & Alignment",
+      "description": "A 10 s logarithmic sweep from 20 Hz to 20 kHz.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "wave": 7,
+        "freq": 20,
+        "f2": 20000,
+        "dur": 10,
+        "level": -12
+      }
+    },
+    {
+      "name": "Square 100 Hz",
+      "category": "Test & Alignment",
+      "description": "A 100 Hz square wave.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "wave": 1,
+        "freq": 100,
+        "level": -12
+      }
+    },
+    {
+      "name": "LTC 25 fps 10:00",
+      "formerly": [
+        "LTC 25 fps from 10:00:00:00"
+      ],
+      "category": "Test & Alignment",
+      "description": "Linear timecode at 25 fps, starting 10:00:00:00.",
+      "basis": "SMPTE ST 12-1",
+      "tags": [],
+      "values": {
+        "wave": 8,
+        "fps": 1,
+        "offset": 10,
+        "level": -18
+      }
+    },
+    {
+      "name": "LTC 29.97 DF 01:00",
+      "formerly": [
+        "LTC 29.97 drop from 01:00:00;00"
+      ],
+      "category": "Test & Alignment",
+      "description": "Linear timecode at 29.97 fps drop frame, starting 01:00:00;00.",
+      "basis": "SMPTE ST 12-1",
+      "tags": [],
+      "values": {
+        "wave": 8,
+        "fps": 2,
+        "offset": 1,
+        "level": -18
+      }
+    }
+  ]
+}

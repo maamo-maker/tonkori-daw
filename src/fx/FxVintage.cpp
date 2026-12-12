@@ -175,19 +175,6 @@ namespace tonkori::fx
                 return panel;
             }
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Drum bus: thick", { { "thr", -22 }, { "ratio", 3 }, { "rec", 0 }, { "makeup", 5 } } },
-                    { "Vocal: firm and close", { { "thr", -24 }, { "ratio", 2 }, { "rec", 3 }, { "makeup", 5 } } },
-                    { "Mix bus: slow glue", { { "thr", -16 }, { "ratio", 0 }, { "rec", 2 }, { "makeup", 1.5f } } },
-                    { "Bass: held", { { "thr", -22 }, { "ratio", 3 }, { "rec", 1 }, { "makeup", 4 } } },
-                    { "Limiter alone: catch the peaks", { { "thr", 0 }, { "ratio", 0 }, { "limOn", 1 }, { "limLevel", -8 }, { "limRec", 3 } } },
-                    { "Parallel: crushed underneath", { { "thr", -34 }, { "ratio", 4 }, { "rec", 0 }, { "fast", 1 }, { "makeup", 10 }, { "mix", 35 } } },
-                    { "Clean: the timing without the tone", { { "thr", -20 }, { "ratio", 2 }, { "rec", 3 }, { "color", 0 }, { "makeup", 3 } } },
-                };
-            }
-
         private:
             std::array<Recovery, maxChannels> comp, lim;
             std::array<Tone, maxChannels> tone;
@@ -315,19 +302,6 @@ namespace tonkori::fx
                 return panel;
             }
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Mix bus: slow breath", { { "thr", -14 }, { "time", 2 }, { "curve", 10 } } },
-                    { "Master: follows the program", { { "thr", -12 }, { "time", 4 }, { "curve", 12 }, { "color", 60 } } },
-                    { "Master: long program, hands off", { { "thr", -12 }, { "time", 5 }, { "curve", 12 }, { "color", 60 } } },
-                    { "Vocal: forward", { { "input", 4 }, { "thr", -18 }, { "time", 1 }, { "curve", 8 } } },
-                    { "Drums: grab and let go", { { "input", 6 }, { "thr", -16 }, { "time", 0 }, { "curve", 5 } } },
-                    { "Mid-Side: hold the middle", { { "thr", -16 }, { "time", 2 }, { "mode", 2 }, { "curve", 9 } } },
-                    { "Tone only: through the valves", { { "thr", 0 }, { "input", 3 }, { "output", -3 } } },
-                };
-            }
-
         private:
             struct Stage { double a = 0, b = 0, c = 0; };
             std::array<Stage, maxChannels> stage;
@@ -437,18 +411,6 @@ namespace tonkori::fx
                 panel->setKnobSize (88, 100);
                 panel->setDisplay (std::make_unique<NeedleMeter> ([pp = panel.get()] { return -pp->reduction(); }), SectionPanel::Display::right, 200);
                 return panel;
-            }
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Vocal: level it, leave it alone", { { "reduction", 45 }, { "gain", 5 } } },
-                    { "Vocal: bright singer", { { "reduction", 45 }, { "gain", 5 }, { "emph", 60 } } },
-                    { "Bass: even", { { "reduction", 55 }, { "gain", 6 } } },
-                    { "Acoustic guitar: gentle", { { "reduction", 30 }, { "gain", 3 } } },
-                    { "Limit: firm", { { "reduction", 50 }, { "gain", 5 }, { "mode", 1 } } },
-                    { "Parallel: weight under the take", { { "reduction", 75 }, { "gain", 12 }, { "mix", 40 } } },
-                };
             }
 
         private:
@@ -580,18 +542,6 @@ namespace tonkori::fx
                 panel->setDisplay (std::make_unique<ResponseView> ([this] (double hz) { return responseDb (design (values(), sampleRate), hz, sampleRate); }, 20.0f),
                                    SectionPanel::Display::top, 150);
                 return panel;
-            }
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Low end: more, and tighter", { { "lowFreq", 2 }, { "lowBoost", 5 }, { "lowAtten", 3 } } },
-                    { "Kick: weight at 30", { { "lowFreq", 1 }, { "lowBoost", 6 }, { "lowAtten", 2.5f } } },
-                    { "Air", { { "highFreq", 5 }, { "highBoost", 3.5f }, { "bandwidth", 8 } } },
-                    { "Vocal: presence", { { "highFreq", 2 }, { "highBoost", 3 }, { "bandwidth", 6 }, { "lowFreq", 3 }, { "lowAtten", 2 } } },
-                    { "Soften the top", { { "attenFreq", 1 }, { "highAtten", 4 } } },
-                    { "Master: a little of both ends", { { "lowFreq", 1 }, { "lowBoost", 2 }, { "highFreq", 6 }, { "highBoost", 2 }, { "bandwidth", 9 }, { "color", 30 } } },
-                };
             }
 
         private:
@@ -839,31 +789,21 @@ namespace tonkori::fx
                 return panel;
             }
 
+            /** The Desk's presets (resources/presets/strip.desk.json). A module keeps the presets' settings that are its
+                own, and the presets that still say something, after any presets in its own file. */
             std::vector<Preset> factoryPresets() const override
             {
-                auto all = allPresets();
+                auto all = libraryPresets ("strip.desk");
                 if (part == Part::all) return all;
-                // a module keeps the presets' settings that are its own, and the presets that still say something
-                std::vector<Preset> out;
+                auto out = libraryPresets (Processor::info.id);
                 for (auto& pr : all)
                 {
-                    Preset q { pr.name, {} };
+                    Preset q = pr;
+                    q.values.clear();
                     for (auto& kv : pr.values) if (apvts.getParameter (kv.first) != nullptr) q.values.insert (kv);
                     if (! q.values.empty()) out.push_back (q);
                 }
                 return out;
-            }
-
-            std::vector<Preset> allPresets() const
-            {
-                return {
-                    { "Vocal", { { "hp", 90 }, { "lmGain", -2.5f }, { "lmFreq", 350 }, { "hmGain", 2.5f }, { "hmFreq", 3500 }, { "hfGain", 2 }, { "hfFreq", 10000 }, { "cRatio", 3 }, { "cThr", -20 }, { "cRel", 250 } } },
-                    { "Kick", { { "hp", 30 }, { "lfGain", 4 }, { "lfFreq", 60 }, { "lmGain", -5 }, { "lmFreq", 380 }, { "lmQ", 1.6f }, { "hmGain", 4 }, { "hmFreq", 4000 }, { "cRatio", 4 }, { "cThr", -16 }, { "cRel", 150 }, { "gThr", -32 }, { "gRange", 18 }, { "gRel", 180 }, { "gFast", 1 }, { "gGate", 1 } } },
-                    { "Snare", { { "hp", 80 }, { "lfGain", 3 }, { "lfFreq", 200 }, { "lfBell", 1 }, { "hmGain", 3 }, { "hmFreq", 5000 }, { "hfGain", 3 }, { "hfFreq", 10000 }, { "cRatio", 4 }, { "cThr", -14 }, { "cRel", 120 }, { "cFast", 1 } } },
-                    { "Bass", { { "hp", 35 }, { "lfGain", 2 }, { "lfFreq", 80 }, { "lmGain", -3 }, { "lmFreq", 250 }, { "hmGain", 2.5f }, { "hmFreq", 900 }, { "lp", 8000 }, { "cRatio", 4 }, { "cThr", -20 }, { "cRel", 400 } } },
-                    { "Toms: gated", { { "hp", 60 }, { "lmGain", -4 }, { "lmFreq", 400 }, { "hmGain", 3 }, { "hmFreq", 3500 }, { "gThr", -30 }, { "gRange", 30 }, { "gRel", 350 }, { "gFast", 1 }, { "gGate", 1 } } },
-                    { "Dialogue: clean up", { { "hp", 80 }, { "lmGain", -2 }, { "lmFreq", 300 }, { "hmGain", 2 }, { "hmFreq", 3000 }, { "gThr", -48 }, { "gRange", 10 }, { "gRel", 400 }, { "cRatio", 2.5f }, { "cThr", -22 }, { "cRel", 300 } } },
-                };
             }
 
         private:

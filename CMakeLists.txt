@@ -59,6 +59,7 @@ set(TONKORI_ENGINE_SOURCES
     src/hw/TotalMix.cpp
     src/video/Video.cpp
     src/fx/FxRegistry.cpp
+    src/fx/FxPresets.cpp
     src/fx/FxEq.cpp
     src/fx/FxDynamics.cpp
     src/fx/FxStrip.cpp
@@ -133,6 +134,10 @@ target_compile_options(tonkori_mysofa PRIVATE -w)
 juce_add_binary_data(TonkoriHrtf NAMESPACE TonkoriHrtf HEADER_NAME TonkoriHrtf.h
     SOURCES resources/hrtf/TH-Koeln-KU100-L2354.sofa)
 set_target_properties(TonkoriHrtf PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# Build 57: every built-in plug-in's factory presets, one file each (docs/PRESETS.md)
+file(GLOB TONKORI_PRESET_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/*.json)
+juce_add_binary_data(TonkoriPresets NAMESPACE TonkoriPresets HEADER_NAME TonkoriPresets.h SOURCES ${TONKORI_PRESET_FILES})
+set_target_properties(TonkoriPresets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Stem separation: demucs.cpp (MIT) on Eigen (MPL-2.0), pinned in deps.lock. Built optimised even in
 # debug builds (the network is unusably slow otherwise). On the Mac, Eigen's matrix products go to
@@ -242,6 +247,7 @@ function(tonkori_configure target)
         tonkori_demucs
         tonkori_mysofa
         TonkoriHrtf
+        TonkoriPresets
         whisper
         z)
     if (APPLE)

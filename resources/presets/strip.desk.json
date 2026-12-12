@@ -1,0 +1,148 @@
+{
+  "plugin": "strip.desk",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Desk Vocal",
+      "formerly": [
+        "Vocal"
+      ],
+      "category": "Vocals",
+      "description": "High-pass, low-mid dip, presence and air, 3:1 compression: a console vocal.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hp": 90,
+        "lmGain": -2.5,
+        "lmFreq": 350,
+        "hmGain": 2.5,
+        "hmFreq": 3500,
+        "hfGain": 2,
+        "hfFreq": 10000,
+        "cRatio": 3,
+        "cThr": -20,
+        "cRel": 250
+      }
+    },
+    {
+      "name": "Desk Kick",
+      "formerly": [
+        "Kick"
+      ],
+      "category": "Drums",
+      "description": "Weight at 60 Hz, boxiness out at 380 Hz, click at 4 kHz, compression and a gate.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hp": 30,
+        "lfGain": 4,
+        "lfFreq": 60,
+        "lmGain": -5,
+        "lmFreq": 380,
+        "lmQ": 1.6,
+        "hmGain": 4,
+        "hmFreq": 4000,
+        "cRatio": 4,
+        "cThr": -16,
+        "cRel": 150,
+        "gThr": -32,
+        "gRange": 18,
+        "gRel": 180,
+        "gFast": 1,
+        "gGate": 1
+      }
+    },
+    {
+      "name": "Desk Snare",
+      "formerly": [
+        "Snare"
+      ],
+      "category": "Drums",
+      "description": "Body at 200 Hz, crack at 5 kHz, air, and 4:1 compression.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hp": 80,
+        "lfGain": 3,
+        "lfFreq": 200,
+        "lfBell": 1,
+        "hmGain": 3,
+        "hmFreq": 5000,
+        "hfGain": 3,
+        "hfFreq": 10000,
+        "cRatio": 4,
+        "cThr": -14,
+        "cRel": 120,
+        "cFast": 1
+      }
+    },
+    {
+      "name": "Desk Bass",
+      "formerly": [
+        "Bass"
+      ],
+      "category": "Bass",
+      "description": "Low lift, 250 Hz mud out, 900 Hz definition, low-pass at 8 kHz, compression.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hp": 35,
+        "lfGain": 2,
+        "lfFreq": 80,
+        "lmGain": -3,
+        "lmFreq": 250,
+        "hmGain": 2.5,
+        "hmFreq": 900,
+        "lp": 8000,
+        "cRatio": 4,
+        "cThr": -20,
+        "cRel": 400
+      }
+    },
+    {
+      "name": "Gated Toms",
+      "formerly": [
+        "Toms: gated"
+      ],
+      "category": "Drums",
+      "description": "Low-mid cut and attack lift with a fast gate that closes between hits.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hp": 60,
+        "lmGain": -4,
+        "lmFreq": 400,
+        "hmGain": 3,
+        "hmFreq": 3500,
+        "gThr": -30,
+        "gRange": 30,
+        "gRel": 350,
+        "gFast": 1,
+        "gGate": 1
+      }
+    },
+    {
+      "name": "Desk Dialogue Clean-Up",
+      "formerly": [
+        "Dialogue: clean up"
+      ],
+      "category": "Post & Dialogue",
+      "description": "High-pass, low-mid dip, presence, a gentle gate and 2.5:1 compression for dialogue.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hp": 80,
+        "lmGain": -2,
+        "lmFreq": 300,
+        "hmGain": 2,
+        "hmFreq": 3000,
+        "gThr": -48,
+        "gRange": 10,
+        "gRel": 400,
+        "cRatio": 2.5,
+        "cThr": -22,
+        "cRel": 300
+      }
+    }
+  ]
+}

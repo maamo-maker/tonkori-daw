@@ -1,0 +1,116 @@
+{
+  "plugin": "dyn.valve",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Slow Breathing Bus",
+      "formerly": [
+        "Mix bus: slow breath"
+      ],
+      "category": "Mix Bus",
+      "description": "Slow valve compression that breathes with the mix.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": -14,
+        "time": 2,
+        "curve": 10
+      }
+    },
+    {
+      "name": "Program Follower",
+      "formerly": [
+        "Master: follows the program"
+      ],
+      "category": "Mastering",
+      "description": "Program-dependent release for a master that moves with the music.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": -12,
+        "time": 4,
+        "curve": 12,
+        "color": 60
+      }
+    },
+    {
+      "name": "Hands Off Master",
+      "formerly": [
+        "Master: long program, hands off"
+      ],
+      "category": "Mastering",
+      "description": "Very slow release for long programmes: levels without pumping.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": -12,
+        "time": 5,
+        "curve": 12,
+        "color": 60
+      }
+    },
+    {
+      "name": "Forward Vocal",
+      "formerly": [
+        "Vocal: forward"
+      ],
+      "category": "Vocals",
+      "description": "Valve compression that brings a vocal forward with a little colour.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "input": 4,
+        "thr": -18,
+        "time": 1,
+        "curve": 8
+      }
+    },
+    {
+      "name": "Grab and Let Go",
+      "formerly": [
+        "Drums: grab and let go"
+      ],
+      "category": "Drums",
+      "description": "Faster time constants that grab hits and release quickly.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "input": 6,
+        "thr": -16,
+        "time": 0,
+        "curve": 5
+      }
+    },
+    {
+      "name": "Hold the Middle",
+      "formerly": [
+        "Mid-Side: hold the middle"
+      ],
+      "category": "Mastering",
+      "description": "Mid-Side: compresses the centre more than the sides.",
+      "basis": "mid-side mastering practice",
+      "tags": [],
+      "values": {
+        "thr": -16,
+        "time": 2,
+        "mode": 2,
+        "curve": 9
+      }
+    },
+    {
+      "name": "Through the Valves",
+      "formerly": [
+        "Tone only: through the valves"
+      ],
+      "category": "Creative",
+      "description": "No compression: only the colour of the valve stage.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "thr": 0,
+        "input": 3,
+        "output": -3
+      }
+    }
+  ]
+}

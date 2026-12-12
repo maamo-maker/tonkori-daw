@@ -90,22 +90,6 @@ namespace tonkori::fx
                 return l;
             }
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Concert Hall", { { "size", 140 }, { "decay", 2.6f }, { "lowMult", 1.3f }, { "highMult", 0.45f }, { "predelay", 28 }, { "early", -6 }, { "diffusion", 80 } } },
-                    { "Large Hall",   { { "size", 220 }, { "decay", 4.2f }, { "lowMult", 1.4f }, { "highMult", 0.4f }, { "predelay", 45 }, { "early", -8 }, { "diffusion", 85 } } },
-                    { "Chamber",      { { "size", 70 }, { "decay", 1.4f }, { "lowMult", 1.1f }, { "highMult", 0.6f }, { "predelay", 12 }, { "early", -3 }, { "diffusion", 70 } } },
-                    { "Studio Room",  { { "size", 40 }, { "decay", 0.6f }, { "lowMult", 1.0f }, { "highMult", 0.7f }, { "predelay", 4 }, { "early", 0 }, { "diffusion", 60 }, { "modulation", 10 } } },
-                    { "Plate",        { { "size", 60 }, { "decay", 2.0f }, { "lowMult", 0.8f }, { "highMult", 0.9f }, { "predelay", 0 }, { "early", -60 }, { "diffusion", 100 }, { "modulation", 45 }, { "lowCut", 120 } } },
-                    { "Vocal Plate",  { { "size", 55 }, { "decay", 1.6f }, { "lowMult", 0.7f }, { "highMult", 0.85f }, { "predelay", 35 }, { "early", -60 }, { "diffusion", 100 }, { "modulation", 40 }, { "lowCut", 180 } } },
-                    { "Drum Room",    { { "size", 50 }, { "decay", 0.8f }, { "lowMult", 0.9f }, { "highMult", 0.55f }, { "predelay", 2 }, { "early", 2 }, { "diffusion", 55 }, { "modulation", 5 } } },
-                    { "Cathedral",    { { "size", 250 }, { "decay", 7.5f }, { "lowMult", 1.6f }, { "highMult", 0.35f }, { "predelay", 70 }, { "early", -10 }, { "diffusion", 90 }, { "modulation", 25 } } },
-                    { "Ambience",     { { "size", 30 }, { "decay", 0.35f }, { "highMult", 0.8f }, { "predelay", 0 }, { "early", 3 }, { "late", -6 }, { "diffusion", 50 } } },
-                    { "Infinite",     { { "size", 180 }, { "decay", 30 }, { "freeze", 1 }, { "modulation", 50 }, { "mix", 50 } } },
-                };
-            }
-
             void prepare (double r, int, int) override { fdn.prepare (r); applyParams(); }
             void resetState() override { fdn.reset(); }
             double getTailLengthSeconds() const override { return fdn.tailSeconds(); }
@@ -652,18 +636,6 @@ namespace tonkori::fx
             }
 
             static juce::String noteText (int m) { return keyNames()[((m % 12) + 12) % 12] + juce::String (m / 12 - 1); }
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Piano Pedal",    { { "scale", 8 }, { "low", 28 }, { "high", 96 }, { "courses", 24 }, { "sustain", 6 }, { "brightness", 55 }, { "mix", 25 }, { "detune", 1.5f } } },
-                    { "Sitar Halo",     { { "scale", 0 }, { "low", 50 }, { "high", 86 }, { "courses", 13 }, { "sustain", 5 }, { "brightness", 90 }, { "stiffness", 10 }, { "mix", 40 }, { "detune", 4 } } },
-                    { "Vocal Shimmer",  { { "mode", 1 }, { "low", 52 }, { "high", 96 }, { "courses", 18 }, { "sustain", 3 }, { "brightness", 75 }, { "mix", 22 }, { "duck", 40 }, { "excite", 4 } } },
-                    { "Tuned Drums",    { { "scale", 4 }, { "low", 36 }, { "high", 72 }, { "courses", 10 }, { "sustain", 1.6f }, { "brightness", 45 }, { "mix", 30 }, { "excite", -4 } } },
-                    { "Gamelan",        { { "scale", 4 }, { "low", 55 }, { "high", 96 }, { "courses", 12 }, { "sustain", 8 }, { "brightness", 80 }, { "stiffness", 55 }, { "detune", 12 }, { "mix", 45 } } },
-                    { "Harmonic Drone", { { "scale", 6 }, { "low", 33 }, { "high", 81 }, { "courses", 16 }, { "sustain", 20 }, { "brightness", 50 }, { "mix", 50 } } },
-                };
-            }
 
             void prepare (double r, int, int) override
             {

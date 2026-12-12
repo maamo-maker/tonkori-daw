@@ -1,0 +1,93 @@
+{
+  "plugin": "dyn.opto",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Set and Forget Vocal",
+      "formerly": [
+        "Vocal: level it, leave it alone"
+      ],
+      "category": "Vocals",
+      "description": "Smooth optical levelling of a lead vocal: set Peak Reduction for 3-6 dB.",
+      "basis": "optical levelling amplifier practice",
+      "tags": [],
+      "values": {
+        "reduction": 45,
+        "gain": 5
+      }
+    },
+    {
+      "name": "Bright Singer",
+      "formerly": [
+        "Vocal: bright singer"
+      ],
+      "category": "Vocals",
+      "description": "Optical levelling with the emphasis on the top, for an edgy voice.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "reduction": 45,
+        "gain": 5,
+        "emph": 60
+      }
+    },
+    {
+      "name": "Even Bass",
+      "formerly": [
+        "Bass: even"
+      ],
+      "category": "Bass",
+      "description": "Slow optical levelling that keeps a bass line even and round.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "reduction": 55,
+        "gain": 6
+      }
+    },
+    {
+      "name": "Gentle Acoustic",
+      "formerly": [
+        "Acoustic guitar: gentle"
+      ],
+      "category": "Guitars",
+      "description": "Light levelling for strummed acoustic guitar.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "reduction": 30,
+        "gain": 3
+      }
+    },
+    {
+      "name": "Firm Opto Limit",
+      "formerly": [
+        "Limit: firm"
+      ],
+      "category": "Utility",
+      "description": "Limit mode with more reduction: holds the level hard.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "reduction": 50,
+        "gain": 5,
+        "mode": 1
+      }
+    },
+    {
+      "name": "Weight Underneath",
+      "formerly": [
+        "Parallel: weight under the take"
+      ],
+      "category": "Vocals",
+      "description": "Heavy optical compression mixed under the dry take.",
+      "basis": "parallel compression, widely documented",
+      "tags": [],
+      "values": {
+        "reduction": 75,
+        "gain": 12,
+        "mix": 40
+      }
+    }
+  ]
+}

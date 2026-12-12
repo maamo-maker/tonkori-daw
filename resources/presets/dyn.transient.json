@@ -1,0 +1,92 @@
+{
+  "plugin": "dyn.transient",
+  "format": 1,
+  "presets": [
+    {
+      "name": "More Snap",
+      "formerly": [
+        "Drums: more snap"
+      ],
+      "category": "Drums",
+      "description": "Raises the attack of every hit; Sustain untouched.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "attack": 60,
+        "focus": 6
+      }
+    },
+    {
+      "name": "Tighter Room",
+      "formerly": [
+        "Drums: tighter room"
+      ],
+      "category": "Drums",
+      "description": "Pulls the sustain down so the room tails get shorter.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "sustain": -55,
+        "length": 220
+      }
+    },
+    {
+      "name": "Kick Punch Short Tail",
+      "formerly": [
+        "Kick: punch, short tail"
+      ],
+      "category": "Drums",
+      "description": "More attack and less sustain for a short, punchy kick.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "attack": 45,
+        "focus": 12,
+        "sustain": -35,
+        "length": 160
+      }
+    },
+    {
+      "name": "Softer Picking",
+      "formerly": [
+        "Acoustic guitar: softer picking"
+      ],
+      "category": "Guitars",
+      "description": "Softens hard pick attacks on acoustic guitar.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "attack": -40,
+        "focus": 4
+      }
+    },
+    {
+      "name": "Longer Piano Ring",
+      "formerly": [
+        "Piano: longer ring"
+      ],
+      "category": "Keys & Synths",
+      "description": "Raises the sustain so notes ring longer.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "sustain": 40,
+        "length": 600
+      }
+    },
+    {
+      "name": "Flatten the Loop",
+      "formerly": [
+        "Loop: flatten"
+      ],
+      "category": "Creative",
+      "description": "Less attack and more sustain: a flat, squashed loop.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "attack": -50,
+        "sustain": -25
+      }
+    }
+  ]
+}

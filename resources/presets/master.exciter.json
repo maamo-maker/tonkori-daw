@@ -1,0 +1,84 @@
+{
+  "plugin": "master.exciter",
+  "format": 1,
+  "presets": [
+    {
+      "name": "A Little Air",
+      "formerly": [
+        "Air: a little on top"
+      ],
+      "category": "Mastering",
+      "description": "Subtle harmonics in the top band for openness.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a4": 25,
+        "char": 1,
+        "x3": 7000
+      }
+    },
+    {
+      "name": "Warm the Middle",
+      "formerly": [
+        "Warm the middle"
+      ],
+      "category": "Mastering",
+      "description": "Even harmonics in the mids for warmth.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a2": 30,
+        "a3": 15,
+        "char": 0
+      }
+    },
+    {
+      "name": "Small Speaker Bass",
+      "formerly": [
+        "Bass you can hear on small speakers"
+      ],
+      "category": "Bass",
+      "description": "Harmonics of the low end so bass reads on small speakers.",
+      "basis": "psychoacoustic bass (missing fundamental)",
+      "tags": [],
+      "values": {
+        "a1": 45,
+        "char": 2,
+        "x1": 140
+      }
+    },
+    {
+      "name": "Light Tape Sheen",
+      "formerly": [
+        "Tape: all four, lightly"
+      ],
+      "category": "Mastering",
+      "description": "Light tape-style saturation across all four bands.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a1": 12,
+        "a2": 15,
+        "a3": 15,
+        "a4": 12,
+        "char": 1
+      }
+    },
+    {
+      "name": "Vocal Sheen",
+      "formerly": [
+        "Vocal: presence"
+      ],
+      "category": "Vocals",
+      "description": "Harmonics in the presence band of a vocal.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a3": 35,
+        "char": 2,
+        "x2": 1200,
+        "x3": 6000
+      }
+    }
+  ]
+}
