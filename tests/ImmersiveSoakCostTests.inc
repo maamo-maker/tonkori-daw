@@ -246,23 +246,35 @@ namespace immersivesoakcosttest
             {
                 obj->xParam->addListener (&count);
                 auto* mm = juce::MessageManager::getInstance();
-                juce::AudioBuffer<float> buf (12, 64);
-                const int blocks = 750;                         // a second of session time
-                const double t0 = juce::Time::getMillisecondCounterHiRes();
-                for (juce::int64 pos = 0; pos < (juce::int64) blocks * 64; pos += 64)
+                const int blocks = 750;                         // a second of session time, played in real time on its own thread
+                std::atomic<bool> done { false };
+                std::thread audio ([obj, &done]
                 {
-                    buf.clear();
-                    te::PluginRenderContext rc (&buf, 0, 64, nullptr, 0.0, { te::TimePosition::fromSamples (pos, rate), te::TimePosition::fromSamples (pos + 64, rate) }, true, false, false, false);
-                    obj->applyToBufferWithAutomation (rc);
-                    mm->runDispatchLoopUntil (1);               // the message thread keeps up, as in the app
-                }
+                    juce::AudioBuffer<float> buf (12, 64);
+                    using clock = std::chrono::steady_clock;
+                    auto due = clock::now();
+                    for (juce::int64 pos = 0; pos < (juce::int64) blocks * 64; pos += 64)
+                    {
+                        std::this_thread::sleep_until (due);
+                        due += std::chrono::duration_cast<clock::duration> (std::chrono::duration<double> (64.0 / rate));
+                        buf.clear();
+                        te::PluginRenderContext rc (&buf, 0, 64, nullptr, 0.0, { te::TimePosition::fromSamples (pos, rate), te::TimePosition::fromSamples (pos + 64, rate) }, true, false, false, false);
+                        obj->applyToBufferWithAutomation (rc);
+                    }
+                    done = true;
+                });
+                const double t0 = juce::Time::getMillisecondCounterHiRes();
+                while (! done.load())
+                    mm->runDispatchLoopUntil (5);               // the message thread runs as it does in the app
+                audio.join();
                 const double wall = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
                 const int during = count.calls;
                 mm->runDispatchLoopUntil (150);
                 const float now = obj->xParam->getCurrentValue(), stored = (float) obj->state.getProperty ("x");
                 obj->xParam->removeListener (&count);
                 const int allowed = blocks / 10;                // the interface's rate (30 a second), well under once a block
-                std::cout << "        a lane playing " << blocks << " blocks (" << juce::String (wall, 2) << " s): its value reached the message thread "
+                                                                // (75 in the second; JUCE may run a due timer twice in a headless loop)
+                std::cout << "        a lane playing " << blocks << " blocks in real time (" << juce::String (wall, 2) << " s): its value reached the message thread "
                           << during << " times (" << allowed << " allowed)" << std::endl;
                 check (during > 0 && during <= allowed, "Immersive object cost: a playing lane's value reaches the message thread at the interface's rate, "
                                                        "not every block (" + juce::String (during) + " times in " + juce::String (blocks)
