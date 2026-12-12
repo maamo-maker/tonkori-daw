@@ -19,6 +19,8 @@
 //   8. The extents' maths: one update of a moving object with a size costs at most 16 point objects' updates (it was 25
 //      to 28 polar, 22 to 25 Cartesian): the polar weights from dot products, asin or acos only in the fade, and with
 //      pw 6 the Cartesian sums by multiplication, not pow.
+//   9. Clips at the device's rate are copied, not interpolated (engine patch 0021): the same samples bit for bit with the
+//      interpolator, through a loop whose end falls inside a block, for less than a resampled clip costs.
 
 namespace immersivesoakcosttest
 {
@@ -26,6 +28,8 @@ namespace immersivesoakcosttest
     namespace ie = tonkori::immersive::engine;
 
     constexpr double rate = 48000.0;
+    constexpr double unityShare = 0.90;          // test 9's bound: a clip at the device's rate against a resampled one
+                                                 // (the interpolator at both: 99 to 105% here; copied: 74 to 79%)
     constexpr double extentPoints = 16.0;        // test 8's bound: how many point objects' updates one with a size may cost
                                                  // (before: polar 25 to 28, Cartesian 22 to 25; here now 12 and 5)
 
@@ -325,6 +329,136 @@ namespace immersivesoakcosttest
             check (polar <= extentPoints * point && cartesian <= extentPoints * point,
                    "Immersive object cost: an object with a size updates at the cost of " + juce::String (extentPoints, 0) + " point objects at most "
                    "(polar " + juce::String (polar / point, 1) + ", Cartesian " + juce::String (cartesian / point, 1) + ")");
+        }
+
+        // 9. reading a clip at the device's rate (engine patch 0021; run 142's profile: the clips' Lagrange interpolation,
+        //    12% of the soak's instructions, at ratio 1 where it gives the samples back as they are)
+        {
+            const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tk-soakcost-clips");
+            dir.createDirectory();
+            auto noise = [&dir, &engine] (const juce::String& name, double sr)
+            {
+                auto f = dir.getChildFile (name);
+                f.deleteFile();
+                juce::Random rnd (79);
+                juce::AudioBuffer<float> b (1, (int) (3.0 * sr));
+                for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.5f * (rnd.nextFloat() * 2.0f - 1.0f));
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::OutputStream> os (f.createOutputStream());
+                if (std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (os.get(), sr, 1, 32, {}, 0)); w != nullptr)
+                {
+                    os.release();
+                    w->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+                }
+                engine.getAudioFileManager().forceFileUpdate (te::AudioFile (engine, f));     // the new file known before a clip reads it
+                return f;
+            };
+            const auto at48 = noise ("noise-48k.wav", 48000.0), at44 = noise ("noise-44k.wav", 44100.0);
+
+            auto& dm = engine.getDeviceManager();
+            auto& hosted = dm.getHostedAudioDeviceInterface();
+            const double oldRate = dm.getSampleRate();
+            const int oldBlock = dm.getBlockSize();
+            hosted.prepareToPlay (rate, 64);
+            auto* mm = juce::MessageManager::getInstance();
+            mm->runDispatchLoopUntil (100);                     // the device's new rate and block size taken up first
+
+            // tracks of the clip, the first at -6 dB, looping over 2 s and 37 samples so that the loop's end falls inside a
+            // block (short sections, the interpolator taking over and handing back)
+            auto session = [&engine, &dir] (const juce::File& clip, int tracks, const juce::String& name)
+            {
+                auto f = dir.getChildFile (name + ".tracktionedit");
+                f.deleteFile();
+                auto e = te::createEmptyEdit (engine, f);
+                e->ensureNumberOfAudioTracks (tracks);
+                tonkori::EngineProfile::applyToEdit (*e);
+                te::EditFileOperations (*e).save (true, true, false);
+                for (auto* t : te::getAudioTracks (*e))
+                    if (auto c = t->insertWaveClip ("noise", clip, { { {}, te::TimePosition::fromSeconds (3.0) }, {} }, false))
+                        if (t == te::getAudioTracks (*e)[0]) c->setGainDB (-6.0f);
+                auto& transport = e->getTransport();
+                transport.setLoopRange ({ te::TimePosition::fromSeconds (0.25), te::TimePosition::fromSeconds (2.25) + te::TimeDuration::fromSamples (37, rate) });
+                transport.looping = true;
+                return e;
+            };
+            // plays `blocks` blocks unpaced after the clips sound; channel 0 into `out`; the time per block in microseconds
+            auto playBlocks = [&] (te::Edit& e, int blocks, std::vector<float>* out)
+            {
+                auto& transport = e.getTransport();
+                transport.ensureContextAllocated();
+                transport.setPosition (te::TimePosition::fromSeconds (0.25));
+                transport.play (false);
+                juce::AudioBuffer<float> buf (2, 64);
+                juce::MidiBuffer midi;
+                bool sounding = false;
+                for (int i = 0; i < 20000 && ! sounding; ++i)
+                {
+                    buf.clear();
+                    hosted.processBlock (buf, midi);
+                    if (i % 4 == 0) mm->runDispatchLoopUntil (1);
+                    sounding = buf.getMagnitude (0, 0, 64) > 0.0f;
+                }
+                double spent = 0;
+                for (int k = 0; k < blocks; ++k)
+                {
+                    buf.clear();
+                    const auto t0 = juce::Time::getHighResolutionTicks();
+                    hosted.processBlock (buf, midi);
+                    spent += juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
+                    if (out != nullptr) out->insert (out->end(), buf.getReadPointer (0), buf.getReadPointer (0) + 64);
+                }
+                transport.stop (false, false);
+                mm->runDispatchLoopUntil (20);
+                return sounding ? spent * 1.0e6 / blocks : -1.0;
+            };
+
+            // the same audio, bit for bit, with the copy and with the interpolator: two loops' worth of each (the loop is 2 s
+            // and 37 samples), lined up where the copy's samples from 1,000 on recur in the interpolator's (each starts at its
+            // first sounding block, which the graph's building moves), and compared over the whole overlap
+            std::vector<float> copied, interpolated;
+            {
+                auto e = session (at48, 1, "clips-same");
+                playBlocks (*e, 3200, &copied);
+            }
+            tonkori::EngineBehaviour::clipsCopiedAtUnity = false;
+            {
+                auto e = session (at48, 1, "clips-same-lagrange");
+                playBlocks (*e, 3200, &interpolated);
+            }
+            tonkori::EngineBehaviour::clipsCopiedAtUnity = true;
+            long shift = -1;
+            if (copied.size() > 1064 && interpolated.size() > 64)
+                for (size_t j = 0; j + 64 <= interpolated.size() && shift < 0; ++j)
+                    if (std::equal (copied.begin() + 1000, copied.begin() + 1064, interpolated.begin() + (long) j))
+                        shift = (long) j - 1000;
+            size_t compared = 0, differ = 0;
+            if (shift > -1000000)
+                for (size_t i = 0; i < copied.size(); ++i)
+                {
+                    const long k = (long) i + shift;
+                    if (k < 0 || k >= (long) interpolated.size()) continue;
+                    ++compared;
+                    if (copied[i] != interpolated[(size_t) k]) ++differ;
+                }
+            double peak = 0;
+            for (auto v : copied) peak = std::max (peak, (double) std::abs (v));
+            check (shift > -1000000 && compared >= 96037 && differ == 0 && peak > 0.1,
+                   "Immersive object cost: a clip at the device's rate plays the same samples copied as interpolated, bit for bit, through a loop "
+                   "whose end falls inside a block (" + juce::String ((int) compared) + " samples compared, " + juce::String ((int) differ) + " differ, peak "
+                   + juce::String (peak, 3) + ")");
+
+            // its cost against a clip that is resampled (44.1 kHz on 48 kHz), 64 tracks each, the best of two
+            double unity = 1.0e9, resampled = 1.0e9;
+            for (int round = 0; round < 2; ++round)
+            {
+                { auto e = session (at48, 64, "clips-48"); unity = std::min (unity, playBlocks (*e, 1500, nullptr)); }
+                { auto e = session (at44, 64, "clips-44"); resampled = std::min (resampled, playBlocks (*e, 1500, nullptr)); }
+            }
+            hosted.prepareToPlay (oldRate > 0 ? oldRate : 48000.0, oldBlock > 0 ? oldBlock : 512);
+            std::cout << "        64 clips: at the device's rate " << juce::String (unity, 1) << " us a block, resampled " << juce::String (resampled, 1) << " us" << std::endl;
+            check (unity > 0 && resampled > 0 && unity <= unityShare * resampled,
+                   "Immersive object cost: 64 clips at the device's rate cost under " + juce::String (unityShare * 100.0, 0) + "% of 64 resampled ("
+                   + juce::String (100.0 * unity / std::max (1e-9, resampled), 0) + "%)");
         }
 
         // 5. the engine's threads (run 119): the engine plays its graph on getNumberOfCPUsToUseForAudio() threads, the
