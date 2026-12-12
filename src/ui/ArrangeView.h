@@ -61,6 +61,7 @@ namespace tonkori::ui
         motion::Glide playGlide;
         std::unique_ptr<juce::VBlankAttachment> vblank;
         float lastPlayX = -1.0f;
+        double lastFrame = 0.0;
         void playheadFrame (double now);
 
         void changeListenerCallback (juce::ChangeBroadcaster*) override;

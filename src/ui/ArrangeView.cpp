@@ -2037,8 +2037,8 @@ private:
             m.addItem ("Fit the session to the window", [this] { vs.runCommand ("Optimize Arrangement Width"); });
             m.addItem ("Zoom to the time selection", hasSel, false, [this] { vs.runCommand ("Zoom to Selection"); });
         }
-        m.addItem ("Zoom in here", [this, x = e.x] { vs.setZoom (vs.pixelsPerSecond * 2.0, x); });
-        m.addItem ("Zoom out here", [this, x = e.x] { vs.setZoom (vs.pixelsPerSecond * 0.5, x); });
+        m.addItem ("Zoom in here", [this, x = e.x] { vs.easeZoom (vs.pixelsPerSecond * 2.0, x); });
+        m.addItem ("Zoom out here", [this, x = e.x] { vs.easeZoom (vs.pixelsPerSecond * 0.5, x); });
         m.addItem (-1, "Tip: drag down in the ruler to zoom in, up to zoom out", false, false);
         m.addSeparator();
         const std::pair<TimeFormat, const char*> formats[] = { { TimeFormat::barsBeats, "Bars and beats" }, { TimeFormat::timecode, "Timecode" },
@@ -4802,6 +4802,9 @@ ArrangeView::ArrangeView (ViewState& v) : vs (v)
 
 void ArrangeView::playheadFrame (double now)
 {
+    const double dt = lastFrame > 0.0 ? juce::jlimit (0.0, 0.1, now - lastFrame) : 1.0 / 60.0;
+    lastFrame = now;
+    if (vs.stepEase (dt)) lastPlayX = -1.0f;      // an eased zoom or page turn redraws everything this frame
     auto& t = vs.edit.getTransport();
     const bool playing = t.isPlaying() || t.isRecording();
     playGlide.update (t.getPosition().inSeconds(), now, playing, 1.0);
@@ -4932,11 +4935,8 @@ void ArrangeView::timerCallback()
         if (vs.isFollowing() && canvas->getWidth() > 0)
         {
             const float x = vs.timeToX (t.getPosition());
-            if (x > canvas->getWidth() * 0.92f || x < 0)
-            {
-                vs.viewStart = juce::jmax (0.0, t.getPosition().inSeconds() - (canvas->getWidth() * 0.08) / vs.pixelsPerSecond);
-                vs.changed();
-            }
+            if ((x > canvas->getWidth() * 0.92f || x < 0) && ! vs.ease.active())
+                vs.easeScrollTo (t.getPosition().inSeconds() - (canvas->getWidth() * 0.08) / vs.pixelsPerSecond);   // Build 63: eased
         }
         canvas->repaint();
         ruler->repaint();

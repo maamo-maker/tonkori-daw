@@ -158,6 +158,53 @@ namespace tonkori::ui::motion
     };
 
     //==============================================================================
+    /** A zoom or a page turn that a view eases through. A zoom moves the scale in equal ratios (its logarithm) and keeps
+        the moment under its anchor where it is; a page turn moves the view's start. `step` writes the frame's scale and
+        start; `active` is false once it has arrived (at once with motion reduced). */
+    class ViewEase
+    {
+    public:
+        void zoom (double fromPps, double toPps, double anchorX, double viewStart)
+        {
+            kind = Kind::zoom;
+            logFrom = std::log (fromPps); logTo = std::log (toPps); ppsTo = toPps;
+            anchor = anchorX; anchorTime = viewStart + anchorX / fromPps;
+            begin();
+        }
+
+        void scrollTo (double fromStart, double toStart)
+        {
+            kind = Kind::scroll;
+            startFrom = fromStart; startTo = toStart;
+            begin();
+        }
+
+        bool active() const { return kind != Kind::none; }
+
+        void step (double dt, double& pps, double& viewStart)
+        {
+            if (kind == Kind::none) return;
+            progress.step (dt);
+            const double u = reduced() ? 1.0 : juce::jlimit (0.0, 1.0, progress.value);
+            const bool done = reduced() || progress.value >= 0.999 || ! progress.moving();   // within a thousandth: arrived
+            if (kind == Kind::zoom)
+            {
+                pps = done ? ppsTo : std::exp (logFrom + (logTo - logFrom) * u);
+                viewStart = juce::jmax (0.0, anchorTime - anchor / pps);
+            }
+            else viewStart = done ? startTo : startFrom + (startTo - startFrom) * u;
+            if (done) kind = Kind::none;
+        }
+
+    private:
+        enum class Kind { none, zoom, scroll } kind = Kind::none;
+        Spring progress;
+        double logFrom = 0, logTo = 0, ppsTo = 1, anchor = 0, anchorTime = 0, startFrom = 0, startTo = 0;
+
+        void begin() { progress.snap (0.0); progress.target = 1.0; progress.omega = 48.6; progress.zeta = 1.0; }
+    };
+
+    //==============================================================================
     struct Sounding
     {
         std::array<juce::uint8, 128> velocity {};

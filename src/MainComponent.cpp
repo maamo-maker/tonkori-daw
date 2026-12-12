@@ -6884,7 +6884,7 @@ void MainComponent::zoom (double factor)
     if (view == nullptr || arrange == nullptr) return;
     const float x = view->timeToX (cursor());
     const float w = (float) (arrange->getWidth() - tui::ArrangeView::headerWidth);
-    view->setZoom (view->pixelsPerSecond / factor, juce::jlimit (0.0f, w, x));
+    view->easeZoom (view->pixelsPerSecond / factor, juce::jlimit (0.0f, w, x));   // Build 63: eased
 }
 
 void MainComponent::fitWidth()

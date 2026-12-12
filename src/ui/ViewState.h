@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "Motion.h"
 #include "../model/Timecode.h"
 #include "SpectralColour.h"
 #include "../model/SourceDest.h"
@@ -152,6 +153,34 @@ namespace tonkori::ui
         float durationToWidth (te::TimeDuration d) const { return (float) (d.inSeconds() * pixelsPerSecond); }
         te::TimePosition xToTime (double x) const        { return te::TimePosition::fromSeconds (juce::jmax (0.0, viewStart + x / pixelsPerSecond)); }
 
+        /** Build 63: a zoom from a command or a menu, eased (the moment under the anchor stays put); the arrangement
+            steps it each display frame. Wheel and pinch zooms stay immediate, under your hand. */
+        void easeZoom (double newPps, double anchorX)
+        {
+            newPps = juce::jlimit (0.5, 20000.0, newPps);
+            userMovedView();
+            ease.zoom (pixelsPerSecond, newPps, anchorX, viewStart);
+            stepEase (0.0);
+        }
+
+        /** Build 63: Follow's page turn, eased. */
+        void easeScrollTo (double start)
+        {
+            ease.scrollTo (viewStart, juce::jmax (0.0, start));
+            stepEase (0.0);
+        }
+
+        /** One frame of an eased zoom or page turn; true while it moves. */
+        bool stepEase (double dt)
+        {
+            if (! ease.active()) return false;
+            ease.step (dt, pixelsPerSecond, viewStart);
+            changed();
+            return true;
+        }
+
+        motion::ViewEase ease;
+
         void setZoom (double newPps, double anchorX)
         {
             newPps = juce::jlimit (0.5, 20000.0, newPps);
@@ -166,6 +195,7 @@ namespace tonkori::ui
             was put (follow pauses) until Play is pressed again or Follow is clicked. */
         void userMovedView()
         {
+            ease = motion::ViewEase();          // a hand on the view stops any easing
             auto& t = edit.getTransport();
             if (follow && (t.isPlaying() || t.isRecording())) followPaused = true;
         }
