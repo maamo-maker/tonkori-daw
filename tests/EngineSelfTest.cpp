@@ -623,6 +623,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "../src/immersive/AmbiConvert.h"
 #include "AmbiConvertTests.inc"              // Build 57, main line: File > Convert to Ambisonics (group 121)
 #include "PresetsDynamicsTests.inc"         // Build 57, lane B: the dynamics presets do what they say (group 116)
+#include "PresetLibraryTests.inc"          // Build 57, main line: factory presets as data (group 115)
+#include "PresetsSpaceTests.inc"           // Build 57, lane D: the rooms family's presets measured (group 118)            // lane D: stability (groups 113 and 114)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1131,6 +1133,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[117] Lane C presets: every EQ curve, strip level, match, mid-side, width and spot delay its description states" << std::endl;
                 presetseqtest::tests (dir);
+            }
+            if (all || only.contains ("118"))
+            {
+                std::cout << "[118] Rooms family presets: Reverb, Space, Halo and Binaural measured as described; nothing clips on the reference loops" << std::endl;
+                presetspacetest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

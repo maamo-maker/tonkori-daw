@@ -1,0 +1,443 @@
+{
+  "plugin": "fx.space",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Concert Hall",
+      "category": "Strings & Orchestral",
+      "description": "Tonkori's hall, highs a little damped. Decay 2.6 s, pre-delay 20 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 19,
+        "damping": 25
+      }
+    },
+    {
+      "name": "Hall Front Rows",
+      "category": "Strings & Orchestral",
+      "description": "Closer: reflections up, tail down. Decay 2.6 s, pre-delay 8 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 7,
+        "damping": 25,
+        "early": 3,
+        "late": -4
+      }
+    },
+    {
+      "name": "Hall Rear Seats",
+      "category": "Strings & Orchestral",
+      "description": "Further back: later, more tail. Decay 2.6 s, pre-delay 35 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 34,
+        "damping": 25,
+        "early": -8,
+        "late": 2
+      }
+    },
+    {
+      "name": "Bright Hall",
+      "category": "Strings & Orchestral",
+      "description": "The hall undamped: long and bright. Decay 2.6 s, pre-delay 20 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 19
+      }
+    },
+    {
+      "name": "Warm Hall",
+      "category": "Vocals",
+      "description": "Highs die early: warm, behind the mix. Decay 2.5 s, pre-delay 20 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 19,
+        "damping": 45,
+        "highCut": 9000
+      }
+    },
+    {
+      "name": "Small Hall",
+      "category": "Starting Points",
+      "description": "Damped hard: a smaller space. Decay 1.9 s, pre-delay 12 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 11,
+        "damping": 90
+      }
+    },
+    {
+      "name": "Gated Hall",
+      "category": "Drums",
+      "description": "Big, then gone. Cut off 452 ms after the sound. Set Mix first.",
+      "basis": "A truncated response: the gated reverb of 1980s drum production",
+      "tags": [
+        "convolution",
+        "gate"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 0,
+        "length": 10
+      }
+    },
+    {
+      "name": "Echo Chamber",
+      "category": "Vocals",
+      "description": "Tonkori's echo chamber. Decay 1.4 s, pre-delay 10 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 1,
+        "predelay": 9
+      }
+    },
+    {
+      "name": "Tape-Fed Chamber",
+      "category": "Vocals",
+      "description": "Behind a 1/32 pre-delay at 120 BPM. Decay 1.4 s, pre-delay 62 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 1,
+        "predelay": 61.5,
+        "lowCut": 150
+      }
+    },
+    {
+      "name": "Dark Chamber",
+      "category": "Vocals",
+      "description": "A darker tail. Decay 1.4 s, pre-delay 10 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 1,
+        "predelay": 9,
+        "damping": 50,
+        "highCut": 7000
+      }
+    },
+    {
+      "name": "Chamber Ambience",
+      "category": "Starting Points",
+      "description": "Mostly early reflections. Decay 1.1 s, pre-delay 3 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 1,
+        "predelay": 2,
+        "early": 3,
+        "late": -10
+      }
+    },
+    {
+      "name": "Reverse Chamber",
+      "category": "Creative",
+      "description": "Backwards: a swell into the note. Swells for 2.0 s to its peak.",
+      "basis": "A reversed response: reverse reverb",
+      "tags": [
+        "convolution",
+        "reverse"
+      ],
+      "values": {
+        "ir": 1,
+        "reverse": 1,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Gated Chamber",
+      "category": "Drums",
+      "description": "Cut off short. Cut off 531 ms after the sound. Set Mix first.",
+      "basis": "A truncated response: the gated reverb of 1980s drum production",
+      "tags": [
+        "convolution",
+        "gate"
+      ],
+      "values": {
+        "ir": 1,
+        "predelay": 0,
+        "length": 25
+      }
+    },
+    {
+      "name": "Studio Room",
+      "category": "Starting Points",
+      "description": "Tonkori's studio room. Decay 0.6 s, pre-delay 3 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 2,
+        "predelay": 2
+      }
+    },
+    {
+      "name": "Close Studio Room",
+      "category": "Recording & Mics",
+      "description": "Reflections forward: close, present. Decay 0.5 s, pre-delay 1 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 2,
+        "predelay": 0,
+        "early": 3,
+        "late": -3
+      }
+    },
+    {
+      "name": "Distant Studio Room",
+      "category": "Recording & Mics",
+      "description": "Heard from further away. Decay 0.61 s, pre-delay 10 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 2,
+        "predelay": 9,
+        "early": -6,
+        "late": 2
+      }
+    },
+    {
+      "name": "Gated Room",
+      "category": "Drums",
+      "description": "Weight without a tail. Cut off 318 ms after the sound. Set Mix first.",
+      "basis": "A truncated response: the gated reverb of 1980s drum production",
+      "tags": [
+        "convolution",
+        "gate"
+      ],
+      "values": {
+        "ir": 2,
+        "predelay": 0,
+        "length": 30
+      }
+    },
+    {
+      "name": "Reverse Room",
+      "category": "Creative",
+      "description": "A short suck into the note. Swells for 1.1 s to its peak.",
+      "basis": "A reversed response: reverse reverb",
+      "tags": [
+        "convolution",
+        "reverse"
+      ],
+      "values": {
+        "ir": 2,
+        "reverse": 1,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Dialogue Room",
+      "category": "Post & Dialogue",
+      "description": "Lows and top trimmed, narrow: behind a voice. Decay 0.6 s, pre-delay 2 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 2,
+        "predelay": 1,
+        "lowCut": 120,
+        "highCut": 9000,
+        "width": 60
+      }
+    },
+    {
+      "name": "Dense Plate",
+      "category": "Vocals",
+      "description": "Tonkori's plate: dense at once. Decay 1.9 s, pre-delay 1 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 3,
+        "predelay": 0
+      }
+    },
+    {
+      "name": "Vocal Plate",
+      "category": "Vocals",
+      "description": "Pre-delay of 1/64 at 120 BPM, lows cut. Decay 1.9 s, pre-delay 31 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 3,
+        "predelay": 30,
+        "lowCut": 180
+      }
+    },
+    {
+      "name": "Short Plate",
+      "category": "Drums",
+      "description": "The plate damped short. Decay 1.7 s, pre-delay 1 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 3,
+        "predelay": 0,
+        "damping": 80
+      }
+    },
+    {
+      "name": "Reverse Plate",
+      "category": "Creative",
+      "description": "Backwards: a long swell. Swells for 2.0 s to its peak.",
+      "basis": "A reversed response: reverse reverb",
+      "tags": [
+        "convolution",
+        "reverse"
+      ],
+      "values": {
+        "ir": 3,
+        "reverse": 1,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Gated Plate",
+      "category": "Drums",
+      "description": "Cut off short, for snare. Cut off 338 ms after the sound. Set Mix first.",
+      "basis": "A truncated response: the gated reverb of 1980s drum production",
+      "tags": [
+        "convolution",
+        "gate"
+      ],
+      "values": {
+        "ir": 3,
+        "predelay": 0,
+        "length": 15
+      }
+    },
+    {
+      "name": "Great Cathedral",
+      "category": "Strings & Orchestral",
+      "description": "Tonkori's cathedral. Decay 7.1 s, pre-delay 41 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 4,
+        "predelay": 40
+      }
+    },
+    {
+      "name": "Damped Cathedral",
+      "category": "Strings & Orchestral",
+      "description": "Highs fade sooner. Decay 5.3 s, pre-delay 41 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 4,
+        "predelay": 40,
+        "damping": 30
+      }
+    },
+    {
+      "name": "Short Cathedral Tail",
+      "category": "Creative",
+      "description": "Still large, a shorter tail. Decay 4.6 s, pre-delay 31 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 4,
+        "predelay": 30,
+        "damping": 60
+      }
+    },
+    {
+      "name": "Distant Cathedral",
+      "category": "Creative",
+      "description": "From far down the nave. Decay 7.1 s, pre-delay 56 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 4,
+        "predelay": 55,
+        "early": -12,
+        "late": 3
+      }
+    },
+    {
+      "name": "Narrow Cathedral",
+      "category": "Strings & Orchestral",
+      "description": "Narrowed for a central source. Decay 7.1 s, pre-delay 41 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 4,
+        "predelay": 40,
+        "width": 50,
+        "highCut": 8000
+      }
+    },
+    {
+      "name": "Reverse Cathedral",
+      "category": "Creative",
+      "description": "Backwards: a very long swell. Swells for 11.3 s to its peak.",
+      "basis": "A reversed response: reverse reverb",
+      "tags": [
+        "convolution",
+        "reverse"
+      ],
+      "values": {
+        "ir": 4,
+        "reverse": 1,
+        "mix": 35,
+        "length": 100
+      }
+    }
+  ]
+}
