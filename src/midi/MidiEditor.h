@@ -4,6 +4,7 @@
 #include "midi/MidiEditorViews.h"
 #include "ui/ContextMenu.h"
 #include "midi/MidiToolsPanel.h"
+#include "music/ScoreEdit.h"            // Build 61: the score view's keys
 
 namespace tonkori::midiedit
 {
@@ -336,6 +337,7 @@ namespace tonkori::midiedit
             auto act = [this] (const juce::String& what, std::function<void()> f) { state.begin (what); f(); state.changed(); return true; };
             const auto chr = juce::CharacterFunctions::toUpperCase (k.getTextCharacter());
 
+            if (state.view == View::score) { state.begin ("Score"); if (tonkori::scoreedit::handleKey (state, k)) { state.changed(); return true; } }   // Build 61: score entry
             if (code == juce::KeyPress::escapeKey) { state.clearSelection(); state.timeSel.reset(); state.changed(); return true; }
             if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey)
                 return act ("Delete notes", [this, sel] { for (auto* n : sel) state.seq().removeNote (*n, state.um()); });

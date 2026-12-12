@@ -620,6 +620,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "SpeechTests.inc"
 // Build 52: MusicXML (lane C, group 97)
 #include "MusicXmlTests.inc"
+// Build 61: music tools (lane C, groups 110 to 112)
+#include "MusicToolsTests.inc"
 #include "StemBench.inc"
 
 //==============================================================================
@@ -1107,6 +1109,7 @@ int main (int argc, char* argv[])
             midiControlGroups (false);
             stabilityGroups (false);
             if (only.contains ("97")) { std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl; musicxmltest::tests (engine, dir); }
+            musictoolstest::tests (engine, dir, only, false);
             // the note-detection groups, alone (they otherwise run only in the full pass)
             if (only.contains ("21")) { std::cout << "[21] Tonkori Notes engine (pitch, notes, edits, rendering)" << std::endl; notesTests(); }
             if (only.contains ("23")) { std::cout << "[23] Convert melody / harmony / drums to MIDI" << std::endl; audioToMidiTests(); convertInEditTests (engine, dir); }
@@ -1165,6 +1168,7 @@ int main (int argc, char* argv[])
         stabilityGroups (true);
         std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl;
         musicxmltest::tests (engine, dir);
+        musictoolstest::tests (engine, dir, only, true);
     }
 
     std::cout << "[16] Plug-in library (dedupe, versions, categories, search)" << std::endl;
