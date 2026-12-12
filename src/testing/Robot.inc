@@ -6256,6 +6256,7 @@ private:
                return why;
            }, 1200);
         #include "RobotImmersivePanner.inc"
+        #include "RobotPresets.inc"
         S ("Window > Tonkori Immersive Monitor: 5.1.4 chosen, speaker 1 trimmed -3 dB; Undo puts the trim back", [this]
            {
                invoke (Cmd::immMonitor);

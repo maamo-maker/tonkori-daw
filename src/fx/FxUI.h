@@ -634,6 +634,7 @@ namespace tonkori::fx::ui
             }), true);
         }
 
+    public:
         /** Find a Preset: every preset (factory and yours) by name, category, tag or description; choosing one loads it,
             so the arrow keys audition them; Return or a double-click closes the list. */
         class PresetBrowser : public juce::Component, private juce::ListBoxModel, private juce::TextEditor::Listener
