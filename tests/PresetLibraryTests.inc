@@ -79,7 +79,9 @@ namespace presetlibrarytest
                                                 "Abbey", "Waves", "UAD", "Universal", "iZotope", "Ozone", "Neutron", "Nectar", "FabFilter", "Avid",
                                                 "Eventide", "TC", "Manley", "Tube-Tech", "Teletronix", "Urei", "Shadow", "Dangerous", "Sontec",
                                                 "Lord-Alge", "CLA", "Calbi", "Brauer", "Katz", "Massenburg", "Scheps", "Puig", "Swedien", "Ludwig",
-                                                "Grundman", "Wyner", "Serban", "Ghenea", "Albini", "Lillywhite", "Spector", "Martin", "Emerick" };
+                                                "Grundman", "Wyner", "Serban", "Ghenea", "Albini", "Lillywhite", "Spector", "Martin", "Emerick",
+                                                "Dolby", "Atmos", "THX", "Netflix", "Spotify", "Apple", "YouTube", "Amazon", "Tidal", "Sony",
+                                                "Pyramix", "Merging", "Altiverb", "Valhalla", "Soundtoys", "Roland", "Yamaha", "Korg", "Moog" };
         for (auto& w : words) if (banned.contains (w.removeCharacters (",.:;"))) return "\"" + w + "\" names a person, a brand or a model, or is hype";
         return {};
     }
