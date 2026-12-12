@@ -25,12 +25,12 @@ rendition while notes play; a better analog feel in general.
    white keys beside them. A played key pivots down from its back edge as a real key does, by an amount and a light
    that follow the velocity, and springs back with a small settle on release; a key held by the sustain pedal stays down
    with a softer glow. Drawn with cached images per key state so it costs little.
-5. **Analog touches.** VU needles with mass and the VU's ballistics (IEC 60268-17: 300 ms to 99 % of a step, 1 to
-   1.5 % overshoot); PPM needles to their type's rise and fall; LEDs that glow and fade (an exponential decay) instead
+5. **Analog touches.** The meters already compute VU (IEC 60268-17: 99 % in 300 ms, 1.25 % overshoot) and PPM
+   ballistics on the audio thread; drawn every frame as needles they move as a real meter's do; LEDs that glow and fade (an exponential decay) instead
    of switching; knobs and faders that move with a little weight when automation drives them (never when you drag
    them: your hand stays exact).
 6. **A switch.** Settings > Appearance > Motion: Smooth (default), Reduced (no easing or springs, for those who want
-   less movement, following the system's "Reduce motion" setting by default).
+   less movement).
 
 ## Tests (written first)
 

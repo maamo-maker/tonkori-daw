@@ -47,6 +47,15 @@ namespace tonkori::ui
             the session it shows, are gone. */
         std::weak_ptr<int> alive() const { return lifetime; }
 
+        // Build 63: the playhead as drawn this display frame (the glide of the transport's position, ui/Motion.h);
+        // below 0 when the transport is stopped
+        double drawnPlayhead = -1.0;
+        te::TimePosition playheadForDrawing() const
+        {
+            auto& t = edit.getTransport();
+            return (t.isPlaying() || t.isRecording()) && drawnPlayhead >= 0.0 ? te::TimePosition::fromSeconds (drawnPlayhead) : t.getPosition();
+        }
+
         // Horizontal view
         double viewStart = 0.0;            // seconds at the left edge of the arrangement
         double pixelsPerSecond = 60.0;

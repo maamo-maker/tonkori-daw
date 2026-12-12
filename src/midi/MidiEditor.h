@@ -592,6 +592,9 @@ namespace tonkori::midiedit
             }), true);
         }
 
+        /** The piano keys at the editor's side (the robot reads how far each is down). */
+        Keyboard& keyboard() { return keys; }
+
     private:
         EditorState state;
         Ruler ruler;

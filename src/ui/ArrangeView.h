@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "ViewState.h"
+#include "Motion.h"
 
 namespace tonkori::ui
 {
@@ -55,6 +56,12 @@ namespace tonkori::ui
         juce::ScrollBar hScroll { false }, vScroll { true };
         juce::Label cornerLabel;
         int idleTicks = 0;
+        // Build 63: the playhead moves on the display's own refresh, gliding between the transport's reports; only the
+        // strips it leaves and enters are redrawn each frame
+        motion::Glide playGlide;
+        std::unique_ptr<juce::VBlankAttachment> vblank;
+        float lastPlayX = -1.0f;
+        void playheadFrame (double now);
 
         void changeListenerCallback (juce::ChangeBroadcaster*) override;
         void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override        { triggerAsyncUpdate(); }

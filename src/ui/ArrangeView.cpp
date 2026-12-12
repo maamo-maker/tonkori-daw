@@ -1529,7 +1529,7 @@ public:
         tri.addTriangle (im - 5, tickBottom - 7, im + 5, tickBottom - 7, im, tickBottom);
         g.fillPath (tri);
 
-        const float ph = vs.timeToX (t.isPlaying() ? t.getPosition() : vs.insertMarker);
+        const float ph = vs.timeToX (t.isPlaying() ? vs.playheadForDrawing() : vs.insertMarker);
         g.setColour (colours::playhead);
         g.fillRect (ph - 0.5f, 12.0f + markerStrip, 1.5f, (float) getHeight() - 12 - markerStrip);
 
@@ -2387,7 +2387,7 @@ public:
 
         if (t.isPlaying())
         {
-            const float ph = vs.timeToX (t.getPosition());
+            const float ph = vs.timeToX (vs.playheadForDrawing());
             g.setColour (t.isRecording() ? colours::record : colours::playhead);
             g.fillRect (ph - 0.5f, 0.0f, 1.5f, (float) getHeight());
         }
@@ -4797,6 +4797,30 @@ ArrangeView::ArrangeView (ViewState& v) : vs (v)
     vs.selection.addChangeListener (this);
     vs.edit.state.addListener (this);
     startTimerHz (30);
+    vblank = std::make_unique<juce::VBlankAttachment> (this, [this] (double now) { playheadFrame (now); });
+}
+
+void ArrangeView::playheadFrame (double now)
+{
+    auto& t = vs.edit.getTransport();
+    const bool playing = t.isPlaying() || t.isRecording();
+    playGlide.update (t.getPosition().inSeconds(), now, playing, 1.0);
+    if (! playing || canvas == nullptr || ruler == nullptr)
+    {
+        vs.drawnPlayhead = -1.0;
+        lastPlayX = -1.0f;
+        return;
+    }
+    vs.drawnPlayhead = playGlide.at (now);
+    const float x = vs.timeToX (te::TimePosition::fromSeconds (vs.drawnPlayhead));
+    if (std::abs (x - lastPlayX) < 0.25f) return;
+    auto strip = [] (juce::Component& c, float a, float b)
+    {
+        const int l = (int) std::floor (juce::jmin (a, b)) - 2, r = (int) std::ceil (juce::jmax (a, b)) + 3;
+        c.repaint (l, 0, r - l, c.getHeight());
+    };
+    if (lastPlayX >= 0.0f) { strip (*canvas, lastPlayX, x); strip (*ruler, lastPlayX, x); }
+    lastPlayX = x;
 }
 
 ArrangeView::~ArrangeView()
