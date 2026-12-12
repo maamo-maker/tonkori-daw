@@ -123,46 +123,64 @@ namespace tonkori::fx::dsp
         }
     };
 
-    /** Polyphase 4x interpolation of a channel for true-peak detection (ITU-R BS.1770 style).
-        49-tap windowed sinc centred on a tap, so phase 0 is the original sample delayed by
-        exactly 6 samples and phases 1-3 are the points 1/4, 1/2 and 3/4 of a sample later. */
+    /** Polyphase 4x interpolation of a channel for true-peak detection (ITU-R BS.1770 style): the same interpolator as
+        the session's loudness and true-peak meter (96-tap Kaiser-windowed sinc, beta 8, cut off at 0.96 of the original
+        Nyquist, each phase normalised to unity gain), so a limiter set to a ceiling holds it as that meter reads it.
+        Build 57: the earlier 49-tap Hann sinc read broadband peaks about 0.2 dB low, and a -1 dBTP ceiling measured
+        -0.79 dBTP. The points come out about 12 samples late. */
     struct TruePeak4x
     {
-        static constexpr int taps = 13;   // per phase (phase 0 has 13, the others 12 + a zero)
-        std::array<std::array<double, taps>, 4> h {};
+        static constexpr int factor = 4, taps = 24;   // per phase
+        std::array<std::array<double, taps>, factor> h {};
         std::vector<std::array<double, taps>> hist;
+        std::vector<int> pos;
 
         void prepare (int channels)
         {
-            constexpr int N = 49;
-            for (auto& ph : h) ph.fill (0.0);
+            constexpr int N = factor * taps;
+            const double centre = (N - 1) / 2.0, cutoff = 0.5 / factor * 0.96, beta = 8.0;
+            auto bessel = [] (double x) { double s = 1, t = 1; for (int k = 1; k < 30; ++k) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; } return s; };
+            std::array<double, N> full {};
             for (int n = 0; n < N; ++n)
             {
-                const double t = (n - 24) / 4.0;
-                const double sinc = std::abs (t) < 1e-12 ? 1.0 : std::sin (pi * t) / (pi * t);
-                const double w = 0.5 - 0.5 * std::cos (2.0 * pi * (n + 1) / (N + 1));
-                h[(size_t) (n % 4)][(size_t) (n / 4)] = sinc * w;
+                const double m = n - centre;
+                const double sinc = m == 0 ? 2 * cutoff : std::sin (2 * pi * cutoff * m) / (pi * m);
+                const double r = 2.0 * n / (N - 1) - 1.0;
+                full[(size_t) n] = sinc * bessel (beta * std::sqrt (juce::jmax (0.0, 1 - r * r))) / bessel (beta);
+            }
+            for (int p = 0; p < factor; ++p)
+            {
+                double sum = 0;
+                for (int k = 0; k < taps; ++k) sum += full[(size_t) (k * factor + p)];
+                for (int k = 0; k < taps; ++k) h[(size_t) p][(size_t) k] = full[(size_t) (k * factor + p)] / sum;
             }
             hist.assign ((size_t) channels, {});
+            pos.assign ((size_t) channels, 0);
         }
 
-        /** Push a sample and return the largest |value| among the 4 points (time: 6 samples ago). */
+        /** Push a sample and return the largest |value| among the 4 interpolated points (time: delay() samples ago). */
         inline double push (int ch, double x) noexcept
         {
             auto& hb = hist[(size_t) ch];
-            for (int i = taps - 1; i > 0; --i) hb[(size_t) i] = hb[(size_t) i - 1];
-            hb[0] = x;
+            auto& at = pos[(size_t) ch];
+            hb[(size_t) at] = x;
             double m = 0;
-            for (int p = 0; p < 4; ++p)
+            for (int p = 0; p < factor; ++p)
             {
                 double acc = 0;
-                for (int i = 0; i < taps; ++i) acc += h[(size_t) p][(size_t) i] * hb[(size_t) i];
+                int idx = at;
+                for (int k = 0; k < taps; ++k)
+                {
+                    acc += h[(size_t) p][(size_t) k] * hb[(size_t) idx];
+                    idx = idx == 0 ? taps - 1 : idx - 1;
+                }
                 m = juce::jmax (m, std::abs (acc));
             }
+            at = at == taps - 1 ? 0 : at + 1;
             return m;
         }
 
-        static constexpr int delay() { return 6; }
+        static constexpr int delay() { return 12; }
     };
 
     /** Sliding minimum over a fixed window (monotonic deque in a ring). */
@@ -216,14 +234,21 @@ namespace tonkori::fx::dsp
         int channels = 2;
         double lastGain = 1.0;
 
+        /** In true-peak mode, the samples this far either side of a peak are held at the peak's gain, so the samples
+            an inter-sample peak is rebuilt from are all scaled alike (the 4x filter reaches about 12 samples each way).
+            Without it, the gain still ramping down before a peak and back up after it let the rebuilt peak through
+            (0.2 dB over on drums driven 12 dB into a -1 dBTP ceiling, Build 57). */
+        static constexpr int tpGuard = 12;
+        int guard() const noexcept { return truePeak ? tpGuard : 0; }
+
         void prepare (double sampleRate, int numChannels, int lookaheadSamples)
         {
             rate = sampleRate;
             channels = numChannels;
             L = juce::jmax (1, lookaheadSamples);
             const int tpDelay = TruePeak4x::delay();
-            delay.prepare (numChannels, L + tpDelay + 4);
-            smin.prepare (L + 1);
+            delay.prepare (numChannels, L + tpDelay + tpGuard + 4);
+            smin.prepare (L + 1 + 2 * guard());
             avg.assign ((size_t) L, 1.0);
             avgSum = (double) L;
             avgPos = 0;
@@ -232,7 +257,7 @@ namespace tonkori::fx::dsp
             velCoef = coefFor (velocityMs, rate);
         }
 
-        int latency() const noexcept { return L + (truePeak ? TruePeak4x::delay() : 0); }
+        int latency() const noexcept { return L + (truePeak ? TruePeak4x::delay() + tpGuard : 0); }
 
         /** Process one frame (all channels) in place. Returns the gain applied (linear). */
         inline double processFrame (float* const* data, int i) noexcept

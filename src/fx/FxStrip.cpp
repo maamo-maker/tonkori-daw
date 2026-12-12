@@ -250,7 +250,7 @@ namespace tonkori::fx
             int currentLatency() const override
             {
                 const int la = juce::jmax (1, (int) std::round (p.at ("l.ant")->load() * 0.001 * sampleRate));
-                return la + (p.at ("l.tp")->load() > 0.5f ? dsp::TruePeak4x::delay() : 0);
+                return la + (p.at ("l.tp")->load() > 0.5f ? dsp::TruePeak4x::delay() + dsp::LookaheadLimiter::tpGuard : 0);
             }
 
             void prepare (double r, int, int ch) override
