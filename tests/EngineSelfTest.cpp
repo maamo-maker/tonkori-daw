@@ -617,6 +617,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "MidiControlTests.inc"
 #include "StabilityTests.inc"
 #include "PresetLibraryTests.inc"          // Build 57, main line: factory presets as data (group 115)            // lane D: stability (groups 113 and 114)
+#include "PresetsDynamicsTests.inc"         // Build 57, lane B: the dynamics presets do what they say (group 116)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1105,6 +1106,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[115] Factory presets: every file, every preset's name, fields, values and sound; the loaded preset, modified, next and previous; yours" << std::endl;
                 presetlibrarytest::tests (dir);
+            }
+            if (all || only.contains ("116"))
+            {
+                std::cout << "[116] Dynamics presets: each one's intent measured on reference loops (gain reduction, attack and tail, gate, de-esser band, ceiling), no near-duplicates; the Dynamics gate and look-ahead" << std::endl;
+                presetsdynamicstest::tests();
             }
         };
         if (! only.isEmpty())
