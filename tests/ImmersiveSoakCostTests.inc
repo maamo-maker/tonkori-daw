@@ -399,18 +399,25 @@ namespace immersivesoakcosttest
                     if (i % 4 == 0) mm->runDispatchLoopUntil (1);
                     sounding = buf.getMagnitude (0, 0, 64) > 0.0f;
                 }
-                double spent = 0;
+                // the median block: a block whose read from the file cache waits (it spins for up to 3 ms while the
+                // cache's thread maps the next section, which this unpaced playback outruns) costs 40 times a block's
+                // work, and run 157's means put the copy above the interpolator (75.2 against 69.4 us) where run 151's
+                // put it below (65.1 against 73.3); the median is the work
+                std::vector<double> times;
+                times.reserve ((size_t) blocks);
                 for (int k = 0; k < blocks; ++k)
                 {
                     buf.clear();
                     const auto t0 = juce::Time::getHighResolutionTicks();
                     hosted.processBlock (buf, midi);
-                    spent += juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0);
+                    times.push_back (juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0));
                     if (out != nullptr) out->insert (out->end(), buf.getReadPointer (0), buf.getReadPointer (0) + 64);
                 }
                 transport.stop (false, false);
                 mm->runDispatchLoopUntil (20);
-                return sounding ? spent * 1.0e6 / blocks : -1.0;
+                if (! sounding || times.empty()) return -1.0;
+                std::nth_element (times.begin(), times.begin() + (long) times.size() / 2, times.end());
+                return times[times.size() / 2] * 1.0e6;
             };
 
             // the same audio, bit for bit, with the copy and with the interpolator: two loops' worth of each (the loop is 2 s
@@ -480,8 +487,9 @@ namespace immersivesoakcosttest
                    "whose end falls inside a block (" + juce::String ((int) compared) + " samples compared, " + juce::String ((int) differ) + " differ, peak "
                    + juce::String (peak, 3) + "; " + juce::String (misses) + " block(s) the file cache missed, 8 allowed)");
 
-            // its cost against a clip that is resampled (44.1 kHz on 48 kHz), 64 tracks each, the best of four (run 151 had
-            // 88.9% against 90% from the best of two: the rounds' spread on the runner is as large as the margin)
+            // its cost against a clip that is resampled (44.1 kHz on 48 kHz), 64 tracks each: the median block, the best of
+            // four rounds (run 151 had 88.9% against 90% from the mean of two; run 157, the mean of four, 108%: on the
+            // runner the file cache's waits, not the reading, set the mean)
             double unity = 1.0e9, resampled = 1.0e9;
             for (int round = 0; round < 4; ++round)
             {
@@ -489,7 +497,7 @@ namespace immersivesoakcosttest
                 { auto e = session (at44, 64, "clips-44"); resampled = std::min (resampled, playBlocks (*e, 1500, nullptr)); }
             }
             hosted.prepareToPlay (oldRate > 0 ? oldRate : 48000.0, oldBlock > 0 ? oldBlock : 512);
-            std::cout << "        64 clips: at the device's rate " << juce::String (unity, 1) << " us a block, resampled " << juce::String (resampled, 1) << " us" << std::endl;
+            std::cout << "        64 clips, the median block: at the device's rate " << juce::String (unity, 1) << " us, resampled " << juce::String (resampled, 1) << " us" << std::endl;
             check (unity > 0 && resampled > 0 && unity <= unityShare * resampled,
                    "Immersive object cost: 64 clips at the device's rate cost under " + juce::String (unityShare * 100.0, 0) + "% of 64 resampled ("
                    + juce::String (100.0 * unity / std::max (1e-9, resampled), 0) + "%)");
