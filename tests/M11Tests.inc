@@ -146,6 +146,20 @@ static void fxEqTests()
     using namespace fxt;
     const double rate = 48000.0;
     {
+        // Build 57 (lane C found it measuring presets): every pass-filter slope is Butterworth, 3 dB down at the frequency
+        // set (at Q 0.707), the odd 18 dB/oct one included (it read 7.8 dB down)
+        juce::String wrong;
+        for (int slope : { 12, 18, 24, 36, 48 })
+            for (auto shape : { fd::Shape::highPass, fd::Shape::lowPass })
+            {
+                const double f0 = shape == fd::Shape::highPass ? 100.0 : 5000.0;
+                const auto d = fd::designBand (shape, f0, std::sqrt (0.5), 0.0, slope, rate);
+                const double atF = juce::Decibels::gainToDecibels (d.magnitude (f0, rate));
+                if (std::abs (atF + 3.01) > 0.1) wrong << (shape == fd::Shape::highPass ? " HP " : " LP ") << slope << " dB/oct: " << juce::String (atF, 2) << " dB;";
+            }
+        check (wrong.isEmpty(), "EQ: every pass-filter slope (12 to 48 dB/oct, high and low) is 3 dB down at its frequency" + wrong);
+    }
+    {
         auto p = fx::makeParametricEq();
         setP (*p, "b3.gain", 9.0f); setP (*p, "b3.freq", 2500.0f); setP (*p, "b3.q", 1.0f);
         setP (*p, "b1.type", 0); setP (*p, "b1.gain", -6.0f); setP (*p, "b1.freq", 100.0f);
