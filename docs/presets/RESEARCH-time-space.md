@@ -13,8 +13,8 @@ Rules the presets keep:
   them; the app does not. Where a technique is usually called by a broadcaster's or a person's
   name (a microphone pair, for example), the preset names its geometry instead.
 - Space's convolution presets use only impulse responses Tonkori ships or makes: its five
-  built-in spaces, which the app renders from its own algorithmic reverb. No downloaded or
-  third-party impulse response is used or shipped.
+  built-in spaces, which the app renders from its own algorithmic reverb, and the rooms of its
+  room simulator (section 15). No downloaded or third-party impulse response is used or shipped.
 - Every number a preset's description states is measured by the self-test (group 118) and must
   be within 10 % of the description: "Decay X s" (the mid-frequency T30 of the wet sound),
   "pre-delay Y ms" (its onset), "Cut off Z ms" (where a gated response ends), "Swells for X s"
@@ -388,6 +388,82 @@ Sources:
 - https://music.tutsplus.com/mastering-for-vinyl--cms-29480t (mono to 100 Hz; near mono 100 to 500 Hz)
 - https://www.masterdisk.com/post/mastering-for-vinyl (only when the cutting engineer asks)
 - https://www.pluginboutique.com/product/2-Effects/50-Mastering-/1712-Monofilter-?a_aid=wtyy4o0okurwb (mono bass for vinyl and for spaces listeners move through)
+
+## 15. The room simulator and the Tonkori room library (group 120)
+
+Space's "Room Simulator" choice renders a room's true-stereo response (LL, LR, RL, RR) from its
+size, its surfaces and where the sources and microphones stand (`src/fx/RoomSim.h`). The Tonkori
+room library is 18 such rooms, each a Space preset and, from Space's Load IR menu, a set of IR
+files. What it rests on:
+
+| Part | What the sources say | What Tonkori does |
+|---|---|---|
+| Early reflections | The image method computes the response between two points in a rectangular room by replacing each wall with a mirrored source (Allen and Berkley, 1979); each image carries the product of its walls' reflection factors | Image sources up to the handover time, each with its surfaces' octave-band absorption (reflection factor the square root of 1 - alpha), 1/r, the air over its path and the microphone's pattern toward it |
+| Late reverberation | Eyring's decay formula, from image sources and the mean free path, holds for dead rooms as well as live ones; Sabine's is its low-absorption case | Noise per octave band decaying at that band's Eyring time, the air's 4mV term included |
+| The late part's level | A diffuse field receives 4 pi c / V of energy a second for a source heard at 1 at 1 m (image-source density times 1/r^2) | That level, matched to the images' own energy over the handover where the room's shape keeps it stronger or weaker (at most 6 dB; within 1 dB in 17 of the 18 library rooms) |
+| The handover | Polack's mixing time is sqrt(V) ms (V in m3); others propose 2 sqrt(V) ms | Early part fades out as the late part fades in, energy for energy, ending at 2 sqrt(V) ms (30 to 150 ms) |
+| The air | ISO 9613-1 gives the pure-tone attenuation from frequency, temperature, humidity and pressure; ISO 9613-2 tabulates it for six climates | The ISO 9613-1 formula; checked against the ISO 9613-2 table (48 values, within the table's rounding) |
+| Two microphones' tails | In a diffuse field two omnis d apart are correlated by sin(kd)/kd (Cook and others, 1955); coincident first-order patterns by their patterns' own overlap | Each band's two tails mixed to that correlation |
+| Surfaces | Random-incidence absorption coefficients per octave, 125 Hz to 4 or 8 kHz | 20 finishes from the open-source pyroomacoustics database (MIT licence), and "Open doorways or arches" at 1.0 (sound that leaves does not return; Sabine's unit is an open window); the top bands repeat the last published value |
+
+A shoebox with only its finishes is too live for a hard church or a cathedral: a real one loses
+sound into aisles, chapels and doorways, and it has pews, people and furniture. The simulator
+therefore takes two covers: part of the floor (seats, audience, rugs) and part of the walls
+(windows, panels, curtains, stands, openings), each at a percentage of its surface.
+
+The library: each room's dimensions and finishes chosen for its kind, then one cover's share
+solved so its Eyring decay sits in the published range for that kind (section 2). Measured
+(T30, mid frequencies) on the rendered response, every room is within 4 % of its Eyring time
+and every octave from 250 Hz to 4 kHz within 10 % of its own.
+
+| Room | Published for its kind | Eyring, mid | Measured through Space |
+|---|---|---|---|
+| Vocal Booth | under 0.3 s | 0.18 s | 0.16 s |
+| Mixing Room | about 0.4 s | 0.38 s | 0.39 s |
+| Living Room | 0.29 to 0.5 s | 0.42 s | 0.44 s |
+| School Classroom | at most 0.6 s | 0.55 s | 0.55 s |
+| Meeting Room | 0.5 to 0.7 s | 0.60 s | 0.61 s |
+| Open-Plan Office | 0.9 to 1.1 s | 1.00 s | 1.04 s |
+| Lecture Hall | 0.7 to 1.0 s | 0.85 s | 0.88 s |
+| Cinema Auditorium | 0.8 to 1.2 s | 0.91 s | 0.96 s |
+| Drama Theatre | about 1.0 s | 1.00 s | 1.04 s |
+| Chamber Music Hall | 1.0 to 1.5 s | 1.30 s | 1.33 s |
+| Opera House | 1.3 to 1.6 s | 1.45 s | 1.46 s |
+| Full Concert Hall | 1.7 to 2.0 s | 1.90 s | 1.89 s |
+| Music Church | 1.5 to 1.8 s | 1.65 s | 1.66 s |
+| School Gymnasium | 1.5 to 1.8 s | 1.65 s | 1.68 s |
+| Small Arena | about 2.0 s | 2.00 s | 1.99 s |
+| Large Arena | about 2.75 s | 2.75 s | 2.69 s |
+| Stone Church | 2.5 to 4.5 s | 3.52 s | 3.53 s |
+| Stone Cathedral | past 6 s | 7.44 s | 7.44 s |
+
+Own decisions:
+
+- **Arenas seat their floor.** With a standing crowd the Large Arena's 125 Hz decay ran 1.8 times
+  its mid decay and its preset reached -0.07 dBFS on the bass loop; a seated floor (concert
+  seating) brings the bass ratio to about 1.3. The Large Arena still peaked at -0.2 dBFS, so its
+  preset cuts Space's return below 120 Hz (its description says so): Space levels every response
+  to the same energy, and in a room this large the air leaves most of it in the bass.
+- **The microphones.** Spaced omnis 50 cm apart; near-coincident cardioids 17 cm apart at 110
+  degrees; crossed figure-eights at 90 degrees. Named by their geometry, not by the broadcasters
+  that standardised them.
+- **Where things stand.** The microphones face the sources down the room's length, a little off the
+  centre lines (0.42 of the spare length behind, heights 1.35 and 1.6 m or less) so the room's
+  symmetries don't stack reflections.
+
+Sources:
+
+- https://doi.org/10.1121/1.382599 (Allen and Berkley, 1979: the image method for a rectangular room)
+- https://jontalle.web.engr.illinois.edu/Public/%5C/Allen-pdf/AllenBerkley79.pdf (the paper)
+- https://doi.org/10.1121/1.1915175 (Eyring, 1930: reverberation time in dead rooms)
+- https://physics.byu.edu/docs/publication/2040 (Eyring's formula from image sources; Sabine's as its special case)
+- https://core.ac.uk/download/13729908.pdf (transition time: Polack's sqrt(V) ms, others' 2 sqrt(V) ms)
+- https://orbi.uliege.be/bitstream/2268/32829/1/CFA10_mixing.pdf (mixing time: sqrt(V) and 2 sqrt(V) ms)
+- https://www.iso.org/standard/17426.html (ISO 9613-1: absorption of sound by the atmosphere)
+- https://arxiv.org/pdf/2106.15888 (diffuse-field coherence of two omnis: sinc of kd, after Cook and others, 1955)
+- https://ar5iv.arxiv.org/html/1608.07713 (diffuse-field coherence for directional sensors)
+- https://pyroomacoustics.readthedocs.io/en/stable/pyroomacoustics.materials.database.html (absorption coefficients by octave)
+- https://www.montana.edu/rmaher/eele217_fl19/lectures/lecture_12a.html (representative absorption coefficients; audience absorption)
 
 ## Decisions taken while building
 
