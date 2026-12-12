@@ -9,8 +9,11 @@
       ],
       "category": "Mix Bus",
       "description": "Slow valve compression that breathes with the mix.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; variable-mu compression on a mix bus, time constant 3 (0.4 ms / 2 s) (the variable-mu limiter's published time constants; Sound On Sound, 'The SOS Guide To Mix Compression').",
+      "tags": [
+        "mix bus",
+        "slow"
+      ],
       "values": {
         "thr": -14,
         "time": 2,
@@ -24,8 +27,11 @@
       ],
       "category": "Mastering",
       "description": "Program-dependent release for a master that moves with the music.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; variable-mu mastering compression, time constant 5 (programme, 2-10 s) (the variable-mu limiter's published time constants; MusicTech mastering guide).",
+      "tags": [
+        "mastering",
+        "programme"
+      ],
       "values": {
         "thr": -12,
         "time": 4,
@@ -40,8 +46,11 @@
       ],
       "category": "Mastering",
       "description": "Very slow release for long programmes: levels without pumping.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; variable-mu mastering compression, time constant 6 (programme, 0.3-25 s) (the variable-mu limiter's published time constants; MusicTech mastering guide).",
+      "tags": [
+        "mastering",
+        "slow"
+      ],
       "values": {
         "thr": -12,
         "time": 5,
@@ -56,8 +65,11 @@
       ],
       "category": "Vocals",
       "description": "Valve compression that brings a vocal forward with a little colour.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; variable-mu compression on a vocal, time constant 2 (0.2 ms / 0.8 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "lead",
+        "forward"
+      ],
       "values": {
         "input": 4,
         "thr": -18,
@@ -72,8 +84,11 @@
       ],
       "category": "Drums",
       "description": "Faster time constants that grab hits and release quickly.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; fast variable-mu compression on drums, time constant 1 (0.2 ms / 0.3 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "drums",
+        "fast"
+      ],
       "values": {
         "input": 6,
         "thr": -16,
@@ -88,8 +103,11 @@
       ],
       "category": "Mastering",
       "description": "Mid-Side: compresses the centre more than the sides.",
-      "basis": "mid-side mastering practice",
-      "tags": [],
+      "basis": "Tonkori's original set; lateral/vertical (mid-side) operation of the classic design (the variable-mu limiter's published time constants; mid-side mastering compression guide).",
+      "tags": [
+        "mid-side",
+        "mastering"
+      ],
       "values": {
         "thr": -16,
         "time": 2,
@@ -104,12 +122,379 @@
       ],
       "category": "Creative",
       "description": "No compression: only the colour of the valve stage.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; the valve stages' colour without gain reduction (the variable-mu limiter's published time constants).",
+      "tags": [
+        "tone",
+        "colour"
+      ],
       "values": {
         "thr": 0,
         "input": 3,
         "output": -3
+      }
+    },
+    {
+      "name": "Gentle Valve Vocal",
+      "category": "Vocals",
+      "description": "Time constant 3 (2 s release): a smooth vocal level. Threshold first.",
+      "basis": "Variable-mu on a vocal, time constant 3 (0.4 ms / 2 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "lead",
+        "smooth"
+      ],
+      "values": {
+        "thr": -20,
+        "time": 2,
+        "curve": 8
+      }
+    },
+    {
+      "name": "Heavy Valve Vocal",
+      "category": "Vocals",
+      "description": "8 dB in, a -26 dB threshold, time constant 4 (5 s release): a heavily held vocal. Input first.",
+      "basis": "Heavier variable-mu settings on vocals, time constant 4 (0.8 ms / 5 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "lead",
+        "heavy"
+      ],
+      "values": {
+        "input": 8,
+        "thr": -26,
+        "time": 3,
+        "curve": 6
+      }
+    },
+    {
+      "name": "Fast Valve Bass",
+      "category": "Bass",
+      "description": "6 dB in, time constant 1: a bass line tightened. Input first.",
+      "basis": "The fastest time constant on bass, time constant 1 (0.2 ms / 0.3 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "bass",
+        "fast"
+      ],
+      "values": {
+        "input": 6,
+        "thr": -20,
+        "time": 0,
+        "curve": 6
+      }
+    },
+    {
+      "name": "Held Valve Bass",
+      "category": "Bass",
+      "description": "Time constant 2 (0.8 s): a steady bass. Threshold first.",
+      "basis": "Variable-mu on bass, time constant 2 (0.2 ms / 0.8 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "bass",
+        "steady"
+      ],
+      "values": {
+        "thr": -20,
+        "time": 1,
+        "curve": 8
+      }
+    },
+    {
+      "name": "Kick and Snare Grab",
+      "category": "Drums",
+      "description": "8 dB in, time constant 1, a short curve, 2 dB out: close drums held tight. Input first.",
+      "basis": "Fast variable-mu on close drums, time constant 1 (0.2 ms / 0.3 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "kick",
+        "snare"
+      ],
+      "values": {
+        "input": 8,
+        "thr": -20,
+        "time": 0,
+        "curve": 4,
+        "output": -2
+      }
+    },
+    {
+      "name": "Valve Drum Bus",
+      "category": "Drums",
+      "description": "Time constant 2 on the drum submix, a wider curve, a little less colour: held, then let go in 0.8 s.",
+      "basis": "Variable-mu on a drum bus, time constant 2 (0.2 ms / 0.8 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "drums",
+        "bus"
+      ],
+      "values": {
+        "thr": -18,
+        "time": 1,
+        "curve": 10,
+        "color": 80
+      }
+    },
+    {
+      "name": "Pumping Drum Room",
+      "category": "Creative",
+      "description": "10 dB in, time constant 1, a short curve: the room breathes with the beat. Input first.",
+      "basis": "Driven variable-mu with fast release for audible pumping (the variable-mu limiter's published time constants).",
+      "tags": [
+        "room",
+        "pumping"
+      ],
+      "values": {
+        "input": 10,
+        "thr": -24,
+        "time": 0,
+        "curve": 4
+      }
+    },
+    {
+      "name": "Smooth Acoustic Guitar",
+      "category": "Guitars",
+      "description": "Time constant 3: strumming smoothed, picking kept. Threshold first.",
+      "basis": "Variable-mu on acoustic guitar, time constant 3 (0.4 ms / 2 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "acoustic",
+        "smooth"
+      ],
+      "values": {
+        "thr": -18,
+        "time": 2,
+        "curve": 10
+      }
+    },
+    {
+      "name": "Piano Program Release",
+      "category": "Keys & Synths",
+      "description": "Time constant 5: the release follows the playing. Threshold first.",
+      "basis": "Programme-dependent variable-mu on piano, time constant 5 (programme, 2-10 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "piano",
+        "programme"
+      ],
+      "values": {
+        "thr": -18,
+        "time": 4,
+        "curve": 10
+      }
+    },
+    {
+      "name": "Slow Swelling Strings",
+      "category": "Strings & Orchestral",
+      "description": "Time constant 4 (5 s release): long swells held gently. Threshold first.",
+      "basis": "Slow variable-mu for sustained sources, time constant 4 (0.8 ms / 5 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "strings",
+        "slow"
+      ],
+      "values": {
+        "thr": -18,
+        "time": 3,
+        "curve": 12
+      }
+    },
+    {
+      "name": "Clean Valve Bus Glue",
+      "category": "Buses & Groups",
+      "description": "Time constant 3 with little colour: a group held together, its tone kept. Threshold first.",
+      "basis": "Variable-mu on a group bus, time constant 3 (0.4 ms / 2 s) (the variable-mu limiter's published time constants; Sound On Sound, 'The SOS Guide To Mix Compression').",
+      "tags": [
+        "bus",
+        "clean"
+      ],
+      "values": {
+        "thr": -16,
+        "time": 2,
+        "curve": 10,
+        "color": 30
+      }
+    },
+    {
+      "name": "Orchestra Bus Hands Off",
+      "category": "Strings & Orchestral",
+      "description": "The slowest programme release, a wide curve: an orchestral group barely moved. Threshold first.",
+      "basis": "Variable-mu at the lightest setting on a group, time constant 6 (programme, 0.3-25 s) (the variable-mu limiter's published time constants; MusicTech mastering guide).",
+      "tags": [
+        "orchestra",
+        "bus",
+        "slow"
+      ],
+      "values": {
+        "thr": -16,
+        "time": 5,
+        "curve": 14
+      }
+    },
+    {
+      "name": "Mid-Side Program Master",
+      "category": "Mastering",
+      "description": "Mid-side mode with time constant 5 and less colour. Threshold first.",
+      "basis": "Mid-side variable-mu mastering, time constant 5 (programme, 2-10 s) (the variable-mu limiter's published time constants; mid-side mastering compression guide).",
+      "tags": [
+        "mastering",
+        "mid-side"
+      ],
+      "values": {
+        "thr": -14,
+        "time": 4,
+        "mode": 2,
+        "curve": 12,
+        "color": 60
+      }
+    },
+    {
+      "name": "Mid-Side Firm Centre",
+      "category": "Mastering",
+      "description": "Mid-side mode, time constant 2, a -20 dB threshold: the centre held firmly, the sides free.",
+      "basis": "A few dB on the mid holds the centre while the sides keep their size (mid-side mastering compression guide; the variable-mu limiter's published time constants).",
+      "tags": [
+        "mastering",
+        "mid-side"
+      ],
+      "values": {
+        "thr": -20,
+        "time": 1,
+        "mode": 2,
+        "curve": 8
+      }
+    },
+    {
+      "name": "Barely Touching Master",
+      "category": "Mastering",
+      "description": "Time constant 6 just under the loudest passages, half colour. Threshold first.",
+      "basis": "Variable-mu mastering at the lightest setting, time constant 6 (programme, 0.3-25 s) (the variable-mu limiter's published time constants; MusicTech mastering guide).",
+      "tags": [
+        "mastering",
+        "light"
+      ],
+      "values": {
+        "thr": -10,
+        "time": 5,
+        "curve": 14,
+        "color": 50
+      }
+    },
+    {
+      "name": "Dual Mono Sources",
+      "category": "Utility",
+      "description": "Dual mode: each channel compressed on its own, time constant 3. Threshold first.",
+      "basis": "The classic design's dual-mono operation (the variable-mu limiter's published time constants).",
+      "tags": [
+        "dual mono"
+      ],
+      "values": {
+        "thr": -18,
+        "time": 2,
+        "mode": 1
+      }
+    },
+    {
+      "name": "Parallel Valve Drums",
+      "category": "Drums",
+      "description": "10 dB in, time constant 2, blended at 30% under the dry signal. Mix first.",
+      "basis": "Parallel compression through a variable-mu stage (Sound On Sound, 'Parallel Compression'; the variable-mu limiter's published time constants).",
+      "tags": [
+        "parallel",
+        "drums"
+      ],
+      "values": {
+        "input": 10,
+        "thr": -24,
+        "time": 1,
+        "curve": 4,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Parallel Valve Vocal",
+      "category": "Vocals",
+      "description": "8 dB in, time constant 3, blended at 35% under the vocal. Mix first.",
+      "basis": "Parallel compression on a vocal through a variable-mu stage (Sound On Sound, 'Parallel Compression'; the variable-mu limiter's published time constants).",
+      "tags": [
+        "lead",
+        "parallel"
+      ],
+      "values": {
+        "input": 8,
+        "thr": -24,
+        "time": 2,
+        "mix": 35
+      }
+    },
+    {
+      "name": "Smooth Valve Dialogue",
+      "category": "Post & Dialogue",
+      "description": "Time constant 3, a short curve, less colour: phrases evened without pumping. Threshold first.",
+      "basis": "Variable-mu on speech, time constant 3 (0.4 ms / 2 s) (the variable-mu limiter's published time constants; AES TD1008).",
+      "tags": [
+        "dialogue",
+        "smooth"
+      ],
+      "values": {
+        "thr": -22,
+        "time": 2,
+        "curve": 6,
+        "color": 60
+      }
+    },
+    {
+      "name": "Brass Stab Hold",
+      "category": "Strings & Orchestral",
+      "description": "4 dB in, time constant 1: stabs caught and released quickly. Input first.",
+      "basis": "Fast variable-mu for sharp onsets, time constant 1 (0.2 ms / 0.3 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "brass",
+        "fast"
+      ],
+      "values": {
+        "input": 4,
+        "thr": -16,
+        "time": 0,
+        "curve": 6
+      }
+    },
+    {
+      "name": "Held Electric Guitar",
+      "category": "Guitars",
+      "description": "3 dB in, time constant 2, a short curve, 3 dB out: a rhythm part held steady. Threshold first.",
+      "basis": "Variable-mu on electric guitar, time constant 2 (0.2 ms / 0.8 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "electric"
+      ],
+      "values": {
+        "input": 3,
+        "thr": -20,
+        "time": 1,
+        "curve": 6,
+        "output": -3
+      }
+    },
+    {
+      "name": "Slow Breathing Pad",
+      "category": "Keys & Synths",
+      "description": "Time constant 4 on a pad: a slow swell and fall. Threshold first.",
+      "basis": "Slow variable-mu, time constant 4 (0.8 ms / 5 s) (the variable-mu limiter's published time constants).",
+      "tags": [
+        "synth",
+        "pad",
+        "slow"
+      ],
+      "values": {
+        "thr": -22,
+        "time": 3,
+        "curve": 6
+      }
+    },
+    {
+      "name": "Drive the Valves",
+      "category": "Creative",
+      "description": "Barely any limiting: 5 dB into the valves and 5 dB back out, for their colour. Input first.",
+      "basis": "Driving the valve stages with next to no gain reduction (the variable-mu limiter's published time constants).",
+      "tags": [
+        "tone",
+        "drive"
+      ],
+      "values": {
+        "thr": 0,
+        "input": 5,
+        "output": -5,
+        "color": 100
       }
     }
   ]

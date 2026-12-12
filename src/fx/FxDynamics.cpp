@@ -84,7 +84,8 @@ namespace tonkori::fx
             {
                 numCh = ch;
                 lookahead.prepare (ch, (int) std::ceil (0.010 * r) + maxBlock + 2);
-                for (int c = 0; c < maxChannels; ++c) { comp[(size_t) c] = {}; gate[(size_t) c] = {}; det[(size_t) c] = {}; dsBall[(size_t) c] = {}; }
+                for (int c = 0; c < maxChannels; ++c) { comp[(size_t) c] = {}; gate[(size_t) c] = {}; det[(size_t) c] = {}; gateLv[(size_t) c] = {}; dsBall[(size_t) c] = {}; }
+                for (auto& w : ahead) w.prepare ((int) std::ceil (0.010 * r) + 2);     // the look-ahead's longest window, 10 ms and a sample
                 keyF = {};
                 dsSplit.reset(); dsDetect.reset();
                 autoGain.prepare (r);
@@ -127,7 +128,11 @@ namespace tonkori::fx
 
                 // detector setup
                 const bool rms = p.at ("det")->load() > 0.5f;
-                for (int c = 0; c < ch; ++c) det[(size_t) c].set (rms, p.at ("rms")->load(), r);
+                for (int c = 0; c < ch; ++c) { det[(size_t) c].set (rms, p.at ("rms")->load(), r); gateLv[(size_t) c].set (r); }
+                // the expander reads the gate's level (in Peak mode a held peak: see dsp::GateLevel); the rest of the
+                // curve reads the detector as before
+                auto curveNoExp = curve;
+                curveNoExp.expOn = false;
                 for (int c = 0; c < ch; ++c)
                 {
                     comp[(size_t) c].set (p.at ("att")->load(), p.at ("rel")->load(), p.at ("hold")->load(), r);
@@ -167,15 +172,18 @@ namespace tonkori::fx
 
                 float inPk = 0, outPk = 0, maxKey = -120;
                 double minGr = 0, minDs = 0;
-                std::array<double, maxChannels> lv {};
+                std::array<double, maxChannels> lv {}, lvG {};
 
                 for (int i = 0; i < n; ++i)
                 {
-                    double maxLv = -600;
+                    double maxLv = -600, maxLvG = -600;
                     for (int c = 0; c < ch; ++c)
                     {
-                        lv[(size_t) c] = det[(size_t) c].processDb (keyBuf.getSample (c, i));
+                        const float k = keyBuf.getSample (c, i);
+                        lv[(size_t) c] = det[(size_t) c].processDb (k);
+                        lvG[(size_t) c] = rms ? lv[(size_t) c] : gateLv[(size_t) c].processDb (k);
                         maxLv = juce::jmax (maxLv, lv[(size_t) c]);
+                        maxLvG = juce::jmax (maxLvG, lvG[(size_t) c]);
                     }
                     maxKey = juce::jmax (maxKey, (float) maxLv);
 
@@ -183,9 +191,14 @@ namespace tonkori::fx
                     for (int c = 0; c < ch; ++c)
                     {
                         const double L = lv[(size_t) c] + (maxLv - lv[(size_t) c]) * link;
-                        double gdb = comp[(size_t) c].process (curve.gain (L));
+                        const double LG = lvG[(size_t) c] + (maxLvG - lvG[(size_t) c]) * link;
+                        // the lowest gain the curve asks for over the look-ahead window: the audio still in the delay
+                        // (with no look-ahead, this sample's own)
+                        auto& w = ahead[(size_t) c];
+                        w.window = juce::jlimit (1, w.cap - 2, la + 1);
+                        double gdb = comp[(size_t) c].process (w.push (curveNoExp.gain (L) + curve.expanderGain (LG)));
                         if (gateOn)
-                            gdb += gate[(size_t) c].process (L < gThr ? gRange : 0.0);
+                            gdb += gate[(size_t) c].process (LG >= gThr, gRange);
                         minGr = juce::jmin (minGr, gdb);
 
                         auto* d = io.getWritePointer (c);
@@ -244,8 +257,11 @@ namespace tonkori::fx
         private:
             int numCh = 2;
             dsp::DelayLine lookahead;
-            std::array<dsp::Ballistics, maxChannels> comp, gate, dsBall;
+            std::array<dsp::Ballistics, maxChannels> comp, dsBall;
+            std::array<dsp::GateBallistics, maxChannels> gate;    // lane B, Build 57: opens at its attack, closes at its release
             std::array<dsp::Detector, maxChannels> det;
+            std::array<dsp::SlidingMin, maxChannels> ahead;        // lane B, Build 57: the curve's gain over the look-ahead window
+            std::array<dsp::GateLevel, maxChannels> gateLv;        // lane B, Build 57: the gate's and the expander's level in Peak mode
             dsp::BandRunner<maxChannels> dsSplit, dsDetect;
             KeyFilter keyF;
             AutoGain autoGain;

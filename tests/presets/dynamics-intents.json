@@ -1,0 +1,1715 @@
+{
+ "dyn.compressor": {
+  "Even Clear Vocal": {
+   "gr": [
+    "voice",
+    2,
+    7
+   ]
+  },
+  "Steady Bass": {
+   "gr": [
+    "bass",
+    2,
+    7
+   ]
+  },
+  "Parallel Drum Bus": {
+   "gr": [
+    "drums",
+    3,
+    10
+   ]
+  },
+  "Glue the Bus 2 dB": {
+   "gr": [
+    "mix",
+    1,
+    3
+   ]
+  },
+  "Look-Ahead Peaks": {
+   "front": [
+    -30,
+    -1
+   ]
+  },
+  "Duck from the Key": {
+   "duck": [
+    3,
+    15
+   ]
+  },
+  "Lead Vocal Peak Catcher": {
+   "gr": [
+    "voice",
+    0.5,
+    5
+   ]
+  },
+  "Lead Vocal Slow Leveller": {
+   "gr": [
+    "voice",
+    1.5,
+    6
+   ]
+  },
+  "Fast Vocal Delivery": {
+   "gr": [
+    "voice",
+    3,
+    10
+   ]
+  },
+  "Ballad Vocal Gentle": {
+   "gr": [
+    "voice",
+    1,
+    5
+   ]
+  },
+  "Backing Vocals Sit Back": {
+   "gr": [
+    "voice",
+    4,
+    12
+   ]
+  },
+  "Parallel Vocal Density": {
+   "gr": [
+    "voice",
+    2,
+    9
+   ]
+  },
+  "Kick Keep the Click": {
+   "front": [
+    1,
+    20
+   ]
+  },
+  "Snare Crack Forward": {
+   "front": [
+    1,
+    20
+   ]
+  },
+  "Snare More Ring": {
+   "tail": [
+    1,
+    30
+   ]
+  },
+  "Punchy Drum Bus": {
+   "gr": [
+    "drums",
+    2,
+    8
+   ],
+   "front": [
+    1,
+    20
+   ]
+  },
+  "Crushed Room Mics": {
+   "gr": [
+    "drums",
+    10,
+    30
+   ]
+  },
+  "Overheads Tame Cymbals": {
+   "gr": [
+    "drums",
+    1,
+    8
+   ]
+  },
+  "Steady Podcast Voice": {
+   "gr": [
+    "dialogue",
+    2,
+    8
+   ]
+  },
+  "Punchy Bass Slow Attack": {
+   "gr": [
+    "bass",
+    2,
+    8
+   ],
+   "front": [
+    0.5,
+    20
+   ]
+  },
+  "Smooth Bass Slow Release": {
+   "gr": [
+    "bass",
+    2,
+    8
+   ]
+  },
+  "Synth Bass Held Level": {
+   "gr": [
+    "bass",
+    2,
+    10
+   ]
+  },
+  "Even Acoustic Strumming": {
+   "gr": [
+    "mix",
+    2,
+    8
+   ]
+  },
+  "Guitar Sustain": {
+   "tail": [
+    1,
+    30
+   ],
+   "gr": [
+    "bass",
+    2,
+    15
+   ]
+  },
+  "Piano Gentle Range": {
+   "gr": [
+    "mix",
+    1,
+    5
+   ]
+  },
+  "Smooth Strings and Pads": {
+   "gr": [
+    "mix",
+    1,
+    6
+   ]
+  },
+  "Brass Stab Control": {
+   "front": [
+    -30,
+    -0.5
+   ],
+   "gr": [
+    "mix",
+    2,
+    12
+   ]
+  },
+  "Punchy Mix Bus 4:1": {
+   "gr": [
+    "mix",
+    1.5,
+    5
+   ]
+  },
+  "Transparent Master 1.5:1": {
+   "gr": [
+    "mix",
+    0.5,
+    3
+   ]
+  },
+  "Upward Parallel Master": {
+   "gr": [
+    "mix",
+    0.5,
+    6
+   ]
+  }
+ },
+ "dyn.dynamics": {
+  "Gentle Glue": {
+   "gr": [
+    "mix",
+    1,
+    5
+   ]
+  },
+  "Vocal Leveller": {
+   "gr": [
+    "voice",
+    3,
+    12
+   ]
+  },
+  "Tight Drum Gate": {
+   "front": [
+    "spill",
+    -1.5,
+    20
+   ],
+   "gate": [
+    "spill",
+    30
+   ]
+  },
+  "Broadcast Dialogue": {
+   "gr": [
+    "dialogue",
+    2,
+    10
+   ],
+   "gate": [
+    "dialogue",
+    3
+   ]
+  },
+  "Peak Limiter": {
+   "ceiling": [
+    "mix",
+    -1.0,
+    false
+   ]
+  },
+  "De-esser Only": {
+   "ess": [
+    "voice",
+    6500,
+    3,
+    14
+   ]
+  },
+  "Kick Gate Tight": {
+   "front": [
+    "spill",
+    -1.5,
+    20
+   ],
+   "tail": [
+    "spill",
+    -30,
+    -6
+   ],
+   "gate": [
+    "spill",
+    25
+   ]
+  },
+  "Snare Gate Kick Out": {
+   "front": [
+    "spill",
+    -1.5,
+    20
+   ],
+   "tail": [
+    "spill",
+    -20,
+    -3
+   ],
+   "gate": [
+    "spill",
+    18
+   ]
+  },
+  "Tom Gate Let Them Ring": {
+   "front": [
+    "spill",
+    -1.5,
+    20
+   ],
+   "tail": [
+    "spill",
+    -1.5,
+    0.5
+   ],
+   "gate": [
+    "spill",
+    8
+   ]
+  },
+  "Natural Gate 15 dB": {
+   "front": [
+    "spill",
+    -1.5,
+    20
+   ],
+   "gate": [
+    "spill",
+    6
+   ]
+  },
+  "Gated Room Short": {
+   "front": [
+    -1.5,
+    20
+   ],
+   "tail": [
+    -80,
+    -2
+   ]
+  },
+  "Bass DI Quiet Gaps": {
+   "gr": [
+    "bass",
+    0,
+    1.5
+   ]
+  },
+  "Lower the Noise Floor": {
+   "gate": [
+    "dialogue",
+    3
+   ],
+   "gr": [
+    "bass",
+    0,
+    1
+   ]
+  },
+  "Booth Breath Expander": {
+   "gr": [
+    "voice",
+    0.5,
+    6
+   ]
+  },
+  "Amp Hum Expander": {
+   "gate": [
+    "dialogue",
+    5
+   ]
+  },
+  "Two-Stage Vocal": {
+   "gr": [
+    "voice",
+    2,
+    10
+   ]
+  },
+  "Bass with a Ceiling": {
+   "gr": [
+    "bass",
+    2,
+    9
+   ]
+  },
+  "Gated Punchy Drums": {
+   "gr": [
+    "drums",
+    1,
+    8
+   ],
+   "front": [
+    "spill",
+    0.5,
+    20
+   ]
+  },
+  "Two-Stage Mix Glue": {
+   "gr": [
+    "mix",
+    0.5,
+    4
+   ]
+  },
+  "Master with Safety Limit": {
+   "gr": [
+    "mix",
+    0.5,
+    4
+   ]
+  },
+  "Dialogue Limit -2 dB": {
+   "gr": [
+    "dialogue",
+    1,
+    8
+   ]
+  },
+  "Two-Mic Interview": {
+   "gr": [
+    "dialogue",
+    1,
+    8
+   ]
+  },
+  "Podcast Noisy Room": {
+   "gr": [
+    "dialogue",
+    2,
+    10
+   ],
+   "gate": [
+    "dialogue",
+    5
+   ]
+  },
+  "Dense Voice-Over": {
+   "gr": [
+    "dialogue",
+    4,
+    14
+   ]
+  },
+  "Bus Comp Key High-Pass": {
+   "gr": [
+    "mix",
+    0.5,
+    6
+   ]
+  },
+  "Bright Vocal De-ess Level": {
+   "gr": [
+    "voice",
+    2,
+    9
+   ]
+  },
+  "Duck Music Under Voice": {
+   "duck": [
+    3,
+    18
+   ]
+  },
+  "Peak Limit -2 dB": {
+   "ceiling": [
+    "mix",
+    -2.0,
+    false
+   ]
+  },
+  "Kick Ducks the Bass": {
+   "duck": [
+    2,
+    15
+   ]
+  },
+  "Snare Gate De-ess Spill": {
+   "front": [
+    "spill",
+    -1.5,
+    20
+   ],
+   "tail": [
+    "spill",
+    -20,
+    -2
+   ],
+   "gate": [
+    "spill",
+    15
+   ]
+  }
+ },
+ "dyn.bridge": {
+  "Thick Drum Bus": {
+   "gr": [
+    "drums",
+    2,
+    9
+   ]
+  },
+  "Firm Close Vocal": {
+   "gr": [
+    "voice",
+    2,
+    10
+   ]
+  },
+  "Slow Glue Mix Bus": {
+   "gr": [
+    "mix",
+    0.5,
+    3
+   ]
+  },
+  "Held Bass": {
+   "gr": [
+    "bass",
+    1.5,
+    8
+   ]
+  },
+  "Peak Catcher": {
+   "gr": [
+    "drums",
+    0.3,
+    6
+   ]
+  },
+  "Crushed Underneath": {
+   "gr": [
+    "drums",
+    1,
+    6
+   ]
+  },
+  "Clean Timing": {
+   "gr": [
+    "voice",
+    1.5,
+    9
+   ]
+  },
+  "Drum Room Squash": {
+   "gr": [
+    "drums",
+    5,
+    20
+   ]
+  },
+  "Kick Weight": {
+   "gr": [
+    "drums",
+    1,
+    7
+   ]
+  },
+  "Snare Body and Ring": {
+   "gr": [
+    "drums",
+    2,
+    10
+   ]
+  },
+  "Even Toms": {
+   "gr": [
+    "drums",
+    1,
+    8
+   ]
+  },
+  "Round Bass DI": {
+   "gr": [
+    "bass",
+    1.5,
+    9
+   ]
+  },
+  "Tight Synth Bass": {
+   "gr": [
+    "bass",
+    3,
+    12
+   ]
+  },
+  "Lead Vocal Auto Recovery": {
+   "gr": [
+    "voice",
+    1.5,
+    8
+   ]
+  },
+  "Vocal Shout Limiter": {
+   "gr": [
+    "voice",
+    1.5,
+    10
+   ]
+  },
+  "Thick Backing Vocals": {
+   "gr": [
+    "voice",
+    3,
+    12
+   ]
+  },
+  "Even Acoustic Guitar": {
+   "gr": [
+    "mix",
+    1.5,
+    7
+   ]
+  },
+  "Dense Electric Guitar": {
+   "gr": [
+    "mix",
+    3,
+    12
+   ]
+  },
+  "Held Piano": {
+   "gr": [
+    "mix",
+    1,
+    6
+   ]
+  },
+  "Slow Smooth Strings": {
+   "gr": [
+    "mix",
+    0.5,
+    4
+   ]
+  },
+  "Firm Brass": {
+   "gr": [
+    "mix",
+    2,
+    9
+   ]
+  },
+  "Mix Bus Auto Recovery": {
+   "gr": [
+    "mix",
+    0.5,
+    3.5
+   ]
+  },
+  "Mix Bus Punch 2:1": {
+   "gr": [
+    "mix",
+    1,
+    4
+   ]
+  },
+  "Master Compress and Limit": {
+   "gr": [
+    "mix",
+    0.3,
+    4
+   ]
+  },
+  "Parallel Drums Gentle": {
+   "gr": [
+    "drums",
+    0.5,
+    5
+   ]
+  },
+  "Parallel Vocal Underneath": {
+   "gr": [
+    "voice",
+    0.5,
+    6
+   ]
+  },
+  "Fast Limiter 100 ms": {
+   "front": [
+    -30,
+    -0.5
+   ]
+  },
+  "Steady Dialogue": {
+   "gr": [
+    "dialogue",
+    1.5,
+    8
+   ]
+  },
+  "Clean Mix Bus Timing": {
+   "gr": [
+    "mix",
+    0.5,
+    3.5
+   ]
+  },
+  "Through the Bridge": {
+   "flat": [
+    0.5
+   ]
+  }
+ },
+ "dyn.valve": {
+  "Slow Breathing Bus": {
+   "gr": [
+    "mix",
+    0.5,
+    4
+   ]
+  },
+  "Program Follower": {
+   "gr": [
+    "mix",
+    0.3,
+    3
+   ]
+  },
+  "Hands Off Master": {
+   "gr": [
+    "mix",
+    0.2,
+    3
+   ]
+  },
+  "Forward Vocal": {
+   "gr": [
+    "voice",
+    2,
+    10
+   ]
+  },
+  "Grab and Let Go": {
+   "gr": [
+    "drums",
+    3,
+    12
+   ]
+  },
+  "Hold the Middle": {
+   "gr": [
+    "mix",
+    0.5,
+    5
+   ]
+  },
+  "Through the Valves": {
+   "flat": [
+    0.5
+   ]
+  },
+  "Gentle Valve Vocal": {
+   "gr": [
+    "voice",
+    1,
+    7
+   ]
+  },
+  "Heavy Valve Vocal": {
+   "gr": [
+    "voice",
+    2,
+    16
+   ]
+  },
+  "Fast Valve Bass": {
+   "gr": [
+    "bass",
+    3,
+    12
+   ]
+  },
+  "Held Valve Bass": {
+   "gr": [
+    "bass",
+    1.5,
+    8
+   ]
+  },
+  "Kick and Snare Grab": {
+   "gr": [
+    "drums",
+    3,
+    14
+   ]
+  },
+  "Valve Drum Bus": {
+   "gr": [
+    "drums",
+    1,
+    8
+   ]
+  },
+  "Pumping Drum Room": {
+   "gr": [
+    "drums",
+    6,
+    20
+   ]
+  },
+  "Smooth Acoustic Guitar": {
+   "gr": [
+    "mix",
+    0.5,
+    6
+   ]
+  },
+  "Piano Program Release": {
+   "gr": [
+    "mix",
+    0.5,
+    6
+   ]
+  },
+  "Slow Swelling Strings": {
+   "gr": [
+    "mix",
+    0.5,
+    6
+   ]
+  },
+  "Clean Valve Bus Glue": {
+   "gr": [
+    "mix",
+    0.5,
+    5
+   ]
+  },
+  "Orchestra Bus Hands Off": {
+   "gr": [
+    "mix",
+    0.3,
+    4
+   ]
+  },
+  "Mid-Side Program Master": {
+   "gr": [
+    "mix",
+    0.3,
+    4
+   ]
+  },
+  "Mid-Side Firm Centre": {
+   "gr": [
+    "mix",
+    0.5,
+    6
+   ]
+  },
+  "Barely Touching Master": {
+   "gr": [
+    "mix",
+    0,
+    2
+   ]
+  },
+  "Dual Mono Sources": {
+   "gr": [
+    "mix",
+    0.5,
+    6
+   ]
+  },
+  "Parallel Valve Drums": {
+   "gr": [
+    "drums",
+    0.5,
+    6
+   ]
+  },
+  "Parallel Valve Vocal": {
+   "gr": [
+    "voice",
+    0.3,
+    5
+   ]
+  },
+  "Smooth Valve Dialogue": {
+   "gr": [
+    "dialogue",
+    1,
+    8
+   ]
+  },
+  "Brass Stab Hold": {
+   "gr": [
+    "mix",
+    2,
+    10
+   ]
+  },
+  "Held Electric Guitar": {
+   "gr": [
+    "mix",
+    1,
+    9
+   ]
+  },
+  "Slow Breathing Pad": {
+   "gr": [
+    "mix",
+    1,
+    9
+   ]
+  },
+  "Drive the Valves": {
+   "flat": [
+    0.7
+   ]
+  }
+ },
+ "dyn.opto": {
+  "Set and Forget Vocal": {
+   "gr": [
+    "voice",
+    0.7,
+    6
+   ]
+  },
+  "Bright Singer": {
+   "gr": [
+    "voice",
+    1.5,
+    7
+   ]
+  },
+  "Even Bass": {
+   "gr": [
+    "bass",
+    1.5,
+    7
+   ]
+  },
+  "Gentle Acoustic": {
+   "gr": [
+    "mix",
+    0.3,
+    4
+   ]
+  },
+  "Firm Opto Limit": {
+   "gr": [
+    "voice",
+    1.5,
+    8
+   ]
+  },
+  "Weight Underneath": {
+   "gr": [
+    "drums",
+    1,
+    7
+   ]
+  },
+  "Vocal Light Levelling": {
+   "gr": [
+    "voice",
+    0.3,
+    5
+   ]
+  },
+  "Vocal Firm Levelling": {
+   "gr": [
+    "voice",
+    1.5,
+    9
+   ]
+  },
+  "Vocal Second Stage": {
+   "gr": [
+    "voice",
+    0.3,
+    6
+   ]
+  },
+  "Rock Vocal Limit": {
+   "gr": [
+    "voice",
+    2,
+    10
+   ]
+  },
+  "Backing Vocal Blend": {
+   "gr": [
+    "voice",
+    1,
+    8
+   ]
+  },
+  "Rap Vocal Firm": {
+   "gr": [
+    "voice",
+    2,
+    12
+   ]
+  },
+  "Dialogue Gentle Levelling": {
+   "gr": [
+    "dialogue",
+    0.3,
+    6
+   ]
+  },
+  "Podcast Steady Voice": {
+   "gr": [
+    "dialogue",
+    1,
+    8
+   ]
+  },
+  "Smooth Bass DI": {
+   "gr": [
+    "bass",
+    1,
+    7
+   ]
+  },
+  "Bass Limit Mode": {
+   "gr": [
+    "bass",
+    1.5,
+    9
+   ]
+  },
+  "Synth Bass Hold": {
+   "gr": [
+    "bass",
+    0.5,
+    7
+   ]
+  },
+  "Round Kick": {
+   "front": [
+    0.5,
+    20
+   ]
+  },
+  "Snare Body": {
+   "gr": [
+    "drums",
+    1,
+    8
+   ]
+  },
+  "Smooth Drum Bus": {
+   "gr": [
+    "drums",
+    0.5,
+    6
+   ]
+  },
+  "Overhead Cymbal Emphasis": {
+   "gr": [
+    "drums",
+    0.5,
+    7
+   ]
+  },
+  "Even Electric Guitar": {
+   "gr": [
+    "mix",
+    1,
+    8
+   ]
+  },
+  "Gentle Piano": {
+   "gr": [
+    "mix",
+    0.3,
+    4
+   ]
+  },
+  "String Swell Control": {
+   "gr": [
+    "mix",
+    0.3,
+    5
+   ]
+  },
+  "Brass Tame Limit": {
+   "gr": [
+    "mix",
+    1.5,
+    9
+   ]
+  },
+  "Optical Mix Glue": {
+   "gr": [
+    "mix",
+    0.2,
+    3
+   ]
+  },
+  "Barely Optical Master": {
+   "gr": [
+    "mix",
+    0,
+    2.5
+   ]
+  },
+  "Parallel Opto Drums": {
+   "gr": [
+    "drums",
+    1,
+    7
+   ]
+  },
+  "Clean Cell No Colour": {
+   "gr": [
+    "voice",
+    0.3,
+    6
+   ]
+  },
+  "Through the Amplifier": {
+   "flat": [
+    0.5
+   ]
+  }
+ },
+ "dyn.transient": {
+  "More Snap": {
+   "front": [
+    2,
+    30
+   ]
+  },
+  "Tighter Room": {
+   "tail": [
+    -30,
+    -2
+   ]
+  },
+  "Kick Punch Short Tail": {
+   "front": [
+    2,
+    30
+   ],
+   "tail": [
+    -30,
+    -2
+   ]
+  },
+  "Softer Picking": {
+   "front": [
+    -30,
+    -1
+   ]
+  },
+  "Longer Piano Ring": {
+   "tail": [
+    1,
+    30
+   ]
+  },
+  "Flatten the Loop": {
+   "front": [
+    -30,
+    -1
+   ]
+  },
+  "Kick More Click": {
+   "front": [
+    2,
+    30
+   ]
+  },
+  "Kick Less Boom": {
+   "tail": [
+    -30,
+    -1.5
+   ]
+  },
+  "Snare Crack": {
+   "front": [
+    2,
+    30
+   ]
+  },
+  "Fatter Snare": {
+   "tail": [
+    1,
+    30
+   ]
+  },
+  "Drier Snare": {
+   "tail": [
+    -30,
+    -2
+   ]
+  },
+  "Toms Shorter Ring": {
+   "tail": [
+    -30,
+    -2
+   ]
+  },
+  "Toms Punch and Body": {
+   "front": [
+    1,
+    30
+   ]
+  },
+  "Overheads Less Wash": {
+   "tail": [
+    -30,
+    -1
+   ]
+  },
+  "More Room Mics": {
+   "tail": [
+    1.5,
+    30
+   ]
+  },
+  "Drum Bus Punch": {
+   "front": [
+    1,
+    30
+   ]
+  },
+  "Tighten the Loop": {
+   "tail": [
+    -30,
+    -1.5
+   ]
+  },
+  "Let the Loop Breathe": {
+   "tail": [
+    1.5,
+    30
+   ]
+  },
+  "Percussion Snap": {
+   "front": [
+    2,
+    30
+   ]
+  },
+  "Bass Pluck Forward": {
+   "front": [
+    1,
+    30
+   ]
+  },
+  "Bass Shorter Notes": {
+   "tail": [
+    -30,
+    -1.5
+   ]
+  },
+  "Acoustic Strum Attack": {
+   "front": [
+    1,
+    30
+   ]
+  },
+  "Acoustic More Body": {
+   "tail": [
+    1,
+    30
+   ]
+  },
+  "Tighter Palm Mutes": {
+   "tail": [
+    -30,
+    -1.5
+   ]
+  },
+  "Softer Piano Hammers": {
+   "front": [
+    -30,
+    -1
+   ]
+  },
+  "Synth Harder Attack": {
+   "front": [
+    2,
+    30
+   ]
+  },
+  "Vocal Less Room": {
+   "tail": [
+    -30,
+    -1
+   ]
+  },
+  "Parallel Snap": {
+   "front": [
+    1,
+    30
+   ]
+  },
+  "Shorter Reverb Tail": {
+   "tail": [
+    -40,
+    -3
+   ]
+  },
+  "Softer Dialogue Onsets": {
+   "front": [
+    -30,
+    -0.5
+   ]
+  }
+ },
+ "dyn.deesser": {
+  "Higher Voice Sibilance": {
+   "ess": [
+    "voiceHigh",
+    8000,
+    1.5,
+    10
+   ]
+  },
+  "Lower Voice Sibilance": {
+   "ess": [
+    "voiceLow",
+    4500,
+    1,
+    10
+   ]
+  },
+  "Bright Mic Firm": {
+   "ess": [
+    "voice",
+    6500,
+    3,
+    16
+   ]
+  },
+  "Gentle Dialogue": {
+   "ess": [
+    "dialogue",
+    5200,
+    1,
+    6
+   ]
+  },
+  "Tame the Cymbals": {
+   "band": [
+    "drums",
+    10000,
+    1,
+    8
+   ]
+  },
+  "Higher Voice Gentle": {
+   "ess": [
+    "voiceHigh",
+    8000,
+    1,
+    6
+   ]
+  },
+  "Higher Voice Firm": {
+   "ess": [
+    "voiceHigh",
+    8000,
+    2,
+    12
+   ]
+  },
+  "Lower Voice Gentle": {
+   "ess": [
+    "voiceLow",
+    4500,
+    0.8,
+    6
+   ]
+  },
+  "Lower Voice Firm": {
+   "ess": [
+    "voiceLow",
+    4500,
+    2,
+    12
+   ]
+  },
+  "Rap Vocal Quick Esses": {
+   "ess": [
+    "voice",
+    6500,
+    2,
+    10
+   ]
+  },
+  "Backing Vocals Esses Back": {
+   "ess": [
+    "voice",
+    6500,
+    3,
+    14
+   ]
+  },
+  "Breathy Vocal Low Threshold": {
+   "ess": [
+    "voice",
+    6500,
+    2,
+    10
+   ]
+  },
+  "Dialogue Whole Signal": {
+   "ess": [
+    "dialogue",
+    5200,
+    0.5,
+    5
+   ]
+  },
+  "Podcast Bright Mic": {
+   "ess": [
+    "dialogue",
+    5200,
+    1,
+    9
+   ]
+  },
+  "Dense Voice-Over Esses": {
+   "ess": [
+    "dialogue",
+    5200,
+    1,
+    11
+   ]
+  },
+  "After Heavy Compression": {
+   "ess": [
+    "voice",
+    6500,
+    2,
+    11
+   ]
+  },
+  "Lisp Guard Light Touch": {
+   "ess": [
+    "voice",
+    6500,
+    0.3,
+    4
+   ]
+  },
+  "Hi-Hat Tamer": {
+   "band": [
+    "drums",
+    11000,
+    1,
+    8
+   ]
+  },
+  "Acoustic String Squeak": {
+   "band": [
+    "mix",
+    4500,
+    1,
+    8
+   ]
+  },
+  "Brass Edge Softener": {
+   "band": [
+    "mix",
+    5000,
+    1,
+    8
+   ]
+  },
+  "Mix Bus Top Control": {
+   "band": [
+    "mix",
+    7500,
+    0.5,
+    3
+   ]
+  },
+  "Mastering Esses in the Mix": {
+   "band": [
+    "mix",
+    7000,
+    0.5,
+    3
+   ]
+  },
+  "Choir Group Esses": {
+   "ess": [
+    "voice",
+    6500,
+    2,
+    10
+   ]
+  },
+  "Very Bright Mic 9 kHz": {
+   "ess": [
+    "voiceHigh",
+    8000,
+    1,
+    10
+   ]
+  }
+ },
+ "dyn.limiter": {
+  "Streaming Ceiling -1 dBTP": {
+   "ceiling": [
+    "mix",
+    -1.0,
+    true
+   ]
+  },
+  "CD Ceiling -0.3 dBTP": {
+   "ceiling": [
+    "mix",
+    -0.3,
+    true
+   ]
+  },
+  "Broadcast Ceiling -2 dBTP": {
+   "ceiling": [
+    "mix",
+    -2.0,
+    true
+   ]
+  },
+  "Bus Safety Net": {
+   "ceiling": [
+    "mix",
+    -0.5,
+    false
+   ]
+  },
+  "Loud 6 dB In": {
+   "ceiling": [
+    "mix",
+    -1.0,
+    true
+   ],
+   "gr": [
+    "mix",
+    1,
+    10
+   ]
+  },
+  "Louder Master -2 dBTP": {
+   "ceiling": [
+    "mix",
+    -2.0,
+    true
+   ]
+  },
+  "Codec Headroom -3 dBTP": {
+   "ceiling": [
+    "mix",
+    -3.0,
+    true
+   ]
+  },
+  "Television -1 dBTP": {
+   "ceiling": [
+    "mix",
+    -1.0,
+    true
+   ]
+  },
+  "Podcast -1 dBTP": {
+   "ceiling": [
+    "dialogue",
+    -1.0,
+    true
+   ]
+  },
+  "Loud Master Fast Release": {
+   "ceiling": [
+    "mix",
+    -1.0,
+    true
+   ],
+   "gr": [
+    "mix",
+    0.1,
+    4
+   ]
+  },
+  "Very Loud 8 dB In": {
+   "ceiling": [
+    "mix",
+    -1.0,
+    true
+   ],
+   "gr": [
+    "mix",
+    1.5,
+    12
+   ]
+  },
+  "Gentle Master Limit": {
+   "ceiling": [
+    "mix",
+    -1.0,
+    true
+   ],
+   "gr": [
+    "mix",
+    0.1,
+    4
+   ]
+  },
+  "Drum Bus Peaks -3 dB": {
+   "ceiling": [
+    "drums",
+    -3.0,
+    false
+   ]
+  },
+  "Vocal Peak Safety": {
+   "ceiling": [
+    "voice",
+    -6.0,
+    false
+   ]
+  },
+  "Bass Clip Guard": {
+   "ceiling": [
+    "bass",
+    -3.0,
+    false
+   ]
+  },
+  "Live Feed Safety": {
+   "ceiling": [
+    "mix",
+    -3.0,
+    false
+   ]
+  },
+  "Dense Promo -2 dBTP": {
+   "ceiling": [
+    "mix",
+    -2.0,
+    true
+   ],
+   "gr": [
+    "mix",
+    1,
+    12
+   ]
+  },
+  "Classical Overs Only": {
+   "ceiling": [
+    "mix",
+    -1.0,
+    true
+   ],
+   "gr": [
+    "mix",
+    0,
+    1
+   ]
+  },
+  "Dialogue Stem -2 dBTP": {
+   "ceiling": [
+    "dialogue",
+    -2.0,
+    true
+   ]
+  },
+  "Room Mic Squash": {
+   "ceiling": [
+    "drums",
+    -6.0,
+    false
+   ],
+   "gr": [
+    "drums",
+    4,
+    20
+   ]
+  },
+  "Audiobook Peaks -3.5 dB": {
+   "ceiling": [
+    "dialogue",
+    -3.5,
+    true
+   ]
+  },
+  "Synth Lead Peak Guard": {
+   "ceiling": [
+    "mix",
+    -6.0,
+    false
+   ]
+  },
+  "Mix Bus Safety -1 dBTP": {
+   "ceiling": [
+    "mix",
+    -1.0,
+    true
+   ]
+  },
+  "Drum Smash Short Release": {
+   "ceiling": [
+    "drums",
+    -3.0,
+    false
+   ],
+   "gr": [
+    "drums",
+    1,
+    20
+   ]
+  }
+ }
+}

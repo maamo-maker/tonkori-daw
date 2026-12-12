@@ -621,6 +621,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "PresetMainTests.inc"             // Build 57, main line: mastering, delivery, meters and generators measured (group 119)
 #include "../src/immersive/AmbiConvert.h"
 #include "AmbiConvertTests.inc"              // Build 57, main line: File > Convert to Ambisonics (group 121)
+#include "PresetsDynamicsTests.inc"         // Build 57, lane B: the dynamics presets do what they say (group 116)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1119,6 +1120,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[121] Convert to Ambisonics: mono and stereo files placed, written as ambiX or FuMa, read back, into the session" << std::endl;
                 ambiconverttest::tests (engine, dir);
+            }
+            if (all || only.contains ("116"))
+            {
+                std::cout << "[116] Dynamics presets: each one's intent measured on reference loops (gain reduction, attack and tail, gate, de-esser band, ceiling), no near-duplicates; the Dynamics gate and look-ahead" << std::endl;
+                presetsdynamicstest::tests();
             }
         };
         if (! only.isEmpty())

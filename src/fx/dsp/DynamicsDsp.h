@@ -78,6 +78,15 @@ namespace tonkori::fx::dsp
 
         /** Gain (dB) for an input level, gate excluded. */
         double gain (double x) const noexcept { return output (x) - x; }
+
+        /** The expander's part of the gain (dB) alone, for a level read by the gate's and the expander's own detector
+            (lane B, Build 57: see GateLevel). */
+        double expanderGain (double x) const noexcept
+        {
+            if (! expOn) return 0.0;
+            if (! expUpward) return -corner (-x, -expThr, 0.0, expRatio - 1.0, knee);
+            return juce::jmin (expMax, corner (x, expThr, 0.0, expRatio - 1.0, knee));
+        }
     };
 
     /** Gain smoothing in dB: attack when the gain falls, release when it rises, with hold. */
@@ -99,6 +108,58 @@ namespace tonkori::fx::dsp
             if (target < g)       { g = target + (g - target) * att; holdCount = holdSamples; }
             else if (holdCount > 0) --holdCount;
             else                  g = target + (g - target) * rel;
+            return g;
+        }
+    };
+
+    /** The level a gate or an expander acts on, in Peak mode (lane B, Build 57). The instant peak dips towards silence
+        at every zero crossing, which a compressor never minds (a dip only lets it go) but which shut a gate on a held
+        note and took an expander's gain down by tens of dB. So: an instant rise, held for 25 ms (a half cycle at 20 Hz:
+        no zero crossing of an audible note reads as a dip), then a 10 ms fall. */
+    struct GateLevel
+    {
+        double env = 0, fall = 0;
+        int holdSamples = 0, holdCount = 0;
+
+        void set (double rate) noexcept
+        {
+            fall = coefFor (10.0, rate);
+            holdSamples = (int) (0.025 * rate);
+        }
+
+        inline double processDb (double x) noexcept
+        {
+            const double a = std::abs (x);
+            if (a >= env)              { env = a; holdCount = holdSamples; }
+            else if (holdCount > 0)    --holdCount;
+            else                       env = a + (env - a) * fall;
+            return gainToDb (env);
+        }
+    };
+
+    /** A gate's ballistics (lane B, Build 57): it opens in its attack time, from its range to 0 dB in a straight line
+        in dB; while the level stays over the threshold and for the hold time after, it stays open; then it closes to its
+        range at its release speed. (The compressor's Ballistics, which the gate used, move down at the attack speed and
+        up at the release speed: a gate on them closed at its attack speed and opened at its release speed, after its
+        hold. And an attack that was a time constant in dB left a 0.5 ms gate 22 dB down 0.5 ms after the key crossed.) */
+    struct GateBallistics
+    {
+        double attSamples = 1, rel = 0;
+        int holdSamples = 0, holdCount = 0;
+        double g = 0;   // current gain dB
+
+        void set (double attackMs, double releaseMs, double holdMs, double rate) noexcept
+        {
+            attSamples = juce::jmax (1.0, attackMs * 0.001 * rate);
+            rel = coefFor (releaseMs, rate);
+            holdSamples = (int) (holdMs * 0.001 * rate);
+        }
+
+        inline double process (bool open, double rangeDb) noexcept
+        {
+            if (open)                  { g = juce::jmin (0.0, g + juce::jmax (1.0, -rangeDb) / attSamples); holdCount = holdSamples; }   // to 0 dB in the attack time
+            else if (holdCount > 0)    --holdCount;
+            else                       g = rangeDb + (g - rangeDb) * rel;
             return g;
         }
     };
