@@ -110,7 +110,13 @@ private:
 class VuWindow : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    VuWindow() { setTooltip ("VU (the louder side). 0 VU is the reference level: View > Meter Scale > Reference Level"); }
+    VuWindow()
+    {
+        setTooltip ("VU (the louder side). 0 VU is the reference level: View > Meter Scale > Reference Level");
+        // Build 63: the needle moves on the display's own refresh, reading the VU's ballistics as the audio thread runs them
+        vblank = std::make_unique<juce::VBlankAttachment> (this, [this] { update(); });
+    }
+    std::unique_ptr<juce::VBlankAttachment> vblank;
 
     void setSource (std::shared_ptr<tm::MeterCore> c, MeterHub* h) { core = std::move (c); hub = h; }
 
@@ -677,7 +683,7 @@ public:
         {
             auto core = vs.meters ? vs.meters->coreFor (&ctx->masterLevels, true) : nullptr;
             meter.setSource (core, vs.meters);
-            if (vu) { vu->setSource (core, vs.meters); vu->update(); }
+            if (vu) vu->setSource (core, vs.meters);         // the needle moves on its own frames
         }
         if (const auto ink = colours::onFill (scribbleColour()); name.findColour (juce::Label::textColourId) != ink)
             name.setColour (juce::Label::textColourId, ink);
@@ -691,7 +697,7 @@ public:
             for (auto* sr : sendSliders) if (! sr->isDragging()) sr->repaint();
             output.setButtonText ("> " + tonkori::routing::currentDestination (*track));
         }
-        meter.update();
+        // the meter moves on its own frames (Build 63)
         if (eqModule) eqModule->update();
         if (dynModule) dynModule->update();
     }
