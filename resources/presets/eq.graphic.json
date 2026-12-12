@@ -16,7 +16,7 @@
         "Smile"
       ],
       "category": "Creative",
-      "description": "Lows and highs up, mids down: the classic loudness smile.",
+      "description": "+4.5 dB at 31.5 Hz; +4 dB at 63 Hz; +4 dB at 16 kHz. Scale the faders together to taste.",
       "basis": "Tonkori's original set",
       "tags": [],
       "values": {
@@ -34,7 +34,7 @@
     {
       "name": "Telephone",
       "category": "Creative",
-      "description": "Only the mid band: a voice through a phone line.",
+      "description": "−31.5 dB at 31.5 Hz; −35 dB at 63 Hz; −31.5 dB at 8 kHz. Scale the faders together to taste.",
       "basis": "Tonkori's original set",
       "tags": [],
       "values": {
@@ -47,6 +47,253 @@
         "g8.gain": -6,
         "g9.gain": -24,
         "g10.gain": -24
+      }
+    },
+    {
+      "name": "Quiet Listening Loudness",
+      "category": "Utility",
+      "description": "+4 dB at 63 Hz; +2 dB at 16 kHz. Scale the faders together to taste.",
+      "basis": "§10 loudness compensation: at low levels the ear loses bass and some treble (ISO 226)",
+      "tags": [
+        "loudness",
+        "playback"
+      ],
+      "values": {
+        "g1.gain": 4,
+        "g2.gain": 3,
+        "g3.gain": 1.5,
+        "g9.gain": 0.5,
+        "g10.gain": 2
+      }
+    },
+    {
+      "name": "Downward Tilt",
+      "category": "Test & Alignment",
+      "description": "+3.5 dB at 63 Hz; −1.5 dB at 1 kHz; −6 dB at 16 kHz. Scale the faders together to taste.",
+      "basis": "§10 target curves: an in-room response falling about 1 dB per octave",
+      "tags": [
+        "room",
+        "target",
+        "tilt"
+      ],
+      "values": {
+        "g1.gain": 3,
+        "g2.gain": 2.5,
+        "g3.gain": 2,
+        "g4.gain": 1,
+        "g6.gain": -1,
+        "g7.gain": -2,
+        "g8.gain": -3,
+        "g9.gain": -4,
+        "g10.gain": -5
+      }
+    },
+    {
+      "name": "Upward Tilt",
+      "category": "Mastering",
+      "description": "−3 dB at 63 Hz; +2.5 dB at 8 kHz. Scale the faders together to taste.",
+      "basis": "§6 mastering: a tilt moves both ends; here about 0.5 dB per octave",
+      "tags": [
+        "tilt",
+        "bright"
+      ],
+      "values": {
+        "g1.gain": -2.5,
+        "g2.gain": -2,
+        "g3.gain": -1.5,
+        "g4.gain": -1,
+        "g5.gain": -0.5,
+        "g7.gain": 0.5,
+        "g8.gain": 1,
+        "g9.gain": 2,
+        "g10.gain": 2.5
+      }
+    },
+    {
+      "name": "AM Radio",
+      "category": "Creative",
+      "description": "−21 dB at 63 Hz; +4 dB at 1 kHz; −20 dB at 8 kHz. Scale the faders together to taste.",
+      "basis": "§5 a narrow band like the telephone's, a little wider at the top",
+      "tags": [
+        "radio",
+        "effect",
+        "lo-fi"
+      ],
+      "values": {
+        "g1.gain": -18,
+        "g2.gain": -15,
+        "g3.gain": -8,
+        "g4.gain": -2,
+        "g5.gain": 2,
+        "g6.gain": 4,
+        "g7.gain": 2,
+        "g8.gain": -4,
+        "g9.gain": -15,
+        "g10.gain": -18
+      }
+    },
+    {
+      "name": "Deep Mid Scoop",
+      "category": "Creative",
+      "description": "−4 dB at 500 Hz; −5 dB at 1 kHz. Scale the faders together to taste.",
+      "basis": "§7 metal: the scooped sound; useful as an effect, hollow on a whole mix",
+      "tags": [
+        "scoop",
+        "effect"
+      ],
+      "values": {
+        "g4.gain": -1,
+        "g5.gain": -3,
+        "g6.gain": -4,
+        "g7.gain": -3,
+        "g8.gain": -1
+      }
+    },
+    {
+      "name": "Speech Forward",
+      "category": "Post & Dialogue",
+      "description": "−1 dB at 125 Hz; +3 dB at 2 kHz. Scale the faders together to taste.",
+      "basis": "§5 intelligibility: 1-4 kHz matters most",
+      "tags": [
+        "speech",
+        "intelligibility"
+      ],
+      "values": {
+        "g2.gain": -1,
+        "g3.gain": -1,
+        "g6.gain": 1.5,
+        "g7.gain": 2.5,
+        "g8.gain": 2
+      }
+    },
+    {
+      "name": "Small Speaker Bass",
+      "category": "Utility",
+      "description": "+4.5 dB at 63 Hz; +3.5 dB at 125 Hz. Scale the faders together to taste.",
+      "basis": "§10 loudness: the ear and small speakers lose the bottom octaves",
+      "tags": [
+        "playback",
+        "bass"
+      ],
+      "values": {
+        "g1.gain": 2,
+        "g2.gain": 3.5,
+        "g3.gain": 2.5,
+        "g4.gain": 0.5
+      }
+    },
+    {
+      "name": "Hard Room Less Top",
+      "category": "Test & Alignment",
+      "description": "−2.5 dB at 4 kHz; −3.5 dB at 16 kHz. Scale the faders together to taste.",
+      "basis": "§10 a reflective room adds top; take a little off",
+      "tags": [
+        "room",
+        "monitoring"
+      ],
+      "values": {
+        "g7.gain": -1,
+        "g8.gain": -2,
+        "g9.gain": -2.5,
+        "g10.gain": -3
+      }
+    },
+    {
+      "name": "Dead Room More Top",
+      "category": "Test & Alignment",
+      "description": "+2.5 dB at 4 kHz; +3.5 dB at 16 kHz. Scale the faders together to taste.",
+      "basis": "§10 a heavily damped room swallows top; give a little back",
+      "tags": [
+        "room",
+        "monitoring"
+      ],
+      "values": {
+        "g7.gain": 1,
+        "g8.gain": 2,
+        "g9.gain": 2.5,
+        "g10.gain": 3
+      }
+    },
+    {
+      "name": "Low-Mid Cleanup",
+      "category": "Mix Bus",
+      "description": "−2.5 dB at 250 Hz; −2 dB at 500 Hz. Scale the faders together to taste.",
+      "basis": "§6 a small cut in the 250-500 Hz region clears mud",
+      "tags": [
+        "mud",
+        "repair"
+      ],
+      "values": {
+        "g4.gain": -2,
+        "g5.gain": -1.5
+      }
+    },
+    {
+      "name": "Vocal Wedge Start",
+      "category": "Utility",
+      "description": "−4.5 dB at 125 Hz; −4 dB at 250 Hz; −2 dB at 2 kHz. Scale the faders together to taste.",
+      "basis": "§10 ringing out: the bands that ring first on a vocal wedge pulled down",
+      "tags": [
+        "live",
+        "monitor",
+        "feedback"
+      ],
+      "values": {
+        "g1.gain": -6,
+        "g2.gain": -5,
+        "g3.gain": -3,
+        "g4.gain": -3,
+        "g7.gain": -2,
+        "g8.gain": -1
+      }
+    },
+    {
+      "name": "Dance Floor Low End",
+      "category": "Mix Bus",
+      "description": "+4 dB at 63 Hz; −1 dB at 250 Hz. Scale the faders together to taste.",
+      "basis": "§7 electronic: the sub and kick octaves",
+      "tags": [
+        "electronic",
+        "playback",
+        "club"
+      ],
+      "values": {
+        "g1.gain": 3,
+        "g2.gain": 3.5,
+        "g3.gain": 1,
+        "g4.gain": -1.5
+      }
+    },
+    {
+      "name": "Spoken Word Warm",
+      "category": "Post & Dialogue",
+      "description": "−8.5 dB at 31.5 Hz; −1.5 dB at 250 Hz; +2 dB at 4 kHz. Scale the faders together to taste.",
+      "basis": "§5 spoken voice: rumble out, low mids tidied, 2-4 kHz up",
+      "tags": [
+        "podcast",
+        "speech"
+      ],
+      "values": {
+        "g1.gain": -8,
+        "g2.gain": -3,
+        "g4.gain": -1.5,
+        "g7.gain": 1,
+        "g8.gain": 2
+      }
+    },
+    {
+      "name": "Classical Open Top",
+      "category": "Strings & Orchestral",
+      "description": "+2 dB at 16 kHz. Scale the faders together to taste.",
+      "basis": "§7 classical: subtle, broad moves only",
+      "tags": [
+        "classical",
+        "playback"
+      ],
+      "values": {
+        "g8.gain": 0.5,
+        "g9.gain": 1,
+        "g10.gain": 2
       }
     }
   ]

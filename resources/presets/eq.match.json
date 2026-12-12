@@ -8,7 +8,7 @@
         "Close: all the way, a sixth of an octave"
       ],
       "category": "Mastering",
-      "description": "Matches all the way, smoothed to a sixth of an octave.",
+      "description": "100% of the difference, 30 Hz to 18 kHz, at most 12 dB. Capture both sides, then set Amount.",
       "basis": "Tonkori's original set",
       "tags": [],
       "values": {
@@ -23,7 +23,7 @@
         "Gentle: half way, broad strokes"
       ],
       "category": "Mastering",
-      "description": "Half the difference, smoothed to an octave: broad strokes only.",
+      "description": "50% of the difference, 30 Hz to 18 kHz, at most 6 dB. Capture both sides, then set Amount.",
       "basis": "Tonkori's original set",
       "tags": [],
       "values": {
@@ -38,7 +38,7 @@
         "Colour only: mids and highs"
       ],
       "category": "Starting Points",
-      "description": "Matches 200 Hz and up; leaves the low end alone.",
+      "description": "80% of the difference, 200 Hz to 18 kHz, at most 12 dB. Capture both sides, then set Amount.",
       "basis": "Tonkori's original set",
       "tags": [],
       "values": {
@@ -53,13 +53,281 @@
         "Master to a reference: 60 %, a third"
       ],
       "category": "Mastering",
-      "description": "60 % of the difference, smoothed to a third of an octave.",
+      "description": "60% of the difference, 30 Hz to 18 kHz, at most 6 dB. Capture both sides, then set Amount.",
       "basis": "Tonkori's original set",
       "tags": [],
       "values": {
         "amount": 60,
         "smooth": 0.333333,
         "range": 6
+      }
+    },
+    {
+      "name": "Lavalier to Boom",
+      "category": "Post & Dialogue",
+      "description": "40% of the difference, 80 Hz to 12 kHz, at most 9 dB. Capture both sides, then set Amount.",
+      "basis": "§5 matching dialogue: a full match often sounds unnatural; 10-40% is usually enough",
+      "tags": [
+        "dialogue",
+        "lavalier",
+        "post"
+      ],
+      "values": {
+        "amount": 40,
+        "smooth": 0.3333333333333333,
+        "range": 9,
+        "low": 80,
+        "high": 12000
+      }
+    },
+    {
+      "name": "ADR to Production",
+      "category": "Post & Dialogue",
+      "description": "50% of the difference, 80 Hz to 14 kHz, at most 10 dB. Capture both sides, then set Amount.",
+      "basis": "§5 matching dialogue: a full match often sounds unnatural; 10-40% is usually enough",
+      "tags": [
+        "dialogue",
+        "ADR",
+        "post"
+      ],
+      "values": {
+        "amount": 50,
+        "smooth": 0.3333333333333333,
+        "range": 10,
+        "low": 80,
+        "high": 14000
+      }
+    },
+    {
+      "name": "Two Booms One Scene",
+      "category": "Post & Dialogue",
+      "description": "30% of the difference, 100 Hz to 12 kHz, at most 6 dB. Capture both sides, then set Amount.",
+      "basis": "§5 matching dialogue: a full match often sounds unnatural; 10-40% is usually enough",
+      "tags": [
+        "dialogue",
+        "post"
+      ],
+      "values": {
+        "amount": 30,
+        "smooth": 0.5,
+        "range": 6,
+        "low": 100,
+        "high": 12000
+      }
+    },
+    {
+      "name": "Scene to Scene Gentle",
+      "category": "Post & Dialogue",
+      "description": "20% of the difference, 100 Hz to 10 kHz, at most 6 dB. Capture both sides, then set Amount.",
+      "basis": "§5 matching dialogue: a full match often sounds unnatural; 10-40% is usually enough",
+      "tags": [
+        "dialogue",
+        "post"
+      ],
+      "values": {
+        "amount": 20,
+        "smooth": 1,
+        "range": 6,
+        "low": 100,
+        "high": 10000
+      }
+    },
+    {
+      "name": "Voice-Over Pickup",
+      "category": "Post & Dialogue",
+      "description": "60% of the difference, 60 Hz to 16 kHz, at most 9 dB. Capture both sides, then set Amount.",
+      "basis": "§5 matching dialogue: a full match often sounds unnatural; 10-40% is usually enough",
+      "tags": [
+        "voice-over"
+      ],
+      "values": {
+        "amount": 60,
+        "smooth": 0.3333333333333333,
+        "range": 9,
+        "low": 60,
+        "high": 16000
+      }
+    },
+    {
+      "name": "Guest to Host",
+      "category": "Broadcast & Delivery",
+      "description": "50% of the difference, 80 Hz to 12 kHz, at most 8 dB. Capture both sides, then set Amount.",
+      "basis": "§5 matching dialogue: a full match often sounds unnatural; 10-40% is usually enough",
+      "tags": [
+        "podcast"
+      ],
+      "values": {
+        "amount": 50,
+        "smooth": 0.5,
+        "range": 8,
+        "low": 80,
+        "high": 12000
+      }
+    },
+    {
+      "name": "Lean Toward Reference",
+      "category": "Mix Bus",
+      "description": "25% of the difference, 30 Hz to 18 kHz, at most 6 dB. Capture both sides, then set Amount.",
+      "basis": "§6 reference matching for a mix: 25% or less",
+      "tags": [
+        "mix",
+        "reference"
+      ],
+      "values": {
+        "amount": 25,
+        "smooth": 1,
+        "range": 6,
+        "low": 30,
+        "high": 18000
+      }
+    },
+    {
+      "name": "Half Way to Reference",
+      "category": "Mix Bus",
+      "description": "50% of the difference, 30 Hz to 18 kHz, at most 9 dB. Capture both sides, then set Amount.",
+      "basis": "§6 reference matching for a mix: 25% or less",
+      "tags": [
+        "mix",
+        "reference"
+      ],
+      "values": {
+        "amount": 50,
+        "smooth": 0.5,
+        "range": 9,
+        "low": 30,
+        "high": 18000
+      }
+    },
+    {
+      "name": "Album Consistency",
+      "category": "Mastering",
+      "description": "30% of the difference, 30 Hz to 16 kHz, at most 4 dB. Capture both sides, then set Amount.",
+      "basis": "§6 reference matching for a mix: 25% or less",
+      "tags": [
+        "master",
+        "album"
+      ],
+      "values": {
+        "amount": 30,
+        "smooth": 1,
+        "range": 4,
+        "low": 30,
+        "high": 16000
+      }
+    },
+    {
+      "name": "Reference Tint",
+      "category": "Mastering",
+      "description": "15% of the difference, 40 Hz to 16 kHz, at most 3 dB. Capture both sides, then set Amount.",
+      "basis": "§6 reference matching for a mix: 25% or less",
+      "tags": [
+        "master",
+        "reference"
+      ],
+      "values": {
+        "amount": 15,
+        "smooth": 2,
+        "range": 3,
+        "low": 40,
+        "high": 16000
+      }
+    },
+    {
+      "name": "Re-Amp to Original",
+      "category": "Guitars",
+      "description": "70% of the difference, 80 Hz to 10 kHz, at most 12 dB. Capture both sides, then set Amount.",
+      "basis": "§5 matching between microphones and takes",
+      "tags": [
+        "guitar",
+        "re-amp"
+      ],
+      "values": {
+        "amount": 70,
+        "smooth": 0.3333333333333333,
+        "range": 12,
+        "low": 80,
+        "high": 10000
+      }
+    },
+    {
+      "name": "Second Mic to First",
+      "category": "Recording & Mics",
+      "description": "60% of the difference, 60 Hz to 16 kHz, at most 12 dB. Capture both sides, then set Amount.",
+      "basis": "§5 matching between microphones",
+      "tags": [
+        "microphones"
+      ],
+      "values": {
+        "amount": 60,
+        "smooth": 0.16666666666666666,
+        "range": 12,
+        "low": 60,
+        "high": 16000
+      }
+    },
+    {
+      "name": "Room Mics Matched",
+      "category": "Drums",
+      "description": "40% of the difference, 60 Hz to 14 kHz, at most 9 dB. Capture both sides, then set Amount.",
+      "basis": "§5 matching between microphones",
+      "tags": [
+        "drums",
+        "room"
+      ],
+      "values": {
+        "amount": 40,
+        "smooth": 0.5,
+        "range": 9,
+        "low": 60,
+        "high": 14000
+      }
+    },
+    {
+      "name": "Patch to Real Strings",
+      "category": "Strings & Orchestral",
+      "description": "50% of the difference, 60 Hz to 16 kHz, at most 12 dB. Capture both sides, then set Amount.",
+      "basis": "§5 matching a sound to a reference",
+      "tags": [
+        "strings"
+      ],
+      "values": {
+        "amount": 50,
+        "smooth": 0.3333333333333333,
+        "range": 12,
+        "low": 60,
+        "high": 16000
+      }
+    },
+    {
+      "name": "Full Match Precise",
+      "category": "Starting Points",
+      "description": "100% of the difference, 20 Hz to 20 kHz, at most 24 dB. Capture both sides, then set Amount.",
+      "basis": "§5 a full match, finely resolved",
+      "tags": [
+        "full"
+      ],
+      "values": {
+        "amount": 100,
+        "smooth": 0.08333333333333333,
+        "range": 24,
+        "low": 20,
+        "high": 20000
+      }
+    },
+    {
+      "name": "Full Match Smooth",
+      "category": "Starting Points",
+      "description": "100% of the difference, 30 Hz to 18 kHz, at most 12 dB. Capture both sides, then set Amount.",
+      "basis": "§5 a full match, broadly smoothed",
+      "tags": [
+        "full"
+      ],
+      "values": {
+        "amount": 100,
+        "smooth": 0.5,
+        "range": 12,
+        "low": 30,
+        "high": 18000
       }
     }
   ]
