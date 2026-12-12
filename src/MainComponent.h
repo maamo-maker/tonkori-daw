@@ -219,6 +219,11 @@ namespace Cmd
 
     // MusicXML (Build 52, lane C): numbered in lane C's block
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
+    // Build 56: control surfaces (HUI, Mackie Control)
+    enum : juce::CommandID
+    {
+        controlSurfaces = 0x5d00      // (0x5b00 is Build 52's window configurations)
+    };
     // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
     enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
 
@@ -226,6 +231,7 @@ namespace Cmd
     enum : juce::CommandID { importAdm = 0x5990, exportAdm };
 }
 namespace tonkori::midictl { class MidiLearn; }
+namespace tonkori::surfaces { class Manager; struct Config; }
 
 //==============================================================================
 /** Example plugin-window behaviour plus the job runner Tracktion needs for renders. */
@@ -524,6 +530,12 @@ private:
     void midiControlSessionOpened();
     void showMidiLearn (bool startLearning);
     void showMidiClockOut();
+    // Build 56: control surfaces (MainSurfaces.inc)
+    std::unique_ptr<tonkori::surfaces::Manager> surfaceManager;
+    std::unique_ptr<ToolWindow> surfacesWindow;
+    void setUpSurfaces();
+    juce::StringArray applySurfaces (const std::vector<tonkori::surfaces::Config>&);
+    void showSurfaces();
     void exportImmersiveStems();                      // MainImmersiveStems.inc
     std::vector<tonkori::rec::Spec> recorderSpecs();
     void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);

@@ -28,6 +28,8 @@
 #include "midi/MidiLearn.h"
 #include "sync/MidiClock.h"
 #include "ui/MidiControlWindows.h"
+#include "surfaces/Surfaces.h"
+#include "ui/SurfacesWindow.h"
 #include "ui/ImmersiveStemsDialog.h"
 
 using KP = juce::KeyPress;
@@ -362,6 +364,7 @@ namespace
             { Cmd::midiLearnWindow,       "MIDI Learn...",                  "Transport", {} },
             { Cmd::midiLearnOnOff,        "MIDI Learn On / Off",            "Transport", { KP ('l', cmdKey | altKey | ctrlKey, 0) } },
             { Cmd::midiClockOut,          "MIDI Clock Out...",              "Transport", {} },
+            { Cmd::controlSurfaces,       "Control Surfaces...",            "Transport", {} },
             { Cmd::exportImmersiveStems,  "Tonkori Immersive Stems...",     "File", {} },
             // Speech-to-Text (Build 52, lane B)
             { Cmd::transcribeClips,       "Transcribe Selected Clips",      "Clip", {} },
@@ -531,6 +534,7 @@ MainComponent::MainComponent()
     engine.getDeviceManager().deviceManager.addAudioCallback (&clockWatch);   // the interface's clock, against the Mac's
     sync = std::make_unique<tonkori::sync::SyncController> (engine, props());
     setUpMidiControl();                                            // MIDI learn and MIDI clock out (lane D)
+    setUpSurfaces();                                               // control surfaces (Build 56)
     statusBar.syncText = [this] { return syncStatusText(); };
     bgRecorder.onProblem = [this] (const juce::String& what)
     {
@@ -627,6 +631,8 @@ MainComponent::~MainComponent()
     totalMix = nullptr;                  // puts back every TotalMix send it raised, while the session is still here
     statusBar.syncText = nullptr;
     sync = nullptr;                      // before the session and the devices go
+    surfacesWindow = nullptr;
+    surfaceManager = nullptr;            // closes the surfaces' ports, before MIDI learn and the session go
     midiLearnWindow = nullptr;
     midiClockWindow = nullptr;
     midiLearn = nullptr;                 // takes MIDI learn's filter off the engine's inputs, before the session goes
@@ -805,6 +811,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     selectionManager.deselectAll();
     if (sync) sync->setEdit (nullptr);
     midiControlSessionClosing();
+    if (surfaceManager != nullptr) surfaceManager->setEdit (nullptr);
     statusBar.setEdit (nullptr);
     statusBar.setInsertMarkerSource (nullptr);
 
@@ -935,6 +942,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     buildEditWindow();
     if (sync) sync->setEdit (edit.get());
     midiControlSessionOpened();
+    if (surfaceManager != nullptr) surfaceManager->setEdit (edit.get());
     statusBar.setEdit (edit.get());
     statusBar.setInsertMarkerSource (&view->insertMarker);
     resized();
@@ -7080,6 +7088,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::midiLearnWindow: info.setTicked (midiLearnWindow != nullptr && midiLearnWindow->isVisible()); break;
         case Cmd::midiLearnOnOff:  info.setTicked (midiLearn != nullptr && midiLearn->isLearning()); break;
         case Cmd::midiClockOut:    info.setTicked (midiClockWindow != nullptr && midiClockWindow->isVisible()); break;
+        case Cmd::controlSurfaces: info.setTicked (surfacesWindow != nullptr && surfacesWindow->isVisible()); break;
         case Cmd::transcriptWindow: info.setTicked (transcriptWindow != nullptr && transcriptWindow->isVisible()); break;
         case Cmd::transcriptLane:  info.setTicked (tonkori::speech::laneShown (*edit)); break;
         case Cmd::immersiveMonitorSection: info.setTicked (immersiveMonitorWindow != nullptr && immersiveMonitorWindow->isVisible()); break;
@@ -7208,6 +7217,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::midiLearnWindow: showMidiLearn (false); break;
         case Cmd::midiLearnOnOff:  if (midiLearn != nullptr && midiLearn->isLearning()) midiLearn->setLearning (false); else showMidiLearn (true); break;
         case Cmd::midiClockOut:    showMidiClockOut(); break;
+        case Cmd::controlSurfaces: showSurfaces(); break;
         case Cmd::exportImmersiveStems: exportImmersiveStems(); break;
         case Cmd::transcribeClips:   transcribeSelectedClips(); break;
         case Cmd::separateByWord:    separateSelectedByWord(); break;
@@ -8035,7 +8045,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Automation Mode", { Cmd::autoModeRead, Cmd::autoModeTouch, Cmd::autoModeLatch, Cmd::autoModeWrite, Cmd::autoModeTrim });
             sub (m, "Automation Snapshots", { Cmd::takeAutoSnapshot, Cmd::recallAutoSnapshot, Cmd::deleteAutoSnapshot }); m.addSeparator();
             add (m, { Cmd::syncSettings, Cmd::abletonLink, Cmd::midiClockOut }); m.addSeparator();
-            add (m, { Cmd::midiLearnWindow, Cmd::midiLearnOnOff }); m.addSeparator();
+            add (m, { Cmd::midiLearnWindow, Cmd::midiLearnOnOff, Cmd::controlSurfaces }); m.addSeparator();
             add (m, { Cmd::bufferTracking, Cmd::bufferMixing }); m.addSeparator();
             add (m, { Cmd::engineOnOff });
             break;
@@ -8155,6 +8165,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainSync.inc"
 #include "MainRecording.inc"
 #include "MainMidiControl.inc"
+#include "MainSurfaces.inc"
 #include "MainImmersiveStems.inc"
 #include "MainSpeech.inc"
 #include "MainWindowConfigs.inc"

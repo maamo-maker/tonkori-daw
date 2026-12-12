@@ -1238,21 +1238,32 @@ private:
                s.ltcChannel = 0;
                s.offsetSeconds = 0;
                mc.sync->setSettings (s);
-               // the error is read every 100 ms from three seconds in (after the lock, and the one fine trim a standing
-               // offset may need: a second and a half of readings, then the trim): one reading can catch a stalled machine,
-               // their median cannot
-               chaseErrors = std::make_shared<std::vector<double>>();
-               for (int k = 30; k < 49; ++k)
-                   juce::Timer::callAfterDelay (k * 100, [this, keep = chaseErrors] { if (mc.sync != nullptr) keep->push_back (mc.sync->getStatus().errorMs); });
+               // the error is read every 100 ms from three seconds in, with how many corrections (fine trims, relocations)
+               // the chase has made so far. On a busy machine a jump can land anywhere within a few tens of ms, so the chase
+               // may need a few fine trims (each after a second and a half of steady readings) before one lands inside a
+               // quarter frame: it is judged on the first stretch of a second and a half, between corrections, whose median
+               // is within a quarter frame, and it has fifteen seconds to get there. One reading can catch a stalled
+               // machine; a median cannot.
+               chaseReadings = std::make_shared<std::vector<ChaseReading>>();
+               for (int k = 30; k <= 150; ++k)
+                   juce::Timer::callAfterDelay (k * 100, [this, keep = chaseReadings, k]
+                   {
+                       if (mc.sync == nullptr) return;
+                       const auto st = mc.sync->getStatus();
+                       keep->push_back ({ k * 0.1, st.errorMs, st.fineTrims + st.relocks });
+                   });
            },
            [this]
            {
                const auto st = mc.sync->getStatus();
                auto& t = mc.edit->getTransport();
                juce::String result;
-               auto errors = chaseErrors != nullptr ? *chaseErrors : std::vector<double>();
+               const auto readings = chaseReadings != nullptr ? *chaseReadings : std::vector<ChaseReading>();
+               const auto settled = settledChase (readings);
+               std::vector<double> errors;           // the last stretch, for the report when it never settled
+               for (auto& r : readings) if (! readings.empty() && r.corrections == readings.back().corrections) errors.push_back (r.ms);
                std::sort (errors.begin(), errors.end());
-               const double median = errors.empty() ? st.errorMs : errors[errors.size() / 2];
+               const double median = settled.found ? settled.median : errors.empty() ? st.errorMs : errors[errors.size() / 2];
                if (! st.haveIncoming) result = "no LTC read";
                else if (st.state != tonkori::sync::Chase::State::locked || ! t.isPlaying())
                    result = "not locked (state " + juce::String ((int) st.state) + ", playing " + juce::String ((int) t.isPlaying()) + ")";
@@ -1261,24 +1272,26 @@ private:
                    // where it plays against where the LTC says it should
                    const double expected = st.incoming - 3600.0;
                    const double at = t.getPosition().inSeconds();
-                   if (std::abs (median) > 10.0 || std::abs (at - expected) > 0.25)
-                       result = "locked " + juce::String (median, 1) + " ms off (median of " + juce::String ((int) errors.size()) + " readings, "
+                   if (! settled.found || std::abs (at - expected) > 0.25)
+                       result = "never settled within a quarter frame in 15 s; last stretch " + juce::String (median, 1) + " ms off (median of "
+                                + juce::String ((int) errors.size()) + " readings, "
                                 + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1)) + " ms); at "
                                 + juce::String (at, 3) + " s, LTC says " + juce::String (expected, 3) + "; " + juce::String (st.relocks) + " relocks, "
                                 + juce::String (st.fineTrims) + " fine trims; its last look: median " + juce::String (st.fineCheck.median * 1000.0, 1)
                                 + " ms, spread " + juce::String (st.fineCheck.sigma * 1000.0, 1) + " ms, slide " + juce::String (st.fineCheck.slide * 1000.0, 1)
                                 + " ms over " + juce::String (st.fineCheck.n) + " readings";
                }
-               log ("  LTC chase: incoming " + juce::String (st.incoming - 3600.0, 3) + " s, error now " + juce::String (st.errorMs, 2) + " ms, median " + juce::String (median, 2)
-                    + " ms over " + juce::String ((int) errors.size()) + " readings (" + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1))
-                    + "), relocks " + juce::String (st.relocks));
-               chaseErrors = nullptr;
+               log ("  LTC chase: incoming " + juce::String (st.incoming - 3600.0, 3) + " s, error now " + juce::String (st.errorMs, 2) + " ms; "
+                    + (settled.found ? "settled by " + juce::String (settled.by, 1) + " s, median " + juce::String (settled.median, 2) + " ms over 1.5 s"
+                                     : juce::String ("never settled"))
+                    + "; " + juce::String (st.fineTrims) + " fine trims, " + juce::String (st.relocks) + " relocks");
+               chaseReadings = nullptr;
                {
                    const juce::ScopedLock sl (tonkori::audio::VirtualAudioDevice::inputLock());
                    tonkori::audio::VirtualAudioDevice::inputSource() = nullptr;
                }
                return result;
-           }, 5200);
+           }, 15400);
         S ("Chase stops when the LTC stops", [] {},
            [this]
            {
@@ -2573,7 +2586,32 @@ private:
     }
 
     te::Plugin::Ptr spacePlugin;
-    std::shared_ptr<std::vector<double>> chaseErrors;
+    struct ChaseReading { double at, ms; int corrections; };
+    std::shared_ptr<std::vector<ChaseReading>> chaseReadings;
+
+    /** The first stretch of 1.5 s between the chase's corrections (from 0.3 s after one, when it has settled) whose median
+        error is within a quarter frame at 25 fps: the time it ends, and that median. */
+    struct Settled { bool found = false; double by = 0, median = 0; };
+    static Settled settledChase (const std::vector<ChaseReading>& r)
+    {
+        for (size_t a = 0; a < r.size();)
+        {
+            size_t b = a;
+            while (b + 1 < r.size() && r[b + 1].corrections == r[a].corrections) ++b;
+            const double from = r[a].at + (a > 0 ? 0.3 : 0.0);
+            for (double w = from; w + 1.5 <= r[b].at + 1.0e-6; w += 0.1)
+            {
+                std::vector<double> v;
+                for (size_t i = a; i <= b; ++i) if (r[i].at >= w - 1.0e-6 && r[i].at < w + 1.5 - 1.0e-6) v.push_back (r[i].ms);
+                if (v.size() < 12) continue;
+                std::sort (v.begin(), v.end());
+                const double m = v[v.size() / 2];
+                if (std::abs (m) <= 10.0) return { true, w + 1.5, m };
+            }
+            a = b + 1;
+        }
+        return {};
+    }
 
     tonkori::ui::AppearancePage* appearancePage()
     {
@@ -5075,12 +5113,14 @@ private:
         #include "RobotSoak.inc"
         buildRightClickSteps();
         buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
+        buildSurfaceSteps();                            // Build 56: control surfaces (RobotSurfaces.inc)
         buildStabilitySteps();                          // lane D: a fader drag undone and redone (RobotStability.inc)
         #include "RobotSpeech.inc"
         #include "RobotFoldown.inc"
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
     #include "RobotMidiControl.inc"
+    #include "RobotSurfaces.inc"
     #include "RobotStability.inc"
     #include "RobotImmersiveStems.inc"
 

@@ -614,6 +614,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "RecordingDsdTests.inc"
 // lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
 #include "MidiControlTests.inc"
+// Build 56: control surfaces (groups 104 to 106)
+#include "SurfacesTests.inc"
 #include "StabilityTests.inc"            // lane D: stability (groups 113 and 114)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
@@ -1085,6 +1087,14 @@ int main (int argc, char* argv[])
                 std::cout << "[103] MIDI learn and MIDI clock out: controls learnt and played on an Edit; 24 clocks a quarter note on the tempo map" << std::endl;
                 midicontroltest::tests (engine, dir);
             }
+            for (int g : { 104, 105, 106 })
+                if (all || only.contains (juce::String (g)))
+                {
+                    std::cout << (g == 104 ? "[104] Control surfaces: HUI through an emulated HUI (faders with touch, mute, solo, pan, transport, banking; motors, LEDs, meters, names, ping)"
+                                : g == 105 ? "[105] Control surfaces: Mackie Control through an emulated MCU (and an Extender), the master fader, the display"
+                                           : "[106] Control surfaces: banking over the Mixer's strips, renames and deleted tracks, motors and touch, settings, ports kept from the tracks") << std::endl;
+                    surfacetest::tests (engine, dir, g);
+                }
         };
         // lane D: stability (Beat Detective while playing; fader undo and MTC timing)
         auto stabilityGroups = [&] (bool all)
