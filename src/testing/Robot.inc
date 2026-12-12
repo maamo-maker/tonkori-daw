@@ -1008,6 +1008,8 @@ private:
 
     void answer (const juce::File& f) { answers.push_back ({ f }); }
     juce::File current() { return edit() ? tonkori::session::editFile (*edit()) : juce::File(); }
+    juce::StringArray persistBefore;          // RobotFixList.inc: the session as saved
+    juce::File persistFile;
     juce::File sessions() { return MainComponent::getSessionsFolder(); }
 
     void S (const juce::String& name, std::function<void()> act, std::function<juce::String()> check, int waitMs = 1000)
@@ -1364,6 +1366,7 @@ private:
                           + juce::String (look.tracks) + " and " + juce::String (look.clips) + ")";
                return juce::String();
            }, 5000);
+        #include "RobotFixList.inc"
         S ("Close Session", [this] { invoke (Cmd::closeSession); },
            [this] { auto f = current(); return f.getFileName().startsWith ("Untitled") && f.hasFileExtension ("tki") ? juce::String() : "current session is " + f.getFileName(); }, 1500);
         S ("Open a legacy .tracktionedit session", [this]
