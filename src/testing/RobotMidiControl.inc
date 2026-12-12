@@ -138,7 +138,8 @@
                    mc.engine.getDeviceManager().rescanMidiDeviceList();
                }
               #endif
-               invoke (Cmd::midiClockOut);
+               // opened, not toggled: a window configuration recalled by an earlier step can have left it open
+               if (mc.midiClockWindow == nullptr || ! mc.midiClockWindow->isVisible()) invoke (Cmd::midiClockOut);
            },
            [this]
            {
@@ -222,7 +223,7 @@
                    for (auto& n : panel->outputsShown()) panel->setOutputOn (n, false);
                    panel->setOffsetMs (0.0);
                }
-               invoke (Cmd::midiClockOut);
+               if (mc.midiClockWindow != nullptr && mc.midiClockWindow->isVisible()) invoke (Cmd::midiClockOut);     // closed, not toggled
                if (clockPort != nullptr) clockPort->stop();
            },
            [this]
