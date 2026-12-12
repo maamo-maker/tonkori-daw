@@ -1,0 +1,75 @@
+{
+  "plugin": "fx.flanger",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Jet Sweep",
+      "formerly": [
+        "Classic jet"
+      ],
+      "category": "Creative",
+      "description": "A slow, deep sweep with feedback: the classic jet.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "rate": 0.15,
+        "depth": 4,
+        "delay": 0.5,
+        "fb": 0.75,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Subtle Motion",
+      "formerly": [
+        "Subtle motion"
+      ],
+      "category": "Creative",
+      "description": "A slight, slow movement for width and life.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "rate": 0.3,
+        "depth": 1.5,
+        "delay": 2,
+        "fb": 0.2,
+        "mix": 35
+      }
+    },
+    {
+      "name": "Hollow Sweep",
+      "formerly": [
+        "Negative feedback"
+      ],
+      "category": "Creative",
+      "description": "Negative feedback for a hollow, nasal sweep.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "rate": 0.2,
+        "depth": 3,
+        "delay": 1,
+        "fb": -0.7,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Through Zero",
+      "formerly": [
+        "Through-zero tape"
+      ],
+      "category": "Creative",
+      "description": "Through-zero flanging, as two tape machines.",
+      "basis": "tape flanging technique",
+      "tags": [],
+      "values": {
+        "tz": 1,
+        "rate": 0.1,
+        "depth": 2,
+        "delay": 2,
+        "fb": 0,
+        "mix": 100
+      }
+    }
+  ]
+}

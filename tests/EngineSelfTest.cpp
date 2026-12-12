@@ -27,6 +27,8 @@
 #include "model/FadeSpec.h"
 #include "model/GainLine.h"
 #include "model/Timecode.h"
+#include "model/Templates.h"
+#include "model/Chains.h"
 #include <array>
 #include <map>
 
@@ -614,12 +616,22 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "RecordingDsdTests.inc"
 // lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
 #include "MidiControlTests.inc"
-#include "StabilityTests.inc"            // lane D: stability (groups 113 and 114)
+#include "StabilityTests.inc"
+#include "PresetLibraryTests.inc"          // Build 57, main line: factory presets as data (group 115)            // lane D: stability (groups 113 and 114)
+#include "PresetMainTests.inc"             // Build 57, main line: mastering, delivery, meters and generators measured (group 119)
+#include "../src/immersive/AmbiConvert.h"
+#include "AmbiConvertTests.inc"              // Build 57, main line: File > Convert to Ambisonics (group 121)
+#include "PresetsDynamicsTests.inc"         // Build 57, lane B: the dynamics presets do what they say (group 116)
+#include "PresetsEqTests.inc"              // Build 57, lane C: EQ, strip and stereo presets measured (group 117)
+#include "PresetsSpaceTests.inc"           // Build 57, lane D: the rooms family's presets measured (group 118)            // lane D: stability (groups 113 and 114)
+#include "RoomSimTests.inc"               // Build 57, lane D: Space's room simulator and the Tonkori room library (group 120)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
 // Build 52: MusicXML (lane C, group 97)
 #include "MusicXmlTests.inc"
+// Build 57: video (groups 107 to 109)
+#include "VideoTracksTests.inc"
 #include "StemBench.inc"
 
 //==============================================================================
@@ -1069,6 +1081,22 @@ int main (int argc, char* argv[])
                 recdsdtest::fieldTests (dir);
                 recdsdtest::fieldEngineTests (engine, dir);
             }
+            // Build 57: video
+            if (all || only.contains ("107"))
+            {
+                std::cout << "[107] Video tracks: three tracks with playlists play together in sync, several codecs on a track, satellite and offline tracks" << std::endl;
+                videotrackstest::group107 (engine, dir);
+            }
+            if (all || only.contains ("108"))
+            {
+                std::cout << "[108] Video: the timecode overlay is the session's timecode, the Video Universe, video editing" << std::endl;
+                videotrackstest::group108 (engine, dir);
+            }
+            if (all || only.contains ("109"))
+            {
+                std::cout << "[109] Broadcast MXF: IMX (D-10) and DNxHD 440 written and read back; AVC-Intra's encoder declined with the reason" << std::endl;
+                videotrackstest::group109 (dir);
+            }
             if (all || only.contains ("93"))
             {
                 std::cout << "[93] Speech-to-Text: SHA-1, transcripts kept and searched, cuts in the quiet between words; Whisper on the CPU and Core ML; Separate Clip by Word bit-exact, one undo" << std::endl;
@@ -1098,6 +1126,41 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time" << std::endl;
                 stabilitytest::tests (engine, dir, 114);
+            }
+            if (all || only.contains ("115"))
+            {
+                std::cout << "[115] Factory presets: every file, every preset's name, fields, values and sound; the loaded preset, modified, next and previous; yours" << std::endl;
+                presetlibrarytest::tests (dir);
+            }
+            if (all || only.contains ("119"))
+            {
+                std::cout << "[119] Mastering, delivery, meter and generator presets: ceilings, targets, tones, timecode, word lengths" << std::endl;
+                presetmaintest::tests (engine, dir);
+            }
+            if (all || only.contains ("121"))
+            {
+                std::cout << "[121] Convert to Ambisonics: mono and stereo files placed, written as ambiX or FuMa, read back, into the session" << std::endl;
+                ambiconverttest::tests (engine, dir);
+            }
+            if (all || only.contains ("116"))
+            {
+                std::cout << "[116] Dynamics presets: each one's intent measured on reference loops (gain reduction, attack and tail, gate, de-esser band, ceiling), no near-duplicates; the Dynamics gate and look-ahead" << std::endl;
+                presetsdynamicstest::tests();
+            }
+            if (all || only.contains ("117"))
+            {
+                std::cout << "[117] Lane C presets: every EQ curve, strip level, match, mid-side, width and spot delay its description states" << std::endl;
+                presetseqtest::tests (dir);
+            }
+            if (all || only.contains ("118"))
+            {
+                std::cout << "[118] Rooms family presets: Reverb, Space, Halo and Binaural measured as described; nothing clips on the reference loops" << std::endl;
+                presetspacetest::tests (engine, dir);
+            }
+            if (all || only.contains ("120"))
+            {
+                std::cout << "[120] Room simulator and the Tonkori room library: the physics it rests on, each room's decay measured, presets and IR files" << std::endl;
+                roomsimtest::tests (dir);
             }
         };
         if (! only.isEmpty())

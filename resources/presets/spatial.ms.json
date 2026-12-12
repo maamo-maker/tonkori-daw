@@ -1,0 +1,214 @@
+{
+  "plugin": "spatial.ms",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Encode LR to MS",
+      "formerly": [
+        "Encode"
+      ],
+      "category": "Utility",
+      "description": "Mid 0 dB; side 0 dB. Decode after treating M and S.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {}
+    },
+    {
+      "name": "Decode MS to LR",
+      "formerly": [
+        "Decode",
+        "MS mic: mid on left, side on right",
+        "MS Mic Pair"
+      ],
+      "category": "Recording & Mics",
+      "description": "Mid 0 dB; side 0 dB. Set Side for the width.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1
+      }
+    },
+    {
+      "name": "Decode Wider +3 dB",
+      "formerly": [
+        "Decode, wider (+3 dB side)"
+      ],
+      "category": "Recording & Mics",
+      "description": "Mid 0 dB; side +3 dB. Check it in mono before keeping it.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "side": 3
+      }
+    },
+    {
+      "name": "Decode Mono",
+      "formerly": [
+        "Decode, mono (no side)"
+      ],
+      "category": "Utility",
+      "description": "Mid 0 dB; side off. Raise Side to bring the width back.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "side": -48
+      }
+    },
+    {
+      "name": "Decode Narrower -3 dB",
+      "category": "Recording & Mics",
+      "description": "Mid 0 dB; side −3 dB. Lower Side further to narrow more.",
+      "basis": "§12 mid-side: less side narrows the picture",
+      "tags": [
+        "mid-side"
+      ],
+      "values": {
+        "mode": 1,
+        "side": -3
+      }
+    },
+    {
+      "name": "Decode Half Width",
+      "category": "Recording & Mics",
+      "description": "Mid 0 dB; side −6 dB. Raise Side toward 0 dB to widen.",
+      "basis": "§12 mid-side: side 6 dB under the mid",
+      "tags": [
+        "mid-side"
+      ],
+      "values": {
+        "mode": 1,
+        "side": -6
+      }
+    },
+    {
+      "name": "Decode Wide +6 dB",
+      "category": "Recording & Mics",
+      "description": "Mid 0 dB; side +6 dB. Check it in mono before keeping it.",
+      "basis": "§12 mid-side: side above mid widens past the speakers, so use with care",
+      "tags": [
+        "mid-side"
+      ],
+      "values": {
+        "mode": 1,
+        "side": 6
+      }
+    },
+    {
+      "name": "Decode Slightly Wider",
+      "category": "Recording & Mics",
+      "description": "Mid 0 dB; side +1.5 dB. Raise Side a dB at a time.",
+      "basis": "§12 mid-side: small width moves are the safe ones",
+      "tags": [
+        "mid-side"
+      ],
+      "values": {
+        "mode": 1,
+        "side": 1.5
+      }
+    },
+    {
+      "name": "Decode Mid Forward",
+      "category": "Recording & Mics",
+      "description": "Mid +3 dB; side 0 dB. Lower Mid to bring the room back.",
+      "basis": "§12 mid-side: more mid brings the centre forward",
+      "tags": [
+        "mid-side"
+      ],
+      "values": {
+        "mode": 1,
+        "mid": 3
+      }
+    },
+    {
+      "name": "MS Room Wide",
+      "category": "Recording & Mics",
+      "description": "Mid −1.5 dB; side +4.5 dB. Trade Mid against Side to taste.",
+      "basis": "§12 mid-side recording: width set after the take; level kept",
+      "tags": [
+        "mid-side"
+      ],
+      "values": {
+        "mode": 1,
+        "mid": -1.5,
+        "side": 4.5
+      }
+    },
+    {
+      "name": "MS Close and Narrow",
+      "category": "Recording & Mics",
+      "description": "Mid +1 dB; side −4.5 dB. Trade Mid against Side to taste.",
+      "basis": "§12 mid-side recording: a narrower, closer image",
+      "tags": [
+        "mid-side"
+      ],
+      "values": {
+        "mode": 1,
+        "mid": 1,
+        "side": -4.5
+      }
+    },
+    {
+      "name": "Decode Side Only",
+      "category": "Utility",
+      "description": "Mid off; side 0 dB. Switch Listen back to Both after.",
+      "basis": "§12 mid-side: the side alone, to hear the room and the edges",
+      "tags": [
+        "mid-side"
+      ],
+      "values": {
+        "mode": 1,
+        "solo": 2
+      }
+    },
+    {
+      "name": "Encode Mid Only",
+      "category": "Utility",
+      "description": "Mid 0 dB; side off. Switch Listen back to Both after.",
+      "basis": "§12 mid-side: the mid is the mono sum",
+      "tags": [
+        "mid-side"
+      ],
+      "values": {
+        "solo": 1
+      }
+    },
+    {
+      "name": "Encode Side Only",
+      "category": "Utility",
+      "description": "Mid off; side 0 dB. Switch Listen back to Both after.",
+      "basis": "§12 mid-side: the side is the difference",
+      "tags": [
+        "mid-side"
+      ],
+      "values": {
+        "solo": 2
+      }
+    },
+    {
+      "name": "Encode Side -3 dB",
+      "category": "Mix Bus",
+      "description": "Mid 0 dB; side −3 dB. Process M and S, then decode after.",
+      "basis": "§12 mid-side processing: the side lowered before it is treated",
+      "tags": [
+        "mid-side"
+      ],
+      "values": {
+        "side": -3
+      }
+    },
+    {
+      "name": "Encode Side +3 dB",
+      "category": "Mix Bus",
+      "description": "Mid 0 dB; side +3 dB. Process M and S, then decode after.",
+      "basis": "§12 mid-side processing: the side raised before it is treated",
+      "tags": [
+        "mid-side"
+      ],
+      "values": {
+        "side": 3
+      }
+    }
+  ]
+}

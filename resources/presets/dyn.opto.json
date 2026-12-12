@@ -1,0 +1,465 @@
+{
+  "plugin": "dyn.opto",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Set and Forget Vocal",
+      "formerly": [
+        "Vocal: level it, leave it alone"
+      ],
+      "category": "Vocals",
+      "description": "Smooth optical levelling of a lead vocal: set Peak Reduction for 3-6 dB.",
+      "basis": "Tonkori's original set; optical levelling of a vocal (the electro-optical leveller's published behaviour; Sound On Sound, optical leveller review).",
+      "tags": [
+        "lead",
+        "levelling"
+      ],
+      "values": {
+        "reduction": 45,
+        "gain": 5
+      }
+    },
+    {
+      "name": "Bright Singer",
+      "formerly": [
+        "Vocal: bright singer"
+      ],
+      "category": "Vocals",
+      "description": "Optical levelling with the emphasis on the top, for an edgy voice.",
+      "basis": "Tonkori's original set; the leveller's HF emphasis for bright sources (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "lead",
+        "bright"
+      ],
+      "values": {
+        "reduction": 45,
+        "gain": 5,
+        "emph": 60
+      }
+    },
+    {
+      "name": "Even Bass",
+      "formerly": [
+        "Bass: even"
+      ],
+      "category": "Bass",
+      "description": "Slow optical levelling that keeps a bass line even and round.",
+      "basis": "Tonkori's original set; optical compression on bass (the electro-optical leveller's published behaviour; Sound On Sound, optical leveller review).",
+      "tags": [
+        "bass",
+        "even"
+      ],
+      "values": {
+        "reduction": 55,
+        "gain": 6
+      }
+    },
+    {
+      "name": "Gentle Acoustic",
+      "formerly": [
+        "Acoustic guitar: gentle"
+      ],
+      "category": "Guitars",
+      "description": "Light levelling for strummed acoustic guitar.",
+      "basis": "Tonkori's original set; light optical compression (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "acoustic",
+        "gentle"
+      ],
+      "values": {
+        "reduction": 30,
+        "gain": 3
+      }
+    },
+    {
+      "name": "Firm Opto Limit",
+      "formerly": [
+        "Limit: firm"
+      ],
+      "category": "Utility",
+      "description": "Limit mode with more reduction: holds the level hard.",
+      "basis": "Tonkori's original set; the leveller's Limit mode, an effectively infinite ratio (the electro-optical leveller's published behaviour; Sound On Sound, optical leveller review).",
+      "tags": [
+        "limit",
+        "firm"
+      ],
+      "values": {
+        "reduction": 50,
+        "gain": 5,
+        "mode": 1
+      }
+    },
+    {
+      "name": "Weight Underneath",
+      "formerly": [
+        "Parallel: weight under the take"
+      ],
+      "category": "Vocals",
+      "description": "Heavy optical compression mixed under the dry take.",
+      "basis": "Parallel compression through an optical cell (Sound On Sound, 'Parallel Compression'; the electro-optical leveller's published behaviour).",
+      "tags": [
+        "parallel"
+      ],
+      "values": {
+        "reduction": 75,
+        "gain": 12,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Vocal Light Levelling",
+      "category": "Vocals",
+      "description": "Peak reduction 38: a light hold on the loudest phrases. Peak Reduction first.",
+      "basis": "Optical levelling of a vocal (the electro-optical leveller's published behaviour; Sound On Sound, optical leveller review).",
+      "tags": [
+        "lead",
+        "light"
+      ],
+      "values": {
+        "reduction": 38,
+        "gain": 3
+      }
+    },
+    {
+      "name": "Vocal Firm Levelling",
+      "category": "Vocals",
+      "description": "Peak reduction 58 with a touch of HF emphasis: a vocal held steady. Peak Reduction first.",
+      "basis": "Optical levelling of a vocal (the electro-optical leveller's published behaviour; Sound On Sound, optical leveller review).",
+      "tags": [
+        "lead",
+        "steady"
+      ],
+      "values": {
+        "reduction": 58,
+        "gain": 7,
+        "emph": 20
+      }
+    },
+    {
+      "name": "Vocal Second Stage",
+      "category": "Vocals",
+      "description": "Peak reduction 40, less colour: the slow leveller after a fast compressor. Peak Reduction first.",
+      "basis": "The optical leveller as the second, slower stage of a vocal chain (Sound On Sound, 'Multi-Stage Compression'; serial vocal compression guides; the electro-optical leveller's published behaviour).",
+      "tags": [
+        "lead",
+        "serial"
+      ],
+      "values": {
+        "reduction": 40,
+        "gain": 4,
+        "color": 80
+      }
+    },
+    {
+      "name": "Rock Vocal Limit",
+      "category": "Vocals",
+      "description": "Limit mode at peak reduction 55: a hard-held rock vocal. Peak Reduction first.",
+      "basis": "The leveller's Limit mode on a loud vocal (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "lead",
+        "rock",
+        "limit"
+      ],
+      "values": {
+        "reduction": 55,
+        "gain": 6,
+        "mode": 1
+      }
+    },
+    {
+      "name": "Backing Vocal Blend",
+      "category": "Vocals",
+      "description": "Peak reduction 52 with HF emphasis: backing vocals pulled into one level. Peak Reduction first.",
+      "basis": "Optical compression on backing parts (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "backing"
+      ],
+      "values": {
+        "reduction": 52,
+        "gain": 5,
+        "emph": 40
+      }
+    },
+    {
+      "name": "Rap Vocal Firm",
+      "category": "Vocals",
+      "description": "Limit mode at peak reduction 65 with some emphasis: a percussive vocal held firm. Peak Reduction first.",
+      "basis": "The leveller's Limit mode (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "rap",
+        "limit"
+      ],
+      "values": {
+        "reduction": 65,
+        "gain": 8,
+        "mode": 1,
+        "emph": 30
+      }
+    },
+    {
+      "name": "Dialogue Gentle Levelling",
+      "category": "Post & Dialogue",
+      "description": "Peak reduction 35, a little emphasis, less colour: speech evened unheard. Peak Reduction first.",
+      "basis": "Optical levelling of speech (the electro-optical leveller's published behaviour; AES TD1008).",
+      "tags": [
+        "dialogue"
+      ],
+      "values": {
+        "reduction": 35,
+        "gain": 3,
+        "emph": 10,
+        "color": 70
+      }
+    },
+    {
+      "name": "Podcast Steady Voice",
+      "category": "Post & Dialogue",
+      "description": "Peak reduction 50 with HF emphasis, for a podcast voice. Peak Reduction first.",
+      "basis": "Optical levelling of speech before -16 LUFS normalisation (the electro-optical leveller's published behaviour; AES TD1008).",
+      "tags": [
+        "podcast",
+        "speech"
+      ],
+      "values": {
+        "reduction": 50,
+        "gain": 5,
+        "emph": 30
+      }
+    },
+    {
+      "name": "Smooth Bass DI",
+      "category": "Bass",
+      "description": "Peak reduction 50, less colour: a DI bass smoothed out. Peak Reduction first.",
+      "basis": "Optical compression levels bass-heavy signals well (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "bass",
+        "smooth"
+      ],
+      "values": {
+        "reduction": 50,
+        "gain": 5,
+        "color": 70
+      }
+    },
+    {
+      "name": "Bass Limit Mode",
+      "category": "Bass",
+      "description": "Limit mode at peak reduction 62: no note jumps out. Peak Reduction first.",
+      "basis": "The leveller's Limit mode on bass (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "bass",
+        "limit"
+      ],
+      "values": {
+        "reduction": 62,
+        "gain": 7,
+        "mode": 1,
+        "color": 80
+      }
+    },
+    {
+      "name": "Synth Bass Hold",
+      "category": "Bass",
+      "description": "Peak reduction 48, half colour: a synth bass held at one level. Peak Reduction first.",
+      "basis": "Optical compression on electronic bass (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "synth bass"
+      ],
+      "values": {
+        "reduction": 48,
+        "gain": 4,
+        "color": 50
+      }
+    },
+    {
+      "name": "Round Kick",
+      "category": "Drums",
+      "description": "Peak reduction 42: the slow cell rounds the kick's body and keeps its front. Peak Reduction first.",
+      "basis": "A slow optical attack passes a drum's transient (the electro-optical leveller's published behaviour; Sound On Sound, 'Compression & Limiting').",
+      "tags": [
+        "kick",
+        "round"
+      ],
+      "values": {
+        "reduction": 42,
+        "gain": 2
+      }
+    },
+    {
+      "name": "Snare Body",
+      "category": "Drums",
+      "description": "Peak reduction 52: the snare's body held up behind the crack. Peak Reduction first.",
+      "basis": "Optical compression on a snare (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "snare",
+        "body"
+      ],
+      "values": {
+        "reduction": 52,
+        "gain": 5
+      }
+    },
+    {
+      "name": "Smooth Drum Bus",
+      "category": "Drums",
+      "description": "Peak reduction 35, less colour: a light, smooth hold on the drum submix. Peak Reduction first.",
+      "basis": "Optical compression on a drum bus (the electro-optical leveller's published behaviour; Sound On Sound, 'The SOS Guide To Mix Compression').",
+      "tags": [
+        "drums",
+        "bus"
+      ],
+      "values": {
+        "reduction": 35,
+        "gain": 3,
+        "color": 60
+      }
+    },
+    {
+      "name": "Overhead Cymbal Emphasis",
+      "category": "Drums",
+      "description": "HF emphasis 70 so the cymbals drive the cell, peak reduction 40. Emphasis first.",
+      "basis": "The leveller's HF emphasis makes it react to bright sources (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "overheads",
+        "cymbals"
+      ],
+      "values": {
+        "reduction": 40,
+        "gain": 4,
+        "emph": 70
+      }
+    },
+    {
+      "name": "Even Electric Guitar",
+      "category": "Guitars",
+      "description": "Peak reduction 55 with a little emphasis: a guitar part held even. Peak Reduction first.",
+      "basis": "Optical compression on electric guitar (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "electric"
+      ],
+      "values": {
+        "reduction": 55,
+        "gain": 4,
+        "emph": 10
+      }
+    },
+    {
+      "name": "Gentle Piano",
+      "category": "Keys & Synths",
+      "description": "Peak reduction 28, less colour: a piano's loudest chords rounded a little. Peak Reduction first.",
+      "basis": "Light optical compression on piano (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "piano",
+        "gentle"
+      ],
+      "values": {
+        "reduction": 28,
+        "gain": 2,
+        "color": 80
+      }
+    },
+    {
+      "name": "String Swell Control",
+      "category": "Strings & Orchestral",
+      "description": "Peak reduction 36: swells held without flattening them. Peak Reduction first.",
+      "basis": "Optical compression on sustained sources (the electro-optical leveller's published behaviour; Sound On Sound, optical leveller review).",
+      "tags": [
+        "strings"
+      ],
+      "values": {
+        "reduction": 36,
+        "gain": 2,
+        "color": 90
+      }
+    },
+    {
+      "name": "Brass Tame Limit",
+      "category": "Strings & Orchestral",
+      "description": "Limit mode at peak reduction 45 with emphasis: brass held under a ceiling. Peak Reduction first.",
+      "basis": "The leveller's Limit mode on brass (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "brass",
+        "limit"
+      ],
+      "values": {
+        "reduction": 45,
+        "gain": 4,
+        "mode": 1,
+        "emph": 40
+      }
+    },
+    {
+      "name": "Optical Mix Glue",
+      "category": "Mix Bus",
+      "description": "Peak reduction 25, less colour: about a dB of slow glue on a mix. Peak Reduction first.",
+      "basis": "Optical compression on a mix bus (the electro-optical leveller's published behaviour; Sound On Sound, 'The SOS Guide To Mix Compression').",
+      "tags": [
+        "mix bus",
+        "glue"
+      ],
+      "values": {
+        "reduction": 25,
+        "gain": 1,
+        "color": 70
+      }
+    },
+    {
+      "name": "Barely Optical Master",
+      "category": "Mastering",
+      "description": "Peak reduction 22, half colour: the lightest touch on a master. Peak Reduction first.",
+      "basis": "Optical compressors in mastering at low reduction (MusicTech mastering guide; the electro-optical leveller's published behaviour).",
+      "tags": [
+        "mastering",
+        "light"
+      ],
+      "values": {
+        "reduction": 22,
+        "gain": 0.5,
+        "color": 50
+      }
+    },
+    {
+      "name": "Parallel Opto Drums",
+      "category": "Drums",
+      "description": "Peak reduction 80 blended at 35% under the drums. Mix first.",
+      "basis": "Parallel compression through an optical cell (Sound On Sound, 'Parallel Compression'; the electro-optical leveller's published behaviour).",
+      "tags": [
+        "drums",
+        "parallel"
+      ],
+      "values": {
+        "reduction": 80,
+        "gain": 14,
+        "mix": 35
+      }
+    },
+    {
+      "name": "Clean Cell No Colour",
+      "category": "Starting Points",
+      "description": "Peak reduction 45 with the colour off: only the cell's timing. Peak Reduction first.",
+      "basis": "The optical cell's two-stage release without the amplifier's colour (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "clean"
+      ],
+      "values": {
+        "reduction": 45,
+        "gain": 4,
+        "color": 0
+      }
+    },
+    {
+      "name": "Through the Amplifier",
+      "category": "Creative",
+      "description": "No reduction: the signal through the amplifier for its colour. Color first.",
+      "basis": "The leveller's amplifier colour without gain reduction (the electro-optical leveller's published behaviour).",
+      "tags": [
+        "tone",
+        "colour"
+      ],
+      "values": {
+        "reduction": 0,
+        "gain": 0
+      }
+    }
+  ]
+}

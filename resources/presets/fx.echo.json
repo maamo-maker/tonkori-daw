@@ -1,0 +1,109 @@
+{
+  "plugin": "fx.echo",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Slap",
+      "category": "Vocals",
+      "description": "A single short slap echo.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "time": 115,
+        "fb": 8,
+        "highCut": 7000,
+        "mix": 25
+      }
+    },
+    {
+      "name": "Quarter Notes",
+      "formerly": [
+        "Quarter notes"
+      ],
+      "category": "Creative",
+      "description": "Repeats on the quarter note at the session tempo.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 8,
+        "fb": 35,
+        "mix": 25
+      }
+    },
+    {
+      "name": "Dotted Ping-Pong",
+      "formerly": [
+        "Dotted eighth, ping-pong"
+      ],
+      "category": "Guitars",
+      "description": "Dotted-eighth repeats bouncing left and right.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 6,
+        "fb": 42,
+        "ping": 1,
+        "mix": 28
+      }
+    },
+    {
+      "name": "Worn Warm Tape",
+      "formerly": [
+        "Tape: worn and warm"
+      ],
+      "category": "Creative",
+      "description": "Tape echo with wow, flutter and dark repeats.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "char": 1,
+        "time": 380,
+        "fb": 45,
+        "drive": 55,
+        "flutter": 45,
+        "highCut": 3800,
+        "lowCut": 180,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Tape on the Edge",
+      "formerly": [
+        "Tape: on the edge"
+      ],
+      "category": "Creative",
+      "description": "Feedback near self-oscillation: the echoes build.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "char": 1,
+        "time": 260,
+        "fb": 88,
+        "drive": 70,
+        "flutter": 30,
+        "highCut": 3200,
+        "mix": 35
+      }
+    },
+    {
+      "name": "Wide and Dark",
+      "formerly": [
+        "Wide and dark"
+      ],
+      "category": "Creative",
+      "description": "Wide stereo repeats with the highs rolled off.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "time": 520,
+        "fb": 50,
+        "ping": 1,
+        "highCut": 2500,
+        "lowCut": 250,
+        "mix": 30
+      }
+    }
+  ]
+}

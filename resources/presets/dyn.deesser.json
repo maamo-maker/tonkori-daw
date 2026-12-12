@@ -1,0 +1,373 @@
+{
+  "plugin": "dyn.deesser",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Higher Voice Sibilance",
+      "formerly": [
+        "Female voice"
+      ],
+      "category": "Vocals",
+      "description": "Centred near 7-8 kHz for higher voices; lower Threshold for more.",
+      "basis": "Tonkori's original set; higher voices' sibilance sits higher, about 5-8 kHz (Sound On Sound, 'Managing Sibilance'; Apple Logic de-esser support note).",
+      "tags": [
+        "higher voice"
+      ],
+      "values": {
+        "freq": 7500,
+        "thr": -30,
+        "range": 8
+      }
+    },
+    {
+      "name": "Lower Voice Sibilance",
+      "formerly": [
+        "Male voice"
+      ],
+      "category": "Vocals",
+      "description": "Centred near 5-6 kHz for lower voices; lower Threshold for more.",
+      "basis": "Tonkori's original set; lower voices' sibilance sits lower, about 3-6 kHz (Sound On Sound, 'Managing Sibilance'; Apple Logic de-esser support note).",
+      "tags": [
+        "lower voice"
+      ],
+      "values": {
+        "freq": 5500,
+        "thr": -30,
+        "range": 8
+      }
+    },
+    {
+      "name": "Bright Mic Firm",
+      "formerly": [
+        "Close, bright mic: firm"
+      ],
+      "category": "Vocals",
+      "description": "Firm de-essing for a close condenser that exaggerates S and T sounds.",
+      "basis": "Tonkori's original set; firm split-band de-essing for strong sibilance (Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "bright mic",
+        "firm"
+      ],
+      "values": {
+        "freq": 6500,
+        "thr": -36,
+        "range": 14
+      }
+    },
+    {
+      "name": "Gentle Dialogue",
+      "formerly": [
+        "Dialogue: gentle, whole signal"
+      ],
+      "category": "Post & Dialogue",
+      "description": "Reduces the whole signal gently on sibilance, as dialogue editors prefer.",
+      "basis": "Tonkori's original set; whole-signal de-essing is gentler on speech (Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "dialogue",
+        "whole signal"
+      ],
+      "values": {
+        "freq": 5000,
+        "thr": -28,
+        "range": 5,
+        "mode": 1
+      }
+    },
+    {
+      "name": "Tame the Cymbals",
+      "formerly": [
+        "Cymbals: tame the top"
+      ],
+      "category": "Drums",
+      "description": "Catches splashy cymbal peaks on overheads without dulling the kit.",
+      "basis": "Tonkori's original set; a de-esser above the voice's range on cymbals (encyclopaedia entry on de-essing (sibilance 2-10 kHz)).",
+      "tags": [
+        "cymbals"
+      ],
+      "values": {
+        "freq": 9000,
+        "thr": -24,
+        "range": 6
+      }
+    },
+    {
+      "name": "Higher Voice Gentle",
+      "category": "Vocals",
+      "description": "7 kHz, up to 5 dB: a light touch on a higher voice. Threshold first.",
+      "basis": "Gentle de-essing avoids a lisp (Sound On Sound, 'Techniques For Vocal De-essing'; Apple Logic de-esser support note).",
+      "tags": [
+        "higher voice",
+        "gentle"
+      ],
+      "values": {
+        "freq": 7000,
+        "thr": -32,
+        "range": 5
+      }
+    },
+    {
+      "name": "Higher Voice Firm",
+      "category": "Vocals",
+      "description": "8 kHz, up to 10 dB: strong esses on a higher voice. Threshold first.",
+      "basis": "Firmer de-essing for strong sibilance (Sound On Sound, 'Techniques For Vocal De-essing'; Apple Logic de-esser support note).",
+      "tags": [
+        "higher voice",
+        "firm"
+      ],
+      "values": {
+        "freq": 8000,
+        "thr": -36,
+        "range": 10
+      }
+    },
+    {
+      "name": "Lower Voice Gentle",
+      "category": "Vocals",
+      "description": "5 kHz, up to 5 dB: a light touch on a lower voice. Threshold first.",
+      "basis": "Lower voices' sibilance, 3-6 kHz (Apple Logic de-esser support note; Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "lower voice",
+        "gentle"
+      ],
+      "values": {
+        "freq": 5000,
+        "thr": -32,
+        "range": 5
+      }
+    },
+    {
+      "name": "Lower Voice Firm",
+      "category": "Vocals",
+      "description": "4.5 kHz, up to 10 dB: strong esses on a lower voice. Threshold first.",
+      "basis": "Lower voices' sibilance, firmer (Apple Logic de-esser support note; Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "lower voice",
+        "firm"
+      ],
+      "values": {
+        "freq": 4500,
+        "thr": -36,
+        "range": 10
+      }
+    },
+    {
+      "name": "Rap Vocal Quick Esses",
+      "category": "Vocals",
+      "description": "6.5 kHz, up to 8 dB: fast, frequent esses held back. Threshold first.",
+      "basis": "Split-band de-essing (Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "rap"
+      ],
+      "values": {
+        "freq": 6500,
+        "thr": -34,
+        "range": 8
+      }
+    },
+    {
+      "name": "Backing Vocals Esses Back",
+      "category": "Vocals",
+      "description": "6.5 kHz, up to 12 dB: stacked esses kept out of the way. Threshold first.",
+      "basis": "Firmer de-essing on backing vocals so their esses don't pile up (Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "backing"
+      ],
+      "values": {
+        "freq": 6500,
+        "thr": -38,
+        "range": 12
+      }
+    },
+    {
+      "name": "Breathy Vocal Low Threshold",
+      "category": "Vocals",
+      "description": "6 kHz, a low threshold: quiet, airy esses caught too. Threshold first.",
+      "basis": "A low threshold for quiet sibilance (Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "breathy",
+        "whisper"
+      ],
+      "values": {
+        "freq": 6000,
+        "thr": -40,
+        "range": 8
+      }
+    },
+    {
+      "name": "Dialogue Whole Signal",
+      "category": "Post & Dialogue",
+      "description": "5.5 kHz: the whole voice down up to 4 dB on each ess. Threshold first.",
+      "basis": "Whole-signal de-essing on dialogue (Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "dialogue",
+        "whole signal"
+      ],
+      "values": {
+        "freq": 5500,
+        "thr": -32,
+        "range": 4,
+        "mode": 1
+      }
+    },
+    {
+      "name": "Podcast Bright Mic",
+      "category": "Post & Dialogue",
+      "description": "6 kHz, up to 7 dB: a bright podcast mic tamed. Threshold first.",
+      "basis": "Split-band de-essing on speech (Sound On Sound, 'Techniques For Vocal De-essing'; AES TD1008).",
+      "tags": [
+        "podcast",
+        "speech"
+      ],
+      "values": {
+        "freq": 6000,
+        "thr": -34,
+        "range": 7
+      }
+    },
+    {
+      "name": "Dense Voice-Over Esses",
+      "category": "Post & Dialogue",
+      "description": "6.5 kHz, up to 9 dB, for a close, compressed read. Threshold first.",
+      "basis": "De-essing after dense compression (Sound On Sound, 'Techniques For Vocal De-essing'; Sound On Sound, 'Managing Sibilance').",
+      "tags": [
+        "voice-over"
+      ],
+      "values": {
+        "freq": 6500,
+        "thr": -36,
+        "range": 9
+      }
+    },
+    {
+      "name": "After Heavy Compression",
+      "category": "Vocals",
+      "description": "6 kHz, up to 9 dB: the esses compression brought up, pulled back. Threshold first.",
+      "basis": "Compressors react little to sibilance, so esses rise after compression (Sound On Sound, 'Techniques For Vocal De-essing'; Sound On Sound, 'Managing Sibilance').",
+      "tags": [
+        "after compression"
+      ],
+      "values": {
+        "freq": 6000,
+        "thr": -33,
+        "range": 9
+      }
+    },
+    {
+      "name": "Lisp Guard Light Touch",
+      "category": "Vocals",
+      "description": "7 kHz, up to 3 dB: the least that still helps. Threshold first.",
+      "basis": "Gentle de-essing to avoid a lisping sound (Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "light"
+      ],
+      "values": {
+        "freq": 7000,
+        "thr": -28,
+        "range": 3
+      }
+    },
+    {
+      "name": "Hi-Hat Tamer",
+      "category": "Drums",
+      "description": "10 kHz, up to 6 dB: harsh hi-hat hits pulled back. Threshold first.",
+      "basis": "A de-esser above the voice's range on bright percussion (encyclopaedia entry on de-essing (sibilance 2-10 kHz)).",
+      "tags": [
+        "hi-hat"
+      ],
+      "values": {
+        "freq": 10000,
+        "thr": -28,
+        "range": 6
+      }
+    },
+    {
+      "name": "Acoustic String Squeak",
+      "category": "Guitars",
+      "description": "3.5 kHz, up to 6 dB: finger squeak on the strings. Frequency first.",
+      "basis": "A de-esser tuned to a source's own harsh band (Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "acoustic",
+        "squeak"
+      ],
+      "values": {
+        "freq": 3500,
+        "thr": -32,
+        "range": 6
+      }
+    },
+    {
+      "name": "Brass Edge Softener",
+      "category": "Strings & Orchestral",
+      "description": "4 kHz, up to 5 dB: brass's brightest blasts softened. Frequency first.",
+      "basis": "A de-esser tuned to a source's own harsh band (Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "brass",
+        "edge"
+      ],
+      "values": {
+        "freq": 4000,
+        "thr": -28,
+        "range": 5
+      }
+    },
+    {
+      "name": "Mix Bus Top Control",
+      "category": "Mix Bus",
+      "description": "7.5 kHz, up to 3 dB: the mix's esses and cymbals held a little. Threshold first.",
+      "basis": "Light de-essing across a mix (Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "mix bus",
+        "light"
+      ],
+      "values": {
+        "freq": 7500,
+        "thr": -26,
+        "range": 3
+      }
+    },
+    {
+      "name": "Mastering Esses in the Mix",
+      "category": "Mastering",
+      "description": "7.2 kHz, up to 2.5 dB, for sibilance only a master can still reach. Threshold first.",
+      "basis": "Light de-essing in mastering (Sound On Sound, 'Techniques For Vocal De-essing'; MusicTech mastering guide).",
+      "tags": [
+        "mastering",
+        "light"
+      ],
+      "values": {
+        "freq": 7200,
+        "thr": -32,
+        "range": 2.5
+      }
+    },
+    {
+      "name": "Choir Group Esses",
+      "category": "Strings & Orchestral",
+      "description": "6.8 kHz, up to 7 dB: many voices' esses landing together. Threshold first.",
+      "basis": "De-essing a group of voices (Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "choir",
+        "group"
+      ],
+      "values": {
+        "freq": 6800,
+        "thr": -38,
+        "range": 7
+      }
+    },
+    {
+      "name": "Very Bright Mic 9 kHz",
+      "category": "Vocals",
+      "description": "9 kHz, up to 8 dB: for a mic with a bright top. Frequency first.",
+      "basis": "De-essing a high, bright band (Sound On Sound, 'Managing Sibilance'; encyclopaedia entry on de-essing (sibilance 2-10 kHz)).",
+      "tags": [
+        "bright mic"
+      ],
+      "values": {
+        "freq": 9000,
+        "thr": -34,
+        "range": 8
+      }
+    }
+  ]
+}

@@ -309,11 +309,18 @@ namespace tonkori::fx::dsp
     };
 
     /** Butterworth section Qs for an order (pairs; an odd order adds a first-order section). */
+    /** The Q of each second-order section of an order-N Butterworth filter, lowest first. Each complex pole pair sits
+        at an angle from the negative real axis of (2k + 1) pi / 2N for an even order, and (k + 1) pi / N for an odd
+        order (whose real pole is the first-order section). Build 57: odd orders used the even formula, which gave the
+        18 dB/oct filter a section Q of 0.577 instead of 1.0, so it was 7.8 dB down at its frequency instead of 3. */
     inline std::vector<double> butterworthQs (int order)
     {
         std::vector<double> qs;
         for (int k = 0; k < order / 2; ++k)
-            qs.push_back (1.0 / (2.0 * std::cos (pi * (2.0 * k + 1.0) / (2.0 * order))));
+        {
+            const double angle = order % 2 == 0 ? pi * (2.0 * k + 1.0) / (2.0 * order) : pi * (k + 1.0) / order;
+            qs.push_back (1.0 / (2.0 * std::cos (angle)));
+        }
         return qs;
     }
 

@@ -146,16 +146,6 @@ namespace tonkori::fx
                 return std::make_unique<Panel> (*this);
             }
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "1 kHz at -18 dBFS (EBU R68)", { { "freq", 1000 }, { "level", -18 } } },
-                    { "1 kHz at -20 dBFS (SMPTE RP155)", { { "freq", 1000 }, { "level", -20 } } },
-                    { "EBU stereo ident", { { "freq", 1000 }, { "level", -18 }, { "ident", 1 } } },
-                    { "440 Hz at -12 dBFS", { { "freq", 440 }, { "level", -12 } } },
-                };
-            }
-
         private:
             double fs = 48000, phase = 0;
             juce::int64 sampleCount = 0;
@@ -322,18 +312,6 @@ namespace tonkori::fx
                     juce::Label tc;
                 };
                 return std::make_unique<Panel> (*this);
-            }
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Pink noise -20 dBFS RMS", { { "wave", 6 }, { "level", -20 } } },
-                    { "White noise -20 dBFS RMS", { { "wave", 5 }, { "level", -20 } } },
-                    { "Sweep 20 Hz - 20 kHz, 10 s", { { "wave", 7 }, { "freq", 20 }, { "f2", 20000 }, { "dur", 10 }, { "level", -12 } } },
-                    { "Square 100 Hz", { { "wave", 1 }, { "freq", 100 }, { "level", -12 } } },
-                    { "LTC 25 fps from 10:00:00:00", { { "wave", 8 }, { "fps", 1 }, { "offset", 10 }, { "level", -18 } } },
-                    { "LTC 29.97 drop from 01:00:00;00", { { "wave", 8 }, { "fps", 2 }, { "offset", 1 }, { "level", -18 } } },
-                };
             }
 
         private:

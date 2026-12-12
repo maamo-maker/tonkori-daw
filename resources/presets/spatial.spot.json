@@ -1,0 +1,275 @@
+{
+  "plugin": "spatial.spot",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Soloist Front Left",
+      "formerly": [
+        "Soloist front left (AB 60 cm)"
+      ],
+      "category": "Recording & Mics",
+      "description": "L 12.0 ms; R 12.6 ms; R −0.5 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "x": -1.5,
+        "y": 4,
+        "z": -1.5
+      }
+    },
+    {
+      "name": "Woodwinds Centre ORTF",
+      "formerly": [
+        "Woodwinds centre (ORTF)"
+      ],
+      "category": "Recording & Mics",
+      "description": "L 20.3 ms; R 20.3 ms; R 0 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "ORTF technique",
+      "tags": [],
+      "values": {
+        "spacing": 0.17,
+        "angle": 110,
+        "pattern": 2,
+        "x": 0,
+        "y": 7,
+        "z": -2
+      }
+    },
+    {
+      "name": "Piano Right NOS",
+      "formerly": [
+        "Piano right (NOS)"
+      ],
+      "category": "Recording & Mics",
+      "description": "L 16.4 ms; R 16.0 ms; L −3.5 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "NOS technique",
+      "tags": [],
+      "values": {
+        "spacing": 0.3,
+        "angle": 90,
+        "pattern": 2,
+        "x": 2.5,
+        "y": 5,
+        "z": -1.8
+      }
+    },
+    {
+      "name": "Choir Wide AB",
+      "formerly": [
+        "Stereo spot, choir (wide AB)"
+      ],
+      "category": "Recording & Mics",
+      "description": "A stereo spot on a choir with a wide AB main pair.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "spacing": 2,
+        "input": 3,
+        "width": 4,
+        "x": 0,
+        "y": 9,
+        "z": -0.5
+      }
+    },
+    {
+      "name": "Cello Centre AB",
+      "category": "Recording & Mics",
+      "description": "L 8.6 ms; R 8.6 ms; R 0 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "§12 time-aligning spot microphones: distance over the speed of sound",
+      "tags": [
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "spacing": 0.6,
+        "x": 0,
+        "y": 3,
+        "z": -1.2
+      }
+    },
+    {
+      "name": "Harp Left Wide AB",
+      "category": "Recording & Mics",
+      "description": "L 18.8 ms; R 20.3 ms; R −0.5 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "§12 time-aligning spot microphones: distance over the speed of sound",
+      "tags": [
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "spacing": 1.2,
+        "x": -3,
+        "y": 6,
+        "z": -2
+      }
+    },
+    {
+      "name": "Timpani Rear Centre",
+      "category": "Recording & Mics",
+      "description": "L 34.4 ms; R 34.4 ms; R 0 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "§12 time-aligning spot microphones: distance over the speed of sound",
+      "tags": [
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "spacing": 0.6,
+        "x": 0,
+        "y": 12,
+        "z": -1.5
+      }
+    },
+    {
+      "name": "Brass Right Rear",
+      "category": "Recording & Mics",
+      "description": "L 31.1 ms; R 30.5 ms; L 0 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "§12 time-aligning spot microphones: distance over the speed of sound",
+      "tags": [
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "spacing": 0.6,
+        "x": 4,
+        "y": 10,
+        "z": -1.5
+      }
+    },
+    {
+      "name": "Horns Left ORTF",
+      "category": "Recording & Mics",
+      "description": "L 27.2 ms; R 27.3 ms; R −3 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "§12 time-aligning spot microphones: distance over the speed of sound",
+      "tags": [
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "spacing": 0.17,
+        "angle": 110,
+        "pattern": 2,
+        "x": -3,
+        "y": 9,
+        "z": -1.8
+      }
+    },
+    {
+      "name": "Guitar Soloist NOS",
+      "category": "Recording & Mics",
+      "description": "L 7.0 ms; R 7.0 ms; R 0 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "§12 time-aligning spot microphones: distance over the speed of sound",
+      "tags": [
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "spacing": 0.3,
+        "angle": 90,
+        "pattern": 2,
+        "x": 0,
+        "y": 2.5,
+        "z": -1
+      }
+    },
+    {
+      "name": "Singer Soloist DIN",
+      "category": "Recording & Mics",
+      "description": "L 8.5 ms; R 8.4 ms; L −1.5 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "§12 time-aligning spot microphones: distance over the speed of sound",
+      "tags": [
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "spacing": 0.2,
+        "angle": 90,
+        "pattern": 2,
+        "x": 0.5,
+        "y": 3,
+        "z": -1
+      }
+    },
+    {
+      "name": "Basses Far Right AB",
+      "category": "Recording & Mics",
+      "description": "L 29.3 ms; R 28.3 ms; L −0.5 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "§12 time-aligning spot microphones: distance over the speed of sound",
+      "tags": [
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "spacing": 0.6,
+        "x": 6,
+        "y": 8,
+        "z": -2
+      }
+    },
+    {
+      "name": "Organ in the Gallery",
+      "category": "Recording & Mics",
+      "description": "L 46.2 ms; R 46.2 ms; R 0 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "§12 time-aligning spot microphones: distance over the speed of sound",
+      "tags": [
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "spacing": 0.6,
+        "x": 0,
+        "y": 15,
+        "z": 6
+      }
+    },
+    {
+      "name": "Piano Lid Stereo Spot",
+      "category": "Recording & Mics",
+      "description": "A stereo spot over a piano lid, each side delayed to the main pair. Measure the distances, then trim the delay by ear.",
+      "basis": "§12 time-aligning spot microphones: distance over the speed of sound",
+      "tags": [
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "spacing": 0.6,
+        "input": 3,
+        "width": 1,
+        "x": 1,
+        "y": 3,
+        "z": -1
+      }
+    },
+    {
+      "name": "Drum Kit Wide AB",
+      "category": "Recording & Mics",
+      "description": "L 14.3 ms; R 14.3 ms; R 0 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "§12 time-aligning spot microphones: distance over the speed of sound",
+      "tags": [
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "spacing": 2,
+        "x": 0,
+        "y": 5,
+        "z": -1
+      }
+    },
+    {
+      "name": "Choir Soloist Front",
+      "category": "Recording & Mics",
+      "description": "L 3.6 ms; R 3.6 ms; R 0 dB. Measure the distances, then trim the delay by ear.",
+      "basis": "§12 time-aligning spot microphones: distance over the speed of sound",
+      "tags": [
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "spacing": 0.6,
+        "x": 0,
+        "y": 1.5,
+        "z": 0.2
+      }
+    }
+  ]
+}

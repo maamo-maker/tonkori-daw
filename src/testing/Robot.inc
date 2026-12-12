@@ -5077,6 +5077,7 @@ private:
         buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
         buildStabilitySteps();                          // lane D: a fader drag undone and redone (RobotStability.inc)
         #include "RobotSpeech.inc"
+        #include "RobotVideo.inc"
         #include "RobotFoldown.inc"
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
@@ -6256,6 +6257,7 @@ private:
                return why;
            }, 1200);
         #include "RobotImmersivePanner.inc"
+        #include "RobotPresets.inc"
         S ("Window > Tonkori Immersive Monitor: 5.1.4 chosen, speaker 1 trimmed -3 dB; Undo puts the trim back", [this]
            {
                invoke (Cmd::immMonitor);

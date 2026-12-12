@@ -518,16 +518,6 @@ namespace tonkori::fx
             std::unique_ptr<juce::Component> createPanel() override;
             std::map<juce::String, std::atomic<float>*> p;
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Close: all the way, a sixth of an octave", { { "amount", 100 }, { "smooth", 1.0f / 6.0f }, { "range", 12 } } },
-                    { "Gentle: half way, broad strokes",          { { "amount", 50 }, { "smooth", 1.0f }, { "range", 6 } } },
-                    { "Colour only: mids and highs",              { { "amount", 80 }, { "smooth", 1.0f / 3.0f }, { "low", 200 } } },
-                    { "Master to a reference: 60 %, a third",     { { "amount", 60 }, { "smooth", 1.0f / 3.0f }, { "range", 6 } } },
-                };
-            }
-
         protected:
             void render (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>* key) override
             {

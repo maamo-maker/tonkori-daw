@@ -1,0 +1,894 @@
+{
+  "plugin": "fx.space",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Concert Hall",
+      "category": "Strings & Orchestral",
+      "description": "Tonkori's hall, highs a little damped. Decay 2.6 s, pre-delay 20 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 19,
+        "damping": 25
+      }
+    },
+    {
+      "name": "Hall Front Rows",
+      "category": "Strings & Orchestral",
+      "description": "Closer: reflections up, tail down. Decay 2.6 s, pre-delay 8 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 7,
+        "damping": 25,
+        "early": 3,
+        "late": -4
+      }
+    },
+    {
+      "name": "Hall Rear Seats",
+      "category": "Strings & Orchestral",
+      "description": "Further back: later, more tail. Decay 2.6 s, pre-delay 35 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 34,
+        "damping": 25,
+        "early": -8,
+        "late": 2
+      }
+    },
+    {
+      "name": "Bright Hall",
+      "category": "Strings & Orchestral",
+      "description": "The hall undamped: long and bright. Decay 2.6 s, pre-delay 20 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 19
+      }
+    },
+    {
+      "name": "Warm Hall",
+      "category": "Vocals",
+      "description": "Highs die early: warm, behind the mix. Decay 2.5 s, pre-delay 20 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 19,
+        "damping": 45,
+        "highCut": 9000
+      }
+    },
+    {
+      "name": "Small Hall",
+      "category": "Starting Points",
+      "description": "Damped hard: a smaller space. Decay 1.9 s, pre-delay 12 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 11,
+        "damping": 90
+      }
+    },
+    {
+      "name": "Gated Hall",
+      "category": "Drums",
+      "description": "Big, then gone. Cut off 452 ms after the sound. Set Mix first.",
+      "basis": "A truncated response: the gated reverb of 1980s drum production",
+      "tags": [
+        "convolution",
+        "gate"
+      ],
+      "values": {
+        "ir": 0,
+        "predelay": 0,
+        "length": 10
+      }
+    },
+    {
+      "name": "Echo Chamber",
+      "category": "Vocals",
+      "description": "Tonkori's echo chamber. Decay 1.4 s, pre-delay 10 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 1,
+        "predelay": 9
+      }
+    },
+    {
+      "name": "Tape-Fed Chamber",
+      "category": "Vocals",
+      "description": "Behind a 1/32 pre-delay at 120 BPM. Decay 1.4 s, pre-delay 62 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 1,
+        "predelay": 61.5,
+        "lowCut": 150
+      }
+    },
+    {
+      "name": "Dark Chamber",
+      "category": "Vocals",
+      "description": "A darker tail. Decay 1.4 s, pre-delay 10 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 1,
+        "predelay": 9,
+        "damping": 50,
+        "highCut": 7000
+      }
+    },
+    {
+      "name": "Chamber Ambience",
+      "category": "Starting Points",
+      "description": "Mostly early reflections. Decay 1.1 s, pre-delay 3 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 1,
+        "predelay": 2,
+        "early": 3,
+        "late": -10
+      }
+    },
+    {
+      "name": "Reverse Chamber",
+      "category": "Creative",
+      "description": "Backwards: a swell into the note. Swells for 2.0 s to its peak.",
+      "basis": "A reversed response: reverse reverb",
+      "tags": [
+        "convolution",
+        "reverse"
+      ],
+      "values": {
+        "ir": 1,
+        "reverse": 1,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Gated Chamber",
+      "category": "Drums",
+      "description": "Cut off short. Cut off 531 ms after the sound. Set Mix first.",
+      "basis": "A truncated response: the gated reverb of 1980s drum production",
+      "tags": [
+        "convolution",
+        "gate"
+      ],
+      "values": {
+        "ir": 1,
+        "predelay": 0,
+        "length": 25
+      }
+    },
+    {
+      "name": "Studio Room",
+      "category": "Starting Points",
+      "description": "Tonkori's studio room. Decay 0.6 s, pre-delay 3 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 2,
+        "predelay": 2
+      }
+    },
+    {
+      "name": "Close Studio Room",
+      "category": "Recording & Mics",
+      "description": "Reflections forward: close, present. Decay 0.5 s, pre-delay 1 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 2,
+        "predelay": 0,
+        "early": 3,
+        "late": -3
+      }
+    },
+    {
+      "name": "Distant Studio Room",
+      "category": "Recording & Mics",
+      "description": "Heard from further away. Decay 0.61 s, pre-delay 10 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 2,
+        "predelay": 9,
+        "early": -6,
+        "late": 2
+      }
+    },
+    {
+      "name": "Gated Room",
+      "category": "Drums",
+      "description": "Weight without a tail. Cut off 318 ms after the sound. Set Mix first.",
+      "basis": "A truncated response: the gated reverb of 1980s drum production",
+      "tags": [
+        "convolution",
+        "gate"
+      ],
+      "values": {
+        "ir": 2,
+        "predelay": 0,
+        "length": 30
+      }
+    },
+    {
+      "name": "Reverse Room",
+      "category": "Creative",
+      "description": "A short suck into the note. Swells for 1.1 s to its peak.",
+      "basis": "A reversed response: reverse reverb",
+      "tags": [
+        "convolution",
+        "reverse"
+      ],
+      "values": {
+        "ir": 2,
+        "reverse": 1,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Dialogue Room",
+      "category": "Post & Dialogue",
+      "description": "Lows and top trimmed, narrow: behind a voice. Decay 0.6 s, pre-delay 2 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 2,
+        "predelay": 1,
+        "lowCut": 120,
+        "highCut": 9000,
+        "width": 60
+      }
+    },
+    {
+      "name": "Dense Plate",
+      "category": "Vocals",
+      "description": "Tonkori's plate: dense at once. Decay 1.9 s, pre-delay 1 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 3,
+        "predelay": 0
+      }
+    },
+    {
+      "name": "Vocal Plate",
+      "category": "Vocals",
+      "description": "Pre-delay of 1/64 at 120 BPM, lows cut. Decay 1.9 s, pre-delay 31 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 3,
+        "predelay": 30,
+        "lowCut": 180
+      }
+    },
+    {
+      "name": "Short Plate",
+      "category": "Drums",
+      "description": "The plate damped short. Decay 1.7 s, pre-delay 1 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 3,
+        "predelay": 0,
+        "damping": 80
+      }
+    },
+    {
+      "name": "Reverse Plate",
+      "category": "Creative",
+      "description": "Backwards: a long swell. Swells for 2.0 s to its peak.",
+      "basis": "A reversed response: reverse reverb",
+      "tags": [
+        "convolution",
+        "reverse"
+      ],
+      "values": {
+        "ir": 3,
+        "reverse": 1,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Gated Plate",
+      "category": "Drums",
+      "description": "Cut off short, for snare. Cut off 338 ms after the sound. Set Mix first.",
+      "basis": "A truncated response: the gated reverb of 1980s drum production",
+      "tags": [
+        "convolution",
+        "gate"
+      ],
+      "values": {
+        "ir": 3,
+        "predelay": 0,
+        "length": 15
+      }
+    },
+    {
+      "name": "Great Cathedral",
+      "category": "Strings & Orchestral",
+      "description": "Tonkori's cathedral. Decay 7.1 s, pre-delay 41 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 4,
+        "predelay": 40
+      }
+    },
+    {
+      "name": "Damped Cathedral",
+      "category": "Strings & Orchestral",
+      "description": "Highs fade sooner. Decay 5.3 s, pre-delay 41 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 4,
+        "predelay": 40,
+        "damping": 30
+      }
+    },
+    {
+      "name": "Short Cathedral Tail",
+      "category": "Creative",
+      "description": "Still large, a shorter tail. Decay 4.6 s, pre-delay 31 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 4,
+        "predelay": 30,
+        "damping": 60
+      }
+    },
+    {
+      "name": "Distant Cathedral",
+      "category": "Creative",
+      "description": "From far down the nave. Decay 7.1 s, pre-delay 56 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 4,
+        "predelay": 55,
+        "early": -12,
+        "late": 3
+      }
+    },
+    {
+      "name": "Narrow Cathedral",
+      "category": "Strings & Orchestral",
+      "description": "Narrowed for a central source. Decay 7.1 s, pre-delay 41 ms. Set Mix first.",
+      "basis": "Tonkori's built-in spaces, rendered by its own algorithmic reverb, by convolution",
+      "tags": [
+        "convolution"
+      ],
+      "values": {
+        "ir": 4,
+        "predelay": 40,
+        "width": 50,
+        "highCut": 8000
+      }
+    },
+    {
+      "name": "Reverse Cathedral",
+      "category": "Creative",
+      "description": "Backwards: a very long swell. Swells for 11.3 s to its peak.",
+      "basis": "A reversed response: reverse reverb",
+      "tags": [
+        "convolution",
+        "reverse"
+      ],
+      "values": {
+        "ir": 4,
+        "reverse": 1,
+        "mix": 35,
+        "length": 100
+      }
+    },
+    {
+      "name": "Vocal Booth",
+      "category": "Vocals",
+      "description": "A 2 x 1.6 x 2.4 m booth, panelled walls, tiled ceiling; cardioids 60 cm from the singer. Decay 0.16 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Studios and booths: under 0.3 s; very soft rooms 0.2 to 0.25 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 2,
+        "roomWidth": 1.6,
+        "roomHeight": 2.4,
+        "floor": 7,
+        "floorCover": 12,
+        "floorCoverage": 0,
+        "walls": 6,
+        "wallCover": 15,
+        "wallCoverage": 3,
+        "ceiling": 14,
+        "distance": 0.6,
+        "sources": 0,
+        "mics": 1
+      }
+    },
+    {
+      "name": "Mixing Room",
+      "category": "Recording & Mics",
+      "description": "A 6 x 4.5 x 2.8 m treated control room, wool panels on 30 % of the walls; cardioids 2 m out. Decay 0.39 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Critical listening rooms: shorter than a home's; about 0.4 s for a typical one (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 6,
+        "roomWidth": 4.5,
+        "roomHeight": 2.8,
+        "floor": 7,
+        "floorCover": 12,
+        "floorCoverage": 40,
+        "walls": 5,
+        "wallCover": 15,
+        "wallCoverage": 30,
+        "ceiling": 5,
+        "distance": 2,
+        "sources": 1.6,
+        "mics": 1
+      }
+    },
+    {
+      "name": "Living Room",
+      "category": "Post & Dialogue",
+      "description": "A 5.5 x 4 x 2.5 m furnished room: sofa, chairs, curtains on 20 % of the walls; omnis 2.5 m away. Decay 0.44 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Furnished living rooms: about 0.5 s; 0.29 s on average in one survey (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 5.5,
+        "roomWidth": 4,
+        "roomHeight": 2.5,
+        "floor": 7,
+        "floorCover": 17,
+        "floorCoverage": 25,
+        "walls": 5,
+        "wallCover": 13,
+        "wallCoverage": 20,
+        "ceiling": 5,
+        "distance": 2.5,
+        "sources": 1.5,
+        "mics": 0
+      }
+    },
+    {
+      "name": "School Classroom",
+      "category": "Post & Dialogue",
+      "description": "A 9 x 7 x 3 m classroom, tiled ceiling, chairs on half the floor; omnis 4 m from the teacher. Decay 0.55 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Classrooms: no more than 0.6 s unoccupied (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 9,
+        "roomWidth": 7,
+        "roomHeight": 3,
+        "floor": 9,
+        "floorCover": 16,
+        "floorCoverage": 50,
+        "walls": 5,
+        "wallCover": 10,
+        "wallCoverage": 15,
+        "ceiling": 14,
+        "distance": 4,
+        "sources": 2,
+        "mics": 0
+      }
+    },
+    {
+      "name": "Meeting Room",
+      "category": "Post & Dialogue",
+      "description": "A 7 x 5 x 2.8 m carpeted meeting room, curtains on 22 % of the walls; omnis 3 m across the table. Decay 0.61 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Meeting rooms: 0.5 to 0.7 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 7,
+        "roomWidth": 5,
+        "roomHeight": 2.8,
+        "floor": 11,
+        "floorCover": 16,
+        "floorCoverage": 20,
+        "walls": 5,
+        "wallCover": 13,
+        "wallCoverage": 22,
+        "ceiling": 5,
+        "distance": 3,
+        "sources": 1.5,
+        "mics": 0
+      }
+    },
+    {
+      "name": "Open-Plan Office",
+      "category": "Post & Dialogue",
+      "description": "A 20 x 14 x 3 m office floor, carpet, wool screens on a third of the walls; omnis 6 m away. Decay 1.04 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Offices, libraries, flats: 0.9 to 1.1 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 20,
+        "roomWidth": 14,
+        "roomHeight": 3,
+        "floor": 11,
+        "floorCover": 16,
+        "floorCoverage": 10,
+        "walls": 5,
+        "wallCover": 15,
+        "wallCoverage": 34,
+        "ceiling": 5,
+        "distance": 6,
+        "sources": 3,
+        "mics": 0
+      }
+    },
+    {
+      "name": "Lecture Hall",
+      "category": "Post & Dialogue",
+      "description": "An 18 x 14 x 6 m hall, empty seats on 60 % of the floor, wool on a quarter of the walls; 8 m out. Decay 0.88 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Lecture halls: 0.7 to 1.0 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 18,
+        "roomWidth": 14,
+        "roomHeight": 6,
+        "floor": 9,
+        "floorCover": 17,
+        "floorCoverage": 60,
+        "walls": 3,
+        "wallCover": 15,
+        "wallCoverage": 26,
+        "ceiling": 5,
+        "distance": 8,
+        "sources": 3,
+        "mics": 0
+      }
+    },
+    {
+      "name": "Cinema Auditorium",
+      "category": "Post & Dialogue",
+      "description": "A 22 x 15 x 8 m cinema, carpet, panelled walls, seats on 70 % of the floor; omnis 10 m out. Decay 0.96 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Cinemas: 0.8 to 1.2 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 22,
+        "roomWidth": 15,
+        "roomHeight": 8,
+        "floor": 12,
+        "floorCover": 17,
+        "floorCoverage": 70,
+        "walls": 6,
+        "wallCover": 13,
+        "wallCoverage": 0,
+        "ceiling": 5,
+        "distance": 10,
+        "sources": 6,
+        "mics": 0
+      }
+    },
+    {
+      "name": "Drama Theatre",
+      "category": "Post & Dialogue",
+      "description": "A 20 x 18 x 10 m playhouse, full house on 70 % of the floor and the balconies; 9 m out. Decay 1.04 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Live theatre: about 1.0 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 20,
+        "roomWidth": 18,
+        "roomHeight": 10,
+        "floor": 7,
+        "floorCover": 18,
+        "floorCoverage": 70,
+        "walls": 6,
+        "wallCover": 18,
+        "wallCoverage": 14,
+        "ceiling": 3,
+        "distance": 9,
+        "sources": 4,
+        "mics": 0
+      }
+    },
+    {
+      "name": "Chamber Music Hall",
+      "category": "Strings & Orchestral",
+      "description": "A 24 x 14 x 10 m wood-panelled hall, audience on 62 % of the floor; omnis 10 m out. Decay 1.33 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Chamber music: 1.0 to 1.5 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 24,
+        "roomWidth": 14,
+        "roomHeight": 10,
+        "floor": 7,
+        "floorCover": 18,
+        "floorCoverage": 62,
+        "walls": 6,
+        "wallCover": 6,
+        "wallCoverage": 0,
+        "ceiling": 3,
+        "distance": 10,
+        "sources": 4,
+        "mics": 0
+      }
+    },
+    {
+      "name": "Opera House",
+      "category": "Strings & Orchestral",
+      "description": "A 30 x 26 x 18 m house, audience on the floor and in boxes on 17 % of the walls; 14 m out. Decay 1.46 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Opera: 1.3 to 1.6 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 30,
+        "roomWidth": 26,
+        "roomHeight": 18,
+        "floor": 7,
+        "floorCover": 18,
+        "floorCoverage": 80,
+        "walls": 6,
+        "wallCover": 18,
+        "wallCoverage": 17,
+        "ceiling": 3,
+        "distance": 14,
+        "sources": 8,
+        "mics": 0
+      }
+    },
+    {
+      "name": "Full Concert Hall",
+      "category": "Strings & Orchestral",
+      "description": "A 40 x 26 x 17 m panelled shoebox hall, audience on 71 % of the floor; omnis 16 m out. Decay 1.89 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Concert halls, occupied: 1.7 to 2.0 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 40,
+        "roomWidth": 26,
+        "roomHeight": 17,
+        "floor": 8,
+        "floorCover": 18,
+        "floorCoverage": 71,
+        "walls": 6,
+        "wallCover": 18,
+        "wallCoverage": 5,
+        "ceiling": 3,
+        "distance": 16,
+        "sources": 8,
+        "mics": 0
+      }
+    },
+    {
+      "name": "Music Church",
+      "category": "Strings & Orchestral",
+      "description": "A 30 x 14 x 14 m stone church, congregation on 60 %, side openings on 17 % of the walls; 12 m out. Decay 1.66 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Churches for music: 1.5 to 1.8 s at 500 Hz (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 30,
+        "roomWidth": 14,
+        "roomHeight": 14,
+        "floor": 4,
+        "floorCover": 18,
+        "floorCoverage": 60,
+        "walls": 3,
+        "wallCover": 20,
+        "wallCoverage": 17,
+        "ceiling": 3,
+        "distance": 12,
+        "sources": 4,
+        "mics": 0
+      }
+    },
+    {
+      "name": "School Gymnasium",
+      "category": "Post & Dialogue",
+      "description": "A 34 x 20 x 8 m sports hall, brick walls, wool panels on 44 % of them; omnis 12 m away. Decay 1.68 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Gymnasiums: 1.5 to 1.8 s at 500 Hz (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 34,
+        "roomWidth": 20,
+        "roomHeight": 8,
+        "floor": 7,
+        "floorCover": 16,
+        "floorCoverage": 0,
+        "walls": 2,
+        "wallCover": 15,
+        "wallCoverage": 44,
+        "ceiling": 5,
+        "distance": 12,
+        "sources": 4,
+        "mics": 0
+      }
+    },
+    {
+      "name": "Small Arena",
+      "category": "Post & Dialogue",
+      "description": "A 60 x 45 x 18 m concrete arena, seated crowd on the floor and in stands on 39 % of the walls; 20 m out. Decay 1.99 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Small arenas: about 2.0 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 60,
+        "roomWidth": 45,
+        "roomHeight": 18,
+        "floor": 0,
+        "floorCover": 18,
+        "floorCoverage": 60,
+        "walls": 1,
+        "wallCover": 18,
+        "wallCoverage": 39,
+        "ceiling": 5,
+        "distance": 20,
+        "sources": 8,
+        "mics": 0
+      }
+    },
+    {
+      "name": "Large Arena",
+      "category": "Post & Dialogue",
+      "description": "A 100 x 75 x 30 m concrete arena, seated crowd on floor, stands on half the walls; 30 m out, low cut 120 Hz. Decay 2.69 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Large arenas: about 2.75 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 100,
+        "roomWidth": 75,
+        "roomHeight": 30,
+        "floor": 0,
+        "floorCover": 18,
+        "floorCoverage": 60,
+        "walls": 1,
+        "wallCover": 18,
+        "wallCoverage": 53,
+        "ceiling": 5,
+        "distance": 30,
+        "sources": 12,
+        "mics": 0,
+        "lowCut": 120
+      }
+    },
+    {
+      "name": "Stone Church",
+      "category": "Strings & Orchestral",
+      "description": "A 40 x 18 x 18 m stone church, pews on half the floor, aisles open on 20 % of the walls; 14 m out. Decay 3.53 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Large churches, very hard rooms: 2.5 to 4.5 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 40,
+        "roomWidth": 18,
+        "roomHeight": 18,
+        "floor": 4,
+        "floorCover": 16,
+        "floorCoverage": 50,
+        "walls": 4,
+        "wallCover": 20,
+        "wallCoverage": 20,
+        "ceiling": 3,
+        "distance": 14,
+        "sources": 4,
+        "mics": 0
+      }
+    },
+    {
+      "name": "Stone Cathedral",
+      "category": "Strings & Orchestral",
+      "description": "A 100 x 35 x 30 m stone nave, pews on 20 % of the floor, aisles and chapels open; 20 m out. Decay 7.44 s. Set Mix first.",
+      "basis": "Tonkori's room simulator (image sources, Eyring's decay, ISO 9613-1 air); published for its kind: Cathedrals: past 6 s (RESEARCH-time-space.md sections 2 and 15)",
+      "tags": [
+        "room simulator"
+      ],
+      "values": {
+        "ir": 6,
+        "roomLength": 100,
+        "roomWidth": 35,
+        "roomHeight": 30,
+        "floor": 4,
+        "floorCover": 16,
+        "floorCoverage": 20,
+        "walls": 4,
+        "wallCover": 20,
+        "wallCoverage": 19,
+        "ceiling": 4,
+        "distance": 20,
+        "sources": 6,
+        "mics": 0
+      }
+    }
+  ]
+}

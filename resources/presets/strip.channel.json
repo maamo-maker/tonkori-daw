@@ -1,0 +1,964 @@
+{
+  "plugin": "strip.channel",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Clean Vocal Strip",
+      "formerly": [
+        "Clean vocal"
+      ],
+      "category": "Vocals",
+      "description": "−4.5 dB at 85 Hz; −1 dB at 250 Hz; +2 dB at 3.2 kHz; +2 dB at 16 kHz; 3:1 at −22 dB; level −6 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 85,
+        "b2.gain": -1.5,
+        "b2.freq": 250,
+        "b3.freq": 3200,
+        "b3.gain": 2,
+        "b4.gain": 2.5,
+        "b4.freq": 11000,
+        "c.thr": -22,
+        "c.ratio": 3,
+        "c.att": 4,
+        "c.rel": 100
+      }
+    },
+    {
+      "name": "Acoustic Guitar Strip",
+      "formerly": [
+        "Acoustic guitar"
+      ],
+      "category": "Guitars",
+      "description": "HP 70 Hz; −2 dB at 400 Hz; +2 dB above 8 kHz; 2.2:1 at −20 dB; level −4 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 70,
+        "b3.freq": 400,
+        "b3.gain": -2,
+        "b3.q": 1.4,
+        "b4.gain": 2,
+        "c.thr": -20,
+        "c.ratio": 2.2,
+        "c.att": 15,
+        "c.rel": 220
+      }
+    },
+    {
+      "name": "Lift the Quiet Parts",
+      "formerly": [
+        "Bring up the quiet parts"
+      ],
+      "category": "Starting Points",
+      "description": "Upward 2:1 at −30 dB. Set Threshold just under the quiet passages.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "c.up": 1,
+        "c.thr": -30,
+        "c.ratio": 2,
+        "c.att": 10,
+        "c.rel": 300
+      }
+    },
+    {
+      "name": "Kick Gate",
+      "formerly": [
+        "Kick gate"
+      ],
+      "category": "Drums",
+      "description": "Expander at −30 dB. Set the expander just under the hits.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "c.on": 0,
+        "e.on": 1,
+        "e.thr": -30,
+        "e.ratio": 6,
+        "c.att": 0.5,
+        "c.rel": 80,
+        "sc.eq": 1,
+        "sc.type": 4,
+        "sc.freq": 150
+      }
+    },
+    {
+      "name": "Rock Vocal Forward",
+      "category": "Vocals",
+      "description": "HP 100 Hz; −3 dB at 250 Hz; +3 dB at 4 kHz; +1.5 dB at 10 kHz; 4:1 at −28 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 vocal presence; §9 vocal compression: 4:1 with a medium attack and release for 4-6 dB of reduction; 2-3 dB for tone",
+      "tags": [
+        "vocal",
+        "rock"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 95.0,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 250,
+        "b2.gain": -3,
+        "b2.q": 1.2,
+        "b3.freq": 4000,
+        "b3.gain": 3,
+        "b3.q": 1.2,
+        "b4.type": 0,
+        "b4.freq": 10000,
+        "b4.gain": 2,
+        "b4.q": 0.707,
+        "c.on": 1,
+        "c.thr": -28,
+        "c.ratio": 4,
+        "c.att": 3,
+        "c.rel": 100,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Lead Vocal Intimate",
+      "category": "Vocals",
+      "description": "HP 70 Hz; −2 dB at 200 Hz; +1.5 dB at 5 kHz; 2:1 at −30 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 proximity: keep warmth, cut boom; §9 vocal compression: 4:1 with a medium attack and release for 4-6 dB of reduction; 2-3 dB for tone (the gentle end)",
+      "tags": [
+        "vocal",
+        "ballad"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 68.7,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 200,
+        "b2.gain": -2,
+        "b2.q": 1.4,
+        "b3.freq": 5000,
+        "b3.gain": 1.5,
+        "b3.q": 1.0,
+        "c.on": 1,
+        "c.thr": -30,
+        "c.ratio": 2,
+        "c.att": 15,
+        "c.rel": 250,
+        "c.knee": 12,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Backing Vocal Blend",
+      "category": "Vocals",
+      "description": "HP 150 Hz; −2.5 dB at 250 Hz; −2 dB at 3 kHz; 4:1 at −26 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 vocal ranges: thinner and less present than the lead; firm compression to sit still",
+      "tags": [
+        "vocal",
+        "backing"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 132.0,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 250,
+        "b2.gain": -2,
+        "b2.q": 1.0,
+        "b3.freq": 3000,
+        "b3.gain": -2,
+        "b3.q": 1.0,
+        "c.on": 1,
+        "c.thr": -26,
+        "c.ratio": 4,
+        "c.att": 5,
+        "c.rel": 120,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "TV Dialogue",
+      "category": "Broadcast & Delivery",
+      "description": "HP 80 Hz; −2 dB at 300 Hz; +2 dB at 3 kHz; 3:1 at −26 dB; expander at −50 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§5 dialogue: high-pass 80-100 Hz, clarity at 3 kHz, sibilance down; gentle compression and a light expander for room noise",
+      "tags": [
+        "dialogue",
+        "broadcast"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 79.2,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b2.type": 1,
+        "b2.freq": 300,
+        "b2.gain": -2,
+        "b2.q": 1.0,
+        "b3.freq": 3000,
+        "b3.gain": 2,
+        "b3.q": 1.0,
+        "b4.type": 1,
+        "b4.freq": 7000,
+        "b4.gain": -2,
+        "b4.q": 2.0,
+        "c.on": 1,
+        "c.thr": -26,
+        "c.ratio": 3,
+        "c.att": 5,
+        "c.rel": 150,
+        "c.knee": 6,
+        "auto": 1,
+        "e.on": 1,
+        "e.thr": -50,
+        "e.ratio": 2
+      }
+    },
+    {
+      "name": "Podcast Host Strip",
+      "category": "Broadcast & Delivery",
+      "description": "HP 90 Hz; −3 dB at 300 Hz; +2.5 dB at 4 kHz; 3:1 at −24 dB; expander at −55 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§5 podcast chain: high-pass 80-100 Hz, cut 200-400 Hz, lift 3-5 kHz, 3:1-4:1 at a 5-10 ms attack",
+      "tags": [
+        "podcast",
+        "speech"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 86.7,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 300,
+        "b2.gain": -3,
+        "b2.q": 1.0,
+        "b3.freq": 4000,
+        "b3.gain": 2.5,
+        "b3.q": 1.0,
+        "c.on": 1,
+        "c.thr": -24,
+        "c.ratio": 3,
+        "c.att": 8,
+        "c.rel": 150,
+        "c.knee": 6,
+        "auto": 1,
+        "e.on": 1,
+        "e.thr": -55,
+        "e.ratio": 2
+      }
+    },
+    {
+      "name": "Dense Voice-Over",
+      "category": "Post & Dialogue",
+      "description": "HP 80 Hz; −2 dB at 250 Hz; +2 dB at 3 kHz; 4:1 at −30 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§5 voice-over chain; firmer compression for a dense read",
+      "tags": [
+        "voice-over",
+        "commercial"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 77.8,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 250,
+        "b2.gain": -2,
+        "b2.q": 1.0,
+        "b3.freq": 3000,
+        "b3.gain": 2,
+        "b3.q": 1.0,
+        "c.on": 1,
+        "c.thr": -30,
+        "c.ratio": 4,
+        "c.att": 3,
+        "c.rel": 80,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Kick Punch Strip",
+      "category": "Drums",
+      "description": "HP 30 Hz; +3 dB at 60 Hz; −4 dB at 400 Hz; +3 dB at 4 kHz; 4:1 at −20 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 kick: weight 60-80 Hz, box 400-600 Hz, beater 2.5-5 kHz; a slower attack lets the hit through",
+      "tags": [
+        "kick",
+        "drums"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 31.1,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b2.type": 1,
+        "b2.freq": 60,
+        "b2.gain": 3,
+        "b2.q": 1.2,
+        "b3.freq": 400,
+        "b3.gain": -4,
+        "b3.q": 1.4,
+        "b4.type": 1,
+        "b4.freq": 4000,
+        "b4.gain": 3,
+        "b4.q": 1.2,
+        "c.on": 1,
+        "c.thr": -20,
+        "c.ratio": 4,
+        "c.att": 10,
+        "c.rel": 80,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Kick EQ and Gate",
+      "category": "Drums",
+      "description": "+3 dB at 60 Hz; −4 dB at 400 Hz; +3 dB at 4 kHz; expander at −30 dB. Set the expander just under the hits.",
+      "basis": "§9 drum gates: fast attack; the key low-passed so the kick alone opens it",
+      "tags": [
+        "kick",
+        "gate"
+      ],
+      "values": {
+        "b2.type": 1,
+        "b2.freq": 60,
+        "b2.gain": 3,
+        "b2.q": 1.2,
+        "b3.freq": 400,
+        "b3.gain": -4,
+        "b3.q": 1.4,
+        "b4.type": 1,
+        "b4.freq": 4000,
+        "b4.gain": 3,
+        "b4.q": 1.2,
+        "e.on": 1,
+        "e.thr": -30,
+        "e.ratio": 10,
+        "c.on": 0,
+        "c.att": 0.5,
+        "c.rel": 80,
+        "sc.eq": 1,
+        "sc.type": 4,
+        "sc.freq": 150,
+        "auto": 0
+      }
+    },
+    {
+      "name": "Snare Crack Strip",
+      "category": "Drums",
+      "description": "HP 80 Hz; +2.5 dB at 240 Hz; −2.5 dB at 650 Hz; +3 dB at 5 kHz; 4:1 at −22 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 snare: body near 240 Hz, ring 400-800 Hz, crisp 4-8 kHz",
+      "tags": [
+        "snare",
+        "drums"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 81.4,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 240,
+        "b2.gain": 2.5,
+        "b2.q": 1.4,
+        "b3.freq": 650,
+        "b3.gain": -3,
+        "b3.q": 2.5,
+        "b4.type": 1,
+        "b4.freq": 5000,
+        "b4.gain": 3,
+        "b4.q": 1.0,
+        "c.on": 1,
+        "c.thr": -22,
+        "c.ratio": 4,
+        "c.att": 8,
+        "c.rel": 100,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Toms Gated Strip",
+      "category": "Drums",
+      "description": "HP 60 Hz; −4 dB at 500 Hz; +3 dB at 5 kHz; expander at −34 dB. Set the expander just under the hits.",
+      "basis": "§9 drum gates: toms ring longer, so a longer release; §4 tom box and attack",
+      "tags": [
+        "toms",
+        "gate"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 60,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b3.freq": 500,
+        "b3.gain": -4,
+        "b3.q": 1.4,
+        "b4.type": 1,
+        "b4.freq": 5000,
+        "b4.gain": 3,
+        "b4.q": 1.2,
+        "e.on": 1,
+        "e.thr": -34,
+        "e.ratio": 8,
+        "c.on": 0,
+        "c.att": 2,
+        "c.rel": 300,
+        "auto": 0
+      }
+    },
+    {
+      "name": "Overheads Controlled",
+      "category": "Drums",
+      "description": "HP 120 Hz; −2 dB at 250 Hz; +1.5 dB above 10 kHz; 2:1 at −22 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 cymbal clunk and sizzle; gentle compression with a slow attack",
+      "tags": [
+        "overheads",
+        "cymbals"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 112.0,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 250,
+        "b2.gain": -2,
+        "b2.q": 1.0,
+        "b4.type": 0,
+        "b4.freq": 10000,
+        "b4.gain": 2,
+        "b4.q": 0.707,
+        "c.on": 1,
+        "c.thr": -22,
+        "c.ratio": 2,
+        "c.att": 20,
+        "c.rel": 200,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Crushed Room Mics",
+      "category": "Drums",
+      "description": "HP 80 Hz; −2 dB above 8 kHz; 8:1 at −35 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 heavy compression for an effect (up to 20 dB of reduction)",
+      "tags": [
+        "room",
+        "drums"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 80,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b4.type": 0,
+        "b4.freq": 8000,
+        "b4.gain": -2,
+        "b4.q": 0.707,
+        "c.on": 1,
+        "c.thr": -35,
+        "c.ratio": 8,
+        "c.att": 1,
+        "c.rel": 100,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Steady Bass",
+      "category": "Bass",
+      "description": "HP 35 Hz; +2 dB at 70 Hz; −2.5 dB at 250 Hz; +2 dB at 800 Hz; 4:1 at −24 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 bass: bottom 60-80 Hz, mud 200-300 Hz, pluck 700 Hz-1 kHz; 4:1 for an even level",
+      "tags": [
+        "bass",
+        "bass guitar"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 36.1,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b2.type": 1,
+        "b2.freq": 70,
+        "b2.gain": 2,
+        "b2.q": 1.0,
+        "b3.freq": 250,
+        "b3.gain": -3,
+        "b3.q": 1.2,
+        "b4.type": 1,
+        "b4.freq": 800,
+        "b4.gain": 2,
+        "b4.q": 1.2,
+        "c.on": 1,
+        "c.thr": -24,
+        "c.ratio": 4,
+        "c.att": 15,
+        "c.rel": 200,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Clean DI Bass",
+      "category": "Bass",
+      "description": "HP 30 Hz; −2 dB at 250 Hz; +1.5 dB at 2.5 kHz; 3:1 at −22 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 bass pluck and pop; gentle compression",
+      "tags": [
+        "bass",
+        "DI"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 30,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b2.type": 1,
+        "b2.freq": 250,
+        "b2.gain": -2,
+        "b2.q": 1.2,
+        "b4.type": 1,
+        "b4.freq": 2500,
+        "b4.gain": 1.5,
+        "b4.q": 1.5,
+        "c.on": 1,
+        "c.thr": -22,
+        "c.ratio": 3,
+        "c.att": 20,
+        "c.rel": 250,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Synth Bass Held",
+      "category": "Bass",
+      "description": "HP 30 Hz; LP 5 kHz; 4:1 at −24 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§7 electronic: the bass owns the bottom; above 5 kHz it only crowds",
+      "tags": [
+        "synth",
+        "bass"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 30,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b5.on": 1,
+        "b5.freq": 5000,
+        "b5.q": 0.707,
+        "b5.slope": 1,
+        "c.on": 1,
+        "c.thr": -24,
+        "c.ratio": 4,
+        "c.att": 10,
+        "c.rel": 150,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Clean Electric Strip",
+      "category": "Guitars",
+      "description": "HP 90 Hz; −2 dB at 300 Hz; +2.5 dB at 2.5 kHz; 2:1 at −22 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 electric guitar: fullness near 240 Hz, bite near 2.5 kHz",
+      "tags": [
+        "guitar",
+        "electric"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 87.8,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 300,
+        "b2.gain": -2,
+        "b2.q": 1.0,
+        "b3.freq": 2500,
+        "b3.gain": 2.5,
+        "b3.q": 1.2,
+        "c.on": 1,
+        "c.thr": -22,
+        "c.ratio": 2,
+        "c.att": 10,
+        "c.rel": 150,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Heavy Rhythm Strip",
+      "category": "Guitars",
+      "description": "HP 100 Hz; −3 dB at 300 Hz; +1.5 dB at 1.2 kHz; LP 10 kHz; 2:1 at −20 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§7 metal: high-pass 80-120 Hz, narrow cut 200-500 Hz, grind 800 Hz-1.5 kHz, low-pass 6-12 kHz",
+      "tags": [
+        "guitar",
+        "metal"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 99.0,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b2.type": 1,
+        "b2.freq": 300,
+        "b2.gain": -3,
+        "b2.q": 1.4,
+        "b3.freq": 1200,
+        "b3.gain": 1.5,
+        "b3.q": 1.4,
+        "b5.on": 1,
+        "b5.freq": 10000,
+        "b5.q": 0.707,
+        "b5.slope": 3,
+        "c.on": 1,
+        "c.thr": -20,
+        "c.ratio": 2,
+        "c.att": 15,
+        "c.rel": 120,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Lead Guitar Sustain",
+      "category": "Guitars",
+      "description": "HP 90 Hz; +2 dB at 2 kHz; 4:1 at −30 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 guitar bite; slow-attack compression for sustain",
+      "tags": [
+        "guitar",
+        "lead"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 90,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b3.freq": 2000,
+        "b3.gain": 2,
+        "b3.q": 1.0,
+        "c.on": 1,
+        "c.thr": -30,
+        "c.ratio": 4,
+        "c.att": 20,
+        "c.rel": 300,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Strummed Acoustic Strip",
+      "category": "Guitars",
+      "description": "HP 80 Hz; −2.5 dB at 220 Hz; +2 dB at 2.2 kHz; +2 dB above 10 kHz; 3:1 at −24 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 acoustic guitar body near 240 Hz, clarity 2-2.5 kHz",
+      "tags": [
+        "guitar",
+        "acoustic"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 77.3,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 220,
+        "b2.gain": -2.5,
+        "b2.q": 1.2,
+        "b3.freq": 2200,
+        "b3.gain": 2,
+        "b3.q": 1.0,
+        "b4.type": 0,
+        "b4.freq": 10000,
+        "b4.gain": 2,
+        "b4.q": 0.707,
+        "c.on": 1,
+        "c.thr": -24,
+        "c.ratio": 3,
+        "c.att": 10,
+        "c.rel": 150,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Fingerpicked Strip",
+      "category": "Guitars",
+      "description": "HP 70 Hz; −2 dB at 200 Hz; +1.5 dB above 10 kHz; 2:1 at −26 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 acoustic guitar; gentle, slow compression keeps the picking natural",
+      "tags": [
+        "guitar",
+        "acoustic"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 67.6,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 200,
+        "b2.gain": -2,
+        "b2.q": 1.0,
+        "b4.type": 0,
+        "b4.freq": 10000,
+        "b4.gain": 1.5,
+        "b4.q": 0.707,
+        "c.on": 1,
+        "c.thr": -26,
+        "c.ratio": 2,
+        "c.att": 20,
+        "c.rel": 250,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Pop Piano",
+      "category": "Keys & Synths",
+      "description": "HP 40 Hz; −2 dB at 300 Hz; +2 dB at 3 kHz; +1.5 dB above 10 kHz; 2.5:1 at −22 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 piano: presence 2.5-5 kHz, attack near 10 kHz",
+      "tags": [
+        "piano"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 40,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 300,
+        "b2.gain": -2,
+        "b2.q": 1.0,
+        "b3.freq": 3000,
+        "b3.gain": 2,
+        "b3.q": 1.0,
+        "b4.type": 0,
+        "b4.freq": 10000,
+        "b4.gain": 1.5,
+        "b4.q": 0.707,
+        "c.on": 1,
+        "c.thr": -22,
+        "c.ratio": 2.5,
+        "c.att": 15,
+        "c.rel": 200,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Classical Piano",
+      "category": "Keys & Synths",
+      "description": "HP 30 Hz. Adjust the EQ to taste.",
+      "basis": "§7 classical: EQ minimal and subtle, no compression",
+      "tags": [
+        "piano",
+        "classical"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 30,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "c.on": 0
+      }
+    },
+    {
+      "name": "Warm Organ",
+      "category": "Keys & Synths",
+      "description": "+2 dB below 100 Hz; +2 dB at 2.5 kHz; 2:1 at −24 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 organ bottom 80-120 Hz and presence near 2.5 kHz",
+      "tags": [
+        "organ"
+      ],
+      "values": {
+        "b2.type": 0,
+        "b2.freq": 100,
+        "b2.gain": 2,
+        "b2.q": 0.707,
+        "b3.freq": 2500,
+        "b3.gain": 2,
+        "b3.q": 1.0,
+        "c.on": 1,
+        "c.thr": -24,
+        "c.ratio": 2,
+        "c.att": 20,
+        "c.rel": 250,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Pad Tucked In",
+      "category": "Keys & Synths",
+      "description": "HP 200 Hz; −2 dB at 3 kHz; LP 10 kHz; 2:1 at −24 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§3 bracket pads firmly; the voice's 3 kHz kept free",
+      "tags": [
+        "synth",
+        "pad"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 200,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b3.freq": 3000,
+        "b3.gain": -2,
+        "b3.q": 1.0,
+        "b5.on": 1,
+        "b5.freq": 10250.0,
+        "b5.q": 0.707,
+        "b5.slope": 1,
+        "c.on": 1,
+        "c.thr": -24,
+        "c.ratio": 2,
+        "c.att": 30,
+        "c.rel": 400,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "String Section Strip",
+      "category": "Strings & Orchestral",
+      "description": "HP 60 Hz; +1.5 dB at 250 Hz; −2.5 dB at 8.5 kHz; 2:1 at −24 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 strings: fullness 200-300 Hz, scratch 7.5-10 kHz; slow, gentle compression",
+      "tags": [
+        "strings"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 60.6,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 250,
+        "b2.gain": 1.5,
+        "b2.q": 1.0,
+        "b3.freq": 8500,
+        "b3.gain": -2.5,
+        "b3.q": 1.2,
+        "c.on": 1,
+        "c.thr": -24,
+        "c.ratio": 2,
+        "c.att": 30,
+        "c.rel": 300,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Brass Section Strip",
+      "category": "Strings & Orchestral",
+      "description": "HP 80 Hz; +1.5 dB at 300 Hz; −2 dB at 2 kHz; −2 dB above 8 kHz; 3:1 at −24 dB; auto gain. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§4 brass: warmth 200-400 Hz, honk 1-3.5 kHz, shrill 8-12 kHz",
+      "tags": [
+        "brass"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 80.9,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.type": 1,
+        "b2.freq": 300,
+        "b2.gain": 1.5,
+        "b2.q": 1.0,
+        "b3.freq": 2000,
+        "b3.gain": -2,
+        "b3.q": 1.2,
+        "b4.type": 0,
+        "b4.freq": 8000,
+        "b4.gain": -2,
+        "b4.q": 0.707,
+        "c.on": 1,
+        "c.thr": -24,
+        "c.ratio": 3,
+        "c.att": 10,
+        "c.rel": 150,
+        "c.knee": 6,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Drum Bus Glue",
+      "category": "Buses & Groups",
+      "description": "HP 30 Hz; 2:1 at −20 dB; auto gain. Set Threshold for 1 to 2 dB of reduction.",
+      "basis": "§9 gentle bus compression with a slow attack; §6 bus moves stay small",
+      "tags": [
+        "drum bus",
+        "bus"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 30,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "c.on": 1,
+        "c.thr": -20,
+        "c.ratio": 2,
+        "c.att": 30,
+        "c.rel": 300,
+        "c.knee": 12,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Mix Bus Gentle",
+      "category": "Mix Bus",
+      "description": "HP 25 Hz; +1 dB above 12 kHz; 1.5:1 at −16 dB; auto gain. Set Threshold for 1 to 2 dB of reduction.",
+      "basis": "§6 mix bus: about 1 dB moves; a low ratio with a soft knee",
+      "tags": [
+        "mix bus"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 25,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b4.type": 0,
+        "b4.freq": 12000,
+        "b4.gain": 1,
+        "b4.q": 0.707,
+        "c.on": 1,
+        "c.thr": -16,
+        "c.ratio": 1.5,
+        "c.att": 30,
+        "c.rel": 300,
+        "c.knee": 12,
+        "auto": 1
+      }
+    },
+    {
+      "name": "Keyed De-Esser",
+      "category": "Vocals",
+      "description": "HP 90 Hz; 4:1 at −14 dB; level −4 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§5 sibilance 6-8 kHz: the key filtered to the 's' so the compressor acts only on it",
+      "tags": [
+        "de-ess",
+        "vocal"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 90,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "c.on": 1,
+        "c.thr": -14.0,
+        "c.ratio": 4,
+        "c.att": 0.5,
+        "c.rel": 60,
+        "c.knee": 6,
+        "auto": 0,
+        "sc.eq": 1,
+        "sc.type": 2,
+        "sc.freq": 7000,
+        "sc.gain": 6.0,
+        "sc.q": 2
+      }
+    }
+  ]
+}

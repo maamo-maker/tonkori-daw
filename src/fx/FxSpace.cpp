@@ -1,6 +1,7 @@
 #include "FxProcessors.h"
 #include "FxUI.h"
 #include "SpaceDsp.h"
+#include "RoomSim.h"
 #include "../engine/Resample.h"
 
 /*  Space processors, all in 64-bit (the host runs them in double precision; a 32-bit host
@@ -9,8 +10,10 @@
       Reverb   algorithmic: a 16-line feedback delay network with low, mid and high decay
                times, modulation, diffusion, early reflections, freeze
       Space    convolution with impulse responses: built-in spaces, any IR file (mono, stereo,
-               true stereo), spaces captured with the DAW's sweep; length, damping, early/late
-               and reverse reshape the response; zero latency
+               true stereo), spaces captured with the DAW's sweep, and rooms rendered by the
+               room simulator (RoomSim.h) from their size, surfaces and microphones, with the
+               Tonkori room library written as IR files; length, damping, early/late and
+               reverse reshape the response; zero latency
       Halo     sympathetic strings: tuned waveguides ring with whatever passes through, in the
                key and scale you set, or in the pitches the music is using (Listen) */
 
@@ -90,22 +93,6 @@ namespace tonkori::fx
                 return l;
             }
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Concert Hall", { { "size", 140 }, { "decay", 2.6f }, { "lowMult", 1.3f }, { "highMult", 0.45f }, { "predelay", 28 }, { "early", -6 }, { "diffusion", 80 } } },
-                    { "Large Hall",   { { "size", 220 }, { "decay", 4.2f }, { "lowMult", 1.4f }, { "highMult", 0.4f }, { "predelay", 45 }, { "early", -8 }, { "diffusion", 85 } } },
-                    { "Chamber",      { { "size", 70 }, { "decay", 1.4f }, { "lowMult", 1.1f }, { "highMult", 0.6f }, { "predelay", 12 }, { "early", -3 }, { "diffusion", 70 } } },
-                    { "Studio Room",  { { "size", 40 }, { "decay", 0.6f }, { "lowMult", 1.0f }, { "highMult", 0.7f }, { "predelay", 4 }, { "early", 0 }, { "diffusion", 60 }, { "modulation", 10 } } },
-                    { "Plate",        { { "size", 60 }, { "decay", 2.0f }, { "lowMult", 0.8f }, { "highMult", 0.9f }, { "predelay", 0 }, { "early", -60 }, { "diffusion", 100 }, { "modulation", 45 }, { "lowCut", 120 } } },
-                    { "Vocal Plate",  { { "size", 55 }, { "decay", 1.6f }, { "lowMult", 0.7f }, { "highMult", 0.85f }, { "predelay", 35 }, { "early", -60 }, { "diffusion", 100 }, { "modulation", 40 }, { "lowCut", 180 } } },
-                    { "Drum Room",    { { "size", 50 }, { "decay", 0.8f }, { "lowMult", 0.9f }, { "highMult", 0.55f }, { "predelay", 2 }, { "early", 2 }, { "diffusion", 55 }, { "modulation", 5 } } },
-                    { "Cathedral",    { { "size", 250 }, { "decay", 7.5f }, { "lowMult", 1.6f }, { "highMult", 0.35f }, { "predelay", 70 }, { "early", -10 }, { "diffusion", 90 }, { "modulation", 25 } } },
-                    { "Ambience",     { { "size", 30 }, { "decay", 0.35f }, { "highMult", 0.8f }, { "predelay", 0 }, { "early", 3 }, { "late", -6 }, { "diffusion", 50 } } },
-                    { "Infinite",     { { "size", 180 }, { "decay", 30 }, { "freeze", 1 }, { "modulation", 50 }, { "mix", 50 } } },
-                };
-            }
-
             void prepare (double r, int, int) override { fdn.prepare (r); applyParams(); }
             void resetState() override { fdn.reset(); }
             double getTailLengthSeconds() const override { return fdn.tailSeconds(); }
@@ -178,6 +165,18 @@ namespace tonkori::fx
             static const juce::StringArray s { "Concert Hall", "Chamber", "Studio Room", "Plate", "Cathedral" };
             return s;
         }
+
+        /** The "Space" menu: the built-in spaces, then "IR file", then "Room Simulator". */
+        int roomSimulatorIndex() { return builtInSpaces().size() + 1; }
+
+        const juce::StringArray& roomIds()
+        {
+            static const juce::StringArray s { "roomLength", "roomWidth", "roomHeight", "floor", "floorCover", "floorCoverage",
+                                               "walls", "wallCover", "wallCoverage", "ceiling", "distance", "sources", "mics", "humidity" };
+            return s;
+        }
+
+        juce::String metresText (float v, int) { return juce::String (v, v < 10.0f ? 2 : 1) + " m"; }
 
         /** A built-in space: the algorithmic reverb's true-stereo impulse response (L in, R in). */
         std::vector<std::vector<double>> renderSpace (int which, double rate)
@@ -309,6 +308,44 @@ namespace tonkori::fx
             }
         }
 
+        /** Writes responses (1, 2 or 4 channels; 4 = LL, LR, RL, RR) as a 32-bit float WAV, peak at
+            -6 dBFS; trim: leading silence trimmed to 1 ms, as Space plays a loaded file. */
+        bool writeIr (std::vector<std::vector<double>> ch, double rate, const juce::File& f, bool trim = true)
+        {
+            if (ch.empty() || ch[0].empty()) return false;
+            if (trim) { Shape plain; shapeIr (ch, rate, plain); }
+            double peak = 0;
+            for (auto& c : ch) for (auto v : c) peak = juce::jmax (peak, std::abs (v));
+            const int n = (int) ch[0].size();
+            juce::AudioBuffer<float> b ((int) ch.size(), n);
+            for (size_t c = 0; c < ch.size(); ++c)
+                for (int i = 0; i < n; ++i) b.setSample ((int) c, i, (float) (ch[c][(size_t) i] * 0.5 / juce::jmax (1e-12, peak)));
+            f.deleteFile();
+            std::unique_ptr<juce::OutputStream> os = std::make_unique<juce::FileOutputStream> (f);
+            if (! static_cast<juce::FileOutputStream*> (os.get())->openedOk()) return false;
+            juce::WavAudioFormat wav;
+            auto opts = juce::AudioFormatWriterOptions{}.withSampleRate (rate).withNumChannels ((int) ch.size()).withBitsPerSample (32)
+                            .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint);
+            auto w = wav.createWriterFor (os, opts);
+            return w != nullptr && w->writeFromAudioSampleBuffer (b, 0, n);
+        }
+
+        /** The Tonkori room library as IR files, one per room, into folder. Returns how many were
+            written; error says why it stopped. */
+        int writeRoomLibrary (const juce::File& folder, double rate, juce::String& error, const std::function<bool()>& stop = {})
+        {
+            if (! folder.createDirectory()) { error = "Can't create " + folder.getFullPathName(); return 0; }
+            int written = 0;
+            for (auto& lr : room::library())
+            {
+                if (stop && stop()) { error = "Stopped"; break; }
+                const auto f = folder.getChildFile (juce::File::createLegalFileName (lr.name) + ".wav");
+                if (! writeIr (room::render (lr.room, rate), rate, f)) { error = "Can't write " + f.getFullPathName(); break; }
+                ++written;
+            }
+            return written;
+        }
+
         /** The convolution engine for one IR setting: 2 paths (L->L, R->R) or 4 (true stereo). */
         struct SpaceEngine
         {
@@ -325,6 +362,7 @@ namespace tonkori::fx
             {
                 for (auto id : { "ir", "mix", "predelay", "length", "damping", "early", "late", "lowCut", "highCut", "width", "reverse" })
                     p[id] = rawPtr (id);
+                for (auto& id : roomIds()) p[id] = rawPtr (id.toRawUTF8());
                 startThread (juce::Thread::Priority::low);
                 startTimer (150);
             }
@@ -342,8 +380,8 @@ namespace tonkori::fx
             static Info info()
             {
                 Info i { "fx.space", "Space", "Reverb", "Altiverb class (convolution)",
-                         "Convolution reverb: built-in spaces, your IR files, spaces captured with the DAW's sweep; zero latency, 64-bit" };
-                i.width = 820; i.height = 470;
+                         "Convolution reverb: built-in spaces, your IR files, spaces captured with the DAW's sweep, rooms from the room simulator; zero latency, 64-bit" };
+                i.width = 820; i.height = 650;
                 return i;
             }
 
@@ -352,6 +390,7 @@ namespace tonkori::fx
                 Layout l;
                 auto names = builtInSpaces();
                 names.add ("IR file");
+                names.add ("Room Simulator");
                 l.add (choiceParam ("ir", "Space", names, 0));
                 l.add (floatParam ("mix", "Mix", { 0.0f, 100.0f, 0.1f }, 30.0f, pctText, "%"));
                 l.add (floatParam ("predelay", "Pre-delay", logRange (0.0f, 250.0f, 30.0f), 0.0f, msText, "ms"));
@@ -363,6 +402,25 @@ namespace tonkori::fx
                 l.add (floatParam ("highCut", "High cut", logRange (1000.0f, 22000.0f, 8000.0f), 22000.0f, hzText, "Hz"));
                 l.add (floatParam ("width", "Width", { 0.0f, 150.0f, 0.1f }, 100.0f, pctText, "%"));
                 l.add (boolParam ("reverse", "Reverse", false));
+                // the room simulator (Space > Room Simulator); defaults: the library's Chamber Music Hall
+                const room::Room d;
+                juce::StringArray mats, mics;
+                for (auto& m : room::materials()) mats.add (m.name);
+                for (auto& m : room::micNames()) mics.add (m);
+                l.add (floatParam ("roomLength", "Room length", logRange (1.5f, 120.0f, 15.0f), (float) d.length, metresText, "m"));
+                l.add (floatParam ("roomWidth", "Room width", logRange (1.2f, 80.0f, 10.0f), (float) d.width, metresText, "m"));
+                l.add (floatParam ("roomHeight", "Room height", logRange (2.0f, 50.0f, 6.0f), (float) d.height, metresText, "m"));
+                l.add (choiceParam ("floor", "Floor", mats, d.floor));
+                l.add (choiceParam ("floorCover", "Floor cover", mats, d.floorCover));
+                l.add (floatParam ("floorCoverage", "Floor covered", { 0.0f, 100.0f, 0.1f }, (float) d.floorCoverage, pctText, "%"));
+                l.add (choiceParam ("walls", "Walls", mats, d.walls));
+                l.add (choiceParam ("wallCover", "Wall cover", mats, d.wallCover));
+                l.add (floatParam ("wallCoverage", "Walls covered", { 0.0f, 100.0f, 0.1f }, (float) d.wallCoverage, pctText, "%"));
+                l.add (choiceParam ("ceiling", "Ceiling", mats, d.ceiling));
+                l.add (floatParam ("distance", "Distance", logRange (0.3f, 100.0f, 6.0f), (float) d.distance, metresText, "m"));
+                l.add (floatParam ("sources", "Source spread", { 0.0f, 40.0f, 0.01f }, (float) d.sourceWidth, metresText, "m"));
+                l.add (choiceParam ("mics", "Microphones", mics, d.mics));
+                l.add (floatParam ("humidity", "Humidity", { 10.0f, 100.0f, 0.1f }, (float) d.humidity, pctText, "%"));
                 return l;
             }
 
@@ -401,6 +459,35 @@ namespace tonkori::fx
             }
 
             juce::File currentFile() const { return irFile; }
+
+            /** The room the room simulator's settings describe (sizes clamped as it renders them). */
+            room::Room roomSettings() const
+            {
+                room::Room r;
+                r.length = p.at ("roomLength")->load(); r.width = p.at ("roomWidth")->load(); r.height = p.at ("roomHeight")->load();
+                r.floor = (int) p.at ("floor")->load(); r.floorCover = (int) p.at ("floorCover")->load(); r.floorCoverage = p.at ("floorCoverage")->load();
+                r.walls = (int) p.at ("walls")->load(); r.wallCover = (int) p.at ("wallCover")->load(); r.wallCoverage = p.at ("wallCoverage")->load();
+                r.ceiling = (int) p.at ("ceiling")->load();
+                r.distance = p.at ("distance")->load(); r.sourceWidth = p.at ("sources")->load();
+                r.mics = (int) p.at ("mics")->load(); r.humidity = p.at ("humidity")->load();
+                return room::clamped (r);
+            }
+
+            /** Writes the Tonkori room library into folder as IR files (on Space's own thread). */
+            void writeLibraryTo (const juce::File& folder)
+            {
+                { const juce::ScopedLock sl (statusLock); libraryFolder = folder; }
+                libraryRequested = true;
+                wake.signal();
+            }
+
+            /** Saves the response Space is playing as an IR file (on Space's own thread). */
+            void saveResponseTo (const juce::File& f)
+            {
+                { const juce::ScopedLock sl (statusLock); saveFile = f; }
+                saveRequested = true;
+                wake.signal();
+            }
             juce::String status() const { const juce::ScopedLock sl (statusLock); return statusText; }
             std::vector<float> envelope() const { const juce::ScopedLock sl (statusLock); return shownEnvelope; }
 
@@ -434,11 +521,20 @@ namespace tonkori::fx
             std::vector<float> shownEnvelope;
             juce::String shapeKey;
             float lowCutSet = -1, highCutSet = -1;
+            std::atomic<bool> libraryRequested { false }, saveRequested { false };
+            juce::File libraryFolder, saveFile;                           // statusLock
+            std::vector<std::vector<double>> playing;                     // statusLock: the shaped response the engine plays
+            double playingRate = 0;
+        public:
+            std::atomic<int> lastLibraryCount { -1 };
+        private:
 
             juce::String key() const
             {
                 juce::String k;
                 for (auto id : { "ir", "predelay", "length", "damping", "early", "late", "reverse" }) k << p.at (id)->load() << ";";
+                if ((int) p.at ("ir")->load() == roomSimulatorIndex())
+                    for (auto& id : roomIds()) k << p.at (id)->load() << ";";
                 return k + irFile.getFullPathName() + ";" + juce::String (preparedRate);
             }
 
@@ -470,6 +566,8 @@ namespace tonkori::fx
                 {
                     wake.wait (500);
                     if (threadShouldExit()) break;
+                    if (libraryRequested.exchange (false)) writeLibrary();
+                    if (saveRequested.exchange (false)) saveResponse();
                     if (! buildRequested.exchange (false) || preparedRate <= 0) continue;
                     building = true;
                     build();
@@ -488,6 +586,14 @@ namespace tonkori::fx
                     ch = renderSpace (which, rate);
                     what = builtInSpaces()[which] + " (built in, true stereo)";
                 }
+                else if (which == roomSimulatorIndex())
+                {
+                    const auto r = roomSettings();
+                    room::RenderInfo ri;
+                    ch = room::render (r, rate, {}, &ri);
+                    what = "Room " + juce::String (r.length, 1) + " x " + juce::String (r.width, 1) + " x " + juce::String (r.height, 1) + " m, "
+                         + juce::String (juce::roundToInt (room::volume (r))) + " m3, decay " + juce::String (room::midOf (ri.decay), 2) + " s (Eyring)";
+                }
                 else
                 {
                     if (! irFile.existsAsFile()) { setStatus ("Choose an IR file (Load IR...)."); return; }
@@ -505,6 +611,11 @@ namespace tonkori::fx
                 s.lateDb = p.at ("late")->load();
                 s.reverse = p.at ("reverse")->load() > 0.5f;
                 shapeIr (ch, rate, s);
+                {
+                    const juce::ScopedLock sl (statusLock);
+                    playing = ch;
+                    playingRate = rate;
+                }
 
                 auto e = std::make_unique<SpaceEngine>();
                 e->rate = rate;
@@ -538,6 +649,32 @@ namespace tonkori::fx
             }
 
             void setStatus (const juce::String& s) { const juce::ScopedLock sl (statusLock); statusText = s; }
+
+            void writeLibrary()
+            {
+                juce::File folder;
+                { const juce::ScopedLock sl (statusLock); folder = libraryFolder; }
+                setStatus ("Writing the Tonkori room library...");
+                juce::String error;
+                const int n = writeRoomLibrary (folder, 48000.0, error, [this] { return threadShouldExit(); });
+                setStatus (error.isEmpty() ? "Wrote " + juce::String (n) + " rooms to " + folder.getFullPathName() + " (Load IR > Library)"
+                                           : error + " (" + juce::String (n) + " written)");
+                lastLibraryCount = n;
+            }
+
+            void saveResponse()
+            {
+                juce::File f;
+                std::vector<std::vector<double>> ch;
+                double rate = 0;
+                {
+                    const juce::ScopedLock sl (statusLock);
+                    f = saveFile; ch = playing; rate = playingRate;
+                }
+                // what plays has its pre-delay and shaping in it: written as heard
+                const bool ok = rate > 0 && writeIr (ch, rate, f, false);
+                setStatus (ok ? "Saved " + f.getFileName() + " in " + f.getParentDirectory().getFullPathName() : "Couldn't write " + f.getFullPathName());
+            }
 
             void render (juce::AudioBuffer<double>& io)
             {
@@ -652,18 +789,6 @@ namespace tonkori::fx
             }
 
             static juce::String noteText (int m) { return keyNames()[((m % 12) + 12) % 12] + juce::String (m / 12 - 1); }
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Piano Pedal",    { { "scale", 8 }, { "low", 28 }, { "high", 96 }, { "courses", 24 }, { "sustain", 6 }, { "brightness", 55 }, { "mix", 25 }, { "detune", 1.5f } } },
-                    { "Sitar Halo",     { { "scale", 0 }, { "low", 50 }, { "high", 86 }, { "courses", 13 }, { "sustain", 5 }, { "brightness", 90 }, { "stiffness", 10 }, { "mix", 40 }, { "detune", 4 } } },
-                    { "Vocal Shimmer",  { { "mode", 1 }, { "low", 52 }, { "high", 96 }, { "courses", 18 }, { "sustain", 3 }, { "brightness", 75 }, { "mix", 22 }, { "duck", 40 }, { "excite", 4 } } },
-                    { "Tuned Drums",    { { "scale", 4 }, { "low", 36 }, { "high", 72 }, { "courses", 10 }, { "sustain", 1.6f }, { "brightness", 45 }, { "mix", 30 }, { "excite", -4 } } },
-                    { "Gamelan",        { { "scale", 4 }, { "low", 55 }, { "high", 96 }, { "courses", 12 }, { "sustain", 8 }, { "brightness", 80 }, { "stiffness", 55 }, { "detune", 12 }, { "mix", 45 } } },
-                    { "Harmonic Drone", { { "scale", 6 }, { "low", 33 }, { "high", 81 }, { "courses", 16 }, { "sustain", 20 }, { "brightness", 50 }, { "mix", 50 } } },
-                };
-            }
 
             void prepare (double r, int, int) override
             {
@@ -957,9 +1082,9 @@ namespace tonkori::fx
         class SpacePanel : public juce::Component, private juce::Timer
         {
         public:
-            explicit SpacePanel (Space& s) : proc (s), shape ("Response"), out ("Output")
+            explicit SpacePanel (Space& s) : proc (s), shape ("Response"), out ("Output"), surfaces ("Room surfaces"), placing ("Room size and placement")
             {
-                for (auto* x : { &shape, &out }) addAndMakeVisible (*x);
+                for (auto* x : { &shape, &out, &surfaces, &placing }) addAndMakeVisible (*x);
                 auto k = [&] (const char* id, const char* label) { auto* x = knobs.add (new Knob (s, id, label)); addAndMakeVisible (x); return (juce::Component*) x; };
                 auto t = [&] (const char* id, const char* label) { auto* x = toggles.add (new Toggle (s, id, label)); addAndMakeVisible (x); return (juce::Component*) x; };
                 auto* c = choices.add (new Choice (s, "ir"));
@@ -967,6 +1092,12 @@ namespace tonkori::fx
                 choice = c;
                 g1 = { k ("predelay", "Pre-delay"), k ("length", "Length"), k ("damping", "Damping"), k ("early", "Early"), k ("late", "Late"), t ("reverse", "Reverse") };
                 g2 = { k ("lowCut", "Low cut"), k ("highCut", "High cut"), k ("width", "Width"), k ("mix", "Mix") };
+                auto ch = [&] (const char* id) { auto* x = choices.add (new Choice (s, id)); addAndMakeVisible (x); return (juce::Component*) x; };
+                g3 = { ch ("floor"), ch ("floorCover"), ch ("walls"), ch ("wallCover"), ch ("ceiling"), ch ("mics") };
+                g4 = { k ("roomLength", "Length"), k ("roomWidth", "Width"), k ("roomHeight", "Height"), k ("floorCoverage", "Floor covered"),
+                       k ("wallCoverage", "Walls covered"), k ("distance", "Distance"), k ("sources", "Source spread"), k ("humidity", "Humidity") };
+                const char* tips[] { "Floor", "Floor cover (seats, audience, rugs)", "Walls", "Wall cover (windows, panels, curtains, openings)", "Ceiling", "Microphones" };
+                for (size_t i = 0; i < g3.size(); ++i) dynamic_cast<juce::ComboBox*> (g3[i])->setTooltip (juce::String ("Room simulator: ") + tips[i]);
                 load.setButtonText ("Load IR...");
                 load.onClick = [this] { showLoadMenu(); };
                 addAndMakeVisible (load);
@@ -984,9 +1115,11 @@ namespace tonkori::fx
                 load.setBounds (top.removeFromLeft (110)); top.removeFromLeft (10);
                 status.setBounds (top);
                 r.removeFromTop (6);
-                envArea = r.removeFromTop (120);
+                envArea = r.removeFromTop (110);
                 r.removeFromTop (6);
-                const int h = (r.getHeight() - 6) / 2;
+                layoutSection (surfaces, r.removeFromTop (56), g3); r.removeFromTop (6);
+                const int h = (r.getHeight() - 12) / 3;
+                layoutSection (placing, r.removeFromTop (h), g4); r.removeFromTop (6);
                 layoutSection (shape, r.removeFromTop (h), g1); r.removeFromTop (6);
                 layoutSection (out, r, g2);
             }
@@ -1022,12 +1155,12 @@ namespace tonkori::fx
 
         private:
             Space& proc;
-            Section shape, out;
+            Section shape, out, surfaces, placing;
             juce::OwnedArray<Knob> knobs;
             juce::OwnedArray<Toggle> toggles;
             juce::OwnedArray<Choice> choices;
             Choice* choice = nullptr;
-            std::vector<juce::Component*> g1, g2;
+            std::vector<juce::Component*> g1, g2, g3, g4;
             juce::TextButton load;
             juce::Label status;
             juce::Rectangle<int> envArea;
@@ -1037,6 +1170,11 @@ namespace tonkori::fx
             {
                 status.setText (proc.status(), juce::dontSendNotification);
                 repaint (envArea);
+                // the room's controls work when the Space menu is on Room Simulator
+                const bool room = (int) proc.p.at ("ir")->load() == roomSimulatorIndex();
+                for (auto* c : g3) c->setEnabled (room);
+                for (auto* c : g4) c->setEnabled (room);
+                for (auto* x : { &surfaces, &placing }) x->setAlpha (room ? 1.0f : 0.5f);
             }
 
             void showLoadMenu()
@@ -1052,6 +1190,9 @@ namespace tonkori::fx
                 m.addSubMenu ("Library (" + lib.getFullPathName() + ")", libMenu, ! files.isEmpty());
                 if (captureHook()) m.addItem (2, "Capture a Space with the DAW's sweep...");
                 m.addItem (3, "Show the library folder");
+                m.addSeparator();
+                m.addItem (4, "Save This Response as an IR File...");
+                m.addItem (5, "Write the Tonkori Room Library (" + juce::String ((int) room::library().size()) + " rooms) to the Library Folder");
                 m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&load),
                     [safe = juce::Component::SafePointer<SpacePanel> (this), files] (int r)
                     {
@@ -1064,6 +1205,19 @@ namespace tonkori::fx
                         }
                         else if (r == 2) { if (captureHook()) captureHook()(); }
                         else if (r == 3) { irLibrary().createDirectory(); irLibrary().revealToUser(); }
+                        else if (r == 4)
+                        {
+                            irLibrary().createDirectory();
+                            safe->chooser = std::make_unique<juce::FileChooser> ("Save the response as an IR file", irLibrary().getChildFile ("Space.wav"), "*.wav");
+                            safe->chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                                                          | juce::FileBrowserComponent::warnAboutOverwriting,
+                                [safe] (const juce::FileChooser& fc)
+                                {
+                                    auto f = fc.getResult();
+                                    if (safe != nullptr && f != juce::File()) safe->proc.saveResponseTo (f.withFileExtension ("wav"));
+                                });
+                        }
+                        else if (r == 5) safe->proc.writeLibraryTo (irLibrary().getChildFile ("Tonkori Rooms"));
                         else if (r >= 100 && r - 100 < files.size()) safe->proc.loadFile (files[r - 100]);
                     });
             }
@@ -1187,5 +1341,7 @@ namespace tonkori::fx
     }
     int haloHeardForTest (Processor& p) { if (auto* h = dynamic_cast<Halo*> (&p)) return h->heardMask(); return 0; }
     bool spaceWaitForTest (Processor& p, int ms) { if (auto* s = dynamic_cast<Space*> (&p)) return s->waitForEngine (ms); return false; }
+    int spaceRoomSimulatorIndex() { return roomSimulatorIndex(); }
+    int spaceWriteRoomLibraryForTest (const juce::File& folder, double rate, juce::String& error) { return writeRoomLibrary (folder, rate, error); }
     void spaceLoadForTest (Processor& p, const juce::File& f) { if (auto* s = dynamic_cast<Space*> (&p)) s->loadFile (f); }
 }

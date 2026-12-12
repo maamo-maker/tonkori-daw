@@ -1,0 +1,155 @@
+{
+  "plugin": "meter.loudness",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Europe Broadcast -23 LUFS",
+      "category": "Broadcast & Delivery",
+      "description": "Programmes at -23 LUFS, true peak at most -1 dBTP; PPM type IIb.",
+      "basis": "EBU R128",
+      "tags": [],
+      "values": {
+        "standard": 0
+      }
+    },
+    {
+      "name": "Short Form S Max -18 LUFS",
+      "category": "Broadcast & Delivery",
+      "description": "Adverts and promos: -23 LUFS with short-term loudness kept under -18 LUFS.",
+      "basis": "EBU R128 s1",
+      "tags": [],
+      "values": {
+        "standard": 1
+      }
+    },
+    {
+      "name": "US Broadcast -24 LKFS",
+      "category": "Broadcast & Delivery",
+      "description": "-24 LKFS within 2 dB, true peak at most -2 dBTP.",
+      "basis": "ATSC A/85",
+      "tags": [],
+      "values": {
+        "standard": 2
+      }
+    },
+    {
+      "name": "Japan Broadcast -24 LKFS",
+      "category": "Broadcast & Delivery",
+      "description": "-24 LKFS, true peak at most -1 dBTP.",
+      "basis": "ARIB TR-B32",
+      "tags": [],
+      "values": {
+        "standard": 3
+      }
+    },
+    {
+      "name": "Australia Broadcast -24",
+      "category": "Broadcast & Delivery",
+      "description": "-24 LKFS, true peak at most -2 dBTP.",
+      "basis": "OP-59",
+      "tags": [],
+      "values": {
+        "standard": 4
+      }
+    },
+    {
+      "name": "Streaming Drama -27 LKFS",
+      "category": "Broadcast & Delivery",
+      "description": "Long-form drama for streaming services at -27 LKFS, -2 dBTP.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "standard": 5
+      }
+    },
+    {
+      "name": "Podcast -16 LUFS",
+      "category": "Post & Dialogue",
+      "description": "Podcasts and music at -16 LUFS, -1 dBTP.",
+      "basis": "AES TD1004",
+      "tags": [],
+      "values": {
+        "standard": 6
+      }
+    },
+    {
+      "name": "Streaming -14 LUFS",
+      "category": "Broadcast & Delivery",
+      "description": "Music for streaming at -14 LUFS, -1 dBTP.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "standard": 7
+      }
+    },
+    {
+      "name": "Streaming -14, -2 dBTP",
+      "category": "Broadcast & Delivery",
+      "description": "-14 LUFS with a -2 dBTP ceiling for services that ask for it.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "standard": 8
+      }
+    },
+    {
+      "name": "Speech Streaming -18 LUFS",
+      "category": "Post & Dialogue",
+      "description": "Speech, news and drama for streaming at -18 LUFS, -1 dBTP.",
+      "basis": "AES TD1008",
+      "tags": [],
+      "values": {
+        "standard": 9,
+        "target": -18,
+        "tol": 1,
+        "maxTp": -1
+      }
+    },
+    {
+      "name": "Music Streaming -18 LUFS",
+      "category": "Broadcast & Delivery",
+      "description": "The middle of the streaming music window (-16 to -20): -18 LUFS within 2 LU, -1 dBTP.",
+      "basis": "AES TD1004",
+      "tags": [],
+      "values": {
+        "standard": 9,
+        "target": -18,
+        "tol": 2,
+        "maxTp": -1
+      }
+    },
+    {
+      "name": "Relative LU Display",
+      "category": "Utility",
+      "description": "EBU R128 read in LU against the target, as on a broadcast desk.",
+      "basis": "EBU Tech 3341",
+      "tags": [],
+      "values": {
+        "standard": 0,
+        "units": 1
+      }
+    },
+    {
+      "name": "Nordic PPM",
+      "category": "Broadcast & Delivery",
+      "description": "EBU R128 with the Nordic type I programme meter.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "standard": 0,
+        "ppm": 1
+      }
+    },
+    {
+      "name": "Type IIa PPM",
+      "category": "Broadcast & Delivery",
+      "description": "EBU R128 with the type IIa programme meter.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "standard": 0,
+        "ppm": 2
+      }
+    }
+  ]
+}

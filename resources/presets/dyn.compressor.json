@@ -1,0 +1,577 @@
+{
+  "plugin": "dyn.compressor",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Even Clear Vocal",
+      "formerly": [
+        "Vocal: even and clear"
+      ],
+      "category": "Vocals",
+      "description": "Moderate ratio, medium attack: a lead vocal held level without dulling it.",
+      "basis": "Tonkori's original set; moderate ratio, medium attack and auto release on a vocal (Sound On Sound, 'Compression & Limiting').",
+      "tags": [
+        "lead",
+        "gentle"
+      ],
+      "values": {
+        "thr": -22,
+        "ratio": 3,
+        "knee": 10,
+        "attack": 8,
+        "release": 140,
+        "autoRel": 1,
+        "keyHp": 90
+      }
+    },
+    {
+      "name": "Steady Bass",
+      "formerly": [
+        "Bass: steady"
+      ],
+      "category": "Bass",
+      "description": "Evens out bass notes; slower attack keeps the pluck.",
+      "basis": "Tonkori's original set; 2:1 to 4:1 on bass with RMS detection (bass compression guides (2:1-4:1)).",
+      "tags": [
+        "bass",
+        "even"
+      ],
+      "values": {
+        "thr": -20,
+        "ratio": 4,
+        "knee": 6,
+        "attack": 25,
+        "release": 180,
+        "det": 0
+      }
+    },
+    {
+      "name": "Parallel Drum Bus",
+      "formerly": [
+        "Drum bus: parallel"
+      ],
+      "category": "Drums",
+      "description": "Hard compression mixed under the dry drums for weight; Mix sets the blend.",
+      "basis": "Parallel (New York) compression of a drum submix (Sound On Sound, 'Parallel Compression').",
+      "tags": [
+        "drums",
+        "parallel",
+        "bus"
+      ],
+      "values": {
+        "thr": -30,
+        "ratio": 8,
+        "knee": 4,
+        "attack": 3,
+        "release": 90,
+        "mix": 40,
+        "keyHp": 120
+      }
+    },
+    {
+      "name": "Glue the Bus 2 dB",
+      "formerly": [
+        "Mix bus: 2 dB of glue"
+      ],
+      "category": "Mix Bus",
+      "description": "Low ratio, slow attack, auto release: about 2 dB of gain reduction on the mix.",
+      "basis": "Tonkori's original set; mix-bus compression at a low ratio, slow attack, a few dB (Sound On Sound, 'How & When To Use Mix Compression'; mix-bus compression guides (2:1, 10-30 ms, 1-4 dB)).",
+      "tags": [
+        "mix bus",
+        "glue"
+      ],
+      "values": {
+        "thr": -16,
+        "ratio": 1.8,
+        "knee": 12,
+        "attack": 30,
+        "release": 250,
+        "autoRel": 1,
+        "keyHp": 60
+      }
+    },
+    {
+      "name": "Look-Ahead Peaks",
+      "formerly": [
+        "Peaks only, with look-ahead"
+      ],
+      "category": "Utility",
+      "description": "High threshold with look-ahead: touches only the loudest peaks.",
+      "basis": "Tonkori's original set; peak control with look-ahead (Sound On Sound, look-ahead limiters).",
+      "tags": [
+        "peaks",
+        "safety"
+      ],
+      "values": {
+        "thr": -10,
+        "ratio": 10,
+        "knee": 2,
+        "attack": 0.5,
+        "release": 60,
+        "look": 2,
+        "det": 1,
+        "autoMakeup": 0
+      }
+    },
+    {
+      "name": "Duck from the Key",
+      "formerly": [
+        "Ducking from the key"
+      ],
+      "category": "Utility",
+      "description": "Lowers this track when the key input plays: music under a voice, bass under a kick.",
+      "basis": "Sidechain ducking from the key input (Sound On Sound, 'Compression & Limiting').",
+      "tags": [
+        "ducking",
+        "key input"
+      ],
+      "values": {
+        "thr": -30,
+        "ratio": 6,
+        "attack": 15,
+        "release": 300,
+        "keyExt": 1,
+        "autoMakeup": 0
+      }
+    },
+    {
+      "name": "Lead Vocal Peak Catcher",
+      "category": "Vocals",
+      "description": "8:1, 1 ms attack: catches only the loudest syllables, first in a chain before a slow leveller. Set Threshold first.",
+      "basis": "Serial vocal compression: a fast 8:1 peak stage before a slow leveller (Sound On Sound, 'Multi-Stage Compression'; Sound On Sound, two-compressor vocal workshop; serial vocal compression guides).",
+      "tags": [
+        "lead",
+        "serial",
+        "peaks"
+      ],
+      "values": {
+        "thr": -14,
+        "ratio": 8,
+        "knee": 2,
+        "attack": 1,
+        "release": 50,
+        "det": 1
+      }
+    },
+    {
+      "name": "Lead Vocal Slow Leveller",
+      "category": "Vocals",
+      "description": "2:1, slow attack, auto release: evens the phrases, second in a chain. Set Threshold for 2 to 4 dB.",
+      "basis": "The slow second stage of serial vocal compression (Sound On Sound, 'Multi-Stage Compression'; Sound On Sound, stacking compressors on vocals).",
+      "tags": [
+        "lead",
+        "serial",
+        "levelling"
+      ],
+      "values": {
+        "thr": -26,
+        "ratio": 2,
+        "knee": 12,
+        "attack": 25,
+        "release": 300,
+        "autoRel": 1
+      }
+    },
+    {
+      "name": "Fast Vocal Delivery",
+      "category": "Vocals",
+      "description": "4:1, fast attack and release, peak detection: a quick, percussive vocal kept level. Threshold first.",
+      "basis": "Fast attack and release for a busy vocal (Sound On Sound, 'Compression & Limiting'; Sound On Sound, stacking compressors on vocals).",
+      "tags": [
+        "rap",
+        "fast"
+      ],
+      "values": {
+        "thr": -22,
+        "ratio": 4,
+        "knee": 6,
+        "attack": 3,
+        "release": 60,
+        "det": 1,
+        "keyHp": 100
+      }
+    },
+    {
+      "name": "Ballad Vocal Gentle",
+      "category": "Vocals",
+      "description": "2:1 with a wide knee rides a quiet, dynamic vocal without flattening it. Threshold for 1 to 3 dB.",
+      "basis": "Low ratio, wide knee and auto release for an exposed vocal (Sound On Sound, 'Compression & Limiting'; Giannoulis, Massberg and Reiss, JAES 61(10), 2013).",
+      "tags": [
+        "lead",
+        "gentle",
+        "ballad"
+      ],
+      "values": {
+        "thr": -24,
+        "ratio": 2,
+        "knee": 14,
+        "attack": 15,
+        "release": 200,
+        "autoRel": 1,
+        "keyHp": 80
+      }
+    },
+    {
+      "name": "Backing Vocals Sit Back",
+      "category": "Vocals",
+      "description": "4:1 with the low end out of the key: backing vocals held flat behind the lead. Threshold first.",
+      "basis": "Firmer compression on backing parts than on the lead (Sound On Sound, stacking compressors on vocals).",
+      "tags": [
+        "backing",
+        "even"
+      ],
+      "values": {
+        "thr": -28,
+        "ratio": 4,
+        "knee": 8,
+        "attack": 5,
+        "release": 120,
+        "keyHp": 120
+      }
+    },
+    {
+      "name": "Parallel Vocal Density",
+      "category": "Vocals",
+      "description": "10:1 from a low threshold, blended at 30%: quiet words come up, loud ones keep their shape. Mix first.",
+      "basis": "Parallel compression on a vocal (Sound On Sound, 'Parallel Compression'; Katz, 'Mastering Audio' (upward compression, as cited)).",
+      "tags": [
+        "parallel",
+        "density"
+      ],
+      "values": {
+        "thr": -38,
+        "ratio": 10,
+        "knee": 4,
+        "attack": 1,
+        "release": 80,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Kick Keep the Click",
+      "category": "Drums",
+      "description": "A 15 ms attack lets the beater's click through before the compressor holds the body. Attack first.",
+      "basis": "A slow attack passes a drum's transient (Sound On Sound, 'Compression & Limiting'; Sound On Sound, compressing drum hits).",
+      "tags": [
+        "kick",
+        "attack"
+      ],
+      "values": {
+        "thr": -18,
+        "ratio": 4,
+        "knee": 4,
+        "attack": 15,
+        "release": 80,
+        "det": 1
+      }
+    },
+    {
+      "name": "Snare Crack Forward",
+      "category": "Drums",
+      "description": "A 10 ms attack passes the crack, then 5:1 holds the ring under it. Attack first.",
+      "basis": "Attack time set to pass the snare's onset (Sound On Sound, compressing drum hits; Sound On Sound, 'Using Transient Processors').",
+      "tags": [
+        "snare",
+        "attack"
+      ],
+      "values": {
+        "thr": -20,
+        "ratio": 5,
+        "knee": 3,
+        "attack": 10,
+        "release": 70,
+        "det": 1
+      }
+    },
+    {
+      "name": "Snare More Ring",
+      "category": "Drums",
+      "description": "A fast attack holds the hit down; as the gain comes back the ring comes up with it. Release first.",
+      "basis": "Fast attack and moderate release bring up a drum's sustain (Sound On Sound, compressing drum hits; Sound On Sound, 'Compression & Limiting').",
+      "tags": [
+        "snare",
+        "ring",
+        "sustain"
+      ],
+      "values": {
+        "thr": -24,
+        "ratio": 4,
+        "knee": 4,
+        "attack": 0.5,
+        "release": 150,
+        "det": 1
+      }
+    },
+    {
+      "name": "Punchy Drum Bus",
+      "category": "Drums",
+      "description": "4:1 with a 25 ms attack on the drum submix: the hits come through, the sustain is held. Threshold first.",
+      "basis": "Bus compression with a slow attack to keep the transients (mix-bus compression guides (2:1, 10-30 ms, 1-4 dB); Sound On Sound, 'Compression & Limiting').",
+      "tags": [
+        "drums",
+        "bus",
+        "punch"
+      ],
+      "values": {
+        "thr": -20,
+        "ratio": 4,
+        "knee": 6,
+        "attack": 25,
+        "release": 120,
+        "keyHp": 90
+      }
+    },
+    {
+      "name": "Crushed Room Mics",
+      "category": "Drums",
+      "description": "20:1 at the fastest attack: the room brought right up. Blend it under the close mics.",
+      "basis": "Heavy compression of drum room mics, often in parallel (Sound On Sound, 'Parallel Compression').",
+      "tags": [
+        "room",
+        "heavy"
+      ],
+      "values": {
+        "thr": -36,
+        "ratio": 20,
+        "knee": 0,
+        "attack": 0.5,
+        "release": 120,
+        "det": 1
+      }
+    },
+    {
+      "name": "Overheads Tame Cymbals",
+      "category": "Drums",
+      "description": "3:1 with the key's low end out, so the cymbals drive it, not the kick. Key high-pass first.",
+      "basis": "Key high-pass so low-frequency energy doesn't trigger compression (Sound On Sound, 'Advanced Gating Techniques'; Sound On Sound, 'Mixing Multitracked Drums').",
+      "tags": [
+        "overheads",
+        "cymbals"
+      ],
+      "values": {
+        "thr": -22,
+        "ratio": 3,
+        "knee": 8,
+        "attack": 5,
+        "release": 200,
+        "keyHp": 200
+      }
+    },
+    {
+      "name": "Steady Podcast Voice",
+      "category": "Post & Dialogue",
+      "description": "3:1, soft knee, the key's low end filtered: even speech before loudness normalisation. Threshold first.",
+      "basis": "Light compression of speech before normalising to -16 LUFS (AES TD1008; Sound On Sound, 'Compression & Limiting').",
+      "tags": [
+        "podcast",
+        "speech"
+      ],
+      "values": {
+        "thr": -24,
+        "ratio": 3,
+        "knee": 10,
+        "attack": 5,
+        "release": 150,
+        "keyHp": 80
+      }
+    },
+    {
+      "name": "Punchy Bass Slow Attack",
+      "category": "Bass",
+      "description": "A 20 ms attack keeps each note's front, 4:1 holds the sustain. Attack first.",
+      "basis": "Slow attack and faster release on bass for punch (bass compression guides (2:1-4:1)).",
+      "tags": [
+        "bass",
+        "punch"
+      ],
+      "values": {
+        "thr": -22,
+        "ratio": 4,
+        "knee": 6,
+        "attack": 20,
+        "release": 100
+      }
+    },
+    {
+      "name": "Smooth Bass Slow Release",
+      "category": "Bass",
+      "description": "A medium attack and slow release smooth a bass line into one level. Release first.",
+      "basis": "Medium attack and slow release on bass for smoothness (bass compression guides (2:1-4:1)).",
+      "tags": [
+        "bass",
+        "smooth"
+      ],
+      "values": {
+        "thr": -24,
+        "ratio": 3,
+        "knee": 10,
+        "attack": 10,
+        "release": 300
+      }
+    },
+    {
+      "name": "Synth Bass Held Level",
+      "category": "Bass",
+      "description": "6:1 with peak detection pins a synth bass to one level. Threshold first.",
+      "basis": "Higher ratios on electronic bass (bass compression guides (2:1-4:1); Sound On Sound, 'Compression & Limiting').",
+      "tags": [
+        "synth bass",
+        "even"
+      ],
+      "values": {
+        "thr": -20,
+        "ratio": 6,
+        "knee": 4,
+        "attack": 5,
+        "release": 150,
+        "det": 1
+      }
+    },
+    {
+      "name": "Even Acoustic Strumming",
+      "category": "Guitars",
+      "description": "3:1, a wide knee and auto release: the strums sit at one level. Threshold first.",
+      "basis": "Moderate compression with auto release for acoustic instruments (Sound On Sound, 'Compression & Limiting').",
+      "tags": [
+        "acoustic",
+        "even"
+      ],
+      "values": {
+        "thr": -22,
+        "ratio": 3,
+        "knee": 10,
+        "attack": 10,
+        "release": 150,
+        "autoRel": 1
+      }
+    },
+    {
+      "name": "Guitar Sustain",
+      "category": "Guitars",
+      "description": "6:1 from -30 dB, peak detection, fast attack: each note's front held down, its tail brought up.",
+      "basis": "Compression for sustain on guitar: fast attack, low threshold (Sound On Sound, 'Compression & Limiting').",
+      "tags": [
+        "electric",
+        "sustain"
+      ],
+      "values": {
+        "thr": -30,
+        "ratio": 6,
+        "knee": 6,
+        "attack": 0.5,
+        "release": 100,
+        "det": 1
+      }
+    },
+    {
+      "name": "Piano Gentle Range",
+      "category": "Keys & Synths",
+      "description": "2:1, a wide knee and slow attack narrow a piano's range a little. Threshold first.",
+      "basis": "Gentle compression keeps a piano's dynamics (Sound On Sound, 'Compression & Limiting'; Giannoulis, Massberg and Reiss, JAES 61(10), 2013).",
+      "tags": [
+        "piano",
+        "gentle"
+      ],
+      "values": {
+        "thr": -22,
+        "ratio": 2,
+        "knee": 14,
+        "attack": 20,
+        "release": 250,
+        "autoRel": 1
+      }
+    },
+    {
+      "name": "Smooth Strings and Pads",
+      "category": "Strings & Orchestral",
+      "description": "A slow 40 ms attack and long release: the swells stay, the peaks are rounded. Threshold first.",
+      "basis": "Slow time constants for sustained sources (Sound On Sound, 'Compression & Limiting').",
+      "tags": [
+        "strings",
+        "pads",
+        "slow"
+      ],
+      "values": {
+        "thr": -24,
+        "ratio": 2,
+        "knee": 16,
+        "attack": 40,
+        "release": 400
+      }
+    },
+    {
+      "name": "Brass Stab Control",
+      "category": "Strings & Orchestral",
+      "description": "6:1, peak detection, the fastest attack: each stab caught; a 40 ms release lets the note through.",
+      "basis": "Fast attack and peak detection for sharp onsets (Sound On Sound, 'Compression & Limiting').",
+      "tags": [
+        "brass",
+        "peaks"
+      ],
+      "values": {
+        "thr": -20,
+        "ratio": 6,
+        "knee": 2,
+        "attack": 0.3,
+        "release": 40,
+        "det": 1
+      }
+    },
+    {
+      "name": "Punchy Mix Bus 4:1",
+      "category": "Mix Bus",
+      "description": "4:1 from -17 dB with a 30 ms attack: a few dB on the loud parts, the hits come through. Threshold first.",
+      "basis": "Bus compression at 4:1, 10-30 ms attack, a few dB of reduction (mix-bus compression guides (2:1, 10-30 ms, 1-4 dB)).",
+      "tags": [
+        "mix bus",
+        "punch"
+      ],
+      "values": {
+        "thr": -17,
+        "ratio": 4,
+        "knee": 6,
+        "attack": 30,
+        "release": 150,
+        "keyHp": 80
+      }
+    },
+    {
+      "name": "Transparent Master 1.5:1",
+      "category": "Mastering",
+      "description": "1.5:1, an 18 dB knee, auto release: one or two dB, hard to hear. Threshold first.",
+      "basis": "Low ratios with slow time constants in mastering (MusicTech mastering guide; Sound On Sound, 'How & When To Use Mix Compression').",
+      "tags": [
+        "mastering",
+        "transparent"
+      ],
+      "values": {
+        "thr": -18,
+        "ratio": 1.5,
+        "knee": 18,
+        "attack": 30,
+        "release": 400,
+        "autoRel": 1,
+        "keyHp": 60
+      }
+    },
+    {
+      "name": "Upward Parallel Master",
+      "category": "Mastering",
+      "description": "3:1 from -40 dB blended at 25%: quiet detail comes up, the peaks stay. Mix first.",
+      "basis": "Parallel compression in mastering as upward compression (Katz, 'Mastering Audio' (upward compression, as cited); Sound On Sound, 'Parallel Compression').",
+      "tags": [
+        "mastering",
+        "parallel",
+        "upward"
+      ],
+      "values": {
+        "thr": -40,
+        "ratio": 3,
+        "knee": 10,
+        "attack": 5,
+        "release": 250,
+        "mix": 25
+      }
+    }
+  ]
+}

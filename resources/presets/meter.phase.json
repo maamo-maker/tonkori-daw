@@ -1,0 +1,26 @@
+{
+  "plugin": "meter.phase",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Stereo Meter",
+      "category": "Test & Alignment",
+      "description": "Correlation and balance as a stereo meter.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1
+      }
+    },
+    {
+      "name": "Scope Interpolated",
+      "category": "Test & Alignment",
+      "description": "The oscilloscope with lines between the points.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "lines": 1
+      }
+    }
+  ]
+}

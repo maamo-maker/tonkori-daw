@@ -1,0 +1,225 @@
+{
+  "plugin": "master.imager",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Mono Lows 120 Hz",
+      "formerly": [
+        "Mono below 120 Hz"
+      ],
+      "category": "Mastering",
+      "description": "Mono below 120 Hz; side 0 dB at 2 kHz; side 0 dB at 12 kHz. Move the crossover to the bass’s top.",
+      "basis": "mono bass for vinyl and clubs",
+      "tags": [],
+      "values": {
+        "w1": 0,
+        "x1": 120
+      }
+    },
+    {
+      "name": "Firm Bottom Open Top",
+      "formerly": [
+        "Master: firm bottom, open top"
+      ],
+      "category": "Mastering",
+      "description": "Mono below 120 Hz; side +1 dB at 2 kHz; side +2 dB at 12 kHz. Move the crossover to the bass’s top.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "w1": 0,
+        "w2": 90,
+        "w3": 115,
+        "w4": 130
+      }
+    },
+    {
+      "name": "Wider Highs",
+      "formerly": [
+        "Wider highs"
+      ],
+      "category": "Mix Bus",
+      "description": "Side 0 dB at 300 Hz; side 0 dB at 2 kHz; side +3 dB at 12 kHz. Set each band’s width by ear.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "w4": 140,
+        "x3": 6000
+      }
+    },
+    {
+      "name": "Narrow a Little",
+      "formerly": [
+        "Narrow everything a little"
+      ],
+      "category": "Mix Bus",
+      "description": "Side −4.5 dB at 30 Hz; side −2 dB at 2 kHz; side −2 dB at 12 kHz. Set each band’s width by ear.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "w1": 60,
+        "w2": 80,
+        "w3": 80,
+        "w4": 80
+      }
+    },
+    {
+      "name": "Mono Check",
+      "formerly": [
+        "Check in mono"
+      ],
+      "category": "Utility",
+      "description": "Mono below 120 Hz; mono below 120 Hz; mono below 120 Hz. Move the crossover to the bass’s top.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "w1": 0,
+        "w2": 0,
+        "w3": 0,
+        "w4": 0
+      }
+    },
+    {
+      "name": "Mono Lows 80 Hz",
+      "category": "Mastering",
+      "description": "Mono below 80 Hz; side 0 dB at 1 kHz. Move the crossover to the bass’s top.",
+      "basis": "§12 width by band and §6: the low end mono, here below 80 Hz",
+      "tags": [
+        "width"
+      ],
+      "values": {
+        "w1": 0,
+        "x1": 80
+      }
+    },
+    {
+      "name": "Mono Lows 150 Hz",
+      "category": "Mastering",
+      "description": "Mono below 150 Hz; side 0 dB at 1 kHz. Move the crossover to the bass’s top.",
+      "basis": "§12 width by band and §6: mono below 150 Hz",
+      "tags": [
+        "width"
+      ],
+      "values": {
+        "w1": 0,
+        "x1": 150
+      }
+    },
+    {
+      "name": "Mono Lows 250 Hz",
+      "category": "Mastering",
+      "description": "Mono below 250 Hz; side 0 dB at 2 kHz. Move the crossover to the bass’s top.",
+      "basis": "§6 the top of the mono-bass range, 250 Hz",
+      "tags": [
+        "width"
+      ],
+      "values": {
+        "w1": 0,
+        "x1": 250
+      }
+    },
+    {
+      "name": "Gentle Wide Top",
+      "category": "Mix Bus",
+      "description": "Side 0 dB at 1 kHz; side +1 dB at 12 kHz. Set each band’s width by ear.",
+      "basis": "§12 widen the top with care",
+      "tags": [
+        "width"
+      ],
+      "values": {
+        "w4": 115
+      }
+    },
+    {
+      "name": "Wide Top 8 kHz",
+      "category": "Mix Bus",
+      "description": "Side 0 dB at 1 kHz; side +2 dB at 16 kHz. Set each band’s width by ear.",
+      "basis": "§12 widen the top with care, here above 8 kHz",
+      "tags": [
+        "width"
+      ],
+      "values": {
+        "w4": 130,
+        "x3": 8000
+      }
+    },
+    {
+      "name": "Tame Wide Low Mids",
+      "category": "Mix Bus",
+      "description": "Side −3 dB at 330 Hz; side 0 dB at 2 kHz. Set each band’s width by ear.",
+      "basis": "§12 width by band: a wide low-mid clouds the centre",
+      "tags": [
+        "width"
+      ],
+      "values": {
+        "w2": 70
+      }
+    },
+    {
+      "name": "Mono Lows Wider Mids",
+      "category": "Mastering",
+      "description": "Mono below 120 Hz; side +1.5 dB at 2 kHz. Move the crossover to the bass’s top.",
+      "basis": "§12 width by band: mono bottom, wider upper mids",
+      "tags": [
+        "width"
+      ],
+      "values": {
+        "w1": 0,
+        "w3": 120
+      }
+    },
+    {
+      "name": "Narrow to Half",
+      "category": "Utility",
+      "description": "Side −6 dB at 100 Hz; side −6 dB at 2 kHz. Set each band’s width by ear.",
+      "basis": "§12 width: half the side everywhere",
+      "tags": [
+        "width"
+      ],
+      "values": {
+        "w1": 50,
+        "w2": 50,
+        "w3": 50,
+        "w4": 50
+      }
+    },
+    {
+      "name": "Wider Overall 120",
+      "category": "Mix Bus",
+      "description": "Side 0 dB at 30 Hz; side +1.5 dB at 2 kHz. Set each band’s width by ear.",
+      "basis": "§12 width: a little more side above the bass",
+      "tags": [
+        "width"
+      ],
+      "values": {
+        "w2": 120,
+        "w3": 120,
+        "w4": 120
+      }
+    },
+    {
+      "name": "Bass Narrow Not Mono",
+      "category": "Mastering",
+      "description": "Side −6 dB at 30 Hz; side 0 dB at 2 kHz. Set each band’s width by ear.",
+      "basis": "§12 width by band: the bass narrowed, not mono",
+      "tags": [
+        "width"
+      ],
+      "values": {
+        "w1": 50
+      }
+    },
+    {
+      "name": "Mono Lows Open Top",
+      "category": "Mastering",
+      "description": "Mono below 120 Hz; side +1.5 dB at 12 kHz. Move the crossover to the bass’s top.",
+      "basis": "§12 and §6: mono below 120 Hz, a wider top",
+      "tags": [
+        "width"
+      ],
+      "values": {
+        "w1": 0,
+        "w4": 120
+      }
+    }
+  ]
+}
