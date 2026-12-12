@@ -28,6 +28,7 @@
 #include "model/GainLine.h"
 #include "model/Timecode.h"
 #include "model/Templates.h"
+#include "model/Chains.h"
 #include <array>
 #include <map>
 
@@ -1112,7 +1113,7 @@ int main (int argc, char* argv[])
             if (all || only.contains ("119"))
             {
                 std::cout << "[119] Mastering, delivery, meter and generator presets: ceilings, targets, tones, timecode, word lengths" << std::endl;
-                presetmaintest::tests (dir);
+                presetmaintest::tests (engine, dir);
             }
             if (all || only.contains ("121"))
             {

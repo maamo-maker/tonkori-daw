@@ -5,6 +5,7 @@
 // - Tone and Generator: a named level and frequency are what comes out; an LTC preset runs at the rate it names.
 // - Redither: the output sits on the grid of the word length named.
 // - Master Shaper: the mono check leaves no sides.
+// - Factory chains: about 50, named by the guide, every preset found; added to a track in order before the fader.
 
 namespace presetmaintest
 {
@@ -62,9 +63,8 @@ namespace presetmaintest
         return count > 0 ? count * rate / (lastAt - firstAt) : 0.0;
     }
 
-    inline void tests (const juce::File& dir)
+    inline void tests (te::Engine& engine, const juce::File& dir)
     {
-        juce::ignoreUnused (dir);
         const double rate = 48000.0;
         auto catalogue = [] (const char* id) { return fx::create (id); };
 
@@ -217,7 +217,75 @@ namespace presetmaintest
             check (found && mono, "Presets, mastering: Master Shaper's \"Mono Check\" leaves no sides");
         }
 
-        // 6. the main line's family is there in number (docs/PRESETS.md, floors)
+        // 6. factory chains: about 50 whole insert chains; each named by the guide, each processor's preset found; added to
+        //    a track before the fader in order, each named with its preset, and taken off again in one Undo
+        {
+            namespace ch = tonkori::chains;
+            const auto& all = ch::factoryChains();
+            juce::StringArray wrong, seen;
+            for (auto& c : all)
+            {
+                const auto where = "\"" + c.name + "\"";
+                if (auto why = presetlibrarytest::nameProblem (c.name); why.isNotEmpty()) wrong.add (where + ": " + why);
+                if (seen.contains (c.name)) wrong.add (where + ": twice");
+                seen.add (c.name);
+                if (! fx::presetCategories().contains (c.category)) wrong.add (where + ": category " + c.category);
+                if (c.description.isEmpty() || c.description.length() > 140 || c.basis.isEmpty()) wrong.add (where + ": description or basis");
+                if (c.inserts.empty()) wrong.add (where + ": no processors");
+                for (auto& in : c.inserts)
+                {
+                    auto p = fx::create (in.plugin);
+                    bool found = false;
+                    if (p != nullptr) for (auto& pr : p->factoryPresets()) if (pr.answersTo (in.preset)) found = true;
+                    if (! found) wrong.add (where + ": " + in.plugin + " \"" + in.preset + "\" not found");
+                }
+            }
+            check (ch::problems().isEmpty() && all.size() >= 50 && wrong.isEmpty(),
+                   "Factory chains: " + juce::String ((int) all.size()) + " chains (50 at least), each named by the guide, every processor's preset found"
+                       + (ch::problems().isEmpty() ? juce::String() : ": " + ch::problems().joinIntoString ("; "))
+                       + (wrong.isEmpty() ? juce::String() : ": " + wrong.joinIntoString ("; ")));
+        }
+        {
+            namespace ch = tonkori::chains;
+            auto folder = dir.getChildFile ("factory-chains");
+            folder.deleteRecursively();
+            folder.createDirectory();
+            auto edit = te::createEmptyEdit (engine, folder.getChildFile ("Chains.tracktionedit"));
+            edit->ensureNumberOfAudioTracks (1);
+            auto* t = te::getAudioTracks (*edit).getFirst();
+            const ch::Chain* chain = nullptr;
+            for (auto& c : ch::factoryChains()) if (c.name == "Master Streaming") chain = &c;
+            juce::String why;
+            if (chain == nullptr || t == nullptr) why = "no \"Master Streaming\" chain or no track";
+            else
+            {
+                const int before = t->pluginList.size();
+                edit->getUndoManager().beginNewTransaction ("Add chain");
+                const int added = ch::addToTrack (*t, *chain, &edit->getUndoManager());
+                auto plugins = t->pluginList.getPlugins();
+                int fader = -1;
+                for (int i = 0; i < plugins.size(); ++i) if (dynamic_cast<te::VolumeAndPanPlugin*> (plugins[i].get()) != nullptr) { fader = i; break; }
+                if (added != (int) chain->inserts.size() || t->pluginList.size() != before + added) why << added << " added; ";
+                int k = 0;
+                for (int i = 0; i < plugins.size() && k < (int) chain->inserts.size(); ++i)
+                    if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plugins[i].get()))
+                        if (auto* fxp = dynamic_cast<fx::Processor*> (ext->getAudioPluginInstance()))
+                        {
+                            const auto& in = chain->inserts[(size_t) k];
+                            if (fxp->info.id != in.plugin) why << "processor " << k << " is " << fxp->info.id << "; ";
+                            if (fxp->currentPresetName().isEmpty()) why << fxp->info.id << " has no preset named; ";
+                            if (fader >= 0 && i > fader) why << fxp->info.id << " after the fader; ";
+                            ++k;
+                        }
+                if (k != (int) chain->inserts.size()) why << k << " of the chain's processors found; ";
+                edit->getUndoManager().undo();
+                if (t->pluginList.size() != before) why << "Undo left " << (t->pluginList.size() - before) << " behind; ";
+            }
+            check (why.isEmpty(), "Factory chains: \"Master Streaming\" goes onto a track before the fader, in order, each processor on its preset; one Undo takes it off"
+                                      + (why.isEmpty() ? juce::String() : ": " + why));
+        }
+
+        // 7. the main line's family is there in number (docs/PRESETS.md, floors)
         {
             juce::StringArray shortOf;
             const std::pair<const char*, int> floors[] { { "master.shaper", 30 }, { "master.multiband", 30 }, { "master.exciter", 24 }, { "strip.bus", 30 },
