@@ -136,6 +136,26 @@ namespace feeltest
                                                                       + " ms, without overshooting");
         }
 
+        // 4b. an eased zoom keeps the moment under the anchor where it is, every frame, and ends exactly at the new zoom;
+        //     an eased page turn (Follow) lands where it was sent
+        {
+            mo::ViewEase z;
+            z.zoom (60.0, 240.0, 300.0, 10.0);          // 60 to 240 px a second, anchored 300 px in, the view starting at 10 s
+            const double anchorTime = 10.0 + 300.0 / 60.0;
+            double worst = 0.0, pps = 60.0, start = 10.0;
+            int frames = 0;
+            while (z.active() && frames < 240) { z.step (frame, pps, start); worst = juce::jmax (worst, std::abs ((start + 300.0 / pps) - anchorTime)); ++frames; }
+            check (worst < 1.0e-9 && std::abs (pps - 240.0) < 1.0e-9 && frames > 6 && frames < 40,
+                   "Feel: an eased zoom keeps the moment under the anchor in place every frame and ends at the new zoom (" + juce::String (frames) + " frames)");
+            mo::ViewEase p;
+            p.scrollTo (10.0, 42.0);
+            pps = 60.0; start = 10.0; frames = 0;
+            bool back = false;
+            double last = start;
+            while (p.active() && frames < 240) { p.step (frame, pps, start); back = back || start < last - 1.0e-9; last = start; ++frames; }
+            check (std::abs (start - 42.0) < 1.0e-9 && ! back && frames < 40, "Feel: an eased page turn moves on without going back and lands where it was sent");
+        }
+
         // 5. reduced motion: straight to the end
         {
             mo::mode() = mo::Mode::reduced;
@@ -154,9 +174,13 @@ namespace feeltest
             k.step (frame);
             mo::Glow glow;
             glow.set (1.0); glow.step (frame); glow.set (0.0); glow.step (frame);
+            mo::ViewEase z;
+            z.zoom (60.0, 240.0, 300.0, 10.0);
+            double pps = 60.0, start = 10.0;
+            z.step (frame, pps, start);
             mo::mode() = mo::Mode::smooth;
-            check (view.value == 100.0 && down > 0.9 && k.depth (60) == 0.0 && glow.level == 0.0,
-                   "Feel: with motion reduced, views, keys and glows go straight to where they are going");
+            check (view.value == 100.0 && down > 0.9 && k.depth (60) == 0.0 && glow.level == 0.0 && pps == 240.0 && ! z.active(),
+                   "Feel: with motion reduced, views, zooms, keys and glows go straight to where they are going");
         }
     }
 }
