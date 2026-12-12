@@ -131,8 +131,10 @@ namespace immersivesoaktest
     };
 
     /** Plays the edit's loop through the hosted device in 64-sample blocks on a real-time thread, paced as the
-        sound card paces it, for `seconds` after a short warm-up. */
-    inline Played play (te::Engine& engine, te::Edit& edit, lt::ProbePlugin& probe, double seconds, bool needSound = true)
+        sound card paces it, for `seconds` after a short warm-up. With `drainMessages` false the message thread does
+        not run its queue while the blocks play: each of the engine's async updates is posted once and stays pending,
+        so the audio thread posts nothing more (where the time goes: the cost of the posts themselves). */
+    inline Played play (te::Engine& engine, te::Edit& edit, lt::ProbePlugin& probe, double seconds, bool needSound = true, bool drainMessages = true)
     {
         Played r;
         const double rate = 48000.0;
@@ -225,7 +227,8 @@ namespace immersivesoaktest
             double nextSample = wall0 + 10000.0;
             while (t.isThreadRunning())
             {
-                juce::MessageManager::getInstance()->runDispatchLoopUntil (50);       // the interface's timers go on as in the app
+                if (drainMessages) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);   // the interface's timers go on as in the app
+                else juce::Thread::sleep (50);              // the message thread quiet: what the audio thread posts waits, unposted again
                 if (juce::Time::getMillisecondCounterHiRes() >= nextSample) { r.memory.push_back ((double) lt::memoryFootprint()); nextSample += 10000.0; }
             }
             r.memory.push_back ((double) lt::memoryFootprint());
@@ -349,16 +352,35 @@ namespace immersivesoaktest
                     auto s = make (engine, folder, name, none, tone);
                     return play (engine, *s.edit, *s.probe, 10.0, false);
                 };
+                const int cpus = juce::SystemStats::getNumCpus(), defaultHelpers = tonkori::EngineBehaviour::helpersFor (cpus);
                 const auto f = fixed ("cpu-empty");
                 tonkori::EngineBehaviour::audioHelpers = 0;
                 const auto f1 = fixed ("cpu-empty-1");
                 const auto s1 = measure (soak, "cpu-soak-1");
                 const auto p1 = measure (points, "cpu-points-1");
+                const auto q1 = [&]
+                {
+                    auto s = make (engine, folder, "cpu-soak-quiet", soak, tone);
+                    return play (engine, *s.edit, *s.probe, 20.0, true, false);
+                }();
+                tonkori::EngineBehaviour::audioHelpers = 1;
+                const auto s2 = measure (soak, "cpu-soak-2");
+                tonkori::EngineBehaviour::audioHelpers = std::max (0, cpus - 1);
+                const auto sn = measure (soak, "cpu-soak-n");
                 tonkori::EngineBehaviour::audioHelpers = -1;
                 std::cout << "        the speaker bus alone (no objects): " << loadText (f).toStdString() << "; on the device's thread alone: " << loadText (f1).toStdString() << std::endl;
                 std::cout << "        on the device's thread alone: 64 objects " << loadText (s1).toStdString() << "; 128 points " << loadText (p1).toStdString() << std::endl;
-                check (f.flowed && f1.flowed && s1.flowed && p1.flowed && s1.nonFinite == 0 && p1.nonFinite == 0,
-                       "Immersive CPU, where the time goes: the speaker bus alone " + loadText (f) + "; 64 objects on the device's thread alone " + loadText (s1));
+                std::cout << "        64 objects with 1 helper: " << loadText (s2).toStdString() << "; with " << (cpus - 1) << " (every core but the device's): "
+                          << loadText (sn).toStdString() << std::endl;
+                std::cout << "        64 objects on the device's thread alone, the message thread quiet (the engine's updates for the lanes "
+                             "posted once, not every block): " << loadText (q1).toStdString() << std::endl;
+                std::cout << "        this machine: " << cpus << " cores; the app's default is the device's thread and " << defaultHelpers << " helper(s)" << std::endl;
+                // the device's thread alone, with the message thread quiet, keeps at most one core busy (run 119: 2.00 for
+                // "the device's thread alone", as the engine's "minus one" wrapped round to every helper)
+                check (f.flowed && f1.flowed && s1.flowed && p1.flowed && s2.flowed && sn.flowed && q1.flowed && s1.nonFinite == 0 && p1.nonFinite == 0
+                        && q1.coresBusy < 1.25,
+                       "Immersive CPU, where the time goes: the speaker bus alone " + loadText (f) + "; 64 objects on the device's thread alone " + loadText (s1)
+                       + "; with the message thread quiet " + loadText (q1));
             }
             check (a.flowed && b.flowed && a.callbacks > 0 && b.callbacks > 0 && a.nonFinite == 0 && b.nonFinite == 0,
                    "Immersive CPU, 128 objects to 7.1.4 at 64 samples: points " + loadText (a) + "; every fourth with a size " + loadText (b));

@@ -26,15 +26,23 @@ namespace tonkori
     class EngineBehaviour : public te::EngineBehaviour
     {
     public:
+        /** The threads the engine plays (and renders) its graph on: the device's own plus the helpers. The engine takes
+            the device's thread off in a size_t, so this is never 0 (0 wrapped round to every core but one). */
         int getNumberOfCPUsToUseForAudio() override
         {
             const int helpers = audioHelpers.load();
-            return helpers >= 0 ? helpers : juce::jmax (1, juce::SystemStats::getNumCpus());
+            return 1 + (helpers >= 0 ? helpers : helpersFor (juce::SystemStats::getNumCpus()));
         }
 
-        /** The engine's helper threads beside the device's own: -1 (always, in the app) lets the engine use every core
-            but one; the self-test's soak (group 79) also measures the engine on the device's thread alone (0). */
+        /** The engine's helper threads beside the device's own: -1 (always, in the app) is helpersFor (this machine's
+            cores); the self-test's soak (group 79) also measures 0, 1 and every core but the device's. */
         static inline std::atomic<int> audioHelpers { -1 };
+
+        /** Helpers by the machine's cores. Under 4 the device's thread works alone: helpers there share the cores with
+            the device's thread, the message thread and the system, and a block waits for whichever is descheduled (the
+            3-core Mac runner, run 119: 2 helpers, 2 cores busy, a 64-object block at 1.42 ms of its 1.33). From 4 cores,
+            every core but the device's has a helper, as the engine's own default. */
+        static int helpersFor (int numCpus)    { return numCpus < 4 ? 0 : numCpus - 1; }
         bool autoAddClipEdgeFades() override            { return false; }
 
         /** A plug-in that runs in its own process is not in the scanned list: its description wraps the real one. */

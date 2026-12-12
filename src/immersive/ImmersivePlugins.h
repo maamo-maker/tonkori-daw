@@ -94,7 +94,7 @@ namespace tonkori::immersive::engine
     };
 
     //==============================================================================
-    class ObjectPlugin : public te::Plugin, private juce::AsyncUpdater
+    class ObjectPlugin : public te::Plugin, private juce::AsyncUpdater, private juce::Timer
     {
     public:
         ObjectPlugin (te::PluginCreationInfo info) : te::Plugin (info)
@@ -113,10 +113,17 @@ namespace tonkori::immersive::engine
             zParam->attachToCurrentValue (zValue);
             sizeParam->attachToCurrentValue (sizeValue);
             for (auto& p : { xParam, yParam, zParam, sizeParam }) p->valueToStringFunction = [] (float v) { return juce::String (v, 3); };
+
+            // The lanes play from this plug-in's own copies, so the engine's following them is for the interface only:
+            // their values go to the message thread at its rate, not as two posts from the audio thread every block
+            // (engine patch 0020; run 119: 64 objects, 3 or 4 lanes each).
+            for (auto& p : { xParam, yParam, zParam, sizeParam }) p->setQuietWhileFollowingCurve (true);
+            startTimerHz (30);
         }
 
         ~ObjectPlugin() override
         {
+            stopTimer();
             cancelPendingUpdate();
             notifyListenersOfDeletion();
             for (auto& p : { xParam, yParam, zParam, sizeParam }) p->detachFromCurrentValue();
@@ -145,6 +152,8 @@ namespace tonkori::immersive::engine
 
         /** Renders so far (the self-test counts them). */
         juce::int64 renders() const { return renderCount; }
+        /** How many times the lanes have been copied for the audio thread (message thread; the self-test counts them). */
+        juce::int64 curveCopies() const { return curveCopyCount; }
 
         /** The output layout's channel count: asked while the graph is built, before initialise (message thread). */
         int outputChannels() const { return scene::outputLayout (edit).channels(); }
@@ -289,11 +298,23 @@ namespace tonkori::immersive::engine
         void valueTreeChanged() override
         {
             te::Plugin::valueTreeChanged();
-            triggerAsyncUpdate();                            // a lane's points moved: copy them again
+            if (! positionWriteBack) triggerAsyncUpdate();   // a lane's points moved: copy them again
+        }
+
+        /** While the lanes play, the engine writes each parameter's value back to X, Y, Z and Size on this plug-in's
+            state (message thread). That is not a lane edit: no copy (run 119: 64 objects copied their 4 lanes at every
+            write-back, a core busy beside the audio). Lane edits are on the AUTOMATIONCURVE children, and still copy. */
+        void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& i) override
+        {
+            const bool writeBack = v == state && (i == xValue.getPropertyID() || i == yValue.getPropertyID()
+                                                  || i == zValue.getPropertyID() || i == sizeValue.getPropertyID());
+            const juce::ScopedValueSetter<bool> during (positionWriteBack, writeBack);
+            te::Plugin::valueTreePropertyChanged (v, i);
         }
 
     private:
         juce::CachedValue<float> xValue, yValue, zValue, sizeValue;
+        bool positionWriteBack = false;                  // message thread: valueTreePropertyChanged for X, Y, Z or Size
         juce::SpinLock lock;
         std::shared_ptr<const render::ObjectRenderer> renderer;
         juce::String layoutKey;
@@ -313,12 +334,14 @@ namespace tonkori::immersive::engine
         float lastX = 0, lastY = 0, lastZ = 0, lastSize = 0;
         std::vector<double> lastGains;
         bool cacheValid = false;
-        juce::int64 renderCount = 0;
+        juce::int64 renderCount = 0, curveCopyCount = 0;
 
         void handleAsyncUpdate() override { rebuildCurves(); }
+        void timerCallback() override     { for (auto& p : { xParam, yParam, zParam, sizeParam }) p->flushQuietChanges(); }
 
         void rebuildCurves()
         {
+            ++curveCopyCount;
             Curves c;
             auto& arm = edit.getAutomationRecordManager();
             auto copy = [&arm] (te::AutomatableParameter* p) { return p->hasAutomationPoints() && ! arm.isParameterRecording (p) ? CurveCopy::of (*p) : CurveCopy(); };

@@ -8,6 +8,14 @@
 //   3. A moving object is rendered every 64 samples of session time (750 times a second at 48 kHz), not every 32.
 //   4. The polar extent skips whole rows of virtual sources out of the extent's reach: the same gains bit for bit (the
 //      comparison in ImmersiveSoakTests.inc covers it), at a fraction of the cost for an object a little inside the sphere.
+//   5. The engine's threads (run 119: 2 cores busy and a 64-object block at 1.42 ms on the 3-core runner, with the
+//      "device's thread alone" figures the same as the default's): the engine is asked for the device's thread plus its
+//      helpers, never 0, and a machine with under 4 cores plays on the device's thread alone.
+//   6. The message thread (run 119's 1.59 cores busy with no helper, the audio thread being 0.57 of them): an object copies
+//      its lanes when a lane changes, not each time the engine writes a playing lane's value back to the object's state.
+//   7. The audio thread's posts: while an object's lane plays, the engine marks its value for the message thread instead
+//      of posting two async updates per parameter per block (engine patch 0020); the object hands the marked values on
+//      at the interface's rate, and the last one arrives.
 
 namespace immersivesoakcosttest
 {
@@ -175,6 +183,118 @@ namespace immersivesoakcosttest
             std::cout << "        a polar object a little inside the sphere, one render: " << juce::String (fast, 2) << " us (phase 2: " << juce::String (full, 2) << " us)" << std::endl;
             check (fast * 5.0 <= full, "Immersive object cost: an object a little inside the sphere renders at a fifth of phase 2's cost at most ("
                                        + juce::String (full / std::max (1e-9, fast), 1) + " times less)");
+        }
+
+        // 6. the lanes are copied when a lane changes, not when the engine writes a playing lane's value back to the
+        //    plug-in's state (run 119's message thread: 64 objects copied their 4 lanes at every write-back, a core busy)
+        {
+            std::unique_ptr<te::Edit> e1, e2;
+            auto* obj = object (engine, e1, "copies", false, true);
+            auto* still = object (engine, e2, "copies-still", false, false);
+            if (obj == nullptr || still == nullptr) check (false, "Immersive object cost: the objects for the lane copies are made");
+            else
+            {
+                auto* mm = juce::MessageManager::getInstance();
+                const auto c0 = obj->curveCopies();
+                for (int i = 0; i < 400; ++i)          // the write-backs as the lanes play: X, Y, Z and Size on the plug-in's state
+                {
+                    const float v = (float) (0.5 * std::sin (i * 0.05));
+                    obj->state.setProperty ("x", v, nullptr);
+                    obj->state.setProperty ("y", -v, nullptr);
+                    obj->state.setProperty ("z", i + 1 < 400 ? 0.5f * v : 0.0f, nullptr);
+                    obj->state.setProperty ("size", 0.1f + 0.05f * v, nullptr);
+                    if (i % 20 == 0) mm->runDispatchLoopUntil (2);
+                }
+                mm->runDispatchLoopUntil (50);
+                const auto c1 = obj->curveCopies();
+                // a lane edited: copied again, and the audio follows it (the lanes made still where the still object is)
+                for (auto* p : { obj->xParam.get(), obj->yParam.get(), obj->sizeParam.get() }) p->getCurve().clear (nullptr);
+                obj->xParam->getCurve().addPoint (te::TimePosition(), 0.4f, 0.0f, nullptr);
+                obj->yParam->getCurve().addPoint (te::TimePosition(), 0.7f, 0.0f, nullptr);
+                obj->sizeParam->getCurve().addPoint (te::TimePosition(), 0.0f, 0.0f, nullptr);
+                mm->runDispatchLoopUntil (50);
+                const auto c2 = obj->curveCopies();
+                juce::AudioBuffer<float> a, b;
+                play (*obj, 1.0, a);
+                play (*still, 1.0, b);
+                double diff = 0;
+                for (int c = 0; c < 12; ++c)
+                    for (int i = 0; i < a.getNumSamples(); ++i)
+                        diff = std::max (diff, (double) std::abs (a.getSample (c, i) - b.getSample (c, i)));
+                std::cout << "        lane copies: " << (c1 - c0) << " for 1,600 write-backs, " << (c2 - c1) << " for a lane edited" << std::endl;
+                check (c1 == c0, "Immersive object cost: the engine writing a playing lane's value back to the object (1,600 times) copies no lane ("
+                                 + juce::String (c1 - c0) + " copies)");
+                check (c2 > c1 && diff < 1.0e-6, "Immersive object cost: a lane edited is copied again, and the object plays the new lane ("
+                                 + juce::String (c2 - c1) + " copies; " + juce::String (diff, 9) + " from the still object)");
+            }
+        }
+
+        // 7. what the audio thread posts (run 119; here the 64-object block 22% cheaper with the message thread quiet):
+        //    while an object's lane plays, its value reaches the message thread at the interface's rate (30 a second),
+        //    not as two posts from the audio thread every block; the last value still arrives, in the parameter's state
+        {
+            std::unique_ptr<te::Edit> e;
+            auto* obj = object (engine, e, "posts", false, true);
+            struct Count : te::AutomatableParameter::Listener
+            {
+                int calls = 0;
+                void curveHasChanged (te::AutomatableParameter&) override {}
+                void currentValueChanged (te::AutomatableParameter&) override   { ++calls; }
+            } count;
+            if (obj == nullptr) check (false, "Immersive object cost: the object for the posts is made");
+            else
+            {
+                obj->xParam->addListener (&count);
+                auto* mm = juce::MessageManager::getInstance();
+                juce::AudioBuffer<float> buf (12, 64);
+                const int blocks = 750;                         // a second of session time
+                const double t0 = juce::Time::getMillisecondCounterHiRes();
+                for (juce::int64 pos = 0; pos < (juce::int64) blocks * 64; pos += 64)
+                {
+                    buf.clear();
+                    te::PluginRenderContext rc (&buf, 0, 64, nullptr, 0.0, { te::TimePosition::fromSamples (pos, rate), te::TimePosition::fromSamples (pos + 64, rate) }, true, false, false, false);
+                    obj->applyToBufferWithAutomation (rc);
+                    mm->runDispatchLoopUntil (1);               // the message thread keeps up, as in the app
+                }
+                const double wall = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
+                const int during = count.calls;
+                mm->runDispatchLoopUntil (150);
+                const float now = obj->xParam->getCurrentValue(), stored = (float) obj->state.getProperty ("x");
+                obj->xParam->removeListener (&count);
+                const int allowed = blocks / 10;                // the interface's rate (30 a second), well under once a block
+                std::cout << "        a lane playing " << blocks << " blocks (" << juce::String (wall, 2) << " s): its value reached the message thread "
+                          << during << " times (" << allowed << " allowed)" << std::endl;
+                check (during > 0 && during <= allowed, "Immersive object cost: a playing lane's value reaches the message thread at the interface's rate, "
+                                                       "not every block (" + juce::String (during) + " times in " + juce::String (blocks)
+                                                       + " blocks; a tenth of them at most)");
+                check (std::abs (now - stored) < 1.0e-6f, "Immersive object cost: the lane's last value arrives in the parameter's state (parameter "
+                                                         + juce::String (now, 6) + ", state " + juce::String (stored, 6) + ")");
+            }
+        }
+
+        // 5. the engine's threads (run 119): the engine plays its graph on getNumberOfCPUsToUseForAudio() threads, the
+        //    device's own and helpers, and takes the device's thread off in a size_t, so 0 wrapped round to every core but
+        //    one (the soak's "device's thread alone" kept 2 helpers). Under 4 cores the device's thread works alone.
+        {
+            using B = tonkori::EngineBehaviour;
+            const int was = B::audioHelpers.load();
+            bool contract = true;
+            for (int h : { 0, 1, 2, 7 })
+            {
+                B::audioHelpers = h;
+                contract = contract && engine.getEngineBehaviour().getNumberOfCPUsToUseForAudio() == h + 1;
+            }
+            B::audioHelpers = -1;
+            const int cpus = juce::SystemStats::getNumCpus();
+            contract = contract && engine.getEngineBehaviour().getNumberOfCPUsToUseForAudio() == B::helpersFor (cpus) + 1;
+            B::audioHelpers = was;
+            check (contract, "Immersive engine threads: the engine is asked for the device's thread plus its helpers (1 with no helper), "
+                             "so the engine's own \"minus one\" never wraps round to every core");
+            check (B::helpersFor (1) == 0 && B::helpersFor (2) == 0 && B::helpersFor (3) == 0
+                    && B::helpersFor (4) == 3 && B::helpersFor (10) == 9 && B::helpersFor (24) == 23,
+                   "Immersive engine threads: under 4 cores the device's thread works alone (the 3-core Mac runner); from 4, every core "
+                   "but the device's has a helper (this machine: " + juce::String (cpus) + " cores, "
+                   + juce::String (B::helpersFor (cpus)) + " helpers)");
         }
     }
 }
