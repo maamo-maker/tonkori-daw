@@ -618,6 +618,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "StabilityTests.inc"
 #include "PresetLibraryTests.inc"          // Build 57, main line: factory presets as data (group 115)
 #include "PresetsSpaceTests.inc"           // Build 57, lane D: the rooms family's presets measured (group 118)            // lane D: stability (groups 113 and 114)
+#include "RoomSimTests.inc"               // Build 57, lane D: Space's room simulator and the Tonkori room library (group 120)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1111,6 +1112,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[118] Rooms family presets: Reverb, Space, Halo and Binaural measured as described; nothing clips on the reference loops" << std::endl;
                 presetspacetest::tests (engine, dir);
+            }
+            if (all || only.contains ("120"))
+            {
+                std::cout << "[120] Room simulator and the Tonkori room library: the physics it rests on, each room's decay measured, presets and IR files" << std::endl;
+                roomsimtest::tests (dir);
             }
         };
         if (! only.isEmpty())
