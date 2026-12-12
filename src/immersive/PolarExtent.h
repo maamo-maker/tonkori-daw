@@ -29,6 +29,7 @@ namespace tonkori::immersive::render
             panner = &p;
             n = p.numChannels();
             positions.clear();
+            rowStart.clear(); rowElevation.clear();
             const int rows = 37;
             for (int r = 0; r < rows; ++r)
             {
@@ -36,8 +37,11 @@ namespace tonkori::immersive::render
                 const double radius = std::cos (radians (el));
                 int points = (int) std::nearbyint (radius * 2.0 * (rows - 1));
                 if (points == 0) points = 1;
+                rowStart.push_back (positions.size());
+                rowElevation.push_back (el);
                 for (int k = 0; k < points; ++k) positions.push_back (cart (360.0 / points * k, el, 1.0));
             }
+            rowStart.push_back (positions.size());
             results.assign (positions.size() * (size_t) n, 0.0);
             std::vector<double> scratch ((size_t) p.scratchSize() + 8);
             for (size_t i = 0; i < positions.size(); ++i)
@@ -148,31 +152,57 @@ namespace tonkori::immersive::render
             const double cosReach = cull && reach < pi - 0.01 ? std::cos (reach) : -2.0;
 
             for (int i = 0; i < n; ++i) out[i] = 0;
-            const size_t count = positions.size();
-            for (size_t v = 0; v < count; ++v)
+
+            // a virtual source's weight from dot products (lane-soak-ci): in the band (|azimuth| <= circlePos) the distance
+            // is asin |c2| - circleRadius, at the ends acos of the nearer circle's dot - circleRadius. Weight 1 and weight 0
+            // are told by comparing with the sines and cosines of circleRadius and circleRadius + fade, worked out once;
+            // asin and acos run only in the fade between them, and atan2 not at all (|atan2 (c0, c1)| <= circlePos is
+            // c1 >= cos (circlePos) * hypot (c0, c1)). The same weights as before but for rounding at those edges.
+            const double halfPi = pi / 2.0;
+            const bool allBand = circlePos >= pi;
+            const double cosBand = allBand ? -2.0 : std::cos (circlePos);
+            const double sinIn = circleRadius >= halfPi ? 2.0 : std::sin (circleRadius);                       // |c2| <= this: weight 1
+            const double sinOut = circleRadius + fade >= halfPi ? 2.0 : std::sin (circleRadius + fade);         // |c2| >= this: weight 0
+            const double cosIn = std::cos (circleRadius);                                                       // nearer dot >= this: 1
+            const double cosOut = circleRadius + fade >= pi ? -2.0 : std::cos (circleRadius + fade);            // nearer dot <= this: 0
+
+            // a whole row of virtual sources (one elevation) is out of reach when its elevation differs from the source's by
+            // more than the reach: the angle between two directions is at least the difference of their elevations
+            const bool rowsOut = cull && cosReach > -2.0;
+            const double sourceEl = elevation (sp), reachDeg = degrees (reach) + 1.0e-6;
+            for (size_t row = 0; row + 1 < rowStart.size(); ++row)
+            {
+                if (rowsOut && std::abs (rowElevation[row] - sourceEl) > reachDeg) continue;
+                for (size_t v = rowStart[row]; v < rowStart[row + 1]; ++v)
             {
                 const V3& p = positions[v];
                 const double c1 = std::clamp (dot (p, flipped[1]), -1.0, 1.0);
                 if (c1 < cosReach) continue;
-                double d;
                 const double c0 = std::clamp (dot (p, flipped[0]), -1.0, 1.0), c2 = std::clamp (dot (p, flipped[2]), -1.0, 1.0);
-                const double vaz = std::atan2 (c0, c1);
-                if (std::abs (vaz) <= circlePos)
+                double d = 0;
+                bool inside = false;
+                if (allBand || c1 >= cosBand * std::sqrt (c0 * c0 + c1 * c1))
                 {
-                    d = std::abs (std::asin (c2)) - circleRadius;
+                    const double a2 = std::abs (c2);
+                    if (a2 <= sinIn) inside = true;
+                    else if (a2 >= sinOut) continue;
+                    else d = std::asin (a2) - circleRadius;
                 }
                 else
                 {
-                    const double d0 = std::acos (std::clamp (dot (p, circles[0]), -1.0, 1.0)), d1 = std::acos (std::clamp (dot (p, circles[1]), -1.0, 1.0));
-                    d = std::min (d0, d1) - circleRadius;
+                    const double m = std::max (std::clamp (dot (p, circles[0]), -1.0, 1.0), std::clamp (dot (p, circles[1]), -1.0, 1.0));
+                    if (m >= cosIn) inside = true;
+                    else if (m <= cosOut) continue;
+                    else d = std::acos (m) - circleRadius;
                 }
                 double w;
-                if (d <= 0) w = 1.0;
+                if (inside || d <= 0) w = 1.0;
                 else if (d >= fade) w = 0.0;
                 else w = interp (d, { 0.0, fade }, { 1.0, 0.0 });
                 if (w == 0.0) continue;
                 const double* r = results.data() + v * (size_t) n;
                 for (int i = 0; i < n; ++i) out[i] += w * r[i];
+            }
             }
             double s = 0;
             for (int i = 0; i < n; ++i) s += out[i] * out[i];
@@ -183,6 +213,8 @@ namespace tonkori::immersive::render
         const PointSourcePanner* panner = nullptr;
         int n = 0;
         std::vector<V3> positions;
+        std::vector<size_t> rowStart;             // where each row of virtual sources starts in `positions` (and the end)
+        std::vector<double> rowElevation;         // each row's elevation, degrees
         std::vector<double> results;
     };
 }

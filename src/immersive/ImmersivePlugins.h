@@ -21,9 +21,10 @@ namespace te = tracktion;
       column at a time), and which outputs to the speaker set's device channels.
     - Tonkori Immersive Monitor: on the speaker bus, the speaker set's calibration: per-speaker trim, delay, mute, solo.
 
-    Offline equals real time. An object's gains are computed on a grid of 32 samples of session time, from its position
+    Offline equals real time. An object's gains are computed on a grid of 64 samples of session time, from its position
     at those times, and interpolated linearly between them, whatever the block size: a bounce (512-sample blocks) and
-    playback at the device's buffer (64) give the same samples. The position at a grid time comes from a copy of its
+    playback at the device's buffer (64) give the same samples. (Build 53's soak, lane-soak-ci: 64 rather than 32 halves
+    the renders of a moving object; an object that has not moved since the last grid point keeps its gains, unrendered.) The position at a grid time comes from a copy of its
     automation that the audio thread can read (made on the message thread when the lanes change); without automation,
     or while a lane is being written, from the parameters' values.
 
@@ -32,7 +33,7 @@ namespace te = tracktion;
 
 namespace tonkori::immersive::engine
 {
-    constexpr int gridSamples = 32;
+    constexpr int gridSamples = 64;
 
     /** One configured renderer per output layout, shared by every object rendering to it. Message thread. */
     inline std::shared_ptr<const render::ObjectRenderer> rendererFor (const Layout& layout)
@@ -93,7 +94,7 @@ namespace tonkori::immersive::engine
     };
 
     //==============================================================================
-    class ObjectPlugin : public te::Plugin, private juce::AsyncUpdater
+    class ObjectPlugin : public te::Plugin, private juce::AsyncUpdater, private juce::Timer
     {
     public:
         ObjectPlugin (te::PluginCreationInfo info) : te::Plugin (info)
@@ -112,10 +113,17 @@ namespace tonkori::immersive::engine
             zParam->attachToCurrentValue (zValue);
             sizeParam->attachToCurrentValue (sizeValue);
             for (auto& p : { xParam, yParam, zParam, sizeParam }) p->valueToStringFunction = [] (float v) { return juce::String (v, 3); };
+
+            // The lanes play from this plug-in's own copies, so the engine's following them is for the interface only:
+            // their values go to the message thread at its rate, not as two posts from the audio thread every block
+            // (engine patch 0020; run 119: 64 objects, 3 or 4 lanes each).
+            for (auto& p : { xParam, yParam, zParam, sizeParam }) p->setQuietWhileFollowingCurve (true);
+            startTimerHz (30);
         }
 
         ~ObjectPlugin() override
         {
+            stopTimer();
             cancelPendingUpdate();
             notifyListenersOfDeletion();
             for (auto& p : { xParam, yParam, zParam, sizeParam }) p->detachFromCurrentValue();
@@ -137,6 +145,15 @@ namespace tonkori::immersive::engine
             return b;
         }
         int getNumOutputChannelsGivenInputs (int) override { return std::max (1, outputChannels()); }
+
+        /** The self-test's reference: phase 3's evaluation (a division and two checks per sample, every grid point
+            rendered), to compare the faster one with. */
+        static inline std::atomic<bool> referenceEvaluation { false };
+
+        /** Renders so far (the self-test counts them). */
+        juce::int64 renders() const { return renderCount; }
+        /** How many times the lanes have been copied for the audio thread (message thread; the self-test counts them). */
+        juce::int64 curveCopies() const { return curveCopyCount; }
 
         /** The output layout's channel count: asked while the graph is built, before initialise (message thread). */
         int outputChannels() const { return scene::outputLayout (edit).channels(); }
@@ -196,6 +213,7 @@ namespace tonkori::immersive::engine
                 layoutKey = k;
                 rstate = std::move (st);
                 prev.assign (n, 0.0); next.assign (n, 0.0);
+                lastGains.assign (n, 0.0); cacheValid = false;
                 gridValid = false;
             }
             refreshFromScene();
@@ -215,14 +233,27 @@ namespace tonkori::immersive::engine
                 for (int c = 1; c < buf.getNumChannels(); ++c) buf.clear (c, start, num);
                 return;
             }
-            if (metaChanged) { meta = pendingMeta; metaChanged = false; }
+            if (metaChanged) { meta = pendingMeta; work = meta; metaChanged = false; cacheValid = false; }
             if (curvesChanged) { std::swap (curves, pendingCurves); curvesChanged = false; }
             const int chans = std::min ((int) prev.size(), buf.getNumChannels());
-            // the object's signal: the track's first channel
-            float* in = buf.getWritePointer (0, start);
-            juce::FloatVectorOperations::copy (mono.data(), in, std::min (num, (int) mono.size()));
-            for (int c = 0; c < buf.getNumChannels(); ++c) buf.clear (c, start, num);
-            if (num > (int) mono.size()) return;            // larger than prepared: silent rather than allocate
+            if (num > (int) mono.size())                    // larger than prepared: silent rather than allocate
+            {
+                for (int c = 0; c < buf.getNumChannels(); ++c) buf.clear (c, start, num);
+                return;
+            }
+            // the object's signal, the track's first channel, made safe once: what is not finite, or below the smallest
+            // normal float, is silence (the gains are always finite, so every sample out is too)
+            {
+                const float* in = buf.getReadPointer (0, start);
+                for (int k = 0; k < num; ++k)
+                {
+                    const float v = in[k];
+                    mono[(size_t) k] = std::abs (v) >= std::numeric_limits<float>::min() && std::abs (v) <= std::numeric_limits<float>::max() ? v : 0.0f;
+                }
+            }
+            for (int c = chans; c < buf.getNumChannels(); ++c) buf.clear (c, start, num);
+            const bool reference = referenceEvaluation.load (std::memory_order_relaxed);
+            if (reference) for (int c = 0; c < chans; ++c) buf.clear (c, start, num);
 
             const auto t0 = (juce::int64) std::llround (rc.editTime.getStart().inSeconds() * rate);
             const bool following = (rc.isPlaying || rc.isRendering) && ! rc.isScrubbing;
@@ -245,18 +276,27 @@ namespace tonkori::immersive::engine
                 }
                 const int run = (int) std::min<juce::int64> (num - i, gridAt + gridSamples - s);
                 const juce::int64 from = s - gridAt;
+                const float* x = mono.data() + i;
                 for (int c = 0; c < chans; ++c)
                 {
                     const double a = prev[(size_t) c], d = next[(size_t) c] - a;
-                    if (a == 0.0 && d == 0.0) continue;
                     float* o = buf.getWritePointer (c, start + i);
-                    const float* x = mono.data() + i;
-                    for (int k = 0; k < run; ++k)
+                    if (reference)
                     {
-                        const double g = a + d * ((double) (from + k + 1) / gridSamples);
-                        const double v = (double) x[k] * g;
-                        o[k] = std::abs (v) < (double) std::numeric_limits<float>::min() || ! std::isfinite (v) ? 0.0f : (float) v;
+                        // phase 3's loop (the self-test compares the one below with it)
+                        if (a == 0.0 && d == 0.0) continue;
+                        for (int k = 0; k < run; ++k)
+                        {
+                            const double g = a + d * ((double) (from + k + 1) / gridSamples);
+                            const double v = (double) x[k] * g;
+                            o[k] = std::abs (v) < (double) std::numeric_limits<float>::min() || ! std::isfinite (v) ? 0.0f : (float) v;
+                        }
+                        continue;
                     }
+                    if (a == 0.0 && d == 0.0) { juce::FloatVectorOperations::clear (o, run); continue; }
+                    // the gain ramps from the step's start to its end: a float ramp the compiler vectorises
+                    const float g0 = (float) (a + d * ((double) (from + 1) / gridSamples)), step = (float) (d / gridSamples);
+                    for (int k = 0; k < run; ++k) o[k] = x[k] * (g0 + step * (float) k);
                 }
                 i += run;
             }
@@ -273,11 +313,23 @@ namespace tonkori::immersive::engine
         void valueTreeChanged() override
         {
             te::Plugin::valueTreeChanged();
-            triggerAsyncUpdate();                            // a lane's points moved: copy them again
+            if (! positionWriteBack) triggerAsyncUpdate();   // a lane's points moved: copy them again
+        }
+
+        /** While the lanes play, the engine writes each parameter's value back to X, Y, Z and Size on this plug-in's
+            state (message thread). That is not a lane edit: no copy (run 119: 64 objects copied their 4 lanes at every
+            write-back, a core busy beside the audio). Lane edits are on the AUTOMATIONCURVE children, and still copy. */
+        void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& i) override
+        {
+            const bool writeBack = v == state && (i == xValue.getPropertyID() || i == yValue.getPropertyID()
+                                                  || i == zValue.getPropertyID() || i == sizeValue.getPropertyID());
+            const juce::ScopedValueSetter<bool> during (positionWriteBack, writeBack);
+            te::Plugin::valueTreePropertyChanged (v, i);
         }
 
     private:
         juce::CachedValue<float> xValue, yValue, zValue, sizeValue;
+        bool positionWriteBack = false;                  // message thread: valueTreePropertyChanged for X, Y, Z or Size
         juce::SpinLock lock;
         std::shared_ptr<const render::ObjectRenderer> renderer;
         juce::String layoutKey;
@@ -292,11 +344,19 @@ namespace tonkori::immersive::engine
         double rate = 48000.0;
         juce::int64 gridAt = 0, expectedNext = -1;
         bool gridValid = false;
+        // the last render's input and gains: an object that has not moved keeps them
+        ObjectMeta work;
+        float lastX = 0, lastY = 0, lastZ = 0, lastSize = 0;
+        std::vector<double> lastGains;
+        bool cacheValid = false;
+        juce::int64 renderCount = 0, curveCopyCount = 0;
 
         void handleAsyncUpdate() override { rebuildCurves(); }
+        void timerCallback() override     { for (auto& p : { xParam, yParam, zParam, sizeParam }) p->flushQuietChanges(); }
 
         void rebuildCurves()
         {
+            ++curveCopyCount;
             Curves c;
             auto& arm = edit.getAutomationRecordManager();
             auto copy = [&arm] (te::AutomatableParameter* p) { return p->hasAutomationPoints() && ! arm.isParameterRecording (p) ? CurveCopy::of (*p) : CurveCopy(); };
@@ -311,7 +371,6 @@ namespace tonkori::immersive::engine
         void gainsAt (juce::int64 sample, double* out)
         {
             const double s = (double) sample / rate;
-            ObjectMeta m = meta;
             auto pick = [s] (const CurveCopy& c, te::AutomatableParameter* p) { return c.empty() ? p->getCurrentValue() : c.valueAt (s); };
             const float x = pick (curves.x, xParam.get()), y = pick (curves.y, yParam.get()), z = pick (curves.z, zParam.get()), size = pick (curves.size, sizeParam.get());
             if (auto* pr = probe.load (std::memory_order_acquire))
@@ -321,6 +380,15 @@ namespace tonkori::immersive::engine
                     pr->pos[i] = { x, y, z, size };
                     pr->count.store (i + 1, std::memory_order_release);
                 }
+            const size_t n = prev.size();
+            if (cacheValid && ! referenceEvaluation.load (std::memory_order_relaxed) && x == lastX && y == lastY && z == lastZ && size == lastSize && lastGains.size() == n)
+            {
+                std::copy (lastGains.begin(), lastGains.end(), out);        // where it was: the same gains, unrendered
+                return;
+            }
+            ObjectMeta& m = work;                                         // the scene's metadata, the position and extent set below
+            m.position = meta.position;
+            m.width = meta.width; m.height = meta.height; m.depth = meta.depth;
             if (m.position.cartesian) { m.position.x = x; m.position.y = y; m.position.z = z; }
             else
             {
@@ -336,6 +404,13 @@ namespace tonkori::immersive::engine
                 else { m.width = 360.0 * size; m.height = 180.0 * size; }
             }
             renderer->gains (m, *rstate, out);
+            ++renderCount;
+            if (lastGains.size() == n)
+            {
+                std::copy (out, out + n, lastGains.begin());
+                lastX = x; lastY = y; lastZ = z; lastSize = size;
+                cacheValid = true;
+            }
         }
     };
 
