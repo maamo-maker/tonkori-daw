@@ -19,6 +19,7 @@
 #include "ui/ImmersiveMonitorWindow.h"
 #include "immersive/Scene.h"
 #include "immersive/AmbisonicBed.h"
+#include "immersive/AmbiConvert.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -374,6 +375,7 @@ namespace
             { Cmd::immMakeAmbi,    "Make Ambisonic Bed",             "Track", {} },
             { Cmd::importBFormat,  "Import B-format (ambiX or FuMa)...", "File", {} },
             { Cmd::exportBFormat,  "Export B-format...",             "File", {} },
+            { Cmd::convertToAmbi,  "Convert to Ambisonics...",       "File", {} },
             { Cmd::immPanner,      "Tonkori Immersive Panner...",    "Track", {} },
             { Cmd::immRemove,      "Remove from Tonkori Immersive",  "Track", {} },
             { Cmd::immMonitor,     "Tonkori Immersive Monitor",      "Window", {} },
@@ -7116,6 +7118,7 @@ bool MainComponent::perform (const InvocationInfo& info)
     if (info.commandID == Cmd::immMakeAmbi)   { makeImmersiveAmbisonicBed(); return true; }
     if (info.commandID == Cmd::importBFormat) { importBFormat(); return true; }
     if (info.commandID == Cmd::exportBFormat) { exportBFormat(); return true; }
+    if (info.commandID == Cmd::convertToAmbi) { convertToAmbisonics(); return true; }
     if (info.commandID == Cmd::immPanner)     { showImmersivePanner(); return true; }
     if (info.commandID == Cmd::immRemove)     { removeFromImmersive(); return true; }
     if (info.commandID == Cmd::immMonitor)    { showImmersiveMonitor(); return true; }
@@ -7886,6 +7889,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importMusicXml, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importAdm, Cmd::importBFormat, Cmd::importDdp });
             sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportImmersiveStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportMusicXml, Cmd::exportVideo,
                                 Cmd::exportAaf, Cmd::exportOmf, Cmd::exportAdm, Cmd::exportBFormat, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
+            add (m, { Cmd::convertToAmbi });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
             m.addSeparator();
             add (m, { Cmd::sessionInfo, Cmd::revealSession });
