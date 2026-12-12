@@ -16,7 +16,7 @@
         "Mastering polish"
       ],
       "category": "Mastering",
-      "description": "Gentle low shelf, slight low-mid dip, soft air: a starting curve for a master.",
+      "description": "−8 dB at 25 Hz; −1 dB at 180 Hz; −0.5 dB at 2.8 kHz; +1 dB above 11 kHz. Sweep the 180 Hz cut to the problem.",
       "basis": "Tonkori's original set",
       "tags": [],
       "values": {
@@ -40,7 +40,7 @@
         "Surgical notch 60 Hz + harmonics"
       ],
       "category": "Utility",
-      "description": "Narrow notches at 60 Hz and its harmonics for mains hum.",
+      "description": "Notch 60 Hz; notch 120 Hz; notch 180 Hz. Tune each notch to the hum.",
       "basis": "Tonkori's original set",
       "tags": [],
       "values": {
@@ -54,6 +54,734 @@
         "b4.freq": 180,
         "b4.q": 30,
         "b5.on": 0
+      }
+    },
+    {
+      "name": "Less Nasal Master",
+      "category": "Mastering",
+      "description": "−1.5 dB at 900 Hz. Sweep the 900 Hz cut to the problem.",
+      "basis": "§6 mastering: a gentle cut near 800 Hz-1 kHz for a nasal or honky mix; 2 dB is a lot",
+      "tags": [
+        "mastering",
+        "repair"
+      ],
+      "values": {
+        "b2.on": 0,
+        "b3.on": 1,
+        "b3.type": 0,
+        "b3.freq": 900,
+        "b3.gain": -1.5,
+        "b3.q": 1.0,
+        "b4.on": 0,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Tilt Brighter 1 dB",
+      "category": "Mastering",
+      "description": "−1 dB below 300 Hz; +1 dB above 3 kHz. Sweep the 300 Hz cut to the problem.",
+      "basis": "§6 mastering: boosting one end dulls the other; a tilt moves both by about 1 dB",
+      "tags": [
+        "mastering",
+        "tilt"
+      ],
+      "values": {
+        "b2.on": 1,
+        "b2.type": 1,
+        "b2.freq": 300,
+        "b2.gain": -1,
+        "b2.q": 0.707,
+        "b3.on": 0,
+        "b4.on": 0,
+        "b5.on": 1,
+        "b5.type": 2,
+        "b5.freq": 3000,
+        "b5.gain": 1,
+        "b5.q": 0.707
+      }
+    },
+    {
+      "name": "Tilt Warmer 1 dB",
+      "category": "Mastering",
+      "description": "+1 dB below 300 Hz; −1 dB above 3 kHz. Set the 300 Hz lift by ear.",
+      "basis": "§6 mastering: a tilt moves both ends by about 1 dB",
+      "tags": [
+        "mastering",
+        "tilt"
+      ],
+      "values": {
+        "b2.on": 1,
+        "b2.type": 1,
+        "b2.freq": 300,
+        "b2.gain": 1,
+        "b2.q": 0.707,
+        "b3.on": 0,
+        "b4.on": 0,
+        "b5.on": 1,
+        "b5.type": 2,
+        "b5.freq": 3000,
+        "b5.gain": -1,
+        "b5.q": 0.707
+      }
+    },
+    {
+      "name": "Master Air 12k",
+      "category": "Mastering",
+      "description": "+1 dB above 12 kHz. Set the 12 kHz lift by ear.",
+      "basis": "§6 mix bus: air with a shelf near 16 kHz, about 1 dB",
+      "tags": [
+        "mastering",
+        "air"
+      ],
+      "values": {
+        "b2.on": 0,
+        "b3.on": 0,
+        "b4.on": 0,
+        "b5.on": 1,
+        "b5.type": 2,
+        "b5.freq": 12000,
+        "b5.gain": 1.5,
+        "b5.q": 0.707
+      }
+    },
+    {
+      "name": "Tidy Low End",
+      "category": "Mastering",
+      "description": "HP 25 Hz; −1.5 dB at 200 Hz. Sweep the 200 Hz cut to the problem.",
+      "basis": "§6 low end: subsonics out, a small cut in the boom region that clouds the kick and bass",
+      "tags": [
+        "mastering",
+        "low end"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 25,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 200,
+        "b2.gain": -1.5,
+        "b2.q": 1.0,
+        "b3.on": 0,
+        "b4.on": 0,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Room Mode 50 Hz",
+      "category": "Test & Alignment",
+      "description": "−6 dB at 50 Hz. Sweep the 50 Hz cut to the problem.",
+      "basis": "§10 room modes: cut the peak with a narrow bell (room modes have a Q of 5-15); don't fill dips",
+      "tags": [
+        "room",
+        "mode",
+        "monitoring"
+      ],
+      "values": {
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 50,
+        "b2.gain": -6,
+        "b2.q": 8.0,
+        "b3.on": 0,
+        "b4.on": 0,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Two Room Modes",
+      "category": "Test & Alignment",
+      "description": "−5 dB at 45 Hz; −4 dB at 90 Hz. Sweep the 45 Hz cut to the problem.",
+      "basis": "§10 room modes: narrow cuts on peaks (axial modes repeat at whole multiples)",
+      "tags": [
+        "room",
+        "mode",
+        "monitoring"
+      ],
+      "values": {
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 45,
+        "b2.gain": -5,
+        "b2.q": 7.0,
+        "b3.on": 1,
+        "b3.type": 0,
+        "b3.freq": 90,
+        "b3.gain": -4,
+        "b3.q": 7.0,
+        "b4.on": 0,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Speaker Near a Wall",
+      "category": "Test & Alignment",
+      "description": "−3 dB below 150 Hz. Sweep the 150 Hz cut to the problem.",
+      "basis": "§10 below the Schroeder frequency the room governs the bass; a broad cut for boundary gain",
+      "tags": [
+        "room",
+        "monitoring"
+      ],
+      "values": {
+        "b2.on": 1,
+        "b2.type": 1,
+        "b2.freq": 150,
+        "b2.gain": -3,
+        "b2.q": 0.707,
+        "b3.on": 0,
+        "b4.on": 0,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "House Curve Tilt",
+      "category": "Test & Alignment",
+      "description": "0 dB at 100 Hz; −3 dB at 1 kHz; −6 dB at 10 kHz. Sweep the 10 kHz cut to the problem.",
+      "basis": "§10 target curves: listeners prefer an in-room response falling gently, about 6 dB from 100 Hz to 10 kHz",
+      "tags": [
+        "room",
+        "target",
+        "monitoring"
+      ],
+      "values": {
+        "b2.on": 1,
+        "b2.type": 2,
+        "b2.freq": 700,
+        "b2.gain": -4.5,
+        "b2.q": 0.5,
+        "b3.on": 0,
+        "b4.on": 0,
+        "b5.on": 1,
+        "b5.type": 2,
+        "b5.freq": 9000,
+        "b5.gain": -2.5,
+        "b5.q": 0.7
+      }
+    },
+    {
+      "name": "Cinema Mix at Home",
+      "category": "Post & Dialogue",
+      "description": "0 dB at 2 kHz; −4 dB at 10 kHz. Sweep the 10 kHz cut to the problem.",
+      "basis": "§10 X-curve: a mix balanced on a falling cinema curve plays bright at home; about 3-5 dB less at 10 kHz",
+      "tags": [
+        "cinema",
+        "film",
+        "playback"
+      ],
+      "values": {
+        "b2.on": 0,
+        "b3.on": 0,
+        "b4.on": 1,
+        "b4.type": 2,
+        "b4.freq": 7000,
+        "b4.gain": -5,
+        "b4.q": 0.7,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Ring-Out Notches",
+      "category": "Utility",
+      "description": "−6 dB at 250 Hz; −6 dB at 2.5 kHz. Sweep the 250 Hz cut to the problem.",
+      "basis": "§10 ringing out: pull down the ringing frequencies with narrow filters; broad filters to tune, narrow to fix",
+      "tags": [
+        "live",
+        "feedback"
+      ],
+      "values": {
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 250,
+        "b2.gain": -6,
+        "b2.q": 10.0,
+        "b3.on": 1,
+        "b3.type": 0,
+        "b3.freq": 1000,
+        "b3.gain": -6,
+        "b3.q": 10.0,
+        "b4.on": 1,
+        "b4.type": 0,
+        "b4.freq": 2500,
+        "b4.gain": -6,
+        "b4.q": 10.0,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Hum Notches 50 Hz",
+      "category": "Utility",
+      "description": "Notch 50 Hz; notch 100 Hz; notch 150 Hz; notch 200 Hz; notch 250 Hz. Tune each notch to the hum.",
+      "basis": "§3 mains hum and its harmonics at whole multiples",
+      "tags": [
+        "hum",
+        "repair",
+        "50 Hz"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 5,
+        "b1.freq": 50,
+        "b1.q": 20,
+        "b2.on": 1,
+        "b2.type": 5,
+        "b2.freq": 100,
+        "b2.q": 20,
+        "b3.on": 1,
+        "b3.type": 5,
+        "b3.freq": 150,
+        "b3.q": 20,
+        "b4.on": 1,
+        "b4.type": 5,
+        "b4.freq": 200,
+        "b4.q": 20,
+        "b5.on": 1,
+        "b5.type": 5,
+        "b5.freq": 250,
+        "b5.q": 20
+      }
+    },
+    {
+      "name": "Chest Dip 730 Hz",
+      "category": "Post & Dialogue",
+      "description": "HP 100 Hz; −4 dB at 730 Hz; +5 dB at 5 kHz. Set the 5 kHz lift by ear.",
+      "basis": "§5 chest-worn microphones: the narrow chest boost near 730 Hz; a 5 dB soft lift at 4-6 kHz",
+      "tags": [
+        "dialogue",
+        "lavalier",
+        "post"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 100,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 730,
+        "b2.gain": -4,
+        "b2.q": 6.0,
+        "b3.on": 1,
+        "b3.type": 0,
+        "b3.freq": 5000,
+        "b3.gain": 5,
+        "b3.q": 0.8,
+        "b4.on": 0,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Proximity and Plosives",
+      "category": "Post & Dialogue",
+      "description": "HP 80 Hz; −3 dB at 160 Hz. Sweep the 160 Hz cut to the problem.",
+      "basis": "§4 proximity effect; §5 a steep low cut for plosives",
+      "tags": [
+        "dialogue",
+        "voice-over",
+        "proximity"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 76.6,
+        "b1.q": 0.707,
+        "b1.slope": 5,
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 160,
+        "b2.gain": -3,
+        "b2.q": 0.8,
+        "b3.on": 0,
+        "b4.on": 0,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Hard Telephone Band",
+      "category": "Creative",
+      "description": "HP 300 Hz; LP 3.4 kHz; 0 dB at 1 kHz. Raise HP until it thins, then back off.",
+      "basis": "§5 telephone band 300-3400 Hz with steep edges",
+      "tags": [
+        "dialogue",
+        "telephone",
+        "effect"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 300,
+        "b1.q": 0.707,
+        "b1.slope": 5,
+        "b2.on": 0,
+        "b3.on": 0,
+        "b4.on": 0,
+        "b5.on": 1,
+        "b5.type": 4,
+        "b5.freq": 3400,
+        "b5.q": 0.707,
+        "b5.slope": 5
+      }
+    },
+    {
+      "name": "Radio Announcer",
+      "category": "Broadcast & Delivery",
+      "description": "HP 60 Hz; +2 dB at 120 Hz; −2 dB at 350 Hz; +2.5 dB at 4 kHz; −0.5 dB at 8 kHz. Set the 4 kHz lift by ear.",
+      "basis": "§4 vocal fullness near 120 Hz; §5 presence 3-5 kHz, sibilance kept down",
+      "tags": [
+        "voice-over",
+        "radio",
+        "voice"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 61.4,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 120,
+        "b2.gain": 2,
+        "b2.q": 1.2,
+        "b3.on": 1,
+        "b3.type": 0,
+        "b3.freq": 350,
+        "b3.gain": -2,
+        "b3.q": 1.2,
+        "b4.on": 1,
+        "b4.type": 0,
+        "b4.freq": 4000,
+        "b4.gain": 2.5,
+        "b4.q": 1.0,
+        "b5.on": 1,
+        "b5.type": 0,
+        "b5.freq": 8000,
+        "b5.gain": -1.5,
+        "b5.q": 2.0
+      }
+    },
+    {
+      "name": "Vocal De-Harsh 3k",
+      "category": "Vocals",
+      "description": "−2.5 dB at 3 kHz. Sweep the 3 kHz cut to the problem.",
+      "basis": "§4 vocal presence; a harsh singer loses a little in the upper mids",
+      "tags": [
+        "vocal",
+        "harsh",
+        "repair"
+      ],
+      "values": {
+        "b2.on": 0,
+        "b3.on": 0,
+        "b4.on": 1,
+        "b4.type": 0,
+        "b4.freq": 3000,
+        "b4.gain": -2.5,
+        "b4.q": 1.5,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Sibilance Cut 7.5k",
+      "category": "Vocals",
+      "description": "−3 dB at 7.5 kHz. Sweep the 7.5 kHz cut to the problem.",
+      "basis": "§4 sibilance 7.5-10 kHz (a fixed cut; the Dynamic EQ acts only on the 's')",
+      "tags": [
+        "vocal",
+        "sibilance"
+      ],
+      "values": {
+        "b2.on": 0,
+        "b3.on": 0,
+        "b4.on": 1,
+        "b4.type": 0,
+        "b4.freq": 7500,
+        "b4.gain": -3,
+        "b4.q": 2.0,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Kick Click and Sub",
+      "category": "Drums",
+      "description": "HP 28 Hz; +3 dB at 55 Hz; −4 dB at 500 Hz; +3 dB at 3.5 kHz. Sweep the 500 Hz cut to the problem.",
+      "basis": "§4 kick weight 60-80 Hz, boxiness 400-600 Hz, beater 2.5-5 kHz",
+      "tags": [
+        "kick",
+        "electronic"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 28.9,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 55,
+        "b2.gain": 3,
+        "b2.q": 1.4,
+        "b3.on": 1,
+        "b3.type": 0,
+        "b3.freq": 500,
+        "b3.gain": -4,
+        "b3.q": 1.4,
+        "b4.on": 1,
+        "b4.type": 0,
+        "b4.freq": 3500,
+        "b4.gain": 3,
+        "b4.q": 1.4,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Snare Ring Cut",
+      "category": "Drums",
+      "description": "−6 dB at 700 Hz. Sweep the 700 Hz cut to the problem.",
+      "basis": "§4 snare ring 400-800 Hz; §3 narrow cuts for problems",
+      "tags": [
+        "snare",
+        "repair"
+      ],
+      "values": {
+        "b2.on": 0,
+        "b3.on": 1,
+        "b3.type": 0,
+        "b3.freq": 700,
+        "b3.gain": -6,
+        "b3.q": 6.0,
+        "b4.on": 0,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Sub Bass Drum Bottom",
+      "category": "Bass",
+      "description": "HP 30 Hz; −2 dB at 300 Hz; +2 dB at 1 kHz. Sweep the 300 Hz cut to the problem.",
+      "basis": "§4 808 fundamental 40-100 Hz; §7 hip-hop",
+      "tags": [
+        "sub bass drum",
+        "hip-hop",
+        "bass"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 30,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 300,
+        "b2.gain": -2,
+        "b2.q": 1.0,
+        "b3.on": 1,
+        "b3.type": 0,
+        "b3.freq": 1000,
+        "b3.gain": 2,
+        "b3.q": 1.0,
+        "b4.on": 0,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Bass DI and Amp",
+      "category": "Bass",
+      "description": "HP 32 Hz; +1.5 dB at 70 Hz; −2.5 dB at 250 Hz; +2 dB at 750 Hz. Sweep the 250 Hz cut to the problem.",
+      "basis": "§4 bass guitar: bottom 60-80 Hz, mud 200-300 Hz, pluck 700 Hz-1 kHz",
+      "tags": [
+        "bass",
+        "bass guitar"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 32.6,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 70,
+        "b2.gain": 1.5,
+        "b2.q": 1.0,
+        "b3.on": 1,
+        "b3.type": 0,
+        "b3.freq": 250,
+        "b3.gain": -3,
+        "b3.q": 1.4,
+        "b4.on": 1,
+        "b4.type": 0,
+        "b4.freq": 750,
+        "b4.gain": 2,
+        "b4.q": 1.2,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Fingerpicked Acoustic",
+      "category": "Guitars",
+      "description": "HP 70 Hz; −2 dB at 200 Hz; +1.5 dB at 2.5 kHz; +1.5 dB above 10 kHz. Sweep the 200 Hz cut to the problem.",
+      "basis": "§4 acoustic guitar body near 240 Hz, clarity 2-2.5 kHz",
+      "tags": [
+        "guitar",
+        "acoustic"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 67.7,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 200,
+        "b2.gain": -2,
+        "b2.q": 1.0,
+        "b3.on": 1,
+        "b3.type": 0,
+        "b3.freq": 2500,
+        "b3.gain": 1.5,
+        "b3.q": 1.0,
+        "b4.on": 0,
+        "b5.on": 1,
+        "b5.type": 2,
+        "b5.freq": 10000,
+        "b5.gain": 1.5,
+        "b5.q": 0.707
+      }
+    },
+    {
+      "name": "Piano in a Band",
+      "category": "Keys & Synths",
+      "description": "HP 100 Hz; −2 dB at 400 Hz; +1.5 dB at 3 kHz. Sweep the 400 Hz cut to the problem.",
+      "basis": "§4 piano bottom 80-120 Hz; §6 make room for bass and voice",
+      "tags": [
+        "piano",
+        "keys"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 99.0,
+        "b1.q": 0.707,
+        "b1.slope": 3,
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 400,
+        "b2.gain": -2,
+        "b2.q": 1.0,
+        "b3.on": 1,
+        "b3.type": 0,
+        "b3.freq": 3000,
+        "b3.gain": 1.5,
+        "b3.q": 1.0,
+        "b4.on": 0,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "String Section Smooth",
+      "category": "Strings & Orchestral",
+      "description": "HP 40 Hz; +1 dB at 250 Hz; −3 dB at 8.5 kHz. Sweep the 8.5 kHz cut to the problem.",
+      "basis": "§4 strings: fullness 200-300 Hz, bow scratch 7.5-10 kHz",
+      "tags": [
+        "strings",
+        "orchestral"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 40,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.on": 1,
+        "b2.type": 0,
+        "b2.freq": 250,
+        "b2.gain": 1,
+        "b2.q": 1.0,
+        "b3.on": 0,
+        "b4.on": 1,
+        "b4.type": 0,
+        "b4.freq": 8500,
+        "b4.gain": -3,
+        "b4.q": 1.4,
+        "b5.on": 0
+      }
+    },
+    {
+      "name": "Brass Less Honk",
+      "category": "Strings & Orchestral",
+      "description": "−2.5 dB at 1.5 kHz; −1.5 dB above 9 kHz. Sweep the 1.5 kHz cut to the problem.",
+      "basis": "§4 brass honk 1-3.5 kHz, trumpet and sax nasal 1-3 kHz",
+      "tags": [
+        "brass",
+        "horns"
+      ],
+      "values": {
+        "b2.on": 0,
+        "b3.on": 1,
+        "b3.type": 0,
+        "b3.freq": 1500,
+        "b3.gain": -2.5,
+        "b3.q": 1.4,
+        "b4.on": 0,
+        "b5.on": 1,
+        "b5.type": 2,
+        "b5.freq": 9000,
+        "b5.gain": -1.5,
+        "b5.q": 0.707
+      }
+    },
+    {
+      "name": "Jazz Kit Overheads",
+      "category": "Drums",
+      "description": "HP 40 Hz; +1 dB above 12 kHz. Set the 12 kHz lift by ear.",
+      "basis": "§7 jazz: restraint; keep the natural kit, only the extremes touched",
+      "tags": [
+        "overheads",
+        "jazz"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 40,
+        "b1.q": 0.707,
+        "b1.slope": 1,
+        "b2.on": 0,
+        "b3.on": 0,
+        "b4.on": 0,
+        "b5.on": 1,
+        "b5.type": 2,
+        "b5.freq": 12000,
+        "b5.gain": 1,
+        "b5.q": 0.707
+      }
+    },
+    {
+      "name": "Concert Hall Pair",
+      "category": "Recording & Mics",
+      "description": "HP 30 Hz; −3.5 dB at 18 kHz. Raise HP until it thins, then back off.",
+      "basis": "§7 classical: EQ minimal and subtle, gentle filters at the extremes",
+      "tags": [
+        "classical",
+        "orchestral"
+      ],
+      "values": {
+        "b1.on": 1,
+        "b1.type": 3,
+        "b1.freq": 30,
+        "b1.q": 0.707,
+        "b1.slope": 0,
+        "b2.on": 0,
+        "b3.on": 0,
+        "b4.on": 0,
+        "b5.on": 1,
+        "b5.type": 4,
+        "b5.freq": 18000,
+        "b5.q": 0.707,
+        "b5.slope": 0
       }
     }
   ]

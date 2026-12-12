@@ -134,7 +134,7 @@ Notes:
 - **Ringing out a PA or monitors.** Bring the gain up until a tone rings, pull that band down on the graphic, and repeat. This typically gains 3–9 dB before feedback. Use broad filters to tune, narrow ones to fix. [Yamaha Hub; Sweetwater; Guitar Center; ProSoundWeb]
 - **Loudness compensation.** At low listening levels the ear loses bass, and some treble, relative to the midrange (ISO 226). A "loudness" curve raises both ends for quiet playback. [Wikipedia "Equal-loudness contour"; Wikipedia "Loudness compensation"; SAE 2009-01-0958]
 
-## 12. Stereo: mid-side, width and spot microphones (for `spatial.ms`, `master.imager`, `spatial.spot`)
+## 11. Stereo: mid-side, width and spot microphones (for `spatial.ms`, `master.imager`, `spatial.spot`)
 
 - **Mid-side and width.** Mid is the sum, side the difference; decoding is L = M + S, R = M − S. Width is the side's level against the mid:
   - no side is mono;
@@ -153,27 +153,39 @@ Notes:
   - When to delay: consider it once a section is more than about 4 m from the main pair. Delaying a little longer than the straight path is a known refinement, to account for early reflections. [DPA Mic University, multimiking a classical orchestra]
   - Temperature: the speed of sound rises with it (about 331 m/s at 0 °C plus 0.6 m/s per °C), which the Spot Aligner takes as a setting. [McGill thesis on time-delay compensation]
 
-## 13. What the presets take from this, and how group 117 checks it
+## 12. What the presets take from this, and how group 117 checks it
 
-**Each description ends with its measurable claims** (each as described in §1), which group 117 reads and measures:
-- **A cut or boost:** "−3 dB at 400 Hz", the curve at that frequency.
-- **A shelf:** "+2 dB shelf from 10 kHz", half the gain at that frequency and the full gain two octaves beyond it.
-- **A pass filter:** "high-pass at 90 Hz", 3 dB down there.
-- **A notch:** "notch at 60 Hz", at least 20 dB down there.
-- **For the Dynamic EQ, a moving band:** "−6 dB at 7 kHz when loud".
-- **For the Match EQ:** the amount, the range and the limits.
+**Each description's first sentence is its claims,** separated by semicolons (at most 140 characters with the advice that follows):
 
-**How it is measured.** Each claim is measured with a swept sine through the plug-in and must hold within 0.5 dB. The strips' level at −18 dBFS RMS pink noise must stay within ±1 dB of the input unless the description says "level −N dB".
+| Claim | What group 117 measures |
+|---|---|
+| "HP 90 Hz", "LP 10 kHz" | 3 dB down at that frequency |
+| "notch 60 Hz" | at least 20 dB down there |
+| "−2.5 dB at 300 Hz" | the curve at that frequency |
+| "+2 dB above 10 kHz", "−3 dB below 150 Hz" | a shelf: half its gain there, all of it two octaves on (25 Hz to 16 kHz) |
+| "−6 dB at 7.5 kHz when loud" (Dynamic EQ) | a −6 dBFS tone; the other claims at −60 dBFS |
+| "level −2 dB" (strips) | pink noise from 20 Hz at −18 dBFS RMS, out against in; unity when not stated |
+| "40% of the difference, 80 Hz to 12 kHz, at most 9 dB" (Match EQ) | a known tilt between the spectra: the amount, the range, nothing an octave outside |
+| "mid 0 dB; side +3 dB" (MS Encoder) | a pure mid tone and a pure side tone |
+| "mono below 120 Hz", "side −2 dB at 2 kHz" (Imager) | a side-only tone |
+| "L 11.7 ms; R 12.9 ms; R −1.5 dB" (Spot Aligner) | an impulse for each delay, a 200 Hz tone for each level |
+
+**Tolerances:** within 0.5 dB on a stepped sine sweep (the strips with their dynamics off for the curve), 1 dB for a strip's level, 0.1 ms for a delay. Items without a frequency (a ratio, "auto gain") are information.
+
+**Where the numbers came from:** every claimed gain is the curve's own value at that frequency, rounded to 0.5 dB. A filter's setting was solved so that the whole curve is 3 dB down at the claimed frequency. The Desk's thresholds were tuned until its dynamics alone hold the level; a Desk preset whose EQ moves the level states it.
 
 **What each plug-in gets:**
-- **Parametric, Precision and Channel Strip EQ:** instrument and voice presets (§4, §5), genre and bus presets (§6, §7), and corrective presets (hum, rumble, telephone, lavalier, X-curve; §5, §10).
-- **Graphic EQ:** octave-band versions of the broad shapes: tilts, loudness, telephone band, X-curve, house curve, mid cuts (§6, §10).
-- **Passive EQ:** the low-end technique at its four frequencies, air and soften moves (§8).
-- **Dynamic EQ:** de-essing, plosive and proximity control, resonance and harshness only when loud (§5, §9).
-- **Match EQ:** partial matches for dialogue (10–40%), reference matching for mixes (25% or less), and full matches (§5, §6).
-- **Desk, Desk EQ and Desk Dynamics:** console channel settings by source (§9 with §4).
+- **Parametric, Precision and Channel Strip EQ:** instrument and voice settings (§4, §5), genre and bus settings (§6, §7), and repairs: hum, rumble, telephone, chest microphone, room modes, cinema playback (§5, §10).
+- **Graphic EQ:** broad octave shapes: tilts, loudness, radio, house curves, a wedge's starting point (§6, §10).
+- **Passive EQ:** the low-end technique at its settings, air and soften moves (§8).
+- **Dynamic EQ:** de-essing, plosives, proximity and resonances only when loud (§5, §9).
+- **Match EQ:** partial matches for dialogue (10-60%), reference matching for mixes (25-50%), full matches (§5, §6).
+- **Desk and its modules:** console channel settings by source (§9 with §4).
+- **MS Encoder, Imager and Spot Aligner:** mid-side width, mono bass and the top's width, and spot delays by geometry (§11).
 
----
+**Two behaviours noted for the main line:**
+- **The EQs' 18 dB/oct pass filter is not Butterworth.** The section Q for order 3 is 0.577 where 1.0 is Butterworth, so it is 7.8 dB down at its frequency. No new preset uses that slope; "Mastering Polish" (the base's) does, and its description states what it measures.
+- **The Passive EQ's attenuation is deeper than its boost** (17.5 dB to 13.5 dB at full). Equal settings net a small cut at the very bottom, where published units show a lift. The presets set Boost about 1.3 times Atten.
 
 ## Sources
 
