@@ -233,6 +233,9 @@ jobs:
             true                                                  # no crash logs is the good case (set -e)
           } > robot.txt 2>&1
           tail -120 robot.txt
+          # lane D's diagnostic branch: every robot's failures by name, and the MIDI robot's headphones and monitor-section steps
+          for r in fm menus chaos own midi scribble; do echo "== $r failures:"; grep -E "^FAIL" "$RUNNER_TEMP/robot-$r/robot-report.txt" 2>/dev/null | cut -c1-400 || true; done
+          echo "== midi: monitor section and headphones steps:"; grep -E "Monitor section|Headphones|robot midi done" "$RUNNER_TEMP/robot-midi/robot-report.txt" 2>/dev/null | cut -c1-400 || true
           test $FM -eq 0 && test $MN -eq 0 && test $CH -eq 0 && test $OP -eq 0 && test $SC -eq 0 && test $MI -eq 0
 
       - name: Robot screenshots
