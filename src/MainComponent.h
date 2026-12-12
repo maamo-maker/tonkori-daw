@@ -51,6 +51,7 @@
 #include "ui/VideoView.h"
 #include "ui/ImmersiveLoadTest.h"
 #include "PluginScanner.h"
+#include "exchange/Mxf.h"
 #include "model/GainLine.h"
 #include "model/Takes.h"
 #include "model/TrackOrder.h"
@@ -198,6 +199,12 @@ namespace Cmd
     enum : juce::CommandID
     {
         showRecorders = 0x5800, runRecorders, exportDsd, fieldExpand, fieldExpandByNumber, fieldMatches, fieldFolder
+    };
+
+    // Interchange (lane C): numbered on their own, so commands added to the list above never collide with them
+    enum : juce::CommandID
+    {
+        importEdl = 0x5900, importFcpXml, importAdl, exportEdl, exportXmeml, exportFcpxml, exportAdl, exportAafMediaComposer, exportMixMxf
     };
     // MIDI learn and MIDI clock out (lane D, Build 52): numbered on their own, as lane B's are
     enum : juce::CommandID
@@ -444,7 +451,16 @@ private:
     void showSyncSettings();                              // MainSync.inc
     juce::String syncStatusText() const;
     void exportAaf (bool omf = false);                    // MainExchange.inc (AAF and OMF)
-    void exportAafFile (const juce::File& file, bool embed, int sampleRate, bool omf = false);
+    void exportAafFile (const juce::File& file, bool embed, int sampleRate, bool omf = false, bool mediaComposer = false);
+    // Interchange (lane C, MainInterchange.inc): CMX EDL, Final Cut XML, AES31 ADL, MXF and the AAF for Media Composer
+    enum class ListFormat { edl, xmeml, fcpxml, adl };
+    void importList (ListFormat);
+    void importListFile (const juce::File&);
+    void exportList (ListFormat);
+    void exportListFile (const juce::File&, ListFormat, bool copyMedia);
+    void exportAafForMediaComposer();
+    void exportMixMxf();
+    void exportMixMxfTo (const juce::File& folder, const juce::String& name);
     void verifyDdp();
     void burnCd();
     std::unique_ptr<tonkori::midiedit::MidiEditorWindow> midiEditorWindow;

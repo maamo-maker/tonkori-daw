@@ -612,6 +612,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
+// lane C: interchange (groups 95 and 96)
+#include "InterchangeTests.inc"
 // lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
 #include "MidiControlTests.inc"
 #include "StabilityTests.inc"            // lane D: stability (groups 113 and 114)
@@ -1100,10 +1102,25 @@ int main (int argc, char* argv[])
                 stabilitytest::tests (engine, dir, 114);
             }
         };
+        // lane C: interchange
+        auto interchangeGroups = [&] (bool all)
+        {
+            if (all || only.contains ("95"))
+            {
+                std::cout << "[95] Interchange lists: CMX EDL, FCP 7 XML, FCPXML and AES31 ADL written and read back, every clip within one sample; other applications' lists read" << std::endl;
+                interchangetest::listTests (engine, dir);
+            }
+            if (all || only.contains ("96"))
+            {
+                std::cout << "[96] MXF audio and the AAF for Media Composer: OP-Atom written and read bit for bit, the AAF's mobs named by the MXF UMIDs, read back within one sample" << std::endl;
+                interchangetest::mxfTests (engine, dir);
+            }
+        };
         if (! only.isEmpty())
         {
             fxGroups (false);
             recDsdGroups (false);
+            interchangeGroups (false);
             midiControlGroups (false);
             stabilityGroups (false);
             if (only.contains ("97")) { std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl; musicxmltest::tests (engine, dir); }
@@ -1161,6 +1178,7 @@ int main (int argc, char* argv[])
         tempoWarpTests (engine, dir);
         fxGroups (true);
         recDsdGroups (true);
+        interchangeGroups (true);
         midiControlGroups (true);
         stabilityGroups (true);
         std::cout << "[97] MusicXML: scores written and read back note for note, other applications' files, a session through MusicXML" << std::endl;

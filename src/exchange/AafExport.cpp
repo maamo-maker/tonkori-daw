@@ -1,4 +1,5 @@
 #include "AafExport.h"
+#include "Mxf.h"
 #include "AafWriter.h"
 #include "Omf.h"
 #include "../model/ClipFades.h"
@@ -367,7 +368,31 @@ namespace
         juce::int64 frames = 0, needed = 0;  // at the export rate
         bool offline = false;
         MobId master = MobId::make(), sourceMob = MobId::make();
+        bool mxf = false;                    // Media Composer: the media is an OP-Atom MXF file
+        juce::uint32 slot = 1;               // the media's track in its master and source mobs (an MXF's own track ID)
     };
+
+    /** An MXF package UMID as FFmpeg reports it ("0x" + 64 hex digits, in the file's byte order) as an
+        AAF MobID: label, length and instance as they are; the material number as an AUID stored
+        little-endian, Avid's half-swapped SMPTE form kept (as pyaaf2 and the AAF SDK read UMIDs). */
+    bool mobIdFromUmid (const juce::String& text, MobId& out)
+    {
+        auto hex = text.trim().toLowerCase();
+        if (hex.startsWith ("0x")) hex = hex.substring (2);
+        hex = hex.removeCharacters (".-");
+        if (hex.length() != 64 || ! hex.containsOnly ("0123456789abcdef")) return false;
+        uint8_t u[32];
+        for (int i = 0; i < 32; ++i) u[i] = (uint8_t) hex.substring (i * 2, i * 2 + 2).getHexValue32();
+        for (int i = 0; i < 16; ++i) out.b[(size_t) i] = u[i];
+        const uint8_t* m = u + 16;
+        const bool halfSwapped = u[11] == 0x00 && m[0] == 0x06 && m[1] == 0x0E && m[2] == 0x2B && m[3] == 0x34 && m[4] == 0x7F && m[5] == 0x7F;
+        const uint8_t* d123 = halfSwapped ? m + 8 : m;       // Data1 (4), Data2 (2), Data3 (2), big-endian in the UMID
+        const uint8_t* d4 = halfSwapped ? m : m + 8;
+        const int order[8] { 3, 2, 1, 0, 5, 4, 7, 6 };
+        for (int i = 0; i < 8; ++i) out.b[(size_t) (16 + i)] = d123[order[i]];
+        for (int i = 0; i < 8; ++i) out.b[(size_t) (24 + i)] = d4[i];
+        return true;
+    }
 
     struct Source
     {
@@ -605,24 +630,41 @@ namespace
             dataDef (id::soundData, "Sound");
 
             auto master = mob ("MasterMob", m.master, m.name);
-            timelineSlot (*master, 1, m.name, 1, rate, 1, sourceClip (&m.sourceMob, 1, 0, m.frames));
+            timelineSlot (*master, m.slot, m.name, 1, rate, 1, sourceClip (&m.sourceMob, m.slot, 0, m.frames));
 
             auto src = mob ("SourceMob", m.sourceMob, m.locatorFile.getFileName());
-            auto d = f.create ("WAVEDescriptor");
-            f.set (*d, "SampleRate", enc::rational (rate, 1));
-            f.set (*d, "Length", enc::i64 (m.frames));
-            f.setWeak (*d, "ContainerFormat", key (id::aafContainer));
-            f.set (*d, "Summary", wavHeader (m.format, m.frames));
-            if (! embed || m.offline)
+            Ptr d;
+            if (m.mxf)
+            {
+                // MXF media, as Media Composer describes its own: PCM, found by its UMID (the locator is a hint)
+                const int bits = m.format.bits <= 16 ? 16 : 24;
+                d = f.create ("PCMDescriptor");
+                f.set (*d, "SampleRate", enc::rational (rate, 1));
+                f.set (*d, "Length", enc::i64 (m.frames));
+                f.set (*d, "AudioSamplingRate", enc::rational (rate, 1));
+                f.set (*d, "Channels", enc::u32 (1));
+                f.set (*d, "QuantizationBits", enc::u32 ((juce::uint32) bits));
+                f.set (*d, "BlockAlign", enc::u32 ((juce::uint32) (bits / 8)));
+                f.set (*d, "AverageBPS", enc::u32 ((juce::uint32) (rate * bits / 8)));
+            }
+            else
+            {
+                d = f.create ("WAVEDescriptor");
+                f.set (*d, "SampleRate", enc::rational (rate, 1));
+                f.set (*d, "Length", enc::i64 (m.frames));
+                f.setWeak (*d, "ContainerFormat", key (id::aafContainer));
+                f.set (*d, "Summary", wavHeader (m.format, m.frames));
+            }
+            if (! embed || m.offline || m.mxf)
             {
                 auto loc = f.create ("NetworkLocator");
                 f.set (*loc, "URLString", enc::utf16 (fileUrl (m.locatorFile)));
                 f.append (*d, "Locator", loc);
             }
             f.setStrong (*src, "EssenceDescription", d);
-            timelineSlot (*src, 1, {}, 1, rate, 1, sourceClip (nullptr, 0, 0, m.frames));
+            timelineSlot (*src, m.slot, {}, 1, rate, 1, sourceClip (nullptr, 0, 0, m.frames));
 
-            if (embed && ! m.offline)
+            if (embed && ! m.offline && ! m.mxf)
             {
                 auto ed = f.create ("EssenceData");
                 f.set (*ed, "MobID", enc::mobId (m.sourceMob));
@@ -875,7 +917,7 @@ namespace
                             }
                         }
 
-                        Ptr segment = b.sourceClip (&m.master, 1, p.offset, len);
+                        Ptr segment = b.sourceClip (&m.master, m.slot, p.offset, len);
                         if (! p.line.empty()) segment = b.gainLine (segment, len, p.line);
                         if (std::abs (p.clip->gainDb) > 1.0e-4) segment = b.gain (segment, len, juce::Decibels::decibelsToGain (p.clip->gainDb, -1000.0));
                         if (p.clip->muted) segment = b.muted (segment, len);
@@ -1347,10 +1389,19 @@ namespace
 }
 
 //==============================================================================
+bool aafMobIdFromUmid (const juce::String& umid, std::array<uint8_t, 32>& out)
+{
+    MobId m;
+    if (! mobIdFromUmid (umid, m)) return false;
+    out = m.b;
+    return true;
+}
+
 bool AafExporter::run (const std::function<bool (double)>& progress)
 {
     report = {};
-    const int rate = juce::jmax (8000, options.sampleRate);
+    const bool mc = options.mediaComposer && options.format == AafExportOptions::Format::aaf;
+    const int rate = mc ? 48000 : juce::jmax (8000, options.sampleRate);      // OP-Atom MXF audio is 48 kHz
     const auto& tcRate = tc::rate (options.rateIndex);
     const auto tcFrames = juce::jmax ((juce::int64) 0, tc::framesFromSeconds (options.timecodeStartSeconds, tcRate));
     // the timecode track starts on a frame; clips keep their exact place relative to the session's start
@@ -1359,8 +1410,9 @@ bool AafExporter::run (const std::function<bool (double)>& progress)
 
     const auto dest = options.destination;
     const auto destName = dest.getFileNameWithoutExtension();
-    report.mediaFolder = dest.getSiblingFile (destName + " Media");
-    const auto workFolder = options.embedMedia ? dest.getSiblingFile ("." + destName + " media (writing)") : report.mediaFolder;
+    report.mediaFolder = mc ? dest.getSiblingFile ("Avid MediaFiles").getChildFile ("MXF").getChildFile (juce::File::createLegalFileName (destName))
+                            : dest.getSiblingFile (destName + " Media");
+    const auto workFolder = (options.embedMedia || mc) ? dest.getSiblingFile ("." + destName + " media (writing)") : report.mediaFolder;
     const bool createdFolder = ! workFolder.isDirectory();
     std::vector<juce::File> written;
 
@@ -1368,7 +1420,7 @@ bool AafExporter::run (const std::function<bool (double)>& progress)
     {
         report.error = why;
         for (auto& w : written) w.deleteFile();
-        if (createdFolder || options.embedMedia) workFolder.deleteRecursively();
+        if (createdFolder || options.embedMedia || mc) workFolder.deleteRecursively();
         return false;
     };
 
@@ -1444,7 +1496,7 @@ bool AafExporter::run (const std::function<bool (double)>& progress)
     // 2. write the media: one pass per source, all its channels at once
     juce::int64 totalWork = 1, done = 0;
     for (auto& [k, s] : sources) totalWork += juce::jmax ((juce::int64) 0, s.length);
-    const double mediaShare = options.embedMedia ? 0.6 : 0.9;
+    const double mediaShare = options.embedMedia ? 0.6 : (mc ? 0.5 : 0.9);
 
     if (! workFolder.isDirectory() && ! workFolder.createDirectory())
         return fail ("can't create the folder " + workFolder.getFullPathName());
@@ -1540,6 +1592,35 @@ bool AafExporter::run (const std::function<bool (double)>& progress)
         for (auto i : s.media) if (media[i].offline) media[i].frames = juce::jmax ((juce::int64) 1, media[i].needed);
     }
 
+    // Media Composer: every media channel as an OP-Atom MXF, its mobs named by the MXF's own UMIDs
+    if (mc)
+    {
+        if (! report.mediaFolder.isDirectory() && ! report.mediaFolder.createDirectory())
+            return fail ("can't create the folder " + report.mediaFolder.getFullPathName());
+        int n = 0;
+        report.mediaBytes = 0;
+        for (auto& m : media)
+        {
+            m.mxf = true;
+            m.slot = 2;                                  // FFmpeg's OP-Atom audio track (1 is its timecode track)
+            const auto mxfFile = report.mediaFolder.getChildFile (juce::File::createLegalFileName (m.name) + ".mxf");
+            m.locatorFile = mxfFile;
+            if (m.offline) continue;
+            exchange::mxf::Written w;
+            const auto r = exchange::mxf::writeOpAtom (m.file, 0, mxfFile, m.name, "00:00:00:00", tcRate.num, tcRate.den,
+                                                       m.format.bits <= 16 && ! m.format.isFloat ? 16 : 24, w,
+                                                       [&] (double p) { return ! progress || progress (mediaShare + (0.95 - mediaShare) * (n + p) / (double) media.size()); });
+            if (r.failed()) return fail (r.getErrorMessage() == "cancelled" ? juce::String ("cancelled") : "couldn't write " + mxfFile.getFileName() + ": " + r.getErrorMessage());
+            written.push_back (mxfFile);
+            if (! mobIdFromUmid (w.materialUmid, m.master) || ! mobIdFromUmid (w.fileUmid, m.sourceMob))
+                return fail ("the MXF written for " + m.name + " has no UMID Tonkori can read");
+            report.mediaBytes += mxfFile.getSize();
+            ++n;
+        }
+        report.notes.add ("The media is OP-Atom MXF at 48 kHz in \"" + report.mediaFolder.getParentDirectory().getParentDirectory().getFileName() + "\": "
+                          "copy that Avid MediaFiles folder to the top level of a drive Media Composer uses (or export to the top of a drive), then import the AAF");
+    }
+
     for (auto& m : media) if (m.offline) ++report.offline;
     if (report.offline > 0)
         report.notes.add (juce::String (report.offline) + " media channel" + (report.offline == 1 ? " was" : "s were")
@@ -1567,6 +1648,7 @@ bool AafExporter::run (const std::function<bool (double)>& progress)
         report.mediaFolder = juce::File();
         report.mediaBytes = dest.getSize();
     }
+    if (mc) workFolder.deleteRecursively();                 // the WAVs the MXF files were made from
     for (auto& [note, n] : snap->counts) report.notes.add (juce::String (n) + " " + note);
     report.ok = true;
     return true;

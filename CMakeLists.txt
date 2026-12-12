@@ -53,6 +53,11 @@ set(TONKORI_ENGINE_SOURCES
     src/exchange/Bento.cpp
     src/exchange/Omf.cpp
     src/exchange/OmfImport.cpp
+    src/exchange/TimelineSession.cpp
+    src/exchange/Edl.cpp
+    src/exchange/FcpXml.cpp
+    src/exchange/Adl.cpp
+    src/exchange/Mxf.cpp
     src/sync/SyncController.cpp
     src/stems/Separator.cpp
     src/speech/Recognizer.cpp
