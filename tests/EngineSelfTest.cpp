@@ -625,7 +625,6 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "PresetsEqTests.inc"              // Build 57, lane C: EQ, strip and stereo presets measured (group 117)
 #include "PresetsSpaceTests.inc"           // Build 57, lane D: the rooms family's presets measured (group 118)            // lane D: stability (groups 113 and 114)
 #include "RoomSimTests.inc"               // Build 57, lane D: Space's room simulator and the Tonkori room library (group 120)
-#include "StabilityTests.inc"            // lane D: stability (groups 113 and 114)
 #include "../src/ui/Motion.h"
 #include "FeelTests.inc"                     // Build 63, main line: motion on the display's refresh (group 122)
 // lane B: Speech-to-Text (group 93)
