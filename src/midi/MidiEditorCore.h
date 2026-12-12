@@ -257,9 +257,14 @@ namespace tonkori::midiedit
             return std::find (st.begin(), st.end(), pc) != st.end();
         }
 
+        // Build 63: the playhead as drawn this display frame (its glide, ui/Motion.h); below 0 when stopped
+        double drawnPlayhead = -1.0;
+
         double playheadEditBeat() const
         {
-            return edit.tempoSequence.toBeats (edit.getTransport().getPosition()).inBeats();
+            auto& t = edit.getTransport();
+            const auto pos = t.isPlaying() && drawnPlayhead >= 0.0 ? te::TimePosition::fromSeconds (drawnPlayhead) : t.getPosition();
+            return edit.tempoSequence.toBeats (pos).inBeats();
         }
 
     private:
