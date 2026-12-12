@@ -411,6 +411,15 @@ namespace
             { Cmd::windowConfigStore1 + 8,  "Store Window Configuration 9",  "Window", {} },
             { Cmd::windowConfigRecall1 + 9, "Recall Window Configuration 10", "Window", {} },
             { Cmd::windowConfigStore1 + 9,  "Store Window Configuration 10",  "Window", {} },
+
+            // Video (Build 57)
+            { Cmd::videoTracksWindow,     "Video Tracks...",                "View", {} },
+            { Cmd::videoUniverse,         "Video Universe",                 "View", {} },
+            { Cmd::videoMonitor,          "Video Monitor",                  "View", {} },
+            { Cmd::newVideoTrack,         "New Video Track",                "Track", {} },
+            { Cmd::addVideoClip,          "Add Video Clip at Playhead...",  "Track", {} },
+            { Cmd::splitVideoClip,        "Split Video Clip at Playhead",   "Edit", {} },
+            { Cmd::exportBroadcastMxf,    "Export Broadcast MXF (IMX, DNxHD 440)...", "File", {} },
             // Tonkori Immersive phase 6 (Build 54, lane B)
             { Cmd::immersiveMonitorSection, "Tonkori Immersive Monitor Section", "Window", {} },
         };
@@ -664,6 +673,7 @@ MainComponent::~MainComponent()
     pluginService = nullptr;
     loudnessWindow = nullptr;
     videoWindow = nullptr;
+    closeVideoTrackWindows();
     closeImmersiveMonitorSection();
     markerWindow = nullptr;
     cdWindow = nullptr;
@@ -827,6 +837,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     arrange = nullptr;
     toolbar = nullptr;
     videoWindow = nullptr;
+    closeVideoTrackWindows();
     closeImmersiveMonitorSection();
     markerWindow = nullptr;
     cdWindow = nullptr;
@@ -929,6 +940,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     if (const auto said = tonkori::immersive::scene::unreadableMessage (*edit, 0); said.isNotEmpty())
         statusBar.flashMessage (said);
     videoWindow = nullptr;
+    closeVideoTrackWindows();
     closeImmersiveMonitorSection();
     markerWindow = nullptr;
     cdWindow = nullptr;
@@ -7087,6 +7099,9 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::midiClockOut:    info.setTicked (midiClockWindow != nullptr && midiClockWindow->isVisible()); break;
         case Cmd::transcriptWindow: info.setTicked (transcriptWindow != nullptr && transcriptWindow->isVisible()); break;
         case Cmd::transcriptLane:  info.setTicked (tonkori::speech::laneShown (*edit)); break;
+        case Cmd::videoTracksWindow: info.setTicked (videoTracksWindow != nullptr && videoTracksWindow->isVisible()); break;
+        case Cmd::videoUniverse:   info.setTicked (videoUniverseWindow != nullptr && videoUniverseWindow->isVisible()); break;
+        case Cmd::videoMonitor:    info.setTicked (videoMonitorWindow != nullptr && videoMonitorWindow->isVisible()); break;
         case Cmd::immersiveMonitorSection: info.setTicked (immersiveMonitorWindow != nullptr && immersiveMonitorWindow->isVisible()); break;
         case Cmd::runRecorders:    info.setTicked (recorderBank.isRunning()); break;
         case Cmd::recLock:         info.setTicked (props().getBoolValue ("tkRecLock", false)); break;
@@ -7228,6 +7243,13 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::fieldExpandByNumber: fieldExpand (tonkori::rec::field::TrackBy::channelNumber); break;
         case Cmd::fieldMatches:  fieldShowMatches(); break;
         case Cmd::fieldFolder:   chooseFieldFolder(); break;
+        case Cmd::videoTracksWindow: showVideoTracks(); break;
+        case Cmd::videoUniverse: showVideoUniverse(); break;
+        case Cmd::videoMonitor:  showVideoMonitor(); break;
+        case Cmd::newVideoTrack: newVideoTrack(); break;
+        case Cmd::addVideoClip:  addVideoClip ({}); break;
+        case Cmd::splitVideoClip: splitVideoAtPlayhead(); break;
+        case Cmd::exportBroadcastMxf: exportBroadcastMxf(); break;
         case Cmd::bgRecSettings: showBackgroundRecordingSettings(); break;
         case Cmd::capture10:     captureLast (10.0); break;
         case Cmd::capture30:     captureLast (30.0); break;
@@ -7891,7 +7913,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSubMenu ("Revert to Backup", backupsMenu());
             m.addSeparator();
             sub (m, "Import", { Cmd::importAudio, Cmd::importMidi, Cmd::importMusicXml, Cmd::importVideo, Cmd::importTracks, Cmd::importAaf, Cmd::importOmf, Cmd::importAdm, Cmd::importBFormat, Cmd::importDdp });
-            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportImmersiveStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportMusicXml, Cmd::exportVideo,
+            sub (m, "Export", { Cmd::exportAudio, Cmd::exportMulti, Cmd::exportDsd, Cmd::exportStems, Cmd::exportImmersiveStems, Cmd::exportClips, Cmd::exportMidi, Cmd::exportMusicXml, Cmd::exportVideo, Cmd::exportBroadcastMxf,
                                 Cmd::exportAaf, Cmd::exportOmf, Cmd::exportAdm, Cmd::exportBFormat, Cmd::exportMarkers, Cmd::exportClipList, Cmd::missingPlugins, Cmd::exportDdp, Cmd::exportCdWav });
             add (m, { Cmd::convertToAmbi });
             sub (m, "CD Mastering", { Cmd::cdWindow, Cmd::showCdStrip, Cmd::exportDdp, Cmd::exportCdWav, Cmd::burnCd, Cmd::importDdp, Cmd::verifyDdp });
@@ -8125,6 +8147,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSeparator();
             }
             add (m, { Cmd::contentBrowser, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            m.addSubMenu ("Video Tracks", videoTracksMenu());
             add (m, { Cmd::immersiveMonitorSection });
             break;
         case 10:  // Help
@@ -8172,6 +8195,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainImmersivePanner.inc"
 #include "MainSoak.inc"
 #include "MainMusicXml.inc"
+#include "MainVideo.inc"
 #include "MainFoldown.inc"
 #include "MainAdm.inc"
 #include "testing/Robot.inc"

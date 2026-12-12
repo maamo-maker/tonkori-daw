@@ -58,6 +58,7 @@ set(TONKORI_ENGINE_SOURCES
     src/speech/Recognizer.cpp
     src/hw/TotalMix.cpp
     src/video/Video.cpp
+    src/video/BroadcastMxf.cpp
     src/fx/FxRegistry.cpp
     src/fx/FxPresets.cpp
     src/fx/FxEq.cpp
