@@ -58,6 +58,109 @@
         "freq": 440,
         "level": -12
       }
+    },
+    {
+      "name": "1 kHz -12 dBFS",
+      "category": "Test & Alignment",
+      "description": "Line-up tone at -12 dBFS.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 1000,
+        "level": -12
+      }
+    },
+    {
+      "name": "997 Hz -20 dBFS",
+      "category": "Test & Alignment",
+      "description": "997 Hz avoids sharing a period with common sample rates; the measurement tone.",
+      "basis": "AES17",
+      "tags": [],
+      "values": {
+        "freq": 997,
+        "level": -20
+      }
+    },
+    {
+      "name": "10 kHz -20 dBFS",
+      "category": "Test & Alignment",
+      "description": "High-frequency tone for checking azimuth and the top of a chain.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 10000,
+        "level": -20
+      }
+    },
+    {
+      "name": "100 Hz -20 dBFS",
+      "category": "Test & Alignment",
+      "description": "Low-frequency tone for checking the bottom of a chain.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 100,
+        "level": -20
+      }
+    },
+    {
+      "name": "40 Hz -20 dBFS",
+      "category": "Test & Alignment",
+      "description": "Very low tone for checking subwoofers and high-pass filters.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 40,
+        "level": -20
+      }
+    },
+    {
+      "name": "Left Only 1 kHz",
+      "category": "Test & Alignment",
+      "description": "Tone on the left channel only, to check routing.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 1000,
+        "level": -18,
+        "ident": 2
+      }
+    },
+    {
+      "name": "Right Only 1 kHz",
+      "category": "Test & Alignment",
+      "description": "Tone on the right channel only, to check routing.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 1000,
+        "level": -18,
+        "ident": 3
+      }
+    },
+    {
+      "name": "Polarity Check 1 kHz",
+      "category": "Test & Alignment",
+      "description": "Right in opposite polarity: a mono sum cancels if the path is wired correctly.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 1000,
+        "level": -18,
+        "ident": 4
+      }
+    },
+    {
+      "name": "Tone Added at -40 dBFS",
+      "category": "Test & Alignment",
+      "description": "A quiet tone added under the programme, to trace a signal through a chain.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "freq": 1000,
+        "level": -40,
+        "mode": 1
+      }
     }
   ]
 }

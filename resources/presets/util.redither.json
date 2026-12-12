@@ -57,6 +57,95 @@
         "bits": 0,
         "shape": 1
       }
+    },
+    {
+      "name": "16-Bit Gentle Shaping",
+      "category": "Mastering",
+      "description": "16 bits with gentle noise shaping: lower audible noise, little energy pushed up high.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "bits": 3,
+        "shape": 2
+      }
+    },
+    {
+      "name": "20-Bit Flat TPDF",
+      "category": "Broadcast & Delivery",
+      "description": "20 bits with flat triangular dither for 20-bit deliveries.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "bits": 1,
+        "shape": 1
+      }
+    },
+    {
+      "name": "24-Bit Truncate",
+      "category": "Test & Alignment",
+      "description": "24 bits without dither, for checking what truncation does. Not for a final master.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "bits": 0,
+        "shape": 0
+      }
+    },
+    {
+      "name": "16-Bit Truncate",
+      "category": "Test & Alignment",
+      "description": "16 bits without dither: hear the distortion dither prevents.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "bits": 3,
+        "shape": 0
+      }
+    },
+    {
+      "name": "16-Bit RPDF",
+      "category": "Test & Alignment",
+      "description": "16 bits with rectangular dither, for comparison with TPDF.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "bits": 3,
+        "shape": 5
+      }
+    },
+    {
+      "name": "16-Bit No Auto-Black",
+      "category": "Mastering",
+      "description": "As CD 16-Bit Moderate, but silence carries dither too.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "bits": 3,
+        "shape": 3,
+        "black": 0
+      }
+    },
+    {
+      "name": "12-Bit Retro Grain",
+      "category": "Creative",
+      "description": "12 bits, flat dither: the grain of early samplers.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "bits": 5,
+        "shape": 1
+      }
+    },
+    {
+      "name": "8-Bit Crunch",
+      "category": "Creative",
+      "description": "8 bits, no dither: harsh, crunchy lo-fi.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "bits": 6,
+        "shape": 0
+      }
     }
   ]
 }

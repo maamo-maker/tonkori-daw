@@ -90,6 +90,182 @@
         "offset": 1,
         "level": -18
       }
+    },
+    {
+      "name": "Pink Noise -18 dBFS",
+      "category": "Test & Alignment",
+      "description": "Pink noise for level and room checks on an -18 dBFS reference.",
+      "basis": "EBU R68",
+      "tags": [],
+      "values": {
+        "wave": 6,
+        "level": -18
+      }
+    },
+    {
+      "name": "Sweep 20 Hz-20 kHz 30 s",
+      "category": "Test & Alignment",
+      "description": "A slower log sweep for room and speaker measurements.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "wave": 7,
+        "freq": 20,
+        "f2": 20000,
+        "dur": 30,
+        "level": -12
+      }
+    },
+    {
+      "name": "Sweep 10 Hz-24 kHz",
+      "category": "Test & Alignment",
+      "description": "A wide log sweep beyond the audible band for high-rate chains.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "wave": 7,
+        "freq": 10,
+        "f2": 24000,
+        "dur": 10,
+        "level": -12
+      }
+    },
+    {
+      "name": "Sine 997 Hz -20 dBFS",
+      "category": "Test & Alignment",
+      "description": "The measurement tone from the generator, so it can sit beside other waveforms.",
+      "basis": "AES17",
+      "tags": [],
+      "values": {
+        "wave": 0,
+        "freq": 997,
+        "level": -20
+      }
+    },
+    {
+      "name": "Triangle 1 kHz",
+      "category": "Test & Alignment",
+      "description": "Triangle wave for checking a chain's slew and clipping.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "wave": 2,
+        "freq": 1000,
+        "level": -12
+      }
+    },
+    {
+      "name": "Sawtooth 110 Hz",
+      "category": "Test & Alignment",
+      "description": "A bright, rich sawtooth for listening to filters.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "wave": 3,
+        "freq": 110,
+        "level": -18
+      }
+    },
+    {
+      "name": "Pulse 10 % 1 kHz",
+      "category": "Test & Alignment",
+      "description": "Narrow pulses for checking transient response.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "wave": 1,
+        "freq": 1000,
+        "level": -12,
+        "width": 10
+      }
+    },
+    {
+      "name": "DC -40 dBFS",
+      "category": "Test & Alignment",
+      "description": "A small DC offset, for checking DC filters and the DC Meter.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "wave": 4,
+        "level": -40
+      }
+    },
+    {
+      "name": "Polarity Pink Noise",
+      "category": "Test & Alignment",
+      "description": "Pink noise with the last channel in opposite polarity: find wiring that flips.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "wave": 6,
+        "level": -20,
+        "invert": 1
+      }
+    },
+    {
+      "name": "LTC 24 fps 01:00",
+      "category": "Test & Alignment",
+      "description": "Timecode at 24 fps from 01:00:00:00.",
+      "basis": "SMPTE ST 12-1",
+      "tags": [],
+      "values": {
+        "wave": 8,
+        "fps": 0,
+        "offset": 1,
+        "level": -18
+      }
+    },
+    {
+      "name": "LTC 25 fps 01:00",
+      "category": "Test & Alignment",
+      "description": "Timecode at 25 fps from 01:00:00:00.",
+      "basis": "SMPTE ST 12-1",
+      "tags": [],
+      "values": {
+        "wave": 8,
+        "fps": 1,
+        "offset": 1,
+        "level": -18
+      }
+    },
+    {
+      "name": "LTC 23.976 fps 01:00",
+      "category": "Test & Alignment",
+      "description": "Timecode at 23.976 fps from 01:00:00:00.",
+      "basis": "SMPTE ST 12-1",
+      "tags": [],
+      "values": {
+        "wave": 8,
+        "fps": 5,
+        "offset": 1,
+        "level": -18
+      }
+    },
+    {
+      "name": "LTC 29.97 NDF 01:00",
+      "category": "Test & Alignment",
+      "description": "Non-drop timecode at 29.97 fps from 01:00:00:00.",
+      "basis": "SMPTE ST 12-1",
+      "tags": [],
+      "values": {
+        "wave": 8,
+        "fps": 3,
+        "offset": 1,
+        "level": -18
+      }
+    },
+    {
+      "name": "LTC 30 fps 01:00",
+      "category": "Test & Alignment",
+      "description": "Timecode at 30 fps from 01:00:00:00.",
+      "basis": "SMPTE ST 12-1",
+      "tags": [],
+      "values": {
+        "wave": 8,
+        "fps": 4,
+        "offset": 1,
+        "level": -18
+      }
     }
   ]
 }

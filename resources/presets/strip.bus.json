@@ -69,6 +69,341 @@
         "l.rel": 200,
         "l.ant": 4
       }
+    },
+    {
+      "name": "Streaming Ceiling -1 dBTP",
+      "category": "Broadcast & Delivery",
+      "description": "True-peak ceiling at -1 dBTP with a medium release for streaming masters.",
+      "basis": "AES TD1008",
+      "tags": [],
+      "values": {
+        "l.thr": -1,
+        "l.rel": 200,
+        "l.ant": 2
+      }
+    },
+    {
+      "name": "Codec Ceiling -2 dBTP",
+      "category": "Broadcast & Delivery",
+      "description": "-2 dBTP leaves room for lossy encoding to overshoot without clipping.",
+      "basis": "EBU Tech 3344 (lower true peak for data-reduced delivery)",
+      "tags": [],
+      "values": {
+        "l.thr": -2,
+        "l.rel": 250,
+        "l.ant": 3
+      }
+    },
+    {
+      "name": "Codec Ceiling -3 dBTP",
+      "category": "Broadcast & Delivery",
+      "description": "-3 dBTP for low-bit-rate encoders, slow and smooth.",
+      "basis": "EBU Tech 3344 (lower true peak for data-reduced delivery)",
+      "tags": [],
+      "values": {
+        "l.thr": -3,
+        "l.rel": 300,
+        "l.ant": 5
+      }
+    },
+    {
+      "name": "Broadcast Ceiling -1 dBTP",
+      "category": "Broadcast & Delivery",
+      "description": "The European broadcast ceiling: -1 dBTP, a slow, gentle limiter.",
+      "basis": "EBU R128",
+      "tags": [],
+      "values": {
+        "l.thr": -1,
+        "l.rel": 250,
+        "l.ant": 4
+      }
+    },
+    {
+      "name": "Broadcast Ceiling -2 dBTP",
+      "category": "Broadcast & Delivery",
+      "description": "The North American broadcast ceiling: -2 dBTP.",
+      "basis": "ATSC A/85",
+      "tags": [],
+      "values": {
+        "l.thr": -2,
+        "l.rel": 200,
+        "l.ant": 4
+      }
+    },
+    {
+      "name": "CD Ceiling -0.3 dBFS",
+      "category": "Mastering",
+      "description": "Sample-peak ceiling just under full scale for a 16-bit CD master; true peak off.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "l.thr": -0.3,
+        "l.tp": 0,
+        "l.rel": 100
+      }
+    },
+    {
+      "name": "Sub Clean-Up 30 Hz",
+      "category": "Mastering",
+      "description": "24 dB/oct high-pass at 30 Hz clears inaudible sub that eats headroom.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 30,
+        "b1.slope": 3
+      }
+    },
+    {
+      "name": "Rumble Filter 20 Hz",
+      "category": "Mastering",
+      "description": "Gentle 12 dB/oct high-pass at 20 Hz: only rumble and DC drift.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 20,
+        "b1.slope": 1
+      }
+    },
+    {
+      "name": "Air Shelf 12k",
+      "category": "Mastering",
+      "description": "+1.5 dB high shelf at 12 kHz: open air on the master.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b4.freq": 12000,
+        "b4.gain": 1.5
+      }
+    },
+    {
+      "name": "Low Shelf Warmth 100 Hz",
+      "category": "Mastering",
+      "description": "+1.5 dB low shelf at 100 Hz: warmth and weight.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b2.freq": 100,
+        "b2.gain": 1.5
+      }
+    },
+    {
+      "name": "Mud Dip 300 Hz",
+      "category": "Mastering",
+      "description": "-1.5 dB at 300 Hz, Q 1.2: clears the low-mid build-up.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b3.freq": 300,
+        "b3.gain": -1.5,
+        "b3.q": 1.2
+      }
+    },
+    {
+      "name": "Harshness Dip 3k",
+      "category": "Mastering",
+      "description": "-1.5 dB at 3 kHz, Q 1.5: softens harsh upper mids.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b3.freq": 3000,
+        "b3.gain": -1.5,
+        "b3.q": 1.5
+      }
+    },
+    {
+      "name": "Presence Lift 4k",
+      "category": "Mastering",
+      "description": "+1 dB broad bell at 4 kHz: presence and intelligibility.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b3.freq": 4000,
+        "b3.gain": 1,
+        "b3.q": 0.8
+      }
+    },
+    {
+      "name": "Smile Curve Gentle",
+      "category": "Mastering",
+      "description": "A dB up at 80 Hz and 10 kHz, half a dB down in the mids.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b2.freq": 80,
+        "b2.gain": 1,
+        "b3.freq": 1000,
+        "b3.gain": -0.5,
+        "b3.q": 0.5,
+        "b4.freq": 10000,
+        "b4.gain": 1
+      }
+    },
+    {
+      "name": "Tilt Brighter",
+      "category": "Mastering",
+      "description": "Shelves at 300 Hz and 3 kHz tilt the balance a dB brighter.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b2.freq": 300,
+        "b2.gain": -1,
+        "b4.freq": 3000,
+        "b4.gain": 1
+      }
+    },
+    {
+      "name": "Tilt Darker",
+      "category": "Mastering",
+      "description": "Shelves at 300 Hz and 3 kHz tilt the balance a dB darker.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b2.freq": 300,
+        "b2.gain": 1,
+        "b4.freq": 3000,
+        "b4.gain": -1
+      }
+    },
+    {
+      "name": "Low-Pass 18k Smooth",
+      "category": "Mastering",
+      "description": "12 dB/oct low-pass at 18 kHz smooths the very top.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b5.on": 1,
+        "b5.freq": 18000,
+        "b5.slope": 1
+      }
+    },
+    {
+      "name": "Bass Tighten",
+      "category": "Bass",
+      "description": "High-pass at 35 Hz, steep, and +1 dB at 60 Hz: tight, focused lows.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 35,
+        "b1.slope": 3,
+        "b2.type": 1,
+        "b2.freq": 60,
+        "b2.gain": 1,
+        "b2.q": 1
+      }
+    },
+    {
+      "name": "Vocal Clarity Master",
+      "category": "Vocals",
+      "description": "+1 dB broad at 2.5 kHz and a little less low shelf: vocals forward in the master.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b3.freq": 2500,
+        "b3.gain": 1,
+        "b3.q": 0.7,
+        "b2.freq": 200,
+        "b2.gain": -0.8
+      }
+    },
+    {
+      "name": "Dialogue Clarity Bus",
+      "category": "Post & Dialogue",
+      "description": "High-pass at 80 Hz, +1.5 dB at 3 kHz, low-pass at 16 kHz, ceiling -2 dBTP.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 80,
+        "b1.slope": 2,
+        "b3.freq": 3000,
+        "b3.gain": 1.5,
+        "b5.on": 1,
+        "b5.freq": 16000,
+        "l.thr": -2
+      }
+    },
+    {
+      "name": "Podcast Delivery -1 dBTP",
+      "category": "Post & Dialogue",
+      "description": "High-pass at 70 Hz and a -1 dBTP ceiling; set the Loudness Check to -16 LUFS.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "b1.on": 1,
+        "b1.freq": 70,
+        "b1.slope": 2,
+        "l.rel": 150
+      }
+    },
+    {
+      "name": "Trailer Bus Loud",
+      "category": "Post & Dialogue",
+      "description": "Fast, hard limiting for loud trailer and promo mixes at -1 dBTP.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "l.rel": 40,
+        "l.vel": 80,
+        "l.off": 2
+      }
+    },
+    {
+      "name": "Gentle Bus Catch",
+      "category": "Mix Bus",
+      "description": "Catches only overs at -0.5 dBTP with a slow release while you mix.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "l.thr": -0.5,
+        "l.rel": 400
+      }
+    },
+    {
+      "name": "Brick-Wall Fast",
+      "category": "Mastering",
+      "description": "Short release with a hard curve: maximum loudness, listen for distortion.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "l.rel": 20,
+        "l.vel": 60,
+        "l.off": 1,
+        "l.curve": 0.5
+      }
+    },
+    {
+      "name": "Smooth Release Curve",
+      "category": "Mastering",
+      "description": "A long, rounded release curve: limiting you do not hear as pumping.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "l.rel": 300,
+        "l.curve": 2.5
+      }
+    },
+    {
+      "name": "Long Look-Ahead 8 ms",
+      "category": "Mastering",
+      "description": "8 ms of look-ahead lets the limiter ease into transients.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "l.ant": 8
+      }
+    },
+    {
+      "name": "EQ Only, No Limiting",
+      "category": "Utility",
+      "description": "The limiter switched off: the strip as a five-band master EQ.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "l.on": 0
+      }
     }
   ]
 }

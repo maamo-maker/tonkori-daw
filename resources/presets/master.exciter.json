@@ -79,6 +79,269 @@
         "x2": 1200,
         "x3": 6000
       }
+    },
+    {
+      "name": "Bass Harmonics Warm",
+      "category": "Bass",
+      "description": "Even harmonics of the bass under 100 Hz so it reads on small speakers.",
+      "basis": "psychoacoustic bass (missing fundamental)",
+      "tags": [],
+      "values": {
+        "a1": 35,
+        "x1": 100
+      }
+    },
+    {
+      "name": "Bass Harmonics Tube",
+      "category": "Bass",
+      "description": "Tube harmonics of the lowest notes under 90 Hz: rounder, a little growl.",
+      "basis": "psychoacoustic bass (missing fundamental)",
+      "tags": [],
+      "values": {
+        "a1": 30,
+        "char": 2,
+        "x1": 90
+      }
+    },
+    {
+      "name": "Phone Speaker Bass",
+      "category": "Bass",
+      "description": "Strong odd harmonics under 160 Hz so the bass line survives a phone speaker.",
+      "basis": "psychoacoustic bass (missing fundamental)",
+      "tags": [],
+      "values": {
+        "a1": 60,
+        "char": 1,
+        "x1": 160
+      }
+    },
+    {
+      "name": "Kick Click Presence",
+      "category": "Drums",
+      "description": "Tube edge between 2 and 6 kHz brings the beater's click forward.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a3": 30,
+        "char": 2,
+        "x2": 2000,
+        "x3": 6000
+      }
+    },
+    {
+      "name": "Snare Crack Edge",
+      "category": "Drums",
+      "description": "Tape harmonics from 1.5 to 5 kHz: a snare that cracks.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a3": 40,
+        "char": 1,
+        "x2": 1500,
+        "x3": 5000
+      }
+    },
+    {
+      "name": "Cymbal Shimmer",
+      "category": "Drums",
+      "description": "Odd harmonics above 8 kHz: shimmer on cymbals and hats.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a4": 30,
+        "char": 1,
+        "x3": 8000
+      }
+    },
+    {
+      "name": "Air 10k Tape",
+      "category": "Mastering",
+      "description": "Tape-style harmonics above 10 kHz: air without a shelf.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a4": 20,
+        "char": 1,
+        "x3": 10000
+      }
+    },
+    {
+      "name": "Silk Top Warm",
+      "category": "Mastering",
+      "description": "Even harmonics above 9 kHz: smooth, silky top.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a4": 18,
+        "x3": 9000
+      }
+    },
+    {
+      "name": "Tube Glow Mids",
+      "category": "Mastering",
+      "description": "Tube harmonics in the mids: glow and density, no extra top.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a2": 25,
+        "a3": 10,
+        "char": 2
+      }
+    },
+    {
+      "name": "Full Band Tape Color",
+      "category": "Mastering",
+      "description": "20 % tape harmonics in every band: colour across the whole master.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a1": 20,
+        "a2": 20,
+        "a3": 20,
+        "a4": 20,
+        "char": 1
+      }
+    },
+    {
+      "name": "Full Band Tube Color",
+      "category": "Mastering",
+      "description": "Tube harmonics in every band, a little less in lows and highs.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a1": 15,
+        "a2": 18,
+        "a3": 18,
+        "a4": 15,
+        "char": 2
+      }
+    },
+    {
+      "name": "Dull Recording Revive",
+      "category": "Mastering",
+      "description": "Upper mids and highs brought back to a dull recording; start lower if it gets brittle.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a3": 30,
+        "a4": 40,
+        "char": 1,
+        "x2": 1500,
+        "x3": 6000
+      }
+    },
+    {
+      "name": "Vocal Presence Tube",
+      "category": "Vocals",
+      "description": "Tube harmonics from 1.5 to 5 kHz for a vocal that sits in front.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a3": 25,
+        "a4": 10,
+        "char": 2,
+        "x2": 1500,
+        "x3": 5000
+      }
+    },
+    {
+      "name": "Vocal Air Tape",
+      "category": "Vocals",
+      "description": "Tape harmonics above 9 kHz: breath and air on a vocal.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a4": 22,
+        "char": 1,
+        "x3": 9000
+      }
+    },
+    {
+      "name": "Acoustic Guitar Sparkle",
+      "category": "Guitars",
+      "description": "Even harmonics on the upper mids and top: strings that sparkle.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a3": 15,
+        "a4": 25,
+        "x3": 6000
+      }
+    },
+    {
+      "name": "Electric Guitar Grit",
+      "category": "Guitars",
+      "description": "Tube harmonics in the mids for grit and bite on electric guitar.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a2": 35,
+        "a3": 25,
+        "char": 2
+      }
+    },
+    {
+      "name": "Piano Bloom",
+      "category": "Keys & Synths",
+      "description": "Even harmonics in the low mids from 200 Hz: a fuller, warmer piano.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a2": 20,
+        "a3": 15,
+        "x1": 200
+      }
+    },
+    {
+      "name": "Synth Lead Bite",
+      "category": "Keys & Synths",
+      "description": "Odd harmonics in the upper mids: a lead that cuts.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a3": 45,
+        "char": 1
+      }
+    },
+    {
+      "name": "Dialogue Intelligibility",
+      "category": "Post & Dialogue",
+      "description": "Gentle even harmonics from 1.5 to 4.5 kHz help words cut through.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a3": 20,
+        "x2": 1500,
+        "x3": 4500
+      }
+    },
+    {
+      "name": "Strings Rosin",
+      "category": "Strings & Orchestral",
+      "description": "Tape harmonics from 2 to 7 kHz and above: bow and rosin on strings.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a3": 20,
+        "a4": 15,
+        "char": 1,
+        "x2": 2000,
+        "x3": 7000
+      }
+    },
+    {
+      "name": "Lo-Fi Saturated Bands",
+      "category": "Creative",
+      "description": "70 % tube in every band: thick, broken-up colour on purpose.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "a1": 70,
+        "a2": 70,
+        "a3": 70,
+        "a4": 70,
+        "char": 2
+      }
     }
   ]
 }

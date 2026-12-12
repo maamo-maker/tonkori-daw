@@ -58,6 +58,368 @@
         "wideOn": 1,
         "wide": 25
       }
+    },
+    {
+      "name": "Transparent Polish",
+      "category": "Mastering",
+      "description": "A dB or so of levelling and a little low-level lift. Raise Amount until you hear it, then back off.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 12,
+        "velocity": 35
+      }
+    },
+    {
+      "name": "Acoustic Master",
+      "category": "Mastering",
+      "description": "Slow, light levelling that keeps a played instrument's dynamics. Watch the meter for 1 to 2 dB.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 18,
+        "velocity": 25
+      }
+    },
+    {
+      "name": "Jazz and Folk Finish",
+      "category": "Mastering",
+      "description": "Very slow and light: the room and the touch stay; only the loudest swells are eased.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 15,
+        "velocity": 20
+      }
+    },
+    {
+      "name": "Classical Light Touch",
+      "category": "Strings & Orchestral",
+      "description": "Barely any levelling for orchestral and choral masters. Raise Amount only if the quiet passages vanish.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 8,
+        "velocity": 15
+      }
+    },
+    {
+      "name": "Pop Sheen",
+      "category": "Mastering",
+      "description": "Firm, lively levelling with the sides 12 % up for a bright, wide pop master.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 40,
+        "velocity": 55,
+        "mode": 1,
+        "wideOn": 1,
+        "wide": 12
+      }
+    },
+    {
+      "name": "Rock Drive",
+      "category": "Mastering",
+      "description": "Pushed 2 dB into a lively release: dense guitars and drums that still move.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 50,
+        "velocity": 65,
+        "mode": 1,
+        "drive": 2
+      }
+    },
+    {
+      "name": "Hip-Hop Weight",
+      "category": "Mastering",
+      "description": "Heavy, smooth levelling with 2 dB more drive; holds the low end steady under the vocal.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 45,
+        "velocity": 45,
+        "drive": 2
+      }
+    },
+    {
+      "name": "Electronic Density",
+      "category": "Mastering",
+      "description": "Dense and quick, 4 dB of drive: a full, even master for electronic music.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 65,
+        "velocity": 60,
+        "mode": 1,
+        "drive": 4
+      }
+    },
+    {
+      "name": "Club Pressure",
+      "category": "Mastering",
+      "description": "The densest finish here: 5 dB of drive, fast and lively, sides 10 % in for big rooms.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 70,
+        "velocity": 75,
+        "mode": 1,
+        "drive": 5,
+        "wideOn": 1,
+        "wide": -10
+      }
+    },
+    {
+      "name": "Ballad Breath",
+      "category": "Mastering",
+      "description": "Slow and light so a voice and piano breathe; eases only the peaks of the chorus.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 22,
+        "velocity": 18
+      }
+    },
+    {
+      "name": "Lively Release",
+      "category": "Mastering",
+      "description": "The default depth with the lively release: more movement, less smoothing.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 30,
+        "mode": 1
+      }
+    },
+    {
+      "name": "Manual Slow Release",
+      "category": "Mastering",
+      "description": "Your own slow release instead of the automatic one; for long, sustained material.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 35,
+        "velocity": 20,
+        "mode": 2
+      }
+    },
+    {
+      "name": "Manual Fast Release",
+      "category": "Mastering",
+      "description": "Your own fast release: tight and forward; listen for pumping on held notes.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 35,
+        "velocity": 80,
+        "mode": 2
+      }
+    },
+    {
+      "name": "Hot Input +6 dB",
+      "category": "Mastering",
+      "description": "6 dB harder into the shaper with the output matched, so you hear the density, not the level.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 40,
+        "drive": 6
+      }
+    },
+    {
+      "name": "Mono Check",
+      "category": "Utility",
+      "description": "No shaping; the sides at zero. Listen in mono for what disappears.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 0,
+        "wideOn": 1,
+        "wide": -100
+      }
+    },
+    {
+      "name": "Tighten the Image",
+      "category": "Mastering",
+      "description": "Light levelling with the sides 20 % down: a more centred, solid master.",
+      "basis": "mid-side mastering practice",
+      "tags": [],
+      "values": {
+        "amount": 20,
+        "wideOn": 1,
+        "wide": -20
+      }
+    },
+    {
+      "name": "Open the Sides +40",
+      "category": "Creative",
+      "description": "Light levelling with the sides 40 % up. Check mono and the phase scope before keeping it.",
+      "basis": "mid-side mastering practice",
+      "tags": [],
+      "values": {
+        "amount": 20,
+        "wideOn": 1,
+        "wide": 40
+      }
+    },
+    {
+      "name": "Surround Master",
+      "category": "Immersive",
+      "description": "Even levelling across a surround or immersive master; the LFE left alone.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 25,
+        "velocity": 40
+      }
+    },
+    {
+      "name": "Surround with LFE",
+      "category": "Immersive",
+      "description": "As Surround Master, with the LFE shaped together with the other channels.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 25,
+        "velocity": 40,
+        "sub": 1
+      }
+    },
+    {
+      "name": "Podcast Finish",
+      "category": "Post & Dialogue",
+      "description": "Steady speech level for a podcast master before the limiter; set the Loudness Check to -16 LUFS.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 35,
+        "velocity": 50
+      }
+    },
+    {
+      "name": "Broadcast Finish",
+      "category": "Broadcast & Delivery",
+      "description": "Even, lively levelling ahead of a broadcast limiter; aim the Loudness Check at -23 or -24.",
+      "basis": "EBU R128 / ATSC A/85 practice",
+      "tags": [],
+      "values": {
+        "amount": 30,
+        "velocity": 45,
+        "mode": 1
+      }
+    },
+    {
+      "name": "Demo Loudener",
+      "category": "Mastering",
+      "description": "A quick, loud reference master for demos and rough mixes, 3 dB of drive.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 55,
+        "velocity": 55,
+        "mode": 1,
+        "drive": 3
+      }
+    },
+    {
+      "name": "Lo-Fi Squash",
+      "category": "Creative",
+      "description": "Everything pushed: full speed, 8 dB of drive, output 4 dB down. Flat and pumping on purpose.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 90,
+        "velocity": 90,
+        "mode": 1,
+        "drive": 8,
+        "link": 0,
+        "trim": -4
+      }
+    },
+    {
+      "name": "Slow Heavy Levelling",
+      "category": "Creative",
+      "description": "Full depth with a very slow manual release: the mix swells and breathes audibly.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 100,
+        "velocity": 10,
+        "mode": 2
+      }
+    },
+    {
+      "name": "Vinyl Pre-Master",
+      "category": "Mastering",
+      "description": "Light levelling with the sides 15 % in for the cut; also centre the low band with the Imager.",
+      "basis": "mono bass for vinyl and clubs",
+      "tags": [],
+      "values": {
+        "amount": 20,
+        "velocity": 35,
+        "wideOn": 1,
+        "wide": -15
+      }
+    },
+    {
+      "name": "Stem Master Gentle",
+      "category": "Mastering",
+      "description": "Light, lively levelling for each stem of a stem master, so the stems still sum as mixed.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 10,
+        "velocity": 40,
+        "mode": 1
+      }
+    },
+    {
+      "name": "Orchestral Swell Control",
+      "category": "Strings & Orchestral",
+      "description": "Eases the biggest swells of a score while the soft passages keep their level.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 28,
+        "velocity": 22
+      }
+    },
+    {
+      "name": "Bass-Heavy Mix Control",
+      "category": "Bass",
+      "description": "Smooth levelling for mixes led by sub and bass, 1 dB of drive.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 38,
+        "velocity": 35,
+        "drive": 1
+      }
+    },
+    {
+      "name": "Rough Mix Finish",
+      "category": "Mix Bus",
+      "description": "A quick, lively finish for sending rough mixes; take it off before the master.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 28,
+        "velocity": 60,
+        "mode": 1
+      }
+    },
+    {
+      "name": "Mix Bus Shaper",
+      "category": "Mix Bus",
+      "description": "Light, quick shaping on the mix bus while you mix.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "amount": 18,
+        "velocity": 60,
+        "mode": 1
+      }
     }
   ]
 }

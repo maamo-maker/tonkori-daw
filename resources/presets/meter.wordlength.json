@@ -1,0 +1,26 @@
+{
+  "plugin": "meter.wordlength",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Last 10 Seconds",
+      "category": "Test & Alignment",
+      "description": "Bits in use over the last 10 seconds.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "window": 1
+      }
+    },
+    {
+      "name": "Since Reset",
+      "category": "Test & Alignment",
+      "description": "Bits in use since reset, to check a whole file.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "window": 2
+      }
+    }
+  ]
+}
