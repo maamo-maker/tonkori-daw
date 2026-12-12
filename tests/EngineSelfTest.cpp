@@ -615,6 +615,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 // lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
 #include "MidiControlTests.inc"
 #include "StabilityTests.inc"            // lane D: stability (groups 113 and 114)
+#include "../src/ui/Motion.h"
+#include "FeelTests.inc"                     // Build 63, main line: motion on the display's refresh (group 122)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1098,6 +1100,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time" << std::endl;
                 stabilitytest::tests (engine, dir, 114);
+            }
+            if (all || only.contains ("122"))
+            {
+                std::cout << "[122] Feel: the playhead's glide, keys down with the notes and the pedal, glows, eased views, reduced motion" << std::endl;
+                feeltest::tests();
             }
         };
         if (! only.isEmpty())
