@@ -20,6 +20,8 @@
 #include "immersive/Scene.h"
 #include "immersive/AmbisonicBed.h"
 #include "immersive/AmbiConvert.h"
+#include "fx/FxUI.h"                 // the plug-in window (Robot.inc drives its preset controls)
+#include "model/Chains.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -165,6 +167,7 @@ namespace
             { Cmd::replaceClip,   "Replace Clip with Clip List Selection", "Clip", {} },
             { Cmd::saveTrackPreset,   "Save Track Preset...",    "Track", {} },
             { Cmd::recallTrackPreset, "Recall Track Preset...",  "Track", {} },
+            { Cmd::factoryChain,    "Add Factory Chain...",    "Track", {} },
             { Cmd::saveMixerPreset,   "Save Mixer Preset...",    "Track", {} },
             { Cmd::recallMixerPreset, "Recall Mixer Preset...",  "Track", {} },
             { Cmd::autoModeRead,  "Automation Mode: Read",  "Transport", {} },
@@ -7119,6 +7122,7 @@ bool MainComponent::perform (const InvocationInfo& info)
     if (info.commandID == Cmd::importBFormat) { importBFormat(); return true; }
     if (info.commandID == Cmd::exportBFormat) { exportBFormat(); return true; }
     if (info.commandID == Cmd::convertToAmbi) { convertToAmbisonics(); return true; }
+    if (info.commandID == Cmd::factoryChain)  { showFactoryChains(); return true; }
     if (info.commandID == Cmd::immPanner)     { showImmersivePanner(); return true; }
     if (info.commandID == Cmd::immRemove)     { removeFromImmersive(); return true; }
     if (info.commandID == Cmd::immMonitor)    { showImmersiveMonitor(); return true; }
@@ -7949,7 +7953,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::armSelected, Cmd::soloSelected, Cmd::showVolumeAutomation });
             sub (m, "Solo Mode", { Cmd::soloLatching, Cmd::soloExclusive, Cmd::soloMomentary, Cmd::soloAfl, Cmd::soloPfl, Cmd::soloListenOutput });
             sub (m, "Pin and Hide", { Cmd::pinTracks, Cmd::pinAndReplace, Cmd::unpinAll, Cmd::hideTracks, Cmd::showAllTracks, Cmd::trackList });
-            sub (m, "Presets", { Cmd::saveTrackPreset, Cmd::recallTrackPreset, Cmd::saveMixerPreset, Cmd::recallMixerPreset });
+            sub (m, "Presets", { Cmd::saveTrackPreset, Cmd::recallTrackPreset, Cmd::factoryChain, Cmd::saveMixerPreset, Cmd::recallMixerPreset });
             m.addSeparator();
             add (m, { Cmd::groupTracks, Cmd::folderTracks, Cmd::ungroupTracks, Cmd::foldGroup, Cmd::newBasicFolder, Cmd::newRoutingFolder });
             add (m, { Cmd::newLinkGroup, Cmd::suspendGroups, Cmd::newVca, Cmd::groupsWindow });
@@ -8164,6 +8168,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainWindowConfigs.inc"
 #include "MainImmersive.inc"
 #include "MainImmersiveAmbi.inc"
+#include "MainChains.inc"
 #include "MainImmersivePanner.inc"
 #include "MainSoak.inc"
 #include "MainMusicXml.inc"

@@ -69,7 +69,7 @@ namespace tonkori::fx
                 {
                     const auto* resource = TonkoriPresets::namedResourceList[i];
                     const juce::String original (TonkoriPresets::getNamedResourceOriginalFilename (resource));
-                    if (! original.endsWithIgnoreCase (".json")) continue;
+                    if (! original.endsWithIgnoreCase (".json") || original.startsWithIgnoreCase ("factory-chains")) continue;
                     int size = 0;
                     const char* data = TonkoriPresets::getNamedResource (resource, size);
                     if (data == nullptr || size <= 0) { pf.problems.add (original + ": empty"); continue; }
@@ -89,6 +89,19 @@ namespace tonkori::fx
     }
 
     juce::StringArray presetFileProblems() { return files().problems; }
+
+    juce::String bundledFile (const juce::String& fileName)
+    {
+        for (int i = 0; i < TonkoriPresets::namedResourceListSize; ++i)
+        {
+            const auto* resource = TonkoriPresets::namedResourceList[i];
+            if (juce::String (TonkoriPresets::getNamedResourceOriginalFilename (resource)) != fileName) continue;
+            int size = 0;
+            const char* data = TonkoriPresets::getNamedResource (resource, size);
+            return data != nullptr && size > 0 ? juce::String::fromUTF8 (data, size) : juce::String();
+        }
+        return {};
+    }
 
     juce::StringArray presetFileIds()
     {

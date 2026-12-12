@@ -135,7 +135,7 @@ juce_add_binary_data(TonkoriHrtf NAMESPACE TonkoriHrtf HEADER_NAME TonkoriHrtf.h
     SOURCES resources/hrtf/TH-Koeln-KU100-L2354.sofa)
 set_target_properties(TonkoriHrtf PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # Build 57: every built-in plug-in's factory presets, one file each (docs/PRESETS.md)
-file(GLOB TONKORI_PRESET_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/*.json)
+file(GLOB TONKORI_PRESET_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/*.json ${CMAKE_CURRENT_SOURCE_DIR}/resources/chains/*.json)
 juce_add_binary_data(TonkoriPresets NAMESPACE TonkoriPresets HEADER_NAME TonkoriPresets.h SOURCES ${TONKORI_PRESET_FILES})
 set_target_properties(TonkoriPresets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

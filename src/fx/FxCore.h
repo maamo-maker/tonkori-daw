@@ -49,6 +49,8 @@ namespace tonkori::fx
     juce::StringArray presetFileProblems();
     /** The plug-in ids that have a factory preset file. */
     juce::StringArray presetFileIds();
+    /** The text of a file bundled with the presets (resources/presets or resources/chains), by its file name; empty if none. */
+    juce::String bundledFile (const juce::String& fileName);
     /** The categories a preset may have, in the browser's order (docs/PRESETS.md). */
     const juce::StringArray& presetCategories();
 

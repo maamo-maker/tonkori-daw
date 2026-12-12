@@ -216,7 +216,7 @@ namespace Cmd
     enum : juce::CommandID { exportImmersiveStems = 0x5e00 };
     // Tonkori Immersive, phase 4 (Build 54; MainImmersivePanner.inc): the panner
     enum : juce::CommandID { immPanner = 0x5c30 };
-    enum : juce::CommandID { convertToAmbi = 0x5c40 };                              // Build 57, main line: File > Convert to Ambisonics
+    enum : juce::CommandID { convertToAmbi = 0x5c40, factoryChain };              // Build 57, main line: Convert to Ambisonics; Add Factory Chain                              // Build 57, main line: File > Convert to Ambisonics
 
     // MusicXML (Build 52, lane C): numbered in lane C's block
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
@@ -698,6 +698,7 @@ private:
     void importBFormat(); void importBFormatFile (const juce::File&);
     void exportBFormat(); void exportBFormatTo (juce::File, bool scene, int order, bool fuma);
     void convertToAmbisonics(); void convertToAmbisonicsFiles (juce::Array<juce::File>);  // Build 57: MainImmersiveAmbi.inc
+    void showFactoryChains();                                                     // Build 57: Track > Presets > Add Factory Chain
     void installImmersivePanner();                                                // Build 54: MainImmersivePanner.inc
     void showImmersivePanner();
     void showImmersiveMonitor();

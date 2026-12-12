@@ -1,0 +1,1121 @@
+{
+  "format": 1,
+  "chains": [
+    {
+      "name": "Lead Vocal Pop",
+      "category": "Vocals",
+      "description": "Clean up, opto levelling, de-ess, presence and a plate.",
+      "basis": "serial compression, widely documented",
+      "inserts": [
+        {
+          "plugin": "strip.channel",
+          "preset": "Clean Vocal Strip"
+        },
+        {
+          "plugin": "dyn.opto",
+          "preset": "Set and Forget Vocal"
+        },
+        {
+          "plugin": "dyn.deesser",
+          "preset": "Higher Voice Sibilance"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Vocal Presence Tube"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Vocal Plate"
+        }
+      ]
+    },
+    {
+      "name": "Lead Vocal Rock",
+      "category": "Vocals",
+      "description": "Firm levelling, valve colour, de-ess and a slap echo.",
+      "basis": "serial compression, widely documented",
+      "inserts": [
+        {
+          "plugin": "strip.desk",
+          "preset": "Desk Vocal"
+        },
+        {
+          "plugin": "dyn.bridge",
+          "preset": "Firm Close Vocal"
+        },
+        {
+          "plugin": "dyn.valve",
+          "preset": "Forward Vocal"
+        },
+        {
+          "plugin": "dyn.deesser",
+          "preset": "Bright Mic Firm"
+        },
+        {
+          "plugin": "fx.echo",
+          "preset": "Slap"
+        }
+      ]
+    },
+    {
+      "name": "Lead Vocal Intimate",
+      "category": "Vocals",
+      "description": "Gentle opto, air and a small room: a close, quiet voice.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "eq.parametric",
+          "preset": "Vocal Presence"
+        },
+        {
+          "plugin": "dyn.opto",
+          "preset": "Bright Singer"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Vocal Air Tape"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Ambience"
+        }
+      ]
+    },
+    {
+      "name": "Lead Vocal Rap",
+      "category": "Vocals",
+      "description": "Tight levelling and de-essing, forward and dry with a short slap.",
+      "basis": "serial compression, widely documented",
+      "inserts": [
+        {
+          "plugin": "strip.channel",
+          "preset": "Clean Vocal Strip"
+        },
+        {
+          "plugin": "dyn.compressor",
+          "preset": "Even Clear Vocal"
+        },
+        {
+          "plugin": "dyn.deesser",
+          "preset": "Lower Voice Sibilance"
+        },
+        {
+          "plugin": "eq.dynamic",
+          "preset": "Shout Tamer 3k"
+        },
+        {
+          "plugin": "fx.delay",
+          "preset": "Slap Back"
+        }
+      ]
+    },
+    {
+      "name": "Lead Vocal Ballad",
+      "category": "Vocals",
+      "description": "Smooth levelling, warmth and a long hall.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "dyn.opto",
+          "preset": "Set and Forget Vocal"
+        },
+        {
+          "plugin": "dyn.deesser",
+          "preset": "Higher Voice Sibilance"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Vocal Sheen"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Large Hall"
+        }
+      ]
+    },
+    {
+      "name": "Backing Vocals Wide",
+      "category": "Vocals",
+      "description": "Levelled, de-essed, airy and pushed back into a chamber.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "dyn.dynamics",
+          "preset": "Vocal Leveller"
+        },
+        {
+          "plugin": "dyn.deesser",
+          "preset": "Higher Voice Sibilance"
+        },
+        {
+          "plugin": "eq.passive",
+          "preset": "Passive Air"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Chamber"
+        }
+      ]
+    },
+    {
+      "name": "Vocal Bus Glue",
+      "category": "Vocals",
+      "description": "Four-band control and light glue across all the vocals.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Vocal Bus Four Band"
+        },
+        {
+          "plugin": "dyn.compressor",
+          "preset": "Glue the Bus 2 dB"
+        }
+      ]
+    },
+    {
+      "name": "Vocal Shimmer Throw",
+      "category": "Creative",
+      "description": "A send-style chain: shimmer, dotted echo and a cathedral.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "fx.halo",
+          "preset": "Vocal Shimmer"
+        },
+        {
+          "plugin": "fx.echo",
+          "preset": "Dotted Ping-Pong"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Cathedral"
+        }
+      ]
+    },
+    {
+      "name": "Dialogue Clean-Up",
+      "category": "Post & Dialogue",
+      "description": "Hum notches, the desk's dialogue clean-up and a gentle de-ess.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "eq.precision",
+          "preset": "Hum Notches 60 Hz"
+        },
+        {
+          "plugin": "strip.desk",
+          "preset": "Desk Dialogue Clean-Up"
+        },
+        {
+          "plugin": "dyn.deesser",
+          "preset": "Gentle Dialogue"
+        }
+      ]
+    },
+    {
+      "name": "Dialogue Broadcast",
+      "category": "Post & Dialogue",
+      "description": "Rumble out, broadcast levelling and banded control for TV dialogue.",
+      "basis": "EBU R128 / ATSC A/85 practice",
+      "inserts": [
+        {
+          "plugin": "eq.parametric",
+          "preset": "Rumble and Hum Out"
+        },
+        {
+          "plugin": "dyn.dynamics",
+          "preset": "Broadcast Dialogue"
+        },
+        {
+          "plugin": "master.multiband",
+          "preset": "Dialogue Leveler Bands"
+        }
+      ]
+    },
+    {
+      "name": "Podcast Voice",
+      "category": "Post & Dialogue",
+      "description": "Rumble out, banded voice control, de-ess and clarity for podcasts.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "eq.parametric",
+          "preset": "Rumble and Hum Out"
+        },
+        {
+          "plugin": "master.multiband",
+          "preset": "Podcast Voice Control"
+        },
+        {
+          "plugin": "dyn.deesser",
+          "preset": "Gentle Dialogue"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Dialogue Intelligibility"
+        }
+      ]
+    },
+    {
+      "name": "Voice-Over Forward",
+      "category": "Post & Dialogue",
+      "description": "Firm, close and present: a voice-over that sits on top of music.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "strip.channel",
+          "preset": "Clean Vocal Strip"
+        },
+        {
+          "plugin": "dyn.bridge",
+          "preset": "Firm Close Vocal"
+        },
+        {
+          "plugin": "dyn.deesser",
+          "preset": "Bright Mic Firm"
+        },
+        {
+          "plugin": "eq.parametric",
+          "preset": "Vocal Presence"
+        }
+      ]
+    },
+    {
+      "name": "Telephone Voice",
+      "category": "Creative",
+      "description": "A small-speaker telephone voice with a little squash.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "eq.graphic",
+          "preset": "Telephone"
+        },
+        {
+          "plugin": "dyn.bridge",
+          "preset": "Crushed Underneath"
+        }
+      ]
+    },
+    {
+      "name": "Kick Punch",
+      "category": "Drums",
+      "description": "Gate, desk weight, short tail and click.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "strip.channel",
+          "preset": "Kick Gate"
+        },
+        {
+          "plugin": "strip.desk",
+          "preset": "Desk Kick"
+        },
+        {
+          "plugin": "dyn.transient",
+          "preset": "Kick Punch Short Tail"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Kick Click Presence"
+        }
+      ]
+    },
+    {
+      "name": "Kick Sub Weight",
+      "category": "Drums",
+      "description": "Sub weight at 30 Hz with the low end held steady.",
+      "basis": "passive EQ boost-and-cut technique",
+      "inserts": [
+        {
+          "plugin": "eq.passive",
+          "preset": "Kick Weight 30"
+        },
+        {
+          "plugin": "master.multiband",
+          "preset": "Kick and Bass Lock"
+        }
+      ]
+    },
+    {
+      "name": "Snare Crack",
+      "category": "Drums",
+      "description": "Desk snare, snap and edge.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "strip.desk",
+          "preset": "Desk Snare"
+        },
+        {
+          "plugin": "dyn.transient",
+          "preset": "More Snap"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Snare Crack Edge"
+        }
+      ]
+    },
+    {
+      "name": "Toms Gated",
+      "category": "Drums",
+      "description": "Gated toms with weight from the desk and a drum room.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "strip.desk",
+          "preset": "Gated Toms"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Drum Room"
+        }
+      ]
+    },
+    {
+      "name": "Overheads Smooth",
+      "category": "Drums",
+      "description": "Cymbal wash and harshness held, a little air on top.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "eq.dynamic",
+          "preset": "Air on the Cymbals"
+        },
+        {
+          "plugin": "dyn.deesser",
+          "preset": "Tame the Cymbals"
+        },
+        {
+          "plugin": "master.multiband",
+          "preset": "Cymbal Wash Control"
+        }
+      ]
+    },
+    {
+      "name": "Drum Room Smash",
+      "category": "Drums",
+      "description": "Crushed, parallel room mics with the tail tightened.",
+      "basis": "parallel compression, widely documented",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Room Mic Squash"
+        },
+        {
+          "plugin": "dyn.transient",
+          "preset": "Tighter Room"
+        }
+      ]
+    },
+    {
+      "name": "Drum Bus Punch",
+      "category": "Drums",
+      "description": "Thick bus compression with snap, weight and parallel density.",
+      "basis": "parallel (New York) compression, widely documented",
+      "inserts": [
+        {
+          "plugin": "dyn.bridge",
+          "preset": "Thick Drum Bus"
+        },
+        {
+          "plugin": "master.multiband",
+          "preset": "Drum Bus Snap"
+        },
+        {
+          "plugin": "dyn.compressor",
+          "preset": "Parallel Drum Bus"
+        }
+      ]
+    },
+    {
+      "name": "Drum Loop Tidy",
+      "category": "Drums",
+      "description": "A loop with its dynamics flattened and the mud taken out.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "dyn.transient",
+          "preset": "Flatten the Loop"
+        },
+        {
+          "plugin": "eq.dynamic",
+          "preset": "Tame the 200 Hz"
+        }
+      ]
+    },
+    {
+      "name": "Bass DI Solid",
+      "category": "Bass",
+      "description": "Desk bass, steady compression and harmonics for small speakers.",
+      "basis": "psychoacoustic bass (missing fundamental)",
+      "inserts": [
+        {
+          "plugin": "strip.desk",
+          "preset": "Desk Bass"
+        },
+        {
+          "plugin": "dyn.compressor",
+          "preset": "Steady Bass"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Bass Harmonics Warm"
+        }
+      ]
+    },
+    {
+      "name": "Bass Amp Even",
+      "category": "Bass",
+      "description": "Opto evenness, banded control and boom held.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "dyn.opto",
+          "preset": "Even Bass"
+        },
+        {
+          "plugin": "master.multiband",
+          "preset": "Bass Even-Out"
+        },
+        {
+          "plugin": "eq.dynamic",
+          "preset": "Boom Control"
+        }
+      ]
+    },
+    {
+      "name": "Synth Bass Tight",
+      "category": "Bass",
+      "description": "The sub and growl held steady, the lows tightened.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Synth Bass Control"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Bass Tighten"
+        }
+      ]
+    },
+    {
+      "name": "Bass for Phones",
+      "category": "Bass",
+      "description": "Strong harmonics so the bass line survives a phone speaker.",
+      "basis": "psychoacoustic bass (missing fundamental)",
+      "inserts": [
+        {
+          "plugin": "dyn.bridge",
+          "preset": "Held Bass"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Phone Speaker Bass"
+        }
+      ]
+    },
+    {
+      "name": "Acoustic Guitar Natural",
+      "category": "Guitars",
+      "description": "Strip, gentle opto, smoothing and sparkle.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "strip.channel",
+          "preset": "Acoustic Guitar Strip"
+        },
+        {
+          "plugin": "dyn.opto",
+          "preset": "Gentle Acoustic"
+        },
+        {
+          "plugin": "master.multiband",
+          "preset": "Acoustic Guitar Smooth"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Acoustic Guitar Sparkle"
+        }
+      ]
+    },
+    {
+      "name": "Acoustic Picking Soft",
+      "category": "Guitars",
+      "description": "Softer pick attack and an even body in a small room.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "dyn.transient",
+          "preset": "Softer Picking"
+        },
+        {
+          "plugin": "dyn.opto",
+          "preset": "Gentle Acoustic"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Studio Room"
+        }
+      ]
+    },
+    {
+      "name": "Electric Guitar Edge",
+      "category": "Guitars",
+      "description": "Fizz held, grit added, a slap of tape echo.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Electric Guitar Fizz Tame"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Electric Guitar Grit"
+        },
+        {
+          "plugin": "fx.echo",
+          "preset": "Worn Warm Tape"
+        }
+      ]
+    },
+    {
+      "name": "Clean Guitar Motion",
+      "category": "Guitars",
+      "description": "Subtle flanged motion and a quarter-note echo.",
+      "basis": "tape flanging technique",
+      "inserts": [
+        {
+          "plugin": "fx.flanger",
+          "preset": "Subtle Motion"
+        },
+        {
+          "plugin": "fx.echo",
+          "preset": "Quarter Notes"
+        }
+      ]
+    },
+    {
+      "name": "Piano Warm",
+      "category": "Keys & Synths",
+      "description": "Even registers, bloom and a concert hall.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Piano Evenness"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Piano Bloom"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Concert Hall"
+        }
+      ]
+    },
+    {
+      "name": "Piano Pedal Halo",
+      "category": "Keys & Synths",
+      "description": "A longer ring with sympathetic strings, as with the pedal down.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "dyn.transient",
+          "preset": "Longer Piano Ring"
+        },
+        {
+          "plugin": "fx.halo",
+          "preset": "Piano Pedal"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Chamber"
+        }
+      ]
+    },
+    {
+      "name": "Synth Lead Cut",
+      "category": "Keys & Synths",
+      "description": "Odd harmonics and a dotted eighth for a lead that cuts.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.exciter",
+          "preset": "Synth Lead Bite"
+        },
+        {
+          "plugin": "fx.delay",
+          "preset": "Dotted Eighth"
+        }
+      ]
+    },
+    {
+      "name": "Synth Pad Wide",
+      "category": "Keys & Synths",
+      "description": "A pad opened up on top and set into a large hall.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.imager",
+          "preset": "Wider Highs"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Large Hall"
+        }
+      ]
+    },
+    {
+      "name": "Strings Section",
+      "category": "Strings & Orchestral",
+      "description": "Edge held, rosin added, a concert hall.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Strings Section Smooth"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Strings Rosin"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Concert Hall"
+        }
+      ]
+    },
+    {
+      "name": "Brass Section",
+      "category": "Strings & Orchestral",
+      "description": "Blare held between 1 and 3.5 kHz, in a large hall.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Brass Bite Control"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Large Hall"
+        }
+      ]
+    },
+    {
+      "name": "Orchestral Bus",
+      "category": "Strings & Orchestral",
+      "description": "Swells eased, the image firm at the bottom.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.shaper",
+          "preset": "Orchestral Swell Control"
+        },
+        {
+          "plugin": "master.imager",
+          "preset": "Firm Bottom Open Top"
+        }
+      ]
+    },
+    {
+      "name": "Mix Bus Glue",
+      "category": "Mix Bus",
+      "description": "2 dB of bus glue and light banded control while you mix.",
+      "basis": "serial compression, widely documented",
+      "inserts": [
+        {
+          "plugin": "dyn.compressor",
+          "preset": "Glue the Bus 2 dB"
+        },
+        {
+          "plugin": "master.multiband",
+          "preset": "Mix Bus Gentle Glue"
+        }
+      ]
+    },
+    {
+      "name": "Mix Bus Valve",
+      "category": "Mix Bus",
+      "description": "A slow, breathing valve bus with tape sheen.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "dyn.valve",
+          "preset": "Slow Breathing Bus"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Light Tape Sheen"
+        }
+      ]
+    },
+    {
+      "name": "Mix Bus Rough Master",
+      "category": "Mix Bus",
+      "description": "A quick finish for rough mixes, safe at -1 dBTP.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.shaper",
+          "preset": "Rough Mix Finish"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Streaming Ceiling -1 dBTP"
+        }
+      ]
+    },
+    {
+      "name": "Master Streaming",
+      "category": "Mastering",
+      "description": "Polish, glue, low end in mono, -1 dBTP: set the Loudness Check to -14.",
+      "basis": "AES TD1008",
+      "inserts": [
+        {
+          "plugin": "eq.precision",
+          "preset": "Mastering Polish"
+        },
+        {
+          "plugin": "master.multiband",
+          "preset": "Transparent Control"
+        },
+        {
+          "plugin": "master.imager",
+          "preset": "Mono Lows 120 Hz"
+        },
+        {
+          "plugin": "master.shaper",
+          "preset": "Gentle Finish"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Streaming Ceiling -1 dBTP"
+        },
+        {
+          "plugin": "meter.loudness",
+          "preset": "Streaming -14 LUFS"
+        }
+      ]
+    },
+    {
+      "name": "Master Loud Modern",
+      "category": "Mastering",
+      "description": "Dense and loud with a -1 dBTP ceiling. Watch the Loudness Check.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Loud Master Four Band"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Full Band Tape Color"
+        },
+        {
+          "plugin": "master.shaper",
+          "preset": "Electronic Density"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Streaming Ceiling -1 dBTP"
+        },
+        {
+          "plugin": "meter.loudness",
+          "preset": "Streaming -14 LUFS"
+        }
+      ]
+    },
+    {
+      "name": "Master Acoustic",
+      "category": "Mastering",
+      "description": "Light and open: slow control, air, and a gentle ceiling.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Slow Tonal Rider"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Silk Top Warm"
+        },
+        {
+          "plugin": "master.shaper",
+          "preset": "Acoustic Master"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Streaming Ceiling -1 dBTP"
+        },
+        {
+          "plugin": "meter.loudness",
+          "preset": "Music Streaming -18 LUFS"
+        }
+      ]
+    },
+    {
+      "name": "Master CD",
+      "category": "Mastering",
+      "description": "Glue, finish, a sample-peak ceiling and 16-bit noise-shaped dither.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Gentle Four Band"
+        },
+        {
+          "plugin": "master.shaper",
+          "preset": "Gentle Finish"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "CD Ceiling -0.3 dBFS"
+        },
+        {
+          "plugin": "util.redither",
+          "preset": "CD 16-Bit Moderate"
+        }
+      ]
+    },
+    {
+      "name": "Master Vinyl",
+      "category": "Mastering",
+      "description": "Lows in mono, the sides in a little, rumble out, gentle ceiling.",
+      "basis": "mono bass for vinyl and clubs",
+      "inserts": [
+        {
+          "plugin": "strip.bus",
+          "preset": "Rumble Filter 20 Hz"
+        },
+        {
+          "plugin": "master.imager",
+          "preset": "Mono Lows 120 Hz"
+        },
+        {
+          "plugin": "master.shaper",
+          "preset": "Vinyl Pre-Master"
+        }
+      ]
+    },
+    {
+      "name": "Master Club",
+      "category": "Mastering",
+      "description": "Low end punch and pressure for big systems, -1 dBTP.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Club Low End Punch"
+        },
+        {
+          "plugin": "master.imager",
+          "preset": "Mono Lows 120 Hz"
+        },
+        {
+          "plugin": "master.shaper",
+          "preset": "Club Pressure"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Streaming Ceiling -1 dBTP"
+        }
+      ]
+    },
+    {
+      "name": "Master to Reference",
+      "category": "Mastering",
+      "description": "Match the tone of a reference, then a gentle finish and ceiling.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "eq.match",
+          "preset": "Master to Reference"
+        },
+        {
+          "plugin": "master.shaper",
+          "preset": "Gentle Finish"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Streaming Ceiling -1 dBTP"
+        }
+      ]
+    },
+    {
+      "name": "Delivery Europe Broadcast",
+      "category": "Broadcast & Delivery",
+      "description": "Levelling, -1 dBTP, measured against EBU R 128 at -23 LUFS.",
+      "basis": "EBU R128",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Broadcast Multiband"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Broadcast Ceiling -1 dBTP"
+        },
+        {
+          "plugin": "meter.loudness",
+          "preset": "Europe Broadcast -23 LUFS"
+        }
+      ]
+    },
+    {
+      "name": "Delivery US Broadcast",
+      "category": "Broadcast & Delivery",
+      "description": "Levelling, -2 dBTP, measured against ATSC A/85 at -24 LKFS.",
+      "basis": "ATSC A/85",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Broadcast Multiband"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Broadcast Ceiling -2 dBTP"
+        },
+        {
+          "plugin": "meter.loudness",
+          "preset": "US Broadcast -24 LKFS"
+        }
+      ]
+    },
+    {
+      "name": "Delivery Podcast",
+      "category": "Broadcast & Delivery",
+      "description": "Podcast finish, -1 dBTP, measured at -16 LUFS.",
+      "basis": "AES TD1004",
+      "inserts": [
+        {
+          "plugin": "master.shaper",
+          "preset": "Podcast Finish"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Podcast Delivery -1 dBTP"
+        },
+        {
+          "plugin": "meter.loudness",
+          "preset": "Podcast -16 LUFS"
+        }
+      ]
+    },
+    {
+      "name": "Delivery Streaming Drama",
+      "category": "Broadcast & Delivery",
+      "description": "Gentle control, -2 dBTP, measured at -27 LKFS for long-form drama.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Transparent Control"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Codec Ceiling -2 dBTP"
+        },
+        {
+          "plugin": "meter.loudness",
+          "preset": "Streaming Drama -27 LKFS"
+        }
+      ]
+    },
+    {
+      "name": "Delivery Short Form",
+      "category": "Broadcast & Delivery",
+      "description": "Adverts and promos: firm control, -1 dBTP, short-term max -18 LUFS.",
+      "basis": "EBU R128 s1",
+      "inserts": [
+        {
+          "plugin": "master.multiband",
+          "preset": "Broadcast Multiband"
+        },
+        {
+          "plugin": "master.shaper",
+          "preset": "Broadcast Finish"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Broadcast Ceiling -1 dBTP"
+        },
+        {
+          "plugin": "meter.loudness",
+          "preset": "Short Form S Max -18 LUFS"
+        }
+      ]
+    },
+    {
+      "name": "Surround Master",
+      "category": "Immersive",
+      "description": "Even levelling across a surround master, LFE untouched, with a -1 dBTP ceiling.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "master.shaper",
+          "preset": "Surround Master"
+        },
+        {
+          "plugin": "strip.bus",
+          "preset": "Streaming Ceiling -1 dBTP"
+        }
+      ]
+    },
+    {
+      "name": "Lo-Fi Radio",
+      "category": "Creative",
+      "description": "Telephone band, saturated bands and 12-bit grain.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "eq.graphic",
+          "preset": "Telephone"
+        },
+        {
+          "plugin": "master.exciter",
+          "preset": "Lo-Fi Saturated Bands"
+        },
+        {
+          "plugin": "util.redither",
+          "preset": "12-Bit Retro Grain"
+        }
+      ]
+    },
+    {
+      "name": "Jet Wash",
+      "category": "Creative",
+      "description": "A full flanger sweep into a wide, dark tape echo.",
+      "basis": "tape flanging technique",
+      "inserts": [
+        {
+          "plugin": "fx.flanger",
+          "preset": "Jet Sweep"
+        },
+        {
+          "plugin": "fx.echo",
+          "preset": "Wide and Dark"
+        }
+      ]
+    },
+    {
+      "name": "Frozen Drone",
+      "category": "Creative",
+      "description": "A harmonic drone frozen into an endless tail.",
+      "basis": "Tonkori's original set",
+      "inserts": [
+        {
+          "plugin": "fx.halo",
+          "preset": "Harmonic Drone"
+        },
+        {
+          "plugin": "fx.reverb",
+          "preset": "Infinite Freeze"
+        }
+      ]
+    }
+  ]
+}
