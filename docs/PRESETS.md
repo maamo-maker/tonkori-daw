@@ -94,3 +94,22 @@ either side step to the previous and next (factory, then yours, wrapping round).
 every preset by name, category, tag, description or basis; choosing one loads it, so the arrow keys audition them),
 the factory presets by category, yours, Save Preset As... (with a line about it), Rename This Preset..., Delete This
 Preset, Show Presets Folder. Yours are `.tkpreset` files in `~/Library/Application Support/Tonkori DAW/Presets/<id>`.
+
+## Renaming a preset
+
+Session templates (`src/model/Templates.h`) and factory chains name presets. When a preset is renamed, its old name goes
+into its `formerly` list, so everything that named it still finds it. Group 115 checks the templates; group 119 checks
+the chains.
+
+## Factory chains
+
+`resources/chains/factory-chains.json`: whole insert chains for a track, named and described like presets, each a list
+of Tonkori processors with the factory preset each one loads:
+
+```json
+{ "format": 1, "chains": [ { "name": "Master Streaming", "category": "Mastering", "description": "...", "basis": "AES TD1008",
+  "inserts": [ { "plugin": "eq.precision", "preset": "Mastering Polish" }, { "plugin": "strip.bus", "preset": "Streaming Ceiling -1 dBTP" } ] } ] }
+```
+
+Track > Presets > Add Factory Chain... lists them by category; the chosen chain goes onto each selected audio track
+before the fader, after the inserts already there, in one Undo step. Your own chains are track presets in the library.
