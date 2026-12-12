@@ -666,7 +666,7 @@ namespace tonkori::fx::ui
                 list.setBounds (r);
             }
             void visibilityChanged() override { if (isShowing()) search.grabKeyboardFocus(); }
-            void setQuery (const juce::String& q) { search.setText (q, juce::sendNotificationSync); }
+            void setQuery (const juce::String& q) { search.setText (q, juce::dontSendNotification); filter(); }  // the editor's own change message is posted, not sent
             int shownCount() const { return (int) shown.size(); }
             void choose (int row) { list.selectRow (row); }
 

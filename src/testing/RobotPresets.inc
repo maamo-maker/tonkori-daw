@@ -55,16 +55,25 @@
            if (p == nullptr || b == nullptr) return juce::String ("no Reverb or no button");
            return p->currentPresetModified() && b->getButtonText().endsWith ("*") ? juce::String() : "not marked: \"" + b->getButtonText() + "\"";
        }, 900);
-    S ("Presets: Find a Preset lists only the presets matching \"hall\"; choosing one loads it", [reverbProc]
-       {
-           if (auto* p = reverbProc())
-               if (auto* ed = dynamic_cast<tonkori::fx::ui::Editor*> (p->getActiveEditor())) ed->showPresetBrowser();
-       },
-       [reverbProc, byId]
+    // Find a Preset's list, in the plug-in's window. (Its call-out box closes itself when the app is not the front
+    // process, which it never is under the robot's virtual display, so the list is put in the window here; the menu
+    // item opens the same list in a call-out box.)
+    S ("Presets: Find a Preset lists only the presets matching \"hall\"; choosing one loads it", [this, reverbProc]
        {
            auto* p = reverbProc();
-           auto* browser = dynamic_cast<tonkori::fx::ui::Editor::PresetBrowser*> (byId ("fx.presetBrowser"));
+           auto* w = pluginWindow();
+           if (p == nullptr || w == nullptr) return;
+           auto* b = new tonkori::fx::ui::Editor::PresetBrowser (*p, {});
+           b->setComponentID ("robot.presetBrowser");
+           w->addAndMakeVisible (b);
+           b->setTopLeftPosition (10, 10);
+       },
+       [this, reverbProc, byId]
+       {
+           auto* p = reverbProc();
+           auto* browser = dynamic_cast<tonkori::fx::ui::Editor::PresetBrowser*> (byId ("robot.presetBrowser"));
            if (p == nullptr || browser == nullptr) return juce::String ("no browser");
+           std::unique_ptr<juce::Component> owned (browser);
            const int total = (int) p->allPresetEntries().size();
            browser->setQuery ("hall");
            const int shown = browser->shownCount();
@@ -76,9 +85,11 @@
                if (e.name == p->currentPresetName())
                    matches = (e.name + " " + e.category + " " + e.description + " " + e.basis).containsIgnoreCase ("hall");
            if (! matches) why << "loaded \"" << p->currentPresetName() << "\"; ";
-           if (auto* box = browser->findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
+           log ("  \"hall\": " + juce::String (shown) + " of " + juce::String (total) + " presets; loaded \"" + p->currentPresetName() + "\"");
+           if (auto* parent = browser->getParentComponent()) parent->removeChildComponent (browser);
+           juce::ignoreUnused (this);
            return why;
-       }, 1200);
+       }, 800);
     S ("Presets: the window closes and Reverb comes off the track", [this]
        {
            if (spacePlugin != nullptr)
