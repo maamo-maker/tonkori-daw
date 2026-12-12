@@ -41,10 +41,11 @@ Test & Alignment, Utility.
 ## Names
 
 - 2 to 4 words in Title Case, 28 characters at most. Small words (a, and, the, of, on, in, to, for, at, by, with,
-  from, or, vs, not) and units (dB, dBFS, dBTP, kHz, Hz, ms, fps) may stay lower case.
+  from, or, vs, not) and units (dB, dBFS, dBTP, dBu, kHz, Hz, ms, s, fps, x, m, cm, mm, ft) may stay lower case.
 - Lead with the job or the image: "Velvet Lead Vocal", "Snare Crack", "Glue the Bus 2 dB", "Air Shelf 12k". A number
   belongs in the name when it is the point ("Streaming Ceiling -1 dBTP").
-- Never a person, a brand, a console, a model number, or hype ("Pro", "Ultimate", "Magic", "Secret", "Legendary").
+- Never a person, a brand, a console, a model number, a platform (a streaming service or a format's trade name), or
+  hype ("Pro", "Ultimate", "Magic", "Secret", "Legendary"). Name the target instead: "Streaming -14 LUFS".
   Commercial "signature" presets are licensed partnerships with the engineers; Tonkori's are original, built on
   documented technique, with the technique and its source in `basis`. Group 115 refuses the names it knows.
 - Not twice within one plug-in. A family reads as one: "Lead Vocal Intimate", "Lead Vocal Forward".
@@ -72,7 +73,7 @@ near-duplicates).
 | Dynamics, EQ, reverb, delay, mastering, strips | 30 each (Graphic EQ, Match EQ, Limiter and De-esser 16 to 24) |
 | Creative and modulation (Halo, Flanger) | 24 |
 | Stereo and spatial (MS Encoder, Spot Aligner, Imager, Binaural) | 16 |
-| Meters, generators, utilities | 8, on delivery and alignment standards |
+| Meters, generators, utilities | 8 where the controls allow, on delivery and alignment standards |
 | Whole chains (track presets in the library) | about 50: vocal chains, drum and mix buses, mastering, post |
 
 ## Who writes which (Build 57)
