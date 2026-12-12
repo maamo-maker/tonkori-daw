@@ -16,7 +16,7 @@
         "Mastering polish"
       ],
       "category": "Mastering",
-      "description": "−8 dB at 25 Hz; −1 dB at 180 Hz; −0.5 dB at 2.8 kHz; +1 dB above 11 kHz. Sweep the 180 Hz cut to the problem.",
+      "description": "−3 dB at 25 Hz; −1 dB at 180 Hz; −0.5 dB at 2.8 kHz; +1 dB above 11 kHz. Sweep the 180 Hz cut to the problem.",
       "basis": "Tonkori's original set",
       "tags": [],
       "values": {
