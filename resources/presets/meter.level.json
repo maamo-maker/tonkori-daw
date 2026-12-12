@@ -1,0 +1,66 @@
+{
+  "plugin": "meter.level",
+  "format": 1,
+  "presets": [
+    {
+      "name": "VU at -18 dBFS",
+      "category": "Test & Alignment",
+      "description": "0 VU at -18 dBFS: the European alignment.",
+      "basis": "EBU R68",
+      "tags": [],
+      "values": {
+        "ref": -18
+      }
+    },
+    {
+      "name": "VU at -20 dBFS",
+      "category": "Test & Alignment",
+      "description": "0 VU at -20 dBFS: the film and North American alignment.",
+      "basis": "SMPTE RP155",
+      "tags": [],
+      "values": {
+        "ref": -20
+      }
+    },
+    {
+      "name": "VU at -14 dBFS",
+      "category": "Test & Alignment",
+      "description": "0 VU at -14 dBFS for loud modern mixes.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "ref": -14
+      }
+    },
+    {
+      "name": "Peak Hold Until Reset",
+      "category": "Test & Alignment",
+      "description": "Peaks held until you reset them, for unattended recording.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hold": 20
+      }
+    },
+    {
+      "name": "Fine 24 dB Range",
+      "category": "Test & Alignment",
+      "description": "A 24 dB scale for setting levels precisely near the top.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "range": 3
+      }
+    },
+    {
+      "name": "Wide 90 dB Range",
+      "category": "Test & Alignment",
+      "description": "A 90 dB scale to see noise floors and fades.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "range": 2
+      }
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+{
+  "plugin": "fx.delay",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Align 1 m Further",
+      "formerly": [
+        "Align: 1 m further"
+      ],
+      "category": "Utility",
+      "description": "Delays by the time sound takes to travel one metre (2.92 ms).",
+      "basis": "speed of sound 343 m/s",
+      "tags": [],
+      "values": {
+        "time": 2.915452
+      }
+    },
+    {
+      "name": "Slap Back",
+      "formerly": [
+        "Slap back"
+      ],
+      "category": "Vocals",
+      "description": "A single short echo around 110 ms.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "time": 110,
+        "gain": 0.45,
+        "damp": 7000
+      }
+    },
+    {
+      "name": "Quarter Note Echo",
+      "formerly": [
+        "Quarter-note echo"
+      ],
+      "category": "Creative",
+      "description": "Echoes on the quarter note at the session tempo.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "sync": 1,
+        "note": 9,
+        "gain": 0.5,
+        "fb": 0.35,
+        "damp": 5000
+      }
+    },
+    {
+      "name": "Dotted Eighth",
+      "formerly": [
+        "Dotted eighth"
+      ],
+      "category": "Guitars",
+      "description": "Dotted-eighth echoes at the session tempo.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "sync": 1,
+        "note": 7,
+        "gain": 0.5,
+        "fb": 0.4,
+        "damp": 4500,
+        "link": 0
+      }
+    },
+    {
+      "name": "Comb 220 Hz",
+      "formerly": [
+        "Comb resonator 220 Hz"
+      ],
+      "category": "Creative",
+      "description": "A comb filter tuned to 220 Hz: metallic resonance.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 2,
+        "time": 4.545455,
+        "gain": 0.9
+      }
+    },
+    {
+      "name": "All-Pass Diffuser",
+      "formerly": [
+        "All-pass diffuser"
+      ],
+      "category": "Creative",
+      "description": "An all-pass that smears transients without colouring the tone.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 3,
+        "time": 7.3,
+        "gain": 0.6
+      }
+    }
+  ]
+}
