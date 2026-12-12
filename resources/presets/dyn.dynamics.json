@@ -9,8 +9,11 @@
       ],
       "category": "Buses & Groups",
       "description": "Low ratio, slow attack: holds a group together with 1-3 dB of reduction.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; bus compression at a low ratio (Sound On Sound, 'How & When To Use Mix Compression').",
+      "tags": [
+        "bus",
+        "glue"
+      ],
       "values": {
         "c1.thr": -18,
         "c1.ratio": 1.8,
@@ -27,8 +30,11 @@
       ],
       "category": "Vocals",
       "description": "Two compressors in series plus a de-esser: the level of a lead vocal held steady.",
-      "basis": "serial compression, widely documented",
-      "tags": [],
+      "basis": "Tonkori's original set; two compression stages, gentle then firm, with de-essing (Sound On Sound, 'Multi-Stage Compression'; Sound On Sound, stacking compressors on vocals; Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "lead",
+        "two stages"
+      ],
       "values": {
         "c1.thr": -24,
         "c1.ratio": 3,
@@ -50,8 +56,11 @@
       ],
       "category": "Drums",
       "description": "Gate with a filtered key: closes between hits; set Threshold just under the hits.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; gating close drums with a filtered key (Sound On Sound, 'Advanced Gating Techniques'; Sound On Sound, 'Mixing Multitracked Drums').",
+      "tags": [
+        "gate",
+        "spill"
+      ],
       "values": {
         "g.on": 1,
         "g.thr": -35,
@@ -71,8 +80,11 @@
       ],
       "category": "Post & Dialogue",
       "description": "Expander, compressor and limiter for dialogue that sits steady for broadcast.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; a speech chain of expansion, compression and a limiter under the delivery ceiling (EBU R 128; ATSC A/85).",
+      "tags": [
+        "dialogue",
+        "broadcast"
+      ],
       "values": {
         "e.on": 1,
         "e.thr": -50,
@@ -93,8 +105,11 @@
       ],
       "category": "Utility",
       "description": "Limiter stage only, ceiling -1 dB.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; look-ahead peak limiting (Sound On Sound, look-ahead limiters).",
+      "tags": [
+        "limiter",
+        "peaks"
+      ],
       "values": {
         "c1.on": 0,
         "l.on": 1,
@@ -112,14 +127,517 @@
       ],
       "category": "Vocals",
       "description": "Only the de-esser stage, at 6.5 kHz.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; split-band de-essing (Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "de-esser"
+      ],
       "values": {
         "c1.on": 0,
         "ds.on": 1,
         "ds.freq": 6500,
         "ds.thr": -32,
         "ds.range": 10
+      }
+    },
+    {
+      "name": "Kick Gate Tight",
+      "category": "Drums",
+      "description": "Low-pass key so the snare can't open it, 1 ms look-ahead so the beater passes, closed 70 ms on. Gate Threshold first.",
+      "basis": "A kick gate keyed on the low end; drum gates need sub-millisecond attack; look-ahead opens a gate before a fast transient (Tape Op, 'Noise Gates'; Home Studio, 'Gating Techniques'; Sound On Sound, 'Using Your DAW's Gates & Expanders' (look-ahead opens a gate before a fast transient)).",
+      "tags": [
+        "gate",
+        "kick"
+      ],
+      "values": {
+        "g.on": 1,
+        "g.thr": -30,
+        "g.range": -40,
+        "g.att": 0.1,
+        "g.hold": 15,
+        "g.rel": 70,
+        "c1.on": 0,
+        "sc.eq": 1,
+        "sc.type": 2,
+        "sc.freq": 150,
+        "delay": 1
+      }
+    },
+    {
+      "name": "Snare Gate Kick Out",
+      "category": "Drums",
+      "description": "The key's low end filtered out so only the snare opens the gate; 30 dB range. Gate Threshold first.",
+      "basis": "A high-passed key keeps kick spill from opening a snare gate (Sound On Sound, 'Advanced Gating Techniques'; Sound On Sound, 'Mixing Multitracked Drums').",
+      "tags": [
+        "gate",
+        "snare"
+      ],
+      "values": {
+        "g.on": 1,
+        "g.thr": -28,
+        "g.range": -30,
+        "g.att": 0.1,
+        "g.hold": 20,
+        "g.rel": 120,
+        "c1.on": 0,
+        "sc.eq": 1,
+        "sc.type": 1,
+        "sc.freq": 250
+      }
+    },
+    {
+      "name": "Tom Gate Let Them Ring",
+      "category": "Drums",
+      "description": "Long hold and release so each tom's ring survives; only the spill between hits is cut. Release first.",
+      "basis": "Tom gates need long releases to keep their resonance (Home Studio, 'Gating Techniques'; Sound On Sound, 'Using Gates & Expanders').",
+      "tags": [
+        "gate",
+        "toms"
+      ],
+      "values": {
+        "g.on": 1,
+        "g.thr": -32,
+        "g.range": -30,
+        "g.att": 0.2,
+        "g.hold": 60,
+        "g.rel": 350,
+        "c1.on": 0,
+        "sc.eq": 1,
+        "sc.type": 1,
+        "sc.freq": 80
+      }
+    },
+    {
+      "name": "Natural Gate 15 dB",
+      "category": "Drums",
+      "description": "Closes only 15 dB, so spill is lowered rather than removed. Range first.",
+      "basis": "A gate's range set to let some signal through (Sound On Sound, 'Using Gates & Expanders'; Sound On Sound, 'Advanced Gating Techniques').",
+      "tags": [
+        "gate",
+        "natural"
+      ],
+      "values": {
+        "g.on": 1,
+        "g.thr": -36,
+        "g.range": -15,
+        "g.att": 0.2,
+        "g.hold": 30,
+        "g.rel": 150,
+        "c1.on": 0
+      }
+    },
+    {
+      "name": "Gated Room Short",
+      "category": "Creative",
+      "description": "Opens on each hit's front and shuts 70 ms after it falls under -14 dB: the room cut off short. Hold first.",
+      "basis": "The gated drum-room effect: a high threshold, a hold, then a fast close (Tape Op, 'Noise Gates'; Sound On Sound, 'Using Gates & Expanders'; Sound On Sound, 'Advanced Gating Techniques').",
+      "tags": [
+        "gate",
+        "room",
+        "effect"
+      ],
+      "values": {
+        "g.on": 1,
+        "g.thr": -14,
+        "g.range": -60,
+        "g.att": 0.05,
+        "g.hold": 70,
+        "g.rel": 10,
+        "c1.on": 0
+      }
+    },
+    {
+      "name": "Bass DI Quiet Gaps",
+      "category": "Bass",
+      "description": "A gentle gate: hum and string noise between notes down 20 dB, the notes untouched. Gate Threshold first.",
+      "basis": "Gating noise between notes (Sound On Sound, 'Using Gates & Expanders'; Tape Op, 'Noise Gates').",
+      "tags": [
+        "gate",
+        "noise"
+      ],
+      "values": {
+        "g.on": 1,
+        "g.thr": -50,
+        "g.range": -20,
+        "g.att": 1,
+        "g.hold": 40,
+        "g.rel": 120,
+        "c1.on": 0
+      }
+    },
+    {
+      "name": "Lower the Noise Floor",
+      "category": "Recording & Mics",
+      "description": "2:1 expansion below -50 dB, RMS detection: room and hiss between phrases go down. Expander Threshold first.",
+      "basis": "Downward expansion below the programme to reduce noise (Sound On Sound, 'Using Gates & Expanders').",
+      "tags": [
+        "expander",
+        "noise"
+      ],
+      "values": {
+        "e.on": 1,
+        "e.thr": -50,
+        "e.ratio": 2,
+        "det": 1,
+        "rms": 30,
+        "c1.on": 0
+      }
+    },
+    {
+      "name": "Booth Breath Expander",
+      "category": "Vocals",
+      "description": "A soft 1.6:1 expander 30 dB under a vocal, and 2:1 levelling from -20 dB. Expander Threshold first.",
+      "basis": "Gentle expansion for breaths and spill on a vocal (Sound On Sound, 'Using Gates & Expanders').",
+      "tags": [
+        "expander",
+        "breaths"
+      ],
+      "values": {
+        "e.on": 1,
+        "e.thr": -50,
+        "e.ratio": 1.6,
+        "det": 1,
+        "rms": 20,
+        "c1.thr": -20,
+        "c1.ratio": 2,
+        "att": 10,
+        "rel": 150
+      }
+    },
+    {
+      "name": "Amp Hum Expander",
+      "category": "Guitars",
+      "description": "3:1 below -48 dB takes an amp's hum down between phrases. Expander Threshold first.",
+      "basis": "Expansion for noise between phrases (Sound On Sound, 'Using Gates & Expanders').",
+      "tags": [
+        "expander",
+        "noise"
+      ],
+      "values": {
+        "e.on": 1,
+        "e.thr": -48,
+        "e.ratio": 3,
+        "det": 1,
+        "rms": 20,
+        "c1.on": 0
+      }
+    },
+    {
+      "name": "Two-Stage Vocal",
+      "category": "Vocals",
+      "description": "2.5:1 from -26 dB for the phrases, 8:1 from -12 dB for the peaks, RMS detection. Both thresholds first.",
+      "basis": "Serial compression in one curve: a gentle stage and a firm one (Sound On Sound, 'Multi-Stage Compression'; Sound On Sound, stacking compressors on vocals).",
+      "tags": [
+        "lead",
+        "two stages"
+      ],
+      "values": {
+        "c1.thr": -26,
+        "c1.ratio": 2.5,
+        "c2.on": 1,
+        "c2.thr": -12,
+        "c2.ratio": 8,
+        "att": 4,
+        "rel": 120,
+        "det": 1,
+        "knee": 8
+      }
+    },
+    {
+      "name": "Bass with a Ceiling",
+      "category": "Bass",
+      "description": "4:1 compression and a limiter at -6 dB so no note jumps out. Threshold first.",
+      "basis": "Compression with a limiter behind it on bass (bass compression guides (2:1-4:1); Sound On Sound, 'Compression & Limiting').",
+      "tags": [
+        "bass",
+        "limit"
+      ],
+      "values": {
+        "c1.thr": -22,
+        "c1.ratio": 4,
+        "l.on": 1,
+        "l.thr": -6,
+        "att": 10,
+        "rel": 150
+      }
+    },
+    {
+      "name": "Gated Punchy Drums",
+      "category": "Drums",
+      "description": "A 20 dB gate and 4:1 compression with a 15 ms attack: spill down, hits forward. Gate Threshold first.",
+      "basis": "Gate and compressor in one for close drums (Sound On Sound, 'Mixing Multitracked Drums'; Sound On Sound, compressing drum hits).",
+      "tags": [
+        "drums",
+        "gate",
+        "punch"
+      ],
+      "values": {
+        "g.on": 1,
+        "g.thr": -40,
+        "g.range": -20,
+        "g.hold": 30,
+        "g.rel": 120,
+        "c1.thr": -20,
+        "c1.ratio": 4,
+        "att": 15,
+        "rel": 100
+      }
+    },
+    {
+      "name": "Two-Stage Mix Glue",
+      "category": "Mix Bus",
+      "description": "1.5:1 from -18 dB and 4:1 from -8 dB, RMS: the body glued, the peaks held. Threshold 1 first.",
+      "basis": "Gentle mix compression with a firmer stage on the peaks (Sound On Sound, 'How & When To Use Mix Compression'; mix-bus compression guides (2:1, 10-30 ms, 1-4 dB)).",
+      "tags": [
+        "mix bus",
+        "two stages"
+      ],
+      "values": {
+        "c1.thr": -18,
+        "c1.ratio": 1.5,
+        "knee": 12,
+        "c2.on": 1,
+        "c2.thr": -8,
+        "c2.ratio": 4,
+        "att": 30,
+        "rel": 250,
+        "det": 1,
+        "rms": 30
+      }
+    },
+    {
+      "name": "Master with Safety Limit",
+      "category": "Mastering",
+      "description": "1.5:1 with a wide knee, then a limiter at -1 dB with look-ahead. Threshold first.",
+      "basis": "Light mastering compression with a peak limiter after it (MusicTech mastering guide; Sound On Sound, look-ahead limiters).",
+      "tags": [
+        "mastering",
+        "limit"
+      ],
+      "values": {
+        "c1.thr": -16,
+        "c1.ratio": 1.5,
+        "knee": 12,
+        "l.on": 1,
+        "l.thr": -1,
+        "delay": 1.5,
+        "att": 30,
+        "rel": 300
+      }
+    },
+    {
+      "name": "Dialogue Limit -2 dB",
+      "category": "Broadcast & Delivery",
+      "description": "Expander, 2.5:1 and a -2 dB look-ahead limit: speech for a -2 dBTP delivery (check it on a true-peak meter).",
+      "basis": "A speech chain under the -2 dBTP of US and Australian television (ATSC A/85; ITU-R Report BS.2434).",
+      "tags": [
+        "dialogue",
+        "broadcast"
+      ],
+      "values": {
+        "e.on": 1,
+        "e.thr": -55,
+        "e.ratio": 1.5,
+        "det": 1,
+        "rms": 30,
+        "c1.thr": -24,
+        "c1.ratio": 2.5,
+        "knee": 8,
+        "att": 8,
+        "rel": 200,
+        "l.on": 1,
+        "l.thr": -2,
+        "delay": 2
+      }
+    },
+    {
+      "name": "Two-Mic Interview",
+      "category": "Post & Dialogue",
+      "description": "Unlinked channels: two voices on two mics, each levelled on its own, 3:1 with an expander. Threshold first.",
+      "basis": "Unlinked (dual-mono) detection for unrelated sources; speech levelled before loudness normalisation (the variable-mu limiter's published time constants; AES TD1008).",
+      "tags": [
+        "interview",
+        "dual mono"
+      ],
+      "values": {
+        "link": 0,
+        "e.on": 1,
+        "e.thr": -50,
+        "e.ratio": 1.5,
+        "c1.thr": -24,
+        "c1.ratio": 3,
+        "knee": 8,
+        "att": 6,
+        "rel": 160
+      }
+    },
+    {
+      "name": "Podcast Noisy Room",
+      "category": "Post & Dialogue",
+      "description": "2:1 expansion under the voice, 3:1 compression, de-essing and a -1 dB limit. Expander Threshold first.",
+      "basis": "Speech for -16 LUFS podcasts with -1 dBTP (AES TD1008; Sound On Sound, 'Using Gates & Expanders'; Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "podcast",
+        "noise"
+      ],
+      "values": {
+        "e.on": 1,
+        "e.thr": -45,
+        "e.ratio": 2,
+        "det": 1,
+        "rms": 20,
+        "c1.thr": -24,
+        "c1.ratio": 3,
+        "att": 6,
+        "rel": 150,
+        "l.on": 1,
+        "l.thr": -1,
+        "delay": 1.5,
+        "ds.on": 1,
+        "ds.freq": 5500,
+        "ds.thr": -30,
+        "ds.range": 6
+      }
+    },
+    {
+      "name": "Dense Voice-Over",
+      "category": "Post & Dialogue",
+      "description": "4:1, then 10:1 on the peaks, fast, with a de-esser at 6 kHz: a dense, close read. Threshold 1 first.",
+      "basis": "Dense voice-over compression with de-essing (Sound On Sound, stacking compressors on vocals; Sound On Sound, 'Techniques For Vocal De-essing').",
+      "tags": [
+        "voice-over",
+        "dense"
+      ],
+      "values": {
+        "c1.thr": -28,
+        "c1.ratio": 4,
+        "c2.on": 1,
+        "c2.thr": -14,
+        "c2.ratio": 10,
+        "att": 3,
+        "rel": 90,
+        "ds.on": 1,
+        "ds.freq": 6000,
+        "ds.thr": -32
+      }
+    },
+    {
+      "name": "Bus Comp Key High-Pass",
+      "category": "Buses & Groups",
+      "description": "3:1 keyed through a 150 Hz high-pass, so kick and bass don't pump the group. Key frequency first.",
+      "basis": "Key high-pass on bus compression (Sound On Sound, 'Advanced Gating Techniques'; mix-bus compression guides (2:1, 10-30 ms, 1-4 dB)).",
+      "tags": [
+        "bus",
+        "key filter"
+      ],
+      "values": {
+        "c1.thr": -20,
+        "c1.ratio": 3,
+        "att": 10,
+        "rel": 150,
+        "sc.eq": 1,
+        "sc.type": 1,
+        "sc.freq": 150
+      }
+    },
+    {
+      "name": "Bright Vocal De-ess Level",
+      "category": "Vocals",
+      "description": "3:1 compression and a split-band de-esser at 7.5 kHz. De-esser Threshold first.",
+      "basis": "Compression with de-essing for a bright vocal (Sound On Sound, 'Techniques For Vocal De-essing'; Sound On Sound, 'Managing Sibilance').",
+      "tags": [
+        "lead",
+        "de-esser"
+      ],
+      "values": {
+        "c1.thr": -24,
+        "c1.ratio": 3,
+        "att": 5,
+        "rel": 120,
+        "ds.on": 1,
+        "ds.freq": 7500,
+        "ds.thr": -32,
+        "ds.range": 8
+      }
+    },
+    {
+      "name": "Duck Music Under Voice",
+      "category": "Post & Dialogue",
+      "description": "Keyed from the voice: the music dips 6:1 while it speaks and comes back in 400 ms. Threshold first.",
+      "basis": "Key-driven ducking of music under speech (Sound On Sound, 'Compression & Limiting'; AES TD1008).",
+      "tags": [
+        "ducking",
+        "key input"
+      ],
+      "values": {
+        "sc.src": 1,
+        "c1.thr": -36,
+        "c1.ratio": 6,
+        "att": 10,
+        "rel": 400
+      }
+    },
+    {
+      "name": "Peak Limit -2 dB",
+      "category": "Broadcast & Delivery",
+      "description": "Just the limiter at -2 dB with 2 ms of look-ahead. A sample-peak limit: check true peak on the meter.",
+      "basis": "Look-ahead peak limiting under ATSC A/85's -2 dBTP (ATSC A/85; Sound On Sound, look-ahead limiters).",
+      "tags": [
+        "limiter",
+        "broadcast"
+      ],
+      "values": {
+        "c1.on": 0,
+        "l.on": 1,
+        "l.thr": -2,
+        "delay": 2,
+        "att": 0.05,
+        "rel": 80,
+        "knee": 0
+      }
+    },
+    {
+      "name": "Kick Ducks the Bass",
+      "category": "Bass",
+      "description": "Keyed from the kick: the bass dips 4:1 on each hit and is back in 80 ms, so the two don't pile up. Threshold first.",
+      "basis": "Sidechain compression of the bass from the kick (Sound On Sound, 'Compression & Limiting'; bass compression guides (2:1-4:1)).",
+      "tags": [
+        "ducking",
+        "key input",
+        "kick"
+      ],
+      "values": {
+        "sc.src": 1,
+        "c1.thr": -30,
+        "c1.ratio": 4,
+        "att": 1,
+        "rel": 80
+      }
+    },
+    {
+      "name": "Snare Gate De-ess Spill",
+      "category": "Drums",
+      "description": "A snare gate keyed above 250 Hz, with the de-esser at 9 kHz pulling down hi-hat spill. Gate Threshold first.",
+      "basis": "A high-passed key on a snare gate; a de-esser above the voice's range on bright spill (Sound On Sound, 'Advanced Gating Techniques'; encyclopaedia entry on de-essing (sibilance 2-10 kHz)).",
+      "tags": [
+        "gate",
+        "snare",
+        "spill"
+      ],
+      "values": {
+        "g.on": 1,
+        "g.thr": -28,
+        "g.range": -25,
+        "g.att": 0.1,
+        "g.hold": 25,
+        "g.rel": 120,
+        "c1.on": 0,
+        "sc.eq": 1,
+        "sc.type": 1,
+        "sc.freq": 250,
+        "ds.on": 1,
+        "ds.freq": 9000,
+        "ds.thr": -30,
+        "ds.range": 6
       }
     }
   ]

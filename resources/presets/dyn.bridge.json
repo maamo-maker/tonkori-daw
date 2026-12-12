@@ -9,8 +9,12 @@
       ],
       "category": "Drums",
       "description": "Fast bridge compression that fattens a drum bus; set Threshold for 3-5 dB of reduction.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; diode-bridge compression on drums, fast recovery (the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "drums",
+        "bus",
+        "dense"
+      ],
       "values": {
         "thr": -22,
         "ratio": 3,
@@ -25,8 +29,11 @@
       ],
       "category": "Vocals",
       "description": "Holds a close-miked vocal steady and forward; ease Ratio for a softer hold.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; auto recovery, fast on peaks and slow on sustained programme (the diode-bridge compressor/limiter's published ratios and recoveries; Sound On Sound, diode-bridge compressor review).",
+      "tags": [
+        "lead",
+        "auto recovery"
+      ],
       "values": {
         "thr": -24,
         "ratio": 2,
@@ -41,8 +48,11 @@
       ],
       "category": "Mix Bus",
       "description": "Slow attack and auto release for 1-2 dB of glue on the whole mix.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; low ratio and slow recovery on a mix bus (the diode-bridge compressor/limiter's published ratios and recoveries; Sound On Sound, 'How & When To Use Mix Compression').",
+      "tags": [
+        "mix bus",
+        "glue"
+      ],
       "values": {
         "thr": -16,
         "ratio": 0,
@@ -57,8 +67,11 @@
       ],
       "category": "Bass",
       "description": "Keeps every bass note at one level; adjust Threshold to the playing.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; diode-bridge compression on bass (the diode-bridge compressor/limiter's published ratios and recoveries; bass compression guides (2:1-4:1)).",
+      "tags": [
+        "bass",
+        "even"
+      ],
       "values": {
         "thr": -22,
         "ratio": 3,
@@ -73,8 +86,11 @@
       ],
       "category": "Utility",
       "description": "Limiter stage only: catches stray peaks and leaves the rest alone.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; the design's separate limiter on its own (the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "limiter",
+        "peaks"
+      ],
       "values": {
         "thr": 0,
         "ratio": 0,
@@ -90,8 +106,11 @@
       ],
       "category": "Drums",
       "description": "Heavy compression blended under the dry signal for density; Mix sets how much.",
-      "basis": "parallel (New York) compression, widely documented",
-      "tags": [],
+      "basis": "Parallel compression (Sound On Sound, 'Parallel Compression'; the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "parallel",
+        "heavy"
+      ],
       "values": {
         "thr": -34,
         "ratio": 4,
@@ -108,14 +127,405 @@
       ],
       "category": "Starting Points",
       "description": "The bridge compressor's timing with its colour switched off.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; the design's auto recovery without its transformer colour (the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "clean",
+        "auto recovery"
+      ],
       "values": {
         "thr": -20,
         "ratio": 2,
         "rec": 3,
         "color": 0,
         "makeup": 3
+      }
+    },
+    {
+      "name": "Drum Room Squash",
+      "category": "Drums",
+      "description": "6:1, fast attack, 400 ms recovery: the room brought forward. Threshold first, then blend it in.",
+      "basis": "Heavy, fast compression on room mics (the diode-bridge compressor/limiter's published ratios and recoveries; Sound On Sound, 'Parallel Compression').",
+      "tags": [
+        "room",
+        "heavy"
+      ],
+      "values": {
+        "thr": -32,
+        "ratio": 4,
+        "rec": 0,
+        "fast": 1,
+        "makeup": 8
+      }
+    },
+    {
+      "name": "Kick Weight",
+      "category": "Drums",
+      "description": "3:1 with the 400 ms recovery adds weight under the beater. Threshold first.",
+      "basis": "Diode-bridge compression on a kick (the diode-bridge compressor/limiter's published ratios and recoveries; Sound On Sound, compressing drum hits).",
+      "tags": [
+        "kick",
+        "weight"
+      ],
+      "values": {
+        "thr": -20,
+        "ratio": 2,
+        "rec": 0,
+        "makeup": 3
+      }
+    },
+    {
+      "name": "Snare Body and Ring",
+      "category": "Drums",
+      "description": "4:1 with the 800 ms recovery and a little less colour holds the snare's body up. Threshold first.",
+      "basis": "Slower recovery to bring up a snare's sustain (the diode-bridge compressor/limiter's published ratios and recoveries; Sound On Sound, compressing drum hits).",
+      "tags": [
+        "snare",
+        "body"
+      ],
+      "values": {
+        "thr": -26,
+        "ratio": 3,
+        "rec": 1,
+        "makeup": 5,
+        "color": 80
+      }
+    },
+    {
+      "name": "Even Toms",
+      "category": "Drums",
+      "description": "3:1 with the 800 ms recovery evens out the toms. Threshold first.",
+      "basis": "Diode-bridge compression on toms (the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "toms",
+        "even"
+      ],
+      "values": {
+        "thr": -22,
+        "ratio": 2,
+        "rec": 1,
+        "makeup": 3
+      }
+    },
+    {
+      "name": "Round Bass DI",
+      "category": "Bass",
+      "description": "4:1 with automatic recovery: notes held, peaks let go quickly. Threshold first.",
+      "basis": "Auto recovery on bass (the diode-bridge compressor/limiter's published ratios and recoveries; Sound On Sound, diode-bridge compressor review).",
+      "tags": [
+        "bass",
+        "auto recovery"
+      ],
+      "values": {
+        "thr": -26,
+        "ratio": 3,
+        "rec": 3,
+        "makeup": 5
+      }
+    },
+    {
+      "name": "Tight Synth Bass",
+      "category": "Bass",
+      "description": "6:1, fast attack, 400 ms recovery: a tight, even synth bass. Threshold first.",
+      "basis": "Fast diode-bridge compression on electronic bass (the diode-bridge compressor/limiter's published ratios and recoveries; bass compression guides (2:1-4:1)).",
+      "tags": [
+        "synth bass",
+        "tight"
+      ],
+      "values": {
+        "thr": -25,
+        "ratio": 4,
+        "rec": 0,
+        "fast": 1,
+        "makeup": 5
+      }
+    },
+    {
+      "name": "Lead Vocal Auto Recovery",
+      "category": "Vocals",
+      "description": "2:1 with the programme-dependent recovery: phrases held, peaks released. Threshold first.",
+      "basis": "Auto recovery on a lead vocal (the diode-bridge compressor/limiter's published ratios and recoveries; Sound On Sound, diode-bridge compressor review).",
+      "tags": [
+        "lead",
+        "auto recovery"
+      ],
+      "values": {
+        "thr": -22,
+        "ratio": 1,
+        "rec": 3,
+        "makeup": 4
+      }
+    },
+    {
+      "name": "Vocal Shout Limiter",
+      "category": "Vocals",
+      "description": "2:1 compression and the limiter at -10 dB for the loudest words. Limit Level first.",
+      "basis": "The design's compressor and limiter together (the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "lead",
+        "limit"
+      ],
+      "values": {
+        "thr": -22,
+        "ratio": 1,
+        "rec": 3,
+        "limOn": 1,
+        "limLevel": -10,
+        "limRec": 3,
+        "makeup": 4
+      }
+    },
+    {
+      "name": "Thick Backing Vocals",
+      "category": "Vocals",
+      "description": "4:1 with the 800 ms recovery thickens a stack of backing vocals. Threshold first.",
+      "basis": "Firmer compression on backing parts (the diode-bridge compressor/limiter's published ratios and recoveries; Sound On Sound, stacking compressors on vocals).",
+      "tags": [
+        "backing",
+        "thick"
+      ],
+      "values": {
+        "thr": -28,
+        "ratio": 3,
+        "rec": 1,
+        "makeup": 6
+      }
+    },
+    {
+      "name": "Even Acoustic Guitar",
+      "category": "Guitars",
+      "description": "2:1 with the 1.5 s recovery: strumming held at one level. Threshold first.",
+      "basis": "Slow-recovery compression on acoustic guitar (the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "acoustic",
+        "even"
+      ],
+      "values": {
+        "thr": -22,
+        "ratio": 1,
+        "rec": 2,
+        "makeup": 3
+      }
+    },
+    {
+      "name": "Dense Electric Guitar",
+      "category": "Guitars",
+      "description": "4:1 with the 400 ms recovery: a dense, held rhythm part. Threshold first.",
+      "basis": "Diode-bridge compression on electric guitar (the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "electric",
+        "dense"
+      ],
+      "values": {
+        "thr": -26,
+        "ratio": 3,
+        "rec": 0,
+        "makeup": 6
+      }
+    },
+    {
+      "name": "Held Piano",
+      "category": "Keys & Synths",
+      "description": "2:1 with the 1.5 s recovery and less colour: a piano held, its tone kept. Threshold first.",
+      "basis": "Slow-recovery compression on piano (the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "piano",
+        "held"
+      ],
+      "values": {
+        "thr": -20,
+        "ratio": 1,
+        "rec": 2,
+        "makeup": 3,
+        "color": 60
+      }
+    },
+    {
+      "name": "Slow Smooth Strings",
+      "category": "Strings & Orchestral",
+      "description": "1.5:1 with the 1.5 s recovery: swells kept, peaks rounded. Threshold first.",
+      "basis": "Low ratio and slow recovery for sustained sources (the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "strings",
+        "slow"
+      ],
+      "values": {
+        "thr": -18,
+        "ratio": 0,
+        "rec": 2,
+        "makeup": 2
+      }
+    },
+    {
+      "name": "Firm Brass",
+      "category": "Strings & Orchestral",
+      "description": "3:1 compression with the limiter at -6 dB and 200 ms recovery. Threshold first.",
+      "basis": "The design's compressor and limiter on brass (the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "brass",
+        "firm"
+      ],
+      "values": {
+        "thr": -20,
+        "ratio": 2,
+        "rec": 1,
+        "limOn": 1,
+        "limLevel": -6,
+        "limRec": 1,
+        "makeup": 4
+      }
+    },
+    {
+      "name": "Mix Bus Auto Recovery",
+      "category": "Mix Bus",
+      "description": "1.5:1 with the programme-dependent recovery: one to three dB on a mix. Threshold first.",
+      "basis": "Auto recovery on a mix bus (the diode-bridge compressor/limiter's published ratios and recoveries; Sound On Sound, diode-bridge compressor review; Sound On Sound, 'How & When To Use Mix Compression').",
+      "tags": [
+        "mix bus",
+        "auto recovery"
+      ],
+      "values": {
+        "thr": -18,
+        "ratio": 0,
+        "rec": 3,
+        "makeup": 1.5
+      }
+    },
+    {
+      "name": "Mix Bus Punch 2:1",
+      "category": "Mix Bus",
+      "description": "2:1 with the 800 ms recovery: a little more hold on the loud parts. Threshold first.",
+      "basis": "Mix-bus compression at 2:1 (the diode-bridge compressor/limiter's published ratios and recoveries; mix-bus compression guides (2:1, 10-30 ms, 1-4 dB)).",
+      "tags": [
+        "mix bus",
+        "punch"
+      ],
+      "values": {
+        "thr": -16,
+        "ratio": 1,
+        "rec": 1,
+        "makeup": 2
+      }
+    },
+    {
+      "name": "Master Compress and Limit",
+      "category": "Mastering",
+      "description": "1.5:1 with automatic recovery and the limiter at -4 dB. Threshold first.",
+      "basis": "The design's compressor and limiter on a master (the diode-bridge compressor/limiter's published ratios and recoveries; MusicTech mastering guide).",
+      "tags": [
+        "mastering",
+        "limit"
+      ],
+      "values": {
+        "thr": -14,
+        "ratio": 0,
+        "rec": 3,
+        "limOn": 1,
+        "limLevel": -4,
+        "limRec": 3,
+        "makeup": 2
+      }
+    },
+    {
+      "name": "Parallel Drums Gentle",
+      "category": "Drums",
+      "description": "4:1, fast attack and recovery, blended at 25%. Mix first.",
+      "basis": "Parallel compression on drums (Sound On Sound, 'Parallel Compression'; the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "drums",
+        "parallel"
+      ],
+      "values": {
+        "thr": -30,
+        "ratio": 3,
+        "rec": 0,
+        "fast": 1,
+        "makeup": 8,
+        "mix": 25
+      }
+    },
+    {
+      "name": "Parallel Vocal Underneath",
+      "category": "Vocals",
+      "description": "4:1 with automatic recovery blended at 30% under the vocal. Mix first.",
+      "basis": "Parallel compression on a vocal (Sound On Sound, 'Parallel Compression'; the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "lead",
+        "parallel"
+      ],
+      "values": {
+        "thr": -30,
+        "ratio": 3,
+        "rec": 3,
+        "makeup": 8,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Fast Limiter 100 ms",
+      "category": "Utility",
+      "description": "The limiter alone at -10 dB, fast attack, 100 ms recovery. Limit Level first.",
+      "basis": "The design's limiter at its fastest (the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "limiter",
+        "fast"
+      ],
+      "values": {
+        "thr": 0,
+        "ratio": 0,
+        "limOn": 1,
+        "limLevel": -10,
+        "limRec": 0,
+        "limFast": 1
+      }
+    },
+    {
+      "name": "Steady Dialogue",
+      "category": "Post & Dialogue",
+      "description": "2:1 with automatic recovery and less colour: speech held at one level. Threshold first.",
+      "basis": "Auto-recovery compression on speech (the diode-bridge compressor/limiter's published ratios and recoveries; AES TD1008).",
+      "tags": [
+        "dialogue",
+        "speech"
+      ],
+      "values": {
+        "thr": -24,
+        "ratio": 1,
+        "rec": 3,
+        "makeup": 4,
+        "color": 40
+      }
+    },
+    {
+      "name": "Clean Mix Bus Timing",
+      "category": "Mix Bus",
+      "description": "1.5:1 with automatic recovery and the colour off. Threshold first.",
+      "basis": "The design's auto recovery without colour, on a mix (the diode-bridge compressor/limiter's published ratios and recoveries; Sound On Sound, 'How & When To Use Mix Compression').",
+      "tags": [
+        "mix bus",
+        "clean"
+      ],
+      "values": {
+        "thr": -18,
+        "ratio": 0,
+        "rec": 3,
+        "color": 0,
+        "makeup": 1.5
+      }
+    },
+    {
+      "name": "Through the Bridge",
+      "category": "Creative",
+      "description": "No compression: the signal through the stage for its colour. Color first.",
+      "basis": "The design's transformer and amplifier colour without gain reduction (the diode-bridge compressor/limiter's published ratios and recoveries).",
+      "tags": [
+        "colour",
+        "tone"
+      ],
+      "values": {
+        "thr": 0,
+        "ratio": 0,
+        "color": 100,
+        "makeup": 0
       }
     }
   ]

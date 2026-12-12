@@ -9,10 +9,13 @@
       ],
       "category": "Mastering",
       "description": "True-peak ceiling of -1 dBTP, the margin streaming services ask for after encoding.",
-      "basis": "AES TD1008 (streaming loudness recommendation)",
-      "tags": [],
+      "basis": "Maximum true peak -1 dBTP at a lossy codec's input (AES TD1008; AES TD1004).",
+      "tags": [
+        "streaming",
+        "-1 dBTP"
+      ],
       "values": {
-        "ceiling": -1,
+        "ceiling": -1.0,
         "look": 5,
         "release": 200,
         "tp": 1
@@ -25,8 +28,10 @@
       ],
       "category": "Mastering",
       "description": "Ceiling just under full scale for 16-bit CD masters.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; just under full scale for CD, true peak detected (Sound On Sound, inter-sample peak limiting).",
+      "tags": [
+        "CD"
+      ],
       "values": {
         "ceiling": -0.3,
         "look": 4,
@@ -41,10 +46,13 @@
       ],
       "category": "Broadcast & Delivery",
       "description": "Ceiling of -2 dBTP for broadcast and film deliveries that require it.",
-      "basis": "EBU R128 / ATSC A/85 practice",
-      "tags": [],
+      "basis": "True peak no higher than -2 dBTP in US and Australian television (ATSC A/85; ITU-R Report BS.2434).",
+      "tags": [
+        "broadcast",
+        "-2 dBTP"
+      ],
       "values": {
-        "ceiling": -2,
+        "ceiling": -2.0,
         "look": 6,
         "release": 300,
         "tp": 1
@@ -57,8 +65,11 @@
       ],
       "category": "Buses & Groups",
       "description": "Catches overs on a bus; does nothing until a peak arrives.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Tonkori's original set; a look-ahead safety limiter (Sound On Sound, look-ahead limiters).",
+      "tags": [
+        "safety",
+        "bus"
+      ],
       "values": {
         "ceiling": -0.5,
         "look": 2,
@@ -73,14 +84,340 @@
       ],
       "category": "Mastering",
       "description": "Drives 6 dB into the limiter for a loud master; listen for pumping.",
-      "basis": "Tonkori's original set",
-      "tags": [],
+      "basis": "Gain into a true-peak limiter for loudness (loud mastering guide (look-ahead, ~50 ms release); AES TD1008).",
+      "tags": [
+        "mastering",
+        "loud"
+      ],
       "values": {
         "gain": 6,
-        "ceiling": -1,
+        "ceiling": -1.0,
         "look": 5,
         "release": 250,
         "tp": 1
+      }
+    },
+    {
+      "name": "Louder Master -2 dBTP",
+      "category": "Mastering",
+      "description": "4 dB in and a -2 dBTP ceiling, for a master louder than the normalisation level. Gain first.",
+      "basis": "A louder master kept at or under -2 dBTP (AES TD1008).",
+      "tags": [
+        "mastering",
+        "streaming",
+        "loud"
+      ],
+      "values": {
+        "gain": 4,
+        "ceiling": -2.0,
+        "look": 5,
+        "release": 150,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Codec Headroom -3 dBTP",
+      "category": "Broadcast & Delivery",
+      "description": "A -3 dBTP ceiling, leaving room for a lossy codec's overshoots. Gain first.",
+      "basis": "A case for -3 dBTP ahead of lossy encoding (AES TD1008; EBU R 128).",
+      "tags": [
+        "codec",
+        "-3 dBTP"
+      ],
+      "values": {
+        "ceiling": -3.0,
+        "look": 5,
+        "release": 200,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Television -1 dBTP",
+      "category": "Broadcast & Delivery",
+      "description": "A -1 dBTP ceiling, long look-ahead and slow release, for programmes made to R 128 or TR-B32.",
+      "basis": "True peak no higher than -1 dBTP in EBU R 128 and ARIB TR-B32 (EBU R 128; ITU-R Report BS.2434).",
+      "tags": [
+        "broadcast",
+        "R 128",
+        "TR-B32"
+      ],
+      "values": {
+        "ceiling": -1.0,
+        "look": 8,
+        "release": 400,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Podcast -1 dBTP",
+      "category": "Broadcast & Delivery",
+      "description": "3 dB in and a -1 dBTP ceiling, ahead of normalising to -16 LUFS. Gain first.",
+      "basis": "Podcasts at -16 LUFS with -1 dBTP (AES TD1008).",
+      "tags": [
+        "podcast",
+        "-1 dBTP"
+      ],
+      "values": {
+        "gain": 3,
+        "ceiling": -1.0,
+        "look": 5,
+        "release": 150,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Loud Master Fast Release",
+      "category": "Mastering",
+      "description": "3 dB in, a 50 ms release, a -1 dBTP ceiling. Gain first.",
+      "basis": "Short releases for loud masters; look-ahead against overshoots (loud mastering guide (look-ahead, ~50 ms release); AES TD1008).",
+      "tags": [
+        "mastering",
+        "loud",
+        "fast"
+      ],
+      "values": {
+        "gain": 3,
+        "ceiling": -1.0,
+        "look": 3,
+        "release": 50,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Very Loud 8 dB In",
+      "category": "Mastering",
+      "description": "8 dB in and a -1 dBTP ceiling: very loud, and you will hear it. Gain first.",
+      "basis": "Heavy limiting into a true-peak ceiling (loud mastering guide (look-ahead, ~50 ms release); AES TD1008).",
+      "tags": [
+        "mastering",
+        "very loud"
+      ],
+      "values": {
+        "gain": 8,
+        "ceiling": -1.0,
+        "look": 4,
+        "release": 80,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Gentle Master Limit",
+      "category": "Mastering",
+      "description": "2 dB in, a slow release: limiting you shouldn't hear. Gain first.",
+      "basis": "Light limiting with a long release (Sound On Sound, look-ahead limiters; AES TD1008).",
+      "tags": [
+        "mastering",
+        "gentle"
+      ],
+      "values": {
+        "gain": 2,
+        "ceiling": -1.0,
+        "look": 6,
+        "release": 400,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Drum Bus Peaks -3 dB",
+      "category": "Drums",
+      "description": "3 dB in, a fast release and a -3 dB sample-peak ceiling on drums. Gain first.",
+      "basis": "Peak limiting on a drum submix (Sound On Sound, look-ahead limiters).",
+      "tags": [
+        "drums",
+        "bus",
+        "peaks"
+      ],
+      "values": {
+        "gain": 3,
+        "ceiling": -3.0,
+        "look": 2,
+        "release": 60,
+        "tp": 0
+      }
+    },
+    {
+      "name": "Vocal Peak Safety",
+      "category": "Vocals",
+      "description": "A -6 dB sample-peak ceiling: the loudest words caught, nothing else. Ceiling first.",
+      "basis": "A safety limiter on a vocal (Sound On Sound, look-ahead limiters).",
+      "tags": [
+        "vocal",
+        "safety"
+      ],
+      "values": {
+        "ceiling": -6.0,
+        "look": 2,
+        "release": 100,
+        "tp": 0
+      }
+    },
+    {
+      "name": "Bass Clip Guard",
+      "category": "Bass",
+      "description": "A -3 dB sample-peak ceiling on a bass. Ceiling first.",
+      "basis": "A safety limiter on bass (Sound On Sound, look-ahead limiters).",
+      "tags": [
+        "bass",
+        "safety"
+      ],
+      "values": {
+        "ceiling": -3.0,
+        "look": 4,
+        "release": 150,
+        "tp": 0
+      }
+    },
+    {
+      "name": "Live Feed Safety",
+      "category": "Recording & Mics",
+      "description": "A -3 dB sample-peak ceiling with 1 ms of look-ahead and a slow release, for a live feed. Ceiling first.",
+      "basis": "Low-latency peak protection on a live recording (Sound On Sound, look-ahead limiters).",
+      "tags": [
+        "live",
+        "safety"
+      ],
+      "values": {
+        "ceiling": -3.0,
+        "look": 1,
+        "release": 500,
+        "tp": 0
+      }
+    },
+    {
+      "name": "Dense Promo -2 dBTP",
+      "category": "Broadcast & Delivery",
+      "description": "6 dB in and a -2 dBTP ceiling for a short, dense promo. Gain first.",
+      "basis": "Short-form content under -2 dBTP (ATSC A/85; ITU-R Report BS.2434).",
+      "tags": [
+        "broadcast",
+        "promo",
+        "dense"
+      ],
+      "values": {
+        "gain": 6,
+        "ceiling": -2.0,
+        "look": 4,
+        "release": 100,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Classical Overs Only",
+      "category": "Mastering",
+      "description": "No gain, 10 ms of look-ahead, 1 s release: only the rare overs above -1 dBTP. Leave Gain at 0.",
+      "basis": "A true-peak ceiling that leaves a classical recording's range alone (EBU R 128; AES TD1008).",
+      "tags": [
+        "classical",
+        "transparent"
+      ],
+      "values": {
+        "gain": 0,
+        "ceiling": -1.0,
+        "look": 10,
+        "release": 1000,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Dialogue Stem -2 dBTP",
+      "category": "Post & Dialogue",
+      "description": "2 dB in and a -2 dBTP ceiling with a short release, on a dialogue stem. Gain first.",
+      "basis": "Speech under ATSC A/85's -2 dBTP (ATSC A/85; Sound On Sound, look-ahead limiters).",
+      "tags": [
+        "dialogue",
+        "stem",
+        "-2 dBTP"
+      ],
+      "values": {
+        "gain": 2,
+        "ceiling": -2.0,
+        "look": 4,
+        "release": 80,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Room Mic Squash",
+      "category": "Creative",
+      "description": "12 dB in, a -6 dB ceiling and a 30 ms release: room mics flattened for effect. Gain first.",
+      "basis": "Heavy limiting of room mics as an effect (Sound On Sound, 'Parallel Compression'; loud mastering guide (look-ahead, ~50 ms release)).",
+      "tags": [
+        "room",
+        "heavy"
+      ],
+      "values": {
+        "gain": 12,
+        "ceiling": -6.0,
+        "look": 1,
+        "release": 30,
+        "tp": 0
+      }
+    },
+    {
+      "name": "Audiobook Peaks -3.5 dB",
+      "category": "Post & Dialogue",
+      "description": "A -3.5 dBTP ceiling, under an audiobook delivery's -3 dB peak limit. Set the reading's level first.",
+      "basis": "Audiobook submission: peaks under -3 dB; a -3.5 dB limit leaves margin (audiobook submission requirement: peaks under -3 dB, RMS -23 to -18 dB (as published in audiobook mastering guides)).",
+      "tags": [
+        "audiobook",
+        "speech"
+      ],
+      "values": {
+        "gain": 2,
+        "ceiling": -3.5,
+        "look": 5,
+        "release": 200,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Synth Lead Peak Guard",
+      "category": "Keys & Synths",
+      "description": "A -6 dB sample-peak ceiling with a 60 ms release: a resonant synth's spikes caught. Ceiling first.",
+      "basis": "A safety limiter on a source with sharp peaks (Sound On Sound, look-ahead limiters).",
+      "tags": [
+        "synth",
+        "safety"
+      ],
+      "values": {
+        "ceiling": -6.0,
+        "look": 3,
+        "release": 60,
+        "tp": 0
+      }
+    },
+    {
+      "name": "Mix Bus Safety -1 dBTP",
+      "category": "Mix Bus",
+      "description": "A -1 dBTP ceiling at the end of the mix bus, 3 ms of look-ahead. Leave Gain at 0.",
+      "basis": "A true-peak safety limiter on a mix bus (AES TD1008; Sound On Sound, inter-sample peak limiting).",
+      "tags": [
+        "mix bus",
+        "safety"
+      ],
+      "values": {
+        "ceiling": -1.0,
+        "look": 3,
+        "release": 150,
+        "tp": 1
+      }
+    },
+    {
+      "name": "Drum Smash Short Release",
+      "category": "Creative",
+      "description": "8 dB in, a -3 dB ceiling and a 15 ms release: drums flattened and dense, an effect. Gain first.",
+      "basis": "Heavy limiting with a very short release as an effect (loud mastering guide (look-ahead, ~50 ms release); Sound On Sound, 'Parallel Compression').",
+      "tags": [
+        "drums",
+        "heavy",
+        "effect"
+      ],
+      "values": {
+        "gain": 8,
+        "ceiling": -3.0,
+        "look": 1,
+        "release": 15,
+        "tp": 0
       }
     }
   ]
