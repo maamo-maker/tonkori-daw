@@ -400,6 +400,10 @@ public:
         volume.setNormalisableRange (faderlaw::range());             // the same law as the mixer's faders
         volume.setDoubleClickReturnValue (true, 0.0);
         volume.setTooltip ("Volume (double-click: 0 dB)");
+        // the wheel over a header scrolls the tracks, as over the timeline; it never moves the volume or the pan
+        // (fix list, 12 December 2026: scrolling over the headers turned faders down instead of scrolling)
+        volume.setScrollWheelEnabled (false);
+        pan.setScrollWheelEnabled (false);
         // a drag is one undo step (the engine keeps the level outside the undo history: model/ParamUndo.h)
         volume.onDragStart = [this]
         {
@@ -1439,6 +1443,10 @@ public:
 
     void resized() override { layout(); }
     void paint (juce::Graphics& g) override { material::fill (g, *this, getLocalBounds(), colours::bg, colours::schemeName); }
+
+    /** The wheel over the headers scrolls as it does over the timeline (the canvas handles it). */
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override;
+    void mouseMagnify (const juce::MouseEvent& e, float scale) override;
 
 private:
     ViewState& vs;
@@ -4769,6 +4777,24 @@ private:
 };
 
 //==============================================================================
+
+void TrackHeaderList::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    if (auto* av = findParentComponentOfClass<ArrangeView>(); av != nullptr && av->canvas != nullptr)
+    {
+        // as if over the timeline's left edge: vertical scrolls the tracks, horizontal (or Shift) moves in time,
+        // Cmd zooms around the start of the view
+        auto& c = *av->canvas;
+        c.mouseWheelMove (e.getEventRelativeTo (&c).withNewPosition (juce::Point<float> (0.0f, (float) e.getEventRelativeTo (&c).y)), w);
+    }
+}
+
+void TrackHeaderList::mouseMagnify (const juce::MouseEvent& e, float scale)
+{
+    if (auto* av = findParentComponentOfClass<ArrangeView>(); av != nullptr && av->canvas != nullptr)
+        av->canvas->mouseMagnify (e.getEventRelativeTo (av->canvas.get()).withNewPosition (juce::Point<float> (0.0f, 0.0f)), scale);
+}
+
 ArrangeView::ArrangeView (ViewState& v) : vs (v)
 {
     vs.warpAction = [&vs = vs] (te::AudioClipBase& a, int action) { warpAction (vs, a, action); };
