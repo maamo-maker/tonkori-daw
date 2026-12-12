@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "Motion.h"
 #include "Theme.h"
 #include "Material.h"
 #include "../engine/Meters.h"
@@ -267,7 +268,11 @@ namespace tonkori::ui
                 moved = moved || std::abs (v - value[c]) > 0.05f || hold != peak[c].holdDb || over != peak[c].over;
                 value[c] = v;
             }
-            if (moved) repaint();
+            // the over lamp lights at once and fades when the overs are reset (Build 63)
+            const double lampWas = overGlow.level;
+            overGlow.set (peak[0].over || peak[1].over ? 1.0 : 0.0);
+            overGlow.step (dt);
+            if (moved || overGlow.level != lampWas) repaint();
         }
 
         void paint (juce::Graphics& g) override
@@ -277,8 +282,7 @@ namespace tonkori::ui
             g.setColour (colours::bg);
             g.fillRoundedRectangle (r, 2.0f);
             auto led = r.removeFromTop (5.0f);
-            const bool over = peak[0].over || peak[1].over;
-            g.setColour (over ? colours::record : colours::line);
+            g.setColour (colours::line.interpolatedWith (colours::record, (float) overGlow.level));   // Build 63: fades when reset
             g.fillRect (led.reduced (1.0f, 0.0f));
             r.removeFromTop (2.0f);
             if (hub == nullptr) return;
@@ -323,8 +327,7 @@ namespace tonkori::ui
             auto r = getLocalBounds().toFloat().withTrimmedBottom (1.0f);
             relief::well (g, r, 2.5f, colours::lightTheme ? colours::bg.interpolatedWith (juce::Colours::black, 0.72f) : juce::Colour (0xff070706));
             r = r.reduced (2.0f, 2.0f);
-            const bool over = peak[0].over || peak[1].over;
-            relief::lamp (g, r.removeFromTop (4.0f).reduced (0.5f, 0.0f), colours::record, over);
+            relief::lampGlowing (g, r.removeFromTop (4.0f).reduced (0.5f, 0.0f), colours::record, (float) overGlow.level);   // Build 63: fades when reset
             r.removeFromTop (2.0f);
             if (hub == nullptr) return;
             const auto range = scaleRange (hub->scale, hub->referenceDbfs);
@@ -360,6 +363,7 @@ namespace tonkori::ui
         float value[2] = { -120.0f, -120.0f };
         double lastUpdate = 0;
         std::unique_ptr<juce::VBlankAttachment> vblank;
+        motion::Glow overGlow;
     };
 
     //==============================================================================

@@ -41,3 +41,14 @@ rendition while notes play; a better analog feel in general.
   250 ms; with the sustain pedal down it stays down until the pedal lifts.
 - Reduced motion: no eased or sprung movement; the same final positions.
 - The robots photograph the keyboard with a chord held, and the meters, for the owner to look at.
+
+## Progress (branch `build-63-feel`)
+
+- Done: group 122 (11 + 3 checks), the keyboard's keys down with the notes in 3D, the arrangement playhead on the
+  display's refresh, eased zoom commands and Follow page turns, the mixer's bars, master VU and Meter Bridge on the
+  display's refresh, the over lamp's afterglow, mixer faders with a little weight under automation, Settings >
+  Appearance > Motion. Robots: midi 131/131, menus 1289/1289.
+- Next: the MIDI editor's own playhead and scrolling on the display's refresh; knobs in plug-in windows with weight
+  under automation; the remaining 30 Hz timers that move things (track header meters outside the mixer, the
+  transport counters).
+
