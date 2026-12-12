@@ -337,6 +337,8 @@ private:
     void setMaterialStep (int) override;
     int getReliefStep() override;
     void setReliefStep (int) override;
+    int getMotionStep() override;                                                   // Build 63: Smooth or Reduced motion
+    void setMotionStep (int) override;
     juce::File getLibraryFolder() override;
     void chooseLibraryFolder (std::function<void()> then) override;
     int getMpeMode (const juce::String& input) override;

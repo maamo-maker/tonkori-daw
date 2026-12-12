@@ -22,6 +22,7 @@
 #include "immersive/AmbiConvert.h"
 #include "fx/FxUI.h"                 // the plug-in window (Robot.inc drives its preset controls)
 #include "model/Chains.h"
+#include "ui/Motion.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
 #include "exchange/AafExport.h"
@@ -2964,11 +2965,24 @@ void MainComponent::applyReadingPrefs()
     juce::Desktop::getInstance().setGlobalScaleFactor (zooms[juce::jlimit (0, 3, props().getIntValue ("tkUiZoom", 0))]);
     tu::material::strength() = (tu::material::Strength) juce::jlimit (0, 2, props().getIntValue ("tkMaterial", 1));
     tu::relief::amount() = tu::relief::steps()[(size_t) juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2))];
+    tu::motion::mode() = getMotionStep() == 1 ? tu::motion::Mode::reduced : tu::motion::Mode::smooth;
     tu::colours::gridLook().brightness = juce::jlimit (0, 2, props().getIntValue ("tkGridBrightness", 1));
     tu::colours::gridLook().opacity = juce::jlimit (0, 3, props().getIntValue ("tkGridOpacity", 3));
 }
 
 int MainComponent::getReliefStep() { return juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2)); }
+
+/** Motion: Smooth (the default: eased views, keys that spring, glows that fade), or Reduced, where everything goes
+    straight to where it is going. */
+int MainComponent::getMotionStep() { return juce::jlimit (0, 1, props().getIntValue ("tkMotion", 0)); }
+
+void MainComponent::setMotionStep (int step)
+{
+    step = juce::jlimit (0, 1, step);
+    props().setValue ("tkMotion", step);
+    applyReadingPrefs();
+    statusBar.flashMessage ("Motion: " + juce::String (step == 0 ? "Smooth" : "Reduced"));
+}
 
 juce::File MainComponent::getLibraryFolder() { return tonkori::library::sharedFolder(); }
 
@@ -6887,7 +6901,7 @@ void MainComponent::zoom (double factor)
     if (view == nullptr || arrange == nullptr) return;
     const float x = view->timeToX (cursor());
     const float w = (float) (arrange->getWidth() - tui::ArrangeView::headerWidth);
-    view->setZoom (view->pixelsPerSecond / factor, juce::jlimit (0.0f, w, x));
+    view->easeZoom (view->pixelsPerSecond / factor, juce::jlimit (0.0f, w, x));   // Build 63: eased
 }
 
 void MainComponent::fitWidth()

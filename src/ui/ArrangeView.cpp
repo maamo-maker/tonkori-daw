@@ -1537,7 +1537,7 @@ public:
         tri.addTriangle (im - 5, tickBottom - 7, im + 5, tickBottom - 7, im, tickBottom);
         g.fillPath (tri);
 
-        const float ph = vs.timeToX (t.isPlaying() ? t.getPosition() : vs.insertMarker);
+        const float ph = vs.timeToX (t.isPlaying() ? vs.playheadForDrawing() : vs.insertMarker);
         g.setColour (colours::playhead);
         g.fillRect (ph - 0.5f, 12.0f + markerStrip, 1.5f, (float) getHeight() - 12 - markerStrip);
 
@@ -2045,8 +2045,8 @@ private:
             m.addItem ("Fit the session to the window", [this] { vs.runCommand ("Optimize Arrangement Width"); });
             m.addItem ("Zoom to the time selection", hasSel, false, [this] { vs.runCommand ("Zoom to Selection"); });
         }
-        m.addItem ("Zoom in here", [this, x = e.x] { vs.setZoom (vs.pixelsPerSecond * 2.0, x); });
-        m.addItem ("Zoom out here", [this, x = e.x] { vs.setZoom (vs.pixelsPerSecond * 0.5, x); });
+        m.addItem ("Zoom in here", [this, x = e.x] { vs.easeZoom (vs.pixelsPerSecond * 2.0, x); });
+        m.addItem ("Zoom out here", [this, x = e.x] { vs.easeZoom (vs.pixelsPerSecond * 0.5, x); });
         m.addItem (-1, "Tip: drag down in the ruler to zoom in, up to zoom out", false, false);
         m.addSeparator();
         const std::pair<TimeFormat, const char*> formats[] = { { TimeFormat::barsBeats, "Bars and beats" }, { TimeFormat::timecode, "Timecode" },
@@ -2395,7 +2395,7 @@ public:
 
         if (t.isPlaying())
         {
-            const float ph = vs.timeToX (t.getPosition());
+            const float ph = vs.timeToX (vs.playheadForDrawing());
             g.setColour (t.isRecording() ? colours::record : colours::playhead);
             g.fillRect (ph - 0.5f, 0.0f, 1.5f, (float) getHeight());
         }
@@ -4823,6 +4823,33 @@ ArrangeView::ArrangeView (ViewState& v) : vs (v)
     vs.selection.addChangeListener (this);
     vs.edit.state.addListener (this);
     startTimerHz (30);
+    vblank = std::make_unique<juce::VBlankAttachment> (this, [this] (double now) { playheadFrame (now); });
+}
+
+void ArrangeView::playheadFrame (double now)
+{
+    const double dt = lastFrame > 0.0 ? juce::jlimit (0.0, 0.1, now - lastFrame) : 1.0 / 60.0;
+    lastFrame = now;
+    if (vs.stepEase (dt)) lastPlayX = -1.0f;      // an eased zoom or page turn redraws everything this frame
+    auto& t = vs.edit.getTransport();
+    const bool playing = t.isPlaying() || t.isRecording();
+    playGlide.update (t.getPosition().inSeconds(), now, playing, 1.0);
+    if (! playing || canvas == nullptr || ruler == nullptr)
+    {
+        vs.drawnPlayhead = -1.0;
+        lastPlayX = -1.0f;
+        return;
+    }
+    vs.drawnPlayhead = playGlide.at (now);
+    const float x = vs.timeToX (te::TimePosition::fromSeconds (vs.drawnPlayhead));
+    if (std::abs (x - lastPlayX) < 0.25f) return;
+    auto strip = [] (juce::Component& c, float a, float b)
+    {
+        const int l = (int) std::floor (juce::jmin (a, b)) - 2, r = (int) std::ceil (juce::jmax (a, b)) + 3;
+        c.repaint (l, 0, r - l, c.getHeight());
+    };
+    if (lastPlayX >= 0.0f) { strip (*canvas, lastPlayX, x); strip (*ruler, lastPlayX, x); }
+    lastPlayX = x;
 }
 
 ArrangeView::~ArrangeView()
@@ -4934,11 +4961,8 @@ void ArrangeView::timerCallback()
         if (vs.isFollowing() && canvas->getWidth() > 0)
         {
             const float x = vs.timeToX (t.getPosition());
-            if (x > canvas->getWidth() * 0.92f || x < 0)
-            {
-                vs.viewStart = juce::jmax (0.0, t.getPosition().inSeconds() - (canvas->getWidth() * 0.08) / vs.pixelsPerSecond);
-                vs.changed();
-            }
+            if ((x > canvas->getWidth() * 0.92f || x < 0) && ! vs.ease.active())
+                vs.easeScrollTo (t.getPosition().inSeconds() - (canvas->getWidth() * 0.08) / vs.pixelsPerSecond);   // Build 63: eased
         }
         canvas->repaint();
         ruler->repaint();

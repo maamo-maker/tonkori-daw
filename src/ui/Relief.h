@@ -242,6 +242,17 @@ namespace tonkori::ui::relief
         g.drawLine (c.x + s * radius * 0.28f, c.y - k * radius * 0.28f, c.x + s * radius * 0.88f, c.y - k * radius * 0.88f, 1.7f);
     }
 
+    /** Build 63: a lamp part-way between off and on (0 to 1): an incandescent lamp's afterglow as it fades. */
+    inline void lampGlowing (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, float level)
+    {
+        level = juce::jlimit (0.0f, 1.0f, level);
+        const auto off = colours::bg.interpolatedWith (juce::Colours::black, colours::lightTheme ? 0.12f : 0.3f);
+        if (level > 0.0f) glow (g, r, r.getHeight() * 0.5f, colour.withMultipliedAlpha (level), 2.0f * level);
+        g.setColour (off.interpolatedWith (colour, level));
+        g.fillRoundedRectangle (r, juce::jmin (r.getWidth(), r.getHeight()) * 0.5f);
+        if (level > 0.0f && on()) { g.setColour (juce::Colours::white.withAlpha (0.35f * level)); g.fillRoundedRectangle (r.reduced (r.getWidth() * 0.25f, r.getHeight() * 0.25f), juce::jmin (r.getWidth(), r.getHeight()) * 0.25f); }
+    }
+
     /** A small lamp: dark when off, giving light when on. */
     inline void lamp (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool lit_)
     {

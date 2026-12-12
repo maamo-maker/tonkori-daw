@@ -4592,6 +4592,79 @@ private:
                screenshot ("midi-docked");
                return juce::String();
            }, 800);
+        // Build 63: the keys at the editor's side go down with the clip's notes as it plays, and come back up
+        S ("Keyboard: as the clip plays, the keys of its sounding notes go down (photographed), and come up when it stops", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr || edit() == nullptr) return;
+               auto& st = e->getState();
+               // play from just inside the clip's first note
+               double first = 1.0e9;
+               for (auto* n : st.seq().getNotes()) first = juce::jmin (first, n->getStartBeat().inBeats());
+               const double beat = st.editBeatOf (first) + 0.05;
+               edit()->getTransport().setPosition (edit()->tempoSequence.toTime (te::BeatPosition::fromBeats (beat)));
+               edit()->getTransport().play (false);
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               auto& kb = e->keyboard();
+               int down = 0;
+               double deepest = 0.0;
+               for (int p = 0; p < 128; ++p) { const double d = kb.keyDepth (p); if (d > 0.2) ++down; deepest = juce::jmax (deepest, d); }
+               {
+                   juce::FileOutputStream o (out.getChildFile ("midi-keyboard-playing.png"));
+                   if (o.openedOk()) { o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (kb.createComponentSnapshot (kb.getLocalBounds(), true, 3.0f), o); }
+               }
+               log ("  " + juce::String (down) + " keys down, the deepest at " + juce::String (deepest, 2) + " of their travel");
+               edit()->getTransport().stop (false, false);
+               return down > 0 ? juce::String() : juce::String ("no key went down while the clip played");
+           }, 900);
+        S ("Keyboard: stopped, every key is back up", [] {},
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               for (int p = 0; p < 128; ++p) if (std::abs (e->keyboard().keyDepth (p)) > 0.02) return "key " + juce::String (p) + " still down";
+               return juce::String();
+           }, 600);
+        S ("Keyboard: a key clicked with the mouse goes down and stays down while the button is held", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return;
+               auto& kb = e->keyboard();
+               auto source = juce::Desktop::getInstance().getMainMouseSource();
+               const auto now = juce::Time::getCurrentTime();
+               const juce::Point<float> p (kb.getWidth() * 0.8f, kb.getHeight() * 0.5f);
+               kb.mouseDown (juce::MouseEvent (source, p, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), juce::MouseInputSource::defaultPressure,
+                                               0.0f, 0.0f, 0.0f, 0.0f, &kb, &kb, now, p, now, 1, false));
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               int down = 0;
+               for (int p = 0; p < 128; ++p) if (e->keyboard().keyDepth (p) > 0.2) ++down;
+               return down == 1 ? juce::String() : "keys down after 600 ms of holding: " + juce::String (down);
+           }, 600);
+        S ("Keyboard: released, the key springs back up", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return;
+               auto& kb = e->keyboard();
+               auto source = juce::Desktop::getInstance().getMainMouseSource();
+               const auto now = juce::Time::getCurrentTime();
+               const juce::Point<float> p (kb.getWidth() * 0.8f, kb.getHeight() * 0.5f);
+               kb.mouseUp (juce::MouseEvent (source, p, {}, juce::MouseInputSource::defaultPressure, 0.0f, 0.0f, 0.0f, 0.0f, &kb, &kb, now, p, now, 1, false));
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               for (int p = 0; p < 128; ++p) if (std::abs (e->keyboard().keyDepth (p)) > 0.02) return "key " + juce::String (p) + " still down";
+               return juce::String();
+           }, 500);
         S ("Editor keys: Cmd-A, 0 deactivates every note, 0 again brings them back", [this]
            {
                auto* e = mc.currentMidiEditor();

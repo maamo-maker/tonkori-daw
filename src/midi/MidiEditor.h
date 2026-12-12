@@ -116,7 +116,9 @@ namespace tonkori::midiedit
             viewButtons[(int) state.view]->setToggleState (true, juce::dontSendNotification);
             layoutViews();
             setSize (1240, 680);
-            startTimerHz (24);
+            // Build 63: the playhead glides on the display's own refresh and only its strips are redrawn; Follow's page
+            // turns ease
+            vblank = std::make_unique<juce::VBlankAttachment> (this, [this] (double now) { frame (now); });
         }
 
         ~MidiEditor() override
@@ -592,6 +594,9 @@ namespace tonkori::midiedit
             }), true);
         }
 
+        /** The piano keys at the editor's side (the robot reads how far each is down). */
+        Keyboard& keyboard() { return keys; }
+
     private:
         EditorState state;
         Ruler ruler;
@@ -727,16 +732,57 @@ namespace tonkori::midiedit
             else info.setText (sel.empty() ? juce::String (state.seq().getNumNotes()) + " notes" : juce::String ((int) sel.size()) + " selected", juce::dontSendNotification);
         }
 
-        void timerCallback() override
+        void timerCallback() override {}
+
+        tonkori::ui::motion::Glide playGlide;
+        tonkori::ui::motion::ViewEase pageTurn;
+        std::unique_ptr<juce::VBlankAttachment> vblank;
+        double lastFrame = 0.0;
+        float lastPlayX = -1.0f;
+
+        void frame (double now)
         {
-            if (state.edit.getTransport().isPlaying())
+            const double dt = lastFrame > 0.0 ? juce::jlimit (0.0, 0.1, now - lastFrame) : 1.0 / 60.0;
+            lastFrame = now;
+            auto& t = state.edit.getTransport();
+            const bool playing = t.isPlaying();
+            playGlide.update (t.getPosition().inSeconds(), now, playing, 1.0);
+            bool viewMoved = false;
+            if (pageTurn.active())
             {
-                // follow the playhead when it leaves the view
-                const double ph = state.playheadEditBeat();
-                const double w = (double) juce::jmax (100, grid.getWidth()) / state.pxPerBeat;
-                if (ph > state.viewStart + w * 0.95 || ph < state.viewStart) state.viewStart = ph - w * 0.05;
-                state.changed();
+                double pps = state.pxPerBeat, start = state.viewStart;
+                pageTurn.step (dt, pps, start);
+                state.viewStart = start;
+                viewMoved = true;
             }
+            if (! playing)
+            {
+                const bool wasDrawn = state.drawnPlayhead >= 0.0;
+                state.drawnPlayhead = -1.0;
+                lastPlayX = -1.0f;
+                if (viewMoved || wasDrawn) state.changed();
+                return;
+            }
+            state.drawnPlayhead = playGlide.at (now);
+            // follow the playhead when it leaves the view: an eased page turn
+            const double ph = state.playheadEditBeat();
+            const double w = (double) juce::jmax (100, grid.getWidth()) / state.pxPerBeat;
+            if (! pageTurn.active() && (ph > state.viewStart + w * 0.95 || ph < state.viewStart))
+                pageTurn.scrollTo (state.viewStart, juce::jmax (0.0, ph - w * 0.05));
+            if (viewMoved) { state.changed(); lastPlayX = -1.0f; return; }
+            const float x = (float) ((ph - state.viewStart) * state.pxPerBeat);
+            if (std::abs (x - lastPlayX) < 0.25f) return;
+            auto strip = [] (juce::Component& c, float a, float b)
+            {
+                if (! c.isVisible()) return;
+                const int l = (int) std::floor (juce::jmin (a, b)) - 3, r = (int) std::ceil (juce::jmax (a, b)) + 4;
+                c.repaint (l, 0, r - l, c.getHeight());
+            };
+            if (lastPlayX >= 0.0f && ! score.isVisible())        // the score lays its bars out its own way: it is redrawn whole
+                for (juce::Component* c : std::initializer_list<juce::Component*> { &ruler, &grid, &lane, &drums })
+                    strip (*c, lastPlayX, x);
+            else state.changed();
+            lastPlayX = x;
         }
 
         //==============================================================================

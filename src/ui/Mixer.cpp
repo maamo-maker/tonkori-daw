@@ -1,3 +1,4 @@
+#include "Motion.h"
 #include "Mixer.h"
 #include "ui/ContextMenu.h"
 #include "../model/Groups.h"
@@ -110,7 +111,13 @@ private:
 class VuWindow : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    VuWindow() { setTooltip ("VU (the louder side). 0 VU is the reference level: View > Meter Scale > Reference Level"); }
+    VuWindow()
+    {
+        setTooltip ("VU (the louder side). 0 VU is the reference level: View > Meter Scale > Reference Level");
+        // Build 63: the needle moves on the display's own refresh, reading the VU's ballistics as the audio thread runs them
+        vblank = std::make_unique<juce::VBlankAttachment> (this, [this] { update(); });
+    }
+    std::unique_ptr<juce::VBlankAttachment> vblank;
 
     void setSource (std::shared_ptr<tm::MeterCore> c, MeterHub* h) { core = std::move (c); hub = h; }
 
@@ -477,6 +484,9 @@ class ChannelStrip : public juce::Component
 public:
     ChannelStrip (ViewState& v, te::AudioTrack* t, int idx) : vs (v), track (t), index (idx)
     {
+        // Build 63: the fader follows the volume on the display's own refresh, with a little weight when automation or
+        // a remote moves it (about 60 ms, no overshoot); under your hand it is exact
+        faderFrame = std::make_unique<juce::VBlankAttachment> (this, [this] (double now) { stepFader (now); });
         name.setFont (font (11.5f, true));
         name.setJustificationType (juce::Justification::centred);
         name.setColour (juce::Label::textColourId, colours::text);
@@ -656,7 +666,7 @@ public:
 
         if (auto* vp = volumePlugin())
         {
-            if (! fader.isMouseButtonDown()) fader.setValue (vp->getVolumeDb(), juce::dontSendNotification);
+            // the fader itself follows on its own frames (stepFader)
             if (! pan.isMouseButtonDown()) pan.setValue (vp->getPan(), juce::dontSendNotification);
             if (! db.isBeingEdited()) db.setText (vp->getVolumeDb() <= -95.0f ? juce::String ("-inf") : juce::String (vp->getVolumeDb(), 1), juce::dontSendNotification);
         }
@@ -677,7 +687,7 @@ public:
         {
             auto core = vs.meters ? vs.meters->coreFor (&ctx->masterLevels, true) : nullptr;
             meter.setSource (core, vs.meters);
-            if (vu) { vu->setSource (core, vs.meters); vu->update(); }
+            if (vu) vu->setSource (core, vs.meters);         // the needle moves on its own frames
         }
         if (const auto ink = colours::onFill (scribbleColour()); name.findColour (juce::Label::textColourId) != ink)
             name.setColour (juce::Label::textColourId, ink);
@@ -691,7 +701,7 @@ public:
             for (auto* sr : sendSliders) if (! sr->isDragging()) sr->repaint();
             output.setButtonText ("> " + tonkori::routing::currentDestination (*track));
         }
-        meter.update();
+        // the meter moves on its own frames (Build 63)
         if (eqModule) eqModule->update();
         if (dynModule) dynModule->update();
     }
@@ -1162,6 +1172,34 @@ void showSendMenu (int i)
             safe->vs.edit.getUndoManager().beginNewTransaction ("Track output");
             tonkori::routing::setDestination (*safe->track, dests[(size_t) (r - 1)]);
         });
+    }
+
+    tonkori::ui::motion::Spring faderMotion;
+    std::unique_ptr<juce::VBlankAttachment> faderFrame;
+    double lastFaderFrame = 0.0;
+    bool faderMotionStarted = false;
+
+    void stepFader (double now)
+    {
+        const double dt = lastFaderFrame > 0.0 ? juce::jlimit (0.0, 0.1, now - lastFaderFrame) : 1.0 / 60.0;
+        lastFaderFrame = now;
+        auto* vp = volumePlugin();
+        if (vp == nullptr) return;
+        const double target = vp->getVolumeDb();
+        if (fader.isMouseButtonDown() || ! faderMotionStarted)
+        {
+            faderMotion.snap (target);
+            faderMotionStarted = true;
+        }
+        else
+        {
+            faderMotion.target = target;
+            faderMotion.omega = 97.0;      // 98 % in about 60 ms
+            faderMotion.zeta = 1.0;
+            faderMotion.step (dt);
+        }
+        if (! fader.isMouseButtonDown() && std::abs (fader.getValue() - faderMotion.value) > 0.001)
+            fader.setValue (faderMotion.value, juce::dontSendNotification);
     }
 
     te::VolumeAndPanPlugin* volumePlugin() const
