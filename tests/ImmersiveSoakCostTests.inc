@@ -16,6 +16,9 @@
 //   7. The audio thread's posts: while an object's lane plays, the engine marks its value for the message thread instead
 //      of posting two async updates per parameter per block (engine patch 0020); the object hands the marked values on
 //      at the interface's rate, and the last one arrives.
+//   8. The extents' maths: one update of a moving object with a size costs at most 16 point objects' updates (it was 25
+//      to 28 polar, 22 to 25 Cartesian): the polar weights from dot products, asin or acos only in the fade, and with
+//      pw 6 the Cartesian sums by multiplication, not pow.
 
 namespace immersivesoakcosttest
 {
@@ -23,6 +26,8 @@ namespace immersivesoakcosttest
     namespace ie = tonkori::immersive::engine;
 
     constexpr double rate = 48000.0;
+    constexpr double extentPoints = 16.0;        // test 8's bound: how many point objects' updates one with a size may cost
+                                                 // (before: polar 25 to 28, Cartesian 22 to 25; here now 12 and 5)
 
     /** An object on its own track in a 7.1.4 session; `moving` gives it an orbit and a size that changes. */
     inline ie::ObjectPlugin* object (te::Engine& engine, std::unique_ptr<te::Edit>& e, const juce::String& name, bool cartesian, bool moving)
@@ -282,6 +287,44 @@ namespace immersivesoakcosttest
                 check (std::abs (now - stored) < 1.0e-6f, "Immersive object cost: the lane's last value arrives in the parameter's state (parameter "
                                                          + juce::String (now, 6) + ", state " + juce::String (stored, 6) + ")");
             }
+        }
+
+        // 8. the extents' maths (run 142: the sized objects over half the soak's instructions; pow, atan2, acos, asin):
+        //    one update of a moving object with a size, against a moving point object's on the same machine
+        {
+            auto cost = [] (int kind)                           // 0 a point, 1 a polar object 72 x 36 degrees, 2 a Cartesian one 0.2 a side
+            {
+                const im::render::ObjectRenderer r (im::preset ("7.1.4"));
+                auto st = r.makeState();
+                std::vector<double> g ((size_t) r.channels());
+                im::ObjectMeta m;
+                m.position.cartesian = kind == 2;
+                if (kind == 1) { m.width = 72.0; m.height = 36.0; }
+                if (kind == 2) m.width = m.height = m.depth = 0.2;
+                double best = 1.0e9, sink = 0;
+                for (int round = 0; round < 3; ++round)         // the best of three: the machine's own interruptions left out
+                {
+                    const int calls = 2000;
+                    const auto t0 = juce::Time::getHighResolutionTicks();
+                    for (int i = 0; i < calls; ++i)
+                    {
+                        const double a = i * 0.002;
+                        m.position.x = std::sin (a); m.position.y = std::cos (a); m.position.z = 0.3 * std::sin (a * 0.7);
+                        m.position.azimuth = std::fmod (a * 57.0, 360.0) - 180.0; m.position.elevation = 30.0 * std::sin (a);
+                        r.gains (m, *st, g.data());
+                        sink += g[0];
+                    }
+                    best = std::min (best, juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0) * 1.0e6 / calls);
+                }
+                return sink > 1.0e300 ? 0.0 : best;
+            };
+            const double point = cost (0), polar = cost (1), cartesian = cost (2);
+            std::cout << "        one update of a moving object on 7.1.4: a point " << juce::String (point, 2) << " us, polar 72 x 36 degrees "
+                      << juce::String (polar, 2) << " us (" << juce::String (polar / point, 1) << " points), Cartesian 0.2 a side "
+                      << juce::String (cartesian, 2) << " us (" << juce::String (cartesian / point, 1) << " points)" << std::endl;
+            check (polar <= extentPoints * point && cartesian <= extentPoints * point,
+                   "Immersive object cost: an object with a size updates at the cost of " + juce::String (extentPoints, 0) + " point objects at most "
+                   "(polar " + juce::String (polar / point, 1) + ", Cartesian " + juce::String (cartesian / point, 1) + ")");
         }
 
         // 5. the engine's threads (run 119): the engine plays its graph on getNumberOfCPUsToUseForAudio() threads, the
