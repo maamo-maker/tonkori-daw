@@ -616,6 +616,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 // lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
 #include "MidiControlTests.inc"
 #include "StabilityTests.inc"
+#include "PresetsEqTests.inc"              // Build 57, lane C: EQ, strip and stereo presets measured (group 117)
 #include "PresetLibraryTests.inc"          // Build 57, main line: factory presets as data (group 115)            // lane D: stability (groups 113 and 114)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
@@ -1105,6 +1106,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[115] Factory presets: every file, every preset's name, fields, values and sound; the loaded preset, modified, next and previous; yours" << std::endl;
                 presetlibrarytest::tests (dir);
+            }
+            if (all || only.contains ("117"))
+            {
+                std::cout << "[117] Lane C presets: every EQ curve, strip level, match, mid-side, width and spot delay its description states" << std::endl;
+                presetseqtest::tests (dir);
             }
         };
         if (! only.isEmpty())
