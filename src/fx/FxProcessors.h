@@ -66,6 +66,12 @@ namespace tonkori::fx
     juce::String matchEqStatus (Processor&);
     int matchEqFiltersTaken (Processor&);
 
+    // Kelvin (Tonkori original): one temperature from 0 K to 1,000,000 K (64-bit throughout; src/fx/KelvinDsp.h)
+    std::unique_ptr<Processor> makeKelvin();         Info kelvinInfo();
+    /** Sets Kelvin's temperature exactly, as its window does; and reads it back (the double the DSP uses). */
+    void kelvinSetForTest (Processor&, double kelvin);
+    double kelvinExactForTest (Processor&);
+
     /** Space: opens the DAW's space capture (set by the app), and where captured spaces are kept. */
     std::function<void()>& spaceCaptureHook();
     juce::File spaceLibraryFolder();
