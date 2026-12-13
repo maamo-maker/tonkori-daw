@@ -132,17 +132,6 @@ namespace tonkori::fx
                 return std::make_unique<Panel> (*this);
             }
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Encode", {} },
-                    { "Decode", { { "mode", 1 } } },
-                    { "Decode, wider (+3 dB side)", { { "mode", 1 }, { "side", 3 } } },
-                    { "Decode, mono (no side)", { { "mode", 1 }, { "side", -48 } } },
-                    { "MS mic: mid on left, side on right", { { "mode", 1 } } },
-                };
-            }
-
             std::map<juce::String, std::atomic<float>*> p;
         };
 
@@ -412,16 +401,6 @@ namespace tonkori::fx
             }
 
             std::unique_ptr<juce::Component> createPanel() override;
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Soloist front left (AB 60 cm)", { { "x", -1.5f }, { "y", 4 }, { "z", -1.5f } } },
-                    { "Woodwinds centre (ORTF)", { { "spacing", 0.17f }, { "angle", 110 }, { "pattern", 2 }, { "x", 0 }, { "y", 7 }, { "z", -2 } } },
-                    { "Piano right (NOS)", { { "spacing", 0.3f }, { "angle", 90 }, { "pattern", 2 }, { "x", 2.5f }, { "y", 5 }, { "z", -1.8f } } },
-                    { "Stereo spot, choir (wide AB)", { { "spacing", 2 }, { "input", 3 }, { "width", 4 }, { "x", 0 }, { "y", 9 }, { "z", -0.5f } } },
-                };
-            }
 
             std::map<juce::String, std::atomic<float>*> p;
 

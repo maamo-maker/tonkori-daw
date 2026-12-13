@@ -1,0 +1,488 @@
+{
+  "plugin": "fx.halo",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Piano Pedal Down",
+      "formerly": [
+        "Piano Pedal"
+      ],
+      "category": "Keys & Synths",
+      "description": "Every string free, as a piano's with the dampers up. Rings for 4.9 s. Set Mix first. Output −2 dB for headroom.",
+      "basis": "A piano's sympathetic resonance with the dampers raised",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 8,
+        "low": 28,
+        "high": 96,
+        "courses": 24,
+        "sustain": 6,
+        "brightness": 55,
+        "mix": 25,
+        "detune": 1.5,
+        "out": -2
+      }
+    },
+    {
+      "name": "Thirteen Sitar Strings",
+      "formerly": [
+        "Sitar Halo"
+      ],
+      "category": "Creative",
+      "description": "Bright strings tuned to the scale. Rings for 4.5 s. Set Mix first. Output −1 dB for headroom.",
+      "basis": "Sitar taraf: 11 to 13 sympathetic strings",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 0,
+        "low": 50,
+        "high": 86,
+        "courses": 13,
+        "sustain": 5,
+        "brightness": 90,
+        "stiffness": 10,
+        "detune": 4,
+        "mix": 40,
+        "out": -1
+      }
+    },
+    {
+      "name": "Fifteen Sarod Strings",
+      "category": "Creative",
+      "description": "Fifteen strings in D minor. Rings for 4.5 s. Set Mix first. Output −3.5 dB for headroom.",
+      "basis": "Sarod: 15 sympathetic strings",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 1,
+        "key": 2,
+        "low": 48,
+        "high": 84,
+        "courses": 15,
+        "sustain": 5,
+        "brightness": 80,
+        "stiffness": 5,
+        "detune": 3,
+        "mix": 35,
+        "out": -3.5
+      }
+    },
+    {
+      "name": "Sarangi Strings",
+      "category": "Strings & Orchestral",
+      "description": "A large chromatic set: a reverberant ring. Rings for 7.2 s. Set Mix first.",
+      "basis": "Sarangi taraf: over 30 strings, part chromatic",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 8,
+        "low": 48,
+        "high": 84,
+        "courses": 24,
+        "sustain": 8,
+        "brightness": 70,
+        "detune": 3,
+        "mix": 35
+      }
+    },
+    {
+      "name": "Five Fiddle Under-Strings",
+      "category": "Strings & Orchestral",
+      "description": "Five under-strings in D. Rings for 2.6 s. Set Mix first. Output −1 dB for headroom.",
+      "basis": "Folk fiddles with four or five under-strings",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 0,
+        "key": 2,
+        "low": 62,
+        "high": 76,
+        "courses": 5,
+        "sustain": 3,
+        "brightness": 75,
+        "detune": 2,
+        "mix": 30,
+        "out": -1
+      }
+    },
+    {
+      "name": "Baroque Viola Strings",
+      "category": "Strings & Orchestral",
+      "description": "Seven wire strings in D. Rings for 2.4 s. Set Mix first. Output −3.5 dB for headroom.",
+      "basis": "Baroque violas with a set of wire sympathetic strings",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 0,
+        "key": 2,
+        "low": 50,
+        "high": 74,
+        "courses": 7,
+        "sustain": 3,
+        "brightness": 65,
+        "detune": 2,
+        "mix": 30,
+        "out": -3.5
+      }
+    },
+    {
+      "name": "Following Vocal Shimmer",
+      "formerly": [
+        "Vocal Shimmer"
+      ],
+      "category": "Vocals",
+      "description": "Retunes to the music; ducked under the voice. Rings for 2.4 s. Set Mix first. Output −1.5 dB for headroom.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "mode": 1,
+        "low": 52,
+        "high": 96,
+        "courses": 18,
+        "sustain": 3,
+        "brightness": 75,
+        "mix": 22,
+        "duck": 40,
+        "excite": 4,
+        "out": -1.5
+      }
+    },
+    {
+      "name": "Ducked Vocal Halo",
+      "category": "Vocals",
+      "description": "Blooms in the gaps between phrases. Rings for 3.4 s. Set Mix first.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "mode": 1,
+        "low": 48,
+        "high": 88,
+        "courses": 16,
+        "sustain": 4,
+        "brightness": 65,
+        "mix": 30,
+        "duck": 70
+      }
+    },
+    {
+      "name": "Tuned Drums",
+      "category": "Drums",
+      "description": "Drums ringing in the song's pentatonic. Rings for 1.2 s. Set Mix first. Output −8.5 dB for headroom.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 4,
+        "low": 36,
+        "high": 72,
+        "courses": 10,
+        "sustain": 1.6,
+        "brightness": 45,
+        "mix": 30,
+        "excite": -4,
+        "out": -8.5
+      }
+    },
+    {
+      "name": "Tight Pluck Halo",
+      "category": "Guitars",
+      "description": "A short ring after each note. Rings for 0.44 s. Set Mix first. Output −11 dB for headroom.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 0,
+        "low": 48,
+        "high": 88,
+        "courses": 14,
+        "sustain": 0.6,
+        "brightness": 70,
+        "mix": 30,
+        "out": -11
+      }
+    },
+    {
+      "name": "Gamelan Shimmer",
+      "formerly": [
+        "Gamelan"
+      ],
+      "category": "Creative",
+      "description": "Stiff, detuned strings: a beating shimmer. Rings for 7.0 s. Set Mix first.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 4,
+        "low": 55,
+        "high": 96,
+        "courses": 12,
+        "sustain": 8,
+        "brightness": 80,
+        "stiffness": 55,
+        "detune": 12,
+        "mix": 45
+      }
+    },
+    {
+      "name": "Bell Strings",
+      "category": "Creative",
+      "description": "Very stiff strings: inharmonic, like bells. Rings for 5.2 s. Set Mix first.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 0,
+        "low": 60,
+        "high": 96,
+        "courses": 12,
+        "sustain": 6,
+        "brightness": 85,
+        "stiffness": 70,
+        "detune": 6,
+        "mix": 35
+      }
+    },
+    {
+      "name": "Harmonic Drone",
+      "category": "Creative",
+      "description": "The root's harmonics, ringing long. Rings for 16.9 s. Set Mix first.",
+      "basis": "Sympathy follows the harmonic series",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 6,
+        "low": 33,
+        "high": 81,
+        "courses": 16,
+        "sustain": 20,
+        "brightness": 50,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Fifth and Octave Drone",
+      "category": "Creative",
+      "description": "Root and fifth only, in every octave. Rings for 10.4 s. Set Mix first. Output −1.5 dB for headroom.",
+      "basis": "Strongest sympathy after the unison: octave, then fifth",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "mode": 2,
+        "n0": 1,
+        "n4": 0,
+        "n7": 1,
+        "low": 36,
+        "high": 84,
+        "courses": 12,
+        "sustain": 12,
+        "brightness": 55,
+        "mix": 40,
+        "out": -1.5
+      }
+    },
+    {
+      "name": "Long Sympathetic Bloom",
+      "category": "Creative",
+      "description": "A slow bloom that holds. Rings for 20.9 s. Set Mix first.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 0,
+        "low": 40,
+        "high": 88,
+        "courses": 18,
+        "sustain": 25,
+        "brightness": 55,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Major Pentatonic Halo",
+      "category": "Guitars",
+      "description": "Nothing that clashes. Rings for 3.6 s. Set Mix first. Output −3 dB for headroom.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 4,
+        "low": 48,
+        "high": 96,
+        "courses": 16,
+        "sustain": 4,
+        "brightness": 70,
+        "mix": 35,
+        "out": -3
+      }
+    },
+    {
+      "name": "Minor Pentatonic Shimmer",
+      "category": "Guitars",
+      "description": "High strings in minor pentatonic. Rings for 3.8 s. Set Mix first.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 5,
+        "low": 60,
+        "high": 96,
+        "courses": 14,
+        "sustain": 4,
+        "brightness": 85,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Dorian Wash",
+      "category": "Keys & Synths",
+      "description": "A long wash in Dorian. Rings for 9.0 s. Set Mix first.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 2,
+        "low": 40,
+        "high": 88,
+        "courses": 18,
+        "sustain": 10,
+        "brightness": 60,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Mixolydian Ring",
+      "category": "Keys & Synths",
+      "description": "Strings in Mixolydian. Rings for 4.6 s. Set Mix first. Output −3.5 dB for headroom.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 3,
+        "low": 44,
+        "high": 90,
+        "courses": 16,
+        "sustain": 5,
+        "brightness": 70,
+        "mix": 35,
+        "out": -3.5
+      }
+    },
+    {
+      "name": "Whole-Tone Haze",
+      "category": "Creative",
+      "description": "Whole tones, detuned: a haze. Rings for 6.9 s. Set Mix first.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 7,
+        "low": 44,
+        "high": 92,
+        "courses": 16,
+        "sustain": 8,
+        "brightness": 60,
+        "detune": 8,
+        "mix": 35
+      }
+    },
+    {
+      "name": "Short Chromatic Shimmer",
+      "category": "Creative",
+      "description": "High chromatic strings, short. Rings for 0.91 s. Set Mix first. Output −1.5 dB for headroom.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 8,
+        "low": 60,
+        "high": 100,
+        "courses": 20,
+        "sustain": 1.2,
+        "brightness": 80,
+        "mix": 25,
+        "out": -1.5
+      }
+    },
+    {
+      "name": "Dark Resonance",
+      "category": "Bass",
+      "description": "Low strings, dark: weight under it. Rings for 5.0 s. Set Mix first. Output −3.5 dB for headroom.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 8,
+        "low": 28,
+        "high": 64,
+        "courses": 18,
+        "sustain": 6,
+        "brightness": 20,
+        "tone": -6,
+        "mix": 30,
+        "out": -3.5
+      }
+    },
+    {
+      "name": "Bass Strings Only",
+      "category": "Bass",
+      "description": "Only the low strings ring. Rings for 4.3 s. Set Mix first. Output −6 dB for headroom.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 0,
+        "low": 28,
+        "high": 52,
+        "courses": 12,
+        "sustain": 5,
+        "brightness": 45,
+        "mix": 30,
+        "out": -6
+      }
+    },
+    {
+      "name": "Upper Strings Only",
+      "category": "Keys & Synths",
+      "description": "Only the high strings ring. Rings for 2.8 s. Set Mix first.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "sympathetic strings"
+      ],
+      "values": {
+        "scale": 0,
+        "low": 72,
+        "high": 100,
+        "courses": 16,
+        "sustain": 3,
+        "brightness": 80,
+        "mix": 30
+      }
+    }
+  ]
+}

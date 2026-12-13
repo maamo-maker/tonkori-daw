@@ -3,7 +3,7 @@
 What the reference DAWs offer, and where each function stands in Tonkori.
 **✓** = in Tonkori now · **◐** = partial · **M2…M6** = planned milestone · **—** = deliberately not planned.
 
-Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = Ableton Live, RP = Reaper, RX = RipX.
+Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = Ableton Live, RP = Reaper, RX = RipX; for plug-in features, iZ = iZotope's suites and AV = Altiverb.
 
 ## Recording
 
@@ -100,6 +100,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Mixing and mastering suite, 64-bit: Multiband Dynamics, Imager, Exciter (build 41); Transient Shaper, De-esser (build 43); Dynamic EQ (build 45); Match EQ (build 47) | iZotope Ozone / Neutron, FabFilter | ✓ (tested by measurement) |
 | Algorithmic reverb (FDN, per-band decay, freeze) and zero-latency convolution reverb with your own captured spaces | PX, LG, PT (Altiverb) | ✓ (build 33: Reverb, Space, Capture a Space) |
 | Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Halo, Tonkori original) |
+| One temperature, 0 K to 1,000,000 K, as an effect: freeze, ice, transparent at room temperature, heat, plasma (64-bit throughout) | — | ✓ (Kelvin, Tonkori original) |
 | Plug-in delay compensation, also when bypassed and across sends | all | ✓ (null-tested) |
 | Hardware inserts: send and return on hardware channels, the round trip compensated | PT, PX, CB | ✓ (build 52: model tested; to try with an outboard unit) |
 | Reference strip: a reference recording A/B with the mix at the monitor, loudness matched | PX (Neumann), CB | ✓ (build 52: B within 0.1 LU of the mix) |
@@ -146,6 +147,10 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Immersive stems, one named multichannel BWF per layout from 5.0.2 to 9.1.6 | PT, PX | ✓ (build 55) |
 | Dolby Atmos (ADM in Dolby's profile, the Dolby renderer, .atmos files) | PT, PX, CB | — (Tonkori Immersive is not Dolby Atmos and does not read or write Dolby's proprietary formats) |
 | Control room / monitoring section | CB, PX | M6 |
+| Presets in every Tonkori plug-in's window: named, * when changed, < and >, Find a Preset by name, category, description and technique; yours saved, renamed, deleted | PT, LG, iZ | ✓ (build 57, group 115) |
+| 907 factory presets on 40 plug-ins, each described and measured against its description; no person's, brand's or platform's name | iZ | ✓ (build 57, groups 115 to 120) |
+| Factory chains: 55 whole insert chains by category, added before the fader in one Undo | LG, CB | ✓ (build 57, group 119) |
+| Room simulator (size, 21 finishes, covers, microphone pairs, humidity) and an 18-room library written as IR files | AV | ✓ (build 57, group 120) |
 
 ## Time, tempo, sync
 
@@ -221,6 +226,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | AAF / OMF interchange | PT, PX, CB | AAF import and export: build 24; OMF import and export: build 27 (not yet tested in other applications) |
 | Video export: ProRes 422 (Proxy to HQ), 4444, 4444 XQ (12-bit through Apple's encoder), DNxHR LB to 444 (MOV, MXF), H.264, HEVC 8 and 10-bit, stream copy; up to 8K | PX, PT, DaVinci | ✓ (build 43, every codec read back) |
 | ADM BWF | PX, PT | ✓ (build 55: ADM BW64 import and export, Tonkori Immersive) |
+| Convert to Ambisonics: mono or stereo files to ambiX or FuMa, orders 1 to 3, next to the originals or into the session as beds | — | ✓ (build 57, group 121) |
+| Loudness Check presets for EBU R 128 and s1, ATSC A/85, ARIB, OP-59, AES TD1004/TD1008; Bus Strip ceilings held as true peak | PX, PT | ✓ (build 57, group 119) |
 
 ## Engine (the Pyramix profile)
 

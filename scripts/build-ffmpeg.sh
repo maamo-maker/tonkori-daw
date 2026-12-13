@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the pinned FFmpeg as static libraries into libs/ffmpeg-install, with LAME (MP3) and
 # Opus built from their pinned sources beside it. Decoders for the formats other DAWs accept;
-# encoders for ProRes, DNxHR, H.264/HEVC (VideoToolbox on macOS), PCM in WAV, AIFF, CAF and
+# encoders for ProRes, DNxHR and DNxHD, MPEG-2 (IMX, in MXF D-10), H.264/HEVC (VideoToolbox on macOS), PCM in WAV, AIFF, CAF and
 # W64, FLAC, ALAC, AAC, MP3 and Opus. LGPL throughout (LAME is LGPL, Opus BSD): no GPL parts.
 set -euo pipefail
 
@@ -60,9 +60,9 @@ pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_s32be,pcm_f32le,pcm_f32be,
 aac,aac_latm,ac3,eac3,mp2,mp3,alac,flac,opus,vorbis,dca,truehd,mlp"
 DEMUXERS="mov,matroska,avi,mxf,mpegts,mpegps,mpegvideo,dv,h264,hevc,m4v,flv,asf,wav,aiff,mjpeg,image2"
 PARSERS="h264,hevc,mpegvideo,mpeg4video,mjpeg,dvbsub,aac,ac3,mpegaudio,dnxhd,prores,vp8,vp9,av1,opus,vorbis,flac,dca,mlp"
-ENCODERS="prores_ks,dnxhd,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_f64le,pcm_s16be,pcm_s24be,pcm_s32be,pcm_f32be,pcm_f64be,aac,png,\
+ENCODERS="prores_ks,dnxhd,mpeg2video,pcm_s16le,pcm_s24le,pcm_s32le,pcm_f32le,pcm_f64le,pcm_s16be,pcm_s24be,pcm_s32be,pcm_f32be,pcm_f64be,aac,png,\
 flac,alac,libmp3lame,libopus"
-MUXERS="mov,mp4,ipod,mxf,mxf_opatom,matroska,wav,w64,aiff,caf,flac,mp3,ogg,opus"
+MUXERS="mov,mp4,ipod,mxf,mxf_d10,mxf_opatom,matroska,wav,w64,aiff,caf,flac,mp3,ogg,opus"
 DEMUXERS="$DEMUXERS,caf,w64,flac,mp3,ogg,aac"
 
 EXTRA=()
