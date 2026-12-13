@@ -644,6 +644,7 @@ namespace tonkori::midiedit
             const double clock = juce::Time::getMillisecondCounterHiRes() * 0.001;
             for (size_t p = 0; p < 128; ++p)
                 if (s.auditionUntil[p] > clock) snd.velocity[p] = juce::jmax (snd.velocity[p], s.auditionVelocity[p]);
+            if (heldPitch >= 0 && heldPitch < 128) snd.velocity[(size_t) heldPitch] = juce::jmax (snd.velocity[(size_t) heldPitch], heldVelocity);
             keys.set (snd.velocity, snd.pedal);
             const bool wasMoving = keys.moving();
             keys.step (dt);
@@ -758,8 +759,16 @@ namespace tonkori::midiedit
             anchorPitch = i >= 0 && i < (int) rows.size() ? rows[(size_t) i] : s.topPitch;
             anchorY = (float) e.y;
             zooming = false;
-            if (i >= 0 && i < (int) rows.size()) s.audition (rows[(size_t) i], juce::jlimit (30, 127, 40 + e.x * 87 / juce::jmax (1, getWidth())));
+            if (i >= 0 && i < (int) rows.size())
+            {
+                const int vel = juce::jlimit (30, 127, 40 + e.x * 87 / juce::jmax (1, getWidth()));
+                s.audition (rows[(size_t) i], vel);
+                heldPitch = rows[(size_t) i];          // the key stays down while the button is held (Build 63)
+                heldVelocity = (juce::uint8) vel;
+            }
         }
+
+        void mouseUp (const juce::MouseEvent&) override { heldPitch = -1; }
 
         /** Right-click a key: its notes selected (this octave, or every octave), heard, the rows fitted. */
         void showMenu (int pitch)
@@ -792,7 +801,7 @@ namespace tonkori::midiedit
             the pitch under the mouse stays where it is. */
         void mouseDrag (const juce::MouseEvent& e) override
         {
-            if (! zooming && std::abs (e.getDistanceFromDragStartX()) > 3) zooming = true;
+            if (! zooming && std::abs (e.getDistanceFromDragStartX()) > 3) { zooming = true; heldPitch = -1; }
             if (! zooming) return;
             s.rowH = juce::jlimit (5.0f, 40.0f, startRowH * std::exp ((float) e.getDistanceFromDragStartX() * 0.02f));
             // keep the anchor pitch under the mouse
@@ -818,6 +827,8 @@ namespace tonkori::midiedit
         int anchorPitch = 60;
         bool zooming = false;
         tonkori::ui::motion::KeyboardMotion keys;
+        int heldPitch = -1;                      // the key held down with the mouse
+        juce::uint8 heldVelocity = 100;
         tonkori::ui::motion::Glide glide;
         std::unique_ptr<juce::VBlankAttachment> vblank;
         double lastFrame = 0.0;
