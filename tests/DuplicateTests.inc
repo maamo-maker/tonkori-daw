@@ -2,7 +2,8 @@
 // Ableton Live does (group 125). Written before the code.
 //
 // What Live does, and what these checks hold Tonkori to:
-//  - Tracks (a track header or a mixer strip clicked last): each selected track is copied with everything on it (clips,
+//  - Tracks (a track header or a mixer strip clicked last, or a track selected with no clip or time selection): each
+//    selected track is copied with everything on it, every attribute and plug-in (clips,
 //    plug-ins, fader, pan, colour, output) and the copies sit right after the last selected track, in order, as a block.
 //    The copy keeps the name. A group comes with all its members, and the copied members belong to the copied group.
 //    A member duplicated on its own stays in its group. The copies become the selection, so Cmd-D again copies them.
@@ -59,7 +60,8 @@ namespace duplicatetest
         check (dup::choose (true, true, true, true) == dup::What::tracks, "Cmd-D after a click on a track header duplicates the tracks, even with a time selection standing");
         check (dup::choose (false, true, true, true) == dup::What::time, "Cmd-D after a time selection duplicates the time");
         check (dup::choose (false, true, false, true) == dup::What::clips, "Cmd-D with clips selected (no time selection) duplicates the clips");
-        check (dup::choose (false, true, false, false) == dup::What::none, "Cmd-D after a click in an empty lane (the track is selected, nothing else) does nothing, as in Live");
+        check (dup::choose (false, true, false, false) == dup::What::tracks, "Cmd-D with a track selected and no clip or time selection duplicates the track (the owner, 13 Dec: select a track, Cmd-D)");
+        check (dup::choose (false, false, false, false) == dup::What::none, "Cmd-D with nothing selected does nothing");
         check (dup::choose (true, false, false, true) == dup::What::clips, "Cmd-D with no track selected falls back to the clips");
 
         // ---- tracks ----
