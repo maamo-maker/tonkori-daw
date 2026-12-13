@@ -2804,7 +2804,7 @@ public:
             }
             case DragType::envPoint:
             {
-                if (! e.mouseWasDraggedSinceMouseDown()) break;      // a click (the first of a double-click) moves nothing
+                if (e.getDistanceFromDragStart() < 3) break;         // a click (the first of a double-click) moves nothing: 3 px before a node follows
                 auto env = tonkori::clipenv::shown (*drag.clip);
                 auto prm = tonkori::clipenv::shownParam (*drag.clip);
                 const int li = laneIndexOfClip (drag.clip);
@@ -4342,7 +4342,7 @@ private:
             case AutoDrag::Mode::point:
             {
                 if (autoDrag.index < 0) break;
-                if (! e.mouseWasDraggedSinceMouseDown()) break;      // a click (the first of a double-click) moves nothing
+                if (e.getDistanceFromDragStart() < 3) break;         // a click (the first of a double-click) moves nothing: 3 px before a node follows
                 if (e.mods.isAltDown())
                 {
                     // fine, as on every knob: Option a tenth of the speed (0.1 dB on a fader), Option-Command a hundredth (0.01 dB)
