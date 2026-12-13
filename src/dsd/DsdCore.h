@@ -140,18 +140,18 @@ namespace tonkori::dsd
                 sum += h[(size_t) n];
             }
             // phase p, tap k: h[p + k*L]; T + 1 taps a phase (the last ones zero where they run past N)
-            phase.assign ((size_t) L * (size_t) (T + 1), 0.0f);
+            phase.assign ((size_t) L * (size_t) (T + 1), 0.0);
             for (int p = 0; p < L; ++p)
                 for (int k = 0; k <= T; ++k)
                     if (const int n = p + k * L; n < N)
-                        phase[(size_t) (p * (T + 1) + k)] = (float) (h[(size_t) n] * L / sum);
-            history.assign ((size_t) (2 * (T + 1)), 0.0f);
+                        phase[(size_t) (p * (T + 1) + k)] = h[(size_t) n] * L / sum;
+            history.assign ((size_t) (2 * (T + 1)), 0.0);
         }
 
         int factor() const noexcept             { return L; }
         int delayInOutputSamples() const noexcept { return T * L / 2; }
 
-        void reset() noexcept                   { std::fill (history.begin(), history.end(), 0.0f); pos = 0; }
+        void reset() noexcept                   { std::fill (history.begin(), history.end(), 0.0); pos = 0; }
 
         /** n input samples in, n * factor() out. */
         void process (const float* in, int n, float* out) noexcept
@@ -162,13 +162,13 @@ namespace tonkori::dsd
                 // a doubled ring: the newest H samples are always contiguous at [pos, pos + H), newest first
                 pos = (pos == 0) ? H - 1 : pos - 1;
                 history[(size_t) pos] = history[(size_t) (pos + H)] = in[i];
-                const float* x = history.data() + pos;
+                const double* x = history.data() + pos;
                 for (int p = 0; p < L; ++p)
                 {
-                    const float* c = phase.data() + (size_t) p * (size_t) H;
-                    float acc = 0.0f;
+                    const double* c = phase.data() + (size_t) p * (size_t) H;
+                    double acc = 0.0;
                     for (int k = 0; k < H; ++k) acc += c[k] * x[k];
-                    *out++ = acc;
+                    *out++ = (float) acc;
                 }
             }
         }
@@ -176,7 +176,7 @@ namespace tonkori::dsd
     private:
         static constexpr double pi = 3.14159265358979323846;
         int L, T, pos = 0;
-        std::vector<float> phase, history;
+        std::vector<double> phase, history;     // 64-bit coefficients and state (precision policy, group 128)
 
         static double besselI0 (double x)
         {
