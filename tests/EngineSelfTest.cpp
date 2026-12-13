@@ -626,6 +626,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "PresetsEqTests.inc"              // Build 57, lane C: EQ, strip and stereo presets measured (group 117)
 #include "PresetsSpaceTests.inc"           // Build 57, lane D: the rooms family's presets measured (group 118)            // lane D: stability (groups 113 and 114)
 #include "RoomSimTests.inc"               // Build 57, lane D: Space's room simulator and the Tonkori room library (group 120)
+#include "KelvinTests.inc"                // Kelvin, the temperature effect: 64-bit throughout, transparent at room temperature (group 140)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1167,6 +1168,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[128] Precision policy: float buffers; 64-bit filters, feedback, oscillators, counters, convolution and sums, each choice null-tested at -140 dBFS" << std::endl;
                 precisiontest::tests (engine);
+            }
+            if (all || only.contains ("140"))
+            {
+                std::cout << "[140] Kelvin: 64-bit throughout, transparent from 273.15 to 293.15 K, 0 K holds, echo at the speed of sound, noise with T, no allocation" << std::endl;
+                kelvintest::tests();
             }
         };
         if (! only.isEmpty())
