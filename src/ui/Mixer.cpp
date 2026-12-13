@@ -1,4 +1,5 @@
 #include "Mixer.h"
+#include "AutomationMenu.h"
 #include "ui/ContextMenu.h"
 #include "../model/Groups.h"
 #include "../model/TrackSafe.h"
@@ -777,7 +778,7 @@ public:
                                         juce::jmax (0, te::getAudioTracks (vs.edit).indexOf (dynamic_cast<te::AudioTrack*> (track.get()))));
     }
 
-    void mouseDown (const juce::MouseEvent&) override { if (track) vs.selection.selectOnly (track); }
+    void mouseDown (const juce::MouseEvent&) override { if (track) { vs.selection.selectOnly (track); vs.trackFocus = true; } }
 
     /** For the robot: which track a strip shows, by its ID. */
     void tagForRobot() { if (track) { setComponentID ("mixer.strip"); getProperties().set ("track", track->itemID.toString()); } }
@@ -1235,6 +1236,8 @@ void showSendMenu (int i)
             m.addItem ("Insert plug-in...", with ([] (ChannelStrip& s) { if (s.vs.insertPluginOn && s.track) s.vs.insertPluginOn (*s.track); }));
             m.addItem ("Add send...", with ([] (ChannelStrip& s) { s.showAddSendMenu(); }));
             m.addItem ("Output...", with ([] (ChannelStrip& s) { s.showOutputMenu(); }));
+            m.addSeparator();
+            addAutomationMenu (m, vs, *track);
             m.addSeparator();
             m.addItem ("Freeze (render its plug-ins once, switch them off)", true, tonkori::power::isFrozen (*track), with ([] (ChannelStrip& s)
             {

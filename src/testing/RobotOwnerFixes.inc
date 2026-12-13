@@ -1,0 +1,135 @@
+// Included by Robot.inc inside the File menu script, after the ADM steps (the session holds tracks and clips by then).
+// The owner's fixes of 13 Dec, through the keys and commands as he uses them: Cmd-D on a track, a clip and a time
+// selection; Save greyed once saved; Collapse All and back; the tools on their first letters.
+{
+    auto pressKey = [this] (juce::KeyPress k)
+    {
+        if (auto* top = mc.getTopLevelComponent())
+            if (auto* peer = top->getPeer()) { mc.grabKeyboardFocus(); peer->handleKeyPress (k); }
+    };
+    auto cmdD = [pressKey] { pressKey (juce::KeyPress ('d', juce::ModifierKeys::commandModifier, 'd')); };
+    auto before = std::make_shared<int> (0);
+    auto clipboardBefore = std::make_shared<const void*> (nullptr);
+    auto firstName = std::make_shared<juce::String>();
+
+    auto userPluginCount = [] (te::AudioTrack& t)
+    {
+        int n = 0;
+        for (auto* p : t.pluginList) if (! isInternal (p)) ++n;
+        return n;
+    };
+
+    S ("Cmd-D after a click on a track header: the track is duplicated right under it, with its clips and plug-ins (as in Live)",
+       [this, cmdD, before, firstName]
+       {
+           *before = tracks().size();
+           if (auto* t = tracks().getFirst()) { *firstName = t->getName(); mc.selectionManager.selectOnly (t); }
+           mc.view->trackFocus = true;
+           cmdD();
+       },
+       [this, before, firstName, userPluginCount]
+       {
+           auto ts = tracks();
+           if (ts.size() != *before + 1) return "tracks " + juce::String (ts.size()) + " (was " + juce::String (*before) + ")";
+           if (ts[1]->getName() != *firstName) return "the copy under it is " + ts[1]->getName();
+           if (ts[1]->getClips().size() != ts[0]->getClips().size()) return juce::String ("the copy's clips differ");
+           if (userPluginCount (*ts[1]) != userPluginCount (*ts[0])) return juce::String ("the copy's plug-ins differ");
+           return juce::String();
+       }, 1500);
+    S ("Undo takes the duplicated track back", [this] { invoke (Cmd::undo); },
+       [this, before] { return tracks().size() == *before ? juce::String() : "tracks " + juce::String (tracks().size()); }, 1000);
+
+    struct Original { te::EditItemID track; double end = 0; juce::String name; };
+    auto orig = std::make_shared<Original>();
+    S ("Cmd-D on a clip: a copy right after it, selected, the clipboard untouched", [this, cmdD, before, clipboardBefore, orig]
+       {
+           *clipboardBefore = te::Clipboard::getInstance()->getContent();
+           *before = clips().size();
+           for (auto* c : clips())
+               if (! tonkori::takes::isTake (*c))
+               {
+                   *orig = { c->getTrack()->itemID, c->getPosition().getEnd().inSeconds(), c->getName() };
+                   mc.selectionManager.selectOnly (c);
+                   break;
+               }
+           mc.view->trackFocus = false;
+           mc.view->timeSelection.reset();
+           cmdD();
+       },
+       [this, clipboardBefore, orig]
+       {
+           if (te::Clipboard::getInstance()->getContent() != *clipboardBefore) return juce::String ("the clipboard changed");
+           auto sel = mc.selectionManager.getItemsOfType<te::Clip>();
+           if (sel.size() != 1) return "the copy is not the selection (" + juce::String (sel.size()) + " selected)";
+           auto* c = sel.getFirst();
+           return c->getTrack()->itemID == orig->track && std::abs (c->getPosition().getStart().inSeconds() - orig->end) < 1e-6 && c->getName() == orig->name
+                    ? juce::String() : juce::String ("the copy is not right after the clip on its track");
+       }, 1200);
+    S ("Undo takes the clip copy back", [this] { invoke (Cmd::undo); },
+       [this, before] { return clips().size() == *before ? juce::String() : "clips " + juce::String (clips().size()); }, 1000);
+
+    S ("Cmd-D on a time selection: the selection moves on to the copy, the clipboard untouched", [this, cmdD, clipboardBefore]
+       {
+           *clipboardBefore = te::Clipboard::getInstance()->getContent();
+           mc.selectionManager.deselectAll();
+           mc.view->trackFocus = false;
+           mc.view->timeSelection = te::TimeRange (te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (3.0));
+           mc.view->rangeTracks.clear();
+           if (auto* t = tracks().getFirst()) mc.view->rangeTracks.add (t->itemID);
+           cmdD();
+       },
+       [this, clipboardBefore]
+       {
+           if (te::Clipboard::getInstance()->getContent() != *clipboardBefore) return juce::String ("the clipboard changed");
+           auto ts = mc.view->timeSelection;
+           return ts && std::abs (ts->getStart().inSeconds() - 3.0) < 1e-6 && std::abs (ts->getEnd().inSeconds() - 5.0) < 1e-6
+                    ? juce::String() : juce::String ("the time selection did not move on to the copy");
+       }, 1200);
+    S ("Undo the time duplicate", [this] { invoke (Cmd::undo); mc.view->timeSelection.reset(); mc.view->rangeTracks.clear(); },
+       [] { return juce::String(); }, 600);
+
+    auto saveActive = [this]
+    {
+        juce::ApplicationCommandInfo info (Cmd::save);
+        mc.getCommandInfo (Cmd::save, info);
+        return (info.flags & juce::ApplicationCommandInfo::isDisabled) == 0;
+    };
+    S ("File > Save greys once saved, and comes back with an edit", [this]
+       {
+           invoke (Cmd::save);
+       },
+       [this, saveActive]
+       {
+           if (edit()->hasChangedSinceSaved()) return juce::String ("still edited after Save");
+           if (saveActive()) return juce::String ("Save is still enabled with nothing to save");
+           return juce::String();
+       }, 1500);
+    S ("Two seconds later, with nothing done, Save is still greyed (nothing writes to the session while idle)", [] {},
+       [this, saveActive] { return saveActive() || edit()->hasChangedSinceSaved() ? juce::String ("the idle session became edited") : juce::String(); }, 2000);
+    S ("An edit makes Save available again; Undo back to the saved point greys it again", [this]
+       {
+           transaction ("Rename");
+           if (auto* t = tracks().getFirst()) t->setName (t->getName() + " x");
+       },
+       [this, saveActive] { return saveActive() ? juce::String() : juce::String ("Save is greyed after an edit"); }, 800);
+    S ("Undo back to the saved point: clean, Save greyed", [this] { invoke (Cmd::undo); },
+       [this, saveActive] { return ! edit()->hasChangedSinceSaved() && ! saveActive() ? juce::String() : juce::String ("still edited after undoing back to the saved point"); }, 800);
+
+    S ("View > Collapse All Tracks: every track one thin row", [this] { invoke (Cmd::collapseAllTracks); },
+       [this] { return tonkori::heights::allCollapsed (*edit()) ? juce::String() : juce::String ("not every track is collapsed"); }, 800);
+    S ("Collapse All Tracks again: each back to its own height", [this] { invoke (Cmd::collapseAllTracks); },
+       [this] { for (auto* t : tracks()) if (tonkori::heights::isCollapsed (*t)) return "still collapsed: " + t->getName(); return juce::String(); }, 800);
+
+    S ("The tools on their first letters: R, C, A, then S", [this, pressKey]
+       {
+           mc.selectionManager.deselectAll();
+           pressKey (juce::KeyPress ('r', 0, 'r'));
+       },
+       [this] { return mc.view->tool == tonkori::ui::Tool::range ? juce::String() : juce::String ("R did not choose the Range tool"); }, 500);
+    S ("C chooses the Cut tool", [pressKey] { pressKey (juce::KeyPress ('c', 0, 'c')); },
+       [this] { return mc.view->tool == tonkori::ui::Tool::split ? juce::String() : juce::String ("C did not choose the Cut tool"); }, 500);
+    S ("A chooses the Audition tool", [pressKey] { pressKey (juce::KeyPress ('a', 0, 'a')); },
+       [this] { return mc.view->tool == tonkori::ui::Tool::scrub ? juce::String() : juce::String ("A did not choose the Audition tool"); }, 500);
+    S ("S chooses the Smart tool", [pressKey] { pressKey (juce::KeyPress ('s', 0, 's')); },
+       [this] { return mc.view->tool == tonkori::ui::Tool::smart ? juce::String() : juce::String ("S did not choose the Smart tool"); }, 500);
+}

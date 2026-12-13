@@ -622,6 +622,15 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "../src/immersive/AmbiConvert.h"
 #include "AmbiConvertTests.inc"              // Build 57, main line: File > Convert to Ambisonics (group 121)
 #include "../src/model/Duplicate.h"
+#include "../src/model/SavePoint.h"
+#include "../src/model/MultiEdit.h"
+#include "../src/ui/ViewState.h"
+#include "../src/ui/KeyProfiles.h"
+#include "../src/model/TrackAutomation.h"
+#include "../src/model/TrackHeights.h"
+#include "TrackAutoHeightsTests.inc"         // main line, 13 Dec: automation on/off from the right-click; track heights and Collapse All (groups 126, 129)
+#include "ToolsMultiTests.inc"                // main line, 13 Dec: tools on their first letters, a trim, fade or cut on all selected clips (group 130)
+#include "SavePointTests.inc"                // main line, 13 Dec: Save greyed when clean, Undo back to the saved point is clean (group 127)
 #include "DuplicateTests.inc"                // main line, 13 Dec: Cmd-D duplicates tracks, clips and time as Live does (group 125)
 #include "PresetsDynamicsTests.inc"         // Build 57, lane B: the dynamics presets do what they say (group 116)
 #include "PresetsEqTests.inc"              // Build 57, lane C: EQ, strip and stereo presets measured (group 117)
@@ -1148,6 +1157,26 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[125] Cmd-D: duplicate tracks (groups with their members), clips and time, as Ableton Live does" << std::endl;
                 duplicatetest::tests (engine, dir);
+            }
+            if (all || only.contains ("127"))
+            {
+                std::cout << "[127] Save and the menus as every Mac app has them: Save greyed when clean, Undo back to the saved point is clean, Undo named" << std::endl;
+                savepointtest::tests (engine, dir);
+            }
+            if (all || only.contains ("126"))
+            {
+                std::cout << "[126] A track's automation on and off from the right-click (the curves kept), Clear in one undo, a node deleted alone" << std::endl;
+                trackautotest::automation (engine, dir);
+            }
+            if (all || only.contains ("129"))
+            {
+                std::cout << "[129] Track heights as in Live: the selected tracks size together, Option sizes every track, Collapse All and back, saved" << std::endl;
+                trackautotest::heights (engine, dir);
+            }
+            if (all || only.contains ("130"))
+            {
+                std::cout << "[130] Tools on their first letters (S R G T F C A), no key shared in any set; a trim, fade or cut on one selected clip acts on all of them" << std::endl;
+                toolsmultitest::tests (engine, dir);
             }
             if (all || only.contains ("116"))
             {

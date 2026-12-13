@@ -75,6 +75,18 @@ namespace duplicatetest
             midiClip (*bass, 4.0, 6.0, "riff 2");
             bass->setColour (juce::Colours::orange);
             if (auto* vp = bass->getVolumePlugin()) { vp->setVolumeDb (-6.0f); vp->setPan (-0.5f); }
+            // a plug-in with its own settings, automation on the fader, a comment, a height, mute
+            auto eq = edit->getPluginCache().createNewPlugin (te::EqualiserPlugin::xmlTypeName, {});
+            bass->pluginList.insertPlugin (eq, 0, nullptr);
+            if (auto* eqp = dynamic_cast<te::EqualiserPlugin*> (eq.get())) eqp->loGain->setParameter (5.0f, juce::sendNotificationSync);
+            if (auto* vp = bass->getVolumePlugin())
+            {
+                vp->volParam->getCurve().addPoint (at (0.0), 0.5f, 0.0f, nullptr);
+                vp->volParam->getCurve().addPoint (at (4.0), 0.8f, 0.0f, nullptr);
+            }
+            bass->state.setProperty ("tkComment", "low end", nullptr);
+            bass->state.setProperty ("tkHeight", 120, nullptr);
+            bass->setMute (true);
             auto& um = edit->getUndoManager();
 
             um.beginNewTransaction ("Duplicate");
@@ -90,9 +102,77 @@ namespace duplicatetest
                 for (auto* c : copy->getClips()) for (auto* o : bass->getClips()) distinct = distinct && c->itemID != o->itemID;
             check (distinct && copy != nullptr && copy->itemID != bass->itemID, "Duplicate a track: the copy and its clips are new items (their own ids)");
             auto* cvp = copy != nullptr ? copy->getVolumePlugin() : nullptr;
-            check (cvp != nullptr && std::abs (cvp->getVolumeDb() + 6.0f) < 0.01f && std::abs (cvp->getPan() + 0.5f) < 0.01f && copy->getColour() == juce::Colours::orange,
+            auto* ovp = bass->getVolumePlugin();
+            check (cvp != nullptr && ovp != nullptr && cvp->state["volume"] == ovp->state["volume"] && std::abs (cvp->getPan() + 0.5f) < 0.01f
+                       && copy->getColour() == juce::Colours::orange,
                    "Duplicate a track: the copy has the same fader, pan and colour");
             check (names (*edit) == "Bass, Bass, Keys, Drums", "Duplicate a track: the others keep their places (" + names (*edit) + ")");
+            if (copy != nullptr)
+            {
+                // everything on the track comes along: the whole state matches, item ids aside
+                // ids aside; empty containers the engine makes on its own (clip slots) aside; children in a stable order
+                std::function<void (juce::ValueTree&)> strip = [&] (juce::ValueTree& v)
+                {
+                    for (auto id : { te::IDs::id, juce::Identifier ("uid") }) v.removeProperty (id, nullptr);
+                    if (v.hasType (te::IDs::PLUGIN)) v.removeProperty ("parameters", nullptr);   // the engine's own cache of the values below
+                    for (int i = v.getNumChildren(); --i >= 0;)
+                    {
+                        auto ch = v.getChild (i);
+                        strip (ch);
+                        if (ch.getNumChildren() == 0 && ch.getNumProperties() == 0) v.removeChild (i, nullptr);
+                    }
+                    juce::Array<juce::ValueTree> kids;
+                    for (auto ch : v) kids.add (ch);
+                    std::stable_sort (kids.begin(), kids.end(), [] (const juce::ValueTree& x, const juce::ValueTree& y) { return x.getType().toString() < y.getType().toString(); });
+                    v.removeAllChildren (nullptr);
+                    for (auto& ch : kids) v.appendChild (ch, nullptr);
+                };
+                bass->flushStateToValueTree(); copy->flushStateToValueTree();
+                auto a = bass->state.createCopy(), b = copy->state.createCopy();
+                strip (a); strip (b);
+                // where they differ, if they do: the first property or child that is not the same
+                std::function<juce::String (const juce::ValueTree&, const juce::ValueTree&, juce::String)> diff = [&] (const juce::ValueTree& x, const juce::ValueTree& y, juce::String path) -> juce::String
+                {
+                    path += "/" + x.getType().toString();
+                    if (x.getType() != y.getType()) return path + " type " + y.getType().toString();
+                    for (int i = 0; i < x.getNumProperties(); ++i)
+                    {
+                        auto n = x.getPropertyName (i);
+                        if (! y.hasProperty (n) || y[n] != x[n]) return path + "@" + n.toString() + " " + x[n].toString().substring (0, 40) + " vs " + y[n].toString().substring (0, 40);
+                    }
+                    if (x.getNumProperties() != y.getNumProperties())
+                        for (int i = 0; i < y.getNumProperties(); ++i) if (! x.hasProperty (y.getPropertyName (i))) return path + "@" + y.getPropertyName (i).toString() + " only on the copy";
+                    if (x.getNumChildren() != y.getNumChildren()) return path + " children " + juce::String (x.getNumChildren()) + " vs " + juce::String (y.getNumChildren());
+                    for (int i = 0; i < x.getNumChildren(); ++i) if (auto d = diff (x.getChild (i), y.getChild (i), path); d.isNotEmpty()) return d;
+                    return {};
+                };
+                const auto where = diff (a, b, {});
+                check (where.isEmpty(), "Duplicate a track: the copy's whole state is the original's, item ids aside (every attribute and plug-in)" + (where.isEmpty() ? juce::String() : " (differs at " + where + ")"));
+                // and every parameter on the track, fader to plug-ins, holds the same value
+                {
+                    auto pa = bass->getAllAutomatableParams(), pb = copy->getAllAutomatableParams();
+                    bool same = pa.size() == pb.size();
+                    juce::String odd;
+                    for (int i = 0; same && i < pa.size(); ++i)
+                    {
+                        auto& ca = pa[i]->getCurve();
+                        auto& cb = pb[i]->getCurve();
+                        same = pa[i]->paramID == pb[i]->paramID && ca.getNumPoints() == cb.getNumPoints();
+                        if (same && ca.getNumPoints() == 0)      // an automated one plays its curve: the curves are compared instead
+                            same = std::abs (pa[i]->getCurrentBaseValue() - pb[i]->getCurrentBaseValue()) < 1e-5f;
+                        for (int k = 0; same && k < ca.getNumPoints(); ++k)
+                            same = ca.getPointTime (k) == cb.getPointTime (k) && std::abs (ca.getPointValue (k) - cb.getPointValue (k)) < 1e-6f;
+                        if (! same) odd = pa[i]->paramID + " " + juce::String (pa[i]->getCurrentBaseValue()) + " vs " + pb[i]->paramID + " " + juce::String (pb[i]->getCurrentBaseValue());
+                    }
+                    check (same, "Duplicate a track: every parameter (" + juce::String (pa.size()) + ") holds the same value and automation on the copy" + (odd.isEmpty() ? juce::String() : " (" + odd + ")"));
+                }
+                auto* ceq = copy->pluginList.findFirstPluginOfType<te::EqualiserPlugin>();
+                check (ceq != nullptr && std::abs (ceq->loGain->getCurrentValue() - 5.0f) < 0.01f, "Duplicate a track: the plug-in comes along with its settings");
+                auto* cv = copy->getVolumePlugin();
+                check (cv != nullptr && cv->volParam->getCurve().getNumPoints() == 2, "Duplicate a track: the automation comes along");
+                check (copy->isMuted (false) && copy->state["tkComment"].toString() == "low end" && (int) copy->state["tkHeight"] == 120,
+                       "Duplicate a track: mute, comments and height come along");
+            }
             um.undo();
             check (te::getAudioTracks (*edit).size() == 3 && names (*edit) == "Bass, Keys, Drums", "Duplicate a track: one Undo takes it back");
 
@@ -212,6 +292,25 @@ namespace duplicatetest
             check (layout (*all[2]) == "other 0.00-4.00", "Duplicate a time selection: tracks outside it are untouched");
             um.undo();
             check (layout (*all[0]) == "long 0.00-3.00" && layout (*all[1]) == "short 1.00-2.00", "Duplicate a time selection: one Undo takes it back");
+
+            // automation inside the range is copied too, as in Live, and the curve outside both spans is unchanged
+            auto* vp = all[0]->getVolumePlugin();
+            if (vp != nullptr)
+            {
+                auto& curve = vp->volParam->getCurve();
+                curve.addPoint (at (0.0), 0.2f, 0.0f, nullptr);
+                curve.addPoint (at (1.0), 0.6f, 0.0f, nullptr);
+                curve.addPoint (at (6.0), 0.4f, 0.0f, nullptr);
+                const float before = curve.getValueAt (at (0.25), 0.0f), after = curve.getValueAt (at (5.5), 0.0f);
+                const float inside = curve.getValueAt (at (1.0), 0.0f);
+                um.beginNewTransaction ("Duplicate");
+                dup::time ({ all[0] }, span (0.5, 2.5));
+                check (std::abs (curve.getValueAt (at (3.0), 0.0f) - inside) < 1e-4f, "Duplicate a time selection: the automation inside it is copied (the point at 1.0 s is now also at 3.0 s)");
+                check (std::abs (curve.getValueAt (at (0.25), 0.0f) - before) < 1e-4f && std::abs (curve.getValueAt (at (5.5), 0.0f) - after) < 1e-4f,
+                       "Duplicate a time selection: the automation outside both spans is as it was");
+                check (std::abs (curve.getValueAt (at (2.0), 0.0f) - curve.getValueAt (at (4.0), 0.0f)) < 1e-4f, "Duplicate a time selection: the copied span matches the original span");
+                um.undo();
+            }
         }
     }
 }

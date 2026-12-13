@@ -280,3 +280,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Action list, scripting, macros | RP, CB | M5 |
 | Content browser over a global library folder: search, audition, insert where it lies; sessions refer, Save a Copy collects | LV, CB, PT | ✓ (build 52, tested) |
 | Window configurations: ten stored layouts of windows, inspector and mixer, each with a command | PT, CB | ✓ (build 52, tested) |
+| Cmd-D as Live: Duplicate Track with all plug-ins and automation, clips, time (clipboard untouched) | LV | ✓ (owner's fixes, 13 Dec, tested) |
+| Automation on/off per track and Clear from the right-click (strip, header, lane); double-click deletes a node | LV, PT | ✓ (owner's fixes, 13 Dec, tested) |
+| Save greyed when clean; Undo back to the saved point is clean; Undo/Redo named | macOS | ✓ (owner's fixes, 13 Dec, tested) |
+| Track heights as Live: selected together, Option all, Collapse All | LV | ✓ (owner's fixes, 13 Dec, tested) |
+| Tools on first letters (S R G T F C A); trim, fade, cut, menu edits on all selected clips | LV | ✓ (owner's fixes, 13 Dec, tested) |

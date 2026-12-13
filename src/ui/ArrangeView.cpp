@@ -1,4 +1,6 @@
 #include "../model/TrackOps.h"
+#include "../model/MultiEdit.h"
+#include "AutomationMenu.h"
 #include "../model/TrackSafe.h"
 #include "../model/SoloModes.h"
 #include "../model/LinkGroups.h"
@@ -395,6 +397,17 @@ public:
             addAndMakeVisible (fold);
         }
 
+        // every track folds down to one thin row and back, as in Live; Option-click does it to every track
+        collapseArrow.folded = tonkori::heights::isCollapsed (t);
+        collapseArrow.setTooltip ("Collapse / expand this track (Option-click: every track; View > Collapse All Tracks, Opt-U)");
+        collapseArrow.onClick = [this]
+        {
+            if (! track) return;
+            tonkori::heights::toggleOne (*track, juce::ModifierKeys::currentModifiers.isAltDown());
+            vs.changed();
+        };
+        addAndMakeVisible (collapseArrow);
+
         volume.setSliderStyle (juce::Slider::LinearHorizontal);
         volume.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
         volume.setNormalisableRange (faderlaw::range());             // the same law as the mixer's faders
@@ -556,9 +569,23 @@ public:
 
     void resized() override
     {
+        if (getHeight() < tonkori::heights::compact)
+        {
+            // collapsed: one thin row, the colour band, the arrows and the name; everything else waits for more room
+            auto r = getLocalBounds().reduced (8, 1).withTrimmedLeft (6 + depth * groupIndent);
+            if (isGroup) { fold.setBounds (r.removeFromLeft (16)); r.removeFromLeft (2); }
+            collapseArrow.setBounds (r.removeFromLeft (14)); r.removeFromLeft (2);
+            name.setBounds (r);
+            for (juce::Component* c : std::initializer_list<juce::Component*> { &arm, &mon, &mute, &solo, &input, &lanes, &autoLanes, &fx, &volume, &pan, &dbLabel })
+                c->setBounds ({});
+            for (auto* c : chips) c->setVisible (false);
+            chipsShown = false;
+            return;
+        }
         auto r = getLocalBounds().reduced (8, 4).withTrimmedLeft (6 + depth * groupIndent);
         auto top = r.removeFromTop (20);
         if (isGroup) { fold.setBounds (top.removeFromLeft (16)); top.removeFromLeft (2); }
+        collapseArrow.setBounds (top.removeFromLeft (14)); top.removeFromLeft (2);
         top.removeFromRight (isGroup ? 40 : 26);
         autoLanes.setBounds (top.removeFromRight (22).withSizeKeepingCentre (22, 18));
         top.removeFromRight (4);
@@ -676,8 +703,17 @@ public:
     {
         resizing = e.y > getHeight() - 6;
         startHeight = getHeight();
+        resizeTargets.clear();
+        if (resizing && track)
+        {
+            // as in Live: the selected tracks size together if this is one of them; with Option, every track
+            juce::Array<te::Track*> sel;
+            for (auto* t : vs.selection.getItemsOfType<te::Track>()) sel.add (t);
+            for (auto* t : tonkori::heights::resizeTargets (*track, sel, e.mods.isAltDown())) resizeTargets.add (t);
+        }
         if (! resizing && track)
         {
+            vs.trackFocus = true;                               // Cmd-D now duplicates the track, as in Live
             // a right-click on one of several selected tracks keeps them all selected (Group Tracks acts on them)
             if (e.mods.isPopupMenu() && vs.selection.isSelected (track.get())) { showMenu(); return; }
             if (e.mods.isShiftDown() || e.mods.isCommandDown()) vs.selection.addToSelection (track.get());
@@ -689,7 +725,13 @@ public:
     void mouseDrag (const juce::MouseEvent& e) override
     {
         if (resizing && track)
-            vs.setTrackHeight (*track, startHeight + e.getDistanceFromDragStartY());
+        {
+            juce::Array<te::Track*> ts;
+            for (auto& w : resizeTargets) if (auto* t = dynamic_cast<te::Track*> (w.get())) ts.add (t);
+            if (ts.isEmpty()) ts.add (track.get());
+            tonkori::heights::setAll (ts, startHeight + e.getDistanceFromDragStartY());
+            vs.changed();
+        }
         else if (track && ! e.mods.isPopupMenu() && (reorder.active || std::abs (e.getDistanceFromDragStartY()) > 6))
         {
             reorder.update (*this, e, true);                    // drag the track up or down: it moves there on release
@@ -746,8 +788,9 @@ private:
         g.setColour (colourOf (*track).withAlpha (group ? 0.32f : 0.14f));
         g.fillRect (getLocalBounds().toFloat().withTrimmedLeft (bandWidth));
     }
-    FoldArrow fold;
+    FoldArrow fold, collapseArrow;
     int startHeight = 0;
+    juce::Array<te::Selectable::WeakRef> resizeTargets;   // the tracks this edge drag sizes
     ReorderDrag<TrackHeader> reorder;
 
     void timerCallback() override { refresh(); }
@@ -757,6 +800,19 @@ private:
         if (! track) return;
         if (! name.isBeingEdited()) name.setText (track->getName(), juce::dontSendNotification);
         if (isGroup && fold.folded != tonkori::groups::isFolded (*track)) { fold.folded = ! fold.folded; fold.repaint(); }
+        if (collapseArrow.folded != tonkori::heights::isCollapsed (*track)) { collapseArrow.folded = ! collapseArrow.folded; collapseArrow.repaint(); }
+        {
+            // a track whose automation is off shows it without hovering: its A dims and strikes through
+            const bool autoOn = tonkori::trackauto::isOn (*track);
+            const auto text = autoOn ? juce::String ("A") : juce::String (juce::CharPointer_UTF8 ("A\xcc\xb6"));
+            if (autoLanes.getButtonText() != text)
+            {
+                autoLanes.setButtonText (text);
+                autoLanes.setAlpha (autoOn ? 1.0f : 0.5f);
+                autoLanes.setTooltip (autoOn ? "Automation lanes: show / hide (they keep playing either way)"
+                                             : "This track's automation is off: its curves are kept but not played (right-click > Automation > Automation On)");
+            }
+        }
         arm.setToggleState (isArmed (*track), juce::dontSendNotification);
         if (isBasic)
         {
@@ -893,6 +949,11 @@ private:
         m.addItem (9, "Record arm (selected tracks)");
         m.addSeparator();
         m.addItem (10, "Freeze (render its plug-ins once, switch them off)", true, track && tonkori::power::isFrozen (*track));
+        m.addSeparator();
+        if (track) addAutomationMenu (m, vs, *track);
+        if (track) m.addItem (tonkori::heights::isCollapsed (*track) ? "Expand Track" : "Collapse Track",
+                              [this] { if (track) { tonkori::heights::toggleOne (*track, false); vs.changed(); } });
+        vs.addCommands (m, { "Collapse All Tracks" });
         m.addSeparator();
         vs.addCommands (m, { "Group Tracks" });
         if (track && (isGroup || tonkori::groups::groupOf (*track) != nullptr))
@@ -2458,6 +2519,7 @@ public:
         drag = {};
         autoDrag = {};
         warpDrag = {};
+        vs.trackFocus = false;                                  // Cmd-D acts on clips or the time selection again
         if (auto row = autoRowAt (e.y)) { automationDown (e, *row); return; }
         if (auto row = overlayRowAt (e.position)) { automationDown (e, *row); return; }      // the envelope over the clips
         if (auto [wc, wi] = warpMarkerAt (e.position); wc != nullptr && ! e.mods.isPopupMenu())
@@ -2498,9 +2560,10 @@ public:
 
         if (hit.zone == Zone::split && hit.clip)
         {
+            // the Cut tool: with several clips selected and this one among them, every one of them is cut there (Live)
             um.beginNewTransaction ("Split");
-            te::SelectableList l; l.add (hit.clip);
-            vs.selection.select (tonkori::clipgroups::split (vs.edit, l, vs.snap (vs.xToTime (e.x)), &um));
+            auto made = tonkori::multiedit::cut (vs.edit, tonkori::multiedit::targets (*hit.clip, selectedClips()), vs.snap (vs.xToTime (e.x)), &um);
+            if (! made.isEmpty()) vs.selection.select (made);
             return;
         }
 
@@ -2524,9 +2587,12 @@ public:
             if (env != nullptr && prm != nullptr)
             {
                 vs.selection.selectOnly (hit.clip);
-                if (hit.zone == Zone::envPoint && e.mods.isAltDown())
+                if (hit.zone == Zone::envPoint && (e.mods.isAltDown() || e.getNumberOfClicks() >= 2))
                 {
-                    tonkori::clipenv::removePoint (*hit.clip, *env, hit.point);       // Option-click takes a point away
+                    // Option-click, or a double-click (the owner, 13 Dec), takes a point away
+                    um.beginNewTransaction ("Delete automation point");
+                    tonkori::clipenv::removePoint (*hit.clip, *env, hit.point);
+                    swallowDoubleClick = e.getNumberOfClicks() >= 2;
                     vs.changed();
                     return;
                 }
@@ -2618,7 +2684,12 @@ public:
                     drag.startSpec.shape = FadeSpec::Shape::exponential;
                     drag.startSpec.param = 0.0;
                 }
-                vs.selection.selectOnly (hit.clip);
+                {
+                    // several clips selected and this one among them: the same fade on all of them (Live)
+                    auto all = tonkori::multiedit::targets (*hit.clip, selectedClips());
+                    drag.multi = all.size() > 1 ? tonkori::multiedit::capture (all) : std::vector<tonkori::multiedit::Original>();
+                    if (all.size() < 2) vs.selection.selectOnly (hit.clip);
+                }
                 break;
             }
             case Zone::trimStart:
@@ -2628,7 +2699,12 @@ public:
                 drag.original = hit.clip->getPosition();
                 scrubTrim = e.mods.isCtrlDown();          // Scrub Trim: hear the edge as it moves
                 captureTrackClips (hit.clip);
-                vs.selection.selectOnly (hit.clip);
+                {
+                    // several clips selected and this one among them: every one trimmed by the same amount (Live)
+                    auto all = tonkori::multiedit::targets (*hit.clip, selectedClips());
+                    drag.multi = all.size() > 1 ? tonkori::multiedit::capture (all) : std::vector<tonkori::multiedit::Original>();
+                    if (all.size() < 2) vs.selection.selectOnly (hit.clip);
+                }
                 break;
 
             case Zone::body:
@@ -2728,6 +2804,7 @@ public:
             }
             case DragType::envPoint:
             {
+                if (! e.mouseWasDraggedSinceMouseDown()) break;      // a click (the first of a double-click) moves nothing
                 auto env = tonkori::clipenv::shown (*drag.clip);
                 auto prm = tonkori::clipenv::shownParam (*drag.clip);
                 const int li = laneIndexOfClip (drag.clip);
@@ -2786,7 +2863,9 @@ public:
                 auto* c = drag.audioClip;
                 const auto pos = c->getPosition();
                 const auto len = drag.fadeIn ? time - pos.getStart() : pos.getEnd() - time;
-                fades::setLength (*c, drag.fadeIn, te::TimeDuration::fromSeconds (juce::jmax (0.0, len.inSeconds())));
+                const auto l = te::TimeDuration::fromSeconds (juce::jmax (0.0, len.inSeconds()));
+                if (drag.multi.size() > 1) { tonkori::multiedit::fadeLength (drag.multi, drag.fadeIn, l, drag.startSpec); vs.changed(); break; }
+                fades::setLength (*c, drag.fadeIn, l);
                 if (! c->state.hasProperty (drag.fadeIn ? ids::fadeInSpec : ids::fadeOutSpec))
                     fades::setSpec (*c, drag.fadeIn, drag.startSpec);
                 vs.changed();
@@ -2799,7 +2878,8 @@ public:
                 const double dy = -(double) e.getDistanceFromDragStartY() / 120.0;
                 const double sign = s.shape == FadeSpec::Shape::exponential ? -1.0 : 1.0;
                 s.param = range.clipValue (drag.startSpec.param + sign * dy * range.getLength());
-                fades::setSpec (*drag.audioClip, drag.fadeIn, s);
+                if (drag.multi.size() > 1) tonkori::multiedit::fadeShape (drag.multi, drag.fadeIn, s);
+                else fades::setSpec (*drag.audioClip, drag.fadeIn, s);
                 vs.changed();
                 break;
             }
@@ -2810,7 +2890,8 @@ public:
                 const auto minStart = drag.original.getStart() - drag.original.getOffset();
                 const auto maxStart = drag.original.getEnd() - te::TimeDuration::fromSeconds (0.002);
                 newStart = juce::jlimit (juce::jmax (0_tp, minStart), maxStart, newStart);
-                c->setStart (newStart, true, false);
+                if (drag.multi.size() > 1) tonkori::multiedit::trimStart (drag.multi, newStart - drag.original.getStart());
+                else c->setStart (newStart, true, false);
                 if (scrubTrim) scrubAt (newStart);
                 vs.changed();
                 break;
@@ -2825,9 +2906,10 @@ public:
                     const auto maxEnd = drag.original.getStart() + (ac->getSourceLength() - drag.original.getOffset());
                     if (ac->getSourceLength() > 0_td && ! ac->isLooping()) newEnd = juce::jmin (newEnd, maxEnd);
                 }
-                c->setEnd (newEnd, true);
+                if (drag.multi.size() > 1) tonkori::multiedit::trimEnd (drag.multi, newEnd - drag.original.getEnd());
+                else c->setEnd (newEnd, true);
                 if (scrubTrim) scrubAt (newEnd - te::TimeDuration::fromSeconds (0.08));   // the audio just before the end
-                if (vs.mode == EditMode::shuffle) rippleFollowing (c->getPosition().getEnd() - drag.original.getEnd());
+                if (vs.mode == EditMode::shuffle && drag.multi.size() < 2) rippleFollowing (c->getPosition().getEnd() - drag.original.getEnd());
                 vs.changed();
                 break;
             }
@@ -2935,8 +3017,11 @@ public:
         vs.changed();
     }
 
+    bool swallowDoubleClick = false;      // the second click of a double-click already deleted a node
+
     void mouseDoubleClick (const juce::MouseEvent& e) override
     {
+        if (std::exchange (swallowDoubleClick, false)) return;
         if (auto row = autoRowAt (e.y))
         {
             if (auto* p = autoParamOf (*row))
@@ -3110,7 +3195,15 @@ private:
         std::vector<tonkori::gainline::Point> gainStart;
         double videoStart = 0;
         int envIndex = -1;                         // the clip envelope's point being dragged
+        std::vector<tonkori::multiedit::Original> multi;   // a trim or fade on several selected clips at once (as in Live)
     } drag;
+
+    juce::Array<te::Clip*> selectedClips() const
+    {
+        juce::Array<te::Clip*> r;
+        for (auto* c : vs.selection.getItemsOfType<te::Clip>()) r.add (c);
+        return r;
+    }
 
     bool isDragged (te::Clip* c) const
     {
@@ -4186,6 +4279,20 @@ private:
         auto* um = &vs.edit.getUndoManager();
         const auto time = vs.xToTime (e.x);
         if (e.mods.isPopupMenu()) { lastAutoMenuY = e.position.y; automationMenu (row, *p, time); return; }
+        if (e.getNumberOfClicks() >= 2)
+        {
+            // a double-click on a node deletes it (the owner, 13 Dec); the first click left it where it was
+            const int at = pointNear (*p, row, e.position);
+            if (at >= 0)
+            {
+                um->beginNewTransaction ("Delete automation point");
+                p->getCurve().removePoint (at, um);
+                autoDrag = {};
+                swallowDoubleClick = true;
+                repaint();
+                return;
+            }
+        }
         um->beginNewTransaction ("Automation");
         autoDrag = {};
         autoDrag.row = row;
@@ -4235,6 +4342,7 @@ private:
             case AutoDrag::Mode::point:
             {
                 if (autoDrag.index < 0) break;
+                if (! e.mouseWasDraggedSinceMouseDown()) break;      // a click (the first of a double-click) moves nothing
                 if (e.mods.isAltDown())
                 {
                     // fine, as on every knob: Option a tenth of the speed (0.1 dB on a fader), Option-Command a hundredth (0.01 dB)
@@ -4638,10 +4746,13 @@ private:
             m.addItem (20, "Select whole track");
             vs.addCommands (m, { "Select All", "Clear Selection" });
             m.addSeparator();
+            // the track's automation, on or off, from its lane (the owner, 13 Dec)
+            if (hit.row >= 0 && hit.row < (int) lanes().size())
+                if (auto* lt = lanes()[(size_t) hit.row].track) { addAutomationMenu (m, vs, *lt); m.addSeparator(); }
             m.addSubMenu ("New track", vs.commandMenu ({ "Insert Audio Track", "New Instrument Track...", "Insert MIDI Track", "Insert Bus" }));
             m.addSubMenu ("Import", vs.commandMenu ({ "Import Audio / DSD...", "Import Video..." }));
             m.addSeparator();
-            m.addSubMenu ("Tool", vs.commandMenu ({ "Smart Tool", "Range Tool", "Grab Tool", "Trim Tool", "Fade Tool", "Split Tool", "Scrub Tool" }));
+            m.addSubMenu ("Tool", vs.commandMenu ({ "Smart Tool", "Range Tool", "Grab Tool", "Trim Tool", "Fade Tool", "Cut Tool", "Audition Tool" }));
             m.addSubMenu ("Edit mode", vs.commandMenu ({ "Slip Mode", "Grid Mode", "Shuffle Mode", "Spot Mode" }));
             m.addSubMenu ("Grid", vs.commandMenu ({ "Snap to Grid", "Narrow Grid", "Widen Grid", "Triplet Grid" }));
             m.addSubMenu ("Zoom", vs.commandMenu ({ "Zoom In", "Zoom Out", "Optimize Arrangement Width", "Zoom to Selection", "Zoom Back" }));
@@ -4673,17 +4784,22 @@ private:
                 }
                 return;
             }
+            // with several clips selected and this one among them, the menu acts on all of them, as in Live
+            juce::Array<te::Clip*> all;
+            if (clip != nullptr) all = tonkori::multiedit::targets (*clip, safe->selectedClips());
+            juce::Array<te::AudioClipBase*> audio;
+            for (auto* c : all) if (auto* a = dynamic_cast<te::AudioClipBase*> (c)) audio.add (a);
             switch (r)
             {
                 case 1: if (ac && safe->owner.onOpenFadeEditor) safe->owner.onOpenFadeEditor (*ac, true, screen); break;
-                case 2: if (ac) fades::setFadesOn (*ac, ! fades::areFadesOn (*ac)); break;
-                case 3: if (ac) { fades::setLength (*ac, true, te::TimeDuration::fromSeconds (0.01)); fades::setLength (*ac, false, te::TimeDuration::fromSeconds (0.01)); } break;
-                case 4: if (ac) { fades::setLength (*ac, true, {}); fades::setLength (*ac, false, {}); } break;
-                case 5: if (ac) ac->setIsReversed (! ac->getIsReversed()); break;
-                case 6: if (clip) clip->setMuted (! clip->isMuted()); break;
-                case 7: if (clip) { te::SelectableList l; l.add (clip); vs.selection.select (tonkori::clipgroups::split (vs.edit, l, clickTime, &vs.edit.getUndoManager())); } break;
+                case 2: if (ac) { const bool on = ! fades::areFadesOn (*ac); for (auto* a : audio) fades::setFadesOn (*a, on); } break;
+                case 3: for (auto* a : audio) { fades::setLength (*a, true, te::TimeDuration::fromSeconds (0.01)); fades::setLength (*a, false, te::TimeDuration::fromSeconds (0.01)); } break;
+                case 4: for (auto* a : audio) { fades::setLength (*a, true, {}); fades::setLength (*a, false, {}); } break;
+                case 5: if (ac) { const bool rev = ! ac->getIsReversed(); for (auto* a : audio) if (a->getIsReversed() != rev) a->setIsReversed (rev); } break;
+                case 6: if (clip) { const bool mute = ! clip->isMuted(); for (auto* c : all) c->setMuted (mute); } break;
+                case 7: if (clip) { auto made = tonkori::multiedit::cut (vs.edit, all, clickTime, &um); if (! made.isEmpty()) vs.selection.select (made); } break;
                 case 8: if (clip && safe->owner.onSpotClip) safe->owner.onSpotClip (*clip); break;
-                case 9: if (clip) clip->removeFromParent(); break;
+                case 9: for (auto* c : all) c->removeFromParent(); break;
                 case 998: if (clip) { tonkori::clipenv::show (*clip, nullptr); vs.changed(); } break;
                 case 999:
                     if (clip)

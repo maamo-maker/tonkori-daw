@@ -222,9 +222,9 @@ namespace
             { Cmd::createFades,  "Create Fades / Crossfade from Selection", "Edit", { KP ('f', cmdKey | altKey, 0) } },
             { Cmd::deleteFades,  "Delete Fades",             "Edit", { KP (KP::backspaceKey, cmdKey | altKey, 0), KP (KP::deleteKey, cmdKey | altKey, 0) } },
             { Cmd::fadeEditor,   "Fade Editor...",           "Edit", { KP ('f', cmdKey, 0) } },
-            { Cmd::toggleClipFades, "Fades On/Off (selected clips)", "Edit", { KP ('f', 0, 0) } },
+            { Cmd::toggleClipFades, "Fades On/Off (selected clips)", "Edit", { KP ('f', altKey, 0) } },   // F is the Fade tool now
             { Cmd::toggleAutoFade,  "Session Auto-Fades On/Off",     "Edit", { KP ('f', shiftKey, 0) } },
-            { Cmd::reverseClip,  "Reverse Audio Clip",       "Edit", { KP ('r', 0, 0) } },
+            { Cmd::reverseClip,  "Reverse Audio Clip",       "Edit", { KP ('r', shiftKey, 0) } },   // R is the Range tool now
             { Cmd::nudgeLeft,    "Nudge Left",               "Edit", { KP (KP::leftKey, 0, 0) } },
             { Cmd::nudgeRight,   "Nudge Right",              "Edit", { KP (KP::rightKey, 0, 0) } },
             { Cmd::nudgeByGrid,   "Nudge by the Grid",       "Edit", {} },
@@ -260,13 +260,14 @@ namespace
             { Cmd::promoteToMain,     "Promote Selection to Main Lane", "Edit", { KP ('v', cmdKey | altKey, 0) } },
 
             // Tools (Cubase number keys) and edit modes (Pro Tools)
-            { Cmd::toolSmart,    "Smart Tool",               "Edit", { KP ('1', 0, 0) } },
-            { Cmd::toolRange,    "Range Tool",               "Edit", { KP ('2', 0, 0) } },
-            { Cmd::toolGrab,     "Grab Tool",                "Edit", { KP ('3', 0, 0) } },
-            { Cmd::toolTrim,     "Trim Tool",                "Edit", { KP ('4', 0, 0) } },
-            { Cmd::toolFade,     "Fade Tool",                "Edit", { KP ('5', 0, 0) } },
-            { Cmd::toolSplit,    "Split Tool",               "Edit", { KP ('6', 0, 0) } },
-            { Cmd::toolScrub,    "Scrub Tool",               "Edit", { KP ('7', 0, 0) } },
+            // each tool on its number and on the first letter of its name (the owner, 13 Dec)
+            { Cmd::toolSmart,    "Smart Tool",               "Edit", { KP ('1', 0, 0), KP ('s', 0, 0) } },
+            { Cmd::toolRange,    "Range Tool",               "Edit", { KP ('2', 0, 0), KP ('r', 0, 0) } },
+            { Cmd::toolGrab,     "Grab Tool",                "Edit", { KP ('3', 0, 0), KP ('g', 0, 0) } },
+            { Cmd::toolTrim,     "Trim Tool",                "Edit", { KP ('4', 0, 0), KP ('t', 0, 0) } },
+            { Cmd::toolFade,     "Fade Tool",                "Edit", { KP ('5', 0, 0), KP ('f', 0, 0) } },
+            { Cmd::toolSplit,    "Cut Tool",                 "Edit", { KP ('6', 0, 0), KP ('c', 0, 0) } },
+            { Cmd::toolScrub,    "Audition Tool",            "Edit", { KP ('7', 0, 0), KP ('a', 0, 0) } },
             { Cmd::shuttleBack4,       "Shuttle Back 4x",        "Transport", { KP (KP::numberPad1, ctrlKey, 0) } },
             { Cmd::shuttleBack1,       "Shuttle Back 1x",        "Transport", { KP (KP::numberPad4, ctrlKey, 0) } },
             { Cmd::shuttleBackQuarter, "Shuttle Back 1/4x",      "Transport", { KP (KP::numberPad7, ctrlKey, 0) } },
@@ -293,6 +294,7 @@ namespace
             { Cmd::zoomIn,             "Zoom In",                 "View", { KP ('+', 0, 0), KP ('=', 0, 0), KP ('+', shiftKey, 0), KP ('=', shiftKey, 0) } },
             { Cmd::zoomOut,            "Zoom Out",                "View", { KP ('-', 0, 0) } },
             { Cmd::fitWidth,           "Optimize Arrangement Width", "View", { KP ('w', 0, 0) } },
+            { Cmd::collapseAllTracks,  "Collapse All Tracks",     "View", { KP ('u', altKey, 0) } },
             { Cmd::zoomToSelection,    "Zoom to Selection",       "View", { KP ('z', 0, 0) } },
             { Cmd::zoomBack,           "Zoom Back",               "View", { KP ('x', 0, 0) } },
             { Cmd::follow,             "Follow Playhead",         "View", { KP ('f', cmdKey | shiftKey, 0) } },
@@ -325,8 +327,8 @@ namespace
             { Cmd::insertAudioTrack, "Insert Audio Track",      "Track", { KP ('t', cmdKey, 0) } },
             { Cmd::insertMidiTrack,  "Insert MIDI Track",       "Track", { KP ('t', cmdKey | shiftKey, 0) } },
             { Cmd::insertBus,        "Insert Bus",              "Track", { KP ('t', cmdKey | altKey, 0) } },
-            { Cmd::armSelected,      "Arm Selected Tracks",     "Track", { KP ('c', 0, 0) } },
-            { Cmd::soloSelected,     "Solo Selected Tracks",    "Track", { KP ('s', 0, 0) } },
+            { Cmd::armSelected,      "Arm Selected Tracks",     "Track", { KP ('c', shiftKey, 0) } },   // C is the Cut tool now
+            { Cmd::soloSelected,     "Solo Selected Tracks",    "Track", { KP ('s', shiftKey, 0) } },   // S is the Smart tool now
             { Cmd::toggleTrack1,     "Activate/Deactivate Track 1", "Track", { KP (KP::F1Key, 0, 0) } },
             { Cmd::toggleTrack2,     "Activate/Deactivate Track 2", "Track", { KP (KP::F2Key, 0, 0) } },
             { Cmd::toggleTrack3,     "Activate/Deactivate Track 3", "Track", { KP (KP::F3Key, 0, 0) } },
@@ -697,6 +699,7 @@ MainComponent::~MainComponent()
     freezeGuard = nullptr;                  // it listens to the session: before the session goes
     powerWindow = nullptr;
     assistantWindow = nullptr;              // its tools reach into the session
+    saveWatch = nullptr;                    // it listens to the session too
     edit = nullptr;
     {
         // temporary files go at quit, but a frozen track's audio stays (in its session's folder
@@ -747,7 +750,12 @@ void MainComponent::saveCurrentEdit()
 {
     if (edit == nullptr) return;
     te::EditFileOperations ops (*edit);
-    ops.save (true, true, false);
+    {
+        tonkori::savepoint::Watch::Quiet quiet (saveWatch.get());  // what the save writes is not an edit
+        ops.save (true, true, false);
+    }
+    savePoint.noteSaved (*edit);                                   // Save greys, "Edited" goes, until the next change
+    updateWindowTitle();
     if (ops.getEditFile().existsAsFile())
         tonkori::platform::showFileExtension (ops.getEditFile().getFullPathName().toStdString());
 }
@@ -880,7 +888,10 @@ void MainComponent::loadEdit (const juce::File& requested)
     if (listenOverlay) toggleListen();
     skinLight.clearOvers();
     if (kompleteKontrol != nullptr) kompleteKontrol->getSurface().sessionClosing();   // its meters on the old session's tracks
+    saveWatch.reset();                                             // it listens to the old session
     edit = std::move (next);
+    savePoint.forget();                                            // taken once the new session settles, clean
+    saveWatch = std::make_unique<tonkori::savepoint::Watch> (*edit);
 
     edit->playInStopEnabled = true;
     edit->getTransport().addChangeListener (this);
@@ -963,7 +974,7 @@ void MainComponent::buildEditWindow()
 {
     tui::ToolbarCommands ids { Cmd::insertMarkerToStart, Cmd::playStop, Cmd::record, Cmd::loopSelection, Cmd::punch,
                                Cmd::metronome, Cmd::follow, Cmd::toggleInspector, Cmd::toggleMixer, Cmd::settings,
-                               Cmd::pluginList, Cmd::importAudio, Cmd::exportAudio, Cmd::toggleAutoFade };
+                               Cmd::pluginList, Cmd::importAudio, Cmd::exportAudio, Cmd::toggleAutoFade, Cmd::collapseAllTracks };
     toolbar = std::make_unique<tui::Toolbar> (*view, commandManager, ids);
     arrange = std::make_unique<tui::ArrangeView> (*view);
     inspector = std::make_unique<tui::Inspector> (*view);
@@ -4241,7 +4252,13 @@ void MainComponent::timerCallback()
     autosaveIfDue();
     checkDiskSpace();
     followReference();
-    if (++titleTicks % 15 == 0) updateWindowTitle();
+    if (++titleTicks % 15 == 0)
+    {
+        // the saved point of a session just opened (Tracktion marks it clean a moment after loading)
+        if (! savePoint.saved && ! edit->hasChangedSinceSaved()) savePoint.noteClean (*edit);
+        savePoint.poll (*edit);                                    // a plug-in's knob turned in its own window
+        updateWindowTitle();
+    }
     auto& t = edit->getTransport();
     {
         // automation passes: Latch, Write and Trim finish what Touch recorded when the transport stops
@@ -4437,48 +4454,58 @@ void MainComponent::pasteAtCursor()
 
 void MainComponent::duplicateSelection()
 {
-    if (view && view->timeSelection)
+    // Cmd-D as Ableton Live does it (the owner, 13 Dec): the tracks after a click on a track header or mixer strip;
+    // else the time selection; else the clips; else a track selected on its own. The clipboard is left alone.
+    namespace dup = tonkori::duplicate;
+    juce::Array<te::AudioTrack*> tracks;
+    for (auto* t : selectionManager.getItemsOfType<te::Track>())
+        if (auto* at = dynamic_cast<te::AudioTrack*> (t)) tracks.add (at);
+    auto clips = getSelectedClips();
+    const bool hasTime = view && view->timeSelection && view->timeSelection->getLength() > te::TimeDuration();
+    const auto what = dup::choose (view && view->trackFocus, ! tracks.isEmpty(), hasTime, ! clips.isEmpty());
+    auto& um = edit->getUndoManager();
+
+    if (what == dup::What::tracks)
     {
-        // Duplicate the selected time on the selected tracks, right after it.
-        const auto range = *view->timeSelection;
-        copySelection (false);
-        if (auto* content = te::Clipboard::getInstance()->getContentWithType<te::Clipboard::Clips>())
-        {
-            te::Clipboard::ContentType::EditPastingOptions opts (*edit, *insertPoint, &selectionManager);
-            opts.startTime = range.getEnd();
-            auto rt = getRangeTracks();
-            opts.startTrack = rt.isEmpty() ? getTargetTrack() : rt.getFirst();
-            content->pasteIntoEdit (opts);
-            juce::Array<te::Clip*> pasted;
-            for (auto* c : selectionManager.getItemsOfType<te::Clip>()) pasted.add (c);
-            tonkori::clipgroups::regroup (pasted, &edit->getUndoManager());
-            view->timeSelection = te::TimeRange (range.getEnd(), range.getEnd() + range.getLength());
-            view->changed();
-        }
+        um.beginNewTransaction (dup::describe (what, dup::block (*edit, tracks).size()));
+        auto made = dup::tracks (*edit, tracks);
+        if (made.isEmpty()) return;
+        te::SelectableList sel;
+        for (auto* t : made) sel.add (t);
+        selectionManager.select (sel);
+        view->trackFocus = true;                             // Cmd-D again copies the copies
+        statusBar.flashMessage (made.size() == 1 ? "Duplicated " + made.getFirst()->getName() : "Duplicated " + juce::String (made.size()) + " tracks");
+        view->changed();
         return;
     }
 
-    auto clips = getSelectedClips();
-    auto range = clipSelectionRange();
-    if (clips.isEmpty() || ! range) return;
-
-    // Live: duplicates are placed directly after the selection as a block.
-    const auto offset = range->getLength();
-    te::SelectableList newOnes;
-
-    for (auto* c : clips)
-        if (auto n = te::duplicateClip (*c))
-        {
-            n->setStart (c->getPosition().getStart() + offset, false, true);
-            newOnes.add (n.get());
-        }
+    if (what == dup::What::time)
     {
-        juce::Array<te::Clip*> made;
-        for (auto* n : newOnes.getItemsOfType<te::Clip>()) made.add (n);
-        tonkori::clipgroups::regroup (made, &edit->getUndoManager());
+        const auto range = *view->timeSelection;
+        auto rt = getRangeTracks();
+        if (rt.isEmpty()) for (auto* t : tracks) rt.add (t);
+        if (rt.isEmpty()) if (auto* t = getTargetTrack()) rt.add (t);
+        um.beginNewTransaction (dup::describe (what, 0));
+        auto made = dup::time (rt, range);
+        te::SelectableList sel;
+        for (auto* c : made) sel.add (c);
+        if (! sel.isEmpty()) selectionManager.select (sel);
+        view->timeSelection = te::TimeRange (range.getEnd(), range.getEnd() + range.getLength());   // on to the copy, as in Live
+        statusBar.flashMessage ("Duplicated the time selection on " + juce::String (rt.size()) + (rt.size() == 1 ? " track" : " tracks"));
+        view->changed();
+        return;
     }
 
-    selectionManager.select (newOnes);
+    if (what == dup::What::clips)
+    {
+        um.beginNewTransaction (dup::describe (what, clips.size()));
+        auto made = dup::clips (clips);
+        te::SelectableList sel;
+        for (auto* c : made) sel.add (c);
+        if (! sel.isEmpty()) selectionManager.select (sel);
+        statusBar.flashMessage (made.size() == 1 ? juce::String ("Duplicated the clip") : "Duplicated " + juce::String (made.size()) + " clips");
+        view->changed();
+    }
 }
 
 void MainComponent::deleteSelection()
@@ -7010,8 +7037,36 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
 
     switch (id)
     {
-        case Cmd::undo:          info.setActive (edit->getUndoManager().canUndo()); break;
-        case Cmd::redo:          info.setActive (edit->getUndoManager().canRedo()); break;
+        // Every Mac app's status quo (the owner, 13 Dec): nothing enabled that would do nothing; Undo named for the action
+        case Cmd::undo:
+            info.setActive (edit->getUndoManager().canUndo());
+            info.shortName = tonkori::savepoint::undoName (edit->getUndoManager(), false);
+            break;
+        case Cmd::redo:
+            info.setActive (edit->getUndoManager().canRedo());
+            info.shortName = tonkori::savepoint::undoName (edit->getUndoManager(), true);
+            break;
+        case Cmd::save:
+            info.setActive (tonkori::savepoint::fileMenu (edit->hasChangedSinceSaved(), tonkori::session::editFile (*edit).existsAsFile()).save
+                            || ! tonkori::session::editFile (*edit).existsAsFile());
+            break;
+        case Cmd::revertToSaved:
+            info.setActive (tonkori::savepoint::fileMenu (edit->hasChangedSinceSaved(), tonkori::session::editFile (*edit).existsAsFile()).revert);
+            break;
+        case Cmd::cut: case Cmd::copy:
+            info.setActive (! getSelectedClips().isEmpty() || (view->timeSelection && ! view->rangeTracks.isEmpty()));
+            break;
+        case Cmd::deleteSel:
+            info.setActive (! getSelectedClips().isEmpty() || (view->timeSelection && ! view->rangeTracks.isEmpty())
+                            || ! selectionManager.getItemsOfType<te::Track>().isEmpty());
+            break;
+        case Cmd::duplicate:
+        {
+            const bool tracks = ! selectionManager.getItemsOfType<te::Track>().isEmpty();
+            const bool time = view->timeSelection && view->timeSelection->getLength() > te::TimeDuration();
+            info.setActive (tonkori::duplicate::choose (view->trackFocus, tracks, time, ! getSelectedClips().isEmpty()) != tonkori::duplicate::What::none);
+            break;
+        }
         case Cmd::paste:         info.setActive (te::Clipboard::getInstance()->hasContentWithType<te::Clipboard::Clips>()); break;
         case Cmd::metronome:     info.setTicked (edit->clickTrackEnabled.get()); break;
         case Cmd::referenceAB:
@@ -7034,6 +7089,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::gridOpacity25: case Cmd::gridOpacity50: case Cmd::gridOpacity75: case Cmd::gridOpacity100:
             info.setTicked (tonkori::ui::colours::gridLook().opacity == (int) (info.commandID - Cmd::gridOpacity25)); break;
         case Cmd::showCdStrip:     info.setTicked (view != nullptr && view->showCd); break;
+        case Cmd::collapseAllTracks: info.setTicked (tonkori::heights::allCollapsed (*edit)); break;
         case Cmd::cdWindow:        info.setTicked (cdWindow && cdWindow->isVisible()); break;
         case Cmd::burnCd:          info.setActive (tonkori::cdburn::isAvailable()); break;
         case Cmd::automationWrite: info.setTicked (edit->getAutomationRecordManager().isWritingAutomation()); break;
@@ -7454,8 +7510,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             if (auto* peer = getPeer()) peer->setFullScreen (! peer->isFullScreen());
             break;
 
-        case Cmd::undo:          edit->getUndoManager().undo(); break;
-        case Cmd::redo:          edit->getUndoManager().redo(); break;
+        case Cmd::undo:          edit->getUndoManager().undo(); savePoint.afterUndoRedo (*edit); updateWindowTitle(); break;
+        case Cmd::redo:          edit->getUndoManager().redo(); savePoint.afterUndoRedo (*edit); updateWindowTitle(); break;
         case Cmd::cut:           copySelection (true); break;
         case Cmd::copy:          copySelection (false); break;
         case Cmd::paste:         pasteAtCursor(); break;
@@ -7538,6 +7594,10 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::zoomIn:          zoom (0.5); break;
         case Cmd::zoomOut:         zoom (2.0); break;
         case Cmd::fitWidth:        fitWidth(); break;
+        case Cmd::collapseAllTracks:
+            statusBar.flashMessage (tonkori::heights::toggleAll (*edit) ? "Every track collapsed (Opt-U or the button again brings each back)" : "Every track back to its own height");
+            vs.changed();
+            break;
         case Cmd::zoomToSelection: zoomToSelection(); break;
         case Cmd::zoomBack:        zoomBack(); break;
         case Cmd::follow:
@@ -8085,6 +8145,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 8:   // View
         {
             add (m, { Cmd::zoomIn, Cmd::zoomOut, Cmd::fitWidth, Cmd::zoomToSelection, Cmd::zoomBack }); m.addSeparator();
+            add (m, { Cmd::collapseAllTracks }); m.addSeparator();
             add (m, { Cmd::showTempoTrack, Cmd::showCdStrip });
             sub (m, "Grid Lines", { Cmd::gridDim, Cmd::gridStandard, Cmd::gridBright, Cmd::gridOpacity25, Cmd::gridOpacity50, Cmd::gridOpacity75, Cmd::gridOpacity100 });
             {
