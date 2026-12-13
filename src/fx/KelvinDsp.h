@@ -203,6 +203,7 @@ namespace tonkori::fx::kelvin
     };
 
     /** RBJ shelf, transposed direct form II. */
+    /* (no B0, B1... names: macOS and Linux define those as macros in <termios.h>) */
     struct Shelf
     {
         double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
@@ -210,18 +211,18 @@ namespace tonkori::fx::kelvin
         {
             const double A = std::pow (10.0, gainDb / 40.0), w = 2.0 * pi * f / rate, c = std::cos (w), s = std::sin (w);
             const double al = s / (2.0 * 0.7071067811865476), sq = 2.0 * std::sqrt (A) * al;
-            double B0, B1, B2, A0, A1, A2;
+            double nb0, nb1, nb2, na0, na1, na2;
             if (high)
             {
-                B0 = A * ((A + 1) + (A - 1) * c + sq); B1 = -2 * A * ((A - 1) + (A + 1) * c); B2 = A * ((A + 1) + (A - 1) * c - sq);
-                A0 = (A + 1) - (A - 1) * c + sq; A1 = 2 * ((A - 1) - (A + 1) * c); A2 = (A + 1) - (A - 1) * c - sq;
+                nb0 = A * ((A + 1) + (A - 1) * c + sq); nb1 = -2 * A * ((A - 1) + (A + 1) * c); nb2 = A * ((A + 1) + (A - 1) * c - sq);
+                na0 = (A + 1) - (A - 1) * c + sq; na1 = 2 * ((A - 1) - (A + 1) * c); na2 = (A + 1) - (A - 1) * c - sq;
             }
             else
             {
-                B0 = A * ((A + 1) - (A - 1) * c + sq); B1 = 2 * A * ((A - 1) - (A + 1) * c); B2 = A * ((A + 1) - (A - 1) * c - sq);
-                A0 = (A + 1) + (A - 1) * c + sq; A1 = -2 * ((A - 1) + (A + 1) * c); A2 = (A + 1) + (A - 1) * c - sq;
+                nb0 = A * ((A + 1) - (A - 1) * c + sq); nb1 = 2 * A * ((A - 1) - (A + 1) * c); nb2 = A * ((A + 1) - (A - 1) * c - sq);
+                na0 = (A + 1) + (A - 1) * c + sq; na1 = -2 * ((A - 1) + (A + 1) * c); na2 = (A + 1) + (A - 1) * c - sq;
             }
-            b0 = B0 / A0; b1 = B1 / A0; b2 = B2 / A0; a1 = A1 / A0; a2 = A2 / A0;
+            b0 = nb0 / na0; b1 = nb1 / na0; b2 = nb2 / na0; a1 = na1 / na0; a2 = na2 / na0;
         }
         inline double process (double x) { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
         bool quiet() const { return std::abs (z1) < 1.0e-25 && std::abs (z2) < 1.0e-25; }
