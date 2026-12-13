@@ -19,19 +19,28 @@
         return n;
     };
 
+    auto namesWere = std::make_shared<juce::String>();
+    auto trackNames = [this]
+    {
+        juce::StringArray r;
+        for (auto* t : tracks()) r.add (t->getName() + (tonkori::groups::isGroup (*t) ? " [group]" : "") + (tonkori::groups::groupOf (*t) != nullptr ? " [in " + tonkori::groups::groupOf (*t)->getName() + "]" : ""));
+        return r.joinIntoString (", ");
+    };
     S ("Cmd-D after a click on a track header: the track is duplicated right under it, with its clips and plug-ins (as in Live)",
-       [this, cmdD, before, firstName]
+       [this, cmdD, before, firstName, namesWere, trackNames]
        {
            *before = tracks().size();
-           if (auto* t = tracks().getFirst()) { *firstName = t->getName(); mc.selectionManager.selectOnly (t); }
+           *namesWere = trackNames();
+           // a name of its own (a default "Track N" is numbered by place, so a copy of one reads "Track 2", as in Live)
+           if (auto* t = tracks().getFirst()) { transaction ("Rename"); t->setName ("Lead Vox"); *firstName = t->getName(); mc.selectionManager.selectOnly (t); }
            mc.view->trackFocus = true;
            cmdD();
        },
-       [this, before, firstName, userPluginCount]
+       [this, before, firstName, userPluginCount, namesWere, trackNames]
        {
            auto ts = tracks();
            if (ts.size() != *before + 1) return "tracks " + juce::String (ts.size()) + " (was " + juce::String (*before) + ")";
-           if (ts[1]->getName() != *firstName) return "the copy under it is " + ts[1]->getName();
+           if (ts[1]->getName() != *firstName) return "the copy under it is " + ts[1]->getName() + "; before: " + *namesWere + "; after: " + trackNames();
            if (ts[1]->getClips().size() != ts[0]->getClips().size()) return juce::String ("the copy's clips differ");
            if (userPluginCount (*ts[1]) != userPluginCount (*ts[0])) return juce::String ("the copy's plug-ins differ");
            return juce::String();
