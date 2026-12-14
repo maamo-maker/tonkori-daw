@@ -1010,6 +1010,8 @@ private:
     juce::File current() { return edit() ? tonkori::session::editFile (*edit()) : juce::File(); }
     juce::StringArray persistBefore;          // RobotFixList.inc: the session as saved
     juce::File persistFile;
+    juce::StringArray consoleBefore;          // RobotFixList.inc: the session as saved with the Classic Console on
+    bool consoleWasOn = false, mixerWasShown = false;
     juce::File sessions() { return MainComponent::getSessionsFolder(); }
 
     void S (const juce::String& name, std::function<void()> act, std::function<juce::String()> check, int waitMs = 1000)

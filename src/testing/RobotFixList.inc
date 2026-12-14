@@ -5,6 +5,11 @@
 // previous volume settings are turned all the way down when they weren't upon saving the project. Look for similar
 // issues." The session gets distinct volumes, pans, a mute, a solo-safe, a send level and a changed plug-in parameter;
 // it is saved and opened again; everything a mix rests on must come back as it was saved.
+// 3. Run 177 (Build 63): with the Classic Console on (the menus robot leaves it on), a session reopened with an EQ
+//    and a dynamics module added at the head of tracks that had none when it was saved: the console gave its modules
+//    to every track the mixer showed for the first time, the tracks of a session just opened included. Opening a
+//    session must not change it; the console offers its modules to tracks added while it is on, and to every track
+//    when it is switched on.
 {
     auto fingerprint = [this]() -> juce::StringArray
     {
@@ -123,4 +128,37 @@
            if (current() != persistFile) return "opened " + current().getFileName() + ", not " + persistFile.getFileName();
            return diffs.isEmpty() ? juce::String() : juce::String (diffs.size()) + " differences, first: " + diffs[0];
        }, 3500);
+
+    S ("Classic Console on, the mixer hidden: three tracks added, the session saved and opened again", [this, fingerprint]
+       {
+           if (edit() == nullptr || mc.view == nullptr) return;
+           consoleWasOn = mc.view->consoleView;
+           mixerWasShown = mc.view->showMixer;
+           if (! mc.view->consoleView) invoke (Cmd::classicConsole);           // every track there now gets its modules
+           if (mc.view->showMixer) invoke (Cmd::toggleMixer);                  // hidden: the tracks below are not shown yet
+           edit()->ensureNumberOfAudioTracks (te::getAudioTracks (*edit()).size() + 3);
+           invoke (Cmd::save);
+           consoleBefore = fingerprint();
+           mc.loadEdit (current());
+       },
+       [this] { return edit() != nullptr && ! consoleBefore.isEmpty() ? juce::String() : juce::String ("no session"); }, 3500);
+
+    S ("Classic Console on: the mixer shown on the session just opened adds nothing to it (it opens as saved)", [this]
+       {
+           if (mc.view != nullptr && ! mc.view->consoleView) invoke (Cmd::classicConsole);
+           if (mc.view != nullptr && ! mc.view->showMixer) invoke (Cmd::toggleMixer);
+       },
+       [this, fingerprint]
+       {
+           const auto after = fingerprint();
+           juce::StringArray diffs;
+           for (int i = 0; i < juce::jmax (consoleBefore.size(), after.size()); ++i)
+               if (consoleBefore[i] != after[i])
+                   diffs.add ("saved \"" + consoleBefore[i] + "\", now \"" + after[i] + "\"");
+           for (auto& d : diffs) log ("  " + d);
+           // back as the robot found it
+           if (mc.view != nullptr && mc.view->consoleView != consoleWasOn) invoke (Cmd::classicConsole);
+           if (mc.view != nullptr && mc.view->showMixer != mixerWasShown) invoke (Cmd::toggleMixer);
+           return diffs.isEmpty() ? juce::String() : juce::String (diffs.size()) + " differences, first: " + diffs[0];
+       }, 2500);
 }
