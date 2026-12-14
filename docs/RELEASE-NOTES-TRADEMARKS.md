@@ -39,7 +39,9 @@ Nothing was broken.
 ## Tests
 
 - New groups **[142]** (`tests/ParhelionTests.inc`) and **[143]** (`tests/TrademarkTests.inc`). Labels that printed "Halo" in groups 40 and 118 now print "Parhelion".
-- Before pushing, on Linux: groups 140, 141, 142 and 143 pass; the full self-test RESULT_FULL; the menus robot RESULT_MENUS; the File menu robot RESULT_FILEMENU. No new dependencies, so no new licences.
+- Before pushing, on Linux: groups 140 to 143 pass. The full self-test: 1,690 pass and 1 fails, Broadcast MXF IMX 50, because this workspace's FFmpeg has no MPEG-2 encoder (the Mac build's has; unrelated to this change). The menus robot: 1,323 of 1,323, including "No menu item carries the trademark sign" and About Tonkori DAW from every selection state. The File menu robot: 57 of 57.
+- Group 143's check of the Build 64 plan was run against the renamed plan (passes) and the old one (fails on all 13 ids and rule 1), with the plan's files copied in for the test and then removed.
+- No new dependencies, so no new licences.
 
 ## Try it on the Mac Studio
 
