@@ -33,6 +33,11 @@ namespace tonkori::ui
         void setDeskOverSamples (int n);
         /** The desk, for the robot (null while the Classic Console shows). */
         juce::Component* deskComponent() const;
+        /** How tall the Classic Console's strips are with every knob shown, plus a scroll bar across: the height the mixer
+            wants (it scrolls when shorter). 0 while the desk shows. */
+        int consoleHeightNeeded() const;
+        /** Lays out the view the settings ask for now, rather than on the next tick. */
+        void rebuildNow() { rebuild(); }
 
     private:
         ViewState& vs;
@@ -45,6 +50,8 @@ namespace tonkori::ui
         bool shownConsole = false;
         float shownGrowth = 1.0f;          // the text size the desk was last drawn for (Build 67)
         int hiddenTicks = 0;
+        int shownLongHeight = 0;           // the long strips' height, as last laid out
+        int longestStrip() const;
         juce::Rectangle<int> badge;           // the console's badge, by the master
         std::unique_ptr<DeskLayout> deskView;     // the desk (Build 67), unless the Classic Console is on
         std::unique_ptr<tonkori::panlaw::Keeper> panLawKeeper;   // the session's pan law on tracks added later, in either view
