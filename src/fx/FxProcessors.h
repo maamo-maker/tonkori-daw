@@ -76,6 +76,8 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makeEarthshine();     Info earthshineInfo();
     std::unique_ptr<Processor> makePermeance();      Info permeanceInfo();
     std::unique_ptr<Processor> makeSpringtide();     Info springtideInfo();
+    /** The self-test listens to one of Springtide's springs (0 to 2), or to all again (-1). */
+    void springtideSoloForTest (Processor&, int spring);
     std::unique_ptr<Processor> makeEscapement();     Info escapementInfo();
     std::unique_ptr<Processor> makeNoctiluca();      Info noctilucaInfo();
     std::unique_ptr<Processor> makePalimpsest();     Info palimpsestInfo();
