@@ -32,7 +32,7 @@ track, whatever its sends, its routing or the order of its plug-ins.
 - A track with clips but no plug-ins before its sends still freezes: its clips are rendered (stretching and clip gain
   included), as a track with no plug-ins always did. "Nothing to freeze" means no clip plays on the track.
 - Self-test group 165, from Branch 1's range (150 to 169).
-- Engine patch 0023, because 0020 to 0022 are taken by pull requests #26, #30 and #54. The patch makes everything the
+- Engine patch 0024, because 0020 to 0023 are taken (#26, #30, #54, and main's Dry/Wet). The patch makes everything the
   engine changes while freezing bypass the undo history: the Freeze Point going in or out, and the plug-ins switched
   off during the render. Tonkori records Freeze and Unfreeze as one step of its own, which needs this: while that step
   is undone or redone, a change made through the undo history would be dropped without being made. The patch also
