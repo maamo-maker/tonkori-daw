@@ -149,6 +149,10 @@ Each item has its tests first, against the scripted Claude (no network in the se
 
 ## 5. Questions for the owner (WAIT)
 
+**The owner's answer (14 Dec):** Phase 2 first (more tools: presets, automation, measurements). It is built after the
+smoothness pass (item 8). Questions 2 to 5 are still open; Phase 2 does not depend on them.
+
+
 1. Which phase first? Phase 1 makes what is there pleasant. Phase 2 makes it able to do more.
 2. Should conversations be kept with sessions (Phase 3), or always start fresh?
 3. Should there be a spending cap? For example, stop asking after a set number of tokens a day.
