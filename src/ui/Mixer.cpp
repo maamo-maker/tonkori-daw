@@ -1377,7 +1377,9 @@ void Mixer::rebuild()
     shown = tonkori::groups::mixerTracks (vs.edit);       // a folded group shows its own strip only; basic folders none
     shownConsole = vs.consoleView;
     if (vs.consoleView)
-        for (auto* t : shown) console::preload (*t);              // a track added in the console view gets its modules (in the step that added it)
+        for (auto* t : shown)
+            if (! vs.tracksAsOpened.contains (t->itemID))        // a session just opened is left as it was saved (run 177)
+                console::preload (*t);                              // a track added in the console view gets its modules (in the step that added it)
     for (int i = 0; i < shown.size(); ++i)
     {
         strips.addAndMakeVisible (channelStrips.add (new ChannelStrip (vs, shown[i], i)));

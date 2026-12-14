@@ -923,6 +923,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     view->showInspector = showInspector;
     view->showMixer = showMixer;
     view->consoleView = props().getBoolValue ("tkConsoleView", false);
+    for (auto* t : te::getAllTracks (*edit)) view->tracksAsOpened.add (t->itemID);   // the console adds nothing to these on its own
     view->insertMarker = stopPosition;
     view->showCd = tonkori::cdlayout::find (*edit).isValid();
     view->addChangeListener (this);

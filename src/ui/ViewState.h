@@ -84,6 +84,11 @@ namespace tonkori::ui
         bool showInspector = true;
         bool showMixer = false;
         bool consoleView = false;   // View > Classic Console: long strips with EQ and dynamics modules
+        /** The tracks the session had when it was opened. The console gives its modules to a track the mixer shows for
+            the first time only if it was added after that: opening a session never changes it (run 177: a session
+            reopened with modules added at the head of tracks that had none when it was saved). Switching the console
+            on still gives every track its modules. */
+        juce::Array<te::EditItemID> tracksAsOpened;
         bool showTempo = true;      // tempo / metre strip under the ruler
         bool showCd = false;        // CD strip (PQ code) under it
 
