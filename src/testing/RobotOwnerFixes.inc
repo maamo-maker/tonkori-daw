@@ -230,8 +230,11 @@
            return s != nullptr && std::abs (s->getValue() - 1.0) < 1.0e-6 && dwParam()->getCurrentValueAsString() == "100%"
                       ? juce::String() : juce::String ("not at 100%");
        }, 1500);
-    S ("The Dry/Wet knob turned to 40%: the insert slot reads 40%", [dwParam]
+    S ("The Dry/Wet knob turned to 40%: the insert slot reads 40%", [this, dwParam]
        {
+           mc.view->showMixer = true;                     // the mixer open, so its insert slots are there to read
+           mc.placeMixer();
+           mc.view->changed();
            auto knobs = allById ("plugin.drywet");
            if (auto* s = knobs.isEmpty() ? nullptr : dynamic_cast<juce::Slider*> (knobs.getFirst()))
            {
@@ -248,14 +251,16 @@
            for (int i = 0; i < desktop.getNumComponents(); ++i) collectSlots (desktop.getComponent (i), slots);
            for (auto* sl : slots)
                if (sl->getPlugin() == dwPlugin->get() && std::abs (sl->shownDryWet() - 0.4f) < 1.0e-3f) return juce::String();
-           return juce::String ("no insert slot shows 40%");
-       }, 1000);
+           return "no insert slot shows 40% (" + juce::String (slots.size()) + " slots)";
+       }, 2000);
     S ("Edit > Undo: Dry/Wet back to 100%", [this] { invoke (Cmd::undo); },
        [dwParam] { return dwParam() != nullptr && std::abs (dwParam()->getCurrentValue() - 1.0f) < 1.0e-4f ? juce::String() : juce::String ("still not 100%"); }, 800);
-    S ("Right-click the track > Automation > Dry/Wet Lanes > the effect: its Dry/Wet lane shows", [this, dwPlugin]
+    auto dwMenuSeen = std::make_shared<juce::StringArray>();
+    S ("Right-click the track > Automation > Dry/Wet Lanes > the effect: its Dry/Wet lane shows", [this, dwPlugin, dwMenuSeen]
        {
            auto* t = tracks().getFirst();
-           if (t == nullptr || *dwPlugin == nullptr) return;
+           dwMenuSeen->clear();
+           if (t == nullptr || *dwPlugin == nullptr) { dwMenuSeen->add ("no track or effect"); return; }
            juce::PopupMenu m;
            tonkori::ui::addAutomationMenu (m, *mc.view, *t);
            std::function<bool (const juce::PopupMenu&, bool)> pick = [&] (const juce::PopupMenu& menu, bool inside)
@@ -263,6 +268,7 @@
                for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
                {
                    auto& item = it.getItem();
+                   if (inside) dwMenuSeen->add (item.text);
                    if (item.subMenu != nullptr && pick (*item.subMenu, inside || item.text == "Dry/Wet Lanes")) return true;
                    if (inside && item.text == (*dwPlugin)->getName() && item.action) { item.action(); return true; }
                }
@@ -270,11 +276,11 @@
            };
            pick (m, false);
        },
-       [this, dwParam]
+       [this, dwParam, dwMenuSeen]
        {
            auto* t = tracks().getFirst();
            return t != nullptr && dwParam() != nullptr && tonkori::automation::lanes (*t).contains (dwParam()) ? juce::String()
-                                                                                                  : juce::String ("no Dry/Wet lane");
+                      : "no Dry/Wet lane (menu items: " + dwMenuSeen->joinIntoString (", ") + (dwParam() == nullptr ? "; the effect has no Dry/Wet" : "") + ")";
        }, 800);
     S ("The effect taken off, its lane with it, and the session saved", [this, dwPlugin]
        {

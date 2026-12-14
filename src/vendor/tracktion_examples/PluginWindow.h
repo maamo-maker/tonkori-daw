@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/GenericPluginEditor.h"
+#include "model/ParamUndo.h"
 #include "safety/Safety.h"
 
 inline bool isDPIAware (te::Plugin&)
@@ -27,11 +28,24 @@ struct DryWetBar : public juce::Component, private juce::Timer
         knob.setDoubleClickReturnValue (true, 1.0);
         knob.setTooltip ("Dry/Wet: how much of the effect you hear. 100% is the effect alone; drag, or double-click for 100%");
         knob.setValue (param->getCurrentValue(), juce::dontSendNotification);
-        knob.onDragStart = [this] { param->parameterChangeGestureBegin(); };
-        knob.onDragEnd = [this] { param->parameterChangeGestureEnd(); };
+        // a drag is one undo step (and a gesture, for Touch and Latch); a double-click to 100% is one too
+        knob.onDragStart = [this] { gesture.begin (*param); param->parameterChangeGestureBegin(); };
+        knob.onDragEnd = [this]
+        {
+            param->parameterChangeGestureEnd();
+            auto& um = param->getEdit().getUndoManager();
+            um.beginNewTransaction ("Dry/Wet");
+            gesture.end (um);
+        };
         knob.onValueChange = [this]
         {
-            param->setParameter ((float) knob.getValue(), juce::sendNotification);
+            if (gesture.isActive()) param->setParameter ((float) knob.getValue(), juce::sendNotification);
+            else
+            {
+                auto& um = param->getEdit().getUndoManager();
+                um.beginNewTransaction ("Dry/Wet");
+                tonkori::paramundo::set (*param, (float) knob.getValue(), um);
+            }
             repaint();
         };
         addAndMakeVisible (knob);
@@ -59,6 +73,7 @@ struct DryWetBar : public juce::Component, private juce::Timer
 private:
     te::AutomatableParameter::Ptr param;
     juce::Slider knob;
+    tonkori::paramundo::Gesture gesture;
     float shown = -1.0f;
 
     void timerCallback() override
@@ -70,6 +85,43 @@ private:
         knob.setValue (v, juce::dontSendNotification);
         repaint();
     }
+};
+
+//==============================================================================
+/** Tonkori: an effect's window is its own editor with the Dry/Wet bar above it. */
+struct DryWetFrame : public te::Plugin::EditorComponent
+{
+    DryWetFrame (std::unique_ptr<te::Plugin::EditorComponent> editorToShow, te::AutomatableParameter& p)
+        : inner (std::move (editorToShow)), bar (p)
+    {
+        addAndMakeVisible (bar);
+        addAndMakeVisible (*inner);
+        fit();
+    }
+
+    bool allowWindowResizing() override                         { return inner->allowWindowResizing(); }
+    juce::ComponentBoundsConstrainer* getBoundsConstrainer() override { return inner->getBoundsConstrainer(); }
+    bool isEditorResizable() override                           { return inner->isEditorResizable(); }
+    void abandonAfterCrash() override                           { inner->abandonAfterCrash(); }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        bar.setBounds (r.removeFromTop (DryWetBar::height));
+        if (inner->allowWindowResizing()) inner->setBounds (r);
+        else inner->setBounds (r.withSize (inner->getWidth(), inner->getHeight()));
+    }
+
+    void childBoundsChanged (juce::Component* c) override
+    {
+        if (c == inner.get() && ! inner->allowWindowResizing()) fit();
+    }
+
+private:
+    std::unique_ptr<te::Plugin::EditorComponent> inner;
+    DryWetBar bar;
+
+    void fit() { setSize (juce::jmax (200, inner->getWidth()), inner->getHeight() + DryWetBar::height); }
 };
 
 //==============================================================================
@@ -90,12 +142,6 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
             }
         }
 
-        if (plugin.hasDryWet() && plugin.dryWetMix != nullptr)
-        {
-            mixBar = std::make_unique<DryWetBar> (*plugin.dryWetMix);
-            addAndMakeVisible (*mixBar);
-        }
-
         resizeToFitEditor (true);
     }
 
@@ -111,10 +157,8 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
 
     void resized() override
     {
-        auto r = getLocalBounds();
-        if (mixBar != nullptr) mixBar->setBounds (r.removeFromTop (DryWetBar::height));
         if (editor != nullptr)
-            editor->setBounds (r.withWidth (editor->getWidth()));
+            editor->setBounds (getLocalBounds());
     }
 
     void childBoundsChanged (Component* c) override
@@ -129,13 +173,11 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
     void resizeToFitEditor (bool force = false)
     {
         if (force || ! allowWindowResizing())
-            setSize (jmax (mixBar != nullptr ? 180 : 8, editor != nullptr ? editor->getWidth() : 0),
-                     jmax (8, editor != nullptr ? editor->getHeight() : 0) + (mixBar != nullptr ? DryWetBar::height : 0));
+            setSize (jmax (8, editor != nullptr ? editor->getWidth() : 0), jmax (8, editor != nullptr ? editor->getHeight() : 0));
     }
 
     te::ExternalPlugin& plugin;
     std::unique_ptr<AudioProcessorEditor> editor;
-    std::unique_ptr<DryWetBar> mixBar;          // Tonkori: the effect's Dry/Wet, above its own window
 
     AudioProcessorEditorContentComp() = delete;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioProcessorEditorContentComp)
@@ -277,7 +319,12 @@ std::unique_ptr<Component> PluginWindow::create (te::Plugin& plugin)
 void PluginWindow::recreateEditor()
 {
     setEditor (nullptr);
-    setEditor (tonkori::ui::createEditorFor (plugin));   // Tonkori: built-in processors get a generic editor
+    auto editorToShow = tonkori::ui::createEditorFor (plugin);   // Tonkori: built-in processors get a generic editor
+    // Tonkori: an effect's Dry/Wet above its own window (the owner, 14 Dec)
+    if (editorToShow != nullptr)
+        if (auto* ext = dynamic_cast<te::ExternalPlugin*> (&plugin); ext != nullptr && ext->hasDryWet() && ext->dryWetMix != nullptr)
+            editorToShow = std::make_unique<DryWetFrame> (std::move (editorToShow), *ext->dryWetMix);
+    setEditor (std::move (editorToShow));
 }
 
 void PluginWindow::recreateEditorAsync()
