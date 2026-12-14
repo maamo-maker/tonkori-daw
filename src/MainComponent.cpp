@@ -644,6 +644,7 @@ MainComponent::MainComponent()
     {
         if (safe != nullptr) safe->showCaptureWindow (true);
     };
+    installMiniatureHooks();
     totalMix->sessionOpened();
 }
 
@@ -669,6 +670,7 @@ MainComponent::~MainComponent()
     if (listenOverlay) toggleListen();
     skinLight.shutdown();
     tonkori::fx::spaceCaptureHook() = nullptr;
+    removeMiniatureHooks();
     captureWindow = nullptr;
     totalMixWindow = nullptr;
     kompleteKontrol = nullptr;           // says goodbye to the keyboard while the session is still here
@@ -8341,4 +8343,5 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainVideo.inc"
 #include "MainFoldown.inc"
 #include "MainAdm.inc"
+#include "MainMiniatures.inc"
 #include "testing/Robot.inc"
