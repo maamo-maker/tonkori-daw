@@ -113,7 +113,18 @@ namespace tonkori::savepoint
             if (id == clock) return;
             if (id == te::IDs::windowX || id == te::IDs::windowY || id == te::IDs::windowPos) return;
             if (id == stateBlob && v.hasType (te::IDs::PLUGIN)) return;
+            if (v.hasType (te::IDs::PLUGIN) && followsItsCurve (v, id)) return;
             touched (v);
+        }
+
+        /** A parameter that follows its automation writes its value into the session as the session plays (a fader's
+            volume, a pan): playing, not an edit. What it saves is its curve, and a change to that counts. */
+        bool followsItsCurve (const juce::ValueTree& v, const juce::Identifier& id) const
+        {
+            if (auto p = edit.getPluginCache().getPluginFor (v))
+                if (auto param = p->getAutomatableParameterByID (id.toString()))
+                    return param->isAutomationActive();
+            return false;
         }
         void valueTreeChildAdded (juce::ValueTree& p, juce::ValueTree&) override          { touched (p); }
         void valueTreeChildRemoved (juce::ValueTree& p, juce::ValueTree&, int) override   { touched (p); }
