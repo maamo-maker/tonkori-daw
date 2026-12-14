@@ -2120,7 +2120,7 @@ private:
                mc.getCommandInfo (Cmd::save, info);
                const auto spied = treeSpy != nullptr ? treeSpy->seen.joinIntoString (", ") : juce::String();
                if (treeSpy != nullptr)
-                   for (auto& t : treeSpy->traces) for (auto& line : juce::StringArray::fromLines (t)) report.add ("          " + line);
+                   for (auto& t : treeSpy->traces) for (auto& line : juce::StringArray::fromLines (t)) { report.add ("          " + line); log ("  " + line); }
                treeSpy = nullptr;
                if (spied.isNotEmpty()) report.add ("        playing changed in the session: " + spied);
                if ((info.flags & juce::ApplicationCommandInfo::isDisabled) == 0)
