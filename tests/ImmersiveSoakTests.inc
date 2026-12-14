@@ -25,6 +25,31 @@ namespace immersivesoaktest
 
     //==============================================================================
     // 1. the renderer
+    /** Times each of several ways of doing the same work, 'rounds' times, interleaved, and keeps each way's quickest.
+        A virtual machine's pauses only ever add time, so the quickest of nine is what the code costs; one timing each
+        let a pause decide a comparison (run 179: "Cartesian 1.1 times less", where its runs make it 2). (stub) */
+    inline std::vector<double> quickest (int rounds, int ways, const std::function<double (int way, int round)>& timeOnce)
+    {
+        juce::ignoreUnused (rounds);
+        std::vector<double> best ((size_t) ways);
+        for (int w = 0; w < ways; ++w) best[(size_t) w] = timeOnce (w, 0);
+        return best;
+    }
+
+    /** The timing above, against a clock that pauses: a comparison must come out the same whatever round a pause hits. */
+    inline void quickestTests()
+    {
+        // four ways that cost 10, 2, 5 and 2 us; a pause of 20 us lands on way 3 in round 0, and 30 us on way 1 in round 1
+        auto paused = [] (int way, int round)
+        {
+            const double cost[] { 10.0, 2.0, 5.0, 2.0 };
+            return cost[way] + (way == 3 && round == 0 ? 20.0 : 0.0) + (way == 1 && round == 1 ? 30.0 : 0.0);
+        };
+        const auto t = quickest (9, 4, paused);
+        check (t.size() == 4 && t[0] == 10.0 && t[1] == 2.0 && t[2] == 5.0 && t[3] == 2.0,
+               "Timing on a machine that pauses: each way is judged by its quickest of nine rounds (a pause in one round doesn't decide a comparison)");
+    }
+
     inline void rendererTests()
     {
         int compared = 0, differ = 0;
@@ -268,6 +293,7 @@ namespace immersivesoaktest
 
     inline void tests (te::Engine& engine, const juce::File& dir)
     {
+        quickestTests();
         rendererTests();
 
         ie::registerTypes (engine);
