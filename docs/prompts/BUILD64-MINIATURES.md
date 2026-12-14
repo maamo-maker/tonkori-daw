@@ -96,7 +96,7 @@ others; Tension sets how fast and how long. Kick strikes the tank.
 1 m), which can lock to the tempo. A hard Push gives chaos that never repeats but is the same every time from the same
 start. Each arm's angle moves one filter. The picture is the pendulum with a fading trace of its tip.
 
-**Noctiluca.** Sixteen pads: Repeat (its length is Rate), Double Speed, Reverse, Brake, Octave Down, Octave Up,
+**Noctiluca.** Sixteen pads: Repeat (its length is Rate), Double Speed, Half Speed, Reverse, Brake, Octave Down, Octave Up,
 Sweep Down, Sweep Up, Pump, Chop, Throw (an echo send that stays open only while held), Crush, Spin, Freeze, Shuffle.
 All locked to the tempo. Shift-click latches a pad. With nothing held, the output is the input.
 
