@@ -626,6 +626,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "PresetsSpaceTests.inc"           // Build 57, lane D: the rooms family's presets measured (group 118)            // lane D: stability (groups 113 and 114)
 #include "RoomSimTests.inc"               // Build 57, lane D: Space's room simulator and the Tonkori room library (group 120)
 #include "KelvinTests.inc"                // Kelvin, the temperature effect: 64-bit throughout, transparent at room temperature (group 140)
+#include "TriplePointTests.inc"           // Kelvin renamed Triple Point of specially prepared ocean water: names, emblem, 273.16 K (group 141)
+#include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
@@ -1166,8 +1168,14 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("140"))
             {
-                std::cout << "[140] Kelvin: 64-bit throughout, transparent from 273.15 to 293.15 K, 0 K holds, echo at the speed of sound, noise with T, no allocation" << std::endl;
+                std::cout << "[140] Kelvin (now Triple Point): 64-bit throughout, transparent from 273.15 to 293.15 K, 0 K holds, echo at the speed of sound, noise with T, no allocation" << std::endl;
                 kelvintest::tests();
+            }
+            if (all || only.contains ("141"))
+            {
+                std::cout << "[141] Triple Point (was Kelvin): the names, the full title, the emblem, 273.16 K marked and transparent, a session saved as Kelvin, search" << std::endl;
+                triplepointtest::tests();
+                triplepointtest::sessionTests (engine, dir);
             }
             // Build 67, the mixer that reads at a glance
             for (int g = 170; g <= 178; ++g)

@@ -487,9 +487,18 @@ namespace tonkori::ui
                 else         { g.setColour (c::textFaint); g.drawEllipse (circle, 1.2f); }
             }
 
-            g.setColour (crashed ? c::record : (enabled && ! frozen ? c::text : c::textFaint));
+            const auto ink = crashed ? c::record : (enabled && ! frozen ? c::text : c::textFaint);
+            g.setColour (ink);
             g.setFont (tonkori::ui::font (chip ? 10.5f : 11.0f, enabled && ! frozen));
             auto text = getLocalBounds().withTrimmedLeft (dotArea().getRight()).withTrimmedRight (4).withTrimmedBottom (relief::on() ? 1 : 0);
+            if (emblem != nullptr)
+            {
+                // a built-in's own emblem before its name, in the name's colour
+                const auto e = emblemArea();
+                emblem (g, e, ink);
+                text.setLeft (juce::roundToInt (e.getRight()) + 4);
+                g.setColour (ink);
+            }
             g.drawFittedText (frozen ? name + " (frozen)" : name, text, juce::Justification::centredLeft, 1, 0.72f);     // long plug-in names squeeze before they cut
 
             // its share of the audio deadline, as a line along the foot: full width at 25 %
@@ -521,11 +530,21 @@ namespace tonkori::ui
 
         bool isChip() const { return chip; }
 
+        /** Where a built-in's emblem is drawn, between the dot and the name; empty when it has none. */
+        juce::Rectangle<float> emblemArea() const
+        {
+            if (emblem == nullptr) return {};
+            const float s = juce::jlimit (10.0f, 14.0f, (float) getHeight() * 0.66f);
+            const auto text = getLocalBounds().withTrimmedLeft (dotArea().getRight()).withTrimmedBottom (relief::on() ? 1 : 0);
+            return juce::Rectangle<float> (s, s).withCentre ({ (float) text.getX() + 1.0f + s * 0.5f, text.toFloat().getCentreY() });
+        }
+
     private:
         te::Plugin::Ptr plugin;
         bool chip = false, enabled = true, showing = false, frozen = false;
         float cpu = 0.0f;
         juce::String name;
+        void (*emblem) (juce::Graphics&, juce::Rectangle<float>, juce::Colour) = nullptr;
 
         juce::Rectangle<int> dotArea() const
         {
@@ -538,6 +557,9 @@ namespace tonkori::ui
             enabled = plugin->isEnabled();
             showing = pluginWindowShowing (*plugin);
             name = slotName (*plugin);
+            emblem = nullptr;
+            if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get()))
+                if (auto* info = tonkori::fx::builtInInfo (ext->desc.fileOrIdentifier)) emblem = info->emblem;
             frozen = plugin->isFrozen();
             cpu = (float) plugin->getCpuUsage();
             setTooltip (plugin->getName() + (frozen ? juce::String (" (frozen with its track)") : "  " + (cpu < 0.1f ? juce::String (cpu * 100.0f, 1) : juce::String (juce::roundToInt (cpu * 100.0f))) + " % of the audio time")

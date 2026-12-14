@@ -7,10 +7,12 @@
 #include <cstdlib>
 #include <limits>
 
-/*  Kelvin (Tonkori original): one temperature, from absolute zero to a million kelvin, applied to a mix. The
-    DSP is src/fx/KelvinDsp.h, in 64-bit float throughout; this file is the processor around it (parameters, the
-    temperature kept exactly as a double in the session, the latency it reports) and its window: the temperature
-    on a blackbody scale, the spectrum with a blackbody curve scaled into the audio band, the landmarks. */
+/*  Triple Point of specially prepared ocean water, "Triple Point" for short; formerly Kelvin, and still fx.kelvin
+    underneath (the id, the state keys, the preset file), so sessions saved with Kelvin load unchanged.
+    A Tonkori original: one temperature, from absolute zero to a million kelvin, applied to a mix. The DSP is
+    src/fx/KelvinDsp.h, in 64-bit float throughout; this file is the processor around it (parameters, the
+    temperature kept exactly as a double in the session, the latency it reports), its emblem, and its window: the
+    temperature on a blackbody scale, the spectrum with a blackbody curve scaled into the audio band, the landmarks. */
 
 namespace tonkori::fx
 {
@@ -58,6 +60,27 @@ namespace tonkori::fx
         }
 
         juce::String exactText (double v) { char b[40]; std::snprintf (b, sizeof b, "%.17g", v); return b; }
+
+        /** The emblem: where water's three phase lines meet, at the triple point. The melting line rises almost
+            straight up, leaning a little left (ice is lighter than water, so pressure melts it); the boiling curve
+            rises to the right; the sublimation curve falls to the left, steeper at the junction than the boiling
+            curve (sublimation takes more heat). One colour, hairlines and a dot, drawn square in the area's middle. */
+        void drawEmblem (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour colour)
+        {
+            const float s = std::min (area.getWidth(), area.getHeight());
+            if (s <= 0.0f) return;
+            const auto box = juce::Rectangle<float> (s, s).withCentre (area.getCentre());
+            auto at = [&box] (float x, float y) { return juce::Point<float> (box.getX() + x * box.getWidth(), box.getY() + y * box.getHeight()); };
+            const auto junction = at (0.45f, 0.60f);
+            juce::Path lines;
+            lines.startNewSubPath (junction); lines.lineTo (at (0.405f, 0.075f));                               // ice | water
+            lines.startNewSubPath (junction); lines.quadraticTo (at (0.725f, 0.53f), at (0.925f, 0.175f));      // water | vapor
+            lines.startNewSubPath (junction); lines.quadraticTo (at (0.25f, 0.83f), at (0.05f, 0.87f));         // ice | vapor
+            g.setColour (colour);
+            g.strokePath (lines, juce::PathStrokeType (std::max (1.0f, s / 14.0f), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            const float r = std::max (1.4f, s * 0.11f);
+            g.fillEllipse (juce::Rectangle<float> (2.0f * r, 2.0f * r).withCentre (junction));
+        }
         double exactValue (const juce::String& s) { return std::strtod (s.toRawUTF8(), nullptr); }
 
         //==============================================================================
@@ -76,8 +99,11 @@ namespace tonkori::fx
 
             static Info info()
             {
-                Info i { "fx.kelvin", "Kelvin", "Creative & Multi-FX", "Tonkori original",
+                Info i { "fx.kelvin", "Triple Point", "Creative & Multi-FX", "Tonkori original",
                          "One temperature from absolute zero to a million kelvin: frozen, crystalline, transparent at room temperature, then hotter, wider, saturated, ionized" };
+                i.titleTail = "of specially prepared ocean water";
+                i.formerly = { "Kelvin" };
+                i.emblem = drawEmblem;
                 i.width = 900; i.height = 500;
                 return i;
             }
@@ -220,7 +246,7 @@ namespace tonkori::fx
             {
                 setWantsKeyboardFocus (true);
                 setTitle ("Temperature");
-                setDescription ("From 0 K to 1,000,000 K on a log scale; transparent from 273.15 K to 293.15 K");
+                setDescription ("From 0 K to 1,000,000 K on a log scale; transparent from 273.15 K to 293.15 K; the triple point of water marked at 273.16 K");
                 startTimerHz (30);
             }
 
@@ -261,7 +287,15 @@ namespace tonkori::fx
                     if (d.first >= kv::maxK) box.setRight (dx);
                     g.drawText (d.second, box, just);
                 }
+                // the triple point (273.16 K): the emblem's dot under its tick, filled only when the temperature is
+                // exactly there (the Room tick is a few pixels away, so the dot sits below the bar, clear of the pointer)
+                const auto dot = tripleDot();
+                if (kv::atTriplePoint (kel.kelvinSet())) { g.setColour (col::text); g.fillEllipse (dot); }
+                else { g.setColour (col::textDim); g.drawEllipse (dot.reduced (0.5f), 1.0f); }
             }
+
+            /** Where the triple point's dot is drawn (for the window's check). */
+            juce::Rectangle<float> tripleDot() const { return juce::Rectangle<float> (5.0f, 5.0f).withCentre ({ xOf (kv::triple), bar().getBottom() + 11.0f }); }
 
             void mouseDown (const juce::MouseEvent& e) override
             {
@@ -524,7 +558,10 @@ namespace tonkori::fx
                 bigT.setText (kelvinText (T), juce::dontSendNotification);
                 bigT.setColour (juce::Label::textColourId, T > kv::room && T < 900.0 ? col::text : colourAt (T));
                 const auto celsius = T < 1.0e4 ? "   " + number (T - 273.15) + " " + juce::String::fromUTF8 ("\xc2\xb0") + "C" : juce::String();
-                phase.setText (juce::String (ph.name) + celsius + (a.neutral() ? "   transparent" : ""), juce::dontSendNotification);
+                if (kv::atTriplePoint (T))   // ice, water and vapor in equilibrium (and transparent, as the line below says)
+                    phase.setText ("Ice, water and vapor, all at once" + celsius, juce::dontSendNotification);
+                else
+                    phase.setText (juce::String (ph.name) + celsius + (a.neutral() ? "   transparent" : ""), juce::dontSendNotification);
                 const double noiseDb = a.noise > 0.0 ? 20.0 * std::log10 (a.noise * 0.57735) : -999.0;
                 physics.setText ("Sound " + juce::String (juce::roundToInt (a.soundMs)) + " m/s   Echo " + (a.freeze ? juce::String ("frozen 2.5 s") : juce::String (juce::roundToInt (a.echoS * 1000.0)) + " ms")
                                      + "   Noise " + (noiseDb > -900.0 ? juce::String (juce::roundToInt (noiseDb)) + " dBFS" : juce::String ("off"))
