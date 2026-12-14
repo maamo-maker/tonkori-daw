@@ -1,0 +1,56 @@
+--- a/modules/tracktion_engine/model/edit/tracktion_Edit.cpp
++++ b/modules/tracktion_engine/model/edit/tracktion_Edit.cpp
+@@ -528,18 +528,27 @@
+ {
+     PluginChangeTimer (Edit& ed) : edit (ed) {}
+ 
+-    void pluginChanged()
++    void pluginChanged (Plugin& p)
+     {
++        reported.addIfNotAlreadyThere (p.itemID);
+         startTimer (500);
+     }
+ 
+     void timerCallback() override
+     {
+-        edit.markAsChanged();
+         stopTimer();
++        auto ids = std::move (reported);
++        reported.clear();
++
++        // Tonkori: a report that changed nothing saved leaves the edit as it was
++        if (edit.pluginReportsChangedSomething != nullptr && ! edit.pluginReportsChangedSomething (ids))
++            return;
++
++        edit.markAsChanged();
+     }
+ 
+     Edit& edit;
++    juce::Array<EditItemID> reported;
+ };
+ 
+ //==============================================================================
+@@ -2472,7 +2481,7 @@
+         return;
+ 
+     changedPluginsList->pluginChanged (p);
+-    pluginChangeTimer->pluginChanged();
++    pluginChangeTimer->pluginChanged (p);
+ }
+ 
+ //==============================================================================
+--- a/modules/tracktion_engine/model/edit/tracktion_Edit.h
++++ b/modules/tracktion_engine/model/edit/tracktion_Edit.h
+@@ -616,6 +616,12 @@
+     /** Plugins should call this when one of their parameters or state changes to mark the edit as unsaved. */
+     void pluginChanged (Plugin&) noexcept;
+ 
++    /** Tonkori: asked, half a second after plug-ins report a change, whether the reports changed anything that
++        is saved. Many plug-ins report changes they did not make (as their window opens, with a general refresh,
++        a knob touched and let go where it was). Given the IDs of the plug-ins that reported; returning false
++        leaves the edit as it was. Unset, every report marks the edit as changed. */
++    std::function<bool (const juce::Array<EditItemID>&)> pluginReportsChangedSomething;
++
+     //==============================================================================
+     /** The global TempoSequence of this Edit. */
+     TempoSequence tempoSequence;
