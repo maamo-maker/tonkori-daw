@@ -640,6 +640,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "KelvinTests.inc"                // Kelvin, the temperature effect: 64-bit throughout, transparent at room temperature (group 140)
 #include "TriplePointTests.inc"           // Kelvin renamed Triple Point of specially prepared ocean water: names, emblem, 273.16 K (group 141)
 #include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
+#include "SplashTests.inc"                // main line, 13 Dec: the loading image (group 190)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1206,6 +1207,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[128] Precision policy: float buffers; 64-bit filters, feedback, oscillators, counters, convolution and sums, each choice null-tested at -140 dBFS" << std::endl;
                 precisiontest::tests (engine);
+            }
+            if (all || only.contains ("190"))
+            {
+                std::cout << "[190] The loading image: the art, every word where the design puts it, the azure display's steps, ready and a click make it go, never for the robots" << std::endl;
+                splashtest::tests();
             }
             if (all || only.contains ("140"))
             {
