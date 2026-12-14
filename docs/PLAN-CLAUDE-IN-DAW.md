@@ -55,7 +55,7 @@ steps and 4,096 output tokens per answer.
    tools the panel shows nothing for seconds. The Messages API can stream its answer as it is written.
 2. **Busy or rate-limited is a dead end.** HTTP 429 (rate limit) and 529 (overloaded) end the exchange with an
    error. The API says when to try again; Tonkori does not wait and retry.
-3. **Every step sends everything again.** Each step resends the system prompt, the 20 tools' descriptions and the
+3. **Every step sends everything again.** Each step resends the system prompt, the 23 tools' descriptions and the
    whole history. Nothing is marked for the API's prompt caching, which would make the repeated part cheaper and
    quicker.
 4. **The history only grows.**
