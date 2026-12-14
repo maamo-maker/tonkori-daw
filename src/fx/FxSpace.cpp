@@ -14,8 +14,10 @@
                room simulator (RoomSim.h) from their size, surfaces and microphones, with the
                Tonkori room library written as IR files; length, damping, early/late and
                reverse reshape the response; zero latency
-      Halo     sympathetic strings: tuned waveguides ring with whatever passes through, in the
-               key and scale you set, or in the pitches the music is using (Listen) */
+      Parhelion  sympathetic strings: tuned waveguides ring with whatever passes through, in the
+               key and scale you set, or in the pitches the music is using (Listen). Formerly Halo
+               (another company's plug-in name; docs/TRADEMARKS.md), and still fx.halo underneath: the
+               id, the state keys and the preset file, so sessions saved with Halo load unchanged. */
 
 namespace tonkori::fx
 {
@@ -728,7 +730,7 @@ namespace tonkori::fx
         };
 
         //==============================================================================
-        // Halo: sympathetic strings
+        // Parhelion (formerly Halo; the class keeps the old name, as the id does): sympathetic strings
         const juce::StringArray& keyNames() { static const juce::StringArray k { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" }; return k; }
         const juce::StringArray& scaleNames()
         {
@@ -758,8 +760,9 @@ namespace tonkori::fx
 
             static Info info()
             {
-                Info i { "fx.halo", "Halo", "Creative & Multi-FX", "Tonkori original",
+                Info i { "fx.halo", "Parhelion", "Creative & Multi-FX", "Tonkori original",
                          "Sympathetic strings: tuned strings ring with whatever passes through, in your key or in the pitches the music is using" };
+                i.formerly = { "Halo" };
                 i.width = 860; i.height = 520;
                 return i;
             }

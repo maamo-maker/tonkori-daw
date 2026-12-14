@@ -391,38 +391,38 @@ namespace tonkori::fx::dsp
     /** Simple per-channel delay line (integer samples). */
     struct DelayLine
     {
-        std::vector<std::vector<float>> buf;
+        std::vector<std::vector<double>> buf;     // 64-bit: delay lines carry feedback (precision policy, group 128)
         int size = 1, pos = 0;
 
         void prepare (int channels, int maxDelay)
         {
             size = juce::nextPowerOfTwo (juce::jmax (2, maxDelay + 1));
-            buf.assign ((size_t) channels, std::vector<float> ((size_t) size, 0.0f));
+            buf.assign ((size_t) channels, std::vector<double> ((size_t) size, 0.0));
             pos = 0;
         }
 
-        void clear() { for (auto& b : buf) std::fill (b.begin(), b.end(), 0.0f); }
+        void clear() { for (auto& b : buf) std::fill (b.begin(), b.end(), 0.0); }
 
         /** Writes x and returns the sample written `delay` samples ago (channel-wise; call
             advance() once per frame after all channels). */
-        inline float push (int ch, float x, int delay) noexcept
+        inline double push (int ch, double x, int delay) noexcept
         {
             auto& b = buf[(size_t) ch];
             b[(size_t) pos] = x;
             return b[(size_t) ((pos - delay) & (size - 1))];
         }
 
-        inline float read (int ch, double delay) const noexcept
+        inline double read (int ch, double delay) const noexcept
         {
             // fractional read (cubic), delay >= 1 recommended
             const auto& b = buf[(size_t) ch];
             const double rp = (double) pos - delay;
             const int i = (int) std::floor (rp);
-            const float t = (float) (rp - i);
+            const double t = rp - i;
             auto at = [&] (int k) { return b[(size_t) (k & (size - 1))]; };
             if (delay < 2.0) return at (i) + (at (i + 1) - at (i)) * t;   // near the write point: linear (no unwritten samples)
-            const float y0 = at (i - 1), y1 = at (i), y2 = at (i + 1), y3 = at (i + 2);
-            const float c1 = 0.5f * (y2 - y0), c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3, c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+            const double y0 = at (i - 1), y1 = at (i), y2 = at (i + 1), y3 = at (i + 2);
+            const double c1 = 0.5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3, c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
             return ((c3 * t + c2) * t + c1) * t + y1;
         }
 

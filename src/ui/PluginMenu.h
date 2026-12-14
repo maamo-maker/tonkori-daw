@@ -5,6 +5,7 @@
 #include "../fx/FxCore.h"
 
 #include "../plugins/Sandbox.h"
+#include "desk/DeskLook.h"
 
 namespace te = tracktion;
 
@@ -434,6 +435,20 @@ namespace tonkori::ui
 
         void paint (juce::Graphics& g) override
         {
+            if (getProperties()["deskLook"])
+            {
+                // the mixer's insert well (Build 67): the name, grey when bypassed or frozen; lit along its top while
+                // its window is open
+                const auto& p = desk::current();
+                const auto label = frozen ? name + " (frozen)" : name;
+                desk::paintInsert (g, getLocalBounds().toFloat(), label, enabled && ! frozen, false, p);
+                if (showing)
+                {
+                    const desk::Pixels px (g);
+                    px.hline (g, 3.0f, (float) getWidth() - 3.0f, 0.0f, desk::wellInk (p));
+                }
+                return;
+            }
             namespace c = tonkori::ui::colours;
             auto r = getLocalBounds().toFloat().reduced (0.5f);
             const float radius = std::min (4.0f, r.getHeight() * 0.5f);
@@ -531,7 +546,11 @@ namespace tonkori::ui
         juce::String name;
         void (*emblem) (juce::Graphics&, juce::Rectangle<float>, juce::Colour) = nullptr;
 
-        juce::Rectangle<int> dotArea() const { return getLocalBounds().removeFromLeft (std::max (12, getHeight())); }
+        juce::Rectangle<int> dotArea() const
+        {
+            if (getProperties()["deskLook"]) return {};            // the mixer's well has no dot: Command-click bypasses
+            return getLocalBounds().removeFromLeft (std::max (12, getHeight()));
+        }
 
         void remember()
         {

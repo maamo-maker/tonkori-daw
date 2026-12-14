@@ -1,4 +1,4 @@
-# What's new: Kelvin is now Triple Point
+# What's new: Kelvin is now Tonkori Triple Point
 
 Kelvin is renamed **Triple Point of specially prepared ocean water**, "Triple Point" for short. The look and the sound are Kelvin's, unchanged. The rename adds three things: an emblem, a mark on the scale at the triple point of water (273.16 K), and a line for it in the window. It was built on its own branch (pull request `triple-point`) and takes a build number when it merges.
 

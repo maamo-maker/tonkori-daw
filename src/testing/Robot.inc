@@ -1118,6 +1118,7 @@ private:
                     return in.openedOk() && mf.readFrom (in) && mf.getNumTracks() > 0 ? juce::String() : "MIDI file missing or unreadable"; }, 2500);
 #include "RobotMusicXml.inc"
 #include "RobotAdm.inc"
+#include "RobotOwnerFixes.inc"
         S ("Export Selected Clips as Files", [this, clipsDir]
            {
                clipsDir.createDirectory();
@@ -1558,6 +1559,35 @@ private:
                return wrong.isEmpty() && given > 40 && withheld >= 5 ? juce::String()
                     : juce::String (given) + " given, " + juce::String (withheld) + " withheld; " + wrong.joinIntoString ("; ");
            }, 100);
+        // Trademarks (group 143 checks the names; this, the menus as the app builds them): no menu item carries the
+        // trademark sign, and About Tonkori DAW opens with the notice, then closes
+        S ("No menu item carries the trademark sign", [] {},
+           [this]
+           {
+               juce::StringArray carrying;
+               const auto names = mc.getMenuBarNames();
+               for (int i = 0; i < names.size(); ++i)
+               {
+                   auto menu = mc.getMenuForIndex (i, names[i]);
+                   for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+                       if (it.getItem().text.contains (tonkori::brand::tm()) || it.getItem().text.contains (juce::String::fromUTF8 ("\xc2\xae")))
+                           carrying.add (names[i] + " > " + it.getItem().text);
+               }
+               return carrying.isEmpty() ? juce::String() : carrying.joinIntoString ("; ");
+           }, 50);
+        S ("About Tonkori DAW", [this] { invoke (Cmd::aboutTonkori); },
+           [this]
+           {
+               for (int i = juce::TopLevelWindow::getNumTopLevelWindows(); --i >= 0;)
+                   if (auto* w = dynamic_cast<tonkori::ui::about::Window*> (juce::TopLevelWindow::getTopLevelWindow (i)))
+                   {
+                       if (! w->isVisible()) return juce::String ("the window is hidden");
+                       auto* p = w->panel();
+                       if (p == nullptr || p->noticeText().getText() != tonkori::brand::trademarkLine()) return juce::String ("the notice is missing");
+                       return closeWindowNamed ("About Tonkori DAW");
+                   }
+               return juce::String ("no About window");
+           }, 400);
         S ("A studio-sized plug-in library (300, one vendor with 120)", [this] { fakeLibrary(); },
            [this]
            {
@@ -1577,7 +1607,10 @@ private:
         S ("Show Mixer", [this]
            {
                mc.props().setValue ("tkMixerDocked", false);          // floating, whatever an earlier run left
+               for (auto* key : { "tkDeskFoldTracks", "tkDeskFoldBuses", "tkDeskFoldOutputs", "tkDeskWide", "tkDeskFoldInserts", "tkDeskFoldSends" })
+                   mc.props().setValue (key, false);                      // and the mixer's layout as it comes (Build 67)
                if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
+               if (mc.mixer != nullptr) for (int o = 0; o <= 5; ++o) mc.mixer->setDeskOption (o, false);
            },
            [this] { return mc.mixer != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("the mixer isn't showing"); }, 600);
 
@@ -1629,6 +1662,7 @@ private:
                if (! tracks().isEmpty()) for (auto* p : tracks().getFirst()->pluginList.getPlugins()) left += tonkori::power::isUserPlugin (p) ? 1 : 0;
                return left == 0 ? juce::String() : juce::String (left) + " left";
            }, 500);
+        #include "RobotDesk.inc"
         buildWindowSteps();
         buildLocateSteps();
         buildTotalMixSteps();
@@ -3461,7 +3495,7 @@ private:
                themeBefore = mc.getTheme();
                mc.props().setValue ("tkMixerDocked", false);
                if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
-               if (mc.mixerWindow != nullptr) mc.mixerWindow->setSize (86 * 7 + 121 + 70, 620);
+               if (mc.mixerWindow != nullptr) mc.mixerWindow->setSize (1400, 980);          // the desk (Build 67) at a studio size
            },
            [this] { return mc.mixerWindow != nullptr ? juce::String() : juce::String ("no mixer window"); }, 1800);
         for (auto* scheme : { "Ink", "Paper", "Slate", "Concrete" })
@@ -4115,7 +4149,9 @@ private:
                                                       Cmd::pluginScanNew, Cmd::pluginRescanAll, Cmd::pluginRetryFailed,   // scans every plug-in on the machine
                                                       Cmd::closeSession, Cmd::revertToSaved };            // last, below
         static const std::set<juce::CommandID> twice { Cmd::record, Cmd::engineOnOff, Cmd::recLock, Cmd::bgRecToggle, Cmd::automationFollowsClips, Cmd::envelopesOnClips, Cmd::classicConsole,
-                                                       Cmd::preRollToggle, Cmd::postRollToggle };   // back as they were
+                                                       Cmd::preRollToggle, Cmd::postRollToggle,
+                                                       Cmd::deskFoldTracks, Cmd::deskFoldBuses, Cmd::deskFoldOutputs, Cmd::deskWideStrips,       // the mixer's layout (Build 67)
+                                                       Cmd::deskFoldInserts, Cmd::deskFoldSends, Cmd::deskRmsPlus3 };   // back as they were
         const char* passes[] { "clip selected", "time range selected", "nothing selected" };
         for (int pass = 0; pass < 3; ++pass)
             for (auto& d : commandTable())
