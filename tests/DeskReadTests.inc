@@ -6,7 +6,8 @@
 //   172  readouts: figures twice a second, bars every display frame
 //   173  the state colours: one meaning each, in every scheme, and a lint over the mixer's drawing code
 //   174  contrast in every scheme (4.5:1, Signal 7:1); the display's ink 5.5:1, Signal's 9:1
-//   175  crisp drawing: every edge on whole device pixels at 100, 150 and 200 percent (rendered and read back)
+//   175  crisp drawing: every edge on whole device pixels at 100, 150, 200, 250 and 300 percent (rendered and read back);
+//        the mixer grows with View > Text Size
 //   176  strip anatomy and folding: parts, order and sizes; a strip folds to its meter, a band to a row of meters
 //   177  the backlit display: state only, never a control, at most one a region, no colour inside but its own
 //   178  pan law per session (linear by default, bit-exact), fader resolution (typed to 0.01 dB, fine drag 0.05 dB)
@@ -582,7 +583,23 @@ namespace deskreadtest
         spec.recordable = true;
         spec.sends = 1;
         const auto geo = dk::layoutStrip (spec);
-        for (float scale : { 1.0f, 1.5f, 2.0f })
+
+        // View > Text Size grows the mixer whole (found by the owner: at Largest its text stayed as small as ever).
+        // As designed at Standard and Large; Larger a quarter bigger; Largest half again, its labels at 15 points or more
+        {
+            const float want[] { 1.0f, 1.0f, 1.25f, 1.5f };
+            bool steps = true;
+            for (int i = 0; i < 4; ++i) steps = steps && dk::growthFor (i) == want[i];
+            check (steps, "Text size: the mixer as designed at Standard and Large, 1.25 times at Larger, 1.5 times at Largest ("
+                              + juce::String (dk::growthFor (2), 2) + ", " + juce::String (dk::growthFor (3), 2) + ")");
+            const float smallest = dk::sizes::smallestText() * dk::growthFor (3), labels = dk::sizes::labelPoints * dk::growthFor (3);
+            check (labels >= 15.0f && smallest >= 15.0f, "Text size: at Largest the mixer's labels draw at " + juce::String (labels, 2)
+                                                          + " points and its smallest text at " + juce::String (smallest, 2) + " (15 at least)");
+        }
+
+        // a Mac draws at 1 or 2 device pixels a point; times the text growth: 1, 1.25 and 1.5, 2, 2.5 and 3. Every one but
+        // 1.25 (Larger on a screen of 1 pixel a point) lands each edge on a whole pixel
+        for (float scale : { 1.0f, 1.5f, 2.0f, 2.5f, 3.0f })
         {
             const dk::Pixels px (scale);
             // every part's edge lands on a whole device pixel
@@ -840,7 +857,7 @@ namespace deskreadtest
             case 172: return "Mixer readouts: figures twice a second, bars every frame";
             case 173: return "Mixer state colours: one meaning each in every scheme, and the lint over the drawing code";
             case 174: return "Mixer contrast: 4.5:1 in every scheme, 7:1 in Signal; the display's ink";
-            case 175: return "Mixer drawing on whole pixels at 100, 150 and 200 percent, read back";
+            case 175: return "Mixer drawing on whole pixels at 100 to 300 percent, read back; the mixer grows with the text size";
             case 176: return "Mixer strip anatomy and folding";
             case 177: return "Mixer displays: state only, one a region, their own colours";
             case 178: return "Pan law per session and fader resolution";

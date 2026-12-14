@@ -243,6 +243,66 @@
            return blends == 0 ? juce::String() : juce::String (blends) + " pixels blended at the slot's edges";
        }, 300);
 
+    // ---- the top bar holds the mixer's name and its display, nothing else (found by the owner: a "Full view" there
+    // looked like a button and did nothing)
+    S ("Mixer desk: the top bar shows the mixer's name and the display, and nothing that looks like a button and does nothing", [] {},
+       [this, deskOf]
+       {
+           auto* d = deskOf();
+           if (d == nullptr || ! d->isShowing()) return juce::String ("no mixer on screen");
+           juce::Component* bar = nullptr;
+           for (auto* c : d->getChildren()) if (c->getProperties()["deskRegion"].toString() == "top bar") bar = c;
+           if (bar == nullptr) return juce::String ("no top bar");
+           int displayLeft = bar->getWidth();
+           for (auto* c : bar->getChildren()) if (tonkori::ui::desk::isDisplay (*c)) displayLeft = std::min (displayLeft, c->getX());
+           const auto area = bar->getBounds().withTrimmedLeft (70).withWidth (std::max (0, displayLeft - 70 - 4)).withTrimmedBottom (2);
+           if (area.getWidth() < 40) return "the top bar has no room between its name and the display (" + juce::String (area.getWidth()) + " points)";
+           const auto img = d->createComponentSnapshot (area, true, 1.0f);
+           const auto ground = dk::ground (dk::current());
+           int marks = 0;
+           for (int y = 0; y < img.getHeight(); ++y)
+               for (int x = 0; x < img.getWidth(); ++x)
+               {
+                   const auto c = img.getPixelAt (x, y);
+                   if (std::abs (c.getRed() - ground.getRed()) + std::abs (c.getGreen() - ground.getGreen()) + std::abs (c.getBlue() - ground.getBlue()) > 12) ++marks;
+               }
+           return marks == 0 ? juce::String() : juce::String (marks) + " pixels drawn between the name and the display";
+       }, 300);
+
+    // ---- View > Text Size grows the whole desk (found by the owner: at Largest its text stayed small)
+    auto textBefore = std::make_shared<int> (1);
+    S ("Mixer desk: View > Text Size > Largest grows the desk by half: a 64-point strip shows 96 points wide", [this, textBefore]
+       {
+           *textBefore = mc.getTextSizeStep();
+           mc.setTextSizeStep (3);
+       },
+       [this, deskOf, stripFor]
+       {
+           auto* d = deskOf();
+           if (d == nullptr || ! d->isShowing()) return juce::String ("no mixer on screen");
+           auto* s = stripFor (tracks().isEmpty() ? nullptr : tracks().getFirst());
+           if (s == nullptr) return juce::String ("no strip for the first track");
+           const auto onScreen = s->getScreenBounds().getWidth();
+           const auto design = s->getWidth();
+           const float tx = d->getTransform().mat00;
+           if (std::abs (tx - 1.5f) > 0.001f) return "the desk is drawn at " + juce::String (tx, 2) + " times";
+           if (std::abs (onScreen - juce::roundToInt (design * 1.5f)) > 1) return "the strip is " + juce::String (design) + " points, " + juce::String (onScreen) + " on screen";
+           // and it still fills the mixer: no gap at the right or the bottom
+           auto* m = d->getParentComponent();
+           const auto covered = d->getBoundsInParent();
+           if (m != nullptr && (covered.getRight() < m->getWidth() - 1 || covered.getBottom() < m->getHeight() - 1))
+               return "the desk covers " + covered.toString() + " of " + m->getLocalBounds().toString();
+           return juce::String();
+       }, 900);
+    S ("Mixer desk: the text size back as it was; the desk drawn as designed again", [this, textBefore] { mc.setTextSizeStep (*textBefore); },
+       [this, deskOf, textBefore]
+       {
+           auto* d = deskOf();
+           if (d == nullptr) return juce::String ("no mixer");
+           const float want = dk::growthFor (*textBefore);
+           return std::abs (d->getTransform().mat00 - want) < 0.001f ? juce::String() : "the desk is drawn at " + juce::String (d->getTransform().mat00, 2) + " times";
+       }, 900);
+
     // ---- every scheme: the desk takes each one's colours the moment it is chosen (Settings > Appearance), the
     // display keeps its azure (black on a lighter panel in Signal), nothing stays behind from the scheme before
     auto themeBefore = std::make_shared<juce::String>();

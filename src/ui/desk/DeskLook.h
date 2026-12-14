@@ -197,6 +197,10 @@ namespace tonkori::ui::desk
         inline float smallestText() { return std::min ({ labelPoints, readoutPoints, scalePoints, wellPoints, pillPoints }); }
     }
 
+    /** View > Text Size grows the whole mixer (text, parts, strips) by this much: 0 Standard, 1 Large, 2 Larger, 3 Largest. */
+    inline float growthFor (int textSizeStep) { juce::ignoreUnused (textSizeStep); return 1.0f; }      // stub: the tests are written first
+    inline float growth() { return growthFor (textScaleStep()); }
+
     inline juce::Font labelFont (float pts)   { return fontCondensed (pts / textScale); }
     inline juce::Font numberFont (float pts)
     {
