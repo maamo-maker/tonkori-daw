@@ -2130,9 +2130,10 @@ private:
                    if (! text.contains (name)) return "the saved file has no " + juce::String (name);
                return juce::String();
            }, 2000);
-        S ("New Session for the benchmark (the stress session closed: one big session in memory at a time)",
-           [this] { answer (sessions().getChildFile ("Benchmark Robot")); invoke (Cmd::newSet); },
-           [this] { return current().getFileName().startsWith ("Benchmark Robot") ? juce::String() : "the session open is " + current().getFileName(); }, 2000);
+        SP ("New Session for the benchmark (the stress session closed: one big session in memory at a time)",
+            [this] { answer (sessions().getChildFile ("Benchmark Robot")); invoke (Cmd::newSet); },
+            [this] { return current().getFileName().startsWith ("Benchmark Robot") ? juce::String() : "the session open is " + current().getFileName(); },
+            2000, 20000);                                                    // closing 128 tracks can take a while
         SP ("Help > Benchmark, a short run (one minute of the session, 3 s rendered, 5 s played): its paragraph", [this]
             {
                 mc.showBenchmark();
