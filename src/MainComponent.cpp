@@ -15,6 +15,7 @@
 #include "model/ClipProcess.h"
 #include "ui/ProcessPanel.h"
 #include "ui/About.h"
+#include "ui/AutomationMenu.h"
 #include "ui/ContentBrowserWindow.h"
 #include "ui/ReferenceStrip.h"
 #include "ui/ImmersiveMonitorWindow.h"
@@ -1198,10 +1199,18 @@ void MainComponent::setClassicConsole (bool on)
         for (auto* t : te::getAudioTracks (*edit)) modules += tonkori::console::preload (*t);
         view->showMixer = true;
         placeMixer();
-        if (mixerWindow != nullptr && mixerWindow->getHeight() < 760)
+        mixer->rebuildNow();                                       // the long strips now, so their height is known
+        // a floating mixer as tall as the long strips need with every knob shown, or as the screen allows (it scrolls)
+        if (mixerWindow != nullptr)
             if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
-                mixerWindow->setSize (juce::jmax (mixerWindow->getWidth(), juce::jmin (juce::roundToInt (d->userBounds.getWidth()) - 40, 104 * (te::getAudioTracks (*edit).size() + 1) + 140)),
-                                      juce::jmin (juce::roundToInt (d->userBounds.getHeight()) - 60, 900));
+            {
+                const auto* content = mixerWindow->getContentComponent();
+                const int chrome = content != nullptr ? mixerWindow->getHeight() - content->getHeight() : 0;
+                const int tall = juce::jmin (juce::roundToInt (d->userBounds.getHeight()) - 60, mixer->consoleHeightNeeded() + chrome);
+                if (mixerWindow->getHeight() < tall)
+                    mixerWindow->setSize (juce::jmax (mixerWindow->getWidth(), juce::jmin (juce::roundToInt (d->userBounds.getWidth()) - 40, 104 * (te::getAudioTracks (*edit).size() + 1) + 140)),
+                                          tall);
+            }
         statusBar.flashMessage ("Classic Console: long strips" + (modules > 0 ? ", each with an EQ and a dynamics module (press IN to hear them)" : juce::String()));
     }
     else statusBar.flashMessage ("Mixer: tracks, buses and outputs in rows");

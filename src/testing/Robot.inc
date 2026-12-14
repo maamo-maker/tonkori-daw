@@ -3550,6 +3550,46 @@ private:
     float reliefBefore = 1.0f;
 
     /** The Classic Console: on, its modules preloaded and switched out; one switched in and turned; one swapped and undone; off. */
+    int textStepBefore = 1;
+
+    /** Every long strip's modules with all their knobs shown, inside the strip; the strips as tall as they need, the
+        mixer scrolling to them when it is shorter. Empty when so. */
+    juce::String classicKnobsProblem()
+    {
+        if (mc.mixer == nullptr || ! mc.view->consoleView) return "the Classic Console is not on";
+        juce::Array<juce::Component*> knobs;
+        std::function<void (juce::Component&)> walk = [&] (juce::Component& c)
+        {
+            if (c.getComponentID().startsWith ("console.knob.")) knobs.add (&c);
+            for (auto* ch : c.getChildren()) walk (*ch);
+        };
+        walk (*mc.mixer);
+        std::map<juce::Component*, int> perModule;
+        juce::StringArray wrong;
+        for (auto* k : knobs)
+        {
+            auto* module = k->getParentComponent();
+            auto* strip = module != nullptr ? module->getParentComponent() : nullptr;
+            if (strip == nullptr) continue;
+            const bool whole = k->isVisible() && module->isVisible() && module->getLocalBounds().contains (k->getBounds())
+                               && strip->getLocalBounds().contains (module->getBounds());
+            if (whole) ++perModule[module];
+            else if (wrong.size() < 4) wrong.add (k->getComponentID() + (k->isVisible() ? " cut off" : " hidden"));
+        }
+        const int tracksShown = tracks().size();
+        int modulesWithKnobs = 0;
+        for (auto& [m, n] : perModule) if (n >= 4) ++modulesWithKnobs;
+        juce::Viewport* port = nullptr;
+        for (auto* c : mc.mixer->getChildren()) if (auto* v = dynamic_cast<juce::Viewport*> (c); v != nullptr && v->isVisible()) port = v;
+        const int contentH = port != nullptr && port->getViewedComponent() != nullptr ? port->getViewedComponent()->getHeight() : 0;
+        if (port == nullptr) return juce::String ("no strips");
+        if (contentH < mc.mixer->consoleHeightNeeded() - 9) wrong.add ("strips " + juce::String (contentH) + " tall, they need " + juce::String (mc.mixer->consoleHeightNeeded()));
+        if (contentH > port->getHeight() && ! port->isVerticalScrollBarShown()) wrong.add ("the strips are taller than the mixer and nothing scrolls");
+        if (modulesWithKnobs < 2 * tracksShown) wrong.add (juce::String (modulesWithKnobs) + " of " + juce::String (2 * tracksShown) + " modules show their knobs");
+        return wrong.isEmpty() ? juce::String()
+                               : "mixer " + juce::String (mc.mixer->getHeight()) + " tall: " + wrong.joinIntoString ("; ");
+    }
+
     juce::Component* consoleModule (te::AudioTrack* t, const char* which)
     {
         if (t == nullptr) return nullptr;
@@ -3585,6 +3625,39 @@ private:
                return wrong.isEmpty() && consoleModule (tracks().getFirst(), "console.eq") != nullptr ? juce::String() : "not as asked on: " + wrong.joinIntoString (", ");
            }, 1500);
         S ("Photograph: the Classic Console, Ink", [] {}, [this] { screenshot ("console-ink"); return juce::String(); }, 600);
+        // The owner, 14 Dec: the Classic Console showed its strips "without the long channels exposing the knobs". A
+        // short mixer (docked, or a short window, or a larger text size) folded each module to its header. Now the long
+        // strips keep their full height and the mixer scrolls; the knobs always show.
+        S ("Classic Console, docked and short: every channel's EQ and dynamics knobs show, the strips scroll", [this]
+           {
+               mc.props().setValue ("tkMixerDocked", true);
+               mc.placeMixer();
+           },
+           [this] { return classicKnobsProblem(); }, 1200);
+        S ("Classic Console, docked, at View > Text Size > Largest: the knobs still show", [this]
+           {
+               textStepBefore = tonkori::ui::textScaleStep();
+               mc.setTextSizeStep (3);
+           },
+           [this] { return classicKnobsProblem(); }, 1200);
+        S ("Classic Console floating again: its window as tall as the long strips need, or the screen", [this]
+           {
+               mc.setTextSizeStep (textStepBefore);
+               mc.props().setValue ("tkMixerDocked", false);
+               mc.placeMixer();
+               invoke (Cmd::classicConsole);              // off, and on again: turning it on sizes the window
+               invoke (Cmd::classicConsole);
+           },
+           [this]
+           {
+               if (mc.mixerWindow == nullptr) return juce::String ("no mixer window");
+               const auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+               const int screen = d != nullptr ? juce::roundToInt (d->userBounds.getHeight()) - 60 : 900;
+               const int want = juce::jmin (screen, mc.mixer->consoleHeightNeeded());
+               const int got = mc.mixerWindow->getContentComponent() != nullptr ? mc.mixerWindow->getContentComponent()->getHeight() : 0;
+               if (got + 2 < want) return "the mixer is " + juce::String (got) + " tall, the strips want " + juce::String (want);
+               return classicKnobsProblem();
+           }, 1500);
         S ("Classic Console: the Lead Vocal's EQ switched in, and its HF knob turned to +6 dB", [this]
            {
                auto* m = consoleModule (tracks().getFirst(), "console.eq");
