@@ -1,0 +1,31 @@
+{
+  "plugin": "strip.deskEq",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Flat Desk EQ",
+      "category": "Starting Points",
+      "description": "Every band at 0 dB, filters off. Start here.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "flat"
+      ],
+      "values": {}
+    },
+    {
+      "name": "Desk EQ Loudness",
+      "category": "Utility",
+      "description": "+3 dB below 60 Hz; +3 dB above 10 kHz. Lower both gains for quieter listening.",
+      "basis": "§10 loudness compensation (ISO 226)",
+      "tags": [
+        "loudness"
+      ],
+      "values": {
+        "lfGain": 3,
+        "lfFreq": 60,
+        "hfGain": 3,
+        "hfFreq": 10000
+      }
+    }
+  ]
+}

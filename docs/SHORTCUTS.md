@@ -31,13 +31,20 @@ Clicking on an empty part of a track, or on a clip, sets the insert marker while
 
 | Action | Keys | From |
 |---|---|---|
-| Smart / Range / Grab / Trim / Fade / Split tool | 1 / 2 / 3 / 4 / 5 / 6 | Cubase |
-| Scrub tool | 7 | Tonkori |
+| Smart / Range / Grab / Trim / Fade / Cut tool | S / R / G / T / F / C, or 1 / 2 / 3 / 4 / 5 / 6 | Tonkori (first letters), Cubase (numbers) |
+| Audition tool (hear the audio under the mouse; was Scrub) | A or 7 | Tonkori |
+| Collapse all tracks / each back to its own height | Opt U | Tonkori |
 | Slip / Grid / Shuffle / Spot mode | Opt 1 / 2 / 3 / 4 | Pro Tools modes |
 | Narrow / widen grid, triplet, snap on/off | Cmd 1 / 2 / 3 / 4 | Live |
 | Clear selection | Esc | |
 
 Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the curve, the edges trim, the upper half selects time, the lower half moves (Opt copies), and a double-click on a fade opens the fade editor.
+
+Several clips at once, as in Live: with clips selected (Cmd- or Shift-click, or drag across tracks), dragging one selected clip's edge trims all of them by the same amount (each stops at its own audio), dragging its fade gives all of them the same fade (Opt-drag, the same shape), the Cut tool or Cmd E cuts all of them, and the clip's right-click menu (fades, reverse, mute, split, delete) acts on all of them.
+
+Track heights, as in Live: drag a track's bottom edge to size it; the selected tracks size together; with Option, every track. The arrow left of a track's name collapses it to one row (Option-click: every track); the Collapse button or Opt U does every track, and again brings each back.
+
+Automation and nodes: a double-click on a node of a fader, pan or plug-in curve (a lane, the curve over the clips, or a clip envelope) deletes it. Right-click a mixer strip, a track header or an empty part of a track's lane > Automation: this track's automation on or off (the curves are kept), its lanes, the session's Read and Write and mode, Clear this track's automation.
 
 ## Fades
 
@@ -46,7 +53,7 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 | Fade editor (numeric) | Cmd F | Pro Tools |
 | Create fades / crossfade from the time selection | Cmd Opt F | Live + Pro Tools |
 | Delete fades | Cmd Opt Delete | Live |
-| Fades on/off for the selected clips (kept, bypassed) | F | Tonkori |
+| Fades on/off for the selected clips (kept, bypassed) | Opt F (F is the Fade tool) | Tonkori |
 | Session auto-fades on/off | Shift F | Tonkori |
 
 ## Editing
@@ -55,7 +62,7 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 |---|---|---|
 | Undo / Redo | Cmd Z / Cmd Shift Z | ✓ |
 | Cut / Copy / Paste (paste goes to the insert marker on the selected track) | Cmd X / C / V | ✓ |
-| Duplicate (placed after the selection) | Cmd D | ✓ |
+| Duplicate, as in Live: the track (after a click on its header or strip, or a track selected alone, with all its plug-ins and automation), else the time selection, else the clips; copies go right after and replace what lies there; the clipboard is untouched | Cmd D | ✓ |
 | Batch rename (find and replace, prefix, suffix, numbering) | Ctrl Shift R | Tonkori |
 | Delete clip or track | Delete | ✓ |
 | Select all clips | Cmd A | ✓ |
@@ -65,7 +72,7 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 | Insert silence (loop length if the loop is on, else 1 bar) | Cmd I | ✓ |
 | Delete time (loop range, closes the gap) | Cmd Shift Delete | ✓ |
 | Create fades (10 ms in/out) / Delete fades | Cmd Opt F / Cmd Opt Delete | ✓ |
-| Reverse audio clip | R | ✓ |
+| Reverse audio clip | Shift R (R is the Range tool) | ✓ |
 | Nudge selected clips (1/16 note) | ← / → | ✓ |
 | Deactivate selection (clip or track mute) | 0 | ✓ |
 | Cmd-click / Shift-click a clip to add it to the selection | | ✓ |
@@ -92,8 +99,8 @@ Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the
 |---|---|---|
 | Insert audio track | Cmd T | ✓ |
 | Insert MIDI track | Cmd Shift T | ✓ |
-| Arm selected tracks (assigns a free input if none) | C | ✓ |
-| Solo selected tracks | S | ✓ |
+| Arm selected tracks (assigns a free input if none) | Shift C (C is the Cut tool) | ✓ |
+| Solo selected tracks | Shift S (S is the Smart tool) | ✓ |
 | Activate/deactivate tracks 1–8 | F1 … F8 | ✓ |
 | Group tracks / Ungroup | Cmd G / Cmd Shift G | ✓ |
 | Folder tracks (basic) | Ctrl Opt Cmd G | Tonkori |
@@ -312,7 +319,7 @@ Pyramix's default keyboard layout for these commands (keypad transport, F-key ed
 | Paste | Cmd V or F4 |
 | Delete Time | Opt Cmd X |
 | Split at Insert Marker / Selection | Cmd T |
-| Split Tool | C |
+| Cut Tool | C |
 | Duplicate | D |
 | Trim Clip to Selection | Shift Cmd X |
 | Create Fades / Crossfade from Selection | Cmd F9 or Shift F9 or Opt F9 |
