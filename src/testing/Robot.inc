@@ -200,6 +200,7 @@ public:
         if (opt.mode == "drop") buildDropScript();
         if (opt.mode == "ownprocess") buildOwnProcessScript();
         if (opt.mode == "midi") buildMidiScript();
+        if (opt.mode == "speed") buildSpeedScript();
         started = now();
         startTimer (opt.stepMs);
     }
@@ -2053,8 +2054,15 @@ private:
                auto env = t != nullptr ? tonkori::clipenv::envelopeFor (*p[0], *t->getVolumePlugin()->panParam, false) : nullptr;
                return (env == nullptr || tonkori::clipenv::curveOf (*env).getNumPoints() == 0) && tonkori::clipenv::shownParam (*p[0]) == nullptr ? juce::String() : juce::String ("a point or the envelope is still there");
            }, 500);
+    }
 
-        // the smoothness pass: the 128-track stress session, made, played and saved (last: it replaces the session)
+    /** The smoothness pass (Branch 1), a robot of its own (--robot speed; one big session at a time, in an app that
+        has done nothing else): the 128-track stress session made, played, measured in Window > Performance, then Help >
+        Benchmark from a new empty session. */
+    void buildSpeedScript()
+    {
+        S ("New Session", [this] { answer (sessions().getChildFile ("Speed Robot")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("Speed Robot") ? juce::String() : juce::String ("no session"); }, 1500);
         SP ("Help > New Stress Session (128 Tracks): it is made and opens, 128 channels in 8 groups, 10 minutes long", [this] { mc.newStressSession(); },
             [this]
             {
@@ -2111,6 +2119,8 @@ private:
                juce::ApplicationCommandInfo info (Cmd::save);
                mc.getCommandInfo (Cmd::save, info);
                const auto spied = treeSpy != nullptr ? treeSpy->seen.joinIntoString (", ") : juce::String();
+               if (treeSpy != nullptr)
+                   for (auto& t : treeSpy->traces) for (auto& line : juce::StringArray::fromLines (t)) report.add ("          " + line);
                treeSpy = nullptr;
                if (spied.isNotEmpty()) report.add ("        playing changed in the session: " + spied);
                if ((info.flags & juce::ApplicationCommandInfo::isDisabled) == 0)
@@ -2163,8 +2173,14 @@ private:
         void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id) override
         {
             if (inTransport (v) || id == juce::Identifier ("lastSignificantChange")) return;
-            note (v.getType().toString() + "." + id.toString());
+            const auto what = v.getType().toString() + "." + id.toString();
+            if (! seen.contains (what) && traces.size() < 4)                 // who wrote it: the first time each is seen
+                traces.add (what + " written from:\n" + juce::SystemStats::getStackBacktrace().trimEnd());
+            note (what);
         }
+    public:
+        juce::StringArray traces;
+    private:
         void valueTreeChildAdded (juce::ValueTree& p, juce::ValueTree& c) override { note (c.getType().toString() + " added to " + p.getType().toString()); }
         void valueTreeChildRemoved (juce::ValueTree& p, juce::ValueTree& c, int) override { note (c.getType().toString() + " removed from " + p.getType().toString()); }
     };
