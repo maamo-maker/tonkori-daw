@@ -100,7 +100,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Mixing and mastering suite, 64-bit: Multiband Dynamics, Imager, Exciter (build 41); Transient Shaper, De-esser (build 43); Dynamic EQ (build 45); Match EQ (build 47) | iZotope Ozone / Neutron, FabFilter | ✓ (tested by measurement) |
 | Algorithmic reverb (FDN, per-band decay, freeze) and zero-latency convolution reverb with your own captured spaces | PX, LG, PT (Altiverb) | ✓ (build 33: Reverb, Space, Capture a Space) |
 | Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Halo, Tonkori original) |
-| One temperature, 0 K to 1,000,000 K, as an effect: freeze, ice, transparent at room temperature, heat, plasma (64-bit throughout) | — | ✓ (Kelvin, Tonkori original) |
+| One temperature, 0 K to 1,000,000 K, as an effect: freeze, ice, transparent at room temperature, heat, plasma (64-bit throughout) | — | ✓ (Triple Point of specially prepared ocean water, formerly Kelvin; Tonkori original) |
 | Plug-in delay compensation, also when bypassed and across sends | all | ✓ (null-tested) |
 | Hardware inserts: send and return on hardware channels, the round trip compensated | PT, PX, CB | ✓ (build 52: model tested; to try with an outboard unit) |
 | Reference strip: a reference recording A/B with the mix at the monitor, loudness matched | PX (Neumann), CB | ✓ (build 52: B within 0.1 LU of the mix) |

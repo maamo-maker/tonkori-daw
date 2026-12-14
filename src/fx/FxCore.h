@@ -27,6 +27,16 @@ namespace tonkori::fx
         bool sidechain = false;      // has a key input bus
         bool hasInOut = true;        // shows the input / output gain controls
         int width = 760, height = 420;
+        // A long name: the rest of it, shown under the name in the processor's own window only (menus, slots and
+        // lanes keep the short name). Empty for most.
+        juce::String titleTail;
+        // Names it had before: search finds it by them (sessions that saved one load by id regardless).
+        juce::StringArray formerly;
+        // A mark drawn before the name in the window's header and in insert slots; null for none.
+        void (*emblem) (juce::Graphics&, juce::Rectangle<float>, juce::Colour) = nullptr;
+
+        /** The name in full, for descriptions and search: the name, then the tail. */
+        juce::String fullName() const { return titleTail.isEmpty() ? name : name + " " + titleTail; }
     };
 
     using Layout = juce::AudioProcessorValueTreeState::ParameterLayout;
@@ -390,7 +400,7 @@ namespace tonkori::fx
         void fillInPluginDescription (juce::PluginDescription& d) const override
         {
             d.name = info.name;
-            d.descriptiveName = info.name + " (Tonkori)";
+            d.descriptiveName = info.fullName() + " (Tonkori" + (info.formerly.isEmpty() ? juce::String() : "; formerly " + info.formerly.joinIntoString (", ")) + ")";
             d.pluginFormatName = formatName;
             d.category = info.category;
             d.manufacturerName = "Tonkori";
@@ -662,19 +672,30 @@ namespace tonkori::fx
     const std::vector<Entry>& catalogue();
     std::unique_ptr<Processor> create (const juce::String& idOrIdentifier);
 
-    /** Adds every processor's description to a known-plug-in list (idempotent). */
+    /** Adds every processor's description to a known-plug-in list (idempotent). A description the list kept from
+        an earlier build under another name (a renamed processor) is replaced, so menus and search show the new one. */
     inline void registerAll (juce::KnownPluginList& list)
     {
         for (auto& e : catalogue())
         {
-            if (list.getTypeForFile (idPrefix + e.info.id) != nullptr) continue;
+            const auto kept = list.getTypeForFile (idPrefix + e.info.id);
+            if (kept != nullptr && kept->name == e.info.name) continue;
             if (auto p = e.create())
             {
                 juce::PluginDescription d;
                 p->fillInPluginDescription (d);
+                if (kept != nullptr) list.removeType (*kept);
                 list.addType (d);
             }
         }
+    }
+
+    /** A built-in processor's info from its plug-in identifier ("tonkori:fx.eq"); null for anything else. */
+    inline const Info* builtInInfo (const juce::String& fileOrIdentifier)
+    {
+        if (! fileOrIdentifier.startsWith (idPrefix)) return nullptr;
+        for (auto& e : catalogue()) if (idPrefix + e.info.id == fileOrIdentifier) return &e.info;
+        return nullptr;
     }
 
     //==============================================================================
