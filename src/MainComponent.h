@@ -237,6 +237,9 @@ namespace Cmd
     enum : juce::CommandID { importAdm = 0x5990, exportAdm };
     // The owner's fixes of 13 Dec (main line): Collapse All Tracks; the automation items in the right-click menus
     enum : juce::CommandID { collapseAllTracks = 0x5f00, trackAutomationOnOff, clearTrackAutomation };
+
+    // Trademarks (main line): Tonkori DAW > About Tonkori DAW (0x5f00 is the owner's fixes of 13 December)
+    enum : juce::CommandID { aboutTonkori = 0x5f40 };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -482,6 +485,8 @@ private:
     std::unique_ptr<tonkori::ui::FloatingWindow> totalMixWindow;
     void showTotalMixWindow (bool show);
     std::unique_ptr<tonkori::ui::FloatingWindow> captureWindow;
+    std::unique_ptr<juce::DocumentWindow> aboutWindow;        // Tonkori DAW > About Tonkori DAW (ui/About.h)
+    void showAbout();
     void showCaptureWindow (bool show);
     void toggleListen();
     std::unique_ptr<tonkori::ui::ListenOverlay> listenOverlay;

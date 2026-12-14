@@ -1559,6 +1559,35 @@ private:
                return wrong.isEmpty() && given > 40 && withheld >= 5 ? juce::String()
                     : juce::String (given) + " given, " + juce::String (withheld) + " withheld; " + wrong.joinIntoString ("; ");
            }, 100);
+        // Trademarks (group 143 checks the names; this, the menus as the app builds them): no menu item carries the
+        // trademark sign, and About Tonkori DAW opens with the notice, then closes
+        S ("No menu item carries the trademark sign", [] {},
+           [this]
+           {
+               juce::StringArray carrying;
+               const auto names = mc.getMenuBarNames();
+               for (int i = 0; i < names.size(); ++i)
+               {
+                   auto menu = mc.getMenuForIndex (i, names[i]);
+                   for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+                       if (it.getItem().text.contains (tonkori::brand::tm()) || it.getItem().text.contains (juce::String::fromUTF8 ("\xc2\xae")))
+                           carrying.add (names[i] + " > " + it.getItem().text);
+               }
+               return carrying.isEmpty() ? juce::String() : carrying.joinIntoString ("; ");
+           }, 50);
+        S ("About Tonkori DAW", [this] { invoke (Cmd::aboutTonkori); },
+           [this]
+           {
+               for (int i = juce::TopLevelWindow::getNumTopLevelWindows(); --i >= 0;)
+                   if (auto* w = dynamic_cast<tonkori::ui::about::Window*> (juce::TopLevelWindow::getTopLevelWindow (i)))
+                   {
+                       if (! w->isVisible()) return juce::String ("the window is hidden");
+                       auto* p = w->panel();
+                       if (p == nullptr || p->noticeText().getText() != tonkori::brand::trademarkLine()) return juce::String ("the notice is missing");
+                       return closeWindowNamed ("About Tonkori DAW");
+                   }
+               return juce::String ("no About window");
+           }, 400);
         S ("A studio-sized plug-in library (300, one vendor with 120)", [this] { fakeLibrary(); },
            [this]
            {

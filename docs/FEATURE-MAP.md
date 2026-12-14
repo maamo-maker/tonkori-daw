@@ -100,6 +100,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Mixing and mastering suite, 64-bit: Multiband Dynamics, Imager, Exciter (build 41); Transient Shaper, De-esser (build 43); Dynamic EQ (build 45); Match EQ (build 47) | iZotope Ozone / Neutron, FabFilter | ✓ (tested by measurement) |
 | Algorithmic reverb (FDN, per-band decay, freeze) and zero-latency convolution reverb with your own captured spaces | PX, LG, PT (Altiverb) | ✓ (build 33: Reverb, Space, Capture a Space) |
 | Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Halo, Tonkori original) |
+| Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Parhelion, formerly Halo, Tonkori original) |
 | One temperature, 0 K to 1,000,000 K, as an effect: freeze, ice, transparent at room temperature, heat, plasma (64-bit throughout) | — | ✓ (Triple Point of specially prepared ocean water, formerly Kelvin; Tonkori original) |
 | Plug-in delay compensation, also when bypassed and across sends | all | ✓ (null-tested) |
 | Hardware inserts: send and return on hardware channels, the round trip compensated | PT, PX, CB | ✓ (build 52: model tested; to try with an outboard unit) |
@@ -288,3 +289,4 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Save greyed when clean; Undo back to the saved point is clean; Undo/Redo named | macOS | ✓ (owner's fixes, 13 Dec, tested) |
 | Track heights as Live: selected together, Option all, Collapse All | LV | ✓ (owner's fixes, 13 Dec, tested) |
 | Tools on first letters (S R G T F C A); trim, fade, cut, menu edits on all selected clips | LV | ✓ (owner's fixes, 13 Dec, tested) |
+| About window: the tree, TONKORI, version, credit, copyright and the trademark notice (Tonkori DAW > About Tonkori DAW); trademark owner set once; product names cleared before they enter code (docs/TRADEMARKS.md) | all | ✓ (trademarks, tested: groups 142, 143) |

@@ -19,6 +19,13 @@ add_subdirectory(${TE_DIR}/modules        ${CMAKE_BINARY_DIR}/tracktion)
 # ARA SDK (Celemony, Apache 2.0), pinned in deps.lock: hosting Melodyne & co. on audio clips.
 juce_set_ara_sdk_path(${CMAKE_CURRENT_SOURCE_DIR}/libs/ara_sdk)
 
+# The trademark owner (docs/TRADEMARKS.md): one constant. The About window shows it in the trademark notice and the
+# macOS bundle's copyright carries it. A placeholder until the applicant for the trademark filings is confirmed.
+set(TONKORI_TRADEMARK_OWNER "Tonkori Recording Studio")
+string(TIMESTAMP TONKORI_COPYRIGHT_YEAR "%Y")
+set(TONKORI_BUNDLE_COPYRIGHT "© ${TONKORI_COPYRIGHT_YEAR} ${TONKORI_TRADEMARK_OWNER}. TONKORI is a trademark of ${TONKORI_TRADEMARK_OWNER}.")
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/ui/Brand.h.in ${CMAKE_BINARY_DIR}/generated/TonkoriBrand.h @ONLY)
+
 juce_add_gui_app(TonkoriDAW
     PRODUCT_NAME                   "Tonkori DAW"
     COMPANY_NAME                   "Tonkori Recording Studio"
@@ -30,7 +37,8 @@ juce_add_gui_app(TonkoriDAW
     NEEDS_CURL                     FALSE
     NEEDS_WEB_BROWSER              FALSE
     PLUGINHOST_AU                  TRUE
-    DOCUMENT_EXTENSIONS            tki)
+    DOCUMENT_EXTENSIONS            tki
+    PLIST_TO_MERGE                 "<plist><dict><key>NSHumanReadableCopyright</key><string>${TONKORI_BUNDLE_COPYRIGHT}</string></dict></plist>")
 
 juce_generate_juce_header(TonkoriDAW)
 

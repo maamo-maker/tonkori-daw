@@ -641,6 +641,9 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "TriplePointTests.inc"           // Kelvin renamed Triple Point of specially prepared ocean water: names, emblem, 273.16 K (group 141)
 #include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
 #include "SplashTests.inc"                // main line, 13 Dec: the loading image (group 190)
+#include "ParhelionTests.inc"              // Halo becomes Parhelion: names, a session saved with Halo, old preset names (group 142)
+#include "ui/About.h"
+#include "TrademarkTests.inc"              // the trademark notice: About Tonkori DAW, the bundle, where TM goes (group 143)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -821,7 +824,7 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("40"))
             {
-                std::cout << "[40] 64-bit plug-ins; Reverb, Space (convolution), Halo (sympathetic strings)" << std::endl;
+                std::cout << "[40] 64-bit plug-ins; Reverb, Space (convolution), Parhelion (sympathetic strings)" << std::endl;
                 spacetest::convolverTests();
                 spacetest::precisionPathTests();
                 spacetest::reverbTests();
@@ -1195,7 +1198,7 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("118"))
             {
-                std::cout << "[118] Rooms family presets: Reverb, Space, Halo and Binaural measured as described; nothing clips on the reference loops" << std::endl;
+                std::cout << "[118] Rooms family presets: Reverb, Space, Parhelion and Binaural measured as described; nothing clips on the reference loops" << std::endl;
                 presetspacetest::tests (engine, dir);
             }
             if (all || only.contains ("120"))
@@ -1223,6 +1226,16 @@ int main (int argc, char* argv[])
                 std::cout << "[141] Triple Point (was Kelvin): the names, the full title, the emblem, 273.16 K marked and transparent, a session saved as Kelvin, search" << std::endl;
                 triplepointtest::tests();
                 triplepointtest::sessionTests (engine, dir);
+            }
+            if (all || only.contains ("142"))
+            {
+                std::cout << "[142] Parhelion (was Halo): the name, a session saved with Halo, the plug-in list, search, the old preset and chain names" << std::endl;
+                parheliontest::tests (engine, dir);
+            }
+            if (all || only.contains ("143"))
+            {
+                std::cout << "[143] Trademarks: the owner constant, About Tonkori DAW, the bundle's copyright, TM only where it belongs, Tonkori Triple Point outside the app, docs/TRADEMARKS.md" << std::endl;
+                trademarktest::tests();
             }
         };
         if (! only.isEmpty())

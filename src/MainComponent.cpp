@@ -14,6 +14,7 @@
 #include "model/SpotCompute.h"
 #include "model/ClipProcess.h"
 #include "ui/ProcessPanel.h"
+#include "ui/About.h"
 #include "ui/ContentBrowserWindow.h"
 #include "ui/ReferenceStrip.h"
 #include "ui/ImmersiveMonitorWindow.h"
@@ -118,6 +119,7 @@ namespace
             { Cmd::playAsMpe,         "Play as MPE",             "Clip", {} },
             { Cmd::exportStems,  "Export Stems...",          "File", { KP ('r', cmdKey | altKey, 0) } },
             { Cmd::exportVideo,  "Export Video...",          "File", { KP ('r', cmdKey | altKey | shiftKey, 0) } },
+            { Cmd::aboutTonkori, "About Tonkori DAW",        "Tonkori", {} },
             { Cmd::settings,     "Settings...",              "Tonkori", { KP (',', cmdKey, 0) } },
             { Cmd::shortcutSettings, "Keyboard Shortcuts...", "Tonkori", { KP ('k', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::latencySettings,  "Latency & Sync...",     "Tonkori", {} },
@@ -600,6 +602,8 @@ MainComponent::MainComponent()
     {
         // The app menu (Tonkori DAW) holds the settings, as on every Mac app.
         juce::PopupMenu appMenu;
+        appMenu.addCommandItem (&commandManager, Cmd::aboutTonkori);
+        appMenu.addSeparator();
         appMenu.addCommandItem (&commandManager, Cmd::settings);
         appMenu.addCommandItem (&commandManager, Cmd::latencySettings);
         appMenu.addCommandItem (&commandManager, Cmd::shortcutSettings);
@@ -657,6 +661,7 @@ MainComponent::~MainComponent()
    #endif
     stopTimer();
     settingsWindow = nullptr;
+    aboutWindow = nullptr;
     meterBridgeWindow = nullptr;
     floatingLevels = nullptr;
     transportWindow = nullptr;
@@ -5190,6 +5195,16 @@ void MainComponent::updateTapChannels()
 
 //==============================================================================
 // Tool windows
+/** Tonkori DAW > About Tonkori DAW: the tree, the name, the version, the credit and the trademark notice. One window,
+    brought to the front if it is already open; its close button hides it. */
+void MainComponent::showAbout()
+{
+    if (aboutWindow == nullptr)
+        aboutWindow = std::make_unique<tonkori::ui::about::Window> (tonkori::build::describe (ProjectInfo::versionString));
+    aboutWindow->setVisible (true);
+    aboutWindow->toFront (true);
+}
+
 void MainComponent::showSettings (int tab)
 {
     settingsWindow = std::make_unique<ToolWindow> ("Tonkori Settings", new tui::SettingsComponent (*this, tab), true);
@@ -7277,6 +7292,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::importAdm:     importAdm(); break;
         case Cmd::exportAdm:     exportAdm(); break;
         case Cmd::exportAudio:   exportAudio(); break;
+        case Cmd::aboutTonkori:  showAbout(); break;
         case Cmd::settings:      if (! hideIfShowing (settingsWindow.get())) showSettings (0); break;
         case Cmd::latencySettings: showSettings (1); break;
         case Cmd::shortcutSettings: showSettings (2); break;
@@ -8242,6 +8258,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem ("Feature Map", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/blob/main/docs/FEATURE-MAP.md").launchInDefaultBrowser(); });
             m.addItem ("Tonkori Immersive Load Test...", [this] { showImmersiveLoadTest(); });
             m.addSeparator();
+           #if ! JUCE_MAC
+            add (m, { Cmd::aboutTonkori });          // on a Mac it is the first item of the Tonkori DAW menu
+           #endif
             m.addItem ("Version " + tonkori::build::describe (ProjectInfo::versionString), false, false, nullptr);
             m.addItem ("Engine: " + tonkori::EngineProfile::describe (engine), false, false, nullptr);
             break;

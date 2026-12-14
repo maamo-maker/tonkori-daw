@@ -157,7 +157,10 @@
       }
     },
     {
-      "name": "Ducked Vocal Halo",
+      "name": "Ducked Vocal Bloom",
+      "formerly": [
+        "Ducked Vocal Halo"
+      ],
       "category": "Vocals",
       "description": "Blooms in the gaps between phrases. Rings for 3.4 s. Set Mix first.",
       "basis": "Tonkori's original set",
@@ -196,7 +199,10 @@
       }
     },
     {
-      "name": "Tight Pluck Halo",
+      "name": "Tight Pluck Ring",
+      "formerly": [
+        "Tight Pluck Halo"
+      ],
       "category": "Guitars",
       "description": "A short ring after each note. Rings for 0.44 s. Set Mix first. Output −11 dB for headroom.",
       "basis": "Tonkori's original set",
@@ -316,7 +322,10 @@
       }
     },
     {
-      "name": "Major Pentatonic Halo",
+      "name": "Major Pentatonic Ring",
+      "formerly": [
+        "Major Pentatonic Halo"
+      ],
       "category": "Guitars",
       "description": "Nothing that clashes. Rings for 3.6 s. Set Mix first. Output −3 dB for headroom.",
       "basis": "Tonkori's original set",
