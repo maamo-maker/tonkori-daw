@@ -6751,6 +6751,7 @@ private:
         if (problem.isEmpty()) ++passes; else ++failures;
         ++stepIndex;
         stepStarted = false;
+        shown.reset();          // a right-click menu lives for its step only: its actions hold the session's tracks
     }
 };
 

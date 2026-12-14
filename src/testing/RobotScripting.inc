@@ -8,6 +8,7 @@
     juce::CommandID scriptMacroNumber = 0;
     int scriptTracksBefore = 0;
     std::optional<juce::Result> scriptResult;
+    juce::String scriptHeldMenu;              // the surface of a right-click menu still held when the session changed
     juce::KeyPress scriptKey { '9', juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier | juce::ModifierKeys::ctrlModifier, 0 };
 
     juce::File scriptExports() { return sessions().getParentDirectory().getChildFile ("Exports"); }
@@ -69,11 +70,18 @@
         namespace sc = tonkori::script;
         S ("Scripting: a new session with the stereo tone", [this]
            {
+               // A right-click menu the robot still holds keeps the last session's tracks (its actions hold them):
+               // they would outlive the session about to close and be freed at quit (run 216 crashed so, exit 139)
+               scriptHeldMenu = shown.has_value() ? shown->surface : juce::String();
                mc.props().setValue ("tkNewSessionFrom", "Empty session");
                answer (sessions().getChildFile ("Robot Scripting"));
                invoke (Cmd::newSet);
            },
-           [this] { return current().getFileName().startsWith ("Robot Scripting") ? juce::String() : juce::String ("no session"); }, 2000);
+           [this]
+           {
+               if (scriptHeldMenu.isNotEmpty()) return "the robot still held the " + scriptHeldMenu + " right-click menu, so its tracks outlived the session";
+               return current().getFileName().startsWith ("Robot Scripting") ? juce::String() : juce::String ("no session");
+           }, 2000);
         S ("Scripting: the tone on track 1", [this]
            {
                transaction ("scripting tone");
