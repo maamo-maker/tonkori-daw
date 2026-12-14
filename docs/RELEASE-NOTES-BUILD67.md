@@ -6,7 +6,8 @@ colour means one thing. The meters are exact, and a blue backlit display shows t
 
 ## Try it
 
-1. **Window > Show/Hide Mixer** (Command-Option-M). The mixer opens in its own window, sized for the desk.
+1. **Window > Show/Hide Mixer** (Command-Option-M). The mixer opens in its own window, sized for the desk. If it shows
+   the long strips instead, **View > Classic Console** is ticked: click it once.
 2. Play a session. A track's meter listens **before** its fader; a bus's and the main output's listen **after** theirs.
 3. Click the small arrow at the foot of a strip: it folds to its meter. Click again to open it.
 4. Click **Fold** on a band's header: the band becomes a row of meters. **Open** brings it back.
@@ -17,6 +18,7 @@ colour means one thing. The meters are exact, and a blue backlit display shows t
    Double-click the level under the fader to type one (to 0.01 dB).
 8. **View > Classic Console** still shows the long strips with their EQ and dynamics modules.
 9. **Settings > Appearance**: pick any scheme with the mixer open. The desk redraws in it at once.
+10. **View > Text Size > Larger** or **Largest**: the whole mixer grows, a quarter or a half bigger, text and all.
 
 ## Built
 
@@ -52,7 +54,14 @@ colour means one thing. The meters are exact, and a blue backlit display shows t
 
 ## Fixed
 
-- Nothing was broken in the mixer that this build had to fix.
+Found by the owner on the first Build 67 app:
+
+- **Text Size did nothing to the mixer.** Its text stayed at its smallest at Largest. The mixer now grows with
+  View > Text Size: as designed at Standard and Large, 1.25 times at Larger, 1.5 times at Largest (labels then
+  15.75 points). It grows whole, so every part keeps its proportions and its text stays inside it. Edges stay on
+  whole pixels at every size on a Retina screen, and at all but Larger on a standard one.
+- **"Full view" at the top looked like a button and did nothing.** It was a name for a view the mixer doesn't have
+  yet (Simple and Full come with Build 70). It's gone; the top bar shows the mixer's name and its display.
 
 ## Deferred
 
@@ -84,7 +93,9 @@ colour means one thing. The meters are exact, and a blue backlit display shows t
   anatomy and folding, the display's rules and colours, pan law and fader resolution.
 - The menus robot's new mixer steps: the three bands, every strip's parts, the displays' places, a playing track's
   meter before its fader and the output after, folding a strip and a band, Wide and Fold inserts, Track > Pan Law
-  with its undo, whole pixels at 150 percent, and the desk in each of the eight schemes (a picture of each).
+  with its undo, whole pixels at 150 percent, the desk in each of the eight schemes (a picture of each), Text Size
+  Largest growing the desk by half, and a top bar with nothing on it that looks like a button and does nothing.
+- The two fixes above each got their check first, which failed on the build the owner tried.
 - Run on Linux: the groups above, group 69, the menus, filemenu and midi robots, and the Mac-traps check.
 
 ## Licences
