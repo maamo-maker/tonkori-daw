@@ -232,6 +232,9 @@ namespace Cmd
 
     // ADM BW64 (Tonkori Immersive phase 7, lane C): numbered in lane C's block
     enum : juce::CommandID { importAdm = 0x5990, exportAdm };
+
+    // Trademarks (main line): Tonkori DAW > About Tonkori DAW (0x5f00 is the owner's fixes of 13 December)
+    enum : juce::CommandID { aboutTonkori = 0x5f40 };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -477,6 +480,8 @@ private:
     std::unique_ptr<tonkori::ui::FloatingWindow> totalMixWindow;
     void showTotalMixWindow (bool show);
     std::unique_ptr<tonkori::ui::FloatingWindow> captureWindow;
+    std::unique_ptr<juce::DocumentWindow> aboutWindow;        // Tonkori DAW > About Tonkori DAW (ui/About.h)
+    void showAbout();
     void showCaptureWindow (bool show);
     void toggleListen();
     std::unique_ptr<tonkori::ui::ListenOverlay> listenOverlay;
