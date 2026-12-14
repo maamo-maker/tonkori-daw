@@ -1,0 +1,782 @@
+{
+ "fx.delay": {
+  "Align 1 m Further": {
+   "first": [
+    2.92,
+    0.03
+   ]
+  },
+  "Slap Back": {
+   "first": [
+    110,
+    0.05
+   ],
+   "single": [
+    -18
+   ]
+  },
+  "Quarter Note Echo": {
+   "first": [
+    500,
+    0.05
+   ],
+   "next": [
+    -13,
+    -6
+   ],
+   "darker": [
+    1
+   ]
+  },
+  "Dotted Eighth": {
+   "first": [
+    375,
+    0.05
+   ],
+   "next": [
+    -13,
+    -6
+   ],
+   "darker": [
+    1
+   ]
+  },
+  "Comb 220 Hz": {
+   "comb": [
+    220,
+    1.0
+   ]
+  },
+  "All-Pass Diffuser": {
+   "flat": [
+    0.1
+   ]
+  },
+  "Nudge 1 ms Later": {
+   "lag": [
+    48
+   ]
+  },
+  "Align 3 m Further": {
+   "first": [
+    8.75,
+    0.03
+   ]
+  },
+  "Align 10 m Further": {
+   "first": [
+    29.15,
+    0.03
+   ]
+  },
+  "One Frame 25 fps": {
+   "lag": [
+    1920
+   ]
+  },
+  "Two Frames 25 fps": {
+   "lag": [
+    3840
+   ]
+  },
+  "Mono Widener 12 ms": {
+   "firstR": [
+    12,
+    0.05
+   ]
+  },
+  "Mono Widener 25 ms": {
+   "firstR": [
+    25,
+    0.05
+   ]
+  },
+  "Double Track 30 ms": {
+   "first": [
+    30,
+    0.05
+   ],
+   "single": [
+    -18
+   ]
+  },
+  "Snare Slap 90 ms": {
+   "first": [
+    90,
+    0.05
+   ],
+   "single": [
+    -18
+   ]
+  },
+  "Rockabilly Slap 130 ms": {
+   "first": [
+    130,
+    0.05
+   ],
+   "single": [
+    -18
+   ]
+  },
+  "Vocal Slap Dark": {
+   "first": [
+    160,
+    0.05
+   ],
+   "single": [
+    -18
+   ]
+  },
+  "Eighth Note Echo": {
+   "first": [
+    250,
+    0.05
+   ],
+   "next": [
+    -13,
+    -6
+   ]
+  },
+  "Half Note Throw": {
+   "first": [
+    1000,
+    0.05
+   ],
+   "next": [
+    -20,
+    -11
+   ]
+  },
+  "Triplet Eighth Echo": {
+   "first": [
+    166.67,
+    0.05
+   ],
+   "next": [
+    -13,
+    -6
+   ]
+  },
+  "Sixteenth Stutter": {
+   "first": [
+    125,
+    0.05
+   ],
+   "next": [
+    -6,
+    -0.5
+   ]
+  },
+  "One Bar Echo": {
+   "first": [
+    2000,
+    0.05
+   ]
+  },
+  "Quarter Feedback Wash": {
+   "first": [
+    500,
+    0.05
+   ],
+   "next": [
+    -6,
+    -0.5
+   ],
+   "darker": [
+    2
+   ]
+  },
+  "Room Echo 60 ms": {
+   "first": [
+    60,
+    0.05
+   ],
+   "next": [
+    -13,
+    -6
+   ]
+  },
+  "Canyon 800 ms": {
+   "first": [
+    800,
+    0.05
+   ],
+   "next": [
+    -6,
+    -0.5
+   ],
+   "darker": [
+    1
+   ]
+  },
+  "Dub Delay Dark": {
+   "first": [
+    430,
+    0.05
+   ],
+   "next": [
+    -6,
+    -0.5
+   ],
+   "darker": [
+    2
+   ]
+  },
+  "Stereo Offset Echo": {
+   "first": [
+    250,
+    0.05
+   ],
+   "firstR": [
+    333,
+    0.05
+   ]
+  },
+  "Wide Guitar Echo": {
+   "first": [
+    300,
+    0.05
+   ],
+   "firstR": [
+    450,
+    0.05
+   ]
+  },
+  "Comb 110 Hz": {
+   "comb": [
+    110,
+    1.0
+   ]
+  },
+  "Comb 440 Hz": {
+   "comb": [
+    440,
+    1.0
+   ]
+  },
+  "Metallic Comb 1 kHz": {
+   "comb": [
+    1000,
+    1.5
+   ]
+  },
+  "Hollow Tube 330 Hz": {
+   "comb": [
+    330,
+    1.5
+   ]
+  },
+  "Diffuser Short 3.7 ms": {
+   "flat": [
+    0.1
+   ]
+  },
+  "Diffuser Long 11 ms": {
+   "flat": [
+    0.1
+   ]
+  },
+  "Phase Smear 1.3 ms": {
+   "flat": [
+    0.1
+   ]
+  }
+ },
+ "fx.echo": {
+  "Slap": {
+   "first": [
+    115,
+    0.1
+   ],
+   "single": [
+    -18
+   ]
+  },
+  "Quarter Notes": {
+   "first": [
+    500,
+    0.1
+   ],
+   "next": [
+    -13,
+    -6
+   ]
+  },
+  "Dotted Ping-Pong": {
+   "first": [
+    375,
+    0.1
+   ],
+   "pingpong": []
+  },
+  "Worn Warm Tape": {
+   "first": [
+    380,
+    3.0
+   ],
+   "darker": [
+    2
+   ]
+  },
+  "Tape on the Edge": {
+   "first": [
+    260,
+    2.0
+   ]
+  },
+  "Wide and Dark": {
+   "first": [
+    520,
+    0.1
+   ],
+   "pingpong": []
+  },
+  "Vocal Eighth Echo": {
+   "first": [
+    250,
+    0.1
+   ],
+   "next": [
+    -13,
+    -6
+   ]
+  },
+  "Vocal Quarter Throw": {
+   "first": [
+    500,
+    0.1
+   ],
+   "darker": [
+    0.5
+   ]
+  },
+  "Vocal Half Note Tail": {
+   "first": [
+    1000,
+    0.1
+   ],
+   "next": [
+    -6,
+    -0.5
+   ]
+  },
+  "Slap 140 ms Warm": {
+   "first": [
+    140,
+    1.0
+   ],
+   "single": [
+    -18
+   ]
+  },
+  "Dialogue Distant PA": {
+   "first": [
+    160,
+    0.1
+   ],
+   "next": [
+    -13,
+    -6
+   ]
+  },
+  "Dotted Quarter Echo": {
+   "first": [
+    750,
+    0.1
+   ]
+  },
+  "Triplet Quarter Echo": {
+   "first": [
+    333.33,
+    0.1
+   ]
+  },
+  "Sixteenth Ripple": {
+   "first": [
+    125,
+    0.1
+   ],
+   "next": [
+    -13,
+    -6
+   ]
+  },
+  "Thirty-Second Buzz": {
+   "first": [
+    62.5,
+    0.1
+   ]
+  },
+  "One Bar Repeat": {
+   "first": [
+    2000,
+    0.2
+   ]
+  },
+  "Slap 90 ms Bright": {
+   "first": [
+    90,
+    0.1
+   ],
+   "single": [
+    -18
+   ]
+  },
+  "Tape Slap": {
+   "first": [
+    120,
+    1.5
+   ],
+   "single": [
+    -18
+   ]
+  },
+  "Clean Repeats 250 ms": {
+   "first": [
+    250,
+    0.1
+   ],
+   "next": [
+    -13,
+    -6
+   ]
+  },
+  "Clean Repeats 500 ms": {
+   "first": [
+    500,
+    0.1
+   ],
+   "next": [
+    -13,
+    -6
+   ]
+  },
+  "Tape Echo Quarter": {
+   "first": [
+    500,
+    3.0
+   ],
+   "darker": [
+    1
+   ]
+  },
+  "Tape Space Long": {
+   "first": [
+    650,
+    4.0
+   ],
+   "darker": [
+    2
+   ]
+  },
+  "Lo-Fi Radio Echo": {
+   "first": [
+    220,
+    2.0
+   ]
+  },
+  "Telephone Echo": {
+   "first": [
+    300,
+    0.1
+   ],
+   "darker": [
+    1
+   ]
+  },
+  "Ping-Pong Eighths": {
+   "first": [
+    250,
+    0.1
+   ],
+   "pingpong": []
+  },
+  "Ping-Pong Quarters": {
+   "first": [
+    500,
+    0.1
+   ],
+   "pingpong": []
+  },
+  "Ping-Pong Triplets": {
+   "first": [
+    166.67,
+    0.1
+   ],
+   "pingpong": []
+  },
+  "Synth Echo Wide": {
+   "first": [
+    333,
+    0.1
+   ],
+   "pingpong": []
+  },
+  "Snare Echo Dotted 16th": {
+   "first": [
+    187.5,
+    0.1
+   ],
+   "next": [
+    -20,
+    -11
+   ]
+  },
+  "Drum Room Slap": {
+   "first": [
+    70,
+    0.1
+   ],
+   "single": [
+    -18
+   ]
+  },
+  "Bass Echo Low Cut": {
+   "first": [
+    250,
+    0.1
+   ]
+  },
+  "Lead Synth Dotted": {
+   "first": [
+    375,
+    0.1
+   ],
+   "next": [
+    -6,
+    -0.5
+   ]
+  },
+  "Ambient Wash 1 s": {
+   "first": [
+    1000,
+    0.1
+   ],
+   "next": [
+    -6,
+    -0.5
+   ],
+   "darker": [
+    2
+   ]
+  }
+ },
+ "fx.flanger": {
+  "Jet Sweep": {
+   "cycle": [
+    6.667,
+    4
+   ],
+   "notch": [
+    5
+   ]
+  },
+  "Subtle Motion": {
+   "cycle": [
+    3.333,
+    4
+   ],
+   "notch": [
+    1
+   ]
+  },
+  "Hollow Sweep": {
+   "cycle": [
+    5.0,
+    4
+   ],
+   "notch": [
+    5
+   ]
+  },
+  "Through Zero": {
+   "cycle": [
+    10.0,
+    4
+   ],
+   "notch": [
+    12
+   ]
+  },
+  "Slow Jet 8 s": {
+   "cycle": [
+    8.0,
+    4
+   ],
+   "notch": [
+    5
+   ]
+  },
+  "Bar Sweep Synced": {
+   "cycle": [
+    2.0,
+    4
+   ],
+   "notch": [
+    5
+   ]
+  },
+  "Half Note Sweep": {
+   "cycle": [
+    1.0,
+    4
+   ],
+   "notch": [
+    5
+   ]
+  },
+  "Quarter Note Wobble": {
+   "cycle": [
+    0.5,
+    4
+   ],
+   "notch": [
+    3
+   ]
+  },
+  "Metallic Ring": {
+   "cycle": [
+    2.5,
+    4
+   ],
+   "notch": [
+    5
+   ]
+  },
+  "Nasal Hollow Fast": {
+   "cycle": [
+    0.8333,
+    4
+   ],
+   "notch": [
+    4
+   ]
+  },
+  "Gentle Shimmer": {
+   "cycle": [
+    2.0,
+    4
+   ],
+   "notch": [
+    1
+   ]
+  },
+  "Guitar Classic Sweep": {
+   "cycle": [
+    3.333,
+    4
+   ],
+   "notch": [
+    5
+   ]
+  },
+  "Drum Bus Jet": {
+   "cycle": [
+    5.0,
+    4
+   ],
+   "notch": [
+    5
+   ]
+  },
+  "Hi-Hat Swirl": {
+   "cycle": [
+    1.25,
+    4
+   ],
+   "notch": [
+    3
+   ]
+  },
+  "Vocal Space Motion": {
+   "cycle": [
+    4.0,
+    4
+   ],
+   "notch": [
+    1
+   ]
+  },
+  "Bass Flange Low Mix": {
+   "cycle": [
+    5.556,
+    4
+   ],
+   "notch": [
+    2
+   ]
+  },
+  "Synth Pad Drift": {
+   "cycle": [
+    10.0,
+    4
+   ],
+   "notch": [
+    3
+   ]
+  },
+  "Triangle Sweep": {
+   "cycle": [
+    2.857,
+    4
+   ],
+   "notch": [
+    5
+   ]
+  },
+  "Wide Stereo Sweep": {
+   "cycle": [
+    3.333,
+    4
+   ],
+   "notch": [
+    5
+   ]
+  },
+  "Mono Sweep": {
+   "cycle": [
+    3.333,
+    4
+   ],
+   "notch": [
+    5
+   ]
+  },
+  "Through Zero Fast": {
+   "cycle": [
+    2.0,
+    4
+   ],
+   "notch": [
+    12
+   ]
+  },
+  "Through Zero Feedback": {
+   "cycle": [
+    6.667,
+    4
+   ],
+   "notch": [
+    4
+   ]
+  },
+  "Chorus-Like Flange": {
+   "cycle": [
+    1.667,
+    4
+   ],
+   "notch": [
+    2
+   ]
+  },
+  "Fast Warble": {
+   "cycle": [
+    0.3333,
+    5
+   ],
+   "notch": [
+    3
+   ]
+  }
+ }
+}
