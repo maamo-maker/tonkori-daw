@@ -208,14 +208,28 @@ namespace minieffects
         // ===== the Moon: the return 2.5644 s later, within 1 ms; the far end hears it 1.2822 s later
         {
             auto p = make ("fx.earthshine");
-            set (*p, "dist", (float) es::moon); set (*p, "return", 100.0f); set (*p, "mix", 100.0f);
+            set (*p, "dist", (float) es::moon); set (*p, "return", 100.0f); set (*p, "mix", 100.0f); set (*p, "exact", 1.0f);
             const int m = (int) (rate * 3.2);
             auto burst = source (m, 51);
             for (size_t i = (size_t) (rate * 0.4); i < burst.size(); ++i) burst[i] = 0.0;
             auto l = burst, r = burst;
             run (*p, l, r);
-            const double back = centreLag (burst, l, (int) (rate * 2.554), (int) (rate * 2.575), 0, (size_t) (rate * 0.4)) / rate;
-            const double there = centreLag (burst, l, (int) (rate * 1.272), (int) (rate * 1.293), 0, (size_t) (rate * 0.4)) / rate;
+            // the input through the space channel's own filters (once for the way there, twice for there and back), so
+            // what is measured is the path's delay and not the filters'
+            auto channel = [&] (std::vector<double> v, int passes)
+            {
+                namespace mc = tonkori::fx::mini;
+                for (int k = 0; k < passes; ++k)
+                {
+                    mc::Biquad hp, lp1, lp2;
+                    hp.highpass (300.0, mc::butterQ (2, 0), rate); lp1.lowpass (2400.0, mc::butterQ (4, 0), rate); lp2.lowpass (2400.0, mc::butterQ (4, 1), rate);
+                    for (auto& x : v) x = lp2.process (lp1.process (hp.process (x)));
+                }
+                return v;
+            };
+            const auto once = channel (burst, 1), twice = channel (burst, 2);
+            const double back = centreLag (twice, l, (int) (rate * 2.554), (int) (rate * 2.575), 0, (size_t) (rate * 0.45)) / rate;
+            const double there = centreLag (once, l, (int) (rate * 1.272), (int) (rate * 1.293), 0, (size_t) (rate * 0.45)) / rate;
             check (std::abs (back - 2.0 * es::moon / es::light) <= 0.001 && std::abs (there - es::moon / es::light) <= 0.001,
                    E + ": at the Moon the far end hears it " + juce::String (there, 5) + " s later and the reply comes back " + juce::String (back, 5)
                        + " s later (1.2822 and 2.5644, within 1 ms)");

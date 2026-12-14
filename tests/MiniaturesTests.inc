@@ -8,6 +8,11 @@
 // controls, at most six under the lid, a picture whose numbers move with the sound). Each Miniature's own figures are
 // measured in groups 151 to 156 (MiniaturesEffectsTests.inc).
 
+// <termios.h> before the Miniatures' headers, on purpose: it defines B0, B50 ... as macros on the Mac and on Linux, and
+// the self-test on the Mac pulls it in before them. A Miniature header that names something B0 then fails here too, on
+// any machine. (Fx64.h's filters come first, as they do in the self-test.)
+#include "fx/Fx64.h"
+#include <termios.h>
 #include "AllocationCounter.h"
 #include "fx/Miniature.h"
 #include "model/BuiltInUndo.h"

@@ -117,9 +117,10 @@ namespace tonkori::fx::mini
             return y;
         }
         void reset() noexcept { z1 = z2 = 0; }
-        void set (double B0, double B1, double B2, double A0, double A1, double A2) noexcept
+        /** (n for the numerator, d for the denominator: B0 and the like are <termios.h> macros on the Mac.) */
+        void set (double n0, double n1, double n2, double d0, double d1, double d2) noexcept
         {
-            b0 = B0 / A0; b1 = B1 / A0; b2 = B2 / A0; a1 = A1 / A0; a2 = A2 / A0;
+            b0 = n0 / d0; b1 = n1 / d0; b2 = n2 / d0; a1 = d1 / d0; a2 = d2 / d0;
         }
         void lowpass (double f, double q, double rate) noexcept
         {
