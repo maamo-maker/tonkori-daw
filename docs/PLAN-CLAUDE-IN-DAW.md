@@ -153,7 +153,8 @@ Each item has its tests first, against the scripted Claude (no network in the se
 
 1. Phase 2 first (more tools: presets, automation, measurements). It is built after the smoothness pass (item 8).
 2. Conversations are kept with each session.
-3. Yes to a daily spending cap. It is a setting in Settings > AI; the amount is still to be chosen.
+3. A daily spending cap of US$5, a setting in Settings > AI. Claude stops asking for the day once the day's requests
+   reach it, counted from the tokens each answer reports at the published prices for the model.
 4. Voice and typing, both.
 5. The default model is Opus 5.5.
 
