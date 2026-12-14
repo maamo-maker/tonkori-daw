@@ -16,6 +16,10 @@
 #include "../model/Routing.h"
 #include "Console.h"
 #include "Logo.h"
+#include "desk/DeskControls.h"
+#include "desk/DeskMeters.h"
+#include "desk/AzureDisplay.h"
+#include "../model/PanLaw.h"
 
 namespace tonkori::ui
 {
@@ -215,6 +219,11 @@ public:
 
     void paint (juce::Graphics& g) override
     {
+        if (send != nullptr && getProperties()["deskLook"])
+        {
+            desk::paintSend (g, getLocalBounds().toFloat(), { send->getBusName(), send->getGainDb(), preFader, send->isMute() }, desk::current());
+            return;
+        }
         auto r = getLocalBounds().toFloat().withTrimmedBottom (relief::on() ? 1.0f : 0.0f);
         relief::well (g, r, 2.5f, colours::bg.interpolatedWith (juce::Colours::black, colours::lightTheme ? 0.04f : 0.25f));
         if (send == nullptr) return;
@@ -476,7 +485,7 @@ private:
 class ChannelStrip : public juce::Component
 {
 public:
-    ChannelStrip (ViewState& v, te::AudioTrack* t, int idx) : vs (v), track (t), index (idx)
+    ChannelStrip (ViewState& v, te::AudioTrack* t, int idx, bool onDesk = false) : vs (v), deskMode (onDesk), track (t), index (idx)
     {
         name.setFont (font (11.5f, true));
         name.setJustificationType (juce::Justification::centred);
@@ -606,12 +615,12 @@ public:
         };
         addAndMakeVisible (addInsert);
 
-        if (track == nullptr && vs.loudness != nullptr)
+        if (track == nullptr && vs.loudness != nullptr && ! deskMode)           // the desk shows the master's loudness in its Control Room
         {
             loudness = std::make_unique<LoudnessMeter> (*vs.loudness, true);
             addAndMakeVisible (*loudness);
         }
-        if (track == nullptr)
+        if (track == nullptr && ! deskMode)
         {
             vu = std::make_unique<VuWindow>();
             addAndMakeVisible (*vu);
@@ -620,7 +629,7 @@ public:
         for (auto* b : { &addInsert, &addSend, &output }) b->getProperties().set ("tkBay", true);
         name.setInterceptsMouseClicks (true, true);
 
-        if (vs.consoleView && track != nullptr)
+        if (vs.consoleView && track != nullptr && ! deskMode)
         {
             console = true;
             eqModule = std::make_unique<ConsoleModule> (vs, *track, console::Slot::eq);
@@ -629,8 +638,14 @@ public:
             addAndMakeVisible (*dynModule);
         }
 
+        if (deskMode) setUpDesk();
         rebuildInserts();
         update();
+    }
+
+    ~ChannelStrip() override
+    {
+        for (juce::Component* c : deskParts()) c->setLookAndFeel (nullptr);
     }
 
     te::AudioTrack* getTrack() const { return track; }
@@ -692,13 +707,15 @@ public:
             for (auto* sr : sendSliders) if (! sr->isDragging()) sr->repaint();
             output.setButtonText ("> " + tonkori::routing::currentDestination (*track));
         }
-        meter.update();
+        if (! deskMode) meter.update();
         if (eqModule) eqModule->update();
         if (dynModule) dynModule->update();
+        if (deskMode) updateDesk();
     }
 
     void paint (juce::Graphics& g) override
     {
+        if (deskMode) { if (! gone()) paintDesk (g); return; }
         if (gone()) { g.fillAll (colours::panel); return; }
         const bool sel = track && vs.selection.isSelected (track);
         const bool bus = track && tonkori::routing::isBus (*track);
@@ -814,6 +831,7 @@ public:
 
     void resized() override
     {
+        if (deskMode) { resizedDesk(); return; }
         if (console) { resizedLong(); return; }
         auto r = getLocalBounds().reduced (6, 5);
         joints.clear();
@@ -987,6 +1005,7 @@ public:
 
 private:
     ViewState& vs;
+    const bool deskMode;                      // the desk (Build 67): parts laid out and drawn by desk/DeskLook.h
     using Safe = juce::Component::SafePointer<ChannelStrip>;
     bool console = false;
     std::unique_ptr<ConsoleModule> eqModule, dynModule;
@@ -1030,6 +1049,320 @@ public:
     {
         if (pluginSignature() != shownSignature) { inserts.clear(); shownSignature = "?"; }
         if (sendSignature() != shownSends) { sendSliders.clear(); shownSends = "?"; }
+    }
+
+    //==============================================================================
+    // The desk (Build 67): the strip's anatomy from desk::layoutStrip, drawn by the painters in desk/DeskLook.h. Its
+    // controls are the classic strip's own (fader, pan, buttons, insert slots, sends), given an invisible look and
+    // laid over the parts the strip draws, so every menu, gesture and undo step stays as it was.
+
+    bool isDesk() const { return deskMode; }
+
+    /** What kind of strip this is on the desk: a track (and its input), a bus, the main output. */
+    desk::StripKind deskKind() const
+    {
+        if (! track) return desk::StripKind::output;
+        return tonkori::routing::isBus (*track) ? desk::StripKind::bus : desk::StripKind::track;
+    }
+
+    /** Folded to its meter: kept with the track (a view setting: no undo step); the main output's in the settings. */
+    bool isFolded() const
+    {
+        if (gone()) return false;
+        if (track) return (bool) track->state.getProperty ("tkDeskFolded", false);
+        return vs.edit.engine.getPropertyStorage().getPropertiesFile().getBoolValue ("tkDeskMainFolded", false);
+    }
+
+    void setFolded (bool f)
+    {
+        if (gone()) return;
+        if (track) track->state.setProperty ("tkDeskFolded", f, nullptr);
+        else vs.edit.engine.getPropertyStorage().getPropertiesFile().setValue ("tkDeskMainFolded", f);
+        if (onFoldChanged) onFoldChanged();
+    }
+    std::function<void()> onFoldChanged;
+
+    void setDeskSpec (const desk::StripSpec& s)
+    {
+        if (s == spec && ! geo.parts.empty()) return;
+        spec = s;
+        resized();
+        repaint();
+    }
+    const desk::StripSpec& deskSpec() const { return spec; }
+    const desk::StripGeometry& deskGeometry() const { return geo; }
+    desk::MeterView& getMeterView() { return meterView; }
+    const desk::StripModel& deskModel() const { return model; }
+
+private:
+    desk::StripModel model;
+    desk::StripSpec spec;
+    desk::StripGeometry geo;
+    juce::String modelSignature;
+    desk::MeterView meterView;
+    juce::TextButton monitorBtn { "I" }, foldBtn;
+
+    std::vector<juce::Component*> deskParts() { return { &fader, &pan, &mute, &solo, &arm, &monitorBtn, &addInsert, &output, &foldBtn, &name, &db }; }
+
+    void setUpDesk()
+    {
+        for (juce::Component* c : deskParts()) c->setLookAndFeel (&desk::InvisibleLook::get());
+        meter.setVisible (false);
+        addSend.setVisible (false);
+        desk::markStrip (*this);
+
+        fader.setSliderSnapsToMousePosition (false);
+        fader.shiftFineStep = 0.05;
+        fader.setDoubleClickReturnValue (true, 0.0, juce::ModifierKeys::commandModifier);
+        fader.setTooltip ("Drag the cap; Shift-drag: 0.05 dB a step; double-click or Command-click: 0 dB. Double-click the level under it to type one");
+        pan.setDoubleClickReturnValue (true, 0.0, juce::ModifierKeys::commandModifier);
+        pan.setTooltip ("Pan: drag up or down; double-click or Command-click: centre");
+        // the cap and the arc follow the hand at once, not on the next refresh
+        auto faderMoved = fader.onValueChange;
+        fader.onValueChange = [this, faderMoved]
+        {
+            if (faderMoved) faderMoved();
+            model.faderDb = fader.getValue();
+            model.levelText = desk::formatDb (model.faderDb);
+            repaint (geo.part ("fader").getUnion (geo.part ("readouts")));
+        };
+        auto panMoved = pan.onValueChange;
+        pan.onValueChange = [this, panMoved]
+        {
+            if (panMoved) panMoved();
+            model.pan = (float) pan.getValue();
+            repaint (geo.part ("pan"));
+        };
+        db.onTextChange = [this]
+        {
+            if (auto* vp = volumePlugin())
+            {
+                vs.edit.getUndoManager().beginNewTransaction ("Fader");
+                tonkori::paramundo::set (*vp->volParam, levelPosition ((float) desk::parseLevel (db.getText())), vs.edit.getUndoManager());
+            }
+        };
+
+        addAndMakeVisible (meterView);
+        meterView.addMouseListener (this, false);
+        meterView.onFiguresChanged = [this] { repaint (geo.part ("readouts")); };
+
+        monitorBtn.setComponentID ("mixer.monitor");
+        monitorBtn.setWantsKeyboardFocus (false);
+        monitorBtn.setTooltip ("Input monitoring: automatic, on, off (with an input chosen in the track's header)");
+        monitorBtn.onClick = [this] { cycleMonitor(); };
+        if (deskKind() == desk::StripKind::track) addAndMakeVisible (monitorBtn);
+
+        foldBtn.setComponentID ("mixer.fold");
+        foldBtn.setWantsKeyboardFocus (false);
+        foldBtn.setTooltip ("Fold the strip to its meter; click again to open it");
+        foldBtn.onClick = [this] { setFolded (! isFolded()); };
+        addAndMakeVisible (foldBtn);
+
+        output.setTooltip ("Where this strip goes: click to choose");
+        if (! track) output.setVisible (false);
+        spec.kind = deskKind();
+        spec.recordable = spec.kind == desk::StripKind::track;
+        spec.pan = spec.pills = spec.kind != desk::StripKind::output;
+        if (spec.kind != desk::StripKind::track) arm.setVisible (false);
+        if (spec.kind == desk::StripKind::output) { mute.setVisible (false); solo.setVisible (false); pan.setVisible (false); }
+    }
+
+    void cycleMonitor()
+    {
+        if (gone() || ! track) return;
+        auto ins = vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track);
+        if (ins.isEmpty())
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Input monitoring",
+                track->getName() + " has no input yet. Choose one in its header in the Edit window (the input menu), then click I.");
+            return;
+        }
+        auto& dev = ins.getFirst()->getInputDevice();
+        using MM = te::InputDevice::MonitorMode;
+        const auto m = dev.getMonitorMode();
+        dev.setMonitorMode (m == MM::automatic ? MM::on : (m == MM::on ? MM::off : MM::automatic));
+        updateDesk();
+    }
+
+    /** The main output's device, for its routing well. */
+    juce::String mainOutputName() const
+    {
+        auto& dm = vs.edit.engine.getDeviceManager();
+        if (auto* d = dm.getDefaultWaveOutDevice()) return d->getName();
+        return "No output";
+    }
+
+    void updateDesk()
+    {
+        if (gone()) return;
+        const auto kind = deskKind();
+        model.name = track ? track->getName() : juce::String ("Main");
+        if (kind == desk::StripKind::track) model.colour = scribbleColour();
+        else model.colour = desk::hue (kind == desk::StripKind::bus ? desk::Role::busBand : desk::Role::outputBand, desk::current());    // a bus or output band's hue
+        model.route = track ? tonkori::routing::currentDestination (*track) : mainOutputName();
+        model.routeIsSource = false;
+        model.inserts.clear();
+        for (auto* p : currentPlugins()) model.inserts.push_back ({ slotName (*p), p->isEnabled() });
+        if (auto* vp = volumePlugin())
+        {
+            if (! fader.isMouseButtonDown()) model.faderDb = vp->getVolumeDb();
+            if (! pan.isMouseButtonDown()) model.pan = vp->getPan();
+        }
+        model.levelText = desk::formatDb (model.faderDb);
+        model.selected = track && vs.selection.isSelected (track);
+        model.frozen = track && tonkori::power::isFrozen (*track);
+        model.mute = mute.getToggleState();
+        model.solo = solo.getToggleState();
+        model.rec = arm.getToggleState();
+        model.recordable = spec.recordable;
+        model.monitor = false;
+        if (track && kind == desk::StripKind::track)
+        {
+            auto ins = vs.edit.getEditInputDevices().getDevicesForTargetTrack (*track);
+            if (! ins.isEmpty())
+            {
+                using MM = te::InputDevice::MonitorMode;
+                const auto m = ins.getFirst()->getInputDevice().getMonitorMode();
+                model.monitor = m != MM::off;
+                monitorBtn.setButtonText (m == MM::automatic ? "A" : "I");
+            }
+        }
+        model.channels = meterView.channels;
+        model.grDb = meterView.grDb;
+        juce::String sig;
+        sig << model.name << "|" << model.route << "|" << model.colour.toString() << "|" << (int) model.selected << (int) model.mute << (int) model.solo << (int) model.rec
+            << (int) model.monitor << (int) model.frozen << "|" << juce::String (model.faderDb, 3) << "|" << juce::String (model.pan, 3) << "|" << monitorBtn.getButtonText()
+            << "|" << (int) model.inserts.size() << "|" << hiddenInserts;
+        if (sig != modelSignature)
+        {
+            modelSignature = sig;
+            repaint();
+        }
+        if (isFolded() != (spec.width == desk::StripWidth::folded) && onFoldChanged) onFoldChanged();
+    }
+
+    void resizedDesk()
+    {
+        geo = desk::layoutStrip (spec);
+        auto at = [this] (const char* n) { return geo.part (n); };
+        const bool folded = spec.width == desk::StripWidth::folded;
+        const auto kind = spec.kind;
+
+        meterView.setBounds (at ("meter").expanded (1, 1));
+        foldBtn.setBounds (at ("collapse"));
+        foldBtn.setVisible (! at ("collapse").isEmpty());
+        name.setBounds (at ("nameTile"));
+        name.setVisible (track != nullptr && ! folded);
+
+        const bool open = ! folded;
+        output.setVisible (open && track != nullptr);
+        pan.setVisible (open && kind != desk::StripKind::output);
+        mute.setVisible (open && kind != desk::StripKind::output);
+        solo.setVisible (open && kind != desk::StripKind::output);
+        arm.setVisible (open && kind == desk::StripKind::track);
+        monitorBtn.setVisible (open && kind == desk::StripKind::track);
+        fader.setVisible (open);
+        db.setVisible (open);
+        for (auto* sl : inserts) sl->setVisible (false);
+        for (auto* sl : sendSliders) sl->setVisible (false);
+        addInsert.setVisible (false);
+        if (folded) return;
+
+        output.setBounds (at ("routing"));
+        // inserts: four slots; a fifth or more and the last slot says how many more; folded, one line for all
+        if (spec.insertsFolded)
+        {
+            hiddenInserts = inserts.size();
+            addInsert.setBounds (at ("insert0"));
+            addInsert.setVisible (true);
+        }
+        else
+        {
+            // four or more: three show and the fourth slot holds the rest and Add, so Add is always in reach
+            const int slots = desk::sizes::insertSlots;
+            const int shown = inserts.size() >= slots ? slots - 1 : inserts.size();
+            hiddenInserts = inserts.size() - shown;
+            for (int i = 0; i < shown; ++i)
+            {
+                inserts[i]->setBounds (at (("insert" + juce::String (i)).toRawUTF8()));
+                inserts[i]->setVisible (true);
+            }
+            if (shown < slots)
+            {
+                addInsert.setBounds (at (("insert" + juce::String (shown)).toRawUTF8()));
+                addInsert.setVisible (true);
+            }
+        }
+        addInsert.setTooltip (hiddenInserts > 0 ? "The inserts on this strip, and Add" : "Add an insert");
+        for (int i = 0; i < sendSliders.size(); ++i)
+        {
+            const auto r = at (("send" + juce::String (i)).toRawUTF8());
+            sendSliders[i]->setVisible (! r.isEmpty());
+            if (! r.isEmpty()) sendSliders[i]->setBounds (r);
+        }
+        pan.setBounds (at ("pan"));
+        const auto ms = at ("muteSolo");
+        mute.setBounds (ms.withWidth (ms.getWidth() / 2));
+        solo.setBounds (ms.withTrimmedLeft (ms.getWidth() / 2));
+        const auto rm = at ("recMonitor");
+        arm.setBounds (rm.withWidth (rm.getWidth() / 2));
+        monitorBtn.setBounds (rm.withTrimmedLeft (rm.getWidth() / 2));
+        fader.setBounds (at ("faderTravel").expanded (0, desk::sizes::capHeight / 2));
+        const auto ro = at ("readouts");
+        db.setBounds (ro.withWidth (ro.getWidth() / 2 + 4));
+    }
+
+    void paintDesk (juce::Graphics& g)
+    {
+        const auto& p = desk::current();
+        auto part = [this] (const char* n) { return geo.part (n).toFloat(); };
+        const bool folded = spec.width == desk::StripWidth::folded;
+        const desk::Pixels px (g);
+        if (model.selected) px.fill (g, getLocalBounds().toFloat(), desk::stripGround (p, true));
+        desk::paintNameTile (g, part ("nameTile"), model, p, folded);
+        if (folded)
+        {
+            if (! part ("collapse").isEmpty()) desk::paintCollapse (g, part ("collapse"), true, p);
+            desk::paintStripEdge (g, getLocalBounds().toFloat(), spec.kind, p);
+            return;
+        }
+        desk::paintRouting (g, part ("routing"), model, p);
+        // the insert wells no slot stands in: empty ones, and the add slot (a plus, or how many more)
+        for (int i = 0; i < desk::sizes::insertSlots; ++i)
+        {
+            const auto r = geo.part ("insert" + juce::String (i));
+            if (r.isEmpty()) break;
+            bool covered = false;
+            for (auto* sl : inserts) covered = covered || (sl->isVisible() && sl->getBounds() == r);
+            if (covered) continue;
+            if (addInsert.isVisible() && addInsert.getBounds() == r)
+            {
+                desk::paintWell (g, r.toFloat(), p);
+                juce::String label;
+                if (spec.insertsFolded)
+                {
+                    for (auto& in : model.inserts) label << (label.isEmpty() ? "" : ", ") << in.name;
+                    if (label.isEmpty()) label = "+";
+                }
+                else label = hiddenInserts > 0 ? juce::String (hiddenInserts) + " more" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")) : juce::String ("+");
+                desk::drawText (g, label, r.toFloat().reduced (4.0f, 0.0f), desk::labelFont (desk::sizes::wellPoints), label == "+" ? desk::wellDimInk (p) : desk::wellInk (p));
+            }
+            else desk::paintInsert (g, r.toFloat(), {}, true, true, p);
+        }
+        if (! part ("pan").isEmpty()) desk::paintPan (g, part ("pan"), model.pan, p);
+        if (! part ("muteSolo").isEmpty())
+            desk::paintPill (g, part ("muteSolo"), "M", model.mute, desk::Role::mute, "S", model.solo, desk::Role::monitor, p);            // mute | solo (monitor)
+        if (! part ("recMonitor").isEmpty())
+            desk::paintPill (g, part ("recMonitor"), "R", model.rec, desk::Role::record, monitorBtn.getButtonText().toRawUTF8(), model.monitor, desk::Role::monitor, p);   // record arm | input monitor
+        const auto travel = part ("faderTravel");
+        desk::paintScale (g, part ("scale"), travel, p);
+        desk::paintWell (g, part ("faderSlot"), p, 2.0f);
+        const float capY = travel.getBottom() - (float) faderlaw::toPosition (model.faderDb) * travel.getHeight();
+        desk::paintCap (g, { travel.getX(), capY - desk::sizes::capHeight * 0.5f, (float) desk::sizes::capWidth, (float) desk::sizes::capHeight }, spec.kind, p);
+        model.meter.peakText = meterView.display.peakText;
+        if (! db.isBeingEdited()) desk::paintReadouts (g, part ("readouts"), model, p);
+        desk::paintCollapse (g, part ("collapse"), false, p);
+        desk::paintStripEdge (g, getLocalBounds().toFloat(), spec.kind, p);
     }
 
 private:
@@ -1078,6 +1411,7 @@ private:
         {
             auto* sp = all[(size_t) i].plugin;
             auto* sl = sendSliders.add (new SendRow (*sp, all[(size_t) i].preFader, vs.edit.getUndoManager()));
+            if (deskMode) sl->getProperties().set ("deskLook", true);
             sl->onRightClick = [this, i] (const juce::MouseEvent&) { showSendMenu (i); };
             addAndMakeVisible (sl);
         }
@@ -1193,6 +1527,7 @@ void showSendMenu (int i)
         for (auto* p : currentPlugins())
         {
             auto* b = inserts.add (new InsertSlot (*p));
+            if (deskMode) b->getProperties().set ("deskLook", true);
             b->onRightClick = [safe = Safe (this)] (InsertSlot& slot)
             {
                 if (safe == nullptr || safe->gone()) return;
@@ -1208,7 +1543,7 @@ void showSendMenu (int i)
     {
         if (reorder.active) { finishReorder(); return; }
         if (! e.mods.isPopupMenu()) return;
-        if (e.eventComponent == this || e.eventComponent == &name || e.eventComponent == &meter || e.eventComponent == &db)
+        if (e.eventComponent == this || e.eventComponent == &name || e.eventComponent == &meter || e.eventComponent == &db || e.eventComponent == &meterView)
             showStripMenu();
     }
 
@@ -1282,7 +1617,524 @@ void showSendMenu (int i)
 };
 
 //==============================================================================
-Mixer::Mixer (ViewState& v) : vs (v)
+/** A band of the desk (Build 67): its name, how many strips, where their meters listen, its fold; and its strips in
+    a row that scrolls sideways. Tracks and inputs on top, buses and returns in the middle, the outputs at the bottom:
+    what a strip is follows from where it sits. */
+class DeskBand : public juce::Component
+{
+public:
+    enum class Kind { tracks, buses, outputs };
+
+    explicit DeskBand (Kind k) : kind (k)
+    {
+        const char* ids[] { "mixer.band.tracks", "mixer.band.buses", "mixer.band.outputs" };
+        foldBtn.setComponentID (ids[(int) k]);
+        foldBtn.setTooltip ("Fold the band to a row of meters, or open it again");
+        addAndMakeVisible (foldBtn);
+        view.setViewedComponent (&row, false);
+        view.setScrollBarsShown (false, true);
+        view.setScrollBarThickness (8);
+        addAndMakeVisible (view);
+    }
+
+    const Kind kind;
+    desk::DeskButton foldBtn { "Fold" };
+    juce::Viewport view;
+    juce::Component row;
+    juce::Array<ChannelStrip*> strips;                   // owned by the layout
+    bool folded = false;                                 // folded by hand (kept in the settings)
+    bool autoFolded = false;                             // folded because the window is short
+    bool forceOpen = false;                              // opened by hand while the window is short: it scrolls instead
+    bool showFolded = false;                             // as it stands on screen
+
+    static constexpr int pad = 10, gap = 4;
+
+    juce::String title() const   { return kind == Kind::tracks ? "Tracks and inputs" : kind == Kind::buses ? "Buses and returns" : "Outputs"; }
+    juce::String note() const    { return kind == Kind::tracks ? "metered before the fader" : "metered after the fader"; }
+
+    /** The height for strips of this spec (a folded band: its row of meters). */
+    int heightFor (const desk::StripSpec& s) const
+    {
+        const int rowH = folded ? desk::sizes::foldedBandHeight : desk::layoutStrip (s).height;
+        return desk::sizes::bandHeader + rowH + pad + 8;
+    }
+
+    void place (const desk::StripSpec& templ)
+    {
+        showFolded = folded;
+        foldBtn.setButtonText (folded ? "Open" : "Fold");
+        int x = 0;
+        for (auto* st : strips)
+        {
+            auto s = templ;
+            s.kind = st->deskKind();
+            s.recordable = s.kind == desk::StripKind::track;
+            s.pan = s.pills = s.kind != desk::StripKind::output;
+            if (folded) { s.width = desk::StripWidth::folded; s.compact = true; }
+            else if (st->isFolded()) s.width = desk::StripWidth::folded;
+            st->setDeskSpec (s);
+            const auto geo = desk::layoutStrip (s);
+            st->setBounds (x, 0, geo.width, geo.height);
+            x += geo.width + gap;
+        }
+        const int h = strips.isEmpty() ? 0 : strips.getFirst()->getHeight();
+        row.setSize (std::max (x - gap, view.getWidth()), h);
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (pad, 0).withTrimmedBottom (pad);
+        auto header = r.removeFromTop (desk::sizes::bandHeader);
+        foldBtn.setButtonText (showFolded ? "Open" : "Fold");
+        foldBtn.setBounds (header.removeFromRight (48).withSizeKeepingCentre (48, 18));
+        view.setBounds (r);
+        row.setSize (std::max (row.getWidth(), r.getWidth()), row.getHeight());
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto& p = desk::current();
+        const desk::Pixels px (g);
+        auto panel = getLocalBounds().toFloat();
+        px.fillRounded (g, panel, 8.0f, desk::band (p));
+        px.hline (g, panel.getX() + 8.0f, panel.getRight() - 8.0f, panel.getY(), desk::tileLight (p, false));
+        if (kind != Kind::tracks)
+        {
+            // a bus or output band's own hue along its left edge
+            const auto edge = kind == Kind::buses ? desk::bandInk (desk::Role::busBand, p) : desk::bandInk (desk::Role::outputBand, p);        // bus or output edge
+            px.fill (g, { panel.getX(), panel.getY() + 8.0f, 3.0f, panel.getHeight() - 16.0f }, edge);
+        }
+        auto header = getLocalBounds().reduced (pad, 0).removeFromTop (desk::sizes::bandHeader).toFloat();
+        const auto titleInk = kind == Kind::tracks ? desk::figureInk (p)
+                                                   : (kind == Kind::buses ? desk::bandInk (desk::Role::busBand, p) : desk::bandInk (desk::Role::outputBand, p));   // bus or output label
+        const auto titleFont = desk::labelFont (11.0f).withExtraKerningFactor (0.02f);
+        const auto t = title().toUpperCase();
+        desk::drawText (g, t, header, titleFont, titleInk);
+        float x = header.getX() + juce::GlyphArrangement::getStringWidth (titleFont, t) + 10.0f;
+        const auto count = juce::String (strips.size());
+        desk::drawText (g, count, header.withX (x), desk::numberFont (10.5f), desk::scaleInk (p));
+        x += juce::GlyphArrangement::getStringWidth (desk::numberFont (10.5f), count) + 10.0f;
+        desk::drawText (g, note().toUpperCase(), header.withX (x).withRight (header.getRight() - 56.0f), desk::labelFont (10.0f), desk::scaleInk (p));
+    }
+};
+
+//==============================================================================
+/** The desk (Build 67): the top bar with its display, the three bands as rows, and the Control Room and the sidebar
+    fixed at the right. Meters run once a display frame; figures twice a second. */
+class DeskLayout : public juce::Component
+{
+public:
+    explicit DeskLayout (ViewState& v) : vs (v), hub (v.edit.engine)
+    {
+        desk::markRegion (topBar, "top bar");
+        desk::markRegion (controlRoom, "control room");
+        desk::markRegion (sidebar, "sidebar");
+        for (auto* c : { &topBar, &controlRoom, &sidebar }) addAndMakeVisible (*c);
+        topBar.addAndMakeVisible (topDisplay);
+        controlRoom.addAndMakeVisible (roomDisplay);
+        sidebar.addAndMakeVisible (sideDisplay);
+        if (vs.loudness != nullptr)
+        {
+            loudness = std::make_unique<LoudnessMeter> (*vs.loudness, true);
+            controlRoom.addAndMakeVisible (*loudness);
+        }
+
+        bandsView.setViewedComponent (&bandsColumn, false);
+        bandsView.setScrollBarsShown (true, false);
+        bandsView.setScrollBarThickness (8);
+        addAndMakeVisible (bandsView);
+        for (auto* b : { &tracksBand, &busesBand, &outputsBand })
+        {
+            bandsColumn.addAndMakeVisible (*b);
+            b->foldBtn.onClick = [this, b] { toggleBandFold (*b); };
+        }
+
+        auto& p = props();
+        tracksBand.folded = p.getBoolValue ("tkDeskFoldTracks", false);
+        busesBand.folded = p.getBoolValue ("tkDeskFoldBuses", false);
+        outputsBand.folded = p.getBoolValue ("tkDeskFoldOutputs", false);
+
+        panLawBtn.setTooltip ("The session's pan law: linear (centre at 0 dB, bit-exact), or a centre of -3, -4.5 or -6 dB");
+        panLawBtn.onClick = [this] { showPanLawMenu(); };
+        rmsBtn.setTooltip ("Read RMS with the +3 dB alignment: a sine reads its peak level");
+        rmsBtn.setClickingTogglesState (false);
+        rmsBtn.onClick = [this] { setOption (Option::rmsPlus3, ! option (Option::rmsPlus3)); };
+        oversBtn.setTooltip ("How many full-scale samples in a row light an over");
+        oversBtn.onClick = [this] { showOversMenu(); };
+        wideBtn.setTooltip ("Wide strips: room for longer plug-in names");
+        wideBtn.onClick = [this] { setOption (Option::wideStrips, ! option (Option::wideStrips)); };
+        insertsBtn.setTooltip ("Fold every strip's inserts to one line");
+        insertsBtn.onClick = [this] { setOption (Option::foldInserts, ! option (Option::foldInserts)); };
+        sendsBtn.setTooltip ("Fold every strip's sends away");
+        sendsBtn.onClick = [this] { setOption (Option::foldSends, ! option (Option::foldSends)); };
+        for (auto* b : { &panLawBtn, &rmsBtn, &oversBtn, &wideBtn, &insertsBtn, &sendsBtn }) sidebar.addAndMakeVisible (*b);
+
+        rebuild();
+    }
+
+    ~DeskLayout() override
+    {
+        strips.clear();
+        master = nullptr;
+    }
+
+    enum class Option { foldTracks, foldBuses, foldOutputs, wideStrips, foldInserts, foldSends, rmsPlus3 };
+
+    bool option (Option o) const
+    {
+        switch (o)
+        {
+            case Option::foldTracks:  return tracksBand.folded;
+            case Option::foldBuses:   return busesBand.folded;
+            case Option::foldOutputs: return outputsBand.folded;
+            case Option::wideStrips:  return props().getBoolValue ("tkDeskWide", false);
+            case Option::foldInserts: return props().getBoolValue ("tkDeskFoldInserts", false);
+            case Option::foldSends:   return props().getBoolValue ("tkDeskFoldSends", false);
+            case Option::rmsPlus3:    return hub.rmsPlus3;
+        }
+        return false;
+    }
+
+    void setOption (Option o, bool on)
+    {
+        switch (o)
+        {
+            case Option::foldTracks:  tracksBand.folded = on; props().setValue ("tkDeskFoldTracks", on); break;
+            case Option::foldBuses:   busesBand.folded = on; props().setValue ("tkDeskFoldBuses", on); break;
+            case Option::foldOutputs: outputsBand.folded = on; props().setValue ("tkDeskFoldOutputs", on); break;
+            case Option::wideStrips:  props().setValue ("tkDeskWide", on); break;
+            case Option::foldInserts: props().setValue ("tkDeskFoldInserts", on); break;
+            case Option::foldSends:   props().setValue ("tkDeskFoldSends", on); break;
+            case Option::rmsPlus3:    hub.setRmsPlus3 (on); break;
+        }
+        refreshSidebar();
+        resized();
+    }
+
+    int overSamples() const { return hub.overSamples; }
+    void setOverSamples (int n) { hub.setOverSamples (n); refreshSidebar(); }
+
+    /** The tracks on the desk changed: strips made anew. */
+    void rebuild()
+    {
+        strips.clear();
+        tracksBand.strips.clear();
+        busesBand.strips.clear();
+        outputsBand.strips.clear();
+        shown = tonkori::groups::mixerTracks (vs.edit);
+        int i = 0;
+        for (auto* t : shown)
+        {
+            auto* st = strips.add (new ChannelStrip (vs, t, i++, true));
+            st->tagForRobot();
+            st->onFoldChanged = [this] { resized(); };
+            auto& band = tonkori::routing::isBus (*t) ? busesBand : tracksBand;
+            band.strips.add (st);
+            band.row.addAndMakeVisible (st);
+        }
+        if (master == nullptr)
+        {
+            master = std::make_unique<ChannelStrip> (vs, nullptr, 0, true);
+            master->onFoldChanged = [this] { resized(); };
+            master->getProperties().set ("mainOutput", true);
+        }
+        outputsBand.strips.add (master.get());
+        outputsBand.row.addAndMakeVisible (*master);
+        attachMeters();
+        refreshSidebar();
+        resized();
+        repaint();
+    }
+
+    bool needsRebuild() const { return tonkori::groups::mixerTracks (vs.edit) != shown; }
+
+    /** The mixer's timer (30 a second): the strips follow the session. */
+    void tick()
+    {
+        for (auto* s : strips) s->update();
+        if (master) master->update();
+        int trackSends = 0, busSends = 0;
+        for (auto* st : tracksBand.strips) trackSends = std::max (trackSends, st->numSends());
+        for (auto* st : busesBand.strips) busSends = std::max (busSends, st->numSends());
+        if (trackSends != tracksBandSends || busSends != busesBandSends) { tracksBandSends = trackSends; busesBandSends = busSends; resized(); }
+        if (++ticks % 15 == 0) attachMeters();        // twice a second: a track whose fader came back gets its meter again
+        refreshDisplays();
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds().reduced (12, 0).withTrimmedBottom (12);
+        topBar.setBounds (r.removeFromTop (44));
+        auto bar = topBar.getLocalBounds();
+        topDisplay.setBounds (bar.removeFromRight (200).withSizeKeepingCentre (200, 28));
+        r.removeFromTop (4);
+        const bool roomy = r.getWidth() >= 640;
+        controlRoom.setVisible (roomy);
+        sidebar.setVisible (roomy);
+        if (roomy)
+        {
+            auto column = r.removeFromRight (288);
+            r.removeFromRight (12);
+            const int crH = 14 + 22 + 100 + (loudness != nullptr ? 62 : 0) + 14;
+            controlRoom.setBounds (column.removeFromTop (crH));
+            column.removeFromTop (12);
+            sidebar.setBounds (column.removeFromTop (std::min (column.getHeight(), 330)));
+            layoutControlRoom();
+            layoutSidebar();
+        }
+        bandsView.setBounds (r);
+        layoutBands (r.getWidth() - (bandsView.isVerticalScrollBarShown() ? 8 : 0), r.getHeight());
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto& p = desk::current();
+        g.fillAll (desk::ground (p));
+        const desk::Pixels px (g);
+        // the top bar: its name, and a rule under it
+        auto bar = topBar.getBounds();
+        desk::drawText (g, "MIXER", bar.toFloat().withWidth (120.0f), desk::labelFont (12.0f).withExtraKerningFactor (0.02f), desk::inkOn (juce::Colour (p.text), desk::ground (p), p));
+        px.hline (g, (float) bar.getX(), (float) bar.getRight(), (float) bar.getBottom() - 1.0f, juce::Colour (p.line));
+        for (auto* panel : { &controlRoom, &sidebar })
+        {
+            if (! panel->isVisible()) continue;
+            const auto b = panel->getBounds().toFloat();
+            px.fillRounded (g, b, 8.0f, desk::band (p));
+            px.hline (g, b.getX() + 8.0f, b.getRight() - 8.0f, b.getY(), desk::tileLight (p, false));
+        }
+        if (controlRoom.isVisible())
+            desk::drawText (g, "CONTROL ROOM", controlRoom.getBounds().toFloat().reduced (12.0f, 0.0f).withTrimmedTop (8.0f).withHeight (18.0f), desk::labelFont (11.0f), desk::figureInk (p));
+        if (sidebar.isVisible())
+            for (auto& [text, y] : sideLabels)
+                desk::drawText (g, text, juce::Rectangle<float> ((float) sidebar.getX() + 12.0f, (float) (sidebar.getY() + y), 200.0f, 16.0f), desk::labelFont (10.0f), desk::scaleInk (p));
+    }
+
+    /** Hidden, the strips let go of plug-ins and sends that left their tracks (as the classic strips do). */
+    void letGoOfRemoved()
+    {
+        for (auto* st : strips) st->letGoOfRemoved();
+        if (master) master->letGoOfRemoved();
+    }
+
+    // for the robot
+    juce::Component& topBarRegion() { return topBar; }
+    desk::AzureDisplay& mainDisplay() { return roomDisplay; }
+    DeskBand& bandFor (DeskBand::Kind k) { return k == DeskBand::Kind::tracks ? tracksBand : k == DeskBand::Kind::buses ? busesBand : outputsBand; }
+    ChannelStrip* mainStrip() const { return master.get(); }
+    juce::OwnedArray<ChannelStrip>& allStrips() { return strips; }
+
+private:
+    ViewState& vs;
+    desk::MeterHub hub;
+    juce::Component topBar, controlRoom, sidebar;
+    desk::AzureDisplay topDisplay { "Faders show" }, roomDisplay { "Main" }, sideDisplay { "Mix and meters" };
+    std::unique_ptr<LoudnessMeter> loudness;
+    juce::Viewport bandsView;
+    juce::Component bandsColumn;
+    DeskBand tracksBand { DeskBand::Kind::tracks }, busesBand { DeskBand::Kind::buses }, outputsBand { DeskBand::Kind::outputs };
+    juce::OwnedArray<ChannelStrip> strips;
+    std::unique_ptr<ChannelStrip> master;
+    juce::Array<te::AudioTrack*> shown;
+    desk::DeskButton panLawBtn { "Pan law", "mixer.panLaw" }, rmsBtn { "RMS +3 dB", "mixer.rmsPlus3" }, oversBtn { "Overs 3", "mixer.overs" },
+                     wideBtn { "Wide", "mixer.wide" }, insertsBtn { "Fold inserts", "mixer.foldInserts" }, sendsBtn { "Fold sends", "mixer.foldSends" };
+    std::vector<std::pair<juce::String, int>> sideLabels;
+    int tracksBandSends = 0, busesBandSends = 0, ticks = 0;
+    juce::VBlankAttachment vblank { this, [this] { frame(); } };
+
+    juce::PropertiesFile& props() const { return vs.edit.engine.getPropertyStorage().getPropertiesFile(); }
+
+    void toggleBandFold (DeskBand& b)
+    {
+        if (b.autoFolded) { b.forceOpen = true; resized(); return; }          // folded for room: open it, and let the column scroll
+        b.forceOpen = false;
+        setOption (&b == &tracksBand ? Option::foldTracks : &b == &busesBand ? Option::foldBuses : Option::foldOutputs, ! b.folded);
+    }
+
+    void attachMeters()
+    {
+        for (auto* s : strips)
+            if (auto* t = s->getTrack())
+                s->getMeterView().setCore (hub.coreFor (*t));
+        if (master) master->getMeterView().setCore (hub.masterCore (vs.edit));
+    }
+
+    /** Once a display frame: every meter reads its core. */
+    void frame()
+    {
+        if (! isShowing()) return;
+        const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+        for (auto* s : strips) { s->getMeterView().display.rmsPlus3 = hub.rmsPlus3; s->getMeterView().frame (now); }
+        if (master) { master->getMeterView().display.rmsPlus3 = hub.rmsPlus3; master->getMeterView().frame (now); }
+    }
+
+    /** The bands in the height there is. The tracks' faders come first: from the full layout (200, 120 and 120
+        points of travel), the outputs shorten, then the buses, then the tracks to 136; then the outputs fold to a row
+        of meters, then the buses; then the tracks shorten to 64 and their inserts and sends fold. When even that is
+        too tall (a docked mixer), nothing folds for room: the strips stay whole and the column scrolls. A band folded
+        by hand stays folded. */
+    void layoutBands (int width, int height)
+    {
+        desk::StripSpec templ;
+        templ.insertsFolded = props().getBoolValue ("tkDeskFoldInserts", false);
+        templ.sendsFolded = props().getBoolValue ("tkDeskFoldSends", false);
+        templ.width = props().getBoolValue ("tkDeskWide", false) ? desk::StripWidth::wide : desk::StripWidth::normal;
+        struct Plan { int tracks, buses, outputs; bool foldOutputs, foldBuses, tight; };
+        static const Plan plans[] {
+            { 200, 120, 120, false, false, false }, { 200, 120, 64, false, false, false }, { 200, 88, 64, false, false, false },
+            { 168, 88, 64, false, false, false }, { 136, 88, 64, false, false, false }, { 136, 88, 64, true, false, false },
+            { 136, 88, 64, true, true, false }, { 112, 88, 64, true, true, false }, { 88, 88, 64, true, true, false },
+            { 64, 88, 64, true, true, false }, { 64, 88, 64, true, true, true } };
+        auto specFor = [&] (desk::StripKind k, int travel, bool tight)
+        {
+            auto s = templ;
+            s.kind = k;
+            s.faderTravel = travel;
+            s.recordable = k == desk::StripKind::track;
+            s.pan = s.pills = k != desk::StripKind::output;
+            s.sends = k == desk::StripKind::track ? tracksBandSends : k == desk::StripKind::bus ? busesBandSends : 0;
+            if (k != desk::StripKind::track) s.insertsFolded = true;          // a bus's and an output's inserts on one line
+            if (k == desk::StripKind::output) s.sendsFolded = true;
+            if (tight) { s.insertsFolded = true; s.sendsFolded = true; }
+            return s;
+        };
+        const bool handTracks = tracksBand.folded, handBuses = busesBand.folded, handOutputs = outputsBand.folded;
+        auto heightOf = [&] (const Plan& p)
+        {
+            busesBand.folded = handBuses || (p.foldBuses && ! busesBand.forceOpen);
+            outputsBand.folded = handOutputs || (p.foldOutputs && ! outputsBand.forceOpen);
+            int h = tracksBand.heightFor (specFor (desk::StripKind::track, p.tracks, p.tight)) + 12
+                    + outputsBand.heightFor (specFor (desk::StripKind::output, p.outputs, p.tight));
+            if (! busesBand.strips.isEmpty()) h += busesBand.heightFor (specFor (desk::StripKind::bus, p.buses, p.tight)) + 12;
+            return h;
+        };
+        // nothing fits (a docked mixer): nothing folds for room, the strips stay whole and the column scrolls
+        static const Plan scroll { 64, 64, 64, false, false, true };
+        const Plan* chosen = &scroll;
+        for (auto& p : plans) if (heightOf (p) <= height) { chosen = &p; break; }
+        heightOf (*chosen);                                  // the folds of the plan chosen
+        tracksBand.folded = handTracks;
+
+        int y = 0;
+        auto placeBand = [&] (DeskBand& b, desk::StripKind k, int travel)
+        {
+            const auto s = specFor (k, travel, chosen->tight);
+            const int h = b.heightFor (s);
+            b.setBounds (0, y, width, h);
+            b.place (s);
+            y += h + 12;
+        };
+        placeBand (tracksBand, desk::StripKind::track, chosen->tracks);
+        busesBand.setVisible (! busesBand.strips.isEmpty());
+        if (busesBand.isVisible()) placeBand (busesBand, desk::StripKind::bus, chosen->buses);
+        placeBand (outputsBand, desk::StripKind::output, chosen->outputs);
+        bandsColumn.setSize (width, y - 12);
+        // the band folds the plan made are not the hand's: what is kept is only what a click on Fold set
+        busesBand.autoFolded = busesBand.folded && ! handBuses;
+        outputsBand.autoFolded = outputsBand.folded && ! handOutputs;
+        busesBand.folded = handBuses;
+        outputsBand.folded = handOutputs;
+    }
+
+    void layoutControlRoom()
+    {
+        auto r = controlRoom.getLocalBounds().reduced (12, 0).withTrimmedTop (30);
+        roomDisplay.setBounds (r.removeFromTop (92));
+        r.removeFromTop (8);
+        if (loudness) loudness->setBounds (r.removeFromTop (56));
+    }
+
+    void layoutSidebar()
+    {
+        sideLabels.clear();
+        auto r = sidebar.getLocalBounds().reduced (12, 0);
+        r.removeFromTop (12);
+        sideDisplay.setBounds (r.removeFromTop (std::max (70, sideDisplay.idealHeight())));
+        r.removeFromTop (10);
+        sideLabels.push_back ({ "PAN LAW", r.getY() });
+        r.removeFromTop (18);
+        panLawBtn.setBounds (r.removeFromTop (22));
+        r.removeFromTop (10);
+        sideLabels.push_back ({ "METERS", r.getY() });
+        r.removeFromTop (18);
+        auto row = r.removeFromTop (22);
+        rmsBtn.setBounds (row.removeFromLeft (row.getWidth() / 2 - 3));
+        row.removeFromLeft (6);
+        oversBtn.setBounds (row);
+        r.removeFromTop (10);
+        sideLabels.push_back ({ "VIEW", r.getY() });
+        r.removeFromTop (18);
+        auto v = r.removeFromTop (22);
+        const int w = (v.getWidth() - 12) / 3;
+        wideBtn.setBounds (v.removeFromLeft (w)); v.removeFromLeft (6);
+        insertsBtn.setBounds (v.removeFromLeft (w)); v.removeFromLeft (6);
+        sendsBtn.setBounds (v);
+    }
+
+    void refreshSidebar()
+    {
+        panLawBtn.setButtonText (tonkori::panlaw::name (tonkori::panlaw::get (vs.edit)));
+        rmsBtn.setToggleState (hub.rmsPlus3, juce::dontSendNotification);
+        oversBtn.setButtonText ("Overs " + juce::String (hub.overSamples));
+        wideBtn.setToggleState (option (Option::wideStrips), juce::dontSendNotification);
+        insertsBtn.setToggleState (option (Option::foldInserts), juce::dontSendNotification);
+        sendsBtn.setToggleState (option (Option::foldSends), juce::dontSendNotification);
+        refreshDisplays();
+        repaint();
+    }
+
+    void refreshDisplays()
+    {
+        using Line = desk::AzureDisplay::Line;
+        const auto dot = juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 "));
+        topDisplay.setLines ({ Line { { { "FADERS  ", false }, { "MAIN MIX", false } }, false } });
+
+        // the Control Room: the main output, its level, the meters' reference; an over on the main output, reversed
+        juce::String level = desk::formatDb (master ? master->deskModel().faderDb : 0.0);
+        const bool over = master != nullptr && (master->getMeterView().display.overLit[0] || master->getMeterView().display.overLit[1]);
+        std::vector<desk::AzureDisplay::Run> first { { "MAIN" + dot + (master ? master->deskModel().route.toUpperCase().substring (0, 18) : juce::String()), false } };
+        if (over) first.push_back ({ "OVER", true });
+        const float ref = vs.meters != nullptr ? vs.meters->referenceDbfs : -18.0f;
+        roomDisplay.setLines ({ Line { first, false },
+                                Line { { { level + " dB", false } }, true },
+                                Line { { { "REF " + desk::formatDb (ref, 0) + " dBFS", false } }, false } });
+
+        const auto law = tonkori::panlaw::get (vs.edit);
+        const juce::String lawText = law == tonkori::panlaw::Law::linear ? "LINEAR"
+                                   : law == tonkori::panlaw::Law::minus3 ? desk::minusSign() + "3 dB" : law == tonkori::panlaw::Law::minus4point5 ? desk::minusSign() + "4.5 dB" : desk::minusSign() + "6 dB";
+        sideDisplay.setLines ({ Line { { { "MIX FOR" + dot + "MAIN", false } }, false },
+                                Line { { { "PAN LAW" + dot + lawText, false } }, false },
+                                Line { { { "RMS" + dot + (hub.rmsPlus3 ? "+3 dB ALIGNED" : "PLAIN"), false } }, false },
+                                Line { { { "OVERS" + dot + juce::String (hub.overSamples) + (hub.overSamples == 1 ? " SAMPLE" : " SAMPLES"), false } }, false } });
+    }
+
+    void showPanLawMenu()
+    {
+        juce::PopupMenu m;
+        const auto now = tonkori::panlaw::get (vs.edit);
+        for (auto l : { tonkori::panlaw::Law::linear, tonkori::panlaw::Law::minus3, tonkori::panlaw::Law::minus4point5, tonkori::panlaw::Law::minus6 })
+            m.addItem (1 + (int) l, tonkori::panlaw::name (l), true, l == now);
+        tonkori::ui::showMenu ("mixer.panLaw", m, juce::PopupMenu::Options().withTargetComponent (&panLawBtn), [safe = juce::Component::SafePointer<DeskLayout> (this)] (int r)
+        {
+            if (r <= 0 || safe == nullptr) return;
+            safe->vs.edit.getUndoManager().beginNewTransaction ("Pan law");
+            tonkori::panlaw::set (safe->vs.edit, (tonkori::panlaw::Law) (r - 1));
+            safe->refreshSidebar();
+        });
+    }
+
+    void showOversMenu()
+    {
+        juce::PopupMenu m;
+        for (int n = 1; n <= 10; ++n) m.addItem (n, juce::String (n) + (n == 1 ? " sample" : " samples") + " in a row", true, n == hub.overSamples);
+        tonkori::ui::showMenu ("mixer.overs", m, juce::PopupMenu::Options().withTargetComponent (&oversBtn), [safe = juce::Component::SafePointer<DeskLayout> (this)] (int r)
+        {
+            if (r > 0 && safe != nullptr) safe->setOverSamples (r);
+        });
+    }
+};
+
+//==============================================================================
+Mixer::Mixer (ViewState& v) : vs (v), panLawKeeper (std::make_unique<tonkori::panlaw::Keeper> (v.edit))
 {
     addBus.setButtonText ("+ Bus");
     addBus.setTooltip ("New bus (aux) track: an Aux Return you can send to or route tracks into");
@@ -1297,10 +2149,17 @@ Mixer::Mixer (ViewState& v) : vs (v)
     startTimerHz (30);
 }
 
+bool Mixer::deskOption (int o) const              { return deskView != nullptr && deskView->option ((DeskLayout::Option) o); }
+void Mixer::setDeskOption (int o, bool on)        { if (deskView != nullptr) deskView->setOption ((DeskLayout::Option) o, on); }
+int Mixer::deskOverSamples() const                { return deskView != nullptr ? deskView->overSamples() : 3; }
+void Mixer::setDeskOverSamples (int n)            { if (deskView != nullptr) deskView->setOverSamples (n); }
+juce::Component* Mixer::deskComponent() const     { return deskView.get(); }
+
 Mixer::~Mixer() = default;
 
 void Mixer::paint (juce::Graphics& g)
 {
+    if (deskView != nullptr) return;                   // the desk paints itself
     material::fill (g, *this, getLocalBounds(), colours::bg, colours::schemeName);
     if (relief::on())
     {
@@ -1338,6 +2197,25 @@ void Mixer::paintBadge (juce::Graphics& g)
 
 void Mixer::rebuild()
 {
+    // the desk unless the Classic Console is on: one or the other, never both
+    const bool wantDesk = ! vs.consoleView;
+    if (wantDesk)
+    {
+        channelStrips.clear();
+        master = nullptr;
+        shownConsole = vs.consoleView;
+        shown = tonkori::groups::mixerTracks (vs.edit);
+        viewport.setVisible (false);
+        addBus.setVisible (false);
+        if (deskView == nullptr) { deskView = std::make_unique<DeskLayout> (vs); addAndMakeVisible (*deskView); }
+        else deskView->rebuild();
+        resized();
+        repaint();
+        return;
+    }
+    deskView = nullptr;
+    viewport.setVisible (true);
+    addBus.setVisible (true);
     channelStrips.clear();
     shown = tonkori::groups::mixerTracks (vs.edit);       // a folded group shows its own strip only; basic folders none
     shownConsole = vs.consoleView;
@@ -1360,6 +2238,14 @@ void Mixer::rebuild()
 
 void Mixer::resized()
 {
+    if (deskView != nullptr)
+    {
+        // View > Text Size grows the whole desk: drawn larger, laid out in the same points
+        shownGrowth = tonkori::ui::desk::growth();
+        deskView->setTransform (juce::AffineTransform::scale (shownGrowth));
+        deskView->setBounds (0, 0, (int) std::ceil ((float) getWidth() / shownGrowth), (int) std::ceil ((float) getHeight() / shownGrowth));
+        return;
+    }
     auto r = getLocalBounds().withTrimmedTop (1);
     const int stripW = vs.consoleView ? measure::strip + 18 : measure::strip;     // 86, blue ladder; a long strip is 104
     if (master) master->setBounds (r.removeFromRight (measure::red[7] + 8).withTrimmedLeft (8));        // 113, red ladder: room for the VU
@@ -1380,10 +2266,13 @@ void Mixer::timerCallback()
         {
             for (auto* s : channelStrips) s->letGoOfRemoved();
             if (master) master->letGoOfRemoved();
+            if (deskView != nullptr) deskView->letGoOfRemoved();
         }
         return;
     }
     if (tonkori::groups::mixerTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
+    else if (deskView != nullptr && tonkori::ui::desk::growth() != shownGrowth) resized();
+    if (deskView != nullptr) { deskView->tick(); return; }
     for (auto* s : channelStrips) s->update();
     if (master) master->update();
     int ins = 0, sends = 0;
