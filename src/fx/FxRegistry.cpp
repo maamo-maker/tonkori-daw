@@ -48,6 +48,7 @@ namespace tonkori::fx
             { reverbInfo(),         makeReverb },
             { spaceInfo(),          makeSpace },
             { haloInfo(),           makeHalo },
+            { kelvinInfo(),         makeKelvin },
             { immersive::binauralInfo(), immersive::makeBinaural },
         };
         return list;
