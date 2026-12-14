@@ -82,7 +82,7 @@ namespace tonkori::ui
         }
 
     private:
-        enum class Stage { idle, make, play };
+        enum class Stage { idle, make, offline, play };
 
         te::Engine& engine;
         Host host;
@@ -135,8 +135,14 @@ namespace tonkori::ui
             if (stage == Stage::make)
             {
                 if (++ticks < 3) return;                                  // let the window say what it is doing first
+                // the offline part runs here, on the message thread, and the renderer lets the message loop run while it
+                // works: this timer must not start it again inside itself (it did, and each run made another session)
+                stage = Stage::offline;
+                run.setEnabled (false);
                 result = offline ? offline (&playing)
                                  : bench::runOffline (engine, folder, spec, renderLength, &playing);        // the session it opened is the one played
+                run.setEnabled (true);
+                if (stage != Stage::offline) return;                      // stopped meanwhile (the window closed)
                 auto* d = device();
                 result.device = d != nullptr ? d->getName() + ": " + juce::String (d->getCurrentBufferSizeSamples()) + " samples at "
                                                    + juce::String (d->getCurrentSampleRate() / 1000.0, 1) + " kHz" : juce::String();
