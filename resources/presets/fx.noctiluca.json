@@ -1,0 +1,198 @@
+{
+  "plugin": "fx.noctiluca",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Eighth Stutter",
+      "category": "Drums",
+      "description": "Rate an eighth, 250 ms at 120 BPM: hold Repeat for stutters, Reverse for a turn.",
+      "basis": "Hold-to-play performance effects (beat repeat, tape stop, filter sweeps); Tonkori's original set",
+      "tags": [
+        "stutter",
+        "repeat"
+      ],
+      "values": {
+        "rate": 2,
+        "depth": 70,
+        "tone": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Sixteenth Roll",
+      "category": "Drums",
+      "description": "Rate a sixteenth, 125 ms at 120 BPM: Repeat makes a roll, Pump a pulse.",
+      "basis": "Hold-to-play performance effects (beat repeat, tape stop, filter sweeps); Tonkori's original set",
+      "tags": [
+        "roll",
+        "sixteenth"
+      ],
+      "values": {
+        "rate": 1,
+        "depth": 70,
+        "tone": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Thirty-Second Buzz",
+      "category": "Creative",
+      "description": "Rate a thirty-second, 62.5 ms at 120 BPM: Repeat turns a note into a buzz.",
+      "basis": "Hold-to-play performance effects (beat repeat, tape stop, filter sweeps); Tonkori's original set",
+      "tags": [
+        "buzz",
+        "fast"
+      ],
+      "values": {
+        "rate": 0,
+        "depth": 80,
+        "tone": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Quarter Glitch",
+      "category": "Creative",
+      "description": "Rate a quarter, 500 ms at 120 BPM: Shuffle and Chop on the beat.",
+      "basis": "Hold-to-play performance effects (beat repeat, tape stop, filter sweeps); Tonkori's original set",
+      "tags": [
+        "glitch",
+        "beat"
+      ],
+      "values": {
+        "rate": 3,
+        "depth": 70,
+        "tone": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Half-Bar Hold",
+      "category": "Creative",
+      "description": "Rate half a bar, 1000 ms at 120 BPM: long Repeats, slow Sweeps.",
+      "basis": "Hold-to-play performance effects (beat repeat, tape stop, filter sweeps); Tonkori's original set",
+      "tags": [
+        "long",
+        "sweep"
+      ],
+      "values": {
+        "rate": 4,
+        "depth": 60,
+        "tone": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Bar Breakdown",
+      "category": "Creative",
+      "description": "Rate a bar, 2000 ms at 120 BPM: Sweep Down over four bars for a breakdown.",
+      "basis": "Hold-to-play performance effects (beat repeat, tape stop, filter sweeps); Tonkori's original set",
+      "tags": [
+        "breakdown",
+        "bar"
+      ],
+      "values": {
+        "rate": 5,
+        "depth": 75,
+        "tone": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Dark Throws",
+      "category": "Creative",
+      "description": "Tone dark: Throw echoes and Freezes sit behind the mix. Rate sets the echo's length.",
+      "basis": "Hold-to-play performance effects (beat repeat, tape stop, filter sweeps); Tonkori's original set",
+      "tags": [
+        "throw",
+        "dark"
+      ],
+      "values": {
+        "rate": 2,
+        "depth": 60,
+        "tone": -60,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Bright Spins",
+      "category": "Keys & Synths",
+      "description": "Tone bright and Depth high: Spin turns wide, Oct Up sparkles.",
+      "basis": "Hold-to-play performance effects (beat repeat, tape stop, filter sweeps); Tonkori's original set",
+      "tags": [
+        "spin",
+        "bright"
+      ],
+      "values": {
+        "rate": 1,
+        "depth": 90,
+        "tone": 50,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Gentle Pump",
+      "category": "Buses & Groups",
+      "description": "Rate a quarter, 500 ms at 120 BPM, shallow: Pump breathes with the beat.",
+      "basis": "Hold-to-play performance effects (beat repeat, tape stop, filter sweeps); Tonkori's original set",
+      "tags": [
+        "pump",
+        "gentle"
+      ],
+      "values": {
+        "rate": 3,
+        "depth": 35,
+        "tone": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Deep Crush",
+      "category": "Creative",
+      "description": "Depth full: Crush goes to 4 bits and a sixteenth of the rate. Hold briefly.",
+      "basis": "Hold-to-play performance effects (beat repeat, tape stop, filter sweeps); Tonkori's original set",
+      "tags": [
+        "crush",
+        "bits"
+      ],
+      "values": {
+        "rate": 2,
+        "depth": 100,
+        "tone": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Half Mix Tricks",
+      "category": "Starting Points",
+      "description": "Every pad at half Mix: the original stays under each trick.",
+      "basis": "Hold-to-play performance effects (beat repeat, tape stop, filter sweeps); Tonkori's original set",
+      "tags": [
+        "parallel",
+        "start"
+      ],
+      "values": {
+        "rate": 2,
+        "depth": 70,
+        "tone": 0,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Vocal Chops",
+      "category": "Vocals",
+      "description": "Rate a sixteenth, 125 ms at 120 BPM, a little bright: Chop and Repeat on a voice.",
+      "basis": "Hold-to-play performance effects (beat repeat, tape stop, filter sweeps); Tonkori's original set",
+      "tags": [
+        "vocal",
+        "chop"
+      ],
+      "values": {
+        "rate": 1,
+        "depth": 60,
+        "tone": 20,
+        "mix": 100
+      }
+    }
+  ]
+}
