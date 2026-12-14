@@ -336,6 +336,15 @@ namespace tonkori::fx::ui
             subtitle.setText (p.info.blurb, juce::dontSendNotification);
             subtitle.setFont (font (11.0f));
             subtitle.setColour (juce::Label::textColourId, col::textFaint);
+            if (p.info.titleTail.isNotEmpty())
+            {
+                // a long name: its tail under the name, one size down; the description moves to the tooltip
+                subtitle.setText (p.info.titleTail, juce::dontSendNotification);
+                subtitle.setFont (font (13.0f));
+                subtitle.setColour (juce::Label::textColourId, col::textDim);
+                subtitle.setTooltip (p.info.blurb);
+                title.setTooltip (p.info.blurb);
+            }
             addAndMakeVisible (subtitle);
 
             addAndMakeVisible (bypass);
@@ -410,7 +419,13 @@ namespace tonkori::fx::ui
             const auto mark = juce::Rectangle<float> (12.0f, 9.0f, markWidth - 8.0f, (float) headerHeight - 18.0f);
             tonkori::ui::drawPluginMark (g, mark.transformedBy (juce::AffineTransform::scale (scale)), col::text.withAlpha (0.82f),
                                          tonkori::ui::relief::on() ? tonkori::ui::relief::amount() : 0.0f);
+            // the processor's own emblem, if it has one, before its name
+            if (proc.info.emblem != nullptr && ! emblemBox.isEmpty())
+                proc.info.emblem (g, emblemBox.transformedBy (juce::AffineTransform::scale (scale)), col::text);
         }
+
+        /** Where the emblem is drawn, before the name (unscaled; empty for a processor without one). */
+        juce::Rectangle<float> emblemArea() const { return emblemBox; }
 
         static constexpr float markWidth = 48.0f;
 
@@ -435,7 +450,15 @@ namespace tonkori::fx::ui
             right.removeFromRight (6);
             layoutAt (channels, right.removeFromRight (72)); right.removeFromRight (6);
             layoutAt (bypass, right.removeFromRight (64)); right.removeFromRight (8);
-            layoutAt (title, right);
+            // an emblem goes before the name, centred on its line; the name (and a tail beneath it) move right by its width
+            int nameIndent = 0;
+            emblemBox = {};
+            if (proc.info.emblem != nullptr)
+            {
+                emblemBox = juce::Rectangle<float> (18.0f, 18.0f).withCentre ({ (float) right.getX() + 4.0f + 9.0f, (float) line1.getCentreY() });
+                nameIndent = 23;
+            }
+            layoutAt (title, right.withTrimmedLeft (nameIndent));
 
             // line 2: input / output gain on the right, the description on the left
             auto r2 = line2;
@@ -447,7 +470,7 @@ namespace tonkori::fx::ui
                 layoutAt (inKnob, r2.removeFromRight (gw)); r2.removeFromRight (4);
                 layoutAt (inOn, r2.removeFromRight (42).reduced (0, 2)); r2.removeFromRight (10);
             }
-            layoutAt (subtitle, r2);
+            layoutAt (subtitle, r2.withTrimmedLeft (nameIndent));
 
             layoutAt (*panel, juce::Rectangle<int> (0, headerHeight, W, proc.info.height));
         }
@@ -455,6 +478,7 @@ namespace tonkori::fx::ui
     private:
         Processor& proc;
         juce::Label title, subtitle;
+        juce::Rectangle<float> emblemBox;
         Toggle bypass, inOn, outOn;
         struct InlineGain : public juce::Component
         {

@@ -30,6 +30,11 @@ namespace tonkori::fx::kelvin
 {
     constexpr double pi = 3.14159265358979323846;
     constexpr double melt = 273.15, room = 293.15, boil = 373.15, maxK = 1.0e6;
+    /** The triple point of water (specially prepared ocean water, VSMOW): ice, liquid and vapor in equilibrium.
+        A landmark only: the DSP's boundary stays at melt, and 273.16 K is inside the transparent band. */
+    constexpr double triple = 273.16;
+    /** Exactly at the triple point: as a double, or as the float the temperature parameter carries. */
+    inline bool atTriplePoint (double T) { return T == triple || (float) T == (float) triple; }
     constexpr double logLo = -2.0, logSpan = 8.0;          // the scale: 0.01 K to 1,000,000 K (position 0 is 0 K)
     constexpr int latency = 32;                            // samples: the oversampler's two filters, 16 each
     constexpr int controlPeriod = 16;
@@ -59,7 +64,7 @@ namespace tonkori::fx::kelvin
         static const std::array<Phase, 6> p {{
             { "Absolute zero", 0.0, 0.0, "All motion stops. The last 2.5 seconds hold forever as a frozen loop." },
             { "Solid", 0.01, melt, "Ice modes ring. Sound travels slowly, so echoes stretch out and sustain; the image narrows and darkens." },
-            { "Liquid", melt, boil, "From 273.15 K to 293.15 K Kelvin is transparent, bit for bit. Above it, drift and space begin." },
+            { "Liquid", melt, boil, "From 273.15 K to 293.15 K the signal passes bit for bit. Above it, drift and space begin." },
             { "Gas", boil, 1.0e4, "Molecules scatter: drift, width and a diffuse room grow, and heat saturates the signal." },
             { "Plasma", 1.0e4, 1.0e5, "Atoms ionize: the waveform folds, ring sidebands appear and the room crackles." },
             { "Corona", 1.0e5, maxK, "Million-degree corona: bit depth collapses, hiss rises, the spectrum blows open." } }};
@@ -80,7 +85,7 @@ namespace tonkori::fx::kelvin
     inline const std::array<Landmark, 11>& landmarks()
     {
         static const std::array<Landmark, 11> l {{
-            { "Absolute zero", 0.0 }, { "Cosmic background", 2.725 }, { "Liquid nitrogen", 77.0 }, { "Ice melts", melt },
+            { "Absolute zero", 0.0 }, { "Cosmic background", 2.725 }, { "Liquid nitrogen", 77.0 }, { "Triple point", triple },
             { "Room", room }, { "Water boils", boil }, { "Candle flame", 1900.0 }, { "Tungsten lamp", 3200.0 },
             { "Sun's surface", 5772.0 }, { "Plasma", 1.0e4 }, { "Solar corona", maxK } }};
         return l;
