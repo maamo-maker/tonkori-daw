@@ -605,6 +605,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveStemsTests.inc"         // lane D: Tonkori Immersive stems (group 80)
 #include "ImmersiveSoakTests.inc"
 #include "ImmersiveBinauralTests.inc"       // lane D: phase 5, the binaural monitor (group 74)
+#include "PrecisionTests.inc"                // main line, 13 Dec: the precision policy, each choice null-tested (group 128)
 #include "ImmersiveFoldownTests.inc"
 #include "AmbisonicsTests.inc"
 #include "ImmersiveAmbiTests.inc"           // Build 55, main line: the ambisonic bed and B-format in and out (group 81)
@@ -1200,6 +1201,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[120] Room simulator and the Tonkori room library: the physics it rests on, each room's decay measured, presets and IR files" << std::endl;
                 roomsimtest::tests (dir);
+            }
+            if (all || only.contains ("128"))
+            {
+                std::cout << "[128] Precision policy: float buffers; 64-bit filters, feedback, oscillators, counters, convolution and sums, each choice null-tested at -140 dBFS" << std::endl;
+                precisiontest::tests (engine);
             }
             if (all || only.contains ("140"))
             {

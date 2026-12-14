@@ -117,7 +117,7 @@ namespace tonkori::fx
                             case 3: { const double v = x + g * delayed; wet = delayed - g * v; toLine = v; break; }             // all-pass
                             default: break;
                         }
-                        line.buf[(size_t) c][(size_t) line.pos] = (float) toLine;
+                        line.buf[(size_t) c][(size_t) line.pos] = toLine;
                         d[i] = (float) (x + (wet - x) * mix);
                     }
                     line.advance();
@@ -276,11 +276,11 @@ namespace tonkori::fx
                         auto* d = io.getWritePointer (c);
                         const double x = d[i];
                         double D, ref;
-                        if (tz) { D = dryDelay + depth * lfo; ref = dry.push (c, (float) x, dryDelay); }
+                        if (tz) { D = dryDelay + depth * lfo; ref = dry.push (c, x, dryDelay); }
                         else    { D = base + depth * 0.5 * (lfo + 1.0); ref = x; }
                         D = juce::jlimit (1.0, (double) line.size - 4.0, D);
                         const double wet = line.read (c, D);
-                        line.buf[(size_t) c][(size_t) line.pos] = (float) (x + fb * fbState[(size_t) c]);
+                        line.buf[(size_t) c][(size_t) line.pos] = x + fb * fbState[(size_t) c];
                         fbState[(size_t) c] = wet;
                         // classic: dry + swept copy (notches); through-zero: the swept copy is
                         // subtracted, so the sound cancels completely where the two delays cross

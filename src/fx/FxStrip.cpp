@@ -286,7 +286,7 @@ namespace tonkori::fx
                     // keep the delay when the limiter is off, so switching it does not move the audio
                     for (int i = 0; i < n; ++i)
                     {
-                        for (int c = 0; c < ch; ++c) data[c][i] = limiter.delay.push (c, data[c][i], limiter.latency());
+                        for (int c = 0; c < ch; ++c) data[c][i] = (float) limiter.delay.push (c, data[c][i], limiter.latency());
                         limiter.delay.advance();
                     }
                 }
