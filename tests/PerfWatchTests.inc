@@ -19,7 +19,7 @@ namespace perfwatchtest
             h.add (0, 0.0, 0.0, deadline);                                                // a window with no block (stopped) adds nothing
             check (h.columns().size() == 4 && std::abs (h.worstLoad() - 1.20) < 1.0e-9 && std::abs (h.meanLoad() - 0.30) < 1.0e-9 && h.blocks() == 100,
                    "Performance: the audio load is each window's mean and worst block against the deadline (mean 30 %, worst 120 %; an empty window adds nothing)");
-            const auto& c = h.columns().back();
+            const auto c = h.columns().empty() ? pf::AudioColumn() : h.columns().back();
             check (std::abs (c.worstLoad - 1.20) < 1.0e-9 && std::abs (c.meanLoad - 0.30) < 1.0e-9 && c.blocks == 25, "Performance: each column keeps its window's mean and worst");
             for (int i = 0; i < 400; ++i) h.add (10, 0.1e-3, 0.2e-3, deadline);
             check (h.columns().size() == 300 && h.worstLoad() < 0.16, "Performance: the chart keeps its last 300 windows (10 s at 30 a second), and the worst is of what it keeps");
