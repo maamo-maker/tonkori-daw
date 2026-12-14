@@ -71,7 +71,7 @@ near-duplicates).
 | Plug-ins | At least |
 |---|---|
 | Dynamics, EQ, reverb, delay, mastering, strips | 30 each (Graphic EQ, Match EQ, Limiter and De-esser 16 to 24) |
-| Creative and modulation (Halo, Flanger) | 24 |
+| Creative and modulation (Parhelion, Flanger) | 24 |
 | Stereo and spatial (MS Encoder, Spot Aligner, Imager, Binaural) | 16 |
 | Meters, generators, utilities | 8 where the controls allow, on delivery and alignment standards |
 | Whole chains (track presets in the library) | about 50: vocal chains, drum and mix buses, mastering, post |

@@ -76,8 +76,8 @@ namespace tonkori::loudness
         float peak = 0;
         std::array<Biquad, maxChannels> stage1, stage2;
         std::array<double, maxChannels> weights {};
-        std::vector<float> phases;                                    // factor x tapsPerPhase
-        std::array<std::array<float, 64>, maxChannels> history {};    // ring of last taps
+        std::vector<double> phases;                                   // factor x tapsPerPhase (64-bit: precision policy, group 128)
+        std::array<std::array<double, 64>, maxChannels> history {};   // ring of last taps
         std::array<int, maxChannels> histPos {};
 
         float truePeakSample (int ch, float x) noexcept;

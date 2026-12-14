@@ -618,7 +618,10 @@
       ]
     },
     {
-      "name": "Piano Pedal Halo",
+      "name": "Piano Pedal Ring",
+      "formerly": [
+        "Piano Pedal Halo"
+      ],
       "category": "Keys & Synths",
       "description": "A longer ring with sympathetic strings, as with the pedal down.",
       "basis": "Tonkori's original set",

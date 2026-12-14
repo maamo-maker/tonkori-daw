@@ -2,7 +2,7 @@
 // fx.reverb, fx.space, fx.halo, immersive.binaural; docs/presets/RESEARCH-time-space.md). Every number a description
 // states is measured on the processor with that preset loaded, within 10 %: "Decay X s" (mid-frequency T30 of the wet
 // sound, ISO 3382), "pre-delay Y ms" (its onset), "Cut off Z ms" (where a gated response ends), "Swells for X s" (a
-// reversed response's peak), "Rings for X s" (Halo's strings), "Room decay X s" (the Binaural room alone); the
+// reversed response's peak), "Rings for X s" (Parhelion's strings), "Room decay X s" (the Binaural room alone); the
 // Binaural LFE level and a frozen tail too. Nothing reaches 0 dBFS on the reference loops (each at -1 dBFS); each
 // processor has its count. The Binaural processor's new Room and LFE controls change nothing at their defaults.
 
@@ -482,7 +482,7 @@ namespace presetspacetest
         const std::pair<const char*, int> wanted[] { { "fx.reverb", 30 }, { "fx.space", 30 }, { "fx.halo", 24 }, { "immersive.binaural", 16 } };
         juce::StringArray short_;
         for (auto& [id, n] : wanted) if (count[id] < n) short_.add (juce::String (id) + " " + juce::String (count[id]) + " of " + juce::String (n));
-        check (short_.isEmpty(), "Rooms family presets: Reverb and Space at least 30 each, Halo 24, Binaural 16 (" + juce::String (count["fx.reverb"]) + ", "
+        check (short_.isEmpty(), "Rooms family presets: Reverb and Space at least 30 each, Parhelion 24, Binaural 16 (" + juce::String (count["fx.reverb"]) + ", "
                                  + juce::String (count["fx.space"]) + ", " + juce::String (count["fx.halo"]) + ", " + juce::String (count["immersive.binaural"]) + ")"
                                  + (short_.isEmpty() ? juce::String() : ": short: " + short_.joinIntoString (", ")));
 
