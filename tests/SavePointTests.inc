@@ -114,5 +114,74 @@ namespace savepointtest
             tracker.poll (*edit);
             check (edit->hasChangedSinceSaved(), "A plug-in setting moved since the save: edited");
         }
+
+        // ===== the owner, 14 Dec: Save still came back by itself after saving. Many plug-ins tell the host something
+        // changed when nothing did (as their window opens, a general refresh, a knob touched and let go where it was);
+        // the engine counted each one as an edit half a second later. A report counts only if the plug-in's settings
+        // now differ from those saved.
+        {
+            sp::Watch watch (*edit);
+            auto proc = tonkori::fx::create ("eq.parametric");
+            juce::PluginDescription d;
+            if (proc != nullptr) proc->fillInPluginDescription (d);
+            auto plug = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+            te::getAudioTracks (*edit)[1]->pluginList.insertPlugin (plug, 0, nullptr);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+            auto* ext = dynamic_cast<te::ExternalPlugin*> (plug.get());
+            auto* inst = ext != nullptr ? ext->getAudioPluginInstance() : nullptr;
+            auto* prm = inst != nullptr ? inst->getParameters()[1] : nullptr;
+            auto* builtIn = dynamic_cast<tonkori::fx::Processor*> (inst);
+            auto saveNow = [&]
+            {
+                {
+                    sp::Watch::Quiet quiet (&watch);
+                    te::EditFileOperations (*edit).save (true, true, false);
+                }
+                tracker.noteSaved (*edit);
+                settle (*edit);
+            };
+            auto reportNothing = [&]
+            {
+                inst->updateHostDisplay();                                     // every flag set: what a bare refresh sends
+                prm->sendValueChangedMessageToListeners (prm->getValue());     // the value it already had
+                prm->beginChangeGesture();
+                prm->endChangeGesture();
+            };
+            auto afterEngine = [&]
+            {
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (900);   // past the engine's half-second wait
+                tracker.poll (*edit);
+            };
+            if (inst == nullptr || prm == nullptr || builtIn == nullptr)
+                check (false, "Plug-in reports: the plug-in did not load");
+            else
+            {
+                // how it was: with nothing deciding, the engine counts the reports as an edit
+                saveNow();
+                tracker.detach (*edit);
+                reportNothing();
+                afterEngine();
+                check (edit->hasChangedSinceSaved(), "Plug-in reports, the cause: without the check, a plug-in's report that changed nothing marks the session edited");
+
+                tracker.attach (*edit);
+                saveNow();
+                reportNothing();
+                afterEngine();
+                check (! edit->hasChangedSinceSaved() && ! sp::fileMenu (edit->hasChangedSinceSaved(), true).save,
+                       "A plug-in's reports that changed nothing (a refresh, its value sent again, a knob touched and let go): still clean, Save greyed");
+
+                prm->setValueNotifyingHost (prm->getValue() > 0.5f ? 0.2f : 0.8f);
+                afterEngine();
+                check (edit->hasChangedSinceSaved(), "A setting moved in the plug-in's window: edited, Save available");
+
+                saveNow();
+                check (! edit->hasChangedSinceSaved(), "Saved again: clean");
+                builtIn->apvts.state.setProperty ("channelMask", (juce::int64) 1, nullptr);   // a setting with no knob
+                inst->updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged (true));
+                afterEngine();
+                check (edit->hasChangedSinceSaved(), "A setting without a knob changed and reported: edited, Save available");
+            }
+            tracker.detach (*edit);
+        }
     }
 }

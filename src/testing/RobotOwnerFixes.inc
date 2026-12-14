@@ -124,6 +124,83 @@
     S ("Undo back to the saved point: clean, Save greyed", [this] { invoke (Cmd::undo); },
        [this, saveActive] { return ! edit()->hasChangedSinceSaved() && ! saveActive() ? juce::String() : juce::String ("still edited after undoing back to the saved point"); }, 800);
 
+    // The owner, 14 Dec: "the save function still doesn't seem to get greyed out when the save has been done". With
+    // plug-ins on the tracks it came back by itself: many plug-ins tell the host something changed when nothing did
+    // (as their window opens, a general refresh, a knob touched and let go where it was), and the engine counted each
+    // as an edit half a second later. Now a report counts only if the plug-in's settings differ from those saved.
+    auto robotPlugin = std::make_shared<te::Plugin::Ptr>();
+    auto robotInstance = [robotPlugin]() -> juce::AudioPluginInstance*
+    {
+        if (auto* ext = dynamic_cast<te::ExternalPlugin*> (robotPlugin->get())) return ext->getAudioPluginInstance();
+        return nullptr;
+    };
+    S ("A plug-in on a track, its window open, then File > Save: Save greys and stays greyed", [this, robotPlugin]
+       {
+           auto proc = tonkori::fx::create ("eq.parametric");
+           juce::PluginDescription d;
+           if (proc != nullptr) proc->fillInPluginDescription (d);
+           if (auto* t = tracks().getFirst())
+               if (auto pl = edit()->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
+               {
+                   t->pluginList.insertPlugin (pl, 0, nullptr);
+                   *robotPlugin = pl;
+                   pl->showWindowExplicitly();
+               }
+           juce::Timer::callAfterDelay (500, [this] { invoke (Cmd::save); });
+       },
+       [this, saveActive, robotPlugin]
+       {
+           if (*robotPlugin == nullptr) return juce::String ("no plug-in");
+           return edit()->hasChangedSinceSaved() || saveActive() ? juce::String ("edited again after Save, with a plug-in window open") : juce::String();
+       }, 2600);
+    S ("The plug-in reports changes it did not make (a refresh, a value sent again, a knob touched and let go): Save stays greyed",
+       [robotInstance]
+       {
+           if (auto* inst = robotInstance())
+           {
+               inst->updateHostDisplay();                                           // every flag set: what a bare refresh sends
+               if (auto* prm = inst->getParameters()[1])
+               {
+                   prm->sendValueChangedMessageToListeners (prm->getValue());       // the value it already had
+                   prm->beginChangeGesture();
+                   prm->endChangeGesture();
+               }
+           }
+       },
+       [this, saveActive, robotInstance]
+       {
+           if (robotInstance() == nullptr) return juce::String ("no plug-in");
+           return edit()->hasChangedSinceSaved() || saveActive() ? juce::String ("a report that changed nothing marked the session edited") : juce::String();
+       }, 2000);
+    S ("A setting moved in the plug-in's window: Save is available", [robotInstance]
+       {
+           if (auto* inst = robotInstance())
+               if (auto* prm = inst->getParameters()[1]) prm->setValueNotifyingHost (prm->getValue() > 0.5f ? 0.2f : 0.8f);
+       },
+       [saveActive] { return saveActive() ? juce::String() : juce::String ("Save is greyed after a plug-in setting moved"); }, 2000);
+    auto beforeSaveAs = std::make_shared<juce::File>();
+    S ("File > Save As: the copy is now the session, and Save greys and stays greyed", [this, beforeSaveAs]
+       {
+           *beforeSaveAs = tonkori::session::editFile (*edit());
+           mc.saveSessionAsFile (tonkori::session::editFile (*edit()).getSiblingFile ("Robot Save As" + tonkori::session::extension));
+       },
+       [this, saveActive]
+       {
+           if (tonkori::session::editFile (*edit()).getFileNameWithoutExtension() != "Robot Save As") return juce::String ("still on the old file");
+           return edit()->hasChangedSinceSaved() || saveActive() ? juce::String ("edited after Save As") : juce::String();
+       }, 2500);
+    S ("The plug-in taken off and the session saved back where it was", [this, robotPlugin, original = beforeSaveAs]
+       {
+           if (*robotPlugin != nullptr) { (*robotPlugin)->hideWindowForShutdown(); (*robotPlugin)->deleteFromParent(); robotPlugin->reset(); }
+           const auto copy = tonkori::session::editFile (*edit());
+           if (*original != juce::File()) mc.saveSessionAsFile (*original);
+           if (copy != *original) copy.deleteFile();
+       },
+       [this, saveActive]
+       {
+           return edit()->hasChangedSinceSaved() || saveActive() ? juce::String ("edited after saving back") : juce::String();
+       }, 2000);
+
     S ("View > Collapse All Tracks: every track one thin row", [this] { invoke (Cmd::collapseAllTracks); },
        [this] { return tonkori::heights::allCollapsed (*edit()) ? juce::String() : juce::String ("not every track is collapsed"); }, 800);
     S ("Collapse All Tracks again: each back to its own height", [this] { invoke (Cmd::collapseAllTracks); },

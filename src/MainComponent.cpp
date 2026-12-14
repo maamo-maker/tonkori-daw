@@ -892,6 +892,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     edit = std::move (next);
     savePoint.forget();                                            // taken once the new session settles, clean
     saveWatch = std::make_unique<tonkori::savepoint::Watch> (*edit);
+    savePoint.attach (*edit);                                      // a plug-in's report counts only if its settings changed
 
     edit->playInStopEnabled = true;
     edit->getTransport().addChangeListener (this);
@@ -1345,7 +1346,10 @@ bool MainComponent::saveSessionAsFile (const juce::File& f)
     const auto previousRetriever = edit->editFileRetriever;
     edit->editFileRetriever = [f] { return f; };
     bool ok = false;
-    te::EditFileOperations (*edit).save (true, true, false, [&ok] (bool r) { ok = r; });   // synchronous without a project
+    {
+        tonkori::savepoint::Watch::Quiet quiet (saveWatch.get());  // what the save writes is not an edit
+        te::EditFileOperations (*edit).save (true, true, false, [&ok] (bool r) { ok = r; });   // synchronous without a project
+    }
     if (! ok || ! f.existsAsFile())
     {
         edit->editFileRetriever = previousRetriever;
@@ -1353,6 +1357,8 @@ bool MainComponent::saveSessionAsFile (const juce::File& f)
             "Couldn't write " + f.getFullPathName() + ". You are still working on " + current.getFileName() + ".");
         return false;
     }
+    savePoint.noteSaved (*edit);                                   // the copy is the session now, saved: Save greys
+    updateWindowTitle();
     tonkori::platform::showFileExtension (f.getFullPathName().toStdString());
     noteRecentSession (f);
     tonkori::safety::markRunning (f);

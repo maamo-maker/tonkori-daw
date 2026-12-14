@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include <optional>
+#include <map>
 #include <cstring>
 
 namespace te = tracktion;
@@ -119,14 +120,68 @@ namespace tonkori::savepoint
         void valueTreeChildOrderChanged (juce::ValueTree& p, int, int) override           { touched (p); }
     };
 
+    inline juce::uint64 hashOf (const juce::String& s)
+    {
+        juce::uint64 h = 1469598103934665603ull;
+        for (auto p = s.toRawUTF8(); *p != 0; ++p) { h ^= (juce::uint8) *p; h *= 1099511628211ull; }
+        return h;
+    }
+
+    /** Each hosted plug-in's settings as the session holds them (what the last save wrote, or what was opened). */
+    inline std::map<te::EditItemID, juce::uint64> savedSettings (const te::Edit& e)
+    {
+        std::map<te::EditItemID, juce::uint64> m;
+        for (auto* p : te::getAllPlugins (e, true))
+            if (dynamic_cast<te::ExternalPlugin*> (p) != nullptr)
+                m[p->itemID] = hashOf (p->state[te::IDs::state].toString());
+        return m;
+    }
+
+    /** A hosted plug-in's settings now, in the form a save writes them; nothing if it can't be asked. */
+    inline std::optional<juce::uint64> settingsNow (te::ExternalPlugin& p)
+    {
+        auto* pi = p.getAudioPluginInstance();
+        if (pi == nullptr) return {};
+        juce::MemoryBlock chunk;
+        if (! p.guarded ("saving its state", [&] { pi->getStateInformation (chunk); })) return {};
+        return hashOf (chunk.getSize() > 0 ? chunk.toBase64Encoding() : juce::String());
+    }
+
     /** Keeps the saved point of one session. */
     struct Tracker
     {
         std::optional<juce::uint64> saved, savedParameters;
+        std::map<te::EditItemID, juce::uint64> savedPlugins;
 
-        void noteSaved (te::Edit& e)  { saved = fingerprint (e); savedParameters = parameters (e); e.resetChangedStatus(); }
-        void noteClean (te::Edit& e)  { saved = fingerprint (e); savedParameters = parameters (e); }
-        void forget()                 { saved.reset(); savedParameters.reset(); }
+        void noteSaved (te::Edit& e)  { noteClean (e); e.resetChangedStatus(); }
+        void noteClean (te::Edit& e)  { saved = fingerprint (e); savedParameters = parameters (e); savedPlugins = savedSettings (e); }
+        void forget()                 { saved.reset(); savedParameters.reset(); savedPlugins.clear(); }
+
+        /** The owner, 14 Dec: Save came back by itself after saving. Many plug-ins tell the host something changed when
+            nothing did (as their window opens, a general refresh, a knob touched and let go where it was), and the
+            engine counted each report as an edit half a second later. Now it asks this first: a report counts only if
+            the plug-in's settings differ from those saved. */
+        bool reportsMatter (te::Edit& e, const juce::Array<te::EditItemID>& ids)
+        {
+            if (e.hasChangedSinceSaved() || ! saved) return true;        // edited already, or no saved point yet: nothing to decide
+            for (auto id : ids)
+            {
+                const auto plugin = te::findPluginForID (e, id);
+                auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get());
+                if (ext == nullptr) return true;                           // gone, or not one whose settings can be read
+                const auto was = savedPlugins.find (id);
+                const auto now = settingsNow (*ext);
+                if (was == savedPlugins.end() || ! now || *now != was->second) return true;
+            }
+            return false;
+        }
+
+        /** The engine asks reportsMatter before a plug-in's report marks the session edited. */
+        void attach (te::Edit& e)
+        {
+            e.pluginReportsChangedSomething = [this, &e] (const juce::Array<te::EditItemID>& ids) { return reportsMatter (e, ids); };
+        }
+        void detach (te::Edit& e) { e.pluginReportsChangedSomething = nullptr; }
 
         /** Now and then while the session is clean: a plug-in setting moved since the save marks it edited. */
         void poll (te::Edit& e)
