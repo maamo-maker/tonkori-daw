@@ -290,3 +290,4 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Track heights as Live: selected together, Option all, Collapse All | LV | ✓ (owner's fixes, 13 Dec, tested) |
 | Tools on first letters (S R G T F C A); trim, fade, cut, menu edits on all selected clips | LV | ✓ (owner's fixes, 13 Dec, tested) |
 | About window: the tree, TONKORI, version, credit, copyright and the trademark notice (Tonkori DAW > About Tonkori DAW); trademark owner set once; product names cleared before they enter code (docs/TRADEMARKS.md) | all | ✓ (trademarks, tested: groups 142, 143) |
+| Dry/Wet on every effect, 0 to 100%, the dry signal lined up with the effect's latency, ramped, automatable as a lane or a clip envelope (Tonkori DAW > the effect's window; Automation > Dry/Wet Lanes) | AL | ✓ (14 Dec, self-test group 144) |

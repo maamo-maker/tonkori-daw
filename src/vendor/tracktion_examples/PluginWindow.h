@@ -11,6 +11,68 @@ inline bool isDPIAware (te::Plugin&)
 }
 
 //==============================================================================
+/** Tonkori: the effect's Dry/Wet in the header of its window, as Ableton has on every device (the owner, 14 Dec).
+    A knob and its percentage; dragging it is a gesture, so Touch and Latch record it; double-click returns to 100%. */
+struct DryWetBar : public juce::Component, private juce::Timer
+{
+    static constexpr int height = 30;
+
+    explicit DryWetBar (te::AutomatableParameter& p) : param (&p)
+    {
+        setComponentID ("plugin.drywet.bar");
+        knob.setComponentID ("plugin.drywet");
+        knob.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        knob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        knob.setRange (0.0, 1.0, 0.0);
+        knob.setDoubleClickReturnValue (true, 1.0);
+        knob.setTooltip ("Dry/Wet: how much of the effect you hear. 100% is the effect alone; drag, or double-click for 100%");
+        knob.setValue (param->getCurrentValue(), juce::dontSendNotification);
+        knob.onDragStart = [this] { param->parameterChangeGestureBegin(); };
+        knob.onDragEnd = [this] { param->parameterChangeGestureEnd(); };
+        knob.onValueChange = [this]
+        {
+            param->setParameter ((float) knob.getValue(), juce::sendNotification);
+            repaint();
+        };
+        addAndMakeVisible (knob);
+        startTimerHz (15);
+    }
+
+    float value() const { return param->getCurrentValue(); }
+
+    void paint (juce::Graphics& g) override
+    {
+        namespace c = tonkori::ui::colours;
+        g.fillAll (c::panel);
+        g.setColour (c::line);
+        g.fillRect (0, getHeight() - 1, getWidth(), 1);
+        g.setColour (c::textDim);
+        g.setFont (tonkori::ui::font (11.5f, true));
+        g.drawText ("Dry/Wet", juce::Rectangle<int> (10, 0, 60, getHeight()), juce::Justification::centredLeft);
+        g.setColour (c::text);
+        g.setFont (tonkori::ui::font (11.5f));
+        g.drawText (param->getCurrentValueAsString(), juce::Rectangle<int> (knob.getRight() + 6, 0, 48, getHeight()), juce::Justification::centredLeft);
+    }
+
+    void resized() override { knob.setBounds (70, (getHeight() - 24) / 2, 24, 24); }
+
+private:
+    te::AutomatableParameter::Ptr param;
+    juce::Slider knob;
+    float shown = -1.0f;
+
+    void timerCallback() override
+    {
+        // automation, an undo or a remote moved it: the knob follows (unless it is being turned)
+        const float v = param->getCurrentValue();
+        if (v == shown || knob.isMouseButtonDown()) return;
+        shown = v;
+        knob.setValue (v, juce::dontSendNotification);
+        repaint();
+    }
+};
+
+//==============================================================================
 struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
 {
     AudioProcessorEditorContentComp (te::ExternalPlugin& plug) : plugin (plug)
@@ -28,6 +90,12 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
             }
         }
 
+        if (plugin.hasDryWet() && plugin.dryWetMix != nullptr)
+        {
+            mixBar = std::make_unique<DryWetBar> (*plugin.dryWetMix);
+            addAndMakeVisible (*mixBar);
+        }
+
         resizeToFitEditor (true);
     }
 
@@ -43,8 +111,10 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
 
     void resized() override
     {
+        auto r = getLocalBounds();
+        if (mixBar != nullptr) mixBar->setBounds (r.removeFromTop (DryWetBar::height));
         if (editor != nullptr)
-            editor->setBounds (getLocalBounds());
+            editor->setBounds (r.withWidth (editor->getWidth()));
     }
 
     void childBoundsChanged (Component* c) override
@@ -59,11 +129,13 @@ struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
     void resizeToFitEditor (bool force = false)
     {
         if (force || ! allowWindowResizing())
-            setSize (jmax (8, editor != nullptr ? editor->getWidth() : 0), jmax (8, editor != nullptr ? editor->getHeight() : 0));
+            setSize (jmax (mixBar != nullptr ? 180 : 8, editor != nullptr ? editor->getWidth() : 0),
+                     jmax (8, editor != nullptr ? editor->getHeight() : 0) + (mixBar != nullptr ? DryWetBar::height : 0));
     }
 
     te::ExternalPlugin& plugin;
     std::unique_ptr<AudioProcessorEditor> editor;
+    std::unique_ptr<DryWetBar> mixBar;          // Tonkori: the effect's Dry/Wet, above its own window
 
     AudioProcessorEditorContentComp() = delete;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioProcessorEditorContentComp)

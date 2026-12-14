@@ -15,6 +15,7 @@
 #include "model/ClipProcess.h"
 #include "ui/ProcessPanel.h"
 #include "ui/About.h"
+#include "ui/AutomationMenu.h"
 #include "ui/ContentBrowserWindow.h"
 #include "ui/ReferenceStrip.h"
 #include "ui/ImmersiveMonitorWindow.h"

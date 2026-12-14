@@ -62,10 +62,10 @@
 +            if (dryWetDelay.getNumChannels() != chans || dryWetDelayLength != latencySamples)
 +            {
 +                dryWetDelay.setSize (chans, juce::jmax (1, latencySamples));
-+                dryWetDelay.clear();
 +                dryWetDelayLength = juce::jmax (0, latencySamples);
-+                dryWetDelayPos = 0;
 +            }
++            dryWetDelay.clear();                // each start (playback, a render) begins with silence, as the plug-in does
++            dryWetDelayPos = 0;
 +            dryWetLast = hasDryWet() ? juce::jlimit (0.0f, 1.0f, dryWetMix->getCurrentValue()) : 1.0f;
 +        }
 +

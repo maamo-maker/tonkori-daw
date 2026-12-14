@@ -201,6 +201,90 @@
            return edit()->hasChangedSinceSaved() || saveActive() ? juce::String ("edited after saving back") : juce::String();
        }, 2000);
 
+    // Dry/Wet on every effect (the owner, 14 Dec: "control the mix intensity of the effect in the timeline ... automate
+    // it"): a knob in the effect's window header, its percentage on the insert slot, a lane from the right-click menu
+    auto dwPlugin = std::make_shared<te::Plugin::Ptr>();
+    auto dwParam = [dwPlugin]() -> te::AutomatableParameter*
+    {
+        return *dwPlugin != nullptr ? tonkori::automation::dryWetOf (**dwPlugin) : nullptr;
+    };
+    S ("An effect's window: Dry/Wet in its header, at 100%", [this, dwPlugin]
+       {
+           auto proc = tonkori::fx::create ("eq.parametric");
+           juce::PluginDescription d;
+           if (proc != nullptr) proc->fillInPluginDescription (d);
+           if (auto* t = tracks().getFirst())
+               if (auto pl = edit()->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
+               {
+                   t->pluginList.insertPlugin (pl, 0, nullptr);
+                   *dwPlugin = pl;
+                   pl->showWindowExplicitly();
+               }
+       },
+       [dwParam]
+       {
+           auto knobs = allById ("plugin.drywet");
+           if (dwParam() == nullptr) return juce::String ("the effect has no Dry/Wet");
+           if (knobs.isEmpty() || ! knobs.getFirst()->isShowing()) return juce::String ("no Dry/Wet knob in the window's header");
+           auto* s = dynamic_cast<juce::Slider*> (knobs.getFirst());
+           return s != nullptr && std::abs (s->getValue() - 1.0) < 1.0e-6 && dwParam()->getCurrentValueAsString() == "100%"
+                      ? juce::String() : juce::String ("not at 100%");
+       }, 1500);
+    S ("The Dry/Wet knob turned to 40%: the insert slot reads 40%", [dwParam]
+       {
+           auto knobs = allById ("plugin.drywet");
+           if (auto* s = knobs.isEmpty() ? nullptr : dynamic_cast<juce::Slider*> (knobs.getFirst()))
+           {
+               s->onDragStart();
+               s->setValue (0.4, juce::sendNotificationSync);
+               s->onDragEnd();
+           }
+       },
+       [dwParam, dwPlugin]
+       {
+           if (dwParam() == nullptr || std::abs (dwParam()->getCurrentValue() - 0.4f) > 1.0e-4f) return juce::String ("Dry/Wet did not move to 40%");
+           juce::Array<tonkori::ui::InsertSlot*> slots;
+           auto& desktop = juce::Desktop::getInstance();
+           for (int i = 0; i < desktop.getNumComponents(); ++i) collectSlots (desktop.getComponent (i), slots);
+           for (auto* sl : slots)
+               if (sl->getPlugin() == dwPlugin->get() && std::abs (sl->shownDryWet() - 0.4f) < 1.0e-3f) return juce::String();
+           return juce::String ("no insert slot shows 40%");
+       }, 1000);
+    S ("Edit > Undo: Dry/Wet back to 100%", [this] { invoke (Cmd::undo); },
+       [dwParam] { return dwParam() != nullptr && std::abs (dwParam()->getCurrentValue() - 1.0f) < 1.0e-4f ? juce::String() : juce::String ("still not 100%"); }, 800);
+    S ("Right-click the track > Automation > Dry/Wet Lanes > the effect: its Dry/Wet lane shows", [this, dwPlugin]
+       {
+           auto* t = tracks().getFirst();
+           if (t == nullptr || *dwPlugin == nullptr) return;
+           juce::PopupMenu m;
+           tonkori::ui::addAutomationMenu (m, *mc.view, *t);
+           std::function<bool (const juce::PopupMenu&, bool)> pick = [&] (const juce::PopupMenu& menu, bool inside)
+           {
+               for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+               {
+                   auto& item = it.getItem();
+                   if (item.subMenu != nullptr && pick (*item.subMenu, inside || item.text == "Dry/Wet Lanes")) return true;
+                   if (inside && item.text == (*dwPlugin)->getName() && item.action) { item.action(); return true; }
+               }
+               return false;
+           };
+           pick (m, false);
+       },
+       [this, dwParam]
+       {
+           auto* t = tracks().getFirst();
+           return t != nullptr && dwParam() != nullptr && tonkori::automation::lanes (*t).contains (dwParam()) ? juce::String()
+                                                                                                  : juce::String ("no Dry/Wet lane");
+       }, 800);
+    S ("The effect taken off, its lane with it, and the session saved", [this, dwPlugin]
+       {
+           if (auto* t = tracks().getFirst())
+               if (auto* p = tonkori::automation::dryWetOf (**dwPlugin)) tonkori::automation::show (*t, *p, false);
+           if (*dwPlugin != nullptr) { (*dwPlugin)->hideWindowForShutdown(); (*dwPlugin)->deleteFromParent(); dwPlugin->reset(); }
+           invoke (Cmd::save);
+       },
+       [this] { return edit()->hasChangedSinceSaved() ? juce::String ("edited after the save") : juce::String(); }, 1500);
+
     S ("View > Collapse All Tracks: every track one thin row", [this] { invoke (Cmd::collapseAllTracks); },
        [this] { return tonkori::heights::allCollapsed (*edit()) ? juce::String() : juce::String ("not every track is collapsed"); }, 800);
     S ("Collapse All Tracks again: each back to its own height", [this] { invoke (Cmd::collapseAllTracks); },
