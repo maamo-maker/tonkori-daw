@@ -5,7 +5,8 @@ Docs only. Nothing here is built until the owner chooses (section 5). Read again
 ## 1. What is there today
 
 Window > Assistant (`src/ui/AssistantPanel.h`), Settings > AI, `src/ai/AiCore.h` (the conversation, no dependency on
-the DAW), `src/ai/AiDawTools.h` (the DAW's tools), `src/ai/AiPlatform.cpp` (HTTPS and the keychain).
+the DAW), `src/ai/AiDawTools.h` (the DAW's tools), `MainComponent::assistantTools` (three more that measure and
+export), `src/ai/AiPlatform.cpp` (HTTPS and the keychain).
 
 **Four modes, each a step down in what AI may touch.**
 
@@ -27,12 +28,15 @@ the DAW), `src/ai/AiDawTools.h` (the DAW's tools), `src/ai/AiPlatform.cpp` (HTTP
 - A failed exchange leaves nothing half-told in the history. Results over 20,000 characters are cut.
 - Every change is one Undo step.
 
-**The tools (20).**
+**The tools (23).**
 
-- Read: `session_overview`, `plugin_parameters`, `track_clips`, `midi_notes`.
+- Read: `session_overview`, `plugin_parameters`, `track_clips`, `midi_notes`, `measure_mix` (loudness, true peak,
+  loudness range, correlation and ten octave bands of the loop or the session, measured on this Mac; numbers only),
+  `propose_master` (the chain Local's mastering assistant would propose for a target).
 - Change: `set_track` (name, fader, pan, mute, solo), `add_insert`, `set_plugin_parameter`, `bypass_insert`,
   `add_marker`, `set_clip` (start, length, name, gain, fades, mute), `split_clip`, `add_track` (or a bus),
-  `set_send`, `set_loop`, `transport`, `add_midi_note`, `transpose_midi_clip`.
+  `set_send`, `set_loop`, `transport`, `add_midi_note`, `transpose_midi_clip`, `export_mix` (a file in Exports,
+  never over one that is there).
 - Remove (always ask): `remove_midi_notes`, `remove_clip`, `remove_insert`.
 
 **Models.** Claude Sonnet 5.5 (the default), Opus 5.5, Haiku 5.5 and Fable 5.2, chosen in Settings > AI. Up to 12
@@ -69,8 +73,8 @@ steps and 4,096 output tokens per answer.
    - Freeze and render.
    - The 900-plus factory presets. Each has a measured description and a documented basis, which is exactly what
      Claude needs to choose one well.
-   - The Local measurements. In Advise and Act, Claude cannot ask for the mix's loudness, true peak or tonal
-     balance, though they are measured on this Mac and are numbers, not audio.
+   - One track's level and tone. `measure_mix` measures the master only, so "is the vocal too dull?" cannot be
+     measured, only guessed.
 7. **No sense of cost.** Token counts reach the log but are never totalled or shown.
 8. **The model list is fixed in the code.** A model that is retired fails only when it is asked. The list is not
    checked against what the account can use.
@@ -99,7 +103,7 @@ Each item has its tests first, against the scripted Claude (no network in the se
 ### Phase 2: reach
 
 - **Read tools:**
-  - `measure_mix` (Local's figures for the loop or the session; numbers only).
+  - `measure_track` (`measure_mix`'s figures for one track or bus, soloed in the render; numbers only).
   - `find_presets` (search the factory presets by category, description and basis).
   - `automation` (a parameter's curve as points).
   - `routing` (outputs, groups, sends).
