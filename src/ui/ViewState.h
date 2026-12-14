@@ -4,6 +4,7 @@
 #include "../model/Timecode.h"
 #include "SpectralColour.h"
 #include "../model/SourceDest.h"
+#include "../model/TrackHeights.h"
 #include <optional>
 
 namespace te = tracktion;
@@ -17,7 +18,10 @@ namespace tonkori::ui
     enum class Tool       { smart, range, grab, trim, fade, split, scrub };      // keys 1–7 (Cubase-style; 7 Pro Tools' Scrubber)
     enum class EditMode   { slip, grid, shuffle, spot };                  // Pro Tools edit modes
 
-    inline juce::StringArray toolNames()     { return { "Smart", "Range", "Grab", "Trim", "Fade", "Split", "Scrub" }; }
+    // Each tool on its first letter as well as 1-7 (the owner, 13 Dec): S R G T F C A. The split tool is Cut and the scrub
+    // tool Audition, so no two share a letter; the enum keeps its old names so saved settings still load.
+    inline juce::StringArray toolNames()     { return { "Smart", "Range", "Grab", "Trim", "Fade", "Cut", "Audition" }; }
+    inline juce::String toolLetters()        { return "SRGTFCA"; }
     inline juce::StringArray editModeNames() { return { "Slip", "Grid", "Shuffle", "Spot" }; }
 
     struct GridDivision { const char* name; double beats; };
@@ -69,6 +73,7 @@ namespace tonkori::ui
         std::optional<te::TimeRange> timeSelection;
         juce::Array<te::EditItemID> rangeTracks;
         te::TimePosition insertMarker;
+        bool trackFocus = false;           // a track header or mixer strip was clicked last: Cmd-D duplicates tracks (as in Live)
 
         // Panels
         bool showInspector = true;
@@ -323,12 +328,12 @@ namespace tonkori::ui
         //==============================================================================
         int getTrackHeight (const te::Track& t) const
         {
-            return juce::jlimit (33, 366, (int) t.state.getProperty ("tkHeight", 86));   // blue ladder: 33 compact, 86 default
+            return tonkori::heights::get (t);       // blue ladder: 22 collapsed, 33 compact, 86 default
         }
 
         void setTrackHeight (te::Track& t, int h)
         {
-            t.state.setProperty ("tkHeight", juce::jlimit (33, 366, h), nullptr);
+            tonkori::heights::set (t, h);
             changed();
         }
     };

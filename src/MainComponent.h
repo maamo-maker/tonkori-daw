@@ -57,6 +57,8 @@
 #include "model/Takes.h"
 #include "model/TrackOrder.h"
 #include "model/TrackOps.h"
+#include "model/Duplicate.h"
+#include "model/SavePoint.h"
 #include "model/TrackSafe.h"
 #include "model/SoloModes.h"
 #include "model/LinkGroups.h"
@@ -232,6 +234,8 @@ namespace Cmd
 
     // ADM BW64 (Tonkori Immersive phase 7, lane C): numbered in lane C's block
     enum : juce::CommandID { importAdm = 0x5990, exportAdm };
+    // The owner's fixes of 13 Dec (main line): Collapse All Tracks; the automation items in the right-click menus
+    enum : juce::CommandID { collapseAllTracks = 0x5f00, trackAutomationOnOff, clearTrackAutomation };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -647,6 +651,8 @@ private:
     /** The name exports start from: the session's name, else its file's name. */
     juce::String exportName() const;
     int titleTicks = 0;
+    tonkori::savepoint::Tracker savePoint;      // undoing back to the saved point makes the session clean again
+    std::unique_ptr<tonkori::savepoint::Watch> saveWatch;   // changes outside the undo history mark the session edited
     int lastMidiEditorView = 0;
     void buildEditWindow();
     void newSession();
