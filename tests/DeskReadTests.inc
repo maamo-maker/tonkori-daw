@@ -229,6 +229,24 @@ namespace deskreadtest
                    + juce::String (right) + " of 30" + wrong + ")");
         }
 
+        // ---- a level that steps up between blocks (as when the louder of two threads runs last): the true peak rings
+        // above the louder level, as a band-limited step does, and stays within a quarter of it (found on the Mac,
+        // where the two-thread check below first read 0.25 then 0.5 and was held to 0.52)
+        {
+            dm::Core c;
+            c.prepare (48000.0);
+            c.setTruePeak (true);
+            juce::AudioBuffer<float> b (2, 509);
+            for (float level : { 0.25f, 0.5f })
+            {
+                for (int ch = 0; ch < 2; ++ch) juce::FloatVectorOperations::fill (b.getWritePointer (ch), level, 509);
+                c.process (b, 0, 509);
+            }
+            const auto r = c.take();
+            check (r.peak[0] == 0.5f && r.truePeak[0] > 0.5f && r.truePeak[0] <= 0.625f,
+                   "Meters: a step from 0.25 to 0.5 reads a true peak of " + juce::String (r.truePeak[0], 3) + " (above 0.5, at most 0.625)");
+        }
+
         // ---- two threads at one core (a graph rebuilt beside the one playing): one at a time, the other leaves
         {
             dm::Core c;
@@ -247,8 +265,15 @@ namespace deskreadtest
             a.join();
             b.join();
             const auto r = c.take();
-            const bool sane = r.peak[0] > 0.24f && r.peak[0] < 0.51f && std::isfinite (r.meanSquare[0]) && r.meanSquare[0] <= 0.26 && r.truePeak[0] < 0.52f;
-            check (sane, "Meters: two threads at one core leave it whole (peak " + juce::String (r.peak[0], 3) + ", mean square " + juce::String (r.meanSquare[0], 4) + ")");
+            // whichever thread ran last, every reading lies between the two levels; the true peak may ring above the
+            // louder one where the signal stepped between them (a band-limited step overshoots by about 9 percent of
+            // the step), never more than a quarter over it (a broken history reads as noise, far above or below)
+            const bool sane = std::isfinite (r.peak[0]) && std::isfinite (r.truePeak[0]) && std::isfinite (r.meanSquare[0])
+                           && r.peak[0] >= 0.249f && r.peak[0] <= 0.501f
+                           && r.meanSquare[0] >= 0.0624 && r.meanSquare[0] <= 0.2501
+                           && r.truePeak[0] >= r.peak[0] - 1.0e-6f && r.truePeak[0] <= 0.625f;
+            check (sane, "Meters: two threads at one core leave it whole (peak " + juce::String (r.peak[0], 3) + ", true peak " + juce::String (r.truePeak[0], 3)
+                             + ", mean square " + juce::String (r.meanSquare[0], 4) + ")");
         }
 
         // ---- the audio thread: processing and the true peak allocate nothing
