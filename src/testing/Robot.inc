@@ -1577,7 +1577,10 @@ private:
         S ("Show Mixer", [this]
            {
                mc.props().setValue ("tkMixerDocked", false);          // floating, whatever an earlier run left
+               for (auto* key : { "tkDeskFoldTracks", "tkDeskFoldBuses", "tkDeskFoldOutputs", "tkDeskWide", "tkDeskFoldInserts", "tkDeskFoldSends" })
+                   mc.props().setValue (key, false);                      // and the mixer's layout as it comes (Build 67)
                if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
+               if (mc.mixer != nullptr) for (int o = 0; o <= 5; ++o) mc.mixer->setDeskOption (o, false);
            },
            [this] { return mc.mixer != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("the mixer isn't showing"); }, 600);
 
@@ -1629,6 +1632,7 @@ private:
                if (! tracks().isEmpty()) for (auto* p : tracks().getFirst()->pluginList.getPlugins()) left += tonkori::power::isUserPlugin (p) ? 1 : 0;
                return left == 0 ? juce::String() : juce::String (left) + " left";
            }, 500);
+        #include "RobotDesk.inc"
         buildWindowSteps();
         buildLocateSteps();
         buildTotalMixSteps();
@@ -3460,7 +3464,7 @@ private:
                themeBefore = mc.getTheme();
                mc.props().setValue ("tkMixerDocked", false);
                if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
-               if (mc.mixerWindow != nullptr) mc.mixerWindow->setSize (86 * 7 + 121 + 70, 620);
+               if (mc.mixerWindow != nullptr) mc.mixerWindow->setSize (1400, 980);          // the desk (Build 67) at a studio size
            },
            [this] { return mc.mixerWindow != nullptr ? juce::String() : juce::String ("no mixer window"); }, 1800);
         for (auto* scheme : { "Ink", "Paper", "Slate", "Concrete" })
@@ -4114,7 +4118,9 @@ private:
                                                       Cmd::pluginScanNew, Cmd::pluginRescanAll, Cmd::pluginRetryFailed,   // scans every plug-in on the machine
                                                       Cmd::closeSession, Cmd::revertToSaved };            // last, below
         static const std::set<juce::CommandID> twice { Cmd::record, Cmd::engineOnOff, Cmd::recLock, Cmd::bgRecToggle, Cmd::automationFollowsClips, Cmd::envelopesOnClips, Cmd::classicConsole,
-                                                       Cmd::preRollToggle, Cmd::postRollToggle };   // back as they were
+                                                       Cmd::preRollToggle, Cmd::postRollToggle,
+                                                       Cmd::deskFoldTracks, Cmd::deskFoldBuses, Cmd::deskFoldOutputs, Cmd::deskWideStrips,       // the mixer's layout (Build 67)
+                                                       Cmd::deskFoldInserts, Cmd::deskFoldSends, Cmd::deskRmsPlus3 };   // back as they were
         const char* passes[] { "clip selected", "time range selected", "nothing selected" };
         for (int pass = 0; pass < 3; ++pass)
             for (auto& d : commandTable())

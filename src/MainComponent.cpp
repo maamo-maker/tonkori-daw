@@ -21,6 +21,8 @@
 #include "immersive/AmbisonicBed.h"
 #include "immersive/AmbiConvert.h"
 #include "fx/FxUI.h"                 // the plug-in window (Robot.inc drives its preset controls)
+#include "ui/desk/DeskControls.h"     // the mixer's meters and displays (RobotDesk.inc reads them)
+#include "ui/desk/AzureDisplay.h"
 #include "model/Chains.h"
 #include "midi/Capture.h"
 #include "exchange/AafImport.h"
@@ -298,6 +300,23 @@ namespace
             { Cmd::follow,             "Follow Playhead",         "View", { KP ('f', cmdKey | shiftKey, 0) } },
             { Cmd::toggleMixer,        "Show/Hide Mixer",         "View", { KP ('m', cmdKey | altKey, 0) } },
             { Cmd::dockMixer,          "Dock Mixer in the Main Window", "View", {} },
+            // The mixer (Build 67; MainDesk.inc)
+            { Cmd::deskFoldTracks,      "Fold the Tracks Band",            "View", {} },
+            { Cmd::deskFoldBuses,       "Fold the Buses Band",             "View", {} },
+            { Cmd::deskFoldOutputs,     "Fold the Outputs Band",           "View", {} },
+            { Cmd::deskWideStrips,      "Wide Mixer Strips",               "View", {} },
+            { Cmd::deskFoldInserts,     "Fold Every Strip's Inserts",      "View", {} },
+            { Cmd::deskFoldSends,       "Fold Every Strip's Sends",        "View", {} },
+            { Cmd::deskRmsPlus3,        "Mixer RMS with +3 dB Alignment",  "View", {} },
+            { Cmd::deskPanLinear,       "Pan Law: Linear (0 dB Centre)",   "Track", {} },
+            { Cmd::deskPanMinus3,       "Pan Law: -3 dB Centre",           "Track", {} },
+            { Cmd::deskPanMinus4point5, "Pan Law: -4.5 dB Centre",         "Track", {} },
+            { Cmd::deskPanMinus6,       "Pan Law: -6 dB Centre",           "Track", {} },
+            { Cmd::deskOvers1 + 0, "Mixer Overs: 1 Sample", "View", {} },   { Cmd::deskOvers1 + 1, "Mixer Overs: 2 Samples", "View", {} },
+            { Cmd::deskOvers1 + 2, "Mixer Overs: 3 Samples", "View", {} },  { Cmd::deskOvers1 + 3, "Mixer Overs: 4 Samples", "View", {} },
+            { Cmd::deskOvers1 + 4, "Mixer Overs: 5 Samples", "View", {} },  { Cmd::deskOvers1 + 5, "Mixer Overs: 6 Samples", "View", {} },
+            { Cmd::deskOvers1 + 6, "Mixer Overs: 7 Samples", "View", {} },  { Cmd::deskOvers1 + 7, "Mixer Overs: 8 Samples", "View", {} },
+            { Cmd::deskOvers1 + 8, "Mixer Overs: 9 Samples", "View", {} },  { Cmd::deskOvers1 + 9, "Mixer Overs: 10 Samples", "View", {} },
             { Cmd::classicConsole,     "Classic Console",         "View", {} },
             { Cmd::transportWindow,    "Floating Transport",      "View", { KP (KP::numberPad1, cmdKey, 0), KP ('1', cmdKey | altKey, 0) } },
             { Cmd::totalMixWindow,     "RME TotalMix FX...",      "View", {} },
@@ -1116,7 +1135,9 @@ void MainComponent::placeMixer()
         if (mixerWindow == nullptr)
         {
             // closing: after the window's own handler returns (closing deletes the window)
-            mixerWindow = std::make_unique<tui::FloatingWindow> ("Mixer", "tkMixerWindow", props(), commandManager.getKeyMappings(),
+            // the desk (Build 67) keeps its own window size: it wants room for its three bands
+            const bool deskOn = ! view->consoleView;
+            mixerWindow = std::make_unique<tui::FloatingWindow> ("Mixer", deskOn ? "tkDeskWindow" : "tkMixerWindow", props(), commandManager.getKeyMappings(),
                 [safe = juce::Component::SafePointer<MainComponent> (this)]
                 {
                     juce::MessageManager::callAsync ([safe]
@@ -1130,7 +1151,13 @@ void MainComponent::placeMixer()
             mixerWindow->setResizeLimits (320, 260, 8000, 3000);
             mixerWindow->setContentNonOwned (mixer.get(), false);
             const int strips = edit != nullptr ? te::getAudioTracks (*edit).size() : 4;
-            mixerWindow->open (juce::jlimit (480, 1600, 92 * (strips + 1) + 80), 440);
+            if (deskOn)
+            {
+                int screenH = 1080;
+                if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) screenH = juce::roundToInt (d->userBounds.getHeight());
+                mixerWindow->open (juce::jlimit (900, 1800, 68 * strips + 460), juce::jlimit (440, 1240, screenH - 80));
+            }
+            else mixerWindow->open (juce::jlimit (480, 1600, 92 * (strips + 1) + 80), 440);
         }
         mixer->setVisible (true);
     }
@@ -7056,6 +7083,11 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::toggleMixer:   info.setTicked (view->showMixer); break;
         case Cmd::dockMixer:     info.setTicked (mixerDocked()); break;
         case Cmd::classicConsole: info.setTicked (view->consoleView); break;
+        case Cmd::deskFoldTracks: case Cmd::deskFoldBuses: case Cmd::deskFoldOutputs: case Cmd::deskWideStrips: case Cmd::deskFoldInserts:
+        case Cmd::deskFoldSends: case Cmd::deskRmsPlus3: case Cmd::deskPanLinear: case Cmd::deskPanMinus3: case Cmd::deskPanMinus4point5: case Cmd::deskPanMinus6:
+        case Cmd::deskOvers1 + 0: case Cmd::deskOvers1 + 1: case Cmd::deskOvers1 + 2: case Cmd::deskOvers1 + 3: case Cmd::deskOvers1 + 4:
+        case Cmd::deskOvers1 + 5: case Cmd::deskOvers1 + 6: case Cmd::deskOvers1 + 7: case Cmd::deskOvers1 + 8: case Cmd::deskOvers1 + 9:
+            deskCommandInfo (id, info); break;
         case Cmd::nudgeByGrid: case Cmd::nudgeBySample: case Cmd::nudgeBy1ms: case Cmd::nudgeBy10ms:
         case Cmd::nudgeBy100ms: case Cmd::nudgeByFrame: case Cmd::nudgeByBar:
             info.setTicked (nudgeSetting() == (int) (id - Cmd::nudgeByGrid)); break;
@@ -7159,6 +7191,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         edit->getUndoManager().beginNewTransaction (d->name);
 
     auto& vs = *view;
+    if (performDeskCommand (info.commandID)) return true;          // the mixer (Build 67)
 
     switch (info.commandID)
     {
@@ -7983,6 +8016,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             sub (m, "Convert to MIDI", { Cmd::melodyToMidi, Cmd::harmonyToMidi, Cmd::drumsToMidi, Cmd::midiMuteSource });
             sub (m, "Activate / Deactivate", { Cmd::toggleTrack1, Cmd::toggleTrack2, Cmd::toggleTrack3, Cmd::toggleTrack4,
                                                Cmd::toggleTrack5, Cmd::toggleTrack6, Cmd::toggleTrack7, Cmd::toggleTrack8 });
+            addPanLawMenu (m);
             m.addSeparator();
             add (m, { Cmd::freezeTrack, Cmd::commitTrack });
             m.addSeparator();
@@ -8134,7 +8168,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         }
         case 9:   // Window
-            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::classicConsole, Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow }); m.addSeparator();
+            add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::classicConsole });
+            addDeskViewMenu (m);
+            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
             addWindowConfigMenu (m); m.addSeparator();
             {
@@ -8189,6 +8225,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainImmersiveStems.inc"
 #include "MainSpeech.inc"
 #include "MainWindowConfigs.inc"
+#include "MainDesk.inc"
 #include "MainImmersive.inc"
 #include "MainImmersiveAmbi.inc"
 #include "MainChains.inc"

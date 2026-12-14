@@ -121,6 +121,12 @@ namespace tonkori::ui::desk
     inline juce::Colour tileLight (const Palette& p, bool selected) { return opaque (table::light().withAlpha (p.light ? 0.85f : 0.16f), stripTile (p, selected)); }
     inline juce::Colour tileShade (const Palette& p) { return opaque (table::black().withAlpha (p.light ? 0.10f : 0.55f), band (p)); }
     inline juce::Colour selectedRim (const Palette& p) { return opaque (table::light().withAlpha (p.light ? 0.0f : 0.42f), stripTile (p, true)).interpolatedWith (table::black(), p.light ? 0.35f : 0.0f); }
+    /** The ground under a strip: the band's, a step lighter (by night) or darker (by day) when the strip is selected. */
+    inline juce::Colour stripGround (const Palette& p, bool selected)
+    {
+        if (! selected) return band (p);
+        return p.light ? band (p).interpolatedWith (table::black(), 0.035f) : band (p).interpolatedWith (juce::Colour (p.text), 0.025f);
+    }
     inline juce::Colour tick (const Palette& p)      { return juce::Colour (p.lineStrong); }
     inline juce::Colour divider (const Palette& p)   { return ground (p); }
 
@@ -258,6 +264,15 @@ namespace tonkori::ui::desk
         bool insertsFolded = false, sendsFolded = false;
         int faderTravel = sizes::faderTravel;
         bool pan = true;              // an output strip has none
+        bool pills = true;            // nor mute and solo
+        bool compact = false;         // folded inside a folded band: a short meter under its initials
+
+        bool operator== (const StripSpec& o) const
+        {
+            return kind == o.kind && width == o.width && recordable == o.recordable && sends == o.sends && insertsFolded == o.insertsFolded
+                   && sendsFolded == o.sendsFolded && faderTravel == o.faderTravel && pan == o.pan && pills == o.pills && compact == o.compact;
+        }
+        bool operator!= (const StripSpec& o) const { return ! (*this == o); }
     };
 
     struct StripGeometry
@@ -278,6 +293,14 @@ namespace tonkori::ui::desk
         g.width = stripWidthFor (s.width);
         const int W = g.width;
         int y = 0;
+        if (s.width == StripWidth::folded && s.compact)
+        {
+            // in a folded band: the initials, a short meter
+            g.add ("nameTile", { 0, 0, W, 16 });
+            g.add ("meter", { (W - (2 * meterBar + 1)) / 2, 19, 2 * meterBar + 1, foldedBandHeight - 22 });
+            g.height = foldedBandHeight;
+            return g;
+        }
         if (s.width == StripWidth::folded)
         {
             // folded: the colour and the initials, the meter for the whole travel, the arrow to open it again
@@ -317,7 +340,11 @@ namespace tonkori::ui::desk
             y += pan + gap;
         }
         const int pillX = (W - std::min (pillWidth, W - 8)) / 2, pillW = std::min (pillWidth, W - 8);
-        g.add ("muteSolo", { pillX, y, pillW, pillHeight });  y += pillHeight + gap;
+        if (s.pills)
+        {
+            g.add ("muteSolo", { pillX, y, pillW, pillHeight });
+            y += pillHeight + gap;
+        }
         if (s.recordable && s.kind == StripKind::track)
         {
             g.add ("recMonitor", { pillX, y, pillW, pillHeight });
@@ -335,7 +362,7 @@ namespace tonkori::ui::desk
         g.add ("faderTravel", { slotCentre - capWidth / 2, travelTop, capWidth, s.faderTravel });
         g.add ("scale", { 1, travelTop, slotCentre - capWidth / 2 - 2, s.faderTravel });
         y = faderTop + s.faderTravel + capHeight + smallGap;
-        g.add ("readouts", { 2, y, W - 4, readouts });         y += readouts + smallGap;
+        g.add ("readouts", { 4, y, W - 7, readouts });         y += readouts + smallGap;
         g.add ("collapse", { 0, y, W, collapse });              y += collapse + gap;
         g.height = y;
         return g;
@@ -614,10 +641,13 @@ namespace tonkori::ui::desk
         const Pixels px (g);
         static const std::pair<double, const char*> marks[] { { 6.0, "+6" }, { 0.0, "0" }, { -10.0, "10" }, { -20.0, "20" }, { -30.0, "30" }, { -40.0, "40" }, { -60.0, "60" } };
         const auto f = numberFont (sizes::scalePoints);
+        float lastLabel = -1000.0f;
         for (auto& m : marks)
         {
             const float y = travel.getBottom() - (float) faderlaw::toPosition (m.first) * travel.getHeight();
             px.hline (g, scale.getRight() - 4.0f, scale.getRight(), y, tick (p));
+            if (y - lastLabel < 11.0f) continue;              // a short fader keeps the figures that have room
+            lastLabel = y;
             const auto box = juce::Rectangle<float> (scale.getX(), juce::jlimit (travel.getY() - 6.0f, travel.getBottom() - 5.0f, y - 5.0f), scale.getWidth() - 5.0f, 10.0f);
             drawText (g, m.second, box, f, scaleInk (p), juce::Justification::centredRight);
         }
@@ -709,7 +739,7 @@ namespace tonkori::ui::desk
         if (folded)
         {
             paintMeter (g, part ("meter"), m.meter, m.channels, m.grDb, p);
-            paintCollapse (g, part ("collapse"), true, p);
+            if (! part ("collapse").isEmpty()) paintCollapse (g, part ("collapse"), true, p);
             return;
         }
         paintRouting (g, part ("routing"), m, p);
@@ -732,7 +762,8 @@ namespace tonkori::ui::desk
             if (! r.isEmpty()) paintSend (g, r, m.sends[(size_t) i], p);
         }
         if (! part ("pan").isEmpty()) paintPan (g, part ("pan"), m.pan, p);
-        paintPill (g, part ("muteSolo"), "M", m.mute, Role::mute, "S", m.solo, Role::monitor, p);              // mute | solo (monitor)
+        if (! part ("muteSolo").isEmpty())
+            paintPill (g, part ("muteSolo"), "M", m.mute, Role::mute, "S", m.solo, Role::monitor, p);          // mute | solo (monitor)
         if (! part ("recMonitor").isEmpty())
             paintPill (g, part ("recMonitor"), "R", m.rec, Role::record, "I", m.monitor, Role::monitor, p);   // record arm | input monitor
         const auto travel = part ("faderTravel");

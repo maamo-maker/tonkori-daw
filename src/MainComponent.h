@@ -232,6 +232,14 @@ namespace Cmd
 
     // ADM BW64 (Tonkori Immersive phase 7, lane C): numbered in lane C's block
     enum : juce::CommandID { importAdm = 0x5990, exportAdm };
+
+    // The mixer (Build 67, branch 2; MainDesk.inc): numbered in 0x6100 to 0x61FF
+    enum : juce::CommandID
+    {
+        deskFoldTracks = 0x6100, deskFoldBuses, deskFoldOutputs, deskWideStrips, deskFoldInserts, deskFoldSends, deskRmsPlus3,
+        deskPanLinear = 0x6110, deskPanMinus3, deskPanMinus4point5, deskPanMinus6,
+        deskOvers1 = 0x6120                                   // to deskOvers1 + 9: an over from 1 to 10 samples
+    };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -733,6 +741,11 @@ private:
     void storeWindowConfig (int slot);
     void recallWindowConfig (int slot);
     void addWindowConfigMenu (juce::PopupMenu&);
+    // The mixer (Build 67; MainDesk.inc): View > Mixer and Track > Pan Law
+    bool performDeskCommand (juce::CommandID);
+    void deskCommandInfo (juce::CommandID, juce::ApplicationCommandInfo&);
+    void addDeskViewMenu (juce::PopupMenu&);
+    void addPanLawMenu (juce::PopupMenu&);
     void loadReference (const juce::File&, double offsetSeconds, bool matching);   // the session's reference (TKREFERENCE)
     void followReference();                                                        // the main timer: sync and loudness match
     void insertFromLibrary (const tonkori::content::Entry&);
