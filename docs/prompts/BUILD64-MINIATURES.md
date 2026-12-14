@@ -17,7 +17,7 @@ The research is `docs/RESEARCH-MINIATURES.md`. The reading taken from it:
 
 ## Where it stands (main at Kelvin, b530971)
 
-- Tonkori has 35 built-in processors (`src/fx/FxRegistry.cpp`) and none is an instrument. `fx::Processor` takes no
+- Tonkori has 43 built-in processors (`src/fx/FxRegistry.cpp`, meters and generators included) and none is an instrument. `fx::Processor` takes no
   notes (`acceptsMidi` false, `isInstrument` false in `src/fx/FxCore.h`). A MIDI track made by importing a MIDI file
   gets the engine's stock synth (`te::FourOscPlugin`).
 - It has no tape machine, no spring, no held performance effects, and no way to get back what was played and not
@@ -73,8 +73,8 @@ Menu: Plug-ins > Tonkori Built-in > Miniatures.
 **Earthshine.** What the path does to the sound, stage by stage, as the control passes it:
 
 - 1 m: nothing. The output is the input, bit for bit.
-- Up to about 1 km, air: the sound arrives late by distance over the speed of sound (343.2 m/s at 20 °C: 1.000 s at
-  343.2 m, 2.914 s at 1 km), and the air takes the top end by ISO 9613-1, which `RoomSim.h` already has. Weather is
+- Up to about 1 km, air: the sound arrives late by the distance beyond 1 m over the speed of sound (343.2 m/s at
+  20 °C: 0.997 s at 343.2 m, 2.911 s at 1 km; counting from 1 m keeps 1 m bit for bit), and the air takes the top end by ISO 9613-1, which `RoomSim.h` already has. Weather is
   humidity and turbulence.
 - 1 to 100 km, a telephone line: the 300 to 3,400 Hz voice band, 8 kHz sampling and 8-bit µ-law (ITU-T G.711).
 - 100 to 10,000 km, shortwave: a narrow AM channel, two-path fading that sweeps a comb through the sound, static.
@@ -96,7 +96,7 @@ others; Tension sets how fast and how long. Kick strikes the tank.
 1 m), which can lock to the tempo. A hard Push gives chaos that never repeats but is the same every time from the same
 start. Each arm's angle moves one filter. The picture is the pendulum with a fading trace of its tip.
 
-**Noctiluca.** Sixteen pads: Repeat (four lengths), Half Speed, Double Speed, Reverse, Brake, Octave Down, Octave Up,
+**Noctiluca.** Sixteen pads: Repeat (its length is Rate), Double Speed, Reverse, Brake, Octave Down, Octave Up,
 Sweep Down, Sweep Up, Pump, Chop, Throw (an echo send that stays open only while held), Crush, Spin, Freeze, Shuffle.
 All locked to the tempo. Shift-click latches a pad. With nothing held, the output is the input.
 
@@ -173,7 +173,7 @@ Each Miniature's own group measures what its description states:
 
 | Group | Miniature | Measured |
 |---|---|---|
-| 151 | Earthshine | At 1 m, a null. Arrival at 10, 100 and 343.2 m within one sample of distance over 343.2 m/s. Top-end loss at 1 km within 0.5 dB of ISO 9613-1 at 1, 2 and 4 kHz. Telephone: −3 dB at 300 and 3,400 Hz within 10 %. The Moon: 2.5644 s within 1 ms. No static at Weather zero |
+| 151 | Earthshine | At 1 m, a null. Arrival at 10, 100 and 343.2 m within one sample of (distance - 1 m) over 343.2 m/s. Top-end loss at 1 km within 0.5 dB of ISO 9613-1 at 1, 2 and 4 kHz. Telephone: −3 dB at 300 and 3,400 Hz within 10 %. The Moon: 2.5644 s within 1 ms. No static at Weather zero |
 | 152 | Permeance | Half is 12 semitones down, exactly. Reverse matches the input reversed (correlation above 0.99). The head bump's frequency doubles when Speed doubles. Wow and flutter on a 3,150 Hz tone within 10 % of the figure each Wear setting states. Brake's fall time as stated, within 10 % |
 | 153 | Springtide | Echo spacing as each spring's length states. Later echoes are longer chirps. Decay time as Tension states, within 10 %. Kick with no input makes sound and stays under 0 dBFS |
 | 154 | Escapement | A gentle swing's period within 1 % of 2π√(L/g). With no friction, energy constant within 0.1 % over 60 s. The same start gives the same 60 s, sample for sample. Each filter's centre follows its arm |
