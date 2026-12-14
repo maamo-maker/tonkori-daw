@@ -69,7 +69,7 @@ namespace speedtest
             return lt::processCpuSeconds() - c0;
         });
         const double ref = t[0];
-        check (ref > 0.0, "Speed: the reference work takes time (" + juce::String (ref * 1000.0, 1) + " ms of CPU)");
+        check (ref > 0.02, "Speed: the reference work takes a measurable time (" + juce::String (ref * 1000.0, 1) + " ms of CPU, 20 at least)");
         if (ref <= 0.0) return;
         const std::map<juce::String, double> now { { "render 3 s of 128 tracks", t[1] / ref }, { "open the 128-track session", t[2] / ref } };
         juce::String line;
