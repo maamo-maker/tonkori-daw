@@ -81,6 +81,13 @@ namespace tonkori::stems
     };
 
     /** The work itself (a background thread): separate, purify, and convert to MIDI. `progress` returns false to cancel. */
+    /** Does a stem hold a part worth writing down as MIDI? (stub: the test is written first) */
+    inline bool worthMidi (double stemEnergy, double loudestStemEnergy, double clipEnergy)
+    {
+        juce::ignoreUnused (loudestStemEnergy);
+        return stemEnergy >= clipEnergy * 1.0e-3;
+    }
+
     inline Separated separateClip (const ClipStereo& clip, const SeparateOptions& o, const juce::File& models,
                                    std::function<bool (double, const juce::String&)> progress)
     {
