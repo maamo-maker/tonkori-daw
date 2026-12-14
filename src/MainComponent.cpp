@@ -1121,7 +1121,7 @@ void MainComponent::setClassicConsole (bool on)
                                       juce::jmin (juce::roundToInt (d->userBounds.getHeight()) - 60, 900));
         statusBar.flashMessage ("Classic Console: long strips" + (modules > 0 ? ", each with an EQ and a dynamics module (press IN to hear them)" : juce::String()));
     }
-    else statusBar.flashMessage ("Mixer: the usual strips");
+    else statusBar.flashMessage ("Mixer: tracks, buses and outputs in rows");
     view->changed();
     menuItemsChanged();
 }
@@ -1155,7 +1155,11 @@ void MainComponent::placeMixer()
             {
                 int screenH = 1080;
                 if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) screenH = juce::roundToInt (d->userBounds.getHeight());
-                mixerWindow->open (juce::jlimit (900, 1800, 68 * strips + 460), juce::jlimit (440, 1240, screenH - 80));
+                int screenW = 1920;
+                if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) screenW = juce::roundToInt (d->userBounds.getWidth());
+                const float grow = tonkori::ui::desk::growth();          // View > Text Size grows the desk: room for it
+                mixerWindow->open (juce::jlimit (900, std::max (900, screenW - 40), juce::roundToInt ((float) juce::jmin (1800, 68 * strips + 460) * grow)),
+                                   juce::jlimit (440, 1240, screenH - 80));
             }
             else mixerWindow->open (juce::jlimit (480, 1600, 92 * (strips + 1) + 80), 440);
         }

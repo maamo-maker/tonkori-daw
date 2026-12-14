@@ -1891,7 +1891,6 @@ public:
         // the top bar: its name, and a rule under it
         auto bar = topBar.getBounds();
         desk::drawText (g, "MIXER", bar.toFloat().withWidth (120.0f), desk::labelFont (12.0f).withExtraKerningFactor (0.02f), desk::inkOn (juce::Colour (p.text), desk::ground (p), p));
-        desk::drawText (g, "FULL VIEW", bar.toFloat().withTrimmedLeft (70.0f).withWidth (120.0f), desk::labelFont (11.0f), desk::inkOn (juce::Colour (p.textFaint), desk::ground (p), p));
         px.hline (g, (float) bar.getX(), (float) bar.getRight(), (float) bar.getBottom() - 1.0f, juce::Colour (p.line));
         for (auto* panel : { &controlRoom, &sidebar })
         {
@@ -2236,7 +2235,14 @@ void Mixer::rebuild()
 
 void Mixer::resized()
 {
-    if (deskView != nullptr) { deskView->setBounds (getLocalBounds()); return; }
+    if (deskView != nullptr)
+    {
+        // View > Text Size grows the whole desk: drawn larger, laid out in the same points
+        shownGrowth = tonkori::ui::desk::growth();
+        deskView->setTransform (juce::AffineTransform::scale (shownGrowth));
+        deskView->setBounds (0, 0, (int) std::ceil ((float) getWidth() / shownGrowth), (int) std::ceil ((float) getHeight() / shownGrowth));
+        return;
+    }
     auto r = getLocalBounds().withTrimmedTop (1);
     const int stripW = vs.consoleView ? measure::strip + 18 : measure::strip;     // 86, blue ladder; a long strip is 104
     if (master) master->setBounds (r.removeFromRight (measure::red[7] + 8).withTrimmedLeft (8));        // 113, red ladder: room for the VU
@@ -2262,6 +2268,7 @@ void Mixer::timerCallback()
         return;
     }
     if (tonkori::groups::mixerTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
+    else if (deskView != nullptr && tonkori::ui::desk::growth() != shownGrowth) resized();
     if (deskView != nullptr) { deskView->tick(); return; }
     for (auto* s : channelStrips) s->update();
     if (master) master->update();

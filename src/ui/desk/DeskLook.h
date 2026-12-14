@@ -198,7 +198,14 @@ namespace tonkori::ui::desk
     }
 
     /** View > Text Size grows the whole mixer (text, parts, strips) by this much: 0 Standard, 1 Large, 2 Larger, 3 Largest. */
-    inline float growthFor (int textSizeStep) { juce::ignoreUnused (textSizeStep); return 1.0f; }      // stub: the tests are written first
+    /** The desk is drawn as designed at Standard and Large (its text is never under 10 points), then grows as a whole,
+        so every part keeps its proportions and its text stays inside it. On a Mac (1 or 2 device pixels a point) every
+        edge stays on a whole pixel but at Larger on a screen of 1 pixel a point. */
+    inline float growthFor (int textSizeStep)
+    {
+        static const float steps[] { 1.0f, 1.0f, 1.25f, 1.5f };
+        return steps[juce::jlimit (0, 3, textSizeStep)];
+    }
     inline float growth() { return growthFor (textScaleStep()); }
 
     inline juce::Font labelFont (float pts)   { return fontCondensed (pts / textScale); }

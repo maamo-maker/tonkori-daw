@@ -43,6 +43,7 @@ namespace tonkori::ui
         std::unique_ptr<ChannelStrip> master;
         juce::Array<te::AudioTrack*> shown;
         bool shownConsole = false;
+        float shownGrowth = 1.0f;          // the text size the desk was last drawn for (Build 67)
         int hiddenTicks = 0;
         juce::Rectangle<int> badge;           // the console's badge, by the master
         std::unique_ptr<DeskLayout> deskView;     // the desk (Build 67), unless the Classic Console is on
