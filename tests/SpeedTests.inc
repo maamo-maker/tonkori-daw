@@ -1,6 +1,6 @@
 // Included by EngineSelfTest.cpp: group 202 (Branch 1, the smoothness pass), the check that fails a slower release
 // (src/engine/SpeedCheck.h; docs/AUDIT-SPEED.md, section 4.4). Written before the check: the comparison with a kept
-// baseline, then the measurement itself on the stress session (group 201's), each piece of work the quickest of five
+// baseline, then the measurement itself on the stress session (group 201's), each piece of work the quickest of seven
 // rounds as a ratio to a fixed reference worked out in the same rounds.
 
 #include "../src/engine/SpeedCheck.h"
@@ -60,18 +60,19 @@ namespace speedtest
         if (edit == nullptr) return;
 
         namespace lt = tonkori::immersive::loadtest;
-        const auto t = sp::quickest (5, 3, [&] (int way, int round) -> double
+        // seven rounds; opening is short, so each round opens it three times
+        const auto t = sp::quickest (7, 3, [&] (int way, int round) -> double
         {
             const double c0 = lt::processCpuSeconds();
             if (way == 0) sp::reference();
             else if (way == 1) renderEdit (engine, *edit, dir.getChildFile ("speed-render-" + juce::String (round) + ".wav"), spec.rate, 3.0);
-            else { auto again = te::loadEditFromFile (engine, file); juce::ignoreUnused (again); }
+            else for (int k = 0; k < 3; ++k) { auto again = te::loadEditFromFile (engine, file); juce::ignoreUnused (again); }
             return lt::processCpuSeconds() - c0;
         });
         const double ref = t[0];
         check (ref > 0.02, "Speed: the reference work takes a measurable time (" + juce::String (ref * 1000.0, 1) + " ms of CPU, 20 at least)");
         if (ref <= 0.0) return;
-        const std::map<juce::String, double> now { { "render 3 s of 128 tracks", t[1] / ref }, { "open the 128-track session", t[2] / ref } };
+        const std::map<juce::String, double> now { { "render 3 s of 128 tracks", t[1] / ref }, { "open the 128-track session 3 times", t[2] / ref } };
         juce::String line;
         for (auto& kv : now) line << (line.isEmpty() ? "" : ", ") << "\"" << kv.first << "\": " << juce::String (kv.second, 3);
         std::cout << "        SPEED " << sp::platform() << " {" << line << "} (reference " << juce::String (ref * 1000.0, 1) << " ms of CPU; render "

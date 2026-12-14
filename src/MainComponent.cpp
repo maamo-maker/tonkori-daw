@@ -8297,6 +8297,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem ("Tonkori DAW on GitHub (releases, notes)", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/releases").launchInDefaultBrowser(); });
             m.addItem ("Feature Map", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/blob/main/docs/FEATURE-MAP.md").launchInDefaultBrowser(); });
             m.addItem ("Tonkori Immersive Load Test...", [this] { showImmersiveLoadTest(); });
+            m.addItem ("New Stress Session (128 Tracks)", [this] { newStressSession(); });
             m.addSeparator();
            #if ! JUCE_MAC
             add (m, { Cmd::aboutTonkori });          // on a Mac it is the first item of the Tonkori DAW menu
@@ -8326,6 +8327,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainChains.inc"
 #include "MainImmersivePanner.inc"
 #include "MainSoak.inc"
+#include "MainStress.inc"
 #include "MainMusicXml.inc"
 #include "MainVideo.inc"
 #include "MainFoldown.inc"

@@ -1231,7 +1231,7 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("202"))
             {
-                std::cout << "[202] Speed: a release more than 15 % slower than the kept baseline fails (render and open the stress session, each the quickest of five, against a reference)" << std::endl;
+                std::cout << "[202] Speed: a release more than 15 % slower than the kept baseline fails (render and open the stress session, each the quickest of seven rounds, against a reference)" << std::endl;
                 speedtest::tests (engine, dir);
             }
             if (all || only.contains ("141"))

@@ -419,6 +419,7 @@ private:
     std::unique_ptr<ToolWindow> immersiveLoadTestWindow;
     tonkori::ui::ImmersiveLoadTest* immersiveLoadTest = nullptr;      // owned by immersiveLoadTestWindow
     void showImmersiveLoadTest();
+    void newStressSession();                                          // Help > New Stress Session (MainStress.inc)
     void closeImmersiveLoadTest();
     std::unique_ptr<tonkori::power::FreezeGuard> freezeGuard;
     void freezeSelectedTracks();

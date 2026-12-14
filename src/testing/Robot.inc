@@ -2053,6 +2053,25 @@ private:
                auto env = t != nullptr ? tonkori::clipenv::envelopeFor (*p[0], *t->getVolumePlugin()->panParam, false) : nullptr;
                return (env == nullptr || tonkori::clipenv::curveOf (*env).getNumPoints() == 0) && tonkori::clipenv::shownParam (*p[0]) == nullptr ? juce::String() : juce::String ("a point or the envelope is still there");
            }, 500);
+
+        // the smoothness pass: the 128-track stress session, made, played and saved (last: it replaces the session)
+        SP ("Help > New Stress Session (128 Tracks): it is made and opens, 128 channels in 8 groups, 10 minutes long", [this] { mc.newStressSession(); },
+            [this]
+            {
+                if (! current().getFileName().startsWith ("Stress 128")) return "the session open is " + current().getFileName();
+                const auto m = tonkori::stress::count (*edit());
+                report.add ("        " + juce::String (m.audio) + " audio, " + juce::String (m.midi) + " MIDI, " + juce::String (m.buses) + " buses, " + juce::String (m.groups)
+                            + " groups, " + juce::String (m.audioClips) + " audio clips, " + juce::String (m.inserts) + " inserts, " + juce::String (m.seconds, 1) + " s");
+                return m.channels() == 128 && m.groups == 8 && std::abs (m.seconds - 600.0) < 0.5 ? juce::String() : juce::String ("not the stress session's shape");
+            }, 3000, 90000);
+        SP ("Stress session: it plays for 10 s", [this] { edit()->getTransport().setPosition (te::TimePosition()); edit()->getTransport().play (false); },
+            [this]
+            {
+                const double at = edit()->getTransport().getPosition().inSeconds();
+                return at >= 10.0 ? juce::String() : "the playhead is at " + juce::String (at, 1) + " s";
+            }, 10000, 20000);
+        S ("Stress session: stopped and saved", [this] { edit()->getTransport().stop (false, false); invoke (Cmd::save); },
+           [this] { return ! edit()->hasChangedSinceSaved() && current().existsAsFile() ? juce::String() : juce::String ("not saved"); }, 2000);
     }
 
     int overlayIndex = -1;
