@@ -711,6 +711,7 @@ MainComponent::~MainComponent()
     cdWindow = nullptr;
     cdContent = nullptr;
     closeImmersiveLoadTest();
+    benchmarkWindow = nullptr;               // a run plays a session of its own: before the engine goes
     videoThumbs = nullptr;
     loudnessHub.setTap (nullptr);
     loudnessHub.setEdit (nullptr);
@@ -8301,6 +8302,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem ("Tonkori DAW on GitHub (releases, notes)", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/releases").launchInDefaultBrowser(); });
             m.addItem ("Feature Map", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/blob/main/docs/FEATURE-MAP.md").launchInDefaultBrowser(); });
             m.addItem ("Tonkori Immersive Load Test...", [this] { showImmersiveLoadTest(); });
+            m.addItem ("Benchmark...", [this] { showBenchmark(); });
             m.addItem ("New Stress Session (128 Tracks)", [this] { newStressSession(); });
             m.addSeparator();
            #if ! JUCE_MAC

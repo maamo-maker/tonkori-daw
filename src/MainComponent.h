@@ -54,6 +54,7 @@
 #include "video/BroadcastMxf.h"
 #include "ui/ImmersiveLoadTest.h"
 #include "ui/PerformancePanel.h"
+#include "ui/BenchmarkPanel.h"
 #include "PluginScanner.h"
 #include "model/GainLine.h"
 #include "model/Takes.h"
@@ -425,6 +426,8 @@ private:
     void newStressSession();                                          // Help > New Stress Session (MainStress.inc)
     std::unique_ptr<ToolWindow> performanceWindow;                    // Window > Performance (MainStress.inc)
     void showPerformanceWindow();
+    std::unique_ptr<ToolWindow> benchmarkWindow;                      // Help > Benchmark (MainStress.inc)
+    void showBenchmark();
     void closeImmersiveLoadTest();
     std::unique_ptr<tonkori::power::FreezeGuard> freezeGuard;
     void freezeSelectedTracks();
