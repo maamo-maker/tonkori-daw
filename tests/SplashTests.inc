@@ -62,7 +62,7 @@ namespace splashtest
             juce::FileOutputStream os (f);
             juce::PNGImageFormat().writeImageToStream (img, os);
         }
-        const auto display = average (img, { 70, 630, 120, 6 });
+        const auto display = average (img, { 60, 643, 200, 2 });   // the lit panel between its words and its segments
         check (display.getBlue() > 200 && display.getBlue() > display.getRed() + 80,
                "Splash: the loading display is the azure screen (" + display.toDisplayString (false) + " where the design has #3D8BFF)");
         check (inked (img, { 48, 548, 260, 56 }, 0.8f) > 800, "Splash: the name \"Tonkori\" is drawn bottom left");

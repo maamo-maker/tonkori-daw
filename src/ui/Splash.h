@@ -112,7 +112,7 @@ namespace tonkori::ui::splash
         int copyrightYear;
         float fraction = 0.0f, alpha = 1.0f;
         bool finishing = false, skipped = false, gone = false;
-        juce::uint32 shown = 0;
+        juce::uint32 shown = 0, fadeStart = 0;
 
         void flush()
         {
@@ -124,7 +124,10 @@ namespace tonkori::ui::splash
             if (! finishing) return;
             const auto age = (int) (juce::Time::getMillisecondCounter() - shown);
             if (! skipped && age < minimumMs) return;
-            alpha -= 1000.0f / (60.0f * (float) fadeMs);
+            // the fade runs on the clock, not on the timer's ticks (a busy or throttled timer still fades on time)
+            const auto now = juce::Time::getMillisecondCounter();
+            if (fadeStart == 0) fadeStart = now;
+            alpha = 1.0f - (float) (now - fadeStart) / (float) fadeMs;
             if (alpha <= 0.0f)
             {
                 stopTimer();
