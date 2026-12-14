@@ -2070,8 +2070,17 @@ private:
                 const double at = edit()->getTransport().getPosition().inSeconds();
                 return at >= 10.0 ? juce::String() : "the playhead is at " + juce::String (at, 1) + " s";
             }, 10000, 20000);
-        S ("Stress session: stopped and saved", [this] { edit()->getTransport().stop (false, false); invoke (Cmd::save); },
-           [this] { return ! edit()->hasChangedSinceSaved() && current().existsAsFile() ? juce::String() : juce::String ("not saved"); }, 2000);
+        S ("Stress session: stopped; playing it was no edit (Save stays greyed), and its file holds every track", [this] { edit()->getTransport().stop (false, false); },
+           [this]
+           {
+               juce::ApplicationCommandInfo info (Cmd::save);
+               mc.getCommandInfo (Cmd::save, info);
+               if ((info.flags & juce::ApplicationCommandInfo::isDisabled) == 0) return juce::String ("Save is offered after only playing");
+               const auto text = current().loadFileAsString();
+               for (auto* name : { "Drums 12", "Plucks 12", "Synth 24", "Reverb 4", "Echo 4", "Group 8" })
+                   if (! text.contains (name)) return "the saved file has no " + juce::String (name);
+               return juce::String();
+           }, 2000);
     }
 
     int overlayIndex = -1;

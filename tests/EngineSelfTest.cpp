@@ -642,6 +642,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
 #include "StressSessionTests.inc"         // Branch 1, the smoothness pass: the 128-track stress session (group 201)
 #include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
+#include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
 #include "SplashTests.inc"                // main line, 13 Dec: the loading image (group 190)
 #include "ParhelionTests.inc"              // Halo becomes Parhelion: names, a session saved with Halo, old preset names (group 142)
 #include "ui/About.h"
@@ -1233,6 +1234,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[202] Speed: a release more than 15 % slower than the kept baseline fails (render and open the stress session, each the quickest of seven rounds, against a reference)" << std::endl;
                 speedtest::tests (engine, dir);
+            }
+            if (all || only.contains ("203"))
+            {
+                std::cout << "[203] Performance display: the audio blocks against their deadline, the display's refreshes and stalls (made-up windows and clock)" << std::endl;
+                perfwatchtest::tests();
             }
             if (all || only.contains ("141"))
             {
