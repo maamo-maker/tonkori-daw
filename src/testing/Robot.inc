@@ -1541,8 +1541,24 @@ private:
 
     int hookedItems = -1;
 
+    /** Every robot on a machine shares the app's settings, and the menus robot's command sweep stores window
+        configurations in them: the next robot then recalled one where it expected an empty slot, which closed its
+        Clip List and left the MIDI Clock Out window open (the MIDI robot's failures on the build Mac, runs 167 to 192). */
+    void noConfigsLeftStep()
+    {
+        S ("Window configurations: none left by an earlier robot (all nine slots empty)", [] {},
+           [this]
+           {
+               const auto list = mc.windowConfigs();
+               juce::StringArray held;
+               for (int slot = 1; slot <= 9; ++slot) if (list.find (slot) != nullptr) held.add (juce::String (slot));
+               return held.isEmpty() ? juce::String() : "slots " + held.joinIntoString (", ") + " hold configurations from before";
+           }, 100);
+    }
+
     void buildMenusScript()
     {
+        noConfigsLeftStep();
         // the menu bar: a key that isn't held with Command must not become macOS's key equivalent (it would be taken
         // from a text box in a Save dialog: a plain arrow would run Nudge instead of moving the caret)
         S ("Menu bar: the keys a text box needs (arrows, Home, End, Return, Esc) are not given to macOS; every other shortcut is", [] {},
@@ -4595,6 +4611,7 @@ private:
     int firstPitch = 0, dockHeightBefore = 0;
     void buildMidiScript()
     {
+        noConfigsLeftStep();
         S ("New Session", [this] { answer (sessions().getChildFile ("MIDI Robot")); invoke (Cmd::newSet); },
            [this] { return current().getFileName().startsWith ("MIDI Robot") ? juce::String() : juce::String ("no session"); }, 1000);
         S ("A recorded phrase on a track (A3 C4 E4 G4 A4 G4 E4 C4, with harmonics, vibrato and room noise)", [this]
