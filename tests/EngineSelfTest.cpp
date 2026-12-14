@@ -643,6 +643,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "StressSessionTests.inc"         // Branch 1, the smoothness pass: the 128-track stress session (group 201)
 #include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
 #include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
+#include "BenchmarkTests.inc"             // and the one-click benchmark (group 204)
 #include "SplashTests.inc"                // main line, 13 Dec: the loading image (group 190)
 #include "ParhelionTests.inc"              // Halo becomes Parhelion: names, a session saved with Halo, old preset names (group 142)
 #include "ui/About.h"
@@ -1239,6 +1240,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[203] Performance display: the audio blocks against their deadline, the display's refreshes and stalls (made-up windows and clock)" << std::endl;
                 perfwatchtest::tests();
+            }
+            if (all || only.contains ("204"))
+            {
+                std::cout << "[204] Benchmark: its paragraph names every figure, the runs are kept, the offline part makes, opens and renders the stress session" << std::endl;
+                benchtest::tests (engine, dir);
             }
             if (all || only.contains ("141"))
             {
