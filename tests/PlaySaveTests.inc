@@ -39,6 +39,29 @@ namespace playsavetest
         check (followed > -19.0f && ! edit->hasChangedSinceSaved(),
                "Playing is no edit: a fader and a pan following their curves (now " + juce::String (followed, 1) + " dB) leave Save greyed");
 
+        // a tempo update tells every MIDI clip its "mute" changed, so the MIDI editor redraws (Tracktion's
+        // MidiClip::pitchTempoTrackChanged), though nothing did: the robot's spy saw MIDICLIP.mute while playing
+        {
+            auto* t = te::getAudioTracks (*edit)[1];
+            auto mc = t->insertMIDIClip ("Notes", { te::TimePosition(), te::TimePosition::fromSeconds (2.0) }, nullptr);
+            if (mc != nullptr) mc->getSequence().addNote (60, te::BeatPosition(), te::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+            te::EditFileOperations (*edit).save (true, true, false);
+            savepointtest::settle (*edit);
+            sp::Watch watch2 (*edit);
+            if (mc != nullptr) mc->state.sendPropertyChangeMessage (te::IDs::mute);
+            savepointtest::settle (*edit);
+            check (mc != nullptr && ! edit->hasChangedSinceSaved(), "Playing is no edit: a MIDI clip told its mute changed when it did not (a tempo update) leaves Save greyed");
+            if (mc != nullptr)
+            {
+                mc->setMuted (true);
+                savepointtest::settle (*edit);
+                check (edit->hasChangedSinceSaved(), "Playing is no edit, but muting a MIDI clip is one");
+                mc->setMuted (false);
+            }
+            te::EditFileOperations (*edit).save (true, true, false);
+            savepointtest::settle (*edit);
+        }
+
         // a fader with no automation, moved by hand, still is an edit
         other->setVolumeDb (-6.0f);
         savepointtest::settle (*edit);
