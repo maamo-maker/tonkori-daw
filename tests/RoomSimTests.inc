@@ -22,6 +22,7 @@ namespace roomsimtest
 {
     namespace fx = tonkori::fx;
     namespace rs = tonkori::fx::room;
+    namespace rf = tonkori::fx::room;
     using presetspacetest::rate;
 
     inline const rs::LibraryRoom& byName (const char* name)
@@ -333,6 +334,55 @@ namespace roomsimtest
         folder.deleteRecursively();
     }
 
+    /** Space swaps in a new response on the audio thread. Found on the Mac (run 49194668535): the M18 check of an IR file
+        failed once in 25 runs, its left peak at sample 1024 instead of 48, because the new response faded in over 20 ms
+        even though nothing was sounding, so its first 2 ms played at a twentieth of their level. */
+    inline void spaceSwap (const juce::File& dir)
+    {
+        // two IR files, each an impulse at 100 samples in both channels (Space trims to 1 ms before it: 48)
+        auto irFile = [&] (const char* name, float gain)
+        {
+            juce::AudioBuffer<float> b (2, 4800);
+            b.clear();
+            b.setSample (0, 100, gain); b.setSample (1, 100, gain);
+            const auto f = dir.getChildFile (name);
+            writeWav (f, b, rate, 32);
+            return f;
+        };
+        const auto a = irFile ("swap_a.wav", 1.0f), b = irFile ("swap_b.wav", 0.5f);
+        auto sp = fx::create ("fx.space");
+        sp->setPlayConfigDetails (2, 2, rate, 512);
+        sp->prepareToPlay (rate, 512);
+        presetspacetest::setParam (*sp, "mix", 100.0f);
+        presetspacetest::setParam (*sp, "lowCut", 10.0f);
+        presetspacetest::setParam (*sp, "highCut", 22000.0f);
+        const bool settled = presetspacetest::settleSpace (*sp);               // the built-in response, taken
+        // A, built while nothing plays: wait for it without running a block, so it is taken in the first block below
+        fx::spaceLoadForTest (*sp, a);
+        const bool builtA = fx::spaceWaitForTest (*sp, 5000);
+        const auto out = presetspacetest::run (*sp, presetspacetest::impulse (0.5), nullptr);
+        const auto later = presetspacetest::run (*sp, presetspacetest::impulse (0.5), nullptr);   // the same impulse once any fade is over
+        auto peakAt = [] (const std::vector<double>& v) { size_t k = 0; for (size_t i = 0; i < v.size(); ++i) if (std::abs (v[i]) > std::abs (v[k])) k = i; return k; };
+        const double full = later[0][48], ratio = std::abs (full) > 1e-12 ? out[0][48] / full : 0.0, ratioR = std::abs (later[1][48]) > 1e-12 ? out[1][48] / later[1][48] : 0.0;
+        check (settled && builtA && peakAt (out[0]) == 48 && peakAt (out[1]) == 48 && std::abs (full) > 1e-3 && std::abs (ratio - 1.0) < 1e-9 && std::abs (ratioR - 1.0) < 1e-9,
+               "Space: a response that arrives while nothing is sounding plays at full level from its first sample (peaks at " + juce::String ((int) peakAt (out[0]))
+               + " and " + juce::String ((int) peakAt (out[1])) + "; at sample 48, " + fmt (ratio, 3) + " and " + fmt (ratioR, 3) + " of the same impulse 0.5 s later; expected 1.000)");
+
+        // B, built while A sounds a 1 kHz tone: it still fades in over 20 ms (no click)
+        const double f = 1000.0;
+        auto tone = [&] (size_t from, size_t n) { presetspacetest::Stereo s (2, std::vector<double> (n)); for (size_t i = 0; i < n; ++i) s[0][i] = s[1][i] = 0.5 * std::sin (2.0 * rf::piR * f * (double) (from + i) / rate); return s; };
+        const size_t first = (size_t) rate;
+        presetspacetest::run (*sp, tone (0, first), nullptr);
+        fx::spaceLoadForTest (*sp, b);
+        const bool builtB = fx::spaceWaitForTest (*sp, 5000);
+        const auto after = presetspacetest::run (*sp, tone (first, (size_t) (0.2 * rate)), nullptr);
+        auto rms = [&] (size_t from, size_t to) { double e = 0; for (size_t i = from; i < to; ++i) e += after[0][i] * after[0][i]; return std::sqrt (e / (double) (to - from)); };
+        const double start = rms (48, 144), steady = rms (2400, 4800);          // B's first 2 ms, and after its 20 ms fade
+        check (builtB && steady > 1e-3 && start < 0.2 * steady,
+               "Space: a response that arrives while the reverb is sounding still fades in over 20 ms: its first 2 ms at " + fmt (start / std::max (1e-12, steady), 2)
+               + " of the level it settles at (under 0.2)");
+    }
+
     inline void tests (const juce::File& dir)
     {
         air();
@@ -343,5 +393,6 @@ namespace roomsimtest
         library();
         presets();
         files (dir);
+        spaceSwap (dir);
     }
 }
