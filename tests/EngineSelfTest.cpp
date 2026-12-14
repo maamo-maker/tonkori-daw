@@ -644,6 +644,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
 #include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
 #include "BenchmarkTests.inc"             // and the one-click benchmark (group 204)
+#include "PlaySaveTests.inc"              // and what its robot found: playing a session is no edit (group 205)
 #include "SplashTests.inc"                // main line, 13 Dec: the loading image (group 190)
 #include "ParhelionTests.inc"              // Halo becomes Parhelion: names, a session saved with Halo, old preset names (group 142)
 #include "ui/About.h"
@@ -1245,6 +1246,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[204] Benchmark: its paragraph names every figure, the runs are kept, the offline part makes, opens and renders the stress session" << std::endl;
                 benchtest::tests (engine, dir);
+            }
+            if (all || only.contains ("205"))
+            {
+                std::cout << "[205] Playing is no edit: automated faders and pans following their curves leave Save greyed; a fader moved by hand does not" << std::endl;
+                playsavetest::tests (engine, dir);
             }
             if (all || only.contains ("141"))
             {
