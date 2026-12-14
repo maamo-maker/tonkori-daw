@@ -84,7 +84,7 @@ stereo, pitch, echo, fills that ramp up or down, short or long notes, random. Th
 
 | Their practice | The idea Tonkori takes |
 |---|---|
-| One machine, one job: six sequencers that each do one task, a recorder that only records | One idea per plug-in, named for it |
+| One machine, one job: six sequencers that each do one task, a recorder that only records | One idea per plug-in; the name suggests it without describing it, so it can be registered |
 | Limits chosen on purpose: four encoders, short memories, few options. Kouthoofd says rules are what set him free, and that limits spark invention | Four controls on the face, no more |
 | Controls named for what you hear or feel, not for the circuit | The same: plain words for the effect on the sound |
 | A moving picture for every engine and effect. One review calls an engine's animation charming but beside the point | A picture too, but always drawn from what the sound is doing |

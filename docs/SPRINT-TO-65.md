@@ -126,9 +126,9 @@ and make the plugins unique. One of a kind. like Teenage Engineering".
 **What to build.** Thirteen plug-ins, each one piece of the physical world you can play, as Kelvin is. Original
 looks, names and sounds: none is a likeness of a device of theirs.
 
-1. **Stage 1, six effects.** Distance, Reel, Coil, Pendulum, Moment, Rewind.
-2. **Stage 2, Tonkori's first instruments.** The instrument path, then Five Strings, Glass, Skin, Reed, Chorale,
-   Swarm, and the note tool Orrery.
+1. **Stage 1, six effects.** Earthshine, Permeance, Springtide, Escapement, Noctiluca, Palimpsest.
+2. **Stage 2, Tonkori's first instruments.** The instrument path, then Quintile, Nodaline, Drumlin, Levanter, Cantoria,
+   Volery, and the note tool Ephemeris.
 3. **The family's rules.** Four controls on the face. A picture drawn from what the sound is doing. 64-bit from the
    first sample to the last. A serial per instance that sets its small tolerances, saved with the session, so no two
    are alike unless you ask. At least one control you hold. Presets as data.
@@ -146,5 +146,5 @@ table.
 **Delivery.** Stage 1 is aimed at Build 64. Stage 2 is aimed at Build 64 too; whatever is not green when Build 64 is
 cut rides in Build 65.
 
-**For the owner to try.** Plug-ins > Tonkori Built-in > Miniatures > Distance: turn Distance from 1 m to the Moon.
+**For the owner to try.** Plug-ins > Tonkori Built-in > Miniatures > Earthshine: turn Distance from 1 m to the Moon.
 The prompt lists the rest.
