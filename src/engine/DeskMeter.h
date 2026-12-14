@@ -164,11 +164,14 @@ namespace tonkori::deskmeter
         int overSamples() const noexcept            { return overRun.load (std::memory_order_relaxed); }
         double sampleRate() const noexcept          { return fs; }
 
-        /** Audio thread. A mono buffer is measured as both sides. */
+        /** Audio thread. A mono buffer is measured as both sides. One thread at a time: a second caller (a graph
+            being rebuilt beside the one playing) leaves at once instead of sharing the history. */
         void process (const juce::AudioBuffer<float>& b, int start, int n) noexcept
         {
             const int nch = std::min (maxChannels, b.getNumChannels());
             if (nch <= 0 || n <= 0) return;
+            if (busy.test_and_set (std::memory_order_acquire)) return;
+            struct Release { std::atomic_flag& f; ~Release() { f.clear (std::memory_order_release); } } release { busy };
             channelsSeen.store (nch, std::memory_order_relaxed);
             const bool doTp = truePeakWanted.load (std::memory_order_relaxed);
             const int needed = overRun.load (std::memory_order_relaxed);
@@ -254,6 +257,7 @@ namespace tonkori::deskmeter
         std::atomic<bool> overSeen[maxChannels] {};
         std::atomic<bool> truePeakWanted { false };
         std::atomic<int> overRun { 3 }, channelsSeen { 2 };
+        std::atomic_flag busy = ATOMIC_FLAG_INIT;
     };
 
     //==============================================================================

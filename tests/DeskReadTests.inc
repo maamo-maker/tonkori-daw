@@ -229,6 +229,28 @@ namespace deskreadtest
                    + juce::String (right) + " of 30" + wrong + ")");
         }
 
+        // ---- two threads at one core (a graph rebuilt beside the one playing): one at a time, the other leaves
+        {
+            dm::Core c;
+            c.prepare (48000.0);
+            c.setTruePeak (true);
+            std::atomic<bool> go { false };
+            auto run = [&c, &go] (float level)
+            {
+                juce::AudioBuffer<float> b (2, 509);           // a length that is no multiple of the bins or the history
+                for (int ch = 0; ch < 2; ++ch) juce::FloatVectorOperations::fill (b.getWritePointer (ch), level, 509);
+                while (! go.load()) std::this_thread::yield();
+                for (int k = 0; k < 3000; ++k) c.process (b, 0, 509);
+            };
+            std::thread a (run, 0.25f), b (run, 0.5f);
+            go = true;
+            a.join();
+            b.join();
+            const auto r = c.take();
+            const bool sane = r.peak[0] > 0.24f && r.peak[0] < 0.51f && std::isfinite (r.meanSquare[0]) && r.meanSquare[0] <= 0.26 && r.truePeak[0] < 0.52f;
+            check (sane, "Meters: two threads at one core leave it whole (peak " + juce::String (r.peak[0], 3) + ", mean square " + juce::String (r.meanSquare[0], 4) + ")");
+        }
+
         // ---- the audio thread: processing and the true peak allocate nothing
         {
             dm::Core c;
@@ -311,6 +333,23 @@ namespace deskreadtest
         busFader->setPostFaderTap (nullptr);
         masterFader->setPostFaderTap (nullptr);
         play (0.05);
+
+        // an offline render (an export, a freeze) runs the same plug-ins, maybe beside playback: the meters stay out
+        // of it (a second thread inside a meter's history wrote past its end; found by the menus robot)
+        {
+            struct Counting : te::LevelMeasurer::AudioTap
+            {
+                std::atomic<int> calls { 0 };
+                void tapAudio (const juce::AudioBuffer<float>&, int, int) noexcept override { ++calls; }
+            } pre, post;
+            trackFader->setPreFaderTap (&pre);
+            masterFader->setPostFaderTap (&post);
+            renderEdit (engine, edit, dir.getChildFile ("desk-placement-render.wav"), rate, 2.0);
+            trackFader->setPreFaderTap (nullptr);
+            masterFader->setPostFaderTap (nullptr);
+            check (pre.calls.load() == 0 && post.calls.load() == 0,
+                   "Placement: an offline render does not reach the meters (" + juce::String (pre.calls.load() + post.calls.load()) + " calls)");
+        }
 
         auto near = [] (float v, double want) { return std::abs (dB (v) - want) <= 0.05; };
         check (near (t0.peak[0], -6.02) && near (t1.peak[0], -6.02) && near (t2.peak[0], -6.02),
