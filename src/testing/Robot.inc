@@ -189,6 +189,7 @@ public:
         out.deleteRecursively();
         out.createDirectory();
         log ("robot " + opt.mode + ", seed " + juce::String (opt.seed) + ", " + juce::String (opt.seconds) + " s, step " + juce::String (opt.stepMs) + " ms");
+        setAsideWindowConfigs();
         makeFixtures();
         buildActions();
         buildStabilityActions();                        // lane D: --robot conform (RobotStability.inc)
@@ -666,9 +667,32 @@ private:
         chaosStep();
     }
 
+    /** Every robot on a machine shares the app's settings, and window configurations live there: one robot's stored
+        configurations were recalled by the next. Each robot starts with none and, at its end, puts back what the
+        settings held before (on someone's own Mac, their configurations). A robot stopped before its end leaves them
+        aside; the next robot keeps that copy, not its own empty start. */
+    void setAsideWindowConfigs()
+    {
+        auto& p = mc.props();
+        if (! p.containsKey (configsAsideKey)) p.setValue (configsAsideKey, p.getValue ("tkWindowConfigs"));
+        p.removeValue ("tkWindowConfigs");
+    }
+    void putBackWindowConfigs()
+    {
+        auto& p = mc.props();
+        if (! p.containsKey (configsAsideKey)) return;
+        const auto before = p.getValue (configsAsideKey);
+        if (before.isEmpty()) p.removeValue ("tkWindowConfigs");
+        else p.setValue ("tkWindowConfigs", before);
+        p.removeValue (configsAsideKey);
+        p.saveIfNeeded();
+    }
+    static constexpr const char* configsAsideKey = "tkWindowConfigsBeforeRobot";
+
     void finish()
     {
         finished = true;
+        putBackWindowConfigs();
         removeFakeLibrary();
         stopTimer();
         juce::String summary;

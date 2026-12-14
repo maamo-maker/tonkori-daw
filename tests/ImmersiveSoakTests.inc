@@ -27,12 +27,13 @@ namespace immersivesoaktest
     // 1. the renderer
     /** Times each of several ways of doing the same work, 'rounds' times, interleaved, and keeps each way's quickest.
         A virtual machine's pauses only ever add time, so the quickest of nine is what the code costs; one timing each
-        let a pause decide a comparison (run 179: "Cartesian 1.1 times less", where its runs make it 2). (stub) */
+        let a pause decide a comparison (run 179: "Cartesian 1.1 times less", where its runs make it 2). */
     inline std::vector<double> quickest (int rounds, int ways, const std::function<double (int way, int round)>& timeOnce)
     {
-        juce::ignoreUnused (rounds);
-        std::vector<double> best ((size_t) ways);
-        for (int w = 0; w < ways; ++w) best[(size_t) w] = timeOnce (w, 0);
+        std::vector<double> best ((size_t) ways, std::numeric_limits<double>::max());
+        for (int r = 0; r < rounds; ++r)
+            for (int w = 0; w < ways; ++w)
+                best[(size_t) w] = std::min (best[(size_t) w], timeOnce (w, r));
         return best;
     }
 
@@ -134,7 +135,8 @@ namespace immersivesoaktest
             const double us = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0) * 1.0e6 / calls;
             return sink > 1.0e300 ? 0.0 : us;
         };
-        const double polarFull = cost (false, true), polarFast = cost (false, false), cartFull = cost (true, true), cartFast = cost (true, false);
+        const auto t = quickest (9, 4, [&cost] (int way, int) { return cost (way >= 2, way % 2 == 0); });
+        const double polarFull = t[0], polarFast = t[1], cartFull = t[2], cartFast = t[3];
         std::cout << "        one update of a moving object with a size on 7.1.4: polar " << juce::String (polarFast, 2) << " us (was " << juce::String (polarFull, 2)
                   << "), Cartesian " << juce::String (cartFast, 2) << " us (was " << juce::String (cartFull, 2) << ")" << std::endl;
         check (polarFast * 3.0 <= polarFull && cartFast * 1.5 <= cartFull,
