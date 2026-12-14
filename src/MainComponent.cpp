@@ -333,6 +333,7 @@ namespace
             { Cmd::bufferTracking,     "Tracking Buffer (lowest latency)", "Transport", {} },
             { Cmd::bufferMixing,       "Mixing Buffer (most plug-ins)",    "Transport", {} },
             { Cmd::powerWindow,        "Power...",                "View", {} },
+            { Cmd::performanceWindow,  "Performance...",          "View", {} },
             { Cmd::assistantWindow,    "Assistant...",            "View", {} },
             { Cmd::removeSilence,      "Remove Silence...",       "Edit", {} },
             { Cmd::automationFollowsClips, "Automation Moves with Clips", "Edit", {} },
@@ -727,6 +728,7 @@ MainComponent::~MainComponent()
     insertPoint = nullptr;
     freezeGuard = nullptr;                  // it listens to the session: before the session goes
     powerWindow = nullptr;
+    performanceWindow = nullptr;            // it reads the session's tracks
     assistantWindow = nullptr;              // its tools reach into the session
     saveWatch = nullptr;                    // it listens to the session too
     edit = nullptr;
@@ -7198,6 +7200,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             break;
         }
         case Cmd::powerWindow:     info.setTicked (powerWindow != nullptr && powerWindow->isVisible()); break;
+        case Cmd::performanceWindow: info.setTicked (performanceWindow != nullptr && performanceWindow->isVisible()); break;
         case Cmd::assistantWindow: info.setTicked (assistantWindow != nullptr && assistantWindow->isVisible()); break;
         case Cmd::textSmaller:     info.setActive (getTextSizeStep() > 0); break;
         case Cmd::toggleInspector: info.setTicked (view->showInspector); break;
@@ -7422,6 +7425,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::bufferTracking:  setBufferMode (false); break;
         case Cmd::bufferMixing:    setBufferMode (true); break;
         case Cmd::powerWindow:     showPowerWindow(); break;
+        case Cmd::performanceWindow: showPerformanceWindow(); break;
         case Cmd::assistantWindow: showAssistantWindow(); break;
         case Cmd::removeSilence:   removeSilence(); break;
         case Cmd::automationFollowsClips:
@@ -8262,7 +8266,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::classicConsole });
             addDeskViewMenu (m);
-            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow }); m.addSeparator();
+            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::performanceWindow, Cmd::assistantWindow }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
             addWindowConfigMenu (m); m.addSeparator();
             {

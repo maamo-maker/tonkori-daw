@@ -1,6 +1,7 @@
-// The smoothness pass (Branch 1): Help > New Stress Session (128 Tracks). Makes the 128-track stress session
-// (src/engine/StressSession.h) in the Sessions folder, "Stress 128" (numbered if that name is taken), its audio in the
-// folder beside it, and opens it. Included by MainComponent.cpp.
+// The smoothness pass (Branch 1), included by MainComponent.cpp:
+// - Help > New Stress Session (128 Tracks): makes the 128-track stress session (src/engine/StressSession.h) in the
+//   Sessions folder, "Stress 128" (numbered if that name is taken), its audio in the folder beside it, and opens it.
+// - Window > Performance: where the time goes, live (src/ui/PerformancePanel.h).
 
 #include "engine/StressSession.h"
 
@@ -22,4 +23,17 @@ void MainComponent::newStressSession()
         te::EditFileOperations (*made).writeToFile (file, false);
     }
     loadEdit (file);
+}
+
+void MainComponent::showPerformanceWindow()
+{
+    if (hideIfShowing (performanceWindow.get())) return;
+    if (performanceWindow == nullptr)
+    {
+        tonkori::ui::PerformancePanel::Host host;
+        host.edit = [this] { return edit.get(); };
+        performanceWindow = std::make_unique<ToolWindow> ("Performance", new tonkori::ui::PerformancePanel (engine, host), true, commandManager.getKeyMappings());
+    }
+    performanceWindow->setVisible (true);
+    performanceWindow->toFront (true);
 }

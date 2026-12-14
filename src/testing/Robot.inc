@@ -2070,6 +2070,21 @@ private:
                 const double at = edit()->getTransport().getPosition().inSeconds();
                 return at >= 10.0 ? juce::String() : "the playhead is at " + juce::String (at, 1) + " s";
             }, 10000, 20000);
+        SP ("Window > Performance while the stress session plays: the audio blocks and the display's refreshes are measured", [this] { invoke (Cmd::performanceWindow); },
+            [this]
+            {
+                auto* w = mc.performanceWindow.get();
+                auto* p = w != nullptr ? dynamic_cast<tonkori::ui::PerformancePanel*> (w->getContentComponent()) : nullptr;
+                if (p == nullptr || ! w->isVisible()) return juce::String ("the window is not open");
+                if (p->audio().columns().size() < 20) return "only " + juce::String ((int) p->audio().columns().size()) + " audio windows measured";
+                if (p->frames().frames() < 20) return "only " + juce::String (p->frames().frames()) + " refreshes measured";
+                report.add ("        audio: mean " + juce::String (p->audio().meanLoad() * 100.0, 1) + " %, worst " + juce::String (p->audio().worstLoad() * 100.0, 1)
+                            + " % of the deadline; drawing: " + juce::String (p->frames().onTimeShare() * 100.0, 1) + " % of " + juce::String (p->frames().frames())
+                            + " refreshes on time, worst stall " + juce::String (p->frames().worstStallMs(), 0) + " ms");
+                juce::FileOutputStream out (opt.dir.getChildFile ("performance-window.png"));
+                if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), out); }
+                return juce::String();
+            }, 3000, 15000);
         S ("Stress session: stopped; playing it was no edit (Save stays greyed), and its file holds every track", [this] { edit()->getTransport().stop (false, false); },
            [this]
            {
