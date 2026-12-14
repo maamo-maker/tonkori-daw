@@ -20,8 +20,11 @@ namespace stresstest
 
     inline void tests (te::Engine& engine, const juce::File& dir)
     {
-        check (ss::count (*te::createEmptyEdit (engine, dir.getChildFile ("stress-empty.tracktionedit"))).channels() == 0,
-               "Stress session: an empty session counts nothing");
+        {
+            const auto blank = ss::count (*te::createEmptyEdit (engine, dir.getChildFile ("stress-empty.tracktionedit")));
+            check (blank.channels() <= 1 && blank.audioClips == 0 && blank.inserts == 0 && blank.sends == 0 && blank.groups == 0,
+                   "Stress session: a new session holds none of it (its one empty track at most)");
+        }
 
         ss::Spec spec;
         spec.minutes = 1.0;

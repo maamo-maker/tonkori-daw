@@ -219,11 +219,15 @@ namespace tonkori::stress
         return m;
     }
 
-    /** Makes the stress session in an empty edit; its audio files go in `folder` (made if missing). */
+    /** Makes the stress session in a new edit (its empty tracks are taken away first); its audio files go in `folder`
+        (made if missing). */
     inline Made build (te::Edit& edit, const juce::File& folder, const Spec& spec = {})
     {
         Made made;
         const double total = spec.minutes * 60.0;
+        // a new session comes with an empty track: the stress session starts without it
+        for (auto* t : te::getAudioTracks (edit))
+            if (t->getClips().isEmpty() && ! tonkori::groups::isGroup (*t) && ! tonkori::routing::isBus (*t)) edit.deleteTrack (t);
         folder.createDirectory();
         juce::Array<juce::File> materials;
         for (int k = 0; k < spec.materials; ++k)
