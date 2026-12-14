@@ -132,13 +132,11 @@ namespace tonkori::ui
             if (stage == Stage::make)
             {
                 if (++ticks < 3) return;                                  // let the window say what it is doing first
-                result = bench::runOffline (engine, folder, spec, renderLength);
+                result = bench::runOffline (engine, folder, spec, renderLength, &playing);        // the session it opened is the one played
                 auto* d = device();
                 result.device = d != nullptr ? d->getName() + ": " + juce::String (d->getCurrentBufferSizeSamples()) + " samples at "
                                                    + juce::String (d->getCurrentSampleRate() / 1000.0, 1) + " kHz" : juce::String();
-                if (d == nullptr || result.channels == 0) { finish (true); return; }
-                playing = te::loadEditFromFile (engine, folder.getChildFile ("Benchmark 128.tracktionedit"));
-                if (playing == nullptr) { finish (true); return; }
+                if (d == nullptr || result.channels == 0 || playing == nullptr) { finish (true); return; }
                 if (auto mv = playing->getMasterVolumePlugin()) mv->setVolumeDb (-100.0f);            // silent: the work is the same
                 auto& t = playing->getTransport();
                 t.ensureContextAllocated();

@@ -84,8 +84,10 @@ namespace tonkori::bench
         f.replaceWithText (juce::JSON::toString (juce::var (list)) + "\n");
     }
 
-    /** Makes the stress session in `folder`, opens it again and renders `renderSeconds` of it: the offline part. */
-    inline Result runOffline (te::Engine& engine, const juce::File& folder, const tonkori::stress::Spec& spec = {}, double renderSeconds = 30.0)
+    /** Makes the stress session in `folder`, opens it again and renders `renderSeconds` of it: the offline part. With
+        `keep`, the session opened is handed over for the real-time part (one copy in memory, not two). */
+    inline Result runOffline (te::Engine& engine, const juce::File& folder, const tonkori::stress::Spec& spec = {}, double renderSeconds = 30.0,
+                              std::unique_ptr<te::Edit>* keep = nullptr)
     {
         Result r;
         r.build = "Tonkori DAW " + tonkori::build::describe (ProjectInfo::versionString);
@@ -127,6 +129,7 @@ namespace tonkori::bench
         r.renderSeconds = clock() - t0;
         r.renderedSeconds = written.existsAsFile() ? renderSeconds : 0.0;
         out.deleteFile();
+        if (keep != nullptr) *keep = std::move (edit);
         return r;
     }
 }

@@ -2074,6 +2074,7 @@ private:
                     report.add ("        opening it left Save available (with the Classic Console on, main adds its modules on open; Build 63 fixes that): saved first");
                     invoke (Cmd::save);
                 }
+                treeSpy = std::make_unique<TreeSpy> (edit()->state);                 // what playing writes into the session, if anything
                 edit()->getTransport().setPosition (te::TimePosition());
                 edit()->getTransport().play (false);
             },
@@ -2098,7 +2099,8 @@ private:
                 if (p->frames().frames() < 20) return "only " + juce::String (p->frames().frames()) + " refreshes measured";
                 report.add ("        audio: mean " + juce::String (p->audio().meanLoad() * 100.0, 1) + " %, worst " + juce::String (p->audio().worstLoad() * 100.0, 1)
                             + " % of the deadline; drawing: " + juce::String (p->frames().onTimeShare() * 100.0, 1) + " % of " + juce::String (p->frames().frames())
-                            + " refreshes on time, worst stall " + juce::String (p->frames().worstStallMs(), 0) + " ms");
+                            + " refreshes on time, worst stall " + juce::String (p->frames().worstStallMs(), 0) + " ms; memory "
+                            + juce::String ((double) tonkori::perf::memoryBytes() / 1048576.0, 0) + " MB");
                 juce::FileOutputStream out (opt.dir.getChildFile ("performance-window.png"));
                 if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), out); }
                 return juce::String();
@@ -2108,12 +2110,19 @@ private:
            {
                juce::ApplicationCommandInfo info (Cmd::save);
                mc.getCommandInfo (Cmd::save, info);
-               if ((info.flags & juce::ApplicationCommandInfo::isDisabled) == 0) return juce::String ("Save is offered after only playing");
+               const auto spied = treeSpy != nullptr ? treeSpy->seen.joinIntoString (", ") : juce::String();
+               treeSpy = nullptr;
+               if (spied.isNotEmpty()) report.add ("        playing changed in the session: " + spied);
+               if ((info.flags & juce::ApplicationCommandInfo::isDisabled) == 0)
+                   return "Save is offered after only playing" + (spied.isNotEmpty() ? " (it changed " + spied.substring (0, 300) + ")" : juce::String());
                const auto text = current().loadFileAsString();
                for (auto* name : { "Drums 12", "Plucks 12", "Synth 24", "Reverb 4", "Echo 4", "Group 8" })
                    if (! text.contains (name)) return "the saved file has no " + juce::String (name);
                return juce::String();
            }, 2000);
+        S ("New Session for the benchmark (the stress session closed: one big session in memory at a time)",
+           [this] { answer (sessions().getChildFile ("Benchmark Robot")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("Benchmark Robot") ? juce::String() : "the session open is " + current().getFileName(); }, 2000);
         SP ("Help > Benchmark, a short run (one minute of the session, 3 s rendered, 5 s played): its paragraph", [this]
             {
                 mc.showBenchmark();
@@ -2133,9 +2142,33 @@ private:
                 if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (mc.benchmarkWindow->createComponentSnapshot (mc.benchmarkWindow->getLocalBounds()), out); }
                 return tonkori::bench::history (tonkori::bench::historyFile()).size() >= 1 ? juce::String() : juce::String ("the run was not kept");
             }, 5000, 120000);
-        S ("Help > Benchmark: closed; the session open is still the stress session, untouched", [this] { mc.benchmarkWindow = nullptr; },
-           [this] { return current().getFileName().startsWith ("Stress 128") ? juce::String() : "the session open is " + current().getFileName(); }, 1000);
+        S ("Help > Benchmark: closed; the session open is still the one it was run from, untouched", [this] { mc.benchmarkWindow = nullptr; },
+           [this] { return current().getFileName().startsWith ("Benchmark Robot") && te::getAudioTracks (*edit()).size() <= 1 ? juce::String() : "the session open is " + current().getFileName(); }, 1000);
     }
+
+    /** Names what changes in a session's tree while it is watched (node type and property), the first 12 of them. */
+    struct TreeSpy : private juce::ValueTree::Listener
+    {
+        explicit TreeSpy (juce::ValueTree t) : tree (t) { tree.addListener (this); }
+        ~TreeSpy() override { tree.removeListener (this); }
+        juce::StringArray seen;
+    private:
+        juce::ValueTree tree;
+        void note (const juce::String& what) { if (seen.size() < 12) seen.addIfNotAlreadyThere (what); }
+        static bool inTransport (juce::ValueTree v)            // as the save point counts edits: the transport is not one
+        {
+            for (; v.isValid(); v = v.getParent()) if (v.hasType (te::IDs::TRANSPORT)) return true;
+            return false;
+        }
+        void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id) override
+        {
+            if (inTransport (v) || id == juce::Identifier ("lastSignificantChange")) return;
+            note (v.getType().toString() + "." + id.toString());
+        }
+        void valueTreeChildAdded (juce::ValueTree& p, juce::ValueTree& c) override { note (c.getType().toString() + " added to " + p.getType().toString()); }
+        void valueTreeChildRemoved (juce::ValueTree& p, juce::ValueTree& c, int) override { note (c.getType().toString() + " removed from " + p.getType().toString()); }
+    };
+    std::unique_ptr<TreeSpy> treeSpy;
 
     int overlayIndex = -1;
     float overlayBefore = 0;
