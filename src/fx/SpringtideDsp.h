@@ -16,8 +16,9 @@
     - Drive is the input transducer pushed into saturation (a tanh, up to +24 dB into it, its small-signal gain kept).
     - The tank's output transducer passes 60 Hz to 4.8 kHz. Spring 1 sits in the middle, 2 to the left and 3 to
       the right.
-    - Kick, held, jolts the tank: a thump and a rattle every 90 to 150 ms while you hold it (the same each time). Let
-      go and the jolts stop; what they set ringing rings out.
+    - Kick, held, jolts the tank: a thump and a rattle every 90 to 150 ms while you hold it (the same each time),
+      heard at once through the tank's frame and then down the springs. Let go and the jolts stop; what they set
+      ringing rings out.
 
     Where it stops being a simulation: one dispersion section (the low chirp; no high chirp above the transition
     frequency), and the springs do not couple to each other. */
@@ -165,10 +166,12 @@ namespace tonkori::fx::springtide
                     }
                     --nextKick;
                 }
+                double jolt = 0.0;
                 if (kickLeft > 0)
                 {
                     const double t = 1.0 - (double) kickLeft / (0.015 * rate);
-                    in += kickEnv * 0.5 * (std::sin (pi * 90.0 * t * 0.015) * (1.0 - t) + 0.35 * kickRng.bi() * (1.0 - t) * (1.0 - t));
+                    jolt = kickEnv * 0.5 * (std::sin (pi * 90.0 * t * 0.015) * (1.0 - t) + 0.35 * kickRng.bi() * (1.0 - t) * (1.0 - t));
+                    in += jolt;
                     --kickLeft;
                 }
                 kickActive = ctl.kick ? 1.0 : 0.0;
@@ -183,6 +186,8 @@ namespace tonkori::fx::springtide
                     outL += panL[s] * y;
                     outR += panR[s] * y;
                 }
+                // the jolt also reaches the output transducer through the tank's frame, at once
+                outL += 0.25 * jolt; outR += 0.25 * jolt;
                 outL = outLp[0].process (outHp[0].process (outL));
                 outR = outLp[1].process (outHp[1].process (outR));
                 l[i] = xl + ctl.mix * (outL - xl);

@@ -5,6 +5,8 @@
 #include "fx/EarthshineDsp.h"
 #include "fx/PermeanceDsp.h"
 #include "fx/SpringtideDsp.h"
+#include "fx/EscapementDsp.h"
+#include "model/LiftToTimeline.h"
 
 namespace minieffects
 {
@@ -59,6 +61,68 @@ namespace minieffects
             sw += s * s; swl += s * s * L;
         }
         return sw > 0 ? swl / sw : 0.0;
+    }
+
+
+    //==============================================================================
+    /** Every number in a Miniature's preset descriptions, accounted for: the one the family measures (`claim`, a
+        word after which the number comes, as "arrives" or "rings"), checked by `measure` (an empty answer is a pass);
+        any other is one of the preset's own settings (in the unit written, or a thousandth of it) or one of the
+        figures the DSP's header states for that family (`constants`). */
+    struct Claim { juce::String before, after; double scale = 1.0; };
+    inline void presetClaims (const juce::String& id, const juce::String& who, std::vector<Claim> claims,
+                              std::function<juce::String (const fx::Preset&, double claimed)> measure, std::vector<double> constants)
+    {
+        auto p0 = make (id);
+        if (p0 == nullptr) return;
+        const auto presets = p0->factoryPresets();
+        juce::StringArray bad;
+        int measured = 0;
+        for (auto& pr : presets)
+        {
+            const auto d = pr.description;
+            // the numbers in it, and where each one starts
+            std::vector<std::pair<int, double>> nums;
+            for (int i = 0; i < d.length();)
+            {
+                if (juce::CharacterFunctions::isDigit (d[i]) && (i == 0 || ! juce::CharacterFunctions::isLetter (d[i - 1])))
+                {
+                    int j = i;
+                    juce::String t;
+                    while (j < d.length() && (juce::CharacterFunctions::isDigit (d[j]) || ((d[j] == '.' || d[j] == ',') && j + 1 < d.length() && juce::CharacterFunctions::isDigit (d[j + 1]))))
+                    { if (d[j] != ',') t << juce::String::charToString (d[j]); ++j; }
+                    nums.push_back ({ i, t.getDoubleValue() });
+                    i = j;
+                }
+                else ++i;
+            }
+            for (auto [at, v] : nums)
+            {
+                const auto after = d.substring (at).fromFirstOccurrenceOf (" ", false, false);
+                const Claim* hit = nullptr;
+                for (auto& c : claims)
+                {
+                    const auto before = d.substring (std::max (0, at - c.before.length() - 1), at).trim();
+                    if ((c.before.isEmpty() || before.endsWith (c.before)) && after.startsWith (c.after)) hit = &c;
+                }
+                if (hit != nullptr)
+                {
+                    ++measured;
+                    const auto why = measure (pr, v * hit->scale);
+                    if (why.isNotEmpty()) bad.add (pr.name + ": " + why);
+                    continue;
+                }
+                bool known = false;
+                for (auto& [pid, pv] : pr.values)
+                    for (double scale : { 1.0, 1000.0, 0.001 })
+                        if (std::abs (v * scale - (double) pv) <= 0.002 * std::max (1.0, std::abs ((double) pv))) known = true;
+                for (double c : constants) if (std::abs (v - c) < 1e-9) known = true;
+                if (! known) bad.add (pr.name + ": " + juce::String (v) + " is neither measured nor a setting");
+            }
+        }
+        check (bad.isEmpty() && measured > 0 && presets.size() >= 12,
+               who + ": its " + juce::String ((int) presets.size()) + " presets' figures measured (" + juce::String (measured) + " figures; every other number is a setting)"
+                   + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
     }
 
     //==============================================================================
@@ -176,6 +240,22 @@ namespace minieffects
             }
             check (silentAtZero && staticAbove, E + ": no static at Weather zero (silence in, silence out on the line, shortwave and the Moon); static above zero");
         }
+
+        // ===== the presets: each "arrives ... late" measured
+        presetClaims ("fx.earthshine", E, { { "arrives", "ms late", 0.001 }, { "arrives", "s late", 1.0 } }, [&] (const fx::Preset& pr, double claimed)
+        {
+            auto p = make ("fx.earthshine");
+            p->applyFactoryPreset (pr);
+            set (*p, "return", 0.0f);
+            const double want = claimed * rate;
+            auto burst = source ((int) (want + rate * 1.0), 101);
+            for (size_t i = (size_t) (rate * 0.3); i < burst.size(); ++i) burst[i] = 0.0;
+            auto l = burst, r = burst;
+            run (*p, l, r);
+            const int span = std::max (40, (int) (want * 0.05));
+            const double got = centreLag (burst, l, std::max (0, (int) want - span), (int) want + span, 0, (size_t) (rate * 0.3));
+            return std::abs (got - want) <= std::max (2.0, 0.01 * want) ? juce::String() : "arrives " + juce::String (got / rate, 4) + " s, not " + juce::String (claimed, 4) + " s";
+        }, { 8.0 });
     }
 
 
@@ -200,6 +280,41 @@ namespace minieffects
         double ab = 0, aa = 0, bb = 0;
         for (size_t i = 0; i < std::min (a.size(), b.size()); ++i) { ab += a[i] * b[i]; aa += a[i] * a[i]; bb += b[i] * b[i]; }
         return aa > 0 && bb > 0 ? ab / std::sqrt (aa * bb) : 0.0;
+    }
+
+
+    /** The unweighted RMS wow and flutter of a 3,150 Hz tone through p, as a fraction (22 s; the first 2 s left out). */
+    inline double wowFlutterOf (fx::Processor& p)
+    {
+        const int n = (int) (rate * 22.0);
+        auto l = tone (n, 3150.0, 0.3), r = l;
+        run (p, l, r);
+        std::vector<double> ph;
+        const int hop = 48;
+        double prev = 0, unwrapped = 0;
+        for (int i = (int) (rate * 2.0); i + 192 < n; i += hop)
+        {
+            double c = 0, s = 0;
+            for (int k = 0; k < 192; ++k)
+            {
+                const double w = 0.5 - 0.5 * std::cos (2.0 * piD * (k + 0.5) / 192.0);
+                const double a = 2.0 * piD * 3150.0 * (double) (i + k) / rate;
+                c += w * l[(size_t) (i + k)] * std::cos (a); s += w * l[(size_t) (i + k)] * std::sin (a);
+            }
+            const double phi = std::atan2 (-s, c);
+            if (! ph.empty()) { double d = phi - prev; while (d > piD) d -= 2 * piD; while (d < -piD) d += 2 * piD; unwrapped += d; }
+            prev = phi;
+            ph.push_back (unwrapped);
+        }
+        double sum = 0, sum2 = 0;
+        const int m = (int) ph.size() - 1;
+        for (int k = 0; k < m; ++k)
+        {
+            const double dev = (ph[(size_t) k + 1] - ph[(size_t) k]) / (2.0 * piD * hop / rate) / 3150.0;
+            sum += dev; sum2 += dev * dev;
+        }
+        const double mean = sum / m;
+        return std::sqrt (std::max (0.0, sum2 / m - mean * mean));
     }
 
     //==============================================================================
@@ -300,35 +415,7 @@ namespace minieffects
             {
                 auto p = machine (19.05f, wear);
                 set (*p, "level", -6.0f);
-                const int n = (int) (rate * 22.0);
-                auto l = tone (n, 3150.0, 0.3), r = l;
-                run (*p, l, r);
-                // the tone's phase each millisecond, from a lock-in smoothed over 4 ms
-                std::vector<double> ph;
-                const int hop = 48;
-                double prev = 0, unwrapped = 0;
-                for (int i = (int) (rate * 2.0); i + 192 < n; i += hop)
-                {
-                    double c = 0, s = 0;
-                    for (int k = 0; k < 192; ++k)
-                    {
-                        const double w = 0.5 - 0.5 * std::cos (2.0 * piD * (k + 0.5) / 192.0);
-                        const double a = 2.0 * piD * 3150.0 * (double) (i + k) / rate;
-                        c += w * l[(size_t) (i + k)] * std::cos (a); s += w * l[(size_t) (i + k)] * std::sin (a);
-                    }
-                    const double phi = std::atan2 (-s, c);
-                    if (! ph.empty()) { double d = phi - prev; while (d > piD) d -= 2 * piD; while (d < -piD) d += 2 * piD; unwrapped += d; }
-                    prev = phi;
-                    ph.push_back (unwrapped);
-                }
-                double sum = 0, sum2 = 0;
-                const int m = (int) ph.size() - 1;
-                for (int k = 0; k < m; ++k)
-                {
-                    const double dev = (ph[(size_t) k + 1] - ph[(size_t) k]) / (2.0 * piD * hop / rate) / 3150.0;     // fraction of the tone's frequency
-                    sum += dev; sum2 += dev * dev;
-                }
-                const double mean = sum / m, rms = std::sqrt (std::max (0.0, sum2 / m - mean * mean));
+                const double rms = wowFlutterOf (*p);
                 const double want = pm::wowFlutterRms (wear * 0.01);
                 ok = ok && std::abs (rms / want - 1.0) <= 0.10;
                 got.add ("Wear " + juce::String ((int) wear) + " %: " + juce::String (rms * 100.0, 4) + " % for " + juce::String (want * 100.0, 4));
@@ -355,6 +442,16 @@ namespace minieffects
             const double want = (1.0 - 0.15) * pm::brakeSeconds;
             check (when > 0 && std::abs (when / want - 1.0) <= 0.10, P + ": Brake: the tone falls below 15 % of its pitch " + juce::String (when, 3) + " s after (" + juce::String (want, 3) + " for a stop in 0.8 s, within 10 %)");
         }
+
+        // ===== the presets: each "... % wow and flutter" measured
+        presetClaims ("fx.permeance", P, { { "", "% wow and flutter", 0.01 } }, [&] (const fx::Preset& pr, double claimed)
+        {
+            auto p = make ("fx.permeance");
+            p->applyFactoryPreset (pr);
+            set (*p, "exact", 1.0f); set (*p, "mix", 100.0f);
+            const double got = wowFlutterOf (*p);
+            return std::abs (got / claimed - 1.0) <= 0.10 ? juce::String() : juce::String (got * 100.0, 4) + " % measured";
+        }, {});
     }
 
     /** A band of x (a bandpass at f, Q 3, run forwards and backwards so it delays nothing), its energy envelope
@@ -494,12 +591,391 @@ namespace minieffects
             for (size_t i = 0; i < l.size(); ++i) peak = std::max ({ peak, std::abs (l[i]), std::abs (r[i]) });
             check (peak > 0.01 && peak < 1.0, S + ": Kick with nothing playing sounds, and stays under 0 dBFS (peak " + juce::String (20.0 * std::log10 (peak), 1) + " dBFS)");
         }
+
+        // ===== the presets: each "rings ... s" measured at 200 Hz
+        presetClaims ("fx.springtide", S, { { "rings", "s", 1.0 } }, [&] (const fx::Preset& pr, double claimed)
+        {
+            auto p = make ("fx.springtide");
+            p->applyFactoryPreset (pr);
+            set (*p, "exact", 1.0f); set (*p, "mix", 100.0f);
+            std::vector<double> l ((size_t) (rate * (claimed * 1.3 + 0.5)), 0.0);
+            l[1000] = 0.01;
+            auto r = l;
+            run (*p, l, r);
+            tonkori::fx::mini::Biquad a, b;
+            a.bandpass (200.0, 2.0, rate); b.bandpass (200.0, 2.0, rate);
+            std::vector<double> sch (l.size() + 1, 0.0);
+            for (size_t i = 0; i < l.size(); ++i) { const double y = b.process (a.process (l[i])); l[i] = y * y; }
+            for (size_t i = l.size(); i-- > 0;) sch[i] = sch[i + 1] + l[i];
+            auto when = [&] (double db) { for (size_t i = 1000; i < l.size(); ++i) if (10.0 * std::log10 (sch[i] / sch[1000] + 1e-300) <= db) return (double) i; return (double) l.size(); };
+            const double t60 = 3.0 * (when (-25.0) - when (-5.0)) / rate;
+            return std::abs (t60 / claimed - 1.0) <= 0.10 ? juce::String() : "rings " + juce::String (t60, 2) + " s";
+        }, {});
     }
 
-    inline void tests (int group)
+    //==============================================================================
+    inline void escapement()
+    {
+        namespace ep = tonkori::fx::escapement;
+        const juce::String E = "Escapement";
+        if (fx::create ("fx.escapement") == nullptr) { check (false, "Escapement is built"); return; }
+        auto engineRun = [&] (ep::Controls c, double seconds, std::function<void (ep::Engine&, double)> each)
+        {
+            ep::Engine e;
+            e.prepare (rate);
+            e.setControls (c);
+            std::vector<double> l (48, 0.0), r (48, 0.0);
+            for (int b = 0; b < (int) (seconds * 1000.0); ++b)
+            {
+                std::fill (l.begin(), l.end(), 0.0); std::fill (r.begin(), r.end(), 0.0);
+                e.process (l.data(), r.data(), 48);
+                each (e, (b + 1) / 1000.0);
+            }
+        };
+
+        // ===== a gentle swing takes 2 pi sqrt (L / g), within 1 % (1 m: 2.006 s; and 0.5 and 4 m)
+        {
+            juce::StringArray got;
+            bool ok = true;
+            for (double L : { 0.5, 1.0, 4.0 })
+            {
+                ep::Controls c;
+                c.length = L; c.push = 0.04; c.friction = 0.0; c.depth = 0.0;
+                std::vector<double> ups;
+                double prev = 0.0, prevT = 0.0;
+                engineRun (c, 60.0, [&] (ep::Engine& e, double t)
+                {
+                    const double now = e.state().t1;
+                    if (prev < 0.0 && now >= 0.0) ups.push_back (prevT + (t - prevT) * (-prev) / (now - prev));
+                    prev = now; prevT = t;
+                });
+                const double period = ups.size() > 2 ? (ups.back() - ups.front()) / (double) (ups.size() - 1) : 0.0;
+                const double want = ep::periodOf (L);
+                ok = ok && std::abs (period / want - 1.0) <= 0.01;
+                got.add (juce::String (L, 1) + " m: " + juce::String (period, 4) + " s for " + juce::String (want, 4));
+            }
+            check (ok, E + ": a gentle swing takes 2 pi sqrt (L / g), within 1 % (" + got.joinIntoString ("; ") + ")");
+        }
+
+        // ===== no friction: the energy constant within 0.1 % over 60 s, gentle and chaotic
+        {
+            juce::StringArray got;
+            bool ok = true;
+            for (double push : { 0.1, 0.6, 0.9 })
+            {
+                ep::Controls c;
+                c.length = 1.0; c.push = push; c.friction = 0.0;
+                double e0 = -1, worst = 0;
+                engineRun (c, 60.0, [&] (ep::Engine& e, double) { if (e0 < 0) e0 = e.energy(); worst = std::max (worst, std::abs (e.energy() / e0 - 1.0)); });
+                ok = ok && worst <= 0.001;
+                got.add ("Push " + juce::String ((int) (push * 100)) + " %: " + juce::String (worst * 100.0, 4) + " %");
+            }
+            check (ok, E + ": with no friction the swing's energy stays within 0.1 % over 60 s (" + got.joinIntoString ("; ") + ")");
+        }
+
+        // ===== the same start gives the same 60 s, sample for sample (a hard, chaotic Push)
+        {
+            const auto x = source ((int) (rate * 60.0), 71);
+            auto play = [&]
+            {
+                auto p = make ("fx.escapement");
+                asMini (p.get())->setSerial (0xC4A05ull);
+                set (*p, "push", 85.0f); set (*p, "friction", 0.0f); set (*p, "depth", 100.0f);
+                auto l = x, r = x;
+                run (*p, l, r);
+                return l;
+            };
+            const auto a = play(), b = play();
+            check (a == b, E + ": from the same start, a chaotic minute is the same, sample for sample");
+        }
+
+        // ===== each filter's centre follows its arm: the output's peak, window by window, at the stated centre
+        {
+            juce::StringArray got;
+            bool ok = true;
+            for (int which = 0; which < 2; ++which)
+            {
+                auto p = make ("fx.escapement");
+                set (*p, "length", 8.0f); set (*p, "push", 35.0f); set (*p, "friction", 0.0f); set (*p, "depth", 100.0f); set (*p, "resonance", 10.0f);
+                fx::escapementSoloForTest (*p, which);
+                auto* m = asMini (p.get());
+                juce::Random rnd (3);
+                const int win = 2048;
+                std::vector<double> errs;
+                std::vector<double> l ((size_t) win), r ((size_t) win);
+                juce::MidiBuffer midi;
+                for (int w = 0; w < 240; ++w)
+                {
+                    for (int i = 0; i < win; ++i) { l[(size_t) i] = rnd.nextDouble() * 2.0 - 1.0; r[(size_t) i] = l[(size_t) i]; }
+                    const auto before = m->stageNumbers();
+                    double* ch[2] { l.data(), r.data() };
+                    juce::AudioBuffer<double> buf (ch, 2, win);
+                    p->processBlock (buf, midi);
+                    const auto after = m->stageNumbers();
+                    if (w < 20) continue;                    // the filters settle
+                    const double angle = 0.5 * (before[(size_t) which] + after[(size_t) which]);
+                    const double want = which == 0 ? ep::centre1 (angle) : ep::centre2 (angle);
+                    // the output's peak on a sixth-octave grid, refined by a parabola
+                    const double lo = which == 0 ? 60.0 : 350.0, hi = which == 0 ? 2600.0 : 7000.0;
+                    std::vector<double> fs, pw;
+                    for (double f = lo; f <= hi; f *= std::pow (2.0, 1.0 / 24.0))
+                    {
+                        double c = 0, s = 0;
+                        for (int i = 0; i < win; ++i)
+                        {
+                            const double hw = 0.5 - 0.5 * std::cos (2.0 * piD * (i + 0.5) / win);
+                            const double ph = 2.0 * piD * f * i / rate;
+                            c += hw * l[(size_t) i] * std::cos (ph); s += hw * l[(size_t) i] * std::sin (ph);
+                        }
+                        fs.push_back (f); pw.push_back (c * c + s * s);
+                    }
+                    std::vector<double> sm (pw.size());
+                    for (size_t k = 0; k < pw.size(); ++k) { double a = 0; int nn = 0; for (int d = -2; d <= 2; ++d) if (k + d < pw.size()) { a += pw[k + (size_t) d]; ++nn; } sm[k] = a / nn; }
+                    size_t best = 0;
+                    for (size_t k = 0; k < sm.size(); ++k) if (sm[k] > sm[best]) best = k;
+                    errs.push_back (std::abs (std::log2 (fs[best] / want)));
+                }
+                std::sort (errs.begin(), errs.end());
+                const double median = errs.empty() ? 1.0 : errs[errs.size() / 2];
+                ok = ok && median <= 1.0 / 6.0;
+                got.add (juce::String (which == 0 ? "upper" : "lower") + " arm: median " + juce::String (median * 12.0, 2) + " semitones");
+            }
+            check (ok, E + ": each filter's centre follows its arm (the output's peak, window by window, within a sixth of an octave of the stated centre: "
+                           + got.joinIntoString ("; ") + ")");
+        }
+
+        // ===== the presets: each "a swing every ... s" measured from the pendulum's upper arm
+        presetClaims ("fx.escapement", E, { { "every", "s", 1.0 } }, [&] (const fx::Preset& pr, double claimed)
+        {
+            auto p = make ("fx.escapement");
+            p->applyFactoryPreset (pr);
+            auto* m = asMini (p.get());
+            std::vector<double> ups;
+            double prev = 0.0, prevT = 0.0;
+            std::vector<double> l ((size_t) block, 0.0), r = l;
+            juce::MidiBuffer midi;
+            for (int b = 0; b < (int) (rate * 40.0 / block); ++b)
+            {
+                std::fill (l.begin(), l.end(), 0.0); std::fill (r.begin(), r.end(), 0.0);
+                double* ch[2] { l.data(), r.data() };
+                juce::AudioBuffer<double> buf (ch, 2, block);
+                p->processBlock (buf, midi);
+                const double t = (b + 1) * (double) block / rate, now = m->stageNumbers()[0];
+                if (prev < 0.0 && now >= 0.0) ups.push_back (prevT + (t - prevT) * (-prev) / (now - prev));
+                prev = now; prevT = t;
+            }
+            const double period = ups.size() > 3 ? (ups.back() - ups[1]) / (double) (ups.size() - 2) : 0.0;
+            return std::abs (period / claimed - 1.0) <= 0.02 ? juce::String() : "swings every " + juce::String (period, 3) + " s";
+        }, {});
+    }
+
+    //==============================================================================
+    inline void noctiluca()
+    {
+        const juce::String N = "Noctiluca";
+        if (fx::create ("fx.noctiluca") == nullptr) { check (false, "Noctiluca is built"); return; }
+        const int n = (int) (rate * 4.0);
+        const auto x = source (n, 81);
+
+        // ===== nothing held: the input, bit for bit
+        {
+            auto p = make ("fx.noctiluca");
+            set (*p, "tone", 60.0f); set (*p, "depth", 100.0f);
+            auto l = x, r = x;
+            run (*p, l, r);
+            check (l == x && r == x, N + ": with nothing held the output is the input, bit for bit (Tone and Depth turned)");
+        }
+
+        // ===== Repeat at an eighth, 120 BPM: a loop of 250 ms, exactly
+        {
+            auto p = make ("fx.noctiluca");
+            set (*p, "rate", 2.0f);
+            auto l = x, r = x;
+            const int pressB = 200;
+            run (*p, l, r, [&] (int b) { if (b == pressB) asMini (p.get())->hold ("repeat", true); });
+            const size_t from = (size_t) pressB * block + (size_t) (rate * 0.3);
+            double worst = 0;
+            for (size_t i = from; i + 12000 < (size_t) n; ++i) worst = std::max (worst, std::abs (l[i + 12000] - l[i]));
+            double worstOther = 1e9;
+            for (int L : { 11999, 12001 }) { double w = 0; for (size_t i = from; i + (size_t) L < (size_t) n; ++i) w = std::max (w, std::abs (l[i + (size_t) L] - l[i])); worstOther = std::min (worstOther, w); }
+            check (worst == 0.0 && worstOther > 0.01, N + ": Repeat at an eighth at 120 BPM loops 250 ms exactly (the output repeats every 12,000 samples, to the bit, and at no neighbouring length)");
+        }
+
+        // ===== Half and the octaves: within 5 cents
+        {
+            juce::StringArray got;
+            bool ok = true;
+            for (auto [pad, ratio] : { std::pair<const char*, double> { "half", 0.5 }, { "octdown", 0.5 }, { "octup", 2.0 } })
+            {
+                auto p = make ("fx.noctiluca");
+                auto l = tone ((int) (rate * 3.0), 1000.0, 0.3), r = l;
+                run (*p, l, r, [&] (int b) { if (b == 20) asMini (p.get())->hold (pad, true); });
+                const double want = 1000.0 * ratio;
+                const double f = frequencyBetween (l, want, (size_t) (rate * 0.8), (size_t) (rate * 2.4), (size_t) (rate * 0.1));
+                const double cents = 1200.0 * std::log2 (f / want);
+                ok = ok && std::abs (cents) <= 5.0;
+                got.add (juce::String (pad) + " " + juce::String (cents, 2) + " cents");
+            }
+            check (ok, N + ": Half, Oct Down and Oct Up within 5 cents of an octave (" + got.joinIntoString ("; ") + ")");
+        }
+
+        // ===== letting go: the input again within 5 ms, and no click on the way
+        {
+            juce::StringArray bad;
+            for (auto pad : { "octup", "repeat", "reverse", "crush", "sweepdown" })
+            {
+                auto p = make ("fx.noctiluca");
+                auto l = tone ((int) (rate * 2.0), 200.0, 0.5), r = l;
+                const auto in = l;
+                const int pressB = 40, releaseB = 90;
+                run (*p, l, r, [&] (int b) { if (b == pressB) asMini (p.get())->hold (pad, true); if (b == releaseB) asMini (p.get())->hold (pad, false); });
+                const size_t rel = (size_t) releaseB * block, back = rel + (size_t) std::ceil (0.005 * rate);
+                double after = 0, jumpHeld = 0, jumpRelease = 0, jumpIn = 0;
+                for (size_t i = back; i < l.size(); ++i) after = std::max (after, std::abs (l[i] - in[i]));
+                for (size_t i = rel - (size_t) (rate * 0.1) + 1; i < rel; ++i) jumpHeld = std::max (jumpHeld, std::abs (l[i] - l[i - 1]));
+                for (size_t i = rel; i < back + 10; ++i) jumpRelease = std::max (jumpRelease, std::abs (l[i] - l[i - 1]));
+                for (size_t i = 1; i < l.size(); ++i) jumpIn = std::max (jumpIn, std::abs (in[i] - in[i - 1]));
+                if (after != 0.0 || jumpRelease > 1.25 * std::max (jumpHeld, jumpIn))
+                    bad.add (juce::String (pad) + " (after " + juce::String (after, 9) + ", step " + juce::String (jumpRelease, 4) + " against " + juce::String (std::max (jumpHeld, jumpIn), 4) + ")");
+            }
+            check (bad.isEmpty(), N + ": letting go returns to the input within 5 ms, bit for bit, with no step larger than the sound's own"
+                                    + (bad.isEmpty() ? juce::String() : " (not: " + bad.joinIntoString ("; ") + ")"));
+        }
+
+        // ===== the presets: each "... ms at 120 BPM" measured as Repeat's loop
+        presetClaims ("fx.noctiluca", N, { { "", "ms at 120 BPM", 0.001 } }, [&] (const fx::Preset& pr, double claimed)
+        {
+            auto p = make ("fx.noctiluca");
+            p->applyFactoryPreset (pr);
+            set (*p, "mix", 100.0f); set (*p, "tone", 0.0f);
+            auto l = x, r = x;
+            run (*p, l, r, [&] (int b) { if (b == 200) asMini (p.get())->hold ("repeat", true); });
+            const size_t L = (size_t) std::llround (claimed * rate), from = 200 * block + (size_t) (rate * 0.1);
+            double worst = 0;
+            for (size_t i = from; i + L < l.size(); ++i) worst = std::max (worst, std::abs (l[i + L] - l[i]));
+            return worst == 0.0 ? juce::String() : "Repeat does not loop " + juce::String (claimed * 1000.0) + " ms exactly";
+        }, { 120.0, 4.0 });
+    }
+
+    //==============================================================================
+    inline void palimpsest (te::Engine& engine, const juce::File& dir)
+    {
+        const juce::String P = "Palimpsest";
+        if (fx::create ("fx.palimpsest") == nullptr) { check (false, "Palimpsest is built"); return; }
+        const int n = (int) (rate * 70.0);
+        const auto x = source (n, 91), xr = source (n, 92);
+
+        // ===== after 60 s of a known signal, Back 10 s nulls against the input 10 s earlier
+        {
+            auto p = make ("fx.palimpsest");
+            set (*p, "back", 10.0f);
+            auto l = x, r = xr;
+            run (*p, l, r);
+            double worst = 0;
+            const size_t d = (size_t) (rate * 10.0);
+            for (size_t i = (size_t) (rate * 60.0); i < (size_t) n; ++i) worst = std::max ({ worst, std::abs (l[i] - x[i - d]), std::abs (r[i] - xr[i - d]) });
+            check (worst == 0.0, P + ": after 60 s, Back 10 s gives the input of 10 s before, sample for sample");
+        }
+
+        // ===== the memory it shows is the bytes it holds; a larger memory keeps what it had
+        {
+            auto p = make ("fx.palimpsest");
+            auto* m = asMini (p.get());
+            set (*p, "back", 10.0f);
+            const double two = m->stageNumbers()[3];
+            auto l = std::vector<double> (x.begin(), x.begin() + (int) (rate * 20.0)), r = l;
+            run (*p, l, r);
+            set (*p, "memory", 3.0f);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (400);       // built on the message thread
+            auto l2 = std::vector<double> (x.begin() + (int) (rate * 20.0), x.begin() + (int) (rate * 32.0)), r2 = l2;
+            run (*p, l2, r2);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (400);       // the old one collected
+            const double three = m->stageNumbers()[3];
+            double worst = 0;
+            for (size_t i = 0; i < l2.size(); ++i) worst = std::max (worst, std::abs (l2[i] - x[(size_t) (rate * 20.0) + i - (size_t) (rate * 10.0)]));
+            check (two == 2.0 * 2.0 * 60.0 * rate * 8.0 && three == 2.0 * 3.0 * 60.0 * rate * 8.0 && worst == 0.0,
+                   P + ": the memory shown is the bytes held (" + juce::String (two / 1.0e6, 2) + " MB for 2 min, " + juce::String (three / 1.0e6, 2)
+                       + " MB for 3 min at 48 kHz), and growing it keeps what it held (Back 10 s still exact across the change)");
+        }
+
+        // ===== Lift to Timeline: the clip on the track is what passed, where it played
+        {
+            auto file = dir.getChildFile ("palimpsest lift.tracktionedit");
+            file.deleteFile();
+            auto edit = te::createEmptyEdit (engine, file);
+            edit->ensureNumberOfAudioTracks (1);
+            tonkori::EngineProfile::applyToEdit (*edit);
+            te::EditFileOperations (*edit).save (true, true, false);
+            auto proc = fx::create ("fx.palimpsest");
+            juce::PluginDescription d;
+            proc->fillInPluginDescription (d);
+            auto plug = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+            te::getAudioTracks (*edit)[0]->pluginList.insertPlugin (plug, 0, nullptr);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+            auto* ext = dynamic_cast<te::ExternalPlugin*> (plug.get());
+            auto* pp = ext != nullptr ? dynamic_cast<fx::Processor*> (ext->getAudioPluginInstance()) : nullptr;
+            auto* pm = asMini (pp);
+            if (pp == nullptr || pm == nullptr) { check (false, P + ": Lift to Timeline (not in the session)"); return; }
+            pp->setPlayConfigDetails (2, 2, rate, block);
+            pp->prepareToPlay (rate, block);
+            set (*pp, "back", 5.0f); set (*pp, "length", 2.0f);
+            auto l = std::vector<double> (x.begin(), x.begin() + (int) (rate * 20.0)), r = std::vector<double> (xr.begin(), xr.begin() + (int) (rate * 20.0));
+            run (*pp, l, r);
+            juce::AudioBuffer<float> got;
+            double where = 0.0;
+            auto& hook = fx::liftToTimelineHook();
+            auto keep = hook;
+            te::WaveAudioClip* clip = nullptr;
+            hook = [&] (fx::Processor& pr, const juce::AudioBuffer<float>& audio, double sr, double timeline, const juce::String& nm)
+            {
+                got = audio; where = timeline;
+                juce::String said;
+                clip = tonkori::lift::place (*edit, pr, audio, sr, timeline, nm, dir.getChildFile ("palimpsest audio"), te::TimePosition::fromSeconds (3.0), said);
+                return said;
+            };
+            for (auto& a : pm->actions()) if (a.id == "lift") a.run();
+            hook = keep;
+            const size_t end = (size_t) (rate * 20.0) - (size_t) (rate * 5.0), from = end - (size_t) (rate * 2.0);
+            double worst = got.getNumSamples() == (int) (rate * 2.0) ? 0.0 : 1.0;
+            for (int i = 0; worst == 0.0 && i < got.getNumSamples(); ++i)
+                worst = std::max ({ worst, std::abs ((double) got.getSample (0, i) - (double) (float) x[from + (size_t) i]), std::abs ((double) got.getSample (1, i) - (double) (float) xr[from + (size_t) i]) });
+            double inClip = -1;
+            if (clip != nullptr)
+            {
+                double sr2 = 0;
+                const auto onDisk = readAll (clip->getOriginalFile(), sr2);
+                inClip = onDisk.getNumSamples() == got.getNumSamples() ? 0.0 : 1.0;
+                for (int i = 0; inClip == 0.0 && i < onDisk.getNumSamples(); ++i) inClip = std::max (inClip, (double) std::abs (onDisk.getSample (0, i) - got.getSample (0, i)));
+            }
+            check (worst == 0.0 && inClip == 0.0 && clip != nullptr && std::abs (clip->getPosition().getStart().inSeconds() - 3.0) < 1e-9 && where < 0.0,
+                   P + ": Lift to Timeline puts on the track the 2 s that ended 5 s ago, sample for sample (as 32-bit float), at the insert marker when it did not play with the transport");
+            edit->getUndoManager().undo();
+            check (te::getAudioTracks (*edit)[0]->getClips().isEmpty(), P + ": Edit > Undo takes the lifted clip away");
+        }
+
+        // ===== the presets: each "... s back" measured
+        presetClaims ("fx.palimpsest", P, { { "", "s back", 1.0 } }, [&] (const fx::Preset& pr, double claimed)
+        {
+            auto p = make ("fx.palimpsest");
+            p->applyFactoryPreset (pr);
+            set (*p, "mix", 100.0f);
+            const int m = (int) ((claimed + 3.0) * rate);
+            auto l = std::vector<double> (x.begin(), x.begin() + m), r = std::vector<double> (xr.begin(), xr.begin() + m);
+            run (*p, l, r);
+            const size_t d = (size_t) std::llround (claimed * rate);
+            double worst = 0;
+            for (size_t i = (size_t) m - (size_t) (rate * 2.0); i < (size_t) m; ++i) worst = std::max (worst, std::abs (l[i] - x[i - d]));
+            return worst == 0.0 ? juce::String() : "does not play " + juce::String (claimed) + " s back exactly";
+        }, { 120.0 });
+    }
+
+    inline void tests (int group, te::Engine& engine, const juce::File& dir)
     {
         if (group == 151) earthshine();
         if (group == 152) permeance();
         if (group == 153) springtide();
+        if (group == 154) escapement();
+        if (group == 155) noctiluca();
+        if (group == 156) palimpsest (engine, dir);
     }
 }

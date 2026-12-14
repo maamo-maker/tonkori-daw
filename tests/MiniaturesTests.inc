@@ -373,14 +373,14 @@ namespace minitest
                         if (b == releaseB) asMini (with.get())->hold (h.id, false);
                         if (b == releaseB + 1 + (int) std::ceil (h.rest * rate / block)) activityAfter = asMini (with.get())->handActivity (hi);
                     });
-                    const size_t s0 = (size_t) pressB * block, s1 = s0 + block;
+                    const size_t s0 = (size_t) pressB * block + (size_t) std::llround (asMini (with.get())->handHeardAfter (hi) * rate), s1 = s0 + block;
                     if (maxDiff (la, lb, s0, s1) == 0.0 && maxDiff (ra, rb, s0, s1) == 0.0) slow.add (h.name);
                     const size_t after = (size_t) (releaseB + 1) * block + (size_t) std::ceil (h.rest * rate) + block;
                     if (h.sameAfter && (maxDiff (la, lb, after) > 1.0e-12 || maxDiff (ra, rb, after) > 1.0e-12))
                         notSame.add (h.name + " (" + juce::String (std::max (maxDiff (la, lb, after), maxDiff (ra, rb, after)), 9) + ")");
                     if (activityAfter > 1.0e-6) stuck.add (h.name);
                 }
-                check (! hs.empty() && slow.isEmpty(), name + ": every hand acts within one block of being held (" + juce::String ((int) hs.size()) + " hands"
+                check (! hs.empty() && slow.isEmpty(), name + ": every hand acts within one block of being held, or of when it says it is heard (" + juce::String ((int) hs.size()) + " hands"
                                                            + (slow.isEmpty() ? juce::String() : "; late: " + slow.joinIntoString (", ")) + ")");
                 check (notSame.isEmpty() && stuck.isEmpty(), name + ": every hand is at rest within its stated time after release, and those that say so leave the sound as if never held"
                                                               + (notSame.isEmpty() && stuck.isEmpty() ? juce::String() : " (not: " + (notSame.joinIntoString (", ") + " " + stuck.joinIntoString (", ")).trim() + ")"));

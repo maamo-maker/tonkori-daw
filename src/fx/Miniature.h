@@ -79,6 +79,10 @@ namespace tonkori::fx
         /** What else the serial sets that is a pattern rather than a number ("the order Shuffle plays its slices in"). */
         virtual juce::String serialSetsAlso() const { return {}; }
 
+        /** Buttons beside the hands for one-off actions (Palimpsest's Lift to Timeline). Message thread. */
+        struct Action { juce::String id, name, tooltip; std::function<void()> run; };
+        virtual std::vector<Action> actions() { return {}; }
+
         /** The picture: drawn from the DSP's published numbers. seconds: the display's clock. */
         virtual void drawStage (juce::Graphics&, juce::Rectangle<float> area, double seconds) = 0;
         /** A press, drag or release on the stage (0, 1, 2): reels to drag, pads to hold. Return true if taken. */
@@ -87,6 +91,8 @@ namespace tonkori::fx
         virtual bool handsOnStage() const { return false; }
         /** The numbers the picture is drawn from (the tests compare them with what the sound does). */
         virtual std::vector<double> stageNumbers() const = 0;
+        /** How long after a hand is held its effect is first heard: 0 for most; an echo's, a delay later. */
+        virtual double handHeardAfter (int index) const { juce::ignoreUnused (index); return 0.0; }
         /** How engaged each hand is now, 0 to 1, as the DSP last saw it. */
         virtual double handActivity (int index) const = 0;
 
@@ -369,6 +375,17 @@ namespace tonkori::fx
                 const auto hs = m.hands();
                 if (! m.handsOnStage())
                     for (size_t i = 0; i < hs.size(); ++i) addAndMakeVisible (handButtons.add (new HandButton (m, hs[i], (int) i)));
+                for (auto& a : m.actions())
+                {
+                    auto* b = actionButtons.add (new juce::TextButton (a.name));
+                    b->setComponentID ("mini.action." + a.id);
+                    b->setTooltip (a.tooltip);
+                    b->setColour (juce::TextButton::buttonColourId, col::panelHi);
+                    b->setColour (juce::TextButton::textColourOffId, col::text);
+                    auto run = a.run;
+                    b->onClick = [run] { if (run) run(); };
+                    addAndMakeVisible (b);
+                }
                 const auto ids = m.faceIds();
                 for (int i = 0; i < 4; ++i)
                 {
@@ -426,14 +443,18 @@ namespace tonkori::fx
             void resized() override
             {
                 auto r = getLocalBounds().reduced (10);
-                const int stageH = mini.handsOnStage() ? 300 : 262;
+                const int stageH = mini.handsOnStage() && actionButtons.isEmpty() ? 300 : 262;
                 stage.setBounds (r.removeFromTop (stageH));
-                if (! handButtons.isEmpty())
+                if (! handButtons.isEmpty() || ! actionButtons.isEmpty())
                 {
                     r.removeFromTop (6);
                     auto row = r.removeFromTop (30);
-                    const int w = juce::jmin (130, row.getWidth() / handButtons.size());
-                    for (auto* b : handButtons) b->setBounds (row.removeFromLeft (w).reduced (3, 0));
+                    for (int i = actionButtons.size(); --i >= 0;) actionButtons[i]->setBounds (row.removeFromRight (150).reduced (3, 0));
+                    if (! handButtons.isEmpty())
+                    {
+                        const int w = juce::jmin (130, row.getWidth() / handButtons.size());
+                        for (auto* b : handButtons) b->setBounds (row.removeFromLeft (w).reduced (3, 0));
+                    }
                 }
                 r.removeFromTop (8);
                 auto bottom = r;
@@ -446,7 +467,7 @@ namespace tonkori::fx
                 for (auto* k : knobs) k->setBounds (bottom.removeFromLeft (cell).withSizeKeepingCentre (juce::jmin (cell, 96), juce::jmin (bottom.getHeight(), 92)));
 
                 // the lid covers the stage and the hands
-                auto lid = getLocalBounds().reduced (10).withHeight (stage.getBottom() - 10 + (handButtons.isEmpty() ? 0 : 36));
+                auto lid = getLocalBounds().reduced (10).withHeight (stage.getBottom() - 10 + (handButtons.isEmpty() && actionButtons.isEmpty() ? 0 : 36));
                 lidArea = lid;
                 auto items = lid.reduced (12).withTrimmedTop (24);
                 auto row = items.removeFromTop (96);
@@ -514,6 +535,7 @@ namespace tonkori::fx
                 lidButton.setButtonText (open ? "Close the Lid" : "Under the Lid");
                 stage.setVisible (! open);
                 for (auto* b : handButtons) b->setVisible (! open);
+                for (auto* b : actionButtons) b->setVisible (! open);
                 for (auto* c : lidItems) c->setVisible (open);
                 recastButton.setVisible (open);
                 matchButton.setVisible (open);
@@ -530,6 +552,7 @@ namespace tonkori::fx
             Stage stage;
             Plate plate;
             juce::OwnedArray<HandButton> handButtons;
+            juce::OwnedArray<juce::TextButton> actionButtons;
             juce::OwnedArray<ui::Knob> knobs;
             juce::OwnedArray<juce::Component> lidItems;
             juce::TextButton lidButton, recastButton, matchButton;

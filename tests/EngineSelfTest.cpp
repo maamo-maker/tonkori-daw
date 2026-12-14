@@ -628,6 +628,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "KelvinTests.inc"                // Kelvin, the temperature effect: 64-bit throughout, transparent at room temperature (group 140)
 #include "TriplePointTests.inc"           // Kelvin renamed Triple Point of specially prepared ocean water: names, emblem, 273.16 K (group 141)
 #include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
+#include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
+#include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1176,6 +1178,18 @@ int main (int argc, char* argv[])
                 triplepointtest::tests();
                 triplepointtest::sessionTests (engine, dir);
             }
+            if (all || only.contains ("150"))
+            {
+                std::cout << "[150] Tonkori Miniatures, the family: 64-bit, the serial (kept, Recast and Undo, Exact), hands and their automation, safe, Mix at zero, the face" << std::endl;
+                minitest::tests (engine, dir);
+            }
+            for (int g = 151; g <= 156; ++g)
+                if (all || only.contains (juce::String (g)))
+                {
+                    static const char* names[] { "Earthshine", "Permeance", "Springtide", "Escapement", "Noctiluca", "Palimpsest" };
+                    std::cout << "[" << g << "] Miniature: " << names[g - 151] << ", its figures and its presets measured" << std::endl;
+                    minieffects::tests (g, engine, dir);
+                }
         };
         if (! only.isEmpty())
         {
