@@ -72,6 +72,18 @@ namespace tonkori::fx
     void kelvinSetForTest (Processor&, double kelvin);
     double kelvinExactForTest (Processor&);
 
+    // Tonkori Miniatures (Build 64, item 64.2; src/fx/Miniature.h): six effects, each one piece of the physical world to play
+    std::unique_ptr<Processor> makeEarthshine();     Info earthshineInfo();
+    std::unique_ptr<Processor> makePermeance();      Info permeanceInfo();
+    std::unique_ptr<Processor> makeSpringtide();     Info springtideInfo();
+    /** The self-test listens to one of Springtide's springs (0 to 2), or to all again (-1). */
+    void springtideSoloForTest (Processor&, int spring);
+    std::unique_ptr<Processor> makeEscapement();     Info escapementInfo();
+    /** The self-test listens to one of Escapement's filters (0 upper, 1 lower), or to both again (-1). */
+    void escapementSoloForTest (Processor&, int filter);
+    std::unique_ptr<Processor> makeNoctiluca();      Info noctilucaInfo();
+    std::unique_ptr<Processor> makePalimpsest();     Info palimpsestInfo();
+
     /** Space: opens the DAW's space capture (set by the app), and where captured spaces are kept. */
     std::function<void()>& spaceCaptureHook();
     juce::File spaceLibraryFolder();

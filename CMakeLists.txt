@@ -86,6 +86,12 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxSuite2.cpp
     src/fx/FxMatch.cpp
     src/fx/FxKelvin.cpp
+    src/fx/FxEarthshine.cpp
+    src/fx/FxPermeance.cpp
+    src/fx/FxSpringtide.cpp
+    src/fx/FxEscapement.cpp
+    src/fx/FxNoctiluca.cpp
+    src/fx/FxPalimpsest.cpp
     src/ai/AiPlatform.cpp
     src/engine/AudioCodec.cpp)
 if (APPLE)

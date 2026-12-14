@@ -1,0 +1,200 @@
+{
+  "plugin": "fx.earthshine",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Across the Room",
+      "category": "Starting Points",
+      "description": "Four metres away: arrives 8.7 ms late, the top end barely touched. Raise Distance from here.",
+      "basis": "ISO 9613-1 (air), ITU-T G.711 (the line); Tonkori's original set",
+      "tags": [
+        "near",
+        "room"
+      ],
+      "values": {
+        "dist": 4,
+        "weather": 0,
+        "return": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Down the Hall",
+      "category": "Post & Dialogue",
+      "description": "A voice 25 m off: arrives 69.9 ms late. Turn Return up for the hall answering.",
+      "basis": "ISO 9613-1 (air), ITU-T G.711 (the line); Tonkori's original set",
+      "tags": [
+        "hall",
+        "distance"
+      ],
+      "values": {
+        "dist": 25,
+        "weather": 0,
+        "return": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Across the Street",
+      "category": "Post & Dialogue",
+      "description": "40 m in moving air: arrives 113.6 ms late, a little unsteady. Weather sets how windy.",
+      "basis": "ISO 9613-1 (air), ITU-T G.711 (the line); Tonkori's original set",
+      "tags": [
+        "street",
+        "outdoor"
+      ],
+      "values": {
+        "dist": 40,
+        "weather": 10,
+        "return": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Far Side of the Field",
+      "category": "Post & Dialogue",
+      "description": "150 m across open ground: arrives 434.1 ms late, the highs thinned by the air.",
+      "basis": "ISO 9613-1 (air), ITU-T G.711 (the line); Tonkori's original set",
+      "tags": [
+        "field",
+        "far"
+      ],
+      "values": {
+        "dist": 150,
+        "weather": 30,
+        "return": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Stadium Answer",
+      "category": "Creative",
+      "description": "120 m to the far stand: arrives 346.7 ms late and comes back. Return sets how loudly.",
+      "basis": "ISO 9613-1 (air), ITU-T G.711 (the line); Tonkori's original set",
+      "tags": [
+        "stadium",
+        "echo"
+      ],
+      "values": {
+        "dist": 120,
+        "weather": 15,
+        "return": 45,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Thunder Distance",
+      "category": "Creative",
+      "description": "A kilometre of air: arrives 2.91 s late, only the low end left. Good for a far rumble.",
+      "basis": "ISO 9613-1 (air), ITU-T G.711 (the line); Tonkori's original set",
+      "tags": [
+        "thunder",
+        "far"
+      ],
+      "values": {
+        "dist": 1000,
+        "weather": 40,
+        "return": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "On the Phone",
+      "category": "Post & Dialogue",
+      "description": "A telephone line: the voice band, sampled at 8 kHz in 8 bits. The classic call in a scene.",
+      "basis": "ISO 9613-1 (air), ITU-T G.711 (the line); Tonkori's original set",
+      "tags": [
+        "phone",
+        "telephone",
+        "call"
+      ],
+      "values": {
+        "dist": 10000,
+        "weather": 0,
+        "return": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Long Distance Call",
+      "category": "Post & Dialogue",
+      "description": "A long line with a little noise on it. Weather sets the crackle; Return adds the far end's echo.",
+      "basis": "ISO 9613-1 (air), ITU-T G.711 (the line); Tonkori's original set",
+      "tags": [
+        "phone",
+        "line"
+      ],
+      "values": {
+        "dist": 60000,
+        "weather": 25,
+        "return": 15,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Shortwave Night",
+      "category": "Creative",
+      "description": "Shortwave across an ocean: a narrow band, two paths sweeping a comb, slow fades and static.",
+      "basis": "ISO 9613-1 (air), ITU-T G.711 (the line); Tonkori's original set",
+      "tags": [
+        "radio",
+        "shortwave"
+      ],
+      "values": {
+        "dist": 3000000.0,
+        "weather": 35,
+        "return": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Numbers Station",
+      "category": "Creative",
+      "description": "Half a world away on shortwave, stormy, with its own echo. Lower Weather for a cleaner signal.",
+      "basis": "ISO 9613-1 (air), ITU-T G.711 (the line); Tonkori's original set",
+      "tags": [
+        "radio",
+        "static"
+      ],
+      "values": {
+        "dist": 8000000.0,
+        "weather": 60,
+        "return": 20,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Moonbounce",
+      "category": "Creative",
+      "description": "To the Moon and back: thin and fluttering, the reply after light's round trip. Play short phrases.",
+      "basis": "ISO 9613-1 (air), ITU-T G.711 (the line); Tonkori's original set",
+      "tags": [
+        "moon",
+        "space",
+        "echo"
+      ],
+      "values": {
+        "dist": 384400000.0,
+        "weather": 0,
+        "return": 60,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Voice from Orbit",
+      "category": "Creative",
+      "description": "A satellite's height, 36,000 km: arrives 120.1 ms late, narrow and fluttering.",
+      "basis": "ISO 9613-1 (air), ITU-T G.711 (the line); Tonkori's original set",
+      "tags": [
+        "satellite",
+        "space"
+      ],
+      "values": {
+        "dist": 36000000.0,
+        "weather": 10,
+        "return": 0,
+        "mix": 100
+      }
+    }
+  ]
+}
