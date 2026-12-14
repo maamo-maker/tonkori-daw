@@ -922,9 +922,23 @@ public:
         fader.setBounds (r);
     }
 
-    /** A long strip: its colour on top, the EQ and dynamics modules, inserts, sends and output, pan; then the long
-        fader with its meter and scale, the level, the name on its scribble strip, and M, S, R. The fader keeps its
-        length first; the modules show their knobs when there is room, their headers when not. */
+    /** How tall a long strip is with every part shown: the modules with their knobs, every insert and send row, the
+        output, pan, and the fader at its minimum length. The mixer makes its strips at least this tall and scrolls
+        when it is shorter (the owner, 14 Dec: the long channels expose their knobs, always). */
+    int longHeightNeeded() const
+    {
+        if (! console) return 0;
+        const int slotH = textRoom (18), rowH = textRoom (16), faderMin = 190;
+        const int bottomH = textRoom (22) + 4 + textRoom (20) + 4 + textRoom (16) + 2 + 4;
+        const int modules = eqModule->heightFor (true) + 7 + dynModule->heightFor (true) + 7;
+        const int rowsWanted = juce::jmax (insertRows, inserts.size()) + 1;
+        const int lowerH = (juce::jmax (sendRows, sendSliders.size()) + 1) * (rowH + 2) + 3 + rowH + 5;
+        return 10 + 6 + 7 + modules + 5 + rowsWanted * (slotH + 2) + lowerH + (38 + 4) + bottomH + faderMin;
+    }
+
+    /** A long strip: its colour on top, the EQ and dynamics modules with their knobs, inserts, sends and output, pan;
+        then the long fader with its meter and scale, the level, the name on its scribble strip, and M, S, R. The
+        modules always show their knobs; the mixer gives the strip the height it needs (longHeightNeeded). */
     void resizedLong()
     {
         auto r = getLocalBounds().reduced (6, 5);
@@ -935,8 +949,7 @@ public:
         const int bottomH = textRoom (22) + 4 + textRoom (20) + 4 + textRoom (16) + 2 + 4;
         int budget = r.getHeight() - bottomH - faderMin - (38 + 4);
         const int lowerH = (juce::jmax (sendRows, sendSliders.size()) + 1) * (rowH + 2) + 3 + rowH + 5;
-        const int fullModules = eqModule->heightFor (true) + dynModule->heightFor (true) + 14;
-        const bool full = budget - fullModules - (slotH + 2 + 5) >= 0;
+        const bool full = true;
         eqModule->setFull (full);
         dynModule->setFull (full);
         for (auto* m : { eqModule.get(), dynModule.get() })
@@ -2142,7 +2155,7 @@ Mixer::Mixer (ViewState& v) : vs (v), panLawKeeper (std::make_unique<tonkori::pa
     addBus.onClick = [this] { vs.edit.getUndoManager().beginNewTransaction ("New bus"); tonkori::routing::createBus (vs.edit); };
     addAndMakeVisible (addBus);
     viewport.setViewedComponent (&strips, false);
-    viewport.setScrollBarsShown (false, true);
+    viewport.setScrollBarsShown (true, true);             // up and down too: long strips keep their full height
     viewport.setScrollBarThickness (8);
     addAndMakeVisible (viewport);
     rebuild();
@@ -2226,6 +2239,11 @@ void Mixer::rebuild()
         strips.addAndMakeVisible (channelStrips.add (new ChannelStrip (vs, shown[i], i)));
         channelStrips.getLast()->tagForRobot();
     }
+    {
+        int ins = 0, sends = 0;                                    // the rows line up across strips from the start
+        for (auto* st : channelStrips) { ins = juce::jmax (ins, st->numInserts()); sends = juce::jmax (sends, st->numSends()); }
+        for (auto* st : channelStrips) st->setRows (ins, sends);
+    }
 
     if (master == nullptr)
     {
@@ -2253,9 +2271,28 @@ void Mixer::resized()
     addBus.setBounds (column.withSizeKeepingCentre (48, 22).withY (6));
     badge = column.withTrimmedTop (40).withTrimmedBottom (14).removeFromBottom (juce::jmin (112, column.getHeight() - 60)).reduced (5, 0);
     viewport.setBounds (r);
-    strips.setSize (juce::jmax (r.getWidth(), channelStrips.size() * stripW), r.getHeight() - (channelStrips.size() * stripW > r.getWidth() ? 8 : 0));
+    // long strips are as tall as their knobs need; when the mixer is shorter, they scroll up and down as well as across
+    shownLongHeight = vs.consoleView ? longestStrip() : 0;
+    const int bar = viewport.getScrollBarThickness();
+    const bool across = channelStrips.size() * stripW > r.getWidth() - (shownLongHeight > r.getHeight() ? bar : 0);
+    const int room = r.getHeight() - (across ? bar : 0);
+    const bool upDown = shownLongHeight > room;
+    strips.setSize (juce::jmax (r.getWidth() - (upDown ? bar : 0), channelStrips.size() * stripW), juce::jmax (room, shownLongHeight));
     for (int i = 0; i < channelStrips.size(); ++i)
         channelStrips[i]->setBounds (i * stripW, 0, stripW, strips.getHeight());
+}
+
+int Mixer::longestStrip() const
+{
+    int h = 0;
+    for (auto* s : channelStrips) h = juce::jmax (h, s->longHeightNeeded());
+    return h;
+}
+
+int Mixer::consoleHeightNeeded() const
+{
+    // the strips, the trimmed top line and a scroll bar's room across
+    return longestStrip() + 1 + viewport.getScrollBarThickness();
 }
 
 void Mixer::timerCallback()
@@ -2278,6 +2315,7 @@ void Mixer::timerCallback()
     int ins = 0, sends = 0;
     for (auto* s : channelStrips) { ins = juce::jmax (ins, s->numInserts()); sends = juce::jmax (sends, s->numSends()); }
     for (auto* s : channelStrips) s->setRows (ins, sends);
+    if (vs.consoleView && longestStrip() != shownLongHeight) resized();      // a row added or the text size changed
 }
 
 bool chooseForModule (juce::Component& module, const juce::String& processorId)

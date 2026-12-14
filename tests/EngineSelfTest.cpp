@@ -644,6 +644,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ParhelionTests.inc"              // Halo becomes Parhelion: names, a session saved with Halo, old preset names (group 142)
 #include "ui/About.h"
 #include "TrademarkTests.inc"              // the trademark notice: About Tonkori DAW, the bundle, where TM goes (group 143)
+#include "DryWetTests.inc"                 // Dry/Wet on every effect, lined up, ramped, automatable (group 144)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
@@ -1239,6 +1240,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[143] Trademarks: the owner constant, About Tonkori DAW, the bundle's copyright, TM only where it belongs, Tonkori Triple Point outside the app, docs/TRADEMARKS.md" << std::endl;
                 trademarktest::tests();
+            }
+            if (all || only.contains ("144"))
+            {
+                std::cout << "[144] Dry/Wet on every effect: 100% the effect bit for bit, 0% the input exactly past its latency, the blend in phase, automated and saved" << std::endl;
+                drywettest::tests (engine, dir);
             }
             // Build 67, the mixer that reads at a glance
             for (int g = 170; g <= 178; ++g)

@@ -39,6 +39,22 @@ namespace tonkori::ui
                 vs.changed();
             });
 
+        // Dry/Wet of each effect on the track, as a lane like Volume's (the owner, 14 Dec: "control the mix intensity of
+        // the effect in the timeline ... automate it")
+        {
+            juce::PopupMenu dw;
+            for (auto* p : t.pluginList)
+                if (auto* mix = au::dryWetOf (*p))
+                {
+                    te::Plugin::Ptr plug (p);
+                    dw.addItem (p->getName(), true, au::isShown (t, *mix) && ! au::folded (t), [&vs, keep, plug]
+                    {
+                        if (auto* m = au::dryWetOf (*plug)) au::show (*keep, *m, ! (au::isShown (*keep, *m) && ! au::folded (*keep)));
+                        vs.changed();
+                    });
+                }
+            a.addSubMenu ("Dry/Wet Lanes", dw, dw.getNumItems() > 0);
+        }
         a.addSeparator();
         a.addSectionHeader ("Whole session");
         vs.addCommands (a, { "Automation Read", "Automation Write (Touch)" });
