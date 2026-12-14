@@ -20,7 +20,7 @@ logo somewhere, the credits as Mamoru Kobayakawa and a small copyright mark. He 
   "© (year) Mamoru Kobayakawa · Version (version) · Build (build)".
 - **Live loading steps.** The azure display shows each step as it happens: audio engine, plug-ins, Tonkori
   processors, session, interface.
-- **Fade-out.** It stays at least 1.2 s, fades out in 0.45 s once Tonkori is ready, and a click skips it.
+- **Fade-out.** Once Tonkori is ready, it stays 5 s more so the image is seen (the owner's call). Then it fades out in 0.45 s. A click skips it at any time.
 - **Robots.** The robot tests and the plug-in helpers never show it.
 - **How it's made.** The art is `resources/splash.svg`, drawn by `tools/splash/gen_splash.py` from the same
   shapes as the approved design. Every word is drawn by the app in Instrument Sans and Geist Mono.

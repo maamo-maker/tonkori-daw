@@ -79,10 +79,17 @@ namespace splashtest
         w.onGone = [&] { goneCalled = true; };
         w.finish();
         check (w.isFinishing() && w.stepText() == "Ready" && w.progress() == 1.0f, "Splash: \"ready\" fills the display");
-        const auto until = juce::Time::getMillisecondCounter() + (juce::uint32) (sp::minimumMs + sp::fadeMs + 1500);
+        const auto readyAt = juce::Time::getMillisecondCounter();
+        // the owner's 5 s: still fully there just before the hold ends
+        while (juce::Time::getMillisecondCounter() < readyAt + (juce::uint32) (sp::holdAfterReadyMs - 300))
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        check (! goneCalled && w.getAlpha() == 1.0f, "Splash: once ready it stays, fully shown, for 5 s more (the image is seen)");
+        const auto until = readyAt + (juce::uint32) (sp::holdAfterReadyMs + sp::fadeMs + 1500);
         while (! goneCalled && juce::Time::getMillisecondCounter() < until)
             juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
-        check (goneCalled && w.isGone(), "Splash: after its minimum time it fades and tells the app it has gone");
+        const auto total = (int) (juce::Time::getMillisecondCounter() - readyAt);
+        check (goneCalled && w.isGone() && total >= sp::holdAfterReadyMs,
+               "Splash: then it fades and tells the app it has gone (" + juce::String (total) + " ms after ready)");
 
         sp::Window clicked (false);
         bool clickGone = false;

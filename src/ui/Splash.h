@@ -11,13 +11,14 @@
     small copyright line. The art is resources/splash.svg (made by tools/splash/gen_splash.py); every word is drawn
     here with Tonkori's own faces, and the loading step shows on the azure display.
 
-    It sits on the desktop while the main window is built, fades out once Tonkori is ready, and a click skips it.
+    It sits on the desktop while the main window is built, stays 5 s more once Tonkori is ready (the owner's call,
+    13 Dec, so the image is seen), then fades. A click skips it.
     The robot tests and the plug-in helpers never show it. */
 
 namespace tonkori::ui::splash
 {
     inline constexpr float designW = 1200.0f, designH = 750.0f;
-    inline constexpr int minimumMs = 1200, fadeMs = 450;
+    inline constexpr int minimumMs = 1200, holdAfterReadyMs = 5000, fadeMs = 450;   // the owner: 5 s more, so the image is seen
 
     /** "Version 0.5.0 · Build 57 (run 173)" */
     inline juce::String versionLine (const juce::String& version, const juce::String& build)
@@ -80,11 +81,12 @@ namespace tonkori::ui::splash
             flush();
         }
 
-        /** Tonkori is ready: the image stays its minimum time, fades, then calls onGone. */
+        /** Tonkori is ready: the image stays 5 s more (and at least its minimum time), fades, then calls onGone. */
         void finish()
         {
             setStep ("Ready", 1.0f);
             finishing = true;
+            readyAt = juce::Time::getMillisecondCounter();
             startTimerHz (60);
         }
 
@@ -112,7 +114,7 @@ namespace tonkori::ui::splash
         int copyrightYear;
         float fraction = 0.0f, alpha = 1.0f;
         bool finishing = false, skipped = false, gone = false;
-        juce::uint32 shown = 0, fadeStart = 0;
+        juce::uint32 shown = 0, readyAt = 0, fadeStart = 0;
 
         void flush()
         {
@@ -122,8 +124,9 @@ namespace tonkori::ui::splash
         void timerCallback() override
         {
             if (! finishing) return;
-            const auto age = (int) (juce::Time::getMillisecondCounter() - shown);
-            if (! skipped && age < minimumMs) return;
+            const auto now0 = juce::Time::getMillisecondCounter();
+            const auto age = (int) (now0 - shown), sinceReady = (int) (now0 - readyAt);
+            if (! skipped && (age < minimumMs || sinceReady < holdAfterReadyMs)) return;
             // the fade runs on the clock, not on the timer's ticks (a busy or throttled timer still fades on time)
             const auto now = juce::Time::getMillisecondCounter();
             if (fadeStart == 0) fadeStart = now;
