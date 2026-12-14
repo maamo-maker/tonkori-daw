@@ -27,12 +27,13 @@ namespace benchtest
         check (bm::paragraph (r).contains ("not played") && ! bm::paragraph (r).contains ("late blocks"), "Benchmark: without a sound card the paragraph says it was not played");
 
         // the runs are kept, newest first, 20 at most
-        const auto f = dir.getChildFile ("benchmarks-test.txt");
+        const auto f = dir.getChildFile ("benchmarks-test.json");
         f.deleteFile();
         for (int i = 1; i <= 25; ++i) bm::remember (f, "run " + juce::String (i) + "\nsecond line", 20);
         const auto h = bm::history (f);
-        check (h.size() == 20 && h[0] == "run 25\nsecond line" && h[19] == "run 6\nsecond line", "Benchmark: runs are kept in a file, newest first, the last 20");
-        check (bm::historyFile().getFileName() == "Benchmarks.txt", "Benchmark: kept in the app's own folder (" + bm::historyFile().getFullPathName() + ")");
+        check (h.size() == 20 && h[0] == "run 25\nsecond line" && h[19] == "run 6\nsecond line",
+               "Benchmark: runs are kept in a file, newest first, the last 20 (" + juce::String (h.size()) + " kept, the newest \"" + h[0].replace ("\n", " / ") + "\")");
+        check (bm::historyFile().getFileName() == "Benchmarks.json", "Benchmark: kept in the app's own folder (" + bm::historyFile().getFullPathName() + ")");
 
         // the offline part, on one minute of the stress session
         tonkori::stress::Spec spec;

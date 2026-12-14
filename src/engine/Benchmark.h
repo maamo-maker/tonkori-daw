@@ -58,15 +58,17 @@ namespace tonkori::bench
                #if JUCE_MAC
                 .getChildFile ("Application Support")
                #endif
-                .getChildFile ("Tonkori DAW").getChildFile ("Benchmarks.txt");
+                .getChildFile ("Tonkori DAW").getChildFile ("Benchmarks.json");
     }
 
-    /** The runs kept, newest first (a record separator between them). */
+    /** The runs kept, newest first (a JSON list of paragraphs). */
     inline juce::StringArray history (const juce::File& f)
     {
         juce::StringArray out;
-        for (auto& run : juce::StringArray::fromTokens (f.loadFileAsString(), "\x1e", {}))      // separated by a record separator
-            if (run.trim().isNotEmpty()) out.add (run.trim());
+        const auto json = juce::JSON::parse (f.loadFileAsString());
+        if (auto* a = json.getArray())
+            for (auto& run : *a)
+                if (run.toString().trim().isNotEmpty()) out.add (run.toString().trim());
         return out;
     }
 
@@ -76,8 +78,10 @@ namespace tonkori::bench
         auto runs = history (f);
         runs.insert (0, run.trim());
         while (runs.size() > keep) runs.remove (runs.size() - 1);
+        juce::Array<juce::var> list;
+        for (auto& r : runs) list.add (r);
         f.getParentDirectory().createDirectory();
-        f.replaceWithText (runs.joinIntoString ("\n\x1e\n") + "\n");
+        f.replaceWithText (juce::JSON::toString (juce::var (list)) + "\n");
     }
 
     /** Makes the stress session in `folder`, opens it again and renders `renderSeconds` of it: the offline part. */
