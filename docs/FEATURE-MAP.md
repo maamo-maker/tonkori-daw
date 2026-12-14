@@ -100,6 +100,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Mixing and mastering suite, 64-bit: Multiband Dynamics, Imager, Exciter (build 41); Transient Shaper, De-esser (build 43); Dynamic EQ (build 45); Match EQ (build 47) | iZotope Ozone / Neutron, FabFilter | ✓ (tested by measurement) |
 | Algorithmic reverb (FDN, per-band decay, freeze) and zero-latency convolution reverb with your own captured spaces | PX, LG, PT (Altiverb) | ✓ (build 33: Reverb, Space, Capture a Space) |
 | Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Halo, Tonkori original) |
+| Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Parhelion, formerly Halo, Tonkori original) |
 | One temperature, 0 K to 1,000,000 K, as an effect: freeze, ice, transparent at room temperature, heat, plasma (64-bit throughout) | — | ✓ (Triple Point of specially prepared ocean water, formerly Kelvin; Tonkori original) |
 | Plug-in delay compensation, also when bypassed and across sends | all | ✓ (null-tested) |
 | Hardware inserts: send and return on hardware channels, the round trip compensated | PT, PX, CB | ✓ (build 52: model tested; to try with an outboard unit) |
@@ -238,6 +239,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | DSD export, DSD64/128/256, DSF and DSDIFF; an untouched DSD clip's bits copied | PX | ✓ (build 58: same SHA-256) |
 | Real-time threads on Core Audio workgroups (MassCore counterpart) | PX | ✓ (nothing more planned; HDX-style DSP hardware is not planned) |
 | 64-bit float summing on every bus and the master | PT, LG | ✓ (build 32, tested) |
+| Precision policy: float buffers; 64-bit filters, feedback, oscillators, counters, convolution and sums, each choice null-tested at −140 dBFS (docs/PRECISION.md) | — | ✓ (13 Dec, self-test group 128) |
+| A loading image: a pastiche of what makes up Tonkori, the tree mark, credits and the loading steps on the azure display | — | ✓ (13 Dec, self-test group 190) |
 | Sample-rate conversion on import, 140 dB SRC; best sinc for live-resampled clips | PX, SQ | ✓ (build 32, measured) |
 | RME TotalMix FX: record-path check, zero-latency monitoring of armed tracks, control room, session snapshot | — | ✓ (build 32, Global OSC) |
 | Bit-exact path verification through the interface (loopback), digital round trip | — | ✓ (build 32) |
@@ -281,3 +284,9 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Action list, scripting, macros | RP, CB | M5 |
 | Content browser over a global library folder: search, audition, insert where it lies; sessions refer, Save a Copy collects | LV, CB, PT | ✓ (build 52, tested) |
 | Window configurations: ten stored layouts of windows, inspector and mixer, each with a command | PT, CB | ✓ (build 52, tested) |
+| Cmd-D as Live: Duplicate Track with all plug-ins and automation, clips, time (clipboard untouched) | LV | ✓ (owner's fixes, 13 Dec, tested) |
+| Automation on/off per track and Clear from the right-click (strip, header, lane); double-click deletes a node | LV, PT | ✓ (owner's fixes, 13 Dec, tested) |
+| Save greyed when clean; Undo back to the saved point is clean; Undo/Redo named | macOS | ✓ (owner's fixes, 13 Dec, tested) |
+| Track heights as Live: selected together, Option all, Collapse All | LV | ✓ (owner's fixes, 13 Dec, tested) |
+| Tools on first letters (S R G T F C A); trim, fade, cut, menu edits on all selected clips | LV | ✓ (owner's fixes, 13 Dec, tested) |
+| About window: the tree, TONKORI, version, credit, copyright and the trademark notice (Tonkori DAW > About Tonkori DAW); trademark owner set once; product names cleared before they enter code (docs/TRADEMARKS.md) | all | ✓ (trademarks, tested: groups 142, 143) |

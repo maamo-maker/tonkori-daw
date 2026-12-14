@@ -24,8 +24,7 @@ void MainComponent::showFactoryChains()
             sub.addItem (c.name + "    " + parts.joinIntoString (" > "), [safe = juce::Component::SafePointer<MainComponent> (this), ids, name]
             {
                 if (safe == nullptr || safe->edit == nullptr) return;
-                const ch::Chain* chain = nullptr;
-                for (auto& x : ch::factoryChains()) if (x.name == name) chain = &x;
+                const ch::Chain* chain = ch::find (name);
                 if (chain == nullptr) return;
                 safe->edit->getUndoManager().beginNewTransaction ("Add chain: " + name);
                 int tracks = 0, added = 0;

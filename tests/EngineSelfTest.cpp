@@ -605,6 +605,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveStemsTests.inc"         // lane D: Tonkori Immersive stems (group 80)
 #include "ImmersiveSoakTests.inc"
 #include "ImmersiveBinauralTests.inc"       // lane D: phase 5, the binaural monitor (group 74)
+#include "PrecisionTests.inc"                // main line, 13 Dec: the precision policy, each choice null-tested (group 128)
 #include "ImmersiveFoldownTests.inc"
 #include "AmbisonicsTests.inc"
 #include "ImmersiveAmbiTests.inc"           // Build 55, main line: the ambisonic bed and B-format in and out (group 81)
@@ -621,6 +622,17 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "PresetMainTests.inc"             // Build 57, main line: mastering, delivery, meters and generators measured (group 119)
 #include "../src/immersive/AmbiConvert.h"
 #include "AmbiConvertTests.inc"              // Build 57, main line: File > Convert to Ambisonics (group 121)
+#include "../src/model/Duplicate.h"
+#include "../src/model/SavePoint.h"
+#include "../src/model/MultiEdit.h"
+#include "../src/ui/ViewState.h"
+#include "../src/ui/KeyProfiles.h"
+#include "../src/model/TrackAutomation.h"
+#include "../src/model/TrackHeights.h"
+#include "TrackAutoHeightsTests.inc"         // main line, 13 Dec: automation on/off from the right-click; track heights and Collapse All (groups 126, 129)
+#include "ToolsMultiTests.inc"                // main line, 13 Dec: tools on their first letters, a trim, fade or cut on all selected clips (group 130)
+#include "SavePointTests.inc"                // main line, 13 Dec: Save greyed when clean, Undo back to the saved point is clean (group 127)
+#include "DuplicateTests.inc"                // main line, 13 Dec: Cmd-D duplicates tracks, clips and time as Live does (group 125)
 #include "PresetsDynamicsTests.inc"         // Build 57, lane B: the dynamics presets do what they say (group 116)
 #include "PresetsEqTests.inc"              // Build 57, lane C: EQ, strip and stereo presets measured (group 117)
 #include "PresetsSpaceTests.inc"           // Build 57, lane D: the rooms family's presets measured (group 118)            // lane D: stability (groups 113 and 114)
@@ -630,6 +642,11 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
 #include "../src/ui/Motion.h"
 #include "FeelTests.inc"                     // Build 63, main line: motion on the display's refresh (group 122)
+#include "SplashTests.inc"                // main line, 13 Dec: the loading image (group 190)
+#include "ParhelionTests.inc"              // Halo becomes Parhelion: names, a session saved with Halo, old preset names (group 142)
+#include "ui/About.h"
+#include "TrademarkTests.inc"              // the trademark notice: About Tonkori DAW, the bundle, where TM goes (group 143)
+#include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -810,7 +827,7 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("40"))
             {
-                std::cout << "[40] 64-bit plug-ins; Reverb, Space (convolution), Halo (sympathetic strings)" << std::endl;
+                std::cout << "[40] 64-bit plug-ins; Reverb, Space (convolution), Parhelion (sympathetic strings)" << std::endl;
                 spacetest::convolverTests();
                 spacetest::precisionPathTests();
                 spacetest::reverbTests();
@@ -1152,6 +1169,31 @@ int main (int argc, char* argv[])
                 std::cout << "[121] Convert to Ambisonics: mono and stereo files placed, written as ambiX or FuMa, read back, into the session" << std::endl;
                 ambiconverttest::tests (engine, dir);
             }
+            if (all || only.contains ("125"))
+            {
+                std::cout << "[125] Cmd-D: duplicate tracks (groups with their members), clips and time, as Ableton Live does" << std::endl;
+                duplicatetest::tests (engine, dir);
+            }
+            if (all || only.contains ("127"))
+            {
+                std::cout << "[127] Save and the menus as every Mac app has them: Save greyed when clean, Undo back to the saved point is clean, Undo named" << std::endl;
+                savepointtest::tests (engine, dir);
+            }
+            if (all || only.contains ("126"))
+            {
+                std::cout << "[126] A track's automation on and off from the right-click (the curves kept), Clear in one undo, a node deleted alone" << std::endl;
+                trackautotest::automation (engine, dir);
+            }
+            if (all || only.contains ("129"))
+            {
+                std::cout << "[129] Track heights as in Live: the selected tracks size together, Option sizes every track, Collapse All and back, saved" << std::endl;
+                trackautotest::heights (engine, dir);
+            }
+            if (all || only.contains ("130"))
+            {
+                std::cout << "[130] Tools on their first letters (S R G T F C A), no key shared in any set; a trim, fade or cut on one selected clip acts on all of them" << std::endl;
+                toolsmultitest::tests (engine, dir);
+            }
             if (all || only.contains ("116"))
             {
                 std::cout << "[116] Dynamics presets: each one's intent measured on reference loops (gain reduction, attack and tail, gate, de-esser band, ceiling), no near-duplicates; the Dynamics gate and look-ahead" << std::endl;
@@ -1164,13 +1206,23 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("118"))
             {
-                std::cout << "[118] Rooms family presets: Reverb, Space, Halo and Binaural measured as described; nothing clips on the reference loops" << std::endl;
+                std::cout << "[118] Rooms family presets: Reverb, Space, Parhelion and Binaural measured as described; nothing clips on the reference loops" << std::endl;
                 presetspacetest::tests (engine, dir);
             }
             if (all || only.contains ("120"))
             {
                 std::cout << "[120] Room simulator and the Tonkori room library: the physics it rests on, each room's decay measured, presets and IR files" << std::endl;
                 roomsimtest::tests (dir);
+            }
+            if (all || only.contains ("128"))
+            {
+                std::cout << "[128] Precision policy: float buffers; 64-bit filters, feedback, oscillators, counters, convolution and sums, each choice null-tested at -140 dBFS" << std::endl;
+                precisiontest::tests (engine);
+            }
+            if (all || only.contains ("190"))
+            {
+                std::cout << "[190] The loading image: the art, every word where the design puts it, the azure display's steps, ready and a click make it go, never for the robots" << std::endl;
+                splashtest::tests();
             }
             if (all || only.contains ("140"))
             {
@@ -1183,6 +1235,23 @@ int main (int argc, char* argv[])
                 triplepointtest::tests();
                 triplepointtest::sessionTests (engine, dir);
             }
+            if (all || only.contains ("142"))
+            {
+                std::cout << "[142] Parhelion (was Halo): the name, a session saved with Halo, the plug-in list, search, the old preset and chain names" << std::endl;
+                parheliontest::tests (engine, dir);
+            }
+            if (all || only.contains ("143"))
+            {
+                std::cout << "[143] Trademarks: the owner constant, About Tonkori DAW, the bundle's copyright, TM only where it belongs, Tonkori Triple Point outside the app, docs/TRADEMARKS.md" << std::endl;
+                trademarktest::tests();
+            }
+            // Build 67, the mixer that reads at a glance
+            for (int g = 170; g <= 178; ++g)
+                if (all || only.contains (juce::String (g)))
+                {
+                    std::cout << "[" << g << "] " << deskreadtest::title (g) << std::endl;
+                    deskreadtest::tests (engine, dir, g);
+                }
         };
         if (! only.isEmpty())
         {

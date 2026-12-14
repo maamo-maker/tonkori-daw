@@ -137,9 +137,10 @@ namespace tonkori::immersive::engine
             fold::Matrix m;
             if (speakerSet.get().isNotEmpty() && fold::monitorMatrix (tables(), layout, speakerSet.get(), m))
             {
-                s.matrix.assign ((size_t) (n * n), 0.0f);
-                for (int o = 0; o < n; ++o) for (int i = 0; i < n; ++i) s.matrix[(size_t) (o * n + i)] = (float) m[(size_t) o][(size_t) i];
+                s.matrix.assign ((size_t) (n * n), 0.0);
+                for (int o = 0; o < n; ++o) for (int i = 0; i < n; ++i) s.matrix[(size_t) (o * n + i)] = m[(size_t) o][(size_t) i];
                 s.scratch.assign ((size_t) (n * chunk), 0.0f);
+                s.sum.assign ((size_t) chunk, 0.0);
             }
 
             // bass management: every speaker's lows to the sub on its side (the centre's half to each of two)
@@ -193,11 +194,18 @@ namespace tonkori::immersive::engine
                     for (int c = 0; c < n; ++c) std::copy (buf.getReadPointer (c, start + off), buf.getReadPointer (c, start + off) + len, settings.scratch.data() + (size_t) (c * chunk));
                     for (int o = 0; o < n; ++o)
                     {
+                        // summed in 64-bit, written back as float (the precision policy: a fold-down is a mix bus)
                         float* d = buf.getWritePointer (o, start + off);
-                        std::fill (d, d + len, 0.0f);
-                        const float* row = settings.matrix.data() + (size_t) (o * n);
+                        double* sum = settings.sum.data();
+                        std::fill (sum, sum + len, 0.0);
+                        const double* row = settings.matrix.data() + (size_t) (o * n);
                         for (int c = 0; c < n; ++c)
-                            if (row[c] != 0.0f) juce::FloatVectorOperations::addWithMultiply (d, settings.scratch.data() + (size_t) (c * chunk), row[c], len);
+                            if (row[c] != 0.0)
+                            {
+                                const float* x = settings.scratch.data() + (size_t) (c * chunk);
+                                for (int i = 0; i < len; ++i) sum[i] += row[c] * (double) x[i];
+                            }
+                        for (int i = 0; i < len; ++i) d[i] = (float) sum[i];
                     }
                 }
             }
@@ -237,7 +245,8 @@ namespace tonkori::immersive::engine
         {
             std::vector<float> gain;
             std::vector<int> delay;
-            std::vector<float> matrix, scratch;           // the fold-down (empty: none) and its working copy
+            std::vector<double> matrix, sum;              // the fold-down (empty: none) and its 64-bit sum
+            std::vector<float> scratch;                   // the input's copy (float, as the buffers are)
             bass::BassManager bass;
             std::vector<float*> channels;
         };

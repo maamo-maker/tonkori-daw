@@ -40,8 +40,8 @@ namespace tonkori::src
             half = L == M ? 1 : juce::jmax (4, (length + 1) / 2);
             taps = 2 * half;
 
-            coeffs.assign ((size_t) L * (size_t) taps, 0.0f);
-            if (L == M) coeffs[0] = 1.0f;                     // a plain copy
+            coeffs.assign ((size_t) L * (size_t) taps, 0.0);
+            if (L == M) coeffs[0] = 1.0;                     // a plain copy
             else
             {
                 const double i0b = besselI0 (beta);
@@ -60,7 +60,7 @@ namespace tonkori::src
                         h[(size_t) k] = 2.0 * cutoff * s * w;
                         sum += h[(size_t) k];
                     }
-                    for (int k = 0; k < taps; ++k) coeffs[(size_t) p * (size_t) taps + (size_t) k] = (float) (h[(size_t) k] / sum);
+                    for (int k = 0; k < taps; ++k) coeffs[(size_t) p * (size_t) taps + (size_t) k] = h[(size_t) k] / sum;
                 }
             }
             reset();
@@ -96,7 +96,7 @@ namespace tonkori::src
 
     private:
         int L = 1, M = 1, half = 0, taps = 1, channels = 0;
-        std::vector<float> coeffs;
+        std::vector<double> coeffs;     // 64-bit coefficients (precision policy, group 128); the history holds the float input as is
         std::vector<std::vector<float>> history;
         juce::int64 base = 0, nextOut = 0, received = 0;
 
@@ -125,7 +125,7 @@ namespace tonkori::src
                 const int phase = (int) (num % L);
                 const juce::int64 first = i0 - half + 1 - base;     // index into history
                 if (first + taps > avail) break;                    // needs input not yet here
-                const float* cf = coeffs.data() + (size_t) phase * (size_t) taps;
+                const double* cf = coeffs.data() + (size_t) phase * (size_t) taps;
                 for (int c = 0; c < channels; ++c)
                 {
                     const float* x = history[(size_t) c].data() + first;

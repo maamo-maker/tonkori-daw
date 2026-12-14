@@ -125,7 +125,7 @@ namespace tonkori::meters
         void prepare()
         {
             constexpr int factor = 4, taps = 12;
-            phases.fill (0.0f);
+            phases.fill (0.0);
             const double beta = 6.0;
             auto bessel = [] (double x) { double s = 1, t = 1; for (int k = 1; k < 30; ++k) { t *= (x / (2 * k)) * (x / (2 * k)); s += t; } return s; };
             const int len = factor * taps;
@@ -138,9 +138,9 @@ namespace tonkori::meters
                     const double sinc = std::abs (x) < 1e-9 ? 1.0 : std::sin (juce::MathConstants<double>::pi * x) / (juce::MathConstants<double>::pi * x);
                     const double r = 2.0 * n / (len - 1) - 1.0;
                     const double w = bessel (beta * std::sqrt (juce::jmax (0.0, 1.0 - r * r))) / bessel (beta);
-                    phases[(size_t) (p * taps + t)] = (float) (sinc * w);
+                    phases[(size_t) (p * taps + t)] = sinc * w;
                 }
-            hist.fill (0.0f);
+            hist.fill (0.0);
             pos = 0;
         }
 
@@ -148,21 +148,21 @@ namespace tonkori::meters
         {
             constexpr int factor = 4, taps = 12;
             hist[(size_t) pos] = x;
-            float peak = 0;
+            double peak = 0;
             for (int p = 0; p < factor; ++p)
             {
-                float acc = 0;
-                const float* c = phases.data() + p * taps;
+                double acc = 0;
+                const double* c = phases.data() + p * taps;
                 for (int t = 0; t < taps; ++t) acc += c[t] * hist[(size_t) ((pos - t + 16) & 15)];
                 peak = juce::jmax (peak, std::abs (acc));
             }
             pos = (pos + 1) & 15;
-            return peak;
+            return (float) peak;
         }
 
     private:
-        std::array<float, 48> phases {};
-        std::array<float, 16> hist {};
+        std::array<double, 48> phases {};     // 64-bit coefficients and state (precision policy, group 128)
+        std::array<double, 16> hist {};
         int pos = 0;
     };
 
