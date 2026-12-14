@@ -45,12 +45,17 @@ namespace playsavetest
             auto* t = te::getAudioTracks (*edit)[1];
             auto mc = t->insertMIDIClip ("Notes", { te::TimePosition(), te::TimePosition::fromSeconds (2.0) }, nullptr);
             if (mc != nullptr) mc->getSequence().addNote (60, te::BeatPosition(), te::BeatDuration::fromBeats (1.0), 100, 0, nullptr);
+            savepointtest::settle (*edit);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (400);         // past the undo timer, which marks the insert
             te::EditFileOperations (*edit).save (true, true, false);
             savepointtest::settle (*edit);
+            const bool cleanBefore = ! edit->hasChangedSinceSaved();
             sp::Watch watch2 (*edit);
             if (mc != nullptr) mc->state.sendPropertyChangeMessage (te::IDs::mute);
             savepointtest::settle (*edit);
-            check (mc != nullptr && ! edit->hasChangedSinceSaved(), "Playing is no edit: a MIDI clip told its mute changed when it did not (a tempo update) leaves Save greyed");
+            check (cleanBefore && mc != nullptr && ! edit->hasChangedSinceSaved(),
+                   juce::String ("Playing is no edit: a MIDI clip told its mute changed when it did not (a tempo update) leaves Save greyed")
+                   + (cleanBefore ? "" : " (the session was not clean before it)"));
             if (mc != nullptr)
             {
                 mc->setMuted (true);
