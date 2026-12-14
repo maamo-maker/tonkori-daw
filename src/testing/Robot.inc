@@ -2064,13 +2064,31 @@ private:
                             + " groups, " + juce::String (m.audioClips) + " audio clips, " + juce::String (m.inserts) + " inserts, " + juce::String (m.seconds, 1) + " s");
                 return m.channels() == 128 && m.groups == 8 && std::abs (m.seconds - 600.0) < 0.5 ? juce::String() : juce::String ("not the stress session's shape");
             }, 3000, 90000);
-        SP ("Stress session: it plays for 10 s", [this] { edit()->getTransport().setPosition (te::TimePosition()); edit()->getTransport().play (false); },
+        SP ("Stress session: it plays for 10 s", [this]
+            {
+                // the next steps ask whether playing alone is an edit: start from a clean session
+                juce::ApplicationCommandInfo info (Cmd::save);
+                mc.getCommandInfo (Cmd::save, info);
+                if ((info.flags & juce::ApplicationCommandInfo::isDisabled) == 0)
+                {
+                    report.add ("        opening it left Save available (with the Classic Console on, main adds its modules on open; Build 63 fixes that): saved first");
+                    invoke (Cmd::save);
+                }
+                edit()->getTransport().setPosition (te::TimePosition());
+                edit()->getTransport().play (false);
+            },
             [this]
             {
                 const double at = edit()->getTransport().getPosition().inSeconds();
                 return at >= 10.0 ? juce::String() : "the playhead is at " + juce::String (at, 1) + " s";
             }, 10000, 20000);
-        SP ("Window > Performance while the stress session plays: the audio blocks and the display's refreshes are measured", [this] { invoke (Cmd::performanceWindow); },
+        SP ("Window > Performance while the stress session plays: the audio blocks and the display's refreshes are measured", [this]
+            {
+                // opened, not toggled (the menus robot's every-command steps may have left it open), and measuring from now
+                if (mc.performanceWindow == nullptr || ! mc.performanceWindow->isVisible()) invoke (Cmd::performanceWindow);
+                if (auto* w = mc.performanceWindow.get())
+                    if (auto* p = dynamic_cast<tonkori::ui::PerformancePanel*> (w->getContentComponent())) p->clear();
+            },
             [this]
             {
                 auto* w = mc.performanceWindow.get();
@@ -2096,6 +2114,27 @@ private:
                    if (! text.contains (name)) return "the saved file has no " + juce::String (name);
                return juce::String();
            }, 2000);
+        SP ("Help > Benchmark, a short run (one minute of the session, 3 s rendered, 5 s played): its paragraph", [this]
+            {
+                mc.showBenchmark();
+                if (auto* p = mc.benchmarkWindow != nullptr ? dynamic_cast<tonkori::ui::BenchmarkPanel*> (mc.benchmarkWindow->getContentComponent()) : nullptr)
+                    p->startWith (1.0, 3.0, 5.0);
+            },
+            [this]
+            {
+                auto* p = mc.benchmarkWindow != nullptr ? dynamic_cast<tonkori::ui::BenchmarkPanel*> (mc.benchmarkWindow->getContentComponent()) : nullptr;
+                if (p == nullptr) return juce::String ("the window is not open");
+                if (p->running()) return juce::String ("still running");
+                const auto text = p->lastParagraph();
+                report.add ("        " + text.replace ("\n", "\n        "));
+                if (! text.contains ("128-track stress session") || ! text.contains ("times real time")) return "no result: " + text.substring (0, 200);
+                if (! text.contains ("not played") && ! text.contains ("Drawing:")) return juce::String ("played, but no drawing figures");
+                juce::FileOutputStream out (opt.dir.getChildFile ("benchmark-window.png"));
+                if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (mc.benchmarkWindow->createComponentSnapshot (mc.benchmarkWindow->getLocalBounds()), out); }
+                return tonkori::bench::history (tonkori::bench::historyFile()).size() >= 1 ? juce::String() : juce::String ("the run was not kept");
+            }, 5000, 120000);
+        S ("Help > Benchmark: closed; the session open is still the stress session, untouched", [this] { mc.benchmarkWindow = nullptr; },
+           [this] { return current().getFileName().startsWith ("Stress 128") ? juce::String() : "the session open is " + current().getFileName(); }, 1000);
     }
 
     int overlayIndex = -1;
