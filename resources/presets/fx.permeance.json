@@ -1,0 +1,199 @@
+{
+  "plugin": "fx.permeance",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Studio Master 38",
+      "category": "Mix Bus",
+      "description": "38.1 cm/s on a new machine: 0.018 % wow and flutter, a soft top and bump. Raise Level to lean in.",
+      "basis": "Tape recording practice (speed, bias of level, head bump); Tonkori's original set",
+      "tags": [
+        "master",
+        "clean"
+      ],
+      "values": {
+        "speed": 38.1,
+        "wear": 0,
+        "level": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Warm Half Inch",
+      "category": "Mix Bus",
+      "description": "19.05 cm/s, lightly worn, hit a little harder: rounder peaks and a fuller low end.",
+      "basis": "Tape recording practice (speed, bias of level, head bump); Tonkori's original set",
+      "tags": [
+        "warm",
+        "bus"
+      ],
+      "values": {
+        "speed": 19.05,
+        "wear": 10,
+        "level": 3,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Cassette Deck",
+      "category": "Keys & Synths",
+      "description": "4.76 cm/s, a used deck: 0.082 % wow and flutter, hiss and a dull top. Wear sets how used.",
+      "basis": "Tape recording practice (speed, bias of level, head bump); Tonkori's original set",
+      "tags": [
+        "cassette",
+        "lofi"
+      ],
+      "values": {
+        "speed": 4.76,
+        "wear": 55,
+        "level": 6,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Tired Tape",
+      "category": "Creative",
+      "description": "The slowest speed, fully worn: 0.233 % wow and flutter, drop-outs and hiss. Hold Half for the slowdown.",
+      "basis": "Tape recording practice (speed, bias of level, head bump); Tonkori's original set",
+      "tags": [
+        "worn",
+        "wobble"
+      ],
+      "values": {
+        "speed": 4.76,
+        "wear": 100,
+        "level": 4,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Drum Bus Tape",
+      "category": "Drums",
+      "description": "Fast tape hit hard: transients rounded, the low end lifted. Lower Level if the snare softens too much.",
+      "basis": "Tape recording practice (speed, bias of level, head bump); Tonkori's original set",
+      "tags": [
+        "drums",
+        "saturation"
+      ],
+      "values": {
+        "speed": 38.1,
+        "wear": 15,
+        "level": 9,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Bass Thickener",
+      "category": "Bass",
+      "description": "9.53 cm/s: the head bump sits under the bass. Raise Level for more weight.",
+      "basis": "Tape recording practice (speed, bias of level, head bump); Tonkori's original set",
+      "tags": [
+        "bass",
+        "bump"
+      ],
+      "values": {
+        "speed": 9.525,
+        "wear": 20,
+        "level": 6,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Vocal Tape",
+      "category": "Vocals",
+      "description": "Gentle half-speed tape, partly blended: a softer edge without losing words. Mix sets how much.",
+      "basis": "Tape recording practice (speed, bias of level, head bump); Tonkori's original set",
+      "tags": [
+        "vocal",
+        "gentle"
+      ],
+      "values": {
+        "speed": 19.05,
+        "wear": 5,
+        "level": 2,
+        "mix": 70
+      }
+    },
+    {
+      "name": "Guitar Tape Push",
+      "category": "Guitars",
+      "description": "Slow tape pushed hard: compressed, dark and wide. Hold Brake at the end of a phrase.",
+      "basis": "Tape recording practice (speed, bias of level, head bump); Tonkori's original set",
+      "tags": [
+        "guitar",
+        "drive"
+      ],
+      "values": {
+        "speed": 9.525,
+        "wear": 30,
+        "level": 12,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Lo-Fi Loop Deck",
+      "category": "Creative",
+      "description": "A worn slow deck with a two-second loop ready: hold Loop to repeat what just played.",
+      "basis": "Tape recording practice (speed, bias of level, head bump); Tonkori's original set",
+      "tags": [
+        "loop",
+        "lofi"
+      ],
+      "values": {
+        "speed": 4.76,
+        "wear": 70,
+        "level": 10,
+        "mix": 100,
+        "looplen": 2
+      }
+    },
+    {
+      "name": "Gentle Glue",
+      "category": "Buses & Groups",
+      "description": "Fast clean tape blended at half: the bus held together, the transients kept.",
+      "basis": "Tape recording practice (speed, bias of level, head bump); Tonkori's original set",
+      "tags": [
+        "glue",
+        "parallel"
+      ],
+      "values": {
+        "speed": 38.1,
+        "wear": 5,
+        "level": 4,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Wobbly Keys",
+      "category": "Keys & Synths",
+      "description": "A worn machine at 9.53 cm/s: plenty of wow under sustained chords. Lower Wear to steady it.",
+      "basis": "Tape recording practice (speed, bias of level, head bump); Tonkori's original set",
+      "tags": [
+        "wow",
+        "keys"
+      ],
+      "values": {
+        "speed": 9.525,
+        "wear": 85,
+        "level": 2,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Clean Reference",
+      "category": "Starting Points",
+      "description": "The fastest, newest tape, hit lightly: 0.018 % wow and flutter. Start here and add Wear.",
+      "basis": "Tape recording practice (speed, bias of level, head bump); Tonkori's original set",
+      "tags": [
+        "clean",
+        "start"
+      ],
+      "values": {
+        "speed": 38.1,
+        "wear": 0,
+        "level": -12,
+        "mix": 100
+      }
+    }
+  ]
+}
