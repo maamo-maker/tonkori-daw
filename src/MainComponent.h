@@ -14,6 +14,7 @@
 #include "dsd/DsdDecoder.h"
 #include "model/ClipFades.h"
 #include "ui/Theme.h"
+#include "ui/Splash.h"
 #include "ui/MenuKeys.h"
 #include "ui/Themes.h"
 #include "ui/ViewState.h"

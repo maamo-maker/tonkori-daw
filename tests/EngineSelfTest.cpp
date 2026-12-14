@@ -626,6 +626,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "PresetsSpaceTests.inc"           // Build 57, lane D: the rooms family's presets measured (group 118)            // lane D: stability (groups 113 and 114)
 #include "RoomSimTests.inc"               // Build 57, lane D: Space's room simulator and the Tonkori room library (group 120)
 #include "KelvinTests.inc"                // Kelvin, the temperature effect: 64-bit throughout, transparent at room temperature (group 140)
+#include "SplashTests.inc"                // main line, 13 Dec: the loading image (group 190)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1162,6 +1163,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[120] Room simulator and the Tonkori room library: the physics it rests on, each room's decay measured, presets and IR files" << std::endl;
                 roomsimtest::tests (dir);
+            }
+            if (all || only.contains ("190"))
+            {
+                std::cout << "[190] The loading image: the art, every word where the design puts it, the azure display's steps, ready and a click make it go, never for the robots" << std::endl;
+                splashtest::tests();
             }
             if (all || only.contains ("140"))
             {

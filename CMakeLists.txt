@@ -287,9 +287,12 @@ juce_add_binary_data(TonkoriFonts SOURCES resources/fonts/Bravura.otf
     resources/fonts/InstrumentSans-Regular.ttf resources/fonts/InstrumentSans-Medium.ttf resources/fonts/InstrumentSans-SemiBold.ttf
     resources/fonts/InstrumentSansSemiCondensed-Medium.ttf resources/fonts/GeistMono-Regular.ttf resources/fonts/GeistMono-Medium.ttf)
 set_target_properties(TonkoriFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# the loading image's art (src/ui/Splash.h; made by tools/splash/gen_splash.py)
+juce_add_binary_data(TonkoriSplash NAMESPACE TonkoriSplash HEADER_NAME TonkoriSplash.h SOURCES resources/splash.svg)
+set_target_properties(TonkoriSplash PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 tonkori_configure(TonkoriDAW)
-target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts)
+target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts TonkoriSplash)
 target_include_directories(TonkoriDAW PRIVATE src/vendor/tracktion_examples)
 target_compile_definitions(TonkoriDAW PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
     TONKORI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")   # the test robot reads fixtures from the source tree
@@ -310,7 +313,7 @@ if (TONKORI_BUILD_TESTS)
     juce_generate_juce_header(TonkoriSelfTest)
     target_sources(TonkoriSelfTest PRIVATE tests/EngineSelfTest.cpp ${TONKORI_ENGINE_SOURCES})
     tonkori_configure(TonkoriSelfTest)
-    target_link_libraries(TonkoriSelfTest PRIVATE TonkoriFonts)
+    target_link_libraries(TonkoriSelfTest PRIVATE TonkoriFonts TonkoriSplash)
     # On the Mac the test also scans Apple's Audio Units through the plug-in scan helper code.
     # It also hosts the Tonkori Notes VST3 (live mode, and ARA through the engine, as the app does).
     if (APPLE)

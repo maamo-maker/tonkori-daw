@@ -463,6 +463,7 @@ MainComponent::MainComponent()
     skinLight.position = [this] { return edit ? edit->getTransport().getPosition().inSeconds() : 0.0; };
     skinLight.length = [this] { return edit ? edit->getLength().inSeconds() : 1.0; };
     addAndMakeVisible (skinLight);
+    tonkori::ui::splash::step ("Audio engine", 0.25f);
     tonkori::EngineProfile::applyGlobal();
     tonkori::EngineProfile::applyToEngine (engine);                // 64-bit float summing
     tonkori::power::applyReadAhead (engine);                       // audio files read ahead from memory (more with more)
@@ -493,6 +494,7 @@ MainComponent::MainComponent()
     }
 
     // Plug-ins are scanned in a separate process: a crashing plug-in can't take the session down.
+    tonkori::ui::splash::step ("Plug-ins", 0.4f);
     engine.getPluginManager().knownPluginList.setCustomScanner (std::make_unique<tonkori::scan::OutOfProcessScanner>());
     // Tonkori's own processors: hosted through their own plug-in format, always in the list.
     engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::fx::Format>());
@@ -535,6 +537,7 @@ MainComponent::MainComponent()
     tonkori::immersive::engine::registerTypes (engine);           // Tonkori Immersive's Object, Bed and Monitor (Build 53)
     tonkori::immersive::engine::registerAmbisonicType (engine);   // and the Ambisonic Bed (Build 55)
     installImmersivePanner();                                      // the Object plug-in's window (Build 54)
+    tonkori::ui::splash::step ("Tonkori processors", 0.55f);
     tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
     pluginService = std::make_unique<tonkori::plugins::Service> (engine);
     meterHub = std::make_unique<tonkori::ui::MeterHub> (engine);
@@ -583,6 +586,7 @@ MainComponent::MainComponent()
     for (auto& path : juce::StringArray::fromLines (props().getValue ("tkRecentSessions")))
         if (juce::File (path).existsAsFile() && tonkori::session::isSessionFile (juce::File (path))) { recent = juce::File (path); break; }
     if (recent == juce::File()) recent = tonkori::session::newestIn (folder);
+    tonkori::ui::splash::step ("Session", 0.7f);
     loadEdit (recent.existsAsFile() ? recent
                                     : folder.getNonexistentChildFile ("Untitled", tonkori::session::extension, false));
     juce::Timer::callAfterDelay (900, [safe = juce::Component::SafePointer<MainComponent> (this), lastRun]
@@ -602,6 +606,7 @@ MainComponent::MainComponent()
    #endif
     setApplicationCommandManagerToWatch (&commandManager);
 
+    tonkori::ui::splash::step ("Interface", 0.85f);
     setSize (1480, 900);
     floatingLevels = std::make_unique<tui::FloatingLevels> (*this);   // the other windows above this one while Tonkori is in front
     totalMix = std::make_unique<tonkori::hw::TotalMixBridge> (engine, props(), [this] { return edit.get(); });

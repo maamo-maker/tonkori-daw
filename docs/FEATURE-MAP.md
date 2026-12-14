@@ -238,6 +238,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | DSD export, DSD64/128/256, DSF and DSDIFF; an untouched DSD clip's bits copied | PX | ✓ (build 58: same SHA-256) |
 | Real-time threads on Core Audio workgroups (MassCore counterpart) | PX | ✓ (nothing more planned; HDX-style DSP hardware is not planned) |
 | 64-bit float summing on every bus and the master | PT, LG | ✓ (build 32, tested) |
+| A loading image: a pastiche of what makes up Tonkori, the tree mark, credits and the loading steps on the azure display | — | ✓ (13 Dec, self-test group 190) |
 | Sample-rate conversion on import, 140 dB SRC; best sinc for live-resampled clips | PX, SQ | ✓ (build 32, measured) |
 | RME TotalMix FX: record-path check, zero-latency monitoring of armed tracks, control room, session snapshot | — | ✓ (build 32, Global OSC) |
 | Bit-exact path verification through the interface (loopback), digital round trip | — | ✓ (build 32) |
