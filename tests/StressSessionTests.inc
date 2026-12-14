@@ -12,7 +12,7 @@ namespace stresstest
     inline juce::String counts (const ss::Made& m)
     {
         return juce::String (m.audio) + " audio, " + juce::String (m.midi) + " MIDI, " + juce::String (m.buses) + " buses, " + juce::String (m.groups) + " groups; "
-               + juce::String (m.audioClips) + " audio clips, " + juce::String (m.midiClips) + " MIDI clips (" + juce::String (m.notes) + " notes); "
+               + juce::String (m.audioClips) + " audio clips (" + juce::String (m.filled) + " tracks filled), " + juce::String (m.midiClips) + " MIDI clips (" + juce::String (m.notes) + " notes); "
                + juce::String (m.inserts) + " inserts (" + juce::String (m.echoes) + " echoes), " + juce::String (m.sends) + " sends; "
                + juce::String (m.automatedTracks) + " tracks automated (" + juce::String (m.automationPoints) + " points), " + juce::String (m.markers) + " markers; "
                + juce::String (m.seconds, 1) + " s";
@@ -43,8 +43,9 @@ namespace stresstest
         const int clipsPerTrack = (int) std::ceil (spec.minutes * 60.0 / spec.clipSeconds - 1.0e-9);
         check (seen.audio == 96 && seen.midi == 24 && seen.buses == 8 && seen.channels() == 128 && seen.groups == 8,
                "Stress session: 128 channels (96 audio tracks, 24 MIDI, 8 buses) in 8 groups: " + counts (seen));
-        check (seen.audioClips == 96 * clipsPerTrack && seen.midiClips >= 24 * 3 && seen.notes >= seen.midiClips * 16,
-               "Stress session: every audio track filled with clips back to back, every MIDI track with clips of notes");
+        check (seen.filled == 96 && seen.audioClips >= 96 * clipsPerTrack && seen.audioClips <= 96 * (clipsPerTrack + 1)
+                   && seen.midiClips >= 24 * 3 && seen.notes >= seen.midiClips * 16,
+               "Stress session: every audio track filled with clips back to back from start to end, every MIDI track with clips of notes");
         check (seen.inserts == 96 * 2 + 16 + 24 + 8 && seen.echoes == 16 && seen.sends == 96,
                "Stress session: every audio track has an EQ, a compressor and a send to a bus; 16 have an Echo; each MIDI track an EQ; each bus a reverb or a delay");
         check (seen.automatedTracks == 32 && seen.automationPoints >= 32 * 2 * (int) (spec.minutes * 60.0 / 2.0),
