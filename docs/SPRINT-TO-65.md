@@ -14,6 +14,8 @@ owner's instructions use menus and buttons only.
 
 Add new items to the end of Build 64's list, in the format of 64.1.
 
+Item 64.2 is a build item, not a fix. Lane D builds it beside the fixes, in its own pull requests.
+
 ## Build 64 items
 
 ### 64.1 Freeze never refuses because of routing
@@ -107,3 +109,42 @@ first.
 1. View > RME TotalMix FX > Headphone Mixes > New Headphone Mix....
 2. Select Bass, then Track > Freeze Selected Tracks. It freezes, and the singer still hears the bass.
 3. Move Bass's fader: the singer's headphones don't change.
+
+### 64.2 Tonkori Miniatures: a set of one-idea plug-ins, 64-bit, each one of a kind (lane D)
+
+**Raised by the owner on 13 December 2026.** "research all of teenage engineering devices and lets create a set of
+plugins inspired by their designs visually and sonically. schedule this with the next build iteration." Then: "64 bit
+and make the plugins unique. One of a kind. like Teenage Engineering".
+
+**Where it stands.**
+
+- The research is done: `docs/RESEARCH-MINIATURES.md` (the whole range, what makes it one of a kind, sources).
+- The build prompt is written: `docs/prompts/BUILD64-MINIATURES.md`.
+- No code yet. Tonkori has no instrument of its own, no tape machine, no spring, no held performance effects and no
+  way to get back what was played and not recorded.
+
+**What to build.** Thirteen plug-ins, each one piece of the physical world you can play, as Kelvin is. Original
+looks, names and sounds: none is a likeness of a device of theirs.
+
+1. **Stage 1, six effects.** Distance, Reel, Coil, Pendulum, Moment, Rewind.
+2. **Stage 2, Tonkori's first instruments.** The instrument path, then Five Strings, Glass, Skin, Reed, Chorale,
+   Swarm, and the note tool Orrery.
+3. **The family's rules.** Four controls on the face. A picture drawn from what the sound is doing. 64-bit from the
+   first sample to the last. A serial per instance that sets its small tolerances, saved with the session, so no two
+   are alike unless you ask. At least one control you hold. Presets as data.
+
+**Tests (written first).** Groups 150 to 164, or the next free block when the work starts. Group 150 holds every
+Miniature to the family's rules. Each Miniature's own group measures what its description states. The prompt has the
+table.
+
+**Done when.**
+
+- A session with one of every Miniature plays for ten minutes with no drop-out on the Mac Studio.
+- Saved, closed and reopened, it renders the same file, sample for sample.
+- Every figure in every description and preset is one a test measured.
+
+**Delivery.** Stage 1 is aimed at Build 64. Stage 2 is aimed at Build 64 too; whatever is not green when Build 64 is
+cut rides in Build 65.
+
+**For the owner to try.** Plug-ins > Tonkori Built-in > Miniatures > Distance: turn Distance from 1 m to the Moon.
+The prompt lists the rest.
