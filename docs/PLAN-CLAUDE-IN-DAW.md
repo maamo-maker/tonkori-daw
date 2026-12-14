@@ -149,8 +149,16 @@ Each item has its tests first, against the scripted Claude (no network in the se
 
 ## 5. Questions for the owner (WAIT)
 
-**The owner's answer (14 Dec):** Phase 2 first (more tools: presets, automation, measurements). It is built after the
-smoothness pass (item 8). Questions 2 to 5 are still open; Phase 2 does not depend on them.
+**The owner's answers (14 Dec):**
+
+1. Phase 2 first (more tools: presets, automation, measurements). It is built after the smoothness pass (item 8).
+2. Conversations are kept with each session.
+3. Yes to a daily spending cap. It is a setting in Settings > AI; the amount is still to be chosen.
+4. Voice and typing, both.
+5. The default model is Opus 5.5.
+
+So the order is: Phase 2, with the default model changed to Opus 5.5; then Phase 1's reliability items with the cap;
+then Phase 3 (conversations kept with the session); then Phase 4 (voice beside typing).
 
 
 1. Which phase first? Phase 1 makes what is there pleasant. Phase 2 makes it able to do more.
