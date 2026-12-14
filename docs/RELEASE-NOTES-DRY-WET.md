@@ -24,7 +24,7 @@ Nothing.
 ## Tests
 
 - New group **[144]** (`tests/DryWetTests.inc`); robot steps in the File menu and screenshot runs.
-- RESULTS_LINUX
+- Linux, 14 Dec: the full self-test, 1956 checks passed, 1 failed. The one failure is the known Linux-only MXF IMX 50 check (this Linux build's FFmpeg has no MPEG-2 encoder; it passes on the Mac). Group 144: 9 of 9. Robots: File menu 83 of 83, menus 1414 of 1414, screenshots 29 of 29. In one earlier menus run, the import-Cancel step finished its conversion before the robot pressed Cancel; it passed on the rerun.
 - No new dependencies, so no new licences.
 
 ## Try it on the Mac Studio
