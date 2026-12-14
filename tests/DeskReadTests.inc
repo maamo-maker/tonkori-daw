@@ -94,12 +94,13 @@ namespace deskreadtest
             {
                 const double f = 20.0 * std::pow (std::min (fmax, rate * 0.4995) / 20.0, i / 23.0);
                 for (double phase : { 0.3, 1.9 })
-                    note (truePeakOfTone (rate, f / rate, phase, 0.5, 4096), 0.5, f);
+                    note (truePeakOfTone (rate, f / rate, phase, 0.5, std::max (4096, (int) (1.1 * rate / f))), 0.5, f);      // a whole period at least
             }
-            // the tones of the standard true-peak tests: the samples fall 3, 1.25 and 0.69 dB under the crest
-            note (truePeakOfTone (rate, 0.25, juce::MathConstants<double>::pi / 4.0, 0.5, 256), 0.5, rate / 4);
-            note (truePeakOfTone (rate, 1.0 / 6.0, juce::MathConstants<double>::pi / 3.0, 0.5, 256), 0.5, rate / 6);
-            note (truePeakOfTone (rate, 0.125, 3.0 * juce::MathConstants<double>::pi / 8.0, 0.5, 256), 0.5, rate / 8);
+            // the tones of the standard true-peak tests (1/4, 1/6 and 1/8 of the rate, where they fall below the limit):
+            // the samples fall 3, 1.25 and 0.69 dB under the crest
+            if (rate / 4 < fmax) note (truePeakOfTone (rate, 0.25, juce::MathConstants<double>::pi / 4.0, 0.5, 256), 0.5, rate / 4);
+            if (rate / 6 < fmax) note (truePeakOfTone (rate, 1.0 / 6.0, juce::MathConstants<double>::pi / 3.0, 0.5, 256), 0.5, rate / 6);
+            if (rate / 8 < fmax) note (truePeakOfTone (rate, 0.125, 3.0 * juce::MathConstants<double>::pi / 8.0, 0.5, 256), 0.5, rate / 8);
             check (worstUnder >= -allowedUnder && worstOver <= 0.05,
                    "True peak at " + juce::String (rate / 1000.0, 1) + " kHz (" + juce::String (design.factor) + "x, " + juce::String (design.tapsPerPhase)
                    + " taps a phase): " + juce::String (tones) + " tones to " + juce::String (fmax / 1000.0, 1) + " kHz, worst under-read "
@@ -166,7 +167,7 @@ namespace deskreadtest
             {
                 const double y = tp.tick (x[(size_t) n]);
                 if (n < T) continue;
-                double best = 0.0;
+                double best = std::abs ((double) x[(size_t) n]);           // the sample itself counts
                 for (int p = 0; p < L; ++p)
                 {
                     double d = 0;
@@ -444,8 +445,10 @@ namespace deskreadtest
                 {
                     const auto token = "Role::" + dk::roleName ((dk::Role) r);
                     if (! lines[i].contains (token) || (themeTable && inTable)) continue;
+                    // the token itself does not count: its meaning must be named elsewhere on the line
+                    const auto rest = lines[i].replace (token, " ");
                     bool named = false;
-                    for (auto& k : dk::roleKeywords ((dk::Role) r)) named = named || lines[i].containsIgnoreCase (k);
+                    for (auto& k : dk::roleKeywords ((dk::Role) r)) named = named || rest.containsIgnoreCase (k);
                     if (! named) problems.add (where + " " + token + " on a line that does not name its meaning");
                 }
             }
@@ -535,7 +538,8 @@ namespace deskreadtest
             // rendered and read back: across the fader's slot and meter, and down the strip's centre, every pixel is one
             // of the flat colours the strip is made of, never a blend at an edge
             const auto img = render (quietStrip(), spec, scale, *ink);
-            const auto flat = dk::flatColours (*ink);
+            auto flat = dk::flatColours (*ink);
+            flat.push_back (quietStrip().colour);                 // the track's colour band along the name tile's top
             auto isFlat = [&] (juce::Colour c)
             {
                 for (auto& f : flat)
@@ -556,7 +560,7 @@ namespace deskreadtest
             for (auto name : { "nameTile", "routing", "insert0", "muteSolo", "recMonitor" })
             {
                 const auto part = geo.part (name);
-                const int x = juce::roundToInt ((part.getX() + 2.0f) * scale);         // beside the text, inside the part's left edge
+                const int x = juce::roundToInt ((part.getRight() - 6.0f) * scale);     // past the text, clear of the rounded corners
                 for (int y = juce::roundToInt (part.getY() * scale) - 2; y < juce::roundToInt (part.getBottom() * scale) + 2; ++y)
                 {
                     if (y < 0 || y >= img.getHeight()) continue;
