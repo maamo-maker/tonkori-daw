@@ -170,18 +170,6 @@ namespace tonkori::fx
                 return panel;
             }
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Master: gentle, all four", { { "t1", -18 }, { "r1", 1.8f }, { "t2", -20 }, { "r2", 1.6f }, { "t3", -22 }, { "r3", 1.6f }, { "t4", -24 }, { "r4", 1.5f }, { "attack", 30 }, { "release", 200 } } },
-                    { "Hold the low end", { { "t1", -20 }, { "r1", 3 }, { "x1", 110 }, { "attack", 25 }, { "release", 180 } } },
-                    { "Tame a harsh top", { { "t4", -28 }, { "r4", 2.5f }, { "x3", 6000 }, { "attack", 5 }, { "release", 90 } } },
-                    { "De-mud: low mids only", { { "t2", -26 }, { "r2", 2.2f }, { "x1", 150 }, { "x2", 500 } } },
-                    { "Drum bus: weight and snap", { { "t1", -18 }, { "r1", 3 }, { "g1", 1.5f }, { "t3", -20 }, { "r3", 2 }, { "g4", 1 }, { "attack", 12 }, { "release", 120 } } },
-                    { "Parallel: dense underneath", { { "t1", -34 }, { "r1", 4 }, { "t2", -34 }, { "r2", 4 }, { "t3", -36 }, { "r3", 4 }, { "t4", -38 }, { "r4", 4 }, { "g1", 4 }, { "g2", 4 }, { "g3", 4 }, { "g4", 4 }, { "mix", 30 } } },
-                };
-            }
-
             DynMeters meters;
 
         private:
@@ -267,17 +255,6 @@ namespace tonkori::fx
                                                                -1.0f, 1.0f, BandView::Style::centred, ""),
                                    SectionPanel::Display::top, 120);
                 return panel;
-            }
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Mono below 120 Hz", { { "w1", 0 }, { "x1", 120 } } },
-                    { "Master: firm bottom, open top", { { "w1", 0 }, { "w2", 90 }, { "w3", 115 }, { "w4", 130 } } },
-                    { "Wider highs", { { "w4", 140 }, { "x3", 6000 } } },
-                    { "Narrow everything a little", { { "w1", 60 }, { "w2", 80 }, { "w3", 80 }, { "w4", 80 } } },
-                    { "Check in mono", { { "w1", 0 }, { "w2", 0 }, { "w3", 0 }, { "w4", 0 } } },
-                };
             }
 
         private:
@@ -394,17 +371,6 @@ namespace tonkori::fx
                                                                0.0f, 100.0f, BandView::Style::fromFloor, " %"),
                                    SectionPanel::Display::top, 120);
                 return panel;
-            }
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Air: a little on top", { { "a4", 25 }, { "char", 1 }, { "x3", 7000 } } },
-                    { "Warm the middle", { { "a2", 30 }, { "a3", 15 }, { "char", 0 } } },
-                    { "Bass you can hear on small speakers", { { "a1", 45 }, { "char", 2 }, { "x1", 140 } } },
-                    { "Tape: all four, lightly", { { "a1", 12 }, { "a2", 15 }, { "a3", 15 }, { "a4", 12 }, { "char", 1 } } },
-                    { "Vocal: presence", { { "a3", 35 }, { "char", 2 }, { "x2", 1200 }, { "x3", 6000 } } },
-                };
             }
 
         private:

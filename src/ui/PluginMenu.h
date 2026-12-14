@@ -5,6 +5,7 @@
 #include "../fx/FxCore.h"
 
 #include "../plugins/Sandbox.h"
+#include "desk/DeskLook.h"
 
 namespace te = tracktion;
 
@@ -434,6 +435,20 @@ namespace tonkori::ui
 
         void paint (juce::Graphics& g) override
         {
+            if (getProperties()["deskLook"])
+            {
+                // the mixer's insert well (Build 67): the name, grey when bypassed or frozen; lit along its top while
+                // its window is open
+                const auto& p = desk::current();
+                const auto label = frozen ? name + " (frozen)" : name;
+                desk::paintInsert (g, getLocalBounds().toFloat(), label, enabled && ! frozen, false, p);
+                if (showing)
+                {
+                    const desk::Pixels px (g);
+                    px.hline (g, 3.0f, (float) getWidth() - 3.0f, 0.0f, desk::wellInk (p));
+                }
+                return;
+            }
             namespace c = tonkori::ui::colours;
             auto r = getLocalBounds().toFloat().reduced (0.5f);
             const float radius = std::min (4.0f, r.getHeight() * 0.5f);
@@ -472,9 +487,18 @@ namespace tonkori::ui
                 else         { g.setColour (c::textFaint); g.drawEllipse (circle, 1.2f); }
             }
 
-            g.setColour (crashed ? c::record : (enabled && ! frozen ? c::text : c::textFaint));
+            const auto ink = crashed ? c::record : (enabled && ! frozen ? c::text : c::textFaint);
+            g.setColour (ink);
             g.setFont (tonkori::ui::font (chip ? 10.5f : 11.0f, enabled && ! frozen));
             auto text = getLocalBounds().withTrimmedLeft (dotArea().getRight()).withTrimmedRight (4).withTrimmedBottom (relief::on() ? 1 : 0);
+            if (emblem != nullptr)
+            {
+                // a built-in's own emblem before its name, in the name's colour
+                const auto e = emblemArea();
+                emblem (g, e, ink);
+                text.setLeft (juce::roundToInt (e.getRight()) + 4);
+                g.setColour (ink);
+            }
             g.drawFittedText (frozen ? name + " (frozen)" : name, text, juce::Justification::centredLeft, 1, 0.72f);     // long plug-in names squeeze before they cut
 
             // its share of the audio deadline, as a line along the foot: full width at 25 %
@@ -506,19 +530,36 @@ namespace tonkori::ui
 
         bool isChip() const { return chip; }
 
+        /** Where a built-in's emblem is drawn, between the dot and the name; empty when it has none. */
+        juce::Rectangle<float> emblemArea() const
+        {
+            if (emblem == nullptr) return {};
+            const float s = juce::jlimit (10.0f, 14.0f, (float) getHeight() * 0.66f);
+            const auto text = getLocalBounds().withTrimmedLeft (dotArea().getRight()).withTrimmedBottom (relief::on() ? 1 : 0);
+            return juce::Rectangle<float> (s, s).withCentre ({ (float) text.getX() + 1.0f + s * 0.5f, text.toFloat().getCentreY() });
+        }
+
     private:
         te::Plugin::Ptr plugin;
         bool chip = false, enabled = true, showing = false, frozen = false;
         float cpu = 0.0f;
         juce::String name;
+        void (*emblem) (juce::Graphics&, juce::Rectangle<float>, juce::Colour) = nullptr;
 
-        juce::Rectangle<int> dotArea() const { return getLocalBounds().removeFromLeft (std::max (12, getHeight())); }
+        juce::Rectangle<int> dotArea() const
+        {
+            if (getProperties()["deskLook"]) return {};            // the mixer's well has no dot: Command-click bypasses
+            return getLocalBounds().removeFromLeft (std::max (12, getHeight()));
+        }
 
         void remember()
         {
             enabled = plugin->isEnabled();
             showing = pluginWindowShowing (*plugin);
             name = slotName (*plugin);
+            emblem = nullptr;
+            if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get()))
+                if (auto* info = tonkori::fx::builtInInfo (ext->desc.fileOrIdentifier)) emblem = info->emblem;
             frozen = plugin->isFrozen();
             cpu = (float) plugin->getCpuUsage();
             setTooltip (plugin->getName() + (frozen ? juce::String (" (frozen with its track)") : "  " + (cpu < 0.1f ? juce::String (cpu * 100.0f, 1) : juce::String (juce::roundToInt (cpu * 100.0f))) + " % of the audio time")

@@ -400,7 +400,9 @@ namespace tonkori::plugins
     /** Case-insensitive match on every word: "fab q" finds "Pro-Q 3 - FabFilter". */
     inline bool matches (const Entry& e, const juce::String& query)
     {
-        const auto hay = (e.name + " " + e.vendor + " " + e.category + " " + e.formatsText()).toLowerCase();
+        // for Tonkori's built-ins, the descriptive name too: a long name in full, and the names it had before
+        const auto extra = e.preferred.fileOrIdentifier.startsWith ("tonkori:") ? " " + e.preferred.descriptiveName : juce::String();
+        const auto hay = (e.name + " " + e.vendor + " " + e.category + " " + e.formatsText() + extra).toLowerCase();
         for (auto& w : juce::StringArray::fromTokens (query.toLowerCase(), " ", ""))
             if (w.isNotEmpty() && ! hay.contains (w)) return false;
         return true;
