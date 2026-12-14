@@ -3,6 +3,7 @@
 // runs are kept (newest first, 20 at most), and the offline part makes, opens and renders the stress session.
 
 #include "../src/engine/Benchmark.h"
+#include "../src/ui/BenchmarkPanel.h"
 
 namespace benchtest
 {
@@ -34,6 +35,27 @@ namespace benchtest
         check (h.size() == 20 && h[0] == "run 25\nsecond line" && h[19] == "run 6\nsecond line",
                "Benchmark: runs are kept in a file, newest first, the last 20 (" + juce::String (h.size()) + " kept, the newest \"" + h[0].replace ("\n", " / ") + "\")");
         check (bm::historyFile().getFileName() == "Benchmarks.json", "Benchmark: kept in the app's own folder (" + bm::historyFile().getFullPathName() + ")");
+
+        // the window: the renderer lets the message loop run while it works (its progress window), and the window's
+        // timer must not start the offline part again inside itself. In the app it did: each run made another 128-track
+        // session until memory ran out (the speed robot was killed there)
+        {
+            tonkori::ui::BenchmarkPanel panel (engine, {});
+            int runs = 0, depth = 0, deepest = 0;
+            panel.offline = [&] (std::unique_ptr<te::Edit>*)
+            {
+                ++runs;
+                deepest = juce::jmax (deepest, ++depth);
+                if (depth < 3) juce::MessageManager::getInstance()->runDispatchLoopUntil (400);   // as the render's window does
+                --depth;
+                return bm::Result();                                       // nothing made: the window stops
+            };
+            panel.startWith (1.0, 1.0, 1.0);
+            for (int i = 0; i < 40 && panel.running(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            check (runs == 1 && deepest == 1 && ! panel.running(),
+                   "Benchmark window: the offline part runs once, though the message loop runs while it renders ("
+                   + juce::String (runs) + " runs, " + juce::String (deepest) + " inside each other)");
+        }
 
         // the offline part, on one minute of the stress session
         tonkori::stress::Spec spec;

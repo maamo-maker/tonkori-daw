@@ -42,6 +42,9 @@ namespace tonkori::ui
 
         ~BenchmarkPanel() override { finish (false); }
 
+        /** The offline part: bench::runOffline, unless a test puts its own here. */
+        std::function<bench::Result (std::unique_ptr<te::Edit>*)> offline;
+
         bool running() const { return stage != Stage::idle; }
         const juce::String& lastParagraph() const { return last; }
 
@@ -132,7 +135,8 @@ namespace tonkori::ui
             if (stage == Stage::make)
             {
                 if (++ticks < 3) return;                                  // let the window say what it is doing first
-                result = bench::runOffline (engine, folder, spec, renderLength, &playing);        // the session it opened is the one played
+                result = offline ? offline (&playing)
+                                 : bench::runOffline (engine, folder, spec, renderLength, &playing);        // the session it opened is the one played
                 auto* d = device();
                 result.device = d != nullptr ? d->getName() + ": " + juce::String (d->getCurrentBufferSizeSamples()) + " samples at "
                                                    + juce::String (d->getCurrentSampleRate() / 1000.0, 1) + " kHz" : juce::String();
