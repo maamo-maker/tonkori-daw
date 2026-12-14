@@ -682,6 +682,8 @@ private:
 
     // Transport (Live semantics)
     te::TimePosition insertMarker() const;
+    void installMiniatureHooks();          // Tonkori Miniatures: Recast in Edit > Undo, Lift to Timeline (MainMiniatures.inc)
+    void removeMiniatureHooks();
     void tabToTransient (bool forward);
     std::map<juce::String, std::vector<double>> attackCache;   // a clip's attacks on the timeline, by what places them
     void setInsertMarker (te::TimePosition);

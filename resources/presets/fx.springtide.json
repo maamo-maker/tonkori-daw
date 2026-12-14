@@ -1,0 +1,198 @@
+{
+  "plugin": "fx.springtide",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Classic Tank",
+      "category": "Guitars",
+      "description": "Three springs, middle tension: rings 2.85 s, drippy and bright. Kick it between chords.",
+      "basis": "Spring reverberation (Parker and Valimaki, 2010); Tonkori's original set",
+      "tags": [
+        "spring",
+        "guitar"
+      ],
+      "values": {
+        "springs": 3,
+        "tension": 50,
+        "drive": 20,
+        "mix": 35
+      }
+    },
+    {
+      "name": "Surf Guitar",
+      "category": "Guitars",
+      "description": "Loose springs driven hard: rings 2.19 s with a splashy attack. Lower Drive for less splash.",
+      "basis": "Spring reverberation (Parker and Valimaki, 2010); Tonkori's original set",
+      "tags": [
+        "surf",
+        "wet"
+      ],
+      "values": {
+        "springs": 3,
+        "tension": 30,
+        "drive": 45,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Short Spring",
+      "category": "Drums",
+      "description": "One slack spring: rings 1.20 s, a short metallic room for drums.",
+      "basis": "Spring reverberation (Parker and Valimaki, 2010); Tonkori's original set",
+      "tags": [
+        "short",
+        "drums"
+      ],
+      "values": {
+        "springs": 1,
+        "tension": 0,
+        "drive": 10,
+        "mix": 25
+      }
+    },
+    {
+      "name": "Dub Splash",
+      "category": "Creative",
+      "description": "Two tight springs, driven and wet: rings 3.84 s. Kick on the offbeat.",
+      "basis": "Spring reverberation (Parker and Valimaki, 2010); Tonkori's original set",
+      "tags": [
+        "dub",
+        "splash"
+      ],
+      "values": {
+        "springs": 2,
+        "tension": 80,
+        "drive": 60,
+        "mix": 60
+      }
+    },
+    {
+      "name": "Vocal Spring",
+      "category": "Vocals",
+      "description": "Two springs, lightly mixed: rings 2.52 s behind the voice. Raise Mix for an old radio feel.",
+      "basis": "Spring reverberation (Parker and Valimaki, 2010); Tonkori's original set",
+      "tags": [
+        "vocal",
+        "vintage"
+      ],
+      "values": {
+        "springs": 2,
+        "tension": 40,
+        "drive": 5,
+        "mix": 20
+      }
+    },
+    {
+      "name": "Snare Boing",
+      "category": "Drums",
+      "description": "One spring with some drive: rings 1.86 s, the snare's twang. Use on a send.",
+      "basis": "Spring reverberation (Parker and Valimaki, 2010); Tonkori's original set",
+      "tags": [
+        "snare",
+        "boing"
+      ],
+      "values": {
+        "springs": 1,
+        "tension": 20,
+        "drive": 30,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Organ Tank",
+      "category": "Keys & Synths",
+      "description": "Three springs behind an organ: rings 3.18 s. Kick for the cabinet being bumped.",
+      "basis": "Spring reverberation (Parker and Valimaki, 2010); Tonkori's original set",
+      "tags": [
+        "organ",
+        "keys"
+      ],
+      "values": {
+        "springs": 3,
+        "tension": 60,
+        "drive": 25,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Long Wire",
+      "category": "Creative",
+      "description": "Three springs at full tension: rings 4.50 s, long chirps building up.",
+      "basis": "Spring reverberation (Parker and Valimaki, 2010); Tonkori's original set",
+      "tags": [
+        "long",
+        "ambient"
+      ],
+      "values": {
+        "springs": 3,
+        "tension": 100,
+        "drive": 10,
+        "mix": 45
+      }
+    },
+    {
+      "name": "Bass Spring",
+      "category": "Bass",
+      "description": "One spring, low in the mix: rings 2.35 s around the bass without blurring it.",
+      "basis": "Spring reverberation (Parker and Valimaki, 2010); Tonkori's original set",
+      "tags": [
+        "bass",
+        "subtle"
+      ],
+      "values": {
+        "springs": 1,
+        "tension": 35,
+        "drive": 15,
+        "mix": 18
+      }
+    },
+    {
+      "name": "Dark Chamber",
+      "category": "Creative",
+      "description": "Three tight springs, clean input: rings 3.51 s, darker as it decays.",
+      "basis": "Spring reverberation (Parker and Valimaki, 2010); Tonkori's original set",
+      "tags": [
+        "dark",
+        "chamber"
+      ],
+      "values": {
+        "springs": 3,
+        "tension": 70,
+        "drive": 0,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Pushed Driver",
+      "category": "Creative",
+      "description": "Two springs, the input transducer pushed into saturation: rings 2.85 s, gritty.",
+      "basis": "Spring reverberation (Parker and Valimaki, 2010); Tonkori's original set",
+      "tags": [
+        "drive",
+        "grit"
+      ],
+      "values": {
+        "springs": 2,
+        "tension": 50,
+        "drive": 90,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Subtle Spring",
+      "category": "Starting Points",
+      "description": "Three springs, barely there: rings 2.68 s. Raise Mix to hear the tank.",
+      "basis": "Spring reverberation (Parker and Valimaki, 2010); Tonkori's original set",
+      "tags": [
+        "subtle",
+        "start"
+      ],
+      "values": {
+        "springs": 3,
+        "tension": 45,
+        "drive": 10,
+        "mix": 12
+      }
+    }
+  ]
+}
