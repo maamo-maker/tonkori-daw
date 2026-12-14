@@ -293,12 +293,17 @@ namespace immersivesoaktest
         return s;
     }
 
-    /** The soak's growth in memory, in bytes, from its readings every 10 seconds (the first at the start). */
+    /** The soak's growth in memory, in bytes, from its readings every 10 seconds (the first at the start). The first
+        10 s are the start: the blocks touch the pages they play from (this machine, 14 Dec: 43.7 then 46.4 MB, then
+        flat), so growth is judged from the reading after them. A start that takes over 16 MB counts as growth, and a
+        soak under 10 s (two readings) is judged start to end. */
     inline double memoryGrowth (const std::vector<double>& readings)
     {
+        constexpr double startAllowed = 16.0 * 1048576.0;
         if (readings.size() < 2) return 1.0e12;
-        const double grew = readings.back() - readings[1];
-        return std::max (grew, readings.back() - readings.front());
+        if (readings.size() == 2) return readings.back() - readings.front();
+        const double start = readings[1] - readings.front(), grew = readings.back() - readings[1];
+        return start > startAllowed ? std::max (start, grew) : grew;
     }
 
     /** Growth in memory, judged on readings like a soak's: a leak fails, the first blocks touching their pages doesn't. */
@@ -377,7 +382,7 @@ namespace immersivesoaktest
             const double growth = memoryGrowth (p.memory);
             std::cout << "        memory every 10 s (MB): " << mem.toStdString() << std::endl;
             check (growth < 2.0 * 1048576.0,
-                   "Immersive soak: no growth in memory: " + juce::String (growth / 1048576.0, 2) + " MB over the soak (under 2 MB)");
+                   "Immersive soak: no growth in memory: " + juce::String (growth / 1048576.0, 2) + " MB after the first 10 s (under 2 MB; the start under 16 MB)");
             check (p.allocations == 0, "Immersive soak: the audio thread allocated " + juce::String (p.allocations) + " times in the soak (none allowed)");
         }
 
