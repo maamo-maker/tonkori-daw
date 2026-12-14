@@ -12,7 +12,8 @@
       "basis": "Delay = distance / speed of sound (speed of sound, 343 m/s at 20 C).",
       "tags": [],
       "values": {
-        "time": 2.915452
+        "time": 2.915452,
+        "unit": 1
       }
     },
     {
@@ -101,11 +102,12 @@
     {
       "name": "Nudge 1 ms Later",
       "category": "Utility",
-      "description": "Moves a track 1 ms later: 48 samples at 48 kHz. Use Time for finer steps.",
+      "description": "Moves a track 1 ms later: 48 samples at 48 kHz, shown in samples. Use Time for finer steps.",
       "basis": "Tonkori's original set",
       "tags": [],
       "values": {
-        "time": 1.0
+        "time": 1.0,
+        "unit": 2
       }
     },
     {
@@ -115,7 +117,8 @@
       "basis": "Delay = distance / speed of sound (speed of sound, 343 m/s at 20 C).",
       "tags": [],
       "values": {
-        "time": 8.746356
+        "time": 8.746356,
+        "unit": 1
       }
     },
     {
@@ -125,7 +128,8 @@
       "basis": "Delay = distance / speed of sound (speed of sound, 343 m/s at 20 C).",
       "tags": [],
       "values": {
-        "time": 29.154519
+        "time": 29.154519,
+        "unit": 1
       }
     },
     {
@@ -408,7 +412,7 @@
       "values": {
         "mode": 2,
         "time": 2.272727,
-        "gain": 0.9
+        "gain": 0.8
       }
     },
     {

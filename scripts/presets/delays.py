@@ -87,7 +87,7 @@ def P(name, cat, desc, basis, values, intent, tags=None):
 
 DELAY = [
     # existing
-    P("Align 1 m Further", UTIL, "Delays by the time sound takes to travel one metre (2.92 ms).", B["SOS"], {"time": 2.915452},
+    P("Align 1 m Further", UTIL, "Delays by the time sound takes to travel one metre (2.92 ms).", B["SOS"], {"time": 2.915452, "unit": 1},
       {"first": [2.92, 0.03]}),
     P("Slap Back", VOC, "A single short echo around 110 ms.", B["SLAP"], {"mode": 1, "time": 110, "gain": 0.45, "damp": 7000},
       {"first": [110, 0.05], "single": SLAP}),
@@ -100,12 +100,12 @@ DELAY = [
     P("All-Pass Diffuser", CREA, "An all-pass that smears transients without colouring the tone.", B["AP"], {"mode": 3, "time": 7.3, "gain": 0.6},
       {"flat": [0.1]}),
     # new: alignment and timing
-    P("Nudge 1 ms Later", UTIL, "Moves a track 1 ms later: 48 samples at 48 kHz. Use Time for finer steps.", ORIG, {"time": 1.0},
+    P("Nudge 1 ms Later", UTIL, "Moves a track 1 ms later: 48 samples at 48 kHz, shown in samples. Use Time for finer steps.", ORIG, {"time": 1.0, "unit": 2},
       {"lag": [48]}),
     P("Align 3 m Further", UTIL, "Delays by the time sound takes to travel three metres (8.75 ms): a spot mic to the main pair.", B["SOS"],
-      {"time": 8.746356}, {"first": [8.75, 0.03]}),
+      {"time": 8.746356, "unit": 1}, {"first": [8.75, 0.03]}),
     P("Align 10 m Further", UTIL, "Delays by ten metres of air (29.15 ms): a delay tower or a distant mic to the main pair.", B["SOS"],
-      {"time": 29.154519}, {"first": [29.15, 0.03]}),
+      {"time": 29.154519, "unit": 1}, {"first": [29.15, 0.03]}),
     P("One Frame 25 fps", DIAL, "Delays sound by one frame at 25 fps (40 ms) to match a late picture.", B["FRAME"], {"time": 40.0},
       {"lag": [1920]}),
     P("Two Frames 25 fps", DIAL, "Delays sound by two frames at 25 fps (80 ms) to match a late picture.", B["FRAME"], {"time": 80.0},
@@ -150,7 +150,7 @@ DELAY = [
     # new: combs and all-passes
     P("Comb 110 Hz", CREA, "A comb filter tuned to 110 Hz (A2): a deep metallic drone.", B["COMB"], {"mode": 2, "time": 9.090909, "gain": 0.85},
       {"comb": [110, 1.0]}),
-    P("Comb 440 Hz", CREA, "A comb filter tuned to 440 Hz (A4): a bright ring.", B["COMB"], {"mode": 2, "time": 2.272727, "gain": 0.9},
+    P("Comb 440 Hz", CREA, "A comb filter tuned to 440 Hz (A4): a bright ring.", B["COMB"], {"mode": 2, "time": 2.272727, "gain": 0.8},
       {"comb": [440, 1.0]}),
     P("Metallic Comb 1 kHz", CREA, "A comb at 1 kHz with its highs softened: a tin can.", B["COMB"], {"mode": 2, "time": 1.0, "gain": 0.8, "damp": 12000},
       {"comb": [1000, 1.5]}),
