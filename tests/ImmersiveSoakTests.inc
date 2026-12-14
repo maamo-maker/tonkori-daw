@@ -293,9 +293,37 @@ namespace immersivesoaktest
         return s;
     }
 
+    /** The soak's growth in memory, in bytes, from its readings every 10 seconds (the first at the start). */
+    inline double memoryGrowth (const std::vector<double>& readings)
+    {
+        if (readings.size() < 2) return 1.0e12;
+        const double grew = readings.back() - readings[1];
+        return std::max (grew, readings.back() - readings.front());
+    }
+
+    /** Growth in memory, judged on readings like a soak's: a leak fails, the first blocks touching their pages doesn't. */
+    inline void memoryGrowthTests()
+    {
+        constexpr double MB = 1048576.0;
+        auto mb = [] (std::initializer_list<double> v) { std::vector<double> r; for (auto x : v) r.push_back (x * MB); return r; };
+        // this machine, 14 Dec: the first 10 s touch the pages the scene plays from, then nothing moves
+        check (memoryGrowth (mb ({ 43.7, 46.4, 46.6, 46.6, 46.6, 46.6, 46.6, 46.6 })) < 2.0 * MB,
+               "Soak memory: the first 10 s touching their pages (43.7 then 46.4 MB, then flat) is not growth");
+        check (memoryGrowth (mb ({ 40.0, 41.0, 42.0, 43.0, 44.0, 45.0, 46.0 })) >= 2.0 * MB,
+               "Soak memory: a steady leak (1 MB every 10 s) is growth");
+        check (memoryGrowth (mb ({ 40.0, 40.1, 40.2, 40.6, 41.1, 41.7, 42.4 })) >= 2.0 * MB,
+               "Soak memory: a leak that starts late (2.3 MB after the first 10 s) is growth");
+        check (memoryGrowth (mb ({ 40.0, 40.5 })) < 2.0 * MB && memoryGrowth (mb ({ 40.0, 43.0 })) >= 2.0 * MB,
+               "Soak memory: a soak under 10 s (two readings) is judged start to end");
+        check (memoryGrowth (mb ({ 40.0, 80.0, 80.0, 80.0 })) >= 2.0 * MB,
+               "Soak memory: a start that takes over 16 MB is reported, however flat it is after");
+        check (memoryGrowth (mb ({ 40.0 })) >= 2.0 * MB, "Soak memory: one reading is no soak (fails)");
+    }
+
     inline void tests (te::Engine& engine, const juce::File& dir)
     {
         quickestTests();
+        memoryGrowthTests();
         rendererTests();
 
         ie::registerTypes (engine);
@@ -346,10 +374,9 @@ namespace immersivesoaktest
                       << juce::String (p.worstWakeUs / 1000.0, 2) << " ms)" << std::endl;
             juce::String mem;
             for (auto m : p.memory) mem << juce::String (m / 1048576.0, 1) << " ";
-            const double grew = p.memory.size() >= 2 ? p.memory.back() - p.memory[std::min<size_t> (1, p.memory.size() - 1)] : 0.0;
-            const double growth = p.memory.size() >= 2 ? p.memory.back() - p.memory.front() : 1.0e12;
+            const double growth = memoryGrowth (p.memory);
             std::cout << "        memory every 10 s (MB): " << mem.toStdString() << std::endl;
-            check (p.memory.size() >= 2 && std::max (grew, growth) < 2.0 * 1048576.0,
+            check (growth < 2.0 * 1048576.0,
                    "Immersive soak: no growth in memory: " + juce::String (growth / 1048576.0, 2) + " MB over the soak (under 2 MB)");
             check (p.allocations == 0, "Immersive soak: the audio thread allocated " + juce::String (p.allocations) + " times in the soak (none allowed)");
         }
