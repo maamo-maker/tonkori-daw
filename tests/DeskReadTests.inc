@@ -7,7 +7,7 @@
 //   173  the state colours: one meaning each, in every scheme, and a lint over the mixer's drawing code
 //   174  contrast in every scheme (4.5:1, Signal 7:1); the display's ink 5.5:1, Signal's 9:1
 //   175  crisp drawing: every edge on whole device pixels at 100, 150, 200, 250 and 300 percent (rendered and read back);
-//        the mixer grows with View > Text Size
+//        the mixer grows with Window > Text Size
 //   176  strip anatomy and folding: parts, order and sizes; a strip folds to its meter, a band to a row of meters
 //   177  the backlit display: state only, never a control, at most one a region, no colour inside but its own
 //   178  pan law per session (linear by default, bit-exact), fader resolution (typed to 0.01 dB, fine drag 0.05 dB)
@@ -584,7 +584,7 @@ namespace deskreadtest
         spec.sends = 1;
         const auto geo = dk::layoutStrip (spec);
 
-        // View > Text Size grows the mixer whole (found by the owner: at Largest its text stayed as small as ever).
+        // Window > Text Size grows the mixer whole (found by the owner: at Largest its text stayed as small as ever).
         // As designed at Standard and Large; Larger a quarter bigger; Largest half again, its labels at 15 points or more
         {
             const float want[] { 1.0f, 1.0f, 1.25f, 1.5f };
