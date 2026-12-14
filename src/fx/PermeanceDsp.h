@@ -17,7 +17,8 @@
     - the top-end loss: a lowpass at 16 kHz x (Speed / 19.05)^0.7, lower as Wear rises (to half at full Wear);
     - azimuth: the two tracks read a little apart in time, 2 mm x tan (azimuth error) / speed (the serial sets the
       error within 4 arc-minutes);
-    - drop-outs, more of them as Wear rises past a third, and hiss from -84 dBFS new to -48 dBFS tired.
+    - drop-outs, more of them as Wear rises past a third, and hiss in proportion to Wear, to -48 dBFS fully worn
+      (none on a new machine, so silence in is silence out).
     Speed runs from 4.76 to 38.1 cm/s; the machine records and plays at the same speed, so it does not change the pitch.
 
     The hands move the tape itself:
@@ -48,7 +49,9 @@ namespace tonkori::fx::permeance
     inline double wowFlutterRms (double wear) { return std::sqrt (wowPeak (wear) * wowPeak (wear) + flutterPeak (wear) * flutterPeak (wear)) / std::sqrt (2.0); }
     inline double headBumpHz (double speed) { return 2.5 * speed; }
     inline double topEndHz (double speed, double wear) { return 16000.0 * std::pow (speed / 19.05, 0.7) * (1.0 - 0.5 * wear); }
-    inline double hissDb (double wear) { return -84.0 + 36.0 * wear; }
+    /** The hiss's level: none on a new machine, rising in proportion to Wear to -48 dBFS (RMS) fully worn. */
+    inline double hissLevel (double wear) { return std::pow (10.0, -48.0 / 20.0) * std::clamp (wear, 0.0, 1.0); }
+    inline double hissDb (double wear) { return wear <= 0.0 ? -999.0 : 20.0 * std::log10 (hissLevel (wear)); }
 
     struct Controls
     {
@@ -116,7 +119,7 @@ namespace tonkori::fx::permeance
             const double W = wowPeak (wear), F = flutterPeak (wear);
             const double dWow = twoPi * ctl.wowRate / rate, dFlut = twoPi * flutterHz / rate;
             const double drive = std::pow (10.0, ctl.levelDb / 20.0) * 0.5;
-            const double hiss = std::pow (10.0, hissDb (wear) / 20.0);
+            const double hiss = hissLevel (wear);
             // the two tracks read apart by 2 mm x tan (azimuth) / speed
             const double az = 0.002 * std::tan (ctl.azimuthArcmin / 60.0 * pi / 180.0) / (ctl.speed * 0.01) * rate;
             const bool anyHand = ctl.brake || ctl.reverse || ctl.half || ctl.loop || ctl.scrubbing;

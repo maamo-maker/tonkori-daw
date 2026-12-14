@@ -236,6 +236,16 @@ namespace minitest
             if (m == nullptr) continue;
             const auto name = m->info.name;
 
+            // ===== as it opens: silence in, silence out (as every non-generator, group 11)
+            {
+                auto q = make (id);
+                std::vector<double> l ((size_t) rate, 0.0), r = l;
+                run (*q, l, r);
+                double peak = 0;
+                for (size_t i = 0; i < l.size(); ++i) peak = std::max ({ peak, std::abs (l[i]), std::abs (r[i]) });
+                check (peak == 0.0, name + ": as it opens, silence in gives silence out (peak " + juce::String (peak, 9) + ")");
+            }
+
             // ===== 64-bit: a change of 1e-12 in the input reaches the output, in proportion
             {
                 auto runWith = [&] (double delta)

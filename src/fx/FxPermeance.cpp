@@ -38,7 +38,7 @@ namespace tonkori::fx
                 Layout l;
                 l.add (floatParam ("speed", "Speed", logRange ((float) pm::minSpeed, (float) pm::maxSpeed, 13.47f), 19.05f,
                                    [] (float v, int) { return juce::String (v, 2) + " cm/s"; }, "cm/s"));
-                l.add (floatParam ("wear", "Wear", { 0.0f, 100.0f, 0.1f }, 20.0f, pctText, "%"));
+                l.add (floatParam ("wear", "Wear", { 0.0f, 100.0f, 0.1f }, 0.0f, pctText, "%"));
                 l.add (floatParam ("level", "Level", { -12.0f, 18.0f, 0.01f }, 0.0f, dbText, "dB"));
                 l.add (floatParam ("mix", "Mix", { 0.0f, 100.0f, 0.1f }, 100.0f, pctText, "%"));
                 l.add (boolParam ("brake", "Brake", false));
@@ -214,7 +214,7 @@ namespace tonkori::fx
             g.setColour (col::textDim);
             g.setFont (tonkori::ui::font (11.5f));
             const double wear = (double) wearP->load() * 0.01;
-            g.drawText ("wow and flutter " + juce::String (pm::wowFlutterRms (wear) * 100.0, 3) + " % rms   hiss " + juce::String (pm::hissDb (wear), 0) + " dBFS",
+            g.drawText ("wow and flutter " + juce::String (pm::wowFlutterRms (wear) * 100.0, 3) + " % rms   hiss " + (wear <= 0.0 ? juce::String ("none") : juce::String (pm::hissDb (wear), 0) + " dBFS"),
                         juce::Rectangle<float> (r.getX(), r.getY() + 18.0f, 340.0f, 16.0f).toNearestInt(), juce::Justification::centredLeft);
             juce::StringArray state;
             if (brakeP->load() > 0.5f) state.add ("BRAKE");
