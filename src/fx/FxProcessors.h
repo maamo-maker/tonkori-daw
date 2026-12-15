@@ -68,6 +68,7 @@ namespace tonkori::fx
 
     // Kelvin (Tonkori original): one temperature from 0 K to 1,000,000 K (64-bit throughout; src/fx/KelvinDsp.h)
     std::unique_ptr<Processor> makeKelvin();         Info kelvinInfo();
+    std::unique_ptr<Processor> makeLapidary();       Info lapidaryInfo();      // Build 65: the microphone simulator
     /** Sets Kelvin's temperature exactly, as its window does; and reads it back (the double the DSP uses). */
     void kelvinSetForTest (Processor&, double kelvin);
     double kelvinExactForTest (Processor&);

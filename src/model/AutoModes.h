@@ -21,7 +21,10 @@ namespace tonkori::automodes
     enum class Mode { read = 0, touch, latch, write, trim };
     inline const juce::Identifier modeProp ("tkAutoMode");
 
-    inline Mode mode (const te::Edit& e) { return (Mode) juce::jlimit (0, 4, (int) e.state.getProperty (modeProp, 1)); }
+    /** The session's mode. A session nobody set one in plays its automation back and writes none (Read): the owner,
+        14 Dec, "fader settings don't save". It used to be Touch, with the engine's writing on by default, so a fader
+        moved while playing was recorded and glided back when let go, and the lane then set the level for good. */
+    inline Mode mode (const te::Edit& e) { return (Mode) juce::jlimit (0, 4, (int) e.state.getProperty (modeProp, (int) Mode::read)); }
     inline const char* modeName (Mode m) { static const char* n[] { "Read", "Touch", "Latch", "Write", "Trim" }; return n[(int) m]; }
 
     /** Sets the mode; the engine records in every mode but Read. */
@@ -29,6 +32,27 @@ namespace tonkori::automodes
     {
         e.state.setProperty (modeProp, (int) m, nullptr);
         e.getAutomationRecordManager().setWritingAutomation (m != Mode::read);
+    }
+
+    /** As a session opens (new or saved): the engine writes in the session's mode. With no mode chosen, that is
+        Read, whatever an earlier build left in the engine's own setting (on, unless someone had turned it off). A
+        mode chosen with Automation Write or the Mode menu is kept. */
+    inline void settleOnOpen (te::Edit& e)
+    {
+        if (! e.state.hasProperty (modeProp)) setMode (e, Mode::read);
+        else e.getAutomationRecordManager().setWritingAutomation (mode (e) != Mode::read);
+    }
+
+    /** What to say when a fader (or pan) is moved with the session stopped and its lane will take it back on
+        playback: the lane has points, is not bypassed, and automation is read. Empty when the move will stay. */
+    inline juce::String followsLane (te::Track& t, te::AutomatableParameter& p)
+    {
+        auto& c = p.getCurve();
+        const int n = c.getNumPoints();
+        if (n < 2 || c.bypass.get() || ! t.edit.getAutomationRecordManager().isReadingAutomation()) return {};
+        return t.getName() + "'s " + p.getParameterName().toLowerCase() + " follows its automation lane (" + juce::String (n)
+             + " points): when the session plays, the fader goes back to the lane. To keep a fixed level, right-click the track"
+               " > Automation > Clear This Track's Automation, or turn Automation On (this track) off.";
     }
 
     struct Point { double t; float v, curve; };
