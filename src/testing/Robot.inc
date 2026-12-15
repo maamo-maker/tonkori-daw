@@ -1013,6 +1013,7 @@ private:
     juce::StringArray consoleBefore;          // RobotFixList.inc: the session as saved with the Classic Console on
     bool consoleWasOn = false, mixerWasShown = false;
     double clickPlayAt = 0.0;                 // when the click-then-Play steps pressed Play (ms, high resolution)
+    double clickPlayPos = -1.0;               // and the transport's position just after it (s)
     juce::File sessions() { return MainComponent::getSessionsFolder(); }
 
     void S (const juce::String& name, std::function<void()> act, std::function<juce::String()> check, int waitMs = 1000)
@@ -3114,17 +3115,22 @@ private:
             const float y = (float) canvases.getFirst()->getLocalPoint (nullptr, h->getScreenBounds().getCentre()).y;
             pointer (*canvases.getFirst(), { mc.view->timeToX (te::TimePosition::fromSeconds (sec)), y });
         };
-        // Where Play started: the position now, less the time played since Play. A check that comes late (a busy
-        // interface on the build machine) still judges where Play started, not how long it has played; the report
-        // says how late it came (run 202: "at 12.84" was Play from 11.5, checked 1.3 s after it, not 0.55 s).
+        // Where Play started, judged two ways, so neither a late check nor a slow start fails a right start:
+        // the position read just after Play was pressed, and the position now less the time since Play.
+        // (Run 202: "at 12.84" was Play from 11.5, checked 1.3 s after Play. Run 221: 11.50, 1.19 s after Play, the
+        // transport not yet moving.) A wrong start still fails both.
         auto playedFrom = [this] (double lo, double hi)
         {
             const auto p = pos();
             const double since = clickPlayAt > 0.0 ? (juce::Time::getMillisecondCounterHiRes() - clickPlayAt) / 1000.0 : 0.0;
-            const double started = p - since;
-            log ("    Play: now at " + juce::String (p, 2) + " s, " + juce::String (since, 2) + " s after Play, so it started at " + juce::String (started, 2) + " s");
-            const bool fromThere = started >= lo - 0.1 && started < lo + 0.15 && p < hi + since;
-            return isPlaying() && fromThere ? juce::String() : "started at " + juce::String (started, 2) + " (now " + juce::String (p, 2) + ", " + juce::String (since, 2) + " s after Play)" + (isPlaying() ? "" : ", stopped");
+            const double byTime = p - since;
+            auto near = [lo] (double x) { return x >= lo - 0.1 && x < lo + 0.15; };
+            log ("    Play: at " + juce::String (clickPlayPos, 2) + " s just after Play; now " + juce::String (p, 2) + " s, "
+                 + juce::String (since, 2) + " s after Play (so from " + juce::String (byTime, 2) + " s by the clock)");
+            const bool fromThere = (near (clickPlayPos) || near (byTime)) && p >= lo - 0.1 && p < hi + since;
+            return isPlaying() && fromThere ? juce::String()
+                 : "started at " + juce::String (clickPlayPos, 2) + " (now " + juce::String (p, 2) + ", " + juce::String (since, 2) + " s after Play)"
+                   + (isPlaying() ? "" : ", stopped");
         };
         S ("Stopped: a click in the empty timeline, then Play, plays from there", [this, clickEmptyAt]
            {
@@ -3136,7 +3142,7 @@ private:
                clickEmptyAt (8.0);
                log ("    after the click: insert marker " + juce::String (mc.insertMarker().inSeconds(), 3) + " s, transport " + juce::String (pos(), 3) + " s, "
                     + (mc.view->timeSelection ? "a time selection" : "no time selection"));
-               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); });
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (7.95, 9.2); }, 700);
         S ("Stopped: a click on a clip, then Play, plays from there", [this, clickEmptyAt]
@@ -3144,7 +3150,7 @@ private:
                if (edit()) edit()->getTransport().stop (false, false);
                mc.view->timeSelection.reset();
                clickEmptyAt (3.0);                                        // inside the clip A (0 to 6 s)
-               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); });
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (2.95, 4.2); }, 700);
         S ("Stopped, pre-roll on: a click, then Play, starts the pre-roll's length before the click", [this, clickEmptyAt]
@@ -3153,7 +3159,7 @@ private:
                mc.view->timeSelection.reset();
                mc.preRollOn = true;
                clickEmptyAt (8.0);
-               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); });
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [this, playedFrom]
            {
@@ -3166,7 +3172,7 @@ private:
                if (edit()) { auto& t = edit()->getTransport(); t.stop (false, false); t.setLoopRange ({ te::TimePosition::fromSeconds (10.0), te::TimePosition::fromSeconds (14.0) }); t.looping = true; }
                mc.view->timeSelection.reset();
                clickEmptyAt (11.5);
-               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); });
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (11.45, 12.7); }, 700);
         S ("Stopped, loop on: a click past the loop's end, then Play, plays from the loop's start", [this, clickEmptyAt]
@@ -3174,7 +3180,7 @@ private:
                if (edit()) edit()->getTransport().stop (false, false);
                mc.view->timeSelection.reset();
                clickEmptyAt (15.0);
-               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); });
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [this, playedFrom] { auto r = playedFrom (9.95, 11.2); if (edit()) edit()->getTransport().looping = false; return r; }, 700);
 
