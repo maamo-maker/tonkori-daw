@@ -2275,7 +2275,7 @@ void Mixer::resized()
 {
     if (deskView != nullptr)
     {
-        // View > Text Size grows the whole desk: drawn larger, laid out in the same points
+        // Window > Text Size grows the whole desk: drawn larger, laid out in the same points
         shownGrowth = tonkori::ui::desk::growth();
         deskView->setTransform (juce::AffineTransform::scale (shownGrowth));
         deskView->setBounds (0, 0, (int) std::ceil ((float) getWidth() / shownGrowth), (int) std::ceil ((float) getHeight() / shownGrowth));
