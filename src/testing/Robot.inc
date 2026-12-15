@@ -4018,7 +4018,7 @@ private:
                juce::StringArray names;
                if (auto* t = body["tools"].getArray()) for (auto& tool : *t) names.add (tool["name"].toString());
                names.sort (true);
-               return names.joinIntoString (",") == "measure_mix,midi_notes,plugin_parameters,propose_master,session_overview,track_clips" && ! aiBodies[0].contains ("robot-key") ? juce::String() : "tools: " + names.joinIntoString (",");
+               return names.joinIntoString (",") == "automation,find_presets,measure_mix,measure_track,midi_notes,plugin_parameters,propose_master,routing,session_overview,track_clips,track_detail" && ! aiBodies[0].contains ("robot-key") ? juce::String() : "tools: " + names.joinIntoString (",");
            }, 900);
         S ("Assistant, Advise: Claude asks for a master proposal and is handed the chain, with nothing changed", [this]
            {

@@ -106,7 +106,7 @@ namespace aitest
             const auto* tools = body["tools"].getArray();
             const bool request = rq.url == "https://api.anthropic.com/v1/messages" && rq.headers["Authorization"] == "Bearer sk-test-KEY-123"
                                   && rq.headers["anthropic-version"] == "2026-10-21" && rq.headers["Content-Type"] == "application/json"
-                                  && body["model"].toString() == "claude-sonnet-5-5" && (int) body["max_tokens"] > 0 && body["system"][0]["type"].toString() == "text" && body["system"][0]["text"].toString().length() > 100
+                                  && body["model"].toString() == "claude-opus-5-5" && (int) body["max_tokens"] > 0 && body["system"][0]["type"].toString() == "text" && body["system"][0]["text"].toString().length() > 100
                                   && body["messages"][0]["role"].toString() == "user" && body["messages"][0]["content"].toString() == "How many tracks?";
             check (why.isEmpty() && request && r.said.contains ("Claude: Three tracks."), "AI: the request goes to the documented endpoint with the documented headers and body, and the answer is shown");
             bool leaked = rq.body.contains ("sk-test");
