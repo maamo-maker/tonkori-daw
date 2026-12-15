@@ -294,6 +294,8 @@
                return "the desk covers " + covered.toString() + " of " + m->getLocalBounds().toString();
            return juce::String();
        }, 900);
+    // a text size remakes the interface, the mixer's window with it (a moment later): each scheme's step lays it out at its
+    // full size again
     S ("Mixer desk: the text size back as it was; the desk drawn as designed again", [this, textBefore] { mc.setTextSizeStep (*textBefore); },
        [this, deskOf, textBefore]
        {
@@ -312,7 +314,7 @@
     {
         const juce::String name (scheme.name), before (previousName);
         previousName = name;
-        S ("Mixer desk in the " + name + " scheme: its band, its state colours, the azure display; a picture", [this, name] { mc.setTheme (name); },
+        S ("Mixer desk in the " + name + " scheme: its band, its state colours, the azure display; a picture", [this, name] { mc.setTheme (name); deskAtFullSize(); },
            [this, deskOf, stripFor, name, before]
            {
                auto* d = deskOf();

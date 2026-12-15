@@ -237,28 +237,31 @@ private:
             || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi";
     }
 
-    /** Lays the mixer out at the desk's full size, 1400 x 1040 points with the window's frame. The window asks for that;
-        a screen shorter than it (the build Mac's) gives a shorter window, where the desk folds bands for room, as it
-        should for a person at that screen. The steps after this check the full layout, so the desk is then laid out at
-        its full size inside the window: what falls past the window's edge is drawn and clicked as usual. The log says so. */
+    /** Lays the desk out at its full size, 1400 x 1040 points with the window's frame. The window asks for that; a
+        screen shorter than it (the build Mac's) gives a shorter window, where the desk folds bands for room, as it should
+        for a person at that screen. The steps after this check the full layout, so the desk is laid out at its full
+        size whatever the window: what falls past the window's edge is drawn and clicked as usual. The log says so. */
     void deskAtFullSize()
     {
         if (mc.mixer == nullptr || mc.mixerWindow == nullptr) return;
         mc.mixerWindow->setSize (1400, 1040);
-        if (mixerAtFullSize().isEmpty()) return;
         const int frameW = juce::jmax (0, mc.mixerWindow->getWidth() - mc.mixer->getWidth()), frameH = juce::jmax (0, mc.mixerWindow->getHeight() - mc.mixer->getHeight());
-        log ("    the screen gave the mixer window " + juce::String (mc.mixerWindow->getWidth()) + " x " + juce::String (mc.mixerWindow->getHeight())
-             + ": the desk is laid out at 1400 x 1040 inside it");
-        mc.mixer->setSize (1400 - frameW, 1040 - frameH);
+        if (mc.mixerWindow->getWidth() < 1400 || mc.mixerWindow->getHeight() < 1040)
+            log ("    the screen gave the mixer window " + juce::String (mc.mixerWindow->getWidth()) + " x " + juce::String (mc.mixerWindow->getHeight())
+                 + ": the desk is laid out at 1400 x 1040 inside it");
+        mc.mixer->setDeskLayoutAtLeast ({ 1400 - frameW, 1040 - frameH });
     }
 
-    /** Empty when the mixer's content is laid out at the desk's full size, 1400 x 1040 points less the window's frame. */
+    /** Empty when the desk is laid out at its full size, 1400 x 1040 points less the window's frame (or the Classic Console shows). */
     juce::String mixerAtFullSize()
     {
         if (mc.mixer == nullptr || mc.mixerWindow == nullptr) return "no floating mixer";
-        const int frameW = mc.mixerWindow->getWidth() - mc.mixer->getWidth(), frameH = mc.mixerWindow->getHeight() - mc.mixer->getHeight();
-        const bool whole = mc.mixer->getWidth() + juce::jmax (0, frameW) >= 1400 - 2 && mc.mixer->getHeight() + juce::jmax (0, frameH) >= 1040 - 2;
-        return whole ? juce::String() : "the mixer is laid out at " + juce::String (mc.mixer->getWidth()) + " x " + juce::String (mc.mixer->getHeight());
+        auto* desk = mc.mixer->deskComponent();
+        if (desk == nullptr) return {};
+        const int frameW = juce::jmax (0, mc.mixerWindow->getWidth() - mc.mixer->getWidth()), frameH = juce::jmax (0, mc.mixerWindow->getHeight() - mc.mixer->getHeight());
+        const float grow = desk->getTransform().getScaleFactor();
+        const int w = juce::roundToInt ((float) desk->getWidth() * grow), h = juce::roundToInt ((float) desk->getHeight() * grow);
+        return w + frameW >= 1400 - 2 && h + frameH >= 1040 - 2 ? juce::String() : "the desk is laid out at " + juce::String (w) + " x " + juce::String (h);
     }
 
     void log (const juce::String& s)
@@ -3495,7 +3498,7 @@ private:
                if (auto* c = slotFor (chipPlugin.get(), true)) c->click (true);
            },
            [this] { return bypassSeen && chipPlugin->isEnabled() ? juce::String() : juce::String ("bypass didn't toggle"); }, 400);
-        S ("Mixer insert slot: the plug-in is on its strip", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); },
+        S ("Mixer insert slot: the plug-in is on its strip", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); deskAtFullSize(); },
            [this] { return slotFor (chipPlugin.get(), false) != nullptr ? juce::String() : juce::String ("no slot"); }, 600);
         S ("Mixer insert slot: a click opens the window", [this] { if (auto* sl = slotFor (chipPlugin.get(), false)) sl->click (false); },
            [this] { return tonkori::ui::pluginWindowShowing (*chipPlugin) ? juce::String() : juce::String ("no window"); }, 600);
