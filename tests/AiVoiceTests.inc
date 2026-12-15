@@ -15,6 +15,8 @@ namespace aivoice
     namespace sp = tonkori::speech;
 
     // a block through the listener the way the audio device hands it one
+    inline bool outputsSilent = true;                                  // every block's outputs left silent
+
     inline void feed (voice::Listener& l, std::vector<std::vector<float>>& ins, int n)
     {
         std::vector<const float*> in;
@@ -24,7 +26,7 @@ namespace aivoice
         l.audioDeviceIOCallbackWithContext (in.data(), (int) in.size(), out, 2, n, {});
         float most = 0.0f;
         for (int i = 0; i < n; ++i) most = juce::jmax (most, std::abs (outL[(size_t) i]), std::abs (outR[(size_t) i]));
-        if (most != 0.0f) check (false, "Voice: the listener leaves silence in the outputs it is handed");
+        if (most != 0.0f) outputsSilent = false;
     }
 
     inline void tests (const juce::File& dir)
@@ -57,6 +59,7 @@ namespace aivoice
             check (none.take().empty() && ! none.inputThere(), "Voice: an input that is not there gives nothing, and says so");
 
             check (voice::Listener().limitSeconds() == 60.0, "Voice: a minute at most, unless a test says otherwise");
+            check (outputsSilent, "Voice: the listener leaves silence in the outputs it is handed (it only listens)");
         }
 
         // ===== where the words go
