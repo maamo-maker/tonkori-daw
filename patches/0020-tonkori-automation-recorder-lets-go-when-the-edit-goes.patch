@@ -1,0 +1,71 @@
+diff --git a/modules/tracktion_engine/model/automation/tracktion_AutomationRecordManager.cpp b/modules/tracktion_engine/model/automation/tracktion_AutomationRecordManager.cpp
+index 5ed37c6..61b492b 100644
+--- a/modules/tracktion_engine/model/automation/tracktion_AutomationRecordManager.cpp
++++ b/modules/tracktion_engine/model/automation/tracktion_AutomationRecordManager.cpp
+@@ -36,6 +36,9 @@ namespace tracktion::inline engine
+         virtual void postFirstAutomationChange (AutomatableParameter&, float originalValue, AutomationTrigger) = 0;
+         virtual void postAutomationChange (AutomatableParameter&, TimePosition time, float value) = 0;
+         virtual void parameterBeingDeleted (AutomatableParameter&) = 0;
++
++        // Tonkori patch 0020: see AutomationRecordManager::editIsBeingDeleted
++        virtual void editIsBeingDeleted() {}
+     };
+ 
+     namespace v2
+@@ -355,6 +358,14 @@ namespace tracktion::inline engine
+                     flushTimer.stopTimer();
+             }
+ 
++            // Tonkori patch 0020: lets go of every parameter being recorded, writing nothing (the edit is going)
++            void editIsBeingDeleted() override
++            {
++                const juce::ScopedLock sl (lock);
++                flushTimer.stopTimer();
++                recordedParams.clear();
++            }
++
+             void parameterBeingDeleted (AutomatableParameter& param) override
+             {
+                 const juce::ScopedLock sl (lock);
+@@ -639,4 +650,9 @@ namespace tracktion::inline engine
+     {
+         pimpl->parameterBeingDeleted (param);
+     }
++
++    void AutomationRecordManager::editIsBeingDeleted()
++    {
++        pimpl->editIsBeingDeleted();
++    }
+ } // namespace tracktion::inline engine
+diff --git a/modules/tracktion_engine/model/automation/tracktion_AutomationRecordManager.h b/modules/tracktion_engine/model/automation/tracktion_AutomationRecordManager.h
+index 10c3ad8..e013944 100644
+--- a/modules/tracktion_engine/model/automation/tracktion_AutomationRecordManager.h
++++ b/modules/tracktion_engine/model/automation/tracktion_AutomationRecordManager.h
+@@ -62,6 +62,12 @@ public:
+     // if we're recording, stop and write the data back to the edit.
+     void punchOut (bool toEnd);
+ 
++    /** Tonkori patch 0020: called by the Edit as it is destroyed, before its plug-ins go. Lets go of every parameter
++        being recorded, writing nothing. Once the Edit's destructor has begun, a parameter can no longer reach this
++        manager to say it is being deleted (its weak reference to the Edit is cleared first), so an entry left here
++        would outlive its parameter, and removing its listener then used freed memory. */
++    void editIsBeingDeleted();
++
+     //==============================================================================
+     /**
+         Listener interface for notifications of properties changing.
+diff --git a/modules/tracktion_engine/model/edit/tracktion_Edit.cpp b/modules/tracktion_engine/model/edit/tracktion_Edit.cpp
+index 30e9fcb..946824c 100644
+--- a/modules/tracktion_engine/model/edit/tracktion_Edit.cpp
++++ b/modules/tracktion_engine/model/edit/tracktion_Edit.cpp
+@@ -744,6 +744,10 @@ Edit::~Edit()
+     if (transportControl != nullptr)
+         transportControl->freePlaybackContext();
+ 
++    // Tonkori patch 0020: the automation recorder lets go of its parameters while their plug-ins still exist
++    if (automationRecordManager != nullptr)
++        automationRecordManager->editIsBeingDeleted();
++
+     // must only delete an edit with the message thread locked - many things on the message thread may be in the
+     // middle of using it at this point..
+     jassert (juce::MessageManager::getInstance()->currentThreadHasLockedMessageManager());
