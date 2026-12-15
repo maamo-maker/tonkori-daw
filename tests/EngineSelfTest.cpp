@@ -604,6 +604,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveOutputTests.inc"
 #include "ImmersiveStemsTests.inc"         // lane D: Tonkori Immersive stems (group 80)
 #include "ImmersiveSoakTests.inc"
+#include "ImmersiveSoakCostTests.inc"
 #include "ImmersiveBinauralTests.inc"       // lane D: phase 5, the binaural monitor (group 74)
 #include "PrecisionTests.inc"                // main line, 13 Dec: the precision policy, each choice null-tested (group 128)
 #include "ImmersiveFoldownTests.inc"
@@ -1052,6 +1053,7 @@ int main (int argc, char* argv[])
             if (all || only.contains ("79"))
             {
                 std::cout << "[79] Tonkori Immersive soak: 64 moving objects at 64 samples (TONKORI_SOAK_MINUTES), and the CPU of 128" << std::endl;
+                immersivesoakcosttest::tests (engine);            // lane-soak-ci: the object's cost, then the soak
                 immersivesoaktest::tests (engine, dir);
             }
             if (all || only.contains ("74"))
