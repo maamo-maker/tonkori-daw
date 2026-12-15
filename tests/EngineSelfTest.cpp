@@ -648,6 +648,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
+#include "../src/model/AutoModes.h"
+#include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1265,6 +1267,11 @@ int main (int argc, char* argv[])
                     std::cout << "[" << g << "] Miniature: " << names[g - 151] << ", its figures and its presets measured" << std::endl;
                     minieffects::tests (g, engine, dir);
                 }
+            if (all || only.contains ("166"))
+            {
+                std::cout << "[166] A fader keeps what you set: a session plays automation back and writes none until a mode is chosen" << std::endl;
+                faderkeepstest::tests (engine, dir);
+            }
         };
         if (! only.isEmpty())
         {
