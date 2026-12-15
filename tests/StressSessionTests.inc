@@ -5,6 +5,28 @@
 
 #include "../src/engine/StressSession.h"
 
+namespace speedquiet
+{
+    /** How long a message posted now waits before it runs, in ms (10 s at most). */
+    inline double latencyMs()
+    {
+        auto ran = std::make_shared<std::atomic<bool>> (false);
+        juce::MessageManager::callAsync ([ran] { ran->store (true); });
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        while (! ran->load() && juce::Time::getMillisecondCounterHiRes() - t0 < 10000.0) juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+        return juce::Time::getMillisecondCounterHiRes() - t0;
+    }
+
+    /** Each speed group leaves the message thread free behind it: the groups after these click buttons and wait 240 ms
+        for the click to land (on the Mac, group 141's click did not land once, after these groups ran). */
+    inline void leavesTheMessageThreadFree (const char* group)
+    {
+        const double ms = latencyMs();
+        std::cout << "        message thread after group " << group << ": a message posted ran after " << juce::String (ms, 1) << " ms" << std::endl;
+        check (ms < 100.0, juce::String ("Group ") + group + " leaves the message thread free: a message posted after it runs within 100 ms (" + juce::String (ms, 1) + " ms)");
+    }
+}
+
 namespace stresstest
 {
     namespace ss = tonkori::stress;

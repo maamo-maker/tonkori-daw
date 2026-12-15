@@ -1254,26 +1254,31 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[201] The 128-track stress session: its shape (tracks, buses, groups, clips, inserts, sends, automation, markers), it plays, it saves and opens again the same" << std::endl;
                 stresstest::tests (engine, dir);
+                speedquiet::leavesTheMessageThreadFree ("201");
             }
             if (all || only.contains ("202"))
             {
                 std::cout << "[202] Speed: a release more than 15 % slower than the kept baseline fails (render and open the stress session, each the quickest of seven rounds, against a reference)" << std::endl;
                 speedtest::tests (engine, dir);
+                speedquiet::leavesTheMessageThreadFree ("202");
             }
             if (all || only.contains ("203"))
             {
                 std::cout << "[203] Performance display: the audio blocks against their deadline, the display's refreshes and stalls (made-up windows and clock)" << std::endl;
                 perfwatchtest::tests();
+                speedquiet::leavesTheMessageThreadFree ("203");
             }
             if (all || only.contains ("204"))
             {
                 std::cout << "[204] Benchmark: its paragraph names every figure, the runs are kept, the offline part makes, opens and renders the stress session" << std::endl;
                 benchtest::tests (engine, dir);
+                speedquiet::leavesTheMessageThreadFree ("204");
             }
             if (all || only.contains ("205"))
             {
                 std::cout << "[205] Playing is no edit: automated faders and pans following their curves leave Save greyed; a fader moved by hand does not" << std::endl;
                 playsavetest::tests (engine, dir);
+                speedquiet::leavesTheMessageThreadFree ("205");
             }
             if (all || only.contains ("141"))
             {
