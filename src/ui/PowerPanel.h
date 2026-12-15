@@ -147,7 +147,7 @@ namespace tonkori::ui
 
             const bool hw = host.monitoringInInterface && host.monitoringInInterface();
             monitorLine = hw ? "Monitoring is in the interface (TotalMix FX): armed tracks are heard without the DAW's latency, so the Mixing buffer is safe while recording."
-                             : "Monitoring goes through Tonkori: record at the Tracking buffer, mix at the Mixing buffer. (With View > RME TotalMix FX monitoring on, you can record at the Mixing buffer.)";
+                             : "Monitoring goes through Tonkori: record at the Tracking buffer, mix at the Mixing buffer. (With Window > RME TotalMix FX monitoring on, you can record at the Mixing buffer.)";
             const float load = engine.getDeviceManager().deviceManager.getCpuUsage();
             systemLine = "Audio load " + juce::String (juce::roundToInt (load * 100.0f)) + " %   " + juce::String (juce::SystemStats::getNumCpus()) + " cores on audio, real-time workgroup   "
                        + "64-bit mix   read-ahead " + juce::String (juce::roundToInt (power::readAheadSeconds (engine))) + " s per file";

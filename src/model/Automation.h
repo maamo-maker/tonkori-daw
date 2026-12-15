@@ -346,7 +346,7 @@ namespace tonkori::automation
     /** Edit > Automation Moves with Clips (on unless turned off; kept in the app's settings by the app). */
     inline bool& followsClips() { static bool on = true; return on; }
 
-    /** View > Envelopes on Clips: a track whose lanes are folded shows its first lane over its clips. */
+    /** Transport > Envelopes on Clips: a track whose lanes are folded shows its first lane over its clips. */
     inline bool& onClips() { static bool on = true; return on; }
 
     /** Automation that goes with a clip: the points of 'from' (on 'src') land 'by' later (on 'dst', which may be the
