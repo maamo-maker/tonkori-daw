@@ -618,6 +618,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 // lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
 #include "MidiControlTests.inc"
 #include "StabilityTests.inc"
+#include "RenderJobTests.inc"            // lane D: a render job whose clip is gone (group 114)
 #include "PresetLibraryTests.inc"          // Build 57, main line: factory presets as data (group 115)            // lane D: stability (groups 113 and 114)
 #include "PresetMainTests.inc"             // Build 57, main line: mastering, delivery, meters and generators measured (group 119)
 #include "../src/immersive/AmbiConvert.h"
@@ -1149,8 +1150,9 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("114"))
             {
-                std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time" << std::endl;
+                std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time; a render job outlives its clip" << std::endl;
                 stabilitytest::tests (engine, dir, 114);
+                renderjobtest::tests (engine, dir);
             }
             if (all || only.contains ("115"))
             {
