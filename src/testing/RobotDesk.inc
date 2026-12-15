@@ -59,7 +59,7 @@
            if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
            if (mc.mixerWindow != nullptr) mc.mixerWindow->setSize (1400, 1040);
        },
-       [deskOf] { return deskOf() != nullptr && deskOf()->isShowing() ? juce::String() : juce::String ("no desk showing"); }, 1200);
+       [this, deskOf] { return deskOf() != nullptr && deskOf()->isShowing() ? mixerAtFullSize() : juce::String ("no desk showing"); }, 1200);
 
     S ("Mixer desk: tracks on top, the bus in the middle, the main output at the bottom", [] {},
        [this, st, bandOf, stripFor, mainStrip]

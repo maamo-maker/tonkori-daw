@@ -237,6 +237,15 @@ private:
             || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi";
     }
 
+    /** Empty when the mixer's content is laid out at the desk's full size, 1400 x 1040 points less the window's frame. */
+    juce::String mixerAtFullSize()
+    {
+        if (mc.mixer == nullptr || mc.mixerWindow == nullptr) return "no floating mixer";
+        const int frameW = mc.mixerWindow->getWidth() - mc.mixer->getWidth(), frameH = mc.mixerWindow->getHeight() - mc.mixer->getHeight();
+        const bool whole = mc.mixer->getWidth() + juce::jmax (0, frameW) >= 1400 - 2 && mc.mixer->getHeight() + juce::jmax (0, frameH) >= 1040 - 2;
+        return whole ? juce::String() : "the mixer is laid out at " + juce::String (mc.mixer->getWidth()) + " x " + juce::String (mc.mixer->getHeight());
+    }
+
     void log (const juce::String& s)
     {
         const auto line = juce::String ((now() - started) / 1000.0, 2).paddedLeft (' ', 8) + "  " + s;
@@ -1758,6 +1767,10 @@ private:
                if (mc.mixer != nullptr) for (int o = 0; o <= 5; ++o) mc.mixer->setDeskOption (o, false);
            },
            [this] { return mc.mixer != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("the mixer isn't showing"); }, 600);
+        // the steps after this one add inserts on the main output's strip, which the desk folds to a row of meters when the
+        // window is short (the build Mac's screen, 15 Dec: every master-strip step failed, "no + button showing")
+        S ("Mixer: the desk laid out at its full size (1400 x 1040 points), whatever the screen", [] {},
+           [this] { return mixerAtFullSize(); }, 300);
 
         for (bool master : { true, false })
             S (juce::String ("Mixer ") + (master ? "master" : "track 1") + " strip, + opens the insert menu (300 plug-ins)", [this, master]
