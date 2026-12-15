@@ -1,0 +1,245 @@
+{
+  "plugin": "immersive.binaural",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Dry Render with LFE",
+      "category": "Immersive",
+      "description": "HRTF only; LFE at unity. Output −12 dB for headroom.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "out": -12
+      }
+    },
+    {
+      "name": "Dry Render No LFE",
+      "category": "Immersive",
+      "description": "HRTF only; LFE out, as delivery renderers do. Output −12 dB for headroom.",
+      "basis": "Delivery renderers leave the LFE out of the binaural render",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "lfe": -60,
+        "out": -12
+      }
+    },
+    {
+      "name": "Near Booth",
+      "category": "Immersive",
+      "description": "A trace of a dead room: close. Room decay 0.2 s, room −24 dB. Output −12 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -24,
+        "roomDecay": 0.2,
+        "out": -12
+      }
+    },
+    {
+      "name": "Near Control Room",
+      "category": "Immersive",
+      "description": "A little control room: close. Room decay 0.3 s, room −20 dB. Output −12 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -20,
+        "roomDecay": 0.3,
+        "out": -12
+      }
+    },
+    {
+      "name": "Mid Control Room",
+      "category": "Immersive",
+      "description": "In front, outside the head. Room decay 0.3 s, room −14 dB. Output −12 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -14,
+        "roomDecay": 0.3,
+        "out": -12
+      }
+    },
+    {
+      "name": "Far Control Room",
+      "category": "Immersive",
+      "description": "Further out. Room decay 0.3 s, room −8 dB. Output −12 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -8,
+        "roomDecay": 0.3,
+        "out": -12
+      }
+    },
+    {
+      "name": "Mid Mixing Room",
+      "category": "Immersive",
+      "description": "A listening room's decay. Room decay 0.4 s, room −14 dB. Output −12 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -14,
+        "roomDecay": 0.4,
+        "out": -12
+      }
+    },
+    {
+      "name": "Near Living Room",
+      "category": "Immersive",
+      "description": "A little living room. Room decay 0.51 s, room −20 dB. Output −12 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -20,
+        "roomDecay": 0.5,
+        "out": -12
+      }
+    },
+    {
+      "name": "Mid Living Room",
+      "category": "Immersive",
+      "description": "More living room. Room decay 0.51 s, room −14 dB. Output −12 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -14,
+        "roomDecay": 0.5,
+        "out": -12
+      }
+    },
+    {
+      "name": "Far Living Room",
+      "category": "Immersive",
+      "description": "Much living room. Room decay 0.51 s, room −8 dB. Output −12 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -8,
+        "roomDecay": 0.5,
+        "out": -12
+      }
+    },
+    {
+      "name": "Mid Cinema",
+      "category": "Immersive",
+      "description": "A cinema's decay. Room decay 0.99 s, room −12 dB. Output −12 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -12,
+        "roomDecay": 1,
+        "out": -12
+      }
+    },
+    {
+      "name": "Far Concert Hall Seat",
+      "category": "Immersive",
+      "description": "Distant, enveloping. Room decay 2.0 s, room −6 dB. Output −12.5 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -6,
+        "roomDecay": 2,
+        "out": -12.5
+      }
+    },
+    {
+      "name": "Far Church Pew",
+      "category": "Immersive",
+      "description": "From a pew. Room decay 2.4 s, room −6 dB. Output −13 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -6,
+        "roomDecay": 2.5,
+        "out": -13
+      }
+    },
+    {
+      "name": "Control Room No LFE",
+      "category": "Immersive",
+      "description": "LFE out, as delivery renderers do. Room decay 0.3 s, room −14 dB. Output −12 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -14,
+        "roomDecay": 0.3,
+        "lfe": -60,
+        "out": -12
+      }
+    },
+    {
+      "name": "Living Room Low LFE",
+      "category": "Immersive",
+      "description": "LFE 10 dB down. Room decay 0.51 s, room −14 dB. Output −12 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -14,
+        "roomDecay": 0.5,
+        "lfe": -10,
+        "out": -12
+      }
+    },
+    {
+      "name": "Outside the Head",
+      "category": "Immersive",
+      "description": "Reflections to move the image out, short enough not to blur. Room decay 0.35 s, room −11 dB. Output −12 dB for headroom.",
+      "basis": "Binaural distance by room level (near, mid, far); room reflections aid externalization",
+      "tags": [
+        "headphones",
+        "binaural"
+      ],
+      "values": {
+        "room": -11,
+        "roomDecay": 0.35,
+        "out": -12
+      }
+    }
+  ]
+}

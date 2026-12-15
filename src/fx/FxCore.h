@@ -27,6 +27,16 @@ namespace tonkori::fx
         bool sidechain = false;      // has a key input bus
         bool hasInOut = true;        // shows the input / output gain controls
         int width = 760, height = 420;
+        // A long name: the rest of it, shown under the name in the processor's own window only (menus, slots and
+        // lanes keep the short name). Empty for most.
+        juce::String titleTail;
+        // Names it had before: search finds it by them (sessions that saved one load by id regardless).
+        juce::StringArray formerly;
+        // A mark drawn before the name in the window's header and in insert slots; null for none.
+        void (*emblem) (juce::Graphics&, juce::Rectangle<float>, juce::Colour) = nullptr;
+
+        /** The name in full, for descriptions and search: the name, then the tail. */
+        juce::String fullName() const { return titleTail.isEmpty() ? name : name + " " + titleTail; }
     };
 
     using Layout = juce::AudioProcessorValueTreeState::ParameterLayout;
@@ -35,7 +45,24 @@ namespace tonkori::fx
     {
         juce::String name;
         std::map<juce::String, float> values;   // parameter id -> plain value (others reset to default)
+        // Build 57: what the browser shows (docs/PRESETS.md). Factory presets come from resources/presets/<id>.json.
+        juce::String category, description, basis;
+        juce::StringArray tags;
+        juce::StringArray formerly;               // names it had before (templates and saved work may use them)
+        bool answersTo (const juce::String& n) const { return name == n || formerly.contains (n); }
     };
+
+    /** The factory presets in resources/presets/<pluginId>.json, compiled into the app (src/fx/FxPresets.cpp). Empty
+        for a plug-in without a file. A file that does not parse gives nothing, and presetFileProblems() says why. */
+    std::vector<Preset> libraryPresets (const juce::String& pluginId);
+    /** Every factory preset file's problems, "<file>: <reason>" (the self-test's group 115 lists them). */
+    juce::StringArray presetFileProblems();
+    /** The plug-in ids that have a factory preset file. */
+    juce::StringArray presetFileIds();
+    /** The text of a file bundled with the presets (resources/presets or resources/chains), by its file name; empty if none. */
+    juce::String bundledFile (const juce::String& fileName);
+    /** The categories a preset may have, in the browser's order (docs/PRESETS.md). */
+    const juce::StringArray& presetCategories();
 
     //==============================================================================
     // Parameter helpers
@@ -161,7 +188,8 @@ namespace tonkori::fx
         virtual void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>* key) { juce::ignoreUnused (io, key); }
         virtual int currentLatency() const { return 0; }
         virtual std::unique_ptr<juce::Component> createPanel() = 0;
-        virtual std::vector<Preset> factoryPresets() const { return {}; }
+        /** Factory presets: by default this plug-in's file in resources/presets (Build 57). */
+        virtual std::vector<Preset> factoryPresets() const { return libraryPresets (info.id); }
         /** Extra non-parameter state written next to the parameters (maps, learnt values...). */
         virtual void writeExtraState (juce::ValueTree&) const {}
         virtual void readExtraState (const juce::ValueTree&) {}
@@ -243,16 +271,31 @@ namespace tonkori::fx
                    .getChildFile ("Tonkori DAW").getChildFile ("Presets").getChildFile (info.id);
         }
 
-        bool saveUserPreset (const juce::String& name)
+        juce::File userPresetFile (const juce::String& name) const
         {
-            auto f = userPresetFolder().getChildFile (juce::File::createLegalFileName (name) + ".tkpreset");
+            return userPresetFolder().getChildFile (juce::File::createLegalFileName (name) + ".tkpreset");
+        }
+
+        /** Your presets for this plug-in, by name. */
+        juce::Array<juce::File> userPresetFiles() const
+        {
+            auto files = userPresetFolder().findChildFiles (juce::File::findFiles, false, "*.tkpreset");
+            files.sort();
+            return files;
+        }
+
+        bool saveUserPreset (const juce::String& name, const juce::String& description = {})
+        {
+            auto f = userPresetFile (name);
             f.getParentDirectory().createDirectory();
             auto snap = parameterSnapshot();
             juce::ValueTree t ("TonkoriPreset");
             t.setProperty ("processor", info.id, nullptr);
             t.setProperty ("name", name, nullptr);
+            if (description.isNotEmpty()) t.setProperty ("description", description, nullptr);
             t.appendChild (snap, nullptr);
-            if (auto xml = t.createXml()) return xml->writeTo (f);
+            if (auto xml = t.createXml())
+                if (xml->writeTo (f)) { markPreset (name, "Yours"); return true; }
             return false;
         }
 
@@ -265,10 +308,91 @@ namespace tonkori::fx
                 {
                     resetToDefaults();
                     applySnapshot (t.getChildWithName ("Snapshot"));
+                    markPreset (t["name"].toString().isNotEmpty() ? t["name"].toString() : f.getFileNameWithoutExtension(), "Yours");
                     return true;
                 }
             }
             return false;
+        }
+
+        bool renameUserPreset (const juce::File& f, const juce::String& newName)
+        {
+            auto dest = userPresetFile (newName);
+            if (newName.trim().isEmpty() || dest.exists() || ! f.existsAsFile()) return false;
+            if (auto xml = juce::XmlDocument::parse (f))
+            {
+                xml->setAttribute ("name", newName);
+                if (! xml->writeTo (dest)) return false;
+                f.deleteFile();
+                if (currentPresetName() == f.getFileNameWithoutExtension()) markPreset (newName, "Yours");
+                return true;
+            }
+            return false;
+        }
+
+        bool deleteUserPreset (const juce::File& f) { return f.existsAsFile() && (f.moveToTrash() || f.deleteFile()); }
+
+        //==============================================================================
+        /** The preset last loaded, kept with the session; and whether any setting has moved since ("modified"). */
+        void applyFactoryPreset (const Preset& pr)
+        {
+            applyPreset (pr);
+            markPreset (pr.name, "Factory");
+        }
+        juce::String currentPresetName() const { return apvts.state.getProperty ("tkPresetName").toString(); }
+        bool currentPresetModified() const
+        {
+            auto base = apvts.state.getChildWithName ("tkPresetBase");
+            if (! base.isValid() || currentPresetName().isEmpty()) return false;
+            auto now = parameterSnapshot();
+            for (int i = 0; i < now.getNumProperties(); ++i)
+            {
+                const auto id = now.getPropertyName (i);
+                const double a = (double) now[id], b = (double) base.getProperty (id, a);
+                if (std::abs (a - b) > 1.0e-4 * std::max (1.0, std::abs (b))) return true;
+            }
+            return false;
+        }
+        void markPreset (const juce::String& name, const juce::String& source)
+        {
+            apvts.state.setProperty ("tkPresetName", name, nullptr);
+            apvts.state.setProperty ("tkPresetSource", source, nullptr);
+            apvts.state.removeChild (apvts.state.getChildWithName ("tkPresetBase"), nullptr);
+            auto base = parameterSnapshot();
+            juce::ValueTree t ("tkPresetBase");
+            t.copyPropertiesFrom (base, nullptr);
+            apvts.state.appendChild (t, nullptr);
+        }
+
+        /** Every preset in the order the browser steps through them: factory, then yours. */
+        struct PresetEntry { juce::String name, category, description, basis; bool factory = true; Preset preset; juce::File file; };
+        std::vector<PresetEntry> allPresetEntries() const
+        {
+            std::vector<PresetEntry> v;
+            for (auto& pr : factoryPresets()) v.push_back ({ pr.name, pr.category, pr.description, pr.basis, true, pr, {} });
+            for (auto& f : userPresetFiles())
+            {
+                juce::String desc;
+                if (auto xml = juce::XmlDocument::parse (f)) desc = xml->getStringAttribute ("description");
+                v.push_back ({ f.getFileNameWithoutExtension(), "Yours", desc, {}, false, {}, f });
+            }
+            return v;
+        }
+        void loadEntry (const PresetEntry& e)
+        {
+            if (e.factory) applyFactoryPreset (e.preset);
+            else loadUserPreset (e.file);
+        }
+        /** Steps to the next (or previous) preset after the current one, wrapping round. */
+        void stepPreset (int direction)
+        {
+            auto all = allPresetEntries();
+            if (all.empty()) return;
+            int at = -1;
+            for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].name == currentPresetName()) { at = i; break; }
+            const int n = (int) all.size();
+            const int next = at < 0 ? (direction > 0 ? 0 : n - 1) : ((at + direction) % n + n) % n;
+            loadEntry (all[(size_t) next]);
         }
 
         //==============================================================================
@@ -276,7 +400,7 @@ namespace tonkori::fx
         void fillInPluginDescription (juce::PluginDescription& d) const override
         {
             d.name = info.name;
-            d.descriptiveName = info.name + " (Tonkori)";
+            d.descriptiveName = info.fullName() + " (Tonkori" + (info.formerly.isEmpty() ? juce::String() : "; formerly " + info.formerly.joinIntoString (", ")) + ")";
             d.pluginFormatName = formatName;
             d.category = info.category;
             d.manufacturerName = "Tonkori";
@@ -548,19 +672,30 @@ namespace tonkori::fx
     const std::vector<Entry>& catalogue();
     std::unique_ptr<Processor> create (const juce::String& idOrIdentifier);
 
-    /** Adds every processor's description to a known-plug-in list (idempotent). */
+    /** Adds every processor's description to a known-plug-in list (idempotent). A description the list kept from
+        an earlier build under another name (a renamed processor) is replaced, so menus and search show the new one. */
     inline void registerAll (juce::KnownPluginList& list)
     {
         for (auto& e : catalogue())
         {
-            if (list.getTypeForFile (idPrefix + e.info.id) != nullptr) continue;
+            const auto kept = list.getTypeForFile (idPrefix + e.info.id);
+            if (kept != nullptr && kept->name == e.info.name) continue;
             if (auto p = e.create())
             {
                 juce::PluginDescription d;
                 p->fillInPluginDescription (d);
+                if (kept != nullptr) list.removeType (*kept);
                 list.addType (d);
             }
         }
+    }
+
+    /** A built-in processor's info from its plug-in identifier ("tonkori:fx.eq"); null for anything else. */
+    inline const Info* builtInInfo (const juce::String& fileOrIdentifier)
+    {
+        if (! fileOrIdentifier.startsWith (idPrefix)) return nullptr;
+        for (auto& e : catalogue()) if (idPrefix + e.info.id == fileOrIdentifier) return &e.info;
+        return nullptr;
     }
 
     //==============================================================================

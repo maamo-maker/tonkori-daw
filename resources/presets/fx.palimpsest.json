@@ -1,0 +1,199 @@
+{
+  "plugin": "fx.palimpsest",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Just Now",
+      "category": "Starting Points",
+      "description": "Back at zero: the input as it passes, everything kept. Turn Back to go into the past.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "now",
+        "start"
+      ],
+      "values": {
+        "back": 0,
+        "length": 2,
+        "speed": 1,
+        "mix": 100
+      }
+    },
+    {
+      "name": "One Bar Back",
+      "category": "Creative",
+      "description": "2 s back (a bar at 120 BPM): hold Loop to repeat the bar before this one.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "bar",
+        "loop"
+      ],
+      "values": {
+        "back": 2,
+        "length": 2,
+        "speed": 1,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Ten Seconds Ago",
+      "category": "Creative",
+      "description": "10 s back: what played ten seconds ago, exactly. Lift to Timeline to keep it.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "past",
+        "lift"
+      ],
+      "values": {
+        "back": 10,
+        "length": 5,
+        "speed": 1,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Last Take",
+      "category": "Utility",
+      "description": "30 s back, Length 20 s: the take you just played, ready to Lift to Timeline.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "take",
+        "lift"
+      ],
+      "values": {
+        "back": 30,
+        "length": 20,
+        "speed": 1,
+        "mix": 100
+      }
+    },
+    {
+      "name": "A Minute Ago",
+      "category": "Creative",
+      "description": "60 s back: the phrase from a minute ago, under what plays now with Mix.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "minute",
+        "past"
+      ],
+      "values": {
+        "back": 60,
+        "length": 4,
+        "speed": 1,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Ten Minute Memory",
+      "category": "Utility",
+      "description": "Back at zero, the memory at ten minutes: everything played in that time, nothing recorded.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "memory",
+        "safety"
+      ],
+      "values": {
+        "back": 0,
+        "length": 10,
+        "speed": 1,
+        "mix": 100,
+        "memory": 10
+      }
+    },
+    {
+      "name": "Half Speed Loop",
+      "category": "Creative",
+      "description": "4 s back, a 2 s stretch at half speed: hold Loop for it an octave down.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "loop",
+        "slow"
+      ],
+      "values": {
+        "back": 4,
+        "length": 2,
+        "speed": 0.5,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Drift Field",
+      "category": "Creative",
+      "description": "Long fragments at half speed: hold Drift for a slow field of the last minutes.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "drift",
+        "ambient"
+      ],
+      "values": {
+        "back": 0,
+        "length": 16,
+        "speed": 0.5,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Echo of Yourself",
+      "category": "Vocals",
+      "description": "0.5 s back, blended: the voice answered by itself half a second later.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "echo",
+        "vocal"
+      ],
+      "values": {
+        "back": 0.5,
+        "length": 2,
+        "speed": 1,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Doubled Loop",
+      "category": "Creative",
+      "description": "1 s back, a one-second stretch at double speed: hold Loop for it an octave up.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "loop",
+        "fast"
+      ],
+      "values": {
+        "back": 1,
+        "length": 1,
+        "speed": 2,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Five Minute Memory",
+      "category": "Utility",
+      "description": "The memory at five minutes: room for a whole song's worth of what was played.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "memory"
+      ],
+      "values": {
+        "back": 0,
+        "length": 4,
+        "speed": 1,
+        "mix": 100,
+        "memory": 5
+      }
+    },
+    {
+      "name": "Slow Drift",
+      "category": "Creative",
+      "description": "The longest fragments at a quarter speed: hold Drift for a very slow drone.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "drift",
+        "drone"
+      ],
+      "values": {
+        "back": 0,
+        "length": 30,
+        "speed": 0.25,
+        "mix": 100
+      }
+    }
+  ]
+}

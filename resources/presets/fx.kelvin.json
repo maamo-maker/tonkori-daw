@@ -1,0 +1,134 @@
+{
+  "plugin": "fx.kelvin",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Room Temperature Unity",
+      "category": "Starting Points",
+      "description": "293.15 K: nothing in the path, the input bit for bit. Drag the scale from here.",
+      "basis": "Tonkori's original set",
+      "tags": ["transparent", "unity", "start"],
+      "values": { "temp": 293.15, "noise": 0, "mix": 100, "auto": 1 }
+    },
+    {
+      "name": "Absolute Zero Freeze",
+      "category": "Creative",
+      "description": "0 K: the last 2.5 seconds loop forever. Play a phrase, then arrive here to hold it.",
+      "basis": "Tonkori's original set",
+      "tags": ["freeze", "hold", "drone"],
+      "values": { "temp": 0, "noise": 0, "mix": 100, "auto": 1 }
+    },
+    {
+      "name": "Cosmic Background Hold",
+      "category": "Creative",
+      "description": "2.725 K: near-frozen, long dark echoes and ringing ice. Lower Mix to keep the source in front.",
+      "basis": "Tonkori's original set",
+      "tags": ["space", "ambient", "sustain"],
+      "values": { "temp": 2.725, "noise": 15, "mix": 100, "auto": 1 }
+    },
+    {
+      "name": "Liquid Nitrogen Ice",
+      "category": "Creative",
+      "description": "77 K: crystalline modes, narrow and dark, with slow repeats. A brittle, glassy halo.",
+      "basis": "Tonkori's original set",
+      "tags": ["ice", "glass", "crystal"],
+      "values": { "temp": 77, "noise": 0, "mix": 100, "auto": 1 }
+    },
+    {
+      "name": "Frost Shimmer Keys",
+      "category": "Keys & Synths",
+      "description": "240 K, half wet: a faint ring of ice modes and a short dark echo under keys or pads.",
+      "basis": "Tonkori's original set",
+      "tags": ["shimmer", "keys", "subtle"],
+      "values": { "temp": 240, "noise": 0, "mix": 50, "auto": 1 }
+    },
+    {
+      "name": "Frozen Lake Vocal",
+      "category": "Vocals",
+      "description": "150 K at 30 % mix: a cold, stretched echo and icy tail behind a lead vocal.",
+      "basis": "Tonkori's original set",
+      "tags": ["vocal", "echo", "cold"],
+      "values": { "temp": 150, "noise": 0, "mix": 30, "auto": 1 }
+    },
+    {
+      "name": "Glacier Room Drums",
+      "category": "Drums",
+      "description": "40 K at 20 % mix: long frozen repeats tucked under a drum bus. Raise Mix for a bigger hall.",
+      "basis": "Tonkori's original set",
+      "tags": ["drums", "room", "cold"],
+      "values": { "temp": 40, "noise": 0, "mix": 20, "auto": 1 }
+    },
+    {
+      "name": "Warm Water Drift",
+      "category": "Guitars",
+      "description": "330 K: a slight Brownian drift and widening, the first breath of a room. Subtle on clean guitar.",
+      "basis": "Tonkori's original set",
+      "tags": ["drift", "chorus", "width"],
+      "values": { "temp": 330, "noise": 0, "mix": 100, "auto": 1 }
+    },
+    {
+      "name": "Steam Width Pads",
+      "category": "Keys & Synths",
+      "description": "450 K: gentle saturation, wider image and a diffuse room around pads and strings.",
+      "basis": "Tonkori's original set",
+      "tags": ["pads", "wide", "warm"],
+      "values": { "temp": 450, "noise": 0, "mix": 100, "auto": 1 }
+    },
+    {
+      "name": "Candle Flame Warmth",
+      "category": "Mix Bus",
+      "description": "1,900 K at 25 % mix: parallel heat, drift and air on a bus. Set Mix for the warmth you want.",
+      "basis": "Tonkori's original set; parallel processing",
+      "tags": ["bus", "parallel", "warm"],
+      "values": { "temp": 1900, "noise": 0, "mix": 25, "auto": 1 }
+    },
+    {
+      "name": "Tungsten Lamp Grit",
+      "category": "Guitars",
+      "description": "3,200 K at 60 % mix: driven, bright and wide with a medium room. Grit for guitars and bass.",
+      "basis": "Tonkori's original set",
+      "tags": ["drive", "grit", "bright"],
+      "values": { "temp": 3200, "noise": 0, "mix": 60, "auto": 1 }
+    },
+    {
+      "name": "Sun Surface Blaze",
+      "category": "Creative",
+      "description": "5,772 K: hard saturation, fast drift, a wide bright room and a hint of thermal hiss.",
+      "basis": "Tonkori's original set",
+      "tags": ["saturation", "bright", "big"],
+      "values": { "temp": 5772, "noise": 20, "mix": 100, "auto": 1 }
+    },
+    {
+      "name": "Plasma Ignition",
+      "category": "Creative",
+      "description": "10,000 K: the edge of ionization, fully saturated with the room crackling to life.",
+      "basis": "Tonkori's original set",
+      "tags": ["plasma", "fold", "crackle"],
+      "values": { "temp": 10000, "noise": 20, "mix": 100, "auto": 1 }
+    },
+    {
+      "name": "Ionized Bells",
+      "category": "Creative",
+      "description": "50,000 K: wavefolding and ring sidebands turn tones into clangorous bells.",
+      "basis": "Tonkori's original set",
+      "tags": ["ring", "bells", "metallic"],
+      "values": { "temp": 50000, "noise": 10, "mix": 100, "auto": 1 }
+    },
+    {
+      "name": "Solar Corona Blowout",
+      "category": "Creative",
+      "description": "1,000,000 K: 4-bit collapse, folding, ring and hiss. Destruction; set Mix to taste.",
+      "basis": "Tonkori's original set",
+      "tags": ["destroy", "bitcrush", "noise"],
+      "values": { "temp": 1000000, "noise": 50, "mix": 100, "auto": 1 }
+    },
+    {
+      "name": "Room Hiss Texture",
+      "category": "Creative",
+      "description": "293.15 K with thermal noise on: the signal untouched over a bed of its own temperature's hiss.",
+      "basis": "Tonkori's original set; Johnson-Nyquist noise, power in proportion to temperature",
+      "tags": ["noise", "texture", "hiss"],
+      "values": { "temp": 293.15, "noise": 100, "mix": 100, "auto": 0 }
+    }
+  ]
+}
