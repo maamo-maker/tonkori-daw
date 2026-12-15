@@ -237,6 +237,21 @@ private:
             || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi";
     }
 
+    /** Lays the mixer out at the desk's full size, 1400 x 1040 points with the window's frame. The window asks for that;
+        a screen shorter than it (the build Mac's) gives a shorter window, where the desk folds bands for room, as it
+        should for a person at that screen. The steps after this check the full layout, so the desk is then laid out at
+        its full size inside the window: what falls past the window's edge is drawn and clicked as usual. The log says so. */
+    void deskAtFullSize()
+    {
+        if (mc.mixer == nullptr || mc.mixerWindow == nullptr) return;
+        mc.mixerWindow->setSize (1400, 1040);
+        if (mixerAtFullSize().isEmpty()) return;
+        const int frameW = juce::jmax (0, mc.mixerWindow->getWidth() - mc.mixer->getWidth()), frameH = juce::jmax (0, mc.mixerWindow->getHeight() - mc.mixer->getHeight());
+        log ("    the screen gave the mixer window " + juce::String (mc.mixerWindow->getWidth()) + " x " + juce::String (mc.mixerWindow->getHeight())
+             + ": the desk is laid out at 1400 x 1040 inside it");
+        mc.mixer->setSize (1400 - frameW, 1040 - frameH);
+    }
+
     /** Empty when the mixer's content is laid out at the desk's full size, 1400 x 1040 points less the window's frame. */
     juce::String mixerAtFullSize()
     {
@@ -1765,6 +1780,7 @@ private:
                    mc.props().setValue (key, false);                      // and the mixer's layout as it comes (Build 67)
                if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
                if (mc.mixer != nullptr) for (int o = 0; o <= 5; ++o) mc.mixer->setDeskOption (o, false);
+               deskAtFullSize();
            },
            [this] { return mc.mixer != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("the mixer isn't showing"); }, 600);
         // the steps after this one add inserts on the main output's strip, which the desk folds to a row of meters when the

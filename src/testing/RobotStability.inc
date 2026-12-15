@@ -45,7 +45,15 @@
 
     void buildStabilitySteps()
     {
-        S ("Stability: show the mixer", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); },
+        S ("Stability: show the mixer", [this]
+           {
+               // whatever the robot before this one left in the settings: no desk band folded, the desk at its full size
+               for (auto* key : { "tkDeskFoldTracks", "tkDeskFoldBuses", "tkDeskFoldOutputs", "tkDeskWide", "tkDeskFoldInserts", "tkDeskFoldSends" })
+                   mc.props().setValue (key, false);
+               if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer);
+               if (mc.mixer != nullptr) for (int o = 0; o <= 5; ++o) mc.mixer->setDeskOption (o, false);
+               deskAtFullSize();
+           },
            [this]
            {
                // the robot before this one (the menus robot, same settings) folds and opens the desk's bands: none is left folded

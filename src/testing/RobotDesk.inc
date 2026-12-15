@@ -57,7 +57,7 @@
            invoke (Cmd::insertBus);
            mc.props().setValue ("tkMixerDocked", false);
            if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
-           if (mc.mixerWindow != nullptr) mc.mixerWindow->setSize (1400, 1040);
+           deskAtFullSize();
        },
        [this, deskOf] { return deskOf() != nullptr && deskOf()->isShowing() ? mixerAtFullSize() : juce::String ("no desk showing"); }, 1200);
 
