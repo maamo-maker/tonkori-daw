@@ -604,13 +604,18 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveOutputTests.inc"
 #include "ImmersiveStemsTests.inc"         // lane D: Tonkori Immersive stems (group 80)
 #include "ImmersiveSoakTests.inc"
+#include "ImmersiveSoakCostTests.inc"
 #include "ImmersiveBinauralTests.inc"       // lane D: phase 5, the binaural monitor (group 74)
+#include "ImmersiveHeadphonesTests.inc"     // lane D: headphones beside the speakers (group 74)
 #include "PrecisionTests.inc"                // main line, 13 Dec: the precision policy, each choice null-tested (group 128)
 #include "ImmersiveFoldownTests.inc"
+#include "ImmersiveFoldownWideTests.inc"
 #include "AmbisonicsTests.inc"
+#include "AmbisonicsExtrasTests.inc"
 #include "ImmersiveAmbiTests.inc"           // Build 55, main line: the ambisonic bed and B-format in and out (group 81)
 #include "ImmersiveLoudnessTests.inc"       // lane D: phase 8, immersive loudness (group 77)
 #include "AdmTests.inc"                 // phase 7, ADM in BW64 (lane C, group 76)
+#include "AdmMotionTests.inc"           // lane D: ADM movement as automation (group 76)
 #include "ImmersivePannerTests.inc"         // phase 4, the panner and the position lanes (main line, group 73)
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
@@ -618,6 +623,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 // lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
 #include "MidiControlTests.inc"
 #include "StabilityTests.inc"
+#include "RenderJobTests.inc"            // lane D: a render job whose clip is gone (group 114)
 #include "PresetLibraryTests.inc"          // Build 57, main line: factory presets as data (group 115)            // lane D: stability (groups 113 and 114)
 #include "PresetMainTests.inc"             // Build 57, main line: mastering, delivery, meters and generators measured (group 119)
 #include "../src/immersive/AmbiConvert.h"
@@ -648,6 +654,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
+#include "../src/model/AutoModes.h"
+#include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
@@ -1050,22 +1058,26 @@ int main (int argc, char* argv[])
             if (all || only.contains ("79"))
             {
                 std::cout << "[79] Tonkori Immersive soak: 64 moving objects at 64 samples (TONKORI_SOAK_MINUTES), and the CPU of 128" << std::endl;
+                immersivesoakcosttest::tests (engine);            // lane-soak-ci: the object's cost, then the soak
                 immersivesoaktest::tests (engine, dir);
             }
             if (all || only.contains ("74"))
             {
-                std::cout << "[74] Tonkori Immersive, phase 5: the binaural monitor (SOFA through libmysofa, the shipped KU100 set, personal HRTFs, latency)" << std::endl;
+                std::cout << "[74] Tonkori Immersive, phase 5: the binaural monitor (SOFA through libmysofa, the shipped KU100 set, personal HRTFs, latency); headphones beside the speakers" << std::endl;
                 binauraltest::tests (engine, dir);
+                headphonestest::tests (engine, dir);
             }
             if (all || only.contains ("75"))
             {
                 std::cout << "[75] Tonkori Immersive, phase 6: fold-down, bass management, speaker solo and the speaker set monitored" << std::endl;
                 immersivefoldtest::tests (engine);
+                immersivefoldwidetest::tests (engine);          // after Build 55: 9.1.4, 9.1.6 and 22.2 down to 7.1.4
             }
             if (all || only.contains ("78"))
             {
                 std::cout << "[78] Tonkori Immersive, phase 9: ambisonics (ambiX to third order, EAR's HOA decoders, B-format files)" << std::endl;
                 ambisonicstest::tests (dir);
+                ambisonicsextrastest::tests (engine, dir);         // after Build 55: maxRE, NFC, mixed-order FuMa, RF64
             }
             if (all || only.contains ("77"))
             {
@@ -1074,8 +1086,9 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("76"))
             {
-                std::cout << "[76] Tonkori Immersive, phase 7: ADM in BW64, written and read, against EAR" << std::endl;
+                std::cout << "[76] Tonkori Immersive, phase 7: ADM in BW64, written and read, against EAR; movement as automation" << std::endl;
                 admtest::tests (engine, dir);
+                admmotiontest::tests (engine, dir);
             }
             if (all || only.contains ("73"))
             {
@@ -1148,8 +1161,9 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("114"))
             {
-                std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time" << std::endl;
+                std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time; a render job outlives its clip" << std::endl;
                 stabilitytest::tests (engine, dir, 114);
+                renderjobtest::tests (engine, dir);
             }
             if (all || only.contains ("115"))
             {
@@ -1266,6 +1280,11 @@ int main (int argc, char* argv[])
                     std::cout << "[" << g << "] Miniature: " << names[g - 151] << ", its figures and its presets measured" << std::endl;
                     minieffects::tests (g, engine, dir);
                 }
+            if (all || only.contains ("166"))
+            {
+                std::cout << "[166] A fader keeps what you set: a session plays automation back and writes none until a mode is chosen" << std::endl;
+                faderkeepstest::tests (engine, dir);
+            }
             if (all || only.contains ("167"))
             {
                 std::cout << "[167] What must wait for a job behind its progress window does (a session opened during an export)" << std::endl;

@@ -6,6 +6,7 @@
 #include "../model/SoloModes.h"
 #include "../model/LinkGroups.h"
 #include "../model/ParamUndo.h"
+#include "../model/AutoModes.h"
 #include "Theme.h"
 #include "PluginMenu.h"
 #include "Material.h"
@@ -508,7 +509,11 @@ public:
             vs.edit.getUndoManager().beginNewTransaction ("Fader");
             if (auto* vp = volumePlugin()) faderGesture.begin (*vp->volParam);
         };
-        fader.onDragEnd = [this] { faderGesture.end (vs.edit.getUndoManager()); };
+        fader.onDragEnd = [this]
+        {
+            faderGesture.end (vs.edit.getUndoManager());
+            noteLane (volumePlugin() != nullptr ? volumePlugin()->volParam.get() : nullptr);
+        };
         fader.onValueChange = [this]
         {
             if (auto* vp = volumePlugin())
@@ -528,7 +533,11 @@ public:
             vs.edit.getUndoManager().beginNewTransaction ("Pan");
             if (auto* vp = volumePlugin()) panGesture.begin (*vp->panParam);
         };
-        pan.onDragEnd = [this] { panGesture.end (vs.edit.getUndoManager()); };
+        pan.onDragEnd = [this]
+        {
+            panGesture.end (vs.edit.getUndoManager());
+            noteLane (volumePlugin() != nullptr ? volumePlugin()->panParam.get() : nullptr);
+        };
         pan.onValueChange = [this]
         {
             if (auto* vp = volumePlugin())
@@ -1510,6 +1519,14 @@ void showSendMenu (int i)
             safe->vs.edit.getUndoManager().beginNewTransaction ("Track output");
             tonkori::routing::setDestination (*safe->track, dests[(size_t) (r - 1)]);
         });
+    }
+
+    /** A move made with the session stopped that the track's lane will take back on playback: the status bar says
+        so, and how to keep a fixed level (the owner, 14 Dec: "fader settings don't save"). */
+    void noteLane (te::AutomatableParameter* p)
+    {
+        if (p == nullptr || track == nullptr || gone() || ! vs.say || vs.edit.getTransport().isPlaying()) return;
+        if (const auto m = tonkori::automodes::followsLane (*track, *p); m.isNotEmpty()) vs.say (m);
     }
 
     te::VolumeAndPanPlugin* volumePlugin() const

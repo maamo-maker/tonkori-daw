@@ -570,6 +570,7 @@ MainComponent::MainComponent()
     engine.getPluginManager().createBuiltInType<te::ImpulseResponsePlugin>();
     tonkori::immersive::engine::registerTypes (engine);           // Tonkori Immersive's Object, Bed and Monitor (Build 53)
     tonkori::immersive::engine::registerAmbisonicType (engine);   // and the Ambisonic Bed (Build 55)
+    tonkori::immersive::headphones::registerType (engine);         // and the headphones beside the speakers (lane D)
     installImmersivePanner();                                      // the Object plug-in's window (Build 54)
     tonkori::ui::splash::step ("Tonkori processors", 0.55f);
     tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
@@ -956,6 +957,7 @@ void MainComponent::loadEdit (const juce::File& requested)
         edit->ensureNumberOfAudioTracks (2);
 
     tonkori::EngineProfile::applyToEdit (*edit);
+    tonkori::automodes::settleOnOpen (*edit);                     // Read unless the session chose a mode (faders keep what is set)
     {
         juce::StringArray names;
         for (auto* p : te::getAllPlugins (*edit, false))
@@ -986,6 +988,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     view->showMixer = showMixer;
     view->consoleView = props().getBoolValue ("tkConsoleView", false);
     view->insertMarker = stopPosition;
+    view->say = [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& m) { if (safe != nullptr) safe->statusBar.flashMessage (m); };
     view->showCd = tonkori::cdlayout::find (*edit).isValid();
     view->addChangeListener (this);
 

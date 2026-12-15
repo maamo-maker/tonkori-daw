@@ -1,0 +1,52 @@
+--- a/modules/tracktion_engine/model/export/tracktion_RenderManager.cpp
++++ b/modules/tracktion_engine/model/export/tracktion_RenderManager.cpp
+@@ -130,14 +130,31 @@
+     switch (type)
+     {
+         case UpdateMessage::started:
+-            // starts the job running
+-            engine.getRenderManager().addJobToPool (this);
++        {
++            // Tonkori: a job cancelled before this message arrived (its clip deleted or its edit closed while the
++            // message thread was busy) is not given to the pool. The pool clears a job's exit flag when it takes it,
++            // so the job would run for nobody, and the engine frees it when its cancel message arrives, which could
++            // be while the pool still held it: a "Pool" thread then ran freed memory in runJob()
++            {
++                const juce::ScopedLock sl (finishedLock);
++
++                if (hasFinished)
++                    break;
++
++                // starts the job running
++                engine.getRenderManager().addJobToPool (this);
++            }
++
+             listeners.call (&Listener::jobStarted, *this);
+             break;
++        }
+ 
+         case UpdateMessage::succeded:
+         case UpdateMessage::cancelled:
+-            if (isRunning())
++            // Tonkori: wait until the pool has let go of the job, not only until it stops running. Between two of its
++            // blocks, and when it was cancelled before a thread reached it, a job is not running but is still in the
++            // pool's queue: freed then, it left the pool a pointer to freed memory
++            if (isRunning() || engine.getBackgroundJobs().getPool().contains (this))
+             {
+                 const juce::ScopedLock sl (messageLock);
+                 messagesToResend.addIfNotAlreadyThere (type);
+@@ -186,8 +203,14 @@
+         pool.removeJob (jobs.getUnchecked (i), true, 10000);
+ 
+     for (int i = danglingJobs.size(); --i >= 0;)
++    {
+         if (auto j = danglingJobs.getUnchecked (i))
++        {
++            // Tonkori: a cancelled job can still be in the pool's queue; take it out before it is freed
++            pool.removeJob (j, true, 10000);
+             j->cleanUpDanglingJob();
++        }
++    }
+ 
+     jassert (danglingJobs.isEmpty());
+ 

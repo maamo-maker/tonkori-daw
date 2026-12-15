@@ -43,7 +43,15 @@ namespace tonkori::immersive::bformat
         const auto length = te::TimeDuration::fromSeconds ((double) in.audio.getNumSamples() / in.sampleRate);
         t->insertWaveClip (src.getFileNameWithoutExtension(), dest, { { at, at + length }, {} }, false);
         juce::String bedError;
-        if (engine::makeAmbisonicBed (e, *t, in.audio.getNumChannels(), um, bedError) == nullptr) { r.error = bedError; return r; }
+        auto* bed = engine::makeAmbisonicBed (e, *t, in.audio.getNumChannels(), um, bedError);
+        if (bed == nullptr) { r.error = bedError; return r; }
+        // a mixed-order source: decoded for the components it holds (after Build 55, lane B)
+        if (in.components.size() != (size_t) ambi::channelsForOrder (in.order))
+        {
+            juce::StringArray c;
+            for (int a : in.components) c.add (juce::String (a));
+            bed->components.setValue (c.joinIntoString (","), um);
+        }
         r.track = t.get();
         return r;
     }
