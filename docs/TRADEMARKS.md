@@ -27,6 +27,7 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | CANTORIA | Cantoria | inst.cantoria | 9 | To be filed with Build 64 |
 | VOLERY | Volery | inst.volery | 9 | To be filed with Build 64 |
 | EPHEMERIS | Ephemeris | note.ephemeris | 9 | To be filed with Build 64 |
+| LAPIDARY | Lapidary | fx.lapidary | 9 | To be filed at first sale (Build 65) |
 
 The 13 Miniatures (Earthshine to Ephemeris) are planned for Build 64 (`docs/prompts/BUILD64-MINIATURES.md`) and are not in the code yet.
 
@@ -42,6 +43,17 @@ Triple Point alone is already another company's registered mark, so the mark is 
 
 - In the app it stays **Triple Point**: menus, insert slots, its window, automation lanes.
 - For people outside the app (the README's product list, release-notes headings, the About window) it is **Tonkori Triple Point**.
+
+## Lapidary's name
+
+Cleared on 15 Dec 2026, before Build 65's pull request.
+- **Canadian Trademarks Database** (all fields): 47 records mention "lapidary". The one mark that contains the word,
+  Mercury Lapidary, is for machines in class 7. None is in classes 9, 15, 41 or 42.
+- **The plug-in market** (a web search; KVR Audio): no audio product of that name.
+
+The name suggests the collection without describing it: a lapidary cuts and polishes stones, and each microphone in
+it is named for a mineral. The microphones' own names (Moonstone, Carnelian and the rest) are names inside the
+plug-in, as presets are, and are not filed.
 
 ## Plain names
 

@@ -2610,7 +2610,7 @@ private:
         S ("Capture window closed, room disconnected", [this] { stopRoom(); invoke (Cmd::captureSpace); },
            [this] { return mc.captureWindow == nullptr ? juce::String() : juce::String ("still open"); }, 400);
 
-        for (auto id : { "fx.reverb", "fx.space", "fx.halo" })
+        for (auto id : { "fx.reverb", "fx.space", "fx.halo", "fx.lapidary" })
             S (juce::String ("While playing: ") + id + " on a track, its editor open, running in 64-bit", [this, id]
                {
                    playLooping();
@@ -3825,6 +3825,7 @@ private:
                },
                [] { return juce::String(); }, 300);
         }
+       #include "RobotLapidary.inc"
     }
     te::EditItemID shotMidiClip;
 
@@ -5277,13 +5278,16 @@ private:
         buildRightClickSteps();
         buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
         buildStabilitySteps();                          // lane D: a fader drag undone and redone (RobotStability.inc)
+        buildFaderKeepsSteps();                         // a fader dragged while playing stays, and is saved (RobotFadersKeep.inc)
         #include "RobotSpeech.inc"
         #include "RobotVideo.inc"
         #include "RobotFoldown.inc"
+        #include "RobotImmersiveHeadphones.inc"       // lane D: the monitor section's Headphones output
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
     #include "RobotMidiControl.inc"
     #include "RobotStability.inc"
+    #include "RobotFadersKeep.inc"
     #include "RobotImmersiveStems.inc"
 
     // build 49: the menus a right-click opens, on every surface, and an item chosen from each as a person would
@@ -6086,7 +6090,7 @@ private:
                edit()->getTransport().stop (false, true);
                juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
                const auto now = tonkori::autosnap::pointsOf (vol->getCurve());
-               invoke (Cmd::autoModeTouch);
+               invoke (Cmd::autoModeRead);         // back to the session's default, Read (faders keep what is set)
                return now == asBefore ? juce::String() : "the lane went from " + juce::String ((int) asBefore.size()) + " to " + juce::String ((int) now.size()) + " points or moved";
            }, 700);
         S ("Transport > Automation Snapshots > Take Automation Snapshot (its dialog answered): one version in the list", [this]
@@ -6875,6 +6879,7 @@ private:
         if (problem.isEmpty()) ++passes; else ++failures;
         ++stepIndex;
         stepStarted = false;
+        shown.reset();          // a right-click menu lives for its step only: its actions hold the session's tracks
     }
 };
 
