@@ -26,7 +26,7 @@
        },
        [pictures] { return pictures.getChildFile ("f0099.png").existsAsFile() ? juce::String() : juce::String ("no pictures"); }, 600);
 
-    S ("View > Video Tracks > New Video Track, three times; a clip on each at the playhead", [this, codedFile]
+    S ("Window > Video Tracks > New Video Track, three times; a clip on each at the playhead", [this, codedFile]
        {
            for (int i = 0; i < 3; ++i) invoke (Cmd::newVideoTrack);
            const auto ts = tonkori::video::tracks::read (*edit());
@@ -70,7 +70,7 @@
                   : juce::String ((int) v1.playlists.size()) + " playlists, " + juce::String (v1.current() != nullptr ? (int) v1.current()->clips.size() : 0) + " clips on the active one";
        }, 1200);
 
-    S ("View > Video Tracks > Video Monitor: every track's picture at 1 s, the session timecode burned in", [this]
+    S ("Window > Video Tracks > Video Monitor: every track's picture at 1 s, the session timecode burned in", [this]
        { invoke (Cmd::videoMonitor); },
        [this]
        {
@@ -78,7 +78,7 @@
            return mc.videoMonitorWindow != nullptr && mc.videoMonitorWindow->isVisible() ? juce::String() : juce::String ("no monitor");
        }, 2500);
 
-    S ("View > Video Tracks > Video Universe: the whole session's picture, a row per track", [this]
+    S ("Window > Video Tracks > Video Universe: the whole session's picture, a row per track", [this]
        { invoke (Cmd::videoUniverse); },
        [this]
        {

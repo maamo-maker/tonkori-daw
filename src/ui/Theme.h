@@ -290,7 +290,7 @@ namespace tonkori::ui
     }
 
     //==============================================================================
-    /** Text size (Settings > Appearance, View > Text Size): every size below is multiplied by
+    /** Text size (Settings > Appearance, Window > Text Size): every size below is multiplied by
         it. Standard 1.0, Large 1.12 (the default), Larger 1.25, Largest 1.4. */
     inline float textScale = 1.12f;
     inline const std::array<float, 4>& textScaleSteps() { static const std::array<float, 4> s { 1.0f, 1.12f, 1.25f, 1.4f }; return s; }
