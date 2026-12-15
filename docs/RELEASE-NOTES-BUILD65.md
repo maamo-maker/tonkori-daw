@@ -29,7 +29,7 @@ contains it, and the plug-in market has no audio product of that name (`docs/TRA
 
 ## Linux results, 15 Dec
 
-- **The full self-test:** 2,099 checks passed and 1 failed. The failure is the known Linux-only MXF IMX 50 check: this
+- **The full self-test:** 2,100 checks passed and 1 failed. The failure is the known Linux-only MXF IMX 50 check: this
   Linux build's FFmpeg has no MPEG-2 encoder, and the check passes on the Mac.
   - In the first full run, the 300-input background-recording check failed. The workspace disk had fallen below the
     recorder's free-space reserve: three segments of 300 channels, about 10 GB. With space freed, it passes.
