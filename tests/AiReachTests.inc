@@ -36,6 +36,8 @@ namespace aireach
         edit->ensureNumberOfAudioTracks (2);
         auto tracks = te::getAudioTracks (*edit);
         tracks[0]->setName ("Vox"); tracks[1]->setName ("Synth");
+        tonkori::EngineProfile::applyToEdit (*edit);
+        te::EditFileOperations (*edit).save (true, true, false);          // so the clips' files resolve beside it (else nothing renders)
         tracks[0]->insertWaveClip ("Take", tone (dir.getChildFile ("ai-reach-vox.wav"), 440.0, 0.25f, 8.0), { { te::TimePosition(), te::TimePosition::fromSeconds (8.0) }, {} }, false);
         tracks[1]->insertWaveClip ("Loud", tone (dir.getChildFile ("ai-reach-synth.wav"), 220.0, 0.9f, 8.0), { { te::TimePosition(), te::TimePosition::fromSeconds (8.0) }, {} }, false);
         tonkori::routing::createBus (*edit, "Plate");
@@ -230,24 +232,34 @@ namespace aireach
         // measure_track: one track alone, through its own inserts and fader, without the others and without the master's inserts
         {
             auto m = call ("measure_track", "{\"track\":1}", e);
-            const double peak = (double) m.getProperty ("true_peak_dbtp", 0.0);
-            // Vox (a -12 dBFS tone) has its Compressor and a fader curve by now, so only its top is known; Synth (-1 dBFS) would lift it above it
-            const bool alone = e.isEmpty() && peak < -9.0 && peak > -40.0 && m["measured"].toString().contains ("Vox");
+            const auto e1 = e;
+            // alone: Vox's 440 Hz tone is in its 500 Hz octave and nothing of Synth's 220 Hz tone in its 250 Hz one; Synth the other way round.
+            // (Vox's level is not the file's: its Compressor makes up gain, and its fader has a curve by now.)
+            auto band = [] (const juce::var& v, double centre)
+            {
+                if (auto* a = v["octaves"].getArray()) for (auto& o : *a) if (std::abs ((double) o["centre_hz"] - centre) < 1.0) return (double) o["rms_dbfs"];
+                return 0.0;
+            };
+            const double vox500 = band (m, 500.0), vox250 = band (m, 250.0);
+            const bool alone = e1.isEmpty() && vox500 > -40.0 && vox500 - vox250 > 30.0 && m["measured"].toString().contains ("Vox");
             auto loud = call ("measure_track", "{\"track\":2}", e);
-            const double loudPeak = (double) loud.getProperty ("true_peak_dbtp", -200.0);
+            const auto e2 = e;
+            const double synth250 = band (loud, 250.0), synth500 = band (loud, 500.0);
             call ("measure_track", "{\"track\":3}", e);
-            check (alone && loudPeak > -6.0 && e.contains ("bus"),
-                   "Claude's reach: measure_track measures Vox alone (true peak " + juce::String (peak, 1) + " dBTP, Synth's " + juce::String (loudPeak, 1)
-                   + "); a bus is answered in words (" + e + ")");
+            check (alone && e2.isEmpty() && synth250 - synth500 > 30.0 && e.contains ("bus"),
+                   "Claude's reach: measure_track measures each track alone (Vox's 500 Hz octave " + juce::String (vox500, 1) + " dBFS, its 250 Hz " + juce::String (vox250, 1)
+                   + "; Synth's 250 Hz " + juce::String (synth250, 1) + ", its 500 Hz " + juce::String (synth500, 1) + "); a bus is answered in words"
+                   + (e1.isNotEmpty() || e2.isNotEmpty() ? " [" + e1 + " / " + e2 + "]" : juce::String()));
         }
 
         // freeze_track: frozen, then not
         {
             auto f = call ("freeze_track", "{\"track\":2,\"frozen\":true}", e);
+            const auto e1 = e;
             const bool frozen = e.isEmpty() && tonkori::power::isFrozen (*tracks[1]) && (bool) f["frozen"] && plan ("freeze_track", "{\"track\":2,\"frozen\":true}") == "Freeze Synth";
             call ("freeze_track", "{\"track\":2,\"frozen\":false}", e);
             check (frozen && e.isEmpty() && ! tonkori::power::isFrozen (*tracks[1]) && plan ("freeze_track", "{\"track\":2,\"frozen\":false}") == "Unfreeze Synth",
-                   "Claude's reach: freeze_track freezes Synth and unfreezes it");
+                   "Claude's reach: freeze_track freezes Synth and unfreezes it" + (e1.isNotEmpty() || e.isNotEmpty() ? " (" + e1 + " / " + e + ")" : juce::String()));
         }
 
         // session_overview stays short at scale
