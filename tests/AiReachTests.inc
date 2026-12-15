@@ -231,7 +231,8 @@ namespace aireach
         {
             auto m = call ("measure_track", "{\"track\":1}", e);
             const double peak = (double) m.getProperty ("true_peak_dbtp", 0.0);
-            const bool alone = e.isEmpty() && peak < -9.0 && peak > -20.0 && m["measured"].toString().contains ("Vox");
+            // Vox (a -12 dBFS tone) has its Compressor and a fader curve by now, so only its top is known; Synth (-1 dBFS) would lift it above it
+            const bool alone = e.isEmpty() && peak < -9.0 && peak > -40.0 && m["measured"].toString().contains ("Vox");
             auto loud = call ("measure_track", "{\"track\":2}", e);
             const double loudPeak = (double) loud.getProperty ("true_peak_dbtp", -200.0);
             call ("measure_track", "{\"track\":3}", e);
