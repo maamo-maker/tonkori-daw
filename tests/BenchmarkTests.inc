@@ -64,6 +64,7 @@ namespace benchtest
         const auto folder = dir.getChildFile ("Benchmark Run");
         folder.deleteRecursively();
         const auto o = bm::runOffline (engine, folder, spec, 3.0);
+        tonkori::speed::untilIdle();                           // what the sessions it opened and closed posted runs here, not in the next group
         std::cout << "        offline: made in " << o.makeSeconds << " s, opened in " << o.openSeconds << " s, " << o.renderedSeconds << " s rendered in " << o.renderSeconds << " s" << std::endl;
         check (o.channels == 128 && o.makeSeconds > 0.0 && o.openSeconds > 0.0 && o.renderedSeconds == 3.0 && o.renderSeconds > 0.0,
                "Benchmark: the offline part makes the 128-track session, opens it again and renders it, each timed");

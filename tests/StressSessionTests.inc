@@ -4,6 +4,7 @@
 // the full ten minutes.
 
 #include "../src/engine/StressSession.h"
+#include "../src/engine/SpeedCheck.h"
 
 namespace speedquiet
 {
@@ -98,5 +99,8 @@ namespace stresstest
         check (again != nullptr && reopened.channels() == seen.channels() && reopened.audioClips == seen.audioClips && reopened.inserts == seen.inserts
                    && reopened.sends == seen.sends && reopened.automationPoints == seen.automationPoints && reopened.markers == seen.markers,
                "Stress session: saved and opened again, the same: " + counts (reopened));
+        again = nullptr;
+        edit = nullptr;
+        tonkori::speed::untilIdle();                            // what the sessions posted runs here, not in the next group
     }
 }

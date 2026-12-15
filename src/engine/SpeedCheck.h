@@ -39,6 +39,20 @@ namespace tonkori::speed
         return best;
     }
 
+   #if JUCE_MODAL_LOOPS_PERMITTED
+    /** Lets the message thread run until everything already posted to it has run (at most `maxMs`), and says how long
+        that took. A session opened and closed leaves thousands of messages behind it (each part's pending updates, still
+        queued after it is gone); left there, they run in whatever comes next, and the queue grows with each session. */
+    inline double untilIdle (double maxMs = 20000.0)
+    {
+        auto ran = std::make_shared<std::atomic<bool>> (false);
+        juce::MessageManager::callAsync ([ran] { ran->store (true); });
+        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+        while (! ran->load() && juce::Time::getMillisecondCounterHiRes() - t0 < maxMs) juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+        return juce::Time::getMillisecondCounterHiRes() - t0;
+    }
+   #endif
+
     inline std::vector<Verdict> compare (const std::map<juce::String, double>& now, const Baseline& then, double tolerance = 0.15)
     {
         std::vector<Verdict> out;

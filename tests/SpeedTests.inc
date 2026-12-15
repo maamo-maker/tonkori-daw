@@ -61,12 +61,16 @@ namespace speedtest
 
         namespace lt = tonkori::immersive::loadtest;
         // seven rounds; opening is short, so each round opens it three times
+        // each piece of work is timed until the message thread is free again: what it posted is part of it, and left
+        // queued it would run in the next round and in the groups after this one (it held group 141's click once)
+        sp::untilIdle();
         const auto t = sp::quickest (7, 3, [&] (int way, int round) -> double
         {
             const double c0 = lt::processCpuSeconds();
             if (way == 0) sp::reference();
             else if (way == 1) renderEdit (engine, *edit, dir.getChildFile ("speed-render-" + juce::String (round) + ".wav"), spec.rate, 3.0);
-            else for (int k = 0; k < 3; ++k) { auto again = te::loadEditFromFile (engine, file); juce::ignoreUnused (again); }
+            else for (int k = 0; k < 3; ++k) { { auto again = te::loadEditFromFile (engine, file); juce::ignoreUnused (again); sp::untilIdle(); } sp::untilIdle(); }
+            sp::untilIdle();
             return lt::processCpuSeconds() - c0;
         });
         const double ref = t[0];
@@ -93,5 +97,6 @@ namespace speedtest
     {
         comparisonTests (dir);
         measureTests (engine, dir);
+        sp::untilIdle();                                        // and what the session measured posted as it closed
     }
 }
