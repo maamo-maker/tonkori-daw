@@ -24,6 +24,20 @@ The app still names itself "Build 57" (the owner, 14 Dec: keep it going as is).
 | 013 Ambisonic | **Deferred**: its published curve is the 013 cardioid's; its B-format belongs with Tonkori Immersive | `docs/MICS.md` |
 | Credit for the microphone data in the About window | **Deferred**: the credit is in the README, `docs/MICS.md` and `resources/mics/soyuz/` with the licence | |
 
+The name Lapidary was cleared on 15 Dec: the Canadian Trademarks Database has no mark in classes 9, 15, 41 or 42 that
+contains it, and the plug-in market has no audio product of that name (`docs/TRADEMARKS.md`).
+
+## Linux results, 15 Dec
+
+- **The full self-test:** 2,099 checks passed and 1 failed. The failure is the known Linux-only MXF IMX 50 check: this
+  Linux build's FFmpeg has no MPEG-2 encoder, and the check passes on the Mac.
+  - In the first full run, the 300-input background-recording check failed. The workspace disk had fallen below the
+    recorder's free-space reserve: three segments of 300 channels, about 10 GB. With space freed, it passes.
+  - The first run also caught Lapidary missing from `docs/TRADEMARKS.md`. It was cleared and added.
+- **Group 191:** 16 of 16.
+- **Robots:** menus 1,429 of 1,429, with Lapidary opened while playing, in 64-bit; screenshots 31 of 31, with its
+  window in Ink and Paper.
+
 ## Sources and licences
 
 - **SOYUZ Microphones Open Technical Dataset**, CC BY 4.0. It provides the curves and specifications of the ten
