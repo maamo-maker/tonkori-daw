@@ -88,7 +88,7 @@ A live view of where the time goes, for the owner and for the robots.
 - Made by code, so it is the same everywhere: 128 tracks (96 audio with generated material, 24 MIDI on the built-in
   instruments, 8 buses and a master), each audio track with an EQ, a compressor and a send; 16 with a delay or a
   reverb; automation on a third of the faders and pans; 8 groups; 2 hours long, with markers.
-- File > New Stress Session... (or Help > Benchmark) makes it; it opens like any session.
+- Help > New Stress Session (128 Tracks) makes it (and Help > Benchmark makes its own); it opens like any session.
 - Tests: its shape (counts, routing, automation, plug-ins) checked in a self-test; it opens, plays 10 s and saves in
   the robots.
 

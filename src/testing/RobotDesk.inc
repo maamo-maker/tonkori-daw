@@ -269,9 +269,9 @@
            return marks == 0 ? juce::String() : juce::String (marks) + " pixels drawn between the name and the display";
        }, 300);
 
-    // ---- View > Text Size grows the whole desk (found by the owner: at Largest its text stayed small)
+    // ---- Window > Text Size grows the whole desk (found by the owner: at Largest its text stayed small)
     auto textBefore = std::make_shared<int> (1);
-    S ("Mixer desk: View > Text Size > Largest grows the desk by half: a 64-point strip shows 96 points wide", [this, textBefore]
+    S ("Mixer desk: Window > Text Size > Largest grows the desk by half: a 64-point strip shows 96 points wide", [this, textBefore]
        {
            *textBefore = mc.getTextSizeStep();
            mc.setTextSizeStep (3);

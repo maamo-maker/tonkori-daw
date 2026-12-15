@@ -1,0 +1,361 @@
+{
+  "plugin": "fx.lapidary",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Reference Null",
+      "category": "Test & Alignment",
+      "description": "The flat reference, on axis: the input bit for bit, 96 samples later. Start here to hear each microphone against nothing.",
+      "basis": "Tonkori's set",
+      "tags": [
+        "null",
+        "flat",
+        "reference"
+      ],
+      "values": {
+        "mic": 0,
+        "pattern": 0,
+        "angle": 0,
+        "dist": 100,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Lead Vocal, Tube at 20 cm",
+      "category": "Vocals",
+      "description": "Moonstone at 20 cm: full body from the proximity, an open top. Raise the level at the capsule for more of the tube.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "vocal",
+        "tube",
+        "lead"
+      ],
+      "values": {
+        "mic": 1,
+        "pattern": 2,
+        "angle": 0,
+        "dist": 20,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Warm Lead Vocal",
+      "category": "Vocals",
+      "description": "Carnelian at 15 cm, a touch off axis to smooth the top: rounded and close.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "vocal",
+        "warm",
+        "tube"
+      ],
+      "values": {
+        "mic": 2,
+        "pattern": 2,
+        "angle": 10,
+        "dist": 15,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Clear Vocal, FET",
+      "category": "Vocals",
+      "description": "Jade at 25 cm: detailed and balanced, with less proximity than a close tube.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "vocal",
+        "clear",
+        "fet"
+      ],
+      "values": {
+        "mic": 3,
+        "pattern": 2,
+        "angle": 0,
+        "dist": 25,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Present Vocal",
+      "category": "Vocals",
+      "description": "Citrine at 15 cm: a forward midrange that sits in a busy mix.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "vocal",
+        "forward",
+        "present"
+      ],
+      "values": {
+        "mic": 6,
+        "pattern": 2,
+        "angle": 0,
+        "dist": 15,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Broadcast Voice, Close",
+      "category": "Post & Dialogue",
+      "description": "Slate at 5 cm: the broadcast dynamic up close, its proximity controlled, little room.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "voice",
+        "broadcast",
+        "dynamic"
+      ],
+      "values": {
+        "mic": 10,
+        "pattern": 2,
+        "angle": 0,
+        "dist": 5,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Podcast Voice",
+      "category": "Broadcast & Delivery",
+      "description": "Slate at 8 cm, slightly off axis to tame plosives: a steady spoken voice.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "podcast",
+        "voice",
+        "spoken"
+      ],
+      "values": {
+        "mic": 10,
+        "pattern": 2,
+        "angle": 15,
+        "dist": 8,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Acoustic Guitar, 12th Fret",
+      "category": "Guitars",
+      "description": "Beryl cardioid at 20 cm, angled 15 degrees toward the soundhole: detail without boom.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "acoustic",
+        "guitar",
+        "small condenser"
+      ],
+      "values": {
+        "mic": 8,
+        "pattern": 2,
+        "angle": 15,
+        "dist": 20,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Guitar Amp, Off-Axis Edge",
+      "category": "Guitars",
+      "description": "Hematite at 5 cm, 30 degrees off axis: a rich low end, the cone's edge softened.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "amp",
+        "guitar",
+        "close"
+      ],
+      "values": {
+        "mic": 4,
+        "pattern": 2,
+        "angle": 30,
+        "dist": 5,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Drum Overheads",
+      "category": "Drums",
+      "description": "Topaz cardioid at 80 cm over the kit: open, smooth cymbals.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "overheads",
+        "drums",
+        "tube"
+      ],
+      "values": {
+        "mic": 7,
+        "pattern": 2,
+        "angle": 0,
+        "dist": 80,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Snare Top",
+      "category": "Drums",
+      "description": "Hematite at 6 cm, 20 degrees off axis to keep the hi-hat down.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "snare",
+        "drums",
+        "close"
+      ],
+      "values": {
+        "mic": 4,
+        "pattern": 2,
+        "angle": 20,
+        "dist": 6,
+        "with": 0,
+        "spl": 132,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Kick, Outside the Head",
+      "category": "Drums",
+      "description": "Onyx at 30 cm outside the kick: the low end with the room's air.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "kick",
+        "drums",
+        "bass drum"
+      ],
+      "values": {
+        "mic": 5,
+        "pattern": 2,
+        "angle": 0,
+        "dist": 30,
+        "with": 0,
+        "spl": 132,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Piano, Open Lid",
+      "category": "Keys & Synths",
+      "description": "Jade at 60 cm under the open lid: balanced, with a focused midrange.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "piano",
+        "keys"
+      ],
+      "values": {
+        "mic": 3,
+        "pattern": 2,
+        "angle": 0,
+        "dist": 60,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Strings, Section Spot",
+      "category": "Strings & Orchestral",
+      "description": "Topaz hypercardioid at 1 m: a spot on the section that keeps its neighbours down.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "strings",
+        "spot",
+        "orchestral"
+      ],
+      "values": {
+        "mic": 7,
+        "pattern": 4,
+        "angle": 0,
+        "dist": 100,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Room, Omni",
+      "category": "Recording & Mics",
+      "description": "Beryl omni at 3 m: the room without proximity, natural and even.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "room",
+        "omni",
+        "ambience"
+      ],
+      "values": {
+        "mic": 8,
+        "pattern": 0,
+        "angle": 0,
+        "dist": 300,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Percussion, Detailed",
+      "category": "Drums",
+      "description": "Zircon at 40 cm: defined, fast transients for hand percussion.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "percussion",
+        "small condenser"
+      ],
+      "values": {
+        "mic": 9,
+        "pattern": 2,
+        "angle": 0,
+        "dist": 40,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0
+      }
+    },
+    {
+      "name": "Hot Tube Character",
+      "category": "Creative",
+      "description": "Carnelian at 10 cm, the level at the capsule near its maximum: the tube's harmonics come forward.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "tube",
+        "drive",
+        "character"
+      ],
+      "values": {
+        "mic": 2,
+        "pattern": 2,
+        "angle": 0,
+        "dist": 10,
+        "with": 0,
+        "spl": 146,
+        "elec": 1,
+        "noise": 0
+      }
+    }
+  ]
+}

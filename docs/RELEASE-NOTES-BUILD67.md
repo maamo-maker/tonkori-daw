@@ -7,7 +7,7 @@ colour means one thing. The meters are exact, and a blue backlit display shows t
 ## Try it
 
 1. **Window > Show/Hide Mixer** (Command-Option-M). The mixer opens in its own window, sized for the desk. If it shows
-   the long strips instead, **View > Classic Console** is ticked: click it once.
+   the long strips instead, **Window > Classic Console** is ticked: click it once.
 2. Play a session. A track's meter listens **before** its fader; a bus's and the main output's listen **after** theirs.
 3. Click the small arrow at the foot of a strip: it folds to its meter. Click again to open it.
 4. Click **Fold** on a band's header: the band becomes a row of meters. **Open** brings it back.
@@ -16,9 +16,9 @@ colour means one thing. The meters are exact, and a blue backlit display shows t
 6. **Track > Pan Law**: linear (the default), or a centre of −3, −4.5 or −6 dB. Edit > Undo takes it back.
 7. On a fader: drag the cap; **Shift**-drag moves 0.05 dB a step; double-click or **Command**-click returns to 0 dB.
    Double-click the level under the fader to type one (to 0.01 dB).
-8. **View > Classic Console** still shows the long strips with their EQ and dynamics modules.
+8. **Window > Classic Console** still shows the long strips with their EQ and dynamics modules.
 9. **Settings > Appearance**: pick any scheme with the mixer open. The desk redraws in it at once.
-10. **View > Text Size > Larger** or **Largest**: the whole mixer grows, a quarter or a half bigger, text and all.
+10. **Window > Text Size > Larger** or **Largest**: the whole mixer grows, a quarter or a half bigger, text and all.
 
 ## Built
 
@@ -57,7 +57,7 @@ colour means one thing. The meters are exact, and a blue backlit display shows t
 Found by the owner on the first Build 67 app:
 
 - **Text Size did nothing to the mixer.** Its text stayed at its smallest at Largest. The mixer now grows with
-  View > Text Size: as designed at Standard and Large, 1.25 times at Larger, 1.5 times at Largest (labels then
+  Window > Text Size: as designed at Standard and Large, 1.25 times at Larger, 1.5 times at Largest (labels then
   15.75 points). It grows whole, so every part keeps its proportions and its text stays inside it. Edges stay on
   whole pixels at every size on a Retina screen, and at all but Larger on a standard one.
 - **"Full view" at the top looked like a button and did nothing.** It was a name for a view the mixer doesn't have

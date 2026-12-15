@@ -6,7 +6,7 @@ Notes for build 45 are in `docs/RELEASE-NOTES-BUILD45.md`.
 
 ## Built: the Classic Console (brief 5.1 to 5.3)
 
-View > Classic Console turns the mixer into long strips. The design study behind the faders is in `docs/FADER-STUDY.md`, with its sources.
+Window > Classic Console turns the mixer into long strips. The design study behind the faders is in `docs/FADER-STUDY.md`, with its sources.
 
 | Item | Status | Test |
 |---|---|---|
