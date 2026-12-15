@@ -18,7 +18,16 @@
                if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer);
                playLooping();
            },
-           [this] { return isPlaying() && stabilityStripSlider (false) != nullptr ? juce::String() : juce::String ("not playing, or no fader for track 1"); }, 3000);
+           [this]
+           {
+               // the session's mode is Read: nothing here chose another (run 244 ran in Touch, which the automation
+               // steps above left behind when Touch was the default)
+               namespace am = tonkori::automodes;
+               if (edit() && (am::mode (*edit()) != am::Mode::read || edit()->getAutomationRecordManager().isWritingAutomation()))
+                   return "the session is not in Read (mode " + juce::String ((int) am::mode (*edit())) + ", writing "
+                        + (edit()->getAutomationRecordManager().isWritingAutomation() ? "on" : "off") + ")";
+               return isPlaying() && stabilityStripSlider (false) != nullptr ? juce::String() : juce::String ("not playing, or no fader for track 1");
+           }, 3000);
 
         S ("Faders keep: playing, track 1's fader dragged down with the mouse and let go stays there, and nothing is recorded", [this]
            {
