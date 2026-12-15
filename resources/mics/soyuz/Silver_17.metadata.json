@@ -1,0 +1,127 @@
+{
+  "manufacturer": "SOYUZ Microphones",
+  "model": "Silver 17",
+  "classification": {
+    "microphone_category": "large_diaphragm_condenser",
+    "transducer_type": "condenser",
+    "electronics_type": "tube",
+    "intended_market_segment": "professional_studio"
+  },
+  "capsule_system": {
+    "available_polar_patterns": [
+      "cardioid"
+    ]
+  },
+  "design_and_components": {
+    "capsule": {
+      "model": "S17E",
+      "termination": "edge_terminated",
+      "diaphragm_diameter_mm": 34,
+      "diaphragm_coating": "gold_sputtered"
+    },
+    "tube_type": "6Ж1П",
+    "wiring": "point_to_point",
+    "output_transformer": "in_house_wound",
+    "disclaimer": "Design and component information is provided as published product information."
+  },
+  "sensitivity": {
+    "value_mv_pa": 40,
+    "disclaimer": "Sensitivity value is provided as a published specification."
+  },
+  "frequency_response": {
+    "data_type": "digitized_chart_frequency_response",
+    "response_scale": {
+      "unit": "dB",
+      "reference": "as_shown_on_source_chart",
+      "normalized": false
+    },
+    "variants": [
+      "cardioid"
+    ],
+    "format": [
+      "csv",
+      "png"
+    ],
+    "published_frequency_range_hz": {
+      "min": 20,
+      "max": 20000
+    },
+    "disclaimer": "CSV values are digitized from the supplied cardioid frequency response chart, preserve the chart's original dB scale, and are approximate; they are not normalized and are not a performance ranking."
+  },
+  "electrical_specifications": {
+    "output_impedance_ohm": 270,
+    "self_noise_dba": 20,
+    "dynamic_range_db": 120,
+    "max_spl_db": 140,
+    "powering": {
+      "requires_external_power_supply": true,
+      "dedicated_power_supply_included": true,
+      "mains_input_v_ac": [
+        {
+          "min": 220,
+          "max": 240
+        },
+        {
+          "min": 110,
+          "max": 115,
+          "market": "US"
+        }
+      ],
+      "phantom_power": "not_applicable"
+    },
+    "disclaimer": "Electrical specifications are provided as published specifications."
+  },
+  "physical_specifications": {
+    "dimensions_mm": {
+      "length": 226,
+      "diameter": 55
+    },
+    "weight_g": 630,
+    "disclaimer": "Physical specifications are provided as published specifications."
+  },
+  "contextual_applicability": {
+    "common_professional_usage": [
+      "lead_vocals",
+      "backing_vocals",
+      "voice_over",
+      "broadcast_voice",
+      "acoustic_guitar",
+      "piano",
+      "keys",
+      "strings",
+      "drum_overheads",
+      "percussion"
+    ],
+    "recording_distance_typical": "close_to_medium",
+    "environment_assumptions": [
+      "studio",
+      "controlled_acoustic_space",
+      "broadcast_environment"
+    ],
+    "disclaimer": "Usage tags describe manufacturer-published professional contexts and do not constitute usage recommendations."
+  },
+  "descriptive_tags": {
+    "category": "manufacturer_descriptors",
+    "scope": "subjective_non_quantitative",
+    "terms": [
+      "full_bodied",
+      "open_upper_range",
+      "presence",
+      "natural_top_end",
+      "controlled_articulation"
+    ],
+    "disclaimer": "Descriptive terms reflect qualitative manufacturer descriptors and are not direct measurement results."
+  },
+  "signal_chain_considerations": {
+    "requires_external_power_supply": true,
+    "requires_phantom_power": "not_applicable",
+    "sensitivity_to_room_reflections": "moderate_to_high",
+    "disclaimer": "Signal chain considerations are contextual guidance and not measurement results."
+  },
+  "origin": {
+    "country": "Russia"
+  },
+  "lifecycle": {
+    "release_status": "production_model"
+  }
+}

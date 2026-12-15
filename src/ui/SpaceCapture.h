@@ -5,7 +5,7 @@
 #include "../engine/Acoustics.h"
 #include "../fx/FxProcessors.h"
 
-/*  View > Capture a Space: a real room's impulse response, for the Space convolution reverb.
+/*  Window > Capture a Space: a real room's impulse response, for the Space convolution reverb.
 
     A loudspeaker in the room plays a sweep; one or two microphones record it; the sweep is
     divided out (acoustics::deconvolve), leaving the room's response, saved as a 32-bit WAV in

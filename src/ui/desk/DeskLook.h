@@ -197,7 +197,7 @@ namespace tonkori::ui::desk
         inline float smallestText() { return std::min ({ labelPoints, readoutPoints, scalePoints, wellPoints, pillPoints }); }
     }
 
-    /** View > Text Size grows the whole mixer (text, parts, strips) by this much: 0 Standard, 1 Large, 2 Larger, 3 Largest. */
+    /** Window > Text Size grows the whole mixer (text, parts, strips) by this much: 0 Standard, 1 Large, 2 Larger, 3 Largest. */
     /** The desk is drawn as designed at Standard and Large (its text is never under 10 points), then grows as a whole,
         so every part keeps its proportions and its text stays inside it. On a Mac (1 or 2 device pixels a point) every
         edge stays on a whole pixel but at Larger on a screen of 1 pixel a point. */

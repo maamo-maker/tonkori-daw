@@ -1,0 +1,201 @@
+{
+  "plugin": "fx.escapement",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Slow Clock",
+      "category": "Starting Points",
+      "description": "A one-metre swing: a gentle swing every 2.01 s moves both filters. Push for more motion.",
+      "basis": "The double pendulum's equations of motion (Lagrange); Tonkori's original set",
+      "tags": [
+        "slow",
+        "clock"
+      ],
+      "values": {
+        "length": 1.0,
+        "push": 15,
+        "friction": 5,
+        "depth": 50
+      }
+    },
+    {
+      "name": "Grandfather",
+      "category": "Keys & Synths",
+      "description": "Two metres: a gentle swing every 2.84 s, deep and steady under pads.",
+      "basis": "The double pendulum's equations of motion (Lagrange); Tonkori's original set",
+      "tags": [
+        "slow",
+        "pads"
+      ],
+      "values": {
+        "length": 2.0,
+        "push": 12,
+        "friction": 8,
+        "depth": 60
+      }
+    },
+    {
+      "name": "Quick Sway",
+      "category": "Guitars",
+      "description": "A short pendulum: a gentle swing every 1.00 s, a quick wah-like sway.",
+      "basis": "The double pendulum's equations of motion (Lagrange); Tonkori's original set",
+      "tags": [
+        "wah",
+        "quick"
+      ],
+      "values": {
+        "length": 0.25,
+        "push": 15,
+        "friction": 10,
+        "depth": 55
+      }
+    },
+    {
+      "name": "Talking Filter",
+      "category": "Vocals",
+      "description": "Half a metre pushed harder, resonant: the two filters talk to each other. Nudge to change the phrase.",
+      "basis": "The double pendulum's equations of motion (Lagrange); Tonkori's original set",
+      "tags": [
+        "vowel",
+        "talk"
+      ],
+      "values": {
+        "length": 0.5,
+        "push": 35,
+        "friction": 15,
+        "depth": 80,
+        "resonance": 10
+      }
+    },
+    {
+      "name": "Chaos Garden",
+      "category": "Creative",
+      "description": "A hard push and no friction: it never repeats, and is the same every time from this start.",
+      "basis": "The double pendulum's equations of motion (Lagrange); Tonkori's original set",
+      "tags": [
+        "chaos",
+        "motion"
+      ],
+      "values": {
+        "length": 1.0,
+        "push": 85,
+        "friction": 0,
+        "depth": 70
+      }
+    },
+    {
+      "name": "Tempo Swing",
+      "category": "Drums",
+      "description": "Locked to the tempo, a swing in two beats. Set the tempo first; Push sets how far the filters move.",
+      "basis": "The double pendulum's equations of motion (Lagrange); Tonkori's original set",
+      "tags": [
+        "tempo",
+        "groove"
+      ],
+      "values": {
+        "push": 20,
+        "friction": 10,
+        "depth": 60,
+        "lock": 2
+      }
+    },
+    {
+      "name": "Drum Wobble",
+      "category": "Drums",
+      "description": "A short pendulum with some friction on drums: the tone leans back and forth with the swing.",
+      "basis": "The double pendulum's equations of motion (Lagrange); Tonkori's original set",
+      "tags": [
+        "drums",
+        "wobble"
+      ],
+      "values": {
+        "length": 0.3,
+        "push": 30,
+        "friction": 20,
+        "depth": 45
+      }
+    },
+    {
+      "name": "Vocal Sway",
+      "category": "Vocals",
+      "description": "A long, gentle sway under a voice: a swing every 2.46 s, mostly dry.",
+      "basis": "The double pendulum's equations of motion (Lagrange); Tonkori's original set",
+      "tags": [
+        "vocal",
+        "subtle"
+      ],
+      "values": {
+        "length": 1.5,
+        "push": 10,
+        "friction": 5,
+        "depth": 30
+      }
+    },
+    {
+      "name": "Bass Pendulum",
+      "category": "Bass",
+      "description": "Three metres, wide resonance: a gentle swing every 3.48 s over the bass.",
+      "basis": "The double pendulum's equations of motion (Lagrange); Tonkori's original set",
+      "tags": [
+        "bass",
+        "slow"
+      ],
+      "values": {
+        "length": 3.0,
+        "push": 15,
+        "friction": 5,
+        "depth": 40,
+        "resonance": 4
+      }
+    },
+    {
+      "name": "Synth Orbit",
+      "category": "Keys & Synths",
+      "description": "A medium push on a short pendulum: the filters circle without settling. Friction calms it.",
+      "basis": "The double pendulum's equations of motion (Lagrange); Tonkori's original set",
+      "tags": [
+        "synth",
+        "motion"
+      ],
+      "values": {
+        "length": 0.8,
+        "push": 50,
+        "friction": 5,
+        "depth": 75
+      }
+    },
+    {
+      "name": "Gentle Breath",
+      "category": "Starting Points",
+      "description": "Four metres, barely pushed: a swing every 4.01 s, like breathing.",
+      "basis": "The double pendulum's equations of motion (Lagrange); Tonkori's original set",
+      "tags": [
+        "breath",
+        "slow"
+      ],
+      "values": {
+        "length": 4.0,
+        "push": 8,
+        "friction": 3,
+        "depth": 35
+      }
+    },
+    {
+      "name": "Wild Swing",
+      "category": "Creative",
+      "description": "A short pendulum pushed almost over the top, very resonant: wild and never the same twice.",
+      "basis": "The double pendulum's equations of motion (Lagrange); Tonkori's original set",
+      "tags": [
+        "wild",
+        "resonant"
+      ],
+      "values": {
+        "length": 0.6,
+        "push": 95,
+        "friction": 0,
+        "depth": 90,
+        "resonance": 14
+      }
+    }
+  ]
+}

@@ -197,7 +197,7 @@ namespace tonkori::immersive::render::allocentric
     //==============================================================================
     // allo_extent.py
     constexpr double neg130dbExp = 6.5;
-    inline double neg130db() { return std::pow (10.0, -neg130dbExp); }
+    inline double neg130db() { static const double v = std::pow (10.0, -neg130dbExp); return v; }
 
     inline double scaleSize (double v)
     {
@@ -351,15 +351,22 @@ namespace tonkori::immersive::render::allocentric
         else if (dim == 2) mu = std::pow (h (sx, dBound) * h (sy, dBound), 1.5);
         else mu = h (sx, dBound) * h (sy, dBound) * h (sz, dBound);
 
-        // weights along each axis
+        // x to the power pw: with pw 6 (every effective size up to 0.5) three multiplications, not pow (lane-soak-ci);
+        // the same values but for rounding
+        const bool six = pw == 6.0;
+        auto toPw = [six, pw] (double x) { if (six) { const double x2 = x * x; return x2 * x2 * x2; } return std::pow (x, pw); };
+
+        // weights along each axis: 10^-min (u^4, 6.5), u^4 as two multiplications and 10^-v as exp
+        const double ln10 = std::log (10.0);
+        auto weight = [ln10] (double u) { const double u2 = u * u; return std::exp (-std::min (u2 * u2, neg130dbExp) * ln10); };
         double wx[N], wy[N], wz[N];
         for (int i = 0; i < N; ++i)
         {
-            wx[i] = std::pow (10.0, -std::min (std::pow (1.5 * (s.xs[i] - xo) / (2.0 * sx), 4.0), neg130dbExp));
-            wy[i] = std::pow (10.0, -std::min (std::pow (1.5 * (s.ys[i] - yo) / (2.0 * sy), 4.0), neg130dbExp));
+            wx[i] = weight (1.5 * (s.xs[i] - xo) / (2.0 * sx));
+            wy[i] = weight (1.5 * (s.ys[i] - yo) / (2.0 * sy));
         }
         for (int i = 0; i < s.nz; ++i)
-            wz[i] = std::pow (10.0, -std::min (std::pow (1.5 * (s.zs[i] - zo) / sz, 4.0), neg130dbExp)) * std::cos (s.zs[i] * pi * (3.0 / 7.0));
+            wz[i] = weight (1.5 * (s.zs[i] - zo) / sz) * std::cos (s.zs[i] * pi * (3.0 / 7.0));
 
         // a sum over the grid; with `share`, a speaker with an earlier one's grid gains takes its sum, and the sum skips
         // the terms where the gain is zero (pow (0, pw) is 0, and adding 0 leaves a sum as it was)
@@ -368,7 +375,7 @@ namespace tonkori::immersive::render::allocentric
             if (share && s.same[axis][(size_t) c] < c) return fs[(size_t) s.same[axis][(size_t) c]];
             const int from = share ? s.lo[axis][(size_t) c] : 0, to = share ? s.hi[axis][(size_t) c] : count;
             double sum = 0;
-            for (int i = from; i < to; ++i) sum += std::pow (g[(size_t) (c * N + i)] * w[i], pw);
+            for (int i = from; i < to; ++i) sum += toPw (g[(size_t) (c * N + i)] * w[i]);
             return sum < neg130db() ? 0.0 : sum;
         };
         double inNorm = 0;
@@ -386,9 +393,9 @@ namespace tonkori::immersive::render::allocentric
         {
             const size_t k = (size_t) c;
             const double gin = inNorm > 1e-16 ? s.gIn[k] / inNorm : 0.0;
-            const double bFloor = std::pow (s.gz[(size_t) (c * N)] * wz[0], pw), bCeil = std::pow (s.gz[(size_t) (c * N + s.nz - 1)] * wz[s.nz - 1], pw);
-            const double bLeft = std::pow (s.gx[(size_t) (c * N)] * wx[0], pw), bRight = std::pow (s.gx[(size_t) (c * N + N - 1)] * wx[N - 1], pw);
-            const double bFront = std::pow (s.gy[(size_t) (c * N)] * wy[0], pw), bBack = std::pow (s.gy[(size_t) (c * N + N - 1)] * wy[N - 1], pw);
+            const double bFloor = toPw (s.gz[(size_t) (c * N)] * wz[0]), bCeil = toPw (s.gz[(size_t) (c * N + s.nz - 1)] * wz[s.nz - 1]);
+            const double bLeft = toPw (s.gx[(size_t) (c * N)] * wx[0]), bRight = toPw (s.gx[(size_t) (c * N + N - 1)] * wx[N - 1]);
+            const double bFront = toPw (s.gy[(size_t) (c * N)] * wy[0]), bBack = toPw (s.gy[(size_t) (c * N + N - 1)] * wy[N - 1]);
             const double gBound = bLeft * s.fy[k] * s.fz[k] + bRight * s.fy[k] * s.fz[k] + s.fx[k] * bFront * s.fz[k] + s.fx[k] * bBack * s.fz[k]
                                   + s.fx[k] * s.fy[k] * bCeil + s.fx[k] * s.fy[k] * bFloor;
             s.gSize[k] = std::pow (gBound + mu * gin, 1.0 / pw);
