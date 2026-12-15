@@ -4,7 +4,7 @@
 #include "Theme.h"
 #include "../immersive/ImmersivePlugins.h"
 
-/*  Window > Tonkori Immersive Monitor (Build 53): the output layout and its speakers. Choose a preset or edit one into
+/*  Track > Tonkori Immersive > Tonkori Immersive Monitor (Build 53): the output layout and its speakers. Choose a preset or edit one into
     a layout of your own (add or remove speakers, set each one's label, azimuth and elevation), and calibrate each
     speaker: trim, delay, mute, solo. Choose the device output the speakers start at; the speaker bus plays to that
     many channels from there. Every edit is one step of Edit > Undo. */

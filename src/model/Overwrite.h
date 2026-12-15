@@ -83,7 +83,7 @@ namespace tonkori::overwrite
         return changed;
     }
 
-    /** The session's choice (Edit > Overwrite on Drop), and Command at the drop to layer. */
+    /** The session's choice (Clip > Overwrite on Drop), and Command at the drop to layer. */
     inline const juce::Identifier dropModeProp ("tkDropMode");
     inline Drop sessionDropMode (te::Edit& e) { return (Drop) juce::jlimit (0, 2, (int) e.state.getProperty (dropModeProp, (int) Drop::overwrite)); }
 }

@@ -1,5 +1,5 @@
 // Included by MainComponent.cpp. Tonkori Immersive's commands (Build 53): Track > Tonkori Immersive and
-// Window > Tonkori Immersive Monitor. The engine side is src/immersive/ImmersivePlugins.h.
+// Track > Tonkori Immersive > Tonkori Immersive Monitor. The engine side is src/immersive/ImmersivePlugins.h.
 
 #include "immersive/AmbisonicBed.h"
 
