@@ -38,7 +38,13 @@ two uses. They now skip a track's input.
 
 ## Linux results, 15 Dec
 
-(filled in when the runs finish)
+- **The full self-test:** 2,121 checks passed and 1 failed. The failure is the known Linux-only MXF IMX 50 check: this
+  Linux build's FFmpeg has no MPEG-2 encoder, and the check passes on the Mac.
+- **Group 192:** 21 of 21. Written before the code: before the engine patch, Pre FX and Post FX recorded the wrong
+  place and failed, and a muted source gave Pre FX silence.
+- **Robots:**
+  - File menu: 87 of 87, with four new steps through the real input menu.
+  - Menus: 1,431 of 1,431, with the check that the README and these notes name each item's menu.
 
 ## Sources and licences
 
