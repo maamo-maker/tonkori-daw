@@ -3725,6 +3725,9 @@ void MainComponent::showAssistantWindow()
             done ("Looked at " + what + ". " + masterProposal.text(), masterProposal.planLines());
         };
         host.applyMaster = [this] (std::function<void (const juce::String&)> done) { done (applyMasterProposal()); };
+        // the changes of one approved plan: one Undo step for all of them
+        host.beginPlan = [this] (const juce::StringArray& plan) { if (edit != nullptr) tonkori::ai::daw::beginPlan (*edit, plan); };
+        host.endPlan = [] { tonkori::ai::daw::endPlan(); };
         assistantWindow = std::make_unique<ToolWindow> ("Assistant", new tonkori::ui::AssistantPanel (props(), host), true, commandManager.getKeyMappings());
     }
     assistantWindow->setVisible (true);

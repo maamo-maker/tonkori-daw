@@ -144,9 +144,16 @@ namespace tonkori::ai
             e.getUndoManager().perform (new ParamChange (*p, juce::jlimit (range.getStart(), range.getEnd(), value)));
         }
 
-        inline void beginPlan (te::Edit&, const juce::StringArray&) {}           // STUB (tests first)
-        inline void endPlan() {}
-        inline bool planOpen() { return false; }
+        /** True while an approved plan's changes run: they share the one Undo step beginPlan began. */
+        inline std::atomic<bool>& planFlag() { static std::atomic<bool> open { false }; return open; }
+        inline bool planOpen() { return planFlag().load(); }
+        /** One Undo step for all the changes of a plan the person approved as one ("Assistant: 3 changes"). */
+        inline void beginPlan (te::Edit& e, const juce::StringArray& plan)
+        {
+            e.getUndoManager().beginNewTransaction ("Assistant: " + (plan.size() == 1 ? plan[0] : juce::String (plan.size()) + " changes"));
+            planFlag() = true;
+        }
+        inline void endPlan() { planFlag() = false; }
 
         /** Tonkori's own processor inside an insert, if it is one. */
         inline tonkori::fx::Processor* ownProcessor (te::Plugin* p)
@@ -302,7 +309,7 @@ namespace tonkori::ai
             {
                 auto* e = edit();
                 if (e == nullptr) { error = "No session is open."; return {}; }
-                if (kind != Kind::reads) e->getUndoManager().beginNewTransaction ("Assistant: " + (describe ? describe (*e, in) : juce::String ("change")));
+                if (kind != Kind::reads && ! daw::planOpen()) e->getUndoManager().beginNewTransaction ("Assistant: " + (describe ? describe (*e, in) : juce::String ("change")));
                 return run (*e, in, error);
             };
             t.describe = [edit, describe, name] (const juce::var& in) { auto* e = edit(); return e != nullptr && describe ? describe (*e, in) : juce::String (name); };
