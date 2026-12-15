@@ -664,6 +664,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
+#include "AiVoiceTests.inc"               // Claude, Phase 4: voice beside typing, heard on this Mac (group 213)
 // Build 52: MusicXML (lane C, group 97)
 #include "MusicXmlTests.inc"
 // Build 57: video (groups 107 to 109)
@@ -1313,6 +1314,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[212] Claude where you work: the conversation kept beside the session, carried by Save As, never the key; Ask Claude about a track, a clip, a plug-in or the selection" << std::endl;
                 aiwhere::tests (engine, dir);
+            }
+            if (all || only.contains ("213"))
+            {
+                std::cout << "[213] Claude by voice: hold Talk, speak, let go; heard on this Mac by Whisper, only the words leave and only in Advise or Act" << std::endl;
+                aivoice::tests (dir);
             }
         };
         if (! only.isEmpty())
