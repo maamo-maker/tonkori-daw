@@ -5,7 +5,7 @@
 #include "../hw/TotalMixBridge.h"
 #include "TotalMixPages.h"
 
-/*  View > RME TotalMix FX: the interface's mixer from inside the DAW.
+/*  Window > RME TotalMix FX: the interface's mixer from inside the DAW.
       Connection     ports, and who answers (the interface and its serial number)
       Record path    what TotalMix does to the channels being recorded (Loopback, input EQ+D)
       Monitoring     armed tracks heard through TotalMix's hardware mixer, without latency
@@ -452,7 +452,7 @@ namespace tonkori::ui
     };
 
     //==============================================================================
-    /** View > RME TotalMix FX: Interface, Room, Headphone Mixes and Clock. */
+    /** Window > RME TotalMix FX: Interface, Room, Headphone Mixes and Clock. */
     class TotalMixPanel : public juce::Component
     {
     public:

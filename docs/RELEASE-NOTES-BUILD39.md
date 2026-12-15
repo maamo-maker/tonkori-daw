@@ -34,7 +34,7 @@ Stability first, as the brief asks. Each item says **Fixed**, **Built** or **Def
 |---|---|---|
 | 1.1 Plug-in window blank on reopen | **Fixed**: closing a plug-in window now hides it and keeps its editor alive, as Logic and Pyramix do (instant reopen, same page). Right-click > Reload editor rebuilds one that draws nothing | Robot opens and closes windows from the strip and the header. Confirm with the plug-in where you saw it |
 | 1.2 Drag-zoom jitter | **Fixed**: a zoom or scroll while playing pauses Follow until Play or the Follow button | Robot |
-| 1.3 Clip overwrite on drag | **Built**: a dropped clip overwrites what it lands on; hold Command at the release to put it on a take lane instead; Edit > Overwrite on Drop turns it off per session; one undo step | Self-test 43 (every overlap and its undo); robot drags clips with the pointer |
+| 1.3 Clip overwrite on drag | **Built**: a dropped clip overwrites what it lands on; hold Command at the release to put it on a take lane instead; Clip > Overwrite on Drop turns it off per session; one undo step | Self-test 43 (every overlap and its undo); robot drags clips with the pointer |
 | 1.4 Playback start with a loop on | **Fixed**: Play starts at the loop's start | Robot |
 | 1.5 Crash recovery | **Built**: autosave is written in the background (playback no longer pauses); 20 timestamped autosaves kept; recovery offers the newest; File > Backups lists them | Robot |
 | 1.6 MIDI editor audit | **Fixed**: a note removed during a drag (Cmd+Z mid-drag) is let go at once. 1,500 fuzzed edits with undo and redo while playing: no invalid note | Self-test 43 |
@@ -53,7 +53,7 @@ Stability first, as the brief asks. Each item says **Fixed**, **Built** or **Def
 
 | Item | Status | Test |
 |---|---|---|
-| Larger text | **Built**: View > Text Size (four sizes, all windows), Ctrl+Option+= and Ctrl+Option+−; Settings > Appearance adds interface zoom | Robot screenshots at every size |
+| Larger text | **Built**: Window > Text Size (four sizes, all windows), Ctrl+Option+= and Ctrl+Option+−; Settings > Appearance adds interface zoom | Robot screenshots at every size |
 | The control that opens a window closes it | **Built** for plug-in windows (strip, header), the Meter Bridge, Take Log, Plug-in Manager, Settings and the MIDI editor | Robot |
 | Texture | **Built**: Settings > Appearance > Material (Off, Subtle, Present): concrete, washi, reeded glass, lime, larch, charred wood and strata, each scheme with its own | Robot screenshots |
 | Cancel on long jobs | **Built**: renders, exports (mix, stems, clips, MIDI, video, CD image, DDP, AAF and OMF), import conversion, loudness measurement, time and pitch; Esc works too; nothing half-written is left. The room measurement, space capture and latency test use their start button as Stop | Robot presses Cancel on an export, a stems export and an import conversion |

@@ -102,6 +102,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Halo, Tonkori original) |
 | Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Parhelion, formerly Halo, Tonkori original) |
 | One temperature, 0 K to 1,000,000 K, as an effect: freeze, ice, transparent at room temperature, heat, plasma (64-bit throughout) | — | ✓ (Triple Point of specially prepared ocean water, formerly Kelvin; Tonkori original) |
+| A microphone simulator built from published data: on-axis response, polar pattern, angle and distance (proximity), tube, FET and transformer stages, self-noise, "recorded with"; 64-bit | (UA Sphere, Antelope Edge, Slate VMS, by other means) | ✓ (Lapidary, Build 65, self-test group 191; `docs/MICS.md`) |
 | Plug-in delay compensation, also when bypassed and across sends | all | ✓ (null-tested) |
 | Hardware inserts: send and return on hardware channels, the round trip compensated | PT, PX, CB | ✓ (build 52: model tested; to try with an outboard unit) |
 | Reference strip: a reference recording A/B with the mix at the monitor, loudness matched | PX (Neumann), CB | ✓ (build 52: B within 0.1 LU of the mix) |
@@ -291,3 +292,4 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Tools on first letters (S R G T F C A); trim, fade, cut, menu edits on all selected clips | LV | ✓ (owner's fixes, 13 Dec, tested) |
 | About window: the tree, TONKORI, version, credit, copyright and the trademark notice (Tonkori DAW > About Tonkori DAW); trademark owner set once; product names cleared before they enter code (docs/TRADEMARKS.md) | all | ✓ (trademarks, tested: groups 142, 143) |
 | Dry/Wet on every effect, 0 to 100%: the dry signal lined up with the effect's latency, ramped, set in the effect's window and automated as a lane (Automation > Dry/Wet Lanes) or a clip envelope | LV, RP | ✓ (14 Dec, self-test group 144) |
+| Record one track into another: the input menu lists the session's tracks from Pre FX, Post FX or Post Mixer (MIDI from MIDI tracks); loops greyed and refused | LV | ✓ (Build 66, owner, 15 Dec, tested: group 192) |

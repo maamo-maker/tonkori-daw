@@ -15,7 +15,7 @@ Every effect now has a **Dry/Wet** control, as Ableton has on its devices: from 
 
 | Item | Status | Tested by |
 |---|---|---|
-| The Classic Console showed its strips "without the long channels exposing the knobs" (the owner, 14 Dec) | **Fixed**: in a short mixer (docked, a short window, or a larger View > Text Size), each module folded to its header. Now a long strip always keeps its full height: modules with their knobs, inserts, sends, pan, and the fader at full travel. When the mixer is shorter, it scrolls up and down as well as across. Turning View > Classic Console on makes a floating mixer as tall as the strips need, up to the screen's height (it stopped at 900 points before). | Robot (screenshots): docked and short, every channel's EQ and dynamics knobs shown and the strips scroll; the same at Text Size Largest; floating, the window as tall as the strips or the screen |
+| The Classic Console showed its strips "without the long channels exposing the knobs" (the owner, 14 Dec) | **Fixed**: in a short mixer (docked, a short window, or a larger Window > Text Size), each module folded to its header. Now a long strip always keeps its full height: modules with their knobs, inserts, sends, pan, and the fader at full travel. When the mixer is shorter, it scrolls up and down as well as across. Turning Window > Classic Console on makes a floating mixer as tall as the strips need, up to the screen's height (it stopped at 900 points before). | Robot (screenshots): docked and short, every channel's EQ and dynamics knobs shown and the strips scroll; the same at Text Size Largest; floating, the window as tall as the strips or the screen |
 
 ## Deferred
 
@@ -32,4 +32,4 @@ Nothing.
 1. Put an effect on a track, for example Plug-ins > Tonkori Built-in > Dynamics > Dynamics, and open its window. **Dry/Wet** is in the bar along its top. Turn it to 50%.
 2. Look at the insert slot in the mixer: it reads 50%.
 3. Right-click the track > Automation > **Dry/Wet Lanes** > the effect. Draw a line from 0% to 100% across a few bars, and play: the effect fades in.
-4. Turn on **View > Classic Console**, then tick Window > Dock Mixer, or choose View > Text Size > Largest. Every strip still shows its EQ and dynamics knobs; scroll down to reach the faders.
+4. Turn on **Window > Classic Console**, then tick Window > Dock Mixer, or choose Window > Text Size > Largest. Every strip still shows its EQ and dynamics knobs; scroll down to reach the faders.

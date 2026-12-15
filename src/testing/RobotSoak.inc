@@ -22,6 +22,7 @@
             const auto text = t->resultsText();
             if (text.contains ("Not run: no sound card")) { report.add ("        (no sound card on this Mac: the run says so)"); return juce::String(); }
             if (! text.contains ("CPU per block: mean")) return "no measurement: " + text.getLastCharacters (200);
+            if (! text.contains ("In real time: yes") && ! text.contains ("In real time: no")) return "no real-time verdict: " + text.getLastCharacters (200);
             report.add ("        " + text.fromLastOccurrenceOf ("Tonkori Immersive load test", true, false).replace ("\n", "\n        "));
             return juce::String();
         }, 9000, 30000);

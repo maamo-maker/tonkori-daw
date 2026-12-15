@@ -7,6 +7,7 @@
 #include "../model/SoloModes.h"
 #include "../model/LinkGroups.h"
 #include "../model/ParamUndo.h"
+#include "../model/AutoModes.h"
 #include "Theme.h"
 #include "PluginMenu.h"
 #include "Material.h"
@@ -518,7 +519,11 @@ public:
             vs.edit.getUndoManager().beginNewTransaction ("Fader");
             if (auto* vp = volumePlugin()) faderGesture.begin (*vp->volParam);
         };
-        fader.onDragEnd = [this] { faderGesture.end (vs.edit.getUndoManager()); };
+        fader.onDragEnd = [this]
+        {
+            faderGesture.end (vs.edit.getUndoManager());
+            noteLane (volumePlugin() != nullptr ? volumePlugin()->volParam.get() : nullptr);
+        };
         fader.onValueChange = [this]
         {
             if (auto* vp = volumePlugin())
@@ -538,7 +543,11 @@ public:
             vs.edit.getUndoManager().beginNewTransaction ("Pan");
             if (auto* vp = volumePlugin()) panGesture.begin (*vp->panParam);
         };
-        pan.onDragEnd = [this] { panGesture.end (vs.edit.getUndoManager()); };
+        pan.onDragEnd = [this]
+        {
+            panGesture.end (vs.edit.getUndoManager());
+            noteLane (volumePlugin() != nullptr ? volumePlugin()->panParam.get() : nullptr);
+        };
         pan.onValueChange = [this]
         {
             if (auto* vp = volumePlugin())
@@ -1471,7 +1480,13 @@ void showSendMenu (int i)
         auto buses = tonkori::routing::buses (vs.edit);
         int id = 1;
         for (auto* b : buses)
-            if (b != track) m.addItem (id + tonkori::routing::busNumberOf (*b), b->getName(), tonkori::routing::findSend (*track, tonkori::routing::busNumberOf (*b)) == nullptr);
+            if (b != track)
+            {
+                // greyed when the bus's sound already reaches this track (it records the bus, say): a send would be a loop
+                const bool loop = tonkori::routing::feeds (*b, *track);
+                m.addItem (id + tonkori::routing::busNumberOf (*b), b->getName() + (loop ? " (it already reaches " + track->getName() + ")" : juce::String()),
+                           ! loop && tonkori::routing::findSend (*track, tonkori::routing::busNumberOf (*b)) == nullptr);
+            }
         if (! buses.isEmpty()) m.addSeparator();
         m.addItem (1000, "New bus + post-fader send");
         m.addItem (1001, "New bus + pre-fader send");
@@ -1548,6 +1563,14 @@ void showSendMenu (int i)
         }
         if (! fader.isMouseButtonDown() && std::abs (fader.getValue() - faderMotion.value) > 0.001)
             fader.setValue (faderMotion.value, juce::dontSendNotification);
+    }
+
+    /** A move made with the session stopped that the track's lane will take back on playback: the status bar says
+        so, and how to keep a fixed level (the owner, 14 Dec: "fader settings don't save"). */
+    void noteLane (te::AutomatableParameter* p)
+    {
+        if (p == nullptr || track == nullptr || gone() || ! vs.say || vs.edit.getTransport().isPlaying()) return;
+        if (const auto m = tonkori::automodes::followsLane (*track, *p); m.isNotEmpty()) vs.say (m);
     }
 
     te::VolumeAndPanPlugin* volumePlugin() const
@@ -2298,7 +2321,7 @@ void Mixer::resized()
 {
     if (deskView != nullptr)
     {
-        // View > Text Size grows the whole desk: drawn larger, laid out in the same points
+        // Window > Text Size grows the whole desk: drawn larger, laid out in the same points
         shownGrowth = tonkori::ui::desk::growth();
         deskView->setTransform (juce::AffineTransform::scale (shownGrowth));
         deskView->setBounds (0, 0, (int) std::ceil ((float) getWidth() / shownGrowth), (int) std::ceil ((float) getHeight() / shownGrowth));

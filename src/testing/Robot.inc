@@ -549,6 +549,15 @@ private:
 
         if (findChild<juce::ProgressBar> (top) != nullptr)                        // a job is running: wait (or Cancel it, as a person would)
         {
+            // a session opened while a job runs behind its window (chaos run 251: Open Session during Export Stems,
+            // whose render then used the tracks the open had freed): once, for the File menu robot's step
+            if (wrOpen != juce::File() && ! wrOpened && age > 100)
+            {
+                wrOpened = true;
+                wrDuring = top->getName();
+                mc.loadEdit (wrOpen);
+                wrSameDuring = edit() == wrEditBefore;
+            }
             // stem separation takes minutes on a slow machine: only the midi robot's own step lets it finish.
             // Anywhere else it is cancelled after a moment, as a person would, which also checks that a Cancel
             // stops it (build 49's first Cancel waited for the model and ended the app)
@@ -1163,6 +1172,31 @@ private:
            }, 8000);
         S ("Export Stems", [this, stems] { stems.createDirectory(); answer (stems); invoke (Cmd::exportStems); },
            [stems] { auto f = stems.findChildFiles (juce::File::findFiles, true, "*.wav"); return f.size() >= 2 ? juce::String() : "stems: " + juce::String (f.size()) + " files"; }, 6000);
+        S ("Export Stems, and another session opened while they render (as chaos run 251 did): the open waits for the export, every stem is written, nothing crashes", [this]
+           {
+               wrBack = current();
+               wrOpen = wrBack.getSiblingFile ("Robot While Rendering.tki");
+               wrBack.copyFileTo (wrOpen);
+               wrStems = out.getChildFile ("stems while opening");
+               wrStems.deleteRecursively();
+               wrStems.createDirectory();
+               wrOpened = false;
+               wrSameDuring = true;
+               wrEditBefore = edit();
+               if (mc.view) mc.view->timeSelection.reset();
+               answer (wrStems);
+               invoke (Cmd::exportStems);
+           },
+           [this]
+           {
+               if (! wrOpened) return juce::String ("no progress window came up to open a session behind");
+               if (! wrSameDuring) return "the session was replaced while '" + wrDuring + "' was running";
+               const auto written = wrStems.findChildFiles (juce::File::findFiles, true, "*.wav").size();
+               if (current() != wrOpen) return "the session asked for during the export never opened (" + juce::String (written) + " stems written)";
+               return written >= 2 ? juce::String() : "stems: " + juce::String (written) + " files";
+           }, 9000);
+        S ("Back to the File menu robot's own session", [this] { wrOpen = juce::File(); mc.loadEdit (wrBack); },
+           [this] { return current() == wrBack ? juce::String() : "opened " + current().getFileName(); }, 3000);
         S ("Export AAF (linked media)", [this] { answer (out.getChildFile ("FM AAF.aaf")); invoke (Cmd::exportAaf); },
            [this]
            {
@@ -1582,6 +1616,98 @@ private:
                }
                return carrying.isEmpty() ? juce::String() : carrying.joinIntoString ("; ");
            }, 50);
+        // The owner, 14 Dec: the notes said "View" before "Classic Console", but it is in the Window menu. Every command
+        // carries the menu it is filed under (the Keys window and the Shortcut Booklet group by it), and that was
+        // "View" for items the menu bar has always put in Window: the notes were written from it.
+        S ("Menu bar: every command is filed under the menu it is in (the Keys window and the Shortcut Booklet go by it)", [] {},
+           [this]
+           {
+               std::map<int, juce::StringArray> menusOf;
+               const auto names = mc.getMenuBarNames();
+               for (int i = 0; i < names.size(); ++i)
+               {
+                   auto menu = mc.getMenuForIndex (i, names[i]);
+                   for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+                       if (it.getItem().commandManager != nullptr && it.getItem().itemID != 0)
+                           menusOf[it.getItem().itemID].addIfNotAlreadyThere (names[i]);
+               }
+               // the four of the app menu (Tonkori DAW) on a Mac, which elsewhere sit in File and Help
+               const auto inAppMenu = [] (int id) { return id == Cmd::aboutTonkori || id == Cmd::settings || id == Cmd::latencySettings || id == Cmd::shortcutSettings; };
+               juce::StringArray wrong;
+               for (auto& [id, menus] : menusOf)
+                   if (auto* info = mc.commandManager.getCommandForID (id); info != nullptr && ! menus.contains (info->categoryName)
+                                                                           && ! (inAppMenu (id) && info->categoryName == "Tonkori"))
+                       wrong.add (info->shortName + ": filed under " + info->categoryName + ", in " + menus.joinIntoString (" and "));
+               log ("    " + juce::String ((int) menusOf.size()) + " commands on the menu bar");
+               return wrong.isEmpty() && menusOf.size() > 100 ? juce::String()
+                                                               : juce::String (wrong.size()) + " misfiled: " + wrong.joinIntoString ("; ");
+           }, 100);
+        S ("The README and the release notes name the menu each item is in (\"Window > Classic Console\", not View)", [] {},
+           [this]
+           {
+           #ifdef TONKORI_SOURCE_DIR
+               // every item and submenu of the menu bar, by its text (without "..."), with the menus it is in
+               std::map<juce::String, juce::StringArray> menusOf;
+               const auto names = mc.getMenuBarNames();
+               for (int i = 0; i < names.size(); ++i)
+               {
+                   auto menu = mc.getMenuForIndex (i, names[i]);
+                   for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+                   {
+                       auto text = it.getItem().text.trim();
+                       if (text.endsWith ("...")) text = text.dropLastCharacters (3).trimEnd();
+                       if (text.length() >= 4) menusOf[text].addIfNotAlreadyThere (names[i]);
+                   }
+               }
+               const juce::File root (TONKORI_SOURCE_DIR);
+               juce::Array<juce::File> docs { root.getChildFile ("README.md") };
+               docs.addArray (root.getChildFile ("docs").findChildFiles (juce::File::findFiles, false, "RELEASE-NOTES*.md"));
+               const auto arrow = juce::String::fromUTF8 ("\xe2\x86\x92");
+               juce::StringArray wrong;
+               int checked = 0;
+               for (auto& f : docs)
+               {
+                   const auto text = f.loadFileAsString().replace ("**", "").replace (arrow, ">");
+                   for (auto& menuName : names)
+                   {
+                       for (int at = text.indexOf (menuName + " >"); at >= 0; at = text.indexOf (at + 1, menuName + " >"))
+                       {
+                           if (at > 0 && juce::CharacterFunctions::isLetterOrDigit (text[at - 1])) continue;
+                           const auto after = text.substring (at + menuName.length() + 2).trimStart();
+                           juce::String item;                                // the longest item text it starts with
+                           for (auto& [name, menus] : menusOf)
+                               if (after.startsWith (name) && name.length() > item.length()
+                                   && ! juce::CharacterFunctions::isLetterOrDigit (after[name.length()]))
+                                   item = name;
+                           if (item.isEmpty()) continue;
+                           ++checked;
+                           const auto& in = menusOf[item];
+                           if (! in.contains (menuName))
+                               wrong.addIfNotAlreadyThere (f.getFileName() + ": \"" + menuName + " > " + item + "\" is in " + in.joinIntoString (" and "));
+                       }
+                       // and "Capture a Space (View menu, ...)": the item named just before the bracket
+                       for (int at = text.indexOf ("(" + menuName + " menu"); at >= 0; at = text.indexOf (at + 1, "(" + menuName + " menu"))
+                       {
+                           const auto before = text.substring (juce::jmax (0, at - 60), at).trimEnd();
+                           juce::String item;
+                           for (auto& [name, menus] : menusOf)
+                               if (before.endsWith (name) && name.length() > item.length()
+                                   && ! juce::CharacterFunctions::isLetterOrDigit (before[before.length() - name.length() - 1]))
+                                   item = name;
+                           if (item.isEmpty()) continue;
+                           ++checked;
+                           const auto& in = menusOf[item];
+                           if (! in.contains (menuName))
+                               wrong.addIfNotAlreadyThere (f.getFileName() + ": \"" + item + " (" + menuName + " menu\" is in " + in.joinIntoString (" and "));
+                       }
+                   }
+               }
+               log ("    " + juce::String (checked) + " menu paths checked in " + juce::String (docs.size()) + " files");
+               return wrong.isEmpty() && checked > 50 ? juce::String() : juce::String (wrong.size()) + " wrong: " + wrong.joinIntoString ("; ");
+           #else
+               return juce::String ("no source folder");
+           #endif
+           }, 100);
         S ("About Tonkori DAW", [this] { invoke (Cmd::aboutTonkori); },
            [this]
            {
@@ -1893,7 +2019,7 @@ private:
         // the envelope over the clips: with the lanes folded away (A), the track's first lane is drawn on its clips and worked there
         S ("Automation on the clips: lanes folded, the volume line lies over the track's clips", [this]
            {
-               tonkori::automation::onClips() = true;                     // View > Envelopes on Clips, as it starts
+               tonkori::automation::onClips() = true;                     // Transport > Envelopes on Clips, as it starts
                mc.selectionManager.deselectAll();
                if (auto* b = autoButton()) b->triggerClick();
            },
@@ -1971,7 +2097,7 @@ private:
                if (vol->getCurve().getNumPoints() != autoCount) return juce::String ("the envelope took the press: ") + juce::String (vol->getCurve().getNumPoints()) + " points, were " + juce::String (autoCount);
                return mc.selectionManager.isSelected (p[0]) ? juce::String() : juce::String ("the clip was not selected");
            }, 400);
-        S ("Automation on the clips: View > Envelopes on Clips off takes the line off the clips", [this]
+        S ("Automation on the clips: Transport > Envelopes on Clips off takes the line off the clips", [this]
            {
                mc.selectionManager.deselectAll();
                invoke (Cmd::envelopesOnClips);
@@ -2525,7 +2651,7 @@ private:
         S ("Capture window closed, room disconnected", [this] { stopRoom(); invoke (Cmd::captureSpace); },
            [this] { return mc.captureWindow == nullptr ? juce::String() : juce::String ("still open"); }, 400);
 
-        for (auto id : { "fx.reverb", "fx.space", "fx.halo" })
+        for (auto id : { "fx.reverb", "fx.space", "fx.halo", "fx.lapidary" })
             S (juce::String ("While playing: ") + id + " on a track, its editor open, running in 64-bit", [this, id]
                {
                    playLooping();
@@ -2729,7 +2855,7 @@ private:
             }
     }
 
-    /** View > RME TotalMix FX against a stand-in TotalMix: connecting, zero-latency monitoring
+    /** Window > RME TotalMix FX against a stand-in TotalMix: connecting, zero-latency monitoring
         following the arm button (and putting everything back), and a control room button. */
     void buildTotalMixSteps()
     {
@@ -3619,7 +3745,7 @@ private:
                mc.placeMixer();
            },
            [this] { return classicKnobsProblem(); }, 1200);
-        S ("Classic Console, docked, at View > Text Size > Largest: the knobs still show", [this]
+        S ("Classic Console, docked, at Window > Text Size > Largest: the knobs still show", [this]
            {
                textStepBefore = tonkori::ui::textScaleStep();
                mc.setTextSizeStep (3);
@@ -3756,6 +3882,7 @@ private:
                },
                [] { return juce::String(); }, 300);
         }
+       #include "RobotLapidary.inc"
     }
     te::EditItemID shotMidiClip;
 
@@ -4221,6 +4348,10 @@ private:
     int bufferBefore = 0, bufferMixingSeen = 0;
 
     bool cancelProgress = false;      // press Cancel on any progress window that appears
+    juce::File wrOpen, wrBack, wrStems;   // a session to open while a job's progress window is up (see handleModal)
+    bool wrOpened = false, wrSameDuring = true;
+    te::Edit* wrEditBefore = nullptr;
+    juce::String wrDuring;
     int progressCancels = 0;
     juce::Component* cancelledModal = nullptr;   // the progress window Cancel was last pressed on (pressed once)
     double lastCancelAt = 0.0;        // when (ms) Cancel was last pressed on a progress window
@@ -5281,13 +5412,16 @@ private:
         buildRightClickSteps();
         buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
         buildStabilitySteps();                          // lane D: a fader drag undone and redone (RobotStability.inc)
+        buildFaderKeepsSteps();                         // a fader dragged while playing stays, and is saved (RobotFadersKeep.inc)
         #include "RobotSpeech.inc"
         #include "RobotVideo.inc"
         #include "RobotFoldown.inc"
+        #include "RobotImmersiveHeadphones.inc"       // lane D: the monitor section's Headphones output
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
     #include "RobotMidiControl.inc"
     #include "RobotStability.inc"
+    #include "RobotFadersKeep.inc"
     #include "RobotImmersiveStems.inc"
 
     // build 49: the menus a right-click opens, on every surface, and an item chosen from each as a person would
@@ -5475,7 +5609,7 @@ private:
                return gridLumaDim >= 0 && gridLumaBright > gridLumaDim && kept && back ? juce::String()
                     : "contrast dim " + juce::String (gridLumaDim, 5) + ", bright " + juce::String (gridLumaBright, 5) + (kept ? "" : ", not kept") + (back ? "" : ", not back to standard");
            }, 600);
-        S ("View > Measure Loudness (Live Re-render): the mix is measured with no file written, and the figure is shown", [this]
+        S ("Window > Measure Loudness (Live Re-render): the mix is measured with no file written, and the figure is shown", [this]
            {
                liveFilesBefore = audioFolderCount();
                invoke (Cmd::liveLoudness);
@@ -6090,7 +6224,7 @@ private:
                edit()->getTransport().stop (false, true);
                juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
                const auto now = tonkori::autosnap::pointsOf (vol->getCurve());
-               invoke (Cmd::autoModeTouch);
+               invoke (Cmd::autoModeRead);         // back to the session's default, Read (faders keep what is set)
                return now == asBefore ? juce::String() : "the lane went from " + juce::String ((int) asBefore.size()) + " to " + juce::String ((int) now.size()) + " points or moved";
            }, 700);
         S ("Transport > Automation Snapshots > Take Automation Snapshot (its dialog answered): one version in the list", [this]
@@ -6464,7 +6598,7 @@ private:
         #include "RobotImmersivePanner.inc"
         #include "RobotPresets.inc"
         #include "RobotMiniatures.inc"
-        S ("Window > Tonkori Immersive Monitor: 5.1.4 chosen, speaker 1 trimmed -3 dB; Undo puts the trim back", [this]
+        S ("Track > Tonkori Immersive > Tonkori Immersive Monitor: 5.1.4 chosen, speaker 1 trimmed -3 dB; Undo puts the trim back", [this]
            {
                invoke (Cmd::immMonitor);
                auto p = allById ("immersive.monitor");
@@ -6879,6 +7013,7 @@ private:
         if (problem.isEmpty()) ++passes; else ++failures;
         ++stepIndex;
         stepStarted = false;
+        shown.reset();          // a right-click menu lives for its step only: its actions hold the session's tracks
     }
 };
 

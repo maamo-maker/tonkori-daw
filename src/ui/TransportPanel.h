@@ -6,7 +6,7 @@
 #include "Material.h"
 #include "ViewState.h"
 
-/*  The floating transport (View > Floating Transport): a large counter in timecode, bars|beats,
+/*  The floating transport (Window > Floating Transport): a large counter in timecode, bars|beats,
     both, or min:sec, and the transport's buttons. Click the counter for the next display,
     right-click to choose one, double-click to type a position to go to. The text scales with the
     window, so it can be read across a room. */

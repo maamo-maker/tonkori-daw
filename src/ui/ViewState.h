@@ -88,7 +88,7 @@ namespace tonkori::ui
         // Panels
         bool showInspector = true;
         bool showMixer = false;
-        bool consoleView = false;   // View > Classic Console: long strips with EQ and dynamics modules
+        bool consoleView = false;   // Window > Classic Console: long strips with EQ and dynamics modules
         /** The tracks the session had when it was opened. The console gives its modules to a track the mixer shows for
             the first time only if it was added after that: opening a session never changes it (run 177: a session
             reopened with modules added at the head of tracks that had none when it was saved). Switching the console
@@ -121,6 +121,7 @@ namespace tonkori::ui
         std::function<void (te::AudioClipBase&, te::AudioClipBase&)> onOpenCrossfade;
         /** Runs a menu command by its name (the names in the menu bar), e.g. "Crossfade Editor...". */
         std::function<void (const juce::String& commandName)> runCommand;
+        std::function<void (const juce::String& message)> say;             // a line on the status bar
 
         /** Warp actions on an audio clip (the clip menu's): 61 follow session tempo, 62 markers at transients,
             63 quantize to grid, 65 clear, 66 quantize halfway. Set by the arrange view. */
