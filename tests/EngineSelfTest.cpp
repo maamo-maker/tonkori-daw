@@ -657,6 +657,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
+#include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1289,6 +1290,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[166] A fader keeps what you set: a session plays automation back and writes none until a mode is chosen" << std::endl;
                 faderkeepstest::tests (engine, dir);
+            }
+            if (all || only.contains ("167"))
+            {
+                std::cout << "[167] What must wait for a job behind its progress window does (a session opened during an export)" << std::endl;
+                jobwaittest::tests();
             }
         };
         if (! only.isEmpty())
