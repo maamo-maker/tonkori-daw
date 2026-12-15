@@ -657,6 +657,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
+#include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
 #include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
 #include "AiWhereTests.inc"               // Claude, Phase 3: the conversation kept with the session, Ask Claude about this (group 212)
@@ -1292,6 +1293,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[166] A fader keeps what you set: a session plays automation back and writes none until a mode is chosen" << std::endl;
                 faderkeepstest::tests (engine, dir);
+            }
+            if (all || only.contains ("167"))
+            {
+                std::cout << "[167] What must wait for a job behind its progress window does (a session opened during an export)" << std::endl;
+                jobwaittest::tests();
             }
             if (all || only.contains ("210"))
             {

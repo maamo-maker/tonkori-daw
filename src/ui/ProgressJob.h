@@ -17,6 +17,22 @@ namespace tonkori
         return mm != nullptr && mm->hasStopMessageBeenSent();
     }
 
+    /** How many jobs are running behind a progress window right now. Their windows keep the message loop going, so
+        anything can happen meanwhile (a menu command, a file opened from the Finder, the robot's next step), yet the
+        job still holds the session: opening another then frees what the job is using (chaos run 251: Export Stems).
+        What must wait for the jobs checks jobRunning(), and afterJobs() runs when the last one ends. */
+    inline int& jobDepth() { static int n = 0; return n; }
+    inline bool jobRunning() { return jobDepth() > 0; }
+    inline std::function<void()>& afterJobs() { static std::function<void()> f; return f; }
+
+    struct JobScope
+    {
+        JobScope()  { ++jobDepth(); }
+        ~JobScope() { if (--jobDepth() == 0 && afterJobs()) afterJobs()(); }
+        JobScope (const JobScope&) = delete;
+        JobScope& operator= (const JobScope&) = delete;
+    };
+
     /** Runs a ThreadWithProgressWindow job and records whether it was cancelled. True if it ran to its end.
         Not started once the app is quitting: after JUCE's quit message the message loop handles nothing, so the job's
         window could never close and its loop would spin for good (a quit, then an export whose file dialog finished
@@ -24,6 +40,7 @@ namespace tonkori
     inline bool runCancellable (juce::ThreadWithProgressWindow& job)
     {
         if (appIsQuitting()) { progressCancelledFlag() = true; return false; }
+        JobScope running;
         const bool finished = job.runThread();
         progressCancelledFlag() = ! finished;
         return finished;

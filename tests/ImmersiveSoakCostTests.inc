@@ -189,7 +189,15 @@ namespace immersivesoakcosttest
                 const double us = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0) * 1.0e6 / calls;
                 return sink > 1.0e300 ? 0.0 : us;
             };
-            const double full = cost (true), fast = cost (false);
+            // the fastest of seven, interleaved, as group 79's comparison does: on a shared runner another process can
+            // take the core in the middle of one timing, which only ever adds time (#68's run 264 read 4.6 times less
+            // from one timing of each, where #31's runs read 8.3 and 10.2), so each path's fastest timing is its cost
+            double full = 1.0e30, fast = 1.0e30;
+            for (int rep = 0; rep < 7; ++rep)
+            {
+                full = std::min (full, cost (true));
+                fast = std::min (fast, cost (false));
+            }
             std::cout << "        a polar object a little inside the sphere, one render: " << juce::String (fast, 2) << " us (phase 2: " << juce::String (full, 2) << " us)" << std::endl;
             check (fast * 5.0 <= full, "Immersive object cost: an object a little inside the sphere renders at a fifth of phase 2's cost at most ("
                                        + juce::String (full / std::max (1e-9, fast), 1) + " times less)");
