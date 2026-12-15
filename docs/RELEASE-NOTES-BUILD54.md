@@ -35,7 +35,7 @@ Build 53's fixes (lane D's Conform, fader undo and MTC timing) are carried.
 1. Select an object track (Track > Tonkori Immersive > Make Object), then Track > Tonkori Immersive > Panner...: drag the handle in the Top view; tick Snap to Speakers and drag near a speaker; Edit > Undo.
 2. Select a few bars (a time selection), then Orbit..., 1 turn, Write; press Play and watch the handle go round.
 3. Set Automation to Latch, press Play and drag the handle: the movement is recorded into the X, Y and Z lanes.
-4. Window > Tonkori Immersive Monitor, choose 7.1.4.
+4. Track > Tonkori Immersive > Tonkori Immersive Monitor, choose 7.1.4.
 5. Window > Tonkori Immersive Monitor Section, choose "2.0 (fold-down)", switch Bass management on; double-click a gain to edit it, then Undo.
 6. Solo a speaker; Clear Solo.
 7. On the "Tonkori Immersive" track (the speaker bus), Plug-ins > Insert Plug-in..., "Binaural"; listen on headphones. In its window, Import Personal HRTF... reads your own SOFA file.

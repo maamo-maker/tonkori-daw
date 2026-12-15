@@ -498,7 +498,9 @@ namespace tonkori::fx
             {
                 for (int t = 0; t < ms; t += 5)
                 {
-                    if (! building.load() && ! buildRequested.load() && (current != nullptr || pending.load() != nullptr)) return true;
+                    // the request first: run() marks itself building before it takes a request, so a request read as gone
+                    // means building is already true, until the engine is pending
+                    if (! buildRequested.load() && ! building.load() && (current != nullptr || pending.load() != nullptr)) return true;
                     juce::Thread::sleep (5);
                 }
                 return false;
@@ -518,6 +520,8 @@ namespace tonkori::fx
             std::vector<std::vector<double>> scratch;
             std::vector<double> wetL, wetR, tmp;
             float fadeIn = 1.0f;
+            bool quiet = true;                                            // audio thread's: the last block was silent, in and out
+            static constexpr double quietBelow = 1.0e-7;                  // -140 dBFS
             juce::CriticalSection statusLock;
             juce::String statusText { "Preparing..." };
             std::vector<float> shownEnvelope;
@@ -570,8 +574,9 @@ namespace tonkori::fx
                     if (threadShouldExit()) break;
                     if (libraryRequested.exchange (false)) writeLibrary();
                     if (saveRequested.exchange (false)) saveResponse();
-                    if (! buildRequested.exchange (false) || preparedRate <= 0) continue;
-                    building = true;
+                    if (! buildRequested.load() || preparedRate <= 0) continue;
+                    building = true;                    // before the request is taken: waitForEngine never sees neither
+                    buildRequested = false;
                     build();
                     building = false;
                 }
@@ -684,17 +689,22 @@ namespace tonkori::fx
                 {
                     if (retired.load() == nullptr) retired = current.release();
                     current.reset (next);
-                    fadeIn = 0.0f;
+                    // fade the new response in over 20 ms only if something was sounding: with silence before it there is
+                    // nothing to cross from, and a fade would only take the level off the start of the next sound
+                    fadeIn = quiet ? 1.0f : 0.0f;
                 }
                 setFilters();
                 const int n = io.getNumSamples(), ch = io.getNumChannels();
                 double* L = io.getWritePointer (0);
                 double* R = ch > 1 ? io.getWritePointer (1) : nullptr;
+                double inPeak = 0;
+                for (int i = 0; i < n; ++i) inPeak = std::max (inPeak, std::max (std::abs (L[i]), R != nullptr ? std::abs (R[i]) : 0.0));
                 if ((int) wetL.size() < n) { wetL.resize ((size_t) n); wetR.resize ((size_t) n); tmp.resize ((size_t) n); }
                 const double mix = p.at ("mix")->load() * 0.01, width = p.at ("width")->load() * 0.01;
                 if (current == nullptr || current->paths.size() < 2)
                 {
                     for (int i = 0; i < n; ++i) { L[i] *= 1.0 - mix; if (R) R[i] *= 1.0 - mix; }
+                    quiet = inPeak < quietBelow;
                     return;
                 }
                 auto& pa = current->paths;
@@ -714,6 +724,7 @@ namespace tonkori::fx
                     pa[1]->process (inR, wetR.data(), n);
                 }
                 const float step = 1.0f / (float) juce::jmax (1.0, current->rate * 0.02);
+                double wetPeak = 0;
                 for (int i = 0; i < n; ++i)
                 {
                     double wl = wetL[(size_t) i], wr = wetR[(size_t) i];
@@ -721,11 +732,13 @@ namespace tonkori::fx
                     wl = m + sd; wr = m - sd;
                     for (auto& f : filters[0]) wl = f.process (wl);
                     for (auto& f : filters[1]) wr = f.process (wr);
+                    wetPeak = std::max (wetPeak, std::max (std::abs (wl), std::abs (wr)));
                     const double fi = fadeIn;
                     if (fadeIn < 1.0f) fadeIn = juce::jmin (1.0f, fadeIn + step);
                     L[i] = L[i] * (1.0 - mix) + wl * mix * fi;
                     if (R != nullptr) R[i] = R[i] * (1.0 - mix) + wr * mix * fi;
                 }
+                quiet = std::max (inPeak, wetPeak) < quietBelow;
             }
         };
 

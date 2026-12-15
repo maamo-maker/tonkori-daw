@@ -28,6 +28,7 @@
 #include "../model/Routing.h"
 #include "../model/Groups.h"
 #include "../model/ParamUndo.h"
+#include "../model/AutoModes.h"
 
 namespace tonkori::ui
 {
@@ -419,7 +420,13 @@ public:
             vs.edit.getUndoManager().beginNewTransaction ("Volume");
             if (auto* vp = track ? track->getVolumePlugin() : nullptr) volumeGesture.begin (*vp->volParam);
         };
-        volume.onDragEnd = [this] { volumeGesture.end (vs.edit.getUndoManager()); };
+        volume.onDragEnd = [this]
+        {
+            volumeGesture.end (vs.edit.getUndoManager());
+            // with the session stopped, a level its lane will take back on playback: say so (model/AutoModes.h)
+            if (auto* vp = track ? track->getVolumePlugin() : nullptr; vp != nullptr && vs.say && ! vs.edit.getTransport().isPlaying())
+                if (const auto m = tonkori::automodes::followsLane (*track, *vp->volParam); m.isNotEmpty()) vs.say (m);
+        };
         volume.onValueChange = [this]
         {
             if (auto* vp = track ? track->getVolumePlugin() : nullptr)

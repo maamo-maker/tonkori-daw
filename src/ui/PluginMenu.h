@@ -426,7 +426,7 @@ namespace tonkori::ui
             if (plugin == nullptr) return;
             const float cpuNow = (float) plugin->getCpuUsage();
             if (plugin->isEnabled() != enabled || pluginWindowShowing (*plugin) != showing || slotName (*plugin) != name
-                 || plugin->isFrozen() != frozen || std::abs (cpuNow - cpu) > 0.003f)
+                 || plugin->isFrozen() != frozen || std::abs (cpuNow - cpu) > 0.003f || dryWetNow() != dryWet)
             {
                 remember();
                 repaint();
@@ -440,7 +440,7 @@ namespace tonkori::ui
                 // the mixer's insert well (Build 67): the name, grey when bypassed or frozen; lit along its top while
                 // its window is open
                 const auto& p = desk::current();
-                const auto label = frozen ? name + " (frozen)" : name;
+                const auto label = (frozen ? name + " (frozen)" : name) + dryWetText();
                 desk::paintInsert (g, getLocalBounds().toFloat(), label, enabled && ! frozen, false, p);
                 if (showing)
                 {
@@ -499,6 +499,17 @@ namespace tonkori::ui
                 text.setLeft (juce::roundToInt (e.getRight()) + 4);
                 g.setColour (ink);
             }
+            if (dryWet < 0.995f)
+            {
+                // Dry/Wet below 100%: its percentage at the slot's right end, so the blend is seen from the mixer
+                const auto pct = juce::String (juce::roundToInt (dryWet * 100.0f)) + "%";
+                g.setFont (tonkori::ui::font (chip ? 10.0f : 10.5f));
+                const int w = juce::roundToInt (juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), pct)) + 4;
+                g.setColour (ink.withMultipliedAlpha (0.8f));
+                g.drawText (pct, text.removeFromRight (w), juce::Justification::centredRight, false);
+                g.setColour (ink);
+                g.setFont (tonkori::ui::font (chip ? 10.5f : 11.0f, enabled && ! frozen));
+            }
             g.drawFittedText (frozen ? name + " (frozen)" : name, text, juce::Justification::centredLeft, 1, 0.72f);     // long plug-in names squeeze before they cut
 
             // its share of the audio deadline, as a line along the foot: full width at 25 %
@@ -542,7 +553,25 @@ namespace tonkori::ui
     private:
         te::Plugin::Ptr plugin;
         bool chip = false, enabled = true, showing = false, frozen = false;
-        float cpu = 0.0f;
+        float cpu = 0.0f, dryWet = 1.0f;
+
+        /** The effect's Dry/Wet now (1 when it has none). */
+        float dryWetNow() const
+        {
+            if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get()); ext != nullptr && ext->hasDryWet() && ext->dryWetMix != nullptr)
+                return ext->dryWetMix->getCurrentValue();
+            return 1.0f;
+        }
+        juce::String dryWetText() const
+        {
+            return dryWet < 0.995f ? "  " + juce::String (juce::roundToInt (dryWet * 100.0f)) + "%" : juce::String();
+        }
+
+    public:
+        /** The Dry/Wet the slot shows (for the robot). */
+        float shownDryWet() const { return dryWet; }
+
+    private:
         juce::String name;
         void (*emblem) (juce::Graphics&, juce::Rectangle<float>, juce::Colour) = nullptr;
 
@@ -554,6 +583,7 @@ namespace tonkori::ui
 
         void remember()
         {
+            dryWet = dryWetNow();
             enabled = plugin->isEnabled();
             showing = pluginWindowShowing (*plugin);
             name = slotName (*plugin);

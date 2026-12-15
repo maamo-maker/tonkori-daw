@@ -1,0 +1,111 @@
+{
+  "manufacturer": "SOYUZ Microphones",
+  "model": "017 FET",
+
+  "classification": {
+    "microphone_category": "large_diaphragm_condenser",
+    "transducer_type": "condenser",
+    "electronics_type": "FET",
+    "intended_market_segment": "professional_studio"
+  },
+
+  "capsule_system": {
+    "interchangeable": true,
+    "available_polar_patterns": [
+      "cardioid"
+    ]
+  },
+
+  "design_and_components": {
+    "capsule": {
+      "model": "S17",
+      "diaphragm_diameter_mm": 34,
+      "diaphragm_coating": "gold_sputtered"
+    },
+    "disclaimer": "Design and component information is provided as published product information."
+  },
+
+  "sensitivity": {
+    "value_mv_pa": 38,
+    "disclaimer": "Sensitivity value is provided as a published specification."
+  },
+
+  "frequency_response": {
+    "data_type": "relative_frequency_response",
+    "variants": [
+      "cardioid"
+    ],
+    "format": [
+      "csv",
+      "png"
+    ],
+    "published_frequency_range_hz": {
+      "min": 20,
+      "max": 20000
+    },
+    "disclaimer": "Provided as relative reference data; not a performance ranking."
+  },
+
+  "electrical_specifications": {
+    "output_impedance_ohm": 200,
+    "self_noise_dba": 18,
+    "max_spl_db": 140,
+    "powering": {
+      "phantom_power": "48V"
+    },
+    "disclaimer": "Electrical specifications are provided as published specifications."
+  },
+
+  "physical_specifications": {
+    "dimensions_mm": {
+      "length": 226,
+      "diameter": 55
+    },
+    "weight_g": 930,
+    "disclaimer": "Physical specifications are provided as published specifications."
+  },
+
+  "contextual_applicability": {
+    "common_professional_usage": [
+      "lead_vocals",
+      "backing_vocals",
+      "acoustic_guitar",
+      "piano",
+      "strings",
+      "room_ambience"
+    ],
+    "recording_distance_typical": "close_to_medium",
+    "environment_assumptions": [
+      "studio",
+      "controlled_acoustic_space"
+    ],
+    "disclaimer": "Usage tags describe commonly observed professional contexts and do not constitute usage recommendations."
+  },
+
+  "descriptive_tags": {
+    "category": "manufacturer_descriptors",
+    "scope": "subjective_non_quantitative",
+    "terms": [
+      "detailed",
+      "balanced",
+      "focused_midrange",
+      "clear_transients"
+    ],
+    "disclaimer": "Descriptive terms reflect qualitative descriptors commonly used in professional contexts and are not direct measurement results."
+  },
+
+  "signal_chain_considerations": {
+    "requires_phantom_power": "48V",
+    "recommended_preamp_quality": "professional",
+    "sensitivity_to_room_reflections": "moderate_to_high",
+    "disclaimer": "Signal chain considerations are contextual guidance and not measurement results."
+  },
+
+  "origin": {
+    "country": "Russia"
+  },
+
+  "lifecycle": {
+    "release_status": "production_model"
+  }
+}

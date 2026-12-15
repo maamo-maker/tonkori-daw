@@ -17,11 +17,22 @@ namespace tonkori::automation
         return (p.getPlugin() != nullptr ? p.getPlugin()->itemID.toString() : juce::String()) + "/" + p.paramID;
     }
 
-    /** Parameters a person automates: not a VCA's hidden gain stage (build 50), which follows its VCA's lane. */
+    /** The engine's older pair of dry and wet levels, which every effect's Dry/Wet replaces (the owner, 14 Dec). */
+    inline bool isOldDryWetPair (const te::AutomatableParameter& p) { return p.paramID == "dry level" || p.paramID == "wet level"; }
+
+    /** Parameters a person automates: not a VCA's hidden gain stage (build 50), which follows its VCA's lane, and not
+        the engine's older dry and wet levels (each effect's Dry/Wet is the one to use). */
     inline bool isOwn (const te::AutomatableParameter& p)
     {
         auto* pl = p.getPlugin();
-        return pl == nullptr || ! pl->state.hasProperty ("tkVcaGain");
+        return (pl == nullptr || ! pl->state.hasProperty ("tkVcaGain")) && ! isOldDryWetPair (p);
+    }
+
+    /** An effect's Dry/Wet (engine patch 0023), if it has one. */
+    inline te::AutomatableParameter* dryWetOf (te::Plugin& p)
+    {
+        if (auto* ext = dynamic_cast<te::ExternalPlugin*> (&p); ext != nullptr && ext->hasDryWet()) return ext->dryWetMix.get();
+        return nullptr;
     }
 
     inline juce::Array<te::AutomatableParameter*> ownParams (te::Track& t)
@@ -335,7 +346,7 @@ namespace tonkori::automation
     /** Edit > Automation Moves with Clips (on unless turned off; kept in the app's settings by the app). */
     inline bool& followsClips() { static bool on = true; return on; }
 
-    /** View > Envelopes on Clips: a track whose lanes are folded shows its first lane over its clips. */
+    /** Transport > Envelopes on Clips: a track whose lanes are folded shows its first lane over its clips. */
     inline bool& onClips() { static bool on = true; return on; }
 
     /** Automation that goes with a clip: the points of 'from' (on 'src') land 'by' later (on 'dst', which may be the
