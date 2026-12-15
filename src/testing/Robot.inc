@@ -1644,6 +1644,21 @@ private:
                            if (! in.contains (menuName))
                                wrong.addIfNotAlreadyThere (f.getFileName() + ": \"" + menuName + " > " + item + "\" is in " + in.joinIntoString (" and "));
                        }
+                       // and "Capture a Space (View menu, ...)": the item named just before the bracket
+                       for (int at = text.indexOf ("(" + menuName + " menu"); at >= 0; at = text.indexOf (at + 1, "(" + menuName + " menu"))
+                       {
+                           const auto before = text.substring (juce::jmax (0, at - 60), at).trimEnd();
+                           juce::String item;
+                           for (auto& [name, menus] : menusOf)
+                               if (before.endsWith (name) && name.length() > item.length()
+                                   && ! juce::CharacterFunctions::isLetterOrDigit (before[before.length() - name.length() - 1]))
+                                   item = name;
+                           if (item.isEmpty()) continue;
+                           ++checked;
+                           const auto& in = menusOf[item];
+                           if (! in.contains (menuName))
+                               wrong.addIfNotAlreadyThere (f.getFileName() + ": \"" + item + " (" + menuName + " menu\" is in " + in.joinIntoString (" and "));
+                       }
                    }
                }
                log ("    " + juce::String (checked) + " menu paths checked in " + juce::String (docs.size()) + " files");
