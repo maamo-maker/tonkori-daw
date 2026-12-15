@@ -356,11 +356,16 @@ namespace tonkori::ui
         /** Right-click: this instead of the slider's own handling (which would move it to the click). */
         std::function<void (const juce::MouseEvent&)> onRightClick;
 
+        /** When set, a Shift-drag moves the value this much for each point of travel (the mixer's faders: 0.05 dB). */
+        double shiftFineStep = 0.0;
+
         void mouseDown (const juce::MouseEvent& e) override
         {
             rightClicked = e.mods.isPopupMenu() && onRightClick != nullptr;
             if (rightClicked) { onRightClick (e); return; }
             fineStep = isEnabled() && e.mods.isLeftButtonDown() ? stepFor (e.mods) : 0.0;
+            shiftFine = fineStep <= 0.0 && shiftFineStep > 0.0 && isEnabled() && e.mods.isLeftButtonDown() && e.mods.isShiftDown();
+            if (shiftFine) fineStep = shiftFineStep;
             if (fineStep <= 0.0) { juce::Slider::mouseDown (e); return; }
             startValue = getValue();
             startPos = e.position;
@@ -373,13 +378,13 @@ namespace tonkori::ui
             if (rightClicked) return;
             if (fineStep <= 0.0) { juce::Slider::mouseDrag (e); return; }
             // the step can change mid-drag (press or let go of Command); the value carries on from where it is
-            const double now = stepFor (e.mods);
+            const double now = shiftFine ? shiftFineStep : stepFor (e.mods);
             if (now > 0.0 && now != fineStep) { startValue = getValue(); startPos = e.position; fineStep = now; }
             const auto d = e.position - startPos;
             const bool horizontal = getSliderStyle() == LinearHorizontal || getSliderStyle() == LinearBar;
             const bool vertical = getSliderStyle() == LinearVertical || getSliderStyle() == LinearBarVertical;
             const float travel = horizontal ? d.x : vertical ? -d.y : d.x - d.y;
-            const double steps = std::trunc (travel / pixelsPerStep);
+            const double steps = std::trunc (travel / (shiftFine ? 1.0f : pixelsPerStep));
             setValue (startValue + steps * fineStep, juce::sendNotificationSync);
             showReadout();
         }
@@ -389,6 +394,7 @@ namespace tonkori::ui
             if (rightClicked) { rightClicked = false; return; }
             if (fineStep <= 0.0) { juce::Slider::mouseUp (e); return; }
             fineStep = 0.0;
+            shiftFine = false;
             notification = nullptr;
             readout = nullptr;
         }
@@ -403,7 +409,7 @@ namespace tonkori::ui
 
     private:
         double fineStep = 0.0, startValue = 0.0;
-        bool rightClicked = false;
+        bool rightClicked = false, shiftFine = false;
         juce::Point<float> startPos;
         std::unique_ptr<juce::Slider::ScopedDragNotification> notification;
 
@@ -434,10 +440,10 @@ namespace tonkori::ui
                 top->addAndMakeVisible (*readout);
             }
             const double v = getValue();
-            const int decimals = fineStep < 0.05 ? 2 : 1;
+            const int decimals = fineStep < 0.1 ? 2 : 1;
             readout->text = getTextFromValue (v);
             if (readout->text.isEmpty() || readout->text == juce::String (v)) readout->text = juce::String (v, decimals);
-            readout->text << (fineStep < 0.05 ? "   0.01" : "   0.1");
+            readout->text << "   " << juce::String (fineStep, fineStep < 0.1 ? 2 : 1);
             const auto at = top->getLocalArea (this, getLocalBounds());
             const int w = juce::jmax (90, readout->text.length() * 7 + 12);
             readout->setBounds (juce::Rectangle<int> (w, 18).withCentre ({ at.getCentreX(), at.getY() - 12 }).constrainedWithin (top->getLocalBounds()));

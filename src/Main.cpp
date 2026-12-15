@@ -43,7 +43,19 @@ public:
         }
 
         tonkori::testing::robotOptions().parse (getCommandLineParameterArray());
+        // the loading image (src/ui/Splash.h): up while the main window is built, then it fades
+        if (tonkori::ui::splash::shouldShow (tonkori::testing::robotActive()))
+        {
+            splashWindow = std::make_unique<tonkori::ui::splash::Window> (true, tonkori::ui::splash::versionLine (ProjectInfo::versionString, tonkori::build::number()));
+            tonkori::ui::splash::current() = splashWindow.get();
+        }
         mainWindow = std::make_unique<MainWindow> (*this);
+        if (splashWindow != nullptr)
+        {
+            splashWindow->onGone = [this] { juce::MessageManager::callAsync ([this] { tonkori::ui::splash::current() = nullptr; splashWindow = nullptr; }); };
+            splashWindow->toFront (false);
+            splashWindow->finish();
+        }
         if (! tonkori::testing::robotActive()) importFromCommandLine (commandLine);
     }
 
@@ -71,7 +83,7 @@ public:
         }
     }
 
-    void shutdown() override { mainWindow = nullptr; helper = nullptr; }
+    void shutdown() override { tonkori::ui::splash::current() = nullptr; splashWindow = nullptr; mainWindow = nullptr; helper = nullptr; }
 
     void systemRequestedQuit() override
     {
@@ -143,6 +155,7 @@ private:
     };
 
     std::unique_ptr<MainWindow> mainWindow;
+    std::unique_ptr<tonkori::ui::splash::Window> splashWindow;   // the loading image, until it has faded
     std::unique_ptr<tonkori::sandbox::Worker> helper;          // when this copy hosts a plug-in for another
 };
 

@@ -55,16 +55,6 @@ namespace tonkori::fx
 
             std::unique_ptr<juce::Component> createPanel() override;
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "CD master (16 bit, moderate shaping)", { { "bits", 3 }, { "shape", 3 } } },
-                    { "CD master (16 bit, strong shaping)", { { "bits", 3 }, { "shape", 4 } } },
-                    { "16 bit, flat TPDF (for further processing)", { { "bits", 3 }, { "shape", 1 } } },
-                    { "24 bit delivery (flat TPDF)", { { "bits", 0 }, { "shape", 1 } } },
-                };
-            }
-
         private:
             int numCh = 2, configured = -1;
             tonkori::dither::Quantiser q;

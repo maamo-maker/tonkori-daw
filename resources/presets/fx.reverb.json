@@ -1,0 +1,789 @@
+{
+  "plugin": "fx.reverb",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Vocal Booth",
+      "category": "Vocals",
+      "description": "A treated booth: air for a dry voice. Decay 0.25 s, pre-delay 2 ms. Set Mix first.",
+      "basis": "Room RT60 tables: studios under 0.3 s, homes 0.3 to 0.5 s, classrooms 0.6 s (ANSI S12.60)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 25,
+        "highMult": 0.7,
+        "early": 0,
+        "diffusion": 50,
+        "modulation": 5,
+        "lowCut": 100,
+        "decay": 0.25,
+        "predelay": 0.23
+      }
+    },
+    {
+      "name": "Small Studio Room",
+      "formerly": [
+        "Studio Room"
+      ],
+      "category": "Starting Points",
+      "description": "A small treated room: close and tight. Decay 0.35 s, pre-delay 4 ms. Set Mix first.",
+      "basis": "Room RT60 tables: studios under 0.3 s, homes 0.3 to 0.5 s, classrooms 0.6 s (ANSI S12.60)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 40,
+        "highMult": 0.7,
+        "early": 0,
+        "diffusion": 60,
+        "modulation": 8,
+        "decay": 0.35,
+        "predelay": 1.17
+      }
+    },
+    {
+      "name": "Drum Room",
+      "category": "Drums",
+      "description": "Strong early reflections, a tail clear of the next hit. Decay 0.7 s, pre-delay 5 ms. Set Mix first. Output −0.5 dB for headroom.",
+      "basis": "Drum rooms 0.4 to 1 s; snare plates 1 to 1.5 s (mixing practice)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 50,
+        "lowMult": 0.9,
+        "highMult": 0.55,
+        "early": 2,
+        "diffusion": 55,
+        "modulation": 5,
+        "decay": 0.7,
+        "predelay": 1.46,
+        "out": -0.5
+      }
+    },
+    {
+      "name": "Wooden Live Room",
+      "category": "Recording & Mics",
+      "description": "A wood-panelled live room for acoustic sources. Decay 0.9 s, pre-delay 8 ms. Set Mix first.",
+      "basis": "Room RT60 tables: studios under 0.3 s, homes 0.3 to 0.5 s, classrooms 0.6 s (ANSI S12.60)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 70,
+        "lowMult": 1.1,
+        "highMult": 0.65,
+        "early": 0,
+        "diffusion": 65,
+        "modulation": 10,
+        "decay": 0.9,
+        "predelay": 3.02
+      }
+    },
+    {
+      "name": "Tiled Room",
+      "category": "Starting Points",
+      "description": "Hard, bright surfaces close together. Decay 1.1 s, pre-delay 4 ms. Set Mix first. Output −0.5 dB for headroom.",
+      "basis": "Room RT60 tables: studios under 0.3 s, homes 0.3 to 0.5 s, classrooms 0.6 s (ANSI S12.60)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 45,
+        "lowMult": 1,
+        "highMult": 0.85,
+        "early": 2,
+        "diffusion": 45,
+        "modulation": 5,
+        "decay": 1.1,
+        "predelay": 0.81,
+        "out": -0.5
+      }
+    },
+    {
+      "name": "Early Ambience",
+      "formerly": [
+        "Ambience"
+      ],
+      "category": "Starting Points",
+      "description": "Early reflections, a trace of tail: depth without a room. Decay 0.3 s, pre-delay 2 ms. Set Mix first.",
+      "basis": "Ambience programmes, 100 ms to 1 s; early reflections set size and distance",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 30,
+        "highMult": 0.8,
+        "early": 3,
+        "late": -6,
+        "diffusion": 50,
+        "decay": 0.323,
+        "predelay": 0
+      }
+    },
+    {
+      "name": "Small Chamber",
+      "formerly": [
+        "Chamber"
+      ],
+      "category": "Vocals",
+      "description": "A small echo chamber: dense, smooth, slightly dark. Decay 1.3 s, pre-delay 10 ms. Set Mix first.",
+      "basis": "Studio echo chambers (1940s to 1950s), fed through a tape pre-delay",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 70,
+        "lowMult": 1.1,
+        "highMult": 0.6,
+        "early": -3,
+        "diffusion": 70,
+        "modulation": 20,
+        "decay": 1.3,
+        "predelay": 5.02
+      }
+    },
+    {
+      "name": "Tape-Fed Echo Chamber",
+      "category": "Vocals",
+      "description": "A chamber behind a tape pre-delay. Decay 1.8 s, pre-delay 62.5 ms, 1/32 at 120 BPM. Set Mix first.",
+      "basis": "Studio echo chambers (1940s to 1950s), fed through a tape pre-delay",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 90,
+        "lowMult": 1.1,
+        "highMult": 0.55,
+        "early": -4,
+        "diffusion": 75,
+        "modulation": 20,
+        "lowCut": 150,
+        "decay": 1.8,
+        "predelay": 56.1
+      }
+    },
+    {
+      "name": "Large Chamber",
+      "category": "Strings & Orchestral",
+      "description": "A large chamber for strings and backing vocals. Decay 2.4 s, pre-delay 15 ms. Set Mix first. Output −0.5 dB for headroom.",
+      "basis": "Studio echo chambers (1940s to 1950s), fed through a tape pre-delay",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 110,
+        "lowMult": 1.15,
+        "highMult": 0.5,
+        "early": -5,
+        "diffusion": 80,
+        "modulation": 20,
+        "decay": 2.4,
+        "predelay": 7.19,
+        "out": -0.5
+      }
+    },
+    {
+      "name": "Short Plate",
+      "category": "Drums",
+      "description": "A plate damped short. Decay 1.0 s, pre-delay 9 ms. Set Mix first.",
+      "basis": "Mechanical plate behaviour: no early reflections, dense at once, at most about 5 s at 500 Hz",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 30,
+        "lowMult": 0.8,
+        "highMult": 0.9,
+        "early": -60,
+        "diffusion": 100,
+        "modulation": 40,
+        "lowCut": 120,
+        "decay": 1.049,
+        "predelay": 0.48
+      }
+    },
+    {
+      "name": "Snare Plate",
+      "category": "Drums",
+      "description": "A bright plate for snare. Decay 1.2 s, pre-delay 10 ms. Set Mix first.",
+      "basis": "Drum rooms 0.4 to 1 s; snare plates 1 to 1.5 s (mixing practice)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 35,
+        "lowMult": 0.8,
+        "highMult": 0.9,
+        "early": -60,
+        "diffusion": 100,
+        "modulation": 35,
+        "lowCut": 150,
+        "decay": 1.31,
+        "predelay": 0
+      }
+    },
+    {
+      "name": "Classic Plate",
+      "formerly": [
+        "Plate"
+      ],
+      "category": "Vocals",
+      "description": "Neutral, instant, dense. Decay 2.0 s, pre-delay 12 ms. Set Mix first.",
+      "basis": "Mechanical plate behaviour: no early reflections, dense at once, at most about 5 s at 500 Hz",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 40,
+        "lowMult": 0.8,
+        "highMult": 0.85,
+        "early": -60,
+        "diffusion": 100,
+        "modulation": 45,
+        "lowCut": 120,
+        "decay": 2.119,
+        "predelay": 0.56
+      }
+    },
+    {
+      "name": "Vocal Plate",
+      "category": "Vocals",
+      "description": "Consonants land before the tail. Decay 1.8 s, pre-delay 31.25 ms, 1/64 at 120 BPM. Set Mix first.",
+      "basis": "Mechanical plate behaviour: no early reflections, dense at once, at most about 5 s at 500 Hz",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 45,
+        "lowMult": 0.7,
+        "highMult": 0.8,
+        "early": -60,
+        "diffusion": 100,
+        "modulation": 40,
+        "lowCut": 180,
+        "decay": 2.006,
+        "predelay": 18.33
+      }
+    },
+    {
+      "name": "Dark Plate",
+      "category": "Vocals",
+      "description": "A darker plate that sits behind the mix. Decay 2.2 s, pre-delay 20 ms. Set Mix first. Output −0.5 dB for headroom.",
+      "basis": "Mechanical plate behaviour: no early reflections, dense at once, at most about 5 s at 500 Hz",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 50,
+        "lowMult": 0.8,
+        "highMult": 0.45,
+        "early": -60,
+        "diffusion": 100,
+        "modulation": 40,
+        "lowCut": 120,
+        "highCut": 8000,
+        "decay": 2.382,
+        "predelay": 5.62,
+        "out": -0.5
+      }
+    },
+    {
+      "name": "Long Plate",
+      "category": "Keys & Synths",
+      "description": "Near the longest a real plate gives. Decay 3.5 s, pre-delay 20 ms. Set Mix first.",
+      "basis": "Mechanical plate behaviour: no early reflections, dense at once, at most about 5 s at 500 Hz",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 60,
+        "lowMult": 0.8,
+        "highMult": 0.7,
+        "early": -60,
+        "diffusion": 100,
+        "modulation": 45,
+        "lowCut": 120,
+        "decay": 3.726,
+        "predelay": 2.71
+      }
+    },
+    {
+      "name": "Chamber Music Hall",
+      "category": "Strings & Orchestral",
+      "description": "An intimate hall: first reflection within 20 ms. Decay 1.4 s, pre-delay 15 ms. Set Mix first.",
+      "basis": "Concert halls 1.8 to 2.2 s occupied; opera 1.3 to 1.6 s; chamber music 1.0 to 1.5 s (Beranek)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 100,
+        "lowMult": 1.2,
+        "highMult": 0.55,
+        "early": -4,
+        "diffusion": 80,
+        "modulation": 25,
+        "decay": 1.4,
+        "predelay": 7.9
+      }
+    },
+    {
+      "name": "Opera House",
+      "category": "Strings & Orchestral",
+      "description": "Drier than a concert hall, so words carry. Decay 1.5 s, pre-delay 18 ms. Set Mix first.",
+      "basis": "Concert halls 1.8 to 2.2 s occupied; opera 1.3 to 1.6 s; chamber music 1.0 to 1.5 s (Beranek)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 120,
+        "lowMult": 1.2,
+        "highMult": 0.5,
+        "early": -4,
+        "diffusion": 80,
+        "modulation": 25,
+        "decay": 1.5,
+        "predelay": 9.48
+      }
+    },
+    {
+      "name": "Concert Hall",
+      "category": "Strings & Orchestral",
+      "description": "A fine hall, full: longer in the bass. Decay 2.0 s, pre-delay 20 ms. Set Mix first.",
+      "basis": "Concert halls 1.8 to 2.2 s occupied; opera 1.3 to 1.6 s; chamber music 1.0 to 1.5 s (Beranek)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 140,
+        "lowMult": 1.3,
+        "highMult": 0.45,
+        "early": -6,
+        "diffusion": 80,
+        "modulation": 25,
+        "decay": 2,
+        "predelay": 10.06
+      }
+    },
+    {
+      "name": "Large Concert Hall",
+      "formerly": [
+        "Large Hall"
+      ],
+      "category": "Strings & Orchestral",
+      "description": "A larger hall for Romantic repertoire. Decay 2.2 s, pre-delay 25 ms. Set Mix first.",
+      "basis": "Concert halls 1.8 to 2.2 s occupied; opera 1.3 to 1.6 s; chamber music 1.0 to 1.5 s (Beranek)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 180,
+        "lowMult": 1.3,
+        "highMult": 0.45,
+        "early": -7,
+        "diffusion": 85,
+        "modulation": 25,
+        "decay": 2.2,
+        "predelay": 12.23
+      }
+    },
+    {
+      "name": "Empty Concert Hall",
+      "category": "Strings & Orchestral",
+      "description": "The hall at a rehearsal, no audience. Decay 3.0 s, pre-delay 20 ms. Set Mix first.",
+      "basis": "A hall's RT60 empty against full: 3.05 s and 2.0 s (Vienna, measured)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 140,
+        "lowMult": 1.3,
+        "highMult": 0.55,
+        "early": -6,
+        "diffusion": 80,
+        "modulation": 25,
+        "decay": 3,
+        "predelay": 10.06
+      }
+    },
+    {
+      "name": "Large Arena",
+      "category": "Creative",
+      "description": "Long and distant, its reflections late. Decay 2.75 s, pre-delay 40 ms. Set Mix first.",
+      "basis": "Arena RT60 2.75 s (criterion tables)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 220,
+        "lowMult": 1.2,
+        "highMult": 0.45,
+        "early": -8,
+        "diffusion": 85,
+        "modulation": 20,
+        "decay": 2.75,
+        "predelay": 24.38
+      }
+    },
+    {
+      "name": "Lecture Hall",
+      "category": "Post & Dialogue",
+      "description": "A hall built for speech. Decay 0.9 s, pre-delay 10 ms. Set Mix first.",
+      "basis": "Lecture halls 0.7 to 1.0 s (room-type tables)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 110,
+        "lowMult": 1.1,
+        "highMult": 0.6,
+        "early": -2,
+        "diffusion": 70,
+        "modulation": 15,
+        "decay": 0.9,
+        "predelay": 2.19
+      }
+    },
+    {
+      "name": "Parish Church",
+      "category": "Strings & Orchestral",
+      "description": "A church for music. Decay 2.5 s, pre-delay 30 ms. Set Mix first.",
+      "basis": "Churches and cathedrals: 2 to 10 s, first reflections after 50 ms",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 180,
+        "lowMult": 1.4,
+        "highMult": 0.45,
+        "early": -6,
+        "diffusion": 85,
+        "modulation": 20,
+        "decay": 2.418,
+        "predelay": 17.23
+      }
+    },
+    {
+      "name": "Stone Church",
+      "category": "Strings & Orchestral",
+      "description": "A large stone church. Decay 4.0 s, pre-delay 40 ms. Set Mix first.",
+      "basis": "Churches and cathedrals: 2 to 10 s, first reflections after 50 ms",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 220,
+        "lowMult": 1.4,
+        "highMult": 0.4,
+        "early": -8,
+        "diffusion": 90,
+        "modulation": 20,
+        "decay": 4,
+        "predelay": 24.38
+      }
+    },
+    {
+      "name": "Stone Cathedral",
+      "formerly": [
+        "Cathedral"
+      ],
+      "category": "Creative",
+      "description": "Past 6 s; first reflections after 50 ms. Decay 7.0 s, pre-delay 55 ms. Set Mix first.",
+      "basis": "Churches and cathedrals: 2 to 10 s, first reflections after 50 ms",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 250,
+        "lowMult": 1.5,
+        "highMult": 0.35,
+        "early": -10,
+        "diffusion": 90,
+        "modulation": 25,
+        "decay": 7,
+        "predelay": 37.25
+      }
+    },
+    {
+      "name": "Ballad Vocal Hall",
+      "category": "Vocals",
+      "description": "A ballad's 2 s hall. Decay 2.0 s, pre-delay 62.5 ms, 1/32 at 120 BPM. Set Mix first.",
+      "basis": "Pre-delay and decay timed to the tempo: a quarter note is 60000 / BPM ms",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 120,
+        "lowMult": 1.2,
+        "highMult": 0.5,
+        "early": -6,
+        "diffusion": 85,
+        "modulation": 30,
+        "lowCut": 150,
+        "decay": 2,
+        "predelay": 53.98
+      }
+    },
+    {
+      "name": "Anthem Vocal Hall",
+      "category": "Vocals",
+      "description": "A big chorus's long hall. Decay 4.5 s, pre-delay 62.5 ms, 1/32 at 120 BPM. Set Mix first.",
+      "basis": "Pre-delay and decay timed to the tempo: a quarter note is 60000 / BPM ms",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 200,
+        "lowMult": 1.2,
+        "highMult": 0.5,
+        "early": -8,
+        "diffusion": 90,
+        "modulation": 30,
+        "lowCut": 150,
+        "decay": 4.5,
+        "predelay": 48.29
+      }
+    },
+    {
+      "name": "Up-Tempo Room",
+      "category": "Drums",
+      "description": "Gone in two beats. Decay 1.0 s, pre-delay 31.25 ms, 1/64 at 120 BPM. Set Mix first.",
+      "basis": "Pre-delay and decay timed to the tempo: a quarter note is 60000 / BPM ms",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 60,
+        "lowMult": 1,
+        "highMult": 0.6,
+        "early": -2,
+        "diffusion": 70,
+        "modulation": 15,
+        "lowCut": 150,
+        "decay": 1.047,
+        "predelay": 27
+      }
+    },
+    {
+      "name": "One-Beat Tail",
+      "category": "Vocals",
+      "description": "Gone by the next beat: fast vocals, rap. Decay 0.5 s, pre-delay 31.25 ms, 1/64 at 120 BPM. Set Mix first.",
+      "basis": "Pre-delay and decay timed to the tempo: a quarter note is 60000 / BPM ms",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 45,
+        "lowMult": 1,
+        "highMult": 0.6,
+        "early": -2,
+        "diffusion": 70,
+        "modulation": 10,
+        "lowCut": 150,
+        "decay": 0.5,
+        "predelay": 28.06
+      }
+    },
+    {
+      "name": "One-Bar Hall",
+      "category": "Keys & Synths",
+      "description": "A one-bar tail; the dry stays in front. Decay 2.0 s, pre-delay 125 ms, 1/16 at 120 BPM. Set Mix first.",
+      "basis": "Pre-delay and decay timed to the tempo: a quarter note is 60000 / BPM ms",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 150,
+        "lowMult": 1.2,
+        "highMult": 0.5,
+        "early": -8,
+        "diffusion": 85,
+        "modulation": 25,
+        "lowCut": 150,
+        "decay": 2,
+        "predelay": 114.35
+      }
+    },
+    {
+      "name": "Car Interior",
+      "category": "Post & Dialogue",
+      "description": "Inside a car. Decay 0.1 s, pre-delay 1.5 ms. Set Mix first.",
+      "basis": "Dialogue rooms matched to the scene (ADR practice); room RT60 tables",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 20,
+        "lowMult": 1,
+        "highMult": 0.6,
+        "early": 0,
+        "diffusion": 40,
+        "modulation": 0,
+        "lowCut": 120,
+        "decay": 0.1,
+        "predelay": 0.08
+      }
+    },
+    {
+      "name": "Living Room",
+      "category": "Post & Dialogue",
+      "description": "A furnished living room. Decay 0.5 s, pre-delay 3 ms. Set Mix first.",
+      "basis": "Furnished living rooms 0.3 to 0.5 s (IOA surveys)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 40,
+        "lowMult": 1,
+        "highMult": 0.6,
+        "early": 0,
+        "diffusion": 60,
+        "modulation": 5,
+        "lowCut": 120,
+        "decay": 0.5,
+        "predelay": 0.17
+      }
+    },
+    {
+      "name": "Small Office",
+      "category": "Post & Dialogue",
+      "description": "An office or meeting room. Decay 0.6 s, pre-delay 4 ms. Set Mix first.",
+      "basis": "Meeting rooms 0.5 to 0.7 s (room-type tables)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 50,
+        "lowMult": 1,
+        "highMult": 0.65,
+        "early": 0,
+        "diffusion": 60,
+        "modulation": 5,
+        "lowCut": 120,
+        "decay": 0.6,
+        "predelay": 0.46
+      }
+    },
+    {
+      "name": "Bare Kitchen",
+      "category": "Post & Dialogue",
+      "description": "Hard surfaces: kitchen, bathroom, bare flat. Decay 0.8 s, pre-delay 3 ms. Set Mix first.",
+      "basis": "Dialogue rooms matched to the scene (ADR practice); room RT60 tables",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 40,
+        "lowMult": 1,
+        "highMult": 0.85,
+        "early": 1,
+        "diffusion": 50,
+        "modulation": 5,
+        "lowCut": 120,
+        "decay": 0.8,
+        "predelay": 0.17
+      }
+    },
+    {
+      "name": "Long Corridor",
+      "category": "Post & Dialogue",
+      "description": "A long hard corridor. Decay 2.0 s, pre-delay 6 ms. Set Mix first.",
+      "basis": "Corridors about 2 s (measured)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 80,
+        "lowMult": 1,
+        "highMult": 0.7,
+        "early": 0,
+        "diffusion": 45,
+        "modulation": 5,
+        "lowCut": 120,
+        "decay": 2,
+        "predelay": 0.31
+      }
+    },
+    {
+      "name": "Concrete Stairwell",
+      "category": "Post & Dialogue",
+      "description": "A concrete stairwell. Decay 2.5 s, pre-delay 5 ms. Set Mix first.",
+      "basis": "Dialogue rooms matched to the scene (ADR practice); room RT60 tables",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 70,
+        "lowMult": 1,
+        "highMult": 0.75,
+        "early": 1,
+        "diffusion": 50,
+        "modulation": 5,
+        "lowCut": 120,
+        "decay": 2.5,
+        "predelay": 0.02
+      }
+    },
+    {
+      "name": "Parking Garage",
+      "category": "Post & Dialogue",
+      "description": "An underground car park. Decay 3.0 s, pre-delay 12 ms. Set Mix first.",
+      "basis": "Parking basements about 3 s (measured)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 160,
+        "lowMult": 1,
+        "highMult": 0.6,
+        "early": -2,
+        "diffusion": 60,
+        "modulation": 5,
+        "lowCut": 120,
+        "decay": 3,
+        "predelay": 0.65
+      }
+    },
+    {
+      "name": "School Gymnasium",
+      "category": "Post & Dialogue",
+      "description": "A school gymnasium. Decay 1.6 s, pre-delay 15 ms. Set Mix first.",
+      "basis": "Gymnasiums 1.5 to 1.8 s (criterion tables)",
+      "tags": [
+        "reverb"
+      ],
+      "values": {
+        "size": 150,
+        "lowMult": 1.1,
+        "highMult": 0.6,
+        "early": -2,
+        "diffusion": 65,
+        "modulation": 10,
+        "lowCut": 120,
+        "decay": 1.6,
+        "predelay": 4.35
+      }
+    },
+    {
+      "name": "Infinite Freeze",
+      "formerly": [
+        "Infinite"
+      ],
+      "category": "Creative",
+      "description": "Holds what it hears: Freeze on, the tail neither decays nor takes new sound. Turn Freeze off to fill it.",
+      "basis": "Tonkori's original set",
+      "tags": [
+        "freeze",
+        "drone"
+      ],
+      "values": {
+        "size": 180,
+        "decay": 30,
+        "freeze": 1,
+        "modulation": 0,
+        "mix": 50
+      }
+    }
+  ]
+}

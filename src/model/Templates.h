@@ -65,7 +65,7 @@ namespace tonkori::templates
                 { "Timpani", 4, "Percussion Stem", 0, {}, { { "Reverb", -14 } } }, { "Percussion", 4, "Percussion Stem", 0, {}, { { "Reverb", -14 } } },
                 { "Harp", 5, "Keys and Harp Stem", 0, {}, { { "Reverb", -12 } } }, { "Piano and Celeste", 5, "Keys and Harp Stem", 0, {}, { { "Reverb", -14 } } },
                 { "Synths", 6, "Synths Stem" }, { "Pads", 6, "Synths Stem" }, { "Choir", 7, "Choir Stem", 0, {}, { { "Reverb", -12 } } } },
-              { { "dyn.limiter", "Broadcast: -2 dBTP" } },
+              { { "dyn.limiter", "Broadcast Ceiling -2 dBTP" } },
               { { 0.0, "1M1" }, { 60.0, "1M2" }, { 120.0, "1M3" }, { 300.0, "Reel 2: 2M1" } } },
 
             { "Recording Session",
@@ -99,17 +99,17 @@ namespace tonkori::templates
             { "Sound Design",
               "Layers by kind (ambience, Foley, hard effects, design, whooshes, sub) into effect stems, with a space, an echo and a tape echo on returns",
               120.0, tc::r24, 3600.0, -20.0f,
-              { { "Space", 3, { { "fx.space", nullptr } }, nullptr, true }, { "Echo", 6, { { "fx.echo", "Wide and dark" } }, nullptr, true },
-                { "Tape Echo", 6, { { "fx.echo", "Tape: worn and warm" } }, nullptr, true },
+              { { "Space", 3, { { "fx.space", nullptr } }, nullptr, true }, { "Echo", 6, { { "fx.echo", "Wide and Dark" } }, nullptr, true },
+                { "Tape Echo", 6, { { "fx.echo", "Worn Warm Tape" } }, nullptr, true },
                 { "Ambience Stem", 2 }, { "Foley Stem", 1 }, { "Effects Stem", 4 }, { "Design Stem", 6 } },
               { { "Ambience 1", 2, "Ambience Stem", 0, {}, { { "Space", -18 } } }, { "Ambience 2", 2, "Ambience Stem", 0, {}, { { "Space", -18 } } },
                 { "Foley Feet", 1, "Foley Stem", 0, {}, { { "Space", -20 } } }, { "Foley Props", 1, "Foley Stem", 0, {}, { { "Space", -20 } } },
                 { "Hard Effects 1", 4, "Effects Stem", 0, {}, { { "Space", -16 } } }, { "Hard Effects 2", 4, "Effects Stem", 0, {}, { { "Space", -16 } } },
-                { "Design 1", 6, "Design Stem", 0, { { "master.exciter", "Tape: all four, lightly" } }, { { "Echo", -14 } } },
+                { "Design 1", 6, "Design Stem", 0, { { "master.exciter", "Light Tape Sheen" } }, { { "Echo", -14 } } },
                 { "Design 2", 6, "Design Stem", 0, {}, { { "Tape Echo", -12 } } },
                 { "Whooshes", 6, "Design Stem", 0, {}, { { "Space", -12 }, { "Echo", -16 } } },
                 { "Sub", 9, "Effects Stem", 0, { { "strip.desk", nullptr } } } },
-              { { "dyn.limiter", "Safety on a bus" } }, { { 0.0, "Scene 1" } } },
+              { { "dyn.limiter", "Bus Safety Net" } }, { { 0.0, "Scene 1" } } },
 
             { "Symphonic Orchestra Recording",
               "Decca tree, outriggers, spots by section and the hall, each on its input, into stems by pickup; meters on the classical reference (-20 dBFS)",
@@ -129,25 +129,25 @@ namespace tonkori::templates
             { "Podcast / Dialogue",
               "Host, guests and a remote voice, each on a cleaned-up console channel, music and effects beneath; the master limited for streaming (-1 dBTP)",
               120.0, tc::r30, 0.0, -18.0f,
-              { { "Voices", 7, { { "dyn.compressor", "Mix bus: 2 dB of glue" } } }, { "Music and Effects", 5 } },
-              { { "Host", 7, "Voices", 1, { { "strip.desk", "Dialogue: clean up" } } }, { "Guest 1", 7, "Voices", 2, { { "strip.desk", "Dialogue: clean up" } } },
-                { "Guest 2", 7, "Voices", 3, { { "strip.desk", "Dialogue: clean up" } } }, { "Remote Guest", 7, "Voices", 0, { { "strip.desk", "Dialogue: clean up" } } },
+              { { "Voices", 7, { { "dyn.compressor", "Glue the Bus 2 dB" } } }, { "Music and Effects", 5 } },
+              { { "Host", 7, "Voices", 1, { { "strip.desk", "Desk Dialogue Clean-Up" } } }, { "Guest 1", 7, "Voices", 2, { { "strip.desk", "Desk Dialogue Clean-Up" } } },
+                { "Guest 2", 7, "Voices", 3, { { "strip.desk", "Desk Dialogue Clean-Up" } } }, { "Remote Guest", 7, "Voices", 0, { { "strip.desk", "Desk Dialogue Clean-Up" } } },
                 { "Music", 5, "Music and Effects" }, { "Effects", 5, "Music and Effects" } },
-              { { "dyn.limiter", "Streaming master: -1 dBTP" } },
+              { { "dyn.limiter", "Streaming Ceiling -1 dBTP" } },
               { { 0.0, "Intro" }, { 30.0, "Interview" }, { 1800.0, "Outro" } } },
 
             { "Mixing",
               "Groups by family into buses, a room, a hall and an echo on returns, and a gentle bus chain on the master",
               120.0, tc::r30, 0.0, -18.0f,
               { { "Room", 3, { { "fx.reverb", nullptr } }, nullptr, true }, { "Hall", 3, { { "fx.space", nullptr } }, nullptr, true },
-                { "Echo", 6, { { "fx.echo", "Quarter notes" } }, nullptr, true },
-                { "Drums", 4, { { "dyn.bridge", "Drum bus: thick" } } }, { "Bass", 1 }, { "Guitars", 2 }, { "Keys", 5 }, { "Vocals", 7, { { "dyn.opto", "Vocal: level it, leave it alone" } } } },
-              { { "Kick", 4, "Drums", 0, { { "strip.desk", "Kick" } }, { { "Room", -20 } } }, { "Snare", 4, "Drums", 0, { { "strip.desk", "Snare" } }, { { "Room", -12 } } },
-                { "Toms", 4, "Drums", 0, { { "strip.desk", "Toms: gated" } }, { { "Room", -14 } } }, { "Overheads", 4, "Drums", 0, {}, { { "Room", -18 } } },
-                { "Bass", 1, "Bass", 0, { { "strip.desk", "Bass" } } }, { "Guitar L", 2, "Guitars", 0, {}, { { "Hall", -18 } } }, { "Guitar R", 2, "Guitars", 0, {}, { { "Hall", -18 } } },
-                { "Keys", 5, "Keys", 0, {}, { { "Hall", -16 } } }, { "Lead Vocal", 7, "Vocals", 0, { { "strip.desk", "Vocal" } }, { { "Hall", -14 }, { "Echo", -18 } } },
+                { "Echo", 6, { { "fx.echo", "Quarter Notes" } }, nullptr, true },
+                { "Drums", 4, { { "dyn.bridge", "Thick Drum Bus" } } }, { "Bass", 1 }, { "Guitars", 2 }, { "Keys", 5 }, { "Vocals", 7, { { "dyn.opto", "Set and Forget Vocal" } } } },
+              { { "Kick", 4, "Drums", 0, { { "strip.desk", "Desk Kick" } }, { { "Room", -20 } } }, { "Snare", 4, "Drums", 0, { { "strip.desk", "Desk Snare" } }, { { "Room", -12 } } },
+                { "Toms", 4, "Drums", 0, { { "strip.desk", "Gated Toms" } }, { { "Room", -14 } } }, { "Overheads", 4, "Drums", 0, {}, { { "Room", -18 } } },
+                { "Bass", 1, "Bass", 0, { { "strip.desk", "Desk Bass" } } }, { "Guitar L", 2, "Guitars", 0, {}, { { "Hall", -18 } } }, { "Guitar R", 2, "Guitars", 0, {}, { { "Hall", -18 } } },
+                { "Keys", 5, "Keys", 0, {}, { { "Hall", -16 } } }, { "Lead Vocal", 7, "Vocals", 0, { { "strip.desk", "Desk Vocal" } }, { { "Hall", -14 }, { "Echo", -18 } } },
                 { "Backing Vocals", 7, "Vocals", 0, {}, { { "Hall", -12 } } } },
-              { { "dyn.valve", "Mix bus: slow breath" }, { "dyn.limiter", "Safety on a bus" } },
+              { { "dyn.valve", "Slow Breathing Bus" }, { "dyn.limiter", "Bus Safety Net" } },
               { { 0.0, "Intro" }, { 16.0, "Verse 1" }, { 48.0, "Chorus" } } },
 
             { "Mastering",
@@ -155,7 +155,7 @@ namespace tonkori::templates
               120.0, tc::r30, 0.0, -14.0f,
               { { "References", 8, {}, "@out:0" } },
               { { "Master", 0 }, { "Reference 1", 8, "References" }, { "Reference 2", 8, "References" } },
-              { { "eq.passive", nullptr }, { "master.multiband", "Master: gentle, all four" }, { "master.imager", "Mono below 120 Hz" }, { "dyn.limiter", "Streaming master: -1 dBTP" } },
+              { { "eq.passive", nullptr }, { "master.multiband", "Gentle Four Band" }, { "master.imager", "Mono Lows 120 Hz" }, { "dyn.limiter", "Streaming Ceiling -1 dBTP" } },
               { { 0.0, "Track 1" } } },
         };
         return t;
@@ -176,7 +176,7 @@ namespace tonkori::templates
             if (auto* ext = dynamic_cast<te::ExternalPlugin*> (p.get()))
                 if (auto* fx = dynamic_cast<tonkori::fx::Processor*> (ext->getAudioPluginInstance()))
                     for (auto& pr : fx->factoryPresets())
-                        if (pr.name == in.preset) { fx->applyPreset (pr); ext->flushPluginStateToValueTree(); break; }
+                        if (pr.answersTo (in.preset)) { fx->applyFactoryPreset (pr); ext->flushPluginStateToValueTree(); break; }
         }
 
         inline int beforeFader (te::AudioTrack& t)

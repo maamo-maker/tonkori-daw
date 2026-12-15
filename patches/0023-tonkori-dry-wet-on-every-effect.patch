@@ -1,0 +1,201 @@
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+@@ -662,6 +662,22 @@
+ };
+ 
+ //==============================================================================
++/** Tonkori: Dry/Wet, shown as a percentage. */
++struct PluginDryWetMixParam  : public AutomatableParameter
++{
++    PluginDryWetMixParam (Plugin& owner)  : AutomatableParameter ("tkDryWet", TRANS("Dry/Wet"), owner, { 0.0f, 1.0f }) {}
++    ~PluginDryWetMixParam() override { notifyListenersOfDeletion(); }
++
++    juce::String valueToString (float value) override   { return juce::String (juce::roundToInt (value * 100.0f)) + "%"; }
++    float stringToValue (const juce::String& s) override  { return juce::jlimit (0.0f, 1.0f, s.retainCharacters ("0123456789.-").getFloatValue() / 100.0f); }
++
++    PluginDryWetMixParam() = delete;
++    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginDryWetMixParam)
++};
++
++const juce::Identifier ExternalPlugin::dryWetProperty ("tkDryWet");
++
++//==============================================================================
+ ExternalPlugin::ExternalPlugin (PluginCreationInfo info)  : Plugin (info)
+ {
+     CRASH_TRACER
+@@ -677,6 +693,10 @@
+     dryGain->attachToCurrentValue (dryValue);
+     wetGain->attachToCurrentValue (wetValue);
+ 
++    dryWetMix = new PluginDryWetMixParam (*this);
++    dryWetValue.referTo (state, dryWetProperty, um, 1.0f);
++    dryWetMix->attachToCurrentValue (dryWetValue);
++
+     desc.uniqueId = (int) state[IDs::uniqueId].toString().getHexValue64();
+     desc.deprecatedUid = (int) state[IDs::uid].toString().getHexValue64();
+     desc.fileOrIdentifier = state[IDs::filename];
+@@ -777,6 +797,9 @@
+     addAutomatableParameter (dryGain);
+     addAutomatableParameter (wetGain);
+ 
++    if (hasDryWet())
++        addAutomatableParameter (dryWetMix);
++
+     if (auto pi = getAudioPluginInstance())
+     {
+         auto& parameters = pi->getParameters();
+@@ -1034,6 +1057,7 @@
+ 
+     dryGain->detachFromCurrentValue();
+     wetGain->detachFromCurrentValue();
++    dryWetMix->detachFromCurrentValue();
+ 
+     deletePluginInstance();
+ }
+@@ -1244,6 +1268,19 @@
+         latencySamples = pi->getLatencySamples();
+         latencySeconds = latencySamples / info.sampleRate;
+ 
++        // Tonkori: Dry/Wet's delay for the dry signal, the plug-in's latency long
++        {
++            const int chans = juce::jmax (2, pi->getTotalNumInputChannels(), pi->getTotalNumOutputChannels());
++            if (dryWetDelay.getNumChannels() != chans || dryWetDelayLength != latencySamples)
++            {
++                dryWetDelay.setSize (chans, juce::jmax (1, latencySamples));
++                dryWetDelayLength = juce::jmax (0, latencySamples);
++            }
++            dryWetDelay.clear();                // each start (playback, a render) begins with silence, as the plug-in does
++            dryWetDelayPos = 0;
++            dryWetLast = hasDryWet() ? juce::jlimit (0.0f, 1.0f, dryWetMix->getCurrentValue()) : 1.0f;
++        }
++
+         if (! desc.hasSharedContainer)
+         {
+             desc = pi->getPluginDescription();
+@@ -1590,7 +1627,17 @@
+     auto dry = dryGain->getCurrentValue();
+     auto wet = wetGain->getCurrentValue();
+ 
+-    if (dry <= 0.00004f)
++    // Tonkori: Dry/Wet on an effect, ramped from where the last block ended
++    const int numSamples = fc.bufferNumSamples;
++    const bool effect = hasDryWet();
++    const float mixTo = effect ? juce::jlimit (0.0f, 1.0f, dryWetMix->getCurrentValue()) : 1.0f;
++    const float mixFrom = dryWetLast;
++    dryWetLast = mixTo;
++    const bool blend = effect && (mixTo < 1.0f || mixFrom < 1.0f);
++    // the dry signal is kept (and its delay line fed) on every effect with latency, so a move from 100% finds it ready
++    const bool keepDry = dry > 0.00004f || blend || (effect && dryWetDelayLength > 0);
++
++    if (! keepDry)
+     {
+         if (! guarded ("processing audio", [&] { processBlockAnyPrecision (pluginInstance, asb, processedBypass); }))
+         {
+@@ -1602,15 +1649,15 @@
+         zeroDenormalisedValuesIfNeeded (asb);
+ 
+         if (wet < 0.999f)
+-            asb.applyGain (0, fc.bufferNumSamples, wet);
++            asb.applyGain (0, numSamples, wet);
+     }
+     else
+     {
+         auto numChans = asb.getNumChannels();
+-        AudioScratchBuffer dryAudio (numChans, fc.bufferNumSamples);
++        AudioScratchBuffer dryAudio (numChans, numSamples);
+ 
+         for (int i = 0; i < numChans; ++i)
+-            dryAudio.buffer.copyFrom (i, 0, asb, i, 0, fc.bufferNumSamples);
++            dryAudio.buffer.copyFrom (i, 0, asb, i, 0, numSamples);
+ 
+         if (! guarded ("processing audio", [&] { processBlockAnyPrecision (pluginInstance, asb, processedBypass); }))
+         {
+@@ -1622,11 +1669,53 @@
+         zeroDenormalisedValuesIfNeeded (asb);
+ 
+         if (wet < 0.999f)
+-            asb.applyGain (0, fc.bufferNumSamples, wet);
++            asb.applyGain (0, numSamples, wet);
+ 
+-        for (int i = 0; i < numChans; ++i)
+-            asb.addFrom (i, 0, dryAudio.buffer.getReadPointer (i), fc.bufferNumSamples, dry);
++        // the dry signal lined up with the processed one
++        if (effect)
++            delayDryForMix (dryAudio.buffer, numChans, numSamples);
++
++        if (blend)
++        {
++            const double step = ((double) mixTo - (double) mixFrom) / (double) juce::jmax (1, numSamples);
++            for (int c = 0; c < numChans; ++c)
++            {
++                auto* out = asb.getWritePointer (c);
++                const auto* d = dryAudio.buffer.getReadPointer (c);
++                for (int i = 0; i < numSamples; ++i)
++                {
++                    const auto g = (float) ((double) mixFrom + step * (double) (i + 1));
++                    out[i] = out[i] * g + d[i] * (1.0f - g);
++                }
++            }
++        }
++
++        if (dry > 0.00004f)
++            for (int i = 0; i < numChans; ++i)
++                asb.addFrom (i, 0, dryAudio.buffer.getReadPointer (i), numSamples, dry);
++    }
++}
++
++void ExternalPlugin::delayDryForMix (juce::AudioBuffer<float>& dryBuffer, int numChans, int numSamples) noexcept
++{
++    const int length = dryWetDelayLength;
++    if (length <= 0) return;
++
++    for (int c = 0; c < numChans; ++c)
++    {
++        if (c >= dryWetDelay.getNumChannels()) continue;          // wider than the plug-in: that channel's dry as it came
++        auto* d = dryBuffer.getWritePointer (c);
++        auto* ring = dryWetDelay.getWritePointer (c);
++        int pos = dryWetDelayPos;
++        for (int i = 0; i < numSamples; ++i)
++        {
++            const float x = d[i];
++            d[i] = ring[pos];
++            ring[pos] = x;
++            if (++pos == length) pos = 0;
++        }
+     }
++    dryWetDelayPos = (dryWetDelayPos + numSamples) % length;
+ }
+ 
+ //==============================================================================
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
+@@ -220,6 +220,15 @@
+     juce::CachedValue<float> dryValue, wetValue;
+     AutomatableParameter::Ptr dryGain, wetGain;
+ 
++    /** Tonkori: Dry/Wet, 0 to 1, on an effect (never an instrument), as Ableton has on its devices. The processed
++        signal is blended with the unprocessed one, which is delayed by the plug-in's own latency so the two line up;
++        moves are ramped across each block. At 1 (the default) the output is the plug-in's alone, bit for bit; at 0,
++        the input exactly, delayed as the plug-in delays. Automatable like any parameter. */
++    juce::CachedValue<float> dryWetValue;
++    AutomatableParameter::Ptr dryWetMix;
++    static const juce::Identifier dryWetProperty;
++    bool hasDryWet()                        { return ! isSynth(); }
++
+     ActiveNoteList getActiveNotes() const           { return activeNotes; }
+ 
+     //==============================================================================
+@@ -265,6 +274,13 @@
+     int latencySamples = 0;
+     double latencySeconds = 0;
+ 
++    // Tonkori: Dry/Wet. The dry signal's delay line (the plug-in's latency, made in initialise, never on the audio
++    // thread) and the value the last block ended on, so each block ramps from there.
++    juce::AudioBuffer<float> dryWetDelay;
++    int dryWetDelayLength = 0, dryWetDelayPos = 0;
++    float dryWetLast = 1.0f;
++    void delayDryForMix (juce::AudioBuffer<float>&, int numChans, int numSamples) noexcept;
++
+     double lastSampleRate = 0.0;
+     int lastBlockSizeSamples = 0;
+ 

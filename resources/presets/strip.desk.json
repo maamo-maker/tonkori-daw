@@ -1,0 +1,652 @@
+{
+  "plugin": "strip.desk",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Desk Vocal",
+      "formerly": [
+        "Vocal"
+      ],
+      "category": "Vocals",
+      "description": "HP 90 Hz; −2.5 dB at 350 Hz; +2.5 dB at 3.5 kHz; +2 dB at 16 kHz; 3:1 at −20 dB; level −1 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hp": 90,
+        "lmGain": -2.5,
+        "lmFreq": 350,
+        "hmGain": 2.5,
+        "hmFreq": 3500,
+        "hfGain": 2,
+        "hfFreq": 10000,
+        "cRatio": 3,
+        "cThr": -20,
+        "cRel": 250
+      }
+    },
+    {
+      "name": "Desk Kick",
+      "formerly": [
+        "Kick"
+      ],
+      "category": "Drums",
+      "description": "+0.5 dB at 30 Hz; +2 dB at 60 Hz; −5 dB at 380 Hz; +4 dB at 4 kHz; 4:1 at −16 dB; gate at −32 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hp": 30,
+        "lfGain": 4,
+        "lfFreq": 60,
+        "lmGain": -5,
+        "lmFreq": 380,
+        "lmQ": 1.6,
+        "hmGain": 4,
+        "hmFreq": 4000,
+        "cRatio": 4,
+        "cThr": -16,
+        "cRel": 150,
+        "gThr": -32,
+        "gRange": 18,
+        "gRel": 180,
+        "gFast": 1,
+        "gGate": 1
+      }
+    },
+    {
+      "name": "Desk Snare",
+      "formerly": [
+        "Snare"
+      ],
+      "category": "Drums",
+      "description": "−2.5 dB at 80 Hz; +3 dB at 200 Hz; +3 dB at 5 kHz; 4:1 at −14 dB; level +1 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hp": 80,
+        "lfGain": 3,
+        "lfFreq": 200,
+        "lfBell": 1,
+        "hmGain": 3,
+        "hmFreq": 5000,
+        "hfGain": 3,
+        "hfFreq": 10000,
+        "cRatio": 4,
+        "cThr": -14,
+        "cRel": 120,
+        "cFast": 1
+      }
+    },
+    {
+      "name": "Desk Bass",
+      "formerly": [
+        "Bass"
+      ],
+      "category": "Bass",
+      "description": "−1 dB at 35 Hz; +0.5 dB at 80 Hz; −3 dB at 250 Hz; +2.5 dB at 900 Hz; 4:1 at −20 dB; level −2 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hp": 35,
+        "lfGain": 2,
+        "lfFreq": 80,
+        "lmGain": -3,
+        "lmFreq": 250,
+        "hmGain": 2.5,
+        "hmFreq": 900,
+        "lp": 8000,
+        "cRatio": 4,
+        "cThr": -20,
+        "cRel": 400
+      }
+    },
+    {
+      "name": "Gated Toms",
+      "formerly": [
+        "Toms: gated"
+      ],
+      "category": "Drums",
+      "description": "HP 60 Hz; −4 dB at 400 Hz; +3 dB at 3.5 kHz; gate at −30 dB. Set the gate just under the hits.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hp": 60,
+        "lmGain": -4,
+        "lmFreq": 400,
+        "hmGain": 3,
+        "hmFreq": 3500,
+        "gThr": -30,
+        "gRange": 30,
+        "gRel": 350,
+        "gFast": 1,
+        "gGate": 1
+      }
+    },
+    {
+      "name": "Desk Dialogue Clean-Up",
+      "formerly": [
+        "Dialogue: clean up"
+      ],
+      "category": "Post & Dialogue",
+      "description": "HP 80 Hz; −2 dB at 300 Hz; +2 dB at 3 kHz; 2.5:1 at −22 dB; expander at −48 dB; level −2 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "hp": 80,
+        "lmGain": -2,
+        "lmFreq": 300,
+        "hmGain": 2,
+        "hmFreq": 3000,
+        "gThr": -48,
+        "gRange": 10,
+        "gRel": 400,
+        "cRatio": 2.5,
+        "cThr": -22,
+        "cRel": 300
+      }
+    },
+    {
+      "name": "Desk Rock Vocal",
+      "category": "Vocals",
+      "description": "HP 100 Hz; −3 dB at 300 Hz; +3 dB at 4 kHz; +1.5 dB at 10 kHz; +2 dB at 16 kHz; 4:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §9 vocal compression 4:1",
+      "tags": [
+        "vocal",
+        "rock"
+      ],
+      "values": {
+        "hp": 98.0,
+        "lmGain": -3,
+        "lmFreq": 300,
+        "hmGain": 3,
+        "hmFreq": 4000,
+        "hfGain": 2,
+        "hfFreq": 10000,
+        "cRatio": 4,
+        "cThr": -16.0,
+        "cRel": 200,
+        "cFast": 1
+      }
+    },
+    {
+      "name": "Desk Soft Vocal",
+      "category": "Vocals",
+      "description": "HP 70 Hz; −2 dB at 220 Hz; +1.5 dB at 5 kHz; 2:1 at −17 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; gentle compression for tone",
+      "tags": [
+        "vocal",
+        "ballad"
+      ],
+      "values": {
+        "hp": 69.4,
+        "lmGain": -2,
+        "lmFreq": 220,
+        "lmQ": 1.5,
+        "hmGain": 1.5,
+        "hmFreq": 5000,
+        "cRatio": 2,
+        "cThr": -17.0,
+        "cRel": 400
+      }
+    },
+    {
+      "name": "Desk Backing Vocals",
+      "category": "Vocals",
+      "description": "HP 150 Hz; −2 dB at 250 Hz; −2 dB at 3 kHz; 4:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 thinner and less present than the lead",
+      "tags": [
+        "vocal",
+        "backing"
+      ],
+      "values": {
+        "hp": 140.0,
+        "lmGain": -2,
+        "lmFreq": 250,
+        "hmGain": -2,
+        "hmFreq": 3000,
+        "cRatio": 4,
+        "cThr": -16.0,
+        "cRel": 200
+      }
+    },
+    {
+      "name": "Desk Rap Vocal",
+      "category": "Vocals",
+      "description": "HP 110 Hz; −2.5 dB at 350 Hz; +3 dB at 4 kHz; 4:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §7 hip-hop: clear of the 808",
+      "tags": [
+        "vocal",
+        "rap"
+      ],
+      "values": {
+        "hp": 108.0,
+        "lmGain": -2.5,
+        "lmFreq": 350,
+        "hmGain": 3,
+        "hmFreq": 4000,
+        "cRatio": 4,
+        "cThr": -16.0,
+        "cRel": 150,
+        "cFast": 1
+      }
+    },
+    {
+      "name": "Desk Podcast Voice",
+      "category": "Broadcast & Delivery",
+      "description": "HP 90 Hz; −3 dB at 300 Hz; +2.5 dB at 4 kHz; 3:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §5 podcast chain",
+      "tags": [
+        "podcast",
+        "speech"
+      ],
+      "values": {
+        "hp": 88.4,
+        "lmGain": -3,
+        "lmFreq": 300,
+        "hmGain": 2.5,
+        "hmFreq": 4000,
+        "cRatio": 3,
+        "cThr": -16.0,
+        "cRel": 250
+      }
+    },
+    {
+      "name": "Desk Deep Kick",
+      "category": "Drums",
+      "description": "+3 dB at 50 Hz; −3 dB at 450 Hz; +1.5 dB at 3 kHz; 3:1 at −17 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 kick weight 60-80 Hz",
+      "tags": [
+        "kick",
+        "sub"
+      ],
+      "values": {
+        "lfGain": 4,
+        "lfFreq": 70,
+        "lmGain": -3,
+        "lmFreq": 450,
+        "lmQ": 1.4,
+        "hmGain": 1.5,
+        "hmFreq": 3000,
+        "cRatio": 3,
+        "cThr": -17.0,
+        "cRel": 200
+      }
+    },
+    {
+      "name": "Desk Tight Snare",
+      "category": "Drums",
+      "description": "HP 100 Hz; −4 dB at 700 Hz; +2 dB at 5 kHz; 3:1 at −16 dB; gate at −30 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §9 gates: kick and snare release faster than toms",
+      "tags": [
+        "snare",
+        "gate"
+      ],
+      "values": {
+        "hp": 100,
+        "lmGain": -4,
+        "lmFreq": 700,
+        "lmQ": 2.5,
+        "hmGain": 2,
+        "hmFreq": 5000,
+        "cRatio": 3,
+        "cThr": -16.0,
+        "cRel": 120,
+        "cFast": 1,
+        "gThr": -30,
+        "gRange": 20,
+        "gRel": 150,
+        "gFast": 1,
+        "gGate": 1
+      }
+    },
+    {
+      "name": "Desk Hi-Hat",
+      "category": "Drums",
+      "description": "HP 250 Hz; +2.5 dB above 8 kHz; level −1 dB. Adjust the EQ to taste.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 hi-hat gong and shimmer",
+      "tags": [
+        "hi-hat"
+      ],
+      "values": {
+        "hp": 250,
+        "hfGain": 2.5,
+        "hfFreq": 8000
+      }
+    },
+    {
+      "name": "Desk Overheads",
+      "category": "Drums",
+      "description": "HP 120 Hz; −2 dB at 250 Hz; +1.5 dB above 10 kHz; 2:1 at −17 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 cymbal clunk and sizzle",
+      "tags": [
+        "overheads",
+        "cymbals"
+      ],
+      "values": {
+        "hp": 114.0,
+        "lmGain": -2,
+        "lmFreq": 250,
+        "lmQ": 1.0,
+        "hfGain": 2,
+        "hfFreq": 10000,
+        "cRatio": 2,
+        "cThr": -17.0,
+        "cRel": 500
+      }
+    },
+    {
+      "name": "Desk Squeezed Room",
+      "category": "Drums",
+      "description": "HP 80 Hz; −2 dB above 8 kHz; 8:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §9 heavy compression for size",
+      "tags": [
+        "room",
+        "drums"
+      ],
+      "values": {
+        "hp": 80,
+        "hfGain": -2,
+        "hfFreq": 8000,
+        "cRatio": 8,
+        "cThr": -16.0,
+        "cRel": 300,
+        "cFast": 1
+      }
+    },
+    {
+      "name": "Desk Picked Bass",
+      "category": "Bass",
+      "description": "HP 40 Hz; −2 dB at 300 Hz; +3 dB at 2.5 kHz; 4:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 bass pop near 2.5 kHz",
+      "tags": [
+        "bass",
+        "bass guitar"
+      ],
+      "values": {
+        "hp": 40,
+        "lmGain": -2,
+        "lmFreq": 300,
+        "hmGain": 3,
+        "hmFreq": 2500,
+        "cRatio": 4,
+        "cThr": -16.0,
+        "cRel": 300,
+        "cFast": 1
+      }
+    },
+    {
+      "name": "Desk Synth Bass",
+      "category": "Bass",
+      "description": "HP 30 Hz; LP 5 kHz; 4:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §7 electronic: the bass owns the bottom",
+      "tags": [
+        "synth",
+        "bass"
+      ],
+      "values": {
+        "hp": 30,
+        "lp": 5000,
+        "cRatio": 4,
+        "cThr": -16.0,
+        "cRel": 300
+      }
+    },
+    {
+      "name": "Desk Clean Guitar",
+      "category": "Guitars",
+      "description": "HP 90 Hz; −2 dB at 300 Hz; +2.5 dB at 2.5 kHz; 2:1 at −17 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 electric guitar bite near 2.5 kHz",
+      "tags": [
+        "guitar",
+        "electric"
+      ],
+      "values": {
+        "hp": 89.0,
+        "lmGain": -2,
+        "lmFreq": 300,
+        "hmGain": 2.5,
+        "hmFreq": 2500,
+        "cRatio": 2,
+        "cThr": -17.0,
+        "cRel": 300
+      }
+    },
+    {
+      "name": "Desk Heavy Guitar",
+      "category": "Guitars",
+      "description": "HP 100 Hz; −3 dB at 300 Hz; +1.5 dB at 1.2 kHz; LP 10 kHz; 2:1 at −18 dB; level −1.5 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §7 metal guitar filters and cuts",
+      "tags": [
+        "guitar",
+        "metal"
+      ],
+      "values": {
+        "hp": 98.0,
+        "lmGain": -3,
+        "lmFreq": 300,
+        "lmQ": 1.4,
+        "hmGain": 1.5,
+        "hmFreq": 1200,
+        "hmQ": 1.4,
+        "lp": 10000,
+        "cRatio": 2,
+        "cThr": -18.0,
+        "cRel": 200
+      }
+    },
+    {
+      "name": "Desk Acoustic Guitar",
+      "category": "Guitars",
+      "description": "HP 80 Hz; −2.5 dB at 220 Hz; +2 dB at 2.2 kHz; +2 dB above 10 kHz; 3:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 acoustic guitar ranges",
+      "tags": [
+        "guitar",
+        "acoustic"
+      ],
+      "values": {
+        "hp": 78.2,
+        "lmGain": -2.5,
+        "lmFreq": 220,
+        "hmGain": 2,
+        "hmFreq": 2200,
+        "hfGain": 2,
+        "hfFreq": 10000,
+        "cRatio": 3,
+        "cThr": -16.0,
+        "cRel": 300
+      }
+    },
+    {
+      "name": "Desk Piano",
+      "category": "Keys & Synths",
+      "description": "HP 40 Hz; −2 dB at 300 Hz; +2 dB at 3 kHz; +1.5 dB above 10 kHz; 2.5:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 piano ranges",
+      "tags": [
+        "piano"
+      ],
+      "values": {
+        "hp": 40,
+        "lmGain": -2,
+        "lmFreq": 300,
+        "hmGain": 2,
+        "hmFreq": 3000,
+        "hfGain": 1.5,
+        "hfFreq": 10000,
+        "cRatio": 2.5,
+        "cThr": -16.0,
+        "cRel": 400
+      }
+    },
+    {
+      "name": "Desk Organ",
+      "category": "Keys & Synths",
+      "description": "+2 dB below 100 Hz; +2 dB at 2.5 kHz; 2:1 at −15 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 organ ranges",
+      "tags": [
+        "organ"
+      ],
+      "values": {
+        "lfGain": 2,
+        "lfFreq": 100,
+        "hmGain": 2,
+        "hmFreq": 2500,
+        "cRatio": 2,
+        "cThr": -15.0,
+        "cRel": 800
+      }
+    },
+    {
+      "name": "Desk Synth Pad",
+      "category": "Keys & Synths",
+      "description": "HP 200 Hz; −2 dB at 3 kHz; LP 10 kHz; 2:1 at −17 dB; level −2 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §3 bracket pads firmly",
+      "tags": [
+        "synth",
+        "pad"
+      ],
+      "values": {
+        "hp": 200,
+        "hmGain": -2,
+        "hmFreq": 3000,
+        "lp": 10179.0,
+        "cRatio": 2,
+        "cThr": -17.0,
+        "cRel": 800
+      }
+    },
+    {
+      "name": "Desk Strings",
+      "category": "Strings & Orchestral",
+      "description": "HP 60 Hz; +1.5 dB at 250 Hz; −2.5 dB at 7 kHz; 2:1 at −17 dB; level −1 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 string ranges",
+      "tags": [
+        "strings"
+      ],
+      "values": {
+        "hp": 60.2,
+        "lmGain": 1.5,
+        "lmFreq": 250,
+        "hmGain": -2.5,
+        "hmFreq": 7000,
+        "cRatio": 2,
+        "cThr": -17.0,
+        "cRel": 600
+      }
+    },
+    {
+      "name": "Desk Brass",
+      "category": "Strings & Orchestral",
+      "description": "HP 80 Hz; +1.5 dB at 300 Hz; −2 dB at 2 kHz; −2 dB above 8 kHz; 3:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 brass ranges",
+      "tags": [
+        "brass"
+      ],
+      "values": {
+        "hp": 80.4,
+        "lmGain": 1.5,
+        "lmFreq": 300,
+        "hmGain": -2,
+        "hmFreq": 2000,
+        "hfGain": -2,
+        "hfFreq": 8000,
+        "cRatio": 3,
+        "cThr": -16.0,
+        "cRel": 180
+      }
+    },
+    {
+      "name": "Desk Saxophone",
+      "category": "Strings & Orchestral",
+      "description": "HP 80 Hz; +1.5 dB at 300 Hz; −2.5 dB at 1.5 kHz; 3:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 sax warmth 200-400 Hz, nasal 1-3 kHz",
+      "tags": [
+        "sax",
+        "woodwind"
+      ],
+      "values": {
+        "hp": 80.4,
+        "lmGain": 1.5,
+        "lmFreq": 300,
+        "hmGain": -2.5,
+        "hmFreq": 1500,
+        "cRatio": 3,
+        "cThr": -16.0,
+        "cRel": 350
+      }
+    },
+    {
+      "name": "Desk Congas",
+      "category": "Drums",
+      "description": "HP 80 Hz; +2 dB at 220 Hz; +2.5 dB at 5 kHz; 3:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §4 congas: resonance 200-240 Hz, slap 5 kHz",
+      "tags": [
+        "percussion",
+        "congas"
+      ],
+      "values": {
+        "hp": 81.3,
+        "lmGain": 2,
+        "lmFreq": 220,
+        "hmGain": 2.5,
+        "hmFreq": 5000,
+        "cRatio": 3,
+        "cThr": -16.0,
+        "cRel": 200,
+        "cFast": 1
+      }
+    },
+    {
+      "name": "Desk Drum Bus",
+      "category": "Buses & Groups",
+      "description": "+1.5 dB below 60 Hz; +1.5 dB above 10 kHz; 2:1 at −16 dB. Set Threshold for 1 to 2 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §9 bus compression, slow attack",
+      "tags": [
+        "drum bus",
+        "bus"
+      ],
+      "values": {
+        "lfGain": 1.5,
+        "lfFreq": 60,
+        "hfGain": 1.5,
+        "hfFreq": 10000,
+        "cRatio": 2,
+        "cThr": -16.0,
+        "cRel": 450
+      }
+    },
+    {
+      "name": "Desk Lead Guitar",
+      "category": "Guitars",
+      "description": "HP 90 Hz; +2 dB at 2 kHz; 4:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; slow, firm compression for sustain",
+      "tags": [
+        "guitar",
+        "lead"
+      ],
+      "values": {
+        "hp": 90,
+        "hmGain": 2,
+        "hmFreq": 2000,
+        "hmQ": 1.0,
+        "cRatio": 4,
+        "cThr": -16.0,
+        "cRel": 600
+      }
+    },
+    {
+      "name": "Desk Mix Bus",
+      "category": "Mix Bus",
+      "description": "+1 dB above 12 kHz; 1.5:1 at −17 dB. Set Threshold for 1 to 2 dB of reduction.",
+      "basis": "§9 the Desk follows late-1970s console channels: soft-knee compressor (30 ms or 3 ms for 20 dB), gate or expander up to 40 dB, four bands with filters; §6 mix bus moves of about 1 dB",
+      "tags": [
+        "mix bus"
+      ],
+      "values": {
+        "hfGain": 1,
+        "hfFreq": 12000,
+        "cRatio": 1.5,
+        "cThr": -17.0,
+        "cRel": 600
+      }
+    }
+  ]
+}

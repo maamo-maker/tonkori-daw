@@ -37,7 +37,9 @@ namespace tonkori::clipenv
         }
         for (auto* p : t->pluginList)
             if (tonkori::power::isUserPlugin (p))
-                for (auto* a : p->getAutomatableParameters()) out.push_back ({ a, p->getName(), a->getParameterName() });
+                for (auto* a : p->getAutomatableParameters())
+                    if (a->paramID != "dry level" && a->paramID != "wet level")       // the engine's older pair: Dry/Wet replaces it
+                        out.push_back ({ a, p->getName(), a->getParameterName() });
         return out;
     }
 

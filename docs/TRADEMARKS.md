@@ -1,0 +1,90 @@
+# Tonkori trademarks
+
+The names Tonkori files as trademarks in Canada, where they stand, the plain names that TONKORI covers, and the rules every new product name follows before it enters code. The filing documents themselves are kept outside this repository.
+
+The owner of the marks is one constant: `TONKORI_TRADEMARK_OWNER` in `CMakeLists.txt`. It is "Tonkori Recording Studio" until the applicant for the filings is confirmed. Tonkori DAW > About Tonkori DAW shows it, and the macOS bundle's copyright (NSHumanReadableCopyright) carries it.
+
+## The marks and their status
+
+All are word marks except the tree, which is a design mark. Class 9 is downloadable software; class 41 is the studio's services.
+
+| Mark | In the app | Id | Classes | Status |
+|---|---|---|---|---|
+| TONKORI | Tonkori DAW and every Tonkori product | — | 9, 41 | To be filed now |
+| Tonkori tree | The logo's tree, without words | — | 9, 41 | To be filed now |
+| TONKORI TRIPLE POINT | Triple Point | fx.kelvin | 9 | To be filed at first sale |
+| PARHELION | Parhelion | fx.halo | 9 | To be filed at first sale |
+| EARTHSHINE | Earthshine | fx.earthshine | 9 | To be filed with Build 64 |
+| PERMEANCE | Permeance | fx.permeance | 9 | To be filed with Build 64 |
+| SPRINGTIDE | Springtide | fx.springtide | 9 | To be filed with Build 64 |
+| ESCAPEMENT | Escapement | fx.escapement | 9 | To be filed with Build 64 |
+| NOCTILUCA | Noctiluca | fx.noctiluca | 9 | To be filed with Build 64 |
+| PALIMPSEST | Palimpsest | fx.palimpsest | 9 | To be filed with Build 64 |
+| QUINTILE | Quintile | inst.quintile | 9 | To be filed with Build 64 |
+| NODALINE | Nodaline | inst.nodaline | 9 | To be filed with Build 64 |
+| DRUMLIN | Drumlin | inst.drumlin | 9 | To be filed with Build 64 |
+| LEVANTER | Levanter | inst.levanter | 9 | To be filed with Build 64 |
+| CANTORIA | Cantoria | inst.cantoria | 9 | To be filed with Build 64 |
+| VOLERY | Volery | inst.volery | 9 | To be filed with Build 64 |
+| EPHEMERIS | Ephemeris | note.ephemeris | 9 | To be filed with Build 64 |
+
+The 13 Miniatures (Earthshine to Ephemeris) are planned for Build 64 (`docs/prompts/BUILD64-MINIATURES.md`) and are not in the code yet.
+
+## Where the trademark sign goes
+
+- ™ appears in three places only: the About window, the macOS bundle's copyright, and release notes. It changes to ® once a mark is registered.
+- Never in menus, insert slots, window headers or automation lanes. Group 143 checks every built-in's name, header, parameters, presets and chains, and the menus robot checks every menu item.
+- The About window's line: "TONKORI™, the Tonkori tree logo, Tonkori Triple Point™ and Parhelion™ are trademarks of" the owner.
+
+## Triple Point's name
+
+Triple Point alone is already another company's registered mark, so the mark is TONKORI TRIPLE POINT.
+
+- In the app it stays **Triple Point**: menus, insert slots, its window, automation lanes.
+- For people outside the app (the README's product list, release-notes headings, the About window) it is **Tonkori Triple Point**.
+
+## Plain names
+
+These 48 names stay as they are and are not filed on their own. Each says what the product does, so it cannot be registered. TONKORI covers them: they are sold under TONKORI and the tree, and TONKORI's class 9 statement lists their functions.
+
+| Family | Names in the app |
+|---|---|
+| EQ | Parametric EQ, Graphic EQ, Precision EQ, Passive EQ, Dynamic EQ, Match EQ, Desk EQ |
+| Dynamics | Dynamics, Compressor, Bridge Compressor, Opto Leveler, Valve Limiter, Limiter, Transient Shaper, De-esser, Desk Dynamics, Multiband Dynamics |
+| Strips and mastering | Channel Strip, Desk, Bus Strip, Master Shaper, Imager, Exciter, Redither |
+| Time and space | Delay, Echo, Flanger, Reverb, Space, MS Encoder, Spot Aligner |
+| Meters and generators | Loudness Check, Level Meter, Phase Scope, Surround Meter, Modulometer, DC Meter, Wordlength Meter, Tone, Generator |
+| TONKORI plus a plain word | Tonkori DAW, Tonkori Notes, Tonkori Immersive, Tonkori Immersive Object, Tonkori Immersive Bed, Tonkori Immersive Ambisonic Bed, Tonkori Immersive Monitor, Tonkori Immersive Binaural |
+
+Not trademarks at all: the .tki file extension, the effects' algorithms, and how the interface works. Code is covered by copyright.
+
+## Rules for every new product name
+
+1. **Clear it first.** Search the [Canadian Trademarks Database](https://ised-isde.canada.ca/cipo/trademark-search/srch) (classes 9, 15, 41 and 42) and the plug-in market (KVR Audio, Plugin Boutique, the makers' own sites) before the name enters code. Add it to this file when it is cleared; group 143 fails for a built-in whose name is not here.
+2. **It must not describe the product's function or sound.** A name that describes the product cannot be registered. The name suggests the idea without describing it.
+3. **It must not be another company's product or brand name.** The Kelvin case: Kelvin was renamed Triple Point because another company already sold a plug-in called Kelvin. Halo became Parhelion for the same reason.
+4. **TONKORI never names an instrument that is, or imitates, a tonkori.** A mark that names the instrument it is sold on describes it. Quintile, the five-string Miniature, is never called a tonkori, in its name, description or presets.
+5. **A display name can change; its id never does, and the old name goes in `formerly`.** That is `Info::formerly` for a processor, and the `formerly` list of a preset or a chain. Sessions, templates and presets that name the old one still load.
+
+## Renamed so far
+
+| Was | Now | Id (unchanged) |
+|---|---|---|
+| Kelvin | Triple Point (outside the app, Tonkori Triple Point) | fx.kelvin |
+| Halo | Parhelion | fx.halo |
+
+Parhelion's presets and the one chain that used Halo as the product's name now describe the sound. Each keeps its old name in `formerly`:
+
+| Was | Now |
+|---|---|
+| Sitar Halo | Thirteen Sitar Strings |
+| Ducked Vocal Halo | Ducked Vocal Bloom |
+| Tight Pluck Halo | Tight Pluck Ring |
+| Major Pentatonic Halo | Major Pentatonic Ring |
+| Piano Pedal Halo (chain) | Piano Pedal Ring |
+
+## Checks
+
+- Group 141: Triple Point (was Kelvin).
+- Group 142: Parhelion (was Halo): the name, a session saved with Halo, a stored plug-in list, search, the old preset and chain names.
+- Group 143: the owner constant, the About window, the bundle's copyright, where ™ may appear, Tonkori Triple Point outside the app, and this file against the app's built-in names. Once the Build 64 plan is on the same branch, it also checks the plan's names and ids.
