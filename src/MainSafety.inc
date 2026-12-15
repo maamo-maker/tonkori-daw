@@ -34,7 +34,11 @@ void MainComponent::autosaveNow (bool askPlugins)
     if (edit == nullptr) return;
     const auto file = tonkori::session::editFile (*edit);
     if (file == juce::File()) return;
-    if (askPlugins) edit->flushState();
+    if (askPlugins)
+    {
+        tonkori::savepoint::Watch::Quiet quiet (saveWatch.get());  // an autosave is not an edit, and never a save
+        edit->flushState();
+    }
     auto copy = edit->state.createCopy();
     tonkori::session::forEachSource (copy, [this] (juce::ValueTree& v, const juce::Identifier& id)
     {

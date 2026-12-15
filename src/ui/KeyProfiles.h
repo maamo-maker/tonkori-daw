@@ -133,7 +133,7 @@ namespace tonkori::keys
             { "Paste",                   { KP ('v', cmd, 0), KP (KP::F4Key, 0, 0) } },
             { "Delete Time",             { KP ('x', cmd | opt, 0) } },
             { "Split at Insert Marker / Selection", { KP ('t', cmd, 0) } },
-            { "Split Tool",              { KP ('c', 0, 0) } },
+            { "Cut Tool",                { KP ('c', 0, 0) } },
             { "Duplicate",               { KP ('d', 0, 0) } },
             { "Trim Clip to Selection",  { KP ('x', cmd | shift, 0) } },
             { "Create Fades / Crossfade from Selection", { KP (KP::F9Key, cmd, 0), KP (KP::F9Key, shift, 0), KP (KP::F9Key, opt, 0) } },

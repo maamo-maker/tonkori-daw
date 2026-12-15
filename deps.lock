@@ -3,6 +3,7 @@
 tracktion_engine https://github.com/Tracktion/tracktion_engine.git be4a6a0c94cc59ebe6f7a0a02373567cb2c01cfb
 juce https://github.com/juce-framework/JUCE.git 7ff644f65d7daa1428c34b9738ebb5c449dc9172
 ffmpeg https://github.com/FFmpeg/FFmpeg.git 3a0867c2bfda4a4d4309ca1a8cbdc6175e67f587
+# FFmpeg as scripts/build-ffmpeg.sh configures it: since Build 57 with the MPEG-2 encoder and the MXF D-10 muxer (IMX)
 rubberband https://github.com/breakfastquay/rubberband.git 1d95888bec3ae0a17c0c4af791810d5a63f6bc35
 ARA_API https://github.com/Celemony/ARA_API.git 65ec5c43b943a48cb5446f448a0492db6af8534b
 ARA_Library https://github.com/Celemony/ARA_Library.git d18a6a5e489816316be84a9de0eaf7307bc1abe4
@@ -14,3 +15,4 @@ whisper_cpp https://github.com/ggml-org/whisper.cpp.git 96ec4d9823e9d0211944172d
 eigen https://gitlab.com/libeigen/eigen/-/archive/dd8c71e62852b2fe429edb6682ac91fd1c578a26/eigen-dd8c71e62852b2fe429edb6682ac91fd1c578a26.tar.gz sha256:e8cbc003b1fa5e0d0d142c58155aaf341f87783d213d31a605a19b2f13d27acc
 link https://github.com/Ableton/link.git 5ba907ae027a8c2ec8824463e37296dcefc5e9be
 asio https://github.com/chriskohlhoff/asio.git 8806a6803cde7054c3049d3666d3ec36786568c5
+libmysofa https://github.com/hoene/libmysofa.git 648eed03472e6720a1ea45d1a1f86c4efb569ff9

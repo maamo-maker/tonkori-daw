@@ -1,0 +1,60 @@
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
+index 85a7fa9..450d8c8 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
++++ b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
+@@ -233,6 +233,22 @@ void VolumeAndPanPlugin::setSmoothedValueTargets (TimePosition time, bool update
+ }
+ 
+ void VolumeAndPanPlugin::applyToBuffer (const PluginRenderContext& fc)
++{
++    // the meters show what plays, never an offline render (an export or a freeze, which may run beside playback)
++    const bool tapped = fc.destBuffer != nullptr && ! fc.isRendering;
++
++    if (tapped)
++        if (auto* tap = preFaderTap.load (std::memory_order_acquire))
++            tap->tapAudio (*fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples);
++
++    applyFaderAndPan (fc);
++
++    if (tapped)
++        if (auto* tap = postFaderTap.load (std::memory_order_acquire))
++            tap->tapAudio (*fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples);
++}
++
++void VolumeAndPanPlugin::applyFaderAndPan (const PluginRenderContext& fc)
+ {
+     if (isEnabled())
+     {
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.h b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.h
+index 12a877a..3a87c4b 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.h
++++ b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.h
+@@ -48,6 +48,15 @@ public:
+ 
+     bool shouldMeasureCpuUsage() const noexcept final       { return false; }
+ 
++    /** Tonkori: observers of the audio on its way in (before the fader) and on its way out (after it), for the
++        mixer's meters: a track is metered before its fader, a bus and the master after theirs. Called on the
++        audio thread for every block that plays (not for an offline render), whether or not the plug-in is switched
++        on; the tap must outlive its registration (clear it, then wait for a block, before destroying it). */
++    void setPreFaderTap (LevelMeasurer::AudioTap* t) noexcept   { preFaderTap.store (t, std::memory_order_release); }
++    void setPostFaderTap (LevelMeasurer::AudioTap* t) noexcept  { postFaderTap.store (t, std::memory_order_release); }
++    LevelMeasurer::AudioTap* getPreFaderTap() const noexcept    { return preFaderTap.load (std::memory_order_acquire); }
++    LevelMeasurer::AudioTap* getPostFaderTap() const noexcept   { return postFaderTap.load (std::memory_order_acquire); }
++
+     //==============================================================================
+     static const char* xmlTypeName;
+ 
+@@ -70,6 +79,12 @@ public:
+     juce::CachedValue<bool> applyToMidi, ignoreVca, polarity;
+     juce::CachedValue<int> panLaw;
+ 
++private:
++    std::atomic<LevelMeasurer::AudioTap*> preFaderTap { nullptr }, postFaderTap { nullptr };
++    void applyFaderAndPan (const PluginRenderContext&);
++
++public:
++
+     // NB the units used here are slider position
+     AutomatableParameter::Ptr volParam, panParam;
+ 

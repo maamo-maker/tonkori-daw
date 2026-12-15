@@ -1,6 +1,8 @@
 // Included by MainComponent.cpp. Tonkori Immersive's commands (Build 53): Track > Tonkori Immersive and
 // Window > Tonkori Immersive Monitor. The engine side is src/immersive/ImmersivePlugins.h.
 
+#include "immersive/AmbisonicBed.h"
+
 namespace ie = tonkori::immersive::engine;
 
 void MainComponent::makeImmersiveObjects()
@@ -17,6 +19,7 @@ void MainComponent::makeImmersiveObjects()
             tonkori::immersive::ObjectMeta m;
             m.position.cartesian = true;
             if (auto* old = ie::rendererOn<ie::BedPlugin> (*at)) old->deleteFromParent();
+            if (auto* old = ie::rendererOn<ie::AmbisonicBedPlugin> (*at)) old->deleteFromParent();
             ie::makeObject (*edit, *at, m, &um);
             ++n;
         }
@@ -37,6 +40,7 @@ void MainComponent::makeImmersiveBed (int presetIndex)
         if (auto* at = dynamic_cast<te::AudioTrack*> (t); at != nullptr && ! (bool) at->state.getProperty (ie::busProp, false))
         {
             if (auto* old = ie::rendererOn<ie::ObjectPlugin> (*at)) old->deleteFromParent();
+            if (auto* old = ie::rendererOn<ie::AmbisonicBedPlugin> (*at)) old->deleteFromParent();
             ie::makeBed (*edit, *at, layout.id, &um);
             ++n;
         }
@@ -58,13 +62,14 @@ void MainComponent::removeFromImmersive()
             bool was = false;
             if (auto* o = ie::rendererOn<ie::ObjectPlugin> (*at)) { o->deleteFromParent(); was = true; }
             if (auto* b = ie::rendererOn<ie::BedPlugin> (*at)) { b->deleteFromParent(); was = true; }
+            if (auto* a = ie::rendererOn<ie::AmbisonicBedPlugin> (*at)) { a->deleteFromParent(); was = true; }
             if (! was) continue;
             tonkori::immersive::scene::remove (*edit, at->itemID, &um);
             at->getOutput().setOutputToDefaultDevice (false);
             ++n;
         }
     edit->restartPlayback();
-    statusBar.flashMessage (n == 0 ? juce::String ("No selected track is an object or a bed") : juce::String (n) + " track(s) play to the master again");
+    statusBar.flashMessage (n == 0 ? juce::String ("No selected track is an object, a bed or an ambisonic bed") : juce::String (n) + " track(s) play to the master again");
     if (view) view->changed();
 }
 

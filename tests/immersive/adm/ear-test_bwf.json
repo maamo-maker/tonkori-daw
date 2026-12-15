@@ -1,0 +1,210 @@
+{
+ "bits": 24,
+ "channels": 4,
+ "first": [
+  [
+   0.0,
+   0.013052584296772992,
+   0.025881889567600437,
+   0.038268332274953396,
+   0.04999995827674368,
+   0.06087613831474046,
+   0.07071066745646803,
+   0.07933534137431876
+  ],
+  [
+   0.0,
+   0.006540299241578488,
+   0.013052584296772992,
+   0.019508960188503288,
+   0.025881889567600437,
+   0.0321438350848955,
+   0.038268332274953396,
+   0.044228797463035284
+  ],
+  [
+   0.0,
+   0.025881889567600437,
+   0.04999995827674368,
+   0.07071066745646803,
+   0.08660245974093196,
+   0.09659255702406848,
+   0.09999991655348736,
+   0.09659255702406848
+  ],
+  [
+   0.0,
+   0.0006544590776513908,
+   0.0013089181553027815,
+   0.0019632580236504105,
+   0.00261759789199804,
+   0.003271818551041907,
+   0.003925920000782013,
+   0.0045797830319145956
+  ]
+ ],
+ "form": "RIFF",
+ "frames": 12000,
+ "items": [
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": 0.0,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 1.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.125,
+       "elevation": 0.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      },
+      {
+       "azimuth": -30.0,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 1.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.125,
+       "elevation": 0.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": 0.0,
+       "jump": true,
+       "maxDistance": null,
+       "rtime": 0.125,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      }
+     ],
+     "name": "unnamed"
+    }
+   ],
+   "common": false,
+   "object": "unnamed",
+   "tracks": [
+    0
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": 30.0,
+       "cartesian": false,
+       "channelLock": false,
+       "depth": 0.0,
+       "distance": 1.0,
+       "divergence": 0.0,
+       "divergenceRange": null,
+       "duration": 0.25,
+       "elevation": 30.0,
+       "gain": 1.0,
+       "height": 0.0,
+       "interpolationLength": null,
+       "jump": false,
+       "maxDistance": null,
+       "rtime": 0.0,
+       "screenRef": false,
+       "width": 0.0,
+       "zones": []
+      }
+     ],
+     "name": "unnamed"
+    }
+   ],
+   "common": false,
+   "object": "unnamed",
+   "tracks": [
+    1
+   ],
+   "type": "Objects"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": -30.0,
+       "distance": 1.0,
+       "elevation": 30.0,
+       "label": "U-030"
+      }
+     ],
+     "name": "unnamed"
+    }
+   ],
+   "common": false,
+   "object": "unnamed",
+   "tracks": [
+    2
+   ],
+   "type": "DirectSpeakers"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": 45.0,
+       "distance": 1.0,
+       "elevation": 0.0,
+       "label": "M+045"
+      }
+     ],
+     "name": "unnamed"
+    }
+   ],
+   "common": false,
+   "object": "unnamed",
+   "tracks": [
+    2
+   ],
+   "type": "DirectSpeakers"
+  },
+  {
+   "channels": [
+    {
+     "blocks": [
+      {
+       "azimuth": 0.0,
+       "distance": 1.0,
+       "elevation": -30.0,
+       "label": "LFE1"
+      }
+     ],
+     "name": "unnamed"
+    }
+   ],
+   "common": false,
+   "object": "unnamed",
+   "tracks": [
+    3
+   ],
+   "type": "DirectSpeakers"
+  }
+ ],
+ "rate": 48000,
+ "sums": [
+  -0.0006854534966294068,
+  -0.0007003546595996113,
+  -0.0006556511706889978,
+  30.556933230988193
+ ]
+}
