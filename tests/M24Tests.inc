@@ -494,7 +494,7 @@ namespace aitest
         std::unique_ptr<te::Edit> none;
         auto closed = ai::dawTools ([&] { return none.get(); });
         closed[0].run ({}, e);
-        check (reads == 4 && changes == 13 && removes == 3 && e == "No session is open.",
-               "AI tools: 4 that read, 13 that change, 3 that remove (" + juce::String (reads) + ", " + juce::String (changes) + ", " + juce::String (removes) + "); with no session open each says so");
+        check (reads == 9 && changes == 20 && removes == 4 && e == "No session is open.",
+               "AI tools: 9 that read, 20 that change, 4 that remove (" + juce::String (reads) + ", " + juce::String (changes) + ", " + juce::String (removes) + "); with no session open each says so");
     }
 }
