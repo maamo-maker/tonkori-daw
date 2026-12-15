@@ -25,7 +25,7 @@ namespace tonkori::ui
         void resized() override;
         void paint (juce::Graphics&) override;
 
-        /** The desk's view options (Build 67), for View > Mixer: fold the tracks, the buses or the outputs band, wide
+        /** The desk's view options (Build 67), for Window > Mixer Layout: fold the tracks, the buses or the outputs band, wide
             strips, fold every strip's inserts or sends, RMS read with the +3 dB alignment (numbered as in DeskLayout). */
         bool deskOption (int option) const;
         void setDeskOption (int option, bool on);
