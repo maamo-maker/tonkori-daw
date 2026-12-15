@@ -937,6 +937,7 @@ void MainComponent::loadEdit (const juce::File& requested)
         edit->ensureNumberOfAudioTracks (2);
 
     tonkori::EngineProfile::applyToEdit (*edit);
+    tonkori::automodes::settleOnOpen (*edit);                     // Read unless the session chose a mode (faders keep what is set)
     {
         juce::StringArray names;
         for (auto* p : te::getAllPlugins (*edit, false))
@@ -967,6 +968,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     view->showMixer = showMixer;
     view->consoleView = props().getBoolValue ("tkConsoleView", false);
     view->insertMarker = stopPosition;
+    view->say = [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& m) { if (safe != nullptr) safe->statusBar.flashMessage (m); };
     view->showCd = tonkori::cdlayout::find (*edit).isValid();
     view->addChangeListener (this);
 
