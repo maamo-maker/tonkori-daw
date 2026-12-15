@@ -1,0 +1,486 @@
+{
+  "plugin": "eq.passive",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Low End Tighter",
+      "formerly": [
+        "Low end: more, and tighter"
+      ],
+      "category": "Bass",
+      "description": "+1 dB at 30 Hz; −1 dB at 300 Hz. Raise Boost and Atten together for more.",
+      "basis": "passive EQ boost-and-cut technique",
+      "tags": [],
+      "values": {
+        "lowFreq": 2,
+        "lowBoost": 5,
+        "lowAtten": 3
+      }
+    },
+    {
+      "name": "Kick Weight 30",
+      "formerly": [
+        "Kick: weight at 30"
+      ],
+      "category": "Drums",
+      "description": "+2.5 dB at 30 Hz. Raise Boost and Atten together for more.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "lowFreq": 1,
+        "lowBoost": 6,
+        "lowAtten": 2.5
+      }
+    },
+    {
+      "name": "Passive Air",
+      "formerly": [
+        "Air"
+      ],
+      "category": "Mastering",
+      "description": "+6.5 dB at 12 kHz. Raise Boost and Atten together for more.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "highFreq": 5,
+        "highBoost": 3.5,
+        "bandwidth": 8
+      }
+    },
+    {
+      "name": "Passive Vocal Presence",
+      "formerly": [
+        "Vocal: presence"
+      ],
+      "category": "Vocals",
+      "description": "−3.5 dB at 50 Hz; −1 dB at 500 Hz; +5.5 dB at 5 kHz. Raise Boost and Atten together for more.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "highFreq": 2,
+        "highBoost": 3,
+        "bandwidth": 6,
+        "lowFreq": 3,
+        "lowAtten": 2
+      }
+    },
+    {
+      "name": "Soften the Top",
+      "formerly": [
+        "Soften the top"
+      ],
+      "category": "Mastering",
+      "description": "−3 dB at 10 kHz. Raise Boost and Atten together for more.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "attenFreq": 1,
+        "highAtten": 4
+      }
+    },
+    {
+      "name": "Both Ends a Little",
+      "formerly": [
+        "Master: a little of both ends"
+      ],
+      "category": "Mastering",
+      "description": "+2 dB at 30 Hz; +0.5 dB at 150 Hz; +3.5 dB at 16 kHz. Raise Boost and Atten together for more.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "lowFreq": 1,
+        "lowBoost": 2,
+        "highFreq": 6,
+        "highBoost": 2,
+        "bandwidth": 9,
+        "color": 30
+      }
+    },
+    {
+      "name": "Kick Trick 60 Hz",
+      "category": "Drums",
+      "description": "+1.5 dB at 30 Hz; −1 dB at 300 Hz. Raise Boost and Atten together for more.",
+      "basis": "§8 the passive low-end technique: boost and attenuation together at one setting give a lift below and a dip above",
+      "tags": [
+        "kick",
+        "low end"
+      ],
+      "values": {
+        "lowFreq": 2,
+        "lowBoost": 6,
+        "lowAtten": 3.5
+      }
+    },
+    {
+      "name": "Kick Punch 100 Hz",
+      "category": "Drums",
+      "description": "+1 dB at 50 Hz; −1 dB at 500 Hz. Raise Boost and Atten together for more.",
+      "basis": "§8 the passive low-end technique: boost and attenuation together at one setting give a lift below and a dip above",
+      "tags": [
+        "kick",
+        "punch"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowBoost": 5,
+        "lowAtten": 3
+      }
+    },
+    {
+      "name": "Bass Round and Tight",
+      "category": "Bass",
+      "description": "+1 dB at 50 Hz; −1 dB at 500 Hz; −0.5 dB at 1 kHz. Raise Boost and Atten together for more.",
+      "basis": "§8 the passive low-end technique: boost and attenuation together at one setting give a lift below and a dip above",
+      "tags": [
+        "bass",
+        "bass guitar"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowBoost": 4,
+        "lowAtten": 2.5
+      }
+    },
+    {
+      "name": "Bass Deep Less Mud",
+      "category": "Bass",
+      "description": "+1.5 dB at 20 Hz; −1 dB at 150 Hz. Raise Boost and Atten together for more.",
+      "basis": "§8 the passive low-end technique: boost and attenuation together at one setting give a lift below and a dip above",
+      "tags": [
+        "bass",
+        "bass guitar"
+      ],
+      "values": {
+        "lowFreq": 1,
+        "lowBoost": 6,
+        "lowAtten": 3.5
+      }
+    },
+    {
+      "name": "Sub Weight 20 Hz",
+      "category": "Bass",
+      "description": "+3 dB at 25 Hz; +0.5 dB at 100 Hz. Raise Boost and Atten together for more.",
+      "basis": "§8 the passive low-end technique: boost and attenuation together at one setting give a lift below and a dip above; §7 the 808 owns 40-100 Hz",
+      "tags": [
+        "sub bass drum",
+        "hip-hop",
+        "sub"
+      ],
+      "values": {
+        "lowFreq": 0,
+        "lowBoost": 6,
+        "lowAtten": 2
+      }
+    },
+    {
+      "name": "Thicker Synth Bass",
+      "category": "Bass",
+      "description": "+2 dB at 60 Hz; +1 dB at 150 Hz. Raise Boost and Atten together for more.",
+      "basis": "§8 boost alone at the 100 Hz setting",
+      "tags": [
+        "synth",
+        "bass"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowBoost": 3,
+        "lowAtten": 1
+      }
+    },
+    {
+      "name": "Bus Low-End Trick",
+      "category": "Mix Bus",
+      "description": "+0.5 dB at 20 Hz; −0.5 dB at 150 Hz. Raise Boost and Atten together for more.",
+      "basis": "§8 the passive low-end technique: boost and attenuation together at one setting give a lift below and a dip above; §6 bus moves stay small",
+      "tags": [
+        "mix bus",
+        "low end"
+      ],
+      "values": {
+        "lowFreq": 1,
+        "lowBoost": 2.5,
+        "lowAtten": 1.5,
+        "color": 30
+      }
+    },
+    {
+      "name": "Master Tighter Bottom",
+      "category": "Mastering",
+      "description": "−0.5 dB at 250 Hz. Raise Boost and Atten together for more.",
+      "basis": "§8 the passive low-end technique: boost and attenuation together at one setting give a lift below and a dip above; §6 mastering moves of about 1 dB",
+      "tags": [
+        "master",
+        "low end"
+      ],
+      "values": {
+        "lowFreq": 2,
+        "lowBoost": 2,
+        "lowAtten": 1.5,
+        "color": 30
+      }
+    },
+    {
+      "name": "Low Lift 60 Hz",
+      "category": "Mix Bus",
+      "description": "+4 dB at 30 Hz; +0.5 dB at 300 Hz. Raise Boost and Atten together for more.",
+      "basis": "§8 the boost alone: a shelf that is within 1.5 dB of full at the marked frequency",
+      "tags": [
+        "low end"
+      ],
+      "values": {
+        "lowFreq": 2,
+        "lowBoost": 3
+      }
+    },
+    {
+      "name": "Thin Out 100 Hz",
+      "category": "Utility",
+      "description": "−5 dB at 60 Hz; −3.5 dB at 300 Hz. Raise Boost and Atten together for more.",
+      "basis": "§8 the attenuation alone: it turns higher than the boost",
+      "tags": [
+        "low end",
+        "thin"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowAtten": 3
+      }
+    },
+    {
+      "name": "Toms Depth and Stick",
+      "category": "Drums",
+      "description": "+0.5 dB at 60 Hz; −0.5 dB at 500 Hz; +3.5 dB at 5 kHz. Raise Boost and Atten together for more.",
+      "basis": "§8 the passive low-end technique: boost and attenuation together at one setting give a lift below and a dip above; §4 tom attack near 5 kHz",
+      "tags": [
+        "toms"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowBoost": 3,
+        "lowAtten": 2,
+        "highFreq": 2,
+        "highBoost": 2,
+        "bandwidth": 6
+      }
+    },
+    {
+      "name": "Vocal Open Top",
+      "category": "Vocals",
+      "description": "−3.5 dB at 60 Hz; −0.5 dB at 1 kHz; +3.5 dB at 10 kHz. Raise Boost and Atten together for more.",
+      "basis": "§4 vocal presence and air; §8 attenuation alone at 100 Hz thins the chest",
+      "tags": [
+        "vocal",
+        "air"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowAtten": 2,
+        "highFreq": 4,
+        "highBoost": 2,
+        "bandwidth": 8
+      }
+    },
+    {
+      "name": "Dark Vocal Opened",
+      "category": "Vocals",
+      "description": "−5 dB at 60 Hz; −0.5 dB at 1 kHz; +3.5 dB at 12 kHz. Raise Boost and Atten together for more.",
+      "basis": "§4 vocal boom 200-240 Hz; air at 12 kHz",
+      "tags": [
+        "vocal"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowAtten": 3,
+        "highFreq": 5,
+        "highBoost": 2,
+        "bandwidth": 9
+      }
+    },
+    {
+      "name": "Acoustic Sparkle",
+      "category": "Guitars",
+      "description": "−3.5 dB at 60 Hz; −0.5 dB at 1 kHz; +3.5 dB at 12 kHz. Raise Boost and Atten together for more.",
+      "basis": "§4 acoustic guitar clarity and top",
+      "tags": [
+        "guitar",
+        "acoustic"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowAtten": 2,
+        "highFreq": 5,
+        "highBoost": 2,
+        "bandwidth": 7
+      }
+    },
+    {
+      "name": "Guitar Bite 4 kHz",
+      "category": "Guitars",
+      "description": "+3.5 dB at 4 kHz. Raise Boost and Atten together for more.",
+      "basis": "§4 electric guitar bite 2.5-4 kHz; narrow bandwidth",
+      "tags": [
+        "guitar",
+        "electric"
+      ],
+      "values": {
+        "highFreq": 1,
+        "highBoost": 2,
+        "bandwidth": 3
+      }
+    },
+    {
+      "name": "Snare Crack 5 kHz",
+      "category": "Drums",
+      "description": "+0.5 dB at 60 Hz; +4.5 dB at 5 kHz. Raise Boost and Atten together for more.",
+      "basis": "§4 snare crisp 4-8 kHz; body below",
+      "tags": [
+        "snare"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowBoost": 2,
+        "lowAtten": 1,
+        "highFreq": 2,
+        "highBoost": 2.5,
+        "bandwidth": 3
+      }
+    },
+    {
+      "name": "Piano Open Top",
+      "category": "Keys & Synths",
+      "description": "+3.5 dB at 10 kHz. Raise Boost and Atten together for more.",
+      "basis": "§4 piano attack near 10 kHz; broad",
+      "tags": [
+        "piano"
+      ],
+      "values": {
+        "highFreq": 4,
+        "highBoost": 2,
+        "bandwidth": 8
+      }
+    },
+    {
+      "name": "Strings Soft Bow",
+      "category": "Strings & Orchestral",
+      "description": "+2 dB at 60 Hz; −2.5 dB at 10 kHz. Raise Boost and Atten together for more.",
+      "basis": "§4 string scratch 7.5-10 kHz; fullness below",
+      "tags": [
+        "strings"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowBoost": 1.5,
+        "attenFreq": 1,
+        "highAtten": 3
+      }
+    },
+    {
+      "name": "Brass Smooth Top",
+      "category": "Strings & Orchestral",
+      "description": "−2.5 dB at 5 kHz; −4 dB at 10 kHz. Raise Boost and Atten together for more.",
+      "basis": "§4 brass rasp 6-8 kHz and shrill 8-12 kHz",
+      "tags": [
+        "brass"
+      ],
+      "values": {
+        "attenFreq": 0,
+        "highAtten": 3
+      }
+    },
+    {
+      "name": "Dialogue Lighter Clearer",
+      "category": "Post & Dialogue",
+      "description": "−3.5 dB at 60 Hz; −0.5 dB at 1 kHz; +3.5 dB at 4 kHz. Raise Boost and Atten together for more.",
+      "basis": "§5 intelligibility 1-4 kHz; §8 attenuation alone at 100 Hz",
+      "tags": [
+        "dialogue",
+        "voice"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowAtten": 2,
+        "highFreq": 1,
+        "highBoost": 2,
+        "bandwidth": 5
+      }
+    },
+    {
+      "name": "Master Air 16 kHz",
+      "category": "Mastering",
+      "description": "+2 dB at 16 kHz. Raise Boost and Atten together for more.",
+      "basis": "§6 air with a shelf-like lift near 16 kHz",
+      "tags": [
+        "master",
+        "air"
+      ],
+      "values": {
+        "highFreq": 6,
+        "highBoost": 1,
+        "bandwidth": 10
+      }
+    },
+    {
+      "name": "Mix Bus Silk Top",
+      "category": "Mix Bus",
+      "description": "−2.5 dB at 20 kHz. Raise Boost and Atten together for more.",
+      "basis": "§6 the high attenuation at its highest setting",
+      "tags": [
+        "mix bus"
+      ],
+      "values": {
+        "attenFreq": 2,
+        "highAtten": 3
+      }
+    },
+    {
+      "name": "Lo-Fi Dark and Heavy",
+      "category": "Creative",
+      "description": "+7.5 dB at 40 Hz; −8.5 dB at 10 kHz. Raise Boost and Atten together for more.",
+      "basis": "§8 the passive low-end technique: boost and attenuation together at one setting give a lift below and a dip above; the high attenuation at 5 kHz",
+      "tags": [
+        "lo-fi",
+        "effect"
+      ],
+      "values": {
+        "lowFreq": 2,
+        "lowBoost": 6,
+        "attenFreq": 0,
+        "highAtten": 6,
+        "color": 80
+      }
+    },
+    {
+      "name": "Thin Bright Radio",
+      "category": "Creative",
+      "description": "−10.5 dB at 60 Hz; −2.5 dB at 1 kHz; +7 dB at 4 kHz. Raise Boost and Atten together for more.",
+      "basis": "§5 a narrow voice band, made with the attenuation and a narrow high lift",
+      "tags": [
+        "radio",
+        "effect"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowAtten": 6,
+        "highFreq": 1,
+        "highBoost": 4,
+        "bandwidth": 3
+      }
+    },
+    {
+      "name": "Organ Warm and Present",
+      "category": "Keys & Synths",
+      "description": "+2.5 dB at 60 Hz; +3.5 dB at 3 kHz. Raise Boost and Atten together for more.",
+      "basis": "§4 organ bottom 80-120 Hz and presence near 2.5 kHz",
+      "tags": [
+        "organ"
+      ],
+      "values": {
+        "lowFreq": 3,
+        "lowBoost": 2,
+        "highFreq": 0,
+        "highBoost": 2,
+        "bandwidth": 7
+      }
+    }
+  ]
+}
