@@ -9,6 +9,7 @@
     double fkBefore = 0.0, fkDragged = 0.0, fkAt = 0.0;
     bool fkDone = false;
     juce::File fkFile;
+    juce::String fkHeldMenu;                  // the surface of a right-click menu still held as the session changed
 
     void buildFaderKeepsSteps()
     {
@@ -52,12 +53,16 @@
         S ("Faders keep: stopped, saved and opened again, track 1's fader is where it was let go", [this]
            {
                if (edit()) edit()->getTransport().stop (false, false);
+               // a right-click menu the robot still holds keeps this session's tracks (its actions hold them): they
+               // would outlive the session about to close and be freed at quit (run 237: SIGSEGV under ~Robot)
+               fkHeldMenu = shown.has_value() ? shown->surface : juce::String();
                invoke (Cmd::save);
                fkFile = current();
                mc.loadEdit (fkFile);
            },
            [this]
            {
+               if (fkHeldMenu.isNotEmpty()) return "the robot still held the " + fkHeldMenu + " right-click menu, so its tracks outlived the session";
                if (current() != fkFile) return "opened " + current().getFileName() + ", not " + fkFile.getFileName();
                auto* vp = stabilityVolume();
                if (vp == nullptr) return juce::String ("track 1 has no volume");
