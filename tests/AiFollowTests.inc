@@ -13,6 +13,13 @@ namespace aifollow
 {
     namespace ai = tonkori::ai;
 
+    /** An array's item, or nothing: a var's own [int] reads past its end (and into a string) without a check. */
+    inline juce::var at (const juce::var& v, int i)
+    {
+        if (auto* a = v.getArray()) if (juce::isPositiveAndBelow (i, a->size())) return a->getReference (i);
+        return {};
+    }
+
     /** A server-sent event, as the Messages API streams them. */
     inline juce::String sse (const char* type, const juce::String& dataJson) { return juce::String ("event: ") + type + "\ndata: " + dataJson + "\n\n"; }
 
@@ -125,13 +132,13 @@ namespace aifollow
             const auto why = c->ask ("Look, please.");
             const auto first = juce::JSON::parse (r.sent.front().body);
             const auto second = juce::JSON::parse (r.sent.back().body);
-            const auto history = second["messages"][1]["content"];
+            const auto history = at (second["messages"], 1)["content"];
             const bool asked = (bool) first["stream"] && r.sent.size() == 2;
             const bool shown = r.pieces.joinIntoString ("") == "|Hello there, " + ete + "|Done."
                                && r.said.joinIntoString ("\n").contains ("Hello") == false;
-            const bool exact = history.size() == 2 && history[0]["type"].toString() == "text" && history[0]["text"].toString().startsWith ("Hello there, ")
-                               && history[1]["type"].toString() == "tool_use" && history[1]["id"].toString() == "toolu_s1" && history[1]["name"].toString() == "read_thing"
-                               && history[1]["input"]["what"].toString() == "x" && second["messages"][2]["content"][0]["tool_use_id"].toString() == "toolu_s1";
+            const bool exact = history.size() == 2 && at (history, 0)["type"].toString() == "text" && at (history, 0)["text"].toString().startsWith ("Hello there, ")
+                               && at (history, 1)["type"].toString() == "tool_use" && at (history, 1)["id"].toString() == "toolu_s1" && at (history, 1)["name"].toString() == "read_thing"
+                               && at (history, 1)["input"]["what"].toString() == "x" && at (at (second["messages"], 2)["content"], 0)["tool_use_id"].toString() == "toolu_s1";
             check (why.isEmpty() && asked && shown && exact && r.ran.joinIntoString (",") == "read_thing:x",
                    "Claude's answers stream: the words arrive as written (" + r.pieces.joinIntoString ("") + "), cut anywhere, a tool's input is put together from its pieces, "
                    "and the history keeps the answer exactly as it was sent");
@@ -205,10 +212,11 @@ namespace aifollow
             int marks = 0;
             if (tools != nullptr) for (auto& t : *tools) if (t.hasProperty ("cache_control")) ++marks;
             const bool lastTool = tools != nullptr && tools->getLast()["cache_control"]["type"].toString() == "ephemeral";
-            const bool system = first["system"][0]["cache_control"]["type"].toString() == "ephemeral";
+            const bool system = at (first["system"], 0)["cache_control"]["type"].toString() == "ephemeral";
             const auto* msgs = second["messages"].getArray();
-            const auto lastBlock = msgs != nullptr ? msgs->getLast()["content"][msgs->getLast()["content"].size() - 1] : juce::var();
-            const bool history = lastBlock["cache_control"]["type"].toString() == "ephemeral" && first["messages"][0]["content"].toString() == "Look.";
+            const auto lastContent = msgs != nullptr ? msgs->getLast()["content"] : juce::var();
+            const auto lastBlock = at (lastContent, lastContent.size() - 1);
+            const bool history = lastBlock["cache_control"]["type"].toString() == "ephemeral" && at (first["messages"], 0)["content"].toString() == "Look.";
             check (marks == 1 && lastTool && system && history, "Prompt caching: the last tool, the system prompt and the conversation so far are marked for the cache (the first question stays plain text)");
             check (r.log.joinIntoString ("\n").contains ("2100 read from the cache"), "Prompt caching: the log says how many tokens were read from the cache and how many were written to it");
         }
