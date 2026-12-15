@@ -246,11 +246,15 @@ namespace aifollow
             for (int t = 1; t <= 3; ++t)
                 for (auto& tool : tools) if (tool.name == "set_track") tool.run (juce::JSON::parse ("{\"track\":" + juce::String (t) + ",\"fader_db\":-9}"), e);
             ai::daw::endPlan();
-            auto faders = [&] { juce::StringArray f; for (auto* t : te::getAudioTracks (*edit)) f.add (juce::String (t->getVolumePlugin()->getVolumeDb(), 1)); return f.joinIntoString (" "); };
+            // read as numbers: a fader brought back to 0 dB may read -0.00001 dB (the Mac's run 49622558386 printed "-0.0")
+            auto faders = [&] { juce::StringArray f; for (auto* t : te::getAudioTracks (*edit)) f.add (juce::String (t->getVolumePlugin()->getVolumeDb() + 0.0f, 1).replace ("-0.0", "0.0")); return f.joinIntoString (" "); };
+            auto allAt = [&] (float db) { bool same = te::getAudioTracks (*edit).size() == 3; for (auto* t : te::getAudioTracks (*edit)) same = same && std::abs (t->getVolumePlugin()->getVolumeDb() - db) < 0.05f; return same; };
+            const bool atNine = allAt (-9.0f);
             const auto after = faders();
             edit->getUndoManager().undo();
+            const bool atZero = allAt (0.0f);
             const auto undone = faders();
-            check (after == "-9.0 -9.0 -9.0" && undone == "0.0 0.0 0.0" && ! ai::daw::planOpen(),
+            check (atNine && atZero && ! ai::daw::planOpen(),
                    "One Undo per plan: three faders set by one plan (" + after + ") come back together with one Undo (" + undone + ")");
         }
 
