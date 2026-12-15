@@ -167,7 +167,7 @@ namespace tonkori::ai
         const auto p = priceOf (model, u.input + u.cacheRead + u.cacheWrite);
         return ((double) u.input * p.input + (double) u.cacheWrite * p.cacheWrite + (double) u.cacheRead * p.cacheRead + (double) u.output * p.output) / 1.0e6;
     }
-    inline juce::String dollars (double usd) { return "US$" + juce::String (usd, usd < 0.995 && usd > 0.0 ? 3 : 2); }
+    inline juce::String dollars (double usd) { return usd > 0.0 && usd < 0.005 ? juce::String ("under US$0.01") : "US$" + juce::String (usd, 2); }
 
     /** The day's spend, kept with the settings: it starts again each day (the Mac's own day). */
     namespace spend
