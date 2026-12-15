@@ -1,9 +1,9 @@
 {
  "platform": "macos-arm64",
- "build": "runs 49578520311 and 49619086048",
- "runs": 2,
+ "build": "runs 49578520311, 49619086048 and 49646228373",
+ "runs": 3,
  "figures": {
-  "open the 128-track session 3 times": 11.686,
+  "open the 128-track session 3 times": 13.258,
   "render 3 s of 128 tracks": 33.78
  }
 }
