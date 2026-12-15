@@ -258,10 +258,12 @@ namespace aifollow
         {
             ai::Usage m; m.input = 1000000; m.output = 1000000;
             ai::Usage cached; cached.cacheRead = 1000000; cached.cacheWrite = 1000000;
+            ai::Usage shortPrompt; shortPrompt.input = 50000; shortPrompt.output = 1000000;      // Haiku under 100,000 tokens in: its lower prices
             const bool prices = std::abs (ai::costOf ("claude-opus-5-5", m) - 24.0) < 1e-9 && std::abs (ai::costOf ("claude-sonnet-5-5", m) - 12.0) < 1e-9
-                                && std::abs (ai::costOf ("claude-haiku-5-5", m) - 0.60) < 1e-9 && std::abs (ai::costOf ("claude-fable-5-2", m) - 48.0) < 1e-9
+                                && std::abs (ai::costOf ("claude-haiku-5-5", m) - 3.00) < 1e-9 && std::abs (ai::costOf ("claude-haiku-5-5", shortPrompt) - 0.505) < 1e-9
+                                && std::abs (ai::costOf ("claude-fable-5-2", m) - 48.0) < 1e-9
                                 && std::abs (ai::costOf ("claude-opus-5-5", cached) - 5.20) < 1e-9 && std::abs (ai::costOf ("claude-unknown-9", m) - 48.0) < 1e-9;
-            check (prices, "Cost: a million tokens in and out priced at the published rates (Opus 5.5 US$24, Sonnet 5.5 US$12, Haiku 5.5 US$0.60, Fable 5.2 US$48; "
+            check (prices, "Cost: a million tokens in and out priced at the published rates (Opus 5.5 US$24, Sonnet 5.5 US$12, Haiku 5.5 US$3 above 100,000 tokens in and US$0.505 for 50,000 in and a million out, Fable 5.2 US$48; "
                            "Opus's cache writes and reads US$5.20 a million each way; a model not in the table priced as the dearest)");
 
             juce::PropertiesFile::Options opt;
