@@ -27,7 +27,10 @@ namespace speedquiet
         const int jobs = engine.getBackgroundJobs().getNumJobs();
         std::cout << "        message thread after group " << group << ": a message posted ran after " << juce::String (ms, 1) << " ms; "
                   << jobs << " background jobs running; the process holds " << juce::roundToInt ((double) tonkori::perf::memoryBytes() / 1048576.0) << " MB" << std::endl;
-        check (ms < 100.0, juce::String ("Group ") + group + " leaves the message thread free: a message posted after it runs within 100 ms (" + juce::String (ms, 1) + " ms)");
+        // 200 ms: under the 240 ms the groups after wait for a click to land. The backlog this catches was 2.7 to 5 s; an
+        // ordinary paint or timer ahead of the message has taken up to 101 ms (Linux, run under a virtual screen), so
+        // 100 ms failed by chance
+        check (ms < 200.0, juce::String ("Group ") + group + " leaves the message thread free: a message posted after it runs within 200 ms (" + juce::String (ms, 1) + " ms)");
         // and the engine's background work (files read, proxies and thumbnails made): it takes the cores from the groups after
         // (on the Mac, group 156's buffer, built on the message thread, was not ready in its 400 ms once, after these groups)
         check (jobs == 0, juce::String ("Group ") + group + " leaves no background work running (" + juce::String (jobs) + " jobs)");
