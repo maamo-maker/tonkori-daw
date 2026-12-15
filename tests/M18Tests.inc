@@ -670,7 +670,7 @@ namespace roomtest
     }
 }
 
-// The 64-bit plug-in path and the space processors (Reverb, Space, Halo).
+// The 64-bit plug-in path and the space processors (Reverb, Space, Parhelion, formerly Halo).
 #include "../src/fx/SpaceDsp.h"
 
 namespace spacetest
@@ -910,7 +910,7 @@ namespace spacetest
             const double peak = best + 0.5 * (a - c) / (a - 2 * b + c);
             worstCents = juce::jmax (worstCents, std::abs (1200.0 * std::log2 (peak * rate / N / f)));
         }
-        check (notes == cMajor && worstCents < 1.0, "Halo: C major from C4 to C5 on 8 strings, each in tune within " + juce::String (worstCents, 2) + " cents");
+        check (notes == cMajor && worstCents < 1.0, "Parhelion: C major from C4 to C5 on 8 strings, each in tune within " + juce::String (worstCents, 2) + " cents");
 
         // sustain: one string (A4), its fundamental's decay
         auto a = make ("fx.halo", rate);
@@ -920,7 +920,7 @@ namespace spacetest
         a->reset();
         auto ao = run (*a, in);
         const double rt = rt60 (band (ao[0], 400, 480, rate), rate);
-        check (std::abs (rt - 2.0) < 0.2, "Halo: a string's fundamental decays in " + juce::String (rt, 2) + " s (sustain 2 s)");
+        check (std::abs (rt - 2.0) < 0.2, "Parhelion: a string's fundamental decays in " + juce::String (rt, 2) + " s (sustain 2 s)");
 
         // listen: a C-E-G chord retunes the strings to it
         auto l = make ("fx.halo", rate);
@@ -939,7 +939,7 @@ namespace spacetest
         bool inKey = true;
         for (double n : fx::haloNotesForTest (*l)) { const int pc = ((int) std::lround (n)) % 12; inKey = inKey && (pc == 2 || pc == 6 || pc == 9); }
         check ((heard & (1 << 2)) && (heard & (1 << 6)) && (heard & (1 << 9)) && inKey && ! fx::haloNotesForTest (*l).empty(),
-               "Halo listening: hears D, F# and A in a D major chord and tunes its strings to them");
+               "Parhelion listening: hears D, F# and A in a D major chord and tunes its strings to them");
 
         // the extremes on noise: stable
         auto w = make ("fx.halo", rate);
@@ -952,7 +952,7 @@ namespace spacetest
         auto wo = run (*w, noise);
         double peak = 0; bool finite = true;
         for (auto& ch : wo) for (auto v : ch) { finite = finite && std::isfinite (v); peak = juce::jmax (peak, std::abs (v)); }
-        check (finite && peak < 20.0, "Halo at its extremes (24 strings, 30 s sustain, full stiffness): stable, peak " + juce::String (peak, 2));
+        check (finite && peak < 20.0, "Parhelion at its extremes (24 strings, 30 s sustain, full stiffness): stable, peak " + juce::String (peak, 2));
     }
 
     /** The processor base's two paths: the same processor, the same signal, in 32-bit and 64-bit. */

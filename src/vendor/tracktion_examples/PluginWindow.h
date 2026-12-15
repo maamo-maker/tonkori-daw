@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/GenericPluginEditor.h"
+#include "model/ParamUndo.h"
 #include "safety/Safety.h"
 
 inline bool isDPIAware (te::Plugin&)
@@ -9,6 +10,119 @@ inline bool isDPIAware (te::Plugin&)
 	// here. You should let the user toggle the value if the plugin appears tiny
 	return true;
 }
+
+//==============================================================================
+/** Tonkori: the effect's Dry/Wet in the header of its window, as Ableton has on every device (the owner, 14 Dec).
+    A knob and its percentage; dragging it is a gesture, so Touch and Latch record it; double-click returns to 100%. */
+struct DryWetBar : public juce::Component, private juce::Timer
+{
+    static constexpr int height = 30;
+
+    explicit DryWetBar (te::AutomatableParameter& p) : param (&p)
+    {
+        setComponentID ("plugin.drywet.bar");
+        knob.setComponentID ("plugin.drywet");
+        knob.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
+        knob.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        knob.setRange (0.0, 1.0, 0.0);
+        knob.setDoubleClickReturnValue (true, 1.0);
+        knob.setTooltip ("Dry/Wet: how much of the effect you hear. 100% is the effect alone; drag, or double-click for 100%");
+        knob.setValue (param->getCurrentValue(), juce::dontSendNotification);
+        // a drag is one undo step (and a gesture, for Touch and Latch); a double-click to 100% is one too
+        knob.onDragStart = [this] { gesture.begin (*param); param->parameterChangeGestureBegin(); };
+        knob.onDragEnd = [this]
+        {
+            param->parameterChangeGestureEnd();
+            auto& um = param->getEdit().getUndoManager();
+            um.beginNewTransaction ("Dry/Wet");
+            gesture.end (um);
+        };
+        knob.onValueChange = [this]
+        {
+            if (gesture.isActive()) param->setParameter ((float) knob.getValue(), juce::sendNotification);
+            else
+            {
+                auto& um = param->getEdit().getUndoManager();
+                um.beginNewTransaction ("Dry/Wet");
+                tonkori::paramundo::set (*param, (float) knob.getValue(), um);
+            }
+            repaint();
+        };
+        addAndMakeVisible (knob);
+        startTimerHz (15);
+    }
+
+    float value() const { return param->getCurrentValue(); }
+
+    void paint (juce::Graphics& g) override
+    {
+        namespace c = tonkori::ui::colours;
+        g.fillAll (c::panel);
+        g.setColour (c::line);
+        g.fillRect (0, getHeight() - 1, getWidth(), 1);
+        g.setColour (c::textDim);
+        g.setFont (tonkori::ui::font (11.5f, true));
+        g.drawText ("Dry/Wet", juce::Rectangle<int> (10, 0, 60, getHeight()), juce::Justification::centredLeft);
+        g.setColour (c::text);
+        g.setFont (tonkori::ui::font (11.5f));
+        g.drawText (param->getCurrentValueAsString(), juce::Rectangle<int> (knob.getRight() + 6, 0, 48, getHeight()), juce::Justification::centredLeft);
+    }
+
+    void resized() override { knob.setBounds (70, (getHeight() - 24) / 2, 24, 24); }
+
+private:
+    te::AutomatableParameter::Ptr param;
+    juce::Slider knob;
+    tonkori::paramundo::Gesture gesture;
+    float shown = -1.0f;
+
+    void timerCallback() override
+    {
+        // automation, an undo or a remote moved it: the knob follows (unless it is being turned)
+        const float v = param->getCurrentValue();
+        if (v == shown || knob.isMouseButtonDown()) return;
+        shown = v;
+        knob.setValue (v, juce::dontSendNotification);
+        repaint();
+    }
+};
+
+//==============================================================================
+/** Tonkori: an effect's window is its own editor with the Dry/Wet bar above it. */
+struct DryWetFrame : public te::Plugin::EditorComponent
+{
+    DryWetFrame (std::unique_ptr<te::Plugin::EditorComponent> editorToShow, te::AutomatableParameter& p)
+        : inner (std::move (editorToShow)), bar (p)
+    {
+        addAndMakeVisible (bar);
+        addAndMakeVisible (*inner);
+        fit();
+    }
+
+    bool allowWindowResizing() override                         { return inner->allowWindowResizing(); }
+    juce::ComponentBoundsConstrainer* getBoundsConstrainer() override { return inner->getBoundsConstrainer(); }
+    bool isEditorResizable() override                           { return inner->isEditorResizable(); }
+    void abandonAfterCrash() override                           { inner->abandonAfterCrash(); }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        bar.setBounds (r.removeFromTop (DryWetBar::height));
+        if (inner->allowWindowResizing()) inner->setBounds (r);
+        else inner->setBounds (r.withSize (inner->getWidth(), inner->getHeight()));
+    }
+
+    void childBoundsChanged (juce::Component* c) override
+    {
+        if (c == inner.get() && ! inner->allowWindowResizing()) fit();
+    }
+
+private:
+    std::unique_ptr<te::Plugin::EditorComponent> inner;
+    DryWetBar bar;
+
+    void fit() { setSize (juce::jmax (200, inner->getWidth()), inner->getHeight() + DryWetBar::height); }
+};
 
 //==============================================================================
 struct AudioProcessorEditorContentComp : public te::Plugin::EditorComponent
@@ -205,7 +319,12 @@ std::unique_ptr<Component> PluginWindow::create (te::Plugin& plugin)
 void PluginWindow::recreateEditor()
 {
     setEditor (nullptr);
-    setEditor (tonkori::ui::createEditorFor (plugin));   // Tonkori: built-in processors get a generic editor
+    auto editorToShow = tonkori::ui::createEditorFor (plugin);   // Tonkori: built-in processors get a generic editor
+    // Tonkori: an effect's Dry/Wet above its own window (the owner, 14 Dec)
+    if (editorToShow != nullptr)
+        if (auto* ext = dynamic_cast<te::ExternalPlugin*> (&plugin); ext != nullptr && ext->hasDryWet() && ext->dryWetMix != nullptr)
+            editorToShow = std::make_unique<DryWetFrame> (std::move (editorToShow), *ext->dryWetMix);
+    setEditor (std::move (editorToShow));
 }
 
 void PluginWindow::recreateEditorAsync()

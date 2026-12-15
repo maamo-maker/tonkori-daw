@@ -1,0 +1,67 @@
+{
+  "plugin": "strip.deskDyn",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Gate Only Fast",
+      "category": "Drums",
+      "description": "Gate at −30 dB. Set the gate just under the hits.",
+      "basis": "§9 drum gates: fast opening, full close",
+      "tags": [
+        "dynamics"
+      ],
+      "values": {
+        "gThr": -30,
+        "gRange": 40,
+        "gRel": 150,
+        "gFast": 1,
+        "gGate": 1
+      }
+    },
+    {
+      "name": "Room Noise Expander",
+      "category": "Post & Dialogue",
+      "description": "Expander at −50 dB. Set Threshold just under the quietest word.",
+      "basis": "§9 an expander with 10-15 dB of range for room noise between lines",
+      "tags": [
+        "dynamics"
+      ],
+      "values": {
+        "gThr": -50,
+        "gRange": 12,
+        "gRel": 400
+      }
+    },
+    {
+      "name": "Firm Leveller",
+      "category": "Vocals",
+      "description": "4:1 at −16 dB. Set Threshold for 3 to 5 dB of reduction.",
+      "basis": "§9 vocal compression at 4:1",
+      "tags": [
+        "dynamics"
+      ],
+      "values": {
+        "cRatio": 4,
+        "cThr": -16.0,
+        "cRel": 250,
+        "cFast": 1
+      }
+    },
+    {
+      "name": "Hard Knee Limit",
+      "category": "Utility",
+      "description": "20:1 at −15 dB. Set Threshold just above the loudest peaks.",
+      "basis": "§9 the channel compressor at its limit setting, hard knee",
+      "tags": [
+        "dynamics"
+      ],
+      "values": {
+        "cRatio": 20,
+        "cThr": -15.0,
+        "cRel": 200,
+        "cFast": 1,
+        "cHard": 1
+      }
+    }
+  ]
+}

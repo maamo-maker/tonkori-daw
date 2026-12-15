@@ -14,6 +14,7 @@
 #include "dsd/DsdDecoder.h"
 #include "model/ClipFades.h"
 #include "ui/Theme.h"
+#include "ui/Splash.h"
 #include "ui/MenuKeys.h"
 #include "ui/Themes.h"
 #include "ui/ViewState.h"
@@ -49,12 +50,16 @@
 #include "ui/ImmersiveMonitorSection.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
+#include "ui/VideoTracksPanel.h"
+#include "video/BroadcastMxf.h"
 #include "ui/ImmersiveLoadTest.h"
 #include "PluginScanner.h"
 #include "model/GainLine.h"
 #include "model/Takes.h"
 #include "model/TrackOrder.h"
 #include "model/TrackOps.h"
+#include "model/Duplicate.h"
+#include "model/SavePoint.h"
 #include "model/TrackSafe.h"
 #include "model/SoloModes.h"
 #include "model/LinkGroups.h"
@@ -210,13 +215,39 @@ namespace Cmd
     enum : juce::CommandID { windowConfigRecall1 = 0x5b00, windowConfigStore1 = 0x5b10 };
     // Tonkori Immersive (Build 53; MainImmersive.inc): Make Bed in each of the eight presets from immMakeBed0
     enum : juce::CommandID { immMakeObject = 0x5c00, immRemove, immMonitor, immMakeBed0 = 0x5c10 };
+    // Tonkori Immersive, phase 9 in the session (Build 55; MainImmersiveAmbi.inc)
+    enum : juce::CommandID { immMakeAmbi = 0x5c20, importBFormat, exportBFormat };
+    // Tonkori Immersive stems (lane D, Build 55; 0x5c00 is Build 53's, 0x5d00 Build 56's control surfaces)
+    enum : juce::CommandID { exportImmersiveStems = 0x5e00 };
     // Tonkori Immersive, phase 4 (Build 54; MainImmersivePanner.inc): the panner
     enum : juce::CommandID { immPanner = 0x5c30 };
+    enum : juce::CommandID { convertToAmbi = 0x5c40, factoryChain };              // Build 57, main line: Convert to Ambisonics; Add Factory Chain                              // Build 57, main line: File > Convert to Ambisonics
 
     // MusicXML (Build 52, lane C): numbered in lane C's block
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
+    // Video (Build 57)
+    enum : juce::CommandID
+    {
+        videoTracksWindow = 0x5820, videoUniverse, videoMonitor, newVideoTrack, addVideoClip, splitVideoClip, exportBroadcastMxf
+    };
     // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
     enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
+
+    // ADM BW64 (Tonkori Immersive phase 7, lane C): numbered in lane C's block
+    enum : juce::CommandID { importAdm = 0x5990, exportAdm };
+    // The owner's fixes of 13 Dec (main line): Collapse All Tracks; the automation items in the right-click menus
+    enum : juce::CommandID { collapseAllTracks = 0x5f00, trackAutomationOnOff, clearTrackAutomation };
+
+    // Trademarks (main line): Tonkori DAW > About Tonkori DAW (0x5f00 is the owner's fixes of 13 December)
+    enum : juce::CommandID { aboutTonkori = 0x5f40 };
+
+    // The mixer (Build 67, branch 2; MainDesk.inc): numbered in 0x6100 to 0x61FF
+    enum : juce::CommandID
+    {
+        deskFoldTracks = 0x6100, deskFoldBuses, deskFoldOutputs, deskWideStrips, deskFoldInserts, deskFoldSends, deskRmsPlus3,
+        deskPanLinear = 0x6110, deskPanMinus3, deskPanMinus4point5, deskPanMinus6,
+        deskOvers1 = 0x6120                                   // to deskOvers1 + 9: an over from 1 to 10 samples
+    };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -462,6 +493,8 @@ private:
     std::unique_ptr<tonkori::ui::FloatingWindow> totalMixWindow;
     void showTotalMixWindow (bool show);
     std::unique_ptr<tonkori::ui::FloatingWindow> captureWindow;
+    std::unique_ptr<juce::DocumentWindow> aboutWindow;        // Tonkori DAW > About Tonkori DAW (ui/About.h)
+    void showAbout();
     void showCaptureWindow (bool show);
     void toggleListen();
     std::unique_ptr<tonkori::ui::ListenOverlay> listenOverlay;
@@ -517,6 +550,7 @@ private:
     void midiControlSessionOpened();
     void showMidiLearn (bool startLearning);
     void showMidiClockOut();
+    void exportImmersiveStems();                      // MainImmersiveStems.inc
     std::vector<tonkori::rec::Spec> recorderSpecs();
     void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);
     void startRecorders (bool withRecord);
@@ -527,6 +561,23 @@ private:
     void importLastRecorderPass();
     // DSD (File > Export > Mix as DSD)
     void exportDsd();
+    // Video tracks, the Video Universe, the video monitor, broadcast MXF (Build 57; MainVideo.inc)
+    std::unique_ptr<ToolWindow> videoTracksWindow, videoUniverseWindow, videoMonitorWindow;
+    tonkori::ui::VideoTracksPanel* videoTracksPanel = nullptr;     // owned by videoTracksWindow
+    double sessionFps();
+    void adoptVideoTracks();
+    void closeVideoTrackWindows();
+    void locateVideo (double seconds);
+    void videoTracksChanged();
+    void showVideoTracks();
+    void showVideoUniverse();
+    void showVideoMonitor();
+    void newVideoTrack();
+    void addVideoClip (const juce::String& trackId);
+    juce::String addVideoClipFile (const juce::String& trackId, const juce::File&);
+    void splitVideoAtPlayhead();
+    void exportBroadcastMxf();
+    juce::PopupMenu videoTracksMenu();
     // the field-recorder workflow (Clip > Field Recorder)
     tonkori::rec::field::Index fieldIndex;
     void fieldExpand (tonkori::rec::field::TrackBy);
@@ -614,6 +665,8 @@ private:
     /** The name exports start from: the session's name, else its file's name. */
     juce::String exportName() const;
     int titleTicks = 0;
+    tonkori::savepoint::Tracker savePoint;      // undoing back to the saved point makes the session clean again
+    std::unique_ptr<tonkori::savepoint::Watch> saveWatch;   // changes outside the undo history mark the session edited
     int lastMidiEditorView = 0;
     void buildEditWindow();
     void newSession();
@@ -622,12 +675,15 @@ private:
     void exportAudio();
     void importAudio();
     void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
+    void importAdm(); void importAdmFile (const juce::File&); void exportAdm(); void exportAdmTo (juce::File);   // MainAdm.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
     void showPluginList();
 
     // Transport (Live semantics)
     te::TimePosition insertMarker() const;
+    void installMiniatureHooks();          // Tonkori Miniatures: Recast in Edit > Undo, Lift to Timeline (MainMiniatures.inc)
+    void removeMiniatureHooks();
     void tabToTransient (bool forward);
     std::map<juce::String, std::vector<double>> attackCache;   // a clip's attacks on the timeline, by what places them
     void setInsertMarker (te::TimePosition);
@@ -684,6 +740,11 @@ private:
     void makeImmersiveObjects();                                                  // Build 53: MainImmersive.inc
     void makeImmersiveBed (int presetIndex);
     void removeFromImmersive();
+    void makeImmersiveAmbisonicBed();                                             // Build 55: MainImmersiveAmbi.inc
+    void importBFormat(); void importBFormatFile (const juce::File&);
+    void exportBFormat(); void exportBFormatTo (juce::File, bool scene, int order, bool fuma);
+    void convertToAmbisonics(); void convertToAmbisonicsFiles (juce::Array<juce::File>);  // Build 57: MainImmersiveAmbi.inc
+    void showFactoryChains();                                                     // Build 57: Track > Presets > Add Factory Chain
     void installImmersivePanner();                                                // Build 54: MainImmersivePanner.inc
     void showImmersivePanner();
     void showImmersiveMonitor();
@@ -694,6 +755,11 @@ private:
     void storeWindowConfig (int slot);
     void recallWindowConfig (int slot);
     void addWindowConfigMenu (juce::PopupMenu&);
+    // The mixer (Build 67; MainDesk.inc): View > Mixer and Track > Pan Law
+    bool performDeskCommand (juce::CommandID);
+    void deskCommandInfo (juce::CommandID, juce::ApplicationCommandInfo&);
+    void addDeskViewMenu (juce::PopupMenu&);
+    void addPanLawMenu (juce::PopupMenu&);
     void loadReference (const juce::File&, double offsetSeconds, bool matching);   // the session's reference (TKREFERENCE)
     void followReference();                                                        // the main timer: sync and loudness match
     void insertFromLibrary (const tonkori::content::Entry&);

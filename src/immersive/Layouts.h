@@ -21,11 +21,24 @@ namespace tonkori::immersive
         float trimDb = 0;           // calibration (the monitor stage)
         double delayMs = 0;
         bool muted = false;
+        // an ADM DirectSpeakers channel's bounds (BS.2076: a position with bound="min" and "max"), used by BS.2127's
+        // direct-speakers path to find a speaker inside them; unbounded, each range is the position itself
+        bool bounded = false;
+        double azimuthMin = 0, azimuthMax = 0, elevationMin = 0, elevationMax = 0, distanceMin = 1, distanceMax = 1;
+
+        double azMin() const   { return bounded ? azimuthMin : azimuth; }
+        double azMax() const   { return bounded ? azimuthMax : azimuth; }
+        double elMin() const   { return bounded ? elevationMin : elevation; }
+        double elMax() const   { return bounded ? elevationMax : elevation; }
+        double distMin() const { return bounded ? distanceMin : distance; }
+        double distMax() const { return bounded ? distanceMax : distance; }
 
         bool operator== (const Speaker& o) const
         {
             return label == o.label && azimuth == o.azimuth && elevation == o.elevation && distance == o.distance && lfe == o.lfe
-                   && trimDb == o.trimDb && delayMs == o.delayMs && muted == o.muted;
+                   && trimDb == o.trimDb && delayMs == o.delayMs && muted == o.muted && bounded == o.bounded
+                   && (! bounded || (azimuthMin == o.azimuthMin && azimuthMax == o.azimuthMax && elevationMin == o.elevationMin
+                                     && elevationMax == o.elevationMax && distanceMin == o.distanceMin && distanceMax == o.distanceMax));
         }
     };
 
@@ -62,6 +75,9 @@ namespace tonkori::immersive
                 if (s.trimDb != 0.0f) sp.setProperty ("trim", s.trimDb, nullptr);
                 if (s.delayMs != 0.0) sp.setProperty ("delay", s.delayMs, nullptr);
                 if (s.muted) sp.setProperty ("mute", true, nullptr);
+                if (s.bounded)
+                    sp.setProperty ("bounds", juce::StringArray { juce::String (s.azimuthMin), juce::String (s.azimuthMax), juce::String (s.elevationMin),
+                                                                  juce::String (s.elevationMax), juce::String (s.distanceMin), juce::String (s.distanceMax) }.joinIntoString (" "), nullptr);
                 v.appendChild (sp, nullptr);
             }
             return v;
@@ -85,6 +101,18 @@ namespace tonkori::immersive
                 s.trimDb = (float) (double) sp.getProperty ("trim", 0.0);
                 s.delayMs = (double) sp.getProperty ("delay", 0.0);
                 s.muted = (bool) sp.getProperty ("mute", false);
+                if (sp.hasProperty ("bounds"))
+                {
+                    juce::StringArray b;
+                    b.addTokens (sp["bounds"].toString(), " ", {});
+                    if (b.size() == 6)
+                    {
+                        s.bounded = true;
+                        s.azimuthMin = b[0].getDoubleValue(); s.azimuthMax = b[1].getDoubleValue();
+                        s.elevationMin = b[2].getDoubleValue(); s.elevationMax = b[3].getDoubleValue();
+                        s.distanceMin = b[4].getDoubleValue(); s.distanceMax = b[5].getDoubleValue();
+                    }
+                }
                 l.speakers.push_back (s);
             }
             return l;

@@ -19,6 +19,13 @@ add_subdirectory(${TE_DIR}/modules        ${CMAKE_BINARY_DIR}/tracktion)
 # ARA SDK (Celemony, Apache 2.0), pinned in deps.lock: hosting Melodyne & co. on audio clips.
 juce_set_ara_sdk_path(${CMAKE_CURRENT_SOURCE_DIR}/libs/ara_sdk)
 
+# The trademark owner (docs/TRADEMARKS.md): one constant. The About window shows it in the trademark notice and the
+# macOS bundle's copyright carries it. A placeholder until the applicant for the trademark filings is confirmed.
+set(TONKORI_TRADEMARK_OWNER "Tonkori Recording Studio")
+string(TIMESTAMP TONKORI_COPYRIGHT_YEAR "%Y")
+set(TONKORI_BUNDLE_COPYRIGHT "© ${TONKORI_COPYRIGHT_YEAR} ${TONKORI_TRADEMARK_OWNER}. TONKORI is a trademark of ${TONKORI_TRADEMARK_OWNER}.")
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/ui/Brand.h.in ${CMAKE_BINARY_DIR}/generated/TonkoriBrand.h @ONLY)
+
 juce_add_gui_app(TonkoriDAW
     PRODUCT_NAME                   "Tonkori DAW"
     COMPANY_NAME                   "Tonkori Recording Studio"
@@ -30,7 +37,8 @@ juce_add_gui_app(TonkoriDAW
     NEEDS_CURL                     FALSE
     NEEDS_WEB_BROWSER              FALSE
     PLUGINHOST_AU                  TRUE
-    DOCUMENT_EXTENSIONS            tki)
+    DOCUMENT_EXTENSIONS            tki
+    PLIST_TO_MERGE                 "<plist><dict><key>NSHumanReadableCopyright</key><string>${TONKORI_BUNDLE_COPYRIGHT}</string></dict></plist>")
 
 juce_generate_juce_header(TonkoriDAW)
 
@@ -58,7 +66,9 @@ set(TONKORI_ENGINE_SOURCES
     src/speech/Recognizer.cpp
     src/hw/TotalMix.cpp
     src/video/Video.cpp
+    src/video/BroadcastMxf.cpp
     src/fx/FxRegistry.cpp
+    src/fx/FxPresets.cpp
     src/fx/FxEq.cpp
     src/fx/FxDynamics.cpp
     src/fx/FxStrip.cpp
@@ -75,6 +85,13 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxSuite.cpp
     src/fx/FxSuite2.cpp
     src/fx/FxMatch.cpp
+    src/fx/FxKelvin.cpp
+    src/fx/FxEarthshine.cpp
+    src/fx/FxPermeance.cpp
+    src/fx/FxSpringtide.cpp
+    src/fx/FxEscapement.cpp
+    src/fx/FxNoctiluca.cpp
+    src/fx/FxPalimpsest.cpp
     src/ai/AiPlatform.cpp
     src/engine/AudioCodec.cpp)
 if (APPLE)
@@ -133,6 +150,10 @@ target_compile_options(tonkori_mysofa PRIVATE -w)
 juce_add_binary_data(TonkoriHrtf NAMESPACE TonkoriHrtf HEADER_NAME TonkoriHrtf.h
     SOURCES resources/hrtf/TH-Koeln-KU100-L2354.sofa)
 set_target_properties(TonkoriHrtf PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# Build 57: every built-in plug-in's factory presets, one file each (docs/PRESETS.md)
+file(GLOB TONKORI_PRESET_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/*.json ${CMAKE_CURRENT_SOURCE_DIR}/resources/chains/*.json)
+juce_add_binary_data(TonkoriPresets NAMESPACE TonkoriPresets HEADER_NAME TonkoriPresets.h SOURCES ${TONKORI_PRESET_FILES})
+set_target_properties(TonkoriPresets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Stem separation: demucs.cpp (MIT) on Eigen (MPL-2.0), pinned in deps.lock. Built optimised even in
 # debug builds (the network is unusably slow otherwise). On the Mac, Eigen's matrix products go to
@@ -242,6 +263,7 @@ function(tonkori_configure target)
         tonkori_demucs
         tonkori_mysofa
         TonkoriHrtf
+        TonkoriPresets
         whisper
         z)
     if (APPLE)
@@ -279,9 +301,12 @@ juce_add_binary_data(TonkoriFonts SOURCES resources/fonts/Bravura.otf
     resources/fonts/InstrumentSans-Regular.ttf resources/fonts/InstrumentSans-Medium.ttf resources/fonts/InstrumentSans-SemiBold.ttf
     resources/fonts/InstrumentSansSemiCondensed-Medium.ttf resources/fonts/GeistMono-Regular.ttf resources/fonts/GeistMono-Medium.ttf)
 set_target_properties(TonkoriFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# the loading image's art (src/ui/Splash.h; made by tools/splash/gen_splash.py)
+juce_add_binary_data(TonkoriSplash NAMESPACE TonkoriSplash HEADER_NAME TonkoriSplash.h SOURCES resources/splash.svg)
+set_target_properties(TonkoriSplash PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 tonkori_configure(TonkoriDAW)
-target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts)
+target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts TonkoriSplash)
 target_include_directories(TonkoriDAW PRIVATE src/vendor/tracktion_examples)
 target_compile_definitions(TonkoriDAW PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
     TONKORI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")   # the test robot reads fixtures from the source tree
@@ -302,7 +327,7 @@ if (TONKORI_BUILD_TESTS)
     juce_generate_juce_header(TonkoriSelfTest)
     target_sources(TonkoriSelfTest PRIVATE tests/EngineSelfTest.cpp ${TONKORI_ENGINE_SOURCES})
     tonkori_configure(TonkoriSelfTest)
-    target_link_libraries(TonkoriSelfTest PRIVATE TonkoriFonts)
+    target_link_libraries(TonkoriSelfTest PRIVATE TonkoriFonts TonkoriSplash)
     # On the Mac the test also scans Apple's Audio Units through the plug-in scan helper code.
     # It also hosts the Tonkori Notes VST3 (live mode, and ARA through the engine, as the app does).
     if (APPLE)

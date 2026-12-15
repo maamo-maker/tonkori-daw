@@ -7,6 +7,7 @@
 #include "Layouts.h"
 #include "mysofa.h"
 #include "TonkoriHrtf.h"
+#include "../engine/Acoustics.h"      // its 64-bit real FFT: the precision policy runs filters in 64-bit
 
 /*  Tonkori Immersive, phase 5 (Build 54): the binaural monitor. docs/DESIGN-IMMERSIVE.md.
 
@@ -243,19 +244,12 @@ namespace tonkori::immersive::binaural
         {
             juce::ignoreUnused (rate);
             if (layout.speakers.empty()) return juce::Result::fail ("the layout has no speakers");
-            fft = std::make_unique<juce::dsp::FFT> (fftOrder);
-            // the inverse's scale (normalising by the transform size or not, by platform): measured, not assumed
-            {
-                std::vector<float> t ((size_t) fftSize * 2, 0.0f);
-                t[0] = 1.0f;
-                fft->performRealOnlyForwardTransform (t.data(), true);
-                fft->performRealOnlyInverseTransform (t.data());
-                inverseScale = t[0] != 0.0f ? 1.0f / t[0] : 1.0f;
-            }
+            fft = std::make_unique<acoustics::Fft> (fftSize);     // 64-bit: forward then inverse is the identity
             const int len = std::max (1, set.length());
             parts = (len + partition - 1) / partition;
             feeds.assign (layout.speakers.size(), {});
-            std::vector<float> l, r, buf ((size_t) fftSize * 2);
+            std::vector<float> l, r;
+            std::vector<double> buf ((size_t) fftSize);
             for (size_t s = 0; s < layout.speakers.size(); ++s)
             {
                 auto& f = feeds[s];
@@ -267,30 +261,29 @@ namespace tonkori::immersive::binaural
                 }
                 else if (! set.filter (sp.azimuth, sp.elevation, l, r))
                     return juce::Result::fail ("the HRTF set has no response for " + sp.label);
-                f.hl.assign ((size_t) (parts * bins * 2), 0.0f);
-                f.hr.assign ((size_t) (parts * bins * 2), 0.0f);
+                f.hl.assign ((size_t) (parts * bins), {});
+                f.hr.assign ((size_t) (parts * bins), {});
                 for (int p = 0; p < parts; ++p)
                 {
                     for (int ear = 0; ear < 2; ++ear)
                     {
                         const auto& h = ear == 0 ? l : r;
-                        std::fill (buf.begin(), buf.end(), 0.0f);
+                        std::fill (buf.begin(), buf.end(), 0.0);
                         for (int k = 0; k < partition; ++k)
                         {
                             const int i = p * partition + k;
                             if (i < (int) h.size()) buf[(size_t) k] = h[(size_t) i];
                         }
-                        fft->performRealOnlyForwardTransform (buf.data(), true);
                         auto& dst = ear == 0 ? f.hl : f.hr;
-                        std::copy (buf.begin(), buf.begin() + bins * 2, dst.begin() + p * bins * 2);
+                        fft->forward (buf.data(), dst.data() + p * bins);
                     }
                 }
-                f.fdl.assign ((size_t) (parts * bins * 2), 0.0f);
-                f.input.assign ((size_t) fftSize, 0.0f);
+                f.fdl.assign ((size_t) (parts * bins), {});
+                f.input.assign ((size_t) fftSize, 0.0);
             }
-            work.assign ((size_t) fftSize * 2, 0.0f);
-            accL.assign ((size_t) bins * 2, 0.0f);
-            accR.assign ((size_t) bins * 2, 0.0f);
+            work.assign ((size_t) fftSize, 0.0);
+            accL.assign ((size_t) bins, {});
+            accR.assign ((size_t) bins, {});
             outL.assign ((size_t) partition, 0.0f);
             outR.assign ((size_t) partition, 0.0f);
             reset();
@@ -301,8 +294,8 @@ namespace tonkori::immersive::binaural
         {
             for (auto& f : feeds)
             {
-                std::fill (f.fdl.begin(), f.fdl.end(), 0.0f);
-                std::fill (f.input.begin(), f.input.end(), 0.0f);
+                std::fill (f.fdl.begin(), f.fdl.end(), acoustics::cd {});
+                std::fill (f.input.begin(), f.input.end(), 0.0);
             }
             std::fill (outL.begin(), outL.end(), 0.0f);
             std::fill (outR.begin(), outR.end(), 0.0f);
@@ -325,12 +318,15 @@ namespace tonkori::immersive::binaural
                 const int take = std::min (n - done, partition - pos);
                 for (size_t s = 0; s < feeds.size(); ++s)
                 {
-                    float* dst = feeds[s].input.data() + partition + pos;
+                    double* dst = feeds[s].input.data() + partition + pos;
                     if ((int) s < numIn && in[s] != nullptr) std::copy (in[s] + done, in[s] + done + take, dst);
-                    else std::fill (dst, dst + take, 0.0f);
+                    else std::fill (dst, dst + take, 0.0);
                 }
-                std::copy (outL.begin() + pos, outL.begin() + pos + take, left + done);
-                std::copy (outR.begin() + pos, outR.begin() + pos + take, right + done);
+                for (int k = 0; k < take; ++k)
+                {
+                    left[done + k] = (float) outL[(size_t) (pos + k)];
+                    right[done + k] = (float) outR[(size_t) (pos + k)];
+                }
                 pos += take;
                 done += take;
                 if (pos == partition)
@@ -344,58 +340,50 @@ namespace tonkori::immersive::binaural
     private:
         struct Feed
         {
-            std::vector<float> hl, hr;     // parts x bins, interleaved complex
-            std::vector<float> fdl;        // the frequency-domain delay line: parts x bins
-            std::vector<float> input;      // the last two partitions of input (overlap-save)
+            std::vector<acoustics::cd> hl, hr;     // parts x bins
+            std::vector<acoustics::cd> fdl;        // the frequency-domain delay line: parts x bins
+            std::vector<double> input;             // the last two partitions of input (overlap-save)
         };
+        // 64-bit throughout (the precision policy of 13 Dec): in float this convolution is off by about -119 dBFS
+        // with 24 speakers, in double by about -289 (self-test group 128)
         std::vector<Feed> feeds;
-        std::unique_ptr<juce::dsp::FFT> fft;
-        std::vector<float> work, accL, accR, outL, outR;
-        float inverseScale = 1.0f;
+        std::unique_ptr<acoustics::Fft> fft;
+        std::vector<double> work, outL, outR;
+        std::vector<acoustics::cd> accL, accR;
         int parts = 1, head = 0, pos = 0;
 
-        static void multiplyAdd (float* acc, const float* x, const float* h)
+        static void multiplyAdd (acoustics::cd* acc, const acoustics::cd* x, const acoustics::cd* h)
         {
-            for (int b = 0; b < bins; ++b)
-            {
-                const float xr = x[2 * b], xi = x[2 * b + 1], hr = h[2 * b], hi = h[2 * b + 1];
-                acc[2 * b]     += xr * hr - xi * hi;
-                acc[2 * b + 1] += xr * hi + xi * hr;
-            }
+            for (int b = 0; b < bins; ++b) acc[b] += x[b] * h[b];
         }
 
         void runPartition()
         {
             head = (head + parts - 1) % parts;                     // the newest spectrum goes in front
-            std::fill (accL.begin(), accL.end(), 0.0f);
-            std::fill (accR.begin(), accR.end(), 0.0f);
+            std::fill (accL.begin(), accL.end(), acoustics::cd {});
+            std::fill (accR.begin(), accR.end(), acoustics::cd {});
             for (auto& f : feeds)
             {
-                std::copy (f.input.begin(), f.input.end(), work.begin());
-                std::fill (work.begin() + fftSize, work.end(), 0.0f);
-                fft->performRealOnlyForwardTransform (work.data(), true);
-                std::copy (work.begin(), work.begin() + bins * 2, f.fdl.begin() + head * bins * 2);
+                fft->forward (f.input.data(), f.fdl.data() + head * bins);
                 std::copy (f.input.begin() + partition, f.input.end(), f.input.begin());   // this partition becomes the previous one
                 for (int p = 0; p < parts; ++p)
                 {
-                    const float* x = f.fdl.data() + ((head + p) % parts) * bins * 2;
-                    multiplyAdd (accL.data(), x, f.hl.data() + p * bins * 2);
-                    multiplyAdd (accR.data(), x, f.hr.data() + p * bins * 2);
+                    const acoustics::cd* x = f.fdl.data() + ((head + p) % parts) * bins;
+                    multiplyAdd (accL.data(), x, f.hl.data() + p * bins);
+                    multiplyAdd (accR.data(), x, f.hr.data() + p * bins);
                 }
             }
             inverse (accL, outL);
             inverse (accR, outR);
         }
 
-        void inverse (const std::vector<float>& acc, std::vector<float>& out)
+        void inverse (const std::vector<acoustics::cd>& acc, std::vector<double>& out)
         {
-            std::fill (work.begin(), work.end(), 0.0f);
-            std::copy (acc.begin(), acc.end(), work.begin());
-            fft->performRealOnlyInverseTransform (work.data());
+            fft->inverse (acc.data(), work.data());
             for (int k = 0; k < partition; ++k)
             {
-                const float v = work[(size_t) (partition + k)] * inverseScale;   // overlap-save: the second half is clean
-                out[(size_t) k] = std::abs (v) < 1.0e-30f ? 0.0f : v;
+                const double v = work[(size_t) (partition + k)];   // overlap-save: the second half is clean
+                out[(size_t) k] = std::abs (v) < 1.0e-30 ? 0.0 : v;
             }
         }
     };

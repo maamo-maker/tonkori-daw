@@ -14,7 +14,7 @@ namespace tonkori::ui
     struct ToolbarCommands
     {
         juce::CommandID toStart, playStop, record, loop, punch, metronome, follow,
-                        inspector, mixer, audioSettings, plugins, importAudio, exportAudio, autoFade;
+                        inspector, mixer, audioSettings, plugins, importAudio, exportAudio, autoFade, collapseAll;
     };
 
     //==============================================================================
@@ -41,6 +41,8 @@ namespace tonkori::ui
             wire (punch, cmd.punch, "Punch in/out on the loop range (Cmd+Shift+P)");
             wire (click, cmd.metronome, "Metronome (O)");
             wire (follow, cmd.follow, "Follow playhead (Cmd+Shift+F)");
+            wire (collapseBtn, cmd.collapseAll, "Collapse every track to one thin row; again, each back to its own height (Opt-U). "
+                                                "Drag a track's bottom edge to size it; the selected tracks size together; with Option, every track");
 
             for (auto* b : { &inspectorBtn, &mixerBtn, &audioBtn, &pluginsBtn, &importBtn, &exportBtn, &autoFadeBtn })
             {
@@ -108,10 +110,12 @@ namespace tonkori::ui
 
             // Tools / modes (segmented)
             auto names = toolNames();
-            const char* toolTips[] = { "Smart tool (1): top corners fade, edges trim, upper half selects time, lower half moves",
-                                       "Range (2): select time across tracks", "Grab (3): move clips", "Trim (4): trim clip edges",
-                                       "Fade (5): drag fades from either half; Opt-drag shapes the curve", "Split (6): click to split",
-                                       "Scrub (7): drag to hear the audio under the mouse, forwards or backwards" };
+            const char* toolTips[] = { "Smart tool (S or 1): top corners fade, edges trim, upper half selects time, lower half moves; with several clips selected, a trim or fade acts on all of them",
+                                       "Range (R or 2): select time across tracks", "Grab (G or 3): move clips (all the selected ones)",
+                                       "Trim (T or 4): trim clip edges; with several clips selected, all of them by the same amount",
+                                       "Fade (F or 5): drag fades from either half; Opt-drag shapes the curve; with several clips selected, the same fade on all",
+                                       "Cut (C or 6): click to cut a clip in two; with several clips selected, all of them at that point",
+                                       "Audition (A or 7): drag to hear the audio under the mouse, forwards or backwards" };
             for (int i = 0; i < names.size(); ++i)
             {
                 auto* b = tools.add (new juce::TextButton (names[i]));
@@ -211,7 +215,7 @@ namespace tonkori::ui
         {
             if (! e.mods.isPopupMenu()) return;
             juce::PopupMenu m;
-            m.addSubMenu ("Tool", vs.commandMenu ({ "Smart Tool", "Range Tool", "Grab Tool", "Trim Tool", "Fade Tool", "Split Tool", "Scrub Tool" }));
+            m.addSubMenu ("Tool", vs.commandMenu ({ "Smart Tool", "Range Tool", "Grab Tool", "Trim Tool", "Fade Tool", "Cut Tool", "Audition Tool" }));
             m.addSubMenu ("Edit mode", vs.commandMenu ({ "Slip Mode", "Grid Mode", "Shuffle Mode", "Spot Mode" }));
             m.addSubMenu ("Grid", vs.commandMenu ({ "Snap to Grid", "Narrow Grid", "Widen Grid", "Triplet Grid" }));
             m.addSeparator();
@@ -259,6 +263,7 @@ namespace tonkori::ui
             place (bottom, autoFadeBtn, 116, 14);
 
             exportBtn.setBounds (bottom.removeFromRight (62)); bottom.removeFromRight (4);
+            collapseBtn.setBounds (bottom.removeFromRight (70)); bottom.removeFromRight (4);
             importBtn.setBounds (bottom.removeFromRight (62)); bottom.removeFromRight (12);
             selection.setBounds (bottom);
         }
@@ -274,7 +279,7 @@ namespace tonkori::ui
                    rec { "rec", icons::record, colours::record }, loop { "loop", icons::loop }, punch { "punch", icons::punch, colours::record },
                    click { "click", icons::metronome }, follow { "follow", icons::follow };
         juce::TextButton inspectorBtn { "Inspector" }, mixerBtn { "Mixer" }, audioBtn { "Audio" }, pluginsBtn { "Plug-ins" },
-                         importBtn { "Import" }, exportBtn { "Export" }, autoFadeBtn { "Auto-fade" }, triplet { "3" };
+                         importBtn { "Import" }, exportBtn { "Export" }, autoFadeBtn { "Auto-fade" }, triplet { "3" }, collapseBtn { "Collapse" };
         juce::Label counter, secondary, formatLabel, tempo, meterSig, selection;
         juce::OwnedArray<juce::TextButton> tools, modeButtons;
         juce::ComboBox grid;
@@ -311,6 +316,7 @@ namespace tonkori::ui
                                                : "Follow playhead (Cmd+Shift+F)");
             inspectorBtn.setToggleState (vs.showInspector, juce::dontSendNotification);
             mixerBtn.setToggleState (vs.showMixer, juce::dontSendNotification);
+            collapseBtn.setToggleState (tonkori::heights::allCollapsed (vs.edit), juce::dontSendNotification);   // lit while every track is collapsed
 
             const bool af = fades::isAutoFadeOn (vs.edit);
             autoFadeBtn.setToggleState (af, juce::dontSendNotification);

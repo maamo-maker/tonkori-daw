@@ -1,0 +1,454 @@
+{
+  "plugin": "dyn.transient",
+  "format": 1,
+  "presets": [
+    {
+      "name": "More Snap",
+      "formerly": [
+        "Drums: more snap"
+      ],
+      "category": "Drums",
+      "description": "Raises the attack of every hit; Sustain untouched.",
+      "basis": "Tonkori's original set; attack boost on drums (Sound On Sound, 'Using Transient Processors'; Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "drums",
+        "snap"
+      ],
+      "values": {
+        "attack": 60,
+        "focus": 6
+      }
+    },
+    {
+      "name": "Tighter Room",
+      "formerly": [
+        "Drums: tighter room"
+      ],
+      "category": "Drums",
+      "description": "Pulls the sustain down so the room tails get shorter.",
+      "basis": "Tonkori's original set; sustain cut tightens a kit and its room (Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "drums",
+        "tight"
+      ],
+      "values": {
+        "sustain": -55,
+        "length": 220
+      }
+    },
+    {
+      "name": "Kick Punch Short Tail",
+      "formerly": [
+        "Kick: punch, short tail"
+      ],
+      "category": "Drums",
+      "description": "More attack and less sustain for a short, punchy kick.",
+      "basis": "Tonkori's original set; attack up and sustain down on a kick (Sound On Sound, 'Using Transient Processors'; the two-knob transient designer's published behaviour).",
+      "tags": [
+        "kick",
+        "punch"
+      ],
+      "values": {
+        "attack": 45,
+        "focus": 12,
+        "sustain": -35,
+        "length": 160
+      }
+    },
+    {
+      "name": "Softer Picking",
+      "formerly": [
+        "Acoustic guitar: softer picking"
+      ],
+      "category": "Guitars",
+      "description": "Softens hard pick attacks on acoustic guitar.",
+      "basis": "Tonkori's original set; attack reduction softens picking (Sound On Sound, 'Using Transient Processors').",
+      "tags": [
+        "acoustic",
+        "soft"
+      ],
+      "values": {
+        "attack": -40,
+        "focus": 4
+      }
+    },
+    {
+      "name": "Longer Piano Ring",
+      "formerly": [
+        "Piano: longer ring"
+      ],
+      "category": "Keys & Synths",
+      "description": "Raises the sustain so notes ring longer.",
+      "basis": "Tonkori's original set; sustain boost brings out the ring (Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "piano",
+        "sustain"
+      ],
+      "values": {
+        "sustain": 40,
+        "length": 600
+      }
+    },
+    {
+      "name": "Flatten the Loop",
+      "formerly": [
+        "Loop: flatten"
+      ],
+      "category": "Creative",
+      "description": "Less attack and more sustain: a flat, squashed loop.",
+      "basis": "Tonkori's original set; attack reduction tidies layered drums (Sound On Sound, 'Using Transient Processors').",
+      "tags": [
+        "loop",
+        "flatten"
+      ],
+      "values": {
+        "attack": -50,
+        "sustain": -25
+      }
+    },
+    {
+      "name": "Kick More Click",
+      "category": "Drums",
+      "description": "Attack +50% over a short 4 ms: the beater's click brought out. Attack first.",
+      "basis": "A short attack boost on a kick (Sound On Sound, 'Using Transient Processors'; the two-knob transient designer's published behaviour).",
+      "tags": [
+        "kick",
+        "click"
+      ],
+      "values": {
+        "attack": 50,
+        "focus": 4
+      }
+    },
+    {
+      "name": "Kick Less Boom",
+      "category": "Drums",
+      "description": "Sustain -40% over 200 ms: a shorter kick. Sustain first.",
+      "basis": "Sustain cut on a kick (Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "kick",
+        "short"
+      ],
+      "values": {
+        "sustain": -40,
+        "length": 200
+      }
+    },
+    {
+      "name": "Snare Crack",
+      "category": "Drums",
+      "description": "Attack +70% over a short 3 ms: the snare's crack forward. Attack first.",
+      "basis": "Attack boost on a snare (Sound On Sound, 'Using Transient Processors').",
+      "tags": [
+        "snare",
+        "crack"
+      ],
+      "values": {
+        "attack": 70,
+        "focus": 3
+      }
+    },
+    {
+      "name": "Fatter Snare",
+      "category": "Drums",
+      "description": "Sustain +35% over 300 ms: more body after the hit. Sustain first.",
+      "basis": "Sustain boost on a snare (Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "snare",
+        "body"
+      ],
+      "values": {
+        "sustain": 35,
+        "length": 300
+      }
+    },
+    {
+      "name": "Drier Snare",
+      "category": "Drums",
+      "description": "Sustain -60% over 150 ms: the ring and room pulled down. Sustain first.",
+      "basis": "Sustain cut on a snare (Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "snare",
+        "dry"
+      ],
+      "values": {
+        "sustain": -60,
+        "length": 150
+      }
+    },
+    {
+      "name": "Toms Shorter Ring",
+      "category": "Drums",
+      "description": "Sustain -45% over 300 ms: toms without the long ring, in place of a gate. Sustain first.",
+      "basis": "Sustain cut on toms in place of a gate (Sound On Sound, transient designer review, 1998; Sound On Sound, 'Using Gates & Expanders').",
+      "tags": [
+        "toms",
+        "short"
+      ],
+      "values": {
+        "sustain": -45,
+        "length": 300
+      }
+    },
+    {
+      "name": "Toms Punch and Body",
+      "category": "Drums",
+      "description": "Attack +35% and sustain +20%: bigger toms. Attack first.",
+      "basis": "Attack and sustain both up (Sound On Sound, 'Using Transient Processors'; Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "toms",
+        "big"
+      ],
+      "values": {
+        "attack": 35,
+        "sustain": 20,
+        "length": 350
+      }
+    },
+    {
+      "name": "Overheads Less Wash",
+      "category": "Drums",
+      "description": "Sustain -30% over 400 ms: the cymbal wash between hits lowered. Sustain first.",
+      "basis": "Sustain cut on overheads (Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "overheads",
+        "tight"
+      ],
+      "values": {
+        "sustain": -30,
+        "length": 400
+      }
+    },
+    {
+      "name": "More Room Mics",
+      "category": "Drums",
+      "description": "Sustain +45% over 500 ms: the room brought up after each hit. Sustain first.",
+      "basis": "Sustain boost brings up ambience (Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "room",
+        "ambience"
+      ],
+      "values": {
+        "sustain": 45,
+        "length": 500
+      }
+    },
+    {
+      "name": "Drum Bus Punch",
+      "category": "Drums",
+      "description": "Attack +35%: the whole kit a little sharper. Attack first.",
+      "basis": "Attack boost on a drum submix (Sound On Sound, 'Using Transient Processors').",
+      "tags": [
+        "drums",
+        "bus",
+        "punch"
+      ],
+      "values": {
+        "attack": 35,
+        "focus": 8
+      }
+    },
+    {
+      "name": "Tighten the Loop",
+      "category": "Drums",
+      "description": "Attack +20%, sustain -40% over 220 ms: a loose loop made tighter. Sustain first.",
+      "basis": "Attack and sustain shaping on a loop (Sound On Sound, 'Using Transient Processors'; Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "loop",
+        "tight"
+      ],
+      "values": {
+        "attack": 20,
+        "sustain": -40,
+        "length": 220
+      }
+    },
+    {
+      "name": "Let the Loop Breathe",
+      "category": "Drums",
+      "description": "Attack -20%, sustain +40%: the loop's room opened up. Sustain first.",
+      "basis": "Sustain boost with softer attacks (Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "loop",
+        "room"
+      ],
+      "values": {
+        "attack": -20,
+        "sustain": 40,
+        "length": 400
+      }
+    },
+    {
+      "name": "Percussion Snap",
+      "category": "Drums",
+      "description": "Attack +45% over 3 ms: shakers and claps sharper. Attack first.",
+      "basis": "A short attack boost on percussion (Sound On Sound, 'Using Transient Processors').",
+      "tags": [
+        "percussion",
+        "snap"
+      ],
+      "values": {
+        "attack": 45,
+        "focus": 3
+      }
+    },
+    {
+      "name": "Bass Pluck Forward",
+      "category": "Bass",
+      "description": "Attack +30% over 10 ms: each note's pluck heard. Raises peaks: check the level after.",
+      "basis": "Attack boost on bass; boosting attack raises peak level (Sound On Sound, 'Using Transient Processors').",
+      "tags": [
+        "bass",
+        "pluck"
+      ],
+      "values": {
+        "attack": 30,
+        "focus": 10
+      }
+    },
+    {
+      "name": "Bass Shorter Notes",
+      "category": "Bass",
+      "description": "Sustain -45% over 280 ms, a touch more attack: the notes end sooner. Sustain first.",
+      "basis": "Sustain cut on bass (Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "bass",
+        "short"
+      ],
+      "values": {
+        "attack": 10,
+        "sustain": -45,
+        "length": 280
+      }
+    },
+    {
+      "name": "Acoustic Strum Attack",
+      "category": "Guitars",
+      "description": "Attack +30% over 5 ms: strums with more edge. Attack first.",
+      "basis": "Attack boost on acoustic guitar (Sound On Sound, 'Using Transient Processors').",
+      "tags": [
+        "acoustic",
+        "attack"
+      ],
+      "values": {
+        "attack": 30,
+        "focus": 5
+      }
+    },
+    {
+      "name": "Acoustic More Body",
+      "category": "Guitars",
+      "description": "Sustain +30% over 500 ms: a fuller guitar. Sustain first.",
+      "basis": "Sustain boost on acoustic guitar (Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "acoustic",
+        "body"
+      ],
+      "values": {
+        "sustain": 30,
+        "length": 500
+      }
+    },
+    {
+      "name": "Tighter Palm Mutes",
+      "category": "Guitars",
+      "description": "Attack +20%, sustain -40% over 150 ms: tighter chugs. Sustain first.",
+      "basis": "Attack and sustain shaping on a rhythm guitar (Sound On Sound, 'Using Transient Processors'; Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "electric",
+        "tight"
+      ],
+      "values": {
+        "attack": 20,
+        "sustain": -40,
+        "length": 150
+      }
+    },
+    {
+      "name": "Softer Piano Hammers",
+      "category": "Keys & Synths",
+      "description": "Attack -35% over 6 ms: the hammers' edge softened. Attack first.",
+      "basis": "Attack reduction on piano (Sound On Sound, 'Using Transient Processors').",
+      "tags": [
+        "piano",
+        "soft"
+      ],
+      "values": {
+        "attack": -35,
+        "focus": 6
+      }
+    },
+    {
+      "name": "Synth Harder Attack",
+      "category": "Keys & Synths",
+      "description": "Attack +50% over 12 ms: a synth's onsets sharpened. Attack first.",
+      "basis": "Attack boost on a synth (Sound On Sound, 'Using Transient Processors').",
+      "tags": [
+        "synth",
+        "attack"
+      ],
+      "values": {
+        "attack": 50,
+        "focus": 12
+      }
+    },
+    {
+      "name": "Vocal Less Room",
+      "category": "Vocals",
+      "description": "Sustain -25% over 350 ms, attack eased: the room after each phrase lowered. Sustain first.",
+      "basis": "Sustain cut reduces ambience (Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "vocal",
+        "dry"
+      ],
+      "values": {
+        "attack": -10,
+        "sustain": -25,
+        "length": 350
+      }
+    },
+    {
+      "name": "Parallel Snap",
+      "category": "Drums",
+      "description": "Attack +70% blended at 50%: snap added without losing the dry hit. Mix first.",
+      "basis": "Transient boost in parallel (Sound On Sound, 'Using Transient Processors').",
+      "tags": [
+        "parallel",
+        "snap"
+      ],
+      "values": {
+        "attack": 70,
+        "focus": 5,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Shorter Reverb Tail",
+      "category": "Creative",
+      "description": "Sustain -60% over 600 ms: a long tail cut back. Sustain first.",
+      "basis": "Sustain cut on an ambience or reverb return (Sound On Sound, transient designer review, 1998).",
+      "tags": [
+        "reverb",
+        "short"
+      ],
+      "values": {
+        "sustain": -60,
+        "length": 600
+      }
+    },
+    {
+      "name": "Softer Dialogue Onsets",
+      "category": "Post & Dialogue",
+      "description": "Attack -25% over 2 ms: hard consonants and taps softened. Attack first.",
+      "basis": "Attack reduction on speech onsets (Sound On Sound, 'Using Transient Processors').",
+      "tags": [
+        "dialogue",
+        "soft"
+      ],
+      "values": {
+        "attack": -25,
+        "focus": 2
+      }
+    }
+  ]
+}
