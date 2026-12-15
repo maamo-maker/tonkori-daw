@@ -106,7 +106,7 @@ first.
 
 **For the owner to try.**
 
-1. View > RME TotalMix FX > Headphone Mixes > New Headphone Mix....
+1. Window > RME TotalMix FX > Headphone Mixes > New Headphone Mix....
 2. Select Bass, then Track > Freeze Selected Tracks. It freezes, and the singer still hears the bass.
 3. Move Bass's fader: the singer's headphones don't change.
 
