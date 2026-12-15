@@ -384,6 +384,7 @@ private:
     std::optional<std::pair<double, double>> previousView;
 
     std::shared_ptr<juce::FileChooser> chooser;
+    std::optional<juce::File> pendingOpen;                      // a session asked for while a job ran (loadEdit)
 
     // Shortcuts
     tonkori::keys::Profile keyProfile = tonkori::keys::Profile::ableton;

@@ -648,6 +648,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
+#include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1265,6 +1266,11 @@ int main (int argc, char* argv[])
                     std::cout << "[" << g << "] Miniature: " << names[g - 151] << ", its figures and its presets measured" << std::endl;
                     minieffects::tests (g, engine, dir);
                 }
+            if (all || only.contains ("167"))
+            {
+                std::cout << "[167] What must wait for a job behind its progress window does (a session opened during an export)" << std::endl;
+                jobwaittest::tests();
+            }
         };
         if (! only.isEmpty())
         {
