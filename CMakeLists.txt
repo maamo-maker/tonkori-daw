@@ -251,6 +251,7 @@ function(tonkori_configure target)
         juce::juce_audio_processors
         juce::juce_audio_utils
         juce::juce_cryptography
+        juce::juce_javascript          # scripts and extensions: QuickJS (MIT), shipped inside JUCE
         juce::juce_recommended_config_flags
         ${FFMPEG_DIR}/lib/libavformat.a
         ${FFMPEG_DIR}/lib/libavcodec.a
@@ -305,8 +306,13 @@ set_target_properties(TonkoriFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
 juce_add_binary_data(TonkoriSplash NAMESPACE TonkoriSplash HEADER_NAME TonkoriSplash.h SOURCES resources/splash.svg)
 set_target_properties(TonkoriSplash PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# The extensions inside the app: the example, Session Tools (resources/extensions; docs/EXTENSIONS.md)
+juce_add_binary_data(TonkoriExtensions NAMESPACE TonkoriExtensions HEADER_NAME TonkoriExtensions.h
+    SOURCES resources/extensions/session-tools.tkext/extension.json resources/extensions/session-tools.tkext/main.js)
+set_target_properties(TonkoriExtensions PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 tonkori_configure(TonkoriDAW)
-target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts TonkoriSplash)
+target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts TonkoriExtensions TonkoriSplash)
 target_include_directories(TonkoriDAW PRIVATE src/vendor/tracktion_examples)
 target_compile_definitions(TonkoriDAW PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
     TONKORI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")   # the test robot reads fixtures from the source tree

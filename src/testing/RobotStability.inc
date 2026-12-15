@@ -41,12 +41,39 @@
         return nullptr;
     }
 
+    /** What the mixer holds for track 1, for a failure to say. */
+    juce::String stabilityWhyNoFader()
+    {
+        if (tracks().isEmpty()) return "no tracks";
+        const auto id = tracks()[0]->itemID.toString();
+        int strips = 0, mine = 0, sliders = 0, showing = 0;
+        juce::StringArray kinds;
+        for (auto* strip : allById ("mixer.strip"))
+        {
+            ++strips;
+            if (strip->getProperties()["track"].toString() != id) continue;
+            ++mine;
+            for (auto* c : strip->getChildren())
+                if (auto* f = dynamic_cast<juce::Slider*> (c))
+                {
+                    ++sliders;
+                    if (f->isShowing()) ++showing;
+                    kinds.add (f->getProperties()["tkFader"].toString().isEmpty() ? juce::String ("-") : f->getProperties()["tkFader"].toString());
+                }
+        }
+        return "track 1 is " + tracks()[0]->getName() + " of " + juce::String (tracks().size()) + "; the mixer " + (mc.view && mc.view->showMixer ? "shown" : "hidden")
+             + "; " + juce::String (strips) + " strips, " + juce::String (mine) + " for track 1, with " + juce::String (sliders) + " sliders ("
+             + juce::String (showing) + " showing; " + kinds.joinIntoString (" ") + ")";
+    }
+
     te::VolumeAndPanPlugin* stabilityVolume() { return tracks().isEmpty() ? nullptr : tracks()[0]->getVolumePlugin(); }
 
     void buildStabilitySteps()
     {
+        // Patience 3 s: in the MIDI robot these steps follow the scripting steps' new session, whose mixer is made the
+        // first time it shows (run 223 failed at 800 ms). The step judges that the fader is there, not how fast.
         S ("Stability: show the mixer", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); },
-           [this] { return stabilityStripSlider (false) != nullptr ? juce::String() : juce::String ("no fader for track 1 showing in the mixer"); }, 800);
+           [this] { return stabilityStripSlider (false) != nullptr ? juce::String() : "no fader for track 1 showing in the mixer (" + stabilityWhyNoFader() + ")"; }, 3000);
 
         S ("Stability: track 1's fader dragged down with the mouse, then Edit > Undo: the fader is back; Edit > Redo: down again", [this]
            {
