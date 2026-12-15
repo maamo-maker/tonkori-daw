@@ -47,19 +47,43 @@ namespace recordfromtest
 
     static constexpr double rate = 48000.0, seconds = 3.0, clipStart = 0.5, clipEnd = 2.5;
 
+    /** Lets every change so far reach the playback graph before a pass starts: the engine rebuilds its graph on a timer
+        after a change (a place chosen, a clip removed, a track armed), and a rebuild still pending when recording starts
+        lands in the middle of the pass. */
+    static void settle (te::Edit& edit)
+    {
+        for (int i = 0; i < 5; ++i)
+        {
+            edit.dispatchPendingUpdatesSynchronously();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        }
+        edit.dispatchPendingUpdatesSynchronously();
+    }
+
+    /** The engine's test device at this group's rate, once, before any pass. The device starts at 96 kHz; changing it
+        is answered asynchronously, and on the build Mac (PR #67's run on e1a30b6) that answer landed in the middle of the
+        first pass, which then lost part of its recording. So: change it, wait until the engine runs at the new rate,
+        settle, and build the graph again. */
+    static void prepareDevice (te::Engine& engine, te::Edit& edit)
+    {
+        engine.getDeviceManager().getHostedAudioDeviceInterface().prepareToPlay (rate, 512);
+        for (int i = 0; i < 100 && std::abs (engine.getDeviceManager().getSampleRate() - rate) > 0.5; ++i)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        edit.getTransport().ensureContextAllocated (true);
+        settle (edit);
+    }
+
     /** One pass of recording on `dest`, from 0 s for `seconds`, through the engine's device as the app records; the
         recording laid out on the timeline from 0 s (silence where nothing was recorded). */
     static juce::AudioBuffer<float> recordPass (te::Engine& engine, te::Edit& edit, te::AudioTrack& dest, juce::String& note)
     {
         auto& hosted = engine.getDeviceManager().getHostedAudioDeviceInterface();
-        const int block = 512;
-        hosted.prepareToPlay (rate, block);
+        const int block = 512;                                                  // the device is at this group's rate already (prepareDevice)
         auto& transport = edit.getTransport();
         transport.ensureContextAllocated();
         for (auto* c : dest.getClips()) c->removeFromParent();                 // each pass on its own
         for (auto* in : edit.getEditInputDevices().getDevicesForTargetTrack (dest)) in->setRecordingEnabled (dest.itemID, true);
-        edit.dispatchPendingUpdatesSynchronously();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        settle (edit);
         transport.setPosition (0_tp);
         transport.record (false);
 
@@ -240,6 +264,15 @@ namespace recordfromtest
             postFx.applyGain (GainPlugin::gain);
             const auto postMixer = renderTracks (engine, *edit, { source }, dir.getChildFile ("recordfrom-postmixer.wav"), rate, seconds, false);
 
+            // the device at this group's rate, and one pass not checked: the first recording of a session sets up its
+            // files and threads, and the checked passes are about where each place takes its sound from
+            prepareDevice (engine, *edit);
+            {
+                juce::String warm;
+                rf::setSource (*dest, *source, rf::Tap::postMixer, false, nullptr);
+                (void) recordPass (engine, *edit, *dest, warm);
+            }
+
             struct Case { rf::Tap tap; const juce::AudioBuffer<float>* want; const char* what; };
             const Case cases[] = { { rf::Tap::preFx, &pre, "Pre FX records the clip as it plays, before the delay and the quarter gain" },
                                    { rf::Tap::postFx, &postFx, "Post FX records it after both plug-ins, before the fader" },
@@ -279,10 +312,9 @@ namespace recordfromtest
             float heard = 0.0f;
             {
                 auto& hosted = engine.getDeviceManager().getHostedAudioDeviceInterface();
-                hosted.prepareToPlay (rate, 512);
                 auto& transport = edit->getTransport();
                 transport.ensureContextAllocated();
-                edit->dispatchPendingUpdatesSynchronously();
+                settle (*edit);
                 transport.setPosition (0_tp);
                 transport.play (false);
                 juce::AudioBuffer<float> buf (2, 512);
