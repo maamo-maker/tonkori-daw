@@ -1,0 +1,38 @@
+{
+  "plugin": "meter.dc",
+  "format": 1,
+  "presets": [
+    {
+      "name": "DC in dBFS",
+      "category": "Test & Alignment",
+      "description": "DC offset shown in dBFS, averaged over 10 seconds.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "unit": 1,
+        "time": 1
+      }
+    },
+    {
+      "name": "DC Remove 2 Hz",
+      "category": "Utility",
+      "description": "Shows the offset and removes it with the 2 Hz filter.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "remove": 1
+      }
+    },
+    {
+      "name": "DC in 24-Bit Steps",
+      "category": "Test & Alignment",
+      "description": "DC offset in 24-bit steps, averaged since reset.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "unit": 2,
+        "time": 2
+      }
+    }
+  ]
+}

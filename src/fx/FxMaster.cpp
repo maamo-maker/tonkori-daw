@@ -135,16 +135,6 @@ namespace tonkori::fx
 
             std::unique_ptr<juce::Component> createPanel() override;
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Gentle finish", { { "amount", 20 }, { "velocity", 40 } } },
-                    { "Punch", { { "amount", 45 }, { "velocity", 70 }, { "mode", 1 } } },
-                    { "Dense and smooth", { { "amount", 60 }, { "velocity", 30 }, { "mode", 0 }, { "drive", 3 } } },
-                    { "Wider", { { "amount", 25 }, { "wideOn", 1 }, { "wide", 25 } } },
-                };
-            }
-
             DynMeters meters;
             std::map<juce::String, std::atomic<float>*> p;
 
