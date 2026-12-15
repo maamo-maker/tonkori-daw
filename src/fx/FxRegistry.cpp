@@ -55,6 +55,7 @@ namespace tonkori::fx
             { escapementInfo(),     makeEscapement },
             { noctilucaInfo(),      makeNoctiluca },
             { palimpsestInfo(),     makePalimpsest },
+            { lapidaryInfo(),       makeLapidary },
             { immersive::binauralInfo(), immersive::makeBinaural },
         };
         return list;
