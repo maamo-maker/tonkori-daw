@@ -7,7 +7,7 @@
 
 /*  Speech-to-Text in a session: transcripts kept in the session (TKTRANSCRIPTS, one per audio file), the words a
     clip plays and where they fall on the timeline, search across the session, Separate Clip by Word, and the
-    transcription lane (the words along the bottom of each clip, when View > Transcription Lane is on). */
+    transcription lane (the words along the bottom of each clip, when Clip > Transcription Lane is on). */
 
 namespace tonkori::speech
 {
