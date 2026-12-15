@@ -5,6 +5,7 @@
 
 #include "../src/engine/StressSession.h"
 #include "../src/engine/SpeedCheck.h"
+#include "../src/engine/PerfWatch.h"
 
 namespace speedquiet
 {
@@ -25,7 +26,7 @@ namespace speedquiet
         const double ms = latencyMs();
         const int jobs = engine.getBackgroundJobs().getNumJobs();
         std::cout << "        message thread after group " << group << ": a message posted ran after " << juce::String (ms, 1) << " ms; "
-                  << jobs << " background jobs running" << std::endl;
+                  << jobs << " background jobs running; the process holds " << juce::roundToInt ((double) tonkori::perf::memoryBytes() / 1048576.0) << " MB" << std::endl;
         check (ms < 100.0, juce::String ("Group ") + group + " leaves the message thread free: a message posted after it runs within 100 ms (" + juce::String (ms, 1) + " ms)");
         // and the engine's background work (files read, proxies and thumbnails made): it takes the cores from the groups after
         // (on the Mac, group 156's buffer, built on the message thread, was not ready in its 400 ms once, after these groups)
