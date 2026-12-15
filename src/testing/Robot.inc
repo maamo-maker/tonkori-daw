@@ -2518,7 +2518,7 @@ private:
         S ("Capture window closed, room disconnected", [this] { stopRoom(); invoke (Cmd::captureSpace); },
            [this] { return mc.captureWindow == nullptr ? juce::String() : juce::String ("still open"); }, 400);
 
-        for (auto id : { "fx.reverb", "fx.space", "fx.halo" })
+        for (auto id : { "fx.reverb", "fx.space", "fx.halo", "fx.lapidary" })
             S (juce::String ("While playing: ") + id + " on a track, its editor open, running in 64-bit", [this, id]
                {
                    playLooping();
@@ -3733,6 +3733,7 @@ private:
                },
                [] { return juce::String(); }, 300);
         }
+       #include "RobotLapidary.inc"
     }
     te::EditItemID shotMidiClip;
 

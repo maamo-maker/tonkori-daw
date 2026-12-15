@@ -641,6 +641,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "TriplePointTests.inc"           // Kelvin renamed Triple Point of specially prepared ocean water: names, emblem, 273.16 K (group 141)
 #include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
 #include "SplashTests.inc"                // main line, 13 Dec: the loading image (group 190)
+#include "LapidaryTests.inc"              // Build 65: Lapidary, the microphone simulator (group 191)
 #include "ParhelionTests.inc"              // Halo becomes Parhelion: names, a session saved with Halo, old preset names (group 142)
 #include "ui/About.h"
 #include "TrademarkTests.inc"              // the trademark notice: About Tonkori DAW, the bundle, where TM goes (group 143)
@@ -1219,6 +1220,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[190] The loading image: the art, every word where the design puts it, the azure display's steps, ready and a click make it go, never for the robots" << std::endl;
                 splashtest::tests();
+            }
+            if (all || only.contains ("191"))
+            {
+                std::cout << "[191] Lapidary, the microphone simulator: each model within tolerance of its published curve, proximity and angle as the physics says, THD from the published maximum SPL, aliasing, latency, 64-bit, the null" << std::endl;
+                lapidarytest::tests();
             }
             if (all || only.contains ("140"))
             {
