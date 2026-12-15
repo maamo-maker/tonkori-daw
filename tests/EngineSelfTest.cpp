@@ -658,6 +658,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
+#include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1295,6 +1296,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[210] Claude's reach: presets, automation, routing, fades, freeze, tempo, markers, one track measured; a short overview at scale; Opus 5.5 by default" << std::endl;
                 aireach::tests (engine, dir);
+            }
+            if (all || only.contains ("211"))
+            {
+                std::cout << "[211] Claude, answers you can follow and trust: streaming, waiting when busy, prompt caching, one Undo per plan, the cost and the US$5 daily cap" << std::endl;
+                aifollow::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

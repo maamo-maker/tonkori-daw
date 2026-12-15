@@ -144,6 +144,10 @@ namespace tonkori::ai
             e.getUndoManager().perform (new ParamChange (*p, juce::jlimit (range.getStart(), range.getEnd(), value)));
         }
 
+        inline void beginPlan (te::Edit&, const juce::StringArray&) {}           // STUB (tests first)
+        inline void endPlan() {}
+        inline bool planOpen() { return false; }
+
         /** Tonkori's own processor inside an insert, if it is one. */
         inline tonkori::fx::Processor* ownProcessor (te::Plugin* p)
         {

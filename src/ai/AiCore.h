@@ -63,6 +63,7 @@ namespace tonkori::ai
         juce::String model { "claude-opus-5-5" };                // the owner's choice (14 Dec)
         bool askBeforeChanges = true;
         int maxSteps = 12, maxTokens = 4096;
+        double dailyCapUsd = 0.0;                                // STUB (tests first)
     };
 
     inline Settings loadSettings (juce::PropertiesFile& p)
@@ -128,8 +129,17 @@ namespace tonkori::ai
         std::function<juce::String (const juce::var& input)> describe;
     };
 
-    struct Request { juce::String url, body; juce::StringPairArray headers; };
-    struct Response { int status = 0; juce::String body, networkError; };
+    struct Request { juce::String url, body; juce::StringPairArray headers; std::function<void (const char*, int)> onChunk; };
+    struct Response { int status = 0; juce::String body, networkError; juce::StringPairArray headers; };
+
+    struct Usage { juce::int64 input = 0, output = 0, cacheRead = 0, cacheWrite = 0; };    // STUB (tests first)
+    inline double costOf (const juce::String&, const Usage&) { return 0.0; }
+    namespace spend
+    {
+        inline void add (juce::PropertiesFile&, double, juce::Time) {}
+        inline double today (juce::PropertiesFile&, juce::Time) { return -1.0; }
+        inline juce::String capMessage (double, double) { return {}; }
+    }
     using Transport = std::function<Response (const Request&, const std::function<bool()>& cancelled)>;
 
     /** The real thing: HTTPS to the endpoint (AiPlatform.cpp). */
@@ -173,6 +183,13 @@ namespace tonkori::ai
             std::function<void (const juce::String& who, const juce::String& text)> say;
             std::function<void (const juce::String& line)> log;                   // what went out and came back, never the key
             std::function<bool()> cancelled;
+            // STUB (tests first)
+            std::function<void (const juce::String& piece, bool startsBlock)> sayPartial;
+            std::function<void (int ms)> wait;
+            std::function<void (const juce::StringArray& plan)> beginChanges;
+            std::function<void()> endChanges;
+            std::function<void (const Usage&, double usd)> spent;
+            std::function<juce::String()> refuse;
         };
 
         Conversation (std::vector<Tool> t, Transport tr, Host h) : tools (std::move (t)), transport (std::move (tr)), host (std::move (h)) {}
