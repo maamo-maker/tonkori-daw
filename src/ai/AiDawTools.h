@@ -155,6 +155,11 @@ namespace tonkori::ai
         }
         inline void endPlan() { planFlag() = false; }
 
+        inline juce::String aboutTrack (te::Edit&, te::Track&) { return {}; }          // STUB (tests first)
+        inline juce::String aboutClip (te::Edit&, te::Clip&) { return {}; }
+        inline juce::String aboutPlugin (te::Edit&, te::Plugin&) { return {}; }
+        inline juce::String aboutRange (te::TimeRange) { return {}; }
+
         /** Tonkori's own processor inside an insert, if it is one. */
         inline tonkori::fx::Processor* ownProcessor (te::Plugin* p)
         {

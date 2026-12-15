@@ -65,6 +65,7 @@ namespace tonkori::ai
         int maxSteps = 12, maxTokens = 4096;
         bool stream = true;                                      // Claude's words as they are written
         double dailyCapUsd = 5.0;                                // the owner's daily cap (14 Dec): Claude is not asked once the day's spend reaches it
+        bool keepWithSession = false;                            // STUB (tests first)
     };
 
     inline Settings loadSettings (juce::PropertiesFile& p)
@@ -169,6 +170,13 @@ namespace tonkori::ai
     }
     inline juce::String dollars (double usd) { return usd > 0.0 && usd < 0.005 ? juce::String ("under US$0.01") : "US$" + juce::String (usd, 2); }
 
+    // STUB (tests first): the conversation kept beside the session
+    inline juce::File conversationFileFor (const juce::File&) { return {}; }
+    inline void writeConversation (const juce::File&, const juce::var&, const juce::String&) {}
+    inline juce::var readConversation (const juce::File&) { return {}; }
+    inline void carryConversation (const juce::File&, const juce::File&) {}
+    inline juce::String aboutQuestion (const juce::String&, const juce::String& q) { return q; }
+
     /** The day's spend, kept with the settings: it starts again each day (the Mac's own day). */
     namespace spend
     {
@@ -250,6 +258,8 @@ namespace tonkori::ai
         Conversation (std::vector<Tool> t, Transport tr, Host h) : tools (std::move (t)), transport (std::move (tr)), host (std::move (h)) {}
 
         int requestsMade() const noexcept { return requests.load(); }
+        juce::var history() const { return {}; }                    // STUB (tests first)
+        void setHistory (const juce::var&) {}
         void clear() { messages.clear(); }
         int numMessages() const { return messages.size(); }
 
