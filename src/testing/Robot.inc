@@ -1575,6 +1575,98 @@ private:
                }
                return carrying.isEmpty() ? juce::String() : carrying.joinIntoString ("; ");
            }, 50);
+        // The owner, 14 Dec: the notes said "View" before "Classic Console", but it is in the Window menu. Every command
+        // carries the menu it is filed under (the Keys window and the Shortcut Booklet group by it), and that was
+        // "View" for items the menu bar has always put in Window: the notes were written from it.
+        S ("Menu bar: every command is filed under the menu it is in (the Keys window and the Shortcut Booklet go by it)", [] {},
+           [this]
+           {
+               std::map<int, juce::StringArray> menusOf;
+               const auto names = mc.getMenuBarNames();
+               for (int i = 0; i < names.size(); ++i)
+               {
+                   auto menu = mc.getMenuForIndex (i, names[i]);
+                   for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+                       if (it.getItem().commandManager != nullptr && it.getItem().itemID != 0)
+                           menusOf[it.getItem().itemID].addIfNotAlreadyThere (names[i]);
+               }
+               // the four of the app menu (Tonkori DAW) on a Mac, which elsewhere sit in File and Help
+               const auto inAppMenu = [] (int id) { return id == Cmd::aboutTonkori || id == Cmd::settings || id == Cmd::latencySettings || id == Cmd::shortcutSettings; };
+               juce::StringArray wrong;
+               for (auto& [id, menus] : menusOf)
+                   if (auto* info = mc.commandManager.getCommandForID (id); info != nullptr && ! menus.contains (info->categoryName)
+                                                                           && ! (inAppMenu (id) && info->categoryName == "Tonkori"))
+                       wrong.add (info->shortName + ": filed under " + info->categoryName + ", in " + menus.joinIntoString (" and "));
+               log ("    " + juce::String ((int) menusOf.size()) + " commands on the menu bar");
+               return wrong.isEmpty() && menusOf.size() > 100 ? juce::String()
+                                                               : juce::String (wrong.size()) + " misfiled: " + wrong.joinIntoString ("; ");
+           }, 100);
+        S ("The README and the release notes name the menu each item is in (\"Window > Classic Console\", not View)", [] {},
+           [this]
+           {
+           #ifdef TONKORI_SOURCE_DIR
+               // every item and submenu of the menu bar, by its text (without "..."), with the menus it is in
+               std::map<juce::String, juce::StringArray> menusOf;
+               const auto names = mc.getMenuBarNames();
+               for (int i = 0; i < names.size(); ++i)
+               {
+                   auto menu = mc.getMenuForIndex (i, names[i]);
+                   for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+                   {
+                       auto text = it.getItem().text.trim();
+                       if (text.endsWith ("...")) text = text.dropLastCharacters (3).trimEnd();
+                       if (text.length() >= 4) menusOf[text].addIfNotAlreadyThere (names[i]);
+                   }
+               }
+               const juce::File root (TONKORI_SOURCE_DIR);
+               juce::Array<juce::File> docs { root.getChildFile ("README.md") };
+               docs.addArray (root.getChildFile ("docs").findChildFiles (juce::File::findFiles, false, "RELEASE-NOTES*.md"));
+               const auto arrow = juce::String::fromUTF8 ("\xe2\x86\x92");
+               juce::StringArray wrong;
+               int checked = 0;
+               for (auto& f : docs)
+               {
+                   const auto text = f.loadFileAsString().replace ("**", "").replace (arrow, ">");
+                   for (auto& menuName : names)
+                   {
+                       for (int at = text.indexOf (menuName + " >"); at >= 0; at = text.indexOf (at + 1, menuName + " >"))
+                       {
+                           if (at > 0 && juce::CharacterFunctions::isLetterOrDigit (text[at - 1])) continue;
+                           const auto after = text.substring (at + menuName.length() + 2).trimStart();
+                           juce::String item;                                // the longest item text it starts with
+                           for (auto& [name, menus] : menusOf)
+                               if (after.startsWith (name) && name.length() > item.length()
+                                   && ! juce::CharacterFunctions::isLetterOrDigit (after[name.length()]))
+                                   item = name;
+                           if (item.isEmpty()) continue;
+                           ++checked;
+                           const auto& in = menusOf[item];
+                           if (! in.contains (menuName))
+                               wrong.addIfNotAlreadyThere (f.getFileName() + ": \"" + menuName + " > " + item + "\" is in " + in.joinIntoString (" and "));
+                       }
+                       // and "Capture a Space (View menu, ...)": the item named just before the bracket
+                       for (int at = text.indexOf ("(" + menuName + " menu"); at >= 0; at = text.indexOf (at + 1, "(" + menuName + " menu"))
+                       {
+                           const auto before = text.substring (juce::jmax (0, at - 60), at).trimEnd();
+                           juce::String item;
+                           for (auto& [name, menus] : menusOf)
+                               if (before.endsWith (name) && name.length() > item.length()
+                                   && ! juce::CharacterFunctions::isLetterOrDigit (before[before.length() - name.length() - 1]))
+                                   item = name;
+                           if (item.isEmpty()) continue;
+                           ++checked;
+                           const auto& in = menusOf[item];
+                           if (! in.contains (menuName))
+                               wrong.addIfNotAlreadyThere (f.getFileName() + ": \"" + item + " (" + menuName + " menu\" is in " + in.joinIntoString (" and "));
+                       }
+                   }
+               }
+               log ("    " + juce::String (checked) + " menu paths checked in " + juce::String (docs.size()) + " files");
+               return wrong.isEmpty() && checked > 50 ? juce::String() : juce::String (wrong.size()) + " wrong: " + wrong.joinIntoString ("; ");
+           #else
+               return juce::String ("no source folder");
+           #endif
+           }, 100);
         S ("About Tonkori DAW", [this] { invoke (Cmd::aboutTonkori); },
            [this]
            {
@@ -1886,7 +1978,7 @@ private:
         // the envelope over the clips: with the lanes folded away (A), the track's first lane is drawn on its clips and worked there
         S ("Automation on the clips: lanes folded, the volume line lies over the track's clips", [this]
            {
-               tonkori::automation::onClips() = true;                     // View > Envelopes on Clips, as it starts
+               tonkori::automation::onClips() = true;                     // Transport > Envelopes on Clips, as it starts
                mc.selectionManager.deselectAll();
                if (auto* b = autoButton()) b->triggerClick();
            },
@@ -1964,7 +2056,7 @@ private:
                if (vol->getCurve().getNumPoints() != autoCount) return juce::String ("the envelope took the press: ") + juce::String (vol->getCurve().getNumPoints()) + " points, were " + juce::String (autoCount);
                return mc.selectionManager.isSelected (p[0]) ? juce::String() : juce::String ("the clip was not selected");
            }, 400);
-        S ("Automation on the clips: View > Envelopes on Clips off takes the line off the clips", [this]
+        S ("Automation on the clips: Transport > Envelopes on Clips off takes the line off the clips", [this]
            {
                mc.selectionManager.deselectAll();
                invoke (Cmd::envelopesOnClips);
@@ -2722,7 +2814,7 @@ private:
             }
     }
 
-    /** View > RME TotalMix FX against a stand-in TotalMix: connecting, zero-latency monitoring
+    /** Window > RME TotalMix FX against a stand-in TotalMix: connecting, zero-latency monitoring
         following the arm button (and putting everything back), and a control room button. */
     void buildTotalMixSteps()
     {
@@ -3596,7 +3688,7 @@ private:
                mc.placeMixer();
            },
            [this] { return classicKnobsProblem(); }, 1200);
-        S ("Classic Console, docked, at View > Text Size > Largest: the knobs still show", [this]
+        S ("Classic Console, docked, at Window > Text Size > Largest: the knobs still show", [this]
            {
                textStepBefore = tonkori::ui::textScaleStep();
                mc.setTextSizeStep (3);
@@ -5379,7 +5471,7 @@ private:
                return gridLumaDim >= 0 && gridLumaBright > gridLumaDim && kept && back ? juce::String()
                     : "contrast dim " + juce::String (gridLumaDim, 5) + ", bright " + juce::String (gridLumaBright, 5) + (kept ? "" : ", not kept") + (back ? "" : ", not back to standard");
            }, 600);
-        S ("View > Measure Loudness (Live Re-render): the mix is measured with no file written, and the figure is shown", [this]
+        S ("Window > Measure Loudness (Live Re-render): the mix is measured with no file written, and the figure is shown", [this]
            {
                liveFilesBefore = audioFolderCount();
                invoke (Cmd::liveLoudness);
@@ -6368,7 +6460,7 @@ private:
         #include "RobotImmersivePanner.inc"
         #include "RobotPresets.inc"
         #include "RobotMiniatures.inc"
-        S ("Window > Tonkori Immersive Monitor: 5.1.4 chosen, speaker 1 trimmed -3 dB; Undo puts the trim back", [this]
+        S ("Track > Tonkori Immersive > Tonkori Immersive Monitor: 5.1.4 chosen, speaker 1 trimmed -3 dB; Undo puts the trim back", [this]
            {
                invoke (Cmd::immMonitor);
                auto p = allById ("immersive.monitor");

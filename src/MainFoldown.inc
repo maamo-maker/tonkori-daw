@@ -1,4 +1,4 @@
-// Tonkori Immersive, phase 6 (Build 54, lane B): View > Tonkori Immersive Monitor Section (fold-down, bass management,
+// Tonkori Immersive, phase 6 (Build 54, lane B): Window > Tonkori Immersive Monitor Section (fold-down, bass management,
 // speaker solo, the speaker set monitored). Included by MainComponent.cpp.
 
 /** The speaker bus's Monitor, the bus made (with the Monitor on it) if the session has none. */
