@@ -336,6 +336,7 @@ namespace
             { Cmd::powerWindow,        "Power...",                "Window", {} },
             { Cmd::assistantWindow,    "Assistant...",            "Window", {} },
             { Cmd::askClaude,          "Ask Claude...",           "Window", { KP ('a', cmdKey | shiftKey, 0) } },
+            { Cmd::talkToClaude,       "Talk to Claude",          "Window", { KP (KP::spaceKey, altKey, 0) } },
             { Cmd::removeSilence,      "Remove Silence...",       "Clip", {} },
             { Cmd::automationFollowsClips, "Automation Moves with Clips", "Transport", {} },
             { Cmd::envelopesOnClips,   "Envelopes on Clips",      "Transport", {} },
@@ -3757,6 +3758,10 @@ void MainComponent::showAssistantWindow()
         host.endPlan = [] { tonkori::ai::daw::endPlan(); };
         // the conversation is kept beside the session (Song.assistant.json), unless that is turned off in the Assistant
         host.conversationFile = [this] { return edit != nullptr ? tonkori::ai::conversationFileFor (tonkori::session::editFile (*edit)) : juce::File(); };
+        // voice (Talk): the open audio device's inputs; heard with the model and language chosen in Clip > Speech-to-Text
+        host.devices = [this] { return &engine.getDeviceManager().deviceManager; };
+        host.speechModel = [this] { return &speechModelChosen(); };
+        host.speechLanguage = [this] { return props().getValue ("tkWhisperLanguage", "auto"); };
         assistantWindow = std::make_unique<ToolWindow> ("Assistant", new tonkori::ui::AssistantPanel (props(), host), true, commandManager.getKeyMappings());
     }
     assistantWindow->setVisible (true);
@@ -3768,6 +3773,13 @@ void MainComponent::askClaudeAbout (const juce::String& about)
     if (assistantWindow == nullptr || ! assistantWindow->isVisible()) showAssistantWindow();
     if (assistantWindow == nullptr) return;
     if (auto* p = dynamic_cast<tonkori::ui::AssistantPanel*> (assistantWindow->getContentComponent())) p->askAbout (about);
+}
+
+void MainComponent::talkToClaude (bool fromKey, bool keyDown)
+{
+    if ((! fromKey || keyDown) && (assistantWindow == nullptr || ! assistantWindow->isVisible())) showAssistantWindow();
+    if (assistantWindow == nullptr) return;
+    if (auto* p = dynamic_cast<tonkori::ui::AssistantPanel*> (assistantWindow->getContentComponent())) p->talkCommand (fromKey, keyDown);
 }
 
 juce::String MainComponent::aboutSelection()
@@ -7158,6 +7170,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         for (auto& k : tonkori::keys::keysFor (keyProfile, d->name, d->keys))
             info.addDefaultKeypress (k.getKeyCode(), k.getModifiers());
     }
+    if (id == Cmd::talkToClaude) info.flags |= juce::ApplicationCommandInfo::wantsKeyUpDownCallbacks;     // held: down listens, up sends
 
     if (edit == nullptr || view == nullptr) return;
     auto& t = edit->getTransport();
@@ -7494,6 +7507,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::powerWindow:     showPowerWindow(); break;
         case Cmd::assistantWindow: showAssistantWindow(); break;
         case Cmd::askClaude: askClaudeAbout (aboutSelection()); break;
+        case Cmd::talkToClaude: talkToClaude (info.invocationMethod == juce::ApplicationCommandTarget::InvocationInfo::fromKeyPress, info.isKeyDown); break;
         case Cmd::removeSilence:   removeSilence(); break;
         case Cmd::automationFollowsClips:
             tonkori::automation::followsClips() = ! tonkori::automation::followsClips();
@@ -8333,7 +8347,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::classicConsole });
             addDeskViewMenu (m);
-            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow, Cmd::askClaude }); m.addSeparator();
+            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow, Cmd::askClaude, Cmd::talkToClaude }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
             addWindowConfigMenu (m); m.addSeparator();
             {

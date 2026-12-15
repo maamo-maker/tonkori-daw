@@ -5361,6 +5361,7 @@ private:
         buildStabilitySteps();                          // lane D: a fader drag undone and redone (RobotStability.inc)
         buildFaderKeepsSteps();                         // a fader dragged while playing stays, and is saved (RobotFadersKeep.inc)
         #include "RobotSpeech.inc"
+        #include "RobotVoice.inc"                     // Claude by voice: what Talk heard, in Local and Advise
         #include "RobotVideo.inc"
         #include "RobotFoldown.inc"
         #include "RobotImmersiveHeadphones.inc"       // lane D: the monitor section's Headphones output

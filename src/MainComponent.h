@@ -242,7 +242,7 @@ namespace Cmd
     enum : juce::CommandID { aboutTonkori = 0x5f40 };
 
     // Claude where you work (branch 1, item 9, Phase 3): Window > Ask Claude..., about what is selected
-    enum : juce::CommandID { askClaude = 0x6010 };
+    enum : juce::CommandID { askClaude = 0x6010, talkToClaude = 0x6011 };
 
     // The mixer (Build 67, branch 2; MainDesk.inc): numbered in 0x6100 to 0x61FF
     enum : juce::CommandID
@@ -431,6 +431,7 @@ private:
     void showPowerWindow();
     void showAssistantWindow();
     /** Opens the Assistant, ready for a question about `about` (named as the tools number it), the cursor in its box. */
+    void talkToClaude (bool fromKey, bool keyDown);                 // Window > Talk to Claude (Option Space, held)
     void askClaudeAbout (const juce::String& about);
     /** What is selected, named for Claude: a clip, else the time selection, else a track; empty if nothing is. */
     juce::String aboutSelection();
