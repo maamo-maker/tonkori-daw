@@ -550,6 +550,15 @@ private:
 
         if (findChild<juce::ProgressBar> (top) != nullptr)                        // a job is running: wait (or Cancel it, as a person would)
         {
+            // a session opened while a job runs behind its window (chaos run 251: Open Session during Export Stems,
+            // whose render then used the tracks the open had freed): once, for the File menu robot's step
+            if (wrOpen != juce::File() && ! wrOpened && age > 100)
+            {
+                wrOpened = true;
+                wrDuring = top->getName();
+                mc.loadEdit (wrOpen);
+                wrSameDuring = edit() == wrEditBefore;
+            }
             // stem separation takes minutes on a slow machine: only the midi robot's own step lets it finish.
             // Anywhere else it is cancelled after a moment, as a person would, which also checks that a Cancel
             // stops it (build 49's first Cancel waited for the model and ended the app)
@@ -1158,6 +1167,31 @@ private:
            }, 8000);
         S ("Export Stems", [this, stems] { stems.createDirectory(); answer (stems); invoke (Cmd::exportStems); },
            [stems] { auto f = stems.findChildFiles (juce::File::findFiles, true, "*.wav"); return f.size() >= 2 ? juce::String() : "stems: " + juce::String (f.size()) + " files"; }, 6000);
+        S ("Export Stems, and another session opened while they render (as chaos run 251 did): the open waits for the export, every stem is written, nothing crashes", [this]
+           {
+               wrBack = current();
+               wrOpen = wrBack.getSiblingFile ("Robot While Rendering.tki");
+               wrBack.copyFileTo (wrOpen);
+               wrStems = out.getChildFile ("stems while opening");
+               wrStems.deleteRecursively();
+               wrStems.createDirectory();
+               wrOpened = false;
+               wrSameDuring = true;
+               wrEditBefore = edit();
+               if (mc.view) mc.view->timeSelection.reset();
+               answer (wrStems);
+               invoke (Cmd::exportStems);
+           },
+           [this]
+           {
+               if (! wrOpened) return juce::String ("no progress window came up to open a session behind");
+               if (! wrSameDuring) return "the session was replaced while '" + wrDuring + "' was running";
+               const auto written = wrStems.findChildFiles (juce::File::findFiles, true, "*.wav").size();
+               if (current() != wrOpen) return "the session asked for during the export never opened (" + juce::String (written) + " stems written)";
+               return written >= 2 ? juce::String() : "stems: " + juce::String (written) + " files";
+           }, 9000);
+        S ("Back to the File menu robot's own session", [this] { wrOpen = juce::File(); mc.loadEdit (wrBack); },
+           [this] { return current() == wrBack ? juce::String() : "opened " + current().getFileName(); }, 3000);
         S ("Export AAF (linked media)", [this] { answer (out.getChildFile ("FM AAF.aaf")); invoke (Cmd::exportAaf); },
            [this]
            {
@@ -4423,6 +4457,10 @@ private:
     int bufferBefore = 0, bufferMixingSeen = 0;
 
     bool cancelProgress = false;      // press Cancel on any progress window that appears
+    juce::File wrOpen, wrBack, wrStems;   // a session to open while a job's progress window is up (see handleModal)
+    bool wrOpened = false, wrSameDuring = true;
+    te::Edit* wrEditBefore = nullptr;
+    juce::String wrDuring;
     int progressCancels = 0;
     juce::Component* cancelledModal = nullptr;   // the progress window Cancel was last pressed on (pressed once)
     double lastCancelAt = 0.0;        // when (ms) Cancel was last pressed on a progress window

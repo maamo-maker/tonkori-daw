@@ -468,6 +468,16 @@ MainComponent::MainComponent()
     // Crash reports, and faults inside plug-ins contained (see safety/Safety.h)
     tonkori::safety::installCrashHandling (ProjectInfo::versionString);
     if (auto* ui = dynamic_cast<TonkoriUIBehaviour*> (&engine.getUIBehaviour())) ui->focusedEdit = [this] { return edit.get(); };
+    // a session asked for while a job ran opens once the last job has ended (loadEdit)
+    tonkori::afterJobs() = [safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        juce::MessageManager::callAsync ([safe]
+        {
+            if (safe == nullptr || ! safe->pendingOpen.has_value() || tonkori::jobRunning()) return;
+            const auto f = *std::exchange (safe->pendingOpen, std::nullopt);
+            safe->loadEdit (f);
+        });
+    };
     const auto lastRun = tonkori::safety::previousRun();
     tonkori::safety::note ("Launched " + tonkori::build::describe (ProjectInfo::versionString));
     if (juce::SystemStats::getEnvironmentVariable ("TONKORI_NO_WATCHDOG", {}).isEmpty())
@@ -654,6 +664,7 @@ MainComponent::~MainComponent()
     setApplicationCommandManagerToWatch (nullptr);
     tonkori::keys::appShortcuts() = nullptr;                     // (plug-in windows still open must not reach for it)
     if (auto* ui = dynamic_cast<TonkoriUIBehaviour*> (&engine.getUIBehaviour())) ui->focusedEdit = nullptr;
+    tonkori::afterJobs() = nullptr;
     robot = nullptr;
     shuttle = nullptr;
     trackListWindow = nullptr;
@@ -808,6 +819,14 @@ bool MainComponent::isReadableSession (const juce::File& f, juce::String& why)
 
 void MainComponent::loadEdit (const juce::File& requested)
 {
+    // A job running behind its progress window (a render, an export) still uses this session: opening another now
+    // would free what it is using (chaos run 251: a session opened during Export Stems). The open waits for the job.
+    if (tonkori::jobRunning())
+    {
+        pendingOpen = requested;
+        statusBar.flashMessage ("Opens " + (requested == juce::File() ? juce::String ("the new session") : requested.getFileName()) + " when the job in progress ends");
+        return;
+    }
     auto file = requested;
     juce::String note;
     auto refuse = [this] (const juce::File& f, const juce::String& why)
@@ -6747,9 +6766,10 @@ void MainComponent::exportStems()
             {
                 auto* t = dynamic_cast<te::AudioTrack*> (ref.get());
                 if (t == nullptr || &t->edit != edit.get()) continue;
-                auto name = juce::String (idx++).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (t->getName());
+                const auto trackName = t->getName();        // read before the render: the track itself isn't touched after it
+                auto name = juce::String (idx++).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (trackName);
                 auto f = renderRange (range, (oneFile ? partsDir : folder).getChildFile (exportName() + " - " + name + ".wav"), bits, { t }, master, shape);
-                if (f.existsAsFile()) { ++done; parts.push_back ({ t->getName(), f }); }
+                if (f.existsAsFile()) { ++done; parts.push_back ({ trackName, f }); }
                 if (tonkori::progressWasCancelled()) { cancelled = true; break; }       // Cancel stops the whole export
             }
             if (oneFile)
