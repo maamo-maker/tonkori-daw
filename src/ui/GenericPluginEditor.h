@@ -4,6 +4,7 @@
 #include "Theme.h"
 #include "Logo.h"
 #include "HardwareInsertPanel.h"
+#include "../model/Routing.h"
 
 namespace te = tracktion;
 
@@ -193,7 +194,19 @@ namespace tonkori::ui
                 {
                     if (plugin == nullptr) return;
                     const auto name = sources.getText();
+                    const auto before = plugin->getSidechainSourceID();
                     plugin->setSidechainSourceByName (sources.getSelectedItemIndex() <= 0 ? juce::String() : name);
+                    // a key from a track this plug-in's own track already reaches (that records it, say) would be a loop
+                    if (auto* owner = plugin->getOwnerTrack())
+                        if (auto* key = te::findTrackForID (plugin->edit, plugin->getSidechainSourceID()))
+                            if (key != owner && tonkori::routing::feeds (*owner, *key))
+                            {
+                                plugin->setSidechainSourceID (before);
+                                refreshSources();
+                                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Key input",
+                                    key->getName() + " already hears " + owner->getName() + ", so " + owner->getName() + " would hear itself. Its key stays as it was.");
+                                return;
+                            }
                     if (auto* ext = dynamic_cast<te::ExternalPlugin*> (plugin.get()); ext != nullptr)
                     if (auto* fx = ext->getAudioPluginInstance())
                         for (auto* prm : fx->getParameters())
