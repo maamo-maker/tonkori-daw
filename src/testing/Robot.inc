@@ -6088,7 +6088,7 @@ private:
                edit()->getTransport().stop (false, true);
                juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
                const auto now = tonkori::autosnap::pointsOf (vol->getCurve());
-               invoke (Cmd::autoModeTouch);
+               invoke (Cmd::autoModeRead);         // back to the session's default, Read (faders keep what is set)
                return now == asBefore ? juce::String() : "the lane went from " + juce::String ((int) asBefore.size()) + " to " + juce::String ((int) now.size()) + " points or moved";
            }, 700);
         S ("Transport > Automation Snapshots > Take Automation Snapshot (its dialog answered): one version in the list", [this]
