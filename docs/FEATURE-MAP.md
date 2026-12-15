@@ -291,3 +291,4 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Tools on first letters (S R G T F C A); trim, fade, cut, menu edits on all selected clips | LV | ✓ (owner's fixes, 13 Dec, tested) |
 | About window: the tree, TONKORI, version, credit, copyright and the trademark notice (Tonkori DAW > About Tonkori DAW); trademark owner set once; product names cleared before they enter code (docs/TRADEMARKS.md) | all | ✓ (trademarks, tested: groups 142, 143) |
 | Dry/Wet on every effect, 0 to 100%: the dry signal lined up with the effect's latency, ramped, set in the effect's window and automated as a lane (Automation > Dry/Wet Lanes) or a clip envelope | LV, RP | ✓ (14 Dec, self-test group 144) |
+| Record one track into another: the input menu lists the session's tracks from Pre FX, Post FX or Post Mixer (MIDI from MIDI tracks); loops greyed and refused | LV | ✓ (Build 66, owner, 15 Dec, tested: group 192) |

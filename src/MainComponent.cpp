@@ -4,6 +4,7 @@
 #include "ui/TemplateChooser.h"
 #include "stems/ModelDownload.h"
 #include "model/Groups.h"
+#include "model/RecordFrom.h"
 #include "model/Consolidate.h"
 #include "engine/RenderReady.h"
 #include "model/ClipList.h"
@@ -2584,7 +2585,7 @@ void MainComponent::captureLast (double seconds)
     {
         juce::Array<int> chans;
         for (auto* in : edit->getEditInputDevices().getDevicesForTargetTrack (*t))
-            if (auto* wave = dynamic_cast<te::WaveInputDevice*> (&in->getInputDevice()))
+            if (auto* wave = dynamic_cast<te::WaveInputDevice*> (&in->getInputDevice()); wave != nullptr && ! wave->isTrackDevice())   // another track: no interface channels
             {
                 const auto& cfg = wave->getChannels();
                 for (int c = 0; c < cfg.getNumChannels(); ++c) chans.add (compact (cfg[c].indexInDevice));

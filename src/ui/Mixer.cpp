@@ -1461,7 +1461,13 @@ void showSendMenu (int i)
         auto buses = tonkori::routing::buses (vs.edit);
         int id = 1;
         for (auto* b : buses)
-            if (b != track) m.addItem (id + tonkori::routing::busNumberOf (*b), b->getName(), tonkori::routing::findSend (*track, tonkori::routing::busNumberOf (*b)) == nullptr);
+            if (b != track)
+            {
+                // greyed when the bus's sound already reaches this track (it records the bus, say): a send would be a loop
+                const bool loop = tonkori::routing::feeds (*b, *track);
+                m.addItem (id + tonkori::routing::busNumberOf (*b), b->getName() + (loop ? " (it already reaches " + track->getName() + ")" : juce::String()),
+                           ! loop && tonkori::routing::findSend (*track, tonkori::routing::busNumberOf (*b)) == nullptr);
+            }
         if (! buses.isEmpty()) m.addSeparator();
         m.addItem (1000, "New bus + post-fader send");
         m.addItem (1001, "New bus + pre-fader send");
