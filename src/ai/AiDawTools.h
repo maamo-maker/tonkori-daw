@@ -155,10 +155,36 @@ namespace tonkori::ai
         }
         inline void endPlan() { planFlag() = false; }
 
-        inline juce::String aboutTrack (te::Edit&, te::Track&) { return {}; }          // STUB (tests first)
-        inline juce::String aboutClip (te::Edit&, te::Clip&) { return {}; }
-        inline juce::String aboutPlugin (te::Edit&, te::Plugin&) { return {}; }
-        inline juce::String aboutRange (te::TimeRange) { return {}; }
+        /** Ask Claude about this: what is meant, by the numbers the tools use. */
+        inline juce::String aboutTrack (te::Edit& e, te::Track& t)
+        {
+            if (t.isMasterTrack() || dynamic_cast<te::MasterTrack*> (&t) != nullptr) return "the master";
+            const int n = te::getAudioTracks (e).indexOf (dynamic_cast<te::AudioTrack*> (&t)) + 1;
+            if (n <= 0) return "\"" + t.getName() + "\"";
+            return "track " + juce::String (n) + ", \"" + t.getName() + "\"";
+        }
+        inline juce::String aboutClip (te::Edit& e, te::Clip& c)
+        {
+            auto* t = dynamic_cast<te::AudioTrack*> (c.getTrack());
+            const int track = t != nullptr ? te::getAudioTracks (e).indexOf (t) + 1 : 0;
+            const int number = t != nullptr ? clipsInOrder (*t).indexOf (&c) + 1 : 0;
+            const auto where = juce::String (c.getPosition().getStart().inSeconds(), 2) + " to " + juce::String (c.getPosition().getEnd().inSeconds(), 2) + " s";
+            if (track <= 0 || number <= 0) return "the clip \"" + c.getName() + "\", " + where;
+            return "clip " + juce::String (number) + " on track " + juce::String (track) + ", \"" + c.getName() + "\", " + where;
+        }
+        inline juce::String aboutPlugin (te::Edit& e, te::Plugin& p)
+        {
+            auto* list = p.getOwnerList();
+            const int slot = list != nullptr ? inserts (*list).indexOf (&p) + 1 : 0;
+            if (list == &e.getMasterPluginList()) return p.getName() + ", insert " + juce::String (slot) + " on the master";
+            if (auto* t = dynamic_cast<te::AudioTrack*> (p.getOwnerTrack()))
+                return p.getName() + ", insert " + juce::String (slot) + " on track " + juce::String (te::getAudioTracks (e).indexOf (t) + 1) + " (\"" + t->getName() + "\")";
+            return p.getName();
+        }
+        inline juce::String aboutRange (te::TimeRange r)
+        {
+            return "the selection from " + juce::String (r.getStart().inSeconds(), 2) + " to " + juce::String (r.getEnd().inSeconds(), 2) + " s";
+        }
 
         /** Tonkori's own processor inside an insert, if it is one. */
         inline tonkori::fx::Processor* ownProcessor (te::Plugin* p)

@@ -65,7 +65,7 @@ namespace tonkori::ai
         int maxSteps = 12, maxTokens = 4096;
         bool stream = true;                                      // Claude's words as they are written
         double dailyCapUsd = 5.0;                                // the owner's daily cap (14 Dec): Claude is not asked once the day's spend reaches it
-        bool keepWithSession = false;                            // STUB (tests first)
+        bool keepWithSession = true;                             // the conversation kept beside the session (the owner, 14 Dec)
     };
 
     inline Settings loadSettings (juce::PropertiesFile& p)
@@ -79,12 +79,14 @@ namespace tonkori::ai
         if (! p.getBoolValue ("tkAiModelChosen", false) && s.model == "claude-sonnet-5-5") s.model = Settings().model;
         s.askBeforeChanges = p.getBoolValue ("tkAiAsk", true);
         s.dailyCapUsd = juce::jmax (0.0, p.getDoubleValue ("tkAiDailyCap", s.dailyCapUsd));
+        s.keepWithSession = p.getBoolValue ("tkAiKeepConversation", true);
         return s;
     }
     inline void saveSettings (juce::PropertiesFile& p, const Settings& s)
     {
         p.setValue ("tkAiMode", (int) s.mode); p.setValue ("tkAiModel", s.model); p.setValue ("tkAiModelChosen", true); p.setValue ("tkAiAsk", s.askBeforeChanges);
         p.setValue ("tkAiDailyCap", s.dailyCapUsd);
+        p.setValue ("tkAiKeepConversation", s.keepWithSession);
     }
 
     //==============================================================================
@@ -170,12 +172,43 @@ namespace tonkori::ai
     }
     inline juce::String dollars (double usd) { return usd > 0.0 && usd < 0.005 ? juce::String ("under US$0.01") : "US$" + juce::String (usd, 2); }
 
-    // STUB (tests first): the conversation kept beside the session
-    inline juce::File conversationFileFor (const juce::File&) { return {}; }
-    inline void writeConversation (const juce::File&, const juce::var&, const juce::String&) {}
-    inline juce::var readConversation (const juce::File&) { return {}; }
-    inline void carryConversation (const juce::File&, const juce::File&) {}
-    inline juce::String aboutQuestion (const juce::String&, const juce::String& q) { return q; }
+    //==============================================================================
+    /** The conversation kept beside its session: Song.tki has Song.assistant.json. It holds the messages as they were sent
+        (the words, the tools' results), the model, and when it was written; never the key, which is only ever a header. */
+    inline juce::File conversationFileFor (const juce::File& session)
+    {
+        if (session == juce::File()) return {};
+        return session.getSiblingFile (session.getFileNameWithoutExtension() + ".assistant.json");
+    }
+    inline bool writeConversation (const juce::File& f, const juce::var& history, const juce::String& model)
+    {
+        if (f == juce::File()) return false;
+        const auto* list = history.getArray();
+        if (list == nullptr || list->isEmpty()) { f.deleteFile(); return true; }    // nothing said: nothing kept
+        auto o = object ({ { "kind", "Tonkori Assistant conversation" }, { "model", model },
+                           { "written", juce::Time::getCurrentTime().toISO8601 (true) }, { "messages", history } });
+        return f.replaceWithText (juce::JSON::toString (o, false));
+    }
+    /** The messages kept in the file, or none (no file, or one that cannot be read). */
+    inline juce::var readConversation (const juce::File& f)
+    {
+        if (! f.existsAsFile()) return juce::var (juce::Array<juce::var>());
+        const auto o = juce::JSON::parse (f.loadFileAsString());
+        if (o["messages"].isArray()) return o["messages"];
+        return juce::var (juce::Array<juce::var>());
+    }
+    /** Save As: the new session gets the conversation too; the old one keeps its own. */
+    inline void carryConversation (const juce::File& fromSession, const juce::File& toSession)
+    {
+        const auto from = conversationFileFor (fromSession), to = conversationFileFor (toSession);
+        if (from.existsAsFile() && to != juce::File() && to != from) from.copyFileTo (to);
+    }
+
+    /** A question about one part of the session says which, the way the tools number it: Claude reads that first. */
+    inline juce::String aboutQuestion (const juce::String& about, const juce::String& question)
+    {
+        return about.isEmpty() ? question : "(About " + about + ") " + question;
+    }
 
     /** The day's spend, kept with the settings: it starts again each day (the Mac's own day). */
     namespace spend
@@ -224,7 +257,9 @@ namespace tonkori::ai
                "Tracks are numbered from 1 as in the mixer and 0 is the master; clips are numbered from 1 along their track in the order they start, "
                "so after a cut, a move or a removal read track_clips again before the next change to a clip. "
                "On a session of more than 32 tracks session_overview lists names and levels only: read one track whole with track_detail. "
-               "Find a factory preset with find_presets before apply_preset, and measure one track with measure_track rather than guess how it sounds. Be brief and concrete.";
+               "Find a factory preset with find_presets before apply_preset, and measure one track with measure_track rather than guess how it sounds. "
+               "A question that begins with (About ...) is about that part of the session, named by the numbers the tools use: read it with the tools first. "
+               "Be brief and concrete.";
     }
 
     //==============================================================================
@@ -258,8 +293,17 @@ namespace tonkori::ai
         Conversation (std::vector<Tool> t, Transport tr, Host h) : tools (std::move (t)), transport (std::move (tr)), host (std::move (h)) {}
 
         int requestsMade() const noexcept { return requests.load(); }
-        juce::var history() const { return {}; }                    // STUB (tests first)
-        void setHistory (const juce::var&) {}
+        /** The conversation so far, as it is sent (to keep it); and one kept, to go on from. */
+        juce::var history() const { return juce::var (messages); }
+        void setHistory (const juce::var& kept)
+        {
+            messages.clear();
+            if (auto* list = kept.getArray())
+                for (auto& m : *list)
+                    if (m["role"].toString() == "user" || m["role"].toString() == "assistant") messages.add (m);
+            // a history must end with an answer: a question left without one (the app closed mid-exchange) is dropped
+            while (! messages.isEmpty() && messages.getLast()["role"].toString() != "assistant") messages.removeLast();
+        }
         void clear() { messages.clear(); }
         int numMessages() const { return messages.size(); }
 

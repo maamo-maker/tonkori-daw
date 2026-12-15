@@ -26,6 +26,8 @@ namespace tonkori::ui
             // around the changes of one approved plan (the message thread): one Undo step for all of them
             std::function<void (const juce::StringArray& plan)> beginPlan;
             std::function<void()> endPlan;
+            // where the conversation is kept beside the open session (none: not kept)
+            std::function<juce::File()> conversationFile;
         };
 
         AssistantPanel (juce::PropertiesFile& p, Host h) : props (p), host (std::move (h)), link (std::make_shared<Link>())
@@ -89,7 +91,23 @@ namespace tonkori::ui
             cost.setComponentID ("assistant.cost");
             cost.setColour (juce::Label::textColourId, colours::textDim);
             cost.setFont (font (12.0f));
-            for (auto* c : std::initializer_list<juce::Component*> { &setKey, &removeKey, &model, &askFirst, &capLabel, &capEdit, &cost }) addAndMakeVisible (c);
+            keep.setButtonText ("Keep with the session");
+            keep.setComponentID ("assistant.keep");
+            keep.setTooltip ("Keep this conversation beside the session (as Session.assistant.json), and go on with it the next time. It never holds the key.");
+            keep.onClick = [this]
+            {
+                change ([&] (ai::Settings& s) { s.keepWithSession = keep.getToggleState(); });
+                if (keep.getToggleState()) keepConversation();
+            };
+            aboutLine.setComponentID ("assistant.about");
+            aboutLine.setColour (juce::Label::textColourId, colours::text);
+            aboutLine.setFont (font (12.5f));
+            aboutClear.setButtonText ("Not about it");
+            aboutClear.setTooltip ("Ask without naming that part of the session");
+            aboutClear.onClick = [this] { askAbout ({}); };
+            addChildComponent (aboutLine);
+            addChildComponent (aboutClear);
+            for (auto* c : std::initializer_list<juce::Component*> { &setKey, &removeKey, &model, &askFirst, &keep, &capLabel, &capEdit, &cost }) addAndMakeVisible (c);
 
             transcript.setMultiLine (true); transcript.setReadOnly (true); transcript.setScrollbarsShown (true); transcript.setCaretVisible (false);
             transcript.setFont (font (13.5f));
@@ -120,6 +138,7 @@ namespace tonkori::ui
                 link->talk->clear(); transcript.clear(); logLines.clear();
                 { const juce::ScopedLock sl (link->lock); link->used = {}; link->usedUsd = 0.0; }
                 showCost();
+                keepConversation();                                         // a new conversation: the kept one goes
             };
             sent.setButtonText ("What was sent"); sent.setTooltip ("Everything this conversation sent to Claude and received, word for word");
             sent.onClick = [this] { showLog(); };
@@ -147,6 +166,7 @@ namespace tonkori::ui
             for (auto* c : std::initializer_list<juce::Component*> { &send, &fresh, &sent, &measure, &master }) addAndMakeVisible (c);
 
             makeConversation();
+            readKeptConversation();
             refresh();
             setSize (560, 680);
         }
@@ -174,6 +194,16 @@ namespace tonkori::ui
         juce::String transcriptText() const { return transcript.getText(); }
         int requestsMade() const { return link->talk->requestsMade(); }
         void sendText (const juce::String& text) { input.setText (text, false); sendOrStop(); }
+        juce::String aboutWords() const { return about; }
+
+        /** Ready for a question about one part of the session (named as the tools number it); empty: about nothing in particular. */
+        void askAbout (const juce::String& what)
+        {
+            about = what;
+            aboutLine.setText (about.isEmpty() ? juce::String() : "About " + about, juce::dontSendNotification);
+            resized();
+            input.grabKeyboardFocus();
+        }
 
         /** Local: measures the mix and shows a chain for the master as a plan (Apply carries it out, Don't leaves all as it is). */
         void proposeMaster (int target)
@@ -236,7 +266,9 @@ namespace tonkori::ui
             r.removeFromTop (4);
             {
                 auto row = r.removeFromTop (22);
-                askFirst.setBounds (row.removeFromLeft (190));
+                askFirst.setBounds (row.removeFromLeft (170));
+                keep.setVisible (claude);
+                keep.setBounds (row.removeFromLeft (180));
                 for (auto* c : std::initializer_list<juce::Component*> { &capLabel, &capEdit }) c->setVisible (claude);
                 capEdit.setBounds (row.removeFromRight (56));
                 capLabel.setBounds (row.removeFromRight (110));
@@ -251,6 +283,17 @@ namespace tonkori::ui
             master.setBounds (bottom.removeFromLeft (84));
             r.removeFromBottom (6);
             input.setBounds (r.removeFromBottom (64));
+            {
+                const bool shown = claude && about.isNotEmpty();
+                aboutLine.setVisible (shown);
+                aboutClear.setVisible (shown);
+                if (shown)
+                {
+                    auto line = r.removeFromBottom (22);
+                    aboutClear.setBounds (line.removeFromRight (96));
+                    aboutLine.setBounds (line);
+                }
+            }
             r.removeFromBottom (2);
             cost.setVisible (claude);
             cost.setBounds (r.removeFromBottom (claude ? 18 : 0));
@@ -293,7 +336,10 @@ namespace tonkori::ui
         juce::ToggleButton askFirst;
         juce::ComboBox model;
         juce::TextEditor transcript, input, capEdit;
-        juce::Label capLabel, cost;
+        juce::Label capLabel, cost, aboutLine;
+        juce::ToggleButton keep;
+        juce::TextButton aboutClear;
+        juce::String about;                                               // what the next question is about (Ask Claude about this)
         juce::StringArray logLines;
         bool busy = false, localPlan = false;
         int planLines = 1;
@@ -318,6 +364,7 @@ namespace tonkori::ui
             for (auto& m : ai::modelChoices()) if (s.model == m.id) shown = m.name;
             model.setText (shown, juce::dontSendNotification);
             askFirst.setToggleState (s.askBeforeChanges, juce::dontSendNotification);
+            keep.setToggleState (s.keepWithSession, juce::dontSendNotification);
             if (! capEdit.hasKeyboardFocus (true)) capEdit.setText (juce::String (s.dailyCapUsd, 2), false);
             showCost();
             send.setButtonText (busy ? "Stop" : "Send");
@@ -408,9 +455,11 @@ namespace tonkori::ui
         void sendOrStop()
         {
             if (busy) { link->stop = true; link->decided.signal(); return; }
-            const auto text = input.getText().trim();
-            if (text.isEmpty() || mode() < ai::Mode::advise) return;
+            const auto typed = input.getText().trim();
+            if (typed.isEmpty() || mode() < ai::Mode::advise) return;
+            const auto text = ai::aboutQuestion (about, typed);
             input.clear();
+            askAbout ({});                                                // a question is about it once
             append ("You", text);
             busy = true; link->stop = false;
             refresh();
@@ -424,6 +473,7 @@ namespace tonkori::ui
         void finished (const juce::String& why)
         {
             busy = false;
+            keepConversation();
             showPlanControls (false);
             if (why.isNotEmpty()) append ("Tonkori", why);
             refresh();
@@ -437,6 +487,37 @@ namespace tonkori::ui
             transcript.setColour (juce::TextEditor::textColourId, colours::text);
             transcript.insertTextAtCaret (text);
             transcript.moveCaretToEnd();
+        }
+
+        /** The conversation, written beside the session (when it is kept), after each exchange. */
+        void keepConversation()
+        {
+            ai::Settings s;
+            { const juce::ScopedLock sl (link->lock); s = link->settings; }
+            if (! s.keepWithSession || ! host.conversationFile || busy) return;
+            ai::writeConversation (host.conversationFile(), link->talk->history(), s.model);
+        }
+
+        /** The conversation kept with this session, shown and gone on with. */
+        void readKeptConversation()
+        {
+            ai::Settings s;
+            { const juce::ScopedLock sl (link->lock); s = link->settings; }
+            if (! s.keepWithSession || ! host.conversationFile) return;
+            const auto kept = ai::readConversation (host.conversationFile());
+            link->talk->setHistory (kept);
+            if (link->talk->numMessages() == 0) return;
+            append ("Tonkori", "The conversation kept with this session:");
+            const auto history = link->talk->history();
+            if (auto* list = history.getArray())
+                for (auto& m : *list)
+                {
+                    if (m["content"].isString()) { append (m["role"].toString() == "user" ? "You" : "Claude", m["content"].toString()); continue; }
+                    if (m["role"].toString() != "assistant") continue;                  // tool results: what was read, not what was said
+                    if (auto* blocks = m["content"].getArray())
+                        for (auto& b : *blocks)
+                            if (b["type"].toString() == "text" && b["text"].toString().trim().isNotEmpty()) append ("Claude", b["text"].toString());
+                }
         }
 
         /** Claude's words as they are written: a block's first piece starts a new paragraph under "Claude". */
