@@ -5281,6 +5281,7 @@ private:
         #include "RobotSpeech.inc"
         #include "RobotVideo.inc"
         #include "RobotFoldown.inc"
+        #include "RobotImmersiveHeadphones.inc"       // lane D: the monitor section's Headphones output
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
     #include "RobotMidiControl.inc"

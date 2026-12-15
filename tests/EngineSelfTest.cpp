@@ -606,6 +606,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveSoakTests.inc"
 #include "ImmersiveSoakCostTests.inc"
 #include "ImmersiveBinauralTests.inc"       // lane D: phase 5, the binaural monitor (group 74)
+#include "ImmersiveHeadphonesTests.inc"     // lane D: headphones beside the speakers (group 74)
 #include "PrecisionTests.inc"                // main line, 13 Dec: the precision policy, each choice null-tested (group 128)
 #include "ImmersiveFoldownTests.inc"
 #include "ImmersiveFoldownWideTests.inc"
@@ -1059,8 +1060,9 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("74"))
             {
-                std::cout << "[74] Tonkori Immersive, phase 5: the binaural monitor (SOFA through libmysofa, the shipped KU100 set, personal HRTFs, latency)" << std::endl;
+                std::cout << "[74] Tonkori Immersive, phase 5: the binaural monitor (SOFA through libmysofa, the shipped KU100 set, personal HRTFs, latency); headphones beside the speakers" << std::endl;
                 binauraltest::tests (engine, dir);
+                headphonestest::tests (engine, dir);
             }
             if (all || only.contains ("75"))
             {
