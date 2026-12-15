@@ -232,8 +232,16 @@
        }, 1500);
     S ("The Dry/Wet knob turned to 40%: the insert slot reads 40%", [this, dwParam]
        {
+           // the mixer as it comes, whatever an earlier robot run left (on the build Mac the robots share one set of
+           // settings, and the chaos run's random commands can dock it): floating, the desk, nothing folded. Docked, the
+           // desk is too short for its strips and folds each strip's inserts to one line of names, with no slot to read
+           mc.props().setValue ("tkMixerDocked", false);
+           for (auto* key : { "tkDeskFoldTracks", "tkDeskFoldBuses", "tkDeskFoldOutputs", "tkDeskWide", "tkDeskFoldInserts", "tkDeskFoldSends" })
+               mc.props().setValue (key, false);
+           if (mc.view->consoleView) invoke (Cmd::classicConsole);
            mc.view->showMixer = true;                     // the mixer open, so its insert slots are there to read
            mc.placeMixer();
+           if (mc.mixer != nullptr) for (int o = 0; o <= 5; ++o) mc.mixer->setDeskOption (o, false);
            mc.view->changed();
            auto knobs = allById ("plugin.drywet");
            if (auto* s = knobs.isEmpty() ? nullptr : dynamic_cast<juce::Slider*> (knobs.getFirst()))
@@ -243,7 +251,7 @@
                s->onDragEnd();
            }
        },
-       [dwParam, dwPlugin]
+       [this, dwParam, dwPlugin]
        {
            if (dwParam() == nullptr || std::abs (dwParam()->getCurrentValue() - 0.4f) > 1.0e-4f) return juce::String ("Dry/Wet did not move to 40%");
            juce::Array<tonkori::ui::InsertSlot*> slots;
@@ -251,7 +259,9 @@
            for (int i = 0; i < desktop.getNumComponents(); ++i) collectSlots (desktop.getComponent (i), slots);
            for (auto* sl : slots)
                if (sl->getPlugin() == dwPlugin->get() && std::abs (sl->shownDryWet() - 0.4f) < 1.0e-3f) return juce::String();
-           return "no insert slot shows 40% (" + juce::String (slots.size()) + " slots)";
+           return "no insert slot shows 40% (" + juce::String (slots.size()) + " slots; the mixer "
+                  + (mc.props().getBoolValue ("tkMixerDocked", false) ? "docked" : "floating")
+                  + (mc.view->consoleView ? ", the Classic Console)" : ", the desk)");
        }, 2000);
     S ("Edit > Undo: Dry/Wet back to 100%", [this] { invoke (Cmd::undo); },
        [dwParam] { return dwParam() != nullptr && std::abs (dwParam()->getCurrentValue() - 1.0f) < 1.0e-4f ? juce::String() : juce::String ("still not 100%"); }, 800);

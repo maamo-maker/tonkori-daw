@@ -109,7 +109,18 @@ namespace immersivesoaktest
             const double us = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0) * 1.0e6 / calls;
             return sink > 1.0e300 ? 0.0 : us;
         };
-        const double polarFull = cost (false, true), polarFast = cost (false, false), cartFull = cost (true, true), cartFast = cost (true, false);
+        // the fastest of seven, interleaved: on a shared runner another process can take the core in the middle of one
+        // timing (a single timing of each on the build Mac once read the Cartesian path 1.5 times less where it reads 1.8
+        // to 1.9; here, beside a busier neighbour, 1.6 to 3.5 where it is 2.0), and that only ever adds time, so each
+        // path's fastest timing is its cost
+        double polarFull = 1.0e30, polarFast = 1.0e30, cartFull = 1.0e30, cartFast = 1.0e30;
+        for (int rep = 0; rep < 7; ++rep)
+        {
+            polarFull = std::min (polarFull, cost (false, true));
+            polarFast = std::min (polarFast, cost (false, false));
+            cartFull  = std::min (cartFull,  cost (true, true));
+            cartFast  = std::min (cartFast,  cost (true, false));
+        }
         std::cout << "        one update of a moving object with a size on 7.1.4: polar " << juce::String (polarFast, 2) << " us (was " << juce::String (polarFull, 2)
                   << "), Cartesian " << juce::String (cartFast, 2) << " us (was " << juce::String (cartFull, 2) << ")" << std::endl;
         check (polarFast * 3.0 <= polarFull && cartFast * 1.5 <= cartFull,
