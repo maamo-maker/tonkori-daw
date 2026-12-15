@@ -14,12 +14,12 @@
 //   6. The message thread (run 119's 1.59 cores busy with no helper, the audio thread being 0.57 of them): an object copies
 //      its lanes when a lane changes, not each time the engine writes a playing lane's value back to the object's state.
 //   7. The audio thread's posts: while an object's lane plays, the engine marks its value for the message thread instead
-//      of posting two async updates per parameter per block (engine patch 0020); the object hands the marked values on
+//      of posting two async updates per parameter per block (engine patch 0025); the object hands the marked values on
 //      at the interface's rate, and the last one arrives.
 //   8. The extents' maths: one update of a moving object with a size costs at most 16 point objects' updates (it was 25
 //      to 28 polar, 22 to 25 Cartesian): the polar weights from dot products, asin or acos only in the fade, and with
 //      pw 6 the Cartesian sums by multiplication, not pow.
-//   9. Clips at the device's rate are copied, not interpolated (engine patch 0021): the same samples bit for bit with the
+//   9. Clips at the device's rate are copied, not interpolated (engine patch 0026): the same samples bit for bit with the
 //      interpolator, through a loop whose end falls inside a block, for less than a resampled clip costs. A block the
 //      file cache missed (its 3 ms read timeout, in this unpaced playback) is left out and counted (run 151: one).
 
@@ -332,7 +332,7 @@ namespace immersivesoakcosttest
                    "(polar " + juce::String (polar / point, 1) + ", Cartesian " + juce::String (cartesian / point, 1) + ")");
         }
 
-        // 9. reading a clip at the device's rate (engine patch 0021; run 142's profile: the clips' Lagrange interpolation,
+        // 9. reading a clip at the device's rate (engine patch 0026; run 142's profile: the clips' Lagrange interpolation,
         //    12% of the soak's instructions, at ratio 1 where it gives the samples back as they are)
         {
             const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tk-soakcost-clips");

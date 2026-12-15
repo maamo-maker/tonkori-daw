@@ -116,7 +116,7 @@ namespace tonkori::immersive::engine
 
             // The lanes play from this plug-in's own copies, so the engine's following them is for the interface only:
             // their values go to the message thread at its rate, not as two posts from the audio thread every block
-            // (engine patch 0020; run 119: 64 objects, 3 or 4 lanes each).
+            // (engine patch 0025; run 119: 64 objects, 3 or 4 lanes each).
             for (auto& p : { xParam, yParam, zParam, sizeParam }) p->setQuietWhileFollowingCurve (true);
             startTimerHz (30);
         }

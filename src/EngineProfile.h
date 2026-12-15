@@ -44,7 +44,7 @@ namespace tonkori
             every core but the device's has a helper, as the engine's own default. */
         static int helpersFor (int numCpus)    { return numCpus < 4 ? 0 : numCpus - 1; }
 
-        /** A clip read at its own rate is copied, not interpolated (engine patch 0021; the same samples). Always on in the
+        /** A clip read at its own rate is copied, not interpolated (engine patch 0026; the same samples). Always on in the
             app; the self-test (group 79) turns it off to compare with the interpolator. */
         bool copyClipsReadAtUnity() override  { return clipsCopiedAtUnity.load (std::memory_order_relaxed); }
         static inline std::atomic<bool> clipsCopiedAtUnity { true };
