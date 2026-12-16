@@ -101,7 +101,7 @@ namespace tonkori::immersive::engine
                 nf->prepare (set, r1, r2, info.sampleRate, block);
             }
             std::vector<std::vector<double>> b ((size_t) d->outputs(), std::vector<double> ((size_t) block, 0.0));
-            std::vector<std::vector<float>> in ((size_t) d->inputs(), std::vector<float> ((size_t) block, 0.0f));
+            std::vector<std::vector<double>> in ((size_t) d->inputs(), std::vector<double> ((size_t) block, 0.0));
             const juce::SpinLock::ScopedLockType sl (lock);
             decoder = d;
             decoderKey = key;
@@ -115,11 +115,20 @@ namespace tonkori::immersive::engine
         }
         void deinitialise() override {}
 
+        /** Main line, 16 Dec: decoded on the graph's 64-bit block, the near-field filter and the decoder in 64-bit. */
+        bool takesDoubleBuffers() const override { return true; }
+
         void applyToBuffer (const te::PluginRenderContext& rc) override
         {
-            if (rc.destBuffer == nullptr || rc.bufferNumSamples <= 0) return;
+            if (rc.bufferNumSamples <= 0) return;
+            if (rc.destBufferDouble != nullptr) decode (rc, *rc.destBufferDouble);
+            else if (rc.destBuffer != nullptr)  decode (rc, *rc.destBuffer);
+        }
+
+        template <typename T>
+        void decode (const te::PluginRenderContext& rc, juce::AudioBuffer<T>& buf)
+        {
             const juce::SpinLock::ScopedTryLockType sl (lock);
-            auto& buf = *rc.destBuffer;
             const int start = rc.bufferStartSample, num = rc.bufferNumSamples;
             if (! sl.isLocked() || decoder == nullptr || bus.empty() || num > (int) bus[0].size())
             {
@@ -131,18 +140,19 @@ namespace tonkori::immersive::engine
             for (int c = 0; c < ins; ++c)
             {
                 const int ch = set[(size_t) c];                  // the decoder's input c is the track's channel (ACN) set[c]
-                if (ch < buf.getNumChannels()) juce::FloatVectorOperations::copy (inPtr[(size_t) c], buf.getReadPointer (ch, start), num);
-                else juce::FloatVectorOperations::clear (inPtr[(size_t) c], num);
+                double* dst = inPtr[(size_t) c];
+                if (ch < buf.getNumChannels()) { const T* src = buf.getReadPointer (ch, start); for (int i = 0; i < num; ++i) dst[i] = (double) src[i]; }
+                else std::fill (dst, dst + num, 0.0);
             }
             if (nearField != nullptr) nearField->process (inPtr.data(), ins, num);
             for (auto* b : busPtr) std::fill (b, b + num, 0.0);
             decoder->process (inPtr.data(), num, busPtr.data());
             for (int c = 0; c < buf.getNumChannels(); ++c)
             {
-                float* o = buf.getWritePointer (c, start);
-                if (c >= outs) { juce::FloatVectorOperations::clear (o, num); continue; }
+                T* o = buf.getWritePointer (c, start);
+                if (c >= outs) { std::fill (o, o + num, (T) 0); continue; }
                 const double* b = busPtr[(size_t) c];
-                for (int i = 0; i < num; ++i) o[i] = std::abs (b[i]) < (double) std::numeric_limits<float>::min() ? 0.0f : (float) b[i];
+                for (int i = 0; i < num; ++i) o[i] = std::abs (b[i]) < (double) std::numeric_limits<float>::min() ? (T) 0 : (T) b[i];
             }
         }
 
@@ -155,9 +165,9 @@ namespace tonkori::immersive::engine
         double sampleRate = 0;
         juce::String decoderKey;
         std::vector<std::vector<double>> bus;
-        std::vector<std::vector<float>> inCopy;
+        std::vector<std::vector<double>> inCopy;
         std::vector<double*> busPtr;
-        std::vector<float*> inPtr;
+        std::vector<double*> inPtr;
     };
 
     inline void registerAmbisonicType (te::Engine& engine)

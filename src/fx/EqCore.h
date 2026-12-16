@@ -139,7 +139,8 @@ namespace tonkori::fx
 
         void reset() { for (auto& b : bands) b.runner.reset(); }
 
-        void process (juce::AudioBuffer<float>& io)
+        template<typename SampleType>   // the filters run in 64-bit; the block may be 64-bit (main line, 16 Dec) or 32-bit
+        void process (juce::AudioBuffer<SampleType>& io)
         {
             const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
             for (int start = 0; start < n; start += 32)
@@ -157,13 +158,13 @@ namespace tonkori::fx
                         double m = b.mix;
                         for (int i = 0; i < len; ++i)
                         {
-                            const double x = d[i];
+                            const double x = (double) d[i];
                             const double y = b.runner.process (c, x);
-                            if (m >= 1.0 && b.mixTarget >= 1.0) d[i] = (float) y;
+                            if (m >= 1.0 && b.mixTarget >= 1.0) d[i] = (SampleType) y;
                             else
                             {
                                 m = juce::jlimit (0.0, 1.0, m + (b.mixTarget > m ? fade : -fade));
-                                d[i] = (float) (x + m * (y - x));
+                                d[i] = (SampleType) (x + m * (y - x));
                             }
                         }
                         if (c == ch - 1) b.mix = m;

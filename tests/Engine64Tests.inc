@@ -14,6 +14,8 @@
 
 namespace engine64test
 {
+    namespace fx = tonkori::fx;
+
     static constexpr double rate = 48000.0, hz = 997.123456789, amp = 0.5;
     static constexpr int warmUp = 4096;                       // samples the probe ignores (graph start, smoothing)
 
@@ -158,6 +160,7 @@ namespace engine64test
         p.canRenderInMono = false;
         p.checkNodesForAudio = false;
         p.mustRenderInMono = false;
+        p.useMasterPlugins = true;                  // the master's plug-ins too (the mix check's probe is there)
         juce::File f;
         for (int attempt = 0; attempt < 6 && ! f.existsAsFile(); ++attempt)
         {
@@ -183,26 +186,30 @@ namespace engine64test
         const auto folder = dir.getChildFile ("engine64");
         folder.createDirectory();
 
-        // ===== a track's chain: the sine, 100 gain stages that cancel in pairs, the probe; every block 64-bit
+        // ===== a track's chain: the sine, 10 gain stages that cancel in pairs, the probe; every block 64-bit. (A track
+        // holds 16 plug-ins: the source, 10 stages and the probe, with its fader and meter. A 32-bit buffer at any one of
+        // the 11 hand-offs would leave about -150 dBFS.)
         {
             auto edit = newSession (engine, folder, "chain", 1);
             auto* t = te::getAudioTracks (*edit)[0];
-            std::vector<te::Plugin::Ptr> keep (110);
+            std::vector<te::Plugin::Ptr> keep (16);
             size_t k = 0;
             auto* src = add<SourcePlugin> (*edit, keep[k++], t->pluginList);
             std::vector<GainPlugin*> gains;
-            for (int i = 0; i < 50; ++i)
+            for (int i = 0; i < 5; ++i)
             {
                 const double g = 1.0 + 0.0137 * std::sin (1.0 + i) + 0.00191 * i;      // none of them exact in binary
                 gains.push_back (add<GainPlugin> (*edit, keep[k++], t->pluginList, { { "tkGain", g } }));
                 gains.push_back (add<GainPlugin> (*edit, keep[k++], t->pluginList, { { "tkGain", 1.0 / g } }));
             }
             auto* probe = add<ProbePlugin> (*edit, keep[k++], t->pluginList);
-            const bool ok = src != nullptr && probe != nullptr && renderIt (engine, *edit, folder.getChildFile ("chain.wav"));
+            const bool inserted = probe != nullptr && t->pluginList.indexOf (probe) >= 0 && gains.size() == 10
+                                   && std::all_of (gains.begin(), gains.end(), [t] (GainPlugin* g) { return g != nullptr && t->pluginList.indexOf (g) >= 0; });
+            const bool ok = src != nullptr && inserted && renderIt (engine, *edit, folder.getChildFile ("chain.wav"));
             int narrowCalls = 0;
             for (auto* g : gains) if (g != nullptr) narrowCalls += g->seen.floats;
             check (ok && probe->measured > 20000 && probe->residueDb() < -250.0 && probe->seen.floats == 0 && narrowCalls == 0 && src->seen.floats == 0,
-                   "64-bit: a sine through 100 gain stages on one track reaches the end within "
+                   "64-bit: a sine through 10 gain stages on one track reaches the end within "
                        + (probe != nullptr ? db (probe->residueDb()) : juce::String ("?"))
                        + " of exact (below -250 dBFS: 64-bit between every stage; 32-bit leaves about -150), every block 64-bit");
         }
@@ -220,7 +227,8 @@ namespace engine64test
                 add<GainPlugin> (*edit, keep[k++], tracks[i]->pluginList, { { "tkGain", 0.5 } });
                 tracks[i]->getVolumePlugin()->setVolumeDb (-3.21f);                  // a fader off unity
             }
-            // the third track sends to bus 0, heard on the second track's return (its own output muted)
+            // the third track also sends to bus 0, heard on the second track's return (every path carries the same sine,
+            // so the master holds it times one constant; a muted track's send would be muted too)
             add<SourcePlugin> (*edit, keep[k++], tracks[2]->pluginList);
             if (auto send = edit->getPluginCache().createNewPlugin (te::AuxSendPlugin::xmlTypeName, {}))
             {
@@ -228,7 +236,6 @@ namespace engine64test
                 tracks[2]->pluginList.insertPlugin (send, -1, nullptr);
                 if (auto* s = dynamic_cast<te::AuxSendPlugin*> (send.get())) { s->busNumber = 0; s->setGainDb (-4.73f); }
             }
-            tracks[2]->setMute (true);
             if (auto ret = edit->getPluginCache().createNewPlugin (te::AuxReturnPlugin::xmlTypeName, {}))
             {
                 keep[k++] = ret;
@@ -236,7 +243,7 @@ namespace engine64test
                 if (auto* r = dynamic_cast<te::AuxReturnPlugin*> (ret.get())) r->busNumber = 0;
             }
             auto* master = add<ProbePlugin> (*edit, keep[k++], edit->getMasterPluginList());
-            const bool ok = master != nullptr && renderIt (engine, *edit, folder.getChildFile ("mix.wav"));
+            const bool ok = master != nullptr && edit->getMasterPluginList().indexOf (master) >= 0 && renderIt (engine, *edit, folder.getChildFile ("mix.wav"));
             check (ok && master->measured > 20000 && master->residueDb() < -250.0 && master->seen.floats == 0,
                    "64-bit: two tracks through their faders and a send through its bus and return, summed on the master, within "
                        + (master != nullptr ? db (master->residueDb()) : juce::String ("?")) + " of exact (below -250 dBFS), every block 64-bit");
@@ -329,6 +336,118 @@ namespace engine64test
                        + (notWide.isEmpty() ? juce::String() : "; not 64-bit: " + notWide.joinIntoString (", "))
                        + (narrow.isEmpty() ? juce::String() : "; given 32-bit: " + narrow.joinIntoString (", "))
                        + (unseen.isEmpty() ? juce::String() : "; not hosted: " + unseen.joinIntoString (", ")));
+        }
+
+        // ===== the spot aligner kept every sample in full: before 16 Dec it rounded each one to 32-bit on its way into
+        // its (64-bit) delay line. With the delay and the distance level off, a centred mono source comes out exact.
+        {
+            juce::String why;
+            double worst = 1.0;
+            const fx::Entry* e = nullptr;
+            for (auto& c : fx::catalogue()) if (c.info.id == "spatial.spot") e = &c;
+            if (e != nullptr)
+            {
+                auto proc = e->create();
+                auto set = [&] (const char* id, float v)
+                {
+                    if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (proc->apvts.getParameter (id)))
+                        rp->setValueNotifyingHost (rp->convertTo0to1 (v));
+                    else why << " no parameter " << id;
+                };
+                set ("delayOn", 0.0f); set ("levelOn", 0.0f);      // level 0 dB, polarity normal, mono-sum input: the defaults
+                proc->setRateAndBufferSizeDetails (48000.0, 512);
+                proc->prepareToPlay (48000.0, 512);
+                juce::AudioBuffer<double> b (juce::jmax (2, proc->getTotalNumInputChannels()), 512);
+                juce::MidiBuffer m;
+                worst = 0.0;
+                for (int block = 0; block < 8; ++block)
+                {
+                    b.clear();
+                    for (int i = 0; i < 512; ++i)
+                    {
+                        const double r = engine64test::reference (block * 512 + i, 0);
+                        b.setSample (0, i, r); b.setSample (1, i, r);
+                    }
+                    proc->processBlock (b, m);
+                    for (int c = 0; c < 2; ++c)
+                        for (int i = 0; i < 512; ++i)
+                            worst = juce::jmax (worst, std::abs (b.getSample (c, i) - engine64test::reference (block * 512 + i, 0)));
+                }
+            }
+            else why = " not in the catalogue";
+            const double wdb = worst > 0 ? 20.0 * std::log10 (worst) : -400.0;
+            check (why.isEmpty() && wdb < -250.0,
+                   "64-bit: the spot aligner passes a centred source without rounding it to 32-bit (within " + juce::String (wdb, 1) + " dB of exact)" + why);
+        }
+
+        // ===== the ambisonic near-field filter runs in 64-bit with no added latency (before 16 Dec: JUCE's convolution,
+        // 32-bit only). An impulse on one component of each order comes out as that order's filter, exactly, 512 late,
+        // at any block size, and a minute of it allocates nothing.
+        {
+            namespace am = tonkori::immersive::ambi;
+            const double r = 48000.0;
+            const auto f = am::nfc::filters (3, 1.0, 2.0, r);
+            double worst = 0.0;
+            for (int block : { 64, 37, 512 })
+            {
+                am::nfc::NearField nf;
+                std::vector<int> acn;
+                for (int c = 0; c < 16; ++c) acn.push_back (c);
+                nf.prepare (acn, 1.0, 2.0, r, 512);
+                const int total = 4096;
+                juce::AudioBuffer<double> buf (16, total);
+                buf.clear();
+                for (int c : { 0, 1, 4, 9 }) buf.setSample (c, 100, 1.0);
+                for (int s = 0; s < total; s += block)
+                {
+                    const int len = juce::jmin (block, total - s);
+                    double* ch[16];
+                    for (int c = 0; c < 16; ++c) ch[c] = buf.getWritePointer (c, s);
+                    nf.process (ch, 16, len);
+                }
+                for (int c : { 0, 1, 4, 9 })
+                {
+                    int n, m;
+                    am::acnToDegree (c, n, m);
+                    const int first = 100 + nf.latency() - am::nfc::taps / 2;
+                    for (int t = 0; t < am::nfc::taps; ++t)
+                        worst = juce::jmax (worst, std::abs (buf.getSample (c, first + t) - f[(size_t) n][(size_t) t]));
+                    for (int t = 0; t < first; ++t) worst = juce::jmax (worst, std::abs (buf.getSample (c, t)));       // nothing early
+                }
+            }
+            long allocations = 0;
+            {
+                am::nfc::NearField nf;
+                std::vector<int> acn;
+                for (int c = 0; c < 16; ++c) acn.push_back (c);
+                nf.prepare (acn, 1.0, 2.0, r, 64);
+                juce::AudioBuffer<double> b (16, 64);
+                tonkori::testalloc::Scope counting;
+                const long before = tonkori::testalloc::count.load();
+                for (int s = 0; s < (int) r * 60; s += 64)
+                {
+                    for (int c = 0; c < 16; ++c) b.setSample (c, 0, 0.1);
+                    double* ch[16];
+                    for (int c = 0; c < 16; ++c) ch[c] = b.getWritePointer (c);
+                    nf.process (ch, 16, 64);
+                }
+                allocations = tonkori::testalloc::count.load() - before;
+            }
+            const double wdb = worst > 0 ? 20.0 * std::log10 (worst) : -400.0;
+            check (wdb < -250.0 && allocations == 0,
+                   "64-bit: the ambisonic near-field filter gives each order's 1024 taps back from an impulse within " + juce::String (wdb, 1)
+                       + " dB, at blocks of 64, 37 and 512, 512 samples late, and allocates nothing in a minute (" + juce::String (allocations) + ")");
+        }
+
+        // ===== the wordlength meter reads a 64-bit sample at its own precision: 24-bit content carried in 64-bit still
+        // shows 24 bits; a value finer than 24 bits shows as floating point (it showed 24 after rounding to 32-bit)
+        {
+            const int b24 = fx::wordlengthBitsForTest64 (3.0 / 8388608.0), b16 = fx::wordlengthBitsForTest64 (1.0 / 32768.0);
+            const int fine = fx::wordlengthBitsForTest64 (1.0 / 8388608.0 + 1.0 / 68719476736.0);   // 2^-23 + 2^-36: 37 bits
+            const int third = fx::wordlengthBitsForTest64 (1.0 / 3.0);
+            check (b24 == 24 && b16 == 16 && fine == 99 && third == 99,
+                   "64-bit: the wordlength meter reads 64-bit samples in full (24-bit: " + juce::String (b24) + ", 16-bit: " + juce::String (b16)
+                       + ", 37-bit: " + juce::String (fine) + ", one third: " + juce::String (third) + ")");
         }
     }
 }

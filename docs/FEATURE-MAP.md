@@ -240,7 +240,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | DSD export, DSD64/128/256, DSF and DSDIFF; an untouched DSD clip's bits copied | PX | ✓ (build 58: same SHA-256) |
 | Real-time threads on Core Audio workgroups (MassCore counterpart) | PX | ✓ (nothing more planned; HDX-style DSP hardware is not planned) |
 | 64-bit float summing on every bus and the master | PT, LG | ✓ (build 32, tested) |
-| Precision policy: float buffers; 64-bit filters, feedback, oscillators, counters, convolution and sums, each choice null-tested at −140 dBFS (docs/PRECISION.md) | — | ✓ (13 Dec, self-test group 128) |
+| Precision policy: float buffers; 64-bit filters, feedback, oscillators, counters, convolution and sums, each choice null-tested at −140 dBFS (docs/PRECISION.md) | — | ✓ (13 Dec, self-test group 128); superseded by the 64-bit engine below |
+| 64-bit audio through the whole engine: buffers between processors, faders, sends, returns, buses, the master and every Tonkori processor; 32-bit only at the device and in 32-bit files (docs/PRECISION.md) | PT (mix bus) | ✓ (Build 69, self-test group 193) |
 | A loading image: a pastiche of what makes up Tonkori, the tree mark, credits and the loading steps on the azure display | — | ✓ (13 Dec, self-test group 190) |
 | Sample-rate conversion on import, 140 dB SRC; best sinc for live-resampled clips | PX, SQ | ✓ (build 32, measured) |
 | RME TotalMix FX: record-path check, zero-latency monitoring of armed tracks, control room, session snapshot | — | ✓ (build 32, Global OSC) |

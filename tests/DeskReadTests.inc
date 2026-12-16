@@ -367,6 +367,7 @@ namespace deskreadtest
             {
                 std::atomic<int> calls { 0 };
                 void tapAudio (const juce::AudioBuffer<float>&, int, int) noexcept override { ++calls; }
+                void tapAudio (const juce::AudioBuffer<double>&, int, int) noexcept override { ++calls; }
             } pre, post;
             trackFader->setPreFaderTap (&pre);
             masterFader->setPostFaderTap (&post);

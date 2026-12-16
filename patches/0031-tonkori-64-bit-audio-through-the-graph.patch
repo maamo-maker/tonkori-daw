@@ -568,6 +568,21 @@ index 9000b7e..7c32f32 100644
      void replaceLatencyProcessorIfPossible (NodeGraph*);
  };
  
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_RackInstanceNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_RackInstanceNode.cpp
+index dab58c5..ae4c474 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_RackInstanceNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_RackInstanceNode.cpp
+@@ -135,8 +135,8 @@ void RackInstanceNode::process (ProcessContext& pc)
+         }
+         else
+         {
+-            juce::SmoothedValue<float> smoother (lastGain[channel]);
+-            smoother.setTargetValue (gain);
++            juce::SmoothedValue<double> smoother ((double) lastGain[channel]);     // Tonkori: the ramp in 64-bit
++            smoother.setTargetValue ((double) gain);
+             smoother.reset ((int) dest.getNumFrames());
+             applyGainPerFrame (dest, [&] { return smoother.getNextValue(); });
+ 
 diff --git a/modules/tracktion_engine/playback/graph/tracktion_RackNode.h b/modules/tracktion_engine/playback/graph/tracktion_RackNode.h
 index e60ad81..6a5d1cf 100644
 --- a/modules/tracktion_engine/playback/graph/tracktion_RackNode.h
@@ -1488,6 +1503,666 @@ index 5e2b38c..a9d587f 100644
  };
  
  } // namespace tracktion::inline engine
+diff --git a/modules/tracktion_engine/plugins/effects/tracktion_MidiModifier.h b/modules/tracktion_engine/plugins/effects/tracktion_MidiModifier.h
+index ac8850c..c9f966e 100644
+--- a/modules/tracktion_engine/plugins/effects/tracktion_MidiModifier.h
++++ b/modules/tracktion_engine/plugins/effects/tracktion_MidiModifier.h
+@@ -38,6 +38,7 @@ public:
+     bool canBeAddedToClip() override;
+ 
+     void applyToBuffer (const PluginRenderContext&) override;
++    bool takesDoubleBuffers() const override                  { return true; }     // Tonkori: 64-bit
+ 
+     juce::String getSelectableDescription() override;
+ 
+diff --git a/modules/tracktion_engine/plugins/effects/tracktion_MidiPatchBay.h b/modules/tracktion_engine/plugins/effects/tracktion_MidiPatchBay.h
+index 33c7c01..8990d45 100644
+--- a/modules/tracktion_engine/plugins/effects/tracktion_MidiPatchBay.h
++++ b/modules/tracktion_engine/plugins/effects/tracktion_MidiPatchBay.h
+@@ -31,6 +31,7 @@ public:
+     void initialise (const PluginInitialisationInfo&) override;
+     void deinitialise() override;
+     void applyToBuffer (const PluginRenderContext&) override;
++    bool takesDoubleBuffers() const override                  { return true; }     // Tonkori: 64-bit
+     juce::String getSelectableDescription() override                        { return TRANS("MIDI Patch Bay Plugin"); }
+     int getNumOutputChannelsGivenInputs (int) override                      { return 0; }
+     void getChannelNames (juce::StringArray*, juce::StringArray*) override  {}
+diff --git a/modules/tracktion_engine/plugins/effects/tracktion_PatchBay.cpp b/modules/tracktion_engine/plugins/effects/tracktion_PatchBay.cpp
+index 065cbdf..40e5767 100644
+--- a/modules/tracktion_engine/plugins/effects/tracktion_PatchBay.cpp
++++ b/modules/tracktion_engine/plugins/effects/tracktion_PatchBay.cpp
+@@ -189,6 +189,40 @@ void PatchBayPlugin::deinitialise()
+ 
+ void PatchBayPlugin::applyToBuffer (const PluginRenderContext& fc)
+ {
++    // Tonkori: the same wiring on the graph's 64-bit block
++    if (fc.destBufferDouble != nullptr)
++    {
++        auto& dest = *fc.destBufferDouble;
++        int numInputChans = dest.getNumChannels();
++        int numOutputChans = numInputChans;
++
++        {
++            const juce::ScopedLock sl (list->arrayLock);
++
++            for (auto w : list->objects)
++                numOutputChans = std::max (numOutputChans, w->destChannelIndex.get() + 1);
++        }
++
++        AudioScratchBuffer64 scratch (numOutputChans, fc.bufferNumSamples);
++        auto& outputBuffer = scratch.buffer;
++        outputBuffer.clear();
++
++        {
++            const juce::ScopedLock sl (list->arrayLock);
++
++            for (auto w : list->objects)
++                if (w->sourceChannelIndex < numInputChans && w->destChannelIndex < numOutputChans)
++                    outputBuffer.addFrom (w->destChannelIndex, 0, dest, w->sourceChannelIndex, fc.bufferStartSample,
++                                          fc.bufferNumSamples, juce::Decibels::decibelsToGain ((double) w->gainDb.get()));
++        }
++
++        dest.setSize (numOutputChans, dest.getNumSamples(), false);
++
++        for (int i = numOutputChans; --i >= 0;)
++            dest.copyFrom (i, fc.bufferStartSample, outputBuffer, i, 0, fc.bufferNumSamples);
++        return;
++    }
++
+     if (fc.destBuffer != nullptr)
+     {
+         SCOPED_REALTIME_CHECK
+diff --git a/modules/tracktion_engine/plugins/effects/tracktion_PatchBay.h b/modules/tracktion_engine/plugins/effects/tracktion_PatchBay.h
+index 6001ffe..9c5101f 100644
+--- a/modules/tracktion_engine/plugins/effects/tracktion_PatchBay.h
++++ b/modules/tracktion_engine/plugins/effects/tracktion_PatchBay.h
+@@ -54,6 +54,7 @@ public:
+ 
+     void getChannelNames (juce::StringArray*, juce::StringArray*) override;
+     void applyToBuffer (const PluginRenderContext&) override;
++    bool takesDoubleBuffers() const override                  { return true; }     // Tonkori: 64-bit
+ 
+ private:
+     int getNumInputChannelsFromChain() const;
+diff --git a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+index fb66524..5a8346a 100644
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.cpp
+@@ -1475,29 +1475,70 @@ void ExternalPlugin::applyToBuffer (const PluginRenderContext& fc)
+     if (fc.bufferForMidiMessages != nullptr)
+         prepareIncomingMidiMessages (*fc.bufferForMidiMessages, fc.bufferNumSamples, fc.isPlaying);
+ 
+-    if (fc.destBuffer != nullptr)
++    if (fc.destBufferDouble != nullptr)
+     {
+-        auto destNumChans = fc.destBuffer->getNumChannels();
++        renderAudio (*pi, fc, *fc.destBufferDouble, processedBypass);           // Tonkori: the graph's 64-bit block
++    }
++    else if (fc.destBuffer != nullptr)
++    {
++        renderAudio (*pi, fc, *fc.destBuffer, processedBypass);
++    }
++    else
++    {
++        AudioScratchBuffer asb (std::max (pi->getTotalNumInputChannels(),
++                                          pi->getTotalNumOutputChannels()), fc.bufferNumSamples);
++
++        if (! guarded ("processing audio", [&] { processBlockAnyPrecision (*pi, asb.buffer, processedBypass); }))
++            midiBuffer.clear();
++    }
++
++    if (fc.bufferForMidiMessages != nullptr)
++    {
++        fc.bufferForMidiMessages->clear();
++
++        if (! midiBuffer.isEmpty())
++        {
++            for (auto itr : midiBuffer)
++            {
++                const auto& msg = itr.getMessage();
++
++                auto midiData = msg.getRawData();
++                auto numBytes = msg.getRawDataSize();
++                auto time = fc.midiBufferOffset + itr.samplePosition / sampleRate;
++
++                fc.bufferForMidiMessages->addMidiMessage (juce::MidiMessage (midiData, numBytes, time), midiSourceID);
++            }
++        }
++    }
++}
++
++//==============================================================================
++// Tonkori: the plug-in's block in either precision (the graph's 64-bit, or a 32-bit one)
++template<typename SampleType>
++void ExternalPlugin::renderAudio (juce::AudioPluginInstance& pi, const PluginRenderContext& fc, juce::AudioBuffer<SampleType>& dest, bool processedBypass)
++{
++    {
++        auto destNumChans = dest.getNumChannels();
+         jassert (destNumChans > 0);
+ 
+-        auto numInputChannels = pi->getTotalNumInputChannels();
+-        auto numOutputChannels = pi->getTotalNumOutputChannels();
++        auto numInputChannels = pi.getTotalNumInputChannels();
++        auto numOutputChannels = pi.getTotalNumOutputChannels();
+         auto numChansToProcess = std::max (std::max (1, numInputChannels), numOutputChannels);
+ 
+         if (destNumChans == numChansToProcess)
+         {
+-            processPluginBlock (*pi, fc, processedBypass);
++            processPluginBlock (pi, fc, dest, processedBypass);
+         }
+         else
+         {
+-            AudioScratchBuffer asb (numChansToProcess, fc.bufferNumSamples);
++            std::conditional_t<std::is_same_v<SampleType, double>, AudioScratchBuffer64, AudioScratchBuffer> asb (numChansToProcess, fc.bufferNumSamples);
+             auto& buffer = asb.buffer;
+ 
+             // Copy existing channel or clear data
+             for (int i = 0; i < numChansToProcess; ++i)
+             {
+                 if (i < destNumChans)
+-                    buffer.copyFrom (i, 0, *fc.destBuffer, i, fc.bufferStartSample, fc.bufferNumSamples);
++                    buffer.copyFrom (i, 0, dest, i, fc.bufferStartSample, fc.bufferNumSamples);
+                 else
+                     buffer.clear (i, 0, fc.bufferNumSamples);
+             }
+@@ -1510,52 +1551,24 @@ void ExternalPlugin::applyToBuffer (const PluginRenderContext& fc)
+             else if (destNumChans == 2 && numInputChannels == 1)
+             {
+                 // If we're getting a stereo in and need mono, average the input..
+-                buffer.addFrom (0, 0, *fc.destBuffer, 1, fc.bufferStartSample, fc.bufferNumSamples);
+-                buffer.applyGain (0, 0, fc.bufferNumSamples, 0.5f);
++                buffer.addFrom (0, 0, dest, 1, fc.bufferStartSample, fc.bufferNumSamples);
++                buffer.applyGain (0, 0, fc.bufferNumSamples, (SampleType) 0.5);
+             }
+ 
+             PluginRenderContext fc2 (fc);
+-            fc2.destBuffer = &asb.buffer;
+             fc2.bufferStartSample = 0;
+ 
+-            processPluginBlock (*pi, fc2, processedBypass);
++            processPluginBlock (pi, fc2, asb.buffer, processedBypass);
+ 
+             // Copy sample data back clearing unprocessed channels
+             for (int i = 0; i < destNumChans; ++i)
+             {
+                 if (i < numChansToProcess)
+-                    fc.destBuffer->copyFrom (i, fc.bufferStartSample, buffer, i, 0, fc.bufferNumSamples);
++                    dest.copyFrom (i, fc.bufferStartSample, buffer, i, 0, fc.bufferNumSamples);
+                 else if (i < 2 && numChansToProcess > 0) // convert mono output to stereo for next plugin
+-                    fc.destBuffer->copyFrom (i, fc.bufferStartSample, buffer, 0, 0, fc.bufferNumSamples);
++                    dest.copyFrom (i, fc.bufferStartSample, buffer, 0, 0, fc.bufferNumSamples);
+                 else
+-                    fc.destBuffer->clear (i, fc.bufferStartSample, fc.bufferNumSamples);
+-            }
+-        }
+-    }
+-    else
+-    {
+-        AudioScratchBuffer asb (std::max (pi->getTotalNumInputChannels(),
+-                                          pi->getTotalNumOutputChannels()), fc.bufferNumSamples);
+-
+-        if (! guarded ("processing audio", [&] { processBlockAnyPrecision (*pi, asb.buffer, processedBypass); }))
+-            midiBuffer.clear();
+-    }
+-
+-    if (fc.bufferForMidiMessages != nullptr)
+-    {
+-        fc.bufferForMidiMessages->clear();
+-
+-        if (! midiBuffer.isEmpty())
+-        {
+-            for (auto itr : midiBuffer)
+-            {
+-                const auto& msg = itr.getMessage();
+-
+-                auto midiData = msg.getRawData();
+-                auto numBytes = msg.getRawDataSize();
+-                auto time = fc.midiBufferOffset + itr.samplePosition / sampleRate;
+-
+-                fc.bufferForMidiMessages->addMidiMessage (juce::MidiMessage (midiData, numBytes, time), midiSourceID);
++                    dest.clear (i, fc.bufferStartSample, fc.bufferNumSamples);
+             }
+         }
+     }
+@@ -1617,12 +1630,37 @@ void ExternalPlugin::processBlockAnyPrecision (juce::AudioPluginInstance& pi, ju
+     }
+ }
+ 
+-void ExternalPlugin::processPluginBlock (juce::AudioPluginInstance& pluginInstance, const PluginRenderContext& fc, bool processedBypass)
++void ExternalPlugin::processBlockAnyPrecision (juce::AudioPluginInstance& pi, juce::AudioBuffer<double>& b, bool bypassed)
++{
++    if (processesDouble.load() && pi.isUsingDoublePrecision())
++    {
++        // Tonkori: the graph's 64-bit block, as it is
++        if (bypassed) pi.processBlockBypassed (b, midiBuffer);
++        else          pi.processBlock (b, midiBuffer);
++        return;
++    }
++
++    // an instance running in 32-bit: narrow, process, widen
++    const int chans = b.getNumChannels(), n = b.getNumSamples();
++    if (narrowBuffer.getNumChannels() < chans || narrowBuffer.getNumSamples() < n)
++        narrowBuffer.setSize (std::max (chans, narrowBuffer.getNumChannels()), std::max (n, narrowBuffer.getNumSamples()), false, false, true);
++    juce::AudioBuffer<float> f (narrowBuffer.getArrayOfWritePointers(), chans, n);
++    for (int c = 0; c < chans; ++c)
++        for (int i = 0; i < n; ++i) f.setSample (c, i, (float) b.getSample (c, i));
++    if (bypassed) pi.processBlockBypassed (f, midiBuffer);
++    else          pi.processBlock (f, midiBuffer);
++    for (int c = 0; c < chans; ++c)
++        for (int i = 0; i < n; ++i) b.setSample (c, i, (double) f.getSample (c, i));
++}
++
++template<typename SampleType>
++void ExternalPlugin::processPluginBlock (juce::AudioPluginInstance& pluginInstance, const PluginRenderContext& fc,
++                                         juce::AudioBuffer<SampleType>& destBlock, bool processedBypass)
+ {
+     // N.B. The processMutex is already locked by the calling function
+ 
+-    juce::AudioBuffer<float> asb (fc.destBuffer->getArrayOfWritePointers(), fc.destBuffer->getNumChannels(),
+-                                  fc.bufferStartSample, fc.bufferNumSamples);
++    juce::AudioBuffer<SampleType> asb (destBlock.getArrayOfWritePointers(), destBlock.getNumChannels(),
++                                       fc.bufferStartSample, fc.bufferNumSamples);
+ 
+     auto dry = dryGain->getCurrentValue();
+     auto wet = wetGain->getCurrentValue();
+@@ -1649,12 +1687,12 @@ void ExternalPlugin::processPluginBlock (juce::AudioPluginInstance& pluginInstan
+         zeroDenormalisedValuesIfNeeded (asb);
+ 
+         if (wet < 0.999f)
+-            asb.applyGain (0, numSamples, wet);
++            asb.applyGain (0, numSamples, (SampleType) wet);
+     }
+     else
+     {
+         auto numChans = asb.getNumChannels();
+-        AudioScratchBuffer dryAudio (numChans, numSamples);
++        std::conditional_t<std::is_same_v<SampleType, double>, AudioScratchBuffer64, AudioScratchBuffer> dryAudio (numChans, numSamples);
+ 
+         for (int i = 0; i < numChans; ++i)
+             dryAudio.buffer.copyFrom (i, 0, asb, i, 0, numSamples);
+@@ -1669,7 +1707,7 @@ void ExternalPlugin::processPluginBlock (juce::AudioPluginInstance& pluginInstan
+         zeroDenormalisedValuesIfNeeded (asb);
+ 
+         if (wet < 0.999f)
+-            asb.applyGain (0, numSamples, wet);
++            asb.applyGain (0, numSamples, (SampleType) wet);
+ 
+         // the dry signal lined up with the processed one
+         if (effect)
+@@ -1684,19 +1722,20 @@ void ExternalPlugin::processPluginBlock (juce::AudioPluginInstance& pluginInstan
+                 const auto* d = dryAudio.buffer.getReadPointer (c);
+                 for (int i = 0; i < numSamples; ++i)
+                 {
+-                    const auto g = (float) ((double) mixFrom + step * (double) (i + 1));
+-                    out[i] = out[i] * g + d[i] * (1.0f - g);
++                    const auto g = (SampleType) ((double) mixFrom + step * (double) (i + 1));
++                    out[i] = out[i] * g + d[i] * ((SampleType) 1 - g);
+                 }
+             }
+         }
+ 
+         if (dry > 0.00004f)
+             for (int i = 0; i < numChans; ++i)
+-                asb.addFrom (i, 0, dryAudio.buffer.getReadPointer (i), numSamples, dry);
++                asb.addFrom (i, 0, dryAudio.buffer.getReadPointer (i), numSamples, (SampleType) dry);
+     }
+ }
+ 
+-void ExternalPlugin::delayDryForMix (juce::AudioBuffer<float>& dryBuffer, int numChans, int numSamples) noexcept
++template<typename SampleType>
++void ExternalPlugin::delayDryForMix (juce::AudioBuffer<SampleType>& dryBuffer, int numChans, int numSamples) noexcept
+ {
+     const int length = dryWetDelayLength;
+     if (length <= 0) return;
+@@ -1709,8 +1748,8 @@ void ExternalPlugin::delayDryForMix (juce::AudioBuffer<float>& dryBuffer, int nu
+         int pos = dryWetDelayPos;
+         for (int i = 0; i < numSamples; ++i)
+         {
+-            const float x = d[i];
+-            d[i] = ring[pos];
++            const double x = (double) d[i];
++            d[i] = (SampleType) ring[pos];
+             ring[pos] = x;
+             if (++pos == length) pos = 0;
+         }
+diff --git a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
+index 4677a13..23ff7f8 100644
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
+@@ -91,6 +91,9 @@ public:
+ 
+     void applyToBuffer (const PluginRenderContext&) override;
+ 
++    /** Tonkori: a plug-in instance running in 64-bit is given the graph's 64-bit block directly. */
++    bool takesDoubleBuffers() const override                 { return processesDouble.load(); }
++
+     //==============================================================================
+     // Channel configuration
+     //
+@@ -242,8 +245,8 @@ public:
+     int getTotalNumInputChannels() const;
+ 
+     //==============================================================================
+-    /** Tonkori: a plug-in that can process 64-bit floats does (the samples are widened at its
+-        input and narrowed at its output). Set before plug-ins are prepared. */
++    /** Tonkori: a plug-in that can process 64-bit floats does: it is given the graph's 64-bit blocks as they are
++        (takesDoubleBuffers). Set before plug-ins are prepared. */
+     static bool& useDoublePrecisionWhenSupported();
+ 
+     /** True while this plug-in runs in 64-bit. */
+@@ -276,10 +279,11 @@ private:
+ 
+     // Tonkori: Dry/Wet. The dry signal's delay line (the plug-in's latency, made in initialise, never on the audio
+     // thread) and the value the last block ended on, so each block ramps from there.
+-    juce::AudioBuffer<float> dryWetDelay;
++    juce::AudioBuffer<double> dryWetDelay;           // Tonkori: 64-bit (a 32-bit dry block round-trips through it exactly)
+     int dryWetDelayLength = 0, dryWetDelayPos = 0;
+     float dryWetLast = 1.0f;
+-    void delayDryForMix (juce::AudioBuffer<float>&, int numChans, int numSamples) noexcept;
++    template<typename SampleType>
++    void delayDryForMix (juce::AudioBuffer<SampleType>&, int numChans, int numSamples) noexcept;
+ 
+     double lastSampleRate = 0.0;
+     int lastBlockSizeSamples = 0;
+@@ -316,12 +320,17 @@ private:
+     void buildParameterList();
+     void refreshParameterValues();
+     void updateDebugName();
+-    void processPluginBlock (juce::AudioPluginInstance&, const PluginRenderContext&, bool processedBypass);
++    template<typename SampleType>
++    void processPluginBlock (juce::AudioPluginInstance&, const PluginRenderContext&, juce::AudioBuffer<SampleType>& dest, bool processedBypass);
++    template<typename SampleType>
++    void renderAudio (juce::AudioPluginInstance&, const PluginRenderContext&, juce::AudioBuffer<SampleType>& dest, bool processedBypass);
+     std::atomic<bool> processesDouble { false };
+     juce::AudioBuffer<double> doubleBuffer;          // the 64-bit block, allocated when the plug-in is prepared
+     void choosePrecision (juce::AudioPluginInstance&);
+     void prepared (juce::AudioPluginInstance&, int blockSize);
+     void processBlockAnyPrecision (juce::AudioPluginInstance&, juce::AudioBuffer<float>&, bool bypassed);
++    void processBlockAnyPrecision (juce::AudioPluginInstance&, juce::AudioBuffer<double>&, bool bypassed);
++    juce::AudioBuffer<float> narrowBuffer;           // Tonkori: a 64-bit block for an instance that runs in 32-bit
+ 
+     std::unique_ptr<juce::PluginDescription> findMatchingPlugin() const;
+ 
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_AuxReturn.h b/modules/tracktion_engine/plugins/internal/tracktion_AuxReturn.h
+index 4d698bc..2643cf9 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_AuxReturn.h
++++ b/modules/tracktion_engine/plugins/internal/tracktion_AuxReturn.h
+@@ -29,6 +29,7 @@ public:
+     void initialise (const PluginInitialisationInfo&) override;
+     void deinitialise() override;
+     void applyToBuffer (const PluginRenderContext&) override;
++    bool takesDoubleBuffers() const override                  { return true; }     // Tonkori: 64-bit, untouched or only read
+ 
+     bool takesMidiInput() override                   { return true; }
+     bool producesAudioWhenNoAudioInput() override    { return true; }
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_AuxSend.h b/modules/tracktion_engine/plugins/internal/tracktion_AuxSend.h
+index ce1cb77..af51240 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_AuxSend.h
++++ b/modules/tracktion_engine/plugins/internal/tracktion_AuxSend.h
+@@ -44,6 +44,7 @@ public:
+     void initialiseWithoutStopping (const PluginInitialisationInfo&) override;
+     void deinitialise() override;
+     void applyToBuffer (const PluginRenderContext&) override;
++    bool takesDoubleBuffers() const override                  { return true; }     // Tonkori: 64-bit, untouched or only read
+ 
+     juce::String getSelectableDescription() override { return TRANS("Aux Send Plugin"); }
+ 
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_ChannelMapperPlugin.cpp b/modules/tracktion_engine/plugins/internal/tracktion_ChannelMapperPlugin.cpp
+index 17e7025..af4a29d 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_ChannelMapperPlugin.cpp
++++ b/modules/tracktion_engine/plugins/internal/tracktion_ChannelMapperPlugin.cpp
+@@ -53,8 +53,35 @@ void ChannelMapperPlugin::deinitialise()
+ {
+ }
+ 
++namespace
++{
++    template<typename SampleType>
++    void mapChannels (const ChannelMap& currentMap, const PluginRenderContext& rc, juce::AudioBuffer<SampleType>& dest)
++    {
++        auto numSamples = rc.bufferNumSamples;
++        auto startSample = rc.bufferStartSample;
++        auto numDestChannels = dest.getNumChannels();
++
++        if (currentMap.isEmpty() || numSamples == 0)
++            return;
++
++        // Work with a temporary copy to handle overlapping source/dest
++        juce::AudioBuffer<SampleType> temp (numDestChannels, numSamples);
++        temp.clear();
++
++        for (const auto& e : currentMap.entries)
++            if (e.source < numDestChannels && e.dest < numDestChannels)
++                temp.addFrom (e.dest, 0, dest, e.source, startSample, numSamples, (SampleType) e.gain);
++
++        for (int ch = 0; ch < numDestChannels; ++ch)
++            dest.copyFrom (ch, startSample, temp, ch, 0, numSamples);
++    }
++}
++
+ void ChannelMapperPlugin::applyToBuffer (const PluginRenderContext& rc)
+ {
++    // Tonkori: on the graph's 64-bit block, or a 32-bit one
++    if (rc.destBufferDouble != nullptr)   { mapChannels (currentMap, rc, *rc.destBufferDouble); return; }
+     if (rc.destBuffer == nullptr)
+         return;
+ 
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_ChannelMapperPlugin.h b/modules/tracktion_engine/plugins/internal/tracktion_ChannelMapperPlugin.h
+index 2685d2d..01015a5 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_ChannelMapperPlugin.h
++++ b/modules/tracktion_engine/plugins/internal/tracktion_ChannelMapperPlugin.h
+@@ -42,6 +42,7 @@ public:
+     void initialise (const PluginInitialisationInfo&) override;
+     void deinitialise() override;
+     void applyToBuffer (const PluginRenderContext&) override;
++    bool takesDoubleBuffers() const override                  { return true; }     // Tonkori: 64-bit
+ 
+     void restorePluginStateFromValueTree (const juce::ValueTree&) override;
+ 
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_FreezePoint.h b/modules/tracktion_engine/plugins/internal/tracktion_FreezePoint.h
+index 518908e..bd0a003 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_FreezePoint.h
++++ b/modules/tracktion_engine/plugins/internal/tracktion_FreezePoint.h
+@@ -96,6 +96,7 @@ public:
+     void initialise (const PluginInitialisationInfo&) override;
+     void deinitialise() override;
+     void applyToBuffer (const PluginRenderContext&) override;
++    bool takesDoubleBuffers() const override                  { return true; }     // Tonkori: 64-bit, untouched or only read
+     int getNumOutputChannelsGivenInputs (int numInputChannels) override     { return numInputChannels; }
+     BusLayout getBusses() const override   { return BusLayout::singlePassThrough(); }
+ 
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_InsertPlugin.h b/modules/tracktion_engine/plugins/internal/tracktion_InsertPlugin.h
+index 40e8828..466ea93 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_InsertPlugin.h
++++ b/modules/tracktion_engine/plugins/internal/tracktion_InsertPlugin.h
+@@ -42,6 +42,7 @@ public:
+     void initialiseWithoutStopping (const PluginInitialisationInfo&) override;
+     void deinitialise() override;
+     void applyToBuffer (const PluginRenderContext&) override;
++    bool takesDoubleBuffers() const override                  { return true; }     // Tonkori: 64-bit, untouched or only read
+     juce::String getSelectableDescription() override;
+ 
+     void restorePluginStateFromValueTree (const juce::ValueTree&) override;
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_LevelMeter.cpp b/modules/tracktion_engine/plugins/internal/tracktion_LevelMeter.cpp
+index 8ca7b92..1d568db 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_LevelMeter.cpp
++++ b/modules/tracktion_engine/plugins/internal/tracktion_LevelMeter.cpp
+@@ -64,7 +64,9 @@ void LevelMeterPlugin::applyToBuffer (const PluginRenderContext& fc)
+ {
+     SCOPED_REALTIME_CHECK
+ 
+-    if (fc.destBuffer != nullptr)
++    if (fc.destBufferDouble != nullptr)
++        measurer.processBuffer (*fc.destBufferDouble, fc.bufferStartSample, fc.bufferNumSamples);     // Tonkori: 64-bit
++    else if (fc.destBuffer != nullptr)
+         measurer.processBuffer (*fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples);
+ 
+     if (fc.bufferForMidiMessages != nullptr)
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_LevelMeter.h b/modules/tracktion_engine/plugins/internal/tracktion_LevelMeter.h
+index b162a48..bffd190 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_LevelMeter.h
++++ b/modules/tracktion_engine/plugins/internal/tracktion_LevelMeter.h
+@@ -38,6 +38,7 @@ public:
+     void initialiseWithoutStopping (const PluginInitialisationInfo&) override;
+     void deinitialise() override;
+     void applyToBuffer (const PluginRenderContext&) override;
++    bool takesDoubleBuffers() const override                  { return true; }     // Tonkori: 64-bit, untouched or only read
+     void timerCallback() override;
+ 
+     void restorePluginStateFromValueTree (const juce::ValueTree&) override;
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_RackInstance.h b/modules/tracktion_engine/plugins/internal/tracktion_RackInstance.h
+index f885143..37dbfa5 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_RackInstance.h
++++ b/modules/tracktion_engine/plugins/internal/tracktion_RackInstance.h
+@@ -42,6 +42,7 @@ public:
+ 
+     void prepareForNextBlock (TimePosition) override;
+     void applyToBuffer (const PluginRenderContext&) override;
++    bool takesDoubleBuffers() const override                  { return true; }     // Tonkori: 64-bit
+     void updateAutomatableParamPosition (TimePosition) override;
+ 
+     juce::String getSelectableDescription() override;
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_TextPlugin.h b/modules/tracktion_engine/plugins/internal/tracktion_TextPlugin.h
+index e63d5cd..ce84946 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_TextPlugin.h
++++ b/modules/tracktion_engine/plugins/internal/tracktion_TextPlugin.h
+@@ -29,6 +29,7 @@ public:
+     void initialise (const PluginInitialisationInfo&) override {}
+     void deinitialise() override                        {}
+     void applyToBuffer (const PluginRenderContext&) override {}
++    bool takesDoubleBuffers() const override                  { return true; }     // Tonkori: no audio to touch
+     int getNumOutputChannelsGivenInputs (int numInputChannels) override     { return numInputChannels; }
+     BusLayout getBusses() const override   { return BusLayout::singlePassThrough(); }
+     bool producesAudioWhenNoAudioInput() override       { return false; }
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_VCA.h b/modules/tracktion_engine/plugins/internal/tracktion_VCA.h
+index f538528..7157959 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_VCA.h
++++ b/modules/tracktion_engine/plugins/internal/tracktion_VCA.h
+@@ -46,6 +46,7 @@ public:
+     void initialise (const PluginInitialisationInfo&) override;
+     void deinitialise() override;
+     void applyToBuffer (const PluginRenderContext&) override;
++    bool takesDoubleBuffers() const override                  { return true; }     // Tonkori: 64-bit
+ 
+     void restorePluginStateFromValueTree (const juce::ValueTree&) override;
+ 
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
+index 450d8c8..ae0f661 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
++++ b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
+@@ -232,29 +232,53 @@ void VolumeAndPanPlugin::setSmoothedValueTargets (TimePosition time, bool update
+     }
+ }
+ 
++namespace
++{
++    // Tonkori: a 64-bit gain ramp on samples of either precision
++    template<typename SampleType>
++    void applySmoothed (juce::SmoothedValue<double>& g, SampleType* samples, int numSamples) noexcept
++    {
++        if (! g.isSmoothing())
++        {
++            const auto v = g.getCurrentValue();
++            if (v != 1.0)
++                for (int i = 0; i < numSamples; ++i) samples[i] = (SampleType) ((double) samples[i] * v);
++            return;
++        }
++        for (int i = 0; i < numSamples; ++i) samples[i] = (SampleType) ((double) samples[i] * g.getNextValue());
++    }
++}
++
+ void VolumeAndPanPlugin::applyToBuffer (const PluginRenderContext& fc)
+ {
+     // the meters show what plays, never an offline render (an export or a freeze, which may run beside playback)
+-    const bool tapped = fc.destBuffer != nullptr && ! fc.isRendering;
++    const bool tapped = fc.hasAudio() && ! fc.isRendering;
++    auto tapIt = [&fc] (LevelMeasurer::AudioTap* tap)
++    {
++        if (fc.destBufferDouble != nullptr) tap->tapAudio (*fc.destBufferDouble, fc.bufferStartSample, fc.bufferNumSamples);
++        else                                tap->tapAudio (*fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples);
++    };
+ 
+     if (tapped)
+         if (auto* tap = preFaderTap.load (std::memory_order_acquire))
+-            tap->tapAudio (*fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples);
++            tapIt (tap);
+ 
+-    applyFaderAndPan (fc);
++    if (fc.destBufferDouble != nullptr)  applyFaderAndPan (fc, fc.destBufferDouble);
++    else                                 applyFaderAndPan (fc, fc.destBuffer);
+ 
+     if (tapped)
+         if (auto* tap = postFaderTap.load (std::memory_order_acquire))
+-            tap->tapAudio (*fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples);
++            tapIt (tap);
+ }
+ 
+-void VolumeAndPanPlugin::applyFaderAndPan (const PluginRenderContext& fc)
++template<typename SampleType>
++void VolumeAndPanPlugin::applyFaderAndPan (const PluginRenderContext& fc, juce::AudioBuffer<SampleType>* buffer)
+ {
+     if (isEnabled())
+     {
+         SCOPED_REALTIME_CHECK
+ 
+-        if (auto buffer = fc.destBuffer)
++        if (buffer != nullptr)
+         {
+             const auto numChansIn = buffer->getNumChannels();
+ 
+@@ -263,11 +287,11 @@ void VolumeAndPanPlugin::applyFaderAndPan (const PluginRenderContext& fc)
+ 
+             setSmoothedValueTargets (fc.editTime.getStart(), numChansIn > 2);
+ 
+-            smoothedGainL.applyGain (buffer->getWritePointer (0, fc.bufferStartSample), fc.bufferNumSamples);
++            applySmoothed (smoothedGainL, buffer->getWritePointer (0, fc.bufferStartSample), fc.bufferNumSamples);
+ 
+             if (numChansIn > 1)
+             {
+-                smoothedGainR.applyGain (buffer->getWritePointer (1, fc.bufferStartSample), fc.bufferNumSamples);
++                applySmoothed (smoothedGainR, buffer->getWritePointer (1, fc.bufferStartSample), fc.bufferNumSamples);
+ 
+                 // If the number of channels is greater than two, apply volume to the rest
+                 if (numChansIn > 2)
+@@ -277,7 +301,7 @@ void VolumeAndPanPlugin::applyFaderAndPan (const PluginRenderContext& fc)
+                     for (int i = 2; i < numChansIn; ++i)
+                     {
+                         smoothedGain = originalGain;
+-                        smoothedGain.applyGain (buffer->getWritePointer (i, fc.bufferStartSample), fc.bufferNumSamples);
++                        applySmoothed (smoothedGain, buffer->getWritePointer (i, fc.bufferStartSample), fc.bufferNumSamples);
+                     }
+                 }
+             }
+diff --git a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.h b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.h
+index 3a87c4b..6e6db63 100644
+--- a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.h
++++ b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.h
+@@ -81,7 +81,14 @@ public:
+ 
+ private:
+     std::atomic<LevelMeasurer::AudioTap*> preFaderTap { nullptr }, postFaderTap { nullptr };
+-    void applyFaderAndPan (const PluginRenderContext&);
++    template<typename SampleType>
++    void applyFaderAndPan (const PluginRenderContext&, juce::AudioBuffer<SampleType>*);
++
++public:
++    /** Tonkori: the fader works on the graph's 64-bit block, its gain ramps in 64-bit. */
++    bool takesDoubleBuffers() const override                  { return true; }
++
++private:
+ 
+ public:
+ 
+@@ -94,7 +101,7 @@ public:
+ 
+ private:
+     float lastVolumeBeforeMute = 0.0f;
+-    juce::SmoothedValue<float> smoothedGainL, smoothedGainR, smoothedGain;
++    juce::SmoothedValue<double> smoothedGainL, smoothedGainR, smoothedGain;      // Tonkori: the ramps in 64-bit
+ 
+     RealTimeSpinLock vcaTrackLock;
+     juce::ReferenceCountedObjectPtr<AudioTrack> vcaTrack;
 diff --git a/modules/tracktion_engine/plugins/tracktion_Plugin.h b/modules/tracktion_engine/plugins/tracktion_Plugin.h
 index d87b441..b9eb44d 100644
 --- a/modules/tracktion_engine/plugins/tracktion_Plugin.h
@@ -1743,10 +2418,31 @@ index b367ea2..0f6a2c9 100644
 +
  } // namespace tracktion::inline engine
 diff --git a/modules/tracktion_engine/utilities/tracktion_AudioUtilities.cpp b/modules/tracktion_engine/utilities/tracktion_AudioUtilities.cpp
-index 3b8c193..f6dc361 100644
+index 3b8c193..fb028b1 100644
 --- a/modules/tracktion_engine/utilities/tracktion_AudioUtilities.cpp
 +++ b/modules/tracktion_engine/utilities/tracktion_AudioUtilities.cpp
-@@ -423,6 +423,61 @@ void AudioFadeCurve::addWithCrossfade (juce::AudioBuffer<float>& dest,
+@@ -92,6 +92,20 @@ bool hasFloatingPointDenormaliseOccurred() noexcept
+     return false;
+ }
+ 
++void zeroDenormalisedValuesIfNeeded (juce::AudioBuffer<double>& buffer) noexcept
++{
++    juce::ignoreUnused (buffer);
++
++   #if JUCE_INTEL
++    if (hasFloatingPointDenormaliseOccurred())
++        if (! buffer.hasBeenCleared())
++            for (int c = 0; c < buffer.getNumChannels(); ++c)
++                for (auto& x : juce::Span<double> (buffer.getWritePointer (c), (size_t) buffer.getNumSamples()))
++                    if (! std::isfinite (x) || std::abs (x) < 1.0e-300 || std::abs (x) > 100.0)
++                        x = std::isfinite (x) ? juce::jlimit (-100.0, 100.0, std::abs (x) < 1.0e-300 ? 0.0 : x) : 0.0;
++   #endif
++}
++
+ void zeroDenormalisedValuesIfNeeded (juce::AudioBuffer<float>& buffer) noexcept
+ {
+     juce::ignoreUnused (buffer);
+@@ -423,6 +437,61 @@ void AudioFadeCurve::addWithCrossfade (juce::AudioBuffer<float>& dest,
      }
  }
  
@@ -1808,7 +2504,7 @@ index 3b8c193..f6dc361 100644
  void AudioFadeCurve::drawFadeCurve (juce::Graphics& g, const AudioFadeCurve::Type fadeType,
                                      float x1, float x2, float top, float bottom, juce::Rectangle<int> clip)
  {
-@@ -534,6 +589,72 @@ AudioScratchBuffer::~AudioScratchBuffer() noexcept
+@@ -534,6 +603,72 @@ AudioScratchBuffer::~AudioScratchBuffer() noexcept
  }
  
  void AudioScratchBuffer::initialise()
@@ -1881,6 +2577,18 @@ index 3b8c193..f6dc361 100644
  {
      BufferList::getInstance();
  }
+diff --git a/modules/tracktion_engine/utilities/tracktion_AudioUtilities.h b/modules/tracktion_engine/utilities/tracktion_AudioUtilities.h
+index 814d5ac..a9a81dd 100644
+--- a/modules/tracktion_engine/utilities/tracktion_AudioUtilities.h
++++ b/modules/tracktion_engine/utilities/tracktion_AudioUtilities.h
+@@ -58,6 +58,7 @@ void addAntiDenormalisationNoise (juce::AudioBuffer<float>&, int start, int numS
+ void resetFP() noexcept;
+ bool hasFloatingPointDenormaliseOccurred() noexcept;
+ void zeroDenormalisedValuesIfNeeded (juce::AudioBuffer<float>&) noexcept;
++void zeroDenormalisedValuesIfNeeded (juce::AudioBuffer<double>&) noexcept;        // Tonkori: the graph's 64-bit blocks
+ 
+ bool isAudioDataAlmostSilent (const float* data, int num);
+ float getAudioDataMagnitude (const float* data, int num);
 diff --git a/modules/tracktion_engine/utilities/tracktion_Ditherer.h b/modules/tracktion_engine/utilities/tracktion_Ditherer.h
 index 5b7abe6..60d854c 100644
 --- a/modules/tracktion_engine/utilities/tracktion_Ditherer.h
@@ -2034,7 +2742,7 @@ index a6833bc..2a1a1b7 100644
      if ([[ maybe_unused ]] auto node = nodeToRelease.load (std::memory_order_relaxed))
      {
 diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h b/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h
-index 9a282a6..863ea37 100644
+index 9a282a6..351e52e 100644
 --- a/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h
 +++ b/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h
 @@ -222,7 +222,7 @@ public:
@@ -2046,6 +2754,17 @@ index 9a282a6..863ea37 100644
  };
  
  
+@@ -439,8 +439,8 @@ public:
+         }
+         else
+         {
+-            juce::SmoothedValue<float> smoother (lastGain);
+-            smoother.setTargetValue (gain);
++            juce::SmoothedValue<double> smoother ((double) lastGain);     // Tonkori: the ramp in 64-bit
++            smoother.setTargetValue ((double) gain);
+             smoother.reset ((int) pc.buffers.audio.getNumFrames());
+             applyGainPerFrame (pc.buffers.audio, [&] { return smoother.getNextValue(); });
+         }
 diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_TestUtilities.h b/modules/tracktion_graph/tracktion_graph/tracktion_TestUtilities.h
 index 0057b26..b68e2bb 100644
 --- a/modules/tracktion_graph/tracktion_graph/tracktion_TestUtilities.h

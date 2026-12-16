@@ -277,8 +277,9 @@ namespace tonkori::immersive::render
         bool isIdentity() const { return identity; }
         double gain (int in, int out) const { return gains[(size_t) (in * cols + out)]; }
 
-        /** Adds the bed (float channels) onto the 64-bit speaker bus: channel to channel when it is the output layout. */
-        void addTo (const float* const* bed, int numSamples, double* const* bus) const
+        /** Adds the bed onto the 64-bit speaker bus: channel to channel when it is the output layout. */
+        template<typename SampleType>
+        void addTo (const SampleType* const* bed, int numSamples, double* const* bus) const
         {
             for (int r = 0; r < rows; ++r)
                 for (int c = 0; c < cols; ++c)
@@ -286,7 +287,7 @@ namespace tonkori::immersive::render
                     const double g = gain (r, c);
                     if (g == 0.0) continue;
                     double* o = bus[c];
-                    const float* in = bed[r];
+                    const SampleType* in = bed[r];
                     if (g == 1.0) for (int i = 0; i < numSamples; ++i) o[i] += (double) in[i];
                     else for (int i = 0; i < numSamples; ++i) o[i] += (double) in[i] * g;
                 }

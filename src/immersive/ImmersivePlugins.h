@@ -222,11 +222,20 @@ namespace tonkori::immersive::engine
 
         void deinitialise() override {}
 
+        /** Main line, 16 Dec: the object is panned on the graph's 64-bit block, its gains ramped in 64-bit. */
+        bool takesDoubleBuffers() const override { return true; }
+
         void applyToBuffer (const te::PluginRenderContext& rc) override
         {
-            if (rc.destBuffer == nullptr || rc.bufferNumSamples <= 0) return;
+            if (rc.bufferNumSamples <= 0) return;
+            if (rc.destBufferDouble != nullptr) pan (rc, *rc.destBufferDouble);
+            else if (rc.destBuffer != nullptr)  pan (rc, *rc.destBuffer);
+        }
+
+        template<typename T>
+        void pan (const te::PluginRenderContext& rc, juce::AudioBuffer<T>& buf)
+        {
             const juce::SpinLock::ScopedTryLockType sl (lock);
-            auto& buf = *rc.destBuffer;
             const int start = rc.bufferStartSample, num = rc.bufferNumSamples;
             if (! sl.isLocked() || renderer == nullptr)
             {
@@ -242,13 +251,13 @@ namespace tonkori::immersive::engine
                 return;
             }
             // the object's signal, the track's first channel, made safe once: what is not finite, or below the smallest
-            // normal float, is silence (the gains are always finite, so every sample out is too)
+            // normal float (-758 dBFS), is silence (the gains are always finite, so every sample out is too)
             {
-                const float* in = buf.getReadPointer (0, start);
+                const T* in = buf.getReadPointer (0, start);
                 for (int k = 0; k < num; ++k)
                 {
-                    const float v = in[k];
-                    mono[(size_t) k] = std::abs (v) >= std::numeric_limits<float>::min() && std::abs (v) <= std::numeric_limits<float>::max() ? v : 0.0f;
+                    const double v = (double) in[k];
+                    mono[(size_t) k] = std::abs (v) >= (double) std::numeric_limits<float>::min() && std::abs (v) <= (double) std::numeric_limits<float>::max() ? v : 0.0;
                 }
             }
             for (int c = chans; c < buf.getNumChannels(); ++c) buf.clear (c, start, num);
@@ -276,11 +285,11 @@ namespace tonkori::immersive::engine
                 }
                 const int run = (int) std::min<juce::int64> (num - i, gridAt + gridSamples - s);
                 const juce::int64 from = s - gridAt;
-                const float* x = mono.data() + i;
+                const double* x = mono.data() + i;
                 for (int c = 0; c < chans; ++c)
                 {
                     const double a = prev[(size_t) c], d = next[(size_t) c] - a;
-                    float* o = buf.getWritePointer (c, start + i);
+                    T* o = buf.getWritePointer (c, start + i);
                     if (reference)
                     {
                         // phase 3's loop (the self-test compares the one below with it)
@@ -288,15 +297,15 @@ namespace tonkori::immersive::engine
                         for (int k = 0; k < run; ++k)
                         {
                             const double g = a + d * ((double) (from + k + 1) / gridSamples);
-                            const double v = (double) x[k] * g;
-                            o[k] = std::abs (v) < (double) std::numeric_limits<float>::min() || ! std::isfinite (v) ? 0.0f : (float) v;
+                            const double v = x[k] * g;
+                            o[k] = std::abs (v) < (double) std::numeric_limits<float>::min() || ! std::isfinite (v) ? (T) 0 : (T) v;
                         }
                         continue;
                     }
-                    if (a == 0.0 && d == 0.0) { juce::FloatVectorOperations::clear (o, run); continue; }
-                    // the gain ramps from the step's start to its end: a float ramp the compiler vectorises
-                    const float g0 = (float) (a + d * ((double) (from + 1) / gridSamples)), step = (float) (d / gridSamples);
-                    for (int k = 0; k < run; ++k) o[k] = x[k] * (g0 + step * (float) k);
+                    if (a == 0.0 && d == 0.0) { std::fill (o, o + run, (T) 0); continue; }
+                    // the gain ramps from the step's start to its end, in 64-bit (a ramp the compiler vectorises)
+                    const double g0 = a + d * ((double) (from + 1) / gridSamples), step = d / gridSamples;
+                    for (int k = 0; k < run; ++k) o[k] = (T) (x[k] * (g0 + step * (double) k));
                 }
                 i += run;
             }
@@ -340,7 +349,7 @@ namespace tonkori::immersive::engine
         Curves curves, pendingCurves;
         bool curvesChanged = false;
         std::vector<double> prev, next;
-        std::vector<float> mono = std::vector<float> (8192, 0.0f);
+        std::vector<double> mono = std::vector<double> (8192, 0.0);     // the object's signal, in 64-bit
         double rate = 48000.0;
         juce::int64 gridAt = 0, expectedNext = -1;
         bool gridValid = false;
@@ -453,7 +462,7 @@ namespace tonkori::immersive::engine
             const int rows = m->inputs(), cols = m->outputs();
             const int block = std::max (info.blockSizeSamples, 8192);
             std::vector<std::vector<double>> b ((size_t) cols, std::vector<double> ((size_t) block, 0.0));
-            std::vector<std::vector<float>> in ((size_t) rows, std::vector<float> ((size_t) block, 0.0f));
+            std::vector<std::vector<double>> in ((size_t) rows, std::vector<double> ((size_t) block, 0.0));
             const juce::SpinLock::ScopedLockType sl (lock);
             matrix = m;
             bus = std::move (b);
@@ -464,28 +473,38 @@ namespace tonkori::immersive::engine
         }
         void deinitialise() override {}
 
+        /** Main line, 16 Dec: the bed is mapped on the graph's 64-bit block. */
+        bool takesDoubleBuffers() const override { return true; }
+
         void applyToBuffer (const te::PluginRenderContext& rc) override
         {
-            if (rc.destBuffer == nullptr || rc.bufferNumSamples <= 0) return;
+            if (rc.bufferNumSamples <= 0) return;
+            if (rc.destBufferDouble != nullptr) map (rc, *rc.destBufferDouble);
+            else if (rc.destBuffer != nullptr)  map (rc, *rc.destBuffer);
+        }
+
+        template<typename T>
+        void map (const te::PluginRenderContext& rc, juce::AudioBuffer<T>& buf)
+        {
             const juce::SpinLock::ScopedTryLockType sl (lock);
-            auto& buf = *rc.destBuffer;
             const int start = rc.bufferStartSample, num = rc.bufferNumSamples;
             if (! sl.isLocked() || matrix == nullptr || bus.empty() || num > (int) bus[0].size()) return;
             const int rows = matrix->inputs(), cols = std::min (matrix->outputs(), buf.getNumChannels());
             if (matrix->isIdentity()) return;                // the same layout: channel to channel, untouched
             for (int r = 0; r < rows; ++r)
             {
-                if (r < buf.getNumChannels()) juce::FloatVectorOperations::copy (inPtr[(size_t) r], buf.getReadPointer (r, start), num);
-                else juce::FloatVectorOperations::clear (inPtr[(size_t) r], num);
+                double* dst = inPtr[(size_t) r];
+                if (r < buf.getNumChannels()) { const T* src = buf.getReadPointer (r, start); for (int i = 0; i < num; ++i) dst[i] = (double) src[i]; }
+                else std::fill (dst, dst + num, 0.0);
             }
             for (auto* b : busPtr) std::fill (b, b + num, 0.0);
             matrix->addTo (inPtr.data(), num, busPtr.data());
             for (int c = 0; c < buf.getNumChannels(); ++c)
             {
-                float* o = buf.getWritePointer (c, start);
-                if (c >= cols) { juce::FloatVectorOperations::clear (o, num); continue; }
+                T* o = buf.getWritePointer (c, start);
+                if (c >= cols) { std::fill (o, o + num, (T) 0); continue; }
                 const double* b = busPtr[(size_t) c];
-                for (int i = 0; i < num; ++i) o[i] = std::abs (b[i]) < (double) std::numeric_limits<float>::min() ? 0.0f : (float) b[i];
+                for (int i = 0; i < num; ++i) o[i] = std::abs (b[i]) < (double) std::numeric_limits<float>::min() ? (T) 0 : (T) b[i];
             }
         }
 
@@ -495,9 +514,9 @@ namespace tonkori::immersive::engine
         juce::SpinLock lock;
         std::shared_ptr<render::DirectSpeakersMatrix> matrix;
         std::vector<std::vector<double>> bus;
-        std::vector<std::vector<float>> inCopy;
+        std::vector<std::vector<double>> inCopy;
         std::vector<double*> busPtr;
-        std::vector<float*> inPtr;
+        std::vector<double*> inPtr;
     };
 
     //==============================================================================

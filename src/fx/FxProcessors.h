@@ -95,6 +95,7 @@ namespace tonkori::fx
     bool spaceWaitForTest (Processor&, int ms);
     void spaceLoadForTest (Processor&, const juce::File&);
     int wordlengthBitsForTest (float);
+    int wordlengthBitsForTest64 (double);      // main line, 16 Dec: a 64-bit sample read at its own precision
     juce::String loudnessReportForTest (Processor&);
     void loudnessPumpForTest (Processor&);
 
