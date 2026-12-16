@@ -186,7 +186,7 @@ namespace preampstest
             auto under = [&] (const juce::String& what, double got, double limit)
             { if (! (got < limit)) bad.add (what + " " + fmt (got, 5) + " % (limit " + fmt (limit, 4) + ")"); };
             // Boulder: THD+N, 22 Hz to 22 kHz, +20 dBu out, 1 kHz: under 0.0004, 0.0008 and 0.0070 % at 20, 40 and 60 dB
-            for (auto [g, lim] : { std::pair { 20.0, 0.0004 }, { 40.0, 0.0008 }, { 60.0, 0.0070 } })
+            for (auto [g, lim] : { std::pair { 20.0, 0.0004 }, std::pair { 40.0, 0.0008 }, std::pair { 60.0, 0.0070 } })
             {
                 auto r = rig (boulder, g); r.c.noise = true;
                 under ("Boulder THD+N at " + fmt (g, 0) + " dB", pc::distortion (r, 1000.0, 20.0).thdN, lim);
