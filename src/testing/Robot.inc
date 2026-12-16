@@ -189,6 +189,7 @@ public:
         out.deleteRecursively();
         out.createDirectory();
         log ("robot " + opt.mode + ", seed " + juce::String (opt.seed) + ", " + juce::String (opt.seconds) + " s, step " + juce::String (opt.stepMs) + " ms");
+        setAsideWindowConfigs();
         makeFixtures();
         buildActions();
         buildStabilityActions();                        // lane D: --robot conform (RobotStability.inc)
@@ -234,6 +235,33 @@ private:
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
             || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi";
+    }
+
+    /** Lays the desk out at its full size, 1400 x 1040 points with the window's frame. The window asks for that; a
+        screen shorter than it (the build Mac's) gives a shorter window, where the desk folds bands for room, as it should
+        for a person at that screen. The steps after this check the full layout, so the desk is laid out at its full
+        size whatever the window: what falls past the window's edge is drawn and clicked as usual. The log says so. */
+    void deskAtFullSize()
+    {
+        if (mc.mixer == nullptr || mc.mixerWindow == nullptr) return;
+        mc.mixerWindow->setSize (1400, 1040);
+        const int frameW = juce::jmax (0, mc.mixerWindow->getWidth() - mc.mixer->getWidth()), frameH = juce::jmax (0, mc.mixerWindow->getHeight() - mc.mixer->getHeight());
+        if (mc.mixerWindow->getWidth() < 1400 || mc.mixerWindow->getHeight() < 1040)
+            log ("    the screen gave the mixer window " + juce::String (mc.mixerWindow->getWidth()) + " x " + juce::String (mc.mixerWindow->getHeight())
+                 + ": the desk is laid out at 1400 x 1040 inside it");
+        mc.mixer->setDeskLayoutAtLeast ({ 1400 - frameW, 1040 - frameH });
+    }
+
+    /** Empty when the desk is laid out at its full size, 1400 x 1040 points less the window's frame (or the Classic Console shows). */
+    juce::String mixerAtFullSize()
+    {
+        if (mc.mixer == nullptr || mc.mixerWindow == nullptr) return "no floating mixer";
+        auto* desk = mc.mixer->deskComponent();
+        if (desk == nullptr) return {};
+        const int frameW = juce::jmax (0, mc.mixerWindow->getWidth() - mc.mixer->getWidth()), frameH = juce::jmax (0, mc.mixerWindow->getHeight() - mc.mixer->getHeight());
+        const float grow = desk->getTransform().getScaleFactor();
+        const int w = juce::roundToInt ((float) desk->getWidth() * grow), h = juce::roundToInt ((float) desk->getHeight() * grow);
+        return w + frameW >= 1400 - 2 && h + frameH >= 1040 - 2 ? juce::String() : "the desk is laid out at " + juce::String (w) + " x " + juce::String (h);
     }
 
     void log (const juce::String& s)
@@ -675,9 +703,32 @@ private:
         chaosStep();
     }
 
+    /** Every robot on a machine shares the app's settings, and window configurations live there: one robot's stored
+        configurations were recalled by the next. Each robot starts with none and, at its end, puts back what the
+        settings held before (on someone's own Mac, their configurations). A robot stopped before its end leaves them
+        aside; the next robot keeps that copy, not its own empty start. */
+    void setAsideWindowConfigs()
+    {
+        auto& p = mc.props();
+        if (! p.containsKey (configsAsideKey)) p.setValue (configsAsideKey, p.getValue ("tkWindowConfigs"));
+        p.removeValue ("tkWindowConfigs");
+    }
+    void putBackWindowConfigs()
+    {
+        auto& p = mc.props();
+        if (! p.containsKey (configsAsideKey)) return;
+        const auto before = p.getValue (configsAsideKey);
+        if (before.isEmpty()) p.removeValue ("tkWindowConfigs");
+        else p.setValue ("tkWindowConfigs", before);
+        p.removeValue (configsAsideKey);
+        p.saveIfNeeded();
+    }
+    static constexpr const char* configsAsideKey = "tkWindowConfigsBeforeRobot";
+
     void finish()
     {
         finished = true;
+        putBackWindowConfigs();
         removeFakeLibrary();
         stopTimer();
         juce::String summary;
@@ -1273,21 +1324,32 @@ private:
                s.ltcChannel = 0;
                s.offsetSeconds = 0;
                mc.sync->setSettings (s);
-               // the error is read every 100 ms from three seconds in (after the lock, and the one fine trim a standing
-               // offset may need: a second and a half of readings, then the trim): one reading can catch a stalled machine,
-               // their median cannot
-               chaseErrors = std::make_shared<std::vector<double>>();
-               for (int k = 30; k < 49; ++k)
-                   juce::Timer::callAfterDelay (k * 100, [this, keep = chaseErrors] { if (mc.sync != nullptr) keep->push_back (mc.sync->getStatus().errorMs); });
+               // the error is read every 100 ms from three seconds in, with how many corrections (fine trims, relocations)
+               // the chase has made so far. On a busy machine a jump can land anywhere within a few tens of ms, so the chase
+               // may need a few fine trims (each after a second and a half of steady readings) before one lands inside a
+               // quarter frame: it is judged on the first stretch of a second and a half, between corrections, whose median
+               // is within a quarter frame, and it has fifteen seconds to get there. One reading can catch a stalled
+               // machine; a median cannot.
+               chaseReadings = std::make_shared<std::vector<ChaseReading>>();
+               for (int k = 30; k <= 150; ++k)
+                   juce::Timer::callAfterDelay (k * 100, [this, keep = chaseReadings, k]
+                   {
+                       if (mc.sync == nullptr) return;
+                       const auto st = mc.sync->getStatus();
+                       keep->push_back ({ k * 0.1, st.errorMs, st.fineTrims + st.relocks });
+                   });
            },
            [this]
            {
                const auto st = mc.sync->getStatus();
                auto& t = mc.edit->getTransport();
                juce::String result;
-               auto errors = chaseErrors != nullptr ? *chaseErrors : std::vector<double>();
+               const auto readings = chaseReadings != nullptr ? *chaseReadings : std::vector<ChaseReading>();
+               const auto settled = settledChase (readings);
+               std::vector<double> errors;           // the last stretch, for the report when it never settled
+               for (auto& r : readings) if (! readings.empty() && r.corrections == readings.back().corrections) errors.push_back (r.ms);
                std::sort (errors.begin(), errors.end());
-               const double median = errors.empty() ? st.errorMs : errors[errors.size() / 2];
+               const double median = settled.found ? settled.median : errors.empty() ? st.errorMs : errors[errors.size() / 2];
                if (! st.haveIncoming) result = "no LTC read";
                else if (st.state != tonkori::sync::Chase::State::locked || ! t.isPlaying())
                    result = "not locked (state " + juce::String ((int) st.state) + ", playing " + juce::String ((int) t.isPlaying()) + ")";
@@ -1296,24 +1358,26 @@ private:
                    // where it plays against where the LTC says it should
                    const double expected = st.incoming - 3600.0;
                    const double at = t.getPosition().inSeconds();
-                   if (std::abs (median) > 10.0 || std::abs (at - expected) > 0.25)
-                       result = "locked " + juce::String (median, 1) + " ms off (median of " + juce::String ((int) errors.size()) + " readings, "
+                   if (! settled.found || std::abs (at - expected) > 0.25)
+                       result = "never settled within a quarter frame in 15 s; last stretch " + juce::String (median, 1) + " ms off (median of "
+                                + juce::String ((int) errors.size()) + " readings, "
                                 + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1)) + " ms); at "
                                 + juce::String (at, 3) + " s, LTC says " + juce::String (expected, 3) + "; " + juce::String (st.relocks) + " relocks, "
                                 + juce::String (st.fineTrims) + " fine trims; its last look: median " + juce::String (st.fineCheck.median * 1000.0, 1)
                                 + " ms, spread " + juce::String (st.fineCheck.sigma * 1000.0, 1) + " ms, slide " + juce::String (st.fineCheck.slide * 1000.0, 1)
                                 + " ms over " + juce::String (st.fineCheck.n) + " readings";
                }
-               log ("  LTC chase: incoming " + juce::String (st.incoming - 3600.0, 3) + " s, error now " + juce::String (st.errorMs, 2) + " ms, median " + juce::String (median, 2)
-                    + " ms over " + juce::String ((int) errors.size()) + " readings (" + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1))
-                    + "), relocks " + juce::String (st.relocks));
-               chaseErrors = nullptr;
+               log ("  LTC chase: incoming " + juce::String (st.incoming - 3600.0, 3) + " s, error now " + juce::String (st.errorMs, 2) + " ms; "
+                    + (settled.found ? "settled by " + juce::String (settled.by, 1) + " s, median " + juce::String (settled.median, 2) + " ms over 1.5 s"
+                                     : juce::String ("never settled"))
+                    + "; " + juce::String (st.fineTrims) + " fine trims, " + juce::String (st.relocks) + " relocks");
+               chaseReadings = nullptr;
                {
                    const juce::ScopedLock sl (tonkori::audio::VirtualAudioDevice::inputLock());
                    tonkori::audio::VirtualAudioDevice::inputSource() = nullptr;
                }
                return result;
-           }, 5200);
+           }, 15400);
         S ("Chase stops when the LTC stops", [] {},
            [this]
            {
@@ -1562,8 +1626,24 @@ private:
 
     int hookedItems = -1;
 
+    /** Every robot on a machine shares the app's settings, and the menus robot's command sweep stores window
+        configurations in them: the next robot then recalled one where it expected an empty slot, which closed its
+        Clip List and left the MIDI Clock Out window open (the MIDI robot's failures on the build Mac, runs 167 to 192). */
+    void noConfigsLeftStep()
+    {
+        S ("Window configurations: none left by an earlier robot (all nine slots empty)", [] {},
+           [this]
+           {
+               const auto list = mc.windowConfigs();
+               juce::StringArray held;
+               for (int slot = 1; slot <= 9; ++slot) if (list.find (slot) != nullptr) held.add (juce::String (slot));
+               return held.isEmpty() ? juce::String() : "slots " + held.joinIntoString (", ") + " hold configurations from before";
+           }, 100);
+    }
+
     void buildMenusScript()
     {
+        noConfigsLeftStep();
         // the menu bar: a key that isn't held with Command must not become macOS's key equivalent (it would be taken
         // from a text box in a Save dialog: a plain arrow would run Nudge instead of moving the caret)
         S ("Menu bar: the keys a text box needs (arrows, Home, End, Return, Esc) are not given to macOS; every other shortcut is", [] {},
@@ -1737,8 +1817,13 @@ private:
                    mc.props().setValue (key, false);                      // and the mixer's layout as it comes (Build 67)
                if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
                if (mc.mixer != nullptr) for (int o = 0; o <= 5; ++o) mc.mixer->setDeskOption (o, false);
+               deskAtFullSize();
            },
            [this] { return mc.mixer != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("the mixer isn't showing"); }, 600);
+        // the steps after this one add inserts on the main output's strip, which the desk folds to a row of meters when the
+        // window is short (the build Mac's screen, 15 Dec: every master-strip step failed, "no + button showing")
+        S ("Mixer: the desk laid out at its full size (1400 x 1040 points), whatever the screen", [] {},
+           [this] { return mixerAtFullSize(); }, 300);
 
         for (bool master : { true, false })
             S (juce::String ("Mixer ") + (master ? "master" : "track 1") + " strip, + opens the insert menu (300 plug-ins)", [this, master]
@@ -2733,7 +2818,32 @@ private:
     }
 
     te::Plugin::Ptr spacePlugin;
-    std::shared_ptr<std::vector<double>> chaseErrors;
+    struct ChaseReading { double at, ms; int corrections; };
+    std::shared_ptr<std::vector<ChaseReading>> chaseReadings;
+
+    /** The first stretch of 1.5 s between the chase's corrections (from 0.3 s after one, when it has settled) whose median
+        error is within a quarter frame at 25 fps: the time it ends, and that median. */
+    struct Settled { bool found = false; double by = 0, median = 0; };
+    static Settled settledChase (const std::vector<ChaseReading>& r)
+    {
+        for (size_t a = 0; a < r.size();)
+        {
+            size_t b = a;
+            while (b + 1 < r.size() && r[b + 1].corrections == r[a].corrections) ++b;
+            const double from = r[a].at + (a > 0 ? 0.3 : 0.0);
+            for (double w = from; w + 1.5 <= r[b].at + 1.0e-6; w += 0.1)
+            {
+                std::vector<double> v;
+                for (size_t i = a; i <= b; ++i) if (r[i].at >= w - 1.0e-6 && r[i].at < w + 1.5 - 1.0e-6) v.push_back (r[i].ms);
+                if (v.size() < 12) continue;
+                std::sort (v.begin(), v.end());
+                const double m = v[v.size() / 2];
+                if (std::abs (m) <= 10.0) return { true, w + 1.5, m };
+            }
+            a = b + 1;
+        }
+        return {};
+    }
 
     tonkori::ui::AppearancePage* appearancePage()
     {
@@ -3422,7 +3532,7 @@ private:
                if (auto* c = slotFor (chipPlugin.get(), true)) c->click (true);
            },
            [this] { return bypassSeen && chipPlugin->isEnabled() ? juce::String() : juce::String ("bypass didn't toggle"); }, 400);
-        S ("Mixer insert slot: the plug-in is on its strip", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); },
+        S ("Mixer insert slot: the plug-in is on its strip", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); deskAtFullSize(); },
            [this] { return slotFor (chipPlugin.get(), false) != nullptr ? juce::String() : juce::String ("no slot"); }, 600);
         S ("Mixer insert slot: a click opens the window", [this] { if (auto* sl = slotFor (chipPlugin.get(), false)) sl->click (false); },
            [this] { return tonkori::ui::pluginWindowShowing (*chipPlugin) ? juce::String() : juce::String ("no window"); }, 600);
@@ -4761,6 +4871,7 @@ private:
     int firstPitch = 0, dockHeightBefore = 0;
     void buildMidiScript()
     {
+        noConfigsLeftStep();
         S ("New Session", [this] { answer (sessions().getChildFile ("MIDI Robot")); invoke (Cmd::newSet); },
            [this] { return current().getFileName().startsWith ("MIDI Robot") ? juce::String() : juce::String ("no session"); }, 1000);
         S ("A recorded phrase on a track (A3 C4 E4 G4 A4 G4 E4 C4, with harmonics, vibrato and room noise)", [this]

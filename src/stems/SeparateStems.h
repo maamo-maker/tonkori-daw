@@ -81,6 +81,14 @@ namespace tonkori::stems
     };
 
     /** The work itself (a background thread): separate, purify, and convert to MIDI. `progress` returns false to cancel. */
+    /** Does a stem hold a part worth writing down as MIDI? One you can hear in the clip: within 20 dB of its
+        strongest stem (and not under the old floor, 30 dB below the clip). A stem of bleed (a tonal phrase's
+        Drums stem) sat right at that floor, and a run that put it a hair above wrote a MIDI track of false hits. */
+    inline bool worthMidi (double stemEnergy, double loudestStemEnergy, double clipEnergy)
+    {
+        return stemEnergy > 0.0 && stemEnergy >= loudestStemEnergy * 1.0e-2 && stemEnergy >= clipEnergy * 1.0e-3;
+    }
+
     inline Separated separateClip (const ClipStereo& clip, const SeparateOptions& o, const juce::File& models,
                                    std::function<bool (double, const juce::String&)> progress)
     {
@@ -116,13 +124,16 @@ namespace tonkori::stems
             return e;
         };
         const double mixEnergy = energy (clip.audio);
+        std::vector<double> stemEnergy (out.audio.size(), 0.0);
+        double loudest = 0.0;
+        for (size_t i = 0; i < out.audio.size(); ++i)
+            if (out.names[(int) i] != "Residual") { stemEnergy[i] = energy (out.audio[i]); loudest = std::max (loudest, stemEnergy[i]); }
         if (o.toMidi)
             for (size_t i = 0; i < out.audio.size(); ++i)
             {
                 if (out.names[(int) i] == "Residual") continue;
-                // a stem with next to nothing in it (30 dB under the clip) has no part to write down: its bleed would
-                // only make false notes
-                if (energy (out.audio[i]) < mixEnergy * 1.0e-3) continue;
+                // a stem you can't hear in the clip has no part to write down: its bleed would only make false notes
+                if (! worthMidi (stemEnergy[i], loudest, mixEnergy)) continue;
                 if (! step (sepShare + purifyShare + midiShare * (double) i / (double) out.audio.size(), "Converting " + out.names[(int) i] + " to MIDI"))
                 {
                     out.cancelled = true;

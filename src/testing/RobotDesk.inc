@@ -57,9 +57,9 @@
            invoke (Cmd::insertBus);
            mc.props().setValue ("tkMixerDocked", false);
            if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
-           if (mc.mixerWindow != nullptr) mc.mixerWindow->setSize (1400, 1040);
+           deskAtFullSize();
        },
-       [deskOf] { return deskOf() != nullptr && deskOf()->isShowing() ? juce::String() : juce::String ("no desk showing"); }, 1200);
+       [this, deskOf] { return deskOf() != nullptr && deskOf()->isShowing() ? mixerAtFullSize() : juce::String ("no desk showing"); }, 1200);
 
     S ("Mixer desk: tracks on top, the bus in the middle, the main output at the bottom", [] {},
        [this, st, bandOf, stripFor, mainStrip]
@@ -294,6 +294,8 @@
                return "the desk covers " + covered.toString() + " of " + m->getLocalBounds().toString();
            return juce::String();
        }, 900);
+    // a text size remakes the interface, the mixer's window with it (a moment later): each scheme's step lays it out at its
+    // full size again
     S ("Mixer desk: the text size back as it was; the desk drawn as designed again", [this, textBefore] { mc.setTextSizeStep (*textBefore); },
        [this, deskOf, textBefore]
        {
@@ -312,7 +314,7 @@
     {
         const juce::String name (scheme.name), before (previousName);
         previousName = name;
-        S ("Mixer desk in the " + name + " scheme: its band, its state colours, the azure display; a picture", [this, name] { mc.setTheme (name); },
+        S ("Mixer desk in the " + name + " scheme: its band, its state colours, the azure display; a picture", [this, name] { mc.setTheme (name); deskAtFullSize(); },
            [this, deskOf, stripFor, name, before]
            {
                auto* d = deskOf();

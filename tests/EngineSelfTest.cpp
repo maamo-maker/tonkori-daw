@@ -646,6 +646,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "KelvinTests.inc"                // Kelvin, the temperature effect: 64-bit throughout, transparent at room temperature (group 140)
 #include "TriplePointTests.inc"           // Kelvin renamed Triple Point of specially prepared ocean water: names, emblem, 273.16 K (group 141)
 #include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
+#include "StemMidiTests.inc"             // robots on main, 14 Dec: Separate Stems writes MIDI only for a part you can hear (group 200)
 #include "SplashTests.inc"                // main line, 13 Dec: the loading image (group 190)
 #include "LapidaryTests.inc"              // Build 65: Lapidary, the microphone simulator (group 191)
 #include "ParhelionTests.inc"              // Halo becomes Parhelion: names, a session saved with Halo, old preset names (group 142)
@@ -1259,6 +1260,11 @@ int main (int argc, char* argv[])
                 std::cout << "[141] Triple Point (was Kelvin): the names, the full title, the emblem, 273.16 K marked and transparent, a session saved as Kelvin, search" << std::endl;
                 triplepointtest::tests();
                 triplepointtest::sessionTests (engine, dir);
+            }
+            if (all || only.contains ("200"))
+            {
+                std::cout << "[200] Separate Stems writes MIDI only for a part you can hear (within 20 dB of the strongest stem)" << std::endl;
+                stemmiditest::tests();
             }
             if (all || only.contains ("142"))
             {
