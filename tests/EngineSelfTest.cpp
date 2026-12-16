@@ -640,6 +640,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "SavePointTests.inc"                // main line, 13 Dec: Save greyed when clean, Undo back to the saved point is clean (group 127)
 #include "DuplicateTests.inc"                // main line, 13 Dec: Cmd-D duplicates tracks, clips and time as Live does (group 125)
 #include "PresetsDynamicsTests.inc"         // Build 57, lane B: the dynamics presets do what they say (group 116)
+#include "PresetsDelayTests.inc"            // Branch 1: the delays' presets do what they say (group 116, the dynamics-and-delays family)
 #include "PresetsEqTests.inc"              // Build 57, lane C: EQ, strip and stereo presets measured (group 117)
 #include "PresetsSpaceTests.inc"           // Build 57, lane D: the rooms family's presets measured (group 118)            // lane D: stability (groups 113 and 114)
 #include "RoomSimTests.inc"               // Build 57, lane D: Space's room simulator and the Tonkori room library (group 120)
@@ -1211,8 +1212,9 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("116"))
             {
-                std::cout << "[116] Dynamics presets: each one's intent measured on reference loops (gain reduction, attack and tail, gate, de-esser band, ceiling), no near-duplicates; the Dynamics gate and look-ahead" << std::endl;
+                std::cout << "[116] Dynamics and delay presets: each one's intent measured on reference loops (gain reduction, attack and tail, gate, de-esser band, ceiling) and on impulses and tones (echo times and levels, combs, all-passes, flanger sweeps), no near-duplicates; the Dynamics gate and look-ahead; the delay's all-pass" << std::endl;
                 presetsdynamicstest::tests();
+                presetsdelaytest::tests();
             }
             if (all || only.contains ("117"))
             {
