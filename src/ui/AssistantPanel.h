@@ -23,12 +23,18 @@ namespace tonkori::ui
             std::function<juce::StringArray()> masterTargets;
             std::function<void (int target, std::function<void (const juce::String& text, const juce::StringArray& plan)>)> proposeMaster;
             std::function<void (std::function<void (const juce::String& report)>)> applyMaster;
+            // around the changes of one approved plan (the message thread): one Undo step for all of them
+            std::function<void (const juce::StringArray& plan)> beginPlan;
+            std::function<void()> endPlan;
         };
 
         AssistantPanel (juce::PropertiesFile& p, Host h) : props (p), host (std::move (h)), link (std::make_shared<Link>())
         {
             setComponentID ("assistant.panel");
             link->settings = ai::loadSettings (props);
+            link->props = &props;
+            link->beginPlan = host.beginPlan;
+            link->endPlan = host.endPlan;
             link->panel = this;
             if (! host.key) host.key = [] { return ai::keys::load(); };
 
@@ -66,7 +72,24 @@ namespace tonkori::ui
             askFirst.setButtonText ("Ask before changes");
             askFirst.setTooltip ("Show each change as a plan and wait for a click. Removals always ask.");
             askFirst.onClick = [this] { change ([&] (ai::Settings& s) { s.askBeforeChanges = askFirst.getToggleState(); }); };
-            for (auto* c : std::initializer_list<juce::Component*> { &setKey, &removeKey, &model, &askFirst }) addAndMakeVisible (c);
+            capLabel.setText ("Daily cap  US$", juce::dontSendNotification);
+            capLabel.setColour (juce::Label::textColourId, colours::textDim);
+            capLabel.setFont (font (12.5f));
+            capLabel.setJustificationType (juce::Justification::centredRight);
+            capEdit.setComponentID ("assistant.cap");
+            capEdit.setInputRestrictions (7, "0123456789.");
+            capEdit.setTooltip ("Claude is not asked again on a day once that day's answers have cost this much, priced from the tokens each answer reports "
+                                "at the published prices. 0 is no cap.");
+            capEdit.onReturnKey = capEdit.onFocusLost = [this]
+            {
+                const double cap = juce::jmax (0.0, capEdit.getText().getDoubleValue());
+                change ([cap] (ai::Settings& s) { s.dailyCapUsd = cap; });
+                refresh();
+            };
+            cost.setComponentID ("assistant.cost");
+            cost.setColour (juce::Label::textColourId, colours::textDim);
+            cost.setFont (font (12.0f));
+            for (auto* c : std::initializer_list<juce::Component*> { &setKey, &removeKey, &model, &askFirst, &capLabel, &capEdit, &cost }) addAndMakeVisible (c);
 
             transcript.setMultiLine (true); transcript.setReadOnly (true); transcript.setScrollbarsShown (true); transcript.setCaretVisible (false);
             transcript.setFont (font (13.5f));
@@ -91,7 +114,13 @@ namespace tonkori::ui
             send.onClick = [this] { sendOrStop(); };
             send.setComponentID ("assistant.send");
             fresh.setButtonText ("New"); fresh.setTooltip ("Start a new conversation");
-            fresh.onClick = [this] { if (! busy) { link->talk->clear(); transcript.clear(); logLines.clear(); } };
+            fresh.onClick = [this]
+            {
+                if (busy) return;
+                link->talk->clear(); transcript.clear(); logLines.clear();
+                { const juce::ScopedLock sl (link->lock); link->used = {}; link->usedUsd = 0.0; }
+                showCost();
+            };
             sent.setButtonText ("What was sent"); sent.setTooltip ("Everything this conversation sent to Claude and received, word for word");
             sent.onClick = [this] { showLog(); };
             measure.setComponentID ("assistant.measure");
@@ -205,7 +234,13 @@ namespace tonkori::ui
             model.setBounds (keys.removeFromRight (180)); keys.removeFromRight (8);
             keyState.setBounds (keys);
             r.removeFromTop (4);
-            askFirst.setBounds (r.removeFromTop (22).removeFromLeft (190));
+            {
+                auto row = r.removeFromTop (22);
+                askFirst.setBounds (row.removeFromLeft (190));
+                for (auto* c : std::initializer_list<juce::Component*> { &capLabel, &capEdit }) c->setVisible (claude);
+                capEdit.setBounds (row.removeFromRight (56));
+                capLabel.setBounds (row.removeFromRight (110));
+            }
             r.removeFromTop (6);
 
             auto bottom = r.removeFromBottom (26);
@@ -216,7 +251,10 @@ namespace tonkori::ui
             master.setBounds (bottom.removeFromLeft (84));
             r.removeFromBottom (6);
             input.setBounds (r.removeFromBottom (64));
-            r.removeFromBottom (6);
+            r.removeFromBottom (2);
+            cost.setVisible (claude);
+            cost.setBounds (r.removeFromBottom (claude ? 18 : 0));
+            r.removeFromBottom (4);
             if (planShowing())
             {
                 auto plan = r.removeFromBottom (juce::jlimit (64, 240, 34 + 18 * planLines));
@@ -237,6 +275,11 @@ namespace tonkori::ui
             ai::Settings settings;
             std::atomic<bool> stop { false }, gone { false }, approved { false };
             juce::WaitableEvent decided;
+            juce::PropertiesFile* props = nullptr;                        // the app's: it outlives every window
+            std::function<void (const juce::StringArray&)> beginPlan;
+            std::function<void()> endPlan;
+            ai::Usage used;                                               // this conversation's tokens, under the lock
+            double usedUsd = 0.0;
             std::unique_ptr<ai::Conversation> talk;
             juce::Component::SafePointer<AssistantPanel> panel;           // message thread only
         };
@@ -249,7 +292,8 @@ namespace tonkori::ui
         juce::TextButton setKey, removeKey, apply, deny, send, fresh, sent, measure, master;
         juce::ToggleButton askFirst;
         juce::ComboBox model;
-        juce::TextEditor transcript, input;
+        juce::TextEditor transcript, input, capEdit;
+        juce::Label capLabel, cost;
         juce::StringArray logLines;
         bool busy = false, localPlan = false;
         int planLines = 1;
@@ -274,6 +318,8 @@ namespace tonkori::ui
             for (auto& m : ai::modelChoices()) if (s.model == m.id) shown = m.name;
             model.setText (shown, juce::dontSendNotification);
             askFirst.setToggleState (s.askBeforeChanges, juce::dontSendNotification);
+            if (! capEdit.hasKeyboardFocus (true)) capEdit.setText (juce::String (s.dailyCapUsd, 2), false);
+            showCost();
             send.setButtonText (busy ? "Stop" : "Send");
             send.setEnabled (busy || s.mode >= ai::Mode::advise);
             input.setEnabled (s.mode >= ai::Mode::advise);
@@ -296,6 +342,36 @@ namespace tonkori::ui
             {
                 juce::MessageManager::callAsync ([w, who, text] { if (auto l = w.lock()) if (auto* p = l->panel.getComponent()) p->append (who, text); });
             };
+            ch.sayPartial = [w] (const juce::String& piece, bool startsBlock)
+            {
+                juce::MessageManager::callAsync ([w, piece, startsBlock] { if (auto l = w.lock()) if (auto* p = l->panel.getComponent()) p->appendPiece (piece, startsBlock); });
+            };
+            ch.spent = [w] (const ai::Usage& u, double usd)
+            {
+                auto l = w.lock();
+                if (l == nullptr) return;
+                { const juce::ScopedLock sl (l->lock); l->used += u; l->usedUsd += usd; }
+                if (l->props != nullptr) ai::spend::add (*l->props, usd);          // PropertySet locks itself
+                juce::MessageManager::callAsync ([w] { if (auto l2 = w.lock()) if (auto* p = l2->panel.getComponent()) p->showCost(); });
+            };
+            ch.refuse = [w]
+            {
+                auto l = w.lock();
+                if (l == nullptr || l->props == nullptr) return juce::String();
+                double cap = 0.0;
+                { const juce::ScopedLock sl (l->lock); cap = l->settings.dailyCapUsd; }
+                return ai::spend::capMessage (cap, ai::spend::today (*l->props));
+            };
+            auto onMessageThread = [w] (std::function<void (Link&)> f)
+            {
+                auto l = w.lock();
+                if (l == nullptr || l->gone) return;
+                juce::WaitableEvent done;
+                juce::MessageManager::callAsync ([w, f, &done] { if (auto l2 = w.lock()) f (*l2); done.signal(); });
+                while (! done.wait (100)) if (l->gone) return;
+            };
+            ch.beginChanges = [onMessageThread] (const juce::StringArray& plan) { onMessageThread ([plan] (Link& l) { if (l.beginPlan) l.beginPlan (plan); }); };
+            ch.endChanges = [onMessageThread] { onMessageThread ([] (Link& l) { if (l.endPlan) l.endPlan(); }); };
             ch.log = [w] (const juce::String& line)
             {
                 juce::MessageManager::callAsync ([w, line] { if (auto l = w.lock()) if (auto* p = l->panel.getComponent()) p->logLine (line); });
@@ -361,6 +437,33 @@ namespace tonkori::ui
             transcript.setColour (juce::TextEditor::textColourId, colours::text);
             transcript.insertTextAtCaret (text);
             transcript.moveCaretToEnd();
+        }
+
+        /** Claude's words as they are written: a block's first piece starts a new paragraph under "Claude". */
+        void appendPiece (const juce::String& piece, bool startsBlock)
+        {
+            transcript.moveCaretToEnd();
+            if (startsBlock)
+            {
+                transcript.setColour (juce::TextEditor::textColourId, colours::textDim);
+                transcript.insertTextAtCaret (juce::String (transcript.isEmpty() ? "" : "\n\n") + "Claude\n");
+                transcript.setColour (juce::TextEditor::textColourId, colours::text);
+            }
+            transcript.insertTextAtCaret (piece);
+            transcript.moveCaretToEnd();
+        }
+
+        /** This conversation's tokens and price, and the day's spend against the cap. */
+        void showCost()
+        {
+            ai::Usage u; double usd = 0.0, cap = 0.0;
+            { const juce::ScopedLock sl (link->lock); u = link->used; usd = link->usedUsd; cap = link->settings.dailyCapUsd; }
+            auto k = [] (juce::int64 n) { return n >= 10000 ? juce::String ((double) n / 1000.0, 1) + "k" : juce::String (n); };
+            const double today = ai::spend::today (props);
+            cost.setText ("This conversation: " + k (u.input + u.cacheRead + u.cacheWrite) + " tokens in (" + k (u.cacheRead) + " from the cache), " + k (u.output) + " out, "
+                              + ai::dollars (usd) + ".  Today: " + ai::dollars (today) + (cap > 0.0 ? " of " + ai::dollars (cap) : juce::String (" (no cap)")),
+                          juce::dontSendNotification);
+            cost.setColour (juce::Label::textColourId, cap > 0.0 && today >= cap ? colours::warn : colours::textDim);
         }
 
         void logLine (const juce::String& line)

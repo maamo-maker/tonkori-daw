@@ -3745,6 +3745,9 @@ void MainComponent::showAssistantWindow()
             done ("Looked at " + what + ". " + masterProposal.text(), masterProposal.planLines());
         };
         host.applyMaster = [this] (std::function<void (const juce::String&)> done) { done (applyMasterProposal()); };
+        // the changes of one approved plan: one Undo step for all of them
+        host.beginPlan = [this] (const juce::StringArray& plan) { if (edit != nullptr) tonkori::ai::daw::beginPlan (*edit, plan); };
+        host.endPlan = [] { tonkori::ai::daw::endPlan(); };
         assistantWindow = std::make_unique<ToolWindow> ("Assistant", new tonkori::ui::AssistantPanel (props(), host), true, commandManager.getKeyMappings());
     }
     assistantWindow->setVisible (true);
@@ -3851,7 +3854,14 @@ bool MainComponent::measureMix (tonkori::mix::Figures& f, juce::String& what, ju
 /** Everything the Assistant can be handed: the session's own tools, and those that need the whole app (measuring, proposing a master, exporting). */
 std::vector<tonkori::ai::Tool> MainComponent::assistantTools()
 {
-    auto tools = tonkori::ai::dawTools ([this] { return edit.get(); });
+    // measure_track renders and measures as measure_mix does: through the app's render (sources ready, progress, Cancel)
+    auto tools = tonkori::ai::dawTools ([this] { return edit.get(); },
+        [this] (te::Edit&, te::TimeRange range, juce::Array<te::Track*> tracks, const juce::File& dest) { return renderRange (range, dest, 32, tracks, false); },
+        [this] (te::Edit&, const juce::File& f, tonkori::mix::Figures& out)
+        {
+            auto& fm = engine.getAudioFileFormatManager().readFormatManager;
+            return tonkori::runWithProgress ("Measuring the track...", [&] (std::function<bool (double)> progress) { out = tonkori::mix::analyse (f, fm, progress); return out.complete; });
+        });
     tonkori::ai::Tool m;
     m.name = "measure_mix";
     m.description = "Renders the loop (if the loop is on) or the whole session through the master and measures it on this Mac: integrated and short-term loudness (LUFS), loudness range, "
