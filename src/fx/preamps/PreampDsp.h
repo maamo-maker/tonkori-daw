@@ -388,18 +388,19 @@ namespace tonkori::fx::preamps
             z2 = b2 * x - a2 * y;
             return y;
         }
-        /** From the analog (B0 + B1 s + B2 s^2) / (A0 + A1 s + A2 s^2), bilinear, prewarped at fw (Hz). */
-        void analog (double B0, double B1, double B2, double A0, double A1, double A2, double fw, double rate) noexcept
+        /** From the analog (n0 + n1 s + n2 s^2) / (d0 + d1 s + d2 s^2), bilinear, prewarped at fw (Hz). (Not B0, A0: the
+            Mac's termios.h defines B0 as a macro.) */
+        void analog (double n0, double n1, double n2, double d0, double d1, double d2, double fw, double rate) noexcept
         {
             const double w = 2.0 * pi * std::min (fw, rate * 0.49);
             const double k = w / std::tan (w / (2.0 * rate));
             const double k2 = k * k;
-            const double a0 = A0 + A1 * k + A2 * k2;
-            b0 = (B0 + B1 * k + B2 * k2) / a0;
-            b1 = (2.0 * B0 - 2.0 * B2 * k2) / a0;
-            b2 = (B0 - B1 * k + B2 * k2) / a0;
-            a1 = (2.0 * A0 - 2.0 * A2 * k2) / a0;
-            a2 = (A0 - A1 * k + A2 * k2) / a0;
+            const double a0 = d0 + d1 * k + d2 * k2;
+            b0 = (n0 + n1 * k + n2 * k2) / a0;
+            b1 = (2.0 * n0 - 2.0 * n2 * k2) / a0;
+            b2 = (n0 - n1 * k + n2 * k2) / a0;
+            a1 = (2.0 * d0 - 2.0 * d2 * k2) / a0;
+            a2 = (d0 - d1 * k + d2 * k2) / a0;
         }
         void identity() noexcept { b0 = 1; b1 = b2 = a1 = a2 = 0; }
         /** Its response at f (Hz). */
@@ -421,15 +422,15 @@ namespace tonkori::fx::preamps
             z1 = b1 * x - a1 * y;
             return y;
         }
-        /** From the analog (B0 + B1 s) / (A0 + A1 s), bilinear, prewarped at fw. */
-        void analog (double B0, double B1, double A0, double A1, double fw, double rate) noexcept
+        /** From the analog (n0 + n1 s) / (d0 + d1 s), bilinear, prewarped at fw. */
+        void analog (double n0, double n1, double d0, double d1, double fw, double rate) noexcept
         {
             const double w = 2.0 * pi * std::min (fw, rate * 0.49);
             const double k = w / std::tan (w / (2.0 * rate));
-            const double a0 = A0 + A1 * k;
-            b0 = (B0 + B1 * k) / a0;
-            b1 = (B0 - B1 * k) / a0;
-            a1 = (A0 - A1 * k) / a0;
+            const double a0 = d0 + d1 * k;
+            b0 = (n0 + n1 * k) / a0;
+            b1 = (n0 - n1 * k) / a0;
+            a1 = (d0 - d1 * k) / a0;
         }
         void highpass (double fc, double rate) noexcept { analog (0, 1, 2 * pi * fc, 1, fc, rate); }
         void lowpass (double fc, double rate) noexcept  { analog (2 * pi * fc, 0, 2 * pi * fc, 1, fc, rate); }
