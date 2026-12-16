@@ -27,6 +27,7 @@
 #include "../model/Crossfade.h"
 #include "../model/Routing.h"
 #include "../model/Groups.h"
+#include "../model/RecordFrom.h"
 #include "../model/ParamUndo.h"
 #include "../model/AutoModes.h"
 
@@ -364,7 +365,8 @@ public:
         mon.onClick  = [this] { cycleMonitor(); };
 
         input.setWantsKeyboardFocus (false);
-        input.setTooltip ("Input");
+        input.setComponentID ("header.input");
+        input.setTooltip ("Input: an interface input, a MIDI device, or another track of the session (Pre FX, Post FX or Post Mixer)");
         input.onClick = [this] { showInputMenu(); };
         addAndMakeVisible (input);
 
@@ -843,6 +845,7 @@ private:
         {
             auto& dev = ins.getFirst()->getInputDevice();
             inName = dev.getAliasOrName();
+            if (const auto fromTrack = tonkori::recordfrom::inputLabel (*track); fromTrack.isNotEmpty()) inName = fromTrack;   // "Bass · Post FX"
             const auto mode = dev.getMonitorMode();
             monOn = mode != te::InputDevice::MonitorMode::off;
             monText = mode == te::InputDevice::MonitorMode::automatic ? "A" : (mode == te::InputDevice::MonitorMode::on ? "I" : "-");
@@ -902,10 +905,13 @@ private:
     void showInputMenu()
     {
         if (! track) return;
+        namespace rf = tonkori::recordfrom;
         juce::PopupMenu m;
         m.addSectionHeader ("Input for " + track->getName());
         m.addItem (1, "No input", true, inputsFor (*track).isEmpty());
-        auto all = vs.edit.getAllInputDevices();
+        juce::Array<te::InputDeviceInstance*> all;
+        for (auto* in : vs.edit.getAllInputDevices())
+            if (! in->getInputDevice().isTrackDevice()) all.add (in);     // tracks are listed below, by name
         int id = 100;
         for (auto* in : all)
         {
@@ -915,17 +921,66 @@ private:
             m.addItem (id++, label, true, in->getTargets().contains (track->itemID));
         }
 
+        // The session's tracks (the owner, 15 Dec: record one track into another, as Ableton's "Audio From"): each
+        // from Pre FX, Post FX or Post Mixer; a MIDI track's input, the other MIDI tracks' MIDI. A track whose sound
+        // this one already reaches is greyed, with the reason (it would be a loop).
+        const auto candidates = rf::candidatesFor (*track);
+        const auto current = rf::currentFor (*track);
+        juce::StringArray sourceIds;
+        if (! candidates.empty())
+        {
+            m.addSectionHeader (rf::isMidiDestination (*track) ? "MIDI from a track" : "Session tracks");
+            for (auto& c : candidates)
+            {
+                const int base = 1000 + sourceIds.size() * 4;
+                sourceIds.add (c.track->itemID.toString());
+                const bool isCurrent = current.source == c.track;
+                if (! c.allowed)
+                {
+                    m.addItem (base, c.track->getName() + " (" + c.why + ")", false, false);
+                    continue;
+                }
+                if (c.midi)
+                {
+                    m.addItem (base, c.track->getName(), true, isCurrent);
+                    continue;
+                }
+                juce::PopupMenu places;
+                for (auto tap : c.taps)
+                    places.addItem (base + 1 + (int) tap, rf::tapName (tap) + "  (" + rf::tapHint (tap) + ")", true,
+                                    isCurrent && ! current.midi && current.tap == tap);
+                m.addSubMenu (c.track->getName(), places, true, std::unique_ptr<juce::Drawable>(), isCurrent);
+            }
+        }
+
         // The devices are found again by name when an item is chosen: the device list can be
-        // rebuilt while the menu is open (a sample-rate or clock change on the interface).
+        // rebuilt while the menu is open (a sample-rate or clock change on the interface). Tracks by their ID.
         juce::StringArray names;
         for (auto* in : all) names.add (in->getInputDevice().getName());
         tonkori::ui::showMenu ("track.input", m, juce::PopupMenu::Options().withTargetComponent (&input),
-                         [safe = juce::Component::SafePointer<TrackHeader> (this), names] (int r)
+                         [safe = juce::Component::SafePointer<TrackHeader> (this), names, sourceIds] (int r)
         {
             if (r == 0 || safe == nullptr || ! safe->track) return;
             auto& vs = safe->vs;
             auto* t = safe->track.get();
             auto* um = &vs.edit.getUndoManager();
+            if (r >= 1000)
+            {
+                const int index = (r - 1000) / 4, place = (r - 1000) % 4;
+                te::AudioTrack* source = nullptr;
+                for (auto* at : te::getAudioTracks (vs.edit))
+                    if (at->itemID.toString() == sourceIds[index]) source = at;
+                if (source == nullptr) return;                   // gone since the menu opened
+                const bool midi = place == 0;
+                const auto tap = place == 2 ? rf::Tap::preFx : (place == 3 ? rf::Tap::postFx : rf::Tap::postMixer);
+                um->beginNewTransaction ("Track input");
+                if (! rf::setSource (*t, *source, tap, midi, um))
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Input",
+                        t->getName() + " can't record " + source->getName() + ": " + source->getName() + " already hears " + t->getName()
+                        + ", so " + t->getName() + " would hear itself.");
+                safe->refresh();
+                return;
+            }
             te::InputDeviceInstance* chosen = nullptr;
             if (r >= 100 && r - 100 < names.size())
             {

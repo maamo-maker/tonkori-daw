@@ -652,6 +652,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ui/About.h"
 #include "TrademarkTests.inc"              // the trademark notice: About Tonkori DAW, the bundle, where TM goes (group 143)
 #include "DryWetTests.inc"                 // Dry/Wet on every effect, lined up, ramped, automatable (group 144)
+#include "../src/model/RecordFrom.h"
+#include "RecordFromTests.inc"             // main line, 15 Dec: record one track into another, from Pre FX, Post FX or Post Mixer (group 192)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
@@ -741,6 +743,7 @@ int main (int argc, char* argv[])
         te::Engine engine { "TonkoriSelfTest", std::make_unique<HeadlessUI>(), std::make_unique<tonkori::EngineBehaviour>() };
         tonkori::EngineProfile::applyToEngine (engine);           // 64-bit summing, as the app runs
         engine.getPluginManager().createBuiltInType<LatencyTestPlugin>();
+        engine.getPluginManager().createBuiltInType<recordfromtest::GainPlugin>();
         engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::fx::Format>());
         engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::sandbox::Format>());
         tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
@@ -1242,6 +1245,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[191] Lapidary, the microphone simulator: each model within tolerance of its published curve, proximity and angle as the physics says, THD from the published maximum SPL, aliasing, latency, 64-bit, the null" << std::endl;
                 lapidarytest::tests();
+            }
+            if (all || only.contains ("192"))
+            {
+                std::cout << "[192] Record one track into another: the session's tracks in the input menu from Pre FX, Post FX and Post Mixer, each recorded sample for sample and in time; no loops" << std::endl;
+                recordfromtest::tests (engine, dir);
             }
             if (all || only.contains ("140"))
             {

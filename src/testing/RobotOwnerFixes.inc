@@ -301,6 +301,66 @@
        },
        [this] { return edit()->hasChangedSinceSaved() ? juce::String ("edited after the save") : juce::String(); }, 1500);
 
+    // Record one track into another (the owner, 15 Dec, "like in Ableton"): a new track's input menu lists the first
+    // track from Pre FX, Post FX and Post Mixer; Post FX chosen, the input button says so; Undo takes it back
+    auto rfMenu = std::make_shared<std::optional<tonkori::ui::ShownMenu>>();
+    auto rfCount = std::make_shared<int> (0);
+    auto rfHeaderInput = [this] (te::AudioTrack& t) -> juce::Button*
+    {
+        auto& desktop = juce::Desktop::getInstance();
+        std::function<juce::Component* (juce::Component*)> header = [&] (juce::Component* c) -> juce::Component*
+        {
+            if (c == nullptr) return nullptr;
+            if (c->getComponentID() == "arrange.header" && c->getProperties()["track"].toString() == t.itemID.toString()) return c;
+            for (auto* k : c->getChildren()) if (auto* f = header (k)) return f;
+            return nullptr;
+        };
+        for (int i = 0; i < desktop.getNumComponents(); ++i)
+            if (auto* h = header (desktop.getComponent (i)))
+                return dynamic_cast<juce::Button*> (findChildById (h, "header.input"));
+        return nullptr;
+    };
+    S ("Track > Insert Audio Track: a track to record another into", [this, rfCount] { *rfCount = tracks().size(); invoke (Cmd::insertAudioTrack); },
+       [this, rfCount] { return tracks().size() == *rfCount + 1 ? juce::String() : juce::String ("no new track"); }, 1500);
+    S ("Its input menu lists the session's tracks: the first one from Pre FX, Post FX and Post Mixer", [this, rfMenu, rfHeaderInput]
+       {
+           rfMenu->reset();
+           auto* t = tracks().getLast();
+           auto* b = t != nullptr ? rfHeaderInput (*t) : nullptr;
+           if (b == nullptr || ! b->onClick) return;
+           tonkori::ui::contextMenuHook() = [rfMenu] (tonkori::ui::ShownMenu& m) { *rfMenu = m; };
+           b->onClick();
+           tonkori::ui::contextMenuHook() = nullptr;
+       },
+       [this, rfMenu]
+       {
+           if (! rfMenu->has_value()) return juce::String ("no input menu opened (no input button found on the new track's header)");
+           auto* first = tracks().getFirst();
+           if (first == nullptr) return juce::String ("no first track");
+           juce::StringArray lacks;
+           for (auto* place : { "Pre FX", "Post FX", "Post Mixer" })
+               if (tonkori::ui::findItem ((*rfMenu)->menu, { first->getName(), place }) == nullptr) lacks.add (first->getName() + " > " + place);
+           return lacks.isEmpty() ? juce::String() : "the menu lacks " + lacks.joinIntoString (", ");
+       }, 1500);
+    S ("Post FX chosen: the input button reads the first track's name and Post FX", [this, rfMenu]
+       {
+           if (rfMenu->has_value())
+               if (auto* first = tracks().getFirst()) tonkori::ui::choose (**rfMenu, { first->getName(), "Post FX" });
+       },
+       [this, rfHeaderInput]
+       {
+           auto* t = tracks().getLast();
+           auto* first = tracks().getFirst();
+           auto* b = t != nullptr ? rfHeaderInput (*t) : nullptr;
+           if (b == nullptr || first == nullptr) return juce::String ("no input button");
+           const auto want = first->getName() + juce::String::fromUTF8 (" \xc2\xb7 ") + "Post FX";
+           const auto cur = tonkori::recordfrom::currentFor (*t);
+           return b->getButtonText() == want && cur.source == first && cur.tap == tonkori::recordfrom::Tap::postFx ? juce::String()
+                      : "the button reads '" + b->getButtonText() + "', not '" + want + "'";
+       }, 1500);
+    S ("Edit > Undo twice: the input, then the new track, gone again", [this] { invoke (Cmd::undo); invoke (Cmd::undo); },
+       [this, rfCount] { return tracks().size() == *rfCount ? juce::String() : "still " + juce::String (tracks().size()) + " tracks"; }, 1500);
+
     S ("View > Collapse All Tracks: every track one thin row", [this] { invoke (Cmd::collapseAllTracks); },
        [this] { return tonkori::heights::allCollapsed (*edit()) ? juce::String() : juce::String ("not every track is collapsed"); }, 800);
     S ("Collapse All Tracks again: each back to its own height", [this] { invoke (Cmd::collapseAllTracks); },
