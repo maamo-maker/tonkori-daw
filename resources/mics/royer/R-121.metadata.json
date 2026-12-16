@@ -1,0 +1,44 @@
+{
+  "manufacturer_of_source": "royer",
+  "model": "R-121",
+  "retrieved": "2026-12-15",
+  "source": {
+    "url": "https://media.sweetwater.com/store/media/r121_R-121cutsheet.pdf",
+    "document": "Royer R-121 Technical Specifications (2000)",
+    "page": 2,
+    "figure": "Frequency Response and Polar Pattern"
+  },
+  "published": {
+    "type": "ribbon (electrodynamic pressure gradient), 2.5-micron aluminium ribbon, neodymium magnets",
+    "pattern": "figure-8",
+    "frequency_response_hz": [
+      30,
+      15000
+    ],
+    "tolerance_db": 3,
+    "sensitivity": "-50 dBV re 1 V/Pa",
+    "output_impedance": "300 ohms at 1 kHz",
+    "max_spl": ">135 dB",
+    "dimensions_mm": {
+      "length": 158,
+      "width": 25
+    },
+    "weight_g": 244
+  },
+  "curves": [
+    {
+      "file": "royer_r121_frequency_response_figure8.csv",
+      "what": "on axis",
+      "method": "vector paths read from the PDF (pdftocairo -svg), converted to Hz and dB by piecewise calibration on the graph's own gridlines (log frequency), checked by drawing the points back onto a 300 to 600 dpi render (tools/mics/digitize/)",
+      "svg_paths": [
+        5
+      ],
+      "x_calibration": "98.58:20,117.9:50,147.9:100,183.66:500,222.78:1000,264.54:5000,311.7:10000,360.84:20000 (gridlines found on a 600 dpi render; the labels by their positions in the PDF text)",
+      "y_calibration": "593.58:10,600.42:5,607.26:0,614.04:-5,620.82:-10",
+      "points": 210
+    }
+  ],
+  "notes": "The ribbon size is not published: Lapidary adds no calculated narrowing beyond the figure-8.",
+  "licence": "Published measurement data (facts) read from the maker's data sheet; the sheet itself is not copied here.",
+  "used_by": "Lapidary (src/fx/mics/MicData.h), through tools/mics/make-curves.py; no maker name appears in the plug-in"
+}
