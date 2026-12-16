@@ -504,7 +504,8 @@ namespace tonkori::fx
                 g.setFont (tonkori::ui::font (11.0f));
                 auto key = r.reduced (10.0f, 8.0f).removeFromBottom (14.0f);
                 g.setColour (col::textDim);
-                g.drawText (juce::String ("250 Hz  1 kHz (bold)  4  8  16 kHz") + (m.isReference() ? "" : "   off axis: calculated"), key, juce::Justification::centredLeft);
+                g.drawText (juce::String ("250 Hz  1 kHz (bold)  4  8  16 kHz")
+                                + (m.isReference() ? "" : (lap.publishedAnglesNow() ? "   off axis: as published" : "   off axis: calculated")), key, juce::Justification::centredLeft);
             }
 
             void mouseDown (const juce::MouseEvent& e) override

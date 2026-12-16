@@ -50,7 +50,14 @@ names inside the plug-in, as presets are, and are not filed.
 
 ## Linux results, 15 Dec
 
-(filled in after the runs)
+- **The full self-test:** 2,189 checks passed and 2 failed.
+  - One is the known Linux-only MXF IMX 50 check: this Linux build's FFmpeg has no MPEG-2 encoder, and the check
+    passes on the Mac.
+  - The other was a new preset name over the guide's 28 characters ("Close Vocal, Roll-off and Presence"). It is now
+    "Close Vocal, Both Switches", and groups 115 and 191 pass again (34 of 34).
+- **Group 191:** 23 of 23 (16 from Build 65, 7 new).
+- **Robots:** menus 1,431 of 1,431; screenshots 31 of 31, with Lapidary's window in Ink and Paper.
+- The polar plot's caption now says "off axis: as published" for Amber and Graphite, and "calculated" for the rest.
 
 ## Sources and licences
 
