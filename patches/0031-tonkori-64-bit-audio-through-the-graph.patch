@@ -132,6 +132,73 @@ index 4f99094..d9f5bd7 100644
  
          if (! writer.appendBuffer (buffer, buffer.getNumSamples()))
              break;
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ARANode.cpp b/modules/tracktion_engine/playback/graph/tracktion_ARANode.cpp
+index c41d792..0b89735 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ARANode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_ARANode.cpp
+@@ -171,6 +171,9 @@ void ARANode::prepareToPlay (const tracktion::graph::PlaybackInitialisationInfo&
+                 madeNonRealtime = true;
+             }
+ 
++            // Tonkori: room for a 32-bit copy of the block, made here rather than on the audio thread
++            narrowAudio.setSize (std::max (2, (int) getNodeProperties().numberOfChannels), std::max (1, info.blockSize), false, false, true);
++
+             p->setPlayHead (nullptr);
+             playhead = std::make_unique<ARAPlayhead> (*plugin);
+             p->setPlayHead (playhead.get());
+@@ -224,7 +227,39 @@ void ARANode::process (ProcessContext& pc)
+             }
+ 
+             auto asb = tracktion::graph::toAudioBuffer (dest);
+-            pluginInstance->processBlock (asb, midiMessages);
++
++            // Tonkori: the graph's block is 64-bit. An instance running in 64-bit takes it as it is; one in 32-bit (most ARA
++            // plug-ins, Tonkori Notes among them) gets a 32-bit copy, widened back afterwards. Handing a 32-bit instance
++            // the 64-bit block played silence.
++            if (pluginInstance->isUsingDoublePrecision())
++            {
++                pluginInstance->processBlock (asb, midiMessages);
++            }
++            else
++            {
++                const int nch = asb.getNumChannels(), ns = asb.getNumSamples();
++
++                if (narrowAudio.getNumChannels() < nch || narrowAudio.getNumSamples() < ns)
++                    narrowAudio.setSize (std::max (nch, narrowAudio.getNumChannels()), std::max (ns, narrowAudio.getNumSamples()), false, false, true);
++
++                juce::AudioBuffer<float> narrow (narrowAudio.getArrayOfWritePointers(), nch, ns);
++
++                for (int c = 0; c < nch; ++c)
++                {
++                    const auto* src = asb.getReadPointer (c);
++                    auto* d = narrow.getWritePointer (c);
++                    for (int i = 0; i < ns; ++i) d[i] = (float) src[i];
++                }
++
++                pluginInstance->processBlock (narrow, midiMessages);
++
++                for (int c = 0; c < nch; ++c)
++                {
++                    const auto* src = narrow.getReadPointer (c);
++                    auto* d = asb.getWritePointer (c);
++                    for (int i = 0; i < ns; ++i) d[i] = (AudioSampleType) src[i];
++                }
++            }
+ 
+             float gains[2];
+ 
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ARANode.h b/modules/tracktion_engine/playback/graph/tracktion_ARANode.h
+index 7644c38..b2a44f9 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ARANode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_ARANode.h
+@@ -43,6 +43,7 @@ private:
+     ARAFileReader::Ptr araProxy;
+     const AudioFileInfo fileInfo;
+     juce::MidiBuffer midiMessages;
++    juce::AudioBuffer<float> narrowAudio;     // Tonkori: a 32-bit copy of the graph's 64-bit block, for an instance in 32-bit
+     juce::PluginDescription desc;
+     std::unique_ptr<ARAPlayhead> playhead;
+     bool isOfflineRender = false;
 diff --git a/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h b/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h
 index 24cfe62..46ce10a 100644
 --- a/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h

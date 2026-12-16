@@ -286,6 +286,9 @@ namespace tonkori::immersive::engine
                 const int run = (int) std::min<juce::int64> (num - i, gridAt + gridSamples - s);
                 const juce::int64 from = s - gridAt;
                 const double* x = mono.data() + i;
+                // a moving gain is g0 + step k: o = g0 x + step (k x), with k x made once for every channel
+                bool kxReady = false;
+                double* kx = rampTimesSignal.data();
                 for (int c = 0; c < chans; ++c)
                 {
                     const double a = prev[(size_t) c], d = next[(size_t) c] - a;
@@ -303,9 +306,16 @@ namespace tonkori::immersive::engine
                         continue;
                     }
                     if (a == 0.0 && d == 0.0) { std::fill (o, o + run, (T) 0); continue; }
-                    // the gain ramps from the step's start to its end, in 64-bit (a ramp the compiler vectorises)
+                    if (d == 0.0)
+                    {
+                        // a still object (the gain does not move between grid points): one 64-bit multiply a sample
+                        for (int k = 0; k < run; ++k) o[k] = (T) (x[k] * a);
+                        continue;
+                    }
+                    // the gain ramps from the step's start to its end, in 64-bit (loops the compiler vectorises)
+                    if (! kxReady) { for (int k = 0; k < run; ++k) kx[k] = (double) k * x[k]; kxReady = true; }
                     const double g0 = a + d * ((double) (from + 1) / gridSamples), step = d / gridSamples;
-                    for (int k = 0; k < run; ++k) o[k] = (T) (x[k] * (g0 + step * (double) k));
+                    for (int k = 0; k < run; ++k) o[k] = (T) (g0 * x[k] + step * kx[k]);
                 }
                 i += run;
             }
@@ -350,6 +360,7 @@ namespace tonkori::immersive::engine
         bool curvesChanged = false;
         std::vector<double> prev, next;
         std::vector<double> mono = std::vector<double> (8192, 0.0);     // the object's signal, in 64-bit
+        std::vector<double> rampTimesSignal = std::vector<double> (8192, 0.0);   // k x[k] for a moving gain's ramp
         double rate = 48000.0;
         juce::int64 gridAt = 0, expectedNext = -1;
         bool gridValid = false;

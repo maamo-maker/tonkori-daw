@@ -50,7 +50,47 @@ Only where the session meets the outside:
 
 ## Linux results, 16 Dec
 
-(filled in after the runs)
+- **Group 193:** 8 of 8. Through 10 gain stages, and through two faders, a send, its bus and return to the master, the
+  sine arrives within −311 and −313 dBFS of exact. A plug-in that takes only 32-bit leaves its one rounding,
+  −152 dBFS, which shows the probe would see a 32-bit buffer anywhere on the way.
+- **The full self-test:** 2,193 checks passed and 6 failed. Each failure, and what was done:
+  - **Tonkori Notes through ARA played silence** (two checks: an untouched clip, and a note muted in a chord). The
+    engine's ARA node handed the 64-bit block straight to the plug-in, and a plug-in running in 32-bit makes nothing
+    of it. **Fixed** in patch 0031: such an instance gets a 32-bit copy, as on an insert. Both checks pass.
+  - **"Hosted: one that doesn't [support 64-bit] runs in 32-bit (Parametric EQ)"** described the old build. Rewritten:
+    Reverb and Parametric EQ both run in 64-bit. A new check keeps the 32-bit hosting path covered: with the host's
+    64-bit option off, a hosted processor runs in 32-bit, gets only 32-bit blocks and is heard.
+  - **The Immersive monitor's trim** was compared bit for bit with a 32-bit multiply; it is now a 64-bit multiply
+    rounded once. The check computes it that way, and a second check runs the monitor on a 64-bit block.
+  - **A timing ratio** (a sized object's update against a point's: 16.9 for at most 16) is noise on this shared
+    machine: 12.4 to 14.0 in the runs after. The maths it times did not change.
+  - **MXF IMX 50**: this Linux build's FFmpeg has no MPEG-2 encoder; the check passes on the Mac, as before.
+- **Re-runs after the fixes:** groups 22, 40, 66, 128 and 193 pass, and every immersive group (70 to 81, 118, 121):
+  223 of 224. The one left is a timing ratio in group 79, below.
+- **Group 79's timing ratios on this machine.** Each compares two ways of doing one job on the same machine, and this
+  one's load varies. Over today's eight runs: a sized object against a point failed once (16.9 for at most 16); a
+  still object against phase 3's loop failed once before the panner's rework and not after; **64 clips played
+  as they are against 64 resampled failed three times** (117 to 121% for at most 90%) and passed five (76 to 87%).
+  Playing a clip as it is does strictly less work than resampling it, and both now widen from the same 32-bit file
+  cache, so the margin between them is smaller than in Build 68 (80.7%) and the machine's noise can flip it. The
+  check is left as it was; the Mac's run of group 79 will show whether it holds there.
+
+## What 64-bit costs
+
+Measured on this Linux machine (two shared cores), the same tests as Build 68's run of 15 Dec:
+
+| | Build 68 | Build 69 |
+| --- | --- | --- |
+| Immersive soak: 64 moving objects at 64 samples, mean load of a block | 43.5% | 53 to 56% |
+| 128 moving point objects to 7.1.4, mean load of a block | 67.6% | 76 to 87% |
+| 64 clips playing, the median block | 67 µs | 112 to 123 µs |
+| A still object's audio, 20 s | 2.77 ms | 3.6 to 5.5 ms |
+
+About a fifth more for the immersive stress tests, and about two thirds more for reading clips, which are widened
+from the 32-bit file cache and travel in buffers twice the size. The object panner's loops were reworked once
+(a still object takes one multiply a sample; a moving one shares its ramp across the speakers), which brought a
+still object from 2.5 to about 1.6 times Build 68's cost. The Mac's own numbers will differ; Window > Power... shows
+the load of a real session.
 
 ## Sources and licences
 
