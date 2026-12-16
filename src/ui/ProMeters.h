@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "Motion.h"
 #include "Theme.h"
 #include "Material.h"
 #include "../engine/Meters.h"
@@ -50,6 +51,17 @@ namespace tonkori::ui
             for (auto& a : attached) if (a.core) a.core->wantTruePeak = wantsTruePeak (a);
             if (onSettingsChanged) onSettingsChanged();
         }
+
+        /** Build 63: the displays that move on the display's refresh call this each frame; the peaks are taken once per
+            frame however many displays ask (they all read the same published values). */
+        void publishFrame()
+        {
+            const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+            if (now - lastPublish < 0.004) return;
+            lastPublish = now;
+            for (auto& a : attached) a.core->publish();
+        }
+        double lastPublish = 0.0;
 
         void setReference (float dbfs)
         {
@@ -228,23 +240,39 @@ namespace tonkori::ui
     class BarMeter : public juce::Component
     {
     public:
+        // Build 63: the bars move on the display's own refresh (their ballistics are timed in seconds, not ticks)
+        BarMeter() { vblank = std::make_unique<juce::VBlankAttachment> (this, [this] { if (hub != nullptr) hub->publishFrame(); update(); }); }
+
         void setSource (std::shared_ptr<tm::MeterCore> c, MeterHub* h) { core = std::move (c); hub = h; }
 
         void update()
         {
             const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
-            const double dt = lastUpdate > 0 ? now - lastUpdate : 1.0 / 30.0;
+            const double dt = lastUpdate > 0 ? juce::jmin (0.1, now - lastUpdate) : 1.0 / 30.0;
             lastUpdate = now;
-            if (core == nullptr || hub == nullptr) { repaint(); return; }
+            if (core == nullptr || hub == nullptr)
+            {
+                if (value[0] > -120.0f || value[1] > -120.0f) { value[0] = value[1] = -120.0f; repaint(); }
+                return;
+            }
             const auto s = hub->scale;
+            bool moved = false;
             for (int c = 0; c < 2; ++c)
             {
                 const float sp = core->publishedPeak[c];
                 const float tp = core->wantTruePeak ? core->publishedTrue[c] : sp;
+                const float hold = peak[c].holdDb;
+                const bool over = peak[c].over;
                 peak[c].update (s == tm::Scale::truePeak ? tp : sp, now, dt);
-                value[c] = (s == tm::Scale::digitalPeak || s == tm::Scale::truePeak) ? peak[c].db : tm::readingDb (*core, s, c);
+                const float v = (s == tm::Scale::digitalPeak || s == tm::Scale::truePeak) ? peak[c].db : tm::readingDb (*core, s, c);
+                moved = moved || std::abs (v - value[c]) > 0.05f || hold != peak[c].holdDb || over != peak[c].over;
+                value[c] = v;
             }
-            repaint();
+            // the over lamp lights at once and fades when the overs are reset (Build 63)
+            const double lampWas = overGlow.level;
+            overGlow.set (peak[0].over || peak[1].over ? 1.0 : 0.0);
+            overGlow.step (dt);
+            if (moved || overGlow.level != lampWas) repaint();
         }
 
         void paint (juce::Graphics& g) override
@@ -254,8 +282,7 @@ namespace tonkori::ui
             g.setColour (colours::bg);
             g.fillRoundedRectangle (r, 2.0f);
             auto led = r.removeFromTop (5.0f);
-            const bool over = peak[0].over || peak[1].over;
-            g.setColour (over ? colours::record : colours::line);
+            g.setColour (colours::line.interpolatedWith (colours::record, (float) overGlow.level));   // Build 63: fades when reset
             g.fillRect (led.reduced (1.0f, 0.0f));
             r.removeFromTop (2.0f);
             if (hub == nullptr) return;
@@ -300,8 +327,7 @@ namespace tonkori::ui
             auto r = getLocalBounds().toFloat().withTrimmedBottom (1.0f);
             relief::well (g, r, 2.5f, colours::lightTheme ? colours::bg.interpolatedWith (juce::Colours::black, 0.72f) : juce::Colour (0xff070706));
             r = r.reduced (2.0f, 2.0f);
-            const bool over = peak[0].over || peak[1].over;
-            relief::lamp (g, r.removeFromTop (4.0f).reduced (0.5f, 0.0f), colours::record, over);
+            relief::lampGlowing (g, r.removeFromTop (4.0f).reduced (0.5f, 0.0f), colours::record, (float) overGlow.level);   // Build 63: fades when reset
             r.removeFromTop (2.0f);
             if (hub == nullptr) return;
             const auto range = scaleRange (hub->scale, hub->referenceDbfs);
@@ -336,6 +362,8 @@ namespace tonkori::ui
         tm::PeakDisplay peak[2];
         float value[2] = { -120.0f, -120.0f };
         double lastUpdate = 0;
+        std::unique_ptr<juce::VBlankAttachment> vblank;
+        motion::Glow overGlow;
     };
 
     //==============================================================================
@@ -830,8 +858,10 @@ namespace tonkori::ui
             readout.setBorderSize ({ 0, 8, 0, 8 });
             readout.setInterceptsMouseClicks (false, false);           // a click on the figures resets them, as anywhere on the plate
             setSize (1000, getTracks ? 660 : 420);
-            startTimerHz (30);
+            // Build 63: the needles, goniometer and spectrum move on the display's own refresh
+            vblank = std::make_unique<juce::VBlankAttachment> (this, [this] { hub.publishFrame(); timerCallback(); });
         }
+        std::unique_ptr<juce::VBlankAttachment> vblank;
 
         void resized() override
         {

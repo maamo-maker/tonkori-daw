@@ -210,12 +210,17 @@ jobs:
           set -e
           {
             echo "Robot tests, build ${TK_BUILD}, run ${{ github.run_number }} ($(sw_vers -productVersion), $(uname -m))"
+            echo "Display: $(system_profiler SPDisplaysDataType 2>/dev/null | grep -m1 -i resolution | xargs)"
             echo; echo "== File menu (exit $FM)"
             cat "$RUNNER_TEMP/robot-fm/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-fm/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-fm.log"; }
             echo; echo "== Every menu command and the mixer, while playing (exit $MN)"
             if [ -f "$RUNNER_TEMP/robot-menus/robot-report.txt" ]; then
               grep -E "^FAIL" "$RUNNER_TEMP/robot-menus/robot-report.txt" || true      # none is the good case (set -e)
               tail -1 "$RUNNER_TEMP/robot-menus/robot-report.txt"
+              # the steps before the first failures, as the robot logged them (what the menus robot saw on this Mac)
+              awk '/FAIL  /{ if (++n <= 4) { for (i = NR - 25; i < NR; i++) if (i > 0 && (i in L)) print L[i]; print; print "--" } } { L[NR] = $0; delete L[NR - 30] }' "$RUNNER_TEMP/robot-menus/robot.log" 2>/dev/null || true
+              # where each click-then-Play step's Play started, read two ways (the position just after Play, and by the clock)
+              grep -E "^ +Play: at " "$RUNNER_TEMP/robot-menus/robot.log" 2>/dev/null || true
             else
               echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-menus/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-menus.log"
             fi
