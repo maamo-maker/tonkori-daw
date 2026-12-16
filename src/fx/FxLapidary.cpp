@@ -45,6 +45,7 @@ namespace tonkori::fx
             {
                 micP = rawPtr ("mic"); patP = rawPtr ("pattern"); angleP = rawPtr ("angle"); distP = rawPtr ("dist");
                 withP = rawPtr ("with"); splP = rawPtr ("spl"); elecP = rawPtr ("elec"); noiseP = rawPtr ("noise");
+                voicingP = rawPtr ("voicing");
             }
 
             ~Lapidary() override
@@ -73,6 +74,9 @@ namespace tonkori::fx
                 l.add (floatParam ("spl", "Level at the capsule", { 94.0f, 150.0f, 0.5f }, 120.0f, splText, "dB SPL"));
                 l.add (boolParam ("elec", "Electronics", true));
                 l.add (boolParam ("noise", "Self-noise", false));
+                // Build 68: the microphone's own switch (a low cut, a presence boost), where its sheet prints the settings;
+                // the window names them for the microphone chosen
+                l.add (choiceParam ("voicing", "Switch", { "Main setting", "Second setting", "Third setting", "Fourth setting" }, 0));
                 return l;
             }
 
@@ -128,12 +132,14 @@ namespace tonkori::fx
                 t.pattern = m.patternOr ((mc::Pattern) juce::jlimit (0, 5, (int) patP->load())).pattern;
                 t.withPattern = mc::models()[(size_t) t.withModel].patterns.front().pattern;
                 t.angleDeg = std::round (juce::jlimit (0.0, 180.0, (double) angleP->load()) * 2.0) * 0.5;
+                t.voicing = m.voicings.empty() ? 0 : juce::jlimit (0, (int) m.voicings.size() - 1, (int) voicingP->load());
                 t.rate = fs;
                 return t;
             }
 
             const mc::Model& model() const { return mc::models()[(size_t) juce::jlimit (0, (int) mc::models().size() - 1, (int) micP->load())]; }
             mc::Pattern patternNow() const { return model().patternOr ((mc::Pattern) juce::jlimit (0, 5, (int) patP->load())).pattern; }
+            bool publishedAnglesNow() const { return model().patternOr ((mc::Pattern) juce::jlimit (0, 5, (int) patP->load())).publishedAngles(); }
 
             /** THD (%) a 1 kHz tone would have at full scale now, from the electronics' setting (for the display). */
             double thdAtFullScale() const
@@ -180,6 +186,7 @@ namespace tonkori::fx
 
                 const auto& m = model();
                 const double a = mc::firstOrderA (want.pattern);
+                const bool published = m.patternOr (want.pattern).publishedAngles();
                 const double theta = juce::jlimit (0.0, 180.0, (double) angleP->load()) * mc::pi / 180.0;
                 const double dist = juce::jlimit (0.02, 3.0, (double) distP->load() / 100.0);
                 const bool hasElectronics = m.circuit == mc::Circuit::tube || m.circuit == mc::Circuit::fet || m.transformer;
@@ -213,7 +220,7 @@ namespace tonkori::fx
 
                     // 2. the first-order acoustics
                     auto& f = fo[(size_t) c];
-                    f.set (a, theta, dist);
+                    f.set (a, theta, dist, published);
                     if (! f.isIdentity()) f.process (d, n);
                     else { f.x1 = f.y1 = d[n - 1]; }                       // as an identity would leave its state
 
@@ -253,6 +260,7 @@ namespace tonkori::fx
         private:
             std::atomic<float>* micP {}; std::atomic<float>* patP {}; std::atomic<float>* angleP {}; std::atomic<float>* distP {};
             std::atomic<float>* withP {}; std::atomic<float>* splP {}; std::atomic<float>* elecP {}; std::atomic<float>* noiseP {};
+            std::atomic<float>* voicingP {};
             double fs = 48000.0, aWeightWhite = 1.0;
             int block = 512;
             std::vector<double> tmp;
@@ -271,7 +279,7 @@ namespace tonkori::fx
             static juce::uint32 packedKey (const mc::Target& t)
             {
                 return (juce::uint32) t.model | ((juce::uint32) t.withModel << 7) | ((juce::uint32) t.pattern << 14) | ((juce::uint32) t.withPattern << 17)
-                     | ((juce::uint32) juce::roundToInt (t.angleDeg * 2.0) << 20);
+                     | ((juce::uint32) juce::roundToInt (t.angleDeg * 2.0) << 20) | ((juce::uint32) t.voicing << 29);
             }
 
             FilterSet* build (const mc::Target& t) const
@@ -465,7 +473,7 @@ namespace tonkori::fx
                 g.drawText ("180" + juce::String::fromUTF8 ("\xc2\xb0"), juce::Rectangle<float> (c.x - 20, c.y + R + 3, 40, 13), juce::Justification::centred);
 
                 const auto& m = lap.model();
-                const double a = mc::firstOrderA (lap.patternNow());
+                const auto pat = lap.patternNow();
                 const std::array<double, 5> fs { 250.0, 1000.0, 4000.0, 8000.0, 16000.0 };
                 const std::array<float, 5> alpha { 0.35f, 1.0f, 0.7f, 0.5f, 0.32f };
                 for (size_t k = 0; k < fs.size(); ++k)
@@ -474,7 +482,7 @@ namespace tonkori::fx
                     for (int deg = 0; deg <= 360; deg += 2)
                     {
                         const double th = juce::degreesToRadians ((double) deg);
-                        const double gain = std::abs (a + (1.0 - a) * std::cos (th)) * mc::offAxisColour (m, fs[k], th);
+                        const double gain = mc::angleGain (m, pat, fs[k], th <= mc::pi ? th : 2.0 * mc::pi - th);
                         const double db = juce::jlimit (-40.0, 0.0, 20.0 * std::log10 (gain + 1.0e-9));
                         const float rr = R * (float) (1.0 + db / 40.0);
                         const float x = c.x + rr * (float) std::sin (th), y = c.y - rr * (float) std::cos (th);
@@ -573,7 +581,7 @@ namespace tonkori::fx
                 const auto& curve = *m.patternOr (t.pattern).curve;
                 mc::FirstOrder fo;
                 fo.prepare (48000.0);
-                fo.set (mc::firstOrderA (t.pattern), juce::degreesToRadians ((double) lap.raw ("angle")), lap.raw ("dist") / 100.0);
+                fo.set (mc::firstOrderA (t.pattern), juce::degreesToRadians ((double) lap.raw ("angle")), lap.raw ("dist") / 100.0, lap.publishedAnglesNow());
                 juce::Path on, now, inv;
                 bool hasInv = ! mc::models()[(size_t) t.withModel].isReference();
                 for (int k = 0; k < mc::gridPoints; ++k)
@@ -614,7 +622,7 @@ namespace tonkori::fx
             void timerCallback() override
             {
                 const auto s = juce::String (lap.raw ("mic")) + "/" + juce::String (lap.raw ("pattern")) + "/" + juce::String (lap.raw ("angle")) + "/"
-                             + juce::String (lap.raw ("dist")) + "/" + juce::String (lap.raw ("with"));
+                             + juce::String (lap.raw ("dist")) + "/" + juce::String (lap.raw ("with")) + "/" + juce::String (lap.raw ("voicing"));
                 if (s != lastState) { lastState = s; repaint(); }
             }
         };
@@ -712,6 +720,26 @@ namespace tonkori::fx
                     };
                     addAndMakeVisible (b);
                 }
+                // the microphone's own switch: its printed settings, shown only for a microphone that has one
+                for (int i = 0; i < 4; ++i)
+                {
+                    auto* b = switches.add (new juce::TextButton());
+                    b->setColour (juce::TextButton::buttonColourId, col::panelHi);
+                    b->setColour (juce::TextButton::buttonOnColourId, col::accent);
+                    b->setColour (juce::TextButton::textColourOffId, col::textDim);
+                    b->setColour (juce::TextButton::textColourOnId, col::bg);
+                    b->setTooltip ("The microphone's switch, as its sheet prints it");
+                    b->onClick = [this, i]
+                    {
+                        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (lap.apvts.getParameter ("voicing")))
+                        {
+                            rp->beginChangeGesture();
+                            rp->setValueNotifyingHost (rp->convertTo0to1 ((float) i));
+                            rp->endChangeGesture();
+                        }
+                    };
+                    addChildComponent (b);
+                }
                 character.setFont (tonkori::ui::font (13.0f));
                 character.setColour (juce::Label::textColourId, col::text);
                 character.setJustificationType (juce::Justification::topLeft);
@@ -743,6 +771,15 @@ namespace tonkori::fx
                 for (auto* b : patterns) if (b->isVisible()) ++shownPatterns;
                 const int w = shownPatterns > 0 ? std::min (120, pat.getWidth() / shownPatterns) : 0;
                 for (auto* b : patterns) if (b->isVisible()) b->setBounds (pat.removeFromLeft (w).reduced (2, 0));
+                int shownSwitches = 0;
+                for (auto* b : switches) if (b->isVisible()) ++shownSwitches;
+                if (shownSwitches > 0)
+                {
+                    top.removeFromTop (4);
+                    auto row = top.removeFromTop (26);
+                    const int sw = row.getWidth() / shownSwitches;
+                    for (auto* b : switches) if (b->isVisible()) b->setBounds (row.removeFromLeft (sw).reduced (2, 0));
+                }
                 top.removeFromTop (6);
                 polar.setBounds (top.removeFromLeft (std::min (top.getHeight() + 10, top.getWidth() / 2)));
                 top.removeFromLeft (8);
@@ -764,7 +801,7 @@ namespace tonkori::fx
             Section placing, circuit;
             az::AzureDisplay display;
             juce::Label character, body;
-            juce::OwnedArray<juce::TextButton> patterns;
+            juce::OwnedArray<juce::TextButton> patterns, switches;
             std::unique_ptr<Knob> angle, dist, spl;
             std::unique_ptr<Toggle> elec, noise;
             int lastModel = -1;
@@ -793,17 +830,25 @@ namespace tonkori::fx
                     character.setText (m.character, juce::dontSendNotification);
                     body.setText (m.body, juce::dontSendNotification);
                     for (int i = 0; i < patterns.size(); ++i) patterns[i]->setVisible (m.hasPattern ((mc::Pattern) i));
+                    for (int i = 0; i < switches.size(); ++i)
+                    {
+                        const bool has = i < (int) m.voicings.size();
+                        switches[i]->setVisible (has);
+                        if (has) switches[i]->setButtonText (m.voicings[(size_t) i].name);
+                    }
                     resized();
                 }
                 const int pat = (int) lap.patternNow();
                 for (int i = 0; i < patterns.size(); ++i) patterns[i]->setToggleState (i == pat, juce::dontSendNotification);
+                const int setting = lap.targetNow().voicing;
+                for (int i = 0; i < switches.size(); ++i) switches[i]->setToggleState (i == setting, juce::dontSendNotification);
                 // the backlit display: what it is, where it is, how hard it is driven
                 const auto deg = juce::String (lap.raw ("angle"), 0) + juce::String::fromUTF8 ("\xc2\xb0");
                 const float cm = lap.raw ("dist");
                 const auto distance = cm >= 100.0f ? juce::String (cm / 100.0f, 2) + " M" : juce::String (cm, 0) + " CM";
                 const double thd = lap.thdAtFullScale();
                 std::vector<az::AzureDisplay::Line> lines;
-                lines.push_back ({ { { m.name.toUpperCase() } }, true });
+                lines.push_back ({ { { m.name.toUpperCase() + (setting > 0 ? "  " + m.voicings[(size_t) setting].name.toUpperCase() : juce::String()) } }, true });
                 lines.push_back ({ { { circuitWord (m) + "  " + mc::patternNames()[pat].toUpperCase() + "  " + deg + "  " + distance } } });
                 const bool hot = thd > 1.0;
                 lines.push_back ({ { { juce::String (lap.raw ("spl"), 0) + " DB SPL AT 0 DBFS" }, { thd > 0.0 ? "  THD " + juce::String (thd, thd < 0.1 ? 3 : 2) + " %" : juce::String(), hot } } });

@@ -30,6 +30,7 @@ namespace tonkori::fx::mics
         float publishedLowHz, publishedHighHz;
         int firstPublished, lastPublished;
         std::array<float, 241> db;
+        const char* base = "";       // a segment printed only where it leaves this line, spliced onto it by the generator
     };
 
     namespace data
@@ -79,9 +80,44 @@ namespace tonkori::fx::mics
         return 1.0;
     }
 
+    /** The sign of the rear lobe: reversed for the patterns narrower than a cardioid (their first-order rear lobe is),
+        in phase for the cardioid and wider. A cardioid has no first-order rear lobe; where a real one has (a large
+        diaphragm's, at the top), the maker's own polar plot says it adds in phase: the C-800G's, at 100 Hz, 1, 3 and
+        10 kHz, is drawn from its 0, 90 and 180 degree levels within 2.4 dB this way, and missed by up to 33 dB the
+        other (self-test group 191). */
+    inline int rearSign (Pattern p) { return (p == Pattern::omni || p == Pattern::wideCardioid || p == Pattern::cardioid) ? 1 : -1; }
+
+    /** The angle's gain (linear, at most about 1) drawn through published levels at 0, 90 and 180 degrees: the quadratic
+        in cos theta through 1 at 0, r90 at 90 and rearSign r180 at 180. A first-order pattern, a + (1 - a) cos theta, is
+        its own such quadratic, so each is given exactly; a capsule whose rear grows at the top (a large diaphragm's
+        rear lobe) gets the second-order shape its three published levels call for. */
+    inline double directivity (double r90, double r180, int sign, double theta)
+    {
+        const double x = std::cos (theta), r = sign * r180;
+        return std::abs (r90 + 0.5 * (1.0 - r) * x + (0.5 * (1.0 + r) - r90) * x * x);
+    }
+
     enum class Circuit { none, tube, fet, movingCoil, ribbon };
 
-    struct PatternCurve { Pattern pattern; const Curve* curve; };
+    /** A pattern and its published lines: on axis, and at 90 and 180 degrees where the sheet prints them (the angle is
+        then taken from them, not calculated). */
+    struct PatternCurve
+    {
+        Pattern pattern;
+        const Curve* curve;
+        const Curve* at90 = nullptr;
+        const Curve* at180 = nullptr;
+        bool publishedAngles() const { return at90 != nullptr && at180 != nullptr; }
+    };
+
+    /** A switch setting a sheet prints (a low cut, a presence boost): the printed lines it adds, each against the line
+        it was printed with. No lines: the main setting. */
+    struct Voicing
+    {
+        juce::String name;
+        std::vector<const Curve*> adds;
+        const Curve* base = nullptr;
+    };
 
     struct Model
     {
@@ -95,6 +131,7 @@ namespace tonkori::fx::mics
         double diaphragmMm = 0, bodyMm = 0, lengthMm = 0;
         double sensitivityMvPa = 0, selfNoiseDbA = 0, maxSplDb = 0;   // 0: not published
         std::vector<PatternCurve> patterns;    // the first is the default
+        std::vector<Voicing> voicings;         // the switch settings the sheet prints (none: no switch)
         bool diaphragmAssumed = false;         // the size is not published (see body)
         juce::String source;                   // what it is built from: docs and tests only, never shown in the plug-in
 
@@ -110,6 +147,17 @@ namespace tonkori::fx::mics
         }
         bool isReference() const { return id == "reference"; }
     };
+
+    /** A switch setting's change, in dB at f: the sum of its printed lines against their own main line. 0 for the main
+        setting or a model without switches. */
+    inline double voicingDb (const Model& m, int v, double f)
+    {
+        if (v <= 0 || v >= (int) m.voicings.size()) return 0.0;
+        const auto& vc = m.voicings[(size_t) v];
+        double d = 0.0;
+        for (auto* c : vc.adds) d += curveDb (*c, f) - curveDb (*vc.base, f);
+        return d;
+    }
 
     /** The flat reference: omnidirectional, 0 dB everywhere, no electronics. The null, and "recorded with nothing". */
     inline const Curve& flatCurve()
@@ -247,6 +295,82 @@ namespace tonkori::fx::mics
                 m.sensitivityMvPa = 1.5;
                 m.patterns = { { P::cardioid, &data::soyuz_v1_c } };
                 m.source = "SOYUZ V1, SOYUZ Microphones Open Technical Dataset (CC BY 4.0)";
+                add (m);
+            }
+            // Build 68: six classics, read from their makers' sheets (resources/mics/<maker>/, with each sheet's address)
+            {
+                Model m; m.id = "amber"; m.name = "Amber"; m.groups = { "Large condenser", "Tube" };
+                m.character = "Warm, natural and rich: powerful, yet delicate, with a lifted, extended top";
+                m.body = "Tube large-diaphragm, a cooled two-part body, cardioid or omni";
+                m.circuit = C::tube; m.sideAddress = true;
+                m.diaphragmMm = 25; m.diaphragmAssumed = true; m.bodyMm = 57; m.lengthMm = 237;
+                m.sensitivityMvPa = 25.1; m.selfNoiseDbA = 18; m.maxSplDb = 131;
+                m.patterns = { { P::cardioid, &data::sony_c800g_c, &data::sony_c800g_c90, &data::sony_c800g_c180 },
+                               { P::omni,     &data::sony_c800g_o, &data::sony_c800g_o90, &data::sony_c800g_o180 } };
+                m.source = "Sony C-800G, the maker's data sheet (2020): response at 0, 90 and 180 degrees, cardioid and omni";
+                add (m);
+            }
+            {
+                Model m; m.id = "obsidian"; m.name = "Obsidian"; m.groups = { "Ribbon" };
+                m.character = "Flat and smooth from 30 Hz to 15 kHz, as sensitive behind as in front, and at ease with loud sources";
+                m.body = "Ribbon, a 2.5-micron aluminium ribbon in a slim body";
+                m.circuit = C::ribbon;
+                m.diaphragmMm = 0; m.bodyMm = 25; m.lengthMm = 158;
+                m.sensitivityMvPa = 3.16; m.maxSplDb = 135;
+                m.patterns = { { P::figure8, &data::royer_r121_8 } };
+                m.source = "Royer R-121, the maker's data sheet (2000)";
+                add (m);
+            }
+            {
+                Model m; m.id = "basalt"; m.name = "Basalt"; m.groups = { "Dynamic" };
+                m.character = "Warm and smooth up close: a flat, wide range, with a bass roll-off and a presence boost on switches";
+                m.body = "Moving-coil dynamic, a broad body on a yoke (size not on the sheet: 191 x 96 mm and a 28 mm capsule assumed)";
+                m.circuit = C::movingCoil;
+                m.diaphragmMm = 28; m.diaphragmAssumed = true; m.bodyMm = 96; m.lengthMm = 191;
+                m.sensitivityMvPa = 1.12;
+                m.patterns = { { P::cardioid, &data::shure_sm7b_c } };
+                m.voicings = { { "Flat", {}, &data::shure_sm7b_c },
+                               { "Bass roll-off", { &data::shure_sm7b_bass_c }, &data::shure_sm7b_c },
+                               { "Presence boost", { &data::shure_sm7b_presence_c }, &data::shure_sm7b_c },
+                               { "Bass roll-off and presence boost", { &data::shure_sm7b_bass_c, &data::shure_sm7b_presence_c }, &data::shure_sm7b_c } };
+                m.source = "Shure SM7B, the maker's data sheet (2009): flat, bass roll-off and presence lines";
+                add (m);
+            }
+            {
+                Model m; m.id = "granite"; m.name = "Granite"; m.groups = { "Dynamic" };
+                m.character = "A lifted presence and a tight low end: drums, guitar amps and vocals";
+                m.body = "Moving-coil dynamic, a slim body (capsule size not published: 25 mm assumed)";
+                m.circuit = C::movingCoil;
+                m.diaphragmMm = 25; m.diaphragmAssumed = true; m.bodyMm = 32; m.lengthMm = 157;
+                m.sensitivityMvPa = 1.6;
+                m.patterns = { { P::cardioid, &data::shure_sm57_c } };
+                m.source = "Shure SM57, the maker's data sheet (2010)";
+                add (m);
+            }
+            {
+                Model m; m.id = "galena"; m.name = "Galena"; m.groups = { "Dynamic" };
+                m.character = "Pressure-operated and non-directional: a 1930s broadcast voice, 60 Hz to 10 kHz";
+                m.body = "Pressure moving-coil, a round head on a ball-and-socket joint (capsule size not published: 40 mm assumed)";
+                m.circuit = C::movingCoil; m.transformer = true;
+                m.diaphragmMm = 40; m.diaphragmAssumed = true; m.bodyMm = 73; m.lengthMm = 114;
+                m.patterns = { { P::omni, &data::rca_88a_o } };
+                m.source = "RCA 88-A, the maker's sheet (open-circuit response, as redrawn on coutant.org and checked against RCA's catalogue page)";
+                add (m);
+            }
+            {
+                Model m; m.id = "graphite"; m.name = "Graphite"; m.groups = { "Large condenser" };
+                m.character = "Full range and even, with sharp directivity; four low cuts for voice and close work";
+                m.body = "FET large-diaphragm, a flat-sided body, cardioid or omni (capsule size not published)";
+                m.circuit = C::fet; m.sideAddress = true;
+                m.diaphragmMm = 25; m.diaphragmAssumed = true; m.bodyMm = 78; m.lengthMm = 214;
+                m.sensitivityMvPa = 3.98; m.selfNoiseDbA = 24; m.maxSplDb = 140;
+                m.patterns = { { P::cardioid, &data::sony_c38b_c, &data::sony_c38b_c90, &data::sony_c38b_c180 },
+                               { P::omni,     &data::sony_c38b_o, &data::sony_c38b_o90, &data::sony_c38b_o180 } };
+                m.voicings = { { "Full range", {}, &data::sony_c38b_c },
+                               { "Slight low cut", { &data::sony_c38b_m1_c }, &data::sony_c38b_c },
+                               { "Low cut", { &data::sony_c38b_v1_c }, &data::sony_c38b_c },
+                               { "Strong low cut", { &data::sony_c38b_v2_c }, &data::sony_c38b_c } };
+                m.source = "Sony C-38B, the maker's data sheet (brochure A-1163, 2007): response at 0, 90 and 180 degrees, cardioid and omni, and its low-cut lines";
                 add (m);
             }
             return v;
