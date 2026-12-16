@@ -654,6 +654,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "DryWetTests.inc"                 // Dry/Wet on every effect, lined up, ramped, automatable (group 144)
 #include "../src/model/RecordFrom.h"
 #include "RecordFromTests.inc"             // main line, 15 Dec: record one track into another, from Pre FX, Post FX or Post Mixer (group 192)
+#include "Engine64Tests.inc"              // main line, 16 Dec: 64-bit audio through the whole engine (group 193)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
@@ -742,6 +743,10 @@ int main (int argc, char* argv[])
         tonkori::EngineProfile::applyToEngine (engine);           // 64-bit summing, as the app runs
         engine.getPluginManager().createBuiltInType<LatencyTestPlugin>();
         engine.getPluginManager().createBuiltInType<recordfromtest::GainPlugin>();
+        engine.getPluginManager().createBuiltInType<engine64test::SourcePlugin>();
+        engine.getPluginManager().createBuiltInType<engine64test::GainPlugin>();
+        engine.getPluginManager().createBuiltInType<engine64test::NarrowPlugin>();
+        engine.getPluginManager().createBuiltInType<engine64test::ProbePlugin>();
         engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::fx::Format>());
         engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::sandbox::Format>());
         tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
@@ -1248,6 +1253,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[192] Record one track into another: the session's tracks in the input menu from Pre FX, Post FX and Post Mixer, each recorded sample for sample and in time; no loops" << std::endl;
                 recordfromtest::tests (engine, dir);
+            }
+            if (all || only.contains ("193"))
+            {
+                std::cout << "[193] 64-bit audio through the whole engine: clips, plug-ins, sends, buses and the mix bus; 32-bit only at the device and a 32-bit file" << std::endl;
+                engine64test::tests (engine, dir);
             }
             if (all || only.contains ("140"))
             {

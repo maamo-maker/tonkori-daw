@@ -1,0 +1,2461 @@
+diff --git a/modules/juce b/modules/juce
+--- a/modules/juce
++++ b/modules/juce
+@@ -1 +1 @@
+-Subproject commit 7ff644f65d7daa1428c34b9738ebb5c449dc9172
++Subproject commit 7ff644f65d7daa1428c34b9738ebb5c449dc9172-dirty
+diff --git a/modules/tracktion_core/audio/tracktion_AudioReader.h b/modules/tracktion_core/audio/tracktion_AudioReader.h
+index 3ade560..fe15bc3 100644
+--- a/modules/tracktion_core/audio/tracktion_AudioReader.h
++++ b/modules/tracktion_core/audio/tracktion_AudioReader.h
+@@ -54,8 +54,9 @@ public:
+     virtual void reset() = 0;
+ 
+     //==============================================================================
+-    /** Must read a number of frames from the source, filling the buffer. */
+-    virtual bool readSamples (choc::buffer::ChannelArrayView<float>&) = 0;
++    /** Must read a number of frames from the source, filling the buffer (Tonkori: 64-bit, the graph's precision;
++        a file's samples are read in their own precision and widened exactly). */
++    virtual bool readSamples (choc::buffer::ChannelArrayView<double>&) = 0;
+ };
+ 
+ } // namespace tracktion::inline core
+diff --git a/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp b/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp
+index 04c981b..bbd56a6 100644
+--- a/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp
++++ b/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp
+@@ -898,6 +898,26 @@ void AudioFileCache::Reader::setLoopRange (SampleRange newRange)
+     loopLength = newRange.getLength();
+ }
+ 
++bool AudioFileCache::Reader::readSamples (int numSamples,
++                                          juce::AudioBuffer<double>& destBuffer,
++                                          const ChannelConfiguration& destChannels,
++                                          int startOffsetInDestBuffer,
++                                          const ChannelConfiguration& sourceChannels,
++                                          int timeoutMs)
++{
++    const int ch = destBuffer.getNumChannels();
++    AudioScratchBuffer fileBlock (ch, numSamples);
++    fileBlock.buffer.clear();
++    const bool ok = readSamples (numSamples, fileBlock.buffer, destChannels, 0, sourceChannels, timeoutMs);
++    for (int c = 0; c < ch; ++c)
++    {
++        const float* s = fileBlock.buffer.getReadPointer (c);
++        double* d = destBuffer.getWritePointer (c, startOffsetInDestBuffer);
++        for (int i = 0; i < numSamples; ++i) d[i] = (double) s[i];
++    }
++    return ok;
++}
++
+ bool AudioFileCache::Reader::readSamples (int numSamples,
+                                           juce::AudioBuffer<float>& destBuffer,
+                                           const ChannelConfiguration& destChannels,
+diff --git a/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.h b/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.h
+index 1bae03c..8fa3847 100644
+--- a/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.h
++++ b/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.h
+@@ -50,6 +50,15 @@ public:
+                           const ChannelConfiguration& sourceChannels,
+                           int timeoutMs);
+ 
++        /** Tonkori: the same, into the graph's 64-bit block: the file's samples (held in 32-bit, which a 16- or 24-bit
++            file, or a 32-bit float one, fits exactly) are widened exactly. */
++        bool readSamples (int numSamples,
++                          juce::AudioBuffer<double>& destBuffer,
++                          const ChannelConfiguration& destChannels,
++                          int startOffsetInDestBuffer,
++                          const ChannelConfiguration& sourceChannels,
++                          int timeoutMs);
++
+         bool readSamples (int* const* destSamples,
+                           int numDestChannels,
+                           int startOffsetInDestBuffer,
+diff --git a/modules/tracktion_engine/model/clips/tracktion_ClipEffects.cpp b/modules/tracktion_engine/model/clips/tracktion_ClipEffects.cpp
+index ee10630..a98b0c7 100644
+--- a/modules/tracktion_engine/model/clips/tracktion_ClipEffects.cpp
++++ b/modules/tracktion_engine/model/clips/tracktion_ClipEffects.cpp
+@@ -516,7 +516,7 @@ private:
+             numLatencySamplesToDrop = nodePlayer->getNode()->getNodeProperties().latencyNumSamples;
+             totalSamples += numLatencySamplesToDrop;
+ 
+-            audioBuffer = choc::buffer::ChannelArrayBuffer<float> ((choc::buffer::ChannelCount) numDestChannels, (choc::buffer::FrameCount) blockSize);
++            audioBuffer = choc::buffer::ChannelArrayBuffer<AudioSampleType> ((choc::buffer::ChannelCount) numDestChannels, (choc::buffer::FrameCount) blockSize);
+         }
+ 
+         juce::ThreadPoolJob::JobStatus render (std::atomic<float>& progressToUpdate)
+@@ -590,12 +590,12 @@ private:
+             return juce::ThreadPoolJob::jobNeedsRunningAgain;
+         }
+ 
+-        bool writeChocBufferToAudioFormatWriter (const choc::buffer::ChannelArrayView<float>& bufferToWrite)
++        bool writeChocBufferToAudioFormatWriter (const choc::buffer::ChannelArrayView<AudioSampleType>& bufferToWrite)
+         {
+             if (! writer->isOpen())
+                 return false;
+ 
+-            juce::AudioBuffer<float> buffer (bufferToWrite.data.channels, (int) bufferToWrite.getNumChannels(), (int) bufferToWrite.getNumFrames());
++            auto buffer = tracktion::graph::toFloatAudioBuffer (bufferToWrite);          // Tonkori: narrowed only for the file
+             return writer->appendBuffer (buffer, buffer.getNumSamples());
+         }
+ 
+@@ -607,7 +607,7 @@ private:
+         int numPreBlocks = 0;
+         int numLatencySamplesToDrop = 0;
+         int64_t samplesDone = 0, totalSamples = 0;
+-        choc::buffer::ChannelArrayBuffer<float> audioBuffer;
++        choc::buffer::ChannelArrayBuffer<AudioSampleType> audioBuffer;
+         MidiMessageArray midiBuffer;
+     };
+ 
+diff --git a/modules/tracktion_engine/model/clips/tracktion_CompManager.cpp b/modules/tracktion_engine/model/clips/tracktion_CompManager.cpp
+index 4f99094..d9f5bd7 100644
+--- a/modules/tracktion_engine/model/clips/tracktion_CompManager.cpp
++++ b/modules/tracktion_engine/model/clips/tracktion_CompManager.cpp
+@@ -1152,7 +1152,7 @@ bool WaveCompManager::renderTake (CompRenderContext& context, Edit& edit, AudioF
+     nodePlayer->setNumThreads (0);
+     nodePlayer->prepareToPlay (sampleRate, (int) blockSize);
+ 
+-    auto audioBuffer = choc::buffer::ChannelArrayBuffer<float> ((choc::buffer::ChannelCount) writer.getNumChannels(),
++    auto audioBuffer = choc::buffer::ChannelArrayBuffer<AudioSampleType> ((choc::buffer::ChannelCount) writer.getNumChannels(),
+                                                                 (choc::buffer::FrameCount) blockSize + 256);
+     MidiMessageArray midiBuffer;
+ 
+@@ -1195,9 +1195,7 @@ bool WaveCompManager::renderTake (CompRenderContext& context, Edit& edit, AudioF
+         if (job.shouldExit() || ! writer.isOpen())
+             return false;
+ 
+-        juce::AudioBuffer<float> buffer (pc.buffers.audio.data.channels,
+-                                         (int) pc.buffers.audio.getNumChannels(),
+-                                         (int) pc.buffers.audio.getNumFrames());
++        auto buffer = tracktion::graph::toFloatAudioBuffer (pc.buffers.audio);         // Tonkori: narrowed only for the file
+ 
+         if (! writer.appendBuffer (buffer, buffer.getNumSamples()))
+             break;
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h b/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h
+index 24cfe62..46ce10a 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_ChannelRemappingNode.h
+@@ -86,7 +86,7 @@ private:
+     // A copy of the input to read from: the input's output can share memory with this node's
+     // (a CombiningNode hands every node of a clip the same buffer), and accumulating into it
+     // would then add a channel to itself (Tonkori patch 0006).
+-    choc::buffer::ChannelArrayBuffer<float> inputCopy;
++    choc::buffer::ChannelArrayBuffer<AudioSampleType> inputCopy;
+ 
+     // Processor passthrough mode
+     ChannelConfiguration inputChannelConfig;
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ClickNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_ClickNode.cpp
+index 48805df..7cac09a 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ClickNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_ClickNode.cpp
+@@ -123,7 +123,7 @@ namespace
+     }
+ }
+ 
+-void ClickGenerator::processBlock (choc::buffer::ChannelArrayView<float>* destBuffer,
++void ClickGenerator::processBlock (choc::buffer::ChannelArrayView<AudioSampleType>* destBuffer,
+                                    MidiMessageArray* bufferForMidiMessages, TimeRange editTime)
+ {
+     // Use the end time here to avoid the end of blocks playing the start of a beat
+@@ -231,7 +231,7 @@ int ClickGenerator::samplesRemaining()
+     return currentSample->getNumSamples() - samplePos;
+ }
+ 
+-void ClickGenerator::render (choc::buffer::ChannelArrayView<float>& view)
++void ClickGenerator::render (choc::buffer::ChannelArrayView<AudioSampleType>& view)
+ {
+     auto todo = view.getNumFrames();
+     auto gain = edit.getClickTrackVolume();
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ClickNode.h b/modules/tracktion_engine/playback/graph/tracktion_ClickNode.h
+index 826be8a..cb71441 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ClickNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_ClickNode.h
+@@ -36,7 +36,7 @@ public:
+     void prepareToPlay (double sampleRate, TimePosition startTime);
+ 
+     /** Adds clicks to a block of audio and MIDI for a given time range. */
+-    void processBlock (choc::buffer::ChannelArrayView<float>*, MidiMessageArray*, TimeRange);
++    void processBlock (choc::buffer::ChannelArrayView<AudioSampleType>*, MidiMessageArray*, TimeRange);
+ 
+ private:
+     const Edit& edit;
+@@ -52,7 +52,7 @@ private:
+     //==============================================================================
+     bool isPlaying();
+     void trigger (juce::AudioBuffer<float>*);
+-    void render (choc::buffer::ChannelArrayView<float>&);
++    void render (choc::buffer::ChannelArrayView<AudioSampleType>&);
+     void reset();
+     int samplesRemaining();
+ 
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_CombiningNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_CombiningNode.cpp
+index 827a559..e63fd11 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_CombiningNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_CombiningNode.cpp
+@@ -53,7 +53,7 @@ struct CombiningNode::TimedNode
+     }
+ 
+     void prepareToPlay (const tracktion::graph::PlaybackInitialisationInfo& info,
+-                        choc::buffer::ChannelArrayView<float> view)
++                        choc::buffer::ChannelArrayView<AudioSampleType> view)
+     {
+         auto info2 = info;
+         info2.allocateAudioBuffer = [view] (choc::buffer::Size size) -> tracktion::graph::NodeBuffer
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_CombiningNode.h b/modules/tracktion_engine/playback/graph/tracktion_CombiningNode.h
+index f37d06f..0bde138 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_CombiningNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_CombiningNode.h
+@@ -70,7 +70,7 @@ private:
+     juce::OwnedArray<TimedNode> inputs;
+     juce::OwnedArray<juce::Array<TimedNode*>> groups;
+     std::atomic<bool> isReadyToProcessBlock { false };
+-    choc::buffer::ChannelArrayBuffer<float> tempAudioBuffer;
++    choc::buffer::ChannelArrayBuffer<AudioSampleType> tempAudioBuffer;
+     MidiMessageArray noteOffEventsToSend;
+ 
+     tracktion::graph::NodeProperties nodeProperties;
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_FadeInOutNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_FadeInOutNode.cpp
+index c0c1759..00b2507 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_FadeInOutNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_FadeInOutNode.cpp
+@@ -19,8 +19,9 @@ namespace fade_utils
+     }
+ 
+     // Tonkori patch: apply a gain table across [startAlpha, endAlpha] (same alpha stepping as AudioFadeCurve::renderBlock).
+-    inline void applyCurveTable (juce::AudioBuffer<float>& buffer, int startSample, int numSamples,
+-                                 const std::vector<float>& table, float startAlpha, float endAlpha)
++    template<typename SampleType>
++    inline void applyCurveTable (juce::AudioBuffer<SampleType>& buffer, int startSample, int numSamples,
++                                 const std::vector<float>& table, double startAlpha, double endAlpha)
+     {
+         if (numSamples <= 0 || table.size() < 2) return;
+ 
+@@ -37,14 +38,14 @@ namespace fade_utils
+                 const double pos = juce::jlimit (0.0, last, alpha * last);
+                 const auto i0 = (size_t) pos;
+                 const auto i1 = std::min (i0 + 1, table.size() - 1);
+-                const auto frac = (float) (pos - (double) i0);
+-                d[i] *= table[i0] + (table[i1] - table[i0]) * frac;
++                const auto frac = pos - (double) i0;                     // the gain in 64-bit (the table holds the curve's points)
++                d[i] *= (SampleType) ((double) table[i0] + ((double) table[i1] - (double) table[i0]) * frac);
+                 alpha += delta;
+             }
+         }
+     }
+ 
+-    inline void processSection (choc::buffer::ChannelArrayView<float> audio, TimeRange editTime,
++    inline void processSection (choc::buffer::ChannelArrayView<AudioSampleType> audio, TimeRange editTime,
+                                 TimeRange fadeIn, AudioFadeCurve::Type fadeInType,
+                                 TimeRange fadeOut, AudioFadeCurve::Type fadeOutType,
+                                 bool clearExtraSamples,
+@@ -88,13 +89,13 @@ namespace fade_utils
+                 auto buffer = tracktion::graph::toAudioBuffer (audio);
+ 
+                 if (fadeInTable != nullptr)
+-                    applyCurveTable (buffer, startSamp, endSamp - startSamp, *fadeInTable, (float) alpha1, (float) alpha2);
++                    applyCurveTable (buffer, startSamp, endSamp - startSamp, *fadeInTable, alpha1, alpha2);
+                 else
+                 AudioFadeCurve::applyCrossfadeSection (buffer,
+                                                        startSamp, endSamp - startSamp,
+                                                        fadeInType,
+-                                                       (float) alpha1,
+-                                                       (float) alpha2);
++                                                       alpha1,
++                                                       alpha2);
+             }
+         }
+         else if (clearExtraSamples && editTime.getStart() <= fadeIn.getStart())
+@@ -139,14 +140,14 @@ namespace fade_utils
+ 
+                 if (fadeOutTable != nullptr)
+                     applyCurveTable (buffer, startSamp, endSamp - startSamp, *fadeOutTable,
+-                                     juce::jlimit (0.0f, 1.0f, (float) (1.0 - alpha1)),
+-                                     juce::jlimit (0.0f, 1.0f, (float) (1.0 - alpha2)));
++                                     juce::jlimit (0.0, 1.0, 1.0 - alpha1),
++                                     juce::jlimit (0.0, 1.0, 1.0 - alpha2));
+                 else
+                 AudioFadeCurve::applyCrossfadeSection (buffer,
+                                                        startSamp, endSamp - startSamp,
+                                                        fadeOutType,
+-                                                       juce::jlimit (0.0f, 1.0f, (float) (1.0 - alpha1)),
+-                                                       juce::jlimit (0.0f, 1.0f, (float) (1.0 - alpha2)));
++                                                       juce::jlimit (0.0, 1.0, 1.0 - alpha1),
++                                                       juce::jlimit (0.0, 1.0, 1.0 - alpha2));
+             }
+         }
+         else if (clearExtraSamples && editTime.getEnd() >= fadeOut.getEnd())
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_LevelMeasurerProcessingNode.h b/modules/tracktion_engine/playback/graph/tracktion_LevelMeasurerProcessingNode.h
+index 6b45c65..d7869fc 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_LevelMeasurerProcessingNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_LevelMeasurerProcessingNode.h
+@@ -141,7 +141,7 @@ private:
+ 
+     std::shared_ptr<tracktion::graph::LatencyProcessor> latencyProcessor;
+ 
+-    choc::buffer::ChannelArrayBuffer<float> tempAudioBuffer;
++    choc::buffer::ChannelArrayBuffer<AudioSampleType> tempAudioBuffer;
+     MidiMessageArray tempMidiBuffer;
+ 
+     //==============================================================================
+@@ -152,7 +152,7 @@ private:
+         isInitialised = true;
+     }
+ 
+-    void processLevelMeasurer (LevelMeasurer& measurer, choc::buffer::ChannelArrayView<float> block, MidiMessageArray& midi)
++    void processLevelMeasurer (LevelMeasurer& measurer, choc::buffer::ChannelArrayView<AudioSampleType> block, MidiMessageArray& midi)
+     {
+         auto buffer = tracktion::graph::toAudioBuffer (block);
+         measurer.processBuffer (buffer, 0, buffer.getNumSamples());
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_LevelMeasuringNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_LevelMeasuringNode.cpp
+index b14c458..66e2c47 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_LevelMeasuringNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_LevelMeasuringNode.cpp
+@@ -47,7 +47,7 @@ void LevelMeasuringNode::process (tracktion::graph::Node::ProcessContext& pc)
+     if (sourceBuffers.audio.getNumChannels() > 0)
+     {
+         auto buffer = tracktion::graph::toAudioBuffer (sourceBuffers.audio);
+-        levelMeasurer.processBuffer (buffer, 0, buffer.getNumSamples());
++        levelMeasurer.processBuffer (buffer, 0, buffer.getNumSamples());           // 64-bit
+     }
+ 
+     levelMeasurer.processMidi (pc.buffers.midi, nullptr);
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ModifierNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_ModifierNode.cpp
+index 565e5c5..9d072a8 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ModifierNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_ModifierNode.cpp
+@@ -93,7 +93,16 @@ void ModifierNode::process (ProcessContext& pc)
+     }
+ 
+     // Setup audio buffers
+-    auto outputAudioBuffer = tracktion::graph::toAudioBuffer (outputAudioBlock);
++    // Tonkori: a modifier reads the sound to drive automation, in 32-bit: it is given a 32-bit copy of the graph's
++    // 64-bit block (what it writes back, if anything, is widened)
++    auto graphBlock = tracktion::graph::toAudioBuffer (outputAudioBlock);
++    if (narrowBlock.getNumChannels() < graphBlock.getNumChannels() || narrowBlock.getNumSamples() < graphBlock.getNumSamples())
++        narrowBlock.setSize (std::max (graphBlock.getNumChannels(), narrowBlock.getNumChannels()),
++                             std::max (graphBlock.getNumSamples(), narrowBlock.getNumSamples()), false, false, true);
++    juce::AudioBuffer<float> outputAudioBuffer (narrowBlock.getArrayOfWritePointers(), graphBlock.getNumChannels(), graphBlock.getNumSamples());
++    for (int c = 0; c < graphBlock.getNumChannels(); ++c)
++        for (int i = 0; i < graphBlock.getNumSamples(); ++i)
++            outputAudioBuffer.setSample (c, i, (float) graphBlock.getSample (c, i));
+ 
+     // Check enabled state before copying MIDI
+     bool shouldProcess = getBoolParamValue (*modifier->enabledParam);
+@@ -119,6 +128,9 @@ void ModifierNode::process (ProcessContext& pc)
+         midiMessageArray.copyFrom (inputBuffers.midi);
+         midiMessageArray.isAllNotesOff = isAllNotesOff;
+         modifier->baseClassApplyToBuffer (getPluginRenderContext (pc.referenceSampleRange, outputAudioBuffer));
++        for (int c = 0; c < graphBlock.getNumChannels(); ++c)
++            for (int i = 0; i < graphBlock.getNumSamples(); ++i)
++                graphBlock.setSample (c, i, (double) outputAudioBuffer.getSample (c, i));
+     }
+ 
+     if (clearOutputs == ClearOutputs::yes)
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_ModifierNode.h b/modules/tracktion_engine/playback/graph/tracktion_ModifierNode.h
+index 1d7e94e..faeea2f 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_ModifierNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_ModifierNode.h
+@@ -83,6 +83,7 @@ private:
+     //==============================================================================
+     void initialiseModifier (double sampleRateToUse, int blockSizeToUse);
+     PluginRenderContext getPluginRenderContext (juce::Range<int64_t>, juce::AudioBuffer<float>&);
++    juce::AudioBuffer<float> narrowBlock { 2, 1024 };     // Tonkori: the 32-bit copy a modifier reads
+ };
+ 
+ } // namespace tracktion::inline engine
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp b/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp
+index 65e69f2..9178cde 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.cpp
+@@ -334,7 +334,7 @@ bool NodeRenderContext::renderNextBlock (std::atomic<float>& progressToUpdate)
+         return maxSrc;
+     }();
+     const int graphBufferChans = needsChannelRemap ? juce::jmax (maxSourceChan, numOutputChans) : numOutputChans;
+-    juce::AudioBuffer<float> renderingBuffer (graphBufferChans, bufferSize);
++    juce::AudioBuffer<AudioSampleType> renderingBuffer (graphBufferChans, bufferSize);     // Tonkori: the mix in 64-bit
+     renderingBuffer.clear();
+     midiBuffer.clear();
+ 
+@@ -347,12 +347,12 @@ bool NodeRenderContext::renderNextBlock (std::atomic<float>& progressToUpdate)
+     // Remap channels from graph order to requested output order
+     if (needsChannelRemap)
+     {
+-        juce::AudioBuffer<float> remappedBuffer (numOutputChans, (int) numFrames);
++        juce::AudioBuffer<AudioSampleType> remappedBuffer (numOutputChans, (int) numFrames);
+         remappedBuffer.clear();
+ 
+         for (const auto& entry : outputChannelMap.entries)
+             if (entry.source < graphBufferChans && entry.dest < numOutputChans)
+-                remappedBuffer.addFrom (entry.dest, 0, renderingBuffer, entry.source, 0, (int) numFrames, entry.gain);
++                remappedBuffer.addFrom (entry.dest, 0, renderingBuffer, entry.source, 0, (int) numFrames, (AudioSampleType) entry.gain);
+ 
+         // Copy remapped data back into renderingBuffer (resized to output channel count)
+         renderingBuffer.setSize (numOutputChans, (int) numFrames, false, false, true);
+@@ -443,33 +443,45 @@ bool NodeRenderContext::renderNextBlock (std::atomic<float>& progressToUpdate)
+ }
+ 
+ //==============================================================================
+-NodeRenderContext::WriteResult NodeRenderContext::writeAudioBlock (choc::buffer::ChannelArrayView<float> block)
++NodeRenderContext::WriteResult NodeRenderContext::writeAudioBlock (choc::buffer::ChannelArrayView<AudioSampleType> block)
+ {
+     CRASH_TRACER
+     // Prepare buffer to use
+     auto blockSizeSamples = (int) block.getNumFrames();
+ 
+-    juce::AudioBuffer<float> buffer (block.data.channels, numOutputChans, blockSizeSamples);
++    juce::AudioBuffer<AudioSampleType> mix (block.data.channels, numOutputChans, blockSizeSamples);
+ 
+-    // Apply dithering and mag/rms analysis
++    // Apply dithering and mag/rms analysis (Tonkori: on the 64-bit mix, before it is narrowed to the file)
+     if (r.ditheringEnabled && r.bitDepth < 32)
+-        ditherers.apply (buffer, blockSizeSamples);
++        ditherers.apply (mix, blockSizeSamples);
+ 
+-    auto mag = buffer.getMagnitude (0, blockSizeSamples);
++    auto mag = (float) mix.getMagnitude (0, blockSizeSamples);
+     peak = juce::jmax (peak, mag);
+ 
+     if (! hasStartedSavingToFile)
+         hasStartedSavingToFile = (mag > 0.0f);
+ 
+-    for (int i = buffer.getNumChannels(); --i >= 0;)
++    for (int i = mix.getNumChannels(); --i >= 0;)
+     {
+-        rmsTotal += buffer.getRMSLevel (i, 0, blockSizeSamples);
++        rmsTotal += mix.getRMSLevel (i, 0, blockSizeSamples);
+         ++rmsNumSamps;
+     }
+ 
+     if (! hasStartedSavingToFile)
+         samplesTrimmed += blockSizeSamples;
+ 
++    // Tonkori: the one narrowing of an export, where the 64-bit mix meets the file (its writer takes 32-bit; a
++    // 16- or 24-bit file was dithered above)
++    if (fileBlock.getNumChannels() < numOutputChans || fileBlock.getNumSamples() < blockSizeSamples)
++        fileBlock.setSize (std::max (numOutputChans, fileBlock.getNumChannels()), std::max (blockSizeSamples, fileBlock.getNumSamples()), false, false, true);
++    juce::AudioBuffer<float> buffer (fileBlock.getArrayOfWritePointers(), numOutputChans, blockSizeSamples);
++    for (int c = 0; c < numOutputChans; ++c)
++    {
++        const auto* src = mix.getReadPointer (c);
++        auto* dst = buffer.getWritePointer (c);
++        for (int i = 0; i < blockSizeSamples; ++i) dst[i] = (float) src[i];
++    }
++
+     // Update thumbnail source
+     if (sourceToUpdate != nullptr && blockSizeSamples > 0)
+         sourceToUpdate->addBlock (numSamplesWrittenToSource, buffer, 0, blockSizeSamples);
+@@ -547,7 +559,7 @@ juce::String NodeRenderContext::renderMidi (Renderer::RenderTask& owner,
+     // Then render the blocks
+     auto currentTempoPosition = createPosition (r.edit->tempoSequence);
+ 
+-    juce::AudioBuffer<float> renderingBuffer (2, samplesPerBlock + 256);
++    juce::AudioBuffer<AudioSampleType> renderingBuffer (2, samplesPerBlock + 256);
+     tracktion::engine::MidiMessageArray blockMidiBuffer;
+     juce::MidiMessageSequence outputSequence;
+ 
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.h b/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.h
+index e50c550..5e43e74 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_NodeRenderContext.h
+@@ -61,7 +61,8 @@ private:
+                 d.reset (bitDepth);
+         }
+ 
+-        void apply (juce::AudioBuffer<float>& buffer, int numSamples)
++        template<typename SampleType>
++        void apply (juce::AudioBuffer<SampleType>& buffer, int numSamples)
+         {
+             auto numChannels = buffer.getNumChannels();
+ 
+@@ -98,6 +99,7 @@ private:
+     MidiMessageArray midiBuffer;
+ 
+     const float thresholdForStopping { dbToGain (-70.0f) };
++    juce::AudioBuffer<float> fileBlock { 2, 1024 };     // Tonkori: the 32-bit block written to the file
+     TimeDuration blockLength;
+     int numPreRenderBlocks = 0;
+     int numLatencySamplesToDrop = 0;
+@@ -130,7 +132,7 @@ private:
+         failed
+     };
+ 
+-    WriteResult writeAudioBlock (choc::buffer::ChannelArrayView<float>);
++    WriteResult writeAudioBlock (choc::buffer::ChannelArrayView<AudioSampleType>);
+ };
+ 
+ } // namespace tracktion::inline engine
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_PluginNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_PluginNode.cpp
+index 2f55d8c..f4c4c2e 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_PluginNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_PluginNode.cpp
+@@ -249,10 +249,40 @@ void PluginNode::process (ProcessContext& pc)
+                                                  inputMidiIter->mpeSourceID);
+             }
+ 
+-            // Process the plugin
+-            plugin->applyToBufferWithAutomation (getPluginRenderContext ({ blockTimeRange.getStart() + toDuration (subBlockTimeRange.getStart()),
+-                                                                           blockTimeRange.getStart() + toDuration (subBlockTimeRange.getEnd()) },
+-                                                                         outputAudioBuffer));
++            // Process the plugin. Tonkori: in the graph's 64-bit if it takes it; otherwise on a 32-bit copy of the block,
++            // widened back into the graph's block afterwards (the one rounding such a plugin adds)
++            const TimeRange subBlockEditTime { blockTimeRange.getStart() + toDuration (subBlockTimeRange.getStart()),
++                                               blockTimeRange.getStart() + toDuration (subBlockTimeRange.getEnd()) };
++
++            if (plugin->takesDoubleBuffers())
++            {
++                plugin->applyToBufferWithAutomation (getPluginRenderContext (subBlockEditTime, outputAudioBuffer));
++            }
++            else
++            {
++                const int nch = outputAudioBuffer.getNumChannels(), ns = outputAudioBuffer.getNumSamples();
++
++                if (narrowBlock.getNumChannels() < nch || narrowBlock.getNumSamples() < ns)
++                    narrowBlock.setSize (std::max (nch, narrowBlock.getNumChannels()), std::max (ns, narrowBlock.getNumSamples()), false, false, true);
++
++                juce::AudioBuffer<float> narrow (narrowBlock.getArrayOfWritePointers(), nch, ns);
++
++                for (int c = 0; c < nch; ++c)
++                {
++                    const double* src = outputAudioBuffer.getReadPointer (c);
++                    float* dst = narrow.getWritePointer (c);
++                    for (int i = 0; i < ns; ++i) dst[i] = (float) src[i];
++                }
++
++                plugin->applyToBufferWithAutomation (getPluginRenderContext (subBlockEditTime, narrow));
++
++                for (int c = 0; c < nch; ++c)
++                {
++                    const float* src = narrow.getReadPointer (c);
++                    double* dst = outputAudioBuffer.getWritePointer (c);
++                    for (int i = 0; i < ns; ++i) dst[i] = (double) src[i];
++                }
++            }
+ 
+             // Then copy the buffers to the outputs
+             if (subBlockNum == 0)
+@@ -325,6 +355,18 @@ PluginRenderContext PluginNode::getPluginRenderContext (TimeRange editTime, juce
+              isRendering, canProcessBypassed };
+ }
+ 
++PluginRenderContext PluginNode::getPluginRenderContext (TimeRange editTime, juce::AudioBuffer<double>& destBuffer)
++{
++    PluginRenderContext rc { nullptr,
++                             0, destBuffer.getNumSamples(),
++                             &midiMessageArray, 0.0,
++                             editTime + automationAdjustmentTime,
++                             playHeadState.playHead.isPlaying(), playHeadState.playHead.isUserDragging(),
++                             isRendering, canProcessBypassed };
++    rc.destBufferDouble = &destBuffer;
++    return rc;
++}
++
+ void PluginNode::replaceLatencyProcessorIfPossible (NodeGraph* nodeGraphToReplace)
+ {
+     if (nodeGraphToReplace == nullptr)
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_PluginNode.h b/modules/tracktion_engine/playback/graph/tracktion_PluginNode.h
+index 9000b7e..7c32f32 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_PluginNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_PluginNode.h
+@@ -80,6 +80,10 @@ private:
+     //==============================================================================
+     void initialisePlugin (double sampleRateToUse, int blockSizeToUse);
+     PluginRenderContext getPluginRenderContext (TimeRange, juce::AudioBuffer<float>&);
++    PluginRenderContext getPluginRenderContext (TimeRange, juce::AudioBuffer<double>&);
++
++    // Tonkori: a plugin that takes only 32-bit gets its block here, and gives it back to the graph's 64-bit block
++    juce::AudioBuffer<float> narrowBlock { 2, 1024 };
+     void replaceLatencyProcessorIfPossible (NodeGraph*);
+ };
+ 
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_RackNode.h b/modules/tracktion_engine/playback/graph/tracktion_RackNode.h
+index e60ad81..6a5d1cf 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_RackNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_RackNode.h
+@@ -50,7 +50,7 @@ struct InputProvider
+     }
+ 
+     choc::buffer::ChannelCount numChannels = 0;
+-    choc::buffer::ChannelArrayView<float> audio;
++    choc::buffer::ChannelArrayView<AudioSampleType> audio;
+     tracktion::engine::MidiMessageArray midi;
+ 
+     tracktion::engine::PluginRenderContext* context = nullptr;
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_SpeedRampWaveNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_SpeedRampWaveNode.cpp
+index a9012a7..5e21bc1 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_SpeedRampWaveNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_SpeedRampWaveNode.cpp
+@@ -17,7 +17,7 @@ struct SpeedRampWaveNode::PerChannelState
+ {
+     PerChannelState()    { resampler.reset(); }
+ 
+-    juce::LagrangeInterpolator resampler;
++    LagrangeInterpolator64 resampler;
+     float lastSample = 0;
+     bool resamplerNeedsPriming = true;
+ };
+@@ -207,10 +207,10 @@ void SpeedRampWaveNode::processSection (ProcessContext& pc, juce::Range<int64_t>
+     // The resampler's output lags its input by its base latency, so read that many extra
+     // frames and feed the resampler from that far in. After a reset, the skipped frames
+     // prime its history so the first output frame lines up with fileStart
+-    constexpr int resamplerLatency = static_cast<int> (juce::LagrangeInterpolator::getBaseLatency());
++    constexpr int resamplerLatency = static_cast<int> (LagrangeInterpolator64::getBaseLatency());
+     const auto numFileSamplesToRead = numFileSamples + resamplerLatency + 2;
+ 
+-    AudioScratchBuffer fileData ((int) numChannels, numFileSamplesToRead);
++    AudioScratchBuffer64 fileData ((int) numChannels, numFileSamplesToRead);
+ 
+     uint32_t lastSampleFadeLength = 0;
+ 
+@@ -231,18 +231,21 @@ void SpeedRampWaveNode::processSection (ProcessContext& pc, juce::Range<int64_t>
+         }
+     }
+ 
+-    float gains[2];
++    float gainsF[2];
+ 
+     // For stereo, use the pan, otherwise ignore it
+     if (numChannels == 2)
+-        clipLevel.getLeftAndRightGains (gains[0], gains[1]);
++        clipLevel.getLeftAndRightGains (gainsF[0], gainsF[1]);
+     else
+-        gains[0] = gains[1] = clipLevel.getGainIncludingMute();
++        gainsF[0] = gainsF[1] = clipLevel.getGainIncludingMute();
++
++    // Tonkori: the clip's gain applied in 64-bit
++    double gains[2] = { (double) gainsF[0], (double) gainsF[1] };
+ 
+     if (getPlayHead().isUserDragging())
+     {
+-        gains[0] *= 0.4f;
+-        gains[1] *= 0.4f;
++        gains[0] *= 0.4;
++        gains[1] *= 0.4;
+     }
+ 
+     auto ratio = numFileSamples / (double) numSamples;
+@@ -263,7 +266,7 @@ void SpeedRampWaveNode::processSection (ProcessContext& pc, juce::Range<int64_t>
+ 
+             if (std::exchange (state.resamplerNeedsPriming, false))
+             {
+-                float discarded[resamplerLatency];
++                double discarded[resamplerLatency];
+                 state.resampler.process (1.0, src, discarded, resamplerLatency);
+             }
+ 
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_TimedMutingNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_TimedMutingNode.cpp
+index 1daaf97..cc149ab 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_TimedMutingNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_TimedMutingNode.cpp
+@@ -71,7 +71,7 @@ void TimedMutingNode::process (ProcessContext& pc)
+     processSection (destAudioBlock, tracktion::timeRangeFromSamples (timelineRange, sampleRate));
+ }
+ 
+-void TimedMutingNode::processSection (choc::buffer::ChannelArrayView<float> view, TimeRange editTime)
++void TimedMutingNode::processSection (choc::buffer::ChannelArrayView<AudioSampleType> view, TimeRange editTime)
+ {
+     for (auto r : muteTimes)
+     {
+@@ -109,7 +109,7 @@ void TimedMutingNode::processSection (choc::buffer::ChannelArrayView<float> view
+     }
+ }
+ 
+-void TimedMutingNode::muteSection (choc::buffer::ChannelArrayView<float> block, int64_t startSample, int64_t numSamples)
++void TimedMutingNode::muteSection (choc::buffer::ChannelArrayView<AudioSampleType> block, int64_t startSample, int64_t numSamples)
+ {
+     if (numSamples > 0)
+         block.getFrameRange ({ (choc::buffer::FrameCount) startSample,
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_TimedMutingNode.h b/modules/tracktion_engine/playback/graph/tracktion_TimedMutingNode.h
+index ff4d233..234fb81 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_TimedMutingNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_TimedMutingNode.h
+@@ -37,8 +37,8 @@ private:
+     double sampleRate = 44100.0;
+ 
+     //==============================================================================
+-    void processSection (choc::buffer::ChannelArrayView<float>, TimeRange);
+-    void muteSection (choc::buffer::ChannelArrayView<float>, int64_t startSample, int64_t numSamples);
++    void processSection (choc::buffer::ChannelArrayView<AudioSampleType>, TimeRange);
++    void muteSection (choc::buffer::ChannelArrayView<AudioSampleType>, int64_t startSample, int64_t numSamples);
+ };
+ 
+ } // namespace tracktion::inline engine
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.cpp
+index eb32318..6dba394 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.cpp
+@@ -180,7 +180,7 @@ void TrackMutingNode::process (ProcessContext& pc)
+ }
+ 
+ //==============================================================================
+-void TrackMutingNode::rampBlock (choc::buffer::ChannelArrayView<float> view, float start, float end)
++void TrackMutingNode::rampBlock (choc::buffer::ChannelArrayView<AudioSampleType> view, float start, float end)
+ {
+     if (view.getNumChannels() == 0)
+         return;
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.h b/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.h
+index 749d8d1..50fa0f2 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_TrackMutingNode.h
+@@ -101,7 +101,7 @@ private:
+     bool canUseSourceBuffers = false;
+ 
+     //==============================================================================
+-    void rampBlock (choc::buffer::ChannelArrayView<float>, float start, float end);
++    void rampBlock (choc::buffer::ChannelArrayView<AudioSampleType>, float start, float end);
+     void sendAllNotesOffIfDesired (MidiMessageArray&);
+ };
+ 
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_TrackWaveInputDeviceNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_TrackWaveInputDeviceNode.cpp
+index 3e3f8f0..bc025e7 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_TrackWaveInputDeviceNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_TrackWaveInputDeviceNode.cpp
+@@ -69,8 +69,17 @@ void TrackWaveInputDeviceNode::process (ProcessContext& pc)
+     if (auto numChans = sourceBuffers.audio.getNumChannels())
+     {
+         const auto streamPos = TimePosition::fromSamples (getReferenceSampleRange().getStart(), sampleRate);
+-        waveInputDevice.consumeNextAudioBlock (sourceBuffers.audio.data.channels, (int) numChans,
+-                                               (int) sourceBuffers.audio.getNumFrames(),
++        // Tonkori: the recorder takes 32-bit (what it writes is a file): the graph's 64-bit block is narrowed for it
++        const int n = (int) sourceBuffers.audio.getNumFrames();
++        if (recordBlock.getNumChannels() < (int) numChans || recordBlock.getNumSamples() < n)
++            recordBlock.setSize (std::max ((int) numChans, recordBlock.getNumChannels()), std::max (n, recordBlock.getNumSamples()), false, false, true);
++        for (choc::buffer::ChannelCount c = 0; c < numChans; ++c)
++        {
++            const auto* src = sourceBuffers.audio.getChannel (c).data.data;
++            auto* dst = recordBlock.getWritePointer ((int) c);
++            for (int i = 0; i < n; ++i) dst[i] = (float) src[i];
++        }
++        waveInputDevice.consumeNextAudioBlock (recordBlock.getArrayOfReadPointers(), (int) numChans, n,
+                                                (streamPos + offset).inSeconds());
+     }
+ }
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_TrackWaveInputDeviceNode.h b/modules/tracktion_engine/playback/graph/tracktion_TrackWaveInputDeviceNode.h
+index cd434fd..49ea5ca 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_TrackWaveInputDeviceNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_TrackWaveInputDeviceNode.h
+@@ -31,6 +31,7 @@ private:
+     std::unique_ptr<Node> input;
+     double sampleRate = 44100.0;
+     TimeDuration offset;
++    juce::AudioBuffer<float> recordBlock { 2, 1024 };     // Tonkori: the 32-bit block the recorder writes
+     const bool copyInputsToOutputs = false;
+ };
+ 
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveInputDeviceNode.h b/modules/tracktion_engine/playback/graph/tracktion_WaveInputDeviceNode.h
+index 2c8bded..15fc253 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_WaveInputDeviceNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_WaveInputDeviceNode.h
+@@ -26,7 +26,7 @@ public:
+     bool isReadyToProcess() override;
+     void process (ProcessContext&) override;
+ 
+-    void acceptInputBuffer (choc::buffer::ChannelArrayView<float>) override;
++    void acceptInputBuffer (choc::buffer::ChannelArrayView<float>) override;           // the device's 32-bit input, widened into the FIFO
+ 
+ private:
+     //==============================================================================
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+index 3e6c9bc..ecd6e2d 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+@@ -18,7 +18,7 @@ namespace tracktion::inline engine {
+ //==============================================================================
+ namespace utils
+ {
+-    inline void zeroSamplesOutsideClipRange (choc::buffer::ChannelArrayView<float> buffer,
++    inline void zeroSamplesOutsideClipRange (choc::buffer::ChannelArrayView<AudioSampleType> buffer,
+                                              BeatRange editBeatRange,
+                                              BeatRange clipBeatRange)
+     {
+@@ -70,6 +70,32 @@ namespace utils
+ 
+ //==============================================================================
+ //==============================================================================
++//==============================================================================
++// Tonkori: where a clip's sound passes through 32-bit code (the time-stretchers), the graph's 64-bit samples are
++// narrowed into a 32-bit block and widened back out of it.
++namespace precision
++{
++    inline void narrow (juce::AudioBuffer<float>& dst, const choc::buffer::ChannelArrayView<AudioSampleType>& src)
++    {
++        for (choc::buffer::ChannelCount c = 0; c < src.getNumChannels() && (int) c < dst.getNumChannels(); ++c)
++        {
++            const auto* s = src.getChannel (c).data.data;
++            auto* d = dst.getWritePointer ((int) c);
++            for (choc::buffer::FrameCount i = 0; i < src.getNumFrames() && (int) i < dst.getNumSamples(); ++i) d[i] = (float) s[i];
++        }
++    }
++
++    inline void widen (const choc::buffer::ChannelArrayView<AudioSampleType>& dst, const juce::AudioBuffer<float>& src)
++    {
++        for (choc::buffer::ChannelCount c = 0; c < dst.getNumChannels() && (int) c < src.getNumChannels(); ++c)
++        {
++            const auto* s = src.getReadPointer ((int) c);
++            auto* d = dst.getChannel (c).data.data;
++            for (choc::buffer::FrameCount i = 0; i < dst.getNumFrames() && (int) i < src.getNumSamples(); ++i) d[i] = (double) s[i];
++        }
++    }
++}
++
+ class AudioFileCacheReader final    : public AudioReader
+ {
+ public:
+@@ -114,17 +140,25 @@ public:
+         return reader->getSampleRate();
+     }
+ 
+-    bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
++    bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+-        auto buffer = toAudioBuffer (destBuffer);
+-        return reader->readSamples ((int) destBuffer.getNumFrames(),
+-                                    buffer,
+-                                    destChannelConfig,
+-                                    0,
+-                                    sourceChannelConfig,
+-                                    timeoutMs);
++        // the cache holds the file's samples as 32-bit floats (a 16- or 24-bit file, or a 32-bit float one, exactly);
++        // they are read into a 32-bit block and widened, exactly, into the graph's 64-bit one
++        const int n = (int) destBuffer.getNumFrames(), ch = (int) destBuffer.getNumChannels();
++        if (fileBlock.getNumChannels() < ch || fileBlock.getNumSamples() < n)
++            fileBlock.setSize (std::max (ch, fileBlock.getNumChannels()), std::max (n, fileBlock.getNumSamples()), false, false, true);
++        juce::AudioBuffer<float> block (fileBlock.getArrayOfWritePointers(), ch, n);
++        const bool ok = reader->readSamples (n, block, destChannelConfig, 0, sourceChannelConfig, timeoutMs);
++        for (int c = 0; c < ch; ++c)
++        {
++            const float* src = block.getReadPointer (c);
++            double* dst = destBuffer.getChannel ((choc::buffer::ChannelCount) c).data.data;
++            for (int i = 0; i < n; ++i) dst[i] = (double) src[i];
++        }
++        return ok;
+     }
+ 
++    juce::AudioBuffer<float> fileBlock { 2, 8192 };
+     AudioFileCache::Reader::Ptr reader;
+     int timeoutMs;
+     const ChannelConfiguration destChannelConfig;
+@@ -148,7 +182,7 @@ public:
+     void reset() override                                   { source->reset(); }
+     double getSampleRate() override                         { return source->getSampleRate(); }
+ 
+-    bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
++    bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+         return source->readSamples (destBuffer);
+     }
+@@ -191,7 +225,7 @@ public:
+         setPosition (toSamples (t, getSampleRate()));
+     }
+ 
+-    bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
++    bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+         using choc::buffer::FrameCount;
+ 
+@@ -317,7 +351,7 @@ public:
+         return destSampleRate;
+     }
+ 
+-    bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
++    bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+         using namespace choc::buffer;
+         const auto numChannels = destBuffer.getNumChannels();
+@@ -330,13 +364,13 @@ public:
+ 
+         if (std::exchange (hasBeenReset, false))
+         {
+-            constexpr auto baseLatencyNumSamples = static_cast<FrameCount> (juce::LagrangeInterpolator::getBaseLatency());
++            constexpr auto baseLatencyNumSamples = static_cast<FrameCount> (LagrangeInterpolator64::getBaseLatency());
+             timeSourceIsAheadDueToLatency = TimeDuration::fromSamples (baseLatencyNumSamples, destSampleRate);
+             const auto modifiedNumSourceFramesToRead = numSourceFramesToRead + static_cast<int> (baseLatencyNumSamples);
+             const auto numFramesToDrop = static_cast<FrameCount> (std::lround (baseLatencyNumSamples / ratio));
+             const auto modifiedNumDestFrames = numDestFrames + numFramesToDrop;
+ 
+-            AudioScratchBuffer destDataScratch ((int) numChannels, static_cast<int> (modifiedNumDestFrames));
++            AudioScratchBuffer64 destDataScratch ((int) numChannels, static_cast<int> (modifiedNumDestFrames));
+             auto destScratchView = toBufferView (destDataScratch.buffer);
+             destScratchView.clear();
+ 
+@@ -356,20 +390,20 @@ public:
+     const double sourceSampleRate { source->getSampleRate() };
+     const double sampleRatio { sourceSampleRate / destSampleRate  };
+     double speedRatio = 1.0;
+-    std::vector<juce::LagrangeInterpolator> resamplers;
++    std::vector<LagrangeInterpolator64> resamplers;
+     float gains[2] = { 1.0f, 1.0f };
+     TimeDuration timeSourceIsAheadDueToLatency;
+     bool hasBeenReset = true;
+ 
+-    static bool readResampling (choc::buffer::ChannelArrayView<float> destBuffer,
++    static bool readResampling (choc::buffer::ChannelArrayView<AudioSampleType> destBuffer,
+                                 AudioReader& sourceReader, int numSourceFramesToRead,
+-                                std::vector<juce::LagrangeInterpolator>& resamplers_,
++                                std::vector<LagrangeInterpolator64>& resamplers_,
+                                 const std::array<float, 2> gains)
+     {
+         const auto numChannels = destBuffer.getNumChannels();
+         const auto numDestFrames = destBuffer.getNumFrames();
+ 
+-        AudioScratchBuffer fileData ((int) numChannels, numSourceFramesToRead);
++        AudioScratchBuffer64 fileData ((int) numChannels, numSourceFramesToRead);
+         auto fileDataView = toBufferView (fileData.buffer);
+         const bool ok = sourceReader.readSamples (fileDataView);
+ 
+@@ -473,7 +507,7 @@ public:
+     {
+     }
+ 
+-    bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
++    bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+         const auto numFramesToDo = destBuffer.getNumFrames();
+         choc::buffer::FrameCount startFrame = 0;
+@@ -512,7 +546,9 @@ public:
+ 
+     src::SRC_STATE* src_state = nullptr;
+ 
+-    choc::buffer::ChannelArrayBuffer<float> scratchBuffer                   { choc::buffer::createChannelArrayBuffer (numChannels, chunkSize, [] { return 0.0f; }) };
++    // libsamplerate's sinc converters work in 32-bit: the graph's 64-bit samples are narrowed into them and widened
++    // out of them (Tonkori: the one 32-bit step left in a clip's playback, and only with a sinc resampling quality)
++    choc::buffer::ChannelArrayBuffer<AudioSampleType> scratchBuffer                   { choc::buffer::createChannelArrayBuffer (numChannels, chunkSize, [] { return AudioSampleType(); }) };
+     choc::buffer::InterleavedBuffer<float> interleavedInputScratchBuffer    { choc::buffer::createInterleavedBuffer (numChannels, chunkSize, [] { return 0.0f; }) };
+     choc::buffer::InterleavedBuffer<float> interleavedOutputScratchBuffer   { interleavedInputScratchBuffer };
+ 
+@@ -550,7 +586,7 @@ public:
+         return static_cast<long> (numFramesToRead);
+     }
+ 
+-    bool readChunk (const choc::buffer::ChannelArrayView<float>& destBuffer)
++    bool readChunk (const choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer)
+     {
+         assert (destBuffer.getNumFrames() > 0);
+         assert (destBuffer.getNumFrames() <= chunkSize);
+@@ -669,7 +705,7 @@ public:
+         assert (ok);
+     }
+ 
+-    bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
++    bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+         assert (numChannels == (int) destBuffer.getNumChannels());
+         const auto numFramesToDo = destBuffer.getNumFrames();
+@@ -679,8 +715,9 @@ public:
+             // If there are enough output samples in the fifo, read them out
+             if (outputFifo.getNumReady() >= int (numFramesToDo))
+             {
+-                auto destAudioBuffer = toAudioBuffer (destBuffer);
+-                outputFifo.read (destAudioBuffer, 0);
++                AudioScratchBuffer stretched (numChannels, (int) numFramesToDo);        // the stretcher's 32-bit output
++                outputFifo.read (stretched.buffer, 0);
++                precision::widen (destBuffer, stretched.buffer);
+                 break;
+             }
+ 
+@@ -712,14 +749,16 @@ public:
+ 
+         if (numThisTime > 0)
+         {
+-            AudioScratchBuffer scratchBuffer (numChannels, numThisTime);
++            AudioScratchBuffer64 scratchBuffer (numChannels, numThisTime);
+             scratchBuffer.buffer.clear();
+             auto scratchView = toBufferView (scratchBuffer.buffer);
+ 
+             if (! source->readSamples (scratchView))
+                 return false;
+ 
+-            inputFifo.write (scratchBuffer.buffer);
++            AudioScratchBuffer narrowed (numChannels, numThisTime);                     // into the stretcher's 32-bit
++            precision::narrow (narrowed.buffer, scratchView);
++            inputFifo.write (narrowed.buffer);
+         }
+ 
+         // N.B. processData only ever writes up to chunkSize frames to the output FIFO
+@@ -841,7 +880,7 @@ public:
+         assert (ok);
+     }
+ 
+-    bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
++    bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+         assert (numChannels == (int) destBuffer.getNumChannels());
+         const auto numFramesToDo = static_cast<int> (destBuffer.getNumFrames());
+@@ -858,8 +897,9 @@ public:
+ 
+             // Read the number of samples we need
+             {
+-                auto destAudioBuffer = toAudioBuffer (destBuffer.getFrameRange (createFrameRange (startFrame, startFrame + maxNumFramesThisTime)));
+-                const int numRead = timeStretcher.popData (destAudioBuffer.getArrayOfWritePointers(), maxNumFramesThisTime);
++                auto destRange = destBuffer.getFrameRange (createFrameRange (startFrame, startFrame + maxNumFramesThisTime));
++                AudioScratchBuffer stretched (numChannels, maxNumFramesThisTime);         // the stretcher's 32-bit output
++                const int numRead = timeStretcher.popData (stretched.buffer.getArrayOfWritePointers(), maxNumFramesThisTime);
+ 
+                 if (numRead == 0)
+                 {
+@@ -867,6 +907,7 @@ public:
+                     return false;
+                 }
+ 
++                precision::widen (destRange.getStart ((choc::buffer::FrameCount) numRead), stretched.buffer);
+                 startFrame += numRead;
+                 numFramesLeft -= numRead;
+             }
+@@ -898,14 +939,16 @@ public:
+             return true;
+ 
+         // Read samples from source and push to stretcher if capacity
+-        AudioScratchBuffer scratchBuffer (numChannels, numSourceFrames);
++        AudioScratchBuffer64 scratchBuffer (numChannels, numSourceFrames);
+         scratchBuffer.buffer.clear();
+         auto scratchView = toBufferView (scratchBuffer.buffer);
+ 
+         if (! source->readSamples (scratchView))
+             return false;
+ 
+-        return timeStretcher.pushData (scratchBuffer.buffer.getArrayOfReadPointers(), numSourceFrames) == numSourceFrames;
++        AudioScratchBuffer narrowed (numChannels, numSourceFrames);                     // into the stretcher's 32-bit
++        precision::narrow (narrowed.buffer, scratchView);
++        return timeStretcher.pushData (narrowed.buffer.getArrayOfReadPointers(), numSourceFrames) == numSourceFrames;
+     }
+ 
+     // Pre-feeds real audio into the stretcher and discards initial output
+@@ -1031,7 +1074,7 @@ public:
+         setSourcePosition (t);
+     }
+ 
+-    bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
++    bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+         const auto unwarpedStartTime = TimePosition::fromSamples (readPosition, getSampleRate());
+         const auto ratio = warpTime (map, unwarpedStartTime).stretchRatio;
+@@ -1088,7 +1131,7 @@ public:
+         key = newKey;
+     }
+ 
+-    bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
++    bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+         if (syncToKey)
+         {
+@@ -1142,7 +1185,7 @@ public:
+     }
+ 
+     bool read (TimeRange tr,
+-               choc::buffer::ChannelArrayView<float>& destBuffer,
++               choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer,
+                TimeDuration editDuration,
+                bool isContiguous,
+                double playbackSpeedRatio)
+@@ -1189,7 +1232,7 @@ public:
+     }
+ 
+     bool read (TimeRange editTimeRange,
+-               choc::buffer::ChannelArrayView<float>& destBuffer,
++               choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer,
+                TimeDuration editDuration,
+                bool isContiguous,
+                double playbackSpeedRatio)
+@@ -1234,7 +1277,7 @@ public:
+     void reset() override                                   { source->reset(); }
+     double getSampleRate() override                         { return source->getSampleRate(); }
+ 
+-    bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
++    bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+         assert (false && "Use the other read method that takes a time range");
+         return source->readSamples (destBuffer);
+@@ -1268,7 +1311,7 @@ public:
+     }
+ 
+     bool read (BeatRange br,
+-               choc::buffer::ChannelArrayView<float>& destBuffer,
++               choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer,
+                TimeDuration editDuration,
+                bool isContiguous,
+                double playbackSpeedRatio)
+@@ -1286,7 +1329,7 @@ public:
+     void reset() override                                   { source->reset(); }
+     double getSampleRate() override                         { return source->getSampleRate(); }
+ 
+-    bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
++    bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+         return source->readSamples (destBuffer);
+     }
+@@ -1299,7 +1342,7 @@ private:
+     tempo::Sequence::Position sourceSequencePosition;
+ 
+     bool readLoopedBeatRange (BeatRange br,
+-                              choc::buffer::ChannelArrayView<float>& destBuffer,
++                              choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer,
+                               TimeDuration editDuration,
+                               bool isContiguous,
+                               double playbackSpeedRatio)
+@@ -1340,7 +1383,7 @@ private:
+     }
+ 
+     bool readBeatRange (BeatRange br,
+-                        choc::buffer::ChannelArrayView<float>& destBuffer,
++                        choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer,
+                         TimeDuration editDuration,
+                         bool isContiguous,
+                         double playbackSpeedRatio)
+@@ -1373,7 +1416,7 @@ public:
+     }
+ 
+     bool read (BeatRange editBeatRange,
+-               choc::buffer::ChannelArrayView<float>& destBuffer,
++               choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer,
+                TimeDuration editDuration,
+                bool isContiguous,
+                double playbackSpeedRatio)
+@@ -1393,7 +1436,7 @@ public:
+     void reset() override                                   { source->reset(); }
+     double getSampleRate() override                         { return source->getSampleRate(); }
+ 
+-    bool readSamples (choc::buffer::ChannelArrayView<float>& destBuffer) override
++    bool readSamples (choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer) override
+     {
+         jassertfalse;
+         return source->readSamples (destBuffer);
+@@ -1429,7 +1472,7 @@ public:
+ 
+     bool read (BeatRange editBeatRange,
+                TimeRange editTimeRange,
+-               choc::buffer::ChannelArrayView<float>& destBuffer,
++               choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer,
+                bool isContiguous,
+                double playbackSpeedRatio)
+     {
+@@ -1462,7 +1505,7 @@ public:
+     {
+         for (int i = (int) getNumChannels(); --i >= 0;)
+         {
+-            resamplers.emplace_back (juce::LagrangeInterpolator());
++            resamplers.emplace_back (LagrangeInterpolator64());
+             resamplers.back().reset();
+         }
+     }
+@@ -1477,7 +1520,7 @@ public:
+ 
+     bool read (BeatRange editBeatRange,
+                TimeRange editTimeRange,
+-               choc::buffer::ChannelArrayView<float>& destBuffer,
++               choc::buffer::ChannelArrayView<AudioSampleType>& destBuffer,
+                bool isContiguous,
+                double playbackSpeedRatio)
+     {
+@@ -1496,7 +1539,7 @@ public:
+ 
+         const auto numFrames = destBuffer.getNumFrames();
+         const int numSourceFramesToRead = static_cast<int> ((numFrames * ratio) + 0.5);
+-        AudioScratchBuffer sourceData ((int) numChannels, numSourceFramesToRead);
++        AudioScratchBuffer64 sourceData ((int) numChannels, numSourceFramesToRead);
+         auto sourceDataView = toBufferView (sourceData.buffer);
+         sourceDataView.clear();
+         const bool ok = reader->read (editBeatRange, editTimeRange, sourceDataView, isContiguous, playbackSpeedRatio);
+@@ -1527,7 +1570,7 @@ private:
+ 
+     SpeedFadeDescription fadeDesc;
+     std::optional<tempo::Sequence::Position> tempoPosition;
+-    std::vector<juce::LagrangeInterpolator> resamplers;
++    std::vector<LagrangeInterpolator64> resamplers;
+ 
+     bool shouldWarp() const
+     {
+@@ -1600,7 +1643,7 @@ struct WaveNode::PerChannelState
+ {
+     PerChannelState()    { resampler.reset(); }
+ 
+-    juce::LagrangeInterpolator resampler;
++    LagrangeInterpolator64 resampler;
+     float lastSample = 0;
+     bool resamplerNeedsPriming = true;
+ 
+@@ -1802,10 +1845,10 @@ void WaveNode::processSection (ProcessContext& pc, juce::Range<int64_t> timeline
+     // The resampler's output lags its input by its base latency, so read that many extra
+     // frames and feed the resampler from that far in. After a reset, the skipped frames
+     // prime its history so the first output frame lines up with fileStart
+-    constexpr int resamplerLatency = static_cast<int> (juce::LagrangeInterpolator::getBaseLatency());
++    constexpr int resamplerLatency = static_cast<int> (LagrangeInterpolator64::getBaseLatency());
+     const auto numFileSamplesToRead = numFileSamples + resamplerLatency + 2;
+ 
+-    AudioScratchBuffer fileData ((int) numChannels, numFileSamplesToRead);
++    AudioScratchBuffer64 fileData ((int) numChannels, numFileSamplesToRead);
+ 
+     uint32_t lastSampleFadeLength = 0;
+ 
+@@ -1865,18 +1908,21 @@ void WaveNode::processSection (ProcessContext& pc, juce::Range<int64_t> timeline
+     if (ratio <= 0.0)
+         return;
+ 
+-    float gains[2];
++    float gainsF[2];
+ 
+     // For stereo, use the pan, otherwise ignore it
+     if (numChannels == 2)
+-        clipLevel.getLeftAndRightGains (gains[0], gains[1]);
++        clipLevel.getLeftAndRightGains (gainsF[0], gainsF[1]);
+     else
+-        gains[0] = gains[1] = clipLevel.getGainIncludingMute();
++        gainsF[0] = gainsF[1] = clipLevel.getGainIncludingMute();
++
++    // Tonkori: the clip's gain applied in 64-bit
++    double gains[2] = { (double) gainsF[0], (double) gainsF[1] };
+ 
+     if (getPlayHead().isUserDragging())
+     {
+-        gains[0] *= 0.4f;
+-        gains[1] *= 0.4f;
++        gains[0] *= 0.4;
++        gains[1] *= 0.4;
+     }
+ 
+     // Tonkori (patch 0021): whether a clip read at ratio 1 may be copied (the engine's behaviour; the self-test compares)
+@@ -1895,7 +1941,7 @@ void WaveNode::processSection (ProcessContext& pc, juce::Range<int64_t> timeline
+ 
+             if (primed)
+             {
+-                float discarded[resamplerLatency];
++                double discarded[resamplerLatency];
+                 state.resampler.process (1.0, src, discarded, resamplerLatency);
+             }
+ 
+@@ -1908,12 +1954,12 @@ void WaveNode::processSection (ProcessContext& pc, juce::Range<int64_t> timeline
+ 
+             if (ratio == 1.0 && state.resamplerAtUnity && followsOn && numFrames >= 5 && copyAtUnity)
+             {
+-                const float gain = gains[channel & 1];
++                const double gain = gains[channel & 1];
+ 
+                 for (choc::buffer::FrameCount i = 0; i < numFrames; ++i)
+                     dest[i] = dest[i] + gain * src[i];
+ 
+-                float discarded[5];
++                double discarded[5];
+                 state.resampler.process (1.0, src + resamplerLatency + (int) numFrames - 5, discarded, 5);
+             }
+             else
+@@ -2456,18 +2502,21 @@ void WaveNodeRealTime::processSection (ProcessContext& pc)
+     const auto numChannels = destBuffer.getNumChannels();
+ 
+     // Calculate gains
+-    float gains[2];
++    float gainsF[2];
+ 
+     // For stereo, use the pan, otherwise ignore it
+     if (numChannels == 2)
+-        clipLevel.getLeftAndRightGains (gains[0], gains[1]);
++        clipLevel.getLeftAndRightGains (gainsF[0], gainsF[1]);
+     else
+-        gains[0] = gains[1] = clipLevel.getGainIncludingMute();
++        gainsF[0] = gainsF[1] = clipLevel.getGainIncludingMute();
++
++    // Tonkori: the clip's gain applied in 64-bit
++    double gains[2] = { (double) gainsF[0], (double) gainsF[1] };
+ 
+     if (getPlayHead().isUserDragging())
+     {
+-        gains[0] *= 0.4f;
+-        gains[1] *= 0.4f;
++        gains[0] *= 0.4;
++        gains[1] *= 0.4;
+     }
+ 
+     if (resamplerReader != nullptr)
+diff --git a/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp b/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
+index a75ca78..5d3580c 100644
+--- a/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
++++ b/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
+@@ -410,21 +410,39 @@ struct EditPlaybackContext::NodePlaybackContext
+             // Then resample them to the dest num samples
+             const double ratio = numSamplesToProcess / (double) destNumSamples;
+ 
++            // (Tonkori: resampled in 64-bit, then narrowed into the device's 32-bit channels)
++            deviceBlock.setSize (1, destNumSamples, false, false, true);
++
+             for (int channel = 0; channel < numChannels; ++channel)
+             {
+                 const auto src = scratchAudioBuffer.getReadPointer (channel);
+-                const auto dest = allChannels[channel];
++                auto* resampled = deviceBlock.getWritePointer (0);
++                std::fill (resampled, resampled + destNumSamples, 0.0);
++
++                interpolators[(size_t) channel]->processAdding (ratio, src, resampled, destNumSamples, 1.0);
+ 
+-                interpolators[(size_t) channel]->processAdding (ratio, src, dest, destNumSamples, 1.0f);
++                const auto dest = allChannels[channel];
++                for (int i = 0; i < destNumSamples; ++i) dest[i] += (float) resampled[i];
+             }
+         }
+         else
+         {
+-            auto audioView = choc::buffer::createChannelArrayView (allChannels,
+-                                                                   (choc::buffer::ChannelCount) numChannels,
+-                                                                   numSamplesToProcess);
+-            tracktion::graph::Node::ProcessContext pc { numSamplesToProcess, referenceSampleRange, { audioView, scratchMidiBuffer } };
++            // Tonkori: the graph renders the block in 64-bit; the device gets it narrowed to its 32-bit, here and only here
++            deviceBlock.setSize (numChannels, (int) numSamplesToProcess, false, false, true);
++
++            for (int channel = 0; channel < numChannels; ++channel)
++                for (choc::buffer::FrameCount i = 0; i < numSamplesToProcess; ++i)
++                    deviceBlock.setSample (channel, (int) i, (AudioSampleType) allChannels[channel][i]);
++
++            tracktion::graph::Node::ProcessContext pc { numSamplesToProcess, referenceSampleRange, { tracktion::graph::toBufferView (deviceBlock), scratchMidiBuffer } };
+             player.process (pc);
++
++            for (int channel = 0; channel < numChannels; ++channel)
++            {
++                const auto* src = deviceBlock.getReadPointer (channel);
++                auto* dest = allChannels[channel];
++                for (choc::buffer::FrameCount i = 0; i < numSamplesToProcess; ++i) dest[i] = (float) src[i];
++            }
+         }
+ 
+         tempoState = { tempoSequence.getInternalSequence().hash(),
+@@ -448,7 +466,7 @@ struct EditPlaybackContext::NodePlaybackContext
+     ProcessState processState { playHeadState, tempoSequence };
+ 
+ private:
+-    juce::AudioBuffer<float> scratchAudioBuffer;
++    juce::AudioBuffer<AudioSampleType> scratchAudioBuffer, deviceBlock { 2, 1024 };     // Tonkori: the graph's 64-bit blocks
+     MidiMessageArray scratchMidiBuffer;
+     TracktionNodePlayer player;
+     const size_t maxNumThreads;
+@@ -461,7 +479,7 @@ private:
+     std::atomic<double> pendingPosition { 0.0 }, pendingPositionJumpTime { 0.0 };
+     std::atomic<bool> positionUpdatePending { false }, pendingRollInToLoop { false }, pendingPositionJumpTimeValid { false }, playPending { false };
+     double speedCompensation = 0.0, blockLengthScaleFactor = 1.0;
+-    std::vector<std::unique_ptr<juce::LagrangeInterpolator>> interpolators;
++    std::vector<std::unique_ptr<LagrangeInterpolator64>> interpolators;
+     bool isUsingInterpolator = false;
+ 
+     struct TempoState
+@@ -481,7 +499,7 @@ private:
+     void ensureNumInterpolators (int numRequired)
+     {
+         for (size_t i = interpolators.size(); i < (size_t) numRequired; ++i)
+-            interpolators.push_back (std::make_unique<juce::LagrangeInterpolator>());
++            interpolators.push_back (std::make_unique<LagrangeInterpolator64>());
+     }
+ };
+ 
+diff --git a/modules/tracktion_engine/playback/tracktion_HostedAudioDevice.cpp b/modules/tracktion_engine/playback/tracktion_HostedAudioDevice.cpp
+index 340ae15..082cfa1 100644
+--- a/modules/tracktion_engine/playback/tracktion_HostedAudioDevice.cpp
++++ b/modules/tracktion_engine/playback/tracktion_HostedAudioDevice.cpp
+@@ -349,7 +349,7 @@ void HostedAudioDeviceInterface::initialise (const Parameters& p)
+     {
+         if (parameters.outputLatencyNumSamples > 0)
+         {
+-            outputLatencyProcessor = std::make_unique<LatencyProcessor>();
++            outputLatencyProcessor = std::make_unique<LatencyProcessorOf<float>>();
+             outputLatencyProcessor->setLatencyNumSamples (parameters.outputLatencyNumSamples);
+         }
+ 
+@@ -362,7 +362,7 @@ void HostedAudioDeviceInterface::initialise (const Parameters& p)
+     {
+         if (parameters.inputLatencyNumSamples > 0)
+         {
+-            inputLatencyProcessor = std::make_unique<LatencyProcessor>();
++            inputLatencyProcessor = std::make_unique<LatencyProcessorOf<float>>();
+             inputLatencyProcessor->setLatencyNumSamples (parameters.inputLatencyNumSamples);
+         }
+ 
+diff --git a/modules/tracktion_engine/playback/tracktion_HostedAudioDevice.h b/modules/tracktion_engine/playback/tracktion_HostedAudioDevice.h
+index a55aabb..f81aac5 100644
+--- a/modules/tracktion_engine/playback/tracktion_HostedAudioDevice.h
++++ b/modules/tracktion_engine/playback/tracktion_HostedAudioDevice.h
+@@ -89,7 +89,7 @@ private:
+     std::vector<std::shared_ptr<MidiInputDevice>> midiInputs;
+ 
+     int maxChannels = 0;
+-    std::unique_ptr<LatencyProcessor> inputLatencyProcessor, outputLatencyProcessor;
++    std::unique_ptr<LatencyProcessorOf<float>> inputLatencyProcessor, outputLatencyProcessor;     // Tonkori: the device side stays 32-bit
+ 
+     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HostedAudioDeviceInterface)
+ };
+diff --git a/modules/tracktion_engine/playback/tracktion_LevelMeasurer.cpp b/modules/tracktion_engine/playback/tracktion_LevelMeasurer.cpp
+index add33fd..fc582c6 100644
+--- a/modules/tracktion_engine/playback/tracktion_LevelMeasurer.cpp
++++ b/modules/tracktion_engine/playback/tracktion_LevelMeasurer.cpp
+@@ -175,7 +175,11 @@ void LevelMeasurer::Client::updateAllChannels (const ChannelLevel* levels, int n
+ 
+ 
+ //==============================================================================
+-void LevelMeasurer::processBuffer (juce::AudioBuffer<float>& buffer, int start, int numSamples)
++void LevelMeasurer::processBuffer (juce::AudioBuffer<float>& buffer, int start, int numSamples)     { processBufferOf (buffer, start, numSamples); }
++void LevelMeasurer::processBuffer (juce::AudioBuffer<double>& buffer, int start, int numSamples)    { processBufferOf (buffer, start, numSamples); }
++
++template<typename SampleType>
++void LevelMeasurer::processBufferOf (juce::AudioBuffer<SampleType>& buffer, int start, int numSamples)
+ {
+     if (auto* tap = audioTap.load())
+         tap->tapAudio (buffer, start, numSamples);
+@@ -193,7 +197,7 @@ void LevelMeasurer::processBuffer (juce::AudioBuffer<float>& buffer, int start,
+ 
+     if (mode == LevelMeasurer::sumDiffMode)
+     {
+-        float sum, diff;
++        SampleType sum, diff;
+         getSumAndDiff (buffer, sum, diff, start, numSamples);
+ 
+         resultNumChans = 2;
+@@ -201,8 +205,8 @@ void LevelMeasurer::processBuffer (juce::AudioBuffer<float>& buffer, int start,
+         if ((int) channelLevels.size() < resultNumChans)
+             channelLevels.resize ((size_t) resultNumChans);
+ 
+-        channelLevels[0] = { { now, gainToDb (sum) },  sum  > 0.999f };
+-        channelLevels[1] = { { now, gainToDb (diff) }, diff > 0.999f };
++        channelLevels[0] = { { now, gainToDb ((float) sum) },  sum  > 0.999f };
++        channelLevels[1] = { { now, gainToDb ((float) diff) }, diff > 0.999f };
+     }
+     else
+     {
+@@ -217,7 +221,7 @@ void LevelMeasurer::processBuffer (juce::AudioBuffer<float>& buffer, int start,
+                             ? buffer.getMagnitude (i, start, numSamples)
+                             : buffer.getRMSLevel (i, start, numSamples);
+ 
+-            channelLevels[(size_t) i] = { { now, gainToDb (gain) }, gain > 0.999f };
++            channelLevels[(size_t) i] = { { now, gainToDb ((float) gain) }, gain > 0.999f };
+         }
+     }
+ 
+@@ -335,6 +339,20 @@ void SharedLevelMeasurer::addBuffer (const juce::AudioBuffer<float>& inBuffer, i
+ 
+     juce::SpinLock::ScopedLockType lock (spinLock);
+ 
++    for (int i = 0; i < juce::jmin (sumBuffer.getNumChannels(), inBuffer.getNumChannels()); ++i)
++    {
++        auto* d = sumBuffer.getWritePointer (i);
++        const auto* s = inBuffer.getReadPointer (i, startSample);
++        for (int k = 0; k < numSamples; ++k) d[k] += (double) s[k];
++    }
++}
++
++void SharedLevelMeasurer::addBuffer (const juce::AudioBuffer<double>& inBuffer, int startSample, int numSamples)
++{
++    setSize (inBuffer.getNumChannels(), numSamples);
++
++    juce::SpinLock::ScopedLockType lock (spinLock);
++
+     for (int i = 0; i < juce::jmin (sumBuffer.getNumChannels(), inBuffer.getNumChannels()); ++i)
+         sumBuffer.addFrom (i, 0, inBuffer, i, startSample, numSamples);
+ }
+diff --git a/modules/tracktion_engine/playback/tracktion_LevelMeasurer.h b/modules/tracktion_engine/playback/tracktion_LevelMeasurer.h
+index 5e2b38c..a9d587f 100644
+--- a/modules/tracktion_engine/playback/tracktion_LevelMeasurer.h
++++ b/modules/tracktion_engine/playback/tracktion_LevelMeasurer.h
+@@ -30,6 +30,8 @@ public:
+ 
+     //==============================================================================
+     void processBuffer (juce::AudioBuffer<float>& buffer, int start, int numSamples);
++    /** Tonkori: the graph's 64-bit blocks, measured in 64-bit. */
++    void processBuffer (juce::AudioBuffer<double>& buffer, int start, int numSamples);
+ 
+     /** Tonkori: an audio-thread observer that sees every buffer this measurer measures
+         (pro meter ballistics need the samples, not just block peaks). The tap must outlive
+@@ -38,6 +40,8 @@ public:
+     {
+         virtual ~AudioTap() = default;
+         virtual void tapAudio (const juce::AudioBuffer<float>&, int start, int numSamples) noexcept = 0;
++        /** Tonkori: the graph's 64-bit blocks (every meter in the graph is given these). */
++        virtual void tapAudio (const juce::AudioBuffer<double>&, int start, int numSamples) noexcept = 0;
+     };
+     void setAudioTap (AudioTap* t) noexcept         { audioTap.store (t); }
+     AudioTap* getAudioTap() const noexcept          { return audioTap.load(); }
+@@ -112,6 +116,9 @@ public:
+     void removeClient (Client&);
+ 
+ private:
++    template<typename SampleType>
++    void processBufferOf (juce::AudioBuffer<SampleType>&, int start, int numSamples);
++
+     Mode mode = peakMode;
+     std::atomic<AudioTap*> audioTap { nullptr };
+     std::atomic<int> numActiveChannels { 1 };
+@@ -139,10 +146,11 @@ public:
+     void startNextBlock (double streamTime);
+     void setSize (int channels, int numSamples);
+     void addBuffer (const juce::AudioBuffer<float>& inBuffer, int startSample, int numSamples);
++    void addBuffer (const juce::AudioBuffer<double>& inBuffer, int startSample, int numSamples);
+ 
+     juce::SpinLock spinLock;
+     double lastStreamTime = 0;
+-    juce::AudioBuffer<float> sumBuffer;
++    juce::AudioBuffer<double> sumBuffer;     // Tonkori: the sum in 64-bit
+ };
+ 
+ } // namespace tracktion::inline engine
+diff --git a/modules/tracktion_engine/plugins/tracktion_Plugin.h b/modules/tracktion_engine/plugins/tracktion_Plugin.h
+index d87b441..b9eb44d 100644
+--- a/modules/tracktion_engine/plugins/tracktion_Plugin.h
++++ b/modules/tracktion_engine/plugins/tracktion_Plugin.h
+@@ -74,10 +74,25 @@ struct PluginRenderContext
+     PluginRenderContext& operator= (PluginRenderContext&&) = delete;
+ 
+     /** The target audio buffer which needs to be filled.
+-        This may be nullptr if no audio is being processed.
++        This may be nullptr if no audio is being processed, or if the block is given in 64-bit (destBufferDouble).
+     */
+     juce::AudioBuffer<float>* destBuffer = nullptr;
+ 
++    /** Tonkori: the block in 64-bit, the graph's own precision, for a plugin whose takesDoubleBuffers() is true; then
++        destBuffer is nullptr. A plugin that takes only 32-bit gets destBuffer (a 32-bit copy the engine makes and
++        widens back) and this is nullptr. Never both.
++    */
++    juce::AudioBuffer<double>* destBufferDouble = nullptr;
++
++    /** True if there is a block, in either precision. */
++    bool hasAudio() const noexcept                       { return destBuffer != nullptr || destBufferDouble != nullptr; }
++
++    /** The block's channel count, in either precision (0 without one). */
++    int getNumChannels() const noexcept
++    {
++        return destBuffer != nullptr ? destBuffer->getNumChannels() : destBufferDouble != nullptr ? destBufferDouble->getNumChannels() : 0;
++    }
++
+     /** @deprecated This field is not used by the engine and will be removed in a future version. */
+     juce::AudioChannelSet destBufferChannels;
+ 
+@@ -262,6 +277,10 @@ public:
+     */
+     virtual void applyToBuffer (const PluginRenderContext&) = 0;
+ 
++    /** Tonkori: true if applyToBuffer takes the graph's 64-bit block (PluginRenderContext::destBufferDouble). The
++        engine gives every other plugin a 32-bit copy of the block and widens what it returns. */
++    virtual bool takesDoubleBuffers() const             { return false; }
++
+     /** Called between successive rendering blocks. */
+     virtual void prepareForNextBlock (TimePosition /*editTime*/) {}
+ 
+diff --git a/modules/tracktion_engine/tracktion_engine.h b/modules/tracktion_engine/tracktion_engine.h
+index d15012d..5d3c8db 100644
+--- a/modules/tracktion_engine/tracktion_engine.h
++++ b/modules/tracktion_engine/tracktion_engine.h
+@@ -307,7 +307,9 @@
+ namespace tracktion::inline graph
+ {
+     class PlayHead;
+-    struct LatencyProcessor;
++    template<typename> struct LatencyProcessorOf;
++    using AudioSampleType = double;
++    using LatencyProcessor = LatencyProcessorOf<AudioSampleType>;
+ }
+ 
+ //==============================================================================
+diff --git a/modules/tracktion_engine/utilities/tracktion_AudioFadeCurve.h b/modules/tracktion_engine/utilities/tracktion_AudioFadeCurve.h
+index 7da7643..8301842 100644
+--- a/modules/tracktion_engine/utilities/tracktion_AudioFadeCurve.h
++++ b/modules/tracktion_engine/utilities/tracktion_AudioFadeCurve.h
+@@ -17,6 +17,7 @@ struct AudioFadeCurve
+     {
+         inline static double preadjust (double alpha) noexcept  { return alpha; }
+         inline static float get (float alpha) noexcept          { return alpha; }
++        inline static double get64 (double alpha) noexcept      { return alpha; }
+     };
+ 
+     /** A convex sine-shaped curve. */
+@@ -24,6 +25,7 @@ struct AudioFadeCurve
+     {
+         inline static double preadjust (double alpha) noexcept  { return alpha * (0.5 * juce::MathConstants<double>::pi); }
+         inline static float get (float alpha) noexcept          { return std::sin (alpha); }
++        inline static double get64 (double alpha) noexcept      { return std::sin (alpha); }
+     };
+ 
+     /** A concave sine-shaped curve. */
+@@ -31,6 +33,7 @@ struct AudioFadeCurve
+     {
+         inline static double preadjust (double alpha) noexcept  { return alpha * (0.5 * juce::MathConstants<double>::pi); }
+         inline static float get (float alpha) noexcept          { return 1.0f - std::cos (alpha); }
++        inline static double get64 (double alpha) noexcept      { return 1.0 - std::cos (alpha); }
+     };
+ 
+     /** An S-shaped curve. */
+@@ -39,6 +42,8 @@ struct AudioFadeCurve
+         inline static double preadjust (double alpha) noexcept  { return alpha; }
+         inline static float get (float alpha) noexcept          { return (1.0f - alpha) * (1.0f - std::cos (alpha * (0.5f * juce::MathConstants<float>::pi)))
+                                                                             + alpha * std::sin (alpha * (0.5f * juce::MathConstants<float>::pi)); }
++        inline static double get64 (double alpha) noexcept      { return (1.0 - alpha) * (1.0 - std::cos (alpha * (0.5 * juce::MathConstants<double>::pi)))
++                                                                            + alpha * std::sin (alpha * (0.5 * juce::MathConstants<double>::pi)); }
+     };
+ 
+     /** A enumeration of the curve classes available. */
+@@ -111,6 +116,35 @@ struct AudioFadeCurve
+         }
+     }
+ 
++    /** Tonkori: the same curve, every gain and its sum in 64-bit (for the graph's 64-bit blocks). The
++        DestSamplePointer's apply() gets each gain as a double.
++    */
++    template <typename CurveClass, typename DestSamplePointer>
++    static void renderBlock64 (DestSamplePointer& dest, int numSamples, double startAlpha, double endAlpha) noexcept
++    {
++        jassert (numSamples > 0);
++        const double a1 = CurveClass::preadjust (startAlpha);
++        const double a2 = CurveClass::preadjust (endAlpha);
++        const double delta = (a2 - a1) / numSamples;
++        for (int i = 0; i < numSamples; ++i)
++            dest.apply (CurveClass::get64 (a1 + delta * i));
++    }
++
++    /** Tonkori: renderBlockForType in 64-bit. */
++    template <typename DestSamplePointer>
++    static void renderBlockForType64 (DestSamplePointer& dest, int numSamples, double startAlpha, double endAlpha, Type type) noexcept
++    {
++        jassert (numSamples > 0);
++        switch (type)
++        {
++            case linear:    renderBlock64<Linear>  (dest, numSamples, startAlpha, endAlpha); break;
++            case convex:    renderBlock64<Convex>  (dest, numSamples, startAlpha, endAlpha); break;
++            case concave:   renderBlock64<Concave> (dest, numSamples, startAlpha, endAlpha); break;
++            case sCurve:    renderBlock64<SCurve>  (dest, numSamples, startAlpha, endAlpha); break;
++            default:        jassertfalse; break;
++        }
++    }
++
+     /** Calculates the two gain multipliers to use for mixing between two sources, given a position
+         alpha from 0 to 1.0.
+ 
+@@ -153,6 +187,15 @@ struct AudioFadeCurve
+                                   float startAlpha,
+                                   float endAlpha);
+ 
++    /** Tonkori: the same three, on the graph's 64-bit blocks (the curve computed in 64-bit). */
++    static void applyCrossfadeSection (juce::AudioBuffer<double>&, int channel, int startSample, int numSamples,
++                                       Type type, double startAlpha, double endAlpha);
++    static void applyCrossfadeSection (juce::AudioBuffer<double>&, int startSample, int numSamples,
++                                       Type type, double startAlpha, double endAlpha);
++    static void addWithCrossfade (juce::AudioBuffer<double>& dest, const juce::AudioBuffer<double>& src,
++                                  int destChannel, int destStartIndex, int sourceChannel, int sourceStartIndex,
++                                  int numSamples, Type type, double startAlpha, double endAlpha);
++
+     static void drawFadeCurve (juce::Graphics&, const AudioFadeCurve::Type,
+                                float x1, float x2, float top, float bottom, juce::Rectangle<int> clip);
+ };
+diff --git a/modules/tracktion_engine/utilities/tracktion_AudioScratchBuffer.h b/modules/tracktion_engine/utilities/tracktion_AudioScratchBuffer.h
+index b367ea2..0f6a2c9 100644
+--- a/modules/tracktion_engine/utilities/tracktion_AudioScratchBuffer.h
++++ b/modules/tracktion_engine/utilities/tracktion_AudioScratchBuffer.h
+@@ -40,4 +40,103 @@ private:
+     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioScratchBuffer)
+ };
+ 
++//==============================================================================
++/** Tonkori: an AudioScratchBuffer for the graph's 64-bit blocks (its own pool). */
++class AudioScratchBuffer64
++{
++    struct BufferList;
++    struct Buffer;
++    Buffer* allocatedBuffer; // NB: keep this member first, as it needs to be initialised before buffer.
++
++public:
++    AudioScratchBuffer64 (int numChans, int numSamples);
++    AudioScratchBuffer64 (const juce::AudioBuffer<double>& bufferToCopy);
++    ~AudioScratchBuffer64() noexcept;
++
++    /** The buffer to use. Don't reassign or resize this. */
++    juce::AudioBuffer<double>& buffer;
++
++    static void initialise();
++
++private:
++    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioScratchBuffer64)
++};
++
++//==============================================================================
++/** Tonkori: JUCE's 5-point Lagrange interpolator (juce::LagrangeInterpolator, the same algorithm, latency and
++    state) in 64-bit, so a clip's resampling keeps its shape and loses nothing to 32-bit. */
++class LagrangeInterpolator64
++{
++public:
++    LagrangeInterpolator64() noexcept                      { reset(); }
++
++    static constexpr double getBaseLatency() noexcept      { return 2.0; }
++
++    void reset() noexcept
++    {
++        indexBuffer = 0;
++        subSamplePos = 1.0;
++        std::fill (std::begin (lastInputSamples), std::end (lastInputSamples), 0.0);
++    }
++
++    /** Resamples numOut samples into out; returns the number of input samples used. */
++    int process (double speedRatio, const double* in, double* out, int numOut) noexcept
++    {
++        return run (speedRatio, in, out, numOut, [] (double, double v) { return v; });
++    }
++
++    /** As process(), adding gain times the result to what is in out. */
++    int processAdding (double speedRatio, const double* in, double* out, int numOut, double gain) noexcept
++    {
++        return run (speedRatio, in, out, numOut, [gain] (double o, double v) { return o + gain * v; });
++    }
++
++private:
++    template <typename Process>
++    int run (double speedRatio, const double* in, double* out, int numOut, Process p) noexcept
++    {
++        int used = 0;
++        auto pos = subSamplePos;
++        for (int i = 0; i < numOut; ++i)
++        {
++            while (pos >= 1.0) { push (in[used++]); pos -= 1.0; }
++            out[i] = p (out[i], valueAtOffset (pos));
++            pos += speedRatio;
++        }
++        subSamplePos = pos;
++        return used;
++    }
++
++    void push (double v) noexcept
++    {
++        lastInputSamples[indexBuffer] = v;
++        if (++indexBuffer == 5) indexBuffer = 0;
++    }
++
++    // JUCE's LagrangeResampleHelper / calcCoefficient, in 64-bit and in the same order
++    template <int k>
++    static double coefficient (double input, double offset) noexcept
++    {
++        auto term = [&input, offset] (int m) { if (m != k) input *= ((double) (m - 2) - offset) * (1.0 / (double) (m - k)); };
++        term (0); term (1); term (2); term (3); term (4);
++        return input;
++    }
++
++    double valueAtOffset (double offset) const noexcept
++    {
++        int index = indexBuffer;
++        double result = 0.0;
++        result += coefficient<0> (lastInputSamples[index], offset); if (++index == 5) index = 0;
++        result += coefficient<1> (lastInputSamples[index], offset); if (++index == 5) index = 0;
++        result += coefficient<2> (lastInputSamples[index], offset); if (++index == 5) index = 0;
++        result += coefficient<3> (lastInputSamples[index], offset); if (++index == 5) index = 0;
++        result += coefficient<4> (lastInputSamples[index], offset);
++        return result;
++    }
++
++    double lastInputSamples[5];
++    double subSamplePos = 1.0;
++    int indexBuffer = 0;
++};
++
+ } // namespace tracktion::inline engine
+diff --git a/modules/tracktion_engine/utilities/tracktion_AudioUtilities.cpp b/modules/tracktion_engine/utilities/tracktion_AudioUtilities.cpp
+index 3b8c193..f6dc361 100644
+--- a/modules/tracktion_engine/utilities/tracktion_AudioUtilities.cpp
++++ b/modules/tracktion_engine/utilities/tracktion_AudioUtilities.cpp
+@@ -423,6 +423,61 @@ void AudioFadeCurve::addWithCrossfade (juce::AudioBuffer<float>& dest,
+     }
+ }
+ 
++//==============================================================================
++// Tonkori: the fade curves on 64-bit blocks, each gain computed in 64-bit
++namespace
++{
++    struct OneChannelDestination64  { double* channel0; inline void apply (double v) noexcept { *channel0++ *= v; } };
++    struct TwoChannelDestination64  { double* channel0; double* channel1; inline void apply (double v) noexcept { *channel0++ *= v; *channel1++ *= v; } };
++    struct AddingFadeApplier64      { double* dest; const double* src; inline void apply (double v) noexcept { *dest++ += *src++ * v; } };
++}
++
++void AudioFadeCurve::applyCrossfadeSection (juce::AudioBuffer<double>& buffer, int channel, int startSample, int numSamples,
++                                            AudioFadeCurve::Type type, double startAlpha, double endAlpha)
++{
++    jassert (startSample >= 0 && startSample + numSamples <= buffer.getNumSamples());
++    if (! buffer.hasBeenCleared() && numSamples > 0)
++    {
++        OneChannelDestination64 d = { buffer.getWritePointer (channel, startSample) };
++        AudioFadeCurve::renderBlockForType64 (d, numSamples, startAlpha, endAlpha, type);
++    }
++}
++
++void AudioFadeCurve::applyCrossfadeSection (juce::AudioBuffer<double>& buffer, int startSample, int numSamples,
++                                            AudioFadeCurve::Type type, double startAlpha, double endAlpha)
++{
++    jassert (startSample >= 0 && startSample + numSamples <= buffer.getNumSamples());
++    if (buffer.hasBeenCleared() || numSamples <= 0)
++        return;
++    if (buffer.getNumChannels() == 2)
++    {
++        TwoChannelDestination64 d = { buffer.getWritePointer (0, startSample), buffer.getWritePointer (1, startSample) };
++        AudioFadeCurve::renderBlockForType64 (d, numSamples, startAlpha, endAlpha, type);
++    }
++    else
++    {
++        for (int i = buffer.getNumChannels(); --i >= 0;)
++            applyCrossfadeSection (buffer, i, startSample, numSamples, type, startAlpha, endAlpha);
++    }
++}
++
++void AudioFadeCurve::addWithCrossfade (juce::AudioBuffer<double>& dest, const juce::AudioBuffer<double>& src,
++                                       int destChannel, int destStartIndex, int sourceChannel, int sourceStartIndex,
++                                       int numSamples, AudioFadeCurve::Type type, double startAlpha, double endAlpha)
++{
++    if (src.hasBeenCleared() || numSamples <= 0)
++        return;
++    if (startAlpha == endAlpha)
++    {
++        dest.addFrom (destChannel, destStartIndex, src, sourceChannel, sourceStartIndex, numSamples, endAlpha);
++    }
++    else
++    {
++        AddingFadeApplier64 d = { dest.getWritePointer (destChannel, destStartIndex), src.getReadPointer (sourceChannel, sourceStartIndex) };
++        AudioFadeCurve::renderBlockForType64 (d, numSamples, startAlpha, endAlpha, type);
++    }
++}
++
+ void AudioFadeCurve::drawFadeCurve (juce::Graphics& g, const AudioFadeCurve::Type fadeType,
+                                     float x1, float x2, float top, float bottom, juce::Rectangle<int> clip)
+ {
+@@ -534,6 +589,72 @@ AudioScratchBuffer::~AudioScratchBuffer() noexcept
+ }
+ 
+ void AudioScratchBuffer::initialise()
++{
++    BufferList::getInstance();
++    AudioScratchBuffer64::initialise();
++}
++
++//==============================================================================
++// Tonkori: the same pool for the graph's 64-bit blocks
++struct AudioScratchBuffer64::Buffer
++{
++    juce::AudioBuffer<double> buffer { 2, 41000 };
++    std::atomic<bool> isFree { true };
++};
++
++struct AudioScratchBuffer64::BufferList   : private juce::DeletedAtShutdown
++{
++    BufferList()                { for (int i = 8; --i >= 0;) buffers.add (new Buffer()); }
++    ~BufferList()               { clearSingletonInstance(); }
++
++    JUCE_DECLARE_SINGLETON (BufferList, false)
++
++    Buffer* get()
++    {
++        {
++            const std::shared_lock sl (mutex);
++            for (auto b : buffers)
++                if (b->isFree.exchange (false, std::memory_order_acq_rel))
++                    return b;
++        }
++        auto newBuffer = new Buffer();
++        newBuffer->isFree = false;
++        const std::unique_lock sl (mutex);
++        buffers.add (newBuffer);
++        return newBuffer;
++    }
++
++    std::shared_mutex mutex;
++    juce::OwnedArray<Buffer> buffers;
++
++    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (BufferList)
++};
++
++JUCE_IMPLEMENT_SINGLETON (AudioScratchBuffer64::BufferList)
++
++AudioScratchBuffer64::AudioScratchBuffer64 (int numChans, int numSamples)
++    : allocatedBuffer (BufferList::getInstance()->get()),
++      buffer (allocatedBuffer->buffer)
++{
++    buffer.setSize (numChans, numSamples, false, false, true);
++}
++
++AudioScratchBuffer64::AudioScratchBuffer64 (const juce::AudioBuffer<double>& srcBuffer)
++  : allocatedBuffer (BufferList::getInstance()->get()),
++    buffer (allocatedBuffer->buffer)
++{
++    const int chans = srcBuffer.getNumChannels(), samps = srcBuffer.getNumSamples();
++    buffer.setSize (chans, samps, false, false, true);
++    for (int i = 0; i < chans; ++i)
++        buffer.copyFrom (i, 0, srcBuffer.getReadPointer (i), samps);
++}
++
++AudioScratchBuffer64::~AudioScratchBuffer64() noexcept
++{
++    allocatedBuffer->isFree = true;
++}
++
++void AudioScratchBuffer64::initialise()
+ {
+     BufferList::getInstance();
+ }
+diff --git a/modules/tracktion_engine/utilities/tracktion_Ditherer.h b/modules/tracktion_engine/utilities/tracktion_Ditherer.h
+index 5b7abe6..60d854c 100644
+--- a/modules/tracktion_engine/utilities/tracktion_Ditherer.h
++++ b/modules/tracktion_engine/utilities/tracktion_Ditherer.h
+@@ -22,6 +22,40 @@ struct Ditherer
+         auto invWordLen = 1.0f / wordLen;
+         amp = invWordLen / (float) RAND_MAX;
+         offset = invWordLen * 0.5f;
++
++        const double wordLen64 = std::pow (2.0, (double) (numBits - 1));       // Tonkori: the same in 64-bit
++        amp64 = (1.0 / wordLen64) / (double) RAND_MAX;
++        offset64 = (1.0 / wordLen64) * 0.5;
++    }
++
++    /** Tonkori: the same dither and noise shaping on 64-bit samples, every step in 64-bit (an export's 64-bit mix is
++        dithered before it is narrowed to the file's word length). */
++    void process (double* samps, int num) noexcept
++    {
++        while (--num >= 0)
++        {
++            random2 = random1;
++            random1 = rand();
++
++            auto in = *samps;
++
++            if (in < -0.000001 || in > 0.000001)
++            {
++                in += 0.5 * (s1d + s1d - s2d);
++                auto out = in + offset64 + amp64 * (double) (random1 - random2);
++                *samps++ = out;
++                s2d = s1d;
++                s1d = in - out;
++            }
++            else
++            {
++                *samps++ = in;
++                in += 0.5 * (s1d + s1d - s2d);
++                auto out = in + offset64 + amp64 * (double) (random1 - random2);
++                s2d = s1d;
++                s1d = in - out;
++            }
++        }
+     }
+ 
+     //==============================================================================
+@@ -58,6 +92,7 @@ struct Ditherer
+     int random1 = 0, random2 = 0;
+     float amp = 0, offset = 0;
+     float s1 = 0, s2 = 0;
++    double amp64 = 0, offset64 = 0, s1d = 0, s2d = 0;
+ };
+ 
+ } // namespace tracktion::inline engine
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_Node.h b/modules/tracktion_graph/tracktion_graph/tracktion_Node.h
+index a6833bc..2a1a1b7 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_Node.h
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_Node.h
+@@ -20,7 +20,7 @@
+     - Processing can happen in any sized block (up to the maximum prepared for)
+     - Process calls will only ever get the number of channels to fill that they report
+     - Process calls will always provide empty buffers so nodes can simply "add" in to them. (Measure performance here)
+-    - Processing in float or double
++    - Processing in float or double (Tonkori: double, AudioSampleType)
+ 
+     //==============================================================================
+     Notes:
+@@ -84,14 +84,21 @@ std::unique_ptr<Node> makeNode (Args&&... args)
+ }
+ 
+ 
++//==============================================================================
++/** The type of every audio sample passed between Nodes: 64-bit (Tonkori, 16 Dec 2026: "all 64 bit processing",
++    whole engine, end to end). 32-bit only where the graph meets the outside (the audio device, a 32-bit file),
++    and inside a plug-in that takes only 32-bit (see PluginRenderContext::destBufferDouble).
++*/
++using AudioSampleType = double;
++
+ //==============================================================================
+ /**
+     Holds a view over some data and optionally some storage for that data.
+ */
+ struct NodeBuffer
+ {
+-    choc::buffer::ChannelArrayView<float> view;
+-    choc::buffer::ChannelArrayBuffer<float> data;
++    choc::buffer::ChannelArrayView<AudioSampleType> view;
++    choc::buffer::ChannelArrayBuffer<AudioSampleType> data;
+ };
+ 
+ //==============================================================================
+@@ -251,7 +258,7 @@ public:
+     /** Contains the buffers for a processing operation. */
+     struct AudioAndMidiBuffer
+     {
+-        choc::buffer::ChannelArrayView<float> audio;
++        choc::buffer::ChannelArrayView<AudioSampleType> audio;
+         tracktion_engine::MidiMessageArray& midi;
+     };
+ 
+@@ -383,20 +390,20 @@ protected:
+         Be careful with this. It's intended to use an input buffer as the internal buffer for this Node
+         but that can only be done if the input Node only has a single output (or this Node doesn't write to it).
+     */
+-    void setBufferViewToUse (Node* sourceNode, const choc::buffer::ChannelArrayView<float>&);
++    void setBufferViewToUse (Node* sourceNode, const choc::buffer::ChannelArrayView<AudioSampleType>&);
+ 
+     /** This can be called during your process function to set a view to the output.
+         This is useful to avoid having to allocate an internal buffer and always fill it if you're
+         just passing on data.
+     */
+-    void setAudioOutput (Node* sourceNode, const choc::buffer::ChannelArrayView<float>&);
++    void setAudioOutput (Node* sourceNode, const choc::buffer::ChannelArrayView<AudioSampleType>&);
+ 
+ private:
+     std::atomic<bool> hasBeenProcessed { false };
+     choc::buffer::Size audioBufferSize;
+-    choc::buffer::ChannelArrayBuffer<float> audioBuffer;
+-    choc::buffer::ChannelArrayView<float> audioView, allocatedView;
+-    std::optional<choc::buffer::ChannelArrayView<float>> referencedViewToUse;
++    choc::buffer::ChannelArrayBuffer<AudioSampleType> audioBuffer;
++    choc::buffer::ChannelArrayView<AudioSampleType> audioView, allocatedView;
++    std::optional<choc::buffer::ChannelArrayView<AudioSampleType>> referencedViewToUse;
+     tracktion_engine::MidiMessageArray midiBuffer;
+     std::atomic<int> numSamplesProcessed { 0 }, retainCount { 0 };
+     NodeOptimisations nodeOptimisations;
+@@ -564,7 +571,7 @@ inline void Node::process (choc::buffer::FrameCount numSamples, juce::Range<int6
+         // Fallback to the internal buffer or an empty view
+         audioView = ((nodeOptimisations.allocate == AllocateAudioBuffer::yes ? audioBuffer.getView()
+                                                                              : referencedViewToUse ? referencedViewToUse->getFirstChannels (audioBufferSize.numChannels)
+-                                                                                                   : choc::buffer::ChannelArrayView<float> { {}, audioBufferSize }));
++                                                                                                   : choc::buffer::ChannelArrayView<AudioSampleType> { {}, audioBufferSize }));
+     }
+ 
+     audioView = audioView.getStart (numSamples);
+@@ -627,7 +634,7 @@ inline bool Node::canShareOutputBuffer() const
+     return nodeOptimisations.share == ShareOutputBuffer::yes;
+ }
+ 
+-inline void Node::setBufferViewToUse (Node* sourceNode, const choc::buffer::ChannelArrayView<float>& view)
++inline void Node::setBufferViewToUse (Node* sourceNode, const choc::buffer::ChannelArrayView<AudioSampleType>& view)
+ {
+     if (sourceNode)
+     {
+@@ -638,7 +645,7 @@ inline void Node::setBufferViewToUse (Node* sourceNode, const choc::buffer::Chan
+     referencedViewToUse = view;
+ }
+ 
+-inline void Node::setAudioOutput (Node* sourceNode, const choc::buffer::ChannelArrayView<float>& newAudioView)
++inline void Node::setAudioOutput (Node* sourceNode, const choc::buffer::ChannelArrayView<AudioSampleType>& newAudioView)
+ {
+     if ([[ maybe_unused ]] auto node = nodeToRelease.load (std::memory_order_relaxed))
+     {
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h b/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h
+index 9a282a6..863ea37 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_TestNodes.h
+@@ -222,7 +222,7 @@ public:
+ 
+ private:
+     const int numChannels;
+-    choc::buffer::ChannelArrayBuffer<float> audioBuffer;
++    choc::buffer::ChannelArrayBuffer<AudioSampleType> audioBuffer;
+ };
+ 
+ 
+diff --git a/modules/tracktion_graph/tracktion_graph/tracktion_TestUtilities.h b/modules/tracktion_graph/tracktion_graph/tracktion_TestUtilities.h
+index 0057b26..b68e2bb 100644
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_TestUtilities.h
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_TestUtilities.h
+@@ -93,7 +93,7 @@ namespace test_utilities
+         float phase = 0, phaseIncrement = 0;
+     };
+ 
+-    static inline void fillBufferWithSinData (choc::buffer::ChannelArrayView<float> buffer)
++    static inline void fillBufferWithSinData (choc::buffer::ChannelArrayView<AudioSampleType> buffer)
+     {
+         auto phaseIncrement = juce::MathConstants<float>::twoPi / float (buffer.getNumFrames());
+         setAllFrames (buffer, [=] (auto frame) { return std::sin (float (frame) * phaseIncrement); });
+@@ -161,7 +161,7 @@ namespace test_utilities
+ 
+     /** Writes an audio buffer to a file. */
+     template<typename AudioFormatType>
+-    void writeToFile (juce::File file, choc::buffer::ChannelArrayView<float> block, double sampleRate, int qualityOptionIndex)
++    void writeToFile (juce::File file, choc::buffer::ChannelArrayView<AudioSampleType> block, double sampleRate, int qualityOptionIndex)
+     {
+         AudioFormatType type;
+ 
+@@ -174,13 +174,13 @@ namespace test_utilities
+                                                                                             .withBitsPerSample (16)
+                                                                                             .withQualityOptionIndex (qualityOptionIndex))))
+         {
+-            writer->writeFromAudioSampleBuffer (toAudioBuffer (block), 0, (int) block.getNumFrames());
++            writer->writeFromAudioSampleBuffer (toFloatAudioBuffer (block), 0, (int) block.getNumFrames());
+         }
+     }
+ 
+     /** Writes an audio buffer to a file. */
+     template<typename AudioFormatType>
+-    std::unique_ptr<juce::TemporaryFile> writeToTemporaryFile (choc::buffer::ChannelArrayView<float> block, double sampleRate, int qualityOptionIndex = 0)
++    std::unique_ptr<juce::TemporaryFile> writeToTemporaryFile (choc::buffer::ChannelArrayView<AudioSampleType> block, double sampleRate, int qualityOptionIndex = 0)
+     {
+         auto f = std::make_unique<juce::TemporaryFile> (AudioFormatType().getFileExtensions()[0]);
+         writeToFile<AudioFormatType> (f->getFile(), block, sampleRate, qualityOptionIndex);
+@@ -453,7 +453,8 @@ namespace test_utilities
+         }
+     }
+ 
+-    inline bool buffersAreEqual (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b, float absSampleTolerance = 0.0f)
++    template<typename SampleType>
++    inline bool buffersAreEqual (const juce::AudioBuffer<SampleType>& a, const juce::AudioBuffer<SampleType>& b, float absSampleTolerance = 0.0f)
+     {
+         if (a.getNumChannels() != b.getNumChannels())
+             return false;
+@@ -482,7 +483,7 @@ namespace test_utilities
+         return true;
+     }
+ 
+-    inline bool buffersAreEqual (const choc::buffer::ChannelArrayView<float>& a, const choc::buffer::ChannelArrayView<float>& b, float absSampleTolerance = 0.0f)
++    inline bool buffersAreEqual (const choc::buffer::ChannelArrayView<AudioSampleType>& a, const choc::buffer::ChannelArrayView<AudioSampleType>& b, float absSampleTolerance = 0.0f)
+     {
+         return buffersAreEqual (toAudioBuffer (a), toAudioBuffer (b), absSampleTolerance);
+     }
+@@ -802,7 +803,7 @@ namespace test_utilities
+ 
+                 if (writer)
+                 {
+-                    auto audioBuffer = tracktion::graph::toAudioBuffer (subSectionView);
++                    auto audioBuffer = tracktion::graph::toFloatAudioBuffer (subSectionView);
+                     writer->writeFromAudioSampleBuffer (audioBuffer, 0, audioBuffer.getNumSamples());
+                 }
+ 
+@@ -862,7 +863,7 @@ namespace test_utilities
+         juce::MemoryBlock audioOutputBlock;
+         std::unique_ptr<juce::AudioFormatWriter> writer;
+ 
+-        choc::buffer::ChannelArrayBuffer<float> buffer;
++        choc::buffer::ChannelArrayBuffer<AudioSampleType> buffer;
+         tracktion_engine::MidiMessageArray midi;
+         int numSamplesToDo = 0;
+         int numSamplesDone = 0;
+diff --git a/modules/tracktion_graph/utilities/tracktion_AudioBufferPool.h b/modules/tracktion_graph/utilities/tracktion_AudioBufferPool.h
+index 5df7ec3..b0cdfeb 100644
+--- a/modules/tracktion_graph/utilities/tracktion_AudioBufferPool.h
++++ b/modules/tracktion_graph/utilities/tracktion_AudioBufferPool.h
+@@ -57,7 +57,7 @@ public:
+ 
+         [[ thread_safe ]]
+     */
+-    choc::buffer::ChannelArrayBuffer<float> allocate (choc::buffer::Size);
++    choc::buffer::ChannelArrayBuffer<AudioSampleType> allocate (choc::buffer::Size);
+ 
+     /** Releases an allocated buffer back to the pool.
+         @returns true if the buffer was able to fit in the pool, false if it
+@@ -65,7 +65,7 @@ public:
+ 
+         [[ thread_safe ]]
+     */
+-    bool release (choc::buffer::ChannelArrayBuffer<float>&&);
++    bool release (choc::buffer::ChannelArrayBuffer<AudioSampleType>&&);
+ 
+     //==============================================================================
+     /** Releases all the internal allocated storage. */
+@@ -93,7 +93,7 @@ public:
+     size_t getAllocatedSize();
+ 
+ private:
+-    std::unique_ptr<farbot::fifo<choc::buffer::ChannelArrayBuffer<float>>> fifo;
++    std::unique_ptr<farbot::fifo<choc::buffer::ChannelArrayBuffer<AudioSampleType>>> fifo;
+     size_t capacity = 0;
+ };
+ 
+@@ -113,9 +113,9 @@ inline AudioBufferPool::AudioBufferPool (size_t maxCapacity)
+     setCapacity (maxCapacity);
+ }
+ 
+-inline choc::buffer::ChannelArrayBuffer<float> AudioBufferPool::allocate (choc::buffer::Size size)
++inline choc::buffer::ChannelArrayBuffer<AudioSampleType> AudioBufferPool::allocate (choc::buffer::Size size)
+ {
+-    choc::buffer::ChannelArrayBuffer<float> buffer;
++    choc::buffer::ChannelArrayBuffer<AudioSampleType> buffer;
+ 
+     if (fifo->pop (buffer))
+     {
+@@ -134,7 +134,7 @@ inline choc::buffer::ChannelArrayBuffer<float> AudioBufferPool::allocate (choc::
+     return buffer;
+ }
+ 
+-inline bool AudioBufferPool::release (choc::buffer::ChannelArrayBuffer<float>&& buffer)
++inline bool AudioBufferPool::release (choc::buffer::ChannelArrayBuffer<AudioSampleType>&& buffer)
+ {
+     return fifo->push (std::move (buffer));
+ }
+@@ -147,18 +147,18 @@ inline void  AudioBufferPool::setCapacity (size_t maxCapacity)
+     if (maxCapacity <= capacity)
+         return;
+ 
+-    fifo = std::make_unique<farbot::fifo<choc::buffer::ChannelArrayBuffer<float>>> ((int) maxCapacity);
++    fifo = std::make_unique<farbot::fifo<choc::buffer::ChannelArrayBuffer<AudioSampleType>>> ((int) maxCapacity);
+     capacity = maxCapacity;
+ }
+ 
+ inline void AudioBufferPool::reserve (size_t numBuffers, choc::buffer::Size size)
+ {
+-    std::vector<choc::buffer::ChannelArrayBuffer<float>> buffers;
++    std::vector<choc::buffer::ChannelArrayBuffer<AudioSampleType>> buffers;
+ 
+     // Remove all the buffers
+     for (;;)
+     {
+-        choc::buffer::ChannelArrayBuffer<float> tempBuffer;
++        choc::buffer::ChannelArrayBuffer<AudioSampleType> tempBuffer;
+ 
+         if (! fifo->pop (tempBuffer))
+             break;
+@@ -190,19 +190,19 @@ inline void AudioBufferPool::reserve (size_t numBuffers, choc::buffer::Size size
+     // Push any additional buffers
+     for (int i = 0; i < numToAdd; ++i)
+     {
+-        [[ maybe_unused ]] bool succeeded = release (choc::buffer::ChannelArrayBuffer<float> (size));
++        [[ maybe_unused ]] bool succeeded = release (choc::buffer::ChannelArrayBuffer<AudioSampleType> (size));
+         assert (succeeded); // Capacity too small?
+     }
+ }
+ 
+ inline size_t AudioBufferPool::getNumBuffers()
+ {
+-    std::vector<choc::buffer::ChannelArrayBuffer<float>> buffers;
++    std::vector<choc::buffer::ChannelArrayBuffer<AudioSampleType>> buffers;
+ 
+     // Remove all the buffers
+     for (;;)
+     {
+-        choc::buffer::ChannelArrayBuffer<float> tempBuffer;
++        choc::buffer::ChannelArrayBuffer<AudioSampleType> tempBuffer;
+ 
+         if (! fifo->pop (tempBuffer))
+             break;
+@@ -225,12 +225,12 @@ inline size_t AudioBufferPool::getNumBuffers()
+ inline size_t AudioBufferPool::getAllocatedSize()
+ {
+     size_t size = 0;
+-    std::vector<choc::buffer::ChannelArrayBuffer<float>> buffers;
++    std::vector<choc::buffer::ChannelArrayBuffer<AudioSampleType>> buffers;
+ 
+     // Remove all the buffers
+     for (;;)
+     {
+-        choc::buffer::ChannelArrayBuffer<float> tempBuffer;
++        choc::buffer::ChannelArrayBuffer<AudioSampleType> tempBuffer;
+ 
+         if (! fifo->pop (tempBuffer))
+             break;
+diff --git a/modules/tracktion_graph/utilities/tracktion_AudioBufferStack.h b/modules/tracktion_graph/utilities/tracktion_AudioBufferStack.h
+index 8cb5af2..b9bb24b 100644
+--- a/modules/tracktion_graph/utilities/tracktion_AudioBufferStack.h
++++ b/modules/tracktion_graph/utilities/tracktion_AudioBufferStack.h
+@@ -49,10 +49,10 @@ public:
+         required before use.
+         @see release
+     */
+-    choc::buffer::ChannelArrayBuffer<float> allocate (choc::buffer::Size);
++    choc::buffer::ChannelArrayBuffer<AudioSampleType> allocate (choc::buffer::Size);
+ 
+     /** Releases an allocated buffer back to the stack. */
+-    void release (choc::buffer::ChannelArrayBuffer<float>&&);
++    void release (choc::buffer::ChannelArrayBuffer<AudioSampleType>&&);
+ 
+     //==============================================================================
+     /** Releases all the internal allocated storage. */
+@@ -69,7 +69,7 @@ public:
+     size_t getAllocatedSize();
+ 
+ private:
+-    std::stack<choc::buffer::ChannelArrayBuffer<float>> stack;
++    std::stack<choc::buffer::ChannelArrayBuffer<AudioSampleType>> stack;
+ };
+ 
+ 
+@@ -83,9 +83,9 @@ private:
+ //   Code beyond this point is implementation detail...
+ //
+ //==============================================================================
+-inline choc::buffer::ChannelArrayBuffer<float> AudioBufferStack::allocate (choc::buffer::Size size)
++inline choc::buffer::ChannelArrayBuffer<AudioSampleType> AudioBufferStack::allocate (choc::buffer::Size size)
+ {
+-    choc::buffer::ChannelArrayBuffer<float> buffer;
++    choc::buffer::ChannelArrayBuffer<AudioSampleType> buffer;
+ 
+     if (stack.size() > 0)
+     {
+@@ -107,7 +107,7 @@ inline choc::buffer::ChannelArrayBuffer<float> AudioBufferStack::allocate (choc:
+     return buffer;
+ }
+ 
+-inline void AudioBufferStack::release (choc::buffer::ChannelArrayBuffer<float>&& buffer)
++inline void AudioBufferStack::release (choc::buffer::ChannelArrayBuffer<AudioSampleType>&& buffer)
+ {
+     stack.push (std::move (buffer));
+ }
+@@ -115,7 +115,7 @@ inline void AudioBufferStack::release (choc::buffer::ChannelArrayBuffer<float>&&
+ //==============================================================================
+ inline void AudioBufferStack::reserve (size_t numBuffers, choc::buffer::Size size)
+ {
+-    std::vector<choc::buffer::ChannelArrayBuffer<float>> buffers;
++    std::vector<choc::buffer::ChannelArrayBuffer<AudioSampleType>> buffers;
+ 
+     // Remove all the buffers
+     for (size_t i = 0; i < std::min (numBuffers, stack.size()); ++i)
+@@ -145,7 +145,7 @@ inline void AudioBufferStack::reserve (size_t numBuffers, choc::buffer::Size siz
+ 
+     // Push any additional buffers
+     for (int i = 0; i < numToAdd; ++i)
+-        stack.push (choc::buffer::ChannelArrayBuffer<float> (size));
++        stack.push (choc::buffer::ChannelArrayBuffer<AudioSampleType> (size));
+ }
+ 
+ inline size_t AudioBufferStack::getNumBuffers()
+diff --git a/modules/tracktion_graph/utilities/tracktion_AudioFifo.h b/modules/tracktion_graph/utilities/tracktion_AudioFifo.h
+index f2d4148..0e7213c 100644
+--- a/modules/tracktion_graph/utilities/tracktion_AudioFifo.h
++++ b/modules/tracktion_graph/utilities/tracktion_AudioFifo.h
+@@ -11,12 +11,14 @@
+ namespace tracktion::inline graph {
+ 
+ //==============================================================================
+-/**
++/** A FIFO of audio in either precision: AudioFifo holds the graph's samples (AudioSampleType, 64-bit); a device-side
++    user holds 32-bit with AudioFifoOf<float>.
+ */
+-class AudioFifo
++template<typename SampleType>
++class AudioFifoOf
+ {
+ public:
+-    AudioFifo (choc::buffer::ChannelCount numChannels,
++    AudioFifoOf (choc::buffer::ChannelCount numChannels,
+                choc::buffer::FrameCount numFrames)
+       : fifo ((int) numFrames)
+     {
+@@ -48,7 +50,8 @@ public:
+         }
+     }
+ 
+-    TRACKTION_NO_TSAN bool write (choc::buffer::ChannelArrayView<float> block)
++    template<typename ViewSampleType>
++    TRACKTION_NO_TSAN bool write (choc::buffer::ChannelArrayView<ViewSampleType> block)
+     {
+         jassert (block.getNumChannels() <= buffer.getNumChannels());
+ 
+@@ -98,7 +101,8 @@ public:
+         return true;
+     }
+ 
+-    TRACKTION_NO_TSAN bool readAdding (choc::buffer::ChannelArrayView<float> dest)
++    template<typename ViewSampleType>
++    TRACKTION_NO_TSAN bool readAdding (choc::buffer::ChannelArrayView<ViewSampleType> dest)
+     {
+         jassert (dest.getNumChannels() <= buffer.getNumChannels());
+ 
+@@ -124,7 +128,8 @@ public:
+         return true;
+     }
+ 
+-    TRACKTION_NO_TSAN bool readOverwriting (choc::buffer::ChannelArrayView<float> dest)
++    template<typename ViewSampleType>
++    TRACKTION_NO_TSAN bool readOverwriting (choc::buffer::ChannelArrayView<ViewSampleType> dest)
+     {
+         jassert (dest.getNumChannels() <= buffer.getNumChannels());
+ 
+@@ -157,9 +162,12 @@ public:
+ 
+ private:
+     juce::AbstractFifo fifo;
+-    choc::buffer::ChannelArrayBuffer<float> buffer;
++    choc::buffer::ChannelArrayBuffer<SampleType> buffer;
+ 
+-    JUCE_DECLARE_NON_COPYABLE (AudioFifo)
++    JUCE_DECLARE_NON_COPYABLE (AudioFifoOf)
+ };
+ 
++/** The graph's FIFO, in the graph's precision. */
++using AudioFifo = AudioFifoOf<AudioSampleType>;
++
+ } // namespace tracktion::inline graph
+\ No newline at end of file
+diff --git a/modules/tracktion_graph/utilities/tracktion_GlueCode.h b/modules/tracktion_graph/utilities/tracktion_GlueCode.h
+index 7a55ba6..23c1546 100644
+--- a/modules/tracktion_graph/utilities/tracktion_GlueCode.h
++++ b/modules/tracktion_graph/utilities/tracktion_GlueCode.h
+@@ -15,10 +15,22 @@
+ namespace tracktion::inline graph {
+ 
+ //==============================================================================
+-/** Creates a juce::AudioBuffer from a choc::buffer::BufferView. */
+-inline juce::AudioBuffer<float> toAudioBuffer (choc::buffer::ChannelArrayView<float> view)
++/** Creates a juce::AudioBuffer from a choc::buffer::BufferView (either precision). */
++template<typename SampleType>
++inline juce::AudioBuffer<SampleType> toAudioBuffer (choc::buffer::ChannelArrayView<SampleType> view)
++{
++    return juce::AudioBuffer<SampleType> (view.data.channels, (int) view.getNumChannels(), (int) view.data.offset, (int) view.getNumFrames());
++}
++
++/** A 32-bit copy of a view, for writing to a file or handing to 32-bit code outside the audio thread (it allocates). */
++template<typename SampleType>
++inline juce::AudioBuffer<float> toFloatAudioBuffer (choc::buffer::ChannelArrayView<SampleType> view)
+ {
+-    return juce::AudioBuffer<float> (view.data.channels, (int) view.getNumChannels(), (int) view.data.offset, (int) view.getNumFrames());
++    juce::AudioBuffer<float> b ((int) view.getNumChannels(), (int) view.getNumFrames());
++    for (choc::buffer::ChannelCount c = 0; c < view.getNumChannels(); ++c)
++        for (choc::buffer::FrameCount i = 0; i < view.getNumFrames(); ++i)
++            b.setSample ((int) c, (int) i, (float) view.getSample (c, i));
++    return b;
+ }
+ 
+ /** Converts a juce::AudioBuffer<SampleType> to a choc::buffer::BufferView. */
+diff --git a/modules/tracktion_graph/utilities/tracktion_LatencyProcessor.h b/modules/tracktion_graph/utilities/tracktion_LatencyProcessor.h
+index f1a497f..cbe4520 100644
+--- a/modules/tracktion_graph/utilities/tracktion_LatencyProcessor.h
++++ b/modules/tracktion_graph/utilities/tracktion_LatencyProcessor.h
+@@ -14,12 +14,15 @@ namespace tracktion::inline graph {
+ 
+ //==============================================================================
+ //==============================================================================
+-struct LatencyProcessor
++/** Delays audio (and MIDI) by a number of samples, in either precision: LatencyProcessor in the graph's (64-bit),
++    LatencyProcessorOf<float> at the device. */
++template<typename SampleType>
++struct LatencyProcessorOf
+ {
+-    LatencyProcessor() = default;
++    LatencyProcessorOf() = default;
+ 
+     /** Returns ture if the the sample rate, channels etc. are the same between the two objects. */
+-    bool hasSameConfigurationAs (const LatencyProcessor& o) const
++    bool hasSameConfigurationAs (const LatencyProcessorOf& o) const
+     {
+         return latencyNumSamples == o.latencyNumSamples
+             && sampleRate == o.sampleRate
+@@ -55,7 +58,7 @@ struct LatencyProcessor
+         jassert (fifo.getNumReady() == latencyNumSamples);
+     }
+ 
+-    void writeAudio (choc::buffer::ChannelArrayView<float> src)
++    void writeAudio (choc::buffer::ChannelArrayView<SampleType> src)
+     {
+         if (fifo.getNumChannels() == 0)
+             return;
+@@ -69,7 +72,7 @@ struct LatencyProcessor
+         midi.mergeFromWithOffset (src, latencyTimeSeconds);
+     }
+ 
+-    void readAudioAdding (choc::buffer::ChannelArrayView<float> dst)
++    void readAudioAdding (choc::buffer::ChannelArrayView<SampleType> dst)
+     {
+         if (fifo.getNumChannels() == 0)
+             return;
+@@ -78,7 +81,7 @@ struct LatencyProcessor
+         fifo.readAdding (dst);
+     }
+ 
+-    void readAudioOverwriting (choc::buffer::ChannelArrayView<float> dst)
++    void readAudioOverwriting (choc::buffer::ChannelArrayView<SampleType> dst)
+     {
+         if (fifo.getNumChannels() == 0)
+             return;
+@@ -145,8 +148,11 @@ private:
+     int latencyNumSamples = 0;
+     double sampleRate = 44100.0;
+     double latencyTimeSeconds = 0.0;
+-    AudioFifo fifo { 1, 32 };
++    AudioFifoOf<SampleType> fifo { 1, 32 };
+     tracktion_engine::MidiMessageArray midi;
+ };
+ 
++/** The graph's latency processor, in the graph's precision. */
++using LatencyProcessor = LatencyProcessorOf<AudioSampleType>;
++
+ }
