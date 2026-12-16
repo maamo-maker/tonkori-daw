@@ -197,8 +197,8 @@ namespace trademarktest
                                             "never names an instrument that is, or imitates, a tonkori", "`formerly`" };
             juce::StringArray noRule;
             for (auto& r : rules) if (! doc.contains (r)) noRule.add (r);
-            check (missing.isEmpty() && plain.size() == 48 && uncleared.isEmpty() && noRule.isEmpty(),
-                   "Trademarks: docs/TRADEMARKS.md lists the 17 marks, the 48 plain names and the naming rules, and every built-in's name is cleared there ("
+            check (missing.isEmpty() && plain.size() == 49 && uncleared.isEmpty() && noRule.isEmpty(),
+                   "Trademarks: docs/TRADEMARKS.md lists the 17 marks, the 49 plain names and the naming rules, and every built-in's name is cleared there ("
                        + juce::String (plain.size()) + " plain names" + (missing.isEmpty() ? juce::String() : "; marks missing: " + missing.joinIntoString (", "))
                        + (uncleared.isEmpty() ? juce::String() : "; not cleared: " + uncleared.joinIntoString (", "))
                        + (noRule.isEmpty() ? juce::String() : "; rules missing: " + noRule.joinIntoString (", ")) + ")");

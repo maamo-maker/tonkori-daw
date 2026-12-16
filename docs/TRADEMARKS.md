@@ -57,13 +57,13 @@ plug-in, as presets are, and are not filed.
 
 ## Plain names
 
-These 48 names stay as they are and are not filed on their own. Each says what the product does, so it cannot be registered. TONKORI covers them: they are sold under TONKORI and the tree, and TONKORI's class 9 statement lists their functions.
+These 49 names stay as they are and are not filed on their own. Each says what the product does, so it cannot be registered. TONKORI covers them: they are sold under TONKORI and the tree, and TONKORI's class 9 statement lists their functions.
 
 | Family | Names in the app |
 |---|---|
 | EQ | Parametric EQ, Graphic EQ, Precision EQ, Passive EQ, Dynamic EQ, Match EQ, Desk EQ |
 | Dynamics | Dynamics, Compressor, Bridge Compressor, Opto Leveler, Valve Limiter, Limiter, Transient Shaper, De-esser, Desk Dynamics, Multiband Dynamics |
-| Strips and mastering | Channel Strip, Desk, Bus Strip, Master Shaper, Imager, Exciter, Redither |
+| Strips and mastering | Channel Strip, Desk, Bus Strip, Master Shaper, Imager, Exciter, Redither, Preamps |
 | Time and space | Delay, Echo, Flanger, Reverb, Space, MS Encoder, Spot Aligner |
 | Meters and generators | Loudness Check, Level Meter, Phase Scope, Surround Meter, Modulometer, DC Meter, Wordlength Meter, Tone, Generator |
 | TONKORI plus a plain word | Tonkori DAW, Tonkori Notes, Tonkori Immersive, Tonkori Immersive Object, Tonkori Immersive Bed, Tonkori Immersive Ambisonic Bed, Tonkori Immersive Monitor, Tonkori Immersive Binaural |

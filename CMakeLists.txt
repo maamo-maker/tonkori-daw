@@ -87,6 +87,7 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxMatch.cpp
     src/fx/FxKelvin.cpp
     src/fx/FxLapidary.cpp
+    src/fx/FxPreamps.cpp
     src/fx/FxEarthshine.cpp
     src/fx/FxPermeance.cpp
     src/fx/FxSpringtide.cpp
