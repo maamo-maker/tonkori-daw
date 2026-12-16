@@ -646,6 +646,11 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "KelvinTests.inc"                // Kelvin, the temperature effect: 64-bit throughout, transparent at room temperature (group 140)
 #include "TriplePointTests.inc"           // Kelvin renamed Triple Point of specially prepared ocean water: names, emblem, 273.16 K (group 141)
 #include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
+#include "StressSessionTests.inc"         // Branch 1, the smoothness pass: the 128-track stress session (group 201)
+#include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
+#include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
+#include "BenchmarkTests.inc"             // and the one-click benchmark (group 204)
+#include "PlaySaveTests.inc"              // and what its robot found: playing a session is no edit (group 205)
 #include "SplashTests.inc"                // main line, 13 Dec: the loading image (group 190)
 #include "LapidaryTests.inc"              // Build 65: Lapidary, the microphone simulator (group 191)
 #include "ParhelionTests.inc"              // Halo becomes Parhelion: names, a session saved with Halo, old preset names (group 142)
@@ -1253,6 +1258,36 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[140] Kelvin (now Triple Point): 64-bit throughout, transparent from 273.15 to 293.15 K, 0 K holds, echo at the speed of sound, noise with T, no allocation" << std::endl;
                 kelvintest::tests();
+            }
+            if (all || only.contains ("201"))
+            {
+                std::cout << "[201] The 128-track stress session: its shape (tracks, buses, groups, clips, inserts, sends, automation, markers), it plays, it saves and opens again the same" << std::endl;
+                stresstest::tests (engine, dir);
+                speedquiet::leavesTheMessageThreadFree ("201", engine);
+            }
+            if (all || only.contains ("202"))
+            {
+                std::cout << "[202] Speed: a release more than 15 % slower than the kept baseline fails (render and open the stress session, each the quickest of seven rounds, against a reference)" << std::endl;
+                speedtest::tests (engine, dir);
+                speedquiet::leavesTheMessageThreadFree ("202", engine);
+            }
+            if (all || only.contains ("203"))
+            {
+                std::cout << "[203] Performance display: the audio blocks against their deadline, the display's refreshes and stalls (made-up windows and clock)" << std::endl;
+                perfwatchtest::tests();
+                speedquiet::leavesTheMessageThreadFree ("203", engine);
+            }
+            if (all || only.contains ("204"))
+            {
+                std::cout << "[204] Benchmark: its paragraph names every figure, the runs are kept, the offline part makes, opens and renders the stress session" << std::endl;
+                benchtest::tests (engine, dir);
+                speedquiet::leavesTheMessageThreadFree ("204", engine);
+            }
+            if (all || only.contains ("205"))
+            {
+                std::cout << "[205] Playing is no edit: automated faders and pans following their curves leave Save greyed; a fader moved by hand does not" << std::endl;
+                playsavetest::tests (engine, dir);
+                speedquiet::leavesTheMessageThreadFree ("205", engine);
             }
             if (all || only.contains ("141"))
             {
