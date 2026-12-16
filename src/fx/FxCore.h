@@ -501,13 +501,14 @@ namespace tonkori::fx
             delayDry (dryBuf, ch, n);
 
             inGain.setTargetValue (gainNow (inOnParam, inParam));
-            if (inGain.isSmoothing() || inGain.getTargetValue() != 1.0)
+            // a trim within 1e-6 of unity is unity: the 0.01 dB snap reads 0 dB back as -5.36e-7 dB on the Mac
+            if (inGain.isSmoothing() || std::abs (inGain.getTargetValue() - 1.0) > 1e-6)
                 applyGain (inGain, io, n);
 
             process (io, keyPtr);
 
             outGain.setTargetValue (gainNow (outOnParam, outParam));
-            if (outGain.isSmoothing() || outGain.getTargetValue() != 1.0)
+            if (outGain.isSmoothing() || std::abs (outGain.getTargetValue() - 1.0) > 1e-6)
                 applyGain (outGain, io, n);
 
             // inactive channels pass through

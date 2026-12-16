@@ -339,10 +339,12 @@ namespace engine64test
         }
 
         // ===== the spot aligner kept every sample in full: before 16 Dec it rounded each one to 32-bit on its way into
-        // its (64-bit) delay line. With the delay and the distance level off, a centred mono source comes out exact.
+        // its (64-bit) delay line. With the delay and the distance level off, a centred mono source comes out as it went
+        // in, times one constant (its level at 0 dB reads back as -5.36e-7 dB on the Mac: a level, not rounding), so
+        // what is measured is what is left after that constant.
         {
             juce::String why;
-            double worst = 1.0;
+            double worst = 1.0, scale = 0.0;
             const fx::Entry* e = nullptr;
             for (auto& c : fx::catalogue()) if (c.info.id == "spatial.spot") e = &c;
             if (e != nullptr)
@@ -371,13 +373,62 @@ namespace engine64test
                     proc->processBlock (b, m);
                     for (int c = 0; c < 2; ++c)
                         for (int i = 0; i < 512; ++i)
-                            worst = juce::jmax (worst, std::abs (b.getSample (c, i) - engine64test::reference (block * 512 + i, 0)));
+                        {
+                            const double r = engine64test::reference (block * 512 + i, 0);
+                            if (scale == 0.0 && std::abs (r) > 0.45 * 0.5) scale = b.getSample (c, i) / r;
+                            if (scale != 0.0) worst = juce::jmax (worst, std::abs (b.getSample (c, i) - scale * r));
+                        }
                 }
             }
             else why = " not in the catalogue";
             const double wdb = worst > 0 ? 20.0 * std::log10 (worst) : -400.0;
-            check (why.isEmpty() && wdb < -250.0,
-                   "64-bit: the spot aligner passes a centred source without rounding it to 32-bit (within " + juce::String (wdb, 1) + " dB of exact)" + why);
+            check (why.isEmpty() && wdb < -250.0 && std::abs (scale - 1.0) < 1e-6,
+                   "64-bit: the spot aligner passes a centred source without rounding it to 32-bit (within " + juce::String (wdb, 1)
+                       + " dB of exact, at a gain of 1 " + (scale >= 1.0 ? "+ " : "- ") + juce::String (std::abs (scale - 1.0), 10) + ")" + why);
+        }
+
+        // ===== a trim at 0 dB is no gain at all. On the Mac the parameter's 0.01 dB snap reads 0 dB back as -5.36e-7 dB
+        // (a fused multiply-add); Build 68 treated a trim within 1e-6 of unity as unity, and the 64-bit trims of
+        // 16 Dec at first did not, which put every "bit for bit" check on the Mac one 32-bit step off. A processor that
+        // only measures, its trims read as the Mac reads them, passes 32-bit and 64-bit blocks untouched.
+        {
+            const fx::Entry* e = nullptr;
+            for (auto& c : fx::catalogue()) if (c.info.id == "meter.level") e = &c;
+            bool same32 = false, same64 = false;
+            juce::String why;
+            if (e != nullptr)
+            {
+                auto proc = e->create();
+                for (auto* id : { "in", "out" })
+                    if (auto* m = dynamic_cast<fx::Mirrored*> (proc->apvts.getParameter (id))) m->live.store (-5.36e-7f);
+                    else why << " no live " << id;
+                proc->setRateAndBufferSizeDetails (48000.0, 512);
+                proc->prepareToPlay (48000.0, 512);
+                const int nch = juce::jmax (2, proc->getTotalNumInputChannels());
+                juce::AudioBuffer<float> f (nch, 512), f0;
+                juce::AudioBuffer<double> d (nch, 512), d0;
+                for (int c = 0; c < nch; ++c)
+                    for (int i = 0; i < 512; ++i)
+                    {
+                        f.setSample (c, i, (float) engine64test::reference (i, c));
+                        d.setSample (c, i, engine64test::reference (i, c));
+                    }
+                f0.makeCopyOf (f); d0.makeCopyOf (d);
+                juce::MidiBuffer m;
+                proc->processBlock (f, m);
+                proc->processBlock (d, m);
+                same32 = same64 = true;
+                for (int c = 0; c < 2; ++c)
+                    for (int i = 0; i < 512; ++i)
+                    {
+                        same32 = same32 && f.getSample (c, i) == f0.getSample (c, i);
+                        same64 = same64 && d.getSample (c, i) == d0.getSample (c, i);
+                    }
+            }
+            else why = " no level meter";
+            check (why.isEmpty() && same32 && same64,
+                   "64-bit: trims at 0 dB as the Mac reads them (-5.36e-7 dB) leave the audio untouched, 32-bit ("
+                       + juce::String (same32 ? "bit for bit" : "changed") + ") and 64-bit (" + juce::String (same64 ? "bit for bit" : "changed") + ")" + why);
         }
 
         // ===== the ambisonic near-field filter runs in 64-bit with no added latency (before 16 Dec: JUCE's convolution,

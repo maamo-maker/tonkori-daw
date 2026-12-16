@@ -79,9 +79,35 @@ Only where the session meets the outside:
 - **Patch 0031** applies, after 0001 to 0030, to a fresh checkout of the pinned engine, and gives exactly the tree
   that was built and tested.
 
+## The Mac's first run, 16 Dec
+
+The pull request's first Mac self-test failed 28 checks that pass on Linux, all of one kind: a processor that should
+pass audio untouched was one 32-bit step off (Redither 0.002 of a 16-bit step off its grid, the Miniature family
+7.5e-8, De-esser and Dynamic EQ 1.19e-7). **One cause, now fixed.** A processor's input and output trims are
+snapped to 0.01 dB; on the Mac the snap reads 0 dB back as −5.36e-7 dB (Apple's compiler fuses the snap's multiply
+and add, Linux's does not). Build 68 treated a trim within 1e-6 of unity as unity; the 64-bit trims of this build at
+first compared with exactly 1, and so multiplied by 0.99999994. The slack is back. **Regression check (group 193):**
+trims read as the Mac reads them leave a measuring processor's 32-bit and 64-bit blocks bit for bit; it failed on
+Linux before the fix and passes after, with the 247 checks of the groups behind the 28 (30, 53, 54, 59, 119, 140,
+141, 150, 155, 156, 191). The spot aligner's 64-bit check now measures what is left after its overall gain (its own
+level at 0 dB reads 0.99999994 on the Mac: a level, not rounding).
+
+On the Mac, group 79's timing checks held: clips 84% of resampled (at most 90%), a still object 3.6 times under
+phase 3's loop, a sized object 12.8 points.
+
 ## What 64-bit costs
 
-Measured on this Linux machine (two shared cores), the same tests as Build 68's run of 15 Dec:
+On the Mac CI runner (Apple silicon), Build 68's pull-request run against this build's first run:
+
+| | Build 68 | Build 69 |
+| --- | --- | --- |
+| Immersive soak: 64 moving objects at 64 samples, mean load of a block | 53.5% | 56.2% |
+| 128 moving point objects to 7.1.4, mean load of a block | 55 to 63% | 50 to 51% |
+| 64 clips playing, the median block | 55 µs | 74 µs |
+| A still object's audio, 20 s | 3.04 ms | 1.83 ms |
+
+On Apple silicon the immersive load hardly moved (the panner's rework paid for the wider arithmetic), and clips cost
+about a third more. On this Linux machine (two shared cores), the same tests against Build 68's run of 15 Dec:
 
 | | Build 68 | Build 69 |
 | --- | --- | --- |
