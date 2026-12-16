@@ -75,6 +75,10 @@ Only where the session meets the outside:
   cache, so the margin between them is smaller than in Build 68 (80.7%) and the machine's noise can flip it. The
   check is left as it was; the Mac's run of group 79 will show whether it holds there.
 
+- **Robots:** menus 1,431 of 1,431; screenshots 31 of 31. Window > Power... reads "64-bit engine".
+- **Patch 0031** applies, after 0001 to 0030, to a fresh checkout of the pinned engine, and gives exactly the tree
+  that was built and tested.
+
 ## What 64-bit costs
 
 Measured on this Linux machine (two shared cores), the same tests as Build 68's run of 15 Dec:
