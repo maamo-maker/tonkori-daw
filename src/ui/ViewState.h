@@ -106,6 +106,8 @@ namespace tonkori::ui
         std::function<void (te::AudioClipBase&, te::AudioClipBase&)> onOpenCrossfade;
         /** Runs a menu command by its name (the names in the menu bar), e.g. "Crossfade Editor...". */
         std::function<void (const juce::String& commandName)> runCommand;
+        /** Ask Claude about this: a track, a clip or a plug-in (whichever is given), from its right-click menu. */
+        std::function<void (te::Track*, te::Clip*, te::Plugin*)> askClaude;
         std::function<void (const juce::String& message)> say;             // a line on the status bar
 
         /** Warp actions on an audio clip (the clip menu's): 61 follow session tempo, 62 markers at transients,

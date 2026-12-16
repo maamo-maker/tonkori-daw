@@ -5,13 +5,17 @@
 #include "../fx/FxCore.h"
 #include "../model/ClipFades.h"
 #include "../model/Routing.h"
+#include "../model/Automation.h"
+#include "../engine/MixAnalysis.h"
 
 /*  What Claude may do in a session: each tool one thing; each change to the session one undo step.
-    Tools that read: session_overview, plugin_parameters, track_clips, midi_notes.
+    Tools that read: session_overview, plugin_parameters, track_clips, midi_notes; and (Phase 2, "reach") track_detail,
+        routing, automation, find_presets, measure_track.
     Tools that change (Act only): set_track, add_track, add_insert, set_plugin_parameter, bypass_insert, add_marker,
         set_clip, split_clip, set_send, add_midi_note, transpose_midi_clip, and two that move the transport and not the
-        session (set_loop, transport: nothing for Undo to undo).
-    Tools that remove (Act only, always asked): remove_insert, remove_clip, remove_midi_notes.
+        session (set_loop, transport: nothing for Undo to undo); and (Phase 2) apply_preset, draw_automation, set_fade,
+        set_output, set_tempo, move_marker, and freeze_track (a render: frozen false undoes it, not Undo).
+    Tools that remove (Act only, always asked): remove_insert, remove_clip, remove_midi_notes, clear_automation.
 
     Clips are numbered from 1 along their track, in the order they start.
 
@@ -139,11 +143,191 @@ namespace tonkori::ai
             const auto range = p->getValueRange();
             e.getUndoManager().perform (new ParamChange (*p, juce::jlimit (range.getStart(), range.getEnd(), value)));
         }
+
+        /** True while an approved plan's changes run: they share the one Undo step beginPlan began. */
+        inline std::atomic<bool>& planFlag() { static std::atomic<bool> open { false }; return open; }
+        inline bool planOpen() { return planFlag().load(); }
+        /** One Undo step for all the changes of a plan the person approved as one ("Assistant: 3 changes"). */
+        inline void beginPlan (te::Edit& e, const juce::StringArray& plan)
+        {
+            e.getUndoManager().beginNewTransaction ("Assistant: " + (plan.size() == 1 ? plan[0] : juce::String (plan.size()) + " changes"));
+            planFlag() = true;
+        }
+        inline void endPlan() { planFlag() = false; }
+
+        /** Ask Claude about this: what is meant, by the numbers the tools use. */
+        inline juce::String aboutTrack (te::Edit& e, te::Track& t)
+        {
+            if (t.isMasterTrack() || dynamic_cast<te::MasterTrack*> (&t) != nullptr) return "the master";
+            const int n = te::getAudioTracks (e).indexOf (dynamic_cast<te::AudioTrack*> (&t)) + 1;
+            if (n <= 0) return "\"" + t.getName() + "\"";
+            return "track " + juce::String (n) + ", \"" + t.getName() + "\"";
+        }
+        inline juce::String aboutClip (te::Edit& e, te::Clip& c)
+        {
+            auto* t = dynamic_cast<te::AudioTrack*> (c.getTrack());
+            const int track = t != nullptr ? te::getAudioTracks (e).indexOf (t) + 1 : 0;
+            const int number = t != nullptr ? clipsInOrder (*t).indexOf (&c) + 1 : 0;
+            const auto where = juce::String (c.getPosition().getStart().inSeconds(), 2) + " to " + juce::String (c.getPosition().getEnd().inSeconds(), 2) + " s";
+            if (track <= 0 || number <= 0) return "the clip \"" + c.getName() + "\", " + where;
+            return "clip " + juce::String (number) + " on track " + juce::String (track) + ", \"" + c.getName() + "\", " + where;
+        }
+        inline juce::String aboutPlugin (te::Edit& e, te::Plugin& p)
+        {
+            auto* list = p.getOwnerList();
+            const int slot = list != nullptr ? inserts (*list).indexOf (&p) + 1 : 0;
+            if (list == &e.getMasterPluginList()) return p.getName() + ", insert " + juce::String (slot) + " on the master";
+            if (auto* t = dynamic_cast<te::AudioTrack*> (p.getOwnerTrack()))
+                return p.getName() + ", insert " + juce::String (slot) + " on track " + juce::String (te::getAudioTracks (e).indexOf (t) + 1) + " (\"" + t->getName() + "\")";
+            return p.getName();
+        }
+        inline juce::String aboutRange (te::TimeRange r)
+        {
+            return "the selection from " + juce::String (r.getStart().inSeconds(), 2) + " to " + juce::String (r.getEnd().inSeconds(), 2) + " s";
+        }
+
+        /** Tonkori's own processor inside an insert, if it is one. */
+        inline tonkori::fx::Processor* ownProcessor (te::Plugin* p)
+        {
+            if (auto* ext = dynamic_cast<te::ExternalPlugin*> (p)) return dynamic_cast<tonkori::fx::Processor*> (ext->getAudioPluginInstance());
+            return nullptr;
+        }
+
+        /** An insert as track_detail shows it: slot, name, bypassed, and the preset last loaded on Tonkori's own. */
+        inline juce::var insertDetail (te::PluginList& list)
+        {
+            juce::Array<juce::var> out;
+            int slot = 0;
+            for (auto* p : inserts (list))
+            {
+                auto o = object ({ { "slot", ++slot }, { "name", p->getName() }, { "bypassed", ! p->isEnabled() } });
+                if (auto* proc = ownProcessor (p); proc != nullptr && proc->currentPresetName().isNotEmpty())
+                {
+                    o.getDynamicObject()->setProperty ("preset", proc->currentPresetName());
+                    o.getDynamicObject()->setProperty ("preset_modified", proc->currentPresetModified());
+                }
+                out.add (o);
+            }
+            return juce::var (out);
+        }
+
+        /** Which slot a parameter's insert is in (from 1); 0 for the track's own fader and pan. */
+        inline int slotOf (te::AudioTrack& t, te::AutomatableParameter& p)
+        {
+            return inserts (t.pluginList).indexOf (p.getPlugin()) + 1;
+        }
+
+        /** A parameter to automate: on slot 0 (or none) the track's fader ("volume") or pan; on an insert, by its name. */
+        inline te::AutomatableParameter* parameterNamed (te::Edit& e, int track, int slot, const juce::String& name, juce::String& error)
+        {
+            auto* t = trackAt (e, track);
+            if (t == nullptr) { error = "There is no track " + juce::String (track) + "."; return nullptr; }
+            const auto wanted = name.trim();
+            if (slot <= 0)
+            {
+                if (wanted.equalsIgnoreCase ("volume") || wanted.equalsIgnoreCase ("fader") || wanted.equalsIgnoreCase ("level")) return tonkori::automation::volumeOf (*t);
+                if (wanted.equalsIgnoreCase ("pan")) return tonkori::automation::panOf (*t);
+                error = "Without a slot the parameter is the track's own: volume or pan. For an insert's parameter, give its slot; there is no parameter called " + wanted + " on the fader.";
+                return nullptr;
+            }
+            auto* p = insertAt (e, track, slot, error);
+            if (p == nullptr) return nullptr;
+            for (auto* a : p->getAutomatableParameters()) if (tonkori::automation::isOwn (*a) && a->getParameterName().equalsIgnoreCase (wanted)) return a;
+            for (auto* a : p->getAutomatableParameters()) if (tonkori::automation::isOwn (*a) && a->getParameterName().containsIgnoreCase (wanted)) return a;
+            error = p->getName() + " has no parameter called " + wanted + ".";
+            return nullptr;
+        }
+        inline juce::String parameterLabel (te::Edit& e, int track, te::AutomatableParameter& p)
+        {
+            return channelName (e, track) + ", " + tonkori::automation::displayName (p);
+        }
+
+        /** The parameters of a track that have a curve. */
+        inline juce::var automatedList (te::AudioTrack& t)
+        {
+            juce::Array<juce::var> out;
+            for (auto* p : tonkori::automation::ownParams (t))
+                if (p->getCurve().getNumPoints() > 0)
+                    out.add (object ({ { "parameter", tonkori::automation::displayName (*p) }, { "slot", slotOf (t, *p) }, { "points", p->getCurve().getNumPoints() } }));
+            return juce::var (out);
+        }
+
+        /** "96" or "96.5". */
+        inline juce::String bpmText (double v) { return std::abs (v - std::round (v)) < 0.005 ? juce::String (juce::roundToInt (v)) : juce::String (v, 2); }
+
+        /** Fade shapes as Claude names them, and as FadeSpec does. */
+        inline const std::vector<std::pair<const char*, const char*>>& fadeShapes()
+        {
+            static const std::vector<std::pair<const char*, const char*>> s { { "linear", "linear" }, { "equal_power", "equalPower" }, { "s_curve", "sCurve" },
+                                                                              { "exponential", "exponential" }, { "db_linear", "dBLinear" } };
+            return s;
+        }
+
+        /** The session's markers, in time order (the numbering move_marker uses). */
+        inline juce::Array<te::MarkerClip*> markersInOrder (te::Edit& e)
+        {
+            juce::Array<te::MarkerClip*> out;
+            for (auto* m : e.getMarkerManager().getMarkers()) out.add (m);
+            std::stable_sort (out.begin(), out.end(), [] (te::MarkerClip* a, te::MarkerClip* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
+            return out;
+        }
+        inline te::MarkerClip* markerNamed (te::Edit& e, const juce::var& which, juce::String& error)
+        {
+            const auto all = markersInOrder (e);
+            const auto text = which.toString().trim();
+            for (auto* m : all) if (m->getName().equalsIgnoreCase (text)) return m;
+            const int n = text.getIntValue();
+            if (text.containsOnly ("0123456789") && juce::isPositiveAndBelow (n - 1, all.size())) return all[n - 1];
+            juce::StringArray names;
+            for (auto* m : all) names.add (m->getName());
+            error = all.isEmpty() ? juce::String ("This session has no markers.") : "There is no marker called " + text + ". The markers are: " + names.joinIntoString (", ") + ".";
+            return nullptr;
+        }
+
+        /** The loop if it is on, otherwise the whole session; and how to say which. */
+        inline te::TimeRange measuredRange (te::Edit& e, juce::String& what)
+        {
+            auto& tr = e.getTransport();
+            what = "the whole session";
+            if (tr.looping.get() && tr.getLoopRange().getLength().inSeconds() > 0.5) { what = "the loop"; return tr.getLoopRange(); }
+            return { te::TimePosition(), te::TimePosition() + e.getLength() };
+        }
     }
 
-    /** The session's tools. `edit` may return null (no session open): every tool says so. */
-    inline std::vector<Tool> dawTools (std::function<te::Edit*()> edit)
+    /** Renders some tracks over a range to a file, without the master's inserts; empty if it could not. The app passes its
+        own (progress and Cancel); the default renders directly, as the self-test needs. */
+    using RenderTracks = std::function<juce::File (te::Edit&, te::TimeRange, juce::Array<te::Track*>, const juce::File&)>;
+    /** Measures a rendered file; false if it was stopped. */
+    using AnalyseFile = std::function<bool (te::Edit&, const juce::File&, tonkori::mix::Figures&)>;
+
+    inline juce::File renderDirect (te::Edit& e, te::TimeRange range, juce::Array<te::Track*> tracks, const juce::File& dest)
     {
+        te::Renderer::Parameters p (e);
+        p.tracksToDo = te::toBitSet (tracks);
+        p.destFile = dest;
+        p.audioFormat = e.engine.getAudioFileFormatManager().getWavFormat();
+        p.bitDepth = 32;
+        p.sampleRateForAudio = e.engine.getDeviceManager().getSampleRate() > 0 ? e.engine.getDeviceManager().getSampleRate() : 48000.0;
+        p.blockSizeForAudio = 512;
+        p.time = range;
+        p.usePlugins = true;
+        p.useMasterPlugins = false;
+        p.canRenderInMono = false;
+        dest.deleteFile();
+        return te::Renderer::renderToFile ("Measuring", p);
+    }
+    inline bool analyseDirect (te::Edit& e, const juce::File& f, tonkori::mix::Figures& out)
+    {
+        out = tonkori::mix::analyse (f, e.engine.getAudioFileFormatManager().readFormatManager);
+        return out.complete;
+    }
+
+    /** The session's tools. `edit` may return null (no session open): every tool says so. measure_track renders with
+        `render` and measures with `analyse` (both direct if left out). */
+    inline std::vector<Tool> dawTools (std::function<te::Edit*()> edit, RenderTracks render = {}, AnalyseFile analyse = {})
+    {
+        if (! render) render = renderDirect;
+        if (! analyse) analyse = analyseDirect;
         using Kind = Tool::Kind;
         std::vector<Tool> tools;
         auto add = [&] (const char* name, const char* description, Kind kind, std::vector<Field> fields,
@@ -156,22 +340,31 @@ namespace tonkori::ai
             {
                 auto* e = edit();
                 if (e == nullptr) { error = "No session is open."; return {}; }
-                if (kind != Kind::reads) e->getUndoManager().beginNewTransaction ("Assistant: " + (describe ? describe (*e, in) : juce::String ("change")));
+                if (kind != Kind::reads && ! daw::planOpen()) e->getUndoManager().beginNewTransaction ("Assistant: " + (describe ? describe (*e, in) : juce::String ("change")));
                 return run (*e, in, error);
             };
             t.describe = [edit, describe, name] (const juce::var& in) { auto* e = edit(); return e != nullptr && describe ? describe (*e, in) : juce::String (name); };
             tools.push_back (std::move (t));
         };
 
-        add ("session_overview", "The open session: sample rate, tempo, length, loop, every track (number, name, fader in dB, pan, mute, solo, frozen, clips, inserts), the master's inserts and the markers. Call this first.",
+        add ("session_overview", "The open session: sample rate, tempo, length, loop, every track (number, name, fader in dB, pan, mute, solo, frozen, clips, inserts), the master's inserts and the markers. "
+                                 "Above 32 tracks each track is listed by name and level only; track_detail gives one track whole. Call this first.",
              Kind::reads, {},
              [] (te::Edit& e, const juce::var&, juce::String&) -> juce::var
              {
                  juce::Array<juce::var> tracks, markers;
                  int n = 0;
-                 for (auto* t : te::getAudioTracks (e))
+                 const auto all = te::getAudioTracks (e);
+                 const bool brief = all.size() > 32;                       // a big session's whole view passed 20,000 characters
+                 for (auto* t : all)
                  {
                      auto* vol = t->getVolumePlugin();
+                     if (brief)
+                     {
+                         tracks.add (object ({ { "number", ++n }, { "name", t->getName() }, { "fader_db", vol != nullptr ? daw::round2 (vol->getVolumeDb()) : 0.0 },
+                                               { "muted", t->isMuted (false) }, { "soloed", t->isSolo (false) }, { "is_bus", tonkori::routing::isBus (*t) } }));
+                         continue;
+                     }
                      tracks.add (object ({ { "number", ++n }, { "name", t->getName() },
                                            { "fader_db", vol != nullptr ? daw::round2 (vol->getVolumeDb()) : 0.0 }, { "pan", vol != nullptr ? daw::round2 (vol->getPan()) : 0.0 },
                                            { "muted", t->isMuted (false) }, { "soloed", t->isSolo (false) }, { "frozen", tonkori::power::isFrozen (*t) },
@@ -182,10 +375,14 @@ namespace tonkori::ai
                      markers.add (object ({ { "name", m->getName() }, { "time_seconds", daw::round2 (m->getPosition().getStart().inSeconds()) } }));
                  auto& tr = e.getTransport();
                  const auto loop = tr.getLoopRange();
-                 return object ({ { "sample_rate", e.engine.getDeviceManager().getSampleRate() }, { "tempo_bpm", daw::round2 (e.tempoSequence.getTempo (0)->getBpm()) },
-                                  { "length_seconds", daw::round2 (e.getLength().inSeconds()) }, { "playing", tr.isPlaying() },
-                                  { "loop", object ({ { "on", tr.looping.get() }, { "start_seconds", daw::round2 (loop.getStart().inSeconds()) }, { "end_seconds", daw::round2 (loop.getEnd().inSeconds()) } }) },
-                                  { "tracks", juce::var (tracks) }, { "master_inserts", daw::insertList (e.getMasterPluginList()) }, { "markers", juce::var (markers) } });
+                 auto o = object ({ { "sample_rate", e.engine.getDeviceManager().getSampleRate() }, { "tempo_bpm", daw::round2 (e.tempoSequence.getTempo (0)->getBpm()) },
+                                    { "length_seconds", daw::round2 (e.getLength().inSeconds()) }, { "playing", tr.isPlaying() },
+                                    { "loop", object ({ { "on", tr.looping.get() }, { "start_seconds", daw::round2 (loop.getStart().inSeconds()) }, { "end_seconds", daw::round2 (loop.getEnd().inSeconds()) } }) },
+                                    { "tracks", juce::var (tracks) }, { "master_inserts", daw::insertList (e.getMasterPluginList()) }, { "markers", juce::var (markers) } });
+                 if (brief)
+                     o.getDynamicObject()->setProperty ("note", "This session has " + juce::String (all.size()) + " tracks, so each is listed by name and level only. "
+                                                        "track_detail gives one track's inserts, sends, clips, output and automation; routing gives every output and send.");
+                 return o;
              });
 
         add ("plugin_parameters", "The parameters of one insert: name and current value as the plug-in shows it. Track 0 is the master.",
@@ -609,6 +806,399 @@ namespace tonkori::ai
                  juce::String error;
                  auto* p = daw::insertAt (e, (int) in["track"], (int) in["slot"], error);
                  return daw::channelName (e, (int) in["track"]) + ": remove " + (p != nullptr ? p->getName() : "insert " + in["slot"].toString());
+             });
+
+        //==============================================================================
+        // Phase 2 (reach): one track whole, routing, presets, automation, fades, tempo, markers, freezing, one track measured
+        add ("track_detail", "One track whole: name, fader, pan, mute, solo, frozen, its output and folder, its inserts (with the preset last loaded on Tonkori's own), its sends, "
+                             "its clips (number, name, kind, start and length in seconds; the first 100) and which of its parameters are automated.",
+             Kind::reads, { { "track", "integer", "Track number from 1", true } },
+             [] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
+             {
+                 auto* t = daw::trackAt (e, (int) in["track"]);
+                 if (t == nullptr) { error = "There is no track " + in["track"].toString() + "."; return {}; }
+                 auto* vol = t->getVolumePlugin();
+                 juce::Array<juce::var> clips;
+                 int n = 0;
+                 for (auto* c : daw::clipsInOrder (*t))
+                 {
+                     if (clips.size() >= 100) break;
+                     clips.add (object ({ { "number", ++n }, { "name", c->getName() }, { "kind", dynamic_cast<te::MidiClip*> (c) != nullptr ? "midi" : "audio" },
+                                          { "start_seconds", daw::round3 (c->getPosition().getStart().inSeconds()) }, { "length_seconds", daw::round3 (c->getPosition().getLength().inSeconds()) } }));
+                 }
+                 auto* folder = t->getParentFolderTrack();
+                 return object ({ { "number", (int) in["track"] }, { "name", t->getName() }, { "is_bus", tonkori::routing::isBus (*t) },
+                                  { "fader_db", vol != nullptr ? daw::round2 (vol->getVolumeDb()) : 0.0 }, { "pan", vol != nullptr ? daw::round2 (vol->getPan()) : 0.0 },
+                                  { "muted", t->isMuted (false) }, { "soloed", t->isSolo (false) }, { "frozen", tonkori::power::isFrozen (*t) },
+                                  { "output", tonkori::routing::currentDestination (*t) }, { "folder", folder != nullptr ? folder->getName() : juce::String() },
+                                  { "inserts", daw::insertDetail (t->pluginList) }, { "sends", daw::sendList (*t) },
+                                  { "clips_on_track", t->getClips().size() }, { "clips", juce::var (clips) }, { "automated", daw::automatedList (*t) } });
+             });
+
+        add ("routing", "Where every track goes: its output (Master, a bus, or a hardware output), the folder it is in, and its sends; and the outputs a track can be given with set_output.",
+             Kind::reads, {},
+             [] (te::Edit& e, const juce::var&, juce::String&) -> juce::var
+             {
+                 juce::Array<juce::var> tracks, destinations;
+                 int n = 0;
+                 for (auto* t : te::getAudioTracks (e))
+                 {
+                     auto* folder = t->getParentFolderTrack();
+                     tracks.add (object ({ { "number", ++n }, { "name", t->getName() }, { "is_bus", tonkori::routing::isBus (*t) },
+                                           { "output", tonkori::routing::currentDestination (*t) }, { "folder", folder != nullptr ? folder->getName() : juce::String() },
+                                           { "sends", daw::sendList (*t) } }));
+                 }
+                 destinations.add ("Master");
+                 for (auto* b : tonkori::routing::buses (e)) destinations.add (b->getName());
+                 auto& dm = e.engine.getDeviceManager();
+                 for (int i = 0; i < dm.getNumWaveOutDevices(); ++i)
+                     if (auto* d = dm.getWaveOutDevice (i); d != nullptr && d->isEnabled()) destinations.add ("Out: " + d->getName());
+                 return object ({ { "tracks", juce::var (tracks) }, { "destinations", juce::var (destinations) } });
+             });
+
+        add ("set_output", "Send a track's output somewhere else: Master, a bus by its name (routing lists them), or a hardware output (\"Out: \" and its name).",
+             Kind::changes, { { "track", "integer", "Track number from 1", true }, { "to", "string", "Master, a bus's name, or a hardware output", true } },
+             [] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
+             {
+                 auto* t = daw::trackAt (e, (int) in["track"]);
+                 if (t == nullptr) { error = "There is no track " + in["track"].toString() + "."; return {}; }
+                 const auto wanted = in["to"].toString().trim();
+                 juce::StringArray labels;
+                 for (auto& d : tonkori::routing::destinationsFor (*t))
+                 {
+                     labels.add (d.label);
+                     if (d.label.equalsIgnoreCase (wanted) || d.label.equalsIgnoreCase ("Out: " + wanted))
+                     {
+                         tonkori::routing::setDestination (*t, d);
+                         return object ({ { "track", t->getName() }, { "output", tonkori::routing::currentDestination (*t) } });
+                     }
+                 }
+                 error = "There is no output called " + wanted + ". " + t->getName() + " can go to: " + labels.joinIntoString (", ") + ".";
+                 return {};
+             },
+             [] (te::Edit& e, const juce::var& in)
+             {
+                 juce::String label = in["to"].toString().trim();
+                 if (auto* t = daw::trackAt (e, (int) in["track"]))
+                     for (auto& d : tonkori::routing::destinationsFor (*t))
+                         if (d.label.equalsIgnoreCase (label) || d.label.equalsIgnoreCase ("Out: " + label)) label = d.label;
+                 return daw::channelName (e, (int) in["track"]) + ": output to " + label;
+             });
+
+        add ("find_presets", "Search the factory presets of Tonkori's own processors. Each has a category, a description of what it does and the basis it rests on (a measurement, a standard, "
+                             "a common practice). Give words to find, a processor, a category, or any of them; with none, the categories and processors are listed. At most 25 are returned.",
+             Kind::reads, { { "query", "string", "Words that must all appear in a preset's name, category, description, basis or tags" },
+                            { "processor", "string", "Only this processor, by its name as in the Plug-ins menu" }, { "category", "string", "Only this category" } },
+             [] (te::Edit&, const juce::var& in, juce::String& error) -> juce::var
+             {
+                 const auto query = in.getProperty ("query", {}).toString().trim();
+                 const auto processor = in.getProperty ("processor", {}).toString().trim();
+                 const auto category = in.getProperty ("category", {}).toString().trim();
+                 auto nameOf = [] (const juce::String& id) { for (auto& fx : tonkori::fx::catalogue()) if (fx.info.id == id) return fx.info.name; return id; };
+                 const auto ids = tonkori::fx::presetFileIds();
+                 if (query.isEmpty() && processor.isEmpty() && category.isEmpty())
+                 {
+                     juce::Array<juce::var> cats, procs;
+                     for (auto& c : tonkori::fx::presetCategories()) cats.add (c);
+                     for (auto& id : ids) procs.add (object ({ { "processor", nameOf (id) }, { "presets", (int) tonkori::fx::libraryPresets (id).size() } }));
+                     return object ({ { "categories", juce::var (cats) }, { "processors", juce::var (procs) } });
+                 }
+                 juce::String onlyId;
+                 if (processor.isNotEmpty())
+                 {
+                     juce::StringArray names;
+                     for (auto& id : ids) { names.add (nameOf (id)); if (nameOf (id).equalsIgnoreCase (processor) || id.equalsIgnoreCase (processor)) onlyId = id; }
+                     if (onlyId.isEmpty()) { error = "No processor called " + processor + " has factory presets. Those that do: " + names.joinIntoString (", ") + "."; return {}; }
+                 }
+                 const auto words = juce::StringArray::fromTokens (query, " ,", "\"");
+                 juce::Array<juce::var> results;
+                 int matches = 0;
+                 for (auto& id : ids)
+                 {
+                     if (onlyId.isNotEmpty() && id != onlyId) continue;
+                     for (auto& pr : tonkori::fx::libraryPresets (id))
+                     {
+                         if (category.isNotEmpty() && ! pr.category.equalsIgnoreCase (category)) continue;
+                         const auto text = pr.name + " " + pr.category + " " + pr.description + " " + pr.basis + " " + pr.tags.joinIntoString (" ");
+                         bool all = true;
+                         for (auto& w : words) if (w.isNotEmpty() && ! text.containsIgnoreCase (w)) { all = false; break; }
+                         if (! all) continue;
+                         if (++matches > 25) continue;
+                         results.add (object ({ { "processor", nameOf (id) }, { "preset", pr.name }, { "category", pr.category }, { "description", pr.description },
+                                                { "basis", pr.basis.length() > 240 ? pr.basis.substring (0, 237) + "..." : pr.basis }, { "tags", pr.tags.joinIntoString (", ") } }));
+                     }
+                 }
+                 auto o = object ({ { "matches", matches }, { "results", juce::var (results) } });
+                 if (matches == 0) o.getDynamicObject()->setProperty ("hint", "No preset matches. Try fewer words, or only a processor or a category.");
+                 return o;
+             });
+
+        add ("apply_preset", "Load a factory preset into one of Tonkori's own processors on an insert: every setting is set as the preset has it (the rest to their defaults), in one Undo step. "
+                             "Find the preset's name with find_presets.",
+             Kind::changes, { { "track", "integer", "Track number from 1, or 0 for the master", true }, { "slot", "integer", "Insert number from 1", true },
+                              { "preset", "string", "The preset's name, as find_presets gives it", true } },
+             [] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
+             {
+                 auto* p = daw::insertAt (e, (int) in["track"], (int) in["slot"], error);
+                 if (p == nullptr) return {};
+                 auto* proc = daw::ownProcessor (p);
+                 if (proc == nullptr) { error = p->getName() + " is not one of Tonkori's own processors: only those have factory presets."; return {}; }
+                 const auto wanted = in["preset"].toString().trim();
+                 const auto all = proc->factoryPresets();
+                 const tonkori::fx::Preset* chosen = nullptr;
+                 for (auto& pr : all) if (pr.answersTo (wanted)) { chosen = &pr; break; }
+                 if (chosen == nullptr) for (auto& pr : all) if (pr.name.equalsIgnoreCase (wanted)) { chosen = &pr; break; }
+                 if (chosen == nullptr)
+                 {
+                     juce::StringArray names;
+                     for (auto& pr : all) if (names.size() < 80) names.add (pr.name);
+                     error = all.empty() ? p->getName() + " has no factory presets." : p->getName() + " has no preset called " + wanted + ". Its presets are: " + names.joinIntoString (", ") + ".";
+                     return {};
+                 }
+                 int changed = 0;
+                 for (auto* prm : proc->getParameters())
+                     if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm); rp != nullptr && rp->getParameterID() != "bypass")
+                     {
+                         auto it = chosen->values.find (rp->getParameterID());
+                         const float target = it != chosen->values.end() ? rp->convertTo0to1 (it->second) : rp->getDefaultValue();
+                         if (std::abs (rp->getValue() - target) < 1.0e-6f) continue;
+                         if (auto ap = p->getAutomatableParameterByID (rp->getParameterID())) { daw::setParam (e, ap, target); ++changed; }
+                         else rp->setValueNotifyingHost (target);                // not one the engine shows (none today): set, but not undoable
+                     }
+                 proc->markPreset (chosen->name, "Factory");
+                 return object ({ { "plugin", p->getName() }, { "preset", chosen->name }, { "settings_changed", changed }, { "description", chosen->description } });
+             },
+             [] (te::Edit& e, const juce::var& in)
+             {
+                 juce::String error;
+                 auto* p = daw::insertAt (e, (int) in["track"], (int) in["slot"], error);
+                 return daw::channelName (e, (int) in["track"]) + ", " + (p != nullptr ? p->getName() : "insert " + in["slot"].toString()) + ": preset \"" + in["preset"].toString().trim() + "\"";
+             });
+
+        add ("automation", "A parameter's automation curve as points (time in seconds, value as the parameter shows it), at most 300. Without a parameter, the track's automated parameters are listed. "
+                           "Without a slot the parameter is the track's own volume or pan; with a slot, an insert's parameter by its name.",
+             Kind::reads, { { "track", "integer", "Track number from 1", true }, { "slot", "integer", "Insert number from 1 (leave out for volume or pan)" },
+                            { "parameter", "string", "volume, pan, or the insert's parameter as plugin_parameters names it" } },
+             [] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
+             {
+                 auto* t = daw::trackAt (e, (int) in["track"]);
+                 if (t == nullptr) { error = "There is no track " + in["track"].toString() + "."; return {}; }
+                 if (! in.hasProperty ("parameter") || in["parameter"].toString().trim().isEmpty())
+                     return object ({ { "track", t->getName() }, { "automated", daw::automatedList (*t) } });
+                 auto* p = daw::parameterNamed (e, (int) in["track"], (int) in.getProperty ("slot", 0), in["parameter"].toString(), error);
+                 if (p == nullptr) return {};
+                 auto& c = p->getCurve();
+                 juce::Array<juce::var> points;
+                 for (int i = 0; i < c.getNumPoints() && points.size() < 300; ++i)
+                     points.add (object ({ { "time_seconds", daw::round3 (c.getPointTime (i).inSeconds()) }, { "value", p->valueToString (c.getPointValue (i)) } }));
+                 return object ({ { "parameter", tonkori::automation::displayName (*p) }, { "slot", daw::slotOf (*t, *p) }, { "points_in_curve", c.getNumPoints() },
+                                  { "points", juce::var (points) }, { "now", p->getCurrentValueAsString() } });
+             });
+
+        add ("draw_automation", "Draw automation on a parameter, in one Undo step: either points (each a time in seconds and a value as the parameter shows it, for example -6 for a fader in dB; "
+                                "the points already between the first and the last are replaced), or a straight ramp from one value to another between two times (the curve outside it is kept).",
+             Kind::changes, {},
+             [] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
+             {
+                 auto* p = daw::parameterNamed (e, (int) in["track"], (int) in.getProperty ("slot", 0), in["parameter"].toString(), error);
+                 if (p == nullptr) return {};
+                 auto* um = &e.getUndoManager();
+                 auto valueOf = [&] (const juce::var& v) -> std::optional<float>
+                 {
+                     auto r = tonkori::automation::valueFromText (*p, v.toString());
+                     if (! r) error = v.toString() + " is not a value " + tonkori::automation::displayName (*p) + " can take; it reads like " + p->getCurrentValueAsString() + ".";
+                     return r;
+                 };
+                 if (auto* list = in["points"].getArray(); list != nullptr && ! list->isEmpty())
+                 {
+                     std::vector<std::pair<double, float>> pts;
+                     for (auto& pt : *list)
+                     {
+                         auto v = valueOf (pt["value"]);
+                         if (! v) return {};
+                         pts.push_back ({ juce::jmax (0.0, (double) pt["time_seconds"]), *v });
+                     }
+                     std::stable_sort (pts.begin(), pts.end(), [] (auto& a, auto& b) { return a.first < b.first; });
+                     const te::TimeRange span (te::TimePosition::fromSeconds (pts.front().first), te::TimePosition::fromSeconds (pts.back().first));
+                     p->getCurve().removePointsInRegion (span.expanded (te::TimeDuration::fromSeconds (1.0e-6)), um);
+                     for (auto& [t, v] : pts) tonkori::automation::addPoint (*p, te::TimePosition::fromSeconds (t), v, um);
+                     return object ({ { "parameter", tonkori::automation::displayName (*p) }, { "points", (int) pts.size() }, { "points_in_curve", p->getCurve().getNumPoints() } });
+                 }
+                 if (! (in.hasProperty ("from_seconds") && in.hasProperty ("to_seconds") && in.hasProperty ("from_value") && in.hasProperty ("to_value")))
+                 { error = "Give points, or a ramp: from_seconds, to_seconds, from_value and to_value."; return {}; }
+                 const double a = juce::jmax (0.0, (double) in["from_seconds"]), b = (double) in["to_seconds"];
+                 if (b - a < 0.002) { error = "The ramp's end must come after its start."; return {}; }
+                 auto from = valueOf (in["from_value"]);
+                 if (! from) return {};
+                 auto to = valueOf (in["to_value"]);
+                 if (! to) return {};
+                 tonkori::automation::ramp (*p, { te::TimePosition::fromSeconds (a), te::TimePosition::fromSeconds (b) }, *from, *to, um);
+                 return object ({ { "parameter", tonkori::automation::displayName (*p) }, { "points", 2 }, { "points_in_curve", p->getCurve().getNumPoints() } });
+             },
+             [] (te::Edit& e, const juce::var& in)
+             {
+                 juce::String error;
+                 auto* p = daw::parameterNamed (e, (int) in["track"], (int) in.getProperty ("slot", 0), in["parameter"].toString(), error);
+                 const auto who = p != nullptr ? daw::parameterLabel (e, (int) in["track"], *p) : daw::channelName (e, (int) in["track"]) + ", " + in["parameter"].toString();
+                 if (auto* list = in["points"].getArray(); list != nullptr && ! list->isEmpty())
+                 {
+                     double lo = 1.0e9, hi = -1.0e9;
+                     for (auto& pt : *list) { lo = juce::jmin (lo, (double) pt["time_seconds"]); hi = juce::jmax (hi, (double) pt["time_seconds"]); }
+                     return who + ": " + juce::String (list->size()) + (list->size() == 1 ? " point at " + juce::String (lo, 2) + " s" : " points from " + juce::String (lo, 2) + " to " + juce::String (hi, 2) + " s");
+                 }
+                 return who + ": ramp from " + in["from_value"].toString() + " to " + in["to_value"].toString() + ", " + juce::String ((double) in["from_seconds"], 2) + " to " + juce::String ((double) in["to_seconds"], 2) + " s";
+             });
+        {
+            auto pointItem = object ({ { "type", "object" }, { "properties", object ({ { "time_seconds", object ({ { "type", "number" }, { "description", "When, in seconds from the start" } }) },
+                                                                                        { "value", object ({ { "type", "string" }, { "description", "The value as the parameter shows it, for example -6 or 2.5 kHz" } }) } }) },
+                                       { "required", array ({ "time_seconds", "value" }) } });
+            auto schemaOf = schema ({ { "track", "integer", "Track number from 1", true }, { "slot", "integer", "Insert number from 1 (leave out for volume or pan)" },
+                                      { "parameter", "string", "volume, pan, or the insert's parameter as plugin_parameters names it", true },
+                                      { "from_seconds", "number", "Ramp: where it starts" }, { "to_seconds", "number", "Ramp: where it ends" },
+                                      { "from_value", "string", "Ramp: the value it starts at" }, { "to_value", "string", "Ramp: the value it ends at" } });
+            schemaOf["properties"].getDynamicObject()->setProperty ("points", object ({ { "type", "array" }, { "description", "Points to draw" }, { "items", pointItem } }));
+            tools.back().inputSchema = schemaOf;
+        }
+
+        add ("clear_automation", "Remove a parameter's automation: all of it, or the points between two times. The person at the desk is always asked first.",
+             Kind::removes, { { "track", "integer", "Track number from 1", true }, { "slot", "integer", "Insert number from 1 (leave out for volume or pan)" },
+                              { "parameter", "string", "volume, pan, or the insert's parameter", true }, { "from_seconds", "number", "Only from here" }, { "to_seconds", "number", "Only to here" } },
+             [] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
+             {
+                 auto* p = daw::parameterNamed (e, (int) in["track"], (int) in.getProperty ("slot", 0), in["parameter"].toString(), error);
+                 if (p == nullptr) return {};
+                 auto& c = p->getCurve();
+                 const int before = c.getNumPoints();
+                 if (in.hasProperty ("from_seconds") || in.hasProperty ("to_seconds"))
+                     c.removePointsInRegion ({ te::TimePosition::fromSeconds (juce::jmax (0.0, (double) in.getProperty ("from_seconds", 0.0))),
+                                               te::TimePosition::fromSeconds ((double) in.getProperty ("to_seconds", 1.0e7)) }, &e.getUndoManager());
+                 else
+                     c.removePointsInRegion ({ te::TimePosition(), te::TimePosition::fromSeconds (1.0e9) }, &e.getUndoManager());
+                 return object ({ { "parameter", tonkori::automation::displayName (*p) }, { "removed_points", before - c.getNumPoints() }, { "points_in_curve", c.getNumPoints() } });
+             },
+             [] (te::Edit& e, const juce::var& in)
+             {
+                 juce::String error;
+                 auto* p = daw::parameterNamed (e, (int) in["track"], (int) in.getProperty ("slot", 0), in["parameter"].toString(), error);
+                 const auto who = p != nullptr ? daw::parameterLabel (e, (int) in["track"], *p) : daw::channelName (e, (int) in["track"]) + ", " + in["parameter"].toString();
+                 if (in.hasProperty ("from_seconds") || in.hasProperty ("to_seconds"))
+                     return who + ": remove its automation from " + juce::String ((double) in.getProperty ("from_seconds", 0.0), 2) + " to "
+                            + (in.hasProperty ("to_seconds") ? juce::String ((double) in["to_seconds"], 2) + " s" : juce::String ("the end"));
+                 return who + ": remove its automation";
+             });
+
+        add ("set_fade", "Set an audio clip's fade in or out: its length in milliseconds, its shape, or both. Shapes: linear, equal_power, s_curve, exponential, db_linear.",
+             Kind::changes, { { "track", "integer", "Track number from 1", true }, { "clip", "integer", "Clip number from 1", true }, { "which", "string", "in or out", true },
+                              { "length_ms", "number", "The fade's length in milliseconds" }, { "shape", "string", "linear, equal_power, s_curve, exponential or db_linear" } },
+             [] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
+             {
+                 auto* c = daw::clipAt (e, (int) in["track"], (int) in["clip"], error);
+                 if (c == nullptr) return {};
+                 auto* a = dynamic_cast<te::AudioClipBase*> (c);
+                 if (a == nullptr) { error = "That clip is MIDI: it has no fades."; return {}; }
+                 const auto which = in["which"].toString().trim().toLowerCase();
+                 if (which != "in" && which != "out") { error = "which is in or out."; return {}; }
+                 const bool isIn = which == "in";
+                 juce::String shapeKey;
+                 if (in.hasProperty ("shape"))
+                 {
+                     const auto wanted = in["shape"].toString().trim().toLowerCase().replace (" ", "_").replace ("-", "_");
+                     juce::StringArray names;
+                     const char* internal = nullptr;
+                     for (auto& [ours, theirs] : daw::fadeShapes()) { names.add (ours); if (wanted == ours) { internal = theirs; shapeKey = ours; } }
+                     if (internal == nullptr) { error = "There is no fade shape called " + in["shape"].toString() + ". The shapes are: " + names.joinIntoString (", ") + "."; return {}; }
+                     tonkori::fades::setSpec (*a, isIn, tonkori::FadeSpec::fromString (internal));
+                 }
+                 if (in.hasProperty ("length_ms")) tonkori::fades::setLength (*a, isIn, te::TimeDuration::fromSeconds (juce::jmax (0.0, (double) in["length_ms"]) * 0.001));
+                 const auto spec = tonkori::fades::getSpec (*a, isIn);
+                 juce::String shown;
+                 for (auto& [ours, theirs] : daw::fadeShapes()) if (tonkori::FadeSpec::fromString (theirs).shape == spec.shape) shown = ours;
+                 return object ({ { "clip", c->getName() }, { "which", which }, { "length_ms", daw::round2 ((isIn ? a->getFadeIn() : a->getFadeOut()).inSeconds() * 1000.0) },
+                                  { "shape", shown.isNotEmpty() ? shown : juce::String ("custom") } });
+             },
+             [] (te::Edit& e, const juce::var& in)
+             {
+                 juce::StringArray parts;
+                 if (in.hasProperty ("length_ms")) parts.add (juce::String ((double) in["length_ms"], 0) + " ms");
+                 if (in.hasProperty ("shape")) parts.add (in["shape"].toString().trim().toLowerCase());
+                 return daw::clipName (e, (int) in["track"], (int) in["clip"]) + ": fade " + in["which"].toString().trim().toLowerCase() + " "
+                        + (parts.isEmpty() ? juce::String ("unchanged") : parts.joinIntoString (", "));
+             });
+
+        add ("set_tempo", "Set the tempo in beats per minute (20 to 300): the session's tempo, or, if it changes tempo along the way, the tempo in effect at at_seconds.",
+             Kind::changes, { { "bpm", "number", "Beats per minute, 20 to 300", true }, { "at_seconds", "number", "Which tempo, where the session changes tempo (the first if left out)" } },
+             [] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
+             {
+                 const double bpm = (double) in["bpm"];
+                 if (bpm < te::TempoSetting::minBPM || bpm > te::TempoSetting::maxBPM) { error = "A tempo is 20 to 300 BPM."; return {}; }
+                 auto& t = e.tempoSequence.getTempoAt (te::TimePosition::fromSeconds (juce::jmax (0.0, (double) in.getProperty ("at_seconds", 0.0))));
+                 t.setBpm (bpm);
+                 return object ({ { "bpm", daw::round2 (t.getBpm()) }, { "tempo_changes", e.tempoSequence.getNumTempos() - 1 } });
+             },
+             [] (te::Edit&, const juce::var& in)
+             {
+                 return "Tempo to " + daw::bpmText ((double) in["bpm"]) + " BPM"
+                        + ((double) in.getProperty ("at_seconds", 0.0) > 0.0 ? " at " + juce::String ((double) in["at_seconds"], 2) + " s" : juce::String());
+             });
+
+        add ("move_marker", "Move a marker, rename it, or both. The marker is found by its name or its number (from 1, in time order).",
+             Kind::changes, { { "marker", "string", "The marker's name, or its number from 1", true }, { "time_seconds", "number", "Where it goes" }, { "name", "string", "Its new name" } },
+             [] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
+             {
+                 auto* m = daw::markerNamed (e, in["marker"], error);
+                 if (m == nullptr) return {};
+                 if (in.hasProperty ("time_seconds")) m->setStart (te::TimePosition::fromSeconds (juce::jmax (0.0, (double) in["time_seconds"])), false, true);
+                 if (in.hasProperty ("name") && in["name"].toString().trim().isNotEmpty()) m->setName (in["name"].toString().trim());
+                 return object ({ { "marker", m->getName() }, { "time_seconds", daw::round2 (m->getPosition().getStart().inSeconds()) } });
+             },
+             [] (te::Edit& e, const juce::var& in)
+             {
+                 juce::String error;
+                 auto* m = daw::markerNamed (e, in["marker"], error);
+                 juce::String line = "Marker \"" + (m != nullptr ? m->getName() : in["marker"].toString()) + "\"";
+                 if (in.hasProperty ("time_seconds")) line << " to " << juce::String ((double) in["time_seconds"], 2) << " s";
+                 if (in.hasProperty ("name")) line << (in.hasProperty ("time_seconds") ? ", " : ": ") << "rename to \"" << in["name"].toString().trim() << "\"";
+                 return line;
+             });
+
+        add ("freeze_track", "Freeze a track (render it with its inserts, so they no longer run and the computer is spared) or unfreeze it. Undo does not unfreeze: call this with frozen false.",
+             Kind::changes, { { "track", "integer", "Track number from 1", true }, { "frozen", "boolean", "True to freeze, false to unfreeze", true } },
+             [] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
+             {
+                 auto* t = daw::trackAt (e, (int) in["track"]);
+                 if (t == nullptr) { error = "There is no track " + in["track"].toString() + "."; return {}; }
+                 const auto problem = tonkori::power::setFrozen (*t, (bool) in["frozen"]);
+                 if (problem.isNotEmpty()) { error = t->getName() + " could not be " + ((bool) in["frozen"] ? "frozen: " : "unfrozen: ") + problem + "."; return {}; }
+                 return object ({ { "track", t->getName() }, { "frozen", tonkori::power::isFrozen (*t) } });
+             },
+             [] (te::Edit& e, const juce::var& in) { return juce::String ((bool) in["frozen"] ? "Freeze " : "Unfreeze ") + daw::channelName (e, (int) in["track"]); });
+
+        add ("measure_track", "Render one track alone (its clips through its own inserts, fader and pan; without the other tracks and without the master's inserts) over the loop if the loop is on, "
+                              "or the whole session, and measure it on this Mac: the same figures as measure_mix. A bus is not measured alone, as what reaches it comes from other tracks. "
+                              "Takes a few seconds. No audio is sent anywhere, only these numbers.",
+             Kind::reads, { { "track", "integer", "Track number from 1", true } },
+             [render, analyse] (te::Edit& e, const juce::var& in, juce::String& error) -> juce::var
+             {
+                 auto* t = daw::trackAt (e, (int) in["track"]);
+                 if (t == nullptr) { error = "There is no track " + in["track"].toString() + "."; return {}; }
+                 if (tonkori::routing::isBus (*t))
+                 { error = t->getName() + " is a bus: what reaches it comes from other tracks, so it is not measured alone. Measure the tracks sent to it with measure_track, or the mix with measure_mix."; return {}; }
+                 juce::String what;
+                 const auto range = daw::measuredRange (e, what);
+                 if (range.getLength().inSeconds() < 0.2) { error = "There is nothing to measure yet."; return {}; }
+                 const auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tonkori-measure-track-" + juce::String (juce::Random::getSystemRandom().nextInt (1000000)) + ".wav");
+                 juce::Array<te::Track*> only;
+                 only.add (t);
+                 const auto out = render (e, range, only, temp);
+                 if (! out.existsAsFile()) { error = t->getName() + " could not be rendered."; return {}; }
+                 tonkori::mix::Figures f;
+                 const bool ok = analyse (e, out, f);
+                 out.deleteFile();
+                 temp.deleteFile();
+                 if (! ok) { error = "Stopped."; return {}; }
+                 auto v = tonkori::mix::toVar (f);
+                 v.getDynamicObject()->setProperty ("measured", t->getName() + " alone, " + what);
+                 return v;
              });
 
         return tools;

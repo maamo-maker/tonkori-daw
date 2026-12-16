@@ -660,9 +660,13 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
+#include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
+#include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
+#include "AiWhereTests.inc"               // Claude, Phase 3: the conversation kept with the session, Ask Claude about this (group 212)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
+#include "AiVoiceTests.inc"               // Claude, Phase 4: voice beside typing, heard on this Mac (group 213)
 // Build 52: MusicXML (lane C, group 97)
 #include "MusicXmlTests.inc"
 // Build 57: video (groups 107 to 109)
@@ -1303,6 +1307,26 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[167] What must wait for a job behind its progress window does (a session opened during an export)" << std::endl;
                 jobwaittest::tests();
+            }
+            if (all || only.contains ("210"))
+            {
+                std::cout << "[210] Claude's reach: presets, automation, routing, fades, freeze, tempo, markers, one track measured; a short overview at scale; Opus 5.5 by default" << std::endl;
+                aireach::tests (engine, dir);
+            }
+            if (all || only.contains ("211"))
+            {
+                std::cout << "[211] Claude, answers you can follow and trust: streaming, waiting when busy, prompt caching, one Undo per plan, the cost and the US$5 daily cap" << std::endl;
+                aifollow::tests (engine, dir);
+            }
+            if (all || only.contains ("212"))
+            {
+                std::cout << "[212] Claude where you work: the conversation kept beside the session, carried by Save As, never the key; Ask Claude about a track, a clip, a plug-in or the selection" << std::endl;
+                aiwhere::tests (engine, dir);
+            }
+            if (all || only.contains ("213"))
+            {
+                std::cout << "[213] Claude by voice: hold Talk, speak, let go; heard on this Mac by Whisper, only the words leave and only in Advise or Act" << std::endl;
+                aivoice::tests (dir);
             }
         };
         if (! only.isEmpty())

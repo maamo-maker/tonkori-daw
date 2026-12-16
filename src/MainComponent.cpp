@@ -336,6 +336,8 @@ namespace
             { Cmd::bufferMixing,       "Mixing Buffer (most plug-ins)",    "Transport", {} },
             { Cmd::powerWindow,        "Power...",                "Window", {} },
             { Cmd::assistantWindow,    "Assistant...",            "Window", {} },
+            { Cmd::askClaude,          "Ask Claude...",           "Window", { KP ('a', cmdKey | shiftKey, 0) } },
+            { Cmd::talkToClaude,       "Talk to Claude",          "Window", { KP (KP::spaceKey, altKey, 0) } },
             { Cmd::removeSilence,      "Remove Silence...",       "Clip", {} },
             { Cmd::automationFollowsClips, "Automation Moves with Clips", "Transport", {} },
             { Cmd::envelopesOnClips,   "Envelopes on Clips",      "Transport", {} },
@@ -1039,6 +1041,12 @@ void MainComponent::buildEditWindow()
     arrange->onOpenFadeEditor = [this] (te::AudioClipBase& c, bool in, juce::Rectangle<int> area) { openFadeEditor (c, in, area); };
     arrange->onOpenCdWindow = [this] (int track) { showCdWindow (track); };
     view->onOpenCrossfade = [this] (te::AudioClipBase& a, te::AudioClipBase& b) { openCrossfadeEditor (a, b); };
+    view->askClaude = [this] (te::Track* t, te::Clip* c, te::Plugin* p)
+    {
+        if (edit == nullptr) return;
+        askClaudeAbout (p != nullptr ? tonkori::ai::daw::aboutPlugin (*edit, *p) : c != nullptr ? tonkori::ai::daw::aboutClip (*edit, *c)
+                        : t != nullptr ? tonkori::ai::daw::aboutTrack (*edit, *t) : juce::String());
+    };
     view->runCommand = [this] (const juce::String& name)
     {
         for (auto& d : commandTable())
@@ -1433,6 +1441,7 @@ bool MainComponent::saveSessionAsFile (const juce::File& f)
         return false;
     }
     savePoint.noteSaved (*edit);                                   // the copy is the session now, saved: Save greys
+    tonkori::ai::carryConversation (current, f);                   // and its conversation with Claude goes with it
     updateWindowTitle();
     tonkori::platform::showFileExtension (f.getFullPathName().toStdString());
     noteRecentSession (f);
@@ -3745,10 +3754,42 @@ void MainComponent::showAssistantWindow()
             done ("Looked at " + what + ". " + masterProposal.text(), masterProposal.planLines());
         };
         host.applyMaster = [this] (std::function<void (const juce::String&)> done) { done (applyMasterProposal()); };
+        // the changes of one approved plan: one Undo step for all of them
+        host.beginPlan = [this] (const juce::StringArray& plan) { if (edit != nullptr) tonkori::ai::daw::beginPlan (*edit, plan); };
+        host.endPlan = [] { tonkori::ai::daw::endPlan(); };
+        // the conversation is kept beside the session (Song.assistant.json), unless that is turned off in the Assistant
+        host.conversationFile = [this] { return edit != nullptr ? tonkori::ai::conversationFileFor (tonkori::session::editFile (*edit)) : juce::File(); };
+        // voice (Talk): the open audio device's inputs; heard with the model and language chosen in Clip > Speech-to-Text
+        host.devices = [this] { return &engine.getDeviceManager().deviceManager; };
+        host.speechModel = [this] { return &speechModelChosen(); };
+        host.speechLanguage = [this] { return props().getValue ("tkWhisperLanguage", "auto"); };
         assistantWindow = std::make_unique<ToolWindow> ("Assistant", new tonkori::ui::AssistantPanel (props(), host), true, commandManager.getKeyMappings());
     }
     assistantWindow->setVisible (true);
     assistantWindow->toFront (true);
+}
+
+void MainComponent::askClaudeAbout (const juce::String& about)
+{
+    if (assistantWindow == nullptr || ! assistantWindow->isVisible()) showAssistantWindow();
+    if (assistantWindow == nullptr) return;
+    if (auto* p = dynamic_cast<tonkori::ui::AssistantPanel*> (assistantWindow->getContentComponent())) p->askAbout (about);
+}
+
+void MainComponent::talkToClaude (bool fromKey, bool keyDown)
+{
+    if ((! fromKey || keyDown) && (assistantWindow == nullptr || ! assistantWindow->isVisible())) showAssistantWindow();
+    if (assistantWindow == nullptr) return;
+    if (auto* p = dynamic_cast<tonkori::ui::AssistantPanel*> (assistantWindow->getContentComponent())) p->talkCommand (fromKey, keyDown);
+}
+
+juce::String MainComponent::aboutSelection()
+{
+    if (edit == nullptr) return {};
+    if (auto* c = getSelectedClips().getFirst()) return tonkori::ai::daw::aboutClip (*edit, *c);
+    if (view != nullptr && view->timeSelection && view->timeSelection->getLength().inSeconds() > 0.0) return tonkori::ai::daw::aboutRange (*view->timeSelection);
+    if (auto* t = getSelectedTracks().getFirst()) return tonkori::ai::daw::aboutTrack (*edit, *t);
+    return {};
 }
 
 bool MainComponent::setProcessorSettings (te::Plugin& plugin, const tonkori::master::Step& step)
@@ -3851,7 +3892,14 @@ bool MainComponent::measureMix (tonkori::mix::Figures& f, juce::String& what, ju
 /** Everything the Assistant can be handed: the session's own tools, and those that need the whole app (measuring, proposing a master, exporting). */
 std::vector<tonkori::ai::Tool> MainComponent::assistantTools()
 {
-    auto tools = tonkori::ai::dawTools ([this] { return edit.get(); });
+    // measure_track renders and measures as measure_mix does: through the app's render (sources ready, progress, Cancel)
+    auto tools = tonkori::ai::dawTools ([this] { return edit.get(); },
+        [this] (te::Edit&, te::TimeRange range, juce::Array<te::Track*> tracks, const juce::File& dest) { return renderRange (range, dest, 32, tracks, false); },
+        [this] (te::Edit&, const juce::File& f, tonkori::mix::Figures& out)
+        {
+            auto& fm = engine.getAudioFileFormatManager().readFormatManager;
+            return tonkori::runWithProgress ("Measuring the track...", [&] (std::function<bool (double)> progress) { out = tonkori::mix::analyse (f, fm, progress); return out.complete; });
+        });
     tonkori::ai::Tool m;
     m.name = "measure_mix";
     m.description = "Renders the loop (if the loop is on) or the whole session through the master and measures it on this Mac: integrated and short-term loudness (LUFS), loudness range, "
@@ -7123,6 +7171,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         for (auto& k : tonkori::keys::keysFor (keyProfile, d->name, d->keys))
             info.addDefaultKeypress (k.getKeyCode(), k.getModifiers());
     }
+    if (id == Cmd::talkToClaude) info.flags |= juce::ApplicationCommandInfo::wantsKeyUpDownCallbacks;     // held: down listens, up sends
 
     if (edit == nullptr || view == nullptr) return;
     auto& t = edit->getTransport();
@@ -7458,6 +7507,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::bufferMixing:    setBufferMode (true); break;
         case Cmd::powerWindow:     showPowerWindow(); break;
         case Cmd::assistantWindow: showAssistantWindow(); break;
+        case Cmd::askClaude: askClaudeAbout (aboutSelection()); break;
+        case Cmd::talkToClaude: talkToClaude (info.invocationMethod == juce::ApplicationCommandTarget::InvocationInfo::fromKeyPress, info.isKeyDown); break;
         case Cmd::removeSilence:   removeSilence(); break;
         case Cmd::automationFollowsClips:
             tonkori::automation::followsClips() = ! tonkori::automation::followsClips();
@@ -8297,7 +8348,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::classicConsole });
             addDeskViewMenu (m);
-            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow }); m.addSeparator();
+            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow, Cmd::askClaude, Cmd::talkToClaude }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
             addWindowConfigMenu (m); m.addSeparator();
             {
