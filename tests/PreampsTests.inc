@@ -1,4 +1,4 @@
-// Included by EngineSelfTest.cpp. Group 194 (Build 70): Preamps, the microphone preamps. Held to what each maker
+// Included by EngineSelfTest.cpp. Group 194 (Build 70): Propylaea, the microphone preamps. Held to what each maker
 // published (docs/PREAMPS.md lists every figure and its source) and Front Range to its design targets: the gain law,
 // the response at its published points, distortion at its published operating points, the clip point, the input noise,
 // the aliasing floor, the latency (the same live and rendering), the null of the Reference model, 64-bit precision, the
@@ -54,11 +54,11 @@ namespace preampstest
         // ===== built in, 64-bit, the roster in its saved order, the latency reported
         {
             auto p = make();
-            check (p != nullptr && p->supportsDoublePrecisionProcessing() && p->info.name == "Preamps" && p->info.category == "Channel Strip & Console"
+            check (p != nullptr && p->supportsDoublePrecisionProcessing() && p->info.name == "Propylaea" && p->info.formerly.contains ("Preamps") && p->info.category == "Channel Strip & Console"
                        && p->getLatencySamples() == pa::Channel::latencyFor (48000.0, pa::Phase::linear),
-                   "Preamps: built in, processes in double precision, reports " + juce::String (pa::Channel::latencyFor (48000.0, pa::Phase::linear)) + " samples of latency in linear phase");
+                   "Propylaea (formerly Preamps): built in, processes in double precision, reports " + juce::String (pa::Channel::latencyFor (48000.0, pa::Phase::linear)) + " samples of latency in linear phase");
             check (boulder == 0 && saul == 1 && rupert == 2 && frontRange == 3 && pa::models().size() == 4,
-                   "Preamps: Boulder, Saul, Rupert and Front Range, in their saved order");
+                   "Propylaea: Boulder, Saul, Rupert and Front Range, in their saved order");
         }
 
         // ===== no maker's name in what the plug-in shows
@@ -79,7 +79,7 @@ namespace preampstest
                 for (auto& m : makers)
                     for (auto& word : juce::StringArray::fromTokens (s, " ,.:;()/-", ""))
                         if (word.equalsIgnoreCase (m)) found.addIfNotAlreadyThere (m + " in \"" + s + "\"");
-            check (found.isEmpty(), "Preamps: no maker's name or model number in a name, family, character, parameter or choice" + (found.isEmpty() ? juce::String() : ": " + found.joinIntoString ("; ")));
+            check (found.isEmpty(), "Propylaea: no maker's name or model number in a name, family, character, parameter or choice" + (found.isEmpty() ? juce::String() : ": " + found.joinIntoString ("; ")));
         }
 
         // ===== latency: the impulse arrives where reported, live and rendering, in every mode, at 44.1, 48 and 96 kHz
@@ -98,7 +98,7 @@ namespace preampstest
                         const bool ok = ph == 1 ? std::abs (pk - reported) <= 1 : pk == reported;
                         if (! ok) bad.add (fmt (rate / 1000.0, 1) + " kHz mode " + juce::String (ph) + (offline ? " rendering" : " live") + ": peak " + juce::String (pk) + ", reported " + juce::String (reported));
                     }
-            check (bad.isEmpty(), "Preamps: latency as reported in linear phase (exactly, live and rendering), minimum phase (within a sample) and zero latency (none)"
+            check (bad.isEmpty(), "Propylaea: latency as reported in linear phase (exactly, live and rendering), minimum phase (within a sample) and zero latency (none)"
                        + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
         }
 
@@ -121,7 +121,7 @@ namespace preampstest
                         bad.add (juce::String (pa::models()[(size_t) m].name) + " " + fmt (g, 0) + " dB: set " + fmt (set, 1) + ", off by " + fmt (err, 3) + " dB");
                 }
             }
-            check (bad.isEmpty() && checked >= 40, "Preamps: every gain step as published, within 0.1 dB at 1 kHz (" + juce::String (checked) + " settings)"
+            check (bad.isEmpty() && checked >= 40, "Propylaea: every gain step as published, within 0.1 dB at 1 kHz (" + juce::String (checked) + " settings)"
                        + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
         }
 
@@ -156,7 +156,7 @@ namespace preampstest
                 const auto db = pc::responseDb (rig (frontRange, 40), { 1000.0, 0.15 }, 1 << 21);
                 near ("Front Range at 0.15 Hz, phantom off", db[1] - db[0], -3.0, 0.1);
             }
-            check (bad.isEmpty(), "Preamps: the response at the published points (Boulder 3.2 Hz and 15.4 Hz; Saul and Rupert 20 Hz to their published top; Rupert -3 dB at 40 kHz; Front Range 0.15 Hz)"
+            check (bad.isEmpty(), "Propylaea: the response at the published points (Boulder 3.2 Hz and 15.4 Hz; Saul and Rupert 20 Hz to their published top; Rupert -3 dB at 40 kHz; Front Range 0.15 Hz)"
                        + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
         }
 
@@ -177,7 +177,7 @@ namespace preampstest
                 const double phase = std::arg (c[(size_t) k] * std::polar (1.0, 2.0 * pa::pi * fk * lat / r.rate));
                 worst = std::max (worst, std::abs (phase) * 180.0 / pa::pi);
             }
-            check (worst < 1.0, "Preamps: Front Range within 1 degree of linear phase, 20 Hz to 20 kHz, phantom off (" + fmt (worst, 3) + " degrees)");
+            check (worst < 1.0, "Propylaea: Front Range within 1 degree of linear phase, 20 Hz to 20 kHz, phantom off (" + fmt (worst, 3) + " degrees)");
         }
 
         // ===== distortion at the published operating points
@@ -217,7 +217,7 @@ namespace preampstest
                 const double tn = pc::distortion (r, 1000.0, 20.0).thdN;
                 if (tn < 0.001 || tn > 0.004) bad.add ("Front Range THD+N at 60 dB " + fmt (tn, 5) + " % (target about 0.003)");
             }
-            check (bad.isEmpty(), "Preamps: distortion at the published operating points (Boulder's THD+N at three gains, Saul's at +4 and +28 dBu and its measured THD+N, Rupert's from 50 Hz to 10 kHz with the second harmonic leading, Front Range's targets)"
+            check (bad.isEmpty(), "Propylaea: distortion at the published operating points (Boulder's THD+N at three gains, Saul's at +4 and +28 dBu and its measured THD+N, Rupert's from 50 Hz to 10 kHz with the second harmonic leading, Front Range's targets)"
                        + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
         }
 
@@ -232,7 +232,7 @@ namespace preampstest
                 const bool ok = m == rupert ? (clip >= want && clip <= want + 1.5) : std::abs (clip - want) <= 0.5;
                 if (! ok) bad.add (pa::models()[(size_t) m].name);
             }
-            check (bad.isEmpty(), "Preamps: 1 % THD at the published maximum output (" + got.joinIntoString (", ") + " dBu)" + (bad.isEmpty() ? juce::String() : "; off: " + bad.joinIntoString (", ")));
+            check (bad.isEmpty(), "Propylaea: 1 % THD at the published maximum output (" + got.joinIntoString (", ") + " dBu)" + (bad.isEmpty() ? juce::String() : "; off: " + bad.joinIntoString (", ")));
         }
 
         // ===== input noise at the published figure (within 0.5 dB), with the source's own noise added as measured
@@ -248,7 +248,7 @@ namespace preampstest
             const double fr150 = pc::ein (rig (frontRange, 60), 150.0);
             got.add ("Front Range at 150 ohm " + fmt (fr150, 1));
             if (std::abs (fr150 - -130.0) > 0.5) bad.add ("Front Range at 150 ohm");
-            check (bad.isEmpty(), "Preamps: input noise at 60 dB as published (" + got.joinIntoString (", ") + " dBu)" + (bad.isEmpty() ? juce::String() : "; off: " + bad.joinIntoString (", ")));
+            check (bad.isEmpty(), "Propylaea: input noise at 60 dB as published (" + got.joinIntoString (", ") + " dBu)" + (bad.isEmpty() ? juce::String() : "; off: " + bad.joinIntoString (", ")));
         }
 
         // ===== aliasing: a 15 kHz tone 3 dB under the maximum output
@@ -262,7 +262,7 @@ namespace preampstest
                     if (ph == 2) got.add (juce::String (pa::models()[(size_t) m].name) + " " + fmt (a, 0));
                     if (a > (ph < 2 ? -120.0 : -60.0)) bad.add (juce::String (pa::models()[(size_t) m].name) + " mode " + juce::String (ph) + " " + fmt (a, 1));
                 }
-            check (bad.isEmpty(), "Preamps: aliasing below -120 dB of a 15 kHz tone 3 dB under the maximum output, oversampled (linear and minimum phase); without oversampling " + got.joinIntoString (", ") + " dB"
+            check (bad.isEmpty(), "Propylaea: aliasing below -120 dB of a 15 kHz tone 3 dB under the maximum output, oversampled (linear and minimum phase); without oversampling " + got.joinIntoString (", ") + " dB"
                        + (bad.isEmpty() ? juce::String() : "; over: " + bad.joinIntoString (", ")));
         }
 
@@ -289,7 +289,7 @@ namespace preampstest
             double err = 0, sig = 0;
             for (size_t i = a.size() / 2; i < a.size(); ++i) { err += (a[i] - b[i]) * (a[i] - b[i]); sig += b[i] * b[i]; }
             const double db = 10.0 * std::log10 (err / sig + 1e-300);
-            check (db < -100.0, "Preamps: Boulder nulls against its own linear response at -20 dBFS (+4 dBu out), " + fmt (db, 1) + " dB (under -100)");
+            check (db < -100.0, "Propylaea: Boulder nulls against its own linear response at -20 dBFS (+4 dBu out), " + fmt (db, 1) + " dB (under -100)");
         }
 
         // ===== 64-bit: a change of 1e-12 comes through in proportion
@@ -308,7 +308,7 @@ namespace preampstest
             double mag = 0, err = 0;
             for (size_t i = 0; i < a.size(); ++i) mag = std::max (mag, std::abs (b[i] - a[i]));
             err = std::abs (mag - 1.0e-12 * 0.89);                     // the impulse's peak through the linear-phase filters
-            check (mag > 3.0e-13 && mag < 3.0e-12, "Preamps: 64-bit end to end, a change of 1e-12 reaches the output in proportion (" + juce::String (mag, 15) + ")");
+            check (mag > 3.0e-13 && mag < 3.0e-12, "Propylaea: 64-bit end to end, a change of 1e-12 reaches the output in proportion (" + juce::String (mag, 15) + ")");
             juce::ignoreUnused (err);
         }
 
@@ -340,14 +340,14 @@ namespace preampstest
                 }
                 for (int k = 0; k < b.getNumSamples(); ++k) finite = finite && std::isfinite (b.getSample (0, k)) && std::abs (b.getSample (0, k)) < 100.0;
             }
-            check (allocated == 0 && finite, "Preamps: under a gain sweep, equalizer changes and a change of model every 20 blocks, nothing allocated on the audio thread ("
+            check (allocated == 0 && finite, "Propylaea: under a gain sweep, equalizer changes and a change of model every 20 blocks, nothing allocated on the audio thread ("
                        + juce::String (allocated) + ") and the output finite");
             // the oversampling mode changes the latency the host is told (on the message thread)
             set (*p, "os", 2.0f);
             std::vector<double> l2 (block, 0.0), r2 (block, 0.0);
             run (*p, l2, r2);
             juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
-            check (p->getLatencySamples() == 0, "Preamps: zero latency reports no latency once chosen (" + juce::String (p->getLatencySamples()) + ")");
+            check (p->getLatencySamples() == 0, "Propylaea: zero latency reports no latency once chosen (" + juce::String (p->getLatencySamples()) + ")");
         }
 
         // ===== saved and reopened
@@ -362,7 +362,7 @@ namespace preampstest
             bool same = true;
             for (auto id : { "model", "gain", "tap", "pad", "source", "cal", "recAt", "os", "noise", "load", "mid" })
                 same = same && std::abs (p->raw (id) - q->raw (id)) < 1.0e-3f * std::max (1.0f, std::abs (p->raw (id)));
-            check (same && (int) q->raw ("model") == saul, "Preamps: model, gain, switches, source, calibration, recorded-at, oversampling, noise, load and equalizer saved and reopened");
+            check (same && (int) q->raw ("model") == saul, "Propylaea: model, gain, switches, source, calibration, recorded-at, oversampling, noise, load and equalizer saved and reopened");
         }
 
         // ===== cost: each model, per channel at 48 kHz, live (printed; the gate is measured on the M1 Max)
@@ -381,7 +381,7 @@ namespace preampstest
                 worst = std::max (worst, pct);
                 got.add (juce::String (pa::models()[(size_t) m].name) + " " + fmt (pct, 1) + " %");
             }
-            check (worst < 30.0, "Preamps: cost per channel at 48 kHz, 8x oversampled, as one core's share on this machine: " + got.joinIntoString (", "));
+            check (worst < 30.0, "Propylaea: cost per channel at 48 kHz, 8x oversampled, as one core's share on this machine: " + got.joinIntoString (", "));
         }
     }
 }

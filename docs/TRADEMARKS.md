@@ -28,6 +28,7 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | VOLERY | Volery | inst.volery | 9 | To be filed with Build 64 |
 | EPHEMERIS | Ephemeris | note.ephemeris | 9 | To be filed with Build 64 |
 | LAPIDARY | Lapidary | fx.lapidary | 9 | To be filed at first sale (Build 65) |
+| PROPYLAEA | Propylaea | fx.preamps | 9 | To be filed at first sale (Build 70) |
 
 The 13 Miniatures (Earthshine to Ephemeris) are planned for Build 64 (`docs/prompts/BUILD64-MINIATURES.md`) and are not in the code yet.
 
@@ -55,15 +56,32 @@ The name suggests the collection without describing it: a lapidary cuts and poli
 it is named for a mineral. The microphones' own names (Moonstone, Carnelian and the rest) are names inside the
 plug-in, as presets are, and are not filed.
 
+## Propylaea's name
+
+Chosen by the owner on 16 Dec 2026 and cleared that day, before it entered code.
+- **Canadian Trademarks Database** (all fields): no record for "propylaea", nor for "propylaeum", "propylea" or
+  "propylaia". The nearest, PROPYLON, is expunged (classes 7, 11, 17, 20, 22 and others). The same search finds the 47
+  records for "lapidary" that Lapidary's clearance found, so it was searching.
+- **The plug-in market** (a web search for an audio product of that name): none.
+
+The Propylaea is the gateway of the Athenian Acropolis (Mnesikles, 437 BC): every visitor passed through it before the
+temples, as every sound passes through a preamp before anything else. The name suggests that without describing it.
+The preamps' own names (Boulder, Saul, Rupert, Front Range and the rest) are names inside the plug-in, as presets are,
+and are not filed.
+
+**Prooimion** (Greek, the prelude sung before the song) names a factory chain, Lapidary into Propylaea: a microphone,
+then its preamp. A chain's name is not filed, as a preset's is not. Cleared the same day: no record for "prooimion" or
+"proimion"; PROEM is registered for classes 3 and 4 only, and its class 9 records are expunged.
+
 ## Plain names
 
-These 49 names stay as they are and are not filed on their own. Each says what the product does, so it cannot be registered. TONKORI covers them: they are sold under TONKORI and the tree, and TONKORI's class 9 statement lists their functions.
+These 48 names stay as they are and are not filed on their own. Each says what the product does, so it cannot be registered. TONKORI covers them: they are sold under TONKORI and the tree, and TONKORI's class 9 statement lists their functions.
 
 | Family | Names in the app |
 |---|---|
 | EQ | Parametric EQ, Graphic EQ, Precision EQ, Passive EQ, Dynamic EQ, Match EQ, Desk EQ |
 | Dynamics | Dynamics, Compressor, Bridge Compressor, Opto Leveler, Valve Limiter, Limiter, Transient Shaper, De-esser, Desk Dynamics, Multiband Dynamics |
-| Strips and mastering | Channel Strip, Desk, Bus Strip, Master Shaper, Imager, Exciter, Redither, Preamps |
+| Strips and mastering | Channel Strip, Desk, Bus Strip, Master Shaper, Imager, Exciter, Redither |
 | Time and space | Delay, Echo, Flanger, Reverb, Space, MS Encoder, Spot Aligner |
 | Meters and generators | Loudness Check, Level Meter, Phase Scope, Surround Meter, Modulometer, DC Meter, Wordlength Meter, Tone, Generator |
 | TONKORI plus a plain word | Tonkori DAW, Tonkori Notes, Tonkori Immersive, Tonkori Immersive Object, Tonkori Immersive Bed, Tonkori Immersive Ambisonic Bed, Tonkori Immersive Monitor, Tonkori Immersive Binaural |

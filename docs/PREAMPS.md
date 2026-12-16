@@ -1,6 +1,6 @@
-# Preamps: the microphone preamps and where each comes from
+# Propylaea: the microphone preamps and where each comes from
 
-Preamps is Tonkori's microphone preamp plug-in (Build 70). One plug-in holds the collection. Each preamp is rebuilt
+Propylaea is Tonkori's microphone preamp plug-in (Build 70). One plug-in holds the collection. Each preamp is rebuilt
 from what its maker published, under a Tonkori name, and one, Front Range, is an original. No maker's name, model
 number or look appears in the plug-in. This file links each Tonkori name to its source and lists every figure the
 models are held to, and every value that is assumed because nothing is published.
@@ -8,6 +8,10 @@ models are held to, and every value that is assumed because nothing is published
 The plan for all 48 models (47 rebuilt units and the original), the method and the build order are in the concept
 document, *Tonkori preamp plug-in: concept and modeling strategy*. This build is its first phase: the engine and four
 models.
+
+The name is the gateway of the Athenian Acropolis: every visitor passed through it before the temples, as every sound
+passes through a preamp before anything else (cleared in `docs/TRADEMARKS.md`). The factory chain **Prooimion**, Greek
+for the prelude sung before the song, puts Lapidary and Propylaea in one slot: a microphone, then its preamp.
 
 ## The models in this build
 
@@ -20,6 +24,10 @@ models.
 
 The names follow the library's style: a designer's first name or a place. Boulder is Grace's home town; Saul is Saul
 Walker, who designed the 312; Rupert is Rupert Neve; the Front Range is the line of mountains above Boulder.
+
+Factory presets (`resources/presets/fx.preamps.json`): Clean Reference Gain, Ribbon, Open and Quiet, Hear the Noise
+Floor (Boulder); Drums Through Iron, Bass DI, 3:1 Tap (Saul); Warm Vocal, Class A, Kick Weight, Line Bus Colour
+(Rupert); Dynamic Mic, Low Load, Ribbon, Front Range (Front Range).
 
 Order rule: models are only ever added at the end of the list (`src/fx/preamps/PreampModels.h`). A saved session keeps
 its preamp by its place in the list.

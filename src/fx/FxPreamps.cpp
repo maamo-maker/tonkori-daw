@@ -4,8 +4,8 @@
 #include "FxPanels.h"
 #include "preamps/PreampModels.h"
 
-/*  Preamps (Build 70): microphone preamps rebuilt from their published figures, and an original. One plug-in for the
-    collection, each preamp under a Tonkori name (docs/PREAMPS.md links each name to its source). No maker's name or
+/*  Propylaea (Build 70): microphone preamps rebuilt from their published figures, and an original. One plug-in for the
+    collection (named for the gateway of the Athenian Acropolis: every sound passes through a preamp first), each preamp under a Tonkori name (docs/PREAMPS.md links each name to its source). No maker's name or
     model number appears in what the plug-in shows.
 
     The DSP is src/fx/preamps/, 64-bit throughout. This file is the processor around it (parameters, the controls
@@ -65,9 +65,10 @@ namespace tonkori::fx
 
             static Info info()
             {
-                Info i { "fx.preamps", "Preamps", "Channel Strip & Console", "Tonkori original",
+                Info i { "fx.preamps", "Propylaea", "Channel Strip & Console", "Tonkori original",
                          "Microphone preamps rebuilt from their published figures, and an original: gain law, input impedance, transformers, stages and noise, 64-bit" };
                 i.width = 1040; i.height = 600;
+                i.formerly = { "Preamps" };                      // its working name in Build 70's first pull request
                 return i;
             }
 

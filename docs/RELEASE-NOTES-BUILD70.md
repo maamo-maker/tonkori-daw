@@ -1,4 +1,4 @@
-# Build 70: Preamps, phase 1
+# Build 70: Propylaea, the microphone preamps, phase 1
 
 On 15 Dec the owner asked for a plug-in that replicates the best recording preamps ever made, "according to the most
 detailed data we can find", all 64-bit, with the data and strategy gathered first and the work started "at the next
@@ -15,7 +15,9 @@ source, every assumption and what the bench measured.
 
 | Item | Status | Proof |
 | --- | --- | --- |
-| Preamps, one plug-in for the collection, in Channel Strip & Console, 64-bit; no maker's name in what it shows | **Built** (`src/fx/FxPreamps.cpp`) | Group 194: built in, double precision; the names, families, characters, parameters and choices checked against makers' names and model numbers |
+| Propylaea, one plug-in for the collection, in Channel Strip & Console, 64-bit; no maker's name in what it shows. Named by the owner on 16 Dec (the gateway of the Acropolis), cleared in the Canadian Trademarks Database and the plug-in market (`docs/TRADEMARKS.md`); its working name, Preamps, kept as a former name | **Built** (`src/fx/FxPreamps.cpp`) | Group 194: built in, double precision, formerly Preamps; the names, families, characters, parameters and choices checked against makers' names and model numbers. Group 143: the name cleared |
+| Ten factory presets, two or three per model | **Built** (`resources/presets/fx.preamps.json`) | The preset groups: names, categories, values in range, each plays within 18 dB of its input |
+| Prooimion, a factory chain: Lapidary into Propylaea, a tube vocal microphone at 20 cm and then the British class A preamp with its equalizer. Named by the owner (the prelude before the song) | **Built** (`resources/chains/factory-chains.json`) | The chains group: each preset found, the chain inserted in order |
 | Oversampling in three modes: linear phase (8x live at 44.1 and 48 kHz, 16x rendering, 130 dB half-band filters, 108 samples, the same live and rendering), minimum phase (about 8 samples), zero latency (none; anti-aliased clippers) | **Built** (`src/fx/preamps/PreampDsp.h`) | Group 194: the impulse arrives where reported, live and rendering, at 44.1, 48 and 96 kHz, in every mode |
 | The transformer: saturation and Prandtl-Ishlinskii hysteresis on the core's flux, a gapped core's bias, the source impedance in the loop; Newton each sample | **Built** | Groups 194's distortion figures (Saul's and Rupert's 50 Hz) |
 | The class A stage (Ebers-Moll inside its loop) and the discrete op-amp (class AB crossover, rails, slew); Newton each sample, bracketed so it cannot leave the solution | **Built** | Group 194: distortion, clip points; finite output under every change |
