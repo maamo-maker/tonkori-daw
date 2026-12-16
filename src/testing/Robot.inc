@@ -1508,6 +1508,8 @@ private:
 
     int pluginsBefore = 0;
     bool menuItemRan = false;
+    juce::String stripMissing;                                // why a strip's + couldn't be clicked: said in the report, not only the log
+    bool outputsWasFolded = false;
 
     /** Clicks a mixer strip's + button; the menu it builds goes to the hook, and the item is chosen
         afterwards, from the message loop, as when a person picks it. */
@@ -1524,8 +1526,9 @@ private:
         closePluginEditors();
         pluginsBefore = pluginsOn (master);
         menuItemRan = false;
+        stripMissing = {};
         auto* b = findButton (&mc, master ? "mixer.addInsert.master" : "mixer.addInsert");
-        if (b == nullptr) { log ("  no + button showing"); return; }
+        if (b == nullptr) { stripMissing = juce::String ("no + showing on the ") + (master ? "master" : "track 1") + " strip"; log ("  " + stripMissing); return; }
         tonkori::ui::insertMenuHook() = [this, path] (const juce::PopupMenu& m)
         {
             auto* self = this;
@@ -1740,6 +1743,27 @@ private:
            },
            [this] { return mc.mixer != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("the mixer isn't showing"); }, 600);
 
+        // The floating desk takes the screen's height less 80 points. On a short screen (the build Mac's) it folds the
+        // Outputs band for room, and a folded band's strips are meters with no + (Build 67). A person opens the band with
+        // its Fold button first; so does the robot. Before this step every master-strip insert below failed on the build
+        // Mac with "the menu item didn't run" (Build 70).
+        S ("Mixer master strip: its + shows (the Outputs band, folded for room, opened with its Fold button)", [this]
+           {
+               outputsWasFolded = findButton (&mc, "mixer.addInsert.master") == nullptr;
+               if (outputsWasFolded && mc.mixer != nullptr)
+                   if (auto* b = findButtonIn (mc.mixer->deskComponent(), "mixer.band.outputs")) b->triggerClick();
+           },
+           [this]
+           {
+               if (findButton (&mc, "mixer.addInsert.master") != nullptr)
+               {
+                   log (outputsWasFolded ? "  the Outputs band was folded for room; its Fold button opened it" : "  the Outputs band was open");
+                   return juce::String();
+               }
+               return juce::String (outputsWasFolded ? "the Outputs band's Fold button didn't open it: still no + on the master strip"
+                                                     : "no + on the master strip");
+           }, 600);
+
         for (bool master : { true, false })
             S (juce::String ("Mixer ") + (master ? "master" : "track 1") + " strip, + opens the insert menu (300 plug-ins)", [this, master]
                {
@@ -1765,7 +1789,7 @@ private:
                    [this, master, path] { playLooping(); insertFromStrip (master, path); },
                    [this, master]
                    {
-                       if (! menuItemRan) return juce::String ("the menu item didn't run");
+                       if (! menuItemRan) return stripMissing.isNotEmpty() ? stripMissing : juce::String ("the menu item didn't run");
                        const auto limits = mc.engine.getEngineBehaviour().getEditLimits();
                        const int full = master ? limits.maxNumMasterPlugins : limits.maxPluginsOnTrack;
                        const int expected = pluginsBefore >= full ? pluginsBefore : pluginsBefore + 1;    // a full chain says so and adds nothing
@@ -2481,7 +2505,7 @@ private:
         S ("Dock Mixer in the Main Window", [this] { invoke (Cmd::dockMixer); },
            [this] { return mc.mixerWindow == nullptr && mc.mixer->isShowing() && mc.mixer->getParentComponent() == &mc ? juce::String() : juce::String ("not docked"); }, 500);
         S ("Mixer + on the docked master strip", [this] { playLooping(); insertFromStrip (true, { "Tonkori Built-in", "EQ", "Parametric EQ" }); },
-           [this] { return menuItemRan ? juce::String() : juce::String ("the menu item didn't run"); }, 500);
+           [this] { return menuItemRan ? juce::String() : stripMissing.isNotEmpty() ? stripMissing : juce::String ("the menu item didn't run"); }, 500);
         S ("Float the Mixer again", [this] { invoke (Cmd::dockMixer); },
            [this] { return mc.mixerWindow != nullptr && mc.mixer->isShowing() ? juce::String() : juce::String ("not floating"); }, 500);
     }
