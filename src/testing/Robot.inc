@@ -4145,7 +4145,7 @@ private:
                juce::StringArray names;
                if (auto* t = body["tools"].getArray()) for (auto& tool : *t) names.add (tool["name"].toString());
                names.sort (true);
-               return names.joinIntoString (",") == "measure_mix,midi_notes,plugin_parameters,propose_master,session_overview,track_clips" && ! aiBodies[0].contains ("robot-key") ? juce::String() : "tools: " + names.joinIntoString (",");
+               return names.joinIntoString (",") == "automation,find_presets,measure_mix,measure_track,midi_notes,plugin_parameters,propose_master,routing,session_overview,track_clips,track_detail" && ! aiBodies[0].contains ("robot-key") ? juce::String() : "tools: " + names.joinIntoString (",");
            }, 900);
         S ("Assistant, Advise: Claude asks for a master proposal and is handed the chain, with nothing changed", [this]
            {
@@ -4203,6 +4203,49 @@ private:
            }, 30000);
         S ("Assistant, Local: one Undo takes the whole chain off the master", [this] { invoke (Cmd::undo); },
            [this] { return masterInserts() == masterBefore ? juce::String() : juce::String (masterInserts()) + " inserts on the master, were " + juce::String (masterBefore); }, 700);
+        // ---- Claude where you work (Phase 3): Ask Claude about this, and the conversation kept beside the session
+        S ("Assistant: right-click a track > Ask Claude about > This track: the next question is about track 1", [this]
+           {
+               if (mc.view && mc.view->askClaude && ! tracks().isEmpty()) mc.view->askClaude (tracks()[0], nullptr, nullptr);
+           },
+           [this]
+           {
+               auto* a = assistant();
+               const auto want = tracks().isEmpty() ? juce::String() : "track 1, \"" + tracks()[0]->getName() + "\"";
+               return a != nullptr && a->aboutWords() == want ? juce::String() : "about: " + (a != nullptr ? a->aboutWords() : juce::String ("no Assistant"));
+           }, 600);
+        S ("Assistant: the question goes out saying it is about track 1, and the line clears", [this]
+           {
+               aiPlay ({ aiWords ("It peaks at -6 dBFS.") });
+               if (auto* a = assistant()) { a->setMode (ai::Mode::advise); a->sendText ("Is it too loud?"); }
+           },
+           [this]
+           {
+               auto* a = assistant();
+               juce::String body;
+               { const juce::ScopedLock sl (aiLock); if (! aiBodies.isEmpty()) body = aiBodies[0]; }
+               if (body.isEmpty()) return juce::String ("nothing was sent");
+               if (a == nullptr || a->isBusy()) return juce::String ("still answering");
+               return body.contains ("(About track 1, ") && body.contains ("Is it too loud?") && a->aboutWords().isEmpty() ? juce::String() : juce::String ("the question was not about track 1");
+           }, 4000);
+        S ("Assistant: the conversation is kept beside the session (Session.assistant.json), without the key", [] {},
+           [this]
+           {
+               const auto f = tonkori::ai::conversationFileFor (current());
+               const auto text = f.loadFileAsString();
+               return f.existsAsFile() && text.contains ("Is it too loud?") && text.contains ("It peaks at -6 dBFS.") && ! text.contains ("robot-key")
+                    ? juce::String() : "kept: " + f.getFileName() + (f.existsAsFile() ? " (without the exchange)" : " (no file)");
+           }, 1500);
+        S ("Window > Ask Claude... with a clip selected: the next question is about that clip", [this]
+           {
+               if (auto* c = clips().getFirst()) mc.selectionManager.selectOnly (c);
+               invoke (Cmd::askClaude);
+           },
+           [this]
+           {
+               auto* a = assistant();
+               return a != nullptr && a->aboutWords().startsWith ("clip ") && a->aboutWords().contains (" on track ") ? juce::String() : "about: " + (a != nullptr ? a->aboutWords() : juce::String ("no Assistant"));
+           }, 600);
         S ("Assistant: photographed in Act", [this]
            {
                auto* a = assistant();

@@ -106,7 +106,7 @@ namespace aitest
             const auto* tools = body["tools"].getArray();
             const bool request = rq.url == "https://api.anthropic.com/v1/messages" && rq.headers["Authorization"] == "Bearer sk-test-KEY-123"
                                   && rq.headers["anthropic-version"] == "2026-10-21" && rq.headers["Content-Type"] == "application/json"
-                                  && body["model"].toString() == "claude-sonnet-5-5" && (int) body["max_tokens"] > 0 && body["system"][0]["type"].toString() == "text" && body["system"][0]["text"].toString().length() > 100
+                                  && body["model"].toString() == "claude-opus-5-5" && (int) body["max_tokens"] > 0 && body["system"][0]["type"].toString() == "text" && body["system"][0]["text"].toString().length() > 100
                                   && body["messages"][0]["role"].toString() == "user" && body["messages"][0]["content"].toString() == "How many tracks?";
             check (why.isEmpty() && request && r.said.contains ("Claude: Three tracks."), "AI: the request goes to the documented endpoint with the documented headers and body, and the answer is shown");
             bool leaked = rq.body.contains ("sk-test");
@@ -494,7 +494,7 @@ namespace aitest
         std::unique_ptr<te::Edit> none;
         auto closed = ai::dawTools ([&] { return none.get(); });
         closed[0].run ({}, e);
-        check (reads == 4 && changes == 13 && removes == 3 && e == "No session is open.",
-               "AI tools: 4 that read, 13 that change, 3 that remove (" + juce::String (reads) + ", " + juce::String (changes) + ", " + juce::String (removes) + "); with no session open each says so");
+        check (reads == 9 && changes == 20 && removes == 4 && e == "No session is open.",
+               "AI tools: 9 that read, 20 that change, 4 that remove (" + juce::String (reads) + ", " + juce::String (changes) + ", " + juce::String (removes) + "); with no session open each says so");
     }
 }
