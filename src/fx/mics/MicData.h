@@ -359,7 +359,7 @@ namespace tonkori::fx::mics
             }
             {
                 Model m; m.id = "graphite"; m.name = "Graphite"; m.groups = { "Large condenser" };
-                m.character = "Full range and even, with sharp directivity; four low cuts for voice and close work";
+                m.character = "Full range and even, with sharp directivity; three low cuts for voice and close work";
                 m.body = "FET large-diaphragm, a flat-sided body, cardioid or omni (capsule size not published)";
                 m.circuit = C::fet; m.sideAddress = true;
                 m.diaphragmMm = 25; m.diaphragmAssumed = true; m.bodyMm = 78; m.lengthMm = 214;
