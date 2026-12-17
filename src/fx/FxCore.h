@@ -428,6 +428,8 @@ namespace tonkori::fx
         const juce::String getName() const override        { return info.name; }
         bool acceptsMidi() const override                   { return info.kind != Info::Kind::effect || handsAnswerMidi(); }
         bool producesMidi() const override                  { return info.kind == Info::Kind::noteTool; }
+        /** A note tool's output is notes and its audio passes untouched: the host gives it no Dry/Wet (patch 0032). */
+        bool isMidiEffect() const override                  { return info.kind == Info::Kind::noteTool; }
         /** Whether an effect's hands are held by MIDI notes (the Miniatures'). */
         virtual bool handsAnswerMidi() const                { return false; }
         double getTailLengthSeconds() const override        { return 0.0; }

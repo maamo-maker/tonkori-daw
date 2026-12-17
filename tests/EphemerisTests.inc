@@ -266,5 +266,42 @@ namespace ephemeristest
                    "Ephemeris, in the engine: before Quintile, a note held in a clip plays it at once (" + juce::String (first) + ", for " + juce::String (expected)
                        + ") and again a quarter of the year later (" + juce::String (second - first) + " samples on, for " + juce::String ((int) (0.5 * rate)) + ")");
         }
+
+        // ===== a note tool has no Dry/Wet: its output is notes, and the audio passes untouched, so there is nothing to
+        // blend; an instrument has none either, and an effect keeps its own. Regression: Ephemeris's window showed a
+        // Dry/Wet knob that did nothing, and the automation menu offered it a Dry/Wet lane
+        {
+            auto edit = engine64test::newSession (engine, dir, "ephemeris-drywet", 1);
+            auto* t = te::getAudioTracks (*edit)[0];
+            juce::StringArray wrong;
+            int seen = 0;
+            if (t != nullptr)
+            {
+                const std::pair<const char*, tonkori::plugins::Kind> chain[] { { "note.ephemeris", tonkori::plugins::Kind::midiEffect },
+                                                                                { "inst.quintile", tonkori::plugins::Kind::instrument },
+                                                                                { "fx.reverb", tonkori::plugins::Kind::effect } };
+                for (auto& [id, kind] : chain)
+                {
+                    auto proc = fx::create (id);
+                    juce::PluginDescription d;
+                    proc->fillInPluginDescription (d);
+                    if (auto plug = edit->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d))
+                        tonkori::plugins::placeInChain (t->pluginList, plug, kind, 0);
+                }
+                for (auto* pl : t->pluginList)
+                    if (auto* ext = dynamic_cast<te::ExternalPlugin*> (pl))
+                        if (auto* fxp = dynamic_cast<fx::Processor*> (ext->getAudioPluginInstance()))
+                        {
+                            ++seen;
+                            const bool wants = fxp->info.id == "fx.reverb";
+                            bool listed = false;
+                            for (auto* ap : ext->getAutomatableParameters()) listed = listed || ap == ext->dryWetMix.get();
+                            if (ext->hasDryWet() != wants || listed != wants)
+                                wrong.add (fxp->info.id + (wants ? " has none" : " has one") + (listed ? ", listed for automation" : ""));
+                        }
+            }
+            check (seen == 3 && wrong.isEmpty(), "Ephemeris, in the engine: a note tool has no Dry/Wet (nor an instrument), an effect keeps its own, in its window and for automation"
+                                                     + (wrong.isEmpty() ? juce::String() : " (" + wrong.joinIntoString ("; ") + ")"));
+        }
     }
 }

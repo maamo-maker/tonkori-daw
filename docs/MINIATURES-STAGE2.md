@@ -190,7 +190,8 @@ within 1 dB from one tone to 64 as a cloud, half pulled and in unison; each pres
 > Tonkori Built-in > Instruments, or the plug-in library's MIDI effects). The keys held become planets, the lowest
 innermost. Face: Year (the inner planet's period, in bars), Spacing (the others' periods 1, 1 + s, 1 + 2s, ...),
 Eccentricity, Lines. Under the lid: Length, Near and far (louder near the sun), Exact. Hand: Hold (keeps the planets
-when the keys lift). The serial sets where each planet starts on its orbit.
+when the keys lift). The serial sets where each planet starts on its orbit. As a note tool it has no Dry/Wet: its
+output is notes and its audio passes untouched (engine patch 0032 gives no MIDI effect a Dry/Wet).
 
 - Each planet keeps Kepler's laws: its mean anomaly runs evenly with time and where it is follows from Kepler's
   equation M = E - e sin E. The Lines are rays from the sun at equal angles, the first through perihelion; each line's

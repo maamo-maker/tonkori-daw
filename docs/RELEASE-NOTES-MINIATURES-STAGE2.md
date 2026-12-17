@@ -33,12 +33,13 @@ under Instruments and Ephemeris under MIDI effects).
 | Fix: with Exact on, Cantoria's Ensemble did nothing (the singers' spread was set to zero) | **Fixed**: one fixed spread under Exact, the same in every instance, which Ensemble scales | Group 162, written first |
 | Ephemeris: the note tool; planets on Kepler orbits play the instrument after it | **Built** (stand-alone, before an instrument) | Group 164: 88 notes each within one sample of its crossing (blocks of 512 and 37); the quarter-turns at e 0.3 are 0.1560, 0.3440, 0.3440, 0.1560; serial, Hold, no allocation; in the engine before Quintile, a clip's note plays at once and a quarter year later, to the sample |
 | Fix (found by the test): a crossing landing exactly on a sample was played one sample late by rounding; a planet sounding as its key went down sounded twice with one Line | **Fixed** | Group 164, written first |
+| Fix (found by the robot's photograph): Ephemeris's window showed a Dry/Wet knob, and the automation menu offered it a Dry/Wet lane, though a note tool's output is notes and its audio passes untouched | **Fixed**: a built-in note tool reports itself a MIDI effect, and engine patch 0032 gives no Dry/Wet to a MIDI effect (any plug-in that says it is one), as none to an instrument | Group 164, written first (failed: "note.ephemeris has one, listed for automation") |
 | The family's rules (64-bit, the serial kept, Recast and Undo, hands, safe, the face) on the instruments | **Built** | Group 150 runs them on the six instruments with a phrase of notes; Ephemeris's in group 164 |
 | The robot opens each new Miniature, photographs its face in Ink and Paper, holds a hand, Recasts and Undoes | **Built** | `src/testing/RobotMiniatures.inc` |
 | Stage 1's open item: the owner's ten minutes on the Mac Studio | **Deferred**: the owner's | |
 
 ## Licences
 
-No new libraries in the app. The table generators (`tools/nodaline/make_shapes.py`, `tools/drumlin/make_membrane.py`)
+No new libraries in the app. One engine patch (Tracktion Engine, GPLv3): `patches/0032-tonkori-no-dry-wet-on-midi-effects.patch`. The table generators (`tools/nodaline/make_shapes.py`, `tools/drumlin/make_membrane.py`)
 use NumPy and SciPy (BSD 3-Clause) offline; their outputs are committed. The formant frequencies and bandwidths,
 the bell partials, the bowl's measured modes and the voice ranges are published measurements, cited where used.
