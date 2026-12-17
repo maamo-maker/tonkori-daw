@@ -182,5 +182,21 @@ namespace cantoriatest
             check (presets.size() >= 12 && bad.isEmpty(), "Cantoria: " + juce::String (presets.size()) + " presets, each with as many singers as it says"
                                                               + (bad.isEmpty() ? juce::String() : " (" + bad.joinIntoString ("; ") + ")"));
         }
+
+        // ===== with Exact on, Ensemble still spreads the singers (one fixed spread, the same in every instance).
+        // Regression: under Exact the spread was zero, so the Ensemble control did nothing
+        {
+            auto sing = [&] (float ensemble)
+            {
+                auto p = make();
+                set (*p, "singers", 4.0f); set (*p, "exact", 1.0f); set (*p, "ensemble", ensemble);
+                return instrumentpathtest::play (*p, (int) (1.0 * rate), { { 0, M::noteOn (1, 60, (juce::uint8) 90) }, { 0, M::noteOn (1, 64, (juce::uint8) 90) }, { 0, M::noteOn (1, 67, (juce::uint8) 90) } });
+            };
+            const auto none = sing (0.0f), full = sing (100.0f);
+            double diff = 0.0, level = 0.0;
+            for (size_t i = 0; i < none.size(); ++i) { diff = std::max (diff, std::abs (full[i] - none[i])); level = std::max (level, std::abs (none[i])); }
+            check (level > 0.0 && diff > 0.05 * level, "Cantoria: with Exact on, Ensemble still spreads the singers (at 100 % against 0 %, the output differs by "
+                                                           + juce::String (level > 0.0 ? 100.0 * diff / level : 0.0, 1) + " % of its peak)");
+        }
     }
 }

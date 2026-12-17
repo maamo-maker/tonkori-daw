@@ -173,5 +173,38 @@ namespace nodalinetest
                    "Nodaline: bowed, a bowl sings on steadily (its note at 1 s " + juce::String (at1, 1) + " dB, at 2 s " + juce::String (at2, 1)
                        + " dB), its own mode the loudest (the next " + juce::String (at2 - others, 1) + " dB under)");
         }
+
+        // ===== a ringing note bowed: the bow takes each mode toward its level and no further. Regression: a mode far
+        // from the note's own, ringing from the strike while the bow's force was still near zero, flipped and grew
+        // without bound (two minutes of random settings reached infinity, Build 70's family run)
+        {
+            juce::StringArray over;
+            bool finite = true;
+            for (int s = 0; s < (int) nd::shapes().size(); ++s)
+                for (double strike01 : { 0.1, 0.5, 0.9 })
+                {
+                    const auto& sh = nd::shapes()[(size_t) s];
+                    nd::Voice v;
+                    const std::array<double, nd::maxModes> none {};
+                    v.set (sh, rate, c4, none, strike01, 6.0, 1.0);
+                    v.strike (0.35, nd::contactTime (1.0, 1.0));
+                    double bound = 0.0;   // every mode at once at its strike or its bow's level, whichever is more
+                    for (int k = 0; k < v.modes; ++k)
+                        bound += std::max (0.35 * std::abs (v.at[(size_t) k]) * nd::malletPasses (v.hz[(size_t) k], nd::contactTime (1.0, 1.0)),
+                                           nd::bowLevel * std::abs (v.at[(size_t) k]) * v.lock[(size_t) k]);
+                    const double up = 1.0 / (nd::bowRiseSeconds * rate), down = 1.0 / (nd::bowRestSeconds * rate), grow = 1.0 / (nd::bowGrowSeconds * rate);
+                    double peak = 0.0;
+                    for (int i = 0; i < (int) (2.0 * rate); ++i)
+                    {
+                        if (i == (int) (0.05 * rate)) v.bowTarget = 1.0;
+                        const double y = v.tick (up, down, grow);
+                        finite = finite && std::isfinite (y);
+                        peak = std::max (peak, std::abs (y));
+                    }
+                    if (! (peak <= bound * 1.01 + 1.0e-3)) over.add (juce::String (sh.name) + " struck at " + juce::String (strike01, 1) + ": " + juce::String (peak, 3) + " for " + juce::String (bound, 3));
+                }
+            check (finite && over.isEmpty(), "Nodaline: a ringing note bowed: every mode taken toward its bowed level and no further, never above every mode at its strike or its level at once"
+                                                 + (over.isEmpty() ? juce::String() : " (over: " + over.joinIntoString ("; ") + ")"));
+        }
     }
 }

@@ -108,8 +108,8 @@ namespace tonkori::fx
             void voiceStart (int slot, int note, double velocity) override
             {
                 auto& f = flocks[(size_t) slot];
-                // the serial sets where the flock starts; each note's own place in it so two notes are not alike
-                f.start (noteHz (voiceNote (slot)), c.flock, serial() ^ ((std::uint64_t) note * 0x9E3779B97F4A7C15ull), c.scatter);
+                // the serial (one fixed seed under Exact) sets where the flock starts; each note's own place in it so two notes are not alike
+                f.start (noteHz (voiceNote (slot)), c.flock, seed() ^ ((std::uint64_t) note * 0x9E3779B97F4A7C15ull), c.scatter);
                 f.move (vo::segment / fs, c.pull, c.scatter, c.wind, 0.0, fs);
                 amp[(size_t) slot] = 0.0;
                 moveCount[(size_t) slot] = 0; renorm[(size_t) slot] = 0;

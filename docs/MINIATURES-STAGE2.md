@@ -63,7 +63,9 @@ mode's frequency but the note's own, within 0.5 %.
   loses the same share per cycle) down to 0.2 for bronze. **Ring** is how long the note's own mode rings at C4 (shorter
   up the keyboard, as the square root of the pitch).
 - **Bow** keeps every held note sounding: each mode pumped toward a level the bow's force sets, the note's own mode
-  most, as rubbing locks a singing bowl onto its lowest mode.
+  most, as rubbing locks a singing bowl onto its lowest mode. Each step goes a share of the way still to go over the
+  larger of that level and the mode's own, so a mode ringing louder from a strike is taken down to the bow's level,
+  and a quieter one grows to it without passing it.
 - The sound is the surface's velocity, so a strike sounds from its own sample.
 
 Measured: every shape's modes within 1 % of their ratios; a strike on a node drops that mode 20 dB or more; ring
@@ -142,7 +144,9 @@ Breath hand.
 
 `src/fx/CantoriaDsp.h`, `src/fx/FxCantoria.cpp`. Up to six singers who share out the chord you hold. Face: Vowel,
 Singers, Air, Ensemble. Under the lid: Glide, Vibrato, Exact. Hand: Hum (mouths closed while held). The serial sets
-each singer's vibrato and formants within 3 %.
+each singer's vibrato and formants within 3 %, and the ensemble's spread (each singer's detune and delay), which
+Ensemble scales; under Exact the tolerances go to nominal and the spread is one fixed pattern, the same in every
+instance.
 
 - Each singer: a band-limited sawtooth (the glottis's fall and the lips' rise together) and breath noise, through
   five formant resonances in cascade, the vocal tract (Fant's source-filter theory; Klatt's cascade form, 1980), at
@@ -167,7 +171,8 @@ https://en.wikipedia.org/wiki/Voice_type
 
 `src/fx/VoleryDsp.h`, `src/fx/FxVolery.cpp`. A flock of small tones that gathers on the note you play. Face: Flock,
 Pull, Scatter, Wind. Under the lid: Attack, Release, Exact. Hand: Startle (they fly apart, then come back). The serial
-sets where each tone starts, in pitch and place, and its phase.
+sets where each tone starts, in pitch and place, and its phase; under Exact they start from one fixed place, the
+same in every instance.
 
 - Each tone moves in pitch and place under the pulls of a flock (C. W. Reynolds, Flocks, herds and schools: a
   distributed behavioral model, SIGGRAPH 1987): Pull draws it to the note (a critically damped spring) and to the

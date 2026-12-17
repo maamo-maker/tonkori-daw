@@ -272,12 +272,13 @@ namespace tonkori::fx
                 for (int v = 0; v < ca::singers; ++v) shownNote[(size_t) v].store (notes[(size_t) v]);
             }
 
-            /** A fixed number from -1 to 1 for a voice (the ensemble's spread), from the serial: the same every time. */
+            /** A fixed number from -1 to 1 for a voice (the ensemble's spread), from the serial: the same every time.
+                Under Exact, one fixed spread, the same in every instance (seed()), so Ensemble still spreads. */
             double spread (int voice, int what) const
             {
-                std::uint64_t x = serial() * 0x9E3779B97F4A7C15ull + (std::uint64_t) (voice * 31 + what * 7 + 1);
+                std::uint64_t x = seed() * 0x9E3779B97F4A7C15ull + (std::uint64_t) (voice * 31 + what * 7 + 1);
                 x ^= x >> 31; x *= 0xBF58476D1CE4E5B9ull; x ^= x >> 29;
-                return exact() ? 0.0 : (double) (x >> 11) / 4503599627370496.0 - 1.0;
+                return (double) (x >> 11) / 4503599627370496.0 - 1.0;
             }
 
             void setSinger (int v)

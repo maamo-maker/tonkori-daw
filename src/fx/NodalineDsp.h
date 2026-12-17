@@ -141,7 +141,11 @@ namespace tonkori::fx::nodaline
                 {
                     const double want = bowLevel * bow * std::abs (at[(size_t) k]) * lock[(size_t) k];
                     const double now = std::abs (s);
-                    if (want > 0.0) s *= 1.0 + grow * (want - now) / want;
+                    // the way still to go, as a share of the larger of the two: each step between 1 - grow and
+                    // 1 + grow, so a mode ringing above a bow's level (a strike, the bow just set down) is taken down
+                    // toward it, and one below grows to it without passing it (x + grow x (1 - x) <= 1 for x <= 1)
+                    const double larger = std::max (want, now);
+                    if (larger > 0.0) s *= 1.0 + grow * (want - now) / larger;
                     s += hiss * at[(size_t) k];
                 }
                 out += s.real();
