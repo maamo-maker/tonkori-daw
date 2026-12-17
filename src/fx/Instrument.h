@@ -48,6 +48,9 @@ namespace tonkori::fx
         /** The self-test's proof of 64 bits on an instrument (which has no input to change by 1e-12): every note
             moved by this many cents. A change of 1e-9 cent reaches the output in proportion only in double. */
         void nudgePitch (double cents) noexcept { nudgeCents = cents; }
+        /** Every note's offset now, in cents: the pitch wheel's and the self-test's nudge (for an instrument whose
+            pitches are not its keys', as Cantoria's singers). */
+        double pitchOffsetCents() const noexcept { return bendNow * 100.0 + nudgeCents; }
         double voiceVelocity (int slot) const noexcept { return slots[(size_t) slot].velocity; }
         /** Whether the key of the voice is down (or held by the pedal). */
         bool voiceGate (int slot) const noexcept { return slots[(size_t) slot].gate; }
@@ -82,6 +85,14 @@ namespace tonkori::fx
         double sampleRate = 48000.0;
 
         bool notesHoldHands() const override { return false; }    // on an instrument, notes play
+
+        /** A note played by a hand rather than by MIDI (Drumlin's pads), from beginBlock: it starts at the block's first
+            sample, as a note-on there would. */
+        void handNote (int note, double velocity, bool on) noexcept
+        {
+            if (on) noteOn (1, juce::jlimit (0, 127, note), juce::jlimit (0.0, 1.0, velocity));
+            else noteOff (1, juce::jlimit (0, 127, note));
+        }
 
         void resetState() override
         {

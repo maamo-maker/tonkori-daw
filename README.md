@@ -127,6 +127,22 @@ Every processor has the same top strip: **Bypass** (stays in circuit, so its del
 
 The EQ curves are designed "analog-matched": instead of the usual bilinear design, which squeezes everything near the top of the band (a 16 kHz bell at 44.1 kHz comes out 6 dB wrong), each band follows the analog curve to 20 kHz at any sample rate (0.4 dB in that worst case). Bands glide when moved and fade when switched, so nothing clicks. Drag a band's dot on the curve (frequency and gain; right-drag or the wheel for Q, double-click to switch it off); the spectrum is drawn behind.
 
+## Tonkori Miniatures: the instruments (stage 2)
+
+Six instruments and a note tool, each a Miniature (four controls on the face, a few more under the lid, a picture of what it is doing, hands to hold, and a serial that makes each copy a little different, with **Exact** to make them all the same). **Plug-ins > Tonkori Built-in > Instruments**, or **Track > New Instrument Track**. An instrument picked for a track takes the place of the one there; effects and the console's EQ and dynamics go after it; a note tool goes before it. MIDI notes from middle C up hold a Miniature effect's hands.
+
+| Instrument | What it is | Face | Hand |
+|---|---|---|---|
+| Quintile | Plucked strings over one hollow body, with five open strings that ring in sympathy (in banjo open tunings) | Body, Pluck, Decay, Sympathy | Strum |
+| Nodaline | Bars, plates, bowls and bells, struck or bowed (modal synthesis at each shape's mode ratios) | Material, Shape, Strike, Ring | Bow |
+| Drumlin | Eight drums from one membrane, the pitch falling after a hard hit, snares | Size, Bend, Rattle, Damp (the chosen drum's) | The eight pads |
+| Levanter | One breath in one pipe: a reed, a straight bore's odd harmonics or a cone's all, legato | Breath, Bite, Bore, Bell | Breath |
+| Cantoria | Up to six singers who share out the chord you hold, each in range, moving as little as possible | Vowel, Singers, Air, Ensemble | Hum |
+| Volery | A flock of up to 64 small tones that gathers on the note you play | Flock, Pull, Scatter, Wind | Startle |
+| Ephemeris (note tool) | The keys held become planets on Kepler orbits; a note sounds as each crosses a line | Year, Spacing, Eccentricity, Lines | Hold |
+
+Each one's figures are measured by its own self-test group (157 to 164), and its tables and tunings are researched, with sources, in `docs/MINIATURES-STAGE2.md`.
+
 ## CD mastering and delivery (DDP, CD-R)
 
 Lay the CD out on the timeline and deliver it as a DDP fileset for the pressing plant, as one WAV with a cue sheet, or as a CD-R (Pyramix CD-R Support and DDP export).

@@ -184,6 +184,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | MPE: per-note pitch bend, pressure and slide passed to plug-ins, recorded into the notes and played back; MIDI files in and out; kept through editing; drawn on the notes | LV, LG, CB | ✓ (build 52, tested; no per-note expression lanes yet) |
 | MIDI learn and controller mapping: CC, 14-bit CC, NRPN, pitch bend, notes; pick-up, relative encoders, ranges | all | ✓ (build 52, tested) |
 | MusicXML import and export (.musicxml, .mxl): parts, voices, ties, tuplets, percussion, repeats played out | LG, CB | ✓ (build 52: read back note for note; schema-valid) |
+| Built-in instruments: plucked strings, struck and bowed bars, plates, bowls and bells, drums, a reed, a choir, a flock of tones (Tonkori Miniatures) | LV, LG | ✓ (Miniatures stage 2, groups 157 to 163, tested) |
+| A built-in MIDI note generator before an instrument (Ephemeris: polyrhythms from orbits) | LV | ✓ (Miniatures stage 2, group 164, tested) |
 
 ## Arrangement and performance
 

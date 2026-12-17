@@ -88,6 +88,19 @@ namespace tonkori::fx
     std::unique_ptr<Processor> makeQuintile();       Info quintileInfo();
     /** How much one of Quintile's open strings (0 to 4) is ringing: its peak over the last block. */
     double quintileOpenStringLevelForTest (Processor&, int openString);
+    std::unique_ptr<Processor> makeNodaline();       Info nodalineInfo();
+    std::unique_ptr<Processor> makeDrumlin();        Info drumlinInfo();
+    std::unique_ptr<Processor> makeLevanter();       Info levanterInfo();
+    std::unique_ptr<Processor> makeCantoria();       Info cantoriaInfo();
+    /** Cantoria, for the self-test: the note each voice (bass, baritone, tenor, countertenor, alto, soprano) sings,
+        -1 if silent; and one voice heard alone (-1: all). */
+    std::array<int, 6> cantoriaSingingForTest (Processor&);
+    void cantoriaSoloForTest (Processor&, int voice);
+    std::unique_ptr<Processor> makeVolery();         Info voleryInfo();
+    /** Volery, for the self-test: how far the farthest tone of any sounding flock is from its note, in cents. */
+    double voleryWidestForTest (Processor&);
+    int voleryTonesForTest (Processor&);      // the tones in the first sounding flock
+    std::unique_ptr<Processor> makeEphemeris();      Info ephemerisInfo();
 
     /** Space: opens the DAW's space capture (set by the app), and where captured spaces are kept. */
     std::function<void()>& spaceCaptureHook();

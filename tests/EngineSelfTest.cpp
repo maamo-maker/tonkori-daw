@@ -660,6 +660,12 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
 #include "InstrumentPathTests.inc"        // Miniatures stage 2: the instrument path (group 157)
 #include "QuintileTests.inc"              // and Quintile, the first instrument (group 158)
+#include "NodalineTests.inc"              // Nodaline: bars, plates, bowls and bells (group 159)
+#include "DrumlinTests.inc"               // Drumlin: eight drums from one membrane (group 160)
+#include "LevanterTests.inc"              // Levanter: one breath in one pipe (group 161)
+#include "CantoriaTests.inc"              // Cantoria: six singers share out the chord (group 162)
+#include "VoleryTests.inc"                // Volery: a flock of small tones (group 163)
+#include "EphemerisTests.inc"             // Ephemeris: planets, the note tool (group 164)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
@@ -1315,6 +1321,36 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[158] Quintile: an instrument of the family, in tune within 1 cent, a middle pluck without even harmonics, open strings in sympathy, Decay as stated, the presets, a note through the engine at its sample" << std::endl;
                 quintiletest::tests (engine, dir);
+            }
+            if (all || only.contains ("159"))
+            {
+                std::cout << "[159] Nodaline: every shape's modes at their ratios, a strike on a node, decay by Material, the presets, a strike at its sample, a bowed note" << std::endl;
+                nodalinetest::tests (engine, dir);
+            }
+            if (all || only.contains ("160"))
+            {
+                std::cout << "[160] Drumlin: the membrane's modes, a harder hit starting higher as stated, louder never quieter, the presets, the notes and the face" << std::endl;
+                drumlintest::tests (engine, dir);
+            }
+            if (all || only.contains ("161"))
+            {
+                std::cout << "[161] Levanter: a straight bore's odd harmonics, a cone's all, in tune over three octaves, silence under the threshold, legato, the Breath hand" << std::endl;
+                levantertest::tests (engine, dir);
+            }
+            if (all || only.contains ("162"))
+            {
+                std::cout << "[162] Cantoria: the bass's and soprano's formants, every singer in range, the least movement from chord to chord, the presets" << std::endl;
+                cantoriatest::tests (engine, dir);
+            }
+            if (all || only.contains ("163"))
+            {
+                std::cout << "[163] Volery: Pull at full gathers every tone within 2 cents in 2 s; one tone to 64 within 1 dB; the presets" << std::endl;
+                volerytest::tests (engine, dir);
+            }
+            if (all || only.contains ("164"))
+            {
+                std::cout << "[164] Ephemeris: every note within a sample of its crossing, Kepler's quarter-turns, the serial, Hold, the presets, in the engine before Quintile" << std::endl;
+                ephemeristest::tests (engine, dir);
             }
             if (all || only.contains ("166"))
             {

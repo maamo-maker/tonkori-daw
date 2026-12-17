@@ -34,7 +34,7 @@ namespace minitest
     /** The instruments of the family (stage 2): the same rules, played with notes in place of an input. */
     inline const juce::StringArray& instruments()
     {
-        static const juce::StringArray all { "inst.quintile" };
+        static const juce::StringArray all { "inst.quintile", "inst.nodaline", "inst.drumlin", "inst.levanter", "inst.cantoria", "inst.volery" };
         return all;
     }
     inline juce::StringArray family()
@@ -124,6 +124,8 @@ namespace minitest
         else if (id == "fx.noctiluca") { set (p, "mix", 100.0f); }
         else if (id == "fx.palimpsest") { set (p, "back", 0.75f); set (p, "mix", 100.0f); }
         else if (id == "inst.quintile") { set (p, "sympathy", 60.0f); set (p, "body", 50.0f); }
+        else if (id == "inst.nodaline") { set (p, "strike", 40.0f); set (p, "mallet", 80.0f); set (p, "ring", 4.0f); }
+        else if (id == "inst.levanter") { set (p, "bite", 60.0f); set (p, "bore", 30.0f); }
     }
     /** A hand that brings the serial's pattern into play, held throughout (empty where the settings do). */
     inline juce::String patternHand (const juce::String& id)
