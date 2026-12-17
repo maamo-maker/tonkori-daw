@@ -176,7 +176,7 @@ namespace nodalinetest
 
         // ===== a ringing note bowed: the bow takes each mode toward its level and no further. Regression: a mode far
         // from the note's own, ringing from the strike while the bow's force was still near zero, flipped and grew
-        // without bound (two minutes of random settings reached infinity, Build 70's family run)
+        // without bound (two minutes of random settings reached infinity in stage 2's own family run)
         {
             juce::StringArray over;
             bool finite = true;

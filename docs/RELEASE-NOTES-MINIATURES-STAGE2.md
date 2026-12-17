@@ -3,7 +3,9 @@
 The owner, 17 Dec, asked whether everything in the Miniatures was unfinished; stage 1's six effects were done, stage 2
 not started. Asked whether to start stage 2 after Build 69, he said "Yes". This is stage 2 of
 `docs/prompts/BUILD64-MINIATURES.md`: the instrument path, six instruments and a note tool. The branch is built on
-Build 69 (the 64-bit engine, PR #73).
+Build 69 (the 64-bit engine, PR #73). On the owner's ask (17 Dec: "Merge 73,74,75 ... I want a build that has
+everything we've worked on this far"), #73 and Build 70 (Propylaea, PR #74) were merged into main and main merged
+into this branch, so its app has all three.
 
 The audit came first (`docs/AUDIT-MINIATURES-STAGE2.md`); every group's tests were written before the code they
 measure. The tables, tunings and ranges are researched, with sources, in `docs/MINIATURES-STAGE2.md`.
