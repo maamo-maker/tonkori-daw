@@ -304,12 +304,13 @@ namespace tonkori::immersive::binaural
         }
 
         /** in: one pointer per speaker (missing channels count as silent). The ears are written, not added to. */
-        void process (const float* const* in, int numIn, float* left, float* right, int n)
+        template<typename InType, typename OutType>   // 64-bit in and out from the engine (main line, 16 Dec), or 32-bit
+        void process (const InType* const* in, int numIn, OutType* left, OutType* right, int n)
         {
             if (feeds.empty() || fft == nullptr)
             {
-                juce::FloatVectorOperations::clear (left, n);
-                juce::FloatVectorOperations::clear (right, n);
+                std::fill (left, left + n, (OutType) 0);
+                std::fill (right, right + n, (OutType) 0);
                 return;
             }
             int done = 0;
@@ -319,13 +320,13 @@ namespace tonkori::immersive::binaural
                 for (size_t s = 0; s < feeds.size(); ++s)
                 {
                     double* dst = feeds[s].input.data() + partition + pos;
-                    if ((int) s < numIn && in[s] != nullptr) std::copy (in[s] + done, in[s] + done + take, dst);
+                    if ((int) s < numIn && in[s] != nullptr) for (int k = 0; k < take; ++k) dst[k] = (double) in[s][done + k];
                     else std::fill (dst, dst + take, 0.0);
                 }
                 for (int k = 0; k < take; ++k)
                 {
-                    left[done + k] = (float) outL[(size_t) (pos + k)];
-                    right[done + k] = (float) outR[(size_t) (pos + k)];
+                    left[done + k] = (OutType) outL[(size_t) (pos + k)];
+                    right[done + k] = (OutType) outR[(size_t) (pos + k)];
                 }
                 pos += take;
                 done += take;

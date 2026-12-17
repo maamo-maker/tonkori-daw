@@ -93,7 +93,8 @@ namespace tonkori::ui
         struct Tap : te::LevelMeasurer::AudioTap
         {
             explicit Tap (tm::MeterCore& c) : core (c) {}
-            void tapAudio (const juce::AudioBuffer<float>& b, int start, int n) noexcept override { core.process (b, start, n); }
+            void tapAudio (const juce::AudioBuffer<float>& b, int start, int n) noexcept override  { core.process (b, start, n); }
+            void tapAudio (const juce::AudioBuffer<double>& b, int start, int n) noexcept override { core.process (b, start, n); }
             tm::MeterCore& core;
         };
 
