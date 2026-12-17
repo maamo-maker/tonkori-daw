@@ -38,9 +38,10 @@ namespace tonkori::ui
         int consoleHeightNeeded() const;
         /** Lays out the view the settings ask for now, rather than on the next tick. */
         void rebuildNow() { rebuild(); }
-        /** For the robot: the desk's bands laid out as if the desk were at least this many points tall (0: as it is),
-            the column scrolling in what the window shows. The robot's desk steps were written for a 1400 x 1040
-            window; the build Mac's screen is shorter, and a window cannot be taller than its screen (Build 70). */
+        /** For the robot: the desk's bands laid out as if the desk were this many points tall (0: as it is), the column
+            scrolling in what the window shows. The robot's desk steps were written for a 1400 x 1040 window; the build
+            Mac's screen is shorter, and a window cannot be taller than its screen (Build 70). A shorter room lets the
+            robot fold bands for room on any screen. */
         void setDeskRoomForRobot (int pointsTall);
         /** The desk's bands as the settings have them: a band opened by hand while the window was short (its Fold
             button) is let go, and folds for room again where the window is short. */
