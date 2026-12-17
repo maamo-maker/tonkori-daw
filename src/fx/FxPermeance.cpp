@@ -89,7 +89,8 @@ namespace tonkori::fx
                 c.wear = (double) wearP->load() * 0.01;
                 c.levelDb = (double) levelP->load();
                 c.mix = (double) mixP->load() * 0.01;
-                c.brake = brakeP->load() > 0.5f; c.reverse = reverseP->load() > 0.5f; c.half = halfP->load() > 0.5f; c.loop = loopP->load() > 0.5f;
+                c.brake = brakeP->load() > 0.5f || midiHolds (0); c.reverse = reverseP->load() > 0.5f || midiHolds (1);
+                c.half = halfP->load() > 0.5f || midiHolds (2); c.loop = loopP->load() > 0.5f || midiHolds (3);
                 c.scrubbing = scrubbing.load(); c.scrub = scrub.load();
                 c.loopSeconds = (double) loopLenP->load();
                 c.wowRate = tolerance (0);

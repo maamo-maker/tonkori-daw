@@ -55,6 +55,7 @@ namespace tonkori::fx
             { escapementInfo(),     makeEscapement },
             { noctilucaInfo(),      makeNoctiluca },
             { palimpsestInfo(),     makePalimpsest },
+            { quintileInfo(),       makeQuintile },           // Miniatures stage 2: the instruments
             { lapidaryInfo(),       makeLapidary },
             { immersive::binauralInfo(), immersive::makeBinaural },
         };

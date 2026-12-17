@@ -166,13 +166,23 @@ namespace tonkori::fx
             return false;
         }
 
+        /** MIDI notes hold the hands (the instrument path, stage 2): middle C (note 60) holds the first hand, the C
+            sharp above it the second, and so on up. Held while the note is, as a held key; all notes off lets go.
+            On an instrument, notes play instead. */
+        static constexpr int firstHandNote = 60;
+        virtual bool notesHoldHands() const { return true; }
+        bool handsAnswerMidi() const override { return notesHoldHands(); }
+        /** Whether a MIDI note holds hand `index` now (audio thread). Each Miniature reads it with its hand's switch. */
+        bool midiHolds (int index) const noexcept { return index >= 0 && index < (int) midiHeld.size() && midiHeld[(size_t) index]; }
+
         //==============================================================================
         bool processesInDouble() const override { return true; }
         void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) override
         {
+            takeHandsFromMidi();
             widen.run (io, key, [this] (juce::AudioBuffer<double>& d, const juce::AudioBuffer<double>*) { render (d); });
         }
-        void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { render (io); }
+        void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { takeHandsFromMidi(); render (io); }
 
         void prepare (double r, int maxBlock, int ch) override
         {
@@ -183,7 +193,7 @@ namespace tonkori::fx
 
         /** The host's reset (a render starting, the transport jumping): the DSP back to where it starts, so the same
             serial renders the same file every time. */
-        void reset() override { resetState(); }
+        void reset() override { midiHeld.fill (false); resetState(); }
 
         void writeExtraState (juce::ValueTree& t) const override
         {
@@ -228,6 +238,22 @@ namespace tonkori::fx
         std::atomic<std::uint32_t> epoch { 1 };
         std::set<juce::String> gestureOpen;
         Widen widen;
+        std::array<bool, 16> midiHeld {};      // as many as Noctiluca has pads
+
+        /** The block's notes onto the hands, before the block renders (hands act per block, as a held key does). */
+        void takeHandsFromMidi() noexcept
+        {
+            if (! notesHoldHands()) return;
+            if (auto* midi = blockMidi())
+                for (const auto meta : *midi)
+                {
+                    const auto m = meta.getMessage();
+                    if (m.isAllNotesOff() || m.isAllSoundOff()) { midiHeld.fill (false); continue; }
+                    if (! m.isNoteOnOrOff()) continue;
+                    const int i = m.getNoteNumber() - firstHandNote;
+                    if (i >= 0 && i < (int) midiHeld.size()) midiHeld[(size_t) i] = m.isNoteOn();
+                }
+        }
 
         void changeSerial (std::uint64_t to, const juce::String& name)
         {

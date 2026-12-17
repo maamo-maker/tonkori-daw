@@ -84,6 +84,10 @@ namespace tonkori::fx
     void escapementSoloForTest (Processor&, int filter);
     std::unique_ptr<Processor> makeNoctiluca();      Info noctilucaInfo();
     std::unique_ptr<Processor> makePalimpsest();     Info palimpsestInfo();
+    // Miniatures stage 2: the instruments (Instrument.h)
+    std::unique_ptr<Processor> makeQuintile();       Info quintileInfo();
+    /** How much one of Quintile's open strings (0 to 4) is ringing: its peak over the last block. */
+    double quintileOpenStringLevelForTest (Processor&, int openString);
 
     /** Space: opens the DAW's space capture (set by the app), and where captured spaces are kept. */
     std::function<void()>& spaceCaptureHook();

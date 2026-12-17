@@ -658,6 +658,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
+#include "InstrumentPathTests.inc"        // Miniatures stage 2: the instrument path (group 157)
+#include "QuintileTests.inc"              // and Quintile, the first instrument (group 158)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
@@ -1294,7 +1296,7 @@ int main (int argc, char* argv[])
                 }
             if (all || only.contains ("150"))
             {
-                std::cout << "[150] Tonkori Miniatures, the family: 64-bit, the serial (kept, Recast and Undo, Exact), hands and their automation, safe, Mix at zero, the face" << std::endl;
+                std::cout << "[150] Tonkori Miniatures, the family: the six effects and the instruments: 64-bit, the serial (kept, Recast and Undo, Exact), hands and their automation, safe, Mix at zero (effects), the face" << std::endl;
                 minitest::tests (engine, dir);
             }
             for (int g = 151; g <= 156; ++g)
@@ -1304,6 +1306,16 @@ int main (int argc, char* argv[])
                     std::cout << "[" << g << "] Miniature: " << names[g - 151] << ", its figures and its presets measured" << std::endl;
                     minieffects::tests (g, engine, dir);
                 }
+            if (all || only.contains ("157"))
+            {
+                std::cout << "[157] The instrument path: notes at their samples, A4 at 440 Hz, sustain, bend, all notes and sound off, a stolen voice without a click, MIDI holding a Miniature's hand, the console after an instrument" << std::endl;
+                instrumentpathtest::tests (engine, dir);
+            }
+            if (all || only.contains ("158"))
+            {
+                std::cout << "[158] Quintile: an instrument of the family, in tune within 1 cent, a middle pluck without even harmonics, open strings in sympathy, Decay as stated, the presets, a note through the engine at its sample" << std::endl;
+                quintiletest::tests (engine, dir);
+            }
             if (all || only.contains ("166"))
             {
                 std::cout << "[166] A fader keeps what you set: a session plays automation back and writes none until a mode is chosen" << std::endl;
