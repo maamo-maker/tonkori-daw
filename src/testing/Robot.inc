@@ -1561,6 +1561,55 @@ private:
         }
     }
 
+    juce::String consolidateProbe;
+
+    /** A track's audio rendered as Consolidate renders it (its clips, before its plug-ins and fader), into a file of its
+        own, and the track's state: for the report, to show what silences a render (Build 70). */
+    juce::String probeRender (te::AudioTrack& t, const juce::String& label)
+    {
+        juce::String w;
+        w << label << " (" << t.getClips().size() << " clips";
+        for (auto* c : t.getClips())
+            if (auto* a = dynamic_cast<te::AudioClipBase*> (c))
+                w << "; " << juce::String (a->getGainDB(), 1) << " dB" << (a->disabled ? ", disabled" : "") << (a->isLooping() ? ", looping" : "")
+                  << (a->getAutoTempo() ? ", auto-tempo" : "") << (std::abs (a->getSpeedRatio() - 1.0) > 1e-9 ? ", speed " + juce::String (a->getSpeedRatio(), 3) : juce::String())
+                  << (a->getIsReversed() ? ", reversed" : "") << (a->getPlaybackFile().getFile().existsAsFile() ? "" : ", its file missing");
+        w << "; track muted " << (t.isMuted (true) ? "yes" : "no") << ", solo in the session " << (edit()->areAnyTracksSolo() ? "yes" : "no")
+          << ", plays " << (t.shouldBePlayed() ? "yes" : "no") << ", processing " << (t.isProcessing (true) ? "yes" : "no") << "): ";
+        juce::Array<te::Clip*> clips;
+        for (auto* c : t.getClips()) clips.add (c);
+        auto peakOf = [this, &t, &clips] (bool plugins, bool onlyThese)
+        {
+            const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("robot-consolidate-probe", ".wav");
+            te::Renderer::Parameters p (*edit());
+            p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { &t });
+            if (onlyThese) for (auto* c : clips) p.allowedClips.add (c);
+            p.destFile = f;
+            p.audioFormat = mc.engine.getAudioFileFormatManager().getWavFormat();
+            p.bitDepth = 32;
+            p.ditheringEnabled = false;
+            p.sampleRateForAudio = 48000.0;
+            p.blockSizeForAudio = 512;
+            p.time = { te::TimePosition(), te::TimePosition::fromSeconds (4.2) };
+            p.usePlugins = plugins;
+            p.useMasterPlugins = false;
+            p.canRenderInMono = false;
+            p.mustRenderInMono = false;
+            const auto out = te::Renderer::renderToFile ("Robot probe", p);
+            float peak = -1.0f;
+            if (std::unique_ptr<juce::AudioFormatReader> r (mc.engine.getAudioFileFormatManager().readFormatManager.createReaderFor (out)); r != nullptr)
+            {
+                juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
+                r->read (&b, 0, (int) r->lengthInSamples, 0, true, true);
+                peak = b.getMagnitude (0, b.getNumSamples());
+            }
+            out.deleteFile();
+            return peak < 0.0f ? juce::String ("no file") : juce::String (juce::Decibels::gainToDecibels (peak, -200.0f), 1) + " dBFS";
+        };
+        w << "as Consolidate renders " << peakOf (false, true) << ", with plug-ins " << peakOf (true, true) << ", every clip " << peakOf (false, false);
+        return w;
+    }
+
     /** Where the mixer is and how big, for a report line: the screen, the window, the desk. */
     juce::String mixerWhere()
     {
@@ -5350,6 +5399,10 @@ private:
            {
                transaction ("split");
                auto* t = tracks()[0];
+               // Build 70: on the build Mac this render came out silent (peak -100 dBFS), and the stems Separate Stems
+               // made from it were not numbers. Rendered here first as Consolidate renders it, whole and then split, with
+               // the track's state, to show what silences it
+               consolidateProbe = "before Cmd-J: " + probeRender (*t, "whole");
                te::SelectableList l; l.add (t->getClips().getFirst());
                auto first = te::splitClips (l, te::TimePosition::fromSeconds (1.0));
                juce::Array<te::Clip*> now;
@@ -5359,6 +5412,7 @@ private:
                for (auto* c : t->getClips()) now.add (c);
                std::sort (now.begin(), now.end(), [] (te::Clip* a, te::Clip* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
                if (now.size() == 3) if (auto* mid = dynamic_cast<te::AudioClipBase*> (now[1])) mid->setGainDB (-6.0f);
+               consolidateProbe << "; " << probeRender (*t, "split");
                te::SelectableList all;
                for (auto* c : now) all.add (c);
                mc.selectionManager.select (all);
@@ -5385,8 +5439,9 @@ private:
                        for (int ch = 0; ch < cs.audio.getNumChannels(); ++ch) if (! std::isfinite (cs.audio.getSample (ch, i))) { first = i; break; }
                    return juce::String (bad) + " samples of its audio are not numbers, the first at " + juce::String (first / cs.forMidi.sampleRate, 4) + " s";
                }
-               report.add ("      the render: peak " + juce::String (juce::Decibels::gainToDecibels (cs.audio.getMagnitude (0, cs.audio.getNumSamples())), 1)
+               report.add ("      the render: peak " + juce::String (juce::Decibels::gainToDecibels (cs.audio.getMagnitude (0, cs.audio.getNumSamples()), -200.0f), 1)
                            + " dBFS, " + juce::String (cs.audio.getNumSamples()) + " samples at " + juce::String (cs.forMidi.sampleRate, 0) + " Hz");
+               report.add ("      " + consolidateProbe);
                return juce::String();
            }, 3000);
 

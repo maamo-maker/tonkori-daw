@@ -151,7 +151,7 @@ namespace tonkori::stems
                 if (out.names[(int) i] == "Residual") continue;
                 // a stem with next to nothing in it (30 dB under the clip) has no part to write down: its bleed would
                 // only make false notes
-                if (energy (out.audio[i]) < mixEnergy * 1.0e-3) continue;
+                if (energy (out.audio[i]) <= mixEnergy * 1.0e-3) continue;     // a silent clip's silent stems too
                 if (! step (sepShare + purifyShare + midiShare * (double) i / (double) out.audio.size(), "Converting " + out.names[(int) i] + " to MIDI"))
                 {
                     out.cancelled = true;

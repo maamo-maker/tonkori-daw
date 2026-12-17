@@ -233,6 +233,36 @@ namespace stemcanceltest
             std::cout << "  (no stem models here: the Cancel check needs them; TONKORI_DEMUCS_MODELS points to a folder)" << std::endl;
             return;
         }
+        // Build 70: silence separates into silence. The model divides the audio by its spread, and silence has none:
+        // every stem came out as samples that are not numbers. Two seconds of silence, then the chord after fourteen
+        // seconds of silence (the separator's first stretch, 14 s, holds nothing)
+        {
+            juce::AudioBuffer<float> quiet (2, (int) (2.0 * 44100.0));
+            quiet.clear();
+            auto r = st::separate (quiet, 44100.0, st::Quality::fast, st::modelFolder());
+            int bad = 0;
+            float peak = 0.0f;
+            for (auto& a : r.audio) { bad += st::nonFinite (a); peak = juce::jmax (peak, a.getMagnitude (0, a.getNumSamples())); }
+            check (r.error.isEmpty() && r.audio.size() == (size_t) r.names.size() && bad == 0 && peak == 0.0f,
+                   "Separate Stems: silence separates into silent stems, numbers all (" + juce::String (bad) + " samples not numbers, peak "
+                   + juce::String (peak) + (r.error.isNotEmpty() ? ", " + r.error : juce::String()) + ")");
+            const auto one = polytest::chord (44100.0);
+            juce::AudioBuffer<float> late (2, (int) (14.0 * 44100.0) + one.getNumSamples());
+            late.clear();
+            for (int ch = 0; ch < 2; ++ch) late.copyFrom (ch, (int) (14.0 * 44100.0), one, juce::jmin (ch, one.getNumChannels() - 1), 0, one.getNumSamples());
+            auto r2 = st::separate (late, 44100.0, st::Quality::fast, st::modelFolder(), {}, 2);
+            int bad2 = 0;
+            double inChord = 0;
+            for (auto& a : r2.audio)
+            {
+                bad2 += st::nonFinite (a);
+                for (int ch = 0; ch < a.getNumChannels(); ++ch)
+                    for (int i = (int) (14.0 * 44100.0); i < a.getNumSamples(); ++i) inChord += (double) a.getSample (ch, i) * a.getSample (ch, i);
+            }
+            check (r2.error.isEmpty() && bad2 == 0 && inChord > 0.0,
+                   "Separate Stems: fourteen seconds of silence before a chord: numbers all, and the chord in the stems ("
+                   + juce::String (bad2) + " samples not numbers)");
+        }
         // 30 s of the chord, so that every worker is deep inside the model when Cancel comes
         const double fs = 44100.0;
         const auto one = polytest::chord (fs);
