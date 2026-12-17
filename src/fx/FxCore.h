@@ -23,7 +23,14 @@ namespace tonkori::fx
 
     struct Info
     {
+        /** What it is to the host (Miniatures stage 2, the instrument path): an effect (audio in, audio out), an
+            instrument (notes in, audio out) or a note tool (notes in, notes out, before an instrument). */
+        enum class Kind { effect, instrument, noteTool };
+
         juce::String id, name, category, equivalent, blurb;
+        Kind kind = Kind::effect;
+        // An instrument's place in the plug-in library's Instruments menu ("Guitar & Strings" ...); empty for effects.
+        juce::String libraryCategory;
         bool sidechain = false;      // has a key input bus
         bool hasInOut = true;        // shows the input / output gain controls
         int width = 760, height = 420;
@@ -407,7 +414,9 @@ namespace tonkori::fx
             d.version = "1.0";
             d.fileOrIdentifier = idPrefix + info.id;
             d.uniqueId = d.deprecatedUid = (int) (juce::DefaultHashFunctions::generateHash (info.id, 0x7fffffff) | 0x10000000);
-            d.isInstrument = false;
+            d.isInstrument = info.kind == Info::Kind::instrument;
+            if (info.kind == Info::Kind::instrument && info.libraryCategory.isNotEmpty()) d.category = info.libraryCategory;
+            if (info.kind == Info::Kind::noteTool) d.category = "MIDI " + info.category;     // the library's MIDI effects
             d.numInputChannels = 2;
             d.numOutputChannels = 2;
             d.hasSharedContainer = false;
@@ -417,8 +426,12 @@ namespace tonkori::fx
         }
 
         const juce::String getName() const override        { return info.name; }
-        bool acceptsMidi() const override                   { return false; }
-        bool producesMidi() const override                  { return false; }
+        bool acceptsMidi() const override                   { return info.kind != Info::Kind::effect || handsAnswerMidi(); }
+        bool producesMidi() const override                  { return info.kind == Info::Kind::noteTool; }
+        /** A note tool's output is notes and its audio passes untouched: the host gives it no Dry/Wet (patch 0032). */
+        bool isMidiEffect() const override                  { return info.kind == Info::Kind::noteTool; }
+        /** Whether an effect's hands are held by MIDI notes (the Miniatures'). */
+        virtual bool handsAnswerMidi() const                { return false; }
         double getTailLengthSeconds() const override        { return 0.0; }
         int getNumPrograms() override                       { return 1; }
         int getCurrentProgram() override                    { return 0; }
@@ -464,12 +477,33 @@ namespace tonkori::fx
 
         bool supportsDoublePrecisionProcessing() const override { return processesInDouble(); }
 
-        void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override  { blocks32.fetch_add (1, std::memory_order_relaxed); runBlock (buffer, dry); }
-        void processBlock (juce::AudioBuffer<double>& buffer, juce::MidiBuffer&) override { blocks64.fetch_add (1, std::memory_order_relaxed); runBlock (buffer, dryD); }
+        void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override
+        {
+            blocks32.fetch_add (1, std::memory_order_relaxed);
+            midiNow = &midi;
+            runBlock (buffer, dry);
+            midiNow = nullptr;
+        }
+        void processBlock (juce::AudioBuffer<double>& buffer, juce::MidiBuffer& midi) override
+        {
+            blocks64.fetch_add (1, std::memory_order_relaxed);
+            midiNow = &midi;
+            runBlock (buffer, dryD);
+            midiNow = nullptr;
+        }
+
+        /** The block's MIDI, while process() runs (audio thread); null otherwise. Events are at their samples. A note
+            tool may change it: what it leaves goes on to the next plug-in. */
+        juce::MidiBuffer* blockMidi() const noexcept { return midiNow; }
 
         /** Blocks run in each precision (main line, 16 Dec: the self-test's proof that the engine hands every Tonkori
             processor the 64-bit block and none falls back to 32-bit). */
         std::atomic<juce::int64> blocks32 { 0 }, blocks64 { 0 };
+
+    private:
+        juce::MidiBuffer* midiNow = nullptr;
+
+    public:
 
         /** The common strip around process(): dry copy, input gain, the processor, output gain,
             inactive channels, bypass crossfade. The same arithmetic in either precision. */
