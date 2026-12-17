@@ -1562,6 +1562,7 @@ private:
     }
 
     juce::String consolidateProbe;
+    bool consolidatePlaying = false;
 
     /** A track's audio rendered as Consolidate renders it (its clips, before its plug-ins and fader), into a file of its
         own, and the track's state: for the report, to show what silences a render (Build 70). */
@@ -5399,10 +5400,12 @@ private:
            {
                transaction ("split");
                auto* t = tracks()[0];
-               // Build 70: on the build Mac this render came out silent (peak -100 dBFS), and the stems Separate Stems
-               // made from it were not numbers. Rendered here first as Consolidate renders it, whole and then split, with
-               // the track's state, to show what silences it
-               consolidateProbe = "before Cmd-J: " + probeRender (*t, "whole");
+               // Build 70: on the build Mac this render came out silent (peak -100 dBFS) in every run, and the stems
+               // Separate Stems made from it were not numbers; rendered first by the robot (before Cmd-J, whole and
+               // split), it came out right, and so did Cmd-J after it. A render stops the transport: so the state is
+               // noted here, and the robot renders nothing before Cmd-J
+               consolidatePlaying = edit()->getTransport().isPlaying();
+               consolidateProbe = juce::String ("the transport ") + (consolidatePlaying ? "playing" : "stopped") + " at Cmd-J";
                te::SelectableList l; l.add (t->getClips().getFirst());
                auto first = te::splitClips (l, te::TimePosition::fromSeconds (1.0));
                juce::Array<te::Clip*> now;
@@ -5412,7 +5415,6 @@ private:
                for (auto* c : t->getClips()) now.add (c);
                std::sort (now.begin(), now.end(), [] (te::Clip* a, te::Clip* b) { return a->getPosition().getStart() < b->getPosition().getStart(); });
                if (now.size() == 3) if (auto* mid = dynamic_cast<te::AudioClipBase*> (now[1])) mid->setGainDB (-6.0f);
-               consolidateProbe << "; " << probeRender (*t, "split");
                te::SelectableList all;
                for (auto* c : now) all.add (c);
                mc.selectionManager.select (all);
@@ -5439,9 +5441,30 @@ private:
                        for (int ch = 0; ch < cs.audio.getNumChannels(); ++ch) if (! std::isfinite (cs.audio.getSample (ch, i))) { first = i; break; }
                    return juce::String (bad) + " samples of its audio are not numbers, the first at " + juce::String (first / cs.forMidi.sampleRate, 4) + " s";
                }
-               report.add ("      the render: peak " + juce::String (juce::Decibels::gainToDecibels (cs.audio.getMagnitude (0, cs.audio.getNumSamples()), -200.0f), 1)
-                           + " dBFS, " + juce::String (cs.audio.getNumSamples()) + " samples at " + juce::String (cs.forMidi.sampleRate, 0) + " Hz");
-               report.add ("      " + consolidateProbe);
+               const float peak = cs.audio.getMagnitude (0, cs.audio.getNumSamples());
+               report.add ("      the render: peak " + juce::String (juce::Decibels::gainToDecibels (peak, -200.0f), 1)
+                           + " dBFS, " + juce::String (cs.audio.getNumSamples()) + " samples at " + juce::String (cs.forMidi.sampleRate, 0) + " Hz; " + consolidateProbe);
+               if (peak < 0.01f)
+               {
+                   // silent: undone, the three pieces rendered by the robot as Consolidate renders them, then Cmd-J again
+                   // with the transport stopped, to tell what silenced it; the clip that comes out goes on to Separate Stems
+                   juce::String again;
+                   invoke (Cmd::undo);
+                   auto* t = tracks()[0];
+                   again << "undone: " << probeRender (*t, "the pieces");
+                   if (edit()->getTransport().isPlaying()) edit()->getTransport().stop (false, false);
+                   te::SelectableList all;
+                   for (auto* c : t->getClips()) all.add (c);
+                   mc.selectionManager.select (all);
+                   mc.view->runCommand ("Consolidate");
+                   tonkori::stems::ClipStereo cs2;
+                   if (auto* w2 = dynamic_cast<te::WaveAudioClip*> (t->getClips().getFirst()); w2 != nullptr && t->getClips().size() == 1 && tonkori::stems::readClipStereo (*w2, cs2))
+                       again << "; Cmd-J again, stopped: peak " << juce::String (juce::Decibels::gainToDecibels (cs2.audio.getMagnitude (0, cs2.audio.getNumSamples()), -200.0f), 1) << " dBFS";
+                   else
+                       again << "; Cmd-J again: " << t->getClips().size() << " clips";
+                   report.add ("      " + again);
+                   return "the render is silent (peak " + juce::String (juce::Decibels::gainToDecibels (peak, -200.0f), 1) + " dBFS; " + consolidateProbe + "): " + again;
+               }
                return juce::String();
            }, 3000);
 

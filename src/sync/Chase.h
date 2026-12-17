@@ -124,6 +124,8 @@ namespace tonkori::sync
                     errN = 0;
                     trims = 0;
                     pending = Pending::play;
+                    lastJump = Pending::play;
+                    lastJumpAt = now;
                 }
                 return;
             }
@@ -157,6 +159,8 @@ namespace tonkori::sync
                 t.locate (juce::jmax (0.0, target + locateLead));
                 if (trimming) ++trims; else ++relocks;
                 pending = Pending::locate;
+                lastJump = Pending::locate;
+                lastJumpAt = now;
                 settleUntil = now + settle;
                 errN = 0;
                 steady.clear();
@@ -183,9 +187,21 @@ namespace tonkori::sync
                         && sigma < settings.frameSeconds
                         && std::abs (slide) < juce::jmax (0.0015, 3.0 * slideSe))
                     {
+                        // The last jump landed this far off: a second and a half of readings say so, surely. What it
+                        // learnt of its own delay came from its first four readings after the settle, and an engine can
+                        // report those differently from the second after (where it was sent, then where it is heard:
+                        // Build 70, the build Mac held 22 to 30 ms off through four fine trims that each learnt nothing).
+                        // So the jump's delay is learnt again from this median, and not once more from the first
+                        // readings after this jump: when this is the first look since a jump, so the offset has stood
+                        // since it landed (one that came later, a nudge, says nothing of the jump). After a start, or
+                        // later, it is learnt as before
+                        const bool fromMedian = lastJump == Pending::locate && now - lastJumpAt < 2.0 * steadyWindow + settle;
+                        if (fromMedian) locateLead = juce::jlimit (-0.1, 0.25, locateLead - median);
                         t.locate (juce::jmax (0.0, target + locateLead));
                         ++fineTrims;
-                        pending = Pending::locate;
+                        pending = fromMedian ? Pending::none : Pending::locate;
+                        lastJump = Pending::locate;
+                        lastJumpAt = now;
                         settleUntil = now + settle;
                         errN = 0;
                         steady.clear();
@@ -235,6 +251,8 @@ namespace tonkori::sync
         int trims = 0;
         static constexpr int maxTrims = 4;
         enum class Pending { none, play, locate } pending = Pending::none;
+        Pending lastJump = Pending::none;                   // the transport's last start or jump, and when, for the fine trim
+        double lastJumpAt = -1.0e9;
         static constexpr double settle = 0.15;
 
         double predictAt (double at) const
