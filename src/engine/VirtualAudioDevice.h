@@ -1,6 +1,9 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <atomic>
+#include <chrono>
+#include <thread>
 
 /*  A virtual audio interface: runs the engine in real time without hardware (2 in, 2 out).
     Used by the robot test (Tonkori DAW --robot) on machines without a sound card; its inputs
@@ -24,6 +27,12 @@ namespace tonkori::audio
             static std::function<void (const float* const*, int, int, double)> f;
             return f;
         }
+
+        /** How evenly the blocks came (tests): the latest a block started after its time, in ms, and how many blocks
+            started a whole block late or more, since the robot last cleared them. A sound card's blocks come evenly; a
+            busy virtual machine's thread can wake late and then run blocks back to back. */
+        static std::atomic<double>& worstLateMs() { static std::atomic<double> v { 0.0 }; return v; }
+        static std::atomic<int>& lateBlocks() { static std::atomic<int> v { 0 }; return v; }
 
     public:
         VirtualAudioDevice() : AudioIODevice ("Virtual Device", "Virtual"), Thread ("Virtual audio device") {}
@@ -128,8 +137,17 @@ namespace tonkori::audio
                 }
                 next += period * 1000.0;
                 const auto now = juce::Time::getMillisecondCounterHiRes();
-                if (next > now) juce::Thread::sleep ((int) (next - now));
-                else if (now - next > 200.0) next = now;     // fell far behind (debugger, sanitizer): don't burst
+                // to the microsecond, as a sound card's clock: a sleep in whole milliseconds (it was) woke up to a
+                // millisecond early each block, then ran late ones back to back (Build 70: the LTC chase, which compares
+                // the input's timecode with the transport by the time each block comes, read 20 ms of that)
+                if (next > now) std::this_thread::sleep_for (std::chrono::microseconds ((juce::int64) ((next - now) * 1000.0)));
+                else
+                {
+                    if (now - next > 200.0) next = now;     // fell far behind (debugger, sanitizer): don't burst
+                    const double late = now - next;
+                    if (late > worstLateMs().load (std::memory_order_relaxed)) worstLateMs().store (late, std::memory_order_relaxed);
+                    if (late >= period * 1000.0) lateBlocks().fetch_add (1, std::memory_order_relaxed);
+                }
             }
         }
     };

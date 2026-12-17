@@ -214,7 +214,7 @@ jobs:
             cat "$RUNNER_TEMP/robot-fm/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-fm/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-fm.log"; }
             echo; echo "== Every menu command and the mixer, while playing (exit $MN)"
             if [ -f "$RUNNER_TEMP/robot-menus/robot-report.txt" ]; then
-              grep -E "^FAIL" "$RUNNER_TEMP/robot-menus/robot-report.txt" || true      # none is the good case (set -e)
+              grep -E "^(FAIL|NOTE)" "$RUNNER_TEMP/robot-menus/robot-report.txt" || true      # no FAIL is the good case (set -e); NOTE: the screen and the mixer's size
               tail -1 "$RUNNER_TEMP/robot-menus/robot-report.txt"
             else
               echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-menus/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-menus.log"
