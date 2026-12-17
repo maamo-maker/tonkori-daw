@@ -38,6 +38,13 @@ namespace tonkori::ui
         int consoleHeightNeeded() const;
         /** Lays out the view the settings ask for now, rather than on the next tick. */
         void rebuildNow() { rebuild(); }
+        /** For the robot: the desk's bands laid out as if the desk were at least this many points tall (0: as it is),
+            the column scrolling in what the window shows. The robot's desk steps were written for a 1400 x 1040
+            window; the build Mac's screen is shorter, and a window cannot be taller than its screen (Build 70). */
+        void setDeskRoomForRobot (int pointsTall);
+        /** The desk's bands as the settings have them: a band opened by hand while the window was short (its Fold
+            button) is let go, and folds for room again where the window is short. */
+        void deskBandsAsTheyCome();
 
     private:
         ViewState& vs;
@@ -54,6 +61,7 @@ namespace tonkori::ui
         int longestStrip() const;
         juce::Rectangle<int> badge;           // the console's badge, by the master
         std::unique_ptr<DeskLayout> deskView;     // the desk (Build 67), unless the Classic Console is on
+        int deskRoomForRobot = 0;                 // see setDeskRoomForRobot
         std::unique_ptr<tonkori::panlaw::Keeper> panLawKeeper;   // the session's pan law on tracks added later, in either view
         void paintBadge (juce::Graphics&);
 

@@ -58,8 +58,16 @@
            mc.props().setValue ("tkMixerDocked", false);
            if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
            if (mc.mixerWindow != nullptr) mc.mixerWindow->setSize (1400, 1040);
+           // the steps below were written for that window; on a shorter screen (the build Mac's) the window stops at the
+           // screen, and the desk would fold its buses and outputs for room: the robot gives the desk the room instead,
+           // and a band the master strip's steps opened by hand is let go (Build 70)
+           if (mc.mixer != nullptr) { mc.mixer->deskBandsAsTheyCome(); mc.mixer->setDeskRoomForRobot (1040); }
        },
-       [deskOf] { return deskOf() != nullptr && deskOf()->isShowing() ? juce::String() : juce::String ("no desk showing"); }, 1200);
+       [this, deskOf]
+       {
+           report.add ("NOTE  Mixer desk: " + mixerWhere());
+           return deskOf() != nullptr && deskOf()->isShowing() ? juce::String() : juce::String ("no desk showing");
+       }, 1200);
 
     S ("Mixer desk: tracks on top, the bus in the middle, the main output at the bottom", [] {},
        [this, st, bandOf, stripFor, mainStrip]

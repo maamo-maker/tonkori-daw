@@ -1273,21 +1273,46 @@ private:
                s.ltcChannel = 0;
                s.offsetSeconds = 0;
                mc.sync->setSettings (s);
-               // the error is read every 100 ms from three seconds in (after the lock, and the one fine trim a standing
-               // offset may need: a second and a half of readings, then the trim): one reading can catch a stalled machine,
-               // their median cannot
+               // the error is read every 100 ms from three seconds in to nine (after the lock), with the count of the
+               // chase's corrections at each reading: one reading can catch a stalled machine, their median cannot. The
+               // chase corrects a standing offset more than a quarter frame out once it is sure of it (a second and a half
+               // of readings), so the readings are judged where it held still: a correction starts a new stretch, and the
+               // first readings after one are the error from before it, not yet read again (Build 70: the median of a fixed
+               // window spanning a correction failed one run in two on the build Mac)
                chaseErrors = std::make_shared<std::vector<double>>();
-               for (int k = 30; k < 49; ++k)
-                   juce::Timer::callAfterDelay (k * 100, [this, keep = chaseErrors] { if (mc.sync != nullptr) keep->push_back (mc.sync->getStatus().errorMs); });
+               for (int k = 30; k < 90; ++k)
+                   juce::Timer::callAfterDelay (k * 100, [this, keep = chaseErrors]
+                   {
+                       if (mc.sync == nullptr) return;
+                       const auto st = mc.sync->getStatus();
+                       keep->push_back (st.errorMs);
+                       keep->push_back ((double) (st.relocks + st.fineTrims));
+                   });
            },
            [this]
            {
                const auto st = mc.sync->getStatus();
                auto& t = mc.edit->getTransport();
                juce::String result;
-               auto errors = chaseErrors != nullptr ? *chaseErrors : std::vector<double>();
+               // the readings in stretches without a correction, less each stretch's first four (the 150 ms the chase
+               // waits after a jump, and its first readings after it); the last stretch of a second and a half or more
+               const auto raw = chaseErrors != nullptr ? *chaseErrors : std::vector<double>();
+               std::vector<double> errors, stretch;
+               int stretches = 0;
+               for (size_t i = 0; i + 1 < raw.size(); i += 2)
+               {
+                   const bool fresh = i == 0 || raw[i + 1] != raw[i - 1];
+                   if (fresh) { if (stretch.size() >= 15) errors = stretch; stretch.clear(); ++stretches; }
+                   stretch.push_back (raw[i]);
+               }
+               if (stretch.size() >= 15) errors = stretch;
+               if (errors.size() > 4) errors.erase (errors.begin(), errors.begin() + 4);
                std::sort (errors.begin(), errors.end());
                const double median = errors.empty() ? st.errorMs : errors[errors.size() / 2];
+               // how sure that median is: the readings' spread (their middle three fifths, so a few wild ones from a
+               // stalled machine do not count), as the chase itself judges a standing offset
+               const double spread = errors.size() >= 5 ? (errors[errors.size() * 4 / 5] - errors[errors.size() / 5]) / 1.683 : 0.0;
+               const double medianSe = errors.empty() ? 0.0 : 1.2533 * spread / std::sqrt ((double) errors.size());
                if (! st.haveIncoming) result = "no LTC read";
                else if (st.state != tonkori::sync::Chase::State::locked || ! t.isPlaying())
                    result = "not locked (state " + juce::String ((int) st.state) + ", playing " + juce::String ((int) t.isPlaying()) + ")";
@@ -1296,8 +1321,12 @@ private:
                    // where it plays against where the LTC says it should
                    const double expected = st.incoming - 3600.0;
                    const double at = t.getPosition().inSeconds();
-                   if (std::abs (median) > 10.0 || std::abs (at - expected) > 0.25)
-                       result = "locked " + juce::String (median, 1) + " ms off (median of " + juce::String ((int) errors.size()) + " readings, "
+                   // within a quarter frame (10 ms at 25 fps), or not surely beyond it: two of the median's standard
+                   // errors (the chase itself corrects only past four)
+                   if (errors.empty())
+                       result = "it never held still for a second and a half: " + juce::String (stretches) + " stretches between corrections in six seconds";
+                   else if (std::abs (median) - 2.0 * medianSe > 10.0 || std::abs (at - expected) > 0.25)
+                       result = "locked " + juce::String (median, 1) + " ms off (median of " + juce::String ((int) errors.size()) + " readings held still, "
                                 + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1)) + " ms); at "
                                 + juce::String (at, 3) + " s, LTC says " + juce::String (expected, 3) + "; " + juce::String (st.relocks) + " relocks, "
                                 + juce::String (st.fineTrims) + " fine trims; its last look: median " + juce::String (st.fineCheck.median * 1000.0, 1)
@@ -1305,7 +1334,8 @@ private:
                                 + " ms over " + juce::String (st.fineCheck.n) + " readings";
                }
                log ("  LTC chase: incoming " + juce::String (st.incoming - 3600.0, 3) + " s, error now " + juce::String (st.errorMs, 2) + " ms, median " + juce::String (median, 2)
-                    + " ms over " + juce::String ((int) errors.size()) + " readings (" + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1))
+                    + " ms (its standard error " + juce::String (medianSe, 2) + " ms) over " + juce::String ((int) errors.size()) + " readings held still, of "
+                    + juce::String (stretches) + " stretches (" + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1))
                     + "), relocks " + juce::String (st.relocks));
                chaseErrors = nullptr;
                {
@@ -1313,7 +1343,7 @@ private:
                    tonkori::audio::VirtualAudioDevice::inputSource() = nullptr;
                }
                return result;
-           }, 5200);
+           }, 9400);
         S ("Chase stops when the LTC stops", [] {},
            [this]
            {
@@ -1510,6 +1540,39 @@ private:
     bool menuItemRan = false;
     juce::String stripMissing;                                // why a strip's + couldn't be clicked: said in the report, not only the log
     bool outputsWasFolded = false;
+
+    /** The mixer as it comes, whatever an earlier robot run left in the settings (on the build Mac the robots share
+        one set, and the chaos run's random clicks can dock the mixer, fold a band or turn the Classic Console on):
+        floating, the desk, nothing folded, no band held open. With room, the desk's bands are laid out as in the
+        1400 x 1040 window the desk steps were written for, the column scrolling in the window: the build Mac's
+        screen is shorter, and a window cannot be taller than its screen (Build 70). */
+    void mixerAsItComes (bool room)
+    {
+        mc.props().setValue ("tkMixerDocked", false);
+        for (auto* key : { "tkDeskFoldTracks", "tkDeskFoldBuses", "tkDeskFoldOutputs", "tkDeskWide", "tkDeskFoldInserts", "tkDeskFoldSends" })
+            mc.props().setValue (key, false);
+        if (mc.view != nullptr && mc.view->consoleView) invoke (Cmd::classicConsole);
+        if (mc.view != nullptr && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
+        if (mc.mixer != nullptr)
+        {
+            for (int o = 0; o <= 5; ++o) mc.mixer->setDeskOption (o, false);
+            mc.mixer->deskBandsAsTheyCome();
+            mc.mixer->setDeskRoomForRobot (room ? 1040 : 0);
+        }
+    }
+
+    /** Where the mixer is and how big, for a report line: the screen, the window, the desk. */
+    juce::String mixerWhere()
+    {
+        juce::String w;
+        if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+            w << "the screen " << juce::roundToInt (d->logicalBounds.getWidth()) << " x " << juce::roundToInt (d->logicalBounds.getHeight())
+              << " (" << juce::roundToInt (d->userBounds.getHeight()) << " usable); ";
+        if (mc.mixerWindow != nullptr) w << "the mixer floating, " << mc.mixerWindow->getWidth() << " x " << mc.mixerWindow->getHeight();
+        else w << (mc.mixer != nullptr && mc.mixer->isShowing() ? "the mixer docked" : "no mixer showing");
+        if (mc.mixer != nullptr) w << ", the " << (mc.mixer->deskComponent() != nullptr ? "desk " + juce::String (mc.mixer->deskComponent()->getHeight()) + " tall" : juce::String ("Classic Console"));
+        return w;
+    }
 
     /** Clicks a mixer strip's + button; the menu it builds goes to the hook, and the item is chosen
         afterwards, from the message loop, as when a person picks it. */
@@ -1755,6 +1818,7 @@ private:
            },
            [this]
            {
+               report.add ("NOTE  Mixer master strip: " + mixerWhere() + "; the Outputs band " + (outputsWasFolded ? "was folded for room" : "was open"));
                if (findButton (&mc, "mixer.addInsert.master") != nullptr)
                {
                    log (outputsWasFolded ? "  the Outputs band was folded for room; its Fold button opened it" : "  the Outputs band was open");
@@ -3446,8 +3510,19 @@ private:
                if (auto* c = slotFor (chipPlugin.get(), true)) c->click (true);
            },
            [this] { return bypassSeen && chipPlugin->isEnabled() ? juce::String() : juce::String ("bypass didn't toggle"); }, 400);
-        S ("Mixer insert slot: the plug-in is on its strip", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); },
-           [this] { return slotFor (chipPlugin.get(), false) != nullptr ? juce::String() : juce::String ("no slot"); }, 600);
+        S ("Mixer insert slot: the plug-in is on its strip", [this] { mixerAsItComes (true); },
+           [this]
+           {
+               if (slotFor (chipPlugin.get(), false) != nullptr) return juce::String();
+               // what there is instead, to say why
+               int onTrack = 0, showing = 0;
+               if (auto* t = dropTrack()) for (auto* p : t->pluginList) onTrack += tonkori::power::isUserPlugin (p) ? 1 : 0;
+               juce::Array<tonkori::ui::InsertSlot*> all;
+               auto& desktop = juce::Desktop::getInstance();
+               for (int i = 0; i < desktop.getNumComponents(); ++i) collectSlots (desktop.getComponent (i), all);
+               for (auto* sl : all) showing += sl->isChip() ? 0 : 1;
+               return "no slot (" + juce::String (onTrack) + " plug-ins on its track; " + juce::String (showing) + " mixer slots showing; " + mixerWhere() + ")";
+           }, 600);
         S ("Mixer insert slot: a click opens the window", [this] { if (auto* sl = slotFor (chipPlugin.get(), false)) sl->click (false); },
            [this] { return tonkori::ui::pluginWindowShowing (*chipPlugin) ? juce::String() : juce::String ("no window"); }, 600);
         S ("Mixer insert slot: the same click closes it", [this] { if (auto* sl = slotFor (chipPlugin.get(), false)) sl->click (false); },
@@ -5411,7 +5486,7 @@ private:
     bool lockRecorded = false;
     int stemTracksMade = 0, stemTracksBefore = 0;
     double stemCancelSecs = -1.0;
-    juce::String stemNull;
+    juce::String stemNull, stemLevels, stemAlone;
 
     void buildStemSteps()
     {
@@ -5452,6 +5527,51 @@ private:
                    }
                const double db = 10.0 * std::log10 ((err + 1e-30) / (ref + 1e-30));
                if (db > -90.0) stemNull = "the stems and the Residual differ from the clip by " + juce::String (db, 1) + " dB";
+               // each stem's level against the clip, and the notes of each stem's MIDI (for the report: Separate Stems turns
+               // a stem with next to nothing in it, 30 dB under the clip, into no MIDI)
+               stemLevels.clear();
+               for (auto* t : tracks())
+                   if (t->getName().startsWith (tracks()[0]->getName() + " - "))
+                   {
+                       const auto stem = t->getName().fromFirstOccurrenceOf (tracks()[0]->getName() + " - ", false, false);
+                       if (stem.endsWith ("MIDI"))
+                       {
+                           int notes = 0;
+                           for (auto* c : t->getClips()) if (auto* m = dynamic_cast<te::MidiClip*> (c)) notes += m->getSequence().getNumNotes();
+                           stemLevels << stem << " " << notes << " notes; ";
+                           continue;
+                       }
+                       double e = 0;
+                       for (auto* c : t->getClips())
+                           if (auto* w = dynamic_cast<te::WaveAudioClip*> (c))
+                               if (std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (w->getOriginalFile())); r != nullptr)
+                               {
+                                   juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
+                                   r->read (&b, 0, (int) r->lengthInSamples, 0, true, true);
+                                   for (int ch = 0; ch < b.getNumChannels(); ++ch)
+                                       for (int i = 0; i < b.getNumSamples(); ++i) e += (double) b.getSample (ch, i) * b.getSample (ch, i);
+                               }
+                       stemLevels << stem << " " << juce::String (10.0 * std::log10 ((e + 1e-30) / (ref + 1e-30)), 1) << " dB; ";
+                   }
+               // the robot's melody file separated alone (the separator only, no purity), for comparison: on Linux, with
+               // the same model and code, Drums -56.3 dB, Bass -62.5, Vocals -59.3, Other -0.0 (Build 70)
+               stemAlone.clear();
+               if (std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (melody)); r != nullptr)
+               {
+                   juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
+                   r->read (&b, 0, (int) r->lengthInSamples, 0, true, true);
+                   double eb = 0;
+                   for (int ch = 0; ch < b.getNumChannels(); ++ch) for (int i = 0; i < b.getNumSamples(); ++i) eb += (double) b.getSample (ch, i) * b.getSample (ch, i);
+                   const auto sep = tonkori::stems::separate (b, r->sampleRate, tonkori::stems::Quality::fast, tonkori::stems::modelFolder());
+                   if (sep.error.isNotEmpty()) stemAlone = sep.error;
+                   for (size_t k = 0; k < sep.audio.size(); ++k)
+                   {
+                       double e = 0;
+                       for (int ch = 0; ch < sep.audio[k].getNumChannels(); ++ch)
+                           for (int i = 0; i < sep.audio[k].getNumSamples(); ++i) e += (double) sep.audio[k].getSample (ch, i) * sep.audio[k].getSample (ch, i);
+                       stemAlone << sep.names[(int) k] << " " << juce::String (10.0 * std::log10 ((e + 1e-30) / (eb + 1e-30)), 1) << " dB; ";
+                   }
+               }
            },
            [this]
            {
@@ -5467,10 +5587,12 @@ private:
                for (auto* t : tracks()) if (t->getName().startsWith (src->getName() + " - ") && t->getName().endsWith ("MIDI")) ++midiTracks;
                screenshot ("stems");
                report.add ("      " + mc.statusBar.lastMessage());      // how long it took on this machine
+               report.add ("      against the clip: " + stemLevels);
+               report.add ("      the melody file separated alone: " + stemAlone);
                // the melody is tonal: it lands in Other, which gets MIDI; the near-empty Drums stem must not make false hits
                bool drumsMidi = false;
                for (auto* t : tracks()) drumsMidi = drumsMidi || t->getName() == src->getName() + " - Drums MIDI";
-               if (drumsMidi) return juce::String ("a MIDI track was made from the near-empty Drums stem");
+               if (drumsMidi) return "a MIDI track was made from the near-empty Drums stem (" + stemLevels + ")";
                return muted && grouped && midiTracks >= 1 ? juce::String()
                     : juce::String ("muted ") + (muted ? "yes" : "no") + ", group " + (grouped ? "yes" : "no") + ", MIDI tracks " + juce::String (midiTracks);
            }, 600);
@@ -6472,6 +6594,10 @@ private:
         S ("Window configurations: Store 3 with the Clip List open and the mixer shown; both closed; Recall 3 brings them back where they were", [this]
            {
                wcKeep = mc.props().getValue ("tkWindowConfigs");
+               // the configurations an earlier robot run stored are set aside (the menus and chaos runs store them too,
+               // with whatever windows were open: slot 9 then opened the MIDI Clock Out window, or closed the Clip
+               // List, depending on the chaos run's seed); they come back at the end (Build 70)
+               mc.props().setValue ("tkWindowConfigs", juce::String());
                wcMixer = mc.view->showMixer;
                if (mc.clipListToolWindow == nullptr || ! mc.clipListToolWindow->isVisible()) invoke (Cmd::clipListWindow);
                if (mc.clipListToolWindow != nullptr) mc.clipListToolWindow->setBounds (120, 140, 500, 420);
@@ -6888,7 +7014,7 @@ private:
                edit()->getUndoManager().undo();
                return copied && tracks().size() == tracksAtMenu ? juce::String() : juce::String ("no copy with its clips under it (or undo left it)");
            }, 1200);
-        S ("Show the mixer", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); }, [] { return juce::String(); }, 800);
+        S ("Show the mixer", [this] { mixerAsItComes (true); }, [] { return juce::String(); }, 800);     // as it comes (Build 70)
         S ("Right-click a mixer fader: the channel's menu opens and the fader stays where it was", [this]
            {
                shown.reset();

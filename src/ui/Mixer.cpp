@@ -1919,7 +1919,22 @@ public:
             layoutSidebar();
         }
         bandsView.setBounds (r);
-        layoutBands (r.getWidth() - (bandsView.isVerticalScrollBarShown() ? 8 : 0), r.getHeight());
+        // the robot's room: the bands planned for a taller desk than the window gives (the column scrolls)
+        const int planHeight = robotRoom > 0 ? juce::jmax (r.getHeight(), robotRoom - (getHeight() - r.getHeight())) : r.getHeight();
+        layoutBands (r.getWidth() - (bandsView.isVerticalScrollBarShown() ? 8 : 0), planHeight);
+    }
+
+    void setRobotRoom (int pointsTall)
+    {
+        if (robotRoom == juce::jmax (0, pointsTall)) return;
+        robotRoom = juce::jmax (0, pointsTall);
+        if (! getLocalBounds().isEmpty()) resized();
+    }
+
+    void bandsAsTheyCome()
+    {
+        for (auto* b : { &tracksBand, &busesBand, &outputsBand }) b->forceOpen = false;
+        resized();
     }
 
     void paint (juce::Graphics& g) override
@@ -1975,6 +1990,7 @@ private:
                      wideBtn { "Wide", "mixer.wide" }, insertsBtn { "Fold inserts", "mixer.foldInserts" }, sendsBtn { "Fold sends", "mixer.foldSends" };
     std::vector<std::pair<juce::String, int>> sideLabels;
     int tracksBandSends = 0, busesBandSends = 0, ticks = 0;
+    int robotRoom = 0;                                   // Mixer::setDeskRoomForRobot
     juce::VBlankAttachment vblank { this, [this] { frame(); } };
 
     juce::PropertiesFile& props() const { return vs.edit.engine.getPropertyStorage().getPropertiesFile(); }
@@ -2190,6 +2206,8 @@ void Mixer::setDeskOption (int o, bool on)        { if (deskView != nullptr) des
 int Mixer::deskOverSamples() const                { return deskView != nullptr ? deskView->overSamples() : 3; }
 void Mixer::setDeskOverSamples (int n)            { if (deskView != nullptr) deskView->setOverSamples (n); }
 juce::Component* Mixer::deskComponent() const     { return deskView.get(); }
+void Mixer::setDeskRoomForRobot (int h)            { deskRoomForRobot = juce::jmax (0, h); if (deskView != nullptr) deskView->setRobotRoom (deskRoomForRobot); }
+void Mixer::deskBandsAsTheyCome()                  { if (deskView != nullptr) deskView->bandsAsTheyCome(); }
 
 Mixer::~Mixer() = default;
 
@@ -2243,7 +2261,7 @@ void Mixer::rebuild()
         shown = tonkori::groups::mixerTracks (vs.edit);
         viewport.setVisible (false);
         addBus.setVisible (false);
-        if (deskView == nullptr) { deskView = std::make_unique<DeskLayout> (vs); addAndMakeVisible (*deskView); }
+        if (deskView == nullptr) { deskView = std::make_unique<DeskLayout> (vs); deskView->setRobotRoom (deskRoomForRobot); addAndMakeVisible (*deskView); }
         else deskView->rebuild();
         resized();
         repaint();
