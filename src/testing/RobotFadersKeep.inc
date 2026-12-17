@@ -15,7 +15,7 @@
     {
         S ("Faders keep: the mixer shown, the session playing", [this]
            {
-               if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer);
+               mixerAsItComes (true);                   // whatever an earlier robot run left (Build 70)
                playLooping();
            },
            [this]

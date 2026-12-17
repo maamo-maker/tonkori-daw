@@ -63,6 +63,7 @@ namespace tonkori::fx
             { voleryInfo(),         makeVolery },
             { ephemerisInfo(),      makeEphemeris },
             { lapidaryInfo(),       makeLapidary },
+            { preampsInfo(),        makePreamps },
             { immersive::binauralInfo(), immersive::makeBinaural },
         };
         return list;

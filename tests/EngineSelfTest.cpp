@@ -655,6 +655,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "../src/model/RecordFrom.h"
 #include "RecordFromTests.inc"             // main line, 15 Dec: record one track into another, from Pre FX, Post FX or Post Mixer (group 192)
 #include "Engine64Tests.inc"              // main line, 16 Dec: 64-bit audio through the whole engine (group 193)
+#include "PreampsTests.inc"               // Build 70: Propylaea, the microphone preamps (group 194)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
@@ -1266,6 +1267,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[193] 64-bit audio through the whole engine: clips, plug-ins, sends, buses and the mix bus; 32-bit only at the device and a 32-bit file" << std::endl;
                 engine64test::tests (engine, dir);
+            }
+            if (all || only.contains ("194"))
+            {
+                std::cout << "[194] Propylaea, the microphone preamps: each model held to its published figures (gain law, response, distortion, clip point, input noise), aliasing, latency, the Reference null, 64-bit, the audio thread" << std::endl;
+                preampstest::tests();
             }
             if (all || only.contains ("140"))
             {
