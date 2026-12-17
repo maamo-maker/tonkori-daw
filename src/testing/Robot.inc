@@ -1280,6 +1280,8 @@ private:
                // first readings after one are the error from before it, not yet read again (Build 70: the median of a fixed
                // window spanning a correction failed one run in two on the build Mac)
                chaseErrors = std::make_shared<std::vector<double>>();
+               tonkori::audio::VirtualAudioDevice::worstLateMs().store (0.0);     // how evenly the blocks come, for the report
+               tonkori::audio::VirtualAudioDevice::lateBlocks().store (0);
                for (int k = 30; k < 90; ++k)
                    juce::Timer::callAfterDelay (k * 100, [this, keep = chaseErrors]
                    {
@@ -1326,7 +1328,9 @@ private:
                    if (errors.empty())
                        result = "it never held still for a second and a half: " + juce::String (stretches) + " stretches between corrections in six seconds";
                    else if (std::abs (median) - 2.0 * medianSe > 10.0 || std::abs (at - expected) > 0.25)
-                       result = "locked " + juce::String (median, 1) + " ms off (median of " + juce::String ((int) errors.size()) + " readings held still, "
+                       result = "locked " + juce::String (median, 1) + " ms off (the sound card's blocks: " + juce::String (tonkori::audio::VirtualAudioDevice::lateBlocks().load())
+                              + " a block late or more, the worst " + juce::String (tonkori::audio::VirtualAudioDevice::worstLateMs().load(), 1) + " ms; median of "
+                              + juce::String ((int) errors.size()) + " readings held still, "
                                 + (errors.empty() ? juce::String() : juce::String (errors.front(), 1) + " to " + juce::String (errors.back(), 1)) + " ms); at "
                                 + juce::String (at, 3) + " s, LTC says " + juce::String (expected, 3) + "; " + juce::String (st.relocks) + " relocks, "
                                 + juce::String (st.fineTrims) + " fine trims; its last look: median " + juce::String (st.fineCheck.median * 1000.0, 1)
@@ -5452,6 +5456,27 @@ private:
                    invoke (Cmd::undo);
                    auto* t = tracks()[0];
                    again << "undone: " << probeRender (*t, "the pieces");
+                   // what the engine knows of each piece's file; the files told to the engine again, then rendered; and a
+                   // new clip of the same file on a new track, rendered (Run 49986505091: every render of the pieces was
+                   // silent, the track playing, unmuted, nothing soloed)
+                   for (auto* c : t->getClips())
+                       if (auto* a = dynamic_cast<te::AudioClipBase*> (c))
+                       {
+                           const auto info = a->getAudioFile().getInfo();
+                           again << "; at " << juce::String (a->getPosition().getStart().inSeconds(), 3) << " s offset " << juce::String (a->getPosition().getOffset().inSeconds(), 3)
+                                 << " length " << juce::String (a->getPosition().getLength().inSeconds(), 3) << ": " << a->getAudioFile().getFile().getFileName()
+                                 << (info.wasParsedOk ? "" : " not parsed") << " " << (juce::int64) info.lengthInSamples << " samples at " << juce::String (info.sampleRate, 0)
+                                 << ", " << info.numChannels << " ch" << (a->getAudioFile().isValid() ? "" : ", not valid");
+                       }
+                   for (auto* c : t->getClips())
+                       if (auto* a = dynamic_cast<te::AudioClipBase*> (c)) mc.engine.getAudioFileManager().validateFile (a->getAudioFile(), true);
+                   again << "; the files told to the engine again: " << probeRender (*t, "the pieces");
+                   if (auto fresh = edit()->insertNewAudioTrack (te::TrackInsertPoint (nullptr, te::getAllTracks (*edit()).getLast()), nullptr))
+                   {
+                       fresh->insertWaveClip ("fresh", melody, { { te::TimePosition(), te::TimePosition::fromSeconds (4.2) }, te::TimeDuration() }, false);
+                       again << "; a new clip of the file on a new track: " << probeRender (*fresh, "fresh");
+                       edit()->deleteTrack (fresh.get());
+                   }
                    if (edit()->getTransport().isPlaying()) edit()->getTransport().stop (false, false);
                    te::SelectableList all;
                    for (auto* c : t->getClips()) all.add (c);
