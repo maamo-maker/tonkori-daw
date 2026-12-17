@@ -2,6 +2,7 @@
 
 #include "../src/notes/Poly.h"
 #include "../src/stems/Separator.h"
+#include "../src/stems/SeparateStems.h"      // separateClip (Build 70: not-a-number refusal)
 #include "../src/model/TrackOps.h"
 #include "../src/model/TrackSafe.h"
 #include "../src/model/BatchRename.h"
@@ -209,6 +210,24 @@ namespace stemcanceltest
     inline void tests()
     {
         namespace st = tonkori::stems;
+        // Build 70: samples that are not numbers in the clip make stems that are not numbers, which would wreck the mix
+        // and write noise as MIDI: nothing is separated, and the reason is said (this needs no model)
+        {
+            st::ClipStereo c;
+            c.audio.setSize (2, 4800);
+            c.audio.clear();
+            c.audio.setSample (0, 100, std::numeric_limits<float>::quiet_NaN());
+            c.audio.setSample (1, 200, std::numeric_limits<float>::infinity());
+            c.forMidi.sampleRate = 48000.0;
+            st::SeparateOptions o;
+            o.toMidi = true;
+            const auto s = st::separateClip (c, o, st::modelFolder(), {});
+            check (s.error.contains ("2 samples that are not numbers") && s.audio.empty() && s.midi.empty(),
+                   "Separate Stems: a clip with samples that are not numbers is not separated, and says why (" + s.error + ")");
+            juce::AudioBuffer<float> fine (2, 64);
+            fine.clear();
+            check (st::nonFinite (fine) == 0 && st::nonFinite (c.audio) == 2, "Separate Stems: samples that are not numbers are counted");
+        }
         if (! st::modelsPresent (st::Quality::fast))
         {
             std::cout << "  (no stem models here: the Cancel check needs them; TONKORI_DEMUCS_MODELS points to a folder)" << std::endl;

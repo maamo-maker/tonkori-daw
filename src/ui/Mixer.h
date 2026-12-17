@@ -62,7 +62,8 @@ namespace tonkori::ui
         int longestStrip() const;
         juce::Rectangle<int> badge;           // the console's badge, by the master
         std::unique_ptr<DeskLayout> deskView;     // the desk (Build 67), unless the Classic Console is on
-        int deskRoomForRobot = 0;                 // see setDeskRoomForRobot
+        static inline int deskRoomForRobot = 0;   // see setDeskRoomForRobot: for the process, so a mixer the app builds
+                                                  // again (a colour scheme, the text size) keeps it (Build 70)
         std::unique_ptr<tonkori::panlaw::Keeper> panLawKeeper;   // the session's pan law on tracks added later, in either view
         void paintBadge (juce::Graphics&);
 

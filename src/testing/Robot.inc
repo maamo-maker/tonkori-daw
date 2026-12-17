@@ -5374,6 +5374,19 @@ private:
                    return "its audio is " + w->getOriginalFile().getFullPathName();
                if (std::abs (w->getPosition().getStart().inSeconds()) > 1e-6 || std::abs (w->getPosition().getEnd().inSeconds() - 4.2) > 1e-3)
                    return "it spans " + juce::String (w->getPosition().getStart().inSeconds(), 3) + " to " + juce::String (w->getPosition().getEnd().inSeconds(), 3) + " s";
+               // the render holds numbers only, and the phrase at the levels it was given (Build 70: Separate Stems found
+               // samples that were not numbers in this clip on the build Mac, or made them)
+               tonkori::stems::ClipStereo cs;
+               if (! tonkori::stems::readClipStereo (*w, cs)) return juce::String ("its audio could not be read");
+               if (const int bad = tonkori::stems::nonFinite (cs.audio); bad > 0)
+               {
+                   int first = -1;
+                   for (int i = 0; i < cs.audio.getNumSamples() && first < 0; ++i)
+                       for (int ch = 0; ch < cs.audio.getNumChannels(); ++ch) if (! std::isfinite (cs.audio.getSample (ch, i))) { first = i; break; }
+                   return juce::String (bad) + " samples of its audio are not numbers, the first at " + juce::String (first / cs.forMidi.sampleRate, 4) + " s";
+               }
+               report.add ("      the render: peak " + juce::String (juce::Decibels::gainToDecibels (cs.audio.getMagnitude (0, cs.audio.getNumSamples())), 1)
+                           + " dBFS, " + juce::String (cs.audio.getNumSamples()) + " samples at " + juce::String (cs.forMidi.sampleRate, 0) + " Hz");
                return juce::String();
            }, 3000);
 
@@ -5526,7 +5539,7 @@ private:
                        err += d * d; ref += (double) src.audio.getSample (ch, i) * src.audio.getSample (ch, i);
                    }
                const double db = 10.0 * std::log10 ((err + 1e-30) / (ref + 1e-30));
-               if (db > -90.0) stemNull = "the stems and the Residual differ from the clip by " + juce::String (db, 1) + " dB";
+               if (! std::isfinite (db) || db > -90.0) stemNull = "the stems and the Residual differ from the clip by " + juce::String (db, 1) + " dB";
                // each stem's level against the clip, and the notes of each stem's MIDI (for the report: Separate Stems turns
                // a stem with next to nothing in it, 30 dB under the clip, into no MIDI)
                stemLevels.clear();
@@ -5553,25 +5566,50 @@ private:
                                }
                        stemLevels << stem << " " << juce::String (10.0 * std::log10 ((e + 1e-30) / (ref + 1e-30)), 1) << " dB; ";
                    }
-               // the robot's melody file separated alone (the separator only, no purity), for comparison: on Linux, with
-               // the same model and code, Drums -56.3 dB, Bass -62.5, Vocals -59.3, Other -0.0 (Build 70)
+               // where the separation goes wrong, step by step, against Linux with the same model and code (Build 70: the
+               // melody file separated alone gave Drums -56.2 dB, Bass -62.4, Vocals -59.3, Other -0.0 here, as on Linux,
+               // while the stems of the clip were not numbers): the melody file separated, then cleaned; the clip itself,
+               // separated, then cleaned
+               auto energyOf = [] (const juce::AudioBuffer<float>& b)
+               {
+                   double e = 0;
+                   for (int ch = 0; ch < b.getNumChannels(); ++ch) for (int i = 0; i < b.getNumSamples(); ++i) e += (double) b.getSample (ch, i) * b.getSample (ch, i);
+                   return e;
+               };
+               auto levels = [energyOf] (const juce::AudioBuffer<float>& against, const std::vector<juce::AudioBuffer<float>>& stems, const juce::StringArray& names)
+               {
+                   juce::String l;
+                   for (size_t k = 0; k < stems.size(); ++k)
+                   {
+                       l << names[(int) k] << " " << juce::String (10.0 * std::log10 ((energyOf (stems[k]) + 1e-30) / (energyOf (against) + 1e-30)), 1) << " dB";
+                       if (const int bad = tonkori::stems::nonFinite (stems[k]); bad > 0) l << " (" << bad << " not numbers)";
+                       l << "; ";
+                   }
+                   return l;
+               };
+               auto separatedThenCleaned = [levels] (const juce::AudioBuffer<float>& b, double rate)
+               {
+                   auto sep = tonkori::stems::separate (b, rate, tonkori::stems::Quality::fast, tonkori::stems::modelFolder());
+                   if (sep.error.isNotEmpty()) return sep.error;
+                   juce::String l = levels (b, sep.audio, sep.names);
+                   juce::AudioBuffer<float> residual;
+                   tonkori::stems::purify::Options po;
+                   po.purity = 0.6;
+                   tonkori::stems::purify::process (b, sep.audio, sep.names, rate, po, residual, {});
+                   auto names = sep.names;
+                   names.add ("Residual");
+                   sep.audio.push_back (std::move (residual));
+                   return l + "| cleaned: " + levels (b, sep.audio, names);
+               };
                stemAlone.clear();
                if (std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (melody)); r != nullptr)
                {
                    juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
                    r->read (&b, 0, (int) r->lengthInSamples, 0, true, true);
-                   double eb = 0;
-                   for (int ch = 0; ch < b.getNumChannels(); ++ch) for (int i = 0; i < b.getNumSamples(); ++i) eb += (double) b.getSample (ch, i) * b.getSample (ch, i);
-                   const auto sep = tonkori::stems::separate (b, r->sampleRate, tonkori::stems::Quality::fast, tonkori::stems::modelFolder());
-                   if (sep.error.isNotEmpty()) stemAlone = sep.error;
-                   for (size_t k = 0; k < sep.audio.size(); ++k)
-                   {
-                       double e = 0;
-                       for (int ch = 0; ch < sep.audio[k].getNumChannels(); ++ch)
-                           for (int i = 0; i < sep.audio[k].getNumSamples(); ++i) e += (double) sep.audio[k].getSample (ch, i) * sep.audio[k].getSample (ch, i);
-                       stemAlone << sep.names[(int) k] << " " << juce::String (10.0 * std::log10 ((e + 1e-30) / (eb + 1e-30)), 1) << " dB; ";
-                   }
+                   stemAlone << "the melody file: " << separatedThenCleaned (b, r->sampleRate);
                }
+               stemAlone << " || the clip (" << tonkori::stems::nonFinite (src.audio) << " samples not numbers): "
+                         << separatedThenCleaned (src.audio, src.forMidi.sampleRate);
            },
            [this]
            {
@@ -5588,7 +5626,7 @@ private:
                screenshot ("stems");
                report.add ("      " + mc.statusBar.lastMessage());      // how long it took on this machine
                report.add ("      against the clip: " + stemLevels);
-               report.add ("      the melody file separated alone: " + stemAlone);
+               report.add ("      separated by the robot: " + stemAlone);
                // the melody is tonal: it lands in Other, which gets MIDI; the near-empty Drums stem must not make false hits
                bool drumsMidi = false;
                for (auto* t : tracks()) drumsMidi = drumsMidi || t->getName() == src->getName() + " - Drums MIDI";
