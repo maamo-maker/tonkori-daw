@@ -1946,6 +1946,7 @@ private:
         buildAppearanceSteps();
         buildBuild36Steps();
         buildPowerSteps();
+        buildFreezeRoutingSteps();                      // Build 64, 64.1 (RobotFreeze.inc)
         buildAssistantSteps();
         buildSilenceSteps();
         buildCommandSteps();
@@ -5778,6 +5779,7 @@ private:
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
     #include "RobotMidiControl.inc"
+    #include "RobotFreeze.inc"
     #include "RobotStability.inc"
     #include "RobotFadersKeep.inc"
     #include "RobotImmersiveStems.inc"

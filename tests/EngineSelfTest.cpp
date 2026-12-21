@@ -677,6 +677,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
+#include "FreezeRoutingTests.inc"        // Build 64, 64.1: Freeze never refuses because of routing (group 165)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1409,6 +1410,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[167] What must wait for a job behind its progress window does (a session opened during an export)" << std::endl;
                 jobwaittest::tests();
+            }
+            if (all || only.contains ("165"))
+            {
+                std::cout << "[165] Freeze never refuses because of routing: sends, headphone mixes, racks and bus outputs stay live; one undo step each way" << std::endl;
+                freezeroutingtest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

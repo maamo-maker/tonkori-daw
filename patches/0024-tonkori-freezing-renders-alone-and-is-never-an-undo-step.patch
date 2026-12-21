@@ -1,0 +1,125 @@
+--- a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+@@ -1021,8 +1021,8 @@
+     {
+         if (frozenIndividually != b)
+         {
+-            if (b && getOutput().getDestinationTrack() != nullptr)
+-                return outputsToAnotherTrack();
++            // Tonkori (patch 0023): a track whose output is another track freezes too. freezeTrack renders it as if
++            // it played alone, and its frozen audio then plays into that track as its live audio did.
+ 
+             if (auto fedTracks = b ? getTracksFedByFreezablePlugins() : juce::Array<Track*>(); ! fedTracks.isEmpty())
+             {
+@@ -1110,6 +1110,32 @@
+             clips.addArray (ct->getClips());
+     }
+ 
++    // Tonkori (patch 0023): a track that outputs to another track is rendered as if it played alone (a render
++    // leaves out a track whose destination isn't part of it), then its output is put back, never as an undo step.
++    struct OutputAlone
++    {
++        explicit OutputAlone (AudioTrack& t)
++            : setting (t.state.getChildWithName (IDs::OUTPUTDEVICES).getChildWithName (IDs::DEVICE)),
++              kept (setting.getProperty (IDs::name)),
++              toATrack (t.getOutput().getDestinationTrack() != nullptr)
++        {
++            if (toATrack)
++                setting.setProperty (IDs::name, DeviceManager::getDefaultAudioOutDeviceName (false), nullptr);
++        }
++
++        ~OutputAlone()
++        {
++            if (toATrack)
++                setting.setProperty (IDs::name, kept, nullptr);
++        }
++
++        juce::ValueTree setting;
++        juce::var kept;
++        bool toATrack;
++    };
++
++    const OutputAlone outputAlone (*this);
++
+     Renderer::Parameters r (edit);
+     r.tracksToDo = trackNum;
+     r.destFile = freezeFile;
+@@ -1203,6 +1229,26 @@
+     return -1;
+ }
+ 
++// Tonkori (patch 0023): the freeze point is bookkeeping. Putting it in or taking it out, like everything else a
++// freeze changes, is never a step of the undo history: the host records Freeze and Unfreeze as one step of its own,
++// and a change made with the undo manager while that step is undone or redone would be dropped without being made.
++static void addFreezePointWithoutUndo (PluginList& pl, int index)
++{
++    int treeIndex = -1;
++
++    if (index >= 0 && index < pl.size())
++        if (auto sibling = pl[index])
++            treeIndex = pl.state.indexOf (sibling->state);
++
++    pl.state.addChild (FreezePointPlugin::create(), treeIndex, nullptr);
++}
++
++static void removeFreezePointWithoutUndo (FreezePointPlugin& f)
++{
++    auto v = f.state;
++    v.getParent().removeChild (v, nullptr);
++}
++
+ void AudioTrack::insertFreezePointAfterPlugin (const Plugin::Ptr& p)
+ {
+     auto& pl = pluginList;
+@@ -1211,7 +1257,7 @@
+         return;
+ 
+     removeFreezePoint();
+-    pl.insertPlugin (FreezePointPlugin::create(), pl.getPlugins().indexOf (p.get()) + 1);
++    addFreezePointWithoutUndo (pl, pl.getPlugins().indexOf (p.get()) + 1);
+ 
+     edit.dispatchPendingUpdatesSynchronously();
+     // need to force the audio device to update before we start the render
+@@ -1223,7 +1269,7 @@
+ 
+     for (int i = pl.size(); --i >= 0;)
+         if (auto f = dynamic_cast<FreezePointPlugin*> (pl[i]))
+-            f->deleteFromParent();
++            removeFreezePointWithoutUndo (*f);
+ }
+ 
+ bool AudioTrack::insertFreezePointIfRequired()
+@@ -1231,8 +1277,11 @@
+     if (getIndexOfFreezePoint() != -1)
+         return false;
+ 
+-    if (auto p = pluginList.insertPlugin (FreezePointPlugin::create(), getIndexOfDefaultFreezePoint()))
+-        auto freezer = FreezePointPlugin::createTrackFreezer (p);
++    addFreezePointWithoutUndo (pluginList, getIndexOfDefaultFreezePoint());
++
++    if (auto i = getIndexOfFreezePoint(); i >= 0)
++        if (auto p = Plugin::Ptr (pluginList[i]))
++            auto freezer = FreezePointPlugin::createTrackFreezer (p);
+ 
+     edit.dispatchPendingUpdatesSynchronously();
+     // need to force the audio device to update before we start the render
+@@ -1288,7 +1337,7 @@
+     if (getIndexOfFreezePoint() == freezePosition)
+         if (freezePointRemovalInhibitor == 0)
+             if (auto f = dynamic_cast<FreezePointPlugin*> (pluginList[freezePosition]))
+-                f->deleteFromParent();
++                removeFreezePointWithoutUndo (*f);
+ 
+     // Unfreeze all plugins
+     freezePlugins ({});
+--- a/modules/tracktion_engine/plugins/internal/tracktion_FreezePoint.cpp
++++ b/modules/tracktion_engine/plugins/internal/tracktion_FreezePoint.cpp
+@@ -114,7 +114,7 @@
+     for (auto p : track.pluginList)
+     {
+         if (indexes.contains (i))
+-            p->setEnabled (enable && enabled[i]);
++            p->state.setProperty (IDs::enabled, (enable && enabled[i]) || ! p->canBeDisabled(), nullptr);   // Tonkori (patch 0023): never an undo step
+ 
+         ++i;
+     }
