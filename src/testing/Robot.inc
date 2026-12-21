@@ -5273,6 +5273,12 @@ private:
            {
                if (tracks().size() != 2) return "tracks: " + juce::String (tracks().size()) + " (2 expected)";
                if (! tracks()[1]->getName().contains ("Melody MIDI")) return "the track under the phrase is '" + tracks()[1]->getName() + "'";
+               // the phrase still plays: Mute Source When Converting to MIDI is off as the robots begin (Branch 1, 21 Dec:
+               // in run 330 an earlier robot had left it on, so this muted the phrase, and Consolidate rendered it silent)
+               for (auto* c : tracks()[0]->getClips())
+                   if (c->isMuted())
+                       return juce::String ("the phrase was muted: Mute Source When Converting to MIDI was ") + (midiMuteSourceAtStart ? "on" : "off")
+                              + " when this robot began";
                auto* mcl = midiClipOn (1);
                if (mcl == nullptr) return juce::String ("no MIDI clip on the new track");
                auto& notes = mcl->getSequence().getNotes();
