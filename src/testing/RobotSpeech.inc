@@ -13,7 +13,8 @@
         auto* t = speechTrack();
         return t != nullptr ? dynamic_cast<te::WaveAudioClip*> (t->getClips().getFirst()) : nullptr;
     };
-    auto haveModel = [] { auto* m = tonkori::speech::findModel ("tiny.en"); return m != nullptr && tonkori::speech::weightsPresent (*m); };
+    // the model, and the sample in the source tree (on the build Mac both must be there: TONKORI_REQUIRE_FIXTURES)
+    auto haveModel = [speechFile] { auto* m = tonkori::speech::findModel ("tiny.en"); return m != nullptr && tonkori::speech::weightsPresent (*m) && speechFile.existsAsFile(); };
 
     S ("Speech: JFK's \"ask not\" (whisper.cpp's public-domain sample) on a track of its own, from 1 s", [this, speechFile]
        {
@@ -24,7 +25,15 @@
            t->insertWaveClip ("JFK", speechFile, { { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (12.0) }, {} }, false);
            mc.props().setValue ("tkWhisperModel", "tiny.en");
        },
-       [speechClip, speechFile] { return speechClip() != nullptr ? juce::String() : "no clip (" + speechFile.getFullPathName() + ")"; }, 800);
+       [this, speechClip, speechFile]
+       {
+           if (! speechFile.existsAsFile())
+           {
+               if (fixturesRequired()) return missingFixture (speechFile);
+               report.add ("        (Whisper's sample is not in a source tree here: transcription not tried)");
+           }
+           return speechClip() != nullptr ? juce::String() : "no clip (" + speechFile.getFullPathName() + ")";
+       }, 800);
 
     SP ("Clip > Speech-to-Text > Transcribe Selected Clips: the words are kept with the session, the lane shows them", [this, speechClip]
         {
@@ -33,7 +42,7 @@
         },
         [this, speechClip, haveModel]
         {
-            if (! haveModel()) { report.add ("        (no Whisper model on this Mac: transcription not tried)"); return juce::String(); }
+            if (! haveModel()) { report.add ("        (no Whisper model or sample on this Mac: transcription not tried)"); return juce::String(); }
             auto* c = speechClip();
             auto tr = c != nullptr ? tonkori::speech::transcriptOf (*edit(), *c) : nullptr;
             if (tr == nullptr) return juce::String ("no transcript yet");

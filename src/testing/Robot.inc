@@ -1050,6 +1050,18 @@ private:
         return n;
     }
 
+    /** On the build Mac the robots' job sets TONKORI_REQUIRE_FIXTURES=1: the test files the robots read from the source
+        tree (LibAAF's reference AAFs, Whisper's sample speech) must be there, and a step that needs one fails without it.
+        Elsewhere (the app run from a download) those steps say they were not tried. Branch 1, 21 Dec: since the robots
+        moved to a job of their own (run 309) the source tree there had no libs/, so the AAF imports passed untried and
+        the speech steps failed with "no transcript yet". */
+    static bool fixturesRequired()          { return juce::SystemStats::getEnvironmentVariable ("TONKORI_REQUIRE_FIXTURES", {}) == "1"; }
+
+    static juce::String missingFixture (const juce::File& f)
+    {
+        return fixturesRequired() ? "not in the source tree: " + f.getFullPathName() + " (scripts/fetch-deps.sh puts it in libs/)" : juce::String();
+    }
+
     /** LibAAF's reference AAFs, in the source tree (the robot runs from the build tree). */
     static juce::File aafFixtures()
     {
@@ -1385,7 +1397,7 @@ private:
            },
            [this]
            {
-               if (! aafFixtures().isDirectory()) return juce::String();        // not in a build tree
+               if (! aafFixtures().isDirectory()) return missingFixture (aafFixtures());        // not in a build tree
                const auto media = current().getParentDirectory().getChildFile ("PR_WAV_Internal (AAF media)");
                if (tracks().size() != tracksBefore + 1) return "tracks " + juce::String (tracks().size()) + ", expected " + juce::String (tracksBefore + 1);
                if (media.findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty()) return juce::String ("the embedded media wasn't extracted");
@@ -1410,7 +1422,7 @@ private:
            },
            [this]
            {
-               if (! aafFixtures().isDirectory()) return juce::String();
+               if (! aafFixtures().isDirectory()) return missingFixture (aafFixtures());
                if (! current().hasFileExtension ("tki") || ! current().getFileName().startsWithIgnoreCase ("MC_TC")) return "current session is " + current().getFileName();
                const auto& rate = tonkori::tc::rateOf (*mc.edit);
                const auto label = tonkori::tc::format (*mc.edit, te::TimePosition());
@@ -1575,6 +1587,7 @@ private:
 
     juce::String consolidateProbe;
     bool consolidatePlaying = false;
+    bool midiMuteSourceAtStart = false;
 
     /** A track's audio rendered as Consolidate renders it (its clips, before its plug-ins and fader), into a file of its
         own, and the track's state: for the report, to show what silences a render (Build 70). */
@@ -1586,40 +1599,93 @@ private:
             if (auto* a = dynamic_cast<te::AudioClipBase*> (c))
                 w << "; " << juce::String (a->getGainDB(), 1) << " dB" << (a->disabled ? ", disabled" : "") << (a->isLooping() ? ", looping" : "")
                   << (a->getAutoTempo() ? ", auto-tempo" : "") << (std::abs (a->getSpeedRatio() - 1.0) > 1e-9 ? ", speed " + juce::String (a->getSpeedRatio(), 3) : juce::String())
-                  << (a->getIsReversed() ? ", reversed" : "") << (a->getPlaybackFile().getFile().existsAsFile() ? "" : ", its file missing");
+                  << (a->getIsReversed() ? ", reversed" : "") << (a->getPlaybackFile().getFile().existsAsFile() ? "" : ", its file missing")
+                  << clipFacts (*a);
         w << "; track muted " << (t.isMuted (true) ? "yes" : "no") << ", solo in the session " << (edit()->areAnyTracksSolo() ? "yes" : "no")
-          << ", plays " << (t.shouldBePlayed() ? "yes" : "no") << ", processing " << (t.isProcessing (true) ? "yes" : "no") << "): ";
+          << ", plays " << (t.shouldBePlayed() ? "yes" : "no") << ", processing " << (t.isProcessing (true) ? "yes" : "no") << trackFacts (t) << "): ";
         juce::Array<te::Clip*> clips;
         for (auto* c : t.getClips()) clips.add (c);
-        auto peakOf = [this, &t, &clips] (bool plugins, bool onlyThese)
+        const te::TimeRange first4 { te::TimePosition(), te::TimePosition::fromSeconds (4.2) };
+        w << "as Consolidate renders " << probePeak (t, clips, first4, false) << ", with plug-ins " << probePeak (t, clips, first4, true)
+          << ", every clip " << probePeak (t, {}, first4, false);
+        return w;
+    }
+
+    /** One track rendered as Consolidate renders it: only these clips (all, if none are given), over this range, before
+        its plug-ins and fader unless asked; the peak for the report. */
+    juce::String probePeak (te::AudioTrack& t, const juce::Array<te::Clip*>& only, te::TimeRange range, bool plugins)
+    {
+        const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("robot-consolidate-probe", ".wav");
+        te::Renderer::Parameters p (*edit());
+        p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { &t });
+        for (auto* c : only) p.allowedClips.add (c);
+        p.destFile = f;
+        p.audioFormat = mc.engine.getAudioFileFormatManager().getWavFormat();
+        p.bitDepth = 32;
+        p.ditheringEnabled = false;
+        p.sampleRateForAudio = 48000.0;
+        p.blockSizeForAudio = 512;
+        p.time = range;
+        p.usePlugins = plugins;
+        p.useMasterPlugins = false;
+        p.canRenderInMono = false;
+        p.mustRenderInMono = false;
+        const auto out = te::Renderer::renderToFile ("Robot probe", p);
+        float peak = -1.0f;
+        if (std::unique_ptr<juce::AudioFormatReader> r (mc.engine.getAudioFileFormatManager().readFormatManager.createReaderFor (out)); r != nullptr)
         {
-            const auto f = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("robot-consolidate-probe", ".wav");
-            te::Renderer::Parameters p (*edit());
-            p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { &t });
-            if (onlyThese) for (auto* c : clips) p.allowedClips.add (c);
-            p.destFile = f;
-            p.audioFormat = mc.engine.getAudioFileFormatManager().getWavFormat();
-            p.bitDepth = 32;
-            p.ditheringEnabled = false;
-            p.sampleRateForAudio = 48000.0;
-            p.blockSizeForAudio = 512;
-            p.time = { te::TimePosition(), te::TimePosition::fromSeconds (4.2) };
-            p.usePlugins = plugins;
-            p.useMasterPlugins = false;
-            p.canRenderInMono = false;
-            p.mustRenderInMono = false;
-            const auto out = te::Renderer::renderToFile ("Robot probe", p);
-            float peak = -1.0f;
-            if (std::unique_ptr<juce::AudioFormatReader> r (mc.engine.getAudioFileFormatManager().readFormatManager.createReaderFor (out)); r != nullptr)
-            {
-                juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
-                r->read (&b, 0, (int) r->lengthInSamples, 0, true, true);
-                peak = b.getMagnitude (0, b.getNumSamples());
-            }
-            out.deleteFile();
-            return peak < 0.0f ? juce::String ("no file") : juce::String (juce::Decibels::gainToDecibels (peak, -200.0f), 1) + " dBFS";
-        };
-        w << "as Consolidate renders " << peakOf (false, true) << ", with plug-ins " << peakOf (true, true) << ", every clip " << peakOf (false, false);
+            juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
+            r->read (&b, 0, (int) r->lengthInSamples, 0, true, true);
+            peak = b.getMagnitude (0, b.getNumSamples());
+        }
+        out.deleteFile();
+        return peak < 0.0f ? juce::String ("no file") : juce::String (juce::Decibels::gainToDecibels (peak, -200.0f), 1) + " dBFS";
+    }
+
+    /** What a clip carries that can silence it, for the probe (Branch 1, 21 Dec: the pieces render silent and a new clip
+        of the same file on a new track does not; only what differs from a plain new clip is named). */
+    static juce::String clipFacts (te::AudioClipBase& a)
+    {
+        juce::String w;
+        if (a.isMuted()) w << ", muted";
+        if (std::abs (a.getPan()) > 1.0e-6f) w << ", pan " << juce::String (a.getPan(), 2);
+        for (const bool in : { true, false })
+        {
+            const auto len = in ? a.getFadeIn() : a.getFadeOut();
+            const auto o = tonkori::fades::resolve (a, in);
+            if (len > te::TimeDuration() || o.valid)
+                w << (in ? ", fade in " : ", fade out ") << juce::String (len.inSeconds(), 3) << " s"
+                  << (o.valid ? " (played as " + juce::String (o.length.inSeconds(), 3) + " s)" : juce::String());
+        }
+        if (tonkori::gainline::envelopeFor (a) != nullptr) w << ", a gain line";
+        const auto plays = a.getPlaybackFile().getFile();
+        if (plays != a.getAudioFile().getFile()) w << ", plays " << plays.getFullPathName();
+        if (! a.canUseProxy()) w << ", the real-time player";
+        if (a.usesTimeStretchedProxy()) w << ", a stretched proxy";
+        if (a.isUsingARA()) w << ", ARA";
+        if (std::abs (a.getPitchChange()) > 1.0e-6f) w << ", pitch " << juce::String (a.getPitchChange(), 2);
+        if (a.getWarpTime()) w << ", warped";
+        if (a.getClipEffects() != nullptr) w << ", clip effects";
+        if (a.getActiveChannels().size() < 2) w << ", channels " << a.getActiveChannels().getDescription();
+        if (tonkori::takes::laneOf (a) != 0) w << ", lane " << tonkori::takes::laneOf (a);
+        if (a.getClipSlot() != nullptr) w << ", in a launcher slot";
+        return w;
+    }
+
+    /** What a track carries that can silence its clips in a render, for the probe. */
+    static juce::String trackFacts (te::AudioTrack& t)
+    {
+        juce::String w;
+        if (t.playSlotClips.get()) w << ", playing its launcher";
+        if (t.getCompGroup() >= 0) w << ", comp group " << t.getCompGroup();
+        if (t.isFrozen (te::Track::anyFreeze)) w << ", frozen";
+        if (const int tap = t.state.getProperty ("tkRecordTap", 0); tap != 0) w << ", record tap " << tap;
+        if (t.getWaveInputDevice().isEnabled()) w << ", its input on";
+        w << ", out to " << t.getOutput().getDescriptiveOutputName();
+        if (auto* ml = t.getModifierList(); ml != nullptr && ml->getModifiers().size() > 0) w << ", " << ml->getModifiers().size() << " modifiers";
+        juce::StringArray plugins;
+        for (auto* pl : t.pluginList.getPlugins()) plugins.add (pl->getName() + (pl->isEnabled() ? "" : " (off)"));
+        w << ", plug-ins: " << (plugins.isEmpty() ? juce::String ("none") : plugins.joinIntoString (", "));
         return w;
     }
 
@@ -5081,6 +5147,7 @@ private:
     int firstPitch = 0, dockHeightBefore = 0;
     void buildMidiScript()
     {
+        midiMuteSourceAtStart = mc.props().getBoolValue ("tkMidiMuteSource", false);     // as the robots before this one left it
         S ("New Session", [this] { answer (sessions().getChildFile ("MIDI Robot")); invoke (Cmd::newSet); },
            [this] { return current().getFileName().startsWith ("MIDI Robot") ? juce::String() : juce::String ("no session"); }, 1000);
         S ("A recorded phrase on a track (A3 C4 E4 G4 A4 G4 E4 C4, with harmonics, vibrato and room noise)", [this]
@@ -5715,8 +5782,26 @@ private:
                    {
                        fresh->insertWaveClip ("fresh", melody, { { te::TimePosition(), te::TimePosition::fromSeconds (4.2) }, te::TimeDuration() }, false);
                        again << "; a new clip of the file on a new track: " << probeRender (*fresh, "fresh");
+                       // Branch 1, 21 Dec: the pieces themselves, copied to that new track (the track or the clips?)
+                       for (auto* c : fresh->getClips()) c->removeFromParent();
+                       for (auto* c : t->getClips())
+                       {
+                           auto copy = c->state.createCopy();
+                           edit()->createNewItemID().writeID (copy, nullptr);
+                           fresh->insertClipWithState (copy);
+                       }
+                       again << "; the pieces copied to it: " << probeRender (*fresh, "copied");
                        edit()->deleteTrack (fresh.get());
                    }
+                   // and a new clip of the file on this track, after the pieces, rendered alone
+                   if (auto lone = t->insertWaveClip ("lone", melody, { { te::TimePosition::fromSeconds (20.0), te::TimePosition::fromSeconds (24.2) }, te::TimeDuration() }, false))
+                   {
+                       again << "; a new clip of the file on this track (at 20 s): " << probePeak (*t, { lone.get() }, { te::TimePosition::fromSeconds (20.0), te::TimePosition::fromSeconds (24.2) }, false);
+                       lone->removeFromParent();
+                   }
+                   // the settings this robot started with that convert, consolidate or play clips differently
+                   again << "; Mute Source When Converting to MIDI " << (mc.props().getBoolValue ("tkMidiMuteSource", false) ? "on" : "off")
+                         << " (" << (midiMuteSourceAtStart ? "on" : "off") << " when this robot began)";
                    if (edit()->getTransport().isPlaying()) edit()->getTransport().stop (false, false);
                    te::SelectableList all;
                    for (auto* c : t->getClips()) all.add (c);
