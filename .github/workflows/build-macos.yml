@@ -271,6 +271,19 @@ jobs:
         continue-on-error: true
         run: bash scripts/fetch-models.sh speech
 
+      - name: The source tree's test files the robots read (LibAAF's reference AAFs, Whisper's sample speech), from the self-tests job's libs/
+        # since the robots moved to this job (run 309) its checkout had no libs/: the AAF imports passed untried and the
+        # speech steps found no sample to transcribe. The self-tests job caches libs/ under this key; restored, not saved
+        id: deps
+        uses: actions/cache/restore@v4
+        with:
+          path: libs
+          key: deps-${{ hashFiles('deps.lock') }}
+
+      - name: Fetch them if that cache does not hold them
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: bash scripts/fetch-deps.sh
+
       - name: The app this run built and packaged
         uses: actions/download-artifact@v4
         with:
