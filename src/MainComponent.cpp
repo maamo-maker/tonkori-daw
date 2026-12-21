@@ -1910,10 +1910,16 @@ void MainComponent::consolidateSelection()
     namespace co = tonkori::consolidate;
     if (edit == nullptr) return;
     if (! renderSourcesReady ("Consolidate")) return;     // first, while nothing is held: the clips are read after it
-    auto clips = clipsForCommand();
-    if (clips.isEmpty()) { statusBar.flashMessage ("Select the clips to consolidate (or a time range over them)"); return; }
+    // with a time selection: every clip under it on the tracks it covers, clicked or not (Build 71: it took the clips
+    // under the cursor alone and deleted them whole); without one, the selected clips (or the clips at the cursor)
     std::optional<te::TimeRange> range;
     if (view && view->timeSelection && view->timeSelection->getLength() > te::TimeDuration()) range = *view->timeSelection;
+    auto clips = co::gather (range ? getSelectedClips() : clipsForCommand(), range, getRangeTracks());
+    if (clips.isEmpty())
+    {
+        statusBar.flashMessage (range ? "No clips under the time selection on its tracks" : "Select the clips to consolidate (or a time range over them)");
+        return;
+    }
     auto plans = co::plan (clips, range);
     if (plans.empty()) { statusBar.flashMessage ("Nothing to consolidate on the main lane"); return; }
 
@@ -1924,26 +1930,14 @@ void MainComponent::consolidateSelection()
 
     edit->getUndoManager().beginNewTransaction ("Consolidate");
     const double rate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
-    const auto folder = co::audioFolder (*edit);
+    const auto result = co::run (clips, range, rate, co::audioFolder (*edit), [] { return tonkori::progressWasCancelled(); });
     te::SelectableList made;
-    int tracksDone = 0;
-    for (auto& p : plans)
-    {
-        bool any = false;
-        if (! p.midi.isEmpty())
-            if (auto* mc = co::mergeMidi (*p.track, p.midi, p.range)) { made.add (mc); any = true; }
-        if (! p.audio.isEmpty())
-        {
-            const auto file = folder.getNonexistentChildFile (juce::File::createLegalFileName (p.track->getName() + " consolidated"), ".wav", false);
-            if (auto* wc = co::renderAudio (*p.track, p.audio, p.range, rate, file)) { made.add (wc); any = true; }
-            if (tonkori::progressWasCancelled()) { statusBar.flashMessage ("Consolidate cancelled"); break; }
-        }
-        if (any) ++tracksDone;
-    }
+    for (auto* c : result.made) made.add (c);
     selectionManager.select (made);
-    if (tracksDone > 0)
-        statusBar.flashMessage ("Consolidated into " + juce::String (made.size()) + (made.size() == 1 ? " clip" : " clips") + " on " + juce::String (tracksDone)
-                                + (tracksDone == 1 ? " track" : " tracks") + " (audio rendered before the track's plug-ins and fader, into Audio Files)");
+    if (result.cancelled) { statusBar.flashMessage ("Consolidate cancelled"); return; }
+    if (result.tracks > 0)
+        statusBar.flashMessage ("Consolidated into " + juce::String (made.size()) + (made.size() == 1 ? " clip" : " clips") + " on " + juce::String (result.tracks)
+                                + (result.tracks == 1 ? " track" : " tracks") + " (audio rendered before the track's plug-ins and fader, into Audio Files)");
 }
 
 /** Every MIDI input keeps the last two minutes for Capture MIDI (the engine's default is 30 s, shared with audio). */
@@ -4646,10 +4640,13 @@ void MainComponent::deleteSelection()
     auto clips = getSelectedClips();
     if (! clips.isEmpty())
     {
+        juce::Array<te::ClipTrack*> touched;
+        selectionManager.deselectAll();           // nothing selected points at a clip that is gone
         for (auto* c : clips)
         {
             const auto pos = c->getPosition();
             auto* ct = dynamic_cast<te::ClipTrack*> (c->getTrack());
+            if (ct != nullptr) touched.addIfNotAlreadyThere (ct);
             c->removeFromParent();
 
             if (view && view->mode == tui::EditMode::shuffle && ct != nullptr)
@@ -4657,6 +4654,8 @@ void MainComponent::deleteSelection()
                     if (o->getPosition().getStart() >= pos.getEnd())
                         o->setStart (o->getPosition().getStart() - pos.getLength(), false, true);
         }
+        // a take emptied by the delete leaves no empty lane behind (Build 71, item 5)
+        for (auto* ct : touched) tonkori::takes::compact (*ct);
         return;
     }
 
