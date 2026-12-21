@@ -3575,35 +3575,53 @@ void MainComponent::setFrozen (te::AudioTrack& track, bool frozen)
 {
     if (edit == nullptr) return;
     te::AudioTrack::Ptr keep (&track);
+    if (frozen && track.edit.getTransport().isRecording()) { statusBar.flashMessage ("Stop recording before freezing"); return; }
     tonkori::safety::note (juce::String (frozen ? "Freeze " : "Unfreeze ") + track.getName());
-    const auto error = tonkori::power::setFrozen (track, frozen);
+    const auto outcome = tonkori::power::freezeAsStep (track, frozen);       // one undo step; Tonkori places the Freeze Point
     if (frozen && tonkori::progressWasCancelled())
     {
-        tonkori::power::setFrozen (*keep, false);
+        tonkori::power::applyFreeze (*keep, false);
         statusBar.flashMessage ("Freeze of " + keep->getName() + " cancelled: its plug-ins stay on");
     }
-    else if (error.isNotEmpty())
-        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, frozen ? "Freeze" : "Unfreeze", keep->getName() + ": " + error);
     else
-        statusBar.flashMessage (frozen ? keep->getName() + " frozen: its plug-ins are off, its fader, pan and sends stay live"
-                                       : keep->getName() + " unfrozen: its plug-ins are on again");
+        statusBar.flashMessage (tonkori::power::describeFreeze (*keep, outcome, frozen));   // Tonkori's words, never the engine's
     if (view) view->changed();
 }
 
-/** Freezes the selected tracks, or unfreezes them if the first one is frozen. */
+/** Freezes the selected tracks, or unfreezes them if the first one is frozen. Routing never refuses (64.1): a track
+    that can't be frozen (a bus, or one with nothing on it) is said so in the status line and the others go ahead. */
 void MainComponent::freezeSelectedTracks()
 {
     if (edit == nullptr) return;
     juce::Array<te::AudioTrack::Ptr> tracks;
     for (auto* t : getSelectedTracks()) if (auto* at = dynamic_cast<te::AudioTrack*> (t)) tracks.add (at);
     if (tracks.isEmpty()) { statusBar.flashMessage ("Select a track to freeze"); return; }
+    if (edit->getTransport().isRecording()) { statusBar.flashMessage ("Stop recording before freezing"); return; }
     const bool freeze = ! tonkori::power::isFrozen (*tracks.getFirst());
+    if (tracks.size() == 1) { setFrozen (*tracks.getFirst(), freeze); return; }
+
+    int done = 0;
+    juce::StringArray skipped;
     for (auto& t : tracks)
     {
-        if (t->edit.getTransport().isRecording()) { statusBar.flashMessage ("Stop recording before freezing"); return; }
-        setFrozen (*t, freeze);
-        if (freeze && tonkori::progressWasCancelled()) break;               // Cancel stops the whole freeze
+        if (tonkori::power::isFrozen (*t) == freeze) continue;
+        tonkori::safety::note (juce::String (freeze ? "Freeze " : "Unfreeze ") + t->getName());
+        const auto outcome = tonkori::power::freezeAsStep (*t, freeze);
+        if (freeze && tonkori::progressWasCancelled())
+        {
+            tonkori::power::applyFreeze (*t, false);
+            statusBar.flashMessage ("Freeze cancelled at " + t->getName() + ": " + juce::String (done) + " frozen before it");
+            if (view) view->changed();
+            return;
+        }
+        if (outcome.error.isEmpty()) ++done;
+        else skipped.add (outcome.error);
     }
+    juce::String line = juce::String (done) + (done == 1 ? " track " : " tracks ") + (freeze ? "frozen" : "unfrozen");
+    if (freeze && done > 0) line << ": their sends, faders and pans stay live";
+    if (! skipped.isEmpty()) line << ". " << skipped.joinIntoString (". ");
+    statusBar.flashMessage (line);
+    if (view) view->changed();
 }
 
 /** Tracking (lowest latency) or Mixing (the most time per block for plug-ins). */
