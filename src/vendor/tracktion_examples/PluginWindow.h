@@ -2,6 +2,7 @@
 
 #include "ui/GenericPluginEditor.h"
 #include "model/ParamUndo.h"
+#include "model/Bypass.h"
 #include "safety/Safety.h"
 
 inline bool isDPIAware (te::Plugin&)
