@@ -674,6 +674,9 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "EveryControlTests.inc"           // Build 71: every control of every processor moved while playing (group 199)
 #include "../src/model/TakeAbsorber.h"
 #include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
+#include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
+#include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
+#include "ThumbHoldTests.inc"              // Build 71: a clip stays drawn while it is trimmed (group 222)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
@@ -1321,6 +1324,21 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[200] File dialogs start in the open session's folder; an export takes the session's name as it is now, and the name typed for it" << std::endl;
                 dialogfolderstest::tests (dir);
+            }
+            if (all || only.contains ("220"))
+            {
+                std::cout << "[220] Consolidate over a time selection: every clip under it on every track it covers, cut at its edges, sounding the same; one Undo" << std::endl;
+                consolidaterangetest::tests (engine, dir);
+            }
+            if (all || only.contains ("221"))
+            {
+                std::cout << "[221] Deleting a take lane always works: the lanes close up, the comp's take follows, 50 deletes land, each one Undo" << std::endl;
+                takelanedeletetest::tests (engine, dir);
+            }
+            if (all || only.contains ("222"))
+            {
+                std::cout << "[222] A clip stays drawn while it is trimmed: a stretched clip's new proxy is shown only when ready, the last ready waveform held until then" << std::endl;
+                thumbholdtest::tests (engine, dir);
             }
             if (all || only.contains ("206"))
             {

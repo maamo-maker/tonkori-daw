@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ClipFades.h"
+#include <map>
 
 /*  Take lanes and comping (Pro Tools playlists, Logic/Cubase take lanes).
 
@@ -41,6 +42,47 @@ namespace tonkori::takes
         auto* um = &c.edit.getUndoManager();
         c.state.setProperty (laneProp, lane, um);
         c.setMuted (lane > 0);
+    }
+
+    /** No gaps between take lanes. The lanes are drawn from 1 to the highest in use, so a take deleted from the
+        middle left an empty row standing and the delete looked as if it had done nothing (Build 71, item 5). The
+        lanes in use are renumbered 1 to n in order; the "take N" a comped clip on the main lane names follows its
+        lane, and is dropped when that take is gone. Undoable. Returns true when anything was renumbered. */
+    inline bool compact (te::ClipTrack& t)
+    {
+        auto* um = &t.edit.getUndoManager();
+        juce::Array<int> used;
+        for (auto* c : t.getClips()) if (laneOf (*c) > 0) used.addIfNotAlreadyThere (laneOf (*c));
+        used.sort();
+        std::map<int, int> to;
+        for (int i = 0; i < used.size(); ++i) to[used[i]] = i + 1;
+        bool changed = false;
+        for (auto* c : t.getClips())
+        {
+            const int l = laneOf (*c);
+            if (l > 0)
+            {
+                if (to[l] != l) { c->state.setProperty (laneProp, to[l], um); changed = true; }
+            }
+            else if (c->state.hasProperty (fromLaneProp))
+            {
+                const int f = (int) c->state.getProperty (fromLaneProp);
+                const auto it = to.find (f);
+                if (it == to.end())         { c->state.removeProperty (fromLaneProp, um); changed = true; }
+                else if (it->second != f)   { c->state.setProperty (fromLaneProp, it->second, um); changed = true; }
+            }
+        }
+        return changed;
+    }
+
+    /** A take lane deleted: its clips go and the lanes above move down one. Returns the clips removed. */
+    inline int deleteLane (te::ClipTrack& t, int lane)
+    {
+        if (lane <= 0) return 0;
+        int removed = 0;
+        for (auto* c : clipsOnLane (t, lane)) { c->removeFromParent(); ++removed; }
+        compact (t);
+        return removed;
     }
 
     /** Removes main-lane material inside a range (split at the edges, delete inside). */
