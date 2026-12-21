@@ -16,9 +16,7 @@ public:
         // Plug-in scan helper: scan one plug-in, write the result, quit (no window).
         if (commandLine.contains (tonkori::scan::flag))
         {
-           #if JUCE_MAC
-            juce::Process::setDockIconVisible (false);
-           #endif
+            tonkori::platform::runAsHelper (false);           // never in the Dock (before the run loop: see MacFiles.h)
             // the raw argument array keeps paths with spaces intact ("FabFilter Pro-Q 3.vst3")
             const int code = tonkori::scan::runChildScan (getCommandLineParameterArray());
             setApplicationReturnValue (code);
@@ -29,9 +27,7 @@ public:
         // A plug-in in a process of its own: host it, no window of our own, until the session lets it go.
         if (commandLine.contains ("--" + tonkori::sandbox::uid + ":"))
         {
-           #if JUCE_MAC
-            juce::Process::setDockIconVisible (false);
-           #endif
+            tonkori::platform::runAsHelper (true);            // never in the Dock; its plug-in's window can still come to the front
             tonkori::platform::keepAwakeForAudio();                    // no App Nap: a helper has no window most of the time, and its audio must keep time
            #if TONKORI_SANDBOX
             // its plug-in's window closes: Tonkori (this helper's parent) comes back to the front
