@@ -188,7 +188,7 @@ void MainComponent::exportAaf (bool omf)
         props().setValue (embedKey, embed ? 1 : 0);
 
         const auto folderKey = omf ? "tkLastOmfExportFolder" : "tkLastAafExportFolder";
-        auto start = juce::File (props().getValue (folderKey, getSessionsFolder().getParentDirectory().getChildFile ("Exports").getFullPathName()));
+        auto start = dialogFolder (true);                                  // Build 71: the session's folder
         start.createDirectory();
         const auto name = juce::File::createLegalFileName (tonkori::session::editFile (*edit).getFileNameWithoutExtension());
         chooser = makeChooser ("Export " + format, start.getChildFile (name + "." + ext), "*." + ext);

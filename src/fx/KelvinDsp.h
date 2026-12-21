@@ -381,6 +381,8 @@ namespace tonkori::fx::kelvin
             gainGlide = 1.0;
             gainK = 1.0 - std::exp (-1.0 / (0.5 * rate));
             powK = 1.0 - std::exp (-1.0 / (0.3 * rate));
+            gainFastK = powFastK = 1.0 - std::exp (-1.0 / (0.01 * rate));
+            movingLeft = 0;
             echoGlideK = 1.0 - std::exp (-1.0 / (0.08 * rate));
             reset();
         }
@@ -414,15 +416,24 @@ namespace tonkori::fx::kelvin
             if (first)
             {
                 posGlide.snap (targetPos);
+                travelPos = targetPos;
                 exactNow = ctl.exactKelvin;
                 update (true);
                 first = false;
             }
-            posGlide.target = targetPos;
+            // Build 71: with auto-gain on, the temperature travels at most the whole range in half a second (a turn of the
+            // knob still answers at once). A jump to the corona reached full heat in 20 ms, faster than the auto-gain can
+            // measure, and ran 5 dB loud for a moment; while it travels, and 0.3 s after, the measurement and the gain
+            // follow in 10 ms instead of 0.3 and 0.5 s (settled, they are slow again, so the program does not pump).
+            const double maxStep = ctl.autoGain ? 2.0 / rate : 1.0;
             mixG.target = clamp (ctl.mix, 0.0, 1.0);
 
             for (int i = 0; i < n; ++i)
             {
+                if (travelPos != targetPos) travelPos += clamp (targetPos - travelPos, -maxStep, maxStep);
+                posGlide.target = travelPos;
+                if (travelPos != targetPos || ! posGlide.settled()) movingLeft = (int) (0.3 * rate);
+                else if (movingLeft > 0) --movingLeft;
                 if (--countdown <= 0)
                 {
                     posGlide.next();
@@ -594,7 +605,8 @@ namespace tonkori::fx::kelvin
                 double want = 1.0;
                 if (ctl.autoGain && ! quiet && pd > 1.0e-8 && pw > 1.0e-10)
                     want = clamp (std::sqrt (pd / pw), 0.0630957344480193, 3.981071705534972);   // -24 to +12 dB
-                gainGlide += (want - gainGlide) * (want == 1.0 && (quiet || ! ctl.autoGain) ? gainK * 10.0 : gainK);
+                const double kNow = (want == 1.0 && (quiet || ! ctl.autoGain)) || movingLeft > 0 ? gainFastK : gainK;
+                gainGlide += (want - gainGlide) * kNow;
                 if (std::abs (gainGlide - 1.0) < 1.0e-9) gainGlide = 1.0;
                 if (gainGlide != 1.0) { wet[0] *= gainGlide; wet[1] *= gainGlide; }
 
@@ -640,12 +652,14 @@ namespace tonkori::fx::kelvin
         std::array<std::array<double, 3>, 2> wander {};
         double shapeTanh = 1.0, shapeQ = 32768.0;
         double ringPhase = 0, echoD = 0, echoTarget = 0, echoGlideK = 0.001;
-        double pd = 0, pw = 0, powK = 0.001, gainGlide = 1.0, gainK = 0.001;
+        double pd = 0, pw = 0, powK = 0.001, gainGlide = 1.0, gainK = 0.001, powFastK = 0.001, gainFastK = 0.001, travelPos = 0.0;
+        int movingLeft = 0;
 
         inline void trackPower (double dl, double dr, double wl, double wr)
         {
-            pd += (0.5 * (dl * dl + dr * dr) - pd) * powK;
-            pw += (0.5 * (wl * wl + wr * wr) - pw) * powK;
+            const double k = movingLeft > 0 ? powFastK : powK;
+            pd += (0.5 * (dl * dl + dr * dr) - pd) * k;
+            pw += (0.5 * (wl * wl + wr * wr) - pw) * k;
             if (pd < 1.0e-30) pd = 0.0;
             if (pw < 1.0e-30) pw = 0.0;
         }

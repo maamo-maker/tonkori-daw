@@ -29,6 +29,10 @@ namespace tonkori::fx::preamps
         bool eqIn = false;
         double hfDb = 0.0, midDb = 0.0, lfDb = 0.0;
         int midFreq = 2, lfFreq = 1, hpf = 0;
+        // Build 71: the same three as frequencies (Hz), and EQ in as an amount (0 out, 1 in), so the plug-in can glide
+        // them instead of stepping: a filter whose coefficients jump while it rings makes a spike. Below 0: taken from
+        // the steps above (midFreq, lfFreq, hpf, eqIn). A high-pass frequency of 0 is off.
+        double midHz = -1.0, lfHz = -1.0, hpfHz = -1.0, eqAmount = -1.0;
         bool noise = false;
         bool gainFinal = false;    // the gain is already stepped (and smoothed) by the caller: use it as it is
     };
@@ -156,6 +160,9 @@ namespace tonkori::fx::preamps
         virtual int stages (std::array<Stage, 4>& out) const = 0;
         /** At the base rate (zero latency), the rails' clippers use antiderivative anti-aliasing. */
         void setAntiderivative (bool on) noexcept { adaa = on; }
+        /** Becomes a copy of another unit of the same model and rate, its filter and transformer states included
+            (Build 71: a circuit switch carries on from where the sound is). Allocation-free. */
+        virtual void copyStateFrom (const Unit& other) noexcept = 0;
 
     protected:
         bool adaa = false;
@@ -176,6 +183,7 @@ namespace tonkori::fx::preamps
     class Boulder final : public Unit
     {
     public:
+        void copyStateFrom (const Unit& o) noexcept override { if (auto* u = dynamic_cast<const Boulder*> (&o)) *this = *u; }
         void prepare (double r, uint64_t seed) override { rate = r; nIn.rng.seed (seed); nOut.rng.seed (seed * 7 + 3); reset(); }
         void reset() override { src.reset(); hp.reset(); lp.reset(); kneeAa.reset(); }
 
@@ -253,6 +261,7 @@ namespace tonkori::fx::preamps
     class Saul final : public Unit
     {
     public:
+        void copyStateFrom (const Unit& o) noexcept override { if (auto* u = dynamic_cast<const Saul*> (&o)) *this = *u; }
         void prepare (double r, uint64_t seed) override
         {
             rate = r; nIn.rng.seed (seed); nOut.rng.seed (seed * 7 + 3);
@@ -269,7 +278,7 @@ namespace tonkori::fx::preamps
         {
             takeControls (c);
             const auto& p = models()[1].pub;
-            g = stepGain (c.gainDb, p, c.pad ? -20.0 : 0.0);
+            g = stepGain (c.gainDb, p);
             src.configure (c.source, 1500.0, rate);
             padGain = c.pad ? dbToGain (-20.0) : 1.0;
             if (c.tap != tapNow)
@@ -285,7 +294,7 @@ namespace tonkori::fx::preamps
             // the op-amp's gain: the rest, against the transformers' gain from the input terminals
             Transformer probeIn = xin; probeIn.setCircuit (0.0, 1500.0 * 49.0, rate);
             const double passive = gainToDb (probeIn.midGain()) + gainToDb (xout.midGain());
-            const double ga = (g + (c.pad ? 20.0 : 0.0)) - passive;
+            const double ga = g - passive;            // Build 71: the pad's 20 dB is not made up (it was, so the pad did nothing)
             amp.set (dbToGain (ga), dbToGain (80.0), 0.8, 0.12, rail, 6.0e6, rate);
             noise = c.noise;
             nIn.setDensity (en * en, rate);
@@ -338,6 +347,7 @@ namespace tonkori::fx::preamps
     class Rupert final : public Unit
     {
     public:
+        void copyStateFrom (const Unit& o) noexcept override { if (auto* u = dynamic_cast<const Rupert*> (&o)) *this = *u; }
         void prepare (double r, uint64_t seed) override
         {
             rate = r; nIn.rng.seed (seed); nOut.rng.seed (seed * 7 + 3);
@@ -385,26 +395,35 @@ namespace tonkori::fx::preamps
             pre.set (dbToGain (preDb), dbToGain (70.0), 5.0, 9.0, true);
             out.set (dbToGain (outDb), dbToGain (64.0), 14.8, 21.0, false);
             // high-pass, 18 dB/octave (third-order Butterworth)
-            const double fh = rupertHpfFreqs()[(size_t) std::clamp (c.hpf, 0, 4)];
+            const double fh = c.hpfHz >= 0.0 ? c.hpfHz : rupertHpfFreqs()[(size_t) std::clamp (c.hpf, 0, 4)];
+            const bool hpWas = hpOn;
             hpOn = fh > 0.0;
             if (hpOn)
             {
+                // s^2 / (s^2 + w s + w^2) times s / (s + w), written over w^2 (analog() takes the polynomials as
+                // given). Build 71: the numerator was not divided by w^2 and the first-order part had its arguments
+                // swapped, which together gave the passband a gain of w (+50 dB at the 50 Hz setting)
                 const double w = 2 * pi * fh;
-                hpA.analog (0, 0, 1, 1, 1.0 / w, 1.0 / (w * w), fh, rate);
-                hpB.analog (0, 1, 1, w, fh, rate);
+                hpA.analog (0, 0, 1.0 / (w * w), 1, 1.0 / w, 1.0 / (w * w), fh, rate);
+                hpB.highpass (fh, rate);
+                if (! hpWas) { hpA.reset(); hpB.reset(); }
             }
-            eq = c.eqIn;
+            const double eqAmt = c.eqAmount >= 0.0 ? std::clamp (c.eqAmount, 0.0, 1.0) : (c.eqIn ? 1.0 : 0.0);
+            const bool eqWas = eq;
+            eq = eqAmt > 0.0;
+            if (eq && ! eqWas) { lfB.reset(); midB.reset(); hfB.reset(); }
             if (eq)
             {
                 // high shelf at 12 kHz (first order), mid bell (Q widening with gain), low shelf (second order,
                 // a little resonant): the shapes are the circuit types'; to be checked against the published curves
-                const double A = dbToGain (c.hfDb), w = 2 * pi * 12000.0;
+                const double A = dbToGain (c.hfDb * eqAmt), w = 2 * pi * 12000.0;
                 hfB.analog (w * std::sqrt (A), A, 0, w * std::sqrt (A), 1, 0, 12000.0, rate);
-                const double fm = rupertMidFreqs()[(size_t) std::clamp (c.midFreq, 0, 5)];
-                const double Am = dbToGain (c.midDb * 0.5), Q = 0.6 + 0.05 * std::abs (c.midDb), wm = 2 * pi * fm;
+                const double fm = c.midHz > 0.0 ? c.midHz : rupertMidFreqs()[(size_t) std::clamp (c.midFreq, 0, 5)];
+                const double midDb = c.midDb * eqAmt;
+                const double Am = dbToGain (midDb * 0.5), Q = 0.6 + 0.05 * std::abs (midDb), wm = 2 * pi * fm;
                 midB.analog (1, Am / (Q * wm), 1 / (wm * wm), 1, 1 / (Am * Q * wm), 1 / (wm * wm), fm, rate);
-                const double fl = rupertLowFreqs()[(size_t) std::clamp (c.lfFreq, 0, 3)];
-                const double Al = dbToGain (c.lfDb * 0.5), Ql = 0.9, wl = 2 * pi * fl;
+                const double fl = c.lfHz > 0.0 ? c.lfHz : rupertLowFreqs()[(size_t) std::clamp (c.lfFreq, 0, 3)];
+                const double Al = dbToGain (c.lfDb * eqAmt * 0.5), Ql = 0.9, wl = 2 * pi * fl;
                 // A (s^2 + (sqrt A / Q) s + A) / (A s^2 + (sqrt A / Q) s + 1), s normalised by wl
                 lfB.analog (Al * Al, Al * std::sqrt (Al) / (Ql * wl), Al / (wl * wl), 1, std::sqrt (Al) / (Ql * wl), Al / (wl * wl), fl, rate);
             }
@@ -465,6 +484,7 @@ namespace tonkori::fx::preamps
     class FrontRange final : public Unit
     {
     public:
+        void copyStateFrom (const Unit& o) noexcept override { if (auto* u = dynamic_cast<const FrontRange*> (&o)) *this = *u; }
         void prepare (double r, uint64_t seed) override { rate = r; nIn.rng.seed (seed); nOut.rng.seed (seed * 7 + 3); servo.highpass (0.15, rate); lp.lowpassMatched (1.0e6, rate); reset(); }
         void reset() override { src.reset(); cap.reset(); servo.reset(); lp.reset(); kneeAa.reset(); }
 
@@ -540,11 +560,33 @@ namespace tonkori::fx::preamps
         double offset = 0.0;
         auto is = [&m] (const char* id) { return std::strcmp (m.id, id) == 0; };
         if (is ("boulder") || is ("front-range")) offset = c.ribbon ? 10.0 : 0.0;
-        if (is ("saul") && c.pad) offset = -20.0;
         if (is ("rupert") && c.line) p = Published { -10, 20, 5 };
         double g = std::clamp (c.gainDb, p.gainMin + offset, p.gainMax + offset);
         if (p.gainStep > 0) g = p.gainMin + offset + std::round ((g - p.gainMin - offset) / p.gainStep) * p.gainStep;
         return g;
+    }
+
+    /** Which controls a model has (the rest are dimmed in the window and ignored by the model). Build 71: 48 V is
+        a control only where it changes the circuit (Front Range's blocking capacitors), and the equalizer's knobs
+        are live only while EQ in is on. */
+    inline bool modelHas (int model, const std::string& id)
+    {
+        const std::string m = models()[(size_t) std::clamp (model, 0, (int) models().size() - 1)].id;
+        auto starts = [&id] (const char* p) { return id.rfind (p, 0) == 0; };
+        if (id == "lowZ" || id == "line" || starts ("eq") || id == "hf" || id == "mid" || id == "midFreq"
+            || id == "lf" || id == "lfFreq" || id == "hpf") return m == "rupert";
+        if (id == "tap") return m == "saul";
+        if (id == "load") return m == "front-range";
+        if (id == "phantom") return m == "front-range";
+        if (id == "ribbon") return m == "boulder" || m == "front-range";
+        if (id == "pad") return m != "rupert";
+        return true;
+    }
+    inline bool controlLive (int model, bool eqIn, const std::string& id)
+    {
+        if (! modelHas (model, id)) return false;
+        if (id == "hf" || id == "mid" || id == "midFreq" || id == "lf" || id == "lfFreq") return eqIn;
+        return true;
     }
 
     inline std::unique_ptr<Unit> makeUnit (int model)
@@ -605,8 +647,10 @@ namespace tonkori::fx::preamps
             cur = 0;
             sel[0] = { std::clamp (model, 0, nm - 1), s.phase };
             sel[1] = sel[0];
+            wanted = sel[0];
             fadeLeft = 0;
             fadeLength = std::max (1, (int) (s.rate * 0.01));
+            warmLength = std::max (1, (int) (s.rate * 0.02));
             reset();
         }
 
@@ -619,27 +663,57 @@ namespace tonkori::fx::preamps
                 for (auto& u : p.base) u->reset();
             }
             fadeLeft = 0;
+            warmLeft = 0;
+            primed = false;
         }
 
-        /** Picks the model and mode; a change starts a crossfade from the path playing now. */
+        /** Picks the model and mode. A change starts a transition (Build 71: see configure()). */
         void select (int model, Phase ph) noexcept
         {
-            model = std::clamp (model, 0, (int) models().size() - 1);
-            if (model == sel[cur].model && ph == sel[cur].phase) return;
-            const int next = 1 - cur;
-            sel[next] = { model, ph };
-            paths[next].os[(int) ph].reset();
-            unitOf (next).reset();
-            unitOf (next).configure (controls);
-            cur = next;
-            fadeLeft = fadeLength;
+            wanted = { std::clamp (model, 0, (int) models().size() - 1), ph };
+        }
+
+        /** Build 71: every change that would otherwise jump (a model, an oversampling mode, a circuit switch, a stepped
+            frequency or the high-pass) is a transition. The second path takes the new setting, starting as a copy of the
+            first (the same model and mode: filters, transformers and oversampler carry on) or from rest (another model),
+            rings out its change for 20 ms while the first still plays, then takes over in a 10 ms crossfade. The first
+            path keeps exactly the setting it had until it has faded out. One transition at a time; a change asked for
+            meanwhile starts when it ends. */
+        static uint32_t circuitKey (const Controls& c) noexcept
+        {
+            return (uint32_t) std::clamp (c.source, 0, 7) | (c.pad ? 8u : 0u) | (c.phantom ? 16u : 0u) | (c.ribbon ? 32u : 0u)
+                 | (c.lowZ ? 64u : 0u) | (c.line ? 128u : 0u) | (c.tap ? 256u : 0u)
+                 | ((uint32_t) std::clamp (c.midFreq, 0, 7) << 9) | ((uint32_t) std::clamp (c.lfFreq, 0, 7) << 12) | ((uint32_t) std::clamp (c.hpf, 0, 7) << 15);
         }
 
         void configure (const Controls& c, double calDbu, double recordedAtDb)
         {
+            const uint32_t key = circuitKey (c);
+            if (! primed) { primed = true; keyNow = key; frozen = c; }
+            const bool idle = warmLeft == 0 && fadeLeft == 0;
+            if (idle && (key != keyNow || wanted.model != sel[cur].model || wanted.phase != sel[cur].phase))
+            {
+                const int next = 1 - cur;
+                const bool same = wanted.model == sel[cur].model && wanted.phase == sel[cur].phase;
+                sel[next] = wanted;
+                if (same)
+                {
+                    paths[next].os[(int) wanted.phase].copyStateFrom (paths[cur].os[(int) wanted.phase]);
+                    unitOf (next).copyStateFrom (unitOf (cur));
+                }
+                else
+                {
+                    paths[next].os[(int) wanted.phase].reset();
+                    unitOf (next).reset();
+                }
+                frozen = controls;                                          // the first path stays as it was
+                warming = next;
+                warmLeft = warmLength;
+                keyNow = key;
+            }
             controls = c;
-            unitOf (cur).configure (c);
-            if (fadeLeft > 0) unitOf (1 - cur).configure (c);
+            if (warmLeft > 0) unitOf (warming).configure (c);              // the first path is left as it was
+            else unitOf (cur).configure (c);                                // (and while it fades out, too)
             voltsFs = dBuVolts * std::sqrt (2.0) * dbToGain (calDbu);
             inScale = voltsFs / dbToGain (recordedAtDb);
         }
@@ -648,16 +722,27 @@ namespace tonkori::fx::preamps
         void process (double* io, int n) noexcept
         {
             for (int i = 0; i < n; ++i) io[i] *= inScale;
-            if (fadeLeft > 0) std::copy (io, io + n, scratch.data());
-            run (cur, io, n);
-            if (fadeLeft > 0)
+            if (warmLeft > 0)
             {
-                run (1 - cur, scratch.data(), n);
-                for (int i = 0; i < n; ++i)
+                std::copy (io, io + n, scratch.data());
+                run (cur, io, n);
+                run (warming, scratch.data(), n);
+                warmLeft = std::max (0, warmLeft - n);
+                if (warmLeft == 0) { cur = warming; fadeLeft = fadeLength; }
+            }
+            else
+            {
+                if (fadeLeft > 0) std::copy (io, io + n, scratch.data());
+                run (cur, io, n);
+                if (fadeLeft > 0)
                 {
-                    const double t = fadeLeft > 0 ? (double) fadeLeft / fadeLength : 0.0;      // the old path's share
-                    io[i] = io[i] * (1.0 - t) + scratch[(size_t) i] * t;
-                    if (fadeLeft > 0) --fadeLeft;
+                    run (1 - cur, scratch.data(), n);
+                    for (int i = 0; i < n; ++i)
+                    {
+                        const double t = fadeLeft > 0 ? (double) fadeLeft / fadeLength : 0.0;      // the old path's share
+                        io[i] = io[i] * (1.0 - t) + scratch[(size_t) i] * t;
+                        if (fadeLeft > 0) --fadeLeft;
+                    }
                 }
             }
             const double k = 1.0 / voltsFs;
@@ -702,8 +787,11 @@ namespace tonkori::fx::preamps
         std::array<Path, 2> paths;
         std::array<Selection, 2> sel;
         std::vector<double> scratch;
-        Controls controls;
-        int cur = 0, fadeLeft = 0, fadeLength = 480;
+        Controls controls, frozen;
+        Selection wanted;
+        int cur = 0, fadeLeft = 0, fadeLength = 480, warmLeft = 0, warmLength = 960, warming = 1;
+        uint32_t keyNow = 0;
+        bool primed = false;
         double voltsFs = 1, inScale = 1;
     };
 }

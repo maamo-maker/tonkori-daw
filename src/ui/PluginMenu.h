@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "../plugins/PluginUI.h"
 #include "../fx/FxCore.h"
+#include "../model/Bypass.h"
 
 #include "../plugins/Sandbox.h"
 #include "desk/DeskLook.h"
@@ -82,9 +83,8 @@ namespace tonkori::ui
 
     inline void toggleBypass (te::Plugin& p)
     {
-        p.edit.getUndoManager().beginNewTransaction ((p.isEnabled() ? "Bypass " : "Enable ") + p.getName());
-        p.setEnabled (! p.isEnabled());
-        tonkori::safety::note ((p.isEnabled() ? "Enable " : "Bypass ") + p.getName());
+        tonkori::bypass::toggle (p);                                  // Build 71: the one switch the window shares
+        tonkori::safety::note ((tonkori::bypass::isBypassed (p) ? "Bypass " : "Enable ") + p.getName());
     }
 
     inline int insertIndexFor (te::Track& t)
@@ -427,7 +427,7 @@ namespace tonkori::ui
         {
             if (plugin == nullptr) return;
             const float cpuNow = (float) plugin->getCpuUsage();
-            if (plugin->isEnabled() != enabled || pluginWindowShowing (*plugin) != showing || slotName (*plugin) != name
+            if (! tonkori::bypass::isBypassed (*plugin) != enabled || pluginWindowShowing (*plugin) != showing || slotName (*plugin) != name
                  || plugin->isFrozen() != frozen || std::abs (cpuNow - cpu) > 0.003f || dryWetNow() != dryWet)
             {
                 remember();
@@ -586,7 +586,7 @@ namespace tonkori::ui
         void remember()
         {
             dryWet = dryWetNow();
-            enabled = plugin->isEnabled();
+            enabled = ! tonkori::bypass::isBypassed (*plugin);
             showing = pluginWindowShowing (*plugin);
             name = slotName (*plugin);
             emblem = nullptr;
@@ -612,7 +612,7 @@ namespace tonkori::ui
         {
             keep.add (plugins[i]);
             m.addItem (100 + i, slotName (*plugins[i]), true, pluginWindowShowing (*plugins[i]));
-            bypass.addItem (200 + i, plugins[i]->getName(), true, ! plugins[i]->isEnabled());
+            bypass.addItem (200 + i, plugins[i]->getName(), true, tonkori::bypass::isBypassed (*plugins[i]));
         }
         if (! plugins.isEmpty()) { m.addSubMenu ("Bypass", bypass); m.addSeparator(); }
         m.addItem (1, "Add plug-in" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
@@ -638,7 +638,7 @@ namespace tonkori::ui
             m.addItem (-1, "Not loaded: " + (ext->getLoadError().isNotEmpty() ? ext->getLoadError() : juce::String ("plug-in not found on this Mac")), false, false);
         m.addItem (1, pluginWindowShowing (p) ? "Close editor" : "Open editor");
         m.addItem (4, "Reload editor (if it shows nothing)", p.windowState != nullptr);
-        m.addItem (2, "Bypass", true, ! p.isEnabled());
+        m.addItem (2, "Bypass", true, tonkori::bypass::isBypassed (p));
         if (canRunInOwnProcess (p))
         {
             m.addSeparator();

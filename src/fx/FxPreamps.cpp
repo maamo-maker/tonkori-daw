@@ -36,17 +36,15 @@ namespace tonkori::fx
             return s;
         }
 
-        /** Which controls a model has (the rest are dimmed in the window and ignored by the model). */
-        bool modelHas (int model, const juce::String& id)
+        bool modelHas (int model, const juce::String& id) { return pa::modelHas (model, id.toStdString()); }
+        bool controlLive (int model, bool eqIn, const juce::String& id) { return pa::controlLive (model, eqIn, id.toStdString()); }
+
+        /** The gains a model reaches (dB), with its switches as they are: Gain's knob stops there. */
+        juce::Range<double> gainRange (int model, const pa::Controls& c)
         {
-            const juce::String m = pa::models()[(size_t) juce::jlimit (0, (int) pa::models().size() - 1, model)].id;
-            if (id == "lowZ" || id == "line" || id.startsWith ("eq") || id == "hf" || id == "mid" || id == "midFreq"
-                || id == "lf" || id == "lfFreq" || id == "hpf") return m == "rupert";
-            if (id == "tap") return m == "saul";
-            if (id == "load") return m == "front-range";
-            if (id == "ribbon") return m == "boulder" || m == "front-range";
-            if (id == "pad") return m != "rupert";
-            return true;
+            pa::Controls lo = c, hi = c;
+            lo.gainDb = -1000.0; hi.gainDb = 1000.0;
+            return { pa::steppedGain (model, lo), pa::steppedGain (model, hi) };
         }
 
         //==============================================================================
@@ -141,6 +139,10 @@ namespace tonkori::fx
                 c.eqIn = b (P.eqIn);
                 c.hfDb = P.hf->load(); c.midDb = P.mid->load(); c.lfDb = P.lf->load();
                 c.midFreq = (int) P.midFreq->load(); c.lfFreq = (int) P.lfFreq->load(); c.hpf = (int) P.hpf->load();
+                c.midHz = pa::rupertMidFreqs()[(size_t) juce::jlimit (0, 5, c.midFreq)];
+                c.lfHz = pa::rupertLowFreqs()[(size_t) juce::jlimit (0, 3, c.lfFreq)];
+                c.hpfHz = pa::rupertHpfFreqs()[(size_t) juce::jlimit (0, 4, c.hpf)];
+                c.eqAmount = c.eqIn ? 1.0 : 0.0;
                 c.noise = b (P.noise);
                 c.gainDb = P.gain->load();
                 c.gainDb = pa::steppedGain (model(), c);
@@ -208,12 +210,20 @@ namespace tonkori::fx
             {
                 auto toward = [a] (double& v, double t) { v += (t - v) * a; };
                 const double g = smoothed.gainDb, hf = smoothed.hfDb, mid = smoothed.midDb, lf = smoothed.lfDb, load = smoothed.loadOhms;
+                const double midHz = smoothed.midHz, lfHz = smoothed.lfHz, hpfHz = smoothed.hpfHz, eqAmt = smoothed.eqAmount;
                 smoothed = w;
                 smoothed.gainDb = g; smoothed.hfDb = hf; smoothed.midDb = mid; smoothed.lfDb = lf; smoothed.loadOhms = load;
                 toward (smoothed.gainDb, w.gainDb);
                 toward (smoothed.hfDb, w.hfDb); toward (smoothed.midDb, w.midDb); toward (smoothed.lfDb, w.lfDb);
                 smoothed.loadOhms = std::exp (std::log (load) + (std::log (w.loadOhms) - std::log (load)) * a);
                 if (std::abs (smoothed.gainDb - w.gainDb) < 1.0e-6) smoothed.gainDb = w.gainDb;
+                // Build 71: EQ in glides; the stepped frequencies and the high-pass change as the channel's transitions
+                // (a copy of the path takes the new setting, rings out, and is crossfaded in: pa::Channel::configure)
+                smoothed.midHz = w.midHz; smoothed.lfHz = w.lfHz; smoothed.hpfHz = w.hpfHz;
+                juce::ignoreUnused (midHz, lfHz, hpfHz);
+                smoothed.eqAmount = eqAmt >= 0.0 ? eqAmt : w.eqAmount;
+                toward (smoothed.eqAmount, w.eqAmount);
+                if (std::abs (smoothed.eqAmount - w.eqAmount) < 1.0e-4) smoothed.eqAmount = w.eqAmount;
             }
 
             struct Params
@@ -352,15 +362,29 @@ namespace tonkori::fx
             void timerCallback() override
             {
                 const int m = proc.model();
-                if (m == shownModel) return;
+                const auto want = proc.target();
+                // Gain stops at the model's range (with its switches); a value set outside it (another model, typed)
+                // is brought inside, so the knob shows the gain the model runs at
+                const auto range = gainRange (m, want);
+                if (auto* g = dynamic_cast<juce::RangedAudioParameter*> (proc.apvts.getParameter ("gain")))
+                {
+                    const double now = g->convertFrom0to1 (g->getValue());
+                    if (! range.contains (now) && now != range.getEnd())
+                        g->setValueNotifyingHost (g->convertTo0to1 ((float) range.clipValue (now)));
+                }
+                if (m == shownModel && want.eqIn == shownEq && range == shownRange) return;
                 shownModel = m;
+                shownEq = want.eqIn;
+                shownRange = range;
                 for (int i = 0; i < panel->getNumChildComponents() && i < order.size(); ++i)
                 {
                     if (order[i].isEmpty()) continue;
                     auto* c = panel->getChildComponent (i);
-                    const bool has = modelHas (m, order[i]);
-                    c->setEnabled (has);
-                    c->setAlpha (has ? 1.0f : 0.32f);
+                    const bool live = controlLive (m, want.eqIn, order[i]);
+                    c->setEnabled (live);
+                    c->setAlpha (live ? 1.0f : 0.32f);
+                    if (order[i] == "gain")
+                        if (auto* k = dynamic_cast<Knob*> (c)) k->setLimits (range);
                 }
             }
 
@@ -368,6 +392,8 @@ namespace tonkori::fx
             std::unique_ptr<ui::SectionPanel> panel;
             juce::StringArray order;
             int shownModel = -1;
+            bool shownEq = false;
+            juce::Range<double> shownRange;
         };
 
         std::unique_ptr<juce::Component> Preamps::createPanel() { return std::make_unique<PreampsPanel> (*this); }
