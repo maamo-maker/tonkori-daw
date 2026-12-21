@@ -677,6 +677,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
+#include "FreezeRoutingTests.inc"        // Build 64, 64.1: Freeze never refuses because of routing (group 165)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
 #include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
 #include "AiWhereTests.inc"               // Claude, Phase 3: the conversation kept with the session, Ask Claude about this (group 212)
@@ -1413,6 +1414,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[167] What must wait for a job behind its progress window does (a session opened during an export)" << std::endl;
                 jobwaittest::tests();
+            }
+            if (all || only.contains ("165"))
+            {
+                std::cout << "[165] Freeze never refuses because of routing: sends, headphone mixes, racks and bus outputs stay live; one undo step each way" << std::endl;
+                freezeroutingtest::tests (engine, dir);
             }
             if (all || only.contains ("210"))
             {
