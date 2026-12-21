@@ -451,7 +451,8 @@ namespace immersivesoakcosttest
             // than real time, and on the 3-core runner the cache's thread can fall behind: run 151, one block of 6,400)
             // plays the clip as silence after a 40-sample fade. That is the file cache, not the copy or the interpolator,
             // so such a block (a run of 16 or more exact zeros, which the noise never has) is left out in both captures,
-            // with the block after it (whose interpolation starts from that silence), and counted.
+            // with the block before it (where the fade can fall) and the block after it (whose interpolation starts from
+            // that silence), and counted.
             auto missed = [] (const std::vector<float>& v)
             {
                 std::vector<bool> m (v.size() / 64 + 2, false);
@@ -459,7 +460,9 @@ namespace immersivesoakcosttest
                 {
                     int run = 0, longest = 0;
                     for (size_t i = b * 64; i < b * 64 + 64; ++i) { run = v[i] == 0.0f ? run + 1 : 0; longest = std::max (longest, run); }
-                    if (longest >= 16) { m[b] = true; m[b + 1] = true; }
+                    // the block before too: the 40-sample fade into the silence can end it (run 50715898473: a miss at copy
+                    // block 1, the difference in block 0)
+                    if (longest >= 16) { if (b > 0) m[b - 1] = true; m[b] = true; m[b + 1] = true; }
                 }
                 return m;
             };
