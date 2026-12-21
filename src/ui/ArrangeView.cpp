@@ -676,7 +676,7 @@ public:
         for (int i = 0; i < plugins.size(); ++i)
         {
             m.addItem (100 + i, slotName (*plugins[i]), true, pluginWindowShowing (*plugins[i]));
-            bypass.addItem (200 + i, plugins[i]->getName(), true, ! plugins[i]->isEnabled());
+            bypass.addItem (200 + i, plugins[i]->getName(), true, tonkori::bypass::isBypassed (*plugins[i]));
         }
         if (! plugins.isEmpty()) { m.addSubMenu ("Bypass", bypass); m.addSeparator(); }
         m.addItem (1, "Add plug-in" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
@@ -875,7 +875,7 @@ private:
             juce::String sig;
             bool anyOpen = false, anyBypassed = false;
             const auto plugins = userPlugins (*track);
-            for (auto* p : plugins) { sig << p->itemID.toString() << ";"; anyOpen |= pluginWindowShowing (*p); anyBypassed |= ! p->isEnabled(); }
+            for (auto* p : plugins) { sig << p->itemID.toString() << ";"; anyOpen |= pluginWindowShowing (*p); anyBypassed |= tonkori::bypass::isBypassed (*p); }
             if (sig != chipSignature) { chipSignature = sig; rebuildChips(); }
             for (auto* c : chips) c->update();
             const auto fxText = chipsShown ? juce::String ("+") : (plugins.isEmpty() ? juce::String ("FX") : "FX " + juce::String (plugins.size()));
