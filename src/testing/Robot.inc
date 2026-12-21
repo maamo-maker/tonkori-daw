@@ -1461,7 +1461,95 @@ private:
         S ("Plug-in Manager window", [this] { invoke (Cmd::pluginList); }, [this] { return closeWindowNamed ("Plug-in"); }, 1200);
         S ("Import Video (cancelled)", [this] { answers.push_back ({ {}, true }); invoke (Cmd::importVideo); }, [] { return juce::String(); }, 1000);
         buildImmersiveStemsSteps();                     // lane D: Tonkori Immersive stems (RobotImmersiveStems.inc)
+        // Build 71, item 6: "when trimming a clip the clip itself flashes and disappears". A clip is trimmed with the
+        // Trim tool, start and end, at two zooms, ten steps a drag; after each step the messages are let run and the
+        // canvas is photographed: the clip's area must still show the clip as it did before the drag
+        S ("Trim: a clip stays drawn through every step of a trim, both edges, at two zooms", [this]
+           {
+               trimWorst = 2.0f; trimReport.clear();
+               auto* canvas = autoCanvas();
+               if (canvas == nullptr || tracks().isEmpty()) { trimWorst = -1.0f; return; }
+               transaction ("trim frames");
+               auto clip = tracks()[0]->insertWaveClip ("Trim Me", tone, { { te::TimePosition::fromSeconds (200.0), te::TimePosition::fromSeconds (206.0) }, {} }, false);
+               if (clip == nullptr) { trimWorst = -1.0f; return; }
+               const auto oldTool = mc.view->tool;
+               const auto oldMode = mc.view->mode;
+               mc.view->tool = tui::Tool::trim;                 // the left half trims the start, the right half the end
+               mc.view->mode = tui::EditMode::slip;
+               for (double pps : { 60.0, 240.0 })
+                   for (bool startEdge : { true, false })
+                   {
+                       mc.view->pixelsPerSecond = pps;
+                       mc.view->viewStart = clip->getPosition().getStart().inSeconds() - 1.0;
+                       mc.view->changed();
+                       juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+                       const float still = drawnShare (*canvas, *clip);
+                       const auto r = canvas->getLocalArea (nullptr, mc.arrange->getScreenBoundsOfClip (*clip)).toFloat();
+                       const auto at = juce::Point<float> (startEdge ? r.getX() + juce::jmin (20.0f, r.getWidth() * 0.2f) : r.getRight() - juce::jmin (20.0f, r.getWidth() * 0.2f), r.getCentreY());
+                       autoDown = at;
+                       const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+                       canvas->mouseDown (autoEvent (*canvas, at, mods));
+                       float worst = 2.0f;
+                       auto p = at;
+                       for (int k = 1; k <= 10; ++k)
+                       {
+                           p = at + juce::Point<float> ((startEdge ? 1.0f : -1.0f) * (float) (pps * 0.05 * k), 0.0f);    // 50 ms a step, inward
+                           canvas->mouseDrag (autoEvent (*canvas, p, mods));
+                           juce::MessageManager::getInstance()->runDispatchLoopUntil (16);
+                           worst = juce::jmin (worst, still > 0.0f ? drawnShare (*canvas, *clip) / still : 0.0f);
+                       }
+                       canvas->mouseUp (autoEvent (*canvas, p, {}));
+                       juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
+                       worst = juce::jmin (worst, still > 0.0f ? drawnShare (*canvas, *clip) / still : 0.0f);
+                       trimReport.add (juce::String (pps, 0) + " px/s " + (startEdge ? "start" : "end") + ": " + juce::String (juce::roundToInt (100.0f * worst)) + "%");
+                       trimWorst = juce::jmin (trimWorst, worst);
+                   }
+               mc.view->tool = oldTool;
+               mc.view->mode = oldMode;
+               clip->removeFromParent();
+           },
+           [this]
+           {
+               report.add ("        the clip's area drawn during each trim, the worst step against the clip before it: " + trimReport.joinIntoString (", "));
+               if (trimWorst < 0.0f) return juce::String ("no canvas or clip");
+               return trimWorst >= 0.6f ? juce::String() : juce::String ("the clip faded to ") + juce::String (juce::roundToInt (100.0f * trimWorst)) + "% of itself during a trim";
+           }, 4000);
+
         S ("Save on the way out", [this] { invoke (Cmd::save); }, [this] { return expectFile (current()); });
+    }
+
+    float trimWorst = 2.0f;
+    juce::StringArray trimReport;
+
+    /** The share of a clip's area on the canvas that differs from the empty lane beside it (0 when it is not drawn). */
+    float drawnShare (juce::Component& canvas, te::Clip& c)
+    {
+        const auto bounds = canvas.getLocalBounds();
+        const auto r = canvas.getLocalArea (nullptr, mc.arrange->getScreenBoundsOfClip (c)).getIntersection (bounds).reduced (3);
+        if (r.getWidth() < 4 || r.getHeight() < 4) return 0.0f;
+        auto ref = juce::Rectangle<int> (r.getRight() + 16, r.getY(), 24, r.getHeight()).getIntersection (bounds);
+        if (ref.getWidth() < 8) ref = juce::Rectangle<int> (r.getX() - 40, r.getY(), 24, r.getHeight()).getIntersection (bounds);
+        if (ref.getWidth() < 8) return 0.0f;
+        const auto area = r.getUnion (ref);
+        const auto shot = canvas.createComponentSnapshot (area, true, 1.0f);
+        const juce::Image::BitmapData px (shot, juce::Image::BitmapData::readOnly);
+        const float sx = (float) shot.getWidth() / (float) area.getWidth(), sy = (float) shot.getHeight() / (float) area.getHeight();
+        auto at = [&] (int x, int y) { return px.getPixelColour (juce::jlimit (0, shot.getWidth() - 1, (int) ((float) (x - area.getX()) * sx)),
+                                                                juce::jlimit (0, shot.getHeight() - 1, (int) ((float) (y - area.getY()) * sy))); };
+        double rr = 0, gg = 0, bb = 0; int n = 0;
+        for (int y = ref.getY(); y < ref.getBottom(); y += 2)
+            for (int x = ref.getX(); x < ref.getRight(); x += 2) { auto col = at (x, y); rr += col.getRed(); gg += col.getGreen(); bb += col.getBlue(); ++n; }
+        if (n == 0) return 0.0f;
+        rr /= n; gg /= n; bb /= n;
+        int differ = 0, total = 0;
+        for (int y = r.getY(); y < r.getBottom(); y += 2)
+            for (int x = r.getX(); x < r.getRight(); x += 2)
+            {
+                auto col = at (x, y);
+                if (std::abs (col.getRed() - rr) + std::abs (col.getGreen() - gg) + std::abs (col.getBlue() - bb) > 18.0) ++differ;
+                ++total;
+            }
+        return total > 0 ? (float) differ / (float) total : 0.0f;
     }
 
     juce::String checkWav (const juce::File& f, int rate)
@@ -4832,6 +4920,21 @@ private:
                if (! tonkori::ui::pluginWindowShowing (*ownPlugin)) return juce::String ("Tonkori's own window for it is not showing");
                return (bool) w["showing"] && (int) w["width"] > 50 && (int) w["height"] > 30 ? juce::String() : juce::String ("no window");
            }, 1800);
+
+        // Build 71, item 8: one Tonkori in the Dock. The helper is this app started a second time; it ran with a Dock
+        // icon of its own until it hid it, and the owner counted three icons. Now a helper is a background process
+        // from launch (tonkori::platform::runAsHelper), its window still in front
+        S ("Own process: one Tonkori in the Dock while the helper hosts the plug-in and shows its window", [] {},
+           [this]
+           {
+               const int n = tonkori::platform::dockVisibleInstances();
+               report.add ("        Tonkori processes in the Dock: " + juce::String (n) + " (this one's policy " + juce::String (tonkori::platform::activationPolicy()) + ", 0 = regular)");
+              #if JUCE_MAC
+               return n == 1 ? juce::String() : juce::String (n) + " Tonkori icons in the Dock";
+              #else
+               return juce::String();
+              #endif
+           }, 600);
 
         S ("Own process: Space pressed in that window (a key the plug-in does not use) reaches Tonkori: it stops", [this]
            {
