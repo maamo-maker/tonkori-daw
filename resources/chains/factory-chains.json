@@ -1119,6 +1119,22 @@
           "preset": "Infinite Freeze"
         }
       ]
+    },
+    {
+      "name": "Prooimion",
+      "category": "Vocals",
+      "description": "Before the song: a tube vocal microphone at 20 cm into a British class A preamp and its equalizer.",
+      "basis": "Tonkori's set: Lapidary into Propylaea, a microphone and then its preamp",
+      "inserts": [
+        {
+          "plugin": "fx.lapidary",
+          "preset": "Lead Vocal, Tube at 20 cm"
+        },
+        {
+          "plugin": "fx.preamps",
+          "preset": "Warm Vocal, Class A"
+        }
+      ]
     }
   ]
 }

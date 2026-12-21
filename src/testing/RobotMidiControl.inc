@@ -138,8 +138,10 @@
                    mc.engine.getDeviceManager().rescanMidiDeviceList();
                }
               #endif
-               // opened, not toggled: a window configuration recalled by an earlier step can have left it open
+               // the command shows the window, or hides it if it shows: open it only if it isn't (Build 70: an earlier
+               // step's window configuration could leave it open, and the command then closed it)
                if (mc.midiClockWindow == nullptr || ! mc.midiClockWindow->isVisible()) invoke (Cmd::midiClockOut);
+               else log ("  the MIDI Clock Out window was already open");
            },
            [this]
            {
@@ -223,7 +225,7 @@
                    for (auto& n : panel->outputsShown()) panel->setOutputOn (n, false);
                    panel->setOffsetMs (0.0);
                }
-               if (mc.midiClockWindow != nullptr && mc.midiClockWindow->isVisible()) invoke (Cmd::midiClockOut);     // closed, not toggled
+               if (mc.midiClockWindow != nullptr && mc.midiClockWindow->isVisible()) invoke (Cmd::midiClockOut);      // closed, not toggled
                if (clockPort != nullptr) clockPort->stop();
            },
            [this]

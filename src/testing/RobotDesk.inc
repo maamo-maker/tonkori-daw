@@ -57,9 +57,17 @@
            invoke (Cmd::insertBus);
            mc.props().setValue ("tkMixerDocked", false);
            if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); else mc.placeMixer();
-           deskAtFullSize();
+           if (mc.mixerWindow != nullptr) mc.mixerWindow->setSize (1400, 1040);
+           // the steps below were written for that window; on a shorter screen (the build Mac's) the window stops at the
+           // screen, and the desk would fold its buses and outputs for room: the robot gives the desk the room instead,
+           // and a band the master strip's steps opened by hand is let go (Build 70)
+           if (mc.mixer != nullptr) { mc.mixer->deskBandsAsTheyCome(); mc.mixer->setDeskRoomForRobot (1040); }
        },
-       [this, deskOf] { return deskOf() != nullptr && deskOf()->isShowing() ? mixerAtFullSize() : juce::String ("no desk showing"); }, 1200);
+       [this, deskOf]
+       {
+           report.add ("NOTE  Mixer desk: " + mixerWhere());
+           return deskOf() != nullptr && deskOf()->isShowing() ? juce::String() : juce::String ("no desk showing");
+       }, 1200);
 
     S ("Mixer desk: tracks on top, the bus in the middle, the main output at the bottom", [] {},
        [this, st, bandOf, stripFor, mainStrip]
@@ -189,6 +197,66 @@
            return h > 0 && h <= dk::sizes::foldedBandHeight && st->height > h ? juce::String() : "the bus strip was " + juce::String (st->height) + " high, folded " + juce::String (h);
        }, 700);
 
+    // ---- in a short window: a band folded by hand opens with one click on its Fold, and the menu opens a band folded
+    // for room (Build 70, the owner's yes of 16 Dec: before, the first click showed nothing and the menu could not open
+    // it). The desk is planned shorter, so the bands fold for room on any screen
+    auto busWidth = [this, stripFor]
+    {
+        for (auto* t : tracks()) if (tonkori::routing::isBus (*t)) if (auto* s = stripFor (t)) return s->getWidth();
+        return -1;
+    };
+    auto shortRoom = std::make_shared<int> (0);
+    auto tickedBefore = std::make_shared<bool> (false);
+    S ("Mixer desk, planned shorter: the buses band folds for room; one click on its Fold opens it", [this, deskOf, buttonIn, busWidth, shortRoom]
+       {
+           *shortRoom = 0;
+           if (mc.mixer == nullptr) return;
+           mc.mixer->deskBandsAsTheyCome();
+           for (int h = 1040; h >= 560; h -= 10)
+           {
+               mc.mixer->setDeskRoomForRobot (h);
+               if (busWidth() == dk::sizes::stripFolded) { *shortRoom = h; break; }
+           }
+           if (*shortRoom > 0) if (auto* b = buttonIn (deskOf(), "mixer.band.buses")) b->triggerClick();
+       },
+       [busWidth, shortRoom]
+       {
+           if (*shortRoom == 0) return juce::String ("no desk from 1040 down to 560 points tall folds the buses band for room");
+           return busWidth() == dk::sizes::stripNormal ? juce::String()
+                : "planned " + juce::String (*shortRoom) + " tall, the bus strip is " + juce::String (busWidth()) + " wide after the click";
+       }, 700);
+    S ("Mixer desk, planned shorter: another click folds the buses band by hand", [deskOf, buttonIn] { if (auto* b = buttonIn (deskOf(), "mixer.band.buses")) b->triggerClick(); },
+       [this, busWidth]
+       {
+           return busWidth() == dk::sizes::stripFolded && mc.props().getBoolValue ("tkDeskFoldBuses", false) ? juce::String()
+                : "the bus strip is " + juce::String (busWidth()) + " wide, folded by hand " + (mc.props().getBoolValue ("tkDeskFoldBuses", false) ? "yes" : "no");
+       }, 700);
+    S ("Mixer desk, planned shorter: one more click opens it again (it took two before Build 70)", [deskOf, buttonIn] { if (auto* b = buttonIn (deskOf(), "mixer.band.buses")) b->triggerClick(); },
+       [this, busWidth]
+       {
+           return busWidth() == dk::sizes::stripNormal && ! mc.props().getBoolValue ("tkDeskFoldBuses", false) ? juce::String()
+                : "the bus strip is " + juce::String (busWidth()) + " wide, folded by hand " + (mc.props().getBoolValue ("tkDeskFoldBuses", false) ? "yes" : "no");
+       }, 700);
+    S ("Mixer desk, planned shorter: Window > Fold the Buses Band is ticked while the band is folded for room, and choosing it opens it", [this, busWidth, tickedBefore]
+       {
+           *tickedBefore = false;
+           if (mc.mixer == nullptr) return;
+           mc.mixer->deskBandsAsTheyCome();                          // let go: it folds for room again
+           *tickedBefore = busWidth() == dk::sizes::stripFolded && mc.mixer->deskOption (1);
+           invoke (Cmd::deskFoldBuses);
+       },
+       [this, busWidth, tickedBefore]
+       {
+           if (! *tickedBefore) return juce::String ("the menu did not show the band folded for room as folded");
+           return busWidth() == dk::sizes::stripNormal && ! mc.props().getBoolValue ("tkDeskFoldBuses", false) ? juce::String()
+                : "after the menu, the bus strip is " + juce::String (busWidth()) + " wide";
+       }, 700);
+    S ("Mixer desk: planned 1040 tall again, the bands as they come", [this]
+       {
+           if (mc.mixer != nullptr) { mc.mixer->deskBandsAsTheyCome(); mc.mixer->setDeskRoomForRobot (1040); }
+       },
+       [busWidth] { return busWidth() == dk::sizes::stripNormal ? juce::String() : "the bus strip is " + juce::String (busWidth()) + " wide"; }, 500);
+
     // the pan knob sits under the inserts: folded to one line, they take three rows (54 points) less
     auto panOf = [childOf] (juce::Component* strip)
     {
@@ -294,8 +362,6 @@
                return "the desk covers " + covered.toString() + " of " + m->getLocalBounds().toString();
            return juce::String();
        }, 900);
-    // a text size remakes the interface, the mixer's window with it (a moment later): each scheme's step lays it out at its
-    // full size again
     S ("Mixer desk: the text size back as it was; the desk drawn as designed again", [this, textBefore] { mc.setTextSizeStep (*textBefore); },
        [this, deskOf, textBefore]
        {
@@ -314,7 +380,7 @@
     {
         const juce::String name (scheme.name), before (previousName);
         previousName = name;
-        S ("Mixer desk in the " + name + " scheme: its band, its state colours, the azure display; a picture", [this, name] { mc.setTheme (name); deskAtFullSize(); },
+        S ("Mixer desk in the " + name + " scheme: its band, its state colours, the azure display; a picture", [this, name] { mc.setTheme (name); },
            [this, deskOf, stripFor, name, before]
            {
                auto* d = deskOf();

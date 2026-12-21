@@ -53,6 +53,8 @@
 #include "ui/VideoTracksPanel.h"
 #include "video/BroadcastMxf.h"
 #include "ui/ImmersiveLoadTest.h"
+#include "ui/PerformancePanel.h"
+#include "ui/BenchmarkPanel.h"
 #include "PluginScanner.h"
 #include "model/GainLine.h"
 #include "model/Takes.h"
@@ -199,6 +201,8 @@ namespace Cmd
 
 namespace Cmd
 {
+    // The smoothness pass (Branch 1): numbered on their own, from 0x6000
+    enum : juce::CommandID { performanceWindow = 0x6000 };
     // Recording and DSD (lane B): numbered on their own, so commands added to the list above never collide with them
     enum : juce::CommandID
     {
@@ -353,6 +357,8 @@ private:
     void setMaterialStep (int) override;
     int getReliefStep() override;
     void setReliefStep (int) override;
+    int getMotionStep() override;                                                   // Build 63: Smooth or Reduced motion
+    void setMotionStep (int) override;
     juce::File getLibraryFolder() override;
     void chooseLibraryFolder (std::function<void()> then) override;
     int getMpeMode (const juce::String& input) override;
@@ -384,6 +390,7 @@ private:
     std::optional<std::pair<double, double>> previousView;
 
     std::shared_ptr<juce::FileChooser> chooser;
+    std::optional<juce::File> pendingOpen;                      // a session asked for while a job ran (loadEdit)
 
     // Shortcuts
     tonkori::keys::Profile keyProfile = tonkori::keys::Profile::ableton;
@@ -419,6 +426,11 @@ private:
     std::unique_ptr<ToolWindow> immersiveLoadTestWindow;
     tonkori::ui::ImmersiveLoadTest* immersiveLoadTest = nullptr;      // owned by immersiveLoadTestWindow
     void showImmersiveLoadTest();
+    void newStressSession();                                          // Help > New Stress Session (MainStress.inc)
+    std::unique_ptr<ToolWindow> performanceWindow;                    // Window > Performance (MainStress.inc)
+    void showPerformanceWindow();
+    std::unique_ptr<ToolWindow> benchmarkWindow;                      // Help > Benchmark (MainStress.inc)
+    void showBenchmark();
     void closeImmersiveLoadTest();
     std::unique_ptr<tonkori::power::FreezeGuard> freezeGuard;
     void freezeSelectedTracks();

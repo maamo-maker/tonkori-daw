@@ -83,7 +83,8 @@ namespace tonkori::immersive::bass
         void reset() { for (auto& s : states) s = State(); }
 
         /** In place, on the layout's channels. */
-        void process (float* const* ch, int numSamples)
+        template<typename SampleType>   // the engine's 64-bit block (main line, 16 Dec), or a 32-bit one
+        void process (SampleType* const* ch, int numSamples)
         {
             if (! active) return;
             for (int start = 0; start < numSamples; start += chunk)
@@ -94,21 +95,21 @@ namespace tonkori::immersive::bass
                 {
                     const auto& r = routes[(size_t) c];
                     if (r.empty()) continue;
-                    float* x = ch[c] + start;
+                    SampleType* x = ch[c] + start;
                     State* st = states.data() + (size_t) c * 4;
                     for (int i = 0; i < len; ++i)
                     {
-                        const double in = x[i];
+                        const double in = (double) x[i];
                         const double low = st[1].run (lowpass, st[0].run (lowpass, in));
                         const double high = st[3].run (highpass, st[2].run (highpass, in));
-                        x[i] = (float) high;
+                        x[i] = (SampleType) high;
                         for (size_t k = 0; k < lfe.size() && k < r.size(); ++k) if (r[k] != 0.0) sums[k][(size_t) i] += r[k] * low;
                     }
                 }
                 for (size_t k = 0; k < lfe.size(); ++k)
                 {
-                    float* s = ch[lfe[k]] + start;
-                    for (int i = 0; i < len; ++i) s[i] = (float) (lfeLevel * s[i] + sums[k][(size_t) i]);
+                    SampleType* s = ch[lfe[k]] + start;
+                    for (int i = 0; i < len; ++i) s[i] = (SampleType) (lfeLevel * (double) s[i] + sums[k][(size_t) i]);
                 }
             }
         }

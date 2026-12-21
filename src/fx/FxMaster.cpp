@@ -63,7 +63,10 @@ namespace tonkori::fx
                 return g;
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
                 const double drive = dsp::dbToGain (p.at ("drive")->load());
@@ -89,7 +92,7 @@ namespace tonkori::fx
                     for (int c = 0; c < ch; ++c)
                     {
                         if (c == lfe && ! sub) continue;
-                        const double x = io.getSample (c, i) * drive;
+                        const double x = (double) io.getSample (c, i) * drive;
                         sq += x * x; ++cnt;
                     }
                     env = sq / juce::jmax (1, cnt) + (env - sq / juce::jmax (1, cnt)) * rmsCoef;
@@ -107,9 +110,9 @@ namespace tonkori::fx
                     for (int c = 0; c < ch; ++c)
                     {
                         auto* d = io.getWritePointer (c);
-                        inPk = juce::jmax (inPk, std::abs (d[i]));
-                        if (c == lfe && ! sub) { d[i] = (float) (d[i] * drive * trim); continue; }
-                        d[i] = (float) (d[i] * g);
+                        inPk = juce::jmax (inPk, (float) std::abs ((double) d[i]));
+                        if (c == lfe && ! sub) { d[i] = (T) ((double) d[i] * drive * trim); continue; }
+                        d[i] = (T) ((double) d[i] * g);
                     }
                 }
 
@@ -122,14 +125,14 @@ namespace tonkori::fx
                         auto* a = io.getWritePointer (l); auto* b = io.getWritePointer (r);
                         for (int i = 0; i < n; ++i)
                         {
-                            const double M = 0.5 * (a[i] + b[i]), S = 0.5 * (a[i] - b[i]) * s;
-                            a[i] = (float) (M + S); b[i] = (float) (M - S);
+                            const double M = 0.5 * ((double) a[i] + (double) b[i]), S = 0.5 * ((double) a[i] - (double) b[i]) * s;
+                            a[i] = (T) (M + S); b[i] = (T) (M - S);
                         }
                     };
                     widen (0, 1);
                     if (ch == 6) widen (4, 5);
                 }
-                for (int c = 0; c < ch; ++c) outPk = juce::jmax (outPk, io.getMagnitude (c, 0, n));
+                for (int c = 0; c < ch; ++c) outPk = juce::jmax (outPk, (float) io.getMagnitude (c, 0, n));
                 meters.publish (juce::Decibels::gainToDecibels (inPk, -120.0f), juce::Decibels::gainToDecibels (outPk, -120.0f), (float) minGr, 0.0f, (float) (10.0 * std::log10 (juce::jmax (1e-12, env))));
             }
 

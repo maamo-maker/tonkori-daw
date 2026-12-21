@@ -102,7 +102,7 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Halo, Tonkori original) |
 | Sympathetic-string resonance that follows the harmony | — | ✓ (build 33: Parhelion, formerly Halo, Tonkori original) |
 | One temperature, 0 K to 1,000,000 K, as an effect: freeze, ice, transparent at room temperature, heat, plasma (64-bit throughout) | — | ✓ (Triple Point of specially prepared ocean water, formerly Kelvin; Tonkori original) |
-| A microphone simulator built from published data: on-axis response, polar pattern, angle and distance (proximity), tube, FET and transformer stages, self-noise, "recorded with"; 64-bit | (UA Sphere, Antelope Edge, Slate VMS, by other means) | ✓ (Lapidary, Build 65, self-test group 191; `docs/MICS.md`) |
+| A microphone simulator built from published data: on-axis response, polar pattern, angle and distance (proximity), tube, FET and transformer stages, self-noise, "recorded with"; 64-bit | (UA Sphere, Antelope Edge, Slate VMS, by other means) | ✓ (Lapidary, Build 65, self-test group 191; `docs/MICS.md`); Build 68: six classics from their makers' sheets, published off-axis lines, the microphones' own switches |
 | Plug-in delay compensation, also when bypassed and across sends | all | ✓ (null-tested) |
 | Hardware inserts: send and return on hardware channels, the round trip compensated | PT, PX, CB | ✓ (build 52: model tested; to try with an outboard unit) |
 | Reference strip: a reference recording A/B with the mix at the monitor, loudness matched | PX (Neumann), CB | ✓ (build 52: B within 0.1 LU of the mix) |
@@ -184,6 +184,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | MPE: per-note pitch bend, pressure and slide passed to plug-ins, recorded into the notes and played back; MIDI files in and out; kept through editing; drawn on the notes | LV, LG, CB | ✓ (build 52, tested; no per-note expression lanes yet) |
 | MIDI learn and controller mapping: CC, 14-bit CC, NRPN, pitch bend, notes; pick-up, relative encoders, ranges | all | ✓ (build 52, tested) |
 | MusicXML import and export (.musicxml, .mxl): parts, voices, ties, tuplets, percussion, repeats played out | LG, CB | ✓ (build 52: read back note for note; schema-valid) |
+| Built-in instruments: plucked strings, struck and bowed bars, plates, bowls and bells, drums, a reed, a choir, a flock of tones (Tonkori Miniatures) | LV, LG | ✓ (Miniatures stage 2, groups 157 to 163, tested) |
+| A built-in MIDI note generator before an instrument (Ephemeris: polyrhythms from orbits) | LV | ✓ (Miniatures stage 2, group 164, tested) |
 
 ## Arrangement and performance
 
@@ -240,7 +242,8 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | DSD export, DSD64/128/256, DSF and DSDIFF; an untouched DSD clip's bits copied | PX | ✓ (build 58: same SHA-256) |
 | Real-time threads on Core Audio workgroups (MassCore counterpart) | PX | ✓ (nothing more planned; HDX-style DSP hardware is not planned) |
 | 64-bit float summing on every bus and the master | PT, LG | ✓ (build 32, tested) |
-| Precision policy: float buffers; 64-bit filters, feedback, oscillators, counters, convolution and sums, each choice null-tested at −140 dBFS (docs/PRECISION.md) | — | ✓ (13 Dec, self-test group 128) |
+| Precision policy: float buffers; 64-bit filters, feedback, oscillators, counters, convolution and sums, each choice null-tested at −140 dBFS (docs/PRECISION.md) | — | ✓ (13 Dec, self-test group 128); superseded by the 64-bit engine below |
+| 64-bit audio through the whole engine: buffers between processors, faders, sends, returns, buses, the master and every Tonkori processor; 32-bit only at the device and in 32-bit files (docs/PRECISION.md) | PT (mix bus) | ✓ (Build 69, self-test group 193) |
 | A loading image: a pastiche of what makes up Tonkori, the tree mark, credits and the loading steps on the azure display | — | ✓ (13 Dec, self-test group 190) |
 | Sample-rate conversion on import, 140 dB SRC; best sinc for live-resampled clips | PX, SQ | ✓ (build 32, measured) |
 | RME TotalMix FX: record-path check, zero-latency monitoring of armed tracks, control room, session snapshot | — | ✓ (build 32, Global OSC) |
@@ -292,3 +295,4 @@ Source: PT = Pro Tools, LG = Logic Pro, PX = Pyramix, CB = Cubase/Nuendo, LV = A
 | Tools on first letters (S R G T F C A); trim, fade, cut, menu edits on all selected clips | LV | ✓ (owner's fixes, 13 Dec, tested) |
 | About window: the tree, TONKORI, version, credit, copyright and the trademark notice (Tonkori DAW > About Tonkori DAW); trademark owner set once; product names cleared before they enter code (docs/TRADEMARKS.md) | all | ✓ (trademarks, tested: groups 142, 143) |
 | Dry/Wet on every effect, 0 to 100%: the dry signal lined up with the effect's latency, ramped, set in the effect's window and automated as a lane (Automation > Dry/Wet Lanes) or a clip envelope | LV, RP | ✓ (14 Dec, self-test group 144) |
+| Record one track into another: the input menu lists the session's tracks from Pre FX, Post FX or Post Mixer (MIDI from MIDI tracks); loops greyed and refused | LV | ✓ (Build 66, owner, 15 Dec, tested: group 192) |

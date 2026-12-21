@@ -1,6 +1,7 @@
 #pragma once
 // MIDI editor, part 1: shared state, ruler, keyboard, piano roll, velocity / controller lane.
 
+#include "../ui/Motion.h"
 #include <JuceHeader.h>
 #include "midi/MidiTools.h"
 #include "midi/NoteVariation.h"
@@ -133,6 +134,9 @@ namespace tonkori::midiedit
         }
 
         te::MidiList& seq() { return clip->getSequence(); }
+        // Build 63: notes heard from the editor (clicked keys, drawn notes), so the keyboard can show them going down
+        std::array<double, 128> auditionUntil {};
+        std::array<juce::uint8, 128> auditionVelocity {};
         juce::UndoManager* um() { return &edit.getUndoManager(); }
         double grid() const { return mt::grids()[(size_t) juce::jlimit (0, (int) mt::grids().size() - 1, gridIndex)].beats; }
         double contentStart() const { return edit.tempoSequence.toBeats (clip->getPosition().getStartOfSource()).inBeats(); }
@@ -204,6 +208,11 @@ namespace tonkori::midiedit
         /** Plays a note on the clip's track (instrument) briefly. */
         void audition (int pitch, int velocity = 100, int ms = 260)
         {
+            if (pitch >= 0 && pitch < 128)
+            {
+                auditionUntil[(size_t) pitch] = juce::Time::getMillisecondCounterHiRes() * 0.001 + ms * 0.001;
+                auditionVelocity[(size_t) pitch] = (juce::uint8) juce::jlimit (1, 127, velocity);
+            }
             if (auto* t = clip->getAudioTrack())
             {
                 t->injectLiveMidiMessage (juce::MidiMessage::noteOn (1, pitch, (juce::uint8) juce::jlimit (1, 127, velocity)), sourceID);
@@ -248,9 +257,14 @@ namespace tonkori::midiedit
             return std::find (st.begin(), st.end(), pc) != st.end();
         }
 
+        // Build 63: the playhead as drawn this display frame (its glide, ui/Motion.h); below 0 when stopped
+        double drawnPlayhead = -1.0;
+
         double playheadEditBeat() const
         {
-            return edit.tempoSequence.toBeats (edit.getTransport().getPosition()).inBeats();
+            auto& t = edit.getTransport();
+            const auto pos = t.isPlaying() && drawnPlayhead >= 0.0 ? te::TimePosition::fromSeconds (drawnPlayhead) : t.getPosition();
+            return edit.tempoSequence.toBeats (pos).inBeats();
         }
 
     private:
@@ -596,7 +610,48 @@ namespace tonkori::midiedit
         explicit Keyboard (EditorState& st) : s (st)
         {
             setTooltip ("Click a key to hear it. Drag left / right: taller or shorter rows. Double-click: fit the clip's notes.");
+            // Build 63: every display frame, the keys of the notes sounding go down (the clip's notes under the playhead,
+            // its sustain pedal, the notes heard from the editor) and the rest come back up
+            vblank = std::make_unique<juce::VBlankAttachment> (this, [this] (double now) { frame (now); });
         }
+
+        /** The notes sounding now, and the keys' motion stepped by the frame's time. */
+        void frame (double now)
+        {
+            const double dt = lastFrame > 0.0 ? juce::jlimit (0.0, 0.1, now - lastFrame) : 1.0 / 60.0;
+            lastFrame = now;
+            tonkori::ui::motion::Sounding snd;
+            auto& tr = s.edit.getTransport();
+            const bool playing = tr.isPlaying();
+            glide.update (tr.getPosition().inSeconds(), now, playing, 1.0);
+            if (playing && s.clip != nullptr)
+            {
+                const double t = glide.at (now);
+                const auto pos = s.clip->getPosition();
+                if (t >= pos.getStart().inSeconds() && t < pos.getEnd().inSeconds())
+                {
+                    const double editBeat = s.edit.tempoSequence.toBeats (te::TimePosition::fromSeconds (t)).inBeats();
+                    double beat = editBeat - s.contentStart();
+                    if (s.clip->isLooping())
+                    {
+                        const double loopStart = s.clip->getLoopStartBeats().inBeats(), loopLen = s.clip->getLoopLengthBeats().inBeats();
+                        const double fromClipStart = editBeat - s.edit.tempoSequence.toBeats (pos.getStart()).inBeats() + s.clip->getOffsetInBeats().inBeats();
+                        if (loopLen > 0.0) beat = loopStart + std::fmod (juce::jmax (0.0, fromClipStart), loopLen);
+                    }
+                    snd = tonkori::ui::motion::soundingAt (s.seq(), beat);
+                }
+            }
+            const double clock = juce::Time::getMillisecondCounterHiRes() * 0.001;
+            for (size_t p = 0; p < 128; ++p)
+                if (s.auditionUntil[p] > clock) snd.velocity[p] = juce::jmax (snd.velocity[p], s.auditionVelocity[p]);
+            if (heldPitch >= 0 && heldPitch < 128) snd.velocity[(size_t) heldPitch] = juce::jmax (snd.velocity[(size_t) heldPitch], heldVelocity);
+            keys.set (snd.velocity, snd.pedal);
+            const bool wasMoving = keys.moving();
+            keys.step (dt);
+            if (wasMoving || keys.moving()) repaint();
+        }
+
+        double keyDepth (int pitch) const { return keys.depth (pitch); }
 
         static bool isBlack (int p) { const int k = p % 12; return k == 1 || k == 3 || k == 6 || k == 8 || k == 10; }
 
@@ -660,6 +715,7 @@ namespace tonkori::midiedit
                     if (! isBlack (rows[(size_t) i])) continue;
                     relief::raised (g, { 0.0f, y + 0.5f, blackW, rh - 1.0f }, 1.5f, look::ebony(), 0.8f);   // the black keys stand on the white
                 }
+            paintPressedKeys (g, rows, first, W, H, rh, blackW);
             g.setColour (relief::shade (0.95f));
             g.fillRect (W, 0.0f, 1.0f, H);                                          // the joint where the keys meet the rows
         }
@@ -691,6 +747,7 @@ namespace tonkori::midiedit
                     g.drawText (notes::noteName (p), juce::Rectangle<float> (2, y, (float) getWidth() - 8, s.rowH), juce::Justification::centredRight);
                 }
             }
+            paintPressedKeys (g, rows, first, (float) getWidth() - 1.0f, (float) getHeight(), s.rowH, std::round (((float) getWidth() - 1.0f) * 0.60f));
         }
 
         void mouseDown (const juce::MouseEvent& e) override
@@ -702,8 +759,16 @@ namespace tonkori::midiedit
             anchorPitch = i >= 0 && i < (int) rows.size() ? rows[(size_t) i] : s.topPitch;
             anchorY = (float) e.y;
             zooming = false;
-            if (i >= 0 && i < (int) rows.size()) s.audition (rows[(size_t) i], juce::jlimit (30, 127, 40 + e.x * 87 / juce::jmax (1, getWidth())));
+            if (i >= 0 && i < (int) rows.size())
+            {
+                const int vel = juce::jlimit (30, 127, 40 + e.x * 87 / juce::jmax (1, getWidth()));
+                s.audition (rows[(size_t) i], vel);
+                heldPitch = rows[(size_t) i];          // the key stays down while the button is held (Build 63)
+                heldVelocity = (juce::uint8) vel;
+            }
         }
+
+        void mouseUp (const juce::MouseEvent&) override { heldPitch = -1; }
 
         /** Right-click a key: its notes selected (this octave, or every octave), heard, the rows fitted. */
         void showMenu (int pitch)
@@ -736,7 +801,7 @@ namespace tonkori::midiedit
             the pitch under the mouse stays where it is. */
         void mouseDrag (const juce::MouseEvent& e) override
         {
-            if (! zooming && std::abs (e.getDistanceFromDragStartX()) > 3) zooming = true;
+            if (! zooming && std::abs (e.getDistanceFromDragStartX()) > 3) { zooming = true; heldPitch = -1; }
             if (! zooming) return;
             s.rowH = juce::jlimit (5.0f, 40.0f, startRowH * std::exp ((float) e.getDistanceFromDragStartX() * 0.02f));
             // keep the anchor pitch under the mouse
@@ -761,6 +826,71 @@ namespace tonkori::midiedit
         float startRowH = 14.0f, anchorY = 0;
         int anchorPitch = 60;
         bool zooming = false;
+        tonkori::ui::motion::KeyboardMotion keys;
+        int heldPitch = -1;                      // the key held down with the mouse
+        juce::uint8 heldVelocity = 100;
+        tonkori::ui::motion::Glide glide;
+        std::unique_ptr<juce::VBlankAttachment> vblank;
+        double lastFrame = 0.0;
+
+        /** A key going down, seen from above: it pivots at the back (x = 0), so its front sinks most. The top face
+            darkens toward the front as it tilts from the light, the front lip falls away into a gap, the neighbours'
+            sides show a sliver of shadow, and a glow in the key's colour follows the note's velocity. */
+        void paintPressed (juce::Graphics& g, juce::Rectangle<float> key, bool black, double depth, double glow)
+        {
+            if (depth <= 0.001 && glow <= 0.001) return;
+            const float d = (float) juce::jlimit (-0.1, 1.0, depth);
+            const float W = key.getWidth();
+            if (d > 0.0f)
+            {
+                // the tilt: shade rising toward the front edge
+                juce::ColourGradient tilt (juce::Colours::black.withAlpha (0.0f), key.getX() + W * 0.25f, key.getCentreY(),
+                                           juce::Colours::black.withAlpha ((black ? 0.45f : 0.42f) * d), key.getRight(), key.getCentreY(), false);
+                g.setGradientFill (tilt);
+                g.fillRect (key);
+                // the front lip drops away: a dark gap where the key's edge was
+                const float gap = juce::jmin (W * 0.10f, 1.5f + 6.0f * d);
+                g.setColour (juce::Colours::black.withAlpha (0.55f * d));
+                g.fillRect (key.withLeft (key.getRight() - gap));
+                // the neighbours' sides show along the key's length
+                g.setColour (juce::Colours::black.withAlpha (0.40f * d));
+                g.fillRect (key.withHeight (1.0f));
+                g.fillRect (key.withTop (key.getBottom() - 1.0f));
+            }
+            else
+            {
+                // the little settle above rest: a highlight on the front
+                g.setColour (juce::Colours::white.withAlpha (0.25f * -d * 10.0f));
+                g.fillRect (key.withLeft (key.getRight() - 2.0f));
+            }
+            if (glow > 0.001)
+            {
+                const auto c = colours::accent;
+                juce::ColourGradient lit (c.withAlpha (0.0f), key.getX() + W * 0.3f, key.getCentreY(),
+                                          c.withAlpha ((float) (black ? 0.8 : 0.7) * (float) glow), key.getRight(), key.getCentreY(), false);
+                g.setGradientFill (lit);
+                g.fillRect (key.reduced (0.0f, 1.0f));
+            }
+        }
+
+        void paintPressedKeys (juce::Graphics& g, const std::vector<int>& rows, int first, float W, float H, float rh, float blackW)
+        {
+            if (! keys.anyDown() && ! keys.moving()) return;
+            // white keys first, then the black keys over them
+            for (int pass = 0; pass < 2; ++pass)
+                for (int i = first; i < (int) rows.size(); ++i)
+                {
+                    const float y = (float) (i - first) * rh;
+                    if (y > H) break;
+                    const int p = rows[(size_t) i];
+                    const bool black = isBlack (p);
+                    if ((pass == 1) != black) continue;
+                    const double dep = keys.depth (p), gl = keys.glow (p);
+                    if (dep == 0.0 && gl == 0.0) continue;
+                    const auto key = s.fold || ! black ? juce::Rectangle<float> (0.0f, y, W, rh) : juce::Rectangle<float> (0.0f, y + 0.5f, blackW, rh - 1.0f);
+                    paintPressed (g, key, black, dep, gl);
+                }
+        }
     };
 
     //==============================================================================

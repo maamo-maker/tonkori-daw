@@ -82,7 +82,10 @@ namespace tonkori::fx
                 return (right && p.at ("link")->load() < 0.5f) ? p.at ("timeR")->load() : p.at ("time")->load();
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
                 const int mode = (int) p.at ("mode")->load();
@@ -101,7 +104,7 @@ namespace tonkori::fx
                     for (int c = 0; c < ch; ++c)
                     {
                         auto* d = io.getWritePointer (c);
-                        const double x = d[i];
+                        const double x = (double) d[i];
                         const double D = c == 1 ? curR : curL;
                         // integer delays read exactly (sample-accurate alignment); fractional ones interpolate
                         const double delayed = D < 1.0 ? (D <= 0.0 ? x : x * (1.0 - D) + line.read (c, 1.0) * D)
@@ -118,7 +121,7 @@ namespace tonkori::fx
                             default: break;
                         }
                         line.buf[(size_t) c][(size_t) line.pos] = toLine;
-                        d[i] = (float) (x + (wet - x) * mix);
+                        d[i] = (T) (x + (wet - x) * mix);
                     }
                     line.advance();
                 }
@@ -250,7 +253,10 @@ namespace tonkori::fx
                 return p.at ("tz")->load() > 0.5f ? (int) std::round ((p.at ("delay")->load() + p.at ("depth")->load()) * 0.001 * sampleRate) : 0;
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
                 const double r = sampleRate;
@@ -274,7 +280,7 @@ namespace tonkori::fx
                         const double ph = std::fmod (phase + (c % 2 == 1 ? stereo : 0.0), 1.0);
                         const double lfo = tri ? 1.0 - 4.0 * std::abs (ph - 0.5) : std::sin (2.0 * dsp::pi * ph);   // -1..1
                         auto* d = io.getWritePointer (c);
-                        const double x = d[i];
+                        const double x = (double) d[i];
                         double D, ref;
                         if (tz) { D = dryDelay + depth * lfo; ref = dry.push (c, x, dryDelay); }
                         else    { D = base + depth * 0.5 * (lfo + 1.0); ref = x; }
@@ -284,7 +290,7 @@ namespace tonkori::fx
                         fbState[(size_t) c] = wet;
                         // classic: dry + swept copy (notches); through-zero: the swept copy is
                         // subtracted, so the sound cancels completely where the two delays cross
-                        d[i] = (float) (ref * (1.0 - mix * 0.5) + (tz ? -wet : wet) * mix * 0.5);
+                        d[i] = (T) (ref * (1.0 - mix * 0.5) + (tz ? -wet : wet) * mix * 0.5);
                     }
                     line.advance();
                     if (tz) dry.advance();
