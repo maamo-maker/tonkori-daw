@@ -1,4 +1,7 @@
-# Build 71: fixes from testing Builds 69 and 70
+# Build 79: fixes from testing Builds 69 and 70
+
+Prompted as Build 71 (pull requests #76 and #79). The owner, 21 Dec: "call it build 79". The app and the release now
+say Build 79 (they said Build 57 until now).
 
 On 20 Dec the owner tested the Build 69 and 70 release and wrote 23 notes. They became three prompts; this build is
 the first, the fixes. Before it, the owner asked for an audit "for professional use so it needs to be rock solid",
@@ -6,8 +9,7 @@ with the preamps and microphones revised ("some of the knobs are either not resp
 audit (a Claude doc, kept with the owner) measured every Propylaea model, every Lapidary microphone and all 1,243
 controls of the 57 processors. Its findings are fixed here with the prompt's twelve items.
 
-Every fix has its regression test, written first. The app's label stays Build 57: the owner said "no keep it going
-as is".
+Every fix has its regression test, written first.
 
 | Item | Status | Proof |
 | --- | --- | --- |
@@ -33,7 +35,7 @@ as is".
 | 11. An export takes the session's name as it is now, and the title written into the file is the name typed | **Fixed** | Group 200 |
 | 12. Exports getting worse the longer a session is open | **Deferred**: it needs the app open for an hour with exports compared bit for bit, on the Mac (a robot) | |
 | Audit: the robots' steps as a required check | **Deferred**: required checks are set in the repository's settings, which only the owner can change | |
-| Audit: the build number shown in the app | **Deferred**: the owner's word, "keep it going as is" | |
+| Audit: the build number shown in the app | **Fixed**: Build 79, the owner's word ("call it build 79") | The app's About window and the release's name |
 | Audit: sanitizer runs before a release | **Deferred** | |
 
 ## Robots on the build Mac (PR run 323)
