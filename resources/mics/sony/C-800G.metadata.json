@@ -1,0 +1,134 @@
+{
+  "manufacturer_of_source": "sony",
+  "model": "C-800G",
+  "retrieved": "2026-12-15",
+  "source": {
+    "url": "https://cdn1.soniccircus.com/uploads/SSTCM-C-800G.pdf",
+    "document": "Sony C-800G Vacuum Tube Condenser Microphone (2020)",
+    "page": 2,
+    "figure": "Frequency response characteristics (uni-directional and omni-directional)"
+  },
+  "published": {
+    "type": "condenser, vacuum tube (6AU6A)",
+    "patterns": [
+      "cardioid (uni-directional)",
+      "omni"
+    ],
+    "frequency_response_hz": [
+      20,
+      18000
+    ],
+    "sensitivity": "-32.0 dB/Pa uni, -35.0 dB/Pa omni (1 kHz)",
+    "self_noise": "under 18 dB SPL A uni, 21 omni",
+    "max_spl": "131 dB SPL uni, 134 omni (1 kHz, 1 %)",
+    "output_impedance": "100 ohms",
+    "dimensions_mm": {
+      "diameter": 57,
+      "depth": 191,
+      "length": 237
+    },
+    "weight_g": 900
+  },
+  "curves": [
+    {
+      "file": "sony_c800g_frequency_response_cardioid_0deg.csv",
+      "what": "uni-directional, 0 degrees (grey solid)",
+      "method": "vector paths read from the PDF (pdftocairo -svg), converted to Hz and dB by piecewise calibration on the graph's own gridlines (log frequency), checked by drawing the points back onto a 300 to 600 dpi render (tools/mics/digitize/)",
+      "svg_paths": [
+        396
+      ],
+      "x_calibration": "53.5:10,66.0:30,69.3:40,71.77:50,73.92:60,75.69:70,77.21:80,78.5:90,79.64:100,87.43:200,92.01:300,95.29:400,97.76:500,99.87:600,101.64:700,103.02:800,104.42:900,105.58:1000,113.35:2000,117.93:3000,121.22:4000,123.69:5000,125.75:6000,127.57:7000,128.94:8000,130.35:9000,131.53:10000,139.28:20000,143.86:30000,147.15:40000,149.61:50000",
+      "y_calibration": "648.4:10,660.06:0,671.6:-10,683.28:-20,694.8:-30,706.5:-40",
+      "points": 1114
+    },
+    {
+      "file": "sony_c800g_frequency_response_cardioid_90deg.csv",
+      "what": "uni-directional, 90 degrees (short dash)",
+      "method": "vector paths read from the PDF (pdftocairo -svg), converted to Hz and dB by piecewise calibration on the graph's own gridlines (log frequency), checked by drawing the points back onto a 300 to 600 dpi render (tools/mics/digitize/)",
+      "svg_paths": [
+        397
+      ],
+      "x_calibration": "53.5:10,66.0:30,69.3:40,71.77:50,73.92:60,75.69:70,77.21:80,78.5:90,79.64:100,87.43:200,92.01:300,95.29:400,97.76:500,99.87:600,101.64:700,103.02:800,104.42:900,105.58:1000,113.35:2000,117.93:3000,121.22:4000,123.69:5000,125.75:6000,127.57:7000,128.94:8000,130.35:9000,131.53:10000,139.28:20000,143.86:30000,147.15:40000,149.61:50000",
+      "y_calibration": "648.4:10,660.06:0,671.6:-10,683.28:-20,694.8:-30,706.5:-40",
+      "points": 1503
+    },
+    {
+      "file": "sony_c800g_frequency_response_cardioid_180deg.csv",
+      "what": "uni-directional, 180 degrees",
+      "method": "vector paths read from the PDF (pdftocairo -svg), converted to Hz and dB by piecewise calibration on the graph's own gridlines (log frequency), checked by drawing the points back onto a 300 to 600 dpi render (tools/mics/digitize/)",
+      "svg_paths": [
+        398
+      ],
+      "x_calibration": "53.5:10,66.0:30,69.3:40,71.77:50,73.92:60,75.69:70,77.21:80,78.5:90,79.64:100,87.43:200,92.01:300,95.29:400,97.76:500,99.87:600,101.64:700,103.02:800,104.42:900,105.58:1000,113.35:2000,117.93:3000,121.22:4000,123.69:5000,125.75:6000,127.57:7000,128.94:8000,130.35:9000,131.53:10000,139.28:20000,143.86:30000,147.15:40000,149.61:50000",
+      "y_calibration": "648.4:10,660.06:0,671.6:-10,683.28:-20,694.8:-30,706.5:-40",
+      "points": 2108
+    },
+    {
+      "file": "sony_c800g_frequency_response_omni_0deg.csv",
+      "what": "omni-directional, 0 degrees (grey solid)",
+      "method": "vector paths read from the PDF (pdftocairo -svg), converted to Hz and dB by piecewise calibration on the graph's own gridlines (log frequency), checked by drawing the points back onto a 300 to 600 dpi render (tools/mics/digitize/)",
+      "svg_paths": [
+        779
+      ],
+      "x_calibration": "324.31:10,332.17:20,336.81:30,340.02:40,342.52:50,344.54:60,346.32:70,347.88:80,349.19:90,350.55:100,358.26:200,362.78:300,365.98:400,368.61:500,370.62:600,372.41:700,373.83:800,375.12:900,376.2:1000,384.15:2000,388.76:3000,391.97:4000,394.46:5000,396.53:6000,398.3:7000,399.84:8000,401.14:9000,402.45:10000,410.18:20000,414.7:30000",
+      "y_calibration": "643.8:10,656.57:0,669.31:-10,682.07:-20,694.81:-30,707.56:-40",
+      "points": 1101
+    },
+    {
+      "file": "sony_c800g_frequency_response_omni_90deg.csv",
+      "what": "omni-directional, 90 degrees (short dash)",
+      "method": "vector paths read from the PDF (pdftocairo -svg), converted to Hz and dB by piecewise calibration on the graph's own gridlines (log frequency), checked by drawing the points back onto a 300 to 600 dpi render (tools/mics/digitize/)",
+      "svg_paths": [
+        780
+      ],
+      "x_calibration": "324.31:10,332.17:20,336.81:30,340.02:40,342.52:50,344.54:60,346.32:70,347.88:80,349.19:90,350.55:100,358.26:200,362.78:300,365.98:400,368.61:500,370.62:600,372.41:700,373.83:800,375.12:900,376.2:1000,384.15:2000,388.76:3000,391.97:4000,394.46:5000,396.53:6000,398.3:7000,399.84:8000,401.14:9000,402.45:10000,410.18:20000,414.7:30000",
+      "y_calibration": "643.8:10,656.57:0,669.31:-10,682.07:-20,694.81:-30,707.56:-40",
+      "points": 1078
+    },
+    {
+      "file": "sony_c800g_frequency_response_omni_180deg.csv",
+      "what": "omni-directional, 180 degrees (long dash)",
+      "method": "vector paths read from the PDF (pdftocairo -svg), converted to Hz and dB by piecewise calibration on the graph's own gridlines (log frequency), checked by drawing the points back onto a 300 to 600 dpi render (tools/mics/digitize/)",
+      "svg_paths": [
+        781
+      ],
+      "x_calibration": "324.31:10,332.17:20,336.81:30,340.02:40,342.52:50,344.54:60,346.32:70,347.88:80,349.19:90,350.55:100,358.26:200,362.78:300,365.98:400,368.61:500,370.62:600,372.41:700,373.83:800,375.12:900,376.2:1000,384.15:2000,388.76:3000,391.97:4000,394.46:5000,396.53:6000,398.3:7000,399.84:8000,401.14:9000,402.45:10000,410.18:20000,414.7:30000",
+      "y_calibration": "643.8:10,656.57:0,669.31:-10,682.07:-20,694.81:-30,707.56:-40",
+      "points": 1125
+    },
+    {
+      "file": "sony_c800g_polar_cardioid.csv",
+      "what": "uni-directional polar plot at 100 Hz, 1, 3 and 10 kHz (both halves averaged, in 7.5 degree steps, relative to 0 degrees)",
+      "figure": "Directivity characteristics, uni-directional",
+      "page": 2,
+      "method": "vector paths read from the PDF (pdftocairo -svg); radius to dB on the plot's rings",
+      "centre_pt": [
+        229.2,
+        645.7
+      ],
+      "rings_pt": {
+        "-5": 34.35,
+        "-10": 25.6,
+        "-15": 17.0,
+        "-20": 8.4
+      },
+      "scale_note": "The four inner rings are evenly spaced (1.73 pt per dB) and every line meets 0 dB on axis at 43.0 pt; the outer ring (47.9 pt, about +3 dB) is the plot border, though the 0 dB label sits beside it.",
+      "styles": {
+        "100 Hz": "solid",
+        "1 kHz": "dash-dot",
+        "3 kHz": "dash-dot-dot",
+        "10 kHz": "dashed"
+      },
+      "svg_paths": [
+        31,
+        29,
+        32,
+        30
+      ],
+      "points": 93
+    }
+  ],
+  "notes": "The diaphragm size is not published. With the 90 and 180 degree curves published, Lapidary takes the angle from them rather than calculating it. The sheet's polar plot and its response chart disagree behind the microphone (at 1 kHz, 180 degrees: -19.5 dB on the polar, -25.7 dB on the chart); Lapidary follows the chart, and uses the polar plot to test how the angle is drawn between 0, 90 and 180 degrees.",
+  "licence": "Published measurement data (facts) read from the maker's data sheet; the sheet itself is not copied here.",
+  "used_by": "Lapidary (src/fx/mics/MicData.h), through tools/mics/make-curves.py; no maker name appears in the plug-in"
+}

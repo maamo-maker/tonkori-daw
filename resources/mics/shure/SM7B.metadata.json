@@ -1,0 +1,61 @@
+{
+  "manufacturer_of_source": "shure",
+  "model": "SM7B",
+  "retrieved": "2026-12-15",
+  "source": {
+    "url": "https://media.sweetwater.com/store/media/us_pro_sm7b_specsheet.pdf",
+    "document": "Shure SM7B Product Specifications (2009)",
+    "page": 1,
+    "figure": "Frequency Response"
+  },
+  "published": {
+    "type": "dynamic (moving coil)",
+    "pattern": "cardioid",
+    "frequency_response_hz": [
+      50,
+      20000
+    ],
+    "sensitivity": "-59.0 dB re 1 V/Pa (1.12 mV) open circuit at 1 kHz",
+    "impedance": "150 ohms",
+    "switches": "bass roll-off and mid-range emphasis (presence boost)",
+    "weight_g": 765.4
+  },
+  "curves": [
+    {
+      "file": "shure_sm7b_frequency_response_flat.csv",
+      "what": "flat (both switches off)",
+      "method": "vector paths read from the PDF (pdftocairo -svg), converted to Hz and dB by piecewise calibration on the graph's own gridlines (log frequency), checked by drawing the points back onto a 300 to 600 dpi render (tools/mics/digitize/)",
+      "svg_paths": [
+        74
+      ],
+      "x_calibration": "358.8:20,382.3:50,401.0:100,417.0:200,426.6:300,434.2:400,439.9:500,444.5:600,448.4:700,451.8:800,454.7:900,457.4:1000,474.6:2000,484.3:3000,491.9:4000,497.6:5000,502.3:6000,506.0:7000,509.5:8000,512.4:9000,515.0:10000,532.5:20000",
+      "y_calibration": "522.3:20,544.6:10,566.9:0,589.1:-10,611.0:-20",
+      "points": 129
+    },
+    {
+      "file": "shure_sm7b_bass_rolloff_segment.csv",
+      "what": "bass roll-off (the long-dash line, 50 to 384 Hz; above it the flat line)",
+      "method": "vector paths read from the PDF (pdftocairo -svg), converted to Hz and dB by piecewise calibration on the graph's own gridlines (log frequency), checked by drawing the points back onto a 300 to 600 dpi render (tools/mics/digitize/)",
+      "svg_paths": [
+        75
+      ],
+      "x_calibration": "358.8:20,382.3:50,401.0:100,417.0:200,426.6:300,434.2:400,439.9:500,444.5:600,448.4:700,451.8:800,454.7:900,457.4:1000,474.6:2000,484.3:3000,491.9:4000,497.6:5000,502.3:6000,506.0:7000,509.5:8000,512.4:9000,515.0:10000,532.5:20000",
+      "y_calibration": "522.3:20,544.6:10,566.9:0,589.1:-10,611.0:-20",
+      "points": 17
+    },
+    {
+      "file": "shure_sm7b_presence_segment.csv",
+      "what": "presence boost (the short-dash line, 699 Hz to 11.3 kHz; outside it the flat line)",
+      "method": "vector paths read from the PDF (pdftocairo -svg), converted to Hz and dB by piecewise calibration on the graph's own gridlines (log frequency), checked by drawing the points back onto a 300 to 600 dpi render (tools/mics/digitize/)",
+      "svg_paths": [
+        76
+      ],
+      "x_calibration": "358.8:20,382.3:50,401.0:100,417.0:200,426.6:300,434.2:400,439.9:500,444.5:600,448.4:700,451.8:800,454.7:900,457.4:1000,474.6:2000,484.3:3000,491.9:4000,497.6:5000,502.3:6000,506.0:7000,509.5:8000,512.4:9000,515.0:10000,532.5:20000",
+      "y_calibration": "522.3:20,544.6:10,566.9:0,589.1:-10,611.0:-20",
+      "points": 97
+    }
+  ],
+  "notes": "The switch lines are printed only where they leave the flat line; tools/mics/make-curves.py splices each onto the flat line (the joins differ by under 0.2 dB, blended over 1/6 octave). Both switches together are not printed: Lapidary adds the two differences, as two independent filters do. The size and diaphragm are not on this sheet: Lapidary assumes a 191 x 96 mm body and a 28 mm diaphragm.",
+  "licence": "Published measurement data (facts) read from the maker's data sheet; the sheet itself is not copied here.",
+  "used_by": "Lapidary (src/fx/mics/MicData.h), through tools/mics/make-curves.py; no maker name appears in the plug-in"
+}

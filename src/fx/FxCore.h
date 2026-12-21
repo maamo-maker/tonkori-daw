@@ -23,7 +23,14 @@ namespace tonkori::fx
 
     struct Info
     {
+        /** What it is to the host (Miniatures stage 2, the instrument path): an effect (audio in, audio out), an
+            instrument (notes in, audio out) or a note tool (notes in, notes out, before an instrument). */
+        enum class Kind { effect, instrument, noteTool };
+
         juce::String id, name, category, equivalent, blurb;
+        Kind kind = Kind::effect;
+        // An instrument's place in the plug-in library's Instruments menu ("Guitar & Strings" ...); empty for effects.
+        juce::String libraryCategory;
         bool sidechain = false;      // has a key input bus
         bool hasInOut = true;        // shows the input / output gain controls
         int width = 760, height = 420;
@@ -407,7 +414,9 @@ namespace tonkori::fx
             d.version = "1.0";
             d.fileOrIdentifier = idPrefix + info.id;
             d.uniqueId = d.deprecatedUid = (int) (juce::DefaultHashFunctions::generateHash (info.id, 0x7fffffff) | 0x10000000);
-            d.isInstrument = false;
+            d.isInstrument = info.kind == Info::Kind::instrument;
+            if (info.kind == Info::Kind::instrument && info.libraryCategory.isNotEmpty()) d.category = info.libraryCategory;
+            if (info.kind == Info::Kind::noteTool) d.category = "MIDI " + info.category;     // the library's MIDI effects
             d.numInputChannels = 2;
             d.numOutputChannels = 2;
             d.hasSharedContainer = false;
@@ -417,8 +426,12 @@ namespace tonkori::fx
         }
 
         const juce::String getName() const override        { return info.name; }
-        bool acceptsMidi() const override                   { return false; }
-        bool producesMidi() const override                  { return false; }
+        bool acceptsMidi() const override                   { return info.kind != Info::Kind::effect || handsAnswerMidi(); }
+        bool producesMidi() const override                  { return info.kind == Info::Kind::noteTool; }
+        /** A note tool's output is notes and its audio passes untouched: the host gives it no Dry/Wet (patch 0032). */
+        bool isMidiEffect() const override                  { return info.kind == Info::Kind::noteTool; }
+        /** Whether an effect's hands are held by MIDI notes (the Miniatures'). */
+        virtual bool handsAnswerMidi() const                { return false; }
         double getTailLengthSeconds() const override        { return 0.0; }
         int getNumPrograms() override                       { return 1; }
         int getCurrentProgram() override                    { return 0; }
@@ -453,7 +466,7 @@ namespace tonkori::fx
             inGain.setCurrentAndTargetValue (gainNow (inOnParam, inParam));
             outGain.setCurrentAndTargetValue (gainNow (outOnParam, outParam));
             bypassMix.reset (rate, 0.01);
-            bypassMix.setCurrentAndTargetValue (bypassParam->load() > 0.5f ? 1.0f : 0.0f);
+            bypassMix.setCurrentAndTargetValue (bypassParam->load() > 0.5f ? 1.0 : 0.0);
             channelMask = (juce::uint32) (juce::int64) apvts.state.getProperty ("channelMask", (juce::int64) 0xffffffff);
             prepare (rate, blockSize, mainChannels);
             resizeDryDelay();
@@ -464,8 +477,33 @@ namespace tonkori::fx
 
         bool supportsDoublePrecisionProcessing() const override { return processesInDouble(); }
 
-        void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override  { runBlock (buffer, dry); }
-        void processBlock (juce::AudioBuffer<double>& buffer, juce::MidiBuffer&) override { runBlock (buffer, dryD); }
+        void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override
+        {
+            blocks32.fetch_add (1, std::memory_order_relaxed);
+            midiNow = &midi;
+            runBlock (buffer, dry);
+            midiNow = nullptr;
+        }
+        void processBlock (juce::AudioBuffer<double>& buffer, juce::MidiBuffer& midi) override
+        {
+            blocks64.fetch_add (1, std::memory_order_relaxed);
+            midiNow = &midi;
+            runBlock (buffer, dryD);
+            midiNow = nullptr;
+        }
+
+        /** The block's MIDI, while process() runs (audio thread); null otherwise. Events are at their samples. A note
+            tool may change it: what it leaves goes on to the next plug-in. */
+        juce::MidiBuffer* blockMidi() const noexcept { return midiNow; }
+
+        /** Blocks run in each precision (main line, 16 Dec: the self-test's proof that the engine hands every Tonkori
+            processor the 64-bit block and none falls back to 32-bit). */
+        std::atomic<juce::int64> blocks32 { 0 }, blocks64 { 0 };
+
+    private:
+        juce::MidiBuffer* midiNow = nullptr;
+
+    public:
 
         /** The common strip around process(): dry copy, input gain, the processor, output gain,
             inactive channels, bypass crossfade. The same arithmetic in either precision. */
@@ -497,13 +535,14 @@ namespace tonkori::fx
             delayDry (dryBuf, ch, n);
 
             inGain.setTargetValue (gainNow (inOnParam, inParam));
-            if (inGain.isSmoothing() || std::abs (inGain.getTargetValue() - 1.0f) > 1e-6f)
+            // a trim within 1e-6 of unity is unity: the 0.01 dB snap reads 0 dB back as -5.36e-7 dB on the Mac
+            if (inGain.isSmoothing() || std::abs (inGain.getTargetValue() - 1.0) > 1e-6)
                 applyGain (inGain, io, n);
 
             process (io, keyPtr);
 
             outGain.setTargetValue (gainNow (outOnParam, outParam));
-            if (outGain.isSmoothing() || std::abs (outGain.getTargetValue() - 1.0f) > 1e-6f)
+            if (outGain.isSmoothing() || std::abs (outGain.getTargetValue() - 1.0) > 1e-6)
                 applyGain (outGain, io, n);
 
             // inactive channels pass through
@@ -513,16 +552,16 @@ namespace tonkori::fx
                     if ((mask & (1u << (unsigned) juce::jmin (c, 31))) == 0) io.copyFrom (c, 0, dryBuf, c, 0, n);
 
             // bypass: crossfade to the delayed dry signal
-            bypassMix.setTargetValue (bypassParam->load() > 0.5f ? 1.0f : 0.0f);
+            bypassMix.setTargetValue (bypassParam->load() > 0.5f ? 1.0 : 0.0);
             if (bypassMix.isSmoothing() || bypassMix.getTargetValue() > 0.5f)
             {
                 for (int i = 0; i < n; ++i)
                 {
-                    const T b = (T) bypassMix.getNextValue();
+                    const double b = bypassMix.getNextValue();
                     for (int c = 0; c < ch; ++c)
                     {
                         auto* d = io.getWritePointer (c);
-                        d[i] = d[i] * ((T) 1 - b) + dryBuf.getSample (c, i) * b;
+                        d[i] = (T) ((double) d[i] * (1.0 - b) + (double) dryBuf.getSample (c, i) * b);
                     }
                 }
             }
@@ -579,8 +618,9 @@ namespace tonkori::fx
 
     private:
         std::atomic<float>* bypassParam = nullptr, * inParam = nullptr, * outParam = nullptr, * inOnParam = nullptr, * outOnParam = nullptr;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inGain { 1.0f }, outGain { 1.0f };
-        juce::SmoothedValue<float> bypassMix;
+        // the trims and the bypass crossfade ramp in 64-bit (main line, 16 Dec)
+        juce::SmoothedValue<double, juce::ValueSmoothingTypes::Multiplicative> inGain { 1.0 }, outGain { 1.0 };
+        juce::SmoothedValue<double> bypassMix;
         juce::AudioBuffer<float> dry;
         juce::AudioBuffer<double> dryD;
         std::vector<std::vector<double>> dryDelay;           // double: holds either precision exactly
@@ -588,9 +628,9 @@ namespace tonkori::fx
         std::atomic<int> reportedLatency { 0 };              // written on the message thread, compared on the audio thread
         std::atomic<juce::uint32> channelMask { 0xffffffff };
 
-        static float gainNow (std::atomic<float>* on, std::atomic<float>* db)
+        static double gainNow (std::atomic<float>* on, std::atomic<float>* db)
         {
-            return on->load() > 0.5f ? juce::Decibels::decibelsToGain (db->load()) : 1.0f;
+            return on->load() > 0.5f ? juce::Decibels::decibelsToGain ((double) db->load()) : 1.0;
         }
 
         void resizeDryDelay()
@@ -600,18 +640,20 @@ namespace tonkori::fx
             dryDelayPos = 0;
         }
 
+        /** The ramp in 64-bit on samples of either precision. */
         template <typename T>
-        static void applyGain (juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative>& g, juce::AudioBuffer<T>& io, int n)
+        static void applyGain (juce::SmoothedValue<double, juce::ValueSmoothingTypes::Multiplicative>& g, juce::AudioBuffer<T>& io, int n)
         {
-            if constexpr (std::is_same_v<T, float>) g.applyGain (io, n);
-            else
+            if (! g.isSmoothing())
             {
-                if (! g.isSmoothing()) { io.applyGain (0, n, (T) g.getTargetValue()); return; }
-                for (int i = 0; i < n; ++i)
-                {
-                    const T v = (T) g.getNextValue();
-                    for (int c = 0; c < io.getNumChannels(); ++c) io.getWritePointer (c)[i] *= v;
-                }
+                const double v = g.getTargetValue();
+                for (int c = 0; c < io.getNumChannels(); ++c) { auto* d = io.getWritePointer (c); for (int i = 0; i < n; ++i) d[i] = (T) ((double) d[i] * v); }
+                return;
+            }
+            for (int i = 0; i < n; ++i)
+            {
+                const double v = g.getNextValue();
+                for (int c = 0; c < io.getNumChannels(); ++c) { auto& s = io.getWritePointer (c)[i]; s = (T) ((double) s * v); }
             }
         }
 

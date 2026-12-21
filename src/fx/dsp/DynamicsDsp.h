@@ -321,12 +321,13 @@ namespace tonkori::fx::dsp
         int latency() const noexcept { return L + (truePeak ? TruePeak4x::delay() + tpGuard : 0); }
 
         /** Process one frame (all channels) in place. Returns the gain applied (linear). */
-        inline double processFrame (float* const* data, int i) noexcept
+        template<typename SampleType>   // 64-bit frames from the engine (main line, 16 Dec), or 32-bit
+        inline double processFrame (SampleType* const* data, int i) noexcept
         {
             double peak = 0;
             for (int c = 0; c < channels; ++c)
             {
-                const double x = data[c][i];
+                const double x = (double) data[c][i];
                 peak = juce::jmax (peak, truePeak ? tp.push (c, x) : std::abs (x));
             }
             const double target = peak > ceiling ? ceiling / peak : 1.0;
@@ -349,9 +350,9 @@ namespace tonkori::fx::dsp
             const int d = latency();
             for (int c = 0; c < channels; ++c)
             {
-                const float y = (float) (delay.push (c, data[c][i], d) * env);
+                const auto y = (SampleType) (delay.push (c, (double) data[c][i], d) * env);
                 // safety: the scheme cannot overshoot on sample peaks; guard against rounding
-                data[c][i] = juce::jlimit ((float) -ceiling, (float) ceiling, y);
+                data[c][i] = juce::jlimit ((SampleType) -ceiling, (SampleType) ceiling, y);
             }
             delay.advance();
             lastGain = env;

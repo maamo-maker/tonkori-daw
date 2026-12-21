@@ -103,8 +103,8 @@ namespace tonkori::fx
                 c.length = (double) lengthP->load();
                 c.speed = (double) speedP->load();
                 c.mix = (double) mixP->load() * 0.01;
-                c.loop = loopP->load() > 0.5f;
-                c.drift = driftP->load() > 0.5f;
+                c.loop = loopP->load() > 0.5f || midiHolds (0);
+                c.drift = driftP->load() > 0.5f || midiHolds (1);
                 c.seed = seed();
                 c.timeline = -1.0;
                 if (auto* ph = getPlayHead())
@@ -140,8 +140,8 @@ namespace tonkori::fx
             }
             double handActivity (int index) const override
             {
-                if (index == 0) return loopP->load() > 0.5f ? 1.0 : 0.0;
-                if (index == 1) return driftP->load() > 0.5f ? 1.0 : 0.0;
+                if (index == 0) return loopP->load() > 0.5f || midiHolds (0) ? 1.0 : 0.0;
+                if (index == 1) return driftP->load() > 0.5f || midiHolds (1) ? 1.0 : 0.0;
                 return 0.0;
             }
 

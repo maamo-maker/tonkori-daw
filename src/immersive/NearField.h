@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Ambisonics.h"
+#include "../engine/Convolver64.h"
 #include <complex>
 
 /*  Tonkori Immersive, phase 9 extras (after Build 55): near-field compensation (NFC) for higher-order ambisonics.
@@ -115,71 +116,42 @@ namespace tonkori::immersive::ambi::nfc
 
     //==============================================================================
     /** The filters in real time on a set of components (each through its order's filter), in place. Zero-latency
-        convolution (JUCE's), so the latency is the filter's own centre: 512 samples. */
+        convolution, so the latency is the filter's own centre: 512 samples. Main line, 16 Dec: the convolution is
+        Tonkori's own 64-bit one (engine/Convolver64.h) in place of JUCE's, which runs only in 32-bit. */
     class NearField
     {
     public:
         int latency() const { return taps / 2; }
         bool active() const { return ! engines.empty(); }
 
-        /** Off the audio thread. Returns when every filter is in place (JUCE loads them on a thread of its own). */
+        /** Off the audio thread (it allocates). */
         void prepare (const std::vector<int>& acn, double r1, double r2, double rate, int maxBlock)
         {
+            juce::ignoreUnused (maxBlock);
             engines.clear();
             int top = 0;
             for (int a : acn) { int n, m; acnToDegree (a, n, m); top = std::max (top, n); }
             const auto f = filters (top, r1, r2, rate);
-            const juce::dsp::ProcessSpec spec { rate, (juce::uint32) std::max (1, maxBlock), 1 };
-            for (int a : acn)
+            engines.resize (acn.size());
+            for (size_t i = 0; i < acn.size(); ++i)
             {
                 int n, m;
-                acnToDegree (a, n, m);
-                auto e = std::make_unique<juce::dsp::Convolution>();
-                e->prepare (spec);
-                juce::AudioBuffer<float> ir (1, taps);
-                for (int t = 0; t < taps; ++t) ir.setSample (0, t, (float) f[(size_t) n][(size_t) t]);
-                e->loadImpulseResponse (std::move (ir), rate, juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
-                engines.push_back (std::move (e));
+                acnToDegree (acn[i], n, m);
+                engines[i].prepare (f[(size_t) n], 64);
             }
-            // let every engine take its filter in (it does so in process), then start from silence
-            juce::AudioBuffer<float> scratch (1, std::max (1, maxBlock));
-            const auto until = juce::Time::getMillisecondCounterHiRes() + 10000.0;
-            auto loaded = [this] { for (auto& e : engines) if (e->getCurrentIRSize() != taps) return false; return true; };
-            while (! loaded() && juce::Time::getMillisecondCounterHiRes() < until)
-            {
-                for (auto& e : engines)
-                {
-                    scratch.clear();
-                    juce::dsp::AudioBlock<float> block (scratch);
-                    e->process (juce::dsp::ProcessContextReplacing<float> (block));
-                }
-                juce::Thread::sleep (1);
-            }
-            // past any crossfade from the empty filter, then cleared
-            for (int i = 0; i < 64; ++i)
-                for (auto& e : engines)
-                {
-                    scratch.clear();
-                    juce::dsp::AudioBlock<float> block (scratch);
-                    e->process (juce::dsp::ProcessContextReplacing<float> (block));
-                }
-            for (auto& e : engines) e->reset();
         }
 
-        /** `channels[i]` is the i-th component given to prepare. No allocation. */
-        void process (float* const* channels, int numChannels, int numSamples)
+        /** `channels[i]` is the i-th component given to prepare. No allocation; 64-bit arithmetic on either precision. */
+        template <typename SampleType>
+        void process (SampleType* const* channels, int numChannels, int numSamples)
         {
             const int n = std::min (numChannels, (int) engines.size());
-            for (int c = 0; c < n; ++c)
-            {
-                juce::dsp::AudioBlock<float> block (channels + c, 1, (size_t) numSamples);
-                engines[(size_t) c]->process (juce::dsp::ProcessContextReplacing<float> (block));
-            }
+            for (int c = 0; c < n; ++c) engines[(size_t) c].process (channels[c], numSamples);
         }
 
-        void reset() { for (auto& e : engines) e->reset(); }
+        void reset() { for (auto& e : engines) e.reset(); }
 
     private:
-        std::vector<std::unique_ptr<juce::dsp::Convolution>> engines;
+        std::vector<acoustics::Convolver64> engines;
     };
 }
