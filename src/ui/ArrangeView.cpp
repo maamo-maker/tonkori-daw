@@ -27,6 +27,7 @@
 #include "../model/Crossfade.h"
 #include "../model/Routing.h"
 #include "../model/Groups.h"
+#include "../model/RecordFrom.h"
 #include "../model/ParamUndo.h"
 #include "../model/AutoModes.h"
 
@@ -364,7 +365,8 @@ public:
         mon.onClick  = [this] { cycleMonitor(); };
 
         input.setWantsKeyboardFocus (false);
-        input.setTooltip ("Input");
+        input.setComponentID ("header.input");
+        input.setTooltip ("Input: an interface input, a MIDI device, or another track of the session (Pre FX, Post FX or Post Mixer)");
         input.onClick = [this] { showInputMenu(); };
         addAndMakeVisible (input);
 
@@ -414,6 +416,10 @@ public:
         volume.setNormalisableRange (faderlaw::range());             // the same law as the mixer's faders
         volume.setDoubleClickReturnValue (true, 0.0);
         volume.setTooltip ("Volume (double-click: 0 dB)");
+        // the wheel over a header scrolls the tracks, as over the timeline; it never moves the volume or the pan
+        // (fix list, 12 December 2026: scrolling over the headers turned faders down instead of scrolling)
+        volume.setScrollWheelEnabled (false);
+        pan.setScrollWheelEnabled (false);
         // a drag is one undo step (the engine keeps the level outside the undo history: model/ParamUndo.h)
         volume.onDragStart = [this]
         {
@@ -843,6 +849,7 @@ private:
         {
             auto& dev = ins.getFirst()->getInputDevice();
             inName = dev.getAliasOrName();
+            if (const auto fromTrack = tonkori::recordfrom::inputLabel (*track); fromTrack.isNotEmpty()) inName = fromTrack;   // "Bass · Post FX"
             const auto mode = dev.getMonitorMode();
             monOn = mode != te::InputDevice::MonitorMode::off;
             monText = mode == te::InputDevice::MonitorMode::automatic ? "A" : (mode == te::InputDevice::MonitorMode::on ? "I" : "-");
@@ -902,10 +909,13 @@ private:
     void showInputMenu()
     {
         if (! track) return;
+        namespace rf = tonkori::recordfrom;
         juce::PopupMenu m;
         m.addSectionHeader ("Input for " + track->getName());
         m.addItem (1, "No input", true, inputsFor (*track).isEmpty());
-        auto all = vs.edit.getAllInputDevices();
+        juce::Array<te::InputDeviceInstance*> all;
+        for (auto* in : vs.edit.getAllInputDevices())
+            if (! in->getInputDevice().isTrackDevice()) all.add (in);     // tracks are listed below, by name
         int id = 100;
         for (auto* in : all)
         {
@@ -915,17 +925,66 @@ private:
             m.addItem (id++, label, true, in->getTargets().contains (track->itemID));
         }
 
+        // The session's tracks (the owner, 15 Dec: record one track into another, as Ableton's "Audio From"): each
+        // from Pre FX, Post FX or Post Mixer; a MIDI track's input, the other MIDI tracks' MIDI. A track whose sound
+        // this one already reaches is greyed, with the reason (it would be a loop).
+        const auto candidates = rf::candidatesFor (*track);
+        const auto current = rf::currentFor (*track);
+        juce::StringArray sourceIds;
+        if (! candidates.empty())
+        {
+            m.addSectionHeader (rf::isMidiDestination (*track) ? "MIDI from a track" : "Session tracks");
+            for (auto& c : candidates)
+            {
+                const int base = 1000 + sourceIds.size() * 4;
+                sourceIds.add (c.track->itemID.toString());
+                const bool isCurrent = current.source == c.track;
+                if (! c.allowed)
+                {
+                    m.addItem (base, c.track->getName() + " (" + c.why + ")", false, false);
+                    continue;
+                }
+                if (c.midi)
+                {
+                    m.addItem (base, c.track->getName(), true, isCurrent);
+                    continue;
+                }
+                juce::PopupMenu places;
+                for (auto tap : c.taps)
+                    places.addItem (base + 1 + (int) tap, rf::tapName (tap) + "  (" + rf::tapHint (tap) + ")", true,
+                                    isCurrent && ! current.midi && current.tap == tap);
+                m.addSubMenu (c.track->getName(), places, true, std::unique_ptr<juce::Drawable>(), isCurrent);
+            }
+        }
+
         // The devices are found again by name when an item is chosen: the device list can be
-        // rebuilt while the menu is open (a sample-rate or clock change on the interface).
+        // rebuilt while the menu is open (a sample-rate or clock change on the interface). Tracks by their ID.
         juce::StringArray names;
         for (auto* in : all) names.add (in->getInputDevice().getName());
         tonkori::ui::showMenu ("track.input", m, juce::PopupMenu::Options().withTargetComponent (&input),
-                         [safe = juce::Component::SafePointer<TrackHeader> (this), names] (int r)
+                         [safe = juce::Component::SafePointer<TrackHeader> (this), names, sourceIds] (int r)
         {
             if (r == 0 || safe == nullptr || ! safe->track) return;
             auto& vs = safe->vs;
             auto* t = safe->track.get();
             auto* um = &vs.edit.getUndoManager();
+            if (r >= 1000)
+            {
+                const int index = (r - 1000) / 4, place = (r - 1000) % 4;
+                te::AudioTrack* source = nullptr;
+                for (auto* at : te::getAudioTracks (vs.edit))
+                    if (at->itemID.toString() == sourceIds[index]) source = at;
+                if (source == nullptr) return;                   // gone since the menu opened
+                const bool midi = place == 0;
+                const auto tap = place == 2 ? rf::Tap::preFx : (place == 3 ? rf::Tap::postFx : rf::Tap::postMixer);
+                um->beginNewTransaction ("Track input");
+                if (! rf::setSource (*t, *source, tap, midi, um))
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Input",
+                        t->getName() + " can't record " + source->getName() + ": " + source->getName() + " already hears " + t->getName()
+                        + ", so " + t->getName() + " would hear itself.");
+                safe->refresh();
+                return;
+            }
             te::InputDeviceInstance* chosen = nullptr;
             if (r >= 100 && r - 100 < names.size())
             {
@@ -1524,6 +1583,10 @@ public:
     void resized() override { layout(); }
     void paint (juce::Graphics& g) override { material::fill (g, *this, getLocalBounds(), colours::bg, colours::schemeName); }
 
+    /** The wheel over the headers scrolls as it does over the timeline (the canvas handles it). */
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override;
+    void mouseMagnify (const juce::MouseEvent& e, float scale) override;
+
 private:
     ViewState& vs;
     juce::OwnedArray<TrackHeader> headers;
@@ -1613,7 +1676,7 @@ public:
         tri.addTriangle (im - 5, tickBottom - 7, im + 5, tickBottom - 7, im, tickBottom);
         g.fillPath (tri);
 
-        const float ph = vs.timeToX (t.isPlaying() ? t.getPosition() : vs.insertMarker);
+        const float ph = vs.timeToX (t.isPlaying() ? vs.playheadForDrawing() : vs.insertMarker);
         g.setColour (colours::playhead);
         g.fillRect (ph - 0.5f, 12.0f + markerStrip, 1.5f, (float) getHeight() - 12 - markerStrip);
 
@@ -2121,8 +2184,8 @@ private:
             m.addItem ("Fit the session to the window", [this] { vs.runCommand ("Optimize Arrangement Width"); });
             m.addItem ("Zoom to the time selection", hasSel, false, [this] { vs.runCommand ("Zoom to Selection"); });
         }
-        m.addItem ("Zoom in here", [this, x = e.x] { vs.setZoom (vs.pixelsPerSecond * 2.0, x); });
-        m.addItem ("Zoom out here", [this, x = e.x] { vs.setZoom (vs.pixelsPerSecond * 0.5, x); });
+        m.addItem ("Zoom in here", [this, x = e.x] { vs.easeZoom (vs.pixelsPerSecond * 2.0, x); });
+        m.addItem ("Zoom out here", [this, x = e.x] { vs.easeZoom (vs.pixelsPerSecond * 0.5, x); });
         m.addItem (-1, "Tip: drag down in the ruler to zoom in, up to zoom out", false, false);
         m.addSeparator();
         const std::pair<TimeFormat, const char*> formats[] = { { TimeFormat::barsBeats, "Bars and beats" }, { TimeFormat::timecode, "Timecode" },
@@ -2471,7 +2534,7 @@ public:
 
         if (t.isPlaying())
         {
-            const float ph = vs.timeToX (t.getPosition());
+            const float ph = vs.timeToX (vs.playheadForDrawing());
             g.setColour (t.isRecording() ? colours::record : colours::playhead);
             g.fillRect (ph - 0.5f, 0.0f, 1.5f, (float) getHeight());
         }
@@ -4914,6 +4977,24 @@ private:
 };
 
 //==============================================================================
+
+void TrackHeaderList::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    if (auto* av = findParentComponentOfClass<ArrangeView>(); av != nullptr && av->canvas != nullptr)
+    {
+        // as if over the timeline's left edge: vertical scrolls the tracks, horizontal (or Shift) moves in time,
+        // Cmd zooms around the start of the view
+        auto& c = *av->canvas;
+        c.mouseWheelMove (e.getEventRelativeTo (&c).withNewPosition (juce::Point<float> (0.0f, (float) e.getEventRelativeTo (&c).y)), w);
+    }
+}
+
+void TrackHeaderList::mouseMagnify (const juce::MouseEvent& e, float scale)
+{
+    if (auto* av = findParentComponentOfClass<ArrangeView>(); av != nullptr && av->canvas != nullptr)
+        av->canvas->mouseMagnify (e.getEventRelativeTo (av->canvas.get()).withNewPosition (juce::Point<float> (0.0f, 0.0f)), scale);
+}
+
 ArrangeView::ArrangeView (ViewState& v) : vs (v)
 {
     vs.warpAction = [&vs = vs] (te::AudioClipBase& a, int action) { warpAction (vs, a, action); };
@@ -4942,6 +5023,33 @@ ArrangeView::ArrangeView (ViewState& v) : vs (v)
     vs.selection.addChangeListener (this);
     vs.edit.state.addListener (this);
     startTimerHz (30);
+    vblank = std::make_unique<juce::VBlankAttachment> (this, [this] (double now) { playheadFrame (now); });
+}
+
+void ArrangeView::playheadFrame (double now)
+{
+    const double dt = lastFrame > 0.0 ? juce::jlimit (0.0, 0.1, now - lastFrame) : 1.0 / 60.0;
+    lastFrame = now;
+    if (vs.stepEase (dt)) lastPlayX = -1.0f;      // an eased zoom or page turn redraws everything this frame
+    auto& t = vs.edit.getTransport();
+    const bool playing = t.isPlaying() || t.isRecording();
+    playGlide.update (t.getPosition().inSeconds(), now, playing, 1.0);
+    if (! playing || canvas == nullptr || ruler == nullptr)
+    {
+        vs.drawnPlayhead = -1.0;
+        lastPlayX = -1.0f;
+        return;
+    }
+    vs.drawnPlayhead = playGlide.at (now);
+    const float x = vs.timeToX (te::TimePosition::fromSeconds (vs.drawnPlayhead));
+    if (std::abs (x - lastPlayX) < 0.25f) return;
+    auto strip = [] (juce::Component& c, float a, float b)
+    {
+        const int l = (int) std::floor (juce::jmin (a, b)) - 2, r = (int) std::ceil (juce::jmax (a, b)) + 3;
+        c.repaint (l, 0, r - l, c.getHeight());
+    };
+    if (lastPlayX >= 0.0f) { strip (*canvas, lastPlayX, x); strip (*ruler, lastPlayX, x); }
+    lastPlayX = x;
 }
 
 ArrangeView::~ArrangeView()
@@ -5053,11 +5161,8 @@ void ArrangeView::timerCallback()
         if (vs.isFollowing() && canvas->getWidth() > 0)
         {
             const float x = vs.timeToX (t.getPosition());
-            if (x > canvas->getWidth() * 0.92f || x < 0)
-            {
-                vs.viewStart = juce::jmax (0.0, t.getPosition().inSeconds() - (canvas->getWidth() * 0.08) / vs.pixelsPerSecond);
-                vs.changed();
-            }
+            if ((x > canvas->getWidth() * 0.92f || x < 0) && ! vs.ease.active())
+                vs.easeScrollTo (t.getPosition().inSeconds() - (canvas->getWidth() * 0.08) / vs.pixelsPerSecond);   // Build 63: eased
         }
         canvas->repaint();
         ruler->repaint();

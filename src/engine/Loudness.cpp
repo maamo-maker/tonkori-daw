@@ -77,9 +77,9 @@ namespace tonkori::loudness
         energy = 0; count = 0; peak = 0;
     }
 
-    float LoudnessCore::truePeakSample (int ch, float x) noexcept
+    float LoudnessCore::truePeakSample (int ch, double x) noexcept
     {
-        if (factor == 1) return std::abs (x);
+        if (factor == 1) return (float) std::abs (x);
 
         auto& h = history[(size_t) ch];
         auto& pos = histPos[(size_t) ch];

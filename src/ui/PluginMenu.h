@@ -302,7 +302,9 @@ namespace tonkori::ui
             for (auto& fx : tonkori::fx::catalogue())
             {
                 const auto id = fx.info.id;
-                byCategory[fx.info.category].addItem (fx.info.name, [targetNow, insertIndex, id, onAdded]
+                const auto kind = fx.info.kind == tonkori::fx::Info::Kind::instrument ? tp::Kind::instrument
+                                : fx.info.kind == tonkori::fx::Info::Kind::noteTool ? tp::Kind::midiEffect : tp::Kind::effect;
+                byCategory[fx.info.category].addItem (fx.info.name, [targetNow, insertIndex, id, kind, onAdded]
                 {
                     auto [ed, list] = targetNow();
                     if (list == nullptr || ! roomIn (*list)) return;
@@ -314,7 +316,7 @@ namespace tonkori::ui
                     {
                         tonkori::safety::note ("Insert built-in " + d.name);
                         ed->getUndoManager().beginNewTransaction ("Insert " + d.name);
-                        list->insertPlugin (p, insertIndex(), nullptr);
+                        tonkori::plugins::placeInChain (*list, p, kind, insertIndex());
                         p->showWindowExplicitly();
                         if (onAdded) onAdded();
                     }

@@ -81,7 +81,10 @@ namespace tonkori::fx
 
             void prepare (double r, int, int) override { fs = r; phase = 0; sampleCount = 0; }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: rendered in 64-bit
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 const int n = io.getNumSamples(), ch = io.getNumChannels();
                 const bool add = raw ("mode") > 0.5f;
@@ -102,7 +105,7 @@ namespace tonkori::fx
                         if ((ident == 2 && c != 0) || (ident == 3 && c == 0) || (c == 0 && leftOff)) s = 0;
                         if (ident == 4 && c == 1) s = -v;
                         auto* d = io.getWritePointer (c);
-                        d[i] = add ? d[i] + (float) s : (float) s;
+                        d[i] = add ? (T) ((double) d[i] + s) : (T) s;
                     }
                 }
             }
@@ -182,9 +185,13 @@ namespace tonkori::fx
                 ltcEnc.prepare (r);
                 rng.setSeed (1234);
                 scratch.resize (8192);
+                ltcScratch.resize (8192);
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: rendered in 64-bit
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename S> void run (juce::AudioBuffer<S>& io)    // S: the sample type (T is the sweep time below)
             {
                 const int n = io.getNumSamples(), ch = io.getNumChannels();
                 const bool add = raw ("mode") > 0.5f;
@@ -193,6 +200,7 @@ namespace tonkori::fx
                 const double amp = dsp::dbToGain (raw ("level"));
                 const double f = raw ("freq"), dt = f / fs, pw = raw ("width") * 0.01;
                 if ((int) scratch.size() < n) scratch.resize ((size_t) n);
+                if ((int) ltcScratch.size() < n) ltcScratch.resize ((size_t) n);
 
                 if (wave == 8)
                 {
@@ -200,8 +208,10 @@ namespace tonkori::fx
                     double t = 0;
                     ltcTime (*this, playing, t, ltcEnc.fpsRate);
                     ltcEnc.level = (float) amp;
-                    if (playing) ltcEnc.render (scratch.data(), n, t);
-                    else std::fill (scratch.begin(), scratch.begin() + n, 0.0f);
+                    // the timecode encoder writes its two-level signal in 32-bit; carried on in 64-bit
+                    if (playing) ltcEnc.render (ltcScratch.data(), n, t);
+                    else std::fill (ltcScratch.begin(), ltcScratch.begin() + n, 0.0f);
+                    for (int i = 0; i < n; ++i) scratch[(size_t) i] = (double) ltcScratch[(size_t) i];
                 }
                 else
                 {
@@ -247,7 +257,7 @@ namespace tonkori::fx
                             default: break;
                         }
                         // noise level is RMS, tones are peak
-                        scratch[(size_t) i] = (float) (v * amp);
+                        scratch[(size_t) i] = v * amp;
                         phase += dt; if (phase >= 1.0) phase -= 1.0;
                     }
                 }
@@ -256,8 +266,8 @@ namespace tonkori::fx
                 for (int c = 0; c < ch; ++c)
                 {
                     auto* d = io.getWritePointer (c);
-                    const float sg = (inv && c == ch - 1) ? -1.0f : 1.0f;
-                    for (int i = 0; i < n; ++i) d[i] = add ? d[i] + sg * scratch[(size_t) i] : sg * scratch[(size_t) i];
+                    const double sg = (inv && c == ch - 1) ? -1.0 : 1.0;
+                    for (int i = 0; i < n; ++i) d[i] = add ? (S) ((double) d[i] + sg * scratch[(size_t) i]) : (S) (sg * scratch[(size_t) i]);
                 }
             }
 
@@ -319,7 +329,8 @@ namespace tonkori::fx
             std::array<double, 7> pink {};
             juce::Random rng;
             ltc::Encoder ltcEnc;
-            std::vector<float> scratch;
+            std::vector<double> scratch;       // the signal, in 64-bit
+            std::vector<float> ltcScratch;
             bool haveSpare = false; double spare = 0;
 
             double gauss()

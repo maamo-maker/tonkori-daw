@@ -1,0 +1,20 @@
+--- a/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
++++ b/modules/tracktion_engine/plugins/external/tracktion_ExternalPlugin.h
+@@ -230,7 +230,16 @@
+     juce::CachedValue<float> dryWetValue;
+     AutomatableParameter::Ptr dryWetMix;
+     static const juce::Identifier dryWetProperty;
+-    bool hasDryWet()                        { return ! isSynth(); }
++    /** Tonkori: a synth has no Dry/Wet, and nor has a MIDI effect (its output is notes; its audio, if any, passes
++        untouched), so neither shows one in its window, its slot or the automation menu. */
++    bool hasDryWet()
++    {
++        if (isSynth())
++            return false;
++
++        auto pi = getAudioPluginInstance();
++        return pi == nullptr || ! pi->isMidiEffect();
++    }
+ 
+     ActiveNoteList getActiveNotes() const           { return activeNotes; }
+ 

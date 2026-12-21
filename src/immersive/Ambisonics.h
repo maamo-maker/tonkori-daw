@@ -261,7 +261,8 @@ namespace tonkori::immersive::ambi
         double gain (int out, int in) const { return matrixData[(size_t) (out * ins + in)]; }
 
         /** Adds the decoded inputs (inputs() channels) into the 64-bit speaker bus (outputs() channels). No allocation. */
-        void process (const float* const* in, int numSamples, double* const* bus) const
+        template <typename SampleType>   // 64-bit components (main line, 16 Dec) or 32-bit
+        void process (const SampleType* const* in, int numSamples, double* const* bus) const
         {
             for (int o = 0; o < outs; ++o)
             {
@@ -271,7 +272,7 @@ namespace tonkori::immersive::ambi
                 {
                     const double g = row[c];
                     if (g == 0.0) continue;
-                    const float* x = in[c];
+                    const SampleType* x = in[c];
                     for (int i = 0; i < numSamples; ++i) out[i] += g * (double) x[i];
                 }
             }

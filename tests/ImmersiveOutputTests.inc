@@ -308,16 +308,42 @@ namespace immersiveoutputtest
                 te::PluginRenderContext rc (&buf, b * 64, 64, nullptr, 0.0, { te::TimePosition::fromSamples (b * 64, rate), te::TimePosition::fromSamples (b * 64 + 64, rate) }, true, false, false, false);
                 mon->applyToBuffer (rc);
             }
-            const float trim = juce::Decibels::decibelsToGain (-6.0f);
+            // the trim in 64-bit, rounded once (main line, 16 Dec; it was a 32-bit multiply)
+            const double trim = juce::Decibels::decibelsToGain (-6.0);
             bool trimOk = true, delayOk = true, muteOk = true, restOk = true;
             for (int i = 0; i < 256; ++i)
             {
-                trimOk = trimOk && buf.getSample (0, i) == in.getSample (0, i) * trim;
+                trimOk = trimOk && buf.getSample (0, i) == (float) ((double) in.getSample (0, i) * trim);
                 delayOk = delayOk && buf.getSample (1, i) == (i < 10 ? 0.0f : in.getSample (1, i - 10));
                 muteOk = muteOk && buf.getSample (2, i) == 0.0f;
                 for (int c = 3; c < 6; ++c) restOk = restOk && buf.getSample (c, i) == in.getSample (c, i);
             }
             check (trimOk && delayOk && muteOk && restOk, "Immersive monitor: speaker 1 trimmed -6 dB, speaker 2 delayed exactly 10 samples, speaker 3 muted, the rest untouched");
+
+            // the same on the engine's 64-bit block
+            {
+                mon->baseClassDeinitialise();
+                mon->baseClassInitialise (te::PluginInitialisationInfo { te::TimePosition(), rate, 64 });
+                juce::AudioBuffer<double> in64 (6, 256), buf64 (6, 256);
+                for (int c = 0; c < 6; ++c) for (int i = 0; i < 256; ++i) in64.setSample (c, i, (double) in.getSample (c, i) * (1.0 + 1.0e-9 * (i + 1)));
+                buf64.makeCopyOf (in64);
+                for (int b = 0; b < 4; ++b)
+                {
+                    te::PluginRenderContext rc (nullptr, b * 64, 64, nullptr, 0.0, { te::TimePosition::fromSamples (b * 64, rate), te::TimePosition::fromSamples (b * 64 + 64, rate) }, true, false, false, false);
+                    rc.destBufferDouble = &buf64;
+                    mon->applyToBuffer (rc);
+                }
+                bool ok64 = true;
+                for (int i = 0; i < 256; ++i)
+                {
+                    ok64 = ok64 && buf64.getSample (0, i) == in64.getSample (0, i) * trim;
+                    // the delay line still holds the run before's last 10 samples (32-bit ones): they come out first
+                    ok64 = ok64 && buf64.getSample (1, i) == (i < 10 ? (double) in.getSample (1, 246 + i) : in64.getSample (1, i - 10));
+                    ok64 = ok64 && buf64.getSample (2, i) == 0.0;
+                    for (int c = 3; c < 6; ++c) ok64 = ok64 && buf64.getSample (c, i) == in64.getSample (c, i);
+                }
+                check (ok64, "Immersive monitor, 64-bit: the same trim, exact delay, mute and untouched speakers on a 64-bit block, at full precision");
+            }
             mon->setSolo ({ 4 });
             buf = in;
             te::PluginRenderContext rc (&buf, 0, 256, nullptr, 0.0, { te::TimePosition(), te::TimePosition::fromSamples (256, rate) }, true, false, false, false);

@@ -46,12 +46,14 @@ namespace tonkori::immersive::headphones
         int getPair() const { return pair.load(); }
 
         /** Audio thread (the engine's, inside the device callback): the ears for the block just rendered. */
-        void push (const float* l, const float* r, int n)
+        /** The ears, rounded to 32-bit here: the headphone device's own samples (the device edge). */
+        template <typename SampleType>
+        void push (const SampleType* l, const SampleType* r, int n)
         {
             int s1, n1, s2, n2;
             fifo.prepareToWrite (n, s1, n1, s2, n2);
-            if (n1 > 0) { std::copy (l, l + n1, left.data() + s1); std::copy (r, r + n1, right.data() + s1); }
-            if (n2 > 0) { std::copy (l + n1, l + n1 + n2, left.data() + s2); std::copy (r + n1, r + n1 + n2, right.data() + s2); }
+            for (int i = 0; i < n1; ++i) { left[(size_t) (s1 + i)] = (float) l[i]; right[(size_t) (s1 + i)] = (float) r[i]; }
+            for (int i = 0; i < n2; ++i) { left[(size_t) (s2 + i)] = (float) l[n1 + i]; right[(size_t) (s2 + i)] = (float) r[n1 + i]; }
             fifo.finishedWrite (n1 + n2);
             if (n1 + n2 < n) ++dropped;
         }
@@ -195,21 +197,33 @@ namespace tonkori::immersive::headphones
             if (tl.isLocked()) binaural.resetState();
         }
 
+        /** Main line, 16 Dec: reads the graph's 64-bit bus and renders the ears in 64-bit. */
+        bool takesDoubleBuffers() const override { return true; }
+
         void applyToBuffer (const te::PluginRenderContext& rc) override
         {
+            if (rc.destBufferDouble != nullptr) listen (rc, *rc.destBufferDouble);
+            else if (rc.destBuffer != nullptr)  listen (rc, *rc.destBuffer);
+        }
+
+        template <typename T>
+        void listen (const te::PluginRenderContext& rc, const juce::AudioBuffer<T>& bus)
+        {
             // the bus is read, never written: the speakers play as without the headphones
-            if (rc.destBuffer == nullptr || rc.bufferNumSamples <= 0 || rc.isRendering || output.getPair() < 0) return;
+            if (rc.bufferNumSamples <= 0 || rc.isRendering || output.getPair() < 0) return;
             const juce::SpinLock::ScopedTryLockType tl (processLock);
             if (! tl.isLocked() || preparedChannels <= 0) return;
-            const auto& bus = *rc.destBuffer;
             const int n = preparedChannels;
             for (int done = 0; done < rc.bufferNumSamples; done += preparedBlock)
             {
                 const int len = std::min (preparedBlock, rc.bufferNumSamples - done);
                 for (int c = 0; c < n; ++c)
-                    if (c < bus.getNumChannels()) scratch.copyFrom (c, 0, bus, c, rc.bufferStartSample + done, len);
-                    else scratch.clear (c, 0, len);
-                juce::AudioBuffer<float> view (scratch.getArrayOfWritePointers(), n, len);
+                {
+                    double* dst = scratch.getWritePointer (c);
+                    if (c < bus.getNumChannels()) { const T* src = bus.getReadPointer (c, rc.bufferStartSample + done); for (int i = 0; i < len; ++i) dst[i] = (double) src[i]; }
+                    else std::fill (dst, dst + len, 0.0);
+                }
+                juce::AudioBuffer<double> view (scratch.getArrayOfWritePointers(), n, len);
                 binaural.process (view, nullptr);
                 output.push (view.getReadPointer (0), view.getReadPointer (std::min (1, n - 1)), len);
             }
@@ -221,7 +235,7 @@ namespace tonkori::immersive::headphones
         Output output;
         bool registered = false;
         juce::SpinLock processLock;
-        juce::AudioBuffer<float> scratch;
+        juce::AudioBuffer<double> scratch;     // the bus's copy, in 64-bit
         double preparedRate = 0;
         int preparedChannels = 0, preparedBlock = 0;
         juce::String preparedLayout;

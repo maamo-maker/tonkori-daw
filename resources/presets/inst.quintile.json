@@ -1,0 +1,240 @@
+{
+  "plugin": "inst.quintile",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Parlour Strings",
+      "category": "Starting Points",
+      "description": "Rings 4 s at C3. A thumb a third of the way to the bridge, the body half open, the open strings answering quietly.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "plucked",
+        "warm"
+      ],
+      "values": {
+        "body": 45,
+        "pluck": 35,
+        "decay": 4.0,
+        "sympathy": 30,
+        "tuning": 0,
+        "key": 0
+      }
+    },
+    {
+      "name": "Thumb at the Middle",
+      "category": "Guitars",
+      "description": "Rings 5 s at C3. Plucked at the middle with the thumb, so no even harmonics: round and hollow.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "round",
+        "hollow"
+      ],
+      "values": {
+        "body": 50,
+        "pluck": 0,
+        "decay": 5.0,
+        "sympathy": 25,
+        "tuning": 0,
+        "key": 0
+      }
+    },
+    {
+      "name": "Bright Nail",
+      "category": "Guitars",
+      "description": "Rings 3 s at C3. A nail by the bridge: every harmonic, a bright edge on each note.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "bright",
+        "nail"
+      ],
+      "values": {
+        "body": 30,
+        "pluck": 90,
+        "decay": 3.0,
+        "sympathy": 20,
+        "tuning": 0,
+        "key": 0
+      }
+    },
+    {
+      "name": "Short and Dry",
+      "category": "Guitars",
+      "description": "Rings 0.8 s at C3. No open strings and little body: each note stops soon after it starts.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "short",
+        "dry"
+      ],
+      "values": {
+        "body": 15,
+        "pluck": 50,
+        "decay": 0.8,
+        "sympathy": 0,
+        "tuning": 0,
+        "key": 0
+      }
+    },
+    {
+      "name": "Long Sustain",
+      "category": "Creative",
+      "description": "Rings 12 s at C3. Held notes bloom and fade slowly; the open strings join in.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "sustain",
+        "ambient"
+      ],
+      "values": {
+        "body": 50,
+        "pluck": 40,
+        "decay": 12.0,
+        "sympathy": 40,
+        "tuning": 0,
+        "key": 0
+      }
+    },
+    {
+      "name": "Drone Garden",
+      "category": "Creative",
+      "description": "Rings 8 s at C3. The open strings in open G ring loudly under every note that shares a partial with them.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "drone",
+        "sympathetic"
+      ],
+      "values": {
+        "body": 40,
+        "pluck": 40,
+        "decay": 8.0,
+        "sympathy": 85,
+        "tuning": 0,
+        "key": 0
+      }
+    },
+    {
+      "name": "Sawmill",
+      "category": "Creative",
+      "description": "Rings 6 s at C3. The open strings in the sawmill tuning (g D G C D): no third, a modal hum under the melody.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "modal",
+        "drone"
+      ],
+      "values": {
+        "body": 45,
+        "pluck": 45,
+        "decay": 6.0,
+        "sympathy": 60,
+        "tuning": 2,
+        "key": 0
+      }
+    },
+    {
+      "name": "Open D Ring",
+      "category": "Creative",
+      "description": "Rings 6 s at C3. The open strings in open D (a D F# A D): play in D and they answer.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "open D",
+        "drone"
+      ],
+      "values": {
+        "body": 45,
+        "pluck": 45,
+        "decay": 6.0,
+        "sympathy": 60,
+        "tuning": 3,
+        "key": 0
+      }
+    },
+    {
+      "name": "C Tuning",
+      "category": "Guitars",
+      "description": "Rings 5 s at C3. The open strings in C tuning (g C G B D): play in C and G.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "C",
+        "drone"
+      ],
+      "values": {
+        "body": 45,
+        "pluck": 40,
+        "decay": 5.0,
+        "sympathy": 50,
+        "tuning": 1,
+        "key": 0
+      }
+    },
+    {
+      "name": "Body Heavy",
+      "category": "Guitars",
+      "description": "Rings 3 s at C3. Through the body in full: the air mode and the top swell the low notes.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "body",
+        "boomy"
+      ],
+      "values": {
+        "body": 100,
+        "pluck": 35,
+        "decay": 3.0,
+        "sympathy": 20,
+        "tuning": 0,
+        "key": 0
+      }
+    },
+    {
+      "name": "Harp Glow",
+      "category": "Strings & Orchestral",
+      "description": "Rings 9 s at C3. A soft pluck near the middle, long and even, with a halo from the open strings.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "harp",
+        "halo"
+      ],
+      "values": {
+        "body": 35,
+        "pluck": 15,
+        "decay": 9.0,
+        "sympathy": 50,
+        "tuning": 0,
+        "key": 0
+      }
+    },
+    {
+      "name": "Plucked Bass",
+      "category": "Bass",
+      "description": "Rings 2 s at C3. A thumb near the middle and plenty of body for the low strings.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "bass",
+        "thumb"
+      ],
+      "values": {
+        "body": 70,
+        "pluck": 20,
+        "decay": 2.0,
+        "sympathy": 10,
+        "tuning": 0,
+        "key": 0
+      }
+    },
+    {
+      "name": "Open Strings in A",
+      "category": "Creative",
+      "description": "Rings 6 s at C3. Open G raised by 2 semitones: the open strings sit in A.",
+      "basis": "Digital waveguide strings (Karplus and Strong, 1983; Jaffe and Smith, 1983); open tunings of the five-string banjo; Tonkori's original set",
+      "tags": [
+        "A",
+        "drone"
+      ],
+      "values": {
+        "body": 45,
+        "pluck": 40,
+        "decay": 6.0,
+        "sympathy": 60,
+        "tuning": 0,
+        "key": 2
+      }
+    }
+  ]
+}

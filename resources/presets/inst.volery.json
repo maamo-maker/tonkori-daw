@@ -1,0 +1,229 @@
+{
+  "plugin": "inst.volery",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Gathering Flock",
+      "category": "Starting Points",
+      "description": "16 tones a note. Drawn toward the note, never quite on it: a shimmer around it.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "flock"
+      ],
+      "values": {
+        "flock": 16,
+        "pull": 60,
+        "scatter": 40,
+        "wind": 30,
+        "attack": 40,
+        "release": 400
+      }
+    },
+    {
+      "name": "Sixty-Four in Unison",
+      "category": "Keys & Synths",
+      "description": "64 tones a note. Pull at full: every tone lands on the note within two seconds.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "unison"
+      ],
+      "values": {
+        "flock": 64,
+        "pull": 100,
+        "scatter": 40,
+        "wind": 30,
+        "attack": 40,
+        "release": 400
+      }
+    },
+    {
+      "name": "Loose Cloud",
+      "category": "Creative",
+      "description": "32 tones a note. No pull at all: the tones spread wide around the note and drift.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "cloud"
+      ],
+      "values": {
+        "flock": 32,
+        "pull": 0,
+        "scatter": 60,
+        "wind": 40,
+        "attack": 40,
+        "release": 400
+      }
+    },
+    {
+      "name": "Small Murmuration",
+      "category": "Creative",
+      "description": "24 tones a note. A middling pull, plenty of room between them, a steady breeze.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "murmuration"
+      ],
+      "values": {
+        "flock": 24,
+        "pull": 45,
+        "scatter": 60,
+        "wind": 50,
+        "attack": 40,
+        "release": 400
+      }
+    },
+    {
+      "name": "Single Bird",
+      "category": "Keys & Synths",
+      "description": "1 tone a note. One tone, on the note, moved only by the wind.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "single"
+      ],
+      "values": {
+        "flock": 1,
+        "pull": 60,
+        "scatter": 0,
+        "wind": 40,
+        "attack": 40,
+        "release": 400
+      }
+    },
+    {
+      "name": "Pair",
+      "category": "Keys & Synths",
+      "description": "2 tones a note. Two tones, close, beating slowly against each other.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "pair",
+        "beat"
+      ],
+      "values": {
+        "flock": 2,
+        "pull": 70,
+        "scatter": 20,
+        "wind": 20,
+        "attack": 40,
+        "release": 400
+      }
+    },
+    {
+      "name": "Windy Field",
+      "category": "Creative",
+      "description": "40 tones a note. A loose flock blown about by a strong wind.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "wind"
+      ],
+      "values": {
+        "flock": 40,
+        "pull": 30,
+        "scatter": 30,
+        "wind": 100,
+        "attack": 40,
+        "release": 400
+      }
+    },
+    {
+      "name": "Tight Choir",
+      "category": "Keys & Synths",
+      "description": "12 tones a note. Pulled close, little room between them, almost still.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "tight"
+      ],
+      "values": {
+        "flock": 12,
+        "pull": 90,
+        "scatter": 20,
+        "wind": 10,
+        "attack": 40,
+        "release": 400
+      }
+    },
+    {
+      "name": "Wide Scatter",
+      "category": "Creative",
+      "description": "48 tones a note. Plenty of room between every tone: a broad, open chord-like cloud.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "wide"
+      ],
+      "values": {
+        "flock": 48,
+        "pull": 40,
+        "scatter": 100,
+        "wind": 30,
+        "attack": 40,
+        "release": 400
+      }
+    },
+    {
+      "name": "Slow Swell",
+      "category": "Creative",
+      "description": "24 tones a note. A flock that rises in over a second and a half.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "swell",
+        "slow"
+      ],
+      "values": {
+        "flock": 24,
+        "pull": 70,
+        "scatter": 40,
+        "wind": 30,
+        "attack": 1500,
+        "release": 1200
+      }
+    },
+    {
+      "name": "Short Chirps",
+      "category": "Creative",
+      "description": "8 tones a note. Quick to speak and quick to go: short bright flocks.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "short"
+      ],
+      "values": {
+        "flock": 8,
+        "pull": 60,
+        "scatter": 50,
+        "wind": 20,
+        "attack": 3,
+        "release": 80
+      }
+    },
+    {
+      "name": "Still Air",
+      "category": "Keys & Synths",
+      "description": "32 tones a note. No wind: the flock settles and stays where its room puts it.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "still"
+      ],
+      "values": {
+        "flock": 32,
+        "pull": 50,
+        "scatter": 50,
+        "wind": 0,
+        "attack": 40,
+        "release": 400
+      }
+    },
+    {
+      "name": "Restless",
+      "category": "Creative",
+      "description": "64 tones a note. Many tones, little pull, much room and wind: never settled.",
+      "basis": "Small tones flocking in pitch and place (after Reynolds's flocking model, 1987); Tonkori's original set",
+      "tags": [
+        "restless"
+      ],
+      "values": {
+        "flock": 64,
+        "pull": 20,
+        "scatter": 80,
+        "wind": 90,
+        "attack": 40,
+        "release": 400
+      }
+    }
+  ]
+}
