@@ -293,7 +293,7 @@ jobs:
       - name: Robot tests on this Mac (every File menu function; every menu command and the mixer while playing; 3 minutes of random editing while playing; a plug-in in a process of its own, the app as its helper; the File menu again with freed memory scribbled)
         # Reported in robot.txt on the release; not yet a gate (first runs on the build Mac).
         continue-on-error: true
-        timeout-minutes: 60
+        timeout-minutes: 75                                     # the robots' own limits below add up to under 75 minutes of real runs
         run: |
           APP="$RUNNER_TEMP/app/Tonkori DAW.app"                # the app the self-tests job built and packaged
           BIN="$APP/Contents/MacOS/Tonkori DAW"
@@ -316,7 +316,9 @@ jobs:
           }
           set +e
           run_robot fm 480 --robot filemenu dir="$RUNNER_TEMP/robot-fm"; FM=$?
-          run_robot menus 1200 --robot menus dir="$RUNNER_TEMP/robot-menus"; MN=$?
+          # 30 minutes: run 316 stopped it at 1,220 s, at step 1,437 of 1,463, with no report (it was 907 s in run 285;
+          # Freeze's 200 freezes and unfreezes while playing and the steps merged since then came in)
+          run_robot menus 1800 --robot menus dir="$RUNNER_TEMP/robot-menus"; MN=$?
           run_robot chaos 540 --robot chaos seconds=180 seed=${{ github.run_number }} dir="$RUNNER_TEMP/robot-chaos"; CH=$?
           # a plug-in in a process of its own: the app starts itself a second time as the helper (a Tonkori Limiter, then
           # Apple's AULowpass): its sound, its window, its keys, a crash, a hang, a session saved and opened
