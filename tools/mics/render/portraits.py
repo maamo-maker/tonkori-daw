@@ -93,6 +93,99 @@ def flat_dynamic(m, L, W, T, body_m, name):
     text(name, 0.006, (0, -T / 2 - 0.0005, zc - 0.03), (math.pi / 2, 0, 0), m.ink_lt, spacing=1.4)
     return top + 0.045
 
+def slim_ribbon(m, L, D, body_m, name):
+    """Build 68. A slim end-fire ribbon (published length and width): a glassy body, a long domed wire head open on both
+    faces for the figure-8, on a clip."""
+    r = D / 2
+    z = mics.stand(0, 0, 0, 0.1, m, r=0.007)
+    bpy.ops.mesh.primitive_torus_add(major_radius=r + 0.003, minor_radius=0.0022, location=(0, 0, z + 0.02))
+    smooth(assign(bpy.context.object, m.black), 0)
+    body_h = L * 0.48
+    cyl(r, body_h, z, body_m, bevel=0.0008)
+    plate_on_cylinder(r, z + body_h * 0.55, min(0.014, D * 0.9), 0.0055, m.nickel, m.ink, name)
+    head = z + body_h
+    ring_knurl(r + 0.0006, 0.004, head, m.nickel, teeth=120)
+    head_h = L - body_h - r * 0.8 - 0.004
+    cyl(r * 0.9, head_h, head + 0.004, m.silk)
+    grille_shell(r + 0.0004, head_h, head + 0.004, r * 0.8, m.wire_n, around=96, pitch=0.0011)
+    for side in (-1, 1):                                                  # the ribbon's two open faces
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, side * (r * 0.92), head + 0.004 + head_h * 0.5))
+        w = bpy.context.object; w.scale = (r * 0.62, 0.0008, head_h * 0.86); assign(w, m.black)
+    return head + 0.004 + head_h + r * 0.8
+
+def slim_dynamic(m, L, D, body_m, name):
+    """Build 68. A hand-held dynamic (published length and widest diameter): a tapered handle, a ribbed waist and a
+    domed wire head, on a clip."""
+    r = D / 2
+    z = mics.stand(0, 0, 0, 0.1, m, r=0.007)
+    bpy.ops.mesh.primitive_torus_add(major_radius=r * 0.7 + 0.003, minor_radius=0.0022, location=(0, 0, z + 0.03))
+    smooth(assign(bpy.context.object, m.black), 0)
+    handle = L * 0.62
+    bpy.ops.mesh.primitive_cone_add(vertices=128, radius1=r * 0.62, radius2=r * 0.82, depth=handle, location=(0, 0, z + handle / 2))
+    smooth(assign(bpy.context.object, body_m), 0.0008)
+    text(name, 0.0042, (0, -r * 0.74, z + handle * 0.55), (math.pi / 2, 0, 0), m.ink_lt, spacing=1.3)
+    w = z + handle
+    for k in range(5):                                                    # the ribbed waist
+        cyl(r * 0.86, 0.0018, w + k * 0.0032, m.nickel if k % 2 == 0 else m.black, bevel=0.0003)
+    head = w + 0.016
+    head_h = L - handle - 0.016 - r * 0.75
+    cyl(r * 0.94, head_h, head, m.silk)
+    grille_shell(r, head_h, head, r * 0.75, m.wire_n, around=110, pitch=0.0012)
+    return head + head_h + r * 0.75
+
+def round_pressure(m, D, body_m, name):
+    """Build 68. A non-directional pressure microphone (published head diameter): a round enamelled housing with a
+    perforated chrome front and a chrome band, on a ball-and-socket joint."""
+    r = D / 2
+    z = mics.stand(0, 0, 0, 0.07, m)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=0.009, location=(0, 0, z + 0.006))
+    smooth(assign(bpy.context.object, m.chrome), 0)
+    cyl(0.0055, 0.02, z + 0.012, m.steel, bevel=0.0004)
+    zc = z + 0.03 + r * 0.95
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=128, ring_count=64, radius=r, location=(0, 0, zc))
+    h = bpy.context.object; h.scale = (1, 0.72, 1); smooth(assign(h, body_m), 0)
+    bpy.ops.mesh.primitive_torus_add(major_radius=r * 0.86, minor_radius=0.0028, location=(0, -r * 0.37, zc), rotation=(math.pi / 2, 0, 0))
+    smooth(assign(bpy.context.object, m.chrome), 0)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=128, radius=r * 0.84, depth=0.003, location=(0, -r * 0.37, zc), rotation=(math.pi / 2, 0, 0))
+    smooth(assign(bpy.context.object, m.silk), 0)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=48, radius=r * 0.84, location=(0, -r * 0.33, zc))
+    g = bpy.context.object; g.scale = (1, 0.22, 1); assign(g, m.wire_n)
+    wf = g.modifiers.new("wire", 'WIREFRAME'); wf.thickness = 0.00045
+    text(name, 0.0045, (0, -r * 0.62, zc - r * 0.93), (math.pi / 2, 0, 0), m.ink_lt, spacing=1.4)
+    return zc + r
+
+def flat_condenser(m, L, W, T, body_m, name):
+    """Build 68. A flat-sided large-diaphragm (published height, width and depth): a rounded slab body, its upper part a
+    wire window over silk, a switch plate with two slide switches below it, on a yoke."""
+    z = mics.stand(0, 0, 0, 0.03, m)
+    for dx in (-(W / 2 + 0.006), W / 2 + 0.006):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(dx, 0, z + 0.05)); a = bpy.context.object
+        a.scale = (0.005, 0.012, 0.1); smooth(assign(a, m.graphite), 0.0015)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.008, depth=0.007, location=(dx * 1.12, 0, z + 0.07), rotation=(0, math.pi / 2, 0))
+        smooth(assign(bpy.context.object, m.steel), 0.0006)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, z + 0.003)); f = bpy.context.object; f.scale = (W + 0.024, 0.012, 0.006); smooth(assign(f, m.graphite), 0.0015)
+    lower = L * 0.56
+    zb = z + 0.02 + lower / 2
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, zb)); b = bpy.context.object
+    b.scale = (W, T, lower); smooth(assign(b, body_m), 0.008)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -T / 2 - 0.0003, zb + lower * 0.22)); sp = bpy.context.object
+    sp.scale = (W * 0.6, 0.001, 0.022); smooth(assign(sp, m.black), 0.0008)
+    for dx in (-W * 0.15, W * 0.15):                                       # two slide switches
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(dx, -T / 2 - 0.0012, zb + lower * 0.22)); k = bpy.context.object
+        k.scale = (0.006, 0.002, 0.004); smooth(assign(k, m.nickel), 0.0006)
+    text(name, 0.0058, (0, -T / 2 - 0.0005, zb - lower * 0.18), (math.pi / 2, 0, 0), m.ink_lt, spacing=1.4)
+    top = z + 0.02 + lower
+    upper = L - lower - 0.02
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, top + upper / 2)); g = bpy.context.object
+    g.scale = (W * 0.98, T * 0.98, upper); smooth(assign(g, m.silk), 0.008)
+    for k in range(22):                                                    # the wire window, both faces
+        for side in (-1, 1):
+            bpy.ops.mesh.primitive_cube_add(size=1, location=(0, side * (T * 0.49 + 0.0004), top + 0.004 + k * (upper - 0.008) / 21))
+            l = bpy.context.object; l.scale = (W * 0.92, 0.001, 0.0011); smooth(assign(l, m.nickel), 0.0003)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, top + upper + 0.002)); c = bpy.context.object
+    c.scale = (W, T, 0.004); smooth(assign(c, body_m), 0.0015)
+    return top + upper + 0.004
+
 def reference(m):
     """A measurement capsule: a slim matte tube with a fine tip."""
     z = mics.stand(0, 0, 0, 0.16, m, r=0.006)
@@ -121,6 +214,13 @@ def build(model, out, res=(520, 720), samples=64):
     elif model == "beryl":     top = sdc(m, 0.122, 0.025, F("beryl", (0.42, 0.66, 0.68), rough=0.3), "BERYL", three_heads=True)
     elif model == "zircon":    top = sdc(m, 0.120, 0.018, F("zircon", (0.55, 0.56, 0.58), rough=0.22), "ZIRCON")
     elif model == "slate":     top = flat_dynamic(m, 0.172, 0.0385, 0.025, F("slate", (0.18, 0.19, 0.2), rough=0.6, metal=0.3, aniso=0.0), "SLATE")
+    # Build 68: the classics (Amber and Basalt are the lineup's own bodies; the rest drawn to their sheets' sizes)
+    elif model == "amber":     top = mics.amber(0, 0, 0, m)
+    elif model == "basalt":    top = mics.basalt(0, 0, 0, m)
+    elif model == "obsidian":  top = slim_ribbon(m, 0.158, 0.025, F("obsidian", (0.035, 0.035, 0.04), rough=0.38, metal=0.6, aniso=0.2), "OBSIDIAN")
+    elif model == "granite":   top = slim_dynamic(m, 0.157, 0.032, F("granite", (0.30, 0.30, 0.31), rough=0.45, metal=0.5, aniso=0.1), "GRANITE")
+    elif model == "galena":    top = round_pressure(m, 0.073, F("galena", (0.32, 0.29, 0.26), rough=0.38, metal=0.45, aniso=0.15), "GALENA")
+    elif model == "graphite":  top = flat_condenser(m, 0.214, 0.078, 0.046, m.graphite, "GRAPHITE")
     else:                      top = reference(m)
     # light: a soft key high left, a cool rim behind, a little warm fill
     def area(name, loc, rot, size, power, col, sy=None):

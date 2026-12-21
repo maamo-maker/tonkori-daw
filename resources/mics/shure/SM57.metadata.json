@@ -1,0 +1,42 @@
+{
+  "manufacturer_of_source": "shure",
+  "model": "SM57",
+  "retrieved": "2026-12-15",
+  "source": {
+    "url": "https://collegeofsanmateo.edu/theatre/docs/sm57_specsheet.pdf",
+    "document": "Shure SM57 Datasheet (2010)",
+    "page": 1,
+    "figure": "Frequency Response"
+  },
+  "published": {
+    "type": "dynamic (moving coil)",
+    "pattern": "cardioid",
+    "frequency_response_hz": [
+      40,
+      15000
+    ],
+    "sensitivity": "-56.0 dBV/Pa (1.6 mV) open circuit at 1 kHz",
+    "impedance": "150 ohms rated (310 actual)",
+    "dimensions_mm": {
+      "length": 157,
+      "width": 32
+    },
+    "weight_g": 284
+  },
+  "curves": [
+    {
+      "file": "shure_sm57_frequency_response_cardioid.csv",
+      "what": "on axis",
+      "method": "vector paths read from the PDF (pdftocairo -svg), converted to Hz and dB by piecewise calibration on the graph's own gridlines (log frequency), checked by drawing the points back onto a 300 to 600 dpi render (tools/mics/digitize/)",
+      "svg_paths": [
+        243
+      ],
+      "x_calibration": "409.3:100,515.7:10000 (gridlines also at 372.1 = 20, 393.2 = 50, 462.5 = 1000, 531.7 = 20000 Hz)",
+      "y_calibration": "560.2:0,542.4:10",
+      "points": 168
+    }
+  ],
+  "notes": "The diaphragm size is not published; Lapidary assumes 25 mm for the calculated off-axis colour.",
+  "licence": "Published measurement data (facts) read from the maker's data sheet; the sheet itself is not copied here.",
+  "used_by": "Lapidary (src/fx/mics/MicData.h), through tools/mics/make-curves.py; no maker name appears in the plug-in"
+}

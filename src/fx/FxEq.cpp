@@ -33,7 +33,10 @@ namespace tonkori::fx
 
             void prepare (double r, int, int ch) override { engine.prepare (r, ch); }
             void resetState() override { engine.reset(); }
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 engine.process (io);
                 spectrum.push (io, io.getNumChannels());

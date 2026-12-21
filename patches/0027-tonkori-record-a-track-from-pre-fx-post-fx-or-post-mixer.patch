@@ -1,0 +1,109 @@
+diff --git a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+index 4b49d3c..50a55e1 100644
+--- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+@@ -82,6 +82,19 @@ namespace
+         return static_cast<int> (hash (waveMagicNum, trackItemID.getRawID()));
+     }
+ 
++    /** Tonkori: where another track records this one from, as Ableton's Pre FX, Post FX and Post Mixer: the track's
++        "tkRecordTap" property. 1: as it plays, before its plug-ins; 2: after its plug-ins, just before its first fader
++        (a VCA's gain stage, else its own); 0 or none: after everything (fader, pan and mute), as the engine always did. */
++    int getRecordTap (const AudioTrack& at, const CreateNodeParams& params)
++    {
++        if (params.forRendering || ! at.getWaveInputDevice().isEnabled())
++            return 0;
++
++        static const juce::Identifier tapID ("tkRecordTap");
++        const int tap = at.state.getProperty (tapID, 0);
++        return tap == 1 || tap == 2 ? tap : 0;
++    }
++
+     int getMidiInputDeviceBusID (EditItemID trackItemID)
+     {
+         constexpr size_t midiMagicNum = 0x9a2762;
+@@ -1466,8 +1479,20 @@ std::unique_ptr<tracktion::graph::Node> createNodeForRackInstance (RackInstance&
+ std::unique_ptr<tracktion::graph::Node> createPluginNodeForList (PluginList& list, const TrackMuteState* trackMuteState, std::unique_ptr<Node> node,
+                                                                  tracktion::graph::PlayHeadState& playHeadState, const CreateNodeParams& params)
+ {
++    // Tonkori: a track recorded from Post FX sends its sound to the recording just before its first fader
++    auto* postFxTrack = dynamic_cast<AudioTrack*> (list.getOwnerTrack());
++
++    if (postFxTrack != nullptr && (&postFxTrack->pluginList != &list || getRecordTap (*postFxTrack, params) != 2))
++        postFxTrack = nullptr;
++
+     for (auto p : list)
+     {
++        if (postFxTrack != nullptr && node != nullptr && dynamic_cast<VolumeAndPanPlugin*> (p) != nullptr)
++        {
++            node = makeNode<SendNode> (std::move (node), getWaveInputDeviceBusID (postFxTrack->itemID));
++            postFxTrack = nullptr;
++        }
++
+         if (! params.forRendering && p->isFrozen())
+             continue;
+ 
+@@ -1509,6 +1534,10 @@ std::unique_ptr<tracktion::graph::Node> createPluginNodeForList (PluginList& lis
+         }
+     }
+ 
++    // (Tonkori) no fader on the track: Post FX is then after all its plug-ins
++    if (postFxTrack != nullptr && node != nullptr)
++        node = makeNode<SendNode> (std::move (node), getWaveInputDeviceBusID (postFxTrack->itemID));
++
+     return node;
+ }
+ 
+@@ -1624,6 +1653,16 @@ std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at,
+         trackMuteState->setKeepProcessingWhileMuted();
+     }
+ 
++    // Tonkori: recorded from Pre FX or Post FX, a muted (or soloed-out) track keeps playing up to there, as in Ableton,
++    // where muting acts in the mixer: only Post Mixer, and the track's own output, go silent
++    const int recordTap = getRecordTap (at, params);
++
++    if (recordTap != 0)
++    {
++        clipsMuteState->setKeepProcessingWhileMuted();
++        trackMuteState->setKeepProcessingWhileMuted();
++    }
++
+     std::unique_ptr<Node> node = createClipsNode (at, *clipsMuteState, params);
+     if (node)
+     {
+@@ -1695,6 +1734,10 @@ std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at,
+         node = std::move (sumNode);
+     }
+ 
++    // Tonkori: recorded from Pre FX, the track sends its sound to the recording here, before its plug-ins
++    if (recordTap == 1 && node != nullptr)
++        node = makeNode<SendNode> (std::move (node), getWaveInputDeviceBusID (at.itemID));
++
+     node = createPluginNodeForTrack (at, *trackMuteState, std::move (node), playHeadState, params);
+ 
+     if (isSidechainSource (at))
+@@ -1704,7 +1747,7 @@ std::unique_ptr<tracktion::graph::Node> createNodeForAudioTrack (AudioTrack& at,
+ 
+     if (! params.forRendering)
+     {
+-        if (at.getWaveInputDevice().isEnabled())
++        if (at.getWaveInputDevice().isEnabled() && recordTap == 0)     // (Tonkori) unless sent from Pre or Post FX
+             node = makeNode<SendNode> (std::move (node), getWaveInputDeviceBusID (at.itemID));
+ 
+         if (at.getMidiInputDevice().isEnabled())
+diff --git a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+index 9739dd3..0214dd0 100644
+--- a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+@@ -846,6 +846,11 @@ void AudioTrack::valueTreePropertyChanged (juce::ValueTree& v, const juce::Ident
+                         if (auto lh = c->getLaunchHandle())
+                             lh->stop ({});
+         }
++        else if (i.toString() == "tkRecordTap")
++        {
++            // Tonkori: where other tracks record this one from moved: the playback graph puts its send there
++            edit.restartPlayback();
++        }
+         else if (i == IDs::compGroup)
+         {
+             changed();

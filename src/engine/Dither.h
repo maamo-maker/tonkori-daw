@@ -56,14 +56,15 @@ namespace tonkori::dither
 
         int bits() const { return wordBits; }
 
-        /** Quantises in place. */
-        void process (juce::AudioBuffer<float>& b)
+        /** Quantises in place: the noise shaping in 64-bit, on a 64-bit block or a 32-bit one. */
+        template<typename SampleType>
+        void process (juce::AudioBuffer<SampleType>& b)
         {
             const int n = b.getNumSamples(), ch = juce::jmin (numCh, b.getNumChannels());
             for (int c = 0; c < ch; ++c)
             {
                 auto* d = b.getWritePointer (c);
-                for (int i = 0; i < n; ++i) d[i] = (float) quantise (c, d[i]);
+                for (int i = 0; i < n; ++i) d[i] = (SampleType) quantise (c, (double) d[i]);
             }
         }
 

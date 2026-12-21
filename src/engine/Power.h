@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "../model/Routing.h"
 
 namespace te = tracktion;
 
@@ -10,8 +11,12 @@ namespace te = tracktion;
       the interface (TotalMix FX on the MADIface), the DAW's latency stops mattering while you play,
       so the session can run the large Mixing buffer even while recording: the interface's DSP
       carries the monitoring, the Mac carries the plug-ins.
-    - Freeze. A track's inserts (up to its fader) are rendered once to a 32-bit float file and
-      switched off; its fader, pan and sends stay live. Editing a frozen track's clips unfreezes it.
+    - Freeze. A track's inserts are rendered once to a 32-bit float file and switched off; its sends,
+      fader and pan stay live. Tonkori places the Freeze Point itself (Build 64, item 64.1): after the
+      last insert before the track's first send, or its first rack that feeds another track. So no send,
+      headphone mix, rack or bus output stops a freeze, and a send hears what it heard before. A track
+      whose output is a bus is rendered as if it played alone, then plays into the bus as before.
+      Freeze and Unfreeze are each one undo step. Editing a frozen track's clips unfreezes it.
     - Each plug-in's share of the audio deadline, shown where it lives (slot, chip, Power window).
     - A larger read-ahead for audio files, from the Mac's memory. */
 
@@ -122,15 +127,194 @@ namespace tonkori::power
 
     inline bool& freezingNow() { static bool b = false; return b; }
 
-    /** Freezes or unfreezes. Freezing renders the track (with Cancel); an empty result means done. */
-    inline juce::String setFrozen (te::AudioTrack& t, bool frozen)
+    /** A send, or a rack whose type also plays on another track: it feeds another track, so it stays live. */
+    inline bool feedsAnotherTrack (te::AudioTrack& t, te::Plugin& p)
     {
-        if (isFrozen (t) == frozen) return {};
+        if (dynamic_cast<te::AuxSendPlugin*> (&p) != nullptr) return true;
+        if (auto* ri = dynamic_cast<te::RackInstance*> (&p); ri != nullptr && ri->type != nullptr)
+            for (auto* other : te::getRackInstancesInEditForType (*ri->type))
+                if (auto* owner = other->getOwnerTrack(); owner != nullptr && owner != &t) return true;
+        return false;
+    }
+
+    /** Where Tonkori puts the Freeze Point: after the last insert before the first plug-in that feeds another
+        track (a send or a shared rack), the fader, or a bus's return. Inserts after that stay live. */
+    struct FreezePlan { int index = 0; int frozen = 0; int stayLive = 0; };
+
+    inline FreezePlan planFreeze (te::AudioTrack& t)
+    {
+        FreezePlan plan;
+        enum { beforeSends, afterASend, afterTheFader } where = beforeSends;
+        int i = 0;
+        for (auto* p : t.pluginList)
+        {
+            if (dynamic_cast<te::FreezePointPlugin*> (p) != nullptr) continue;
+            const bool fader = dynamic_cast<te::VolumeAndPanPlugin*> (p) != nullptr || dynamic_cast<te::AuxReturnPlugin*> (p) != nullptr;
+            const bool feeds = feedsAnotherTrack (t, *p);
+
+            if (fader)                               where = afterTheFader;
+            else if (feeds && where == beforeSends)  where = afterASend;
+            else if (isUserPlugin (p) && ! feeds)
+            {
+                if (where == beforeSends)            { plan.index = i + 1; ++plan.frozen; }
+                else if (where == afterASend)        ++plan.stayLive;     // after the fader they were never frozen
+            }
+            ++i;
+        }
+        return plan;
+    }
+
+    /** What a freeze did, or why it didn't, in Tonkori's words. */
+    struct FreezeOutcome
+    {
+        juce::String error;          // empty: done
+        int frozenPlugins = 0;       // inserts rendered and switched off
+        int stayedLive = 0;          // inserts after a send (or the fader) that stay live
+    };
+
+    namespace detail
+    {
+        inline void removeFreezePoints (te::AudioTrack& t)
+        {
+            for (int i = t.pluginList.size(); --i >= 0;)
+                if (auto* f = dynamic_cast<te::FreezePointPlugin*> (t.pluginList[i]))
+                {
+                    auto v = f->state;
+                    v.getParent().removeChild (v, nullptr);                   // bookkeeping, never an undo step
+                }
+        }
+
+        inline void insertFreezePoint (te::AudioTrack& t, int index)
+        {
+            auto& pl = t.pluginList;
+            int treeIndex = -1;
+            if (index >= 0 && index < pl.size())
+                if (auto* sibling = pl[index]) treeIndex = pl.state.indexOf (sibling->state);
+            pl.state.addChild (te::FreezePointPlugin::create(), treeIndex, nullptr);
+            t.edit.dispatchPendingUpdatesSynchronously();
+        }
+
+        inline bool hasSomethingToRender (te::AudioTrack& t)
+        {
+            if (! t.getClips().isEmpty()) return true;
+            for (auto* in : t.getInputTracks())
+                if (auto* ct = dynamic_cast<te::ClipTrack*> (in); ct != nullptr && ! ct->getClips().isEmpty()) return true;
+            return false;
+        }
+    }
+
+    /** Freezes or unfreezes, with no undo step of its own (freezeAsStep makes one). Tonkori places the Freeze Point,
+        so nothing about routing refuses. */
+    inline FreezeOutcome applyFreeze (te::AudioTrack& t, bool frozen)
+    {
+        FreezeOutcome out;
+        if (isFrozen (t) == frozen) return out;
         const juce::ScopedValueSetter<bool> busy (freezingNow(), true);
-        auto r = t.setFrozen (frozen, te::Track::individualFreeze);
-        if (r.failed()) return r.getErrorMessage();
-        if (frozen && ! isFrozen (t)) return "nothing was rendered";
-        return {};
+
+        if (! frozen)
+        {
+            if (auto r = t.setFrozen (false, te::Track::individualFreeze); r.failed())
+                out.error = t.getName() + " could not be unfrozen";
+            detail::removeFreezePoints (t);
+            return out;
+        }
+
+        if (routing::isBus (t))
+        {
+            out.error = t.getName() + " is a bus: what it plays comes in live from the tracks that feed it, so freeze those tracks instead";
+            return out;
+        }
+        if (! detail::hasSomethingToRender (t))
+        {
+            out.error = t.getName() + " has nothing to freeze: no clip plays on it";
+            return out;
+        }
+
+        detail::removeFreezePoints (t);                                   // one left by an earlier freeze
+        const auto plan = planFreeze (t);
+        detail::insertFreezePoint (t, plan.index);
+
+        const auto r = t.setFrozen (true, te::Track::individualFreeze);   // a track that outputs to a bus is rendered as if it
+                                                                          // played alone (engine patch 0023)
+        if (r.failed() || ! isFrozen (t))
+        {
+            if (isFrozen (t)) t.setFrozen (false, te::Track::individualFreeze);
+            detail::removeFreezePoints (t);
+            out.error = t.getName() + " could not be frozen: the render made no audio";
+            return out;
+        }
+
+        // A freeze can rewrite a file the cache has read before (Unfreeze, then Freeze, or Edit > Undo). The cache may
+        // still map the old file, and if it tried to open the file while the render was writing it, it waits 4 to 7 s
+        // before trying again: the next Play would start silent, or play the old audio. So drop the old mapping, let
+        // it open the file at once, and read its start here, waiting for the cache, so Play starts with the new sound.
+        te::AudioFile file (t.edit.engine, te::TemporaryFileManager::getFreezeFileForTrack (t));
+        auto& files = t.edit.engine.getAudioFileManager();
+        files.releaseFile (file);
+        files.validateFile (file, true);
+        if (auto reader = files.cache.createReader (file))
+        {
+            float lmax = 0, lmin = 0, rmax = 0, rmin = 0;
+            reader->setReadPosition (0);
+            reader->getRange (256, lmax, lmin, rmax, rmin, 2000);
+        }
+
+        out.frozenPlugins = plan.frozen;
+        out.stayedLive = plan.stayLive;
+        return out;
+    }
+
+    /** Compatibility: freezes or unfreezes with no undo step; an empty result means done. */
+    inline juce::String setFrozen (te::AudioTrack& t, bool frozen) { return applyFreeze (t, frozen).error; }
+
+    /** Freeze or Unfreeze as one step of the undo history: undoing a Freeze unfreezes, undoing an Unfreeze freezes
+        again (rendering anew). It finds its track by ID, so it still reaches one brought back by undo. */
+    struct FreezeStep : public juce::UndoableAction
+    {
+        FreezeStep (te::Edit& e, te::EditItemID id, bool f, FreezeOutcome* first) : edit (e), track (id), to (f), firstOutcome (first) {}
+
+        bool perform() override { return run (to); }
+        bool undo() override    { return run (! to); }
+        int getSizeInUnits() override { return 64; }
+
+        bool run (bool frozen)
+        {
+            auto* t = dynamic_cast<te::AudioTrack*> (te::findTrackForID (edit, track));
+            if (t == nullptr) return true;                               // a track that is gone leaves nothing to do
+            const auto o = applyFreeze (*t, frozen);
+            if (firstOutcome != nullptr) { *firstOutcome = o; firstOutcome = nullptr; }
+            return o.error.isEmpty();
+        }
+
+        te::Edit& edit;
+        const te::EditItemID track;
+        const bool to;
+        FreezeOutcome* firstOutcome;
+    };
+
+    inline FreezeOutcome freezeAsStep (te::AudioTrack& t, bool frozen)
+    {
+        FreezeOutcome out;
+        if (isFrozen (t) == frozen) return out;
+        auto& um = t.edit.getUndoManager();
+        um.beginNewTransaction ((frozen ? "Freeze " : "Unfreeze ") + t.getName());
+        um.perform (new FreezeStep (t.edit, t.itemID, frozen, &out));    // nothing is recorded if it fails
+        return out;
+    }
+
+    inline juce::String plugins (int n) { return juce::String (n) + (n == 1 ? " plug-in" : " plug-ins"); }
+
+    /** The status line after a freeze or unfreeze. */
+    inline juce::String describeFreeze (const te::AudioTrack& t, const FreezeOutcome& o, bool frozen)
+    {
+        if (o.error.isNotEmpty()) return o.error;
+        if (! frozen) return t.getName() + " unfrozen: its plug-ins are on again";
+        juce::String s = t.getName() + " frozen: ";
+        s << (o.frozenPlugins > 0 ? plugins (o.frozenPlugins) + " rendered and switched off" : juce::String ("its clips rendered (no plug-in comes before its sends)"));
+        s << "; its sends, fader and pan stay live";
+        if (o.stayedLive > 0)
+            s << ". " << plugins (o.stayedLive) << " after a send stay" << (o.stayedLive == 1 ? "s" : "") << " live, so the send hears the track as before";
+        return s;
     }
 
     /** Is v a clip, or inside one? */

@@ -900,7 +900,10 @@ namespace minieffects
             auto l = std::vector<double> (x.begin(), x.begin() + (int) (rate * 20.0)), r = l;
             run (*p, l, r);
             set (*p, "memory", 3.0f);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (400);       // built on the message thread
+            // built on the message thread: wait until it is (a fixed 400 ms was not always enough on a busy build Mac,
+            // after the 128-track stress session's groups), at most 10 s
+            const double want3 = 2.0 * 3.0 * 60.0 * rate * 8.0;
+            for (int k = 0; k < 100 && m->stageNumbers()[3] != want3; ++k) juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
             auto l2 = std::vector<double> (x.begin() + (int) (rate * 20.0), x.begin() + (int) (rate * 32.0)), r2 = l2;
             run (*p, l2, r2);
             juce::MessageManager::getInstance()->runDispatchLoopUntil (400);       // the old one collected

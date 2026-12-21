@@ -116,21 +116,34 @@ namespace tonkori::fx
 
             void resetState() override { eq.reset(); }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) override   { run (io, key); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>* key) override { run (io, key); }
+            template<typename T> void run (juce::AudioBuffer<T>& io, const juce::AudioBuffer<T>* key)
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
                 const double r = sampleRate;
                 const bool eqPre = p.at ("eq.pre")->load() > 0.5f;
                 if (pre.getNumSamples() < n) pre.setSize (ch, n, false, false, true);
                 if (keyBuf.getNumSamples() < n) keyBuf.setSize (1, n, false, false, true);
-                for (int c = 0; c < ch; ++c) pre.copyFrom (c, 0, io, c, 0, n);
+                for (int c = 0; c < ch; ++c)
+                {
+                    auto* dst = pre.getWritePointer (c); const auto* s = io.getReadPointer (c);
+                    for (int i = 0; i < n; ++i) dst[i] = (double) s[i];
+                }
 
                 if (eqPre) eq.process (io);
 
                 // key: source, tap, channel choice, filter
                 const bool external = p.at ("sc.src")->load() > 0.5f && key != nullptr;
-                const juce::AudioBuffer<float>& src = external ? *key : (p.at ("sc.pre")->load() < 0.5f || ! eqPre ? pre : io);
+                // the key source: the sidechain, the input before the EQ (pre) or after it (io)
+                const bool fromPre = ! external && (p.at ("sc.pre")->load() < 0.5f || ! eqPre);
                 const int srcCh = external ? key->getNumChannels() : ch;
+                auto keyAt = [&] (int c, int i) -> double
+                {
+                    if (external) return (double) key->getSample (c, i);
+                    return fromPre ? pre.getSample (c, i) : (double) io.getSample (c, i);
+                };
                 const int mode = (int) p.at ("sc.chan")->load();
                 const bool keyEq = p.at ("sc.eq")->load() > 0.5f;
                 if (keyEq)
@@ -152,10 +165,10 @@ namespace tonkori::fx
                 for (int i = 0; i < n; ++i)
                 {
                     double v = 0;
-                    if (mode == 0)      { for (int c = 0; c < srcCh; ++c) v = std::abs (src.getSample (c, i)) > std::abs (v) ? src.getSample (c, i) : v; }
-                    else if (mode == 1) { for (int c = 0; c < srcCh; ++c) v += src.getSample (c, i); v /= juce::jmax (1, srcCh); }
-                    else                v = src.getSample (juce::jmin (mode - 2, srcCh - 1), i);
-                    kb[i] = keyEq ? (float) keyF.runner.process (0, v) : (float) v;
+                    if (mode == 0)      { for (int c = 0; c < srcCh; ++c) { const double k = keyAt (c, i); v = std::abs (k) > std::abs (v) ? k : v; } }
+                    else if (mode == 1) { for (int c = 0; c < srcCh; ++c) v += keyAt (c, i); v /= juce::jmax (1, srcCh); }
+                    else                v = keyAt (juce::jmin (mode - 2, srcCh - 1), i);
+                    kb[i] = keyEq ? keyF.runner.process (0, v) : v;
                 }
 
                 const auto curve = curveNow();
@@ -176,21 +189,21 @@ namespace tonkori::fx
                     for (int c = 0; c < ch; ++c)
                     {
                         auto* d = io.getWritePointer (c);
-                        const float x = pre.getSample (c, i);
-                        inPk = juce::jmax (inPk, std::abs (x));
-                        const double y = listen ? kb[i] : d[i] * lin;
-                        inSq += (double) x * x; outSq += y * y;
-                        d[i] = (float) y;
+                        const double x = pre.getSample (c, i);
+                        inPk = juce::jmax (inPk, (float) std::abs (x));
+                        const double y = listen ? kb[i] : (double) d[i] * lin;
+                        inSq += x * x; outSq += y * y;
+                        d[i] = (T) y;
                     }
                     if (autoOn && ! listen)
                     {
                         const double mk = autoGain.step (inSq, outSq);
-                        for (int c = 0; c < ch; ++c) io.getWritePointer (c)[i] *= (float) mk;
+                        for (int c = 0; c < ch; ++c) { auto& s = io.getWritePointer (c)[i]; s = (T) ((double) s * mk); }
                     }
                 }
 
                 if (! eqPre && ! listen) eq.process (io);
-                for (int c = 0; c < ch; ++c) outPk = juce::jmax (outPk, io.getMagnitude (c, 0, n));
+                for (int c = 0; c < ch; ++c) outPk = juce::jmax (outPk, (float) io.getMagnitude (c, 0, n));
                 meters.autoGainDb = autoOn ? (float) autoGain.gainDb : 0.0f;
                 meters.publish (juce::Decibels::gainToDecibels (inPk, -120.0f), juce::Decibels::gainToDecibels (outPk, -120.0f),
                                 (float) minGr, (float) -maxUp, keyPk);
@@ -210,7 +223,7 @@ namespace tonkori::fx
             KeyFilter keyF;
             int lastShelf = -1; double lastF = 0, lastG = 0, lastQ = 0;
             AutoGain autoGain;
-            juce::AudioBuffer<float> keyBuf, pre;
+            juce::AudioBuffer<double> keyBuf, pre;     // in 64-bit
         };
 
         //==============================================================================
@@ -262,14 +275,17 @@ namespace tonkori::fx
 
             void resetState() override { eq.reset(); configureLimiter (true); }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
                 const bool eqPre = p.at ("eq.pre")->load() > 0.5f;
                 configureLimiter (false);
 
                 float inPk = 0;
-                for (int c = 0; c < ch; ++c) inPk = juce::jmax (inPk, io.getMagnitude (c, 0, n));
+                for (int c = 0; c < ch; ++c) inPk = juce::jmax (inPk, (float) io.getMagnitude (c, 0, n));
                 if (eqPre) eq.process (io);
 
                 double minG = 1.0;
@@ -286,14 +302,14 @@ namespace tonkori::fx
                     // keep the delay when the limiter is off, so switching it does not move the audio
                     for (int i = 0; i < n; ++i)
                     {
-                        for (int c = 0; c < ch; ++c) data[c][i] = (float) limiter.delay.push (c, data[c][i], limiter.latency());
+                        for (int c = 0; c < ch; ++c) data[c][i] = (T) limiter.delay.push (c, (double) data[c][i], limiter.latency());
                         limiter.delay.advance();
                     }
                 }
 
                 if (! eqPre) eq.process (io);
                 float outPk = 0;
-                for (int c = 0; c < ch; ++c) outPk = juce::jmax (outPk, io.getMagnitude (c, 0, n));
+                for (int c = 0; c < ch; ++c) outPk = juce::jmax (outPk, (float) io.getMagnitude (c, 0, n));
                 meters.publish (juce::Decibels::gainToDecibels (inPk, -120.0f), juce::Decibels::gainToDecibels (outPk, -120.0f),
                                 (float) dsp::gainToDb (minG), 0.0f, juce::Decibels::gainToDecibels (inPk, -120.0f));
                 spectrum.push (io, ch);

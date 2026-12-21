@@ -131,17 +131,38 @@ namespace tonkori::fx::mics
         return g;
     }
 
+    /** The angle's gain from a pattern's published 0, 90 and 180 degree lines at f (linear), or 1 without them. */
+    inline double publishedAngleGain (const PatternCurve& pc, double f, double theta)
+    {
+        if (! pc.publishedAngles() || theta == 0.0) return 1.0;
+        const double on = curveDb (*pc.curve, f);
+        const double r90 = std::pow (10.0, (curveDb (*pc.at90, f) - on) / 20.0);
+        const double r180 = std::pow (10.0, (curveDb (*pc.at180, f) - on) / 20.0);
+        return directivity (r90, r180, rearSign (pc.pattern), theta);
+    }
+
+    /** The far-field angle response at f (linear): from the published lines where the sheet prints them, otherwise the
+        first-order pattern and the calculated colour. For the window; the processor splits the same between its filter
+        and FirstOrder. */
+    inline double angleGain (const Model& m, Pattern p, double f, double theta)
+    {
+        const auto& pc = m.patternOr (p);
+        if (pc.publishedAngles()) return publishedAngleGain (pc, f, theta);
+        const double a = firstOrderA (pc.pattern);
+        return std::abs (a + (1.0 - a) * std::cos (theta)) * offAxisColour (m, f, theta);
+    }
+
     /** What a response filter is made from. */
     struct Target
     {
-        int model = 0, withModel = 0;
+        int model = 0, withModel = 0, voicing = 0;
         Pattern pattern = Pattern::cardioid, withPattern = Pattern::cardioid;
         double angleDeg = 0.0;                                           // quantized to 0.5 degree
         double rate = 48000.0;
 
         bool operator== (const Target& o) const
         {
-            return model == o.model && withModel == o.withModel && pattern == o.pattern && withPattern == o.withPattern
+            return model == o.model && withModel == o.withModel && voicing == o.voicing && pattern == o.pattern && withPattern == o.withPattern
                 && angleDeg == o.angleDeg && rate == o.rate;
         }
         bool operator!= (const Target& o) const { return ! (*this == o); }
@@ -153,14 +174,19 @@ namespace tonkori::fx::mics
         }
     };
 
-    /** The response the filter makes, in dB, at f: the model's curve, the off-axis colour, minus the recorded-with
-        microphone's curve (its boost limited). The first-order angle and proximity are not in it (see FirstOrder). */
+    /** The response the filter makes, in dB, at f: the model's curve and its switch setting, the angle, minus the
+        recorded-with microphone's curve (its boost limited). Where the sheet prints the 90 and 180 degree lines the whole
+        angle is here and FirstOrder adds proximity only; otherwise only the calculated colour is here and FirstOrder
+        adds the first-order angle and proximity. */
     inline double targetDb (const Target& t, double f)
     {
         const auto& m = models()[(size_t) t.model];
         const auto& w = models()[(size_t) t.withModel];
-        const double on = curveDb (*m.patternOr (t.pattern).curve, f);
-        const double off = 20.0 * std::log10 (offAxisColour (m, f, t.angleDeg * pi / 180.0));
+        const auto& pc = m.patternOr (t.pattern);
+        const double theta = t.angleDeg * pi / 180.0;
+        const double on = curveDb (*pc.curve, f) + voicingDb (m, t.voicing, f);
+        const double off = 20.0 * std::log10 (std::max (1.0e-6, pc.publishedAngles() ? publishedAngleGain (pc, f, theta)
+                                                                                         : offAxisColour (m, f, theta)));
         const double inv = std::min (maxInverseBoostDb, -curveDb (*w.patternOr (t.withPattern).curve, f));
         return on + off + inv;
     }
@@ -186,17 +212,23 @@ namespace tonkori::fx::mics
         void prepare (double r) { rate = r; reset(); }
         void reset() { x1 = y1 = 0.0; primed = false; }
 
-        /** Sets the targets; call once per block. */
-        void set (double a, double thetaRad, double distanceM)
+        /** Sets the targets; call once per block. proximityOnly: the angle's far-field response is in the response
+            filter (published lines), so this adds only the change of proximity from the measured distance at this angle. */
+        void set (double a, double thetaRad, double distanceM, bool proximityOnlyMode = false)
         {
+            const bool modeChanged = proximityOnlyMode != proximityOnly || a != aShape;
+            proximityOnly = proximityOnlyMode;
             aShape = a; thetaTarget = thetaRad; distTarget = std::max (0.02, distanceM);
             if (! primed) { theta = thetaTarget; dist = distTarget; primed = true; update(); }
+            else if (modeChanged) update();
         }
 
-        /** True when it passes the input unchanged: an omni, or on axis at the measured distance and staying there. */
+        /** True when it passes the input unchanged: an omni, or on axis at the measured distance and staying there (at
+            any angle when it adds proximity only). */
         bool isIdentity() const
         {
-            return aShape >= 1.0 || (theta == 0.0 && thetaTarget == 0.0 && dist == measuredAt && distTarget == measuredAt);
+            const bool atMeasured = dist == measuredAt && distTarget == measuredAt;
+            return aShape >= 1.0 || (proximityOnly ? atMeasured : (theta == 0.0 && thetaTarget == 0.0 && atMeasured));
         }
 
         void process (double* d, int n)
@@ -223,6 +255,12 @@ namespace tonkori::fx::mics
         double gainAt (double f) const       // |H| at f, for the window and the tests (the analog prototype)
         {
             if (aShape >= 1.0) return 1.0;
+            if (proximityOnly)
+            {
+                const double w = 2.0 * pi * f, g = (1.0 - aShape) * speedOfSound, c = std::abs (std::cos (theta));
+                const double ae = std::max (proximityFloor, std::abs (aShape + (1.0 - aShape) * std::cos (theta)));
+                return std::hypot (ae * w, g * c / dist) / std::hypot (ae * w, g * c / measuredAt);
+            }
             const std::complex<double> s (0.0, 2.0 * pi * f);
             const double g = (1.0 - aShape) * speedOfSound, A = aShape + (1.0 - aShape) * std::cos (theta);
             return std::abs ((A * s + g * std::cos (theta) / dist) / (s + g / measuredAt));
@@ -230,12 +268,29 @@ namespace tonkori::fx::mics
 
         double rate = 48000.0, aShape = 1.0, theta = 0.0, dist = measuredAt, thetaTarget = 0.0, distTarget = measuredAt;
         double b0 = 1.0, b1 = 0.0, a1 = 0.0, x1 = 0.0, y1 = 0.0;
-        bool primed = false;
+        bool primed = false, proximityOnly = false;
+
+        /** In proximity-only mode, the pressure part is held at least this far from zero (-26 dB): near a first-order
+            null the published rear lobe, not the gradient's near field, decides the top, so the near-field rise stays
+            below about 550 Hz there. */
+        static constexpr double proximityFloor = 0.05;
 
     private:
         void update()
         {
             if (aShape >= 1.0) { b0 = 1.0; b1 = 0.0; a1 = 0.0; return; }
+            if (proximityOnly)
+            {
+                // H(s) = (ae s + g |cos| / d) / (ae s + g |cos| / d0): the ratio of the near field at d to that at the
+                // measured distance, at this angle; magnitudes only (|cos|), so its zero and pole stay in the left half
+                const double K = 2.0 * rate, g = (1.0 - aShape) * speedOfSound, c = std::abs (std::cos (theta));
+                const double ae = std::max (proximityFloor, std::abs (aShape + (1.0 - aShape) * std::cos (theta)));
+                const double B = g * c / dist, C = g * c / measuredAt, norm = 1.0 / (ae * K + C);
+                b0 = (ae * K + B) * norm;
+                b1 = (B - ae * K) * norm;
+                a1 = (C - ae * K) * norm;
+                return;
+            }
             const double K = 2.0 * rate;
             const double g = (1.0 - aShape) * speedOfSound;
             const double ct = std::cos (theta);
