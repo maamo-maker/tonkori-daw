@@ -196,6 +196,14 @@ namespace tonkori::stems
                     Eigen::MatrixXf seg (2, (Eigen::Index) c.length);
                     for (int ch = 0; ch < 2; ++ch)
                         for (juce::int64 i = 0; i < c.length; ++i) seg ((Eigen::Index) ch, (Eigen::Index) i) = job->in.getSample (ch, (int) (c.start + i));
+                    // a stretch with no spread at all (digital silence, or a held value) is silence in every stem: the
+                    // model divides the audio by its spread, which here is nothing, and every stem came out as samples
+                    // that are not numbers (Build 70: a silent clip on the build Mac made a Drums stem of NaN, which its
+                    // drum detector read as 315 hits). What the stems leave out, the Residual keeps
+                    {
+                        const Eigen::RowVectorXf mono = seg.colwise().mean();
+                        if ((mono.array() - mono.mean()).square().sum() <= 1.0e-24f) { ++job->done; continue; }
+                    }
                     // a cancel is heard inside the model too, at each of its layers (the model reports after every one)
                     struct Stopped {};
                     Eigen::Tensor3dXf out;

@@ -119,7 +119,12 @@ namespace tonkori::fx
                 return y;
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) override   { run (io, key); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>* key) override { run (io, key); }
+
+            template<typename T>
+            void run (juce::AudioBuffer<T>& io, const juce::AudioBuffer<T>* key)
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
                 const double r = sampleRate;
@@ -150,9 +155,9 @@ namespace tonkori::fx
                 if (keyBuf.getNumSamples() < n) keyBuf.setSize (ch, n, false, false, true);
                 for (int c = 0; c < ch; ++c)
                 {
-                    const float* src = external ? key->getReadPointer (juce::jmin (c, key->getNumChannels() - 1)) : io.getReadPointer (c);
+                    const T* src = external ? key->getReadPointer (juce::jmin (c, key->getNumChannels() - 1)) : io.getReadPointer (c);
                     auto* dst = keyBuf.getWritePointer (c);
-                    for (int i = 0; i < n; ++i) dst[i] = keyEq ? (float) keyF.runner.process (c, src[i]) : src[i];
+                    for (int i = 0; i < n; ++i) dst[i] = keyEq ? keyF.runner.process (c, (double) src[i]) : (double) src[i];
                 }
 
                 // de-esser setup
@@ -179,7 +184,7 @@ namespace tonkori::fx
                     double maxLv = -600, maxLvG = -600;
                     for (int c = 0; c < ch; ++c)
                     {
-                        const float k = keyBuf.getSample (c, i);
+                        const double k = keyBuf.getSample (c, i);
                         lv[(size_t) c] = det[(size_t) c].processDb (k);
                         lvG[(size_t) c] = rms ? lv[(size_t) c] : gateLv[(size_t) c].processDb (k);
                         maxLv = juce::jmax (maxLv, lv[(size_t) c]);
@@ -202,8 +207,8 @@ namespace tonkori::fx
                         minGr = juce::jmin (minGr, gdb);
 
                         auto* d = io.getWritePointer (c);
-                        const float x = d[i];
-                        inPk = juce::jmax (inPk, std::abs (x));
+                        const double x = (double) d[i];
+                        inPk = juce::jmax (inPk, (float) std::abs (x));
                         double y = lookahead.push (c, x, la) * dsp::dbToGain (gdb);
 
                         if (dsOn)
@@ -214,9 +219,9 @@ namespace tonkori::fx
                         }
 
                         if (keyListen) y = keyBuf.getSample (c, i);
-                        inSq += (double) x * x;
+                        inSq += x * x;
                         outSq += y * y;
-                        d[i] = (float) y;
+                        d[i] = (T) y;
                     }
                     lookahead.advance();
 
@@ -240,9 +245,9 @@ namespace tonkori::fx
                     if (autoOn && ! keyListen && ! dsListen)
                     {
                         makeup = autoGain.step (inSq / ch, outSq / ch);
-                        for (int c = 0; c < ch; ++c) io.getWritePointer (c)[i] *= (float) makeup;
+                        for (int c = 0; c < ch; ++c) { auto& s = io.getWritePointer (c)[i]; s = (T) ((double) s * makeup); }
                     }
-                    for (int c = 0; c < ch; ++c) outPk = juce::jmax (outPk, std::abs (io.getSample (c, i)));
+                    for (int c = 0; c < ch; ++c) outPk = juce::jmax (outPk, (float) std::abs ((double) io.getSample (c, i)));
                 }
 
                 meters.autoGainDb = autoOn ? (float) autoGain.gainDb : 0.0f;
@@ -267,7 +272,7 @@ namespace tonkori::fx
             AutoGain autoGain;
             double makeup = 1.0, lastDs = -1, dsLevel = 0, dsGain = 1.0, dsShelfDb = 0;
             int dsCount = 0;
-            juce::AudioBuffer<float> keyBuf;
+            juce::AudioBuffer<double> keyBuf;     // the key signal, in 64-bit
         };
 
         //==============================================================================

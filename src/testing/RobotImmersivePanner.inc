@@ -52,8 +52,9 @@
            if (o == nullptr) return juce::String ("no object");
            juce::String why;
            if (! o->xParam->hasAutomationPoints() || ! o->yParam->hasAutomationPoints()) why << "no lanes written; ";
+           const auto undoing = edit()->getUndoManager().getUndoDescription();       // what Undo is about to undo (Build 70: once, not the orbit)
            invoke (Cmd::undo);
-           if (o->xParam->hasAutomationPoints()) why << "Undo left the orbit; ";
+           if (o->xParam->hasAutomationPoints()) why << "Undo left the orbit (it undid '" << undoing << "'); ";
            if (o->windowState != nullptr) o->windowState->closeWindowExplicitly();
            return why;
        }, 1500);

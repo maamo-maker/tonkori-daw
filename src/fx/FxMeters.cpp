@@ -59,7 +59,10 @@ namespace tonkori::fx
             }
 
             void prepare (double r, int, int ch) override { meter.prepare (r, ch); }
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override { meter.process (io); }
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit through, untouched
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io) { meter.process (io); }
             std::unique_ptr<juce::Component> createPanel() override;
 
             MultiMeter meter;
@@ -188,7 +191,10 @@ namespace tonkori::fx
             }
 
             void prepare (double r, int, int ch) override { meter.prepare (r, ch); }
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit through, untouched
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 meter.pairA = (int) raw ("a"); meter.pairB = (int) raw ("b");
                 meter.process (io);
@@ -264,7 +270,10 @@ namespace tonkori::fx
             }
 
             void prepare (double r, int, int ch) override { meter.prepare (r, ch); }
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit through, untouched
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 meter.pairA = (int) raw ("a"); meter.pairB = (int) raw ("b");
                 meter.process (io);
@@ -451,17 +460,20 @@ namespace tonkori::fx
                 fs = r;
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit through, untouched
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 const double k = 1.0 - std::exp (-1.0 / (raw ("integ") * 0.001 * fs));
                 const int n = io.getNumSamples();
                 for (int c = 0; c < juce::jmin (numCh, io.getNumChannels()); ++c)
                 {
-                    const float* d = io.getReadPointer (c);
+                    const T* d = io.getReadPointer (c);
                     double q = qp[(size_t) c], mx = 0;
                     for (int i = 0; i < n; ++i)
                     {
-                        const double x = std::abs (d[i]);
+                        const double x = std::abs ((double) d[i]);
                         if (x > q) q += (x - q) * k;       // charge (integration)
                         mx = juce::jmax (mx, q);
                         q *= 0.99999;                       // the needle model does the return
@@ -618,7 +630,10 @@ namespace tonkori::fx
                 for (auto& z : hpY) z = 0;
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit through, untouched
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 if (resetFlag.exchange (false)) { for (auto& s : sum) s = 0; count = 0; for (auto& m : mean) m = 0; }
                 const int mode = (int) raw ("time");
@@ -631,14 +646,14 @@ namespace tonkori::fx
                     double m = mean[(size_t) c], s = sum[(size_t) c];
                     for (int i = 0; i < n; ++i)
                     {
-                        const double x = d[i];
+                        const double x = (double) d[i];
                         m += (x - m) * k;
                         s += x;
                         if (remove)
                         {
                             const double y = x - hpX[(size_t) c] + hpA * hpY[(size_t) c];
                             hpX[(size_t) c] = x; hpY[(size_t) c] = y;
-                            d[i] = (float) y;
+                            d[i] = (T) y;          // the 2 Hz filter in 64-bit
                         }
                     }
                     mean[(size_t) c] = m; sum[(size_t) c] = s;
@@ -751,28 +766,36 @@ namespace tonkori::fx
 
             void prepare (double, int, int ch) override { numCh = juce::jmin (ch, MultiMeter::maxCh); }
 
-            /** Bits needed for x (signed, 1.0 = full scale); 0 for silence, 99 = more than 24 (float). */
-            static int bitsFor (float x, juce::uint32& mag24)
+            /** Bits needed for x (signed, 1.0 = full scale); 0 for silence, 99 = more than 24 (floating point).
+                Main line, 16 Dec: a 64-bit sample is read at its own 53-bit significand, never rounded to 32-bit
+                first, so a 24-bit source carried through the 64-bit engine still shows 24 bits, and anything
+                finer shows as floating point. */
+            template<typename SampleType>
+            static int bitsFor (SampleType x, juce::uint32& mag24)
             {
-                if (x == 0.0f) { mag24 = 0; return 0; }
+                if (x == (SampleType) 0) { mag24 = 0; return 0; }
+                constexpr int sig = std::numeric_limits<SampleType>::digits;             // 24 or 53
                 int e = 0;
-                const float m = std::frexp (std::abs (x), &e);
-                const auto M = (juce::uint32) std::ldexp ((double) m, 24);   // exact: 24-bit significand
+                const auto m = std::frexp (std::abs (x), &e);
+                const auto M = (juce::uint64) std::ldexp ((double) m, sig);           // exact: the whole significand
                 int tz = 0;
-                while (tz < 24 && ((M >> tz) & 1u) == 0) ++tz;
-                const int bits = 1 - (e - 24 + tz);
+                while (tz < sig && ((M >> tz) & 1u) == 0) ++tz;
+                const int bits = 1 - (e - sig + tz);
                 if (bits > 24 || bits < 1) { mag24 = 0; return bits < 1 ? 1 : 99; }
                 const double scaled = std::abs ((double) x) * 8388608.0;   // 2^23
                 mag24 = scaled >= 8388607.0 ? 0x7fffffu : (juce::uint32) scaled;
                 return bits;
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit through, untouched
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
                 for (int c = 0; c < ch; ++c)
                 {
-                    const float* d = io.getReadPointer (c);
+                    const T* d = io.getReadPointer (c);
                     int mx = maxBits[(size_t) c].load();
                     juce::uint32 mask = activity[(size_t) c].load(), mag = 0;
                     bool neg = false;
@@ -904,4 +927,5 @@ namespace tonkori::fx
     Info dcMeterInfoX()         { return dcMeterInfo(); }
     Info wordlengthMeterInfoX() { return wordlengthMeterInfo(); }
     int wordlengthBitsForTest (float x) { juce::uint32 m; return WordlengthMeter::bitsFor (x, m); }
+    int wordlengthBitsForTest64 (double x) { juce::uint32 m; return WordlengthMeter::bitsFor (x, m); }
 }

@@ -166,7 +166,8 @@ namespace tonkori::deskmeter
 
         /** Audio thread. A mono buffer is measured as both sides. One thread at a time: a second caller (a graph
             being rebuilt beside the one playing) leaves at once instead of sharing the history. */
-        void process (const juce::AudioBuffer<float>& b, int start, int n) noexcept
+        template<typename SampleType>   // the engine's 64-bit block (main line, 16 Dec), or a 32-bit one
+        void process (const juce::AudioBuffer<SampleType>& b, int start, int n) noexcept
         {
             const int nch = std::min (maxChannels, b.getNumChannels());
             if (nch <= 0 || n <= 0) return;
@@ -177,20 +178,21 @@ namespace tonkori::deskmeter
             const int needed = overRun.load (std::memory_order_relaxed);
             for (int c = 0; c < maxChannels; ++c)
             {
-                const float* x = b.getReadPointer (std::min (c, nch - 1), start);
+                const SampleType* x = b.getReadPointer (std::min (c, nch - 1), start);
                 auto& s = ch[(size_t) c];
                 float pk = 0.0f;
                 double tpk = 0.0;
                 bool over = false;
                 for (int i = 0; i < n; ++i)
                 {
-                    const float v = x[i];
+                    const double vd = (double) x[i];
+                    const float v = (float) vd;
                     const float a = std::abs (v);
                     pk = std::max (pk, a);
                     if (doTp) tpk = std::max (tpk, s.tp.tick (v));
                     if (a >= fullScale) { if (++s.run >= needed) over = true; }
                     else s.run = 0;
-                    s.binSum += (double) v * (double) v;
+                    s.binSum += vd * vd;          // the RMS sums in 64-bit
                     if (++s.binFill == binLength) closeBin (s);
                 }
                 atomicMax (peak[c], pk);
@@ -265,7 +267,8 @@ namespace tonkori::deskmeter
     struct Tap : te::LevelMeasurer::AudioTap
     {
         explicit Tap (Core& c) : core (c) {}
-        void tapAudio (const juce::AudioBuffer<float>& b, int start, int n) noexcept override { core.process (b, start, n); }
+        void tapAudio (const juce::AudioBuffer<float>& b, int start, int n) noexcept override  { core.process (b, start, n); }
+        void tapAudio (const juce::AudioBuffer<double>& b, int start, int n) noexcept override { core.process (b, start, n); }
         Core& core;
     };
 }

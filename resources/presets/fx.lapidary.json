@@ -20,7 +20,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -41,7 +42,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -62,7 +64,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -83,7 +86,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -104,7 +108,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -125,7 +130,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -146,7 +152,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -167,7 +174,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -188,7 +196,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -209,7 +218,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -230,7 +240,8 @@
         "with": 0,
         "spl": 132,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -251,7 +262,8 @@
         "with": 0,
         "spl": 132,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -271,7 +283,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -292,7 +305,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -313,7 +327,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -333,7 +348,8 @@
         "with": 0,
         "spl": 120,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
       }
     },
     {
@@ -354,7 +370,140 @@
         "with": 0,
         "spl": 146,
         "elec": 1,
-        "noise": 0
+        "noise": 0,
+        "voicing": 0
+      }
+    },
+    {
+      "name": "Tube Vocal, Cooled Body",
+      "category": "Vocals",
+      "description": "Amber, cardioid, 20 cm on axis: a warm, rich tube voice with its lifted top.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "vocal",
+        "tube",
+        "large condenser"
+      ],
+      "values": {
+        "mic": 11,
+        "pattern": 2,
+        "angle": 0,
+        "dist": 20,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0,
+        "voicing": 0
+      }
+    },
+    {
+      "name": "Ribbon on a Guitar Amp",
+      "category": "Guitars",
+      "description": "Obsidian, a figure-8 ribbon, 15 cm from the grille on axis: smooth, with the ribbon's proximity.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "guitar",
+        "amp",
+        "ribbon"
+      ],
+      "values": {
+        "mic": 12,
+        "pattern": 5,
+        "angle": 0,
+        "dist": 15,
+        "with": 0,
+        "spl": 132,
+        "elec": 1,
+        "noise": 0,
+        "voicing": 0
+      }
+    },
+    {
+      "name": "Close Vocal, Both Switches",
+      "category": "Vocals",
+      "description": "Basalt 5 cm away with both switches in: the bass roll-off tames proximity, the presence boost lifts the words.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "vocal",
+        "dynamic",
+        "close"
+      ],
+      "values": {
+        "mic": 13,
+        "pattern": 2,
+        "angle": 0,
+        "dist": 5,
+        "with": 0,
+        "spl": 124,
+        "elec": 1,
+        "noise": 0,
+        "voicing": 3
+      }
+    },
+    {
+      "name": "Snare Top, Dynamic",
+      "category": "Drums",
+      "description": "Granite 4 cm over the rim, angled 30 degrees: its lifted presence and tight low end, at drum level.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "snare",
+        "drums",
+        "dynamic"
+      ],
+      "values": {
+        "mic": 14,
+        "pattern": 2,
+        "angle": 30,
+        "dist": 4,
+        "with": 0,
+        "spl": 134,
+        "elec": 1,
+        "noise": 0,
+        "voicing": 0
+      }
+    },
+    {
+      "name": "1930s Broadcast",
+      "category": "Post & Dialogue",
+      "description": "Galena, the non-directional pressure microphone, 30 cm away: 60 Hz to 10 kHz with its broad upper rise.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "vintage",
+        "broadcast",
+        "omni"
+      ],
+      "values": {
+        "mic": 15,
+        "pattern": 0,
+        "angle": 0,
+        "dist": 30,
+        "with": 0,
+        "spl": 120,
+        "elec": 1,
+        "noise": 0,
+        "voicing": 0
+      }
+    },
+    {
+      "name": "Brass Section, Low Cut",
+      "category": "Recording & Mics",
+      "description": "Graphite, cardioid, 60 cm, with its slight low cut: even, with sharp directivity at a section.",
+      "basis": "Tonkori's set, from the microphone's published uses",
+      "tags": [
+        "brass",
+        "large condenser",
+        "low cut"
+      ],
+      "values": {
+        "mic": 16,
+        "pattern": 2,
+        "angle": 0,
+        "dist": 60,
+        "with": 0,
+        "spl": 126,
+        "elec": 1,
+        "noise": 0,
+        "voicing": 1
       }
     }
   ]

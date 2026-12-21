@@ -102,7 +102,7 @@ namespace tonkori::fx
                 c.weather = (double) weatherP->load() * 0.01;
                 c.returnLevel = (double) returnP->load() * 0.01;
                 c.mix = (double) mixP->load() * 0.01;
-                c.call = callP->load() > 0.5f;
+                c.call = callP->load() > 0.5f || midiHolds (0);
                 c.levelFollows = followP->load() > 0.5f;
                 c.lowEdge = tolerance (0);
                 c.highEdge = tolerance (1);

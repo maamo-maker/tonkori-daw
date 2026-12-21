@@ -1858,9 +1858,11 @@ public:
     {
         switch (o)
         {
+            // a band as it stands on screen: folded by hand, or for room where the window is short (Build 70: the menu
+            // showed a band folded for room as open, and choosing it folded it by hand, with nothing to see)
             case Option::foldTracks:  return tracksBand.folded;
-            case Option::foldBuses:   return busesBand.folded;
-            case Option::foldOutputs: return outputsBand.folded;
+            case Option::foldBuses:   return busesBand.folded || busesBand.autoFolded;
+            case Option::foldOutputs: return outputsBand.folded || outputsBand.autoFolded;
             case Option::wideStrips:  return props().getBoolValue ("tkDeskWide", false);
             case Option::foldInserts: return props().getBoolValue ("tkDeskFoldInserts", false);
             case Option::foldSends:   return props().getBoolValue ("tkDeskFoldSends", false);
@@ -1874,8 +1876,8 @@ public:
         switch (o)
         {
             case Option::foldTracks:  tracksBand.folded = on; props().setValue ("tkDeskFoldTracks", on); break;
-            case Option::foldBuses:   busesBand.folded = on; props().setValue ("tkDeskFoldBuses", on); break;
-            case Option::foldOutputs: outputsBand.folded = on; props().setValue ("tkDeskFoldOutputs", on); break;
+            case Option::foldBuses:   busesBand.folded = on; busesBand.forceOpen = false; props().setValue ("tkDeskFoldBuses", on); break;
+            case Option::foldOutputs: outputsBand.folded = on; outputsBand.forceOpen = false; props().setValue ("tkDeskFoldOutputs", on); break;
             case Option::wideStrips:  props().setValue ("tkDeskWide", on); break;
             case Option::foldInserts: props().setValue ("tkDeskFoldInserts", on); break;
             case Option::foldSends:   props().setValue ("tkDeskFoldSends", on); break;
@@ -1883,6 +1885,15 @@ public:
         }
         refreshSidebar();
         resized();
+        // a band opened by hand where the window is short opens, the column scrolling, as a band folded for room opens
+        // with its Fold button (Build 70: it folded for room again at once, so one click on Fold showed nothing and the
+        // menu could not open it at all)
+        if (! on && (o == Option::foldBuses || o == Option::foldOutputs))
+            if (auto& b = o == Option::foldBuses ? busesBand : outputsBand; b.autoFolded)
+            {
+                b.forceOpen = true;
+                resized();
+            }
     }
 
     int overSamples() const { return hub.overSamples; }
@@ -1957,7 +1968,22 @@ public:
             layoutSidebar();
         }
         bandsView.setBounds (r);
-        layoutBands (r.getWidth() - (bandsView.isVerticalScrollBarShown() ? 8 : 0), r.getHeight());
+        // the robot's room: the bands planned for a desk of that height, whatever the window gives (the column scrolls)
+        const int planHeight = robotRoom > 0 ? juce::jmax (1, robotRoom - (getHeight() - r.getHeight())) : r.getHeight();
+        layoutBands (r.getWidth() - (bandsView.isVerticalScrollBarShown() ? 8 : 0), planHeight);
+    }
+
+    void setRobotRoom (int pointsTall)
+    {
+        if (robotRoom == juce::jmax (0, pointsTall)) return;
+        robotRoom = juce::jmax (0, pointsTall);
+        if (! getLocalBounds().isEmpty()) resized();
+    }
+
+    void bandsAsTheyCome()
+    {
+        for (auto* b : { &tracksBand, &busesBand, &outputsBand }) b->forceOpen = false;
+        resized();
     }
 
     void paint (juce::Graphics& g) override
@@ -2013,15 +2039,17 @@ private:
                      wideBtn { "Wide", "mixer.wide" }, insertsBtn { "Fold inserts", "mixer.foldInserts" }, sendsBtn { "Fold sends", "mixer.foldSends" };
     std::vector<std::pair<juce::String, int>> sideLabels;
     int tracksBandSends = 0, busesBandSends = 0, ticks = 0;
+    int robotRoom = 0;                                   // Mixer::setDeskRoomForRobot
     juce::VBlankAttachment vblank { this, [this] { frame(); } };
 
     juce::PropertiesFile& props() const { return vs.edit.engine.getPropertyStorage().getPropertiesFile(); }
 
+    /** A band's Fold button: folded (by hand or for room), it opens, the column scrolling where the window is short;
+        open, it folds by hand. The menu's command does the same. */
     void toggleBandFold (DeskBand& b)
     {
-        if (b.autoFolded) { b.forceOpen = true; resized(); return; }          // folded for room: open it, and let the column scroll
-        b.forceOpen = false;
-        setOption (&b == &tracksBand ? Option::foldTracks : &b == &busesBand ? Option::foldBuses : Option::foldOutputs, ! b.folded);
+        const auto o = &b == &tracksBand ? Option::foldTracks : &b == &busesBand ? Option::foldBuses : Option::foldOutputs;
+        setOption (o, ! option (o));
     }
 
     void attachMeters()
@@ -2228,6 +2256,8 @@ void Mixer::setDeskOption (int o, bool on)        { if (deskView != nullptr) des
 int Mixer::deskOverSamples() const                { return deskView != nullptr ? deskView->overSamples() : 3; }
 void Mixer::setDeskOverSamples (int n)            { if (deskView != nullptr) deskView->setOverSamples (n); }
 juce::Component* Mixer::deskComponent() const     { return deskView.get(); }
+void Mixer::setDeskRoomForRobot (int h)            { deskRoomForRobot = juce::jmax (0, h); if (deskView != nullptr) deskView->setRobotRoom (deskRoomForRobot); }
+void Mixer::deskBandsAsTheyCome()                  { if (deskView != nullptr) deskView->bandsAsTheyCome(); }
 
 Mixer::~Mixer() = default;
 
@@ -2281,7 +2311,7 @@ void Mixer::rebuild()
         shown = tonkori::groups::mixerTracks (vs.edit);
         viewport.setVisible (false);
         addBus.setVisible (false);
-        if (deskView == nullptr) { deskView = std::make_unique<DeskLayout> (vs); addAndMakeVisible (*deskView); }
+        if (deskView == nullptr) { deskView = std::make_unique<DeskLayout> (vs); deskView->setRobotRoom (deskRoomForRobot); addAndMakeVisible (*deskView); }
         else deskView->rebuild();
         resized();
         repaint();
