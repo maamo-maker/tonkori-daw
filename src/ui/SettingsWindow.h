@@ -30,6 +30,7 @@ namespace tonkori::ui
         virtual int getZoomStep() = 0;         virtual void setZoomStep (int) = 0;            // 0..3: 100, 110, 125, 150 %
         virtual int getMaterialStep() = 0;     virtual void setMaterialStep (int) = 0;        // 0..2: Off, Subtle, Present
         virtual int getReliefStep() = 0;       virtual void setReliefStep (int) = 0;          // 0..2: Flat, Soft, Full
+        virtual int getMotionStep() = 0;       virtual void setMotionStep (int) = 0;          // 0..1: Smooth, Reduced (Build 63)
         virtual juce::File getLibraryFolder() = 0; virtual void chooseLibraryFolder (std::function<void()> then) = 0;   // Build 52: the global library
         virtual int getMpeMode (const juce::String& input) = 0; virtual void setMpeMode (const juce::String& input, int) = 0;   // 0..2: Auto, On, Off
     };
@@ -643,6 +644,7 @@ namespace tonkori::ui
                     if (o.group == 1) host.setZoomStep (o.step);
                     if (o.group == 2) host.setMaterialStep (o.step);
                     if (o.group == 3) host.setReliefStep (o.step);
+                    if (o.group == 4) host.setMotionStep (o.step);
                     repaint();
                     return;
                 }
@@ -663,6 +665,7 @@ namespace tonkori::ui
             if (group == 1) host.setZoomStep (step);
             if (group == 2) host.setMaterialStep (step);
             if (group == 3) host.setReliefStep (step);
+            if (group == 4) host.setMotionStep (step);
             repaint();
         }
 
@@ -746,6 +749,10 @@ namespace tonkori::ui
                        relief::amount() = keep;
                        gg.setFont (font (12.5f));
                    }, textRoom (31));
+
+            group ("MOTION", 4, 2, host.getMotionStep(),
+                   [] (int i) { return juce::String (i == 0 ? "Smooth" : "Reduced"); },
+                   [] (juce::Graphics& gg, juce::Rectangle<int>, int) { gg.setFont (font (12.5f)); }, textRoom (27));
 
             g.setFont (font (11.0f));
             g.setColour (colours::textFaint);

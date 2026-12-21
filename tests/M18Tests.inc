@@ -812,7 +812,8 @@ namespace spacetest
 
     static void hostTests (te::Engine& engine, const juce::File& dir)
     {
-        // hosted in a session: a 64-bit processor runs in 64-bit, a 32-bit one as before
+        // hosted in a session: every Tonkori processor runs in 64-bit (main line, 16 Dec: the Parametric EQ was 32-bit
+        // until then, and this check said so)
         auto src = writeNoise (dir, "sp_src", 48000.0, 1.0, 4, 0.2f);
         auto e = newEdit (engine, dir, "sphost", 1);
         auto t = te::getAudioTracks (*e)[0];
@@ -829,8 +830,32 @@ namespace spacetest
         auto* rev = addTonkori ("fx.reverb");
         auto* eq = addTonkori ("eq.parametric");
         renderTracks (engine, *e, { t }, dir.getChildFile ("sphost.wav"), 48000.0, 1.0);
-        check (rev != nullptr && rev->isProcessingInDoublePrecision() && eq != nullptr && ! eq->isProcessingInDoublePrecision(),
-               "Hosted: a processor that supports 64-bit runs in 64-bit (Reverb), one that doesn't runs in 32-bit (Parametric EQ)");
+        check (rev != nullptr && rev->isProcessingInDoublePrecision() && eq != nullptr && eq->isProcessingInDoublePrecision(),
+               "Hosted: Tonkori's processors run in 64-bit (Reverb, Parametric EQ)");
+
+        // an instance running in 32-bit (as a plug-in without 64-bit support does) is given 32-bit blocks, and is heard:
+        // the host's 64-bit option off for one session makes one
+        {
+            auto& wide = te::ExternalPlugin::useDoublePrecisionWhenSupported();
+            const bool was = wide;
+            wide = false;
+            auto e2 = newEdit (engine, dir, "sphost32", 1);
+            auto t2 = te::getAudioTracks (*e2)[0];
+            t2->insertWaveClip ("n", src, { { 0_tp, te::TimePosition::fromSeconds (1.0) }, {} }, false);
+            auto proc = fx::create ("fx.reverb");
+            juce::PluginDescription d;
+            proc->fillInPluginDescription (d);
+            auto plug = e2->getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
+            t2->pluginList.insertPlugin (plug, 0, nullptr);
+            auto* ext = dynamic_cast<te::ExternalPlugin*> (plug.get());
+            auto out = renderTracks (engine, *e2, { t2 }, dir.getChildFile ("sphost32.wav"), 48000.0, 1.0);
+            wide = was;
+            auto* inner = ext != nullptr ? dynamic_cast<fx::Processor*> (ext->getAudioPluginInstance()) : nullptr;
+            const float level = out.getNumSamples() > 0 ? out.getMagnitude (0, out.getNumSamples()) : 0.0f;
+            check (ext != nullptr && ! ext->isProcessingInDoublePrecision() && inner != nullptr && inner->blocks32.load() > 0
+                       && inner->blocks64.load() == 0 && level > 0.01f,
+                   "Hosted: an instance running in 32-bit is given 32-bit blocks and is heard (peak " + juce::String (level, 3) + ")");
+        }
     }
 
     static void spaceTests (const juce::File& dir)

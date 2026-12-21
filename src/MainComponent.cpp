@@ -4,6 +4,7 @@
 #include "ui/TemplateChooser.h"
 #include "stems/ModelDownload.h"
 #include "model/Groups.h"
+#include "model/RecordFrom.h"
 #include "model/Consolidate.h"
 #include "engine/RenderReady.h"
 #include "model/ClipList.h"
@@ -21,6 +22,7 @@
 #include "ui/ImmersiveMonitorWindow.h"
 #include "immersive/Scene.h"
 #include "immersive/AmbisonicBed.h"
+#include "ui/Motion.h"
 #include "immersive/AmbiConvert.h"
 #include "fx/FxUI.h"                 // the plug-in window (Robot.inc drives its preset controls)
 #include "ui/desk/DeskControls.h"     // the mixer's meters and displays (RobotDesk.inc reads them)
@@ -219,17 +221,17 @@ namespace
             { Cmd::deleteSel,    "Delete",                   "Edit", { KP (KP::backspaceKey, 0, 0), KP (KP::deleteKey, 0, 0) } },
             { Cmd::selectAll,    "Select All",               "Edit", { KP ('a', cmdKey, 0) } },
             { Cmd::clearSelection, "Clear Selection",        "Edit", { KP (KP::escapeKey, 0, 0) } },
-            { Cmd::rename,       "Rename",                   "Edit", { KP ('r', altKey, 0), KP ('r', cmdKey, 0) } },
+            { Cmd::rename,       "Rename",                   "Clip", { KP ('r', altKey, 0), KP ('r', cmdKey, 0) } },
             { Cmd::batchRename,  "Batch Rename...",          "Clip", { KP ('r', ctrlKey | shiftKey, 0) } },
             { Cmd::splitClip,    "Split at Insert Marker / Selection", "Edit", { KP ('e', cmdKey, 0) } },
             { Cmd::insertSilence,"Insert Silence",           "Edit", { KP ('i', cmdKey, 0) } },
             { Cmd::deleteTime,   "Delete Time",              "Edit", { KP (KP::backspaceKey, cmdKey | shiftKey, 0), KP (KP::deleteKey, cmdKey | shiftKey, 0) } },
-            { Cmd::createFades,  "Create Fades / Crossfade from Selection", "Edit", { KP ('f', cmdKey | altKey, 0) } },
-            { Cmd::deleteFades,  "Delete Fades",             "Edit", { KP (KP::backspaceKey, cmdKey | altKey, 0), KP (KP::deleteKey, cmdKey | altKey, 0) } },
-            { Cmd::fadeEditor,   "Fade Editor...",           "Edit", { KP ('f', cmdKey, 0) } },
-            { Cmd::toggleClipFades, "Fades On/Off (selected clips)", "Edit", { KP ('f', altKey, 0) } },   // F is the Fade tool now
-            { Cmd::toggleAutoFade,  "Session Auto-Fades On/Off",     "Edit", { KP ('f', shiftKey, 0) } },
-            { Cmd::reverseClip,  "Reverse Audio Clip",       "Edit", { KP ('r', shiftKey, 0) } },   // R is the Range tool now
+            { Cmd::createFades,  "Create Fades / Crossfade from Selection", "Clip", { KP ('f', cmdKey | altKey, 0) } },
+            { Cmd::deleteFades,  "Delete Fades",             "Clip", { KP (KP::backspaceKey, cmdKey | altKey, 0), KP (KP::deleteKey, cmdKey | altKey, 0) } },
+            { Cmd::fadeEditor,   "Fade Editor...",           "Clip", { KP ('f', cmdKey, 0) } },
+            { Cmd::toggleClipFades, "Fades On/Off (selected clips)", "Clip", { KP ('f', altKey, 0) } },   // F is the Fade tool now
+            { Cmd::toggleAutoFade,  "Session Auto-Fades On/Off",     "Clip", { KP ('f', shiftKey, 0) } },
+            { Cmd::reverseClip,  "Reverse Audio Clip",       "Clip", { KP ('r', shiftKey, 0) } },   // R is the Range tool now
             { Cmd::nudgeLeft,    "Nudge Left",               "Edit", { KP (KP::leftKey, 0, 0) } },
             { Cmd::nudgeRight,   "Nudge Right",              "Edit", { KP (KP::rightKey, 0, 0) } },
             { Cmd::nudgeByGrid,   "Nudge by the Grid",       "Edit", {} },
@@ -239,7 +241,7 @@ namespace
             { Cmd::nudgeBy100ms,  "Nudge by 100 ms",         "Edit", {} },
             { Cmd::nudgeByFrame,  "Nudge by 1 Frame",        "Edit", {} },
             { Cmd::nudgeByBar,    "Nudge by 1 Bar",          "Edit", {} },
-            { Cmd::deactivate,   "Deactivate Selection",     "Edit", { KP ('0', 0, 0) } },
+            { Cmd::deactivate,   "Deactivate Selection",     "Clip", { KP ('0', 0, 0) } },
             { Cmd::spotClip,     "Spot Clip...",             "Edit", { KP ('p', cmdKey | altKey, 0) } },
             { Cmd::heal,         "Heal Separation",          "Edit", { KP ('j', cmdKey | shiftKey, 0) } },
             { Cmd::consolidate,  "Consolidate",              "Edit", { KP ('j', cmdKey, 0) } },
@@ -249,20 +251,20 @@ namespace
             { Cmd::newRoutingFolder, "New Routing Folder",   "Track", {} },
             { Cmd::ungroupTracks, "Ungroup Tracks",          "Track", { KP ('g', cmdKey | shiftKey, 0) } },
             { Cmd::foldGroup,    "Fold / Unfold Group",      "Track", {} },
-            { Cmd::captureMidi,  "Capture MIDI",             "Record", { KP ('c', cmdKey | shiftKey, 0) } },
+            { Cmd::captureMidi,  "Capture MIDI",             "Clip", { KP ('c', cmdKey | shiftKey, 0) } },
             { Cmd::insertMidiClip, "Insert MIDI Clip",       "Clip", { KP ('m', cmdKey | shiftKey, 0) } },
             { Cmd::quantiseMidi, "Quantise MIDI",            "Clip", {} },
             { Cmd::trimStartToCursor, "Trim Clip Start to Cursor", "Edit", { KP ('[', altKey, 0) } },
             { Cmd::trimEndToCursor,   "Trim Clip End to Cursor",   "Edit", { KP (']', altKey, 0) } },
             { Cmd::trimToSelection,   "Trim Clip to Selection",    "Edit", { KP ('t', cmdKey | altKey | shiftKey, 0) } },
-            { Cmd::crossfadeEditor,   "Crossfade Editor...",       "Edit", { KP ('x', cmdKey | altKey, 0) } },
-            { Cmd::clipGainUp,        "Clip Gain +1 dB",           "Edit", { KP (KP::upKey, cmdKey | altKey, 0) } },
-            { Cmd::clipGainDown,      "Clip Gain -1 dB",           "Edit", { KP (KP::downKey, cmdKey | altKey, 0) } },
-            { Cmd::toggleGainLines,   "Show Clip Gain Lines",      "Edit", { KP ('g', cmdKey | altKey, 0) } },
-            { Cmd::clearGainLine,     "Clear Clip Gain Line",      "Edit", {} },
-            { Cmd::resetStretch,      "Reset Time & Pitch",        "Edit", {} },
-            { Cmd::toggleLanes,       "Show/Hide Take Lanes",      "Edit", { KP ('l', cmdKey | altKey, 0) } },
-            { Cmd::promoteToMain,     "Promote Selection to Main Lane", "Edit", { KP ('v', cmdKey | altKey, 0) } },
+            { Cmd::crossfadeEditor,   "Crossfade Editor...",       "Clip", { KP ('x', cmdKey | altKey, 0) } },
+            { Cmd::clipGainUp,        "Clip Gain +1 dB",           "Clip", { KP (KP::upKey, cmdKey | altKey, 0) } },
+            { Cmd::clipGainDown,      "Clip Gain -1 dB",           "Clip", { KP (KP::downKey, cmdKey | altKey, 0) } },
+            { Cmd::toggleGainLines,   "Show Clip Gain Lines",      "Clip", { KP ('g', cmdKey | altKey, 0) } },
+            { Cmd::clearGainLine,     "Clear Clip Gain Line",      "Clip", {} },
+            { Cmd::resetStretch,      "Reset Time & Pitch",        "Clip", {} },
+            { Cmd::toggleLanes,       "Show/Hide Take Lanes",      "Track", { KP ('l', cmdKey | altKey, 0) } },
+            { Cmd::promoteToMain,     "Promote Selection to Main Lane", "Clip", { KP ('v', cmdKey | altKey, 0) } },
 
             // Tools (Cubase number keys) and edit modes (Pro Tools)
             // each tool on its number and on the first letter of its name (the owner, 13 Dec)
@@ -303,47 +305,48 @@ namespace
             { Cmd::zoomToSelection,    "Zoom to Selection",       "View", { KP ('z', 0, 0) } },
             { Cmd::zoomBack,           "Zoom Back",               "View", { KP ('x', 0, 0) } },
             { Cmd::follow,             "Follow Playhead",         "View", { KP ('f', cmdKey | shiftKey, 0) } },
-            { Cmd::toggleMixer,        "Show/Hide Mixer",         "View", { KP ('m', cmdKey | altKey, 0) } },
-            { Cmd::dockMixer,          "Dock Mixer in the Main Window", "View", {} },
+            { Cmd::toggleMixer,        "Show/Hide Mixer",         "Window", { KP ('m', cmdKey | altKey, 0) } },
+            { Cmd::dockMixer,          "Dock Mixer in the Main Window", "Window", {} },
             // The mixer (Build 67; MainDesk.inc)
-            { Cmd::deskFoldTracks,      "Fold the Tracks Band",            "View", {} },
-            { Cmd::deskFoldBuses,       "Fold the Buses Band",             "View", {} },
-            { Cmd::deskFoldOutputs,     "Fold the Outputs Band",           "View", {} },
-            { Cmd::deskWideStrips,      "Wide Mixer Strips",               "View", {} },
-            { Cmd::deskFoldInserts,     "Fold Every Strip's Inserts",      "View", {} },
-            { Cmd::deskFoldSends,       "Fold Every Strip's Sends",        "View", {} },
-            { Cmd::deskRmsPlus3,        "Mixer RMS with +3 dB Alignment",  "View", {} },
+            { Cmd::deskFoldTracks,      "Fold the Tracks Band",            "Window", {} },
+            { Cmd::deskFoldBuses,       "Fold the Buses Band",             "Window", {} },
+            { Cmd::deskFoldOutputs,     "Fold the Outputs Band",           "Window", {} },
+            { Cmd::deskWideStrips,      "Wide Mixer Strips",               "Window", {} },
+            { Cmd::deskFoldInserts,     "Fold Every Strip's Inserts",      "Window", {} },
+            { Cmd::deskFoldSends,       "Fold Every Strip's Sends",        "Window", {} },
+            { Cmd::deskRmsPlus3,        "Mixer RMS with +3 dB Alignment",  "Window", {} },
             { Cmd::deskPanLinear,       "Pan Law: Linear (0 dB Centre)",   "Track", {} },
             { Cmd::deskPanMinus3,       "Pan Law: -3 dB Centre",           "Track", {} },
             { Cmd::deskPanMinus4point5, "Pan Law: -4.5 dB Centre",         "Track", {} },
             { Cmd::deskPanMinus6,       "Pan Law: -6 dB Centre",           "Track", {} },
-            { Cmd::deskOvers1 + 0, "Mixer Overs: 1 Sample", "View", {} },   { Cmd::deskOvers1 + 1, "Mixer Overs: 2 Samples", "View", {} },
-            { Cmd::deskOvers1 + 2, "Mixer Overs: 3 Samples", "View", {} },  { Cmd::deskOvers1 + 3, "Mixer Overs: 4 Samples", "View", {} },
-            { Cmd::deskOvers1 + 4, "Mixer Overs: 5 Samples", "View", {} },  { Cmd::deskOvers1 + 5, "Mixer Overs: 6 Samples", "View", {} },
-            { Cmd::deskOvers1 + 6, "Mixer Overs: 7 Samples", "View", {} },  { Cmd::deskOvers1 + 7, "Mixer Overs: 8 Samples", "View", {} },
-            { Cmd::deskOvers1 + 8, "Mixer Overs: 9 Samples", "View", {} },  { Cmd::deskOvers1 + 9, "Mixer Overs: 10 Samples", "View", {} },
-            { Cmd::classicConsole,     "Classic Console",         "View", {} },
-            { Cmd::transportWindow,    "Floating Transport",      "View", { KP (KP::numberPad1, cmdKey, 0), KP ('1', cmdKey | altKey, 0) } },
-            { Cmd::totalMixWindow,     "RME TotalMix FX...",      "View", {} },
-            { Cmd::captureSpace,       "Capture a Space...",      "View", {} },
-            { Cmd::listenMode,         "Listen Mode",             "View", { KP ('l', ctrlKey | altKey, 0) } },
-            { Cmd::textLarger,         "Larger Text",             "View", { KP ('=', ctrlKey | altKey, 0) } },
-            { Cmd::overwriteOnDrop,    "Overwrite on Drop",       "Edit", {} },
+            { Cmd::deskOvers1 + 0, "Mixer Overs: 1 Sample", "Window", {} },   { Cmd::deskOvers1 + 1, "Mixer Overs: 2 Samples", "Window", {} },
+            { Cmd::deskOvers1 + 2, "Mixer Overs: 3 Samples", "Window", {} },  { Cmd::deskOvers1 + 3, "Mixer Overs: 4 Samples", "Window", {} },
+            { Cmd::deskOvers1 + 4, "Mixer Overs: 5 Samples", "Window", {} },  { Cmd::deskOvers1 + 5, "Mixer Overs: 6 Samples", "Window", {} },
+            { Cmd::deskOvers1 + 6, "Mixer Overs: 7 Samples", "Window", {} },  { Cmd::deskOvers1 + 7, "Mixer Overs: 8 Samples", "Window", {} },
+            { Cmd::deskOvers1 + 8, "Mixer Overs: 9 Samples", "Window", {} },  { Cmd::deskOvers1 + 9, "Mixer Overs: 10 Samples", "Window", {} },
+            { Cmd::classicConsole,     "Classic Console",         "Window", {} },
+            { Cmd::transportWindow,    "Floating Transport",      "Window", { KP (KP::numberPad1, cmdKey, 0), KP ('1', cmdKey | altKey, 0) } },
+            { Cmd::totalMixWindow,     "RME TotalMix FX...",      "Window", {} },
+            { Cmd::captureSpace,       "Capture a Space...",      "Window", {} },
+            { Cmd::listenMode,         "Listen Mode",             "Window", { KP ('l', ctrlKey | altKey, 0) } },
+            { Cmd::textLarger,         "Larger Text",             "Window", { KP ('=', ctrlKey | altKey, 0) } },
+            { Cmd::overwriteOnDrop,    "Overwrite on Drop",       "Clip", {} },
             { Cmd::freezeTrack,        "Freeze Selected Tracks",  "Track", {} },
             { Cmd::commitTrack,        "Commit Selected Tracks...", "Track", {} },
             { Cmd::bufferTracking,     "Tracking Buffer (lowest latency)", "Transport", {} },
             { Cmd::bufferMixing,       "Mixing Buffer (most plug-ins)",    "Transport", {} },
-            { Cmd::powerWindow,        "Power...",                "View", {} },
-            { Cmd::assistantWindow,    "Assistant...",            "View", {} },
-            { Cmd::removeSilence,      "Remove Silence...",       "Edit", {} },
-            { Cmd::automationFollowsClips, "Automation Moves with Clips", "Edit", {} },
-            { Cmd::envelopesOnClips,   "Envelopes on Clips",      "View", {} },
-            { Cmd::textSmaller,        "Smaller Text",            "View", { KP ('-', ctrlKey | altKey, 0) } },
-            { Cmd::toggleInspector,    "Show/Hide Inspector",     "View", { KP ('i', cmdKey | altKey, 0) } },
-            { Cmd::videoWindow,        "Show/Hide Video Window",  "View", { KP ('9', cmdKey | altKey, 0) } },
-            { Cmd::loudnessWindow,     "Loudness Meter",          "View", { KP ('u', cmdKey | altKey, 0) } },
-            { Cmd::liveLoudness,       "Measure Loudness (Live Re-render)...", "View", { KP ('u', cmdKey | altKey | ctrlKey, 0) } },
-            { Cmd::markerList,         "Marker List",             "View", { KP ('k', cmdKey | altKey, 0) } },
+            { Cmd::powerWindow,        "Power...",                "Window", {} },
+            { Cmd::performanceWindow,  "Performance...",          "Window", {} },
+            { Cmd::assistantWindow,    "Assistant...",            "Window", {} },
+            { Cmd::removeSilence,      "Remove Silence...",       "Clip", {} },
+            { Cmd::automationFollowsClips, "Automation Moves with Clips", "Transport", {} },
+            { Cmd::envelopesOnClips,   "Envelopes on Clips",      "Transport", {} },
+            { Cmd::textSmaller,        "Smaller Text",            "Window", { KP ('-', ctrlKey | altKey, 0) } },
+            { Cmd::toggleInspector,    "Show/Hide Inspector",     "Window", { KP ('i', cmdKey | altKey, 0) } },
+            { Cmd::videoWindow,        "Show/Hide Video Window",  "Window", { KP ('9', cmdKey | altKey, 0) } },
+            { Cmd::loudnessWindow,     "Loudness Meter",          "Window", { KP ('u', cmdKey | altKey, 0) } },
+            { Cmd::liveLoudness,       "Measure Loudness (Live Re-render)...", "Window", { KP ('u', cmdKey | altKey | ctrlKey, 0) } },
+            { Cmd::markerList,         "Marker List",             "Markers", { KP ('k', cmdKey | altKey, 0) } },
 
             // Tracks
             { Cmd::insertAudioTrack, "Insert Audio Track",      "Track", { KP ('t', cmdKey, 0) } },
@@ -364,18 +367,18 @@ namespace
             { Cmd::playStop,              "Play from Insert Marker / Stop", "Transport", { KP (KP::spaceKey, 0, 0) } },
             { Cmd::playFromStart,         "Play from Session Start",        "Transport", { KP (KP::returnKey, shiftKey, 0) } },
             { Cmd::continuePlay,          "Continue Play from Stop Point",  "Transport", { KP (KP::spaceKey, shiftKey, 0) } },
-            { Cmd::record,                "Record",                         "Transport", { KP (KP::F9Key, 0, 0) } },
+            { Cmd::record,                "Record",                         "Record", { KP (KP::F9Key, 0, 0) } },
             { Cmd::insertMarkerToStart,   "Move Insert Marker to Beginning","Transport", { KP (KP::homeKey, 0, 0) } },
             { Cmd::insertMarkerToPlayhead,"Move Insert Marker to Playhead", "Transport", { KP (KP::spaceKey, cmdKey | shiftKey, 0) } },
-            { Cmd::metronome,             "Metronome",                      "Transport", { KP ('o', 0, 0) } },
+            { Cmd::metronome,             "Metronome",                      "Record", { KP ('o', 0, 0) } },
             { Cmd::stopOnly,              "Stop",                           "Transport", {} },
             { Cmd::insertMarkerToEnd,     "Move Insert Marker to End",      "Transport", { KP (KP::endKey, 0, 0) } },
-            { Cmd::addMarker,             "Add Marker",                     "Transport", { KP ('m', 0, 0) } },
+            { Cmd::addMarker,             "Add Marker",                     "Markers", { KP ('m', 0, 0) } },
             { Cmd::prevMarker,            "Previous Marker",                "Transport", { KP (KP::leftKey, altKey, 0) } },
             { Cmd::nextMarker,            "Next Marker",                    "Transport", { KP (KP::rightKey, altKey, 0) } },
-            { Cmd::preRollToggle,         "Pre-Roll On/Off",                "Transport", {} },
-            { Cmd::postRollToggle,        "Post-Roll On/Off",               "Transport", {} },
-            { Cmd::countInToggle,         "Count-In On/Off",                "Transport", {} },
+            { Cmd::preRollToggle,         "Pre-Roll On/Off",                "Record", {} },
+            { Cmd::postRollToggle,        "Post-Roll On/Off",               "Record", {} },
+            { Cmd::countInToggle,         "Count-In On/Off",                "Record", {} },
             { Cmd::engineOnOff,           "Audio Engine On/Off",            "Transport", { KP ('e', cmdKey | altKey | shiftKey, 0) } },
 
             // Recording and DSD (lane B)
@@ -394,9 +397,9 @@ namespace
             // Speech-to-Text (Build 52, lane B)
             { Cmd::transcribeClips,       "Transcribe Selected Clips",      "Clip", {} },
             { Cmd::separateByWord,        "Separate Clip by Word",          "Clip", {} },
-            { Cmd::transcriptWindow,      "Transcript...",                  "View", {} },
-            { Cmd::findInTranscripts,     "Find in Transcripts...",         "Edit", {} },
-            { Cmd::transcriptLane,        "Transcription Lane",             "View", {} },
+            { Cmd::transcriptWindow,      "Transcript...",                  "Clip", {} },
+            { Cmd::findInTranscripts,     "Find in Transcripts...",         "Clip", {} },
+            { Cmd::transcriptLane,        "Transcription Lane",             "Clip", {} },
             // Tonkori Immersive (Build 53; MainImmersive.inc)
             { Cmd::immMakeObject,  "Make Object",                    "Track", {} },
             { Cmd::immMakeAmbi,    "Make Ambisonic Bed",             "Track", {} },
@@ -405,7 +408,7 @@ namespace
             { Cmd::convertToAmbi,  "Convert to Ambisonics...",       "File", {} },
             { Cmd::immPanner,      "Tonkori Immersive Panner...",    "Track", {} },
             { Cmd::immRemove,      "Remove from Tonkori Immersive",  "Track", {} },
-            { Cmd::immMonitor,     "Tonkori Immersive Monitor",      "Window", {} },
+            { Cmd::immMonitor,     "Tonkori Immersive Monitor",      "Track", {} },
             { Cmd::immMakeBed0 + 0, "Make Bed: 2.0", "Track", {} },
             { Cmd::immMakeBed0 + 1, "Make Bed: 5.1", "Track", {} },
             { Cmd::immMakeBed0 + 2, "Make Bed: 7.1", "Track", {} },
@@ -437,12 +440,12 @@ namespace
             { Cmd::windowConfigStore1 + 9,  "Store Window Configuration 10",  "Window", {} },
 
             // Video (Build 57)
-            { Cmd::videoTracksWindow,     "Video Tracks...",                "View", {} },
-            { Cmd::videoUniverse,         "Video Universe",                 "View", {} },
-            { Cmd::videoMonitor,          "Video Monitor",                  "View", {} },
-            { Cmd::newVideoTrack,         "New Video Track",                "Track", {} },
-            { Cmd::addVideoClip,          "Add Video Clip at Playhead...",  "Track", {} },
-            { Cmd::splitVideoClip,        "Split Video Clip at Playhead",   "Edit", {} },
+            { Cmd::videoTracksWindow,     "Video Tracks...",                "Window", {} },
+            { Cmd::videoUniverse,         "Video Universe",                 "Window", {} },
+            { Cmd::videoMonitor,          "Video Monitor",                  "Window", {} },
+            { Cmd::newVideoTrack,         "New Video Track",                "Window", {} },
+            { Cmd::addVideoClip,          "Add Video Clip at Playhead...",  "Window", {} },
+            { Cmd::splitVideoClip,        "Split Video Clip at Playhead",   "Window", {} },
             { Cmd::exportBroadcastMxf,    "Export Broadcast MXF (IMX, DNxHD 440)...", "File", {} },
             // Tonkori Immersive phase 6 (Build 54, lane B)
             { Cmd::immersiveMonitorSection, "Tonkori Immersive Monitor Section", "Window", {} },
@@ -467,6 +470,16 @@ MainComponent::MainComponent()
     // Crash reports, and faults inside plug-ins contained (see safety/Safety.h)
     tonkori::safety::installCrashHandling (ProjectInfo::versionString);
     if (auto* ui = dynamic_cast<TonkoriUIBehaviour*> (&engine.getUIBehaviour())) ui->focusedEdit = [this] { return edit.get(); };
+    // a session asked for while a job ran opens once the last job has ended (loadEdit)
+    tonkori::afterJobs() = [safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        juce::MessageManager::callAsync ([safe]
+        {
+            if (safe == nullptr || ! safe->pendingOpen.has_value() || tonkori::jobRunning()) return;
+            const auto f = *std::exchange (safe->pendingOpen, std::nullopt);
+            safe->loadEdit (f);
+        });
+    };
     const auto lastRun = tonkori::safety::previousRun();
     tonkori::safety::note ("Launched " + tonkori::build::describe (ProjectInfo::versionString));
     if (juce::SystemStats::getEnvironmentVariable ("TONKORI_NO_WATCHDOG", {}).isEmpty())
@@ -560,6 +573,7 @@ MainComponent::MainComponent()
     engine.getPluginManager().createBuiltInType<te::ImpulseResponsePlugin>();
     tonkori::immersive::engine::registerTypes (engine);           // Tonkori Immersive's Object, Bed and Monitor (Build 53)
     tonkori::immersive::engine::registerAmbisonicType (engine);   // and the Ambisonic Bed (Build 55)
+    tonkori::immersive::headphones::registerType (engine);         // and the headphones beside the speakers (lane D)
     installImmersivePanner();                                      // the Object plug-in's window (Build 54)
     tonkori::ui::splash::step ("Tonkori processors", 0.55f);
     tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
@@ -652,6 +666,7 @@ MainComponent::~MainComponent()
     setApplicationCommandManagerToWatch (nullptr);
     tonkori::keys::appShortcuts() = nullptr;                     // (plug-in windows still open must not reach for it)
     if (auto* ui = dynamic_cast<TonkoriUIBehaviour*> (&engine.getUIBehaviour())) ui->focusedEdit = nullptr;
+    tonkori::afterJobs() = nullptr;
     robot = nullptr;
     shuttle = nullptr;
     trackListWindow = nullptr;
@@ -713,6 +728,7 @@ MainComponent::~MainComponent()
     cdWindow = nullptr;
     cdContent = nullptr;
     closeImmersiveLoadTest();
+    benchmarkWindow = nullptr;               // a run plays a session of its own: before the engine goes
     videoThumbs = nullptr;
     loudnessHub.setTap (nullptr);
     loudnessHub.setEdit (nullptr);
@@ -730,6 +746,7 @@ MainComponent::~MainComponent()
     insertPoint = nullptr;
     freezeGuard = nullptr;                  // it listens to the session: before the session goes
     powerWindow = nullptr;
+    performanceWindow = nullptr;            // it reads the session's tracks
     assistantWindow = nullptr;              // its tools reach into the session
     saveWatch = nullptr;                    // it listens to the session too
     edit = nullptr;
@@ -804,6 +821,14 @@ bool MainComponent::isReadableSession (const juce::File& f, juce::String& why)
 
 void MainComponent::loadEdit (const juce::File& requested)
 {
+    // A job running behind its progress window (a render, an export) still uses this session: opening another now
+    // would free what it is using (chaos run 251: a session opened during Export Stems). The open waits for the job.
+    if (tonkori::jobRunning())
+    {
+        pendingOpen = requested;
+        statusBar.flashMessage ("Opens " + (requested == juce::File() ? juce::String ("the new session") : requested.getFileName()) + " when the job in progress ends");
+        return;
+    }
     auto file = requested;
     juce::String note;
     auto refuse = [this] (const juce::File& f, const juce::String& why)
@@ -937,6 +962,7 @@ void MainComponent::loadEdit (const juce::File& requested)
         edit->ensureNumberOfAudioTracks (2);
 
     tonkori::EngineProfile::applyToEdit (*edit);
+    tonkori::automodes::settleOnOpen (*edit);                     // Read unless the session chose a mode (faders keep what is set)
     {
         juce::StringArray names;
         for (auto* p : te::getAllPlugins (*edit, false))
@@ -966,7 +992,9 @@ void MainComponent::loadEdit (const juce::File& requested)
     view->showInspector = showInspector;
     view->showMixer = showMixer;
     view->consoleView = props().getBoolValue ("tkConsoleView", false);
+    for (auto* t : te::getAllTracks (*edit)) view->tracksAsOpened.add (t->itemID);   // the console adds nothing to these on its own
     view->insertMarker = stopPosition;
+    view->say = [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& m) { if (safe != nullptr) safe->statusBar.flashMessage (m); };
     view->showCd = tonkori::cdlayout::find (*edit).isValid();
     view->addChangeListener (this);
 
@@ -1190,7 +1218,7 @@ void MainComponent::placeMixer()
                 if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) screenH = juce::roundToInt (d->userBounds.getHeight());
                 int screenW = 1920;
                 if (auto* d = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()) screenW = juce::roundToInt (d->userBounds.getWidth());
-                const float grow = tonkori::ui::desk::growth();          // View > Text Size grows the desk: room for it
+                const float grow = tonkori::ui::desk::growth();          // Window > Text Size grows the desk: room for it
                 mixerWindow->open (juce::jlimit (900, std::max (900, screenW - 40), juce::roundToInt ((float) juce::jmin (1800, 68 * strips + 460) * grow)),
                                    juce::jlimit (440, 1240, screenH - 80));
             }
@@ -2584,7 +2612,7 @@ void MainComponent::captureLast (double seconds)
     {
         juce::Array<int> chans;
         for (auto* in : edit->getEditInputDevices().getDevicesForTargetTrack (*t))
-            if (auto* wave = dynamic_cast<te::WaveInputDevice*> (&in->getInputDevice()))
+            if (auto* wave = dynamic_cast<te::WaveInputDevice*> (&in->getInputDevice()); wave != nullptr && ! wave->isTrackDevice())   // another track: no interface channels
             {
                 const auto& cfg = wave->getChannels();
                 for (int c = 0; c < cfg.getNumChannels(); ++c) chans.add (compact (cfg[c].indexInDevice));
@@ -3033,11 +3061,24 @@ void MainComponent::applyReadingPrefs()
     juce::Desktop::getInstance().setGlobalScaleFactor (zooms[juce::jlimit (0, 3, props().getIntValue ("tkUiZoom", 0))]);
     tu::material::strength() = (tu::material::Strength) juce::jlimit (0, 2, props().getIntValue ("tkMaterial", 1));
     tu::relief::amount() = tu::relief::steps()[(size_t) juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2))];
+    tu::motion::mode() = getMotionStep() == 1 ? tu::motion::Mode::reduced : tu::motion::Mode::smooth;
     tu::colours::gridLook().brightness = juce::jlimit (0, 2, props().getIntValue ("tkGridBrightness", 1));
     tu::colours::gridLook().opacity = juce::jlimit (0, 3, props().getIntValue ("tkGridOpacity", 3));
 }
 
 int MainComponent::getReliefStep() { return juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2)); }
+
+/** Motion: Smooth (the default: eased views, keys that spring, glows that fade), or Reduced, where everything goes
+    straight to where it is going. */
+int MainComponent::getMotionStep() { return juce::jlimit (0, 1, props().getIntValue ("tkMotion", 0)); }
+
+void MainComponent::setMotionStep (int step)
+{
+    step = juce::jlimit (0, 1, step);
+    props().setValue ("tkMotion", step);
+    applyReadingPrefs();
+    statusBar.flashMessage ("Motion: " + juce::String (step == 0 ? "Smooth" : "Reduced"));
+}
 
 juce::File MainComponent::getLibraryFolder() { return tonkori::library::sharedFolder(); }
 
@@ -6759,9 +6800,10 @@ void MainComponent::exportStems()
             {
                 auto* t = dynamic_cast<te::AudioTrack*> (ref.get());
                 if (t == nullptr || &t->edit != edit.get()) continue;
-                auto name = juce::String (idx++).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (t->getName());
+                const auto trackName = t->getName();        // read before the render: the track itself isn't touched after it
+                auto name = juce::String (idx++).paddedLeft ('0', 2) + " " + juce::File::createLegalFileName (trackName);
                 auto f = renderRange (range, (oneFile ? partsDir : folder).getChildFile (exportName() + " - " + name + ".wav"), bits, { t }, master, shape);
-                if (f.existsAsFile()) { ++done; parts.push_back ({ t->getName(), f }); }
+                if (f.existsAsFile()) { ++done; parts.push_back ({ trackName, f }); }
                 if (tonkori::progressWasCancelled()) { cancelled = true; break; }       // Cancel stops the whole export
             }
             if (oneFile)
@@ -7000,7 +7042,7 @@ void MainComponent::zoom (double factor)
     if (view == nullptr || arrange == nullptr) return;
     const float x = view->timeToX (cursor());
     const float w = (float) (arrange->getWidth() - tui::ArrangeView::headerWidth);
-    view->setZoom (view->pixelsPerSecond / factor, juce::jlimit (0.0f, w, x));
+    view->easeZoom (view->pixelsPerSecond / factor, juce::jlimit (0.0f, w, x));   // Build 63: eased
 }
 
 void MainComponent::fitWidth()
@@ -7227,6 +7269,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             break;
         }
         case Cmd::powerWindow:     info.setTicked (powerWindow != nullptr && powerWindow->isVisible()); break;
+        case Cmd::performanceWindow: info.setTicked (performanceWindow != nullptr && performanceWindow->isVisible()); break;
         case Cmd::assistantWindow: info.setTicked (assistantWindow != nullptr && assistantWindow->isVisible()); break;
         case Cmd::textSmaller:     info.setActive (getTextSizeStep() > 0); break;
         case Cmd::toggleInspector: info.setTicked (view->showInspector); break;
@@ -7451,6 +7494,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::bufferTracking:  setBufferMode (false); break;
         case Cmd::bufferMixing:    setBufferMode (true); break;
         case Cmd::powerWindow:     showPowerWindow(); break;
+        case Cmd::performanceWindow: showPerformanceWindow(); break;
         case Cmd::assistantWindow: showAssistantWindow(); break;
         case Cmd::removeSilence:   removeSilence(); break;
         case Cmd::automationFollowsClips:
@@ -8291,7 +8335,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::classicConsole });
             addDeskViewMenu (m);
-            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow }); m.addSeparator();
+            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::performanceWindow, Cmd::assistantWindow }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
             addWindowConfigMenu (m); m.addSeparator();
             {
@@ -8326,6 +8370,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem ("Tonkori DAW on GitHub (releases, notes)", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/releases").launchInDefaultBrowser(); });
             m.addItem ("Feature Map", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/blob/main/docs/FEATURE-MAP.md").launchInDefaultBrowser(); });
             m.addItem ("Tonkori Immersive Load Test...", [this] { showImmersiveLoadTest(); });
+            m.addItem ("Benchmark...", [this] { showBenchmark(); });
+            m.addItem ("New Stress Session (128 Tracks)", [this] { newStressSession(); });
             m.addSeparator();
            #if ! JUCE_MAC
             add (m, { Cmd::aboutTonkori });          // on a Mac it is the first item of the Tonkori DAW menu
@@ -8355,6 +8401,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainChains.inc"
 #include "MainImmersivePanner.inc"
 #include "MainSoak.inc"
+#include "MainStress.inc"
 #include "MainMusicXml.inc"
 #include "MainVideo.inc"
 #include "MainFoldown.inc"

@@ -40,7 +40,7 @@ Notes for build 54 are in `docs/RELEASE-NOTES-BUILD54.md`.
 ## Try it
 
 1. File > Import > Import B-format (ambiX or FuMa)..., choose a first or third-order recording: it arrives on a new track, decoded to your speakers.
-2. Window > Tonkori Immersive Monitor, change the layout: the ambisonic bed decodes to the new one.
+2. Track > Tonkori Immersive > Tonkori Immersive Monitor, change the layout: the ambisonic bed decodes to the new one.
 3. File > Export > Export B-format..., Source: The scene, Third order, ambiX: a 16-channel file for any ambisonic player.
 4. Make a track an object (Track > Tonkori Immersive > Make Object), then File > Export > Export ADM BW64... and open the file in an ADM tool; File > Import > Import ADM BW64... brings an ADM file in.
 5. On the speaker bus, Plug-ins > Insert Plug-in..., Loudness Check, Layout: Auto. Play: the side speakers count 1.5 dB more than the front and the heights.

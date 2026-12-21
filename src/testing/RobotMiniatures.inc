@@ -1,5 +1,5 @@
 // Included by Robot.inc in the MIDI robot's script, after RobotPresets.inc. Build 64 (lane D): the Tonkori Miniatures
-// in the app. Each one on a track with its window open: the face (four controls, the plate, the stage) photographed in
+// in the app, stage 1's six effects and stage 2's six instruments and note tool. Each one on a track with its window open: the face (four controls, the plate, the stage) photographed in
 // a dark and a light scheme for the owner; a hand held and let go; the lid opened, Recast clicked, Edit > Undo bringing
 // the serial back; the window closed and the plug-in off the track.
 {
@@ -16,7 +16,9 @@
     auto serialBefore = std::make_shared<std::uint64_t> (0);
     auto themeWas = std::make_shared<juce::String>();
 
-    for (auto* id : { "fx.earthshine", "fx.permeance", "fx.springtide", "fx.escapement", "fx.noctiluca", "fx.palimpsest" })
+    for (auto* id : { "fx.earthshine", "fx.permeance", "fx.springtide", "fx.escapement", "fx.noctiluca", "fx.palimpsest",
+                      // stage 2: the instruments and the note tool
+                      "inst.quintile", "inst.nodaline", "inst.drumlin", "inst.levanter", "inst.cantoria", "inst.volery", "note.ephemeris" })
     {
         const juce::String pid (id), shot = pid.fromFirstOccurrenceOf (".", false, false);
         S ("Miniatures: " + pid + " on a track, its window open, the face showing", [this, pid, themeWas]

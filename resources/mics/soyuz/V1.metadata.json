@@ -1,0 +1,107 @@
+{
+  "manufacturer": "SOYUZ Microphones",
+  "model": "V1",
+
+  "classification": {
+    "microphone_category": "dynamic",
+    "transducer_type": "moving_coil",
+    "electronics_type": "passive",
+    "intended_market_segment": "professional_studio_and_broadcast"
+  },
+
+  "capsule_system": {
+    "interchangeable": false,
+    "available_polar_patterns": [
+      "cardioid"
+    ]
+  },
+
+  "design_and_components": {
+    "disclaimer": "Design and component information is provided as published product information."
+  },
+
+  "sensitivity": {
+    "value_mv_pa": 1.5,
+    "disclaimer": "Sensitivity value is provided as a published specification."
+  },
+
+  "frequency_response": {
+    "data_type": "relative_frequency_response",
+    "variants": [
+      "cardioid"
+    ],
+    "format": [
+      "csv",
+      "png"
+    ],
+    "published_frequency_range_hz": {
+      "min": 50,
+      "max": 15000
+    },
+    "disclaimer": "Provided as relative reference data; not a performance ranking."
+  },
+
+  "physical_specifications": {
+    "dimensions_mm": {
+      "length": 172,
+      "width": 38.5,
+      "height": 25
+    },
+    "weight_g": 280,
+    "disclaimer": "Physical specifications are provided as published specifications."
+  },
+
+  "contextual_applicability": {
+    "common_professional_usage": [
+      "spoken_voice",
+      "podcast_vox",
+      "broadcast_vox",
+      "live_vocals",
+      "electric_guitar_amp",
+      "snare_top"
+    ],
+    "recording_distance_typical": "close",
+    "environment_assumptions": [
+      "studio",
+      "untreated_room",
+      "broadcast_environment",
+      "stage_environment"
+    ],
+    "disclaimer": "Usage tags describe commonly observed professional contexts and do not constitute usage recommendations."
+  },
+
+  "descriptive_tags": {
+    "category": "manufacturer_descriptors",
+    "scope": "subjective_non_quantitative",
+    "terms": [
+      "broadcast_style",
+      "controlled_proximity_effect",
+      "focused_midrange",
+      "reduced_room_pickup",
+      "robust_construction"
+    ],
+    "disclaimer": "Descriptive terms reflect qualitative descriptors commonly used in professional contexts and are not direct measurement results."
+  },
+
+  "signal_chain_considerations": {
+    "requires_phantom_power": false,
+    "recommended_preamp_gain_db": "high",
+    "recommended_preamp_quality": "professional",
+    "sensitivity_to_room_reflections": "low",
+    "disclaimer": "Signal chain considerations are contextual guidance and not measurement results."
+  },
+
+  "origin": {
+    "country": "Russia"
+  },
+
+  "lifecycle": {
+    "release_status": "production_model"
+  }
+}
+
+
+
+
+
+

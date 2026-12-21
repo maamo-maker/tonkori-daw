@@ -53,6 +53,8 @@
 #include "ui/VideoTracksPanel.h"
 #include "video/BroadcastMxf.h"
 #include "ui/ImmersiveLoadTest.h"
+#include "ui/PerformancePanel.h"
+#include "ui/BenchmarkPanel.h"
 #include "PluginScanner.h"
 #include "model/GainLine.h"
 #include "model/Takes.h"
@@ -199,6 +201,8 @@ namespace Cmd
 
 namespace Cmd
 {
+    // The smoothness pass (Branch 1): numbered on their own, from 0x6000
+    enum : juce::CommandID { performanceWindow = 0x6000 };
     // Recording and DSD (lane B): numbered on their own, so commands added to the list above never collide with them
     enum : juce::CommandID
     {
@@ -353,6 +357,8 @@ private:
     void setMaterialStep (int) override;
     int getReliefStep() override;
     void setReliefStep (int) override;
+    int getMotionStep() override;                                                   // Build 63: Smooth or Reduced motion
+    void setMotionStep (int) override;
     juce::File getLibraryFolder() override;
     void chooseLibraryFolder (std::function<void()> then) override;
     int getMpeMode (const juce::String& input) override;
@@ -384,6 +390,7 @@ private:
     std::optional<std::pair<double, double>> previousView;
 
     std::shared_ptr<juce::FileChooser> chooser;
+    std::optional<juce::File> pendingOpen;                      // a session asked for while a job ran (loadEdit)
 
     // Shortcuts
     tonkori::keys::Profile keyProfile = tonkori::keys::Profile::ableton;
@@ -419,6 +426,11 @@ private:
     std::unique_ptr<ToolWindow> immersiveLoadTestWindow;
     tonkori::ui::ImmersiveLoadTest* immersiveLoadTest = nullptr;      // owned by immersiveLoadTestWindow
     void showImmersiveLoadTest();
+    void newStressSession();                                          // Help > New Stress Session (MainStress.inc)
+    std::unique_ptr<ToolWindow> performanceWindow;                    // Window > Performance (MainStress.inc)
+    void showPerformanceWindow();
+    std::unique_ptr<ToolWindow> benchmarkWindow;                      // Help > Benchmark (MainStress.inc)
+    void showBenchmark();
     void closeImmersiveLoadTest();
     std::unique_ptr<tonkori::power::FreezeGuard> freezeGuard;
     void freezeSelectedTracks();
@@ -486,9 +498,9 @@ private:
     std::unique_ptr<tonkori::ui::MeterHub> meterHub;
     std::unique_ptr<ToolWindow> meterBridgeWindow;
 
-    // The mixer floats in its own window unless docked (View > Dock Mixer); the transport floats.
+    // The mixer floats in its own window unless docked (Window > Dock Mixer); the transport floats.
     std::unique_ptr<tonkori::ui::FloatingWindow> mixerWindow, transportWindow;
-    // RME TotalMix FX over Global OSC: for the app's whole run (View > RME TotalMix FX)
+    // RME TotalMix FX over Global OSC: for the app's whole run (Window > RME TotalMix FX)
     std::unique_ptr<tonkori::hw::TotalMixBridge> totalMix;
     std::unique_ptr<tonkori::ui::FloatingWindow> totalMixWindow;
     void showTotalMixWindow (bool show);
@@ -507,7 +519,7 @@ private:
     bool transportWanted = false;                         // open: reopened with the next session
     bool mixerDocked() { return props().getBoolValue ("tkMixerDocked", false); }
     void placeMixer();
-    /** View > Classic Console: long strips; turning it on puts EQ and dynamics modules (switched out) on every channel. */
+    /** Window > Classic Console: long strips; turning it on puts EQ and dynamics modules (switched out) on every channel. */
     void setClassicConsole (bool on);
     void showTransportWindow (bool show);
     void showMeterBridge();
@@ -719,7 +731,7 @@ private:
     std::unique_ptr<ToolWindow> clipListToolWindow;
     std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
     std::unique_ptr<ToolWindow> referenceWindow;               // Window > Reference Strip (Build 52)
-    std::unique_ptr<ToolWindow> immersiveWindow;               // Window > Tonkori Immersive Monitor (Build 53)
+    std::unique_ptr<ToolWindow> immersiveWindow;               // Track > Tonkori Immersive > Tonkori Immersive Monitor (Build 53)
     bool refWasPlaying = false; double refLastPos = 0, refLastTick = 0;
     void showClipList();
     void replaceSelectedClips();
@@ -755,7 +767,7 @@ private:
     void storeWindowConfig (int slot);
     void recallWindowConfig (int slot);
     void addWindowConfigMenu (juce::PopupMenu&);
-    // The mixer (Build 67; MainDesk.inc): View > Mixer and Track > Pan Law
+    // The mixer (Build 67; MainDesk.inc): Window > Mixer Layout and Track > Pan Law
     bool performDeskCommand (juce::CommandID);
     void deskCommandInfo (juce::CommandID, juce::ApplicationCommandInfo&);
     void addDeskViewMenu (juce::PopupMenu&);

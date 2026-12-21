@@ -18,6 +18,43 @@ namespace te = tracktion;
 
 namespace tonkori::plugins
 {
+    /** A note tool already in a chain: it takes notes and makes notes, and makes no sound. */
+    inline bool isNoteTool (te::Plugin& p)
+    {
+        if (p.isSynth()) return false;
+        if (auto* ext = dynamic_cast<te::ExternalPlugin*> (&p))
+            if (auto* pi = ext->getAudioPluginInstance()) return pi->acceptsMidi() && pi->producesMidi();
+        return false;
+    }
+
+    /** Where a new plug-in goes in a chain (the instrument path, Miniatures stage 2): an effect where the caller says
+        (effectIndex, before the fader); a note tool just before the chain's instrument; an instrument in the place of
+        the chain's instrument, which it replaces in the same undo step (`replaces`), or, with none there, at the head
+        of the chain after any note tools. */
+    inline int placeInChain (te::PluginList& list, Kind kind, int effectIndex, te::Plugin::Ptr& replaces)
+    {
+        replaces = nullptr;
+        if (kind == Kind::effect) return effectIndex;
+        const auto plugins = list.getPlugins();
+        int firstSynth = -1;
+        for (int i = 0; i < plugins.size() && firstSynth < 0; ++i) if (plugins[i]->isSynth()) firstSynth = i;
+        if (kind == Kind::midiEffect) return firstSynth >= 0 ? firstSynth : 0;
+        if (firstSynth >= 0) { replaces = plugins[firstSynth]; return firstSynth; }
+        int i = 0;
+        while (i < plugins.size() && isNoteTool (*plugins[i])) ++i;
+        return i;
+    }
+
+    /** Puts p in a chain where placeInChain says, taking an instrument's place if it should. The caller has begun the
+        undo transaction. */
+    inline void placeInChain (te::PluginList& list, const te::Plugin::Ptr& p, Kind kind, int effectIndex)
+    {
+        te::Plugin::Ptr replaces;
+        const int at = placeInChain (list, kind, effectIndex, replaces);
+        if (replaces != nullptr) replaces->deleteFromParent();
+        list.insertPlugin (p, at, nullptr);
+    }
+
     class Service : public juce::ChangeBroadcaster, private juce::ChangeListener
     {
     public:
@@ -158,7 +195,7 @@ namespace tonkori::plugins
             auto p = create (edit, e, std::move (retry));
             if (p == nullptr) return {};
             edit.getUndoManager().beginNewTransaction ("Insert " + e.name);
-            pluginList.insertPlugin (p, index, nullptr);
+            placeInChain (pluginList, p, e.kind, index);     // a note tool before the instrument; an instrument in its place
             p->showWindowExplicitly();
             return p;
         }

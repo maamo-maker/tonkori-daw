@@ -76,7 +76,7 @@ namespace tonkori::fx
                 c.tension = (double) tensionP->load() * 0.01;
                 c.drive = (double) driveP->load() * 0.01;
                 c.mix = (double) mixP->load() * 0.01;
-                c.kick = kickP->load() > 0.5f;
+                c.kick = kickP->load() > 0.5f || midiHolds (0);
                 for (int s = 0; s < 3; ++s) c.length[(size_t) s] = tolerance (s);
                 c.solo = solo.load();
                 engine.setControls (c);

@@ -1,0 +1,193 @@
+{
+  "plugin": "fx.preamps",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Clean Reference Gain",
+      "category": "Recording & Mics",
+      "description": "Boulder at the gain the track was recorded with: near-wire, the reference to hear every other preamp against.",
+      "basis": "Tonkori's set",
+      "tags": [
+        "clean",
+        "reference",
+        "transparent"
+      ],
+      "values": {
+        "model": 0,
+        "gain": 40,
+        "recAt": 40,
+        "source": 1
+      }
+    },
+    {
+      "name": "Ribbon, Open and Quiet",
+      "category": "Recording & Mics",
+      "description": "Boulder in ribbon mode: 10 dB more gain, phantom off, a 20 k load, so a ribbon keeps its low end and air.",
+      "basis": "Tonkori's set",
+      "tags": [
+        "ribbon",
+        "clean",
+        "load"
+      ],
+      "values": {
+        "model": 0,
+        "ribbon": 1,
+        "gain": 60,
+        "recAt": 60,
+        "source": 4
+      }
+    },
+    {
+      "name": "Hear the Noise Floor",
+      "category": "Test & Alignment",
+      "description": "Boulder at 60 dB with its published input noise switched on: what a quiet source sits on.",
+      "basis": "Tonkori's set",
+      "tags": [
+        "noise",
+        "test",
+        "floor"
+      ],
+      "values": {
+        "model": 0,
+        "gain": 60,
+        "recAt": 60,
+        "source": 1,
+        "noise": 1
+      }
+    },
+    {
+      "name": "Drums Through Iron",
+      "category": "Drums",
+      "description": "Saul driven 10 dB past the recording, trimmed back: transformers in and out, the op-amp working harder on the hits.",
+      "basis": "Tonkori's set",
+      "tags": [
+        "drums",
+        "punch",
+        "transformer"
+      ],
+      "values": {
+        "model": 1,
+        "gain": 60,
+        "recAt": 50,
+        "out": -10
+      }
+    },
+    {
+      "name": "Bass DI, 3:1 Tap",
+      "category": "Bass",
+      "description": "Saul on its 3:1 output tap: 9.5 dB less out of the transformer, so the gain goes up and the op-amp leans in.",
+      "basis": "Tonkori's set",
+      "tags": [
+        "bass",
+        "tap",
+        "drive"
+      ],
+      "values": {
+        "model": 1,
+        "tap": 1,
+        "gain": 50,
+        "recAt": 40,
+        "source": 0,
+        "out": -0.5
+      }
+    },
+    {
+      "name": "Warm Vocal, Class A",
+      "category": "Vocals",
+      "description": "Rupert 5 dB past the recording, high-pass at 80 Hz, a lift at 3.2 kHz and 12 kHz: class A stages and iron on a voice.",
+      "basis": "Tonkori's set",
+      "tags": [
+        "vocal",
+        "warm",
+        "eq"
+      ],
+      "values": {
+        "model": 2,
+        "gain": 50,
+        "recAt": 45,
+        "out": -5,
+        "eqIn": 1,
+        "hpf": 2,
+        "midFreq": 3,
+        "mid": 2,
+        "hf": 2
+      }
+    },
+    {
+      "name": "Kick Weight",
+      "category": "Drums",
+      "description": "Rupert's low shelf at 60 Hz for weight, the mid at 700 Hz pulled down, the extra stage in from +50 dB.",
+      "basis": "Tonkori's set",
+      "tags": [
+        "kick",
+        "low end",
+        "eq"
+      ],
+      "values": {
+        "model": 2,
+        "gain": 55,
+        "recAt": 50,
+        "out": -5,
+        "eqIn": 1,
+        "lfFreq": 1,
+        "lf": 4,
+        "midFreq": 1,
+        "mid": -3
+      }
+    },
+    {
+      "name": "Line Bus Colour",
+      "category": "Mix Bus",
+      "description": "Rupert's line input on a bus: the step-down transformer, the class A stages and the gapped output iron, at unity.",
+      "basis": "Tonkori's set",
+      "tags": [
+        "bus",
+        "line",
+        "colour"
+      ],
+      "values": {
+        "model": 2,
+        "line": 1,
+        "gain": 10,
+        "recAt": 10,
+        "source": 0
+      }
+    },
+    {
+      "name": "Dynamic Mic, Low Load",
+      "category": "Recording & Mics",
+      "description": "Front Range loading a dynamic at 1.2 k: the top end softens as the capsule's impedance rises. Raise the load to open it.",
+      "basis": "Tonkori's set",
+      "tags": [
+        "dynamic",
+        "load",
+        "original"
+      ],
+      "values": {
+        "model": 3,
+        "source": 3,
+        "load": 1200,
+        "gain": 54,
+        "recAt": 54
+      }
+    },
+    {
+      "name": "Ribbon, Front Range",
+      "category": "Recording & Mics",
+      "description": "Front Range in ribbon mode: DC-coupled, 20 k load, phantom locked out, up to 80 dB in 1 dB steps.",
+      "basis": "Tonkori's set",
+      "tags": [
+        "ribbon",
+        "original",
+        "clean"
+      ],
+      "values": {
+        "model": 3,
+        "ribbon": 1,
+        "source": 4,
+        "gain": 62,
+        "recAt": 62
+      }
+    }
+  ]
+}

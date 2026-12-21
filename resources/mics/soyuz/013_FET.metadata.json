@@ -1,0 +1,114 @@
+{
+  "manufacturer": "SOYUZ Microphones",
+  "model": "013 FET",
+
+  "classification": {
+    "microphone_category": "small_diaphragm_condenser",
+    "transducer_type": "condenser",
+    "electronics_type": "FET",
+    "intended_market_segment": "professional_studio"
+  },
+
+  "capsule_system": {
+    "interchangeable": true,
+    "available_polar_patterns": [
+      "cardioid",
+      "hypercardioid",
+      "omnidirectional"
+    ]
+  },
+
+  "design_and_components": {
+    "capsule": {
+      "model": "S13",
+      "diaphragm_diameter_mm": 25,
+      "diaphragm_coating": "gold_sputtered"
+    },
+    "disclaimer": "Design and component information is provided as published product information."
+  },
+
+  "sensitivity": {
+    "value_mv_pa": 20,
+    "disclaimer": "Sensitivity value is provided as a published specification."
+  },
+
+  "frequency_response": {
+    "data_type": "relative_frequency_response",
+    "variants": [
+      "cardioid",
+      "hypercardioid",
+      "omnidirectional"
+    ],
+    "format": [
+      "csv",
+      "png"
+    ],
+    "published_frequency_range_hz": {
+      "min": 20,
+      "max": 20000
+    },
+    "disclaimer": "Provided as relative reference data; not a performance ranking."
+  },
+
+  "electrical_specifications": {
+    "output_impedance_ohm": 150,
+    "self_noise_dba": 18,
+    "max_spl_db": 143,
+    "powering": {
+      "requires_external_power_supply": false,
+      "external_power_supply_model": null,
+      "phantom_power": "48V"
+    },
+    "disclaimer": "Electrical specifications are provided as published specifications."
+  },
+
+  "physical_specifications": {
+    "dimensions_mm": {
+      "length": 122,
+      "diameter": 25
+    },
+    "weight_g": 200,
+    "disclaimer": "Physical specifications are provided as published specifications."
+  },
+
+  "contextual_applicability": {
+    "common_professional_usage": [
+      "acoustic_instruments",
+      "drum_overheads",
+      "percussion",
+      "stereo_recording"
+    ],
+    "recording_distance_typical": "close_to_medium",
+    "environment_assumptions": [
+      "studio",
+      "controlled_acoustic_space"
+    ],
+    "disclaimer": "Usage tags describe commonly observed professional contexts and do not constitute usage recommendations."
+  },
+
+  "descriptive_tags": {
+    "category": "manufacturer_descriptors",
+    "scope": "subjective_non_quantitative",
+    "terms": [
+      "detailed",
+      "natural",
+      "precision_focused"
+    ],
+    "disclaimer": "Descriptive terms reflect qualitative descriptors commonly used in professional contexts and are not direct measurement results."
+  },
+
+  "signal_chain_considerations": {
+    "requires_phantom_power": "48V",
+    "recommended_preamp_quality": "professional",
+    "sensitivity_to_room_reflections": "moderate_to_high",
+    "disclaimer": "Signal chain considerations are contextual guidance and not measurement results."
+  },
+
+  "origin": {
+    "country": "Russia"
+  },
+
+  "lifecycle": {
+    "release_status": "production_model"
+  }
+}

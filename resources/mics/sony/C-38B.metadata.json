@@ -1,0 +1,136 @@
+{
+  "manufacturer_of_source": "sony",
+  "model": "C-38B",
+  "retrieved": "2026-12-15",
+  "source": {
+    "url": "https://coutant.org/sonyc38b/c38b-brochure.pdf",
+    "document": "Sony C-38B brochure (A-1163, 2007), hosted by coutant.org",
+    "page": 2,
+    "figure": "Frequency Response Characteristics (uni-directional and omni-directional)"
+  },
+  "published": {
+    "type": "condenser, FET output stage",
+    "patterns": [
+      "cardioid (uni-directional)",
+      "omni"
+    ],
+    "frequency_response_hz": [
+      30,
+      18000
+    ],
+    "sensitivity": "-48.0 dB re 1 V/Pa (+/-2 dB) at 1 kHz",
+    "self_noise": "24 dB SPL or less",
+    "max_spl": "140 dB SPL",
+    "attenuator": "-8 dB",
+    "switches": "OFF, M (full range), M1 (slight low-frequency attenuation), V1 (low-frequency attenuation), V2 (severe low-frequency attenuation); high-cut: 1",
+    "dimensions_mm": {
+      "width": 78,
+      "length": 214,
+      "depth": 46
+    }
+  },
+  "curves": [
+    {
+      "file": "sony_c38b_frequency_response_cardioid_0deg.csv",
+      "what": "uni-directional, 0 degrees, M",
+      "method": "the curves are outlined strokes (filled shapes) in the PDF: their centre line was read at every 0.25 pt (tools/mics/digitize/center.py), converted by piecewise calibration on the graph's gridlines, and checked on a 300 dpi render",
+      "svg_paths": [
+        348
+      ],
+      "x_calibration": "146.3:20,155.89:30,163.11:40,167.92:50,172.74:60,177.55:70,181.17:80,183.57:90,185.98:100,198.02:150,205.24:200,214.87:300,222.09:400,226.91:500,231.72:600,236.54:700,240.15:800,242.56:900,244.96:1000,254.59:1500,261.81:2000,271.45:3000,278.67:4000,283.48:5000,288.3:6000,293.11:7000,296.72:8000,299.13:9000,301.54:10000,312.37:15000,319.6:20000",
+      "y_calibration": "351.0:10,374.15:0,397.25:-10,420.35:-20,443.45:-30,466.55:-40",
+      "points": 665
+    },
+    {
+      "file": "sony_c38b_frequency_response_cardioid_90deg.csv",
+      "what": "uni-directional, 90 degrees",
+      "method": "the curves are outlined strokes (filled shapes) in the PDF: their centre line was read at every 0.25 pt (tools/mics/digitize/center.py), converted by piecewise calibration on the graph's gridlines, and checked on a 300 dpi render",
+      "svg_paths": [
+        352
+      ],
+      "x_calibration": "146.3:20,155.89:30,163.11:40,167.92:50,172.74:60,177.55:70,181.17:80,183.57:90,185.98:100,198.02:150,205.24:200,214.87:300,222.09:400,226.91:500,231.72:600,236.54:700,240.15:800,242.56:900,244.96:1000,254.59:1500,261.81:2000,271.45:3000,278.67:4000,283.48:5000,288.3:6000,293.11:7000,296.72:8000,299.13:9000,301.54:10000,312.37:15000,319.6:20000",
+      "y_calibration": "351.0:10,374.15:0,397.25:-10,420.35:-20,443.45:-30,466.55:-40",
+      "points": 660
+    },
+    {
+      "file": "sony_c38b_frequency_response_cardioid_180deg.csv",
+      "what": "uni-directional, 180 degrees",
+      "method": "the curves are outlined strokes (filled shapes) in the PDF: their centre line was read at every 0.25 pt (tools/mics/digitize/center.py), converted by piecewise calibration on the graph's gridlines, and checked on a 300 dpi render",
+      "svg_paths": [
+        353
+      ],
+      "x_calibration": "146.3:20,155.89:30,163.11:40,167.92:50,172.74:60,177.55:70,181.17:80,183.57:90,185.98:100,198.02:150,205.24:200,214.87:300,222.09:400,226.91:500,231.72:600,236.54:700,240.15:800,242.56:900,244.96:1000,254.59:1500,261.81:2000,271.45:3000,278.67:4000,283.48:5000,288.3:6000,293.11:7000,296.72:8000,299.13:9000,301.54:10000,312.37:15000,319.6:20000",
+      "y_calibration": "351.0:10,374.15:0,397.25:-10,420.35:-20,443.45:-30,466.55:-40",
+      "points": 654
+    },
+    {
+      "file": "sony_c38b_m1_segment.csv",
+      "what": "M1 (31 to 131 Hz; above it the M line)",
+      "method": "the curves are outlined strokes (filled shapes) in the PDF: their centre line was read at every 0.25 pt (tools/mics/digitize/center.py), converted by piecewise calibration on the graph's gridlines, and checked on a 300 dpi render",
+      "svg_paths": [
+        350
+      ],
+      "x_calibration": "146.3:20,155.89:30,163.11:40,167.92:50,172.74:60,177.55:70,181.17:80,183.57:90,185.98:100,198.02:150,205.24:200,214.87:300,222.09:400,226.91:500,231.72:600,236.54:700,240.15:800,242.56:900,244.96:1000,254.59:1500,261.81:2000,271.45:3000,278.67:4000,283.48:5000,288.3:6000,293.11:7000,296.72:8000,299.13:9000,301.54:10000,312.37:15000,319.6:20000",
+      "y_calibration": "351.0:10,374.15:0,397.25:-10,420.35:-20,443.45:-30,466.55:-40",
+      "points": 152
+    },
+    {
+      "file": "sony_c38b_frequency_response_v1.csv",
+      "what": "V1 (the whole line: low cut, and a fall above 10 kHz)",
+      "method": "the curves are outlined strokes (filled shapes) in the PDF: their centre line was read at every 0.25 pt (tools/mics/digitize/center.py), converted by piecewise calibration on the graph's gridlines, and checked on a 300 dpi render",
+      "svg_paths": [
+        349
+      ],
+      "x_calibration": "146.3:20,155.89:30,163.11:40,167.92:50,172.74:60,177.55:70,181.17:80,183.57:90,185.98:100,198.02:150,205.24:200,214.87:300,222.09:400,226.91:500,231.72:600,236.54:700,240.15:800,242.56:900,244.96:1000,254.59:1500,261.81:2000,271.45:3000,278.67:4000,283.48:5000,288.3:6000,293.11:7000,296.72:8000,299.13:9000,301.54:10000,312.37:15000,319.6:20000",
+      "y_calibration": "351.0:10,374.15:0,397.25:-10,420.35:-20,443.45:-30,466.55:-40",
+      "points": 654
+    },
+    {
+      "file": "sony_c38b_v2_segment.csv",
+      "what": "V2 (30 to 499 Hz; above it the M line)",
+      "method": "the curves are outlined strokes (filled shapes) in the PDF: their centre line was read at every 0.25 pt (tools/mics/digitize/center.py), converted by piecewise calibration on the graph's gridlines, and checked on a 300 dpi render",
+      "svg_paths": [
+        351
+      ],
+      "x_calibration": "146.3:20,155.89:30,163.11:40,167.92:50,172.74:60,177.55:70,181.17:80,183.57:90,185.98:100,198.02:150,205.24:200,214.87:300,222.09:400,226.91:500,231.72:600,236.54:700,240.15:800,242.56:900,244.96:1000,254.59:1500,261.81:2000,271.45:3000,278.67:4000,283.48:5000,288.3:6000,293.11:7000,296.72:8000,299.13:9000,301.54:10000,312.37:15000,319.6:20000",
+      "y_calibration": "351.0:10,374.15:0,397.25:-10,420.35:-20,443.45:-30,466.55:-40",
+      "points": 285
+    },
+    {
+      "file": "sony_c38b_frequency_response_omni_0deg.csv",
+      "what": "omni-directional, 0 degrees",
+      "method": "the curves are outlined strokes (filled shapes) in the PDF: their centre line was read at every 0.25 pt (tools/mics/digitize/center.py), converted by piecewise calibration on the graph's gridlines, and checked on a 300 dpi render",
+      "svg_paths": [
+        684
+      ],
+      "x_calibration": "146.3:20,155.89:30,163.11:40,167.92:50,172.74:60,177.55:70,181.17:80,183.57:90,185.98:100,198.02:150,205.24:200,214.87:300,222.09:400,226.91:500,231.72:600,236.54:700,240.15:800,242.56:900,244.96:1000,254.59:1500,261.81:2000,271.45:3000,278.67:4000,283.48:5000,288.3:6000,293.11:7000,296.72:8000,299.13:9000,301.54:10000,312.37:15000,319.6:20000",
+      "y_calibration": "526.79:10,549.89:0,572.99:-10,596.09:-20,619.19:-30,642.29:-40",
+      "points": 666
+    },
+    {
+      "file": "sony_c38b_omni_90deg_segment.csv",
+      "what": "omni-directional, 90 degrees (1.65 to 19.5 kHz; below it the 0 degree line)",
+      "method": "the curves are outlined strokes (filled shapes) in the PDF: their centre line was read at every 0.25 pt (tools/mics/digitize/center.py), converted by piecewise calibration on the graph's gridlines, and checked on a 300 dpi render",
+      "svg_paths": [
+        690
+      ],
+      "x_calibration": "146.3:20,155.89:30,163.11:40,167.92:50,172.74:60,177.55:70,181.17:80,183.57:90,185.98:100,198.02:150,205.24:200,214.87:300,222.09:400,226.91:500,231.72:600,236.54:700,240.15:800,242.56:900,244.96:1000,254.59:1500,261.81:2000,271.45:3000,278.67:4000,283.48:5000,288.3:6000,293.11:7000,296.72:8000,299.13:9000,301.54:10000,312.37:15000,319.6:20000",
+      "y_calibration": "526.79:10,549.89:0,572.99:-10,596.09:-20,619.19:-30,642.29:-40",
+      "points": 249
+    },
+    {
+      "file": "sony_c38b_omni_180deg_segment.csv",
+      "what": "omni-directional, 180 degrees (1.71 to 20 kHz; below it the 0 degree line)",
+      "method": "the curves are outlined strokes (filled shapes) in the PDF: their centre line was read at every 0.25 pt (tools/mics/digitize/center.py), converted by piecewise calibration on the graph's gridlines, and checked on a 300 dpi render",
+      "svg_paths": [
+        689
+      ],
+      "x_calibration": "146.3:20,155.89:30,163.11:40,167.92:50,172.74:60,177.55:70,181.17:80,183.57:90,185.98:100,198.02:150,205.24:200,214.87:300,222.09:400,226.91:500,231.72:600,236.54:700,240.15:800,242.56:900,244.96:1000,254.59:1500,261.81:2000,271.45:3000,278.67:4000,283.48:5000,288.3:6000,293.11:7000,296.72:8000,299.13:9000,301.54:10000,312.37:15000,319.6:20000",
+      "y_calibration": "526.79:10,549.89:0,572.99:-10,596.09:-20,619.19:-30,642.29:-40",
+      "points": 248
+    }
+  ],
+  "notes": "The brochure draws its own grid: 20 Hz at the left edge, extra lines at 150 Hz and 1.5 kHz, and decades that are not exactly logarithmic; every gridline is used as a calibration point, so the curves keep their place on it. V1 is the only switch line that leaves the M line above 10 kHz (-5.6 dB at 20 kHz); the sheet lists one high-cut setting without saying which positions use it, so V1 is used as printed. The diaphragm size is not published.",
+  "licence": "Published measurement data (facts) read from the maker's data sheet; the sheet itself is not copied here.",
+  "used_by": "Lapidary (src/fx/mics/MicData.h), through tools/mics/make-curves.py; no maker name appears in the plug-in"
+}

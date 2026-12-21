@@ -162,20 +162,29 @@ namespace tonkori::immersive::loadtest
             return { samples.load(), loud.load(), silent.load(), nonFinite.load(), channels.load() };
         }
 
+        /** Main line, 16 Dec: reads the graph's 64-bit block as it is (no 32-bit copy made for it). */
+        bool takesDoubleBuffers() const override { return true; }
+
         void applyToBuffer (const te::PluginRenderContext& rc) override
         {
-            if (rc.destBuffer == nullptr || rc.bufferNumSamples <= 0) return;
-            auto& b = *rc.destBuffer;
+            if (rc.bufferNumSamples <= 0) return;
+            if (rc.destBufferDouble != nullptr) measure (rc, *rc.destBufferDouble);
+            else if (rc.destBuffer != nullptr)  measure (rc, *rc.destBuffer);
+        }
+
+        template <typename T>
+        void measure (const te::PluginRenderContext& rc, juce::AudioBuffer<T>& b)     // measured, then silenced
+        {
             const int start = rc.bufferStartSample, num = rc.bufferNumSamples;
             double energy = 0;
             juce::int64 bad = 0;
             for (int c = 0; c < b.getNumChannels(); ++c)
             {
-                const float* x = b.getReadPointer (c, start);
+                const T* x = b.getReadPointer (c, start);
                 for (int i = 0; i < num; ++i)
                 {
                     if (! std::isfinite (x[i])) { ++bad; continue; }
-                    energy += (double) x[i] * x[i];
+                    energy += (double) x[i] * (double) x[i];
                 }
             }
             samples.fetch_add (num, std::memory_order_relaxed);
