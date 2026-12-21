@@ -299,7 +299,7 @@ namespace tonkori::hw
                     if (send == nullptr || send->isMute()) continue;
                     for (auto* in : e->getEditInputDevices().getDevicesForTargetTrack (*t))
                         if (in->isRecordingEnabled (t->itemID))
-                            if (auto* w = dynamic_cast<te::WaveInputDevice*> (&in->getInputDevice()))
+                            if (auto* w = dynamic_cast<te::WaveInputDevice*> (&in->getInputDevice()); w != nullptr && ! w->isTrackDevice())   // another track's sound is no interface channel
                                 for (auto& ci : w->getChannels())
                                     if (ci.indexInDevice >= 0 && live.count (ci.indexInDevice) > 0)
                                     {
@@ -394,7 +394,7 @@ namespace tonkori::hw
             for (auto* t : te::getAudioTracks (*e))
                 for (auto* in : e->getEditInputDevices().getDevicesForTargetTrack (*t))
                     if (! armedOnly || in->isRecordingEnabled (t->itemID))
-                        if (auto* w = dynamic_cast<te::WaveInputDevice*> (&in->getInputDevice()))
+                        if (auto* w = dynamic_cast<te::WaveInputDevice*> (&in->getInputDevice()); w != nullptr && ! w->isTrackDevice())   // another track's sound is no interface channel
                             for (auto& ci : w->getChannels())
                                 if (ci.indexInDevice >= 0) r.insert (ci.indexInDevice);
             return r;

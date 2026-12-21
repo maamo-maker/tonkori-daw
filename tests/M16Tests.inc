@@ -42,6 +42,9 @@ namespace synctest
         double now = 0, pos = 0, ppm = 0, block = 256.0 / 48000.0, heard = 0;
         double wobble = 0;                  // how far a reading of the position may be off either way (a stalled machine, a late block)
         juce::Random wobbles { 7 };
+        // an engine whose position reads where it was sent for a while after a start or jump, then where it is heard,
+        // this far behind (Build 70: the build Mac held 22 to 30 ms off through four fine trims). Heard = pos - latency
+        double latency = 0, lateAfter = 0.4, lastCmd = -1.0;
         bool playing = false;
         struct Cmd { double due; int what; double arg; };
         std::vector<Cmd> cmds;
@@ -49,7 +52,11 @@ namespace synctest
         double due() const { return (std::floor (now / block) + 2.0) * block; }
         double heardAt = 0;
         // the engine's audible time steps once per block; the controller extends it by the time since that block
-        double position() override { return (playing ? heard + (now - heardAt) : heard) + (wobble > 0 ? (wobbles.nextDouble() * 2.0 - 1.0) * wobble : 0.0); }
+        double position() override
+        {
+            return (playing ? heard + (now - heardAt) : heard) - (latency > 0 && now - lastCmd > lateAfter ? latency : 0.0)
+                   + (wobble > 0 ? (wobbles.nextDouble() * 2.0 - 1.0) * wobble : 0.0);
+        }
         bool isPlaying() override { return playing || std::any_of (cmds.begin(), cmds.end(), [] (const Cmd& c) { return c.what == 1; }); }
         void play() override { cmds.push_back ({ due(), 1, 0 }); }
         void stop() override { cmds.erase (std::remove_if (cmds.begin(), cmds.end(), [] (const Cmd& c) { return c.what == 1; }), cmds.end()); playing = false; }
@@ -68,6 +75,7 @@ namespace synctest
                 cur = juce::jmax (cur, c.due);
                 if (c.what == 1) playing = true;
                 else pos = c.arg;
+                lastCmd = c.due;
             }
             if (playing) pos += (next - cur) * speed;
             if (std::floor (next / block) != std::floor (now / block)) { heard = pos; heardAt = std::floor (next / block) * block; }
@@ -91,6 +99,7 @@ namespace synctest
         double stopAt = -1;
         double nudgeAt = -1, nudgeBy = 0;   // the transport is put off by this much, once, after it has locked (its trims spent)
         double wobble = 0;                  // readings of the transport's position that jitter by this much
+        double latency = 0;                 // the position reads where it was sent at first, then where it is heard, this far behind
     };
 
     struct Result
@@ -115,6 +124,7 @@ namespace synctest
         SimTransport t;
         t.ppm = s.ppm;
         t.wobble = s.wobble;
+        t.latency = s.latency;
         bool nudged = false;
         juce::Random rnd (42);
         Result r;
@@ -154,7 +164,7 @@ namespace synctest
             if (! t.playing && wasPlaying) ++r.stops;
             wasPlaying = t.playing;
 
-            const double err = t.pos - (sourceTc - s.sessionStart + s.offset);
+            const double err = t.pos - s.latency - (sourceTc - s.sessionStart + s.offset);      // where it is heard
             if (running && t.playing && r.lockTime < 0 && std::abs (err) < 0.25 / s.rateFps && c.state == Chase::State::locked)
                 r.lockTime = now - s.runFrom;
             // steady state: from two seconds after the start (and after any jump or dropout)
@@ -349,6 +359,21 @@ static void syncTests (const juce::File& dir)
         check (r.fineTrims == 1 && r.relocks == 0 && r.lateErr < 0.006,
                "Chase: 15 ms off after locking, with readings that jitter 12 ms either way (a busy machine): it corrects itself once and is back within 6 ms ("
                + r.text() + ", " + juce::String (r.fineTrims) + " fine trim, late error " + juce::String (r.lateErr * 1000.0, 1) + " ms)");
+        // Build 70: the position reads where the transport was sent for 0.4 s after a start or jump, then where it is
+        // heard, 25 ms behind. The jumps learnt their delay from their first readings, which said nothing was wrong:
+        // every fine trim landed 25 ms behind again. Now a fine trim learns the delay from its second and a half of
+        // readings, and lands
+        Scenario late;
+        late.latency = 0.025; late.runFor = 14.0;
+        r = runChase (late);
+        check (r.lateErr < 0.006 && r.fineTrims <= 2 && r.relocks == 0,
+               "Chase: with a position that reads where it was sent at first and 25 ms behind once settled, it lands within 6 ms ("
+               + r.text() + ", " + juce::String (r.fineTrims) + " fine trims, late error " + juce::String (r.lateErr * 1000.0, 1) + " ms)");
+        late.wobble = 0.007;                  // and as jittery as the build Mac's readings
+        r = runChase (late);
+        check (r.lateErr < 0.008 && r.fineTrims <= 3 && r.relocks == 0,
+               "Chase: the same with readings that jitter 7 ms either way: it lands, the heard error within 8 ms ("
+               + r.text() + ", " + juce::String (r.fineTrims) + " fine trims, late error " + juce::String (r.lateErr * 1000.0, 1) + " ms)");
         // and a clock that runs fast is still left to the frame rule (tested above): no fine trims on a slide
         check (runChase (drift).fineTrims == 0, "Chase: a sliding error (a fast clock) gets no fine trims, only the relocation at a frame");
 

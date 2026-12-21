@@ -530,5 +530,222 @@ namespace lapidarytest
                    "Lapidary: a pattern the model lacks falls back to its own; " + juce::String ((int) presets.size()) + " factory presets, each naming a model and a known category"
                        + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString (", ")));
         }
+
+        //==============================================================================
+        // Build 68: six classics, read from their makers' own sheets (resources/mics/<maker>/, tools/mics/digitize/)
+
+        // ===== the six, appended after the first ten in order, each naming its source
+        {
+            const juce::StringArray ids { "amber", "obsidian", "basalt", "granite", "galena", "graphite" };
+            const int first = mc::indexOf ("slate") + 1;
+            juce::StringArray bad;
+            for (int i = 0; i < ids.size(); ++i)
+            {
+                const int at = mc::indexOf (ids[i]);
+                if (at != first + i) bad.add (ids[i] + (at < 0 ? " missing" : " at " + juce::String (at)));
+                else if (! mc::models()[(size_t) at].source.containsIgnoreCase ("sheet")) bad.add (ids[i] + ": no data sheet named as its source");
+            }
+            check (bad.isEmpty() && mc::models().size() >= 17,
+                   "Lapidary: six classics from their makers' sheets, appended in order after the first ten (Amber, Obsidian, Basalt, Granite, Galena, Graphite), each naming its sheet"
+                       + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
+        }
+
+        // ===== the angle from published 0, 90 and 180 degree lines: a quadratic in cos theta, exact for every first-order pattern
+        {
+            double worst = 0;
+            for (auto pt : { mc::Pattern::omni, mc::Pattern::wideCardioid, mc::Pattern::cardioid, mc::Pattern::supercardioid, mc::Pattern::hypercardioid, mc::Pattern::figure8 })
+            {
+                const double a = mc::firstOrderA (pt), r90 = a, r180 = std::abs (2.0 * a - 1.0);
+                for (double deg = 0.0; deg <= 180.0; deg += 2.5)
+                {
+                    const double th = deg * mc::pi / 180.0;
+                    worst = std::max (worst, std::abs (mc::directivity (r90, r180, mc::rearSign (pt), th) - std::abs (a + (1.0 - a) * std::cos (th))));
+                }
+            }
+            check (worst < 1.0e-12, "Lapidary: the angle drawn through published 0, 90 and 180 degree levels gives every first-order pattern exactly (error " + juce::String (worst, 15) + ")");
+        }
+
+        // ===== ... and the maker's own polar plot: drawn from its 0, 90 and 180 degree levels, the angles between land
+        // where the plot puts them (the C-800G's, 100 Hz, 1, 3 and 10 kHz, at 30 to 150 degrees)
+        {
+            std::map<int, std::map<double, double>> polar;          // Hz -> angle -> dB
+            for (auto& line : juce::StringArray::fromLines (juce::File (TONKORI_SOURCE_DIR).getChildFile ("resources/mics/sony/sony_c800g_polar_cardioid.csv").loadFileAsString()))
+            {
+                const auto t = juce::StringArray::fromTokens (line, ";", "");
+                if (t.size() == 3 && juce::CharacterFunctions::isDigit (line[0])) polar[t[0].getIntValue()][t[1].getDoubleValue()] = t[2].getDoubleValue();
+            }
+            juce::StringArray bad;
+            int points = 0;
+            for (auto& [hz, byAngle] : polar)
+            {
+                if (byAngle.count (90.0) == 0 || byAngle.count (180.0) == 0) { bad.add (juce::String (hz) + " Hz: no 90 or 180 degree level"); continue; }
+                const double r90 = std::pow (10.0, byAngle[90.0] / 20.0), r180 = std::pow (10.0, byAngle[180.0] / 20.0);
+                for (auto& [deg, db] : byAngle)
+                {
+                    if (deg < 30.0 || deg > 150.0 || deg == 90.0) continue;
+                    const double got = 20.0 * std::log10 (mc::directivity (r90, r180, mc::rearSign (mc::Pattern::cardioid), deg * mc::pi / 180.0) + 1.0e-12);
+                    ++points;
+                    if (std::abs (got - db) > 2.5) bad.add (juce::String (hz) + " Hz at " + juce::String (deg, 1) + " degrees: " + juce::String (got, 1) + " dB, the plot " + juce::String (db, 1));
+                }
+            }
+            check (bad.isEmpty() && polar.size() == 4 && points >= 50,
+                   "Lapidary: a cardioid's angle drawn from its 0, 90 and 180 degree levels meets the maker's polar plot between them (within 2.5 dB at "
+                       + juce::String (points) + " points, 30 to 150 degrees, 100 Hz to 10 kHz)" + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
+        }
+
+        // ===== where a sheet prints the 90 and 180 degree lines, those are what the angle gives (1 m, 100 Hz to 12 kHz)
+        {
+            juce::StringArray bad;
+            int checked = 0;
+            const int n = 65536;
+            for (auto id : { "amber", "graphite" })
+            {
+                const int mi = mc::indexOf (id);
+                if (mi < 0) { bad.add (juce::String (id) + " missing"); continue; }
+                const auto& m = mc::models()[(size_t) mi];
+                for (auto& pc : m.patterns)
+                {
+                    const auto pname = m.name + " " + mc::patternNames()[(int) pc.pattern];
+                    if (pc.at90 == nullptr || pc.at180 == nullptr) { bad.add (pname + ": no published angles"); continue; }
+                    auto resp = [&] (float deg)
+                    {
+                        auto p = make();
+                        set (*p, "mic", (float) mi); setPattern (*p, pc.pattern); setWith (*p, "reference");
+                        set (*p, "angle", deg); set (*p, "dist", 100.0f); set (*p, "elec", 0.0f);
+                        return response (*p, n);
+                    };
+                    const auto on = resp (0.0f);
+                    for (auto [deg, c] : { std::pair<float, const mc::Curve*> { 90.0f, pc.at90 }, { 180.0f, pc.at180 } })
+                    {
+                        const auto off = resp (deg);
+                        double worst = 0, fWorst = 0, wantWorst = 0;
+                        for (int k = 0; k < mc::gridPoints; ++k)
+                        {
+                            const double f = mc::gridFrequency (k);
+                            if (f < 100.0 || f > 12000.0) continue;
+                            const double want = mc::curveDb (*c, f) - mc::curveDb (*pc.curve, f);
+                            const double e = std::abs ((at (off, f, rate) - at (on, f, rate)) - want) / (want < -18.0 ? 2.0 : 1.0);
+                            if (e > worst) { worst = e; fWorst = f; wantWorst = want; }
+                        }
+                        ++checked;
+                        if (worst > 1.0)
+                            bad.add (pname + " at " + juce::String (deg, 0) + " degrees: " + juce::String (worst, 2) + " of the tolerance at " + juce::String (juce::roundToInt (fWorst))
+                                     + " Hz (published " + juce::String (wantWorst, 1) + " dB)");
+                    }
+                }
+            }
+            check (bad.isEmpty() && checked == 8, "Lapidary: the published 90 and 180 degree lines, as the sheets print them (within 1 dB, 2 dB below -18 dB; "
+                                                      + juce::String (checked) + " lines)" + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
+        }
+
+        // ===== with published angles, proximity stays physical: on axis as a first-order capsule, none at a cardioid's side
+        {
+            juce::StringArray bad;
+            const int n = 65536;
+            const int mi = mc::indexOf ("amber");
+            if (mi < 0) bad.add ("Amber missing");
+            else
+            {
+                auto resp = [&] (float deg, float cm)
+                {
+                    auto p = make();
+                    set (*p, "mic", (float) mi); setPattern (*p, mc::Pattern::cardioid); set (*p, "angle", deg); set (*p, "dist", cm); set (*p, "elec", 0.0f);
+                    return response (*p, n);
+                };
+                const auto near0 = resp (0.0f, 5.0f), far0 = resp (0.0f, 100.0f), near90 = resp (90.0f, 5.0f), far90 = resp (90.0f, 100.0f);
+                const double g = 0.5 * mc::speedOfSound;
+                for (double f : { 50.0, 100.0, 200.0, 1000.0 })
+                {
+                    const double w = 2.0 * mc::pi * f;
+                    const double theory = 10.0 * std::log10 ((w * w + std::pow (g / 0.05, 2.0)) / (w * w + g * g));
+                    const double got0 = at (near0, f, rate) - at (far0, f, rate), got90 = at (near90, f, rate) - at (far90, f, rate);
+                    if (std::abs (got0 - theory) > 0.3) bad.add ("on axis at " + juce::String (f, 0) + " Hz: " + juce::String (got0, 2) + " dB, expected " + juce::String (theory, 2));
+                    if (std::abs (got90) > 0.3) bad.add ("at 90 degrees, " + juce::String (f, 0) + " Hz: " + juce::String (got90, 2) + " dB, expected none");
+                }
+            }
+            check (bad.isEmpty(), "Lapidary: with published angles, 5 cm against 1 m gives a first-order capsule's proximity on axis (within 0.3 dB) and none at a cardioid's side"
+                                      + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
+        }
+
+        // ===== the switches a sheet prints: each setting as its printed line, on every pattern; none on a model without them
+        {
+            juce::StringArray bad;
+            const int n = 65536;
+            auto vresp = [&] (int mi, mc::Pattern pt, int v)
+            {
+                auto p = make();
+                set (*p, "mic", (float) mi); setPattern (*p, pt); set (*p, "voicing", (float) v); setWith (*p, "reference"); set (*p, "elec", 0.0f);
+                return response (*p, n);
+            };
+            const std::vector<std::pair<juce::String, juce::StringArray>> expected {
+                { "basalt",   { "Flat", "Bass roll-off", "Presence boost", "Bass roll-off and presence boost" } },
+                { "graphite", { "Full range", "Slight low cut", "Low cut", "Strong low cut" } } };
+            for (auto& [id, names] : expected)
+            {
+                const int mi = mc::indexOf (id);
+                if (mi < 0) { bad.add (id + " missing"); continue; }
+                const auto& m = mc::models()[(size_t) mi];
+                juce::StringArray got;
+                for (auto& v : m.voicings) got.add (v.name);
+                if (got != names) { bad.add (m.name + "'s settings: " + got.joinIntoString (", ")); continue; }
+                for (auto& pc : m.patterns)
+                {
+                    const auto base = vresp (mi, pc.pattern, 0);
+                    for (int v = 1; v < (int) m.voicings.size(); ++v)
+                    {
+                        const auto r = vresp (mi, pc.pattern, v);
+                        for (double f = 40.0; f <= 15000.0; f *= std::pow (2.0, 1.0 / 12.0))
+                        {
+                            double want = 0;
+                            for (auto* c : m.voicings[(size_t) v].adds) want += mc::curveDb (*c, f) - mc::curveDb (*m.voicings[(size_t) v].base, f);
+                            const double gotDb = at (r, f, rate) - at (base, f, rate);
+                            if (std::abs (gotDb - want) > 0.5)
+                            {
+                                bad.add (m.name + " " + mc::patternNames()[(int) pc.pattern] + ", " + names[v] + " at " + juce::String (juce::roundToInt (f)) + " Hz: "
+                                         + juce::String (gotDb, 2) + " dB, printed " + juce::String (want, 2));
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            // the printed lines themselves: the SM7B-like body's two switches and their sum, the low cuts' depth at 50 Hz
+            const int bi = mc::indexOf ("basalt"), gi = mc::indexOf ("graphite");
+            if (bi >= 0 && mc::models()[(size_t) bi].voicings.size() == 4)
+            {
+                const auto& v = mc::models()[(size_t) bi].voicings;
+                if (! (v[1].adds.size() == 1 && v[1].adds[0] == &mc::data::shure_sm7b_bass_c && v[2].adds.size() == 1 && v[2].adds[0] == &mc::data::shure_sm7b_presence_c
+                       && v[3].adds.size() == 2 && v[0].adds.empty()))
+                    bad.add ("Basalt's settings are not its sheet's printed lines");
+            }
+            if (gi >= 0 && mc::models()[(size_t) gi].voicings.size() == 4)
+            {
+                const auto& v = mc::models()[(size_t) gi].voicings;
+                double prev = 0;
+                for (int i = 1; i < 4; ++i)
+                {
+                    const double d50 = mc::curveDb (*v[(size_t) i].adds[0], 50.0) - mc::curveDb (*v[(size_t) i].base, 50.0);
+                    if (! (d50 < prev - 3.0)) bad.add ("Graphite's low cuts do not deepen in order at 50 Hz");
+                    prev = d50;
+                }
+            }
+            const auto plain0 = vresp (mc::indexOf ("jade"), mc::Pattern::cardioid, 0), plain2 = vresp (mc::indexOf ("jade"), mc::Pattern::cardioid, 2);
+            for (double f : { 50.0, 1000.0, 8000.0 })
+                if (std::abs (at (plain0, f, rate) - at (plain2, f, rate)) > 0.01) { bad.add ("Jade, which has no switch, changed with it"); break; }
+            check (bad.isEmpty(), "Lapidary: each printed switch setting as printed (within 0.5 dB, 40 Hz to 15 kHz, every pattern), and no change on a model without switches"
+                                      + (bad.isEmpty() ? juce::String() : ": " + bad.joinIntoString ("; ")));
+        }
+
+        // ===== the switch setting is saved and reopened
+        {
+            auto p = make();
+            setModel (*p, "basalt"); set (*p, "voicing", 2.0f);
+            juce::MemoryBlock state;
+            p->getStateInformation (state);
+            auto q = make();
+            q->setStateInformation (state.getData(), (int) state.getSize());
+            check (mc::indexOf ("basalt") >= 0 && (int) q->raw ("voicing") == 2 && (int) q->raw ("mic") == mc::indexOf ("basalt"),
+                   "Lapidary: the microphone's switch setting saved and reopened");
+        }
     }
 }

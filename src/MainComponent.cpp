@@ -4,6 +4,7 @@
 #include "ui/TemplateChooser.h"
 #include "stems/ModelDownload.h"
 #include "model/Groups.h"
+#include "model/RecordFrom.h"
 #include "model/Consolidate.h"
 #include "engine/RenderReady.h"
 #include "model/ClipList.h"
@@ -21,6 +22,7 @@
 #include "ui/ImmersiveMonitorWindow.h"
 #include "immersive/Scene.h"
 #include "immersive/AmbisonicBed.h"
+#include "ui/Motion.h"
 #include "immersive/AmbiConvert.h"
 #include "fx/FxUI.h"                 // the plug-in window (Robot.inc drives its preset controls)
 #include "ui/desk/DeskControls.h"     // the mixer's meters and displays (RobotDesk.inc reads them)
@@ -334,6 +336,7 @@ namespace
             { Cmd::bufferTracking,     "Tracking Buffer (lowest latency)", "Transport", {} },
             { Cmd::bufferMixing,       "Mixing Buffer (most plug-ins)",    "Transport", {} },
             { Cmd::powerWindow,        "Power...",                "Window", {} },
+            { Cmd::performanceWindow,  "Performance...",          "Window", {} },
             { Cmd::assistantWindow,    "Assistant...",            "Window", {} },
             { Cmd::askClaude,          "Ask Claude...",           "Window", { KP ('a', cmdKey | shiftKey, 0) } },
             { Cmd::talkToClaude,       "Talk to Claude",          "Window", { KP (KP::spaceKey, altKey, 0) } },
@@ -727,6 +730,7 @@ MainComponent::~MainComponent()
     cdWindow = nullptr;
     cdContent = nullptr;
     closeImmersiveLoadTest();
+    benchmarkWindow = nullptr;               // a run plays a session of its own: before the engine goes
     videoThumbs = nullptr;
     loudnessHub.setTap (nullptr);
     loudnessHub.setEdit (nullptr);
@@ -744,6 +748,7 @@ MainComponent::~MainComponent()
     insertPoint = nullptr;
     freezeGuard = nullptr;                  // it listens to the session: before the session goes
     powerWindow = nullptr;
+    performanceWindow = nullptr;            // it reads the session's tracks
     assistantWindow = nullptr;              // its tools reach into the session
     saveWatch = nullptr;                    // it listens to the session too
     edit = nullptr;
@@ -989,6 +994,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     view->showInspector = showInspector;
     view->showMixer = showMixer;
     view->consoleView = props().getBoolValue ("tkConsoleView", false);
+    for (auto* t : te::getAllTracks (*edit)) view->tracksAsOpened.add (t->itemID);   // the console adds nothing to these on its own
     view->insertMarker = stopPosition;
     view->say = [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& m) { if (safe != nullptr) safe->statusBar.flashMessage (m); };
     view->showCd = tonkori::cdlayout::find (*edit).isValid();
@@ -2615,7 +2621,7 @@ void MainComponent::captureLast (double seconds)
     {
         juce::Array<int> chans;
         for (auto* in : edit->getEditInputDevices().getDevicesForTargetTrack (*t))
-            if (auto* wave = dynamic_cast<te::WaveInputDevice*> (&in->getInputDevice()))
+            if (auto* wave = dynamic_cast<te::WaveInputDevice*> (&in->getInputDevice()); wave != nullptr && ! wave->isTrackDevice())   // another track: no interface channels
             {
                 const auto& cfg = wave->getChannels();
                 for (int c = 0; c < cfg.getNumChannels(); ++c) chans.add (compact (cfg[c].indexInDevice));
@@ -3064,11 +3070,24 @@ void MainComponent::applyReadingPrefs()
     juce::Desktop::getInstance().setGlobalScaleFactor (zooms[juce::jlimit (0, 3, props().getIntValue ("tkUiZoom", 0))]);
     tu::material::strength() = (tu::material::Strength) juce::jlimit (0, 2, props().getIntValue ("tkMaterial", 1));
     tu::relief::amount() = tu::relief::steps()[(size_t) juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2))];
+    tu::motion::mode() = getMotionStep() == 1 ? tu::motion::Mode::reduced : tu::motion::Mode::smooth;
     tu::colours::gridLook().brightness = juce::jlimit (0, 2, props().getIntValue ("tkGridBrightness", 1));
     tu::colours::gridLook().opacity = juce::jlimit (0, 3, props().getIntValue ("tkGridOpacity", 3));
 }
 
 int MainComponent::getReliefStep() { return juce::jlimit (0, 2, props().getIntValue ("tkRelief", 2)); }
+
+/** Motion: Smooth (the default: eased views, keys that spring, glows that fade), or Reduced, where everything goes
+    straight to where it is going. */
+int MainComponent::getMotionStep() { return juce::jlimit (0, 1, props().getIntValue ("tkMotion", 0)); }
+
+void MainComponent::setMotionStep (int step)
+{
+    step = juce::jlimit (0, 1, step);
+    props().setValue ("tkMotion", step);
+    applyReadingPrefs();
+    statusBar.flashMessage ("Motion: " + juce::String (step == 0 ? "Smooth" : "Reduced"));
+}
 
 juce::File MainComponent::getLibraryFolder() { return tonkori::library::sharedFolder(); }
 
@@ -7053,7 +7072,7 @@ void MainComponent::zoom (double factor)
     if (view == nullptr || arrange == nullptr) return;
     const float x = view->timeToX (cursor());
     const float w = (float) (arrange->getWidth() - tui::ArrangeView::headerWidth);
-    view->setZoom (view->pixelsPerSecond / factor, juce::jlimit (0.0f, w, x));
+    view->easeZoom (view->pixelsPerSecond / factor, juce::jlimit (0.0f, w, x));   // Build 63: eased
 }
 
 void MainComponent::fitWidth()
@@ -7281,6 +7300,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
             break;
         }
         case Cmd::powerWindow:     info.setTicked (powerWindow != nullptr && powerWindow->isVisible()); break;
+        case Cmd::performanceWindow: info.setTicked (performanceWindow != nullptr && performanceWindow->isVisible()); break;
         case Cmd::assistantWindow: info.setTicked (assistantWindow != nullptr && assistantWindow->isVisible()); break;
         case Cmd::textSmaller:     info.setActive (getTextSizeStep() > 0); break;
         case Cmd::toggleInspector: info.setTicked (view->showInspector); break;
@@ -7505,6 +7525,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::bufferTracking:  setBufferMode (false); break;
         case Cmd::bufferMixing:    setBufferMode (true); break;
         case Cmd::powerWindow:     showPowerWindow(); break;
+        case Cmd::performanceWindow: showPerformanceWindow(); break;
         case Cmd::assistantWindow: showAssistantWindow(); break;
         case Cmd::askClaude: askClaudeAbout (aboutSelection()); break;
         case Cmd::talkToClaude: talkToClaude (info.invocationMethod == juce::ApplicationCommandTarget::InvocationInfo::fromKeyPress, info.isKeyDown); break;
@@ -8347,7 +8368,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::classicConsole });
             addDeskViewMenu (m);
-            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::assistantWindow, Cmd::askClaude, Cmd::talkToClaude }); m.addSeparator();
+            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::performanceWindow, Cmd::assistantWindow, Cmd::askClaude, Cmd::talkToClaude }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
             addWindowConfigMenu (m); m.addSeparator();
             {
@@ -8382,6 +8403,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem ("Tonkori DAW on GitHub (releases, notes)", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/releases").launchInDefaultBrowser(); });
             m.addItem ("Feature Map", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/blob/main/docs/FEATURE-MAP.md").launchInDefaultBrowser(); });
             m.addItem ("Tonkori Immersive Load Test...", [this] { showImmersiveLoadTest(); });
+            m.addItem ("Benchmark...", [this] { showBenchmark(); });
+            m.addItem ("New Stress Session (128 Tracks)", [this] { newStressSession(); });
             m.addSeparator();
            #if ! JUCE_MAC
             add (m, { Cmd::aboutTonkori });          // on a Mac it is the first item of the Tonkori DAW menu
@@ -8411,6 +8434,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainChains.inc"
 #include "MainImmersivePanner.inc"
 #include "MainSoak.inc"
+#include "MainStress.inc"
 #include "MainMusicXml.inc"
 #include "MainVideo.inc"
 #include "MainFoldown.inc"

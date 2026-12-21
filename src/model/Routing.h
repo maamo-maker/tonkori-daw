@@ -44,6 +44,68 @@ namespace tonkori::routing
         return -1;
     }
 
+    //==============================================================================
+    /** The track another track records through this device (its own audio or MIDI input device: the owner, 15 Dec,
+        "record one track into another"), or nullptr for an interface's or a keyboard's input. */
+    inline te::AudioTrack* recordedFrom (te::Edit& e, te::InputDevice& d)
+    {
+        if (! d.isTrackDevice()) return nullptr;
+        for (auto* t : te::getAudioTracks (e))
+            if (&t->getWaveInputDevice() == &d || &t->getMidiInputDevice() == &d) return t;
+        return nullptr;
+    }
+
+    /** The tracks `x`'s sound goes into directly: its output, the buses it sends to, a routing folder it plays into,
+        the tracks whose plug-ins listen to it on a side-chain, and the tracks that record it. */
+    inline juce::Array<te::Track*> goesInto (te::Track& x)
+    {
+        juce::Array<te::Track*> r;
+        auto& e = x.edit;
+        if (auto* at = dynamic_cast<te::AudioTrack*> (&x))
+            if (auto* d = at->getOutput().getDestinationTrack()) r.addIfNotAlreadyThere (d);
+        if (auto* ft = dynamic_cast<te::FolderTrack*> (&x))
+            if (auto* o = ft->getOutput()) if (auto* d = o->getDestinationTrack()) r.addIfNotAlreadyThere (d);
+        if (auto* parent = x.getParentFolderTrack(); parent != nullptr && parent->isSubmixFolder()) r.addIfNotAlreadyThere (parent);
+        for (auto* p : x.pluginList)
+            if (auto* s = dynamic_cast<te::AuxSendPlugin*> (p))
+                for (auto* b : buses (e))
+                    if (busNumberOf (*b) == s->busNumber.get()) r.addIfNotAlreadyThere (b);
+        for (auto* t : te::getAllTracks (e))
+        {
+            if (t == &x) continue;
+            for (auto* p : t->pluginList)
+                if (p->getSidechainSourceID() == x.itemID) r.addIfNotAlreadyThere (t);
+            if (auto* at = dynamic_cast<te::AudioTrack*> (t))
+                for (auto* in : e.getEditInputDevices().getDevicesForTargetTrack (*at))
+                    if (recordedFrom (e, in->getInputDevice()) == &x) r.addIfNotAlreadyThere (t);
+        }
+        return r;
+    }
+
+    /** Whether `from`'s sound reaches `to` by any path (a track reaches itself). Routing `to` into `from` - an output,
+        a send, a side-chain, a recording - would then make a loop: a track that hears itself. */
+    inline bool feeds (te::Track& from, te::Track& to)
+    {
+        if (&from == &to) return true;
+        juce::Array<te::Track*> seen { &from }, todo { &from };
+        while (! todo.isEmpty())
+        {
+            auto* x = todo.removeAndReturn (todo.size() - 1);
+            for (auto* n : goesInto (*x))
+            {
+                if (n == &to) return true;
+                if (! seen.contains (n)) { seen.add (n); todo.add (n); }
+            }
+        }
+        return false;
+    }
+
+    inline te::AudioTrack* busTrack (te::Edit& e, int bus)
+    {
+        for (auto* b : buses (e)) if (busNumberOf (*b) == bus) return b;
+        return nullptr;
+    }
+
     /** Where the track's own fader is: the last VolumeAndPan (as the engine's getVolumePlugin). A VCA's gain stage
         (build 50) sits just before it, after the pre-fader sends. */
     inline int mainFaderIndex (te::Track& t)
@@ -112,11 +174,14 @@ namespace tonkori::routing
     }
 
     /** A send from a track to a bus. Nothing (and no send) when the track's chain already holds as many
-        plug-ins as a track can: the engine then refuses the insert without a word. */
+        plug-ins as a track can: the engine then refuses the insert without a word. Nothing either when the bus's
+        sound already reaches the track (the bus itself, or one it plays into, or one the track records): the send
+        would close a loop. */
     inline te::AuxSendPlugin* addSend (te::Track& t, int bus, bool preFader, float gainDb = 0.0f)
     {
         if (auto* existing = findSend (t, bus)) return existing;
         if (! t.pluginList.canInsertPlugin()) return nullptr;
+        if (auto* b = busTrack (t.edit, bus); b != nullptr && feeds (*b, t)) return nullptr;
         auto p = t.edit.getPluginCache().createNewPlugin (te::AuxSendPlugin::xmlTypeName, {});
         auto* s = dynamic_cast<te::AuxSendPlugin*> (p.get());
         if (s == nullptr) return nullptr;
@@ -146,7 +211,7 @@ namespace tonkori::routing
         std::vector<Destination> r;
         r.push_back ({ "Master", nullptr, {}, true });
         for (auto* b : buses (t.edit))
-            if (b != &t && ! b->getOutput().feedsInto (&t))
+            if (! feeds (*b, t))                  // not itself, nor a bus whose sound already reaches it (a loop)
                 r.push_back ({ b->getName(), b, {}, false });
 
         auto& dm = t.edit.engine.getDeviceManager();

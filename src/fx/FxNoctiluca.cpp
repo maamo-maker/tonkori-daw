@@ -78,7 +78,7 @@ namespace tonkori::fx
                 c.mix = (double) mixP->load() * 0.01;
                 c.bpm = bpm();
                 std::uint32_t mask = 0;
-                for (int p = 0; p < nc::padCount; ++p) { c.held[(size_t) p] = padP[(size_t) p]->load() > 0.5f; if (c.held[(size_t) p]) mask |= 1u << p; }
+                for (int p = 0; p < nc::padCount; ++p) { c.held[(size_t) p] = padP[(size_t) p]->load() > 0.5f || midiHolds (p); if (c.held[(size_t) p]) mask |= 1u << p; }
                 c.seed = seed();
                 engine.setControls (c);
                 int done = 0;
@@ -114,7 +114,7 @@ namespace tonkori::fx
             double handActivity (int index) const override
             {
                 if (index < 0 || index >= nc::padCount) return 0.0;
-                return padP[(size_t) index]->load() > 0.5f ? 1.0 : 0.0;
+                return padP[(size_t) index]->load() > 0.5f || midiHolds (index) ? 1.0 : 0.0;
             }
 
             void drawStage (juce::Graphics& g, juce::Rectangle<float> area, double) override;

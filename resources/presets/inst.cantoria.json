@@ -1,0 +1,239 @@
+{
+  "plugin": "inst.cantoria",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Four Part Choir",
+      "category": "Starting Points",
+      "description": "4 singers. Bass, tenor, alto and soprano on 'a', sharing out the chord you hold.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "choir",
+        "satb"
+      ],
+      "values": {
+        "vowel": 0,
+        "singers": 4,
+        "air": 8,
+        "ensemble": 40,
+        "glide": 60,
+        "vibrato": 50
+      }
+    },
+    {
+      "name": "Six Voices on Ah",
+      "category": "Vocals",
+      "description": "6 singers. Every voice from bass to soprano on 'a', full and open.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "choir",
+        "ah"
+      ],
+      "values": {
+        "vowel": 0,
+        "singers": 6,
+        "air": 8,
+        "ensemble": 45,
+        "glide": 60,
+        "vibrato": 50
+      }
+    },
+    {
+      "name": "Closed Ooh",
+      "category": "Vocals",
+      "description": "5 singers. Five voices on 'u': dark, the higher formants faint.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "ooh",
+        "dark"
+      ],
+      "values": {
+        "vowel": 4,
+        "singers": 5,
+        "air": 10,
+        "ensemble": 40,
+        "glide": 70,
+        "vibrato": 45
+      }
+    },
+    {
+      "name": "Bright Ee",
+      "category": "Vocals",
+      "description": "4 singers. Four voices on 'i': a high second formant, bright and narrow.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "ee",
+        "bright"
+      ],
+      "values": {
+        "vowel": 2,
+        "singers": 4,
+        "air": 6,
+        "ensemble": 35,
+        "glide": 50,
+        "vibrato": 50
+      }
+    },
+    {
+      "name": "Soft Oh",
+      "category": "Vocals",
+      "description": "6 singers. Six voices on 'o' with a gentle vibrato.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "oh",
+        "soft"
+      ],
+      "values": {
+        "vowel": 3,
+        "singers": 6,
+        "air": 10,
+        "ensemble": 40,
+        "glide": 80,
+        "vibrato": 30
+      }
+    },
+    {
+      "name": "Bass and Soprano",
+      "category": "Vocals",
+      "description": "2 singers. The two outer voices on 'e', the chord's notes shared between them.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "duet"
+      ],
+      "values": {
+        "vowel": 1,
+        "singers": 2,
+        "air": 8,
+        "ensemble": 30,
+        "glide": 60,
+        "vibrato": 50
+      }
+    },
+    {
+      "name": "Lone Tenor",
+      "category": "Vocals",
+      "description": "1 singer. One tenor on 'a', taking the chord note nearest the last.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "solo",
+        "tenor"
+      ],
+      "values": {
+        "vowel": 0,
+        "singers": 1,
+        "air": 6,
+        "ensemble": 0,
+        "glide": 40,
+        "vibrato": 55
+      }
+    },
+    {
+      "name": "Whispered Choir",
+      "category": "Creative",
+      "description": "6 singers. Six voices whispering: breath through every vowel, no tone.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "whisper",
+        "air"
+      ],
+      "values": {
+        "vowel": 0,
+        "singers": 6,
+        "air": 100,
+        "ensemble": 50,
+        "glide": 60,
+        "vibrato": 0
+      }
+    },
+    {
+      "name": "Breathy Trio",
+      "category": "Vocals",
+      "description": "3 singers. Bass, tenor and soprano with plenty of air in the tone.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "trio",
+        "breathy"
+      ],
+      "values": {
+        "vowel": 3,
+        "singers": 3,
+        "air": 40,
+        "ensemble": 40,
+        "glide": 60,
+        "vibrato": 40
+      }
+    },
+    {
+      "name": "Wide Ensemble",
+      "category": "Creative",
+      "description": "6 singers. Six voices spread wide in tuning and timing.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "wide",
+        "ensemble"
+      ],
+      "values": {
+        "vowel": 0,
+        "singers": 6,
+        "air": 10,
+        "ensemble": 100,
+        "glide": 60,
+        "vibrato": 60
+      }
+    },
+    {
+      "name": "Straight Tone Quartet",
+      "category": "Vocals",
+      "description": "4 singers. Four voices with no vibrato and no spread: plain and exact.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "straight",
+        "plain"
+      ],
+      "values": {
+        "vowel": 0,
+        "singers": 4,
+        "air": 5,
+        "ensemble": 0,
+        "glide": 40,
+        "vibrato": 0
+      }
+    },
+    {
+      "name": "Slow Moving Voices",
+      "category": "Creative",
+      "description": "5 singers. Five voices that slide slowly to each new chord's notes.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "slow",
+        "glide"
+      ],
+      "values": {
+        "vowel": 3,
+        "singers": 5,
+        "air": 10,
+        "ensemble": 40,
+        "glide": 400,
+        "vibrato": 40
+      }
+    },
+    {
+      "name": "Between Eh and Ee",
+      "category": "Creative",
+      "description": "4 singers. Four voices on a vowel halfway from 'e' to 'i'.",
+      "basis": "Formant tables after Csound's Appendix D (soprano, alto, countertenor, tenor, bass); ranges after the standard classical voice types; Tonkori's original set",
+      "tags": [
+        "vowel",
+        "between"
+      ],
+      "values": {
+        "vowel": 1.5,
+        "singers": 4,
+        "air": 8,
+        "ensemble": 40,
+        "glide": 60,
+        "vibrato": 50
+      }
+    }
+  ]
+}

@@ -1,0 +1,230 @@
+{
+  "plugin": "note.ephemeris",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Four Quarters",
+      "category": "Starting Points",
+      "description": "Inner year 2 s at 120 BPM. Circles: each planet sounds four times a year, evenly.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "even"
+      ],
+      "values": {
+        "year": 1,
+        "spacing": 1,
+        "ecc": 0.0,
+        "lines": 4,
+        "length": 120,
+        "near": 30
+      }
+    },
+    {
+      "name": "Swinging Quarters",
+      "category": "Creative",
+      "description": "Inner year 2 s at 120 BPM. Eccentricity 0.3: the quarters take 0.156, 0.344, 0.344 and 0.156 of the year.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "swing",
+        "kepler"
+      ],
+      "values": {
+        "year": 1,
+        "spacing": 1,
+        "ecc": 0.3,
+        "lines": 4,
+        "length": 120,
+        "near": 30
+      }
+    },
+    {
+      "name": "Two Against Three",
+      "category": "Creative",
+      "description": "Inner year 2 s at 120 BPM. Periods 2 : 3, two lines each: a polyrhythm of the planets.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "polyrhythm"
+      ],
+      "values": {
+        "year": 1,
+        "spacing": 0.5,
+        "ecc": 0.0,
+        "lines": 2,
+        "length": 120,
+        "near": 30
+      }
+    },
+    {
+      "name": "Slow Outer Planets",
+      "category": "Creative",
+      "description": "Inner year 4 s at 120 BPM. Wide spacing: the outer planets sound rarely and late.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "slow",
+        "wide"
+      ],
+      "values": {
+        "year": 2,
+        "spacing": 2,
+        "ecc": 0.2,
+        "lines": 6,
+        "length": 120,
+        "near": 30
+      }
+    },
+    {
+      "name": "Comet",
+      "category": "Creative",
+      "description": "Inner year 4 s at 120 BPM. Eccentricity 0.8: a rush of notes near the sun, a long silence far out.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "comet",
+        "rush"
+      ],
+      "values": {
+        "year": 2,
+        "spacing": 1,
+        "ecc": 0.8,
+        "lines": 8,
+        "length": 120,
+        "near": 30
+      }
+    },
+    {
+      "name": "Eight Lines",
+      "category": "Creative",
+      "description": "Inner year 2 s at 120 BPM. Eight lines, a little eccentric: eighth notes that lean.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "eighths"
+      ],
+      "values": {
+        "year": 1,
+        "spacing": 1,
+        "ecc": 0.15,
+        "lines": 8,
+        "length": 120,
+        "near": 30
+      }
+    },
+    {
+      "name": "Half Bar Orbits",
+      "category": "Creative",
+      "description": "Inner year 1 s at 120 BPM. A fast inner planet, half a bar a year, sixteen notes to the bar.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "fast"
+      ],
+      "values": {
+        "year": 0.5,
+        "spacing": 1,
+        "ecc": 0.1,
+        "lines": 8,
+        "length": 60,
+        "near": 30
+      }
+    },
+    {
+      "name": "Long Year",
+      "category": "Creative",
+      "description": "Inner year 8 s at 120 BPM. Four bars a year, twelve lines: slow and dense when held long.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "long"
+      ],
+      "values": {
+        "year": 4,
+        "spacing": 0.5,
+        "ecc": 0.25,
+        "lines": 12,
+        "length": 300,
+        "near": 30
+      }
+    },
+    {
+      "name": "Single Line",
+      "category": "Creative",
+      "description": "Inner year 2 s at 120 BPM. One line through perihelion: each planet sounds once a year.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "sparse"
+      ],
+      "values": {
+        "year": 1,
+        "spacing": 1,
+        "ecc": 0.3,
+        "lines": 1,
+        "length": 400,
+        "near": 30
+      }
+    },
+    {
+      "name": "Together",
+      "category": "Creative",
+      "description": "Inner year 2 s at 120 BPM. No spacing: every planet keeps the same year, a chord on each line.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "chord"
+      ],
+      "values": {
+        "year": 1,
+        "spacing": 0,
+        "ecc": 0.3,
+        "lines": 4,
+        "length": 120,
+        "near": 30
+      }
+    },
+    {
+      "name": "Near Is Loud",
+      "category": "Creative",
+      "description": "Inner year 2 s at 120 BPM. Notes near the sun much louder than those far out.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "dynamics"
+      ],
+      "values": {
+        "year": 1,
+        "spacing": 1,
+        "ecc": 0.5,
+        "lines": 6,
+        "length": 120,
+        "near": 100
+      }
+    },
+    {
+      "name": "Staccato Orbit",
+      "category": "Creative",
+      "description": "Inner year 2 s at 120 BPM. Short notes, six lines, a gentle swing.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "short"
+      ],
+      "values": {
+        "year": 1,
+        "spacing": 1,
+        "ecc": 0.2,
+        "lines": 6,
+        "length": 30,
+        "near": 30
+      }
+    },
+    {
+      "name": "Wide Ellipses",
+      "category": "Creative",
+      "description": "Inner year 2 s at 120 BPM. Eccentricity 0.6 and three lines: a limping three.",
+      "basis": "Planets on Kepler orbits sounding as they cross lines from the sun (Kepler's equation); Tonkori's original set",
+      "tags": [
+        "limp"
+      ],
+      "values": {
+        "year": 1,
+        "spacing": 1,
+        "ecc": 0.6,
+        "lines": 3,
+        "length": 120,
+        "near": 30
+      }
+    }
+  ]
+}

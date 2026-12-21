@@ -60,6 +60,19 @@ namespace tonkori::stems
         return true;
     }
 
+    /** Samples that are not numbers (NaN, infinity) in a buffer: one in a stem would silence or wreck the mix it plays
+        into, and its MIDI would be noise. */
+    inline int nonFinite (const juce::AudioBuffer<float>& b)
+    {
+        int n = 0;
+        for (int ch = 0; ch < b.getNumChannels(); ++ch)
+        {
+            const auto* d = b.getReadPointer (ch);
+            for (int k = 0; k < b.getNumSamples(); ++k) n += std::isfinite (d[k]) ? 0 : 1;
+        }
+        return n;
+    }
+
     /** How a stem's instrument plays, for MIDI: drums, a melody (one voice), or harmony. */
     inline a2m::Kind midiKindFor (const juce::String& stem)
     {
@@ -87,6 +100,13 @@ namespace tonkori::stems
         Separated out;
         out.sampleRate = clip.forMidi.sampleRate;
         auto step = [&] (double p, const juce::String& what) { return ! progress || progress (p, what); };
+        // samples that are not numbers make stems that are not numbers either: nothing is separated or placed, and the
+        // reason is said (Build 70: on the build Mac the robot's stems came out as NaN, and their MIDI as 315 false hits)
+        if (const int bad = nonFinite (clip.audio); bad > 0)
+        {
+            out.error = "The clip has " + juce::String (bad) + " samples that are not numbers: nothing was separated.";
+            return out;
+        }
         const double midiShare = o.toMidi ? 0.15 : 0.0, purifyShare = o.purity > 0 ? 0.12 : 0.02;
         const double sepShare = 1.0 - midiShare - purifyShare;
         auto r = separate (clip.audio, clip.forMidi.sampleRate, o.quality, models,
@@ -106,6 +126,15 @@ namespace tonkori::stems
         out.names = r.names;
         out.audio = std::move (r.audio);
         if (o.residual) { out.names.add ("Residual"); out.audio.push_back (std::move (residual)); }
+        for (size_t i = 0; i < out.audio.size(); ++i)
+            if (const int bad = nonFinite (out.audio[i]); bad > 0)
+            {
+                out.error = "The " + out.names[(int) i] + " stem came out with " + juce::String (bad)
+                          + " samples that are not numbers: nothing was placed.";
+                out.audio.clear();
+                out.names.clear();
+                return out;
+            }
 
         out.midi.resize (out.audio.size());
         auto energy = [] (const juce::AudioBuffer<float>& b)
@@ -122,7 +151,7 @@ namespace tonkori::stems
                 if (out.names[(int) i] == "Residual") continue;
                 // a stem with next to nothing in it (30 dB under the clip) has no part to write down: its bleed would
                 // only make false notes
-                if (energy (out.audio[i]) < mixEnergy * 1.0e-3) continue;
+                if (energy (out.audio[i]) <= mixEnergy * 1.0e-3) continue;     // a silent clip's silent stems too
                 if (! step (sepShare + purifyShare + midiShare * (double) i / (double) out.audio.size(), "Converting " + out.names[(int) i] + " to MIDI"))
                 {
                     out.cancelled = true;

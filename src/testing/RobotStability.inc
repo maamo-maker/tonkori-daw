@@ -45,8 +45,8 @@
 
     void buildStabilitySteps()
     {
-        S ("Stability: show the mixer", [this] { if (mc.view && ! mc.view->showMixer) invoke (Cmd::toggleMixer); },
-           [this] { return stabilityStripSlider (false) != nullptr ? juce::String() : juce::String ("no fader for track 1 showing in the mixer"); }, 800);
+        S ("Stability: show the mixer", [this] { mixerAsItComes (true); },      // whatever an earlier robot run left (Build 70)
+           [this] { return stabilityStripSlider (false) != nullptr ? juce::String() : "no fader for track 1 showing in the mixer (" + mixerWhere() + ")"; }, 800);
 
         S ("Stability: track 1's fader dragged down with the mouse, then Edit > Undo: the fader is back; Edit > Redo: down again", [this]
            {
