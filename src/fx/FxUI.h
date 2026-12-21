@@ -64,7 +64,7 @@ namespace tonkori::fx::ui
             attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.apvts, paramId, slider);
             if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (param))
                 slider.setDoubleClickReturnValue (true, rp->convertFrom0to1 (rp->getDefaultValue()));
-            slider.onValueChange = [this] { refresh(); };
+            slider.onValueChange = [this] { clampToLimits(); refresh(); };
             addAndMakeVisible (slider);
 
             name.setText (label, juce::dontSendNotification);
@@ -97,6 +97,14 @@ namespace tonkori::fx::ui
             if (param != nullptr) value.setText (param->getCurrentValueAsText(), juce::dontSendNotification);
         }
 
+        /** Build 71: the part of the parameter's range this knob may reach now (a preamp model's gain range, say).
+            A drag or a typed value past it stops at its end. An empty range lifts the limit. */
+        void setLimits (juce::Range<double> r)
+        {
+            limits = r;
+            clampToLimits();
+        }
+
         void resized() override
         {
             auto r = getLocalBounds();
@@ -108,9 +116,17 @@ namespace tonkori::fx::ui
         tonkori::ui::FineSlider slider;
 
     private:
+        void clampToLimits()
+        {
+            if (limits.isEmpty()) return;
+            const double v = slider.getValue(), k = limits.clipValue (v);
+            if (k != v) slider.setValue (k, juce::sendNotificationSync);
+        }
+
         juce::AudioProcessorParameter* param;
         juce::Colour colour;
         juce::Label name, value;
+        juce::Range<double> limits;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
         std::unique_ptr<ParamWatch> watch;
     };
