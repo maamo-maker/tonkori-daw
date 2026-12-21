@@ -1017,6 +1017,12 @@ private:
 
     void answer (const juce::File& f) { answers.push_back ({ f }); }
     juce::File current() { return edit() ? tonkori::session::editFile (*edit()) : juce::File(); }
+    juce::StringArray persistBefore;          // RobotFixList.inc: the session as saved
+    juce::File persistFile;
+    juce::StringArray consoleBefore;          // RobotFixList.inc: the session as saved with the Classic Console on
+    bool consoleWasOn = false, mixerWasShown = false;
+    double clickPlayAt = 0.0;                 // when the click-then-Play steps pressed Play (ms, high resolution)
+    double clickPlayPos = -1.0;               // and the transport's position just after it (s)
     juce::File sessions() { return MainComponent::getSessionsFolder(); }
 
     void S (const juce::String& name, std::function<void()> act, std::function<juce::String()> check, int waitMs = 1000)
@@ -1433,6 +1439,7 @@ private:
                           + juce::String (look.tracks) + " and " + juce::String (look.clips) + ")";
                return juce::String();
            }, 5000);
+        #include "RobotFixList.inc"
         S ("Close Session", [this] { invoke (Cmd::closeSession); },
            [this] { auto f = current(); return f.getFileName().startsWith ("Untitled") && f.hasFileExtension ("tki") ? juce::String() : "current session is " + f.getFileName(); }, 1500);
         S ("Open a legacy .tracktionedit session", [this]
@@ -3376,7 +3383,23 @@ private:
             const float y = (float) canvases.getFirst()->getLocalPoint (nullptr, h->getScreenBounds().getCentre()).y;
             pointer (*canvases.getFirst(), { mc.view->timeToX (te::TimePosition::fromSeconds (sec)), y });
         };
-        auto playedFrom = [this] (double lo, double hi) { const auto p = pos(); return isPlaying() && p >= lo && p < hi ? juce::String() : "at " + juce::String (p, 2) + (isPlaying() ? "" : ", stopped"); };
+        // Where Play started, judged two ways, so neither a late check nor a slow start fails a right start:
+        // the position read just after Play was pressed, and the position now less the time since Play.
+        // (Run 202: "at 12.84" was Play from 11.5, checked 1.3 s after Play. Run 221: 11.50, 1.19 s after Play, the
+        // transport not yet moving.) A wrong start still fails both.
+        auto playedFrom = [this] (double lo, double hi)
+        {
+            const auto p = pos();
+            const double since = clickPlayAt > 0.0 ? (juce::Time::getMillisecondCounterHiRes() - clickPlayAt) / 1000.0 : 0.0;
+            const double byTime = p - since;
+            auto near = [lo] (double x) { return x >= lo - 0.1 && x < lo + 0.15; };
+            log ("    Play: at " + juce::String (clickPlayPos, 2) + " s just after Play; now " + juce::String (p, 2) + " s, "
+                 + juce::String (since, 2) + " s after Play (so from " + juce::String (byTime, 2) + " s by the clock)");
+            const bool fromThere = (near (clickPlayPos) || near (byTime)) && p >= lo - 0.1 && p < hi + since;
+            return isPlaying() && fromThere ? juce::String()
+                 : "started at " + juce::String (clickPlayPos, 2) + " (now " + juce::String (p, 2) + ", " + juce::String (since, 2) + " s after Play)"
+                   + (isPlaying() ? "" : ", stopped");
+        };
         S ("Stopped: a click in the empty timeline, then Play, plays from there", [this, clickEmptyAt]
            {
                if (edit()) { edit()->getTransport().stop (false, false); edit()->getTransport().looping = false; }
@@ -3387,7 +3410,7 @@ private:
                clickEmptyAt (8.0);
                log ("    after the click: insert marker " + juce::String (mc.insertMarker().inSeconds(), 3) + " s, transport " + juce::String (pos(), 3) + " s, "
                     + (mc.view->timeSelection ? "a time selection" : "no time selection"));
-               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); });
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (7.95, 9.2); }, 700);
         S ("Stopped: a click on a clip, then Play, plays from there", [this, clickEmptyAt]
@@ -3395,7 +3418,7 @@ private:
                if (edit()) edit()->getTransport().stop (false, false);
                mc.view->timeSelection.reset();
                clickEmptyAt (3.0);                                        // inside the clip A (0 to 6 s)
-               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); });
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (2.95, 4.2); }, 700);
         S ("Stopped, pre-roll on: a click, then Play, starts the pre-roll's length before the click", [this, clickEmptyAt]
@@ -3404,7 +3427,7 @@ private:
                mc.view->timeSelection.reset();
                mc.preRollOn = true;
                clickEmptyAt (8.0);
-               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); });
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [this, playedFrom]
            {
@@ -3417,7 +3440,7 @@ private:
                if (edit()) { auto& t = edit()->getTransport(); t.stop (false, false); t.setLoopRange ({ te::TimePosition::fromSeconds (10.0), te::TimePosition::fromSeconds (14.0) }); t.looping = true; }
                mc.view->timeSelection.reset();
                clickEmptyAt (11.5);
-               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); });
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (11.45, 12.7); }, 700);
         S ("Stopped, loop on: a click past the loop's end, then Play, plays from the loop's start", [this, clickEmptyAt]
@@ -3425,7 +3448,7 @@ private:
                if (edit()) edit()->getTransport().stop (false, false);
                mc.view->timeSelection.reset();
                clickEmptyAt (15.0);
-               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); });
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [this, playedFrom] { auto r = playedFrom (9.95, 11.2); if (edit()) edit()->getTransport().looping = false; return r; }, 700);
 
@@ -4982,6 +5005,79 @@ private:
                screenshot ("midi-docked");
                return juce::String();
            }, 800);
+        // Build 63: the keys at the editor's side go down with the clip's notes as it plays, and come back up
+        S ("Keyboard: as the clip plays, the keys of its sounding notes go down (photographed), and come up when it stops", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr || edit() == nullptr) return;
+               auto& st = e->getState();
+               // play from just inside the clip's first note
+               double first = 1.0e9;
+               for (auto* n : st.seq().getNotes()) first = juce::jmin (first, n->getStartBeat().inBeats());
+               const double beat = st.editBeatOf (first) + 0.05;
+               edit()->getTransport().setPosition (edit()->tempoSequence.toTime (te::BeatPosition::fromBeats (beat)));
+               edit()->getTransport().play (false);
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               auto& kb = e->keyboard();
+               int down = 0;
+               double deepest = 0.0;
+               for (int p = 0; p < 128; ++p) { const double d = kb.keyDepth (p); if (d > 0.2) ++down; deepest = juce::jmax (deepest, d); }
+               {
+                   juce::FileOutputStream o (out.getChildFile ("midi-keyboard-playing.png"));
+                   if (o.openedOk()) { o.setPosition (0); o.truncate(); juce::PNGImageFormat().writeImageToStream (kb.createComponentSnapshot (kb.getLocalBounds(), true, 3.0f), o); }
+               }
+               log ("  " + juce::String (down) + " keys down, the deepest at " + juce::String (deepest, 2) + " of their travel");
+               edit()->getTransport().stop (false, false);
+               return down > 0 ? juce::String() : juce::String ("no key went down while the clip played");
+           }, 900);
+        S ("Keyboard: stopped, every key is back up", [] {},
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               for (int p = 0; p < 128; ++p) if (std::abs (e->keyboard().keyDepth (p)) > 0.02) return "key " + juce::String (p) + " still down";
+               return juce::String();
+           }, 600);
+        S ("Keyboard: a key clicked with the mouse goes down and stays down while the button is held", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return;
+               auto& kb = e->keyboard();
+               auto source = juce::Desktop::getInstance().getMainMouseSource();
+               const auto now = juce::Time::getCurrentTime();
+               const juce::Point<float> p (kb.getWidth() * 0.8f, kb.getHeight() * 0.5f);
+               kb.mouseDown (juce::MouseEvent (source, p, juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier), juce::MouseInputSource::defaultPressure,
+                                               0.0f, 0.0f, 0.0f, 0.0f, &kb, &kb, now, p, now, 1, false));
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               int down = 0;
+               for (int p = 0; p < 128; ++p) if (e->keyboard().keyDepth (p) > 0.2) ++down;
+               return down == 1 ? juce::String() : "keys down after 600 ms of holding: " + juce::String (down);
+           }, 600);
+        S ("Keyboard: released, the key springs back up", [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return;
+               auto& kb = e->keyboard();
+               auto source = juce::Desktop::getInstance().getMainMouseSource();
+               const auto now = juce::Time::getCurrentTime();
+               const juce::Point<float> p (kb.getWidth() * 0.8f, kb.getHeight() * 0.5f);
+               kb.mouseUp (juce::MouseEvent (source, p, {}, juce::MouseInputSource::defaultPressure, 0.0f, 0.0f, 0.0f, 0.0f, &kb, &kb, now, p, now, 1, false));
+           },
+           [this]
+           {
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) return juce::String ("no editor");
+               for (int p = 0; p < 128; ++p) if (std::abs (e->keyboard().keyDepth (p)) > 0.02) return "key " + juce::String (p) + " still down";
+               return juce::String();
+           }, 500);
         S ("Editor keys: Cmd-A, 0 deactivates every note, 0 again brings them back", [this]
            {
                auto* e = mc.currentMidiEditor();

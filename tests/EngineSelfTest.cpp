@@ -646,6 +646,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "KelvinTests.inc"                // Kelvin, the temperature effect: 64-bit throughout, transparent at room temperature (group 140)
 #include "TriplePointTests.inc"           // Kelvin renamed Triple Point of specially prepared ocean water: names, emblem, 273.16 K (group 141)
 #include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
+#include "../src/ui/Motion.h"
+#include "FeelTests.inc"                     // Build 63, main line: motion on the display's refresh (group 122)
 #include "SplashTests.inc"                // main line, 13 Dec: the loading image (group 190)
 #include "LapidaryTests.inc"              // Build 65: Lapidary, the microphone simulator (group 191)
 #include "ParhelionTests.inc"              // Halo becomes Parhelion: names, a session saved with Halo, old preset names (group 142)
@@ -1182,6 +1184,11 @@ int main (int argc, char* argv[])
                 std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time; a render job outlives its clip" << std::endl;
                 stabilitytest::tests (engine, dir, 114);
                 renderjobtest::tests (engine, dir);
+            }
+            if (all || only.contains ("122"))
+            {
+                std::cout << "[122] Feel: the playhead's glide, keys down with the notes and the pedal, glows, eased views, reduced motion" << std::endl;
+                feeltest::tests();
             }
             if (all || only.contains ("115"))
             {
