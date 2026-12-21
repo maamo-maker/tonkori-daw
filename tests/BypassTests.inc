@@ -78,10 +78,38 @@ namespace bypasstest
         plug->setEnabled (false);
         check (bp::isBypassed (*plug), "Bypass: an effect switched off with the engine's flag (an older session) shows as bypassed");
         const int moved = bp::open (*edit);
-        check (moved == 1 && plug->isEnabled() && own->getValue() >= 0.5f && bp::isBypassed (*plug),
-               "Bypass: opening such a session moves it onto the effect's own Bypass (moved " + juce::String (moved) + ")");
+        // it stays off the graph (a bypassed Tonkori effect keeps processing, to cross back in without a click: switching
+        // every resting effect on would cost the CPU of each), and its own Bypass is set so its window says so too
+        check (moved == 1 && ! plug->isEnabled() && own->getValue() >= 0.5f && bp::isBypassed (*plug),
+               "Bypass: opening such a session sets the effect's own Bypass so its window agrees, and leaves it off the graph (moved " + juce::String (moved) + ")");
         bp::toggle (*plug);
         check (! bp::isBypassed (*plug) && plug->isEnabled() && own->getValue() < 0.5f, "Bypass: and one switch then brings it back in");
+        edit->getUndoManager().undo();
+        check (! plug->isEnabled() && own->getValue() >= 0.5f, "Bypass: Undo puts it back to rest, off the graph, its window still saying Bypass");
+
+        // the Classic Console's modules rest the same way: off the graph, their window saying Bypass; a swap keeps the
+        // rest; the console's switch brings one in and Undo puts it back to rest (group 57's swap failed on Build 71's
+        // first run: the swap moved the rest onto the new module's own Bypass and switched it on)
+        {
+            namespace cs = tonkori::console;
+            edit->ensureNumberOfAudioTracks (2);
+            auto* t2 = te::getAudioTracks (*edit)[1];
+            cs::preload (*t2);
+            auto* dyn = cs::moduleOf (*t2, cs::Slot::dyn);
+            const bool rests = dyn != nullptr && ! dyn->isEnabled() && ownParam (*dyn) != nullptr && ownParam (*dyn)->getValue() >= 0.5f && bp::isBypassed (*dyn);
+            check (rests, "Bypass: a Classic Console module rests off the graph, and its window says Bypass");
+            edit->getUndoManager().beginNewTransaction ("swap");
+            auto* swapped = cs::swap (*t2, cs::Slot::dyn, "dyn.opto");
+            check (swapped != nullptr && ! swapped->isEnabled() && ownParam (*swapped) != nullptr && ownParam (*swapped)->getValue() >= 0.5f,
+                   "Bypass: a swapped module rests as the one it replaced, off the graph, its window saying Bypass");
+            if (swapped != nullptr)
+            {
+                bp::set (*swapped, false);
+                check (swapped->isEnabled() && ownParam (*swapped)->getValue() < 0.5f && ! bp::isBypassed (*swapped), "Bypass: the console's switch brings a resting module in");
+                edit->getUndoManager().undo();
+                check (! swapped->isEnabled() && ownParam (*swapped)->getValue() >= 0.5f, "Bypass: Undo puts the module back to rest");
+            }
+        }
 
         // another maker's plug-in keeps the engine's flag
         {

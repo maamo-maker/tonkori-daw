@@ -14,8 +14,12 @@ namespace te = tracktion;
     the insert menus and the window all read and set it here, as one undo step. Another maker's plug-in keeps the
     engine's flag, which its window's Bypass (GenericPluginEditor) and the console already share.
 
-    A session saved before Build 71 can hold a Tonkori effect bypassed with the engine's flag: open() moves that onto
-    the effect's own Bypass. Tested in group 196. */
+    Resting: an effect switched out with nothing to cross back from (the Classic Console's modules as they are put on
+    every channel, an effect from a session saved before Build 71) stays off the engine's graph, because a bypassed
+    Tonkori effect keeps processing so it can cross back in without a click, and switching every resting effect on
+    would cost the CPU of each. Its own Bypass is set too, so its window says what the console says (rest(); open()
+    does it for a session as it opens). The console's switch brings a resting effect in; Undo puts it back to rest.
+    Tested in group 196. */
 
 namespace tonkori::bypass
 {
@@ -41,12 +45,21 @@ namespace tonkori::bypass
         return false;
     }
 
-    /** Sets it without an undo step (undo() and redo() use this). */
+    /** Switched out at rest: off the engine's graph and, a Tonkori effect, its own Bypass on (see above). Not an undo step. */
+    inline void rest (te::Plugin& p)
+    {
+        if (ownBypass (p) == nullptr) p.initialiseFully();          // the effect's instance, if it is not made yet
+        p.state.setProperty (te::IDs::enabled, false, nullptr);
+        if (auto* b = ownBypass (p)) b->setValueNotifyingHost (1.0f);
+    }
+
+    /** Sets it without an undo step (undo() and redo() use this; it never records one, since an undo step cannot be
+        recorded while another is being undone). */
     inline void apply (te::Plugin& p, bool bypassed)
     {
         if (auto* b = ownBypass (p))
         {
-            if (! p.isEnabled()) p.setEnabled (true);
+            if (! p.isEnabled()) p.state.setProperty (te::IDs::enabled, true, nullptr);
             b->setValueNotifyingHost (bypassed ? 1.0f : 0.0f);
         }
         else
@@ -70,14 +83,14 @@ namespace tonkori::bypass
     inline void set (te::Plugin& p, bool bypassed)
     {
         const bool was = isBypassed (p);
-        if (was == bypassed && p.isEnabled()) return;
+        if (was == bypassed) return;
         auto& um = p.edit.getUndoManager();
         const juce::String name = (bypassed ? "Bypass " : "Switch in ") + p.getName();
         um.beginNewTransaction (name);
         if (ownBypass (p) != nullptr)
         {
-            // a Tonkori effect: its own Bypass. A plug-in switched off with the engine's flag (an older session) is
-            // switched on again in the same step, so Undo puts back exactly what was there
+            // a Tonkori effect: its own Bypass. A resting one is put on the graph in the same step, so Undo puts it
+            // back to rest
             if (! p.isEnabled()) p.setEnabled (true);
             um.perform (new Step (p.edit, p.itemID, bypassed, was), name);
         }
@@ -90,19 +103,16 @@ namespace tonkori::bypass
 
     inline void toggle (te::Plugin& p) { set (p, ! isBypassed (p)); }
 
-    /** A session saved before Build 71: a Tonkori effect bypassed with the engine's flag takes its own Bypass instead
-        (not an undo step: the session sounds the same). Returns how many were moved. */
+    /** As a session opens: every Tonkori effect resting off the graph has its own Bypass set, so its window agrees (a
+        session saved before Build 71 had only the engine's flag). It stays off the graph. Not an undo step: the session
+        sounds the same. Returns how many were set. */
     inline int open (te::Edit& edit)
     {
         int moved = 0;
         for (auto* p : te::getAllPlugins (edit, false))
             if (! p->isEnabled())
                 if (auto* b = ownBypass (*p))
-                {
-                    p->state.setProperty (te::IDs::enabled, true, nullptr);
-                    b->setValueNotifyingHost (1.0f);
-                    ++moved;
-                }
+                    if (b->getValue() < 0.5f) { b->setValueNotifyingHost (1.0f); ++moved; }
         return moved;
     }
 }
