@@ -319,6 +319,7 @@ std::unique_ptr<Component> PluginWindow::create (te::Plugin& plugin)
 void PluginWindow::recreateEditor()
 {
     setEditor (nullptr);
+    tonkori::bypass::connect (plugin);                            // Tonkori: the window's Bypass shows the console's rest (Build 71)
     auto editorToShow = tonkori::ui::createEditorFor (plugin);   // Tonkori: built-in processors get a generic editor
     // Tonkori: an effect's Dry/Wet above its own window (the owner, 14 Dec)
     if (editorToShow != nullptr)

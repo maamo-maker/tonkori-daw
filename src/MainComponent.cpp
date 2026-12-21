@@ -975,8 +975,8 @@ void MainComponent::loadEdit (const juce::File& requested)
 
     tonkori::EngineProfile::applyToEdit (*edit);
     tonkori::automodes::settleOnOpen (*edit);                     // Read unless the session chose a mode (faders keep what is set)
-    if (const int moved = tonkori::bypass::open (*edit); moved > 0)   // Build 71: one bypass per plug-in
-        tonkori::safety::note (juce::String (moved) + " bypassed effect(s) moved onto their own Bypass");
+    // Build 71: a session opens exactly as saved; an effect resting off the graph shows Bypass in its window when the
+    // window opens (tonkori::bypass::connect)
     {
         juce::StringArray names;
         for (auto* p : te::getAllPlugins (*edit, false))
