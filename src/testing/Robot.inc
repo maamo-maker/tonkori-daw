@@ -200,6 +200,7 @@ public:
         if (opt.mode == "drop") buildDropScript();
         if (opt.mode == "ownprocess") buildOwnProcessScript();
         if (opt.mode == "midi") buildMidiScript();
+        if (opt.mode == "speed") buildSpeedScript();
         started = now();
         startTimer (opt.stepMs);
     }
@@ -233,7 +234,7 @@ private:
     bool scripted() const
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
-            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi";
+            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed";
     }
 
     void log (const juce::String& s)
@@ -2329,6 +2330,148 @@ private:
                return (env == nullptr || tonkori::clipenv::curveOf (*env).getNumPoints() == 0) && tonkori::clipenv::shownParam (*p[0]) == nullptr ? juce::String() : juce::String ("a point or the envelope is still there");
            }, 500);
     }
+
+    /** The smoothness pass (Branch 1), a robot of its own (--robot speed; one big session at a time, in an app that
+        has done nothing else): the 128-track stress session made, played, measured in Window > Performance, then Help >
+        Benchmark from a new empty session. */
+    void buildSpeedScript()
+    {
+        S ("New Session", [this] { answer (sessions().getChildFile ("Speed Robot")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("Speed Robot") ? juce::String() : juce::String ("no session"); }, 1500);
+        SP ("Help > New Stress Session (128 Tracks): it is made and opens, 128 channels in 8 groups, 10 minutes long", [this] { mc.newStressSession(); },
+            [this]
+            {
+                if (! current().getFileName().startsWith ("Stress 128")) return "the session open is " + current().getFileName();
+                const auto m = tonkori::stress::count (*edit());
+                report.add ("        " + juce::String (m.audio) + " audio, " + juce::String (m.midi) + " MIDI, " + juce::String (m.buses) + " buses, " + juce::String (m.groups)
+                            + " groups, " + juce::String (m.audioClips) + " audio clips, " + juce::String (m.inserts) + " inserts, " + juce::String (m.seconds, 1) + " s");
+                return m.channels() == 128 && m.groups == 8 && std::abs (m.seconds - 600.0) < 0.5 ? juce::String() : juce::String ("not the stress session's shape");
+            }, 3000, 90000);
+        SP ("Stress session: it plays (10 s on the clock; how far the playhead gets is this machine's speed)", [this]
+            {
+                // the next steps ask whether playing alone is an edit: start from a clean session
+                juce::ApplicationCommandInfo info (Cmd::save);
+                mc.getCommandInfo (Cmd::save, info);
+                if ((info.flags & juce::ApplicationCommandInfo::isDisabled) == 0)
+                {
+                    report.add ("        opening it left Save available (with the Classic Console on, main adds its modules on open; Build 63 fixes that): saved first");
+                    invoke (Cmd::save);
+                }
+                treeSpy = std::make_unique<TreeSpy> (edit()->state);                 // what playing writes into the session, if anything
+                edit()->getTransport().setPosition (te::TimePosition());
+                edit()->getTransport().play (false);
+                playStartedMs = juce::Time::getMillisecondCounterHiRes();
+            },
+            [this]
+            {
+                // It plays: the transport runs and the playhead moves on. How far it gets in 10 s is the machine's speed, not
+                // a fault: the build Macs' virtual sound card waits for each block, so a machine that cannot keep up with
+                // 128 tracks plays slower than the clock (run 49663947994: 4.8 s in the time allowed, audio at 114 % of
+                // its deadline). The speed itself is judged by group 202, and measured by the next step.
+                const double at = edit()->getTransport().getPosition().inSeconds();
+                const double wall = (juce::Time::getMillisecondCounterHiRes() - playStartedMs) / 1000.0;
+                if (! edit()->getTransport().isPlaying()) return juce::String ("not playing");
+                if (at < 2.0) return "the playhead is at " + juce::String (at, 1) + " s";
+                report.add ("        played " + juce::String (at, 1) + " s of the session in " + juce::String (wall, 1) + " s on the clock ("
+                            + juce::String (juce::roundToInt (100.0 * at / juce::jmax (0.001, wall))) + " % of real time on this machine)");
+                return juce::String();
+            }, 10000, 20000);
+        SP ("Window > Performance while the stress session plays: the audio blocks and the display's refreshes are measured", [this]
+            {
+                // opened, not toggled (the menus robot's every-command steps may have left it open), and measuring from now
+                if (mc.performanceWindow == nullptr || ! mc.performanceWindow->isVisible()) invoke (Cmd::performanceWindow);
+                if (auto* w = mc.performanceWindow.get())
+                    if (auto* p = dynamic_cast<tonkori::ui::PerformancePanel*> (w->getContentComponent())) p->clear();
+            },
+            [this]
+            {
+                auto* w = mc.performanceWindow.get();
+                auto* p = w != nullptr ? dynamic_cast<tonkori::ui::PerformancePanel*> (w->getContentComponent()) : nullptr;
+                if (p == nullptr || ! w->isVisible()) return juce::String ("the window is not open");
+                if (p->audio().columns().size() < 20) return "only " + juce::String ((int) p->audio().columns().size()) + " audio windows measured";
+                if (p->frames().frames() < 20) return "only " + juce::String (p->frames().frames()) + " refreshes measured";
+                report.add ("        audio: mean " + juce::String (p->audio().meanLoad() * 100.0, 1) + " %, worst " + juce::String (p->audio().worstLoad() * 100.0, 1)
+                            + " % of the deadline; drawing: " + juce::String (p->frames().onTimeShare() * 100.0, 1) + " % of " + juce::String (p->frames().frames())
+                            + " refreshes on time, worst stall " + juce::String (p->frames().worstStallMs(), 0) + " ms; memory "
+                            + juce::String ((double) tonkori::perf::memoryBytes() / 1048576.0, 0) + " MB");
+                juce::FileOutputStream out (opt.dir.getChildFile ("performance-window.png"));
+                if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), out); }
+                return juce::String();
+            }, 3000, 15000);
+        S ("Stress session: stopped; playing it was no edit (Save stays greyed), and its file holds every track", [this] { edit()->getTransport().stop (false, false); },
+           [this]
+           {
+               juce::ApplicationCommandInfo info (Cmd::save);
+               mc.getCommandInfo (Cmd::save, info);
+               const auto spied = treeSpy != nullptr ? treeSpy->seen.joinIntoString (", ") : juce::String();
+               if (treeSpy != nullptr)
+                   for (auto& t : treeSpy->traces) for (auto& line : juce::StringArray::fromLines (t)) { report.add ("          " + line); log ("  " + line); }
+               treeSpy = nullptr;
+               if (spied.isNotEmpty()) report.add ("        playing changed in the session: " + spied);
+               if ((info.flags & juce::ApplicationCommandInfo::isDisabled) == 0)
+                   return "Save is offered after only playing" + (spied.isNotEmpty() ? " (it changed " + spied.substring (0, 300) + ")" : juce::String());
+               const auto text = current().loadFileAsString();
+               for (auto* name : { "Drums 12", "Plucks 12", "Synth 24", "Reverb 4", "Echo 4", "Group 8" })
+                   if (! text.contains (name)) return "the saved file has no " + juce::String (name);
+               return juce::String();
+           }, 2000);
+        SP ("New Session for the benchmark (the stress session closed: one big session in memory at a time)",
+            [this] { answer (sessions().getChildFile ("Benchmark Robot")); invoke (Cmd::newSet); },
+            [this] { return current().getFileName().startsWith ("Benchmark Robot") ? juce::String() : "the session open is " + current().getFileName(); },
+            2000, 20000);                                                    // closing 128 tracks can take a while
+        SP ("Help > Benchmark, a short run (one minute of the session, 3 s rendered, 5 s played): its paragraph", [this]
+            {
+                mc.showBenchmark();
+                if (auto* p = mc.benchmarkWindow != nullptr ? dynamic_cast<tonkori::ui::BenchmarkPanel*> (mc.benchmarkWindow->getContentComponent()) : nullptr)
+                    p->startWith (1.0, 3.0, 5.0);
+            },
+            [this]
+            {
+                auto* p = mc.benchmarkWindow != nullptr ? dynamic_cast<tonkori::ui::BenchmarkPanel*> (mc.benchmarkWindow->getContentComponent()) : nullptr;
+                if (p == nullptr) return juce::String ("the window is not open");
+                if (p->running()) return juce::String ("still running");
+                const auto text = p->lastParagraph();
+                report.add ("        " + text.replace ("\n", "\n        "));
+                if (! text.contains ("128-track stress session") || ! text.contains ("times real time")) return "no result: " + text.substring (0, 200);
+                if (! text.contains ("not played") && ! text.contains ("Drawing:")) return juce::String ("played, but no drawing figures");
+                juce::FileOutputStream out (opt.dir.getChildFile ("benchmark-window.png"));
+                if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (mc.benchmarkWindow->createComponentSnapshot (mc.benchmarkWindow->getLocalBounds()), out); }
+                return tonkori::bench::history (tonkori::bench::historyFile()).size() >= 1 ? juce::String() : juce::String ("the run was not kept");
+            }, 5000, 120000);
+        S ("Help > Benchmark: closed; the session open is still the one it was run from, untouched", [this] { mc.benchmarkWindow = nullptr; },
+           [this] { return current().getFileName().startsWith ("Benchmark Robot") && te::getAudioTracks (*edit()).size() <= 1 ? juce::String() : "the session open is " + current().getFileName(); }, 1000);
+    }
+
+    /** Names what changes in a session's tree while it is watched (node type and property), the first 12 of them. */
+    struct TreeSpy : private juce::ValueTree::Listener
+    {
+        explicit TreeSpy (juce::ValueTree t) : tree (t) { tree.addListener (this); }
+        ~TreeSpy() override { tree.removeListener (this); }
+        juce::StringArray seen;
+    private:
+        juce::ValueTree tree;
+        void note (const juce::String& what) { if (seen.size() < 12) seen.addIfNotAlreadyThere (what); }
+        static bool inTransport (juce::ValueTree v)            // as the save point counts edits: the transport is not one
+        {
+            for (; v.isValid(); v = v.getParent()) if (v.hasType (te::IDs::TRANSPORT)) return true;
+            return false;
+        }
+        void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id) override
+        {
+            if (inTransport (v) || id == juce::Identifier ("lastSignificantChange")) return;
+            const auto what = v.getType().toString() + "." + id.toString();
+            if (! seen.contains (what) && traces.size() < 4)                 // who wrote it: the first time each is seen
+                traces.add (what + " written from:\n" + juce::SystemStats::getStackBacktrace().trimEnd());
+            note (what);
+        }
+    public:
+        juce::StringArray traces;
+    private:
+        void valueTreeChildAdded (juce::ValueTree& p, juce::ValueTree& c) override { note (c.getType().toString() + " added to " + p.getType().toString()); }
+        void valueTreeChildRemoved (juce::ValueTree& p, juce::ValueTree& c, int) override { note (c.getType().toString() + " removed from " + p.getType().toString()); }
+    };
+    std::unique_ptr<TreeSpy> treeSpy;
+    double playStartedMs = 0.0;                      // when the stress session started playing (the speed robot)
 
     int overlayIndex = -1;
     float overlayBefore = 0;
