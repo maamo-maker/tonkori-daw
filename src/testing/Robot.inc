@@ -1,6 +1,8 @@
 // Included at the end of MainComponent.cpp: the robot tester (see testing/RobotOptions.h).
 // It drives the real app: commands, model edits, plug-ins, windows and the app's own dialogs.
 
+#include "RobotSettings.h"
+
 /** A stand-in TotalMix FX for the robot: answers /sendall with a small MADI mixer and keeps
     every message it gets, so the robot can see what the DAW sent. */
 struct RobotTotalMix : juce::OSCReceiver::Listener<juce::OSCReceiver::RealtimeCallback>
@@ -189,6 +191,12 @@ public:
         out.deleteRecursively();
         out.createDirectory();
         log ("robot " + opt.mode + ", seed " + juce::String (opt.seed) + ", " + juce::String (opt.seconds) + " s, step " + juce::String (opt.stepMs) + " ms");
+        // before any step reads one: the settings as the first robot found them (TONKORI_ROBOT_SETTINGS; RobotSettings.h)
+        if (const auto settingsNote = tonkori::testing::settings::isolate (mc.props()); settingsNote.isNotEmpty())
+        {
+            log ("  " + settingsNote);
+            report.add ("        " + settingsNote);
+        }
         makeFixtures();
         buildActions();
         buildStabilityActions();                        // lane D: --robot conform (RobotStability.inc)

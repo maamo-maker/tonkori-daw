@@ -310,6 +310,7 @@ jobs:
         run: |
           APP="$RUNNER_TEMP/app/Tonkori DAW.app"                # the app the self-tests job built and packaged
           export TONKORI_REQUIRE_FIXTURES=1                     # a step whose test file is not in libs/ fails (it used to pass untried)
+          export TONKORI_ROBOT_SETTINGS="$RUNNER_TEMP/robot-settings.xml"   # each robot starts with the settings the first found (src/testing/RobotSettings.h)
           BIN="$APP/Contents/MacOS/Tonkori DAW"
           mkdir -p "$RUNNER_TEMP/robot-fm" "$RUNNER_TEMP/robot-menus" "$RUNNER_TEMP/robot-chaos" "$RUNNER_TEMP/robot-own" "$RUNNER_TEMP/robot-scribble" "$RUNNER_TEMP/robot-midi" robot-shots
           # run_robot NAME LIMIT_SECONDS ARGS...: a watchdog kills a run that hangs, after a screenshot
