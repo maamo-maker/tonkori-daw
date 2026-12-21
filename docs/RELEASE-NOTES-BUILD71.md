@@ -42,6 +42,9 @@ as is".
 - A clip trimmed with the Trim tool, both edges at two zooms: its area stayed 100% drawn at every step.
 - Found and fixed after that run: opening a session set every resting console module's own Bypass, so it no longer
   opened as saved (the File menu robot: 48 differences). Opening now changes nothing.
+- Found and fixed after main's run 332 (the menus robot, which ran to its end for the first time): the Assistant's
+  export, with no dialog, had moved to the session's folder with the export dialogs; it writes only into the Exports
+  folder again. The track header chip's bypass step read the engine's flag; it reads the one bypass now.
 - Not this build's: Cmd-J's render came out silent once more (main's run 50150119847 shows the same; Linux renders
   it right), and the Separate Stems steps that use that clip; the menus robot's watchdog (exit 137) and the four
   speech-to-text steps, as on main.
