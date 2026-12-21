@@ -1,4 +1,7 @@
-# Build 71: fixes from testing Builds 69 and 70
+# Build 79: fixes from testing Builds 69 and 70
+
+Prompted as Build 71 (pull requests #76 and #79). The owner, 21 Dec: "call it build 79". The app and the release now
+say Build 79 (they said Build 57 until now).
 
 On 20 Dec the owner tested the Build 69 and 70 release and wrote 23 notes. They became three prompts; this build is
 the first, the fixes. Before it, the owner asked for an audit "for professional use so it needs to be rock solid",
@@ -6,8 +9,7 @@ with the preamps and microphones revised ("some of the knobs are either not resp
 audit (a Claude doc, kept with the owner) measured every Propylaea model, every Lapidary microphone and all 1,243
 controls of the 57 processors. Its findings are fixed here with the prompt's twelve items.
 
-Every fix has its regression test, written first. The app's label stays Build 57: the owner said "no keep it going
-as is".
+Every fix has its regression test, written first.
 
 | Item | Status | Proof |
 | --- | --- | --- |
@@ -19,7 +21,7 @@ as is".
 | 1. Lapidary: Electronics, Level at the capsule and Self-noise did nothing on passive models, and Distance nothing with an omni, yet all were lit. Now dimmed | **Fixed** | Group 198: every dimmed control changes nothing, every lit one changes the sound |
 | 1. Every control of all 57 processors moved while playing: the Compressor's automatic make-up (11.9 dB over), the Valve Limiter's Input and Output (10.2 dB), the De-esser's crossover (4.6 dB) and Triple Point with auto-gain (5.4 dB) now glide | **Fixed** | Group 199: all 1,243 controls finite, none over 3 dB |
 | 1. Distortion at every low-band step checked against each model's published figure; a 10-minute soak | **Deferred**: group 197 checks the response, the steps and the rails, not each step's distortion figure | |
-| 2. The plug-in's bypass and the console's are one switch: a Tonkori effect's own Bypass (crossfaded) everywhere, one undo step. An effect switched out at rest (the Classic Console's modules as they go on, an effect from an older session) stays off the graph, costing nothing, with its own Bypass set so its window agrees; the console's switch brings it in | **Fixed** | Group 196: either side read from the other; undo; saved and reopened; a resting module, a swap, a switch-in and its Undo. Group 57: the console's swap |
+| 2. The plug-in's bypass and the console's are one switch: a Tonkori effect's own Bypass (crossfaded) everywhere, one undo step. An effect switched out at rest (the Classic Console's modules as they go on, an effect from an older session) stays off the graph, costing nothing, and its data stays as saved (a session opens exactly as it was saved); its window shows Bypass on, and a click there brings it in | **Fixed** | Group 196: either side read from the other; undo; saved and reopened; a resting module, a swap, a switch-in from the console and from the window, each Undo; saved and opened again unchanged. Group 57: the console's swap |
 | 3. Record starts at the cursor (less the pre-roll; after a count-in; Punch at its range) | **Fixed** | Group 195: the take's start to the sample in each state |
 | 3. With Loop on, recording from the cursor (the engine records the loop from its start) | **Deferred** to Build 72's transport study. The status bar now says where the take starts | Group 195 |
 | 4. Recording over a clip replaces it: the clip under the take leaves the main lane and is kept whole on a take lane, filed as Stop returns (a timer did it after the save) | **Fixed** | Group 206: the new take plays there; the old one is on a lane; saved and reopened; one Undo |
@@ -33,8 +35,21 @@ as is".
 | 11. An export takes the session's name as it is now, and the title written into the file is the name typed | **Fixed** | Group 200 |
 | 12. Exports getting worse the longer a session is open | **Deferred**: it needs the app open for an hour with exports compared bit for bit, on the Mac (a robot) | |
 | Audit: the robots' steps as a required check | **Deferred**: required checks are set in the repository's settings, which only the owner can change | |
-| Audit: the build number shown in the app | **Deferred**: the owner's word, "keep it going as is" | |
+| Audit: the build number shown in the app | **Fixed**: Build 79, the owner's word ("call it build 79") | The app's About window and the release's name |
 | Audit: sanitizer runs before a release | **Deferred** | |
+
+## Robots on the build Mac (PR run 323)
+
+- One Tonkori in the Dock while a helper hosts a plug-in and shows its window: 1.
+- A clip trimmed with the Trim tool, both edges at two zooms: its area stayed 100% drawn at every step.
+- Found and fixed after that run: opening a session set every resting console module's own Bypass, so it no longer
+  opened as saved (the File menu robot: 48 differences). Opening now changes nothing.
+- Found and fixed after main's run 332 (the menus robot, which ran to its end for the first time): the Assistant's
+  export, with no dialog, had moved to the session's folder with the export dialogs; it writes only into the Exports
+  folder again. The track header chip's bypass step read the engine's flag; it reads the one bypass now.
+- Not this build's: Cmd-J's render came out silent once more (main's run 50150119847 shows the same; Linux renders
+  it right), and the Separate Stems steps that use that clip; the menus robot's watchdog (exit 137) and the four
+  speech-to-text steps, as on main.
 
 ## Sources and licences
 

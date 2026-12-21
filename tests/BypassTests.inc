@@ -2,8 +2,9 @@
 // communicate with the console plugin bypass". Written before the fix.
 //
 //   A Tonkori effect: the console's switch and the effect window's Bypass are the same switch, each shows what the
-//   other set; the console's is one undo step; it is kept with the session; a session that bypassed the effect with
-//   the engine's flag (before Build 71) opens with the effect's own Bypass on, and still sounds bypassed.
+//   other set; the console's is one undo step; it is kept with the session. An effect switched out with the engine's
+//   flag (the Classic Console's modules at rest, a session from before Build 71) rests off the graph, its data as
+//   saved; its window, linked to the host, shows Bypass on, and a click there brings it in.
 //   Another maker's plug-in (here the engine's own) keeps the engine's flag.
 
 namespace bypasstest
@@ -77,38 +78,58 @@ namespace bypasstest
         bp::set (*plug, false);
         plug->setEnabled (false);
         check (bp::isBypassed (*plug), "Bypass: an effect switched off with the engine's flag (an older session) shows as bypassed");
-        const int moved = bp::open (*edit);
-        // it stays off the graph (a bypassed Tonkori effect keeps processing, to cross back in without a click: switching
-        // every resting effect on would cost the CPU of each), and its own Bypass is set so its window says so too
-        check (moved == 1 && ! plug->isEnabled() && own->getValue() >= 0.5f && bp::isBypassed (*plug),
-               "Bypass: opening such a session sets the effect's own Bypass so its window agrees, and leaves it off the graph (moved " + juce::String (moved) + ")");
-        bp::toggle (*plug);
-        check (! bp::isBypassed (*plug) && plug->isEnabled() && own->getValue() < 0.5f, "Bypass: and one switch then brings it back in");
+        // as such a session opens, nothing of it changes (it opens as saved); its window, linked to the host, shows
+        // Bypass on, and a click there brings it in, one undo step
+        check (! plug->isEnabled() && own->getValue() < 0.5f, "Bypass: a resting effect keeps its data as saved (off the graph, its own Bypass untouched)");
+        auto* proc = dynamic_cast<fx::Processor*> (dynamic_cast<te::ExternalPlugin*> (plug.get())->getAudioPluginInstance());
+        check (proc != nullptr && ! proc->bypassShown(), "Bypass: before its window is linked to the host, the effect shows only its own Bypass");
+        check (bp::connect (*plug) && proc->bypassShown(), "Bypass: its window, linked to the host, shows Bypass on while it rests");
+        if (proc != nullptr && proc->bringIn != nullptr) proc->bringIn();
+        check (! bp::isBypassed (*plug) && plug->isEnabled() && own->getValue() < 0.5f && ! proc->bypassShown(),
+               "Bypass: the window's Bypass, clicked while it rests, brings it in");
         edit->getUndoManager().undo();
-        check (! plug->isEnabled() && own->getValue() >= 0.5f, "Bypass: Undo puts it back to rest, off the graph, its window still saying Bypass");
+        check (! plug->isEnabled() && own->getValue() < 0.5f && proc->bypassShown(), "Bypass: Undo puts it back to rest, its window saying Bypass");
 
-        // the Classic Console's modules rest the same way: off the graph, their window saying Bypass; a swap keeps the
-        // rest; the console's switch brings one in and Undo puts it back to rest (group 57's swap failed on Build 71's
-        // first run: the swap moved the rest onto the new module's own Bypass and switched it on)
+        // the Classic Console's modules rest the same way; a swap keeps the rest; the console's switch brings one in and
+        // Undo puts it back; saved and opened again, nothing of them has changed (group 57's swap failed on Build 71's
+        // first Mac run, and the File menu robot found every resting module changed by opening the session)
         {
             namespace cs = tonkori::console;
             edit->ensureNumberOfAudioTracks (2);
             auto* t2 = te::getAudioTracks (*edit)[1];
             cs::preload (*t2);
             auto* dyn = cs::moduleOf (*t2, cs::Slot::dyn);
-            const bool rests = dyn != nullptr && ! dyn->isEnabled() && ownParam (*dyn) != nullptr && ownParam (*dyn)->getValue() >= 0.5f && bp::isBypassed (*dyn);
-            check (rests, "Bypass: a Classic Console module rests off the graph, and its window says Bypass");
+            check (dyn != nullptr && ! dyn->isEnabled() && bp::isBypassed (*dyn) && ownParam (*dyn) != nullptr && ownParam (*dyn)->getValue() < 0.5f,
+                   "Bypass: a Classic Console module rests off the graph, its data as it was made");
             edit->getUndoManager().beginNewTransaction ("swap");
             auto* swapped = cs::swap (*t2, cs::Slot::dyn, "dyn.opto");
-            check (swapped != nullptr && ! swapped->isEnabled() && ownParam (*swapped) != nullptr && ownParam (*swapped)->getValue() >= 0.5f,
-                   "Bypass: a swapped module rests as the one it replaced, off the graph, its window saying Bypass");
+            check (swapped != nullptr && ! swapped->isEnabled() && bp::isBypassed (*swapped), "Bypass: a swapped module rests as the one it replaced");
             if (swapped != nullptr)
             {
                 bp::set (*swapped, false);
                 check (swapped->isEnabled() && ownParam (*swapped)->getValue() < 0.5f && ! bp::isBypassed (*swapped), "Bypass: the console's switch brings a resting module in");
                 edit->getUndoManager().undo();
-                check (! swapped->isEnabled() && ownParam (*swapped)->getValue() >= 0.5f, "Bypass: Undo puts the module back to rest");
+                check (! swapped->isEnabled() && bp::isBypassed (*swapped), "Bypass: Undo puts the module back to rest");
             }
+
+            // saved and opened again: every plug-in's switch and own Bypass as saved
+            auto fingerprint = [] (te::Edit& e)
+            {
+                juce::StringArray s;
+                for (auto* p : te::getAllPlugins (e, false))
+                    s.add (p->getName() + (p->isEnabled() ? " on" : " off") + " bypass=" + juce::String (ownParam (*p) != nullptr ? ownParam (*p)->getValue() : -1.0f, 3));
+                return s;
+            };
+            const auto before = fingerprint (*edit);
+            te::EditFileOperations (*edit).save (true, true, false);
+            auto again = te::loadEditFromFile (engine, edit->editFileRetriever(), te::Edit::forEditing);
+            if (again != nullptr)
+            {
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+                const auto after = fingerprint (*again);
+                check (after == before, "Bypass: saved and opened again, every plug-in's switch and own Bypass are as saved (" + after.joinIntoString (", ").substring (0, 120) + ")");
+            }
+            else check (false, "Bypass: the session could be opened again");
         }
 
         // another maker's plug-in keeps the engine's flag

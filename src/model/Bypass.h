@@ -17,8 +17,9 @@ namespace te = tracktion;
     Resting: an effect switched out with nothing to cross back from (the Classic Console's modules as they are put on
     every channel, an effect from a session saved before Build 71) stays off the engine's graph, because a bypassed
     Tonkori effect keeps processing so it can cross back in without a click, and switching every resting effect on
-    would cost the CPU of each. Its own Bypass is set too, so its window says what the console says (rest(); open()
-    does it for a session as it opens). The console's switch brings a resting effect in; Undo puts it back to rest.
+    would cost the CPU of each. Its data is left as it is, so a session opens exactly as it was saved; its window,
+    linked to its host when it opens (connect()), shows Bypass on while the host has it resting, and a click there
+    brings it in through the console's switch. The console's switch brings it in; Undo puts it back to rest.
     Tested in group 196. */
 
 namespace tonkori::bypass
@@ -45,12 +46,10 @@ namespace tonkori::bypass
         return false;
     }
 
-    /** Switched out at rest: off the engine's graph and, a Tonkori effect, its own Bypass on (see above). Not an undo step. */
+    /** Switched out at rest: off the engine's graph (see above); nothing else of it changes. Not an undo step. */
     inline void rest (te::Plugin& p)
     {
-        if (ownBypass (p) == nullptr) p.initialiseFully();          // the effect's instance, if it is not made yet
         p.state.setProperty (te::IDs::enabled, false, nullptr);
-        if (auto* b = ownBypass (p)) b->setValueNotifyingHost (1.0f);
     }
 
     /** Sets it without an undo step (undo() and redo() use this; it never records one, since an undo step cannot be
@@ -68,15 +67,22 @@ namespace tonkori::bypass
         }
     }
 
+    /** One switch of a Tonkori effect's own Bypass: the parameter's value before and after, so Undo puts back exactly
+        what was there (the plug-in's place on the graph is undone by its own property, in the same step). */
     struct Step : public juce::UndoableAction
     {
-        Step (te::Edit& e, te::EditItemID i, bool to, bool from) : edit (e), id (i), now (to), before (from) {}
-        bool perform() override { if (auto p = te::findPluginForID (edit, id)) apply (*p, now); return true; }
-        bool undo() override    { if (auto p = te::findPluginForID (edit, id)) apply (*p, before); return true; }
+        Step (te::Edit& e, te::EditItemID i, float to, float from) : edit (e), id (i), now (to), before (from) {}
+        bool perform() override { setOwn (now);    return true; }
+        bool undo() override    { setOwn (before); return true; }
         int getSizeInUnits() override { return 8; }
+        void setOwn (float v)
+        {
+            if (auto p = te::findPluginForID (edit, id))
+                if (auto* b = ownBypass (*p)) b->setValueNotifyingHost (v);
+        }
         te::Edit& edit;
         const te::EditItemID id;
-        const bool now, before;
+        const float now, before;
     };
 
     /** Sets it as one step of the session's undo history. */
@@ -91,8 +97,10 @@ namespace tonkori::bypass
         {
             // a Tonkori effect: its own Bypass. A resting one is put on the graph in the same step, so Undo puts it
             // back to rest
+            auto* b = ownBypass (p);
+            const float from = b->getValue(), to = bypassed ? 1.0f : 0.0f;
             if (! p.isEnabled()) p.setEnabled (true);
-            um.perform (new Step (p.edit, p.itemID, bypassed, was), name);
+            if (from != to) um.perform (new Step (p.edit, p.itemID, to, from), name);
         }
         else
         {
@@ -103,16 +111,21 @@ namespace tonkori::bypass
 
     inline void toggle (te::Plugin& p) { set (p, ! isBypassed (p)); }
 
-    /** As a session opens: every Tonkori effect resting off the graph has its own Bypass set, so its window agrees (a
-        session saved before Build 71 had only the engine's flag). It stays off the graph. Not an undo step: the session
-        sounds the same. Returns how many were set. */
-    inline int open (te::Edit& edit)
+    /** Links a Tonkori effect's window to its host (called as the window opens): the window's Bypass shows the host's
+        rest, and a click on it while resting switches the effect in, one undo step. Returns false for another
+        maker's plug-in (its window is its own). */
+    inline bool connect (te::Plugin& p)
     {
-        int moved = 0;
-        for (auto* p : te::getAllPlugins (edit, false))
-            if (! p->isEnabled())
-                if (auto* b = ownBypass (*p))
-                    if (b->getValue() < 0.5f) { b->setValueNotifyingHost (1.0f); ++moved; }
-        return moved;
-    }
-}
+        auto* ext = dynamic_cast<te::ExternalPlugin*> (&p);
+        auto* proc = ext != nullptr ? dynamic_cast<tonkori::fx::Processor*> (ext->getAudioPluginInstance()) : nullptr;
+        if (proc == nullptr) return false;
+        te::SafeSelectable<te::Plugin> safe (p);                   // the window may outlive the plug-in, never the reverse
+        proc->hostResting = [safe] { return safe != nullptr && ! safe->isEnabled(); };
+        proc->bringIn = [safe]
+        {
+            if (safe == nullptr) return;
+            safe->edit.getUndoManager().beginNewTransaction ("Bypass off");
+            set (*safe, false);
+        };
+        return true;
+    }}

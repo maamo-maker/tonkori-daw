@@ -3814,11 +3814,13 @@ private:
            [this] { return chipPlugin != nullptr && ! tonkori::ui::pluginWindowShowing (*chipPlugin) ? juce::String() : juce::String ("still open"); }, 500);
         S ("Track header chip: its dot bypasses, and again enables", [this]
            {
+               // Build 71: one bypass per plug-in, a Tonkori effect's own Bypass (it stays on the graph), read as the
+               // console and the menus read it
                if (auto* c = slotFor (chipPlugin.get(), true)) c->click (true);
-               bypassSeen = chipPlugin != nullptr && ! chipPlugin->isEnabled();
+               bypassSeen = chipPlugin != nullptr && tonkori::bypass::isBypassed (*chipPlugin);
                if (auto* c = slotFor (chipPlugin.get(), true)) c->click (true);
            },
-           [this] { return bypassSeen && chipPlugin->isEnabled() ? juce::String() : juce::String ("bypass didn't toggle"); }, 400);
+           [this] { return bypassSeen && ! tonkori::bypass::isBypassed (*chipPlugin) ? juce::String() : juce::String ("bypass didn't toggle"); }, 400);
         S ("Mixer insert slot: the plug-in is on its strip", [this] { mixerAsItComes (true); },
            [this]
            {
