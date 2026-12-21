@@ -78,7 +78,7 @@ namespace tonkori::fx
                 c.friction = (double) frictionP->load() * 0.01;
                 c.depth = (double) depthP->load() * 0.01;
                 c.q = (double) resP->load();
-                c.nudge = nudgeP->load() > 0.5f;
+                c.nudge = nudgeP->load() > 0.5f || midiHolds (0);
                 c.start = { tolerance (0), tolerance (1) };
                 c.solo = solo.load();
                 engine.setControls (c);

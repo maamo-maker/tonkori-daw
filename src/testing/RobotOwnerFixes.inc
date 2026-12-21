@@ -242,6 +242,9 @@
            mc.view->showMixer = true;                     // the mixer open, so its insert slots are there to read
            mc.placeMixer();
            if (mc.mixer != nullptr) for (int o = 0; o <= 5; ++o) mc.mixer->setDeskOption (o, false);
+           // and room for the desk's strips whole: on the build Mac's short screen the desk would fold each strip's
+           // inserts to one line where its window stops (Build 70)
+           if (mc.mixer != nullptr) { mc.mixer->deskBandsAsTheyCome(); mc.mixer->setDeskRoomForRobot (1040); }
            mc.view->changed();
            auto knobs = allById ("plugin.drywet");
            if (auto* s = knobs.isEmpty() ? nullptr : dynamic_cast<juce::Slider*> (knobs.getFirst()))
@@ -259,9 +262,7 @@
            for (int i = 0; i < desktop.getNumComponents(); ++i) collectSlots (desktop.getComponent (i), slots);
            for (auto* sl : slots)
                if (sl->getPlugin() == dwPlugin->get() && std::abs (sl->shownDryWet() - 0.4f) < 1.0e-3f) return juce::String();
-           return "no insert slot shows 40% (" + juce::String (slots.size()) + " slots; the mixer "
-                  + (mc.props().getBoolValue ("tkMixerDocked", false) ? "docked" : "floating")
-                  + (mc.view->consoleView ? ", the Classic Console)" : ", the desk)");
+           return "no insert slot shows 40% (" + juce::String (slots.size()) + " slots; " + mixerWhere() + ")";
        }, 2000);
     S ("Edit > Undo: Dry/Wet back to 100%", [this] { invoke (Cmd::undo); },
        [dwParam] { return dwParam() != nullptr && std::abs (dwParam()->getCurrentValue() - 1.0f) < 1.0e-4f ? juce::String() : juce::String ("still not 100%"); }, 800);

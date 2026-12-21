@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "Motion.h"
 #include "../model/Timecode.h"
 #include "SpectralColour.h"
 #include "../model/SourceDest.h"
@@ -51,6 +52,15 @@ namespace tonkori::ui
             the session it shows, are gone. */
         std::weak_ptr<int> alive() const { return lifetime; }
 
+        // Build 63: the playhead as drawn this display frame (the glide of the transport's position, ui/Motion.h);
+        // below 0 when the transport is stopped
+        double drawnPlayhead = -1.0;
+        te::TimePosition playheadForDrawing() const
+        {
+            auto& t = edit.getTransport();
+            return (t.isPlaying() || t.isRecording()) && drawnPlayhead >= 0.0 ? te::TimePosition::fromSeconds (drawnPlayhead) : t.getPosition();
+        }
+
         // Horizontal view
         double viewStart = 0.0;            // seconds at the left edge of the arrangement
         double pixelsPerSecond = 60.0;
@@ -79,6 +89,11 @@ namespace tonkori::ui
         bool showInspector = true;
         bool showMixer = false;
         bool consoleView = false;   // Window > Classic Console: long strips with EQ and dynamics modules
+        /** The tracks the session had when it was opened. The console gives its modules to a track the mixer shows for
+            the first time only if it was added after that: opening a session never changes it (run 177: a session
+            reopened with modules added at the head of tracks that had none when it was saved). Switching the console
+            on still gives every track its modules. */
+        juce::Array<te::EditItemID> tracksAsOpened;
         bool showTempo = true;      // tempo / metre strip under the ruler
         bool showCd = false;        // CD strip (PQ code) under it
 
@@ -149,6 +164,34 @@ namespace tonkori::ui
         float durationToWidth (te::TimeDuration d) const { return (float) (d.inSeconds() * pixelsPerSecond); }
         te::TimePosition xToTime (double x) const        { return te::TimePosition::fromSeconds (juce::jmax (0.0, viewStart + x / pixelsPerSecond)); }
 
+        /** Build 63: a zoom from a command or a menu, eased (the moment under the anchor stays put); the arrangement
+            steps it each display frame. Wheel and pinch zooms stay immediate, under your hand. */
+        void easeZoom (double newPps, double anchorX)
+        {
+            newPps = juce::jlimit (0.5, 20000.0, newPps);
+            userMovedView();
+            ease.zoom (pixelsPerSecond, newPps, anchorX, viewStart);
+            stepEase (0.0);
+        }
+
+        /** Build 63: Follow's page turn, eased. */
+        void easeScrollTo (double start)
+        {
+            ease.scrollTo (viewStart, juce::jmax (0.0, start));
+            stepEase (0.0);
+        }
+
+        /** One frame of an eased zoom or page turn; true while it moves. */
+        bool stepEase (double dt)
+        {
+            if (! ease.active()) return false;
+            ease.step (dt, pixelsPerSecond, viewStart);
+            changed();
+            return true;
+        }
+
+        motion::ViewEase ease;
+
         void setZoom (double newPps, double anchorX)
         {
             newPps = juce::jlimit (0.5, 20000.0, newPps);
@@ -163,6 +206,7 @@ namespace tonkori::ui
             was put (follow pauses) until Play is pressed again or Follow is clicked. */
         void userMovedView()
         {
+            ease = motion::ViewEase();          // a hand on the view stops any easing
             auto& t = edit.getTransport();
             if (follow && (t.isPlaying() || t.isRecording())) followPaused = true;
         }

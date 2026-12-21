@@ -1,0 +1,41 @@
+{
+  "manufacturer_of_source": "rca",
+  "model": "88-A",
+  "retrieved": "2026-12-15",
+  "source": {
+    "url": "https://coutant.org/88a/88afreq.gif",
+    "document": "RCA Type 88-A pressure microphone: the open-circuit frequency response, redrawn on coutant.org from RCA's bulletin",
+    "page": 1,
+    "figure": "Open circuit frequency response, type 88-A pressure microphone (S-8860360)",
+    "checked_against": "https://coutant.org/88a/rca88a.pdf (a scan of the RCA catalogue page 15)"
+  },
+  "published": {
+    "type": "pressure (moving coil)",
+    "pattern": "non-directional",
+    "frequency_response_hz": [
+      60,
+      10000
+    ],
+    "output_level": "-56 dBm (re 1 mW and 10 dynes/cm2)",
+    "impedances": "50/250 ohms (tapped transformer)",
+    "dimensions_in": {
+      "height": 4.5,
+      "diameter": 2.875,
+      "length": 3.875
+    },
+    "weight_lb": 1
+  },
+  "curves": [
+    {
+      "file": "rca_88a_frequency_response.csv",
+      "what": "on axis",
+      "method": "a raster image: the curve was traced column by column (tools/mics/digitize/raster.py), stepping over gridlines, converted by piecewise calibration on the graph's gridlines, and checked on a 4x enlargement",
+      "x_calibration": "48.5:20 ... 445.5:20000, every gridline (the redraw labels the 60 Hz line \"80\"; the scan labels it 60 and the grid's spacing agrees)",
+      "y_calibration": "104:10,128:5,149.5:0,174:-5,194.5:-10",
+      "points": 293
+    }
+  ],
+  "notes": "The diaphragm size is not published: Lapidary assumes 40 mm (0.55 of the 73 mm head) for the calculated off-axis colour.",
+  "licence": "Published measurement data (facts) read from the maker's data sheet; the sheet itself is not copied here.",
+  "used_by": "Lapidary (src/fx/mics/MicData.h), through tools/mics/make-curves.py; no maker name appears in the plug-in"
+}

@@ -15,6 +15,7 @@
 #include <termios.h>
 #include "AllocationCounter.h"
 #include "fx/Miniature.h"
+#include "fx/Instrument.h"
 #include "model/BuiltInUndo.h"
 #include "model/TrackOps.h"
 
@@ -28,6 +29,19 @@ namespace minitest
     {
         static const juce::StringArray all { "fx.earthshine", "fx.permeance", "fx.springtide", "fx.escapement", "fx.noctiluca", "fx.palimpsest" };
         return all;
+    }
+
+    /** The instruments of the family (stage 2): the same rules, played with notes in place of an input. */
+    inline const juce::StringArray& instruments()
+    {
+        static const juce::StringArray all { "inst.quintile", "inst.nodaline", "inst.drumlin", "inst.levanter", "inst.cantoria", "inst.volery" };
+        return all;
+    }
+    inline juce::StringArray family()
+    {
+        auto f = ids();
+        f.addArray (instruments());
+        return f;
     }
 
     inline std::unique_ptr<fx::Processor> make (const juce::String& id, double sr = rate)
@@ -65,9 +79,25 @@ namespace minitest
         return x;
     }
 
+    /** An instrument's phrase: a note every quarter second, each held 0.6 s (up to three at once), over two octaves,
+        its velocity moving; the same every time. */
+    inline void phrase (juce::MidiBuffer& midi, juce::int64 from, int n)
+    {
+        static constexpr int notes[] { 48, 55, 60, 64, 67, 72, 62, 57, 53, 65 };
+        const juce::int64 step = (juce::int64) (0.25 * rate), hold = (juce::int64) (0.6 * rate);
+        for (juce::int64 k = std::max<juce::int64> (0, (from - hold) / step); k * step < from + n; ++k)
+        {
+            const int note = notes[(size_t) (k % 10)];
+            const auto on = k * step, off = on + hold;
+            if (on >= from && on < from + n) midi.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) (70 + (k * 13) % 50)), (int) (on - from));
+            if (off >= from && off < from + n) midi.addEvent (juce::MidiMessage::noteOff (1, note), (int) (off - from));
+        }
+    }
+    inline bool isInstrument (const fx::Processor& p) { return p.info.kind == fx::Info::Kind::instrument; }
+
     /** Runs l and r through in double precision, block by block; before each block, `each (blockIndex)` may move
-        settings or hands. */
-    inline void run (fx::Processor& p, std::vector<double>& l, std::vector<double>& r, std::function<void (int)> each = {})
+        settings or hands. An instrument plays the phrase as well, unless `notes` is false. */
+    inline void run (fx::Processor& p, std::vector<double>& l, std::vector<double>& r, std::function<void (int)> each = {}, bool notes = true)
     {
         juce::MidiBuffer midi;
         int b = 0;
@@ -75,6 +105,8 @@ namespace minitest
         {
             if (each) each (b);
             const int n = (int) std::min<size_t> (block, l.size() - i);
+            midi.clear();
+            if (notes && isInstrument (p)) phrase (midi, (juce::int64) i, n);
             double* ch[2] { l.data() + i, r.data() + i };
             juce::AudioBuffer<double> buf (ch, 2, n);
             p.processBlock (buf, midi);
@@ -91,6 +123,9 @@ namespace minitest
         else if (id == "fx.escapement") { set (p, "push", 40.0f); set (p, "depth", 100.0f); }
         else if (id == "fx.noctiluca") { set (p, "mix", 100.0f); }
         else if (id == "fx.palimpsest") { set (p, "back", 0.75f); set (p, "mix", 100.0f); }
+        else if (id == "inst.quintile") { set (p, "sympathy", 60.0f); set (p, "body", 50.0f); }
+        else if (id == "inst.nodaline") { set (p, "strike", 40.0f); set (p, "mallet", 80.0f); set (p, "ring", 4.0f); }
+        else if (id == "inst.levanter") { set (p, "bite", 60.0f); set (p, "bore", 30.0f); }
     }
     /** A hand that brings the serial's pattern into play, held throughout (empty where the settings do). */
     inline juce::String patternHand (const juce::String& id)
@@ -227,12 +262,14 @@ namespace minitest
         const int n = (int) rate * 6;
         const auto xl = source (n, 31), xr = source (n, 32);
 
-        for (auto& id : ids())
+        for (auto& id : family())
         {
             auto p = make (id);
             auto* m = asMini (p.get());
-            check (m != nullptr && m->info.category == "Miniatures" && p->supportsDoublePrecisionProcessing(),
-                   id + ": built in, a Miniature, listed under Miniatures, processes in double precision");
+            const bool inst = p != nullptr && isInstrument (*p);
+            const auto listed = inst ? fx::Instrument::category : fx::Miniature::category;
+            check (m != nullptr && m->info.category == listed && p->supportsDoublePrecisionProcessing(),
+                   id + ": built in, of the Miniatures' family, listed under " + listed + ", processes in double precision");
             if (m == nullptr) continue;
             const auto name = m->info.name;
 
@@ -240,19 +277,22 @@ namespace minitest
             {
                 auto q = make (id);
                 std::vector<double> l ((size_t) rate, 0.0), r = l;
-                run (*q, l, r);
+                run (*q, l, r, {}, false);
                 double peak = 0;
                 for (size_t i = 0; i < l.size(); ++i) peak = std::max ({ peak, std::abs (l[i]), std::abs (r[i]) });
-                check (peak == 0.0, name + ": as it opens, silence in gives silence out (peak " + juce::String (peak, 9) + ")");
+                check (peak == 0.0, name + (inst ? ": as it opens, with no notes, silence" : ": as it opens, silence in gives silence out")
+                                        + " (peak " + juce::String (peak, 9) + ")");
             }
 
-            // ===== 64-bit: a change of 1e-12 in the input reaches the output, in proportion
+            // ===== 64-bit: a change of 1e-12 in the input reaches the output, in proportion (an instrument: a change
+            // of 1e-9 cent in every note it plays)
             {
                 auto runWith = [&] (double delta)
                 {
                     auto q = make (id);
                     asMini (q.get())->setSerial (0x1234567890ABCDEFull);
                     linear (*q);
+                    if (auto* qi = dynamic_cast<fx::Instrument*> (q.get())) qi->nudgePitch (delta * 1.0e3);
                     auto l = xl, r = xr;
                     juce::Random rnd (77);
                     for (size_t i = 0; i < l.size(); ++i) { const double e = rnd.nextDouble() * 2.0 - 1.0; l[i] += delta * e; r[i] += delta * e; }
@@ -264,7 +304,8 @@ namespace minitest
                 for (size_t i = 0; i < y0.size(); ++i) { d1 += std::abs (y1[i] - y0[i]); d2 += std::abs (y2[i] - y0[i]); }
                 const double ratio = d1 > 0 ? d2 / d1 : 0.0;
                 check (d1 > 0.0 && std::abs (ratio - 2.0) < 0.02,
-                       name + ": 64-bit throughout (a change of 1e-12 reaches the output, and twice it twice as much: ratio " + juce::String (ratio, 4) + ")");
+                       name + ": 64-bit throughout (a change of " + (inst ? "1e-9 cent" : "1e-12") + " reaches the output, and twice it twice as much: ratio "
+                           + juce::String (ratio, 4) + ")");
             }
 
             // ===== the serial: the same serial, the same output; another, another; tolerances in their bands; Exact
@@ -401,7 +442,8 @@ namespace minitest
                                                               + (notSame.isEmpty() && stuck.isEmpty() ? juce::String() : " (not: " + (notSame.joinIntoString (", ") + " " + stuck.joinIntoString (", ")).trim() + ")"));
             }
 
-            // ===== Mix at zero: the input, exactly, at the latency reported (busy, hands held)
+            // ===== Mix at zero: the input, exactly, at the latency reported (busy, hands held); an effect's rule
+            if (! inst)
             {
                 auto q = make (id);
                 busy (*q);
@@ -436,6 +478,7 @@ namespace minitest
                     if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (pr))
                         if (! juce::StringArray { "bypass", "in", "out", "inOn", "outOn", "memory" }.contains (rp->getParameterID())) params.push_back (rp);   // its own settings (the input and output gains are the strip's)
                 const auto hs = qm->hands();
+                midi.ensureSize (4096);       // the test's own buffer (an instrument's notes), grown before counting
                 const long before = tonkori::testalloc::count.load();
                 for (int b = 0; b < (int) (rate * 120 / block); ++b)
                 {
@@ -447,6 +490,19 @@ namespace minitest
                         else if (rnd.nextInt (3) == 0) rp->setValueNotifyingHost (rnd.nextFloat());
                     }
                     for (int i = 0; i < block; ++i) { l[(size_t) i] = src[(size_t) ((b * block + i) % (int) src.size())]; r[(size_t) i] = -0.7 * l[(size_t) i]; }
+                    midi.clear();
+                    if (inst)
+                        for (int e = 0; e < 3; ++e)
+                        {
+                            const int at = rnd.nextInt (block), note = 24 + rnd.nextInt (84);
+                            switch (rnd.nextInt (6))
+                            {
+                                case 0: case 1: midi.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) (1 + rnd.nextInt (127))), at); break;
+                                case 2: case 3: midi.addEvent (juce::MidiMessage::noteOff (1, note), at); break;
+                                case 4: midi.addEvent (juce::MidiMessage::pitchWheel (1, rnd.nextInt (16384)), at); break;
+                                default: midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, rnd.nextBool() ? 127 : 0), at); break;
+                            }
+                        }
                     double* ch[2] { l.data(), r.data() };
                     juce::AudioBuffer<double> buf (ch, 2, block);
                     {
@@ -460,7 +516,8 @@ namespace minitest
                     }
                 }
                 const long allocated = tonkori::testalloc::count.load() - before;
-                check (finite && peak < 16.0 && allocated == 0, name + ": two minutes of random settings and hands every block: finite, bounded (peak "
+                check (finite && peak < 16.0 && allocated == 0, name + ": two minutes of random settings and hands every block" + (inst ? ", notes, bends and the pedal among them" : juce::String())
+                                                                    + ": finite, bounded (peak "
                                                                     + juce::String (peak, 2) + "), " + juce::String (allocated) + " allocations on the audio thread");
             }
 
@@ -481,7 +538,7 @@ namespace minitest
                 const auto quiet = qm->stageNumbers();
                 auto l = xl, r = xr;
                 std::fill (l.begin(), l.end(), 0.0); std::fill (r.begin(), r.end(), 0.0);
-                run (*q, l, r);
+                run (*q, l, r, {}, false);
                 const auto silent = qm->stageNumbers();
                 l = xl; r = xr;
                 const auto h = patternHand (id).isNotEmpty() ? patternHand (id) : juce::String();

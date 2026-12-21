@@ -87,12 +87,20 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxMatch.cpp
     src/fx/FxKelvin.cpp
     src/fx/FxLapidary.cpp
+    src/fx/FxPreamps.cpp
     src/fx/FxEarthshine.cpp
     src/fx/FxPermeance.cpp
     src/fx/FxSpringtide.cpp
     src/fx/FxEscapement.cpp
     src/fx/FxNoctiluca.cpp
     src/fx/FxPalimpsest.cpp
+    src/fx/FxQuintile.cpp
+    src/fx/FxNodaline.cpp
+    src/fx/FxDrumlin.cpp
+    src/fx/FxLevanter.cpp
+    src/fx/FxCantoria.cpp
+    src/fx/FxVolery.cpp
+    src/fx/FxEphemeris.cpp
     src/ai/AiPlatform.cpp
     src/engine/AudioCodec.cpp)
 if (APPLE)

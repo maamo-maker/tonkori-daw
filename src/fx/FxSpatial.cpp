@@ -48,7 +48,10 @@ namespace tonkori::fx
 
             void prepare (double, int, int) override {}
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 if (io.getNumChannels() < 2) return;
                 const int n = io.getNumSamples();
@@ -73,20 +76,20 @@ namespace tonkori::fx
                     const double gr = dsp::dbToGain (p.at ("r.level")->load()) * (p.at ("r.phase")->load() > 0.5f ? -1.0 : 1.0);
                     for (int i = 0; i < n; ++i)
                     {
-                        const double x = a[i] * gl, y = b[i] * gr;
+                        const double x = (double) a[i] * gl, y = (double) b[i] * gr;
                         const double L = x * lL + y * rL, R = x * lR + y * rR;
                         double M = (L + R) * invSqrt2 * mg, S = (L - R) * invSqrt2 * sg;
                         if (solo == 1) S = 0; else if (solo == 2) M = 0;
-                        a[i] = (float) M; b[i] = (float) S;
+                        a[i] = (T) M; b[i] = (T) S;
                     }
                 }
                 else
                 {
                     for (int i = 0; i < n; ++i)
                     {
-                        double M = a[i] * mg, S = b[i] * sg;
+                        double M = (double) a[i] * mg, S = (double) b[i] * sg;
                         if (solo == 1) S = 0; else if (solo == 2) M = 0;
-                        a[i] = (float) ((M + S) * invSqrt2); b[i] = (float) ((M - S) * invSqrt2);
+                        a[i] = (T) ((M + S) * invSqrt2); b[i] = (T) ((M - S) * invSqrt2);
                     }
                 }
             }
@@ -243,7 +246,10 @@ namespace tonkori::fx
 
             void resetState() override { line.clear(); }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) override   { run (io, key); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>* key) override { run (io, key); }
+            template<typename T> void run (juce::AudioBuffer<T>& io, const juce::AudioBuffer<T>* key)
             {
                 if (io.getNumChannels() < 2) return;
                 const int n = io.getNumSamples();
@@ -275,22 +281,28 @@ namespace tonkori::fx
                 if (learning.load() && key != nullptr && key->getNumChannels() >= 2 && learnPos < learnBuf.getNumSamples())
                 {
                     const int take = juce::jmin (n, learnBuf.getNumSamples() - learnPos);
-                    for (int i = 0; i < take; ++i) learnBuf.setSample (0, learnPos + i, 0.5f * (a[i] + b[i]));
-                    learnBuf.copyFrom (1, learnPos, *key, 0, 0, take);
-                    learnBuf.copyFrom (2, learnPos, *key, 1, 0, take);
+                    // (the capture feeds a delay measurement, not the audio: kept in 32-bit)
+                    for (int i = 0; i < take; ++i)
+                    {
+                        learnBuf.setSample (0, learnPos + i, (float) (0.5 * ((double) a[i] + (double) b[i])));
+                        learnBuf.setSample (1, learnPos + i, (float) key->getSample (0, i));
+                        learnBuf.setSample (2, learnPos + i, (float) key->getSample (1, i));
+                    }
                     learnPos += take;
                     if (learnPos >= learnBuf.getNumSamples()) { learning = false; learnReady = true; }
                 }
 
                 for (int i = 0; i < n; ++i)
                 {
-                    double src0 = 0.5 * (a[i] + b[i]), src1 = src0;
-                    if (input == 1) src0 = src1 = a[i];
-                    else if (input == 2) src0 = src1 = b[i];
-                    else if (stereoSpot) { src0 = a[i]; src1 = b[i]; }
+                    const double ai = (double) a[i], bi = (double) b[i];
+                    double src0 = 0.5 * (ai + bi), src1 = src0;
+                    if (input == 1) src0 = src1 = ai;
+                    else if (input == 2) src0 = src1 = bi;
+                    else if (stereoSpot) { src0 = ai; src1 = bi; }
 
-                    line.buf[0][(size_t) line.pos] = (float) src0;
-                    line.buf[1][(size_t) line.pos] = (float) src1;
+                    // stored at full precision (before 16 Dec each sample was rounded to 32-bit on the way in)
+                    line.buf[0][(size_t) line.pos] = src0;
+                    line.buf[1][(size_t) line.pos] = src1;
                     double outL = 0, outR = 0;
                     for (int s = 0; s < (stereoSpot ? 2 : 1); ++s)
                         for (int o = 0; o < 2; ++o)
@@ -302,7 +314,7 @@ namespace tonkori::fx
                                                         : line.read (s, cur + 0.0)) * gains[(size_t) (s * 2 + o)];
                             (o == 0 ? outL : outR) += v;
                         }
-                    a[i] = (float) outL; b[i] = (float) outR;
+                    a[i] = (T) outL; b[i] = (T) outR;
                     line.advance();
                 }
             }

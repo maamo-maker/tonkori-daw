@@ -184,26 +184,29 @@ namespace tonkori::meters
 
         std::atomic<bool> wantTruePeak { false }, wantScope { false };
 
-        /** Audio thread. */
-        void process (const juce::AudioBuffer<float>& b, int start, int n) noexcept
+        /** Audio thread. Takes the engine's 64-bit block (main line, 16 Dec) or a 32-bit one; the
+            correlation sums run in 64-bit either way, the ballistics on the display's 32-bit values. */
+        template<typename SampleType>
+        void process (const juce::AudioBuffer<SampleType>& b, int start, int n) noexcept
         {
             const int nch = juce::jmin (maxChannels, b.getNumChannels());
             if (nch == 0 || n <= 0) return;
             const bool doTp = wantTruePeak.load (std::memory_order_relaxed);
             const bool doScope = wantScope.load (std::memory_order_relaxed);
-            const float* L = b.getReadPointer (0, start);
-            const float* R = nch > 1 ? b.getReadPointer (1, start) : L;
+            const SampleType* L = b.getReadPointer (0, start);
+            const SampleType* R = nch > 1 ? b.getReadPointer (1, start) : L;
 
             float pk[2] = { 0, 0 }, tpk[2] = { 0, 0 };
             for (int i = 0; i < n; ++i)
             {
-                const float l = L[i], r = R[i];
+                const double ld = (double) L[i], rd = (double) R[i];
+                const float l = (float) ld, r = (float) rd;
                 pk[0] = juce::jmax (pk[0], ch[0].tick (l));
                 pk[1] = juce::jmax (pk[1], ch[1].tick (r));
                 if (doTp) { tpk[0] = juce::jmax (tpk[0], tp[0].tick (l)); tpk[1] = juce::jmax (tpk[1], tp[1].tick (r)); }
-                lr += ((double) l * r - lr) * kCorr;
-                ll += ((double) l * l - ll) * kCorr;
-                rr += ((double) r * r - rr) * kCorr;
+                lr += (ld * rd - lr) * kCorr;
+                ll += (ld * ld - ll) * kCorr;
+                rr += (rd * rd - rr) * kCorr;
                 if (doScope)
                 {
                     const int w = scopeWrite.load (std::memory_order_relaxed);
