@@ -76,6 +76,10 @@ Checked here (Linux):
   pass. Separate Stems fails here only for want of the stem models, which the build Mac has.
 - `scripts/fetch-fixtures.sh` fetched both trees in 3 s, byte-identical to the full fetch.
 
+**Built** on GitHub's macOS 26 machines (Apple silicon), not macOS 15: on 22 Dec, main's run 341 (PR #80 merged)
+found no macOS 15 Mac in five tries ("not acquired by Runner", a capacity shortage). The app is still built for
+macOS 13.0 and later, as before.
+
 Sources and licences: no new dependency. The fixtures come from whisper.cpp (MIT; `samples/jfk.wav` is public
 domain) and LibAAF (GPLv2 or later; its test AAFs come with it), both already in deps.lock, fetched for the robots only. Nothing
 goes into the app.

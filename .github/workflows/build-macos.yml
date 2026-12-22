@@ -30,7 +30,9 @@ jobs:
     # app and attaches it to the run; the robots run on that same app in a job of their own (below), with their own
     # time, so a compile that the cache cannot help (a header nearly everything includes) still leaves room for both
     name: self-tests
-    runs-on: macos-15
+    # macOS 26 (Apple silicon): on 22 Dec macos-15 found no Mac for five tries of main's run 341
+    # ("not acquired by Runner", capacity). The app is still built for macOS 13.0 and later
+    runs-on: macos-26
     timeout-minutes: 150
     outputs:
       tk_build: ${{ steps.num.outputs.tk_build }}
@@ -243,7 +245,9 @@ jobs:
     # its own time. Reported in robot.txt (attached to the run, and to the release on main); not yet a gate.
     name: robots
     needs: build
-    runs-on: macos-15
+    # macOS 26 (Apple silicon): on 22 Dec macos-15 found no Mac for five tries of main's run 341
+    # ("not acquired by Runner", capacity). The app is still built for macOS 13.0 and later
+    runs-on: macos-26
     timeout-minutes: 150
     env:
       TK_BUILD: ${{ needs.build.outputs.tk_build }}
