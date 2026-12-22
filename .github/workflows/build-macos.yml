@@ -271,6 +271,12 @@ jobs:
         continue-on-error: true
         run: bash scripts/fetch-models.sh speech
 
+      - name: The files the robots read from the source tree (whisper.cpp's JFK sample, LibAAF's test AAFs)
+        # this job has no libs/: without these the speech steps found no transcript and the AAF imports had nothing to
+        # import (main's runs 310 to 332). A robot step that needs one fails if it is missing, so this may fail softly
+        continue-on-error: true
+        run: bash scripts/fetch-fixtures.sh
+
       - name: The app this run built and packaged
         uses: actions/download-artifact@v4
         with:

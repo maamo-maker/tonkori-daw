@@ -1060,6 +1060,13 @@ private:
        #endif
     }
 
+    /** A step that reads LibAAF's AAFs fails without them: from main's run 310 to 332 the robots ran in a job of their
+        own with no libs/, and the AAF steps passed having imported nothing. */
+    static juce::String missingAafFixtures()
+    {
+        return "LibAAF's test AAFs are not on this machine (" + aafFixtures().getFullPathName() + "): scripts/fetch-fixtures.sh fetches them";
+    }
+
     bool hasTrackNamed (const juce::String& name)
     {
         for (auto* t : tracks()) if (t->getName() == name) return true;
@@ -1385,7 +1392,7 @@ private:
            },
            [this]
            {
-               if (! aafFixtures().isDirectory()) return juce::String();        // not in a build tree
+               if (! aafFixtures().isDirectory()) return missingAafFixtures();
                const auto media = current().getParentDirectory().getChildFile ("PR_WAV_Internal (AAF media)");
                if (tracks().size() != tracksBefore + 1) return "tracks " + juce::String (tracks().size()) + ", expected " + juce::String (tracksBefore + 1);
                if (media.findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty()) return juce::String ("the embedded media wasn't extracted");
@@ -1410,7 +1417,7 @@ private:
            },
            [this]
            {
-               if (! aafFixtures().isDirectory()) return juce::String();
+               if (! aafFixtures().isDirectory()) return missingAafFixtures();
                if (! current().hasFileExtension ("tki") || ! current().getFileName().startsWithIgnoreCase ("MC_TC")) return "current session is " + current().getFileName();
                const auto& rate = tonkori::tc::rateOf (*mc.edit);
                const auto label = tonkori::tc::format (*mc.edit, te::TimePosition());
