@@ -53,22 +53,28 @@ Every fix has its regression test, written first.
 
 ## Found and fixed after main's Build 79 run (50830536237)
 
-Main's first Build 79 run had no Mac for its first try; its second failed one engine self-test check (group 79),
-so the robots and the release did not run. Each fix below has its test, written first.
+Main's first Build 79 run had no Mac for its first try. Its second failed one engine self-test check (group 79),
+so the robots and the release didn't run. Its third (the owner: "re run it") passed and released Build 79, with
+the robot failures below still in its report. Each fix below has its test, written first.
 
 | | |
 | --- | --- |
-| **Fixed**: group 79, "copy against interpolation" | The capture ran unpaced, about 30 times faster than the app plays, and the file cache's thread fell behind. After one missed read just before a loop's end, the interpolated capture played the wrong part of the loop from there on (21,312 samples from block 2867). The capture now plays at the device's pace, as the app does; the measured call is still timed alone. |
+| **Not fixed yet**: group 79, "copy against interpolation" (failed main's run 50830536237 once; the re-run passed and released Build 79) | On the build Mac, a read from the file cache sometimes misses its 3 ms limit mid-playback. From three blocks after such a miss to the end, through later loop wraps, the capture that missed differs from the other (main's run: the interpolated one, 21,312 samples; PR #80's run 339: the copy, 86,912). A miss alone can't do that, since the block after a miss reads the file afresh. Playing the capture at real speed didn't help (two misses in run 339), so that change is undone. Here no miss happens mid-playback, even forced, and a 5 ms stall changes nothing. The check is unchanged. It now reports, when samples differ, where the copy's samples are found in the other capture: a shift means playback moved in time after the miss (an engine bug to fix), "nowhere" means it played something else. |
 | **Fixed**: group 79, "the lane's last value" (#79's run 50805489360) | The last value arrives with the interface's next tick (30 a second). A loaded build Mac ran 16 ticks in that second, and a fixed 150 ms wait looked too early. The test now gives it up to 2 s, looks every 10 ms and prints the wait; a value that never arrives still fails. |
 | **Fixed**: Cmd-J's render silent on the build Mac (main's runs 307, 310 and 332; it passed in others) | Not the render. The robots share one settings file. The menus robot runs every command three times, so it left Mute Source When Converting to MIDI on, and the chaos robot turned it off again or not, at random. The MIDI robot's Convert Melody to MIDI then muted its phrase, and every render of the muted pieces was silent (a new clip of the same file rendered right). The menus and chaos robots now put the app's saved settings back as they found them, and report what they put back. The Convert step fails if it muted the phrase, and the render probe shows a muted clip. |
 | **Fixed**: the four speech-to-text robot steps ("no transcript yet", since main's run 310) | Since run 310 the robots run in a job of their own, which has no `libs/`. whisper.cpp's JFK sample wasn't there: the clip was still made, and Transcribe skipped its missing file. `scripts/fetch-fixtures.sh` now fetches the files the robots read from the source tree (that sample, and LibAAF's test AAFs), shallow and sparse, at deps.lock's commits. The speech step fails if the sample is missing. |
 | **Fixed**: the File menu robot's AAF imports passed without importing anything (since run 310) | Same cause: LibAAF's test AAFs weren't there, and the steps let a missing folder pass. They are fetched now, and a missing folder fails. |
 
-Checked here (Linux): group 79's two checks pass (aligned at 64 samples, 0 of 204,480 samples differ; the last
-value arrived 9.9 ms after the lane stopped). Two of its CPU-cost ratios missed on this shared 2-core machine
-(1.9 times against 2.5, and 91.7% against 90%); they run unpaced, as before, and passed on the build Mac (3.6
-times, 82.9%). Groups 196, 57 and 127 pass (60 checks). The app's robot code compiles.
-`scripts/fetch-fixtures.sh` fetched both trees in 3 s, byte-identical to the full fetch.
+Checked here (Linux):
+- Group 79 passes in full. The last value arrived 10.6 ms after the lane stopped; on the build Mac it took 77 ms
+  (PR #80's run 339, where that check passed).
+- The new report, given a copy shifted 10 samples on purpose (here only, then removed), names the 10-sample shift.
+- Groups 196, 57 and 127 pass (60 checks).
+- The MIDI robot, on one settings file as on the Mac. On defaults, Convert passes and Cmd-J renders at -8.9 dBFS.
+  With Mute Source on, Convert fails naming it, and Cmd-J renders -200.0 dBFS, the Mac's failure exactly. After
+  the menus robot (1,463 of 1,463 steps, 84 changed settings put back, Mute Source among them), Convert and Cmd-J
+  pass. Separate Stems fails here only for want of the stem models, which the build Mac has.
+- `scripts/fetch-fixtures.sh` fetched both trees in 3 s, byte-identical to the full fetch.
 
 Sources and licences: no new dependency. The fixtures come from whisper.cpp (MIT; `samples/jfk.wav` is public
 domain) and LibAAF (GPLv2 or later; its test AAFs come with it), both already in deps.lock, fetched for the robots only. Nothing
