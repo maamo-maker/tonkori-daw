@@ -190,6 +190,7 @@ public:
         out.createDirectory();
         log ("robot " + opt.mode + ", seed " + juce::String (opt.seed) + ", " + juce::String (opt.seconds) + " s, step " + juce::String (opt.stepMs) + " ms");
         makeFixtures();
+        if (putsSettingsBack()) noteSettings();
         buildActions();
         buildStabilityActions();                        // lane D: --robot conform (RobotStability.inc)
         if (opt.mode == "filemenu") buildFileMenuScript();
@@ -676,11 +677,56 @@ private:
         chaosStep();
     }
 
+    /** The app's saved settings as a robot that runs commands without checking their settings (the menus robot, which
+        runs every command three times, and the chaos robot, at random) found them: it puts them back as it finishes,
+        so the robots after it start from them. Main's runs 307, 310 and 332: the menus robot had left Mute Source When
+        Converting to MIDI on, the chaos robot had or hadn't turned it off again, and the MIDI robot's phrase came out
+        muted from Convert to MIDI, so Cmd-J rendered it silent. Only the app's own ("tk...", and the fade presets); the
+        engine's (the plug-in list, the audio device) are its own business. */
+    juce::StringPairArray settingsFound;
+
+    bool putsSettingsBack() const { return opt.mode == "menus" || ! scripted(); }
+    static bool appSetting (const juce::String& key) { return key.startsWith ("tk") || key == "fadePresets"; }
+
+    void noteSettings()
+    {
+        settingsFound.clear();
+        const auto& all = mc.props().getAllProperties();
+        for (auto& k : all.getAllKeys()) if (appSetting (k)) settingsFound.set (k, all[k]);
+    }
+
+    /** Puts back what noteSettings() found; returns the settings that had changed. */
+    juce::StringArray putSettingsBack()
+    {
+        auto& p = mc.props();
+        const auto now = p.getAllProperties();
+        juce::StringArray changed;
+        for (auto& k : now.getAllKeys())
+            if (appSetting (k) && ! settingsFound.containsKey (k)) { p.removeValue (k); changed.add (k); }
+        for (auto& k : settingsFound.getAllKeys())
+            if (! now.containsKey (k) || now[k] != settingsFound[k]) { p.setValue (k, settingsFound[k]); changed.add (k); }
+        p.saveIfNeeded();
+        return changed;
+    }
+
     void finish()
     {
         finished = true;
         removeFakeLibrary();
         stopTimer();
+        if (putsSettingsBack())
+        {
+            const auto changed = putSettingsBack();
+            juce::StringArray left;
+            const auto& now = mc.props().getAllProperties();
+            for (auto& k : now.getAllKeys()) if (appSetting (k) && (! settingsFound.containsKey (k) || now[k] != settingsFound[k])) left.add (k);
+            for (auto& k : settingsFound.getAllKeys()) if (! now.containsKey (k)) left.addIfNotAlreadyThere (k);
+            const auto line = "the saved settings it changed are put back as it found them (" + juce::String (changed.size()) + ")"
+                              + (changed.isEmpty() ? juce::String() : ": " + changed.joinIntoString (", "));
+            log (line);
+            report.add ((left.isEmpty() ? "PASS  " : "FAIL  ") + line + (left.isEmpty() ? juce::String() : "; still changed: " + left.joinIntoString (", ")));
+            if (! left.isEmpty()) ++failures;
+        }
         juce::String summary;
         summary << "robot " << opt.mode << " done: " << steps << " actions in " << juce::String ((now() - started) / 1000.0, 1) << " s";
         if (scripted()) summary << ", " << passes << " passed, " << failures << " failed";
@@ -1060,6 +1106,13 @@ private:
        #endif
     }
 
+    /** A step that reads LibAAF's AAFs fails without them: from main's run 310 to 332 the robots ran in a job of their
+        own with no libs/, and the AAF steps passed having imported nothing. */
+    static juce::String missingAafFixtures()
+    {
+        return "LibAAF's test AAFs are not on this machine (" + aafFixtures().getFullPathName() + "): scripts/fetch-fixtures.sh fetches them";
+    }
+
     bool hasTrackNamed (const juce::String& name)
     {
         for (auto* t : tracks()) if (t->getName() == name) return true;
@@ -1385,7 +1438,7 @@ private:
            },
            [this]
            {
-               if (! aafFixtures().isDirectory()) return juce::String();        // not in a build tree
+               if (! aafFixtures().isDirectory()) return missingAafFixtures();
                const auto media = current().getParentDirectory().getChildFile ("PR_WAV_Internal (AAF media)");
                if (tracks().size() != tracksBefore + 1) return "tracks " + juce::String (tracks().size()) + ", expected " + juce::String (tracksBefore + 1);
                if (media.findChildFiles (juce::File::findFiles, false, "*.wav").isEmpty()) return juce::String ("the embedded media wasn't extracted");
@@ -1410,7 +1463,7 @@ private:
            },
            [this]
            {
-               if (! aafFixtures().isDirectory()) return juce::String();
+               if (! aafFixtures().isDirectory()) return missingAafFixtures();
                if (! current().hasFileExtension ("tki") || ! current().getFileName().startsWithIgnoreCase ("MC_TC")) return "current session is " + current().getFileName();
                const auto& rate = tonkori::tc::rateOf (*mc.edit);
                const auto label = tonkori::tc::format (*mc.edit, te::TimePosition());
@@ -1674,7 +1727,7 @@ private:
             if (auto* a = dynamic_cast<te::AudioClipBase*> (c))
                 w << "; " << juce::String (a->getGainDB(), 1) << " dB" << (a->disabled ? ", disabled" : "") << (a->isLooping() ? ", looping" : "")
                   << (a->getAutoTempo() ? ", auto-tempo" : "") << (std::abs (a->getSpeedRatio() - 1.0) > 1e-9 ? ", speed " + juce::String (a->getSpeedRatio(), 3) : juce::String())
-                  << (a->getIsReversed() ? ", reversed" : "") << (a->getPlaybackFile().getFile().existsAsFile() ? "" : ", its file missing");
+                  << (a->getIsReversed() ? ", reversed" : "") << (a->isMuted() ? ", muted" : "") << (a->getPlaybackFile().getFile().existsAsFile() ? "" : ", its file missing");
         w << "; track muted " << (t.isMuted (true) ? "yes" : "no") << ", solo in the session " << (edit()->areAnyTracksSolo() ? "yes" : "no")
           << ", plays " << (t.shouldBePlayed() ? "yes" : "no") << ", processing " << (t.isProcessing (true) ? "yes" : "no") << "): ";
         juce::Array<te::Clip*> clips;
@@ -5208,6 +5261,11 @@ private:
            {
                if (tracks().size() != 2) return "tracks: " + juce::String (tracks().size()) + " (2 expected)";
                if (! tracks()[1]->getName().contains ("Melody MIDI")) return "the track under the phrase is '" + tracks()[1]->getName() + "'";
+               // the phrase plays on: Mute Source is off here. Main's runs 307, 310 and 332: a robot before this one left
+               // it on, this Convert muted the phrase, and every later render of it (Cmd-J, Separate Stems) was silent
+               if (auto* src = tracks()[0]->getClips().getFirst(); src != nullptr && (src->isMuted() || tracks()[0]->isMuted (false)))
+                   return juce::String ("the phrase was muted by the conversion: Mute Source When Converting to MIDI is ")
+                          + (mc.props().getBoolValue ("tkMidiMuteSource", false) ? "on (left on by a robot before this one?)" : "off");
                auto* mcl = midiClipOn (1);
                if (mcl == nullptr) return juce::String ("no MIDI clip on the new track");
                auto& notes = mcl->getSequence().getNotes();
