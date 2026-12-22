@@ -287,8 +287,20 @@ namespace immersivesoakcosttest
                 audio.join();
                 const double wall = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
                 const int during = count.calls;
-                mm->runDispatchLoopUntil (150);
-                const float now = obj->xParam->getCurrentValue(), stored = (float) obj->state.getProperty ("x");
+                // the last value arrives with the interface's next tick (30 a second). On a loaded build machine the message
+                // thread runs late (#79's run 50805489360: 16 ticks in the second, and a fixed 150 ms wait looked before the
+                // tick came), so the value is given up to 2 s to arrive, looked for every 10 ms, and the wait is reported; a
+                // value that never arrives still fails
+                float now = obj->xParam->getCurrentValue(), stored = (float) obj->state.getProperty ("x");
+                double waited = 0.0;
+                const double w0 = juce::Time::getMillisecondCounterHiRes();
+                while (std::abs (now - stored) >= 1.0e-6f && waited < 2000.0)
+                {
+                    mm->runDispatchLoopUntil (10);
+                    now = obj->xParam->getCurrentValue();
+                    stored = (float) obj->state.getProperty ("x");
+                    waited = juce::Time::getMillisecondCounterHiRes() - w0;
+                }
                 obj->xParam->removeListener (&count);
                 const int allowed = blocks / 10;                // the interface's rate (30 a second), well under once a block
                                                                 // (75 in the second; JUCE may run a due timer twice in a headless loop)
@@ -297,8 +309,9 @@ namespace immersivesoakcosttest
                 check (during > 0 && during <= allowed, "Immersive object cost: a playing lane's value reaches the message thread at the interface's rate, "
                                                        "not every block (" + juce::String (during) + " times in " + juce::String (blocks)
                                                        + " blocks; a tenth of them at most)");
+                std::cout << "        its last value reached the parameter's state " << juce::String (waited, 0) << " ms after the lane stopped" << std::endl;
                 check (std::abs (now - stored) < 1.0e-6f, "Immersive object cost: the lane's last value arrives in the parameter's state (parameter "
-                                                         + juce::String (now, 6) + ", state " + juce::String (stored, 6) + ")");
+                                                         + juce::String (now, 6) + ", state " + juce::String (stored, 6) + ", within 2 s of the lane stopping)");
             }
         }
 
@@ -413,6 +426,7 @@ namespace immersivesoakcosttest
                 // put it below (65.1 against 73.3); the median is the work
                 std::vector<double> times;
                 times.reserve ((size_t) blocks);
+                auto paced = std::chrono::steady_clock::now();
                 for (int k = 0; k < blocks; ++k)
                 {
                     buf.clear();
@@ -422,9 +436,13 @@ namespace immersivesoakcosttest
                     if (out != nullptr)
                     {
                         out->insert (out->end(), buf.getReadPointer (0), buf.getReadPointer (0) + 64);
-                        // a capture, not a timing: let the file cache's thread keep up with this unpaced playback now
-                        // and then, so fewer of its reads miss (outside the timed call, so no timing changes)
-                        if (k % 16 == 15) juce::Thread::sleep (1);
+                        // a capture, not a timing: played at the device's pace, as the app plays, so the file cache's thread
+                        // maps ahead as it was made to. Unpaced (about 30 times real time) its reads missed on the build Mac,
+                        // and after a miss two blocks before a loop's end the interpolator's run played the wrong part of the
+                        // loop for the rest of the capture (main's run 50830536237: 21,312 samples from block 2867 on). The
+                        // wait is outside the timed call, so no timing changes
+                        paced += std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (64.0 / rate));
+                        std::this_thread::sleep_until (paced);
                     }
                 }
                 transport.stop (false, false);
@@ -453,8 +471,8 @@ namespace immersivesoakcosttest
                 for (size_t j = 0; j + 64 <= interpolated.size() && shift < 0; ++j)
                     if (std::equal (copied.begin() + 1000, copied.begin() + 1064, interpolated.begin() + (long) j))
                         shift = (long) j - 1000;
-            // A block whose read from the file cache missed its 3 ms timeout (the playback here is unpaced, far faster
-            // than real time, and on the 3-core runner the cache's thread can fall behind: run 151, one block of 6,400)
+            // A block whose read from the file cache missed its 3 ms timeout (the capture is paced at the device's rate now,
+            // so this should be rare; unpaced, the 3-core runner's cache thread fell behind: run 151, one block of 6,400)
             // plays the clip as silence after a 40-sample fade. That is the file cache, not the copy or the interpolator,
             // so such a block (a run of 16 or more exact zeros, which the noise never has) is left out in both captures,
             // with the block after it (whose interpolation starts from that silence) and the block before it (the
