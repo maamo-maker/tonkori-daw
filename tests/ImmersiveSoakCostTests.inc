@@ -426,7 +426,6 @@ namespace immersivesoakcosttest
                 // put it below (65.1 against 73.3); the median is the work
                 std::vector<double> times;
                 times.reserve ((size_t) blocks);
-                auto paced = std::chrono::steady_clock::now();
                 for (int k = 0; k < blocks; ++k)
                 {
                     buf.clear();
@@ -436,13 +435,10 @@ namespace immersivesoakcosttest
                     if (out != nullptr)
                     {
                         out->insert (out->end(), buf.getReadPointer (0), buf.getReadPointer (0) + 64);
-                        // a capture, not a timing: played at the device's pace, as the app plays, so the file cache's thread
-                        // maps ahead as it was made to. Unpaced (about 30 times real time) its reads missed on the build Mac,
-                        // and after a miss two blocks before a loop's end the interpolator's run played the wrong part of the
-                        // loop for the rest of the capture (main's run 50830536237: 21,312 samples from block 2867 on). The
-                        // wait is outside the timed call, so no timing changes
-                        paced += std::chrono::duration_cast<std::chrono::steady_clock::duration> (std::chrono::duration<double> (64.0 / rate));
-                        std::this_thread::sleep_until (paced);
+                        // a capture, not a timing: let the file cache's thread keep up with this unpaced playback now
+                        // and then, so fewer of its reads miss (outside the timed call, so no timing changes). Paced at the
+                        // device's rate instead (PR #80's run 339), it still missed twice on the build Mac: pacing is not it
+                        if (k % 16 == 15) juce::Thread::sleep (1);
                     }
                 }
                 transport.stop (false, false);
@@ -471,8 +467,8 @@ namespace immersivesoakcosttest
                 for (size_t j = 0; j + 64 <= interpolated.size() && shift < 0; ++j)
                     if (std::equal (copied.begin() + 1000, copied.begin() + 1064, interpolated.begin() + (long) j))
                         shift = (long) j - 1000;
-            // A block whose read from the file cache missed its 3 ms timeout (the capture is paced at the device's rate now,
-            // so this should be rare; unpaced, the 3-core runner's cache thread fell behind: run 151, one block of 6,400)
+            // A block whose read from the file cache missed its 3 ms timeout (the playback here is unpaced, far faster
+            // than real time, and on the 3-core runner the cache's thread can fall behind: run 151, one block of 6,400)
             // plays the clip as silence after a 40-sample fade. That is the file cache, not the copy or the interpolator,
             // so such a block (a run of 16 or more exact zeros, which the noise never has) is left out in both captures,
             // with the block after it (whose interpolation starts from that silence) and the block before it (the
@@ -511,11 +507,54 @@ namespace immersivesoakcosttest
                         if (where.size() < 4) where.addIfNotAlreadyThere ("copy block " + juce::String ((int) (i / 64)) + ", interpolated block " + juce::String ((int) (k / 64)));
                     }
                 }
+            // What follows the first difference (main's run 50830536237 and PR #80's run 339 differed from three blocks after
+            // a miss to the end, through later loop wraps, which a miss alone cannot do: the block after a miss reads the
+            // file afresh). Where the copy's samples two blocks on are found in the interpolated capture, and elsewhere in
+            // the copy (one loop away is the loop repeating), with both blocks' peaks: a shift means the playback after the
+            // miss moved in time; nowhere means it played something else. The check below is unchanged
+            juce::String after;
+            if (differ > 0)
+            {
+                constexpr long none = std::numeric_limits<long>::min();
+                size_t first = copied.size();
+                for (size_t i = 0; i < copied.size() && first == copied.size(); ++i)
+                {
+                    const long k = (long) i + shift;
+                    if (k >= 0 && k < (long) interpolated.size() && ! missedCopy[i / 64] && ! missedLagrange[(size_t) k / 64] && copied[i] != interpolated[(size_t) k])
+                        first = i;
+                }
+                const size_t at = (first / 64 + 2) * 64;
+                if (at + 64 <= copied.size() && (long) at + shift >= 0 && (long) at + shift + 64 <= (long) interpolated.size())
+                {
+                    auto findIn = [&] (const std::vector<float>& v, bool skipSelf)
+                    {
+                        for (size_t j = 0; j + 64 <= v.size(); ++j)
+                            if (! (skipSelf && j == at) && std::equal (copied.begin() + (long) at, copied.begin() + (long) at + 64, v.begin() + (long) j))
+                                return (long) j - (long) at;
+                        return none;
+                    };
+                    auto blockPeak = [] (const std::vector<float>& v, size_t from)
+                    {
+                        float p = 0.0f;
+                        for (size_t i = from; i < from + 64; ++i) p = std::max (p, std::abs (v[i]));
+                        return p;
+                    };
+                    // a shift as the nearest one within the loop (2 s and 37 samples): the first match may be a pass earlier
+                    const long loopLen = 2 * 48000 + 37;
+                    auto inLoop = [loopLen] (long d) { d %= loopLen; if (d > loopLen / 2) d -= loopLen; if (d < -loopLen / 2) d += loopLen; return d; };
+                    const long inLagrange = findIn (interpolated, false), inCopy = findIn (copied, true);
+                    after << "; from copy sample " << (int) first << " on: copy block " << (int) (at / 64) << " (peak " << juce::String (blockPeak (copied, at), 3)
+                          << ", the interpolated block it is aligned with " << juce::String (blockPeak (interpolated, (size_t) ((long) at + shift)), 3) << ") is in the interpolated capture "
+                          << (inLagrange == none ? juce::String ("nowhere") : juce::String (inLoop (inLagrange - shift)) + " samples from where it is aligned")
+                          << ", and in the copy " << (inCopy == none ? juce::String ("nowhere else") : juce::String (inLoop (inCopy)) + " samples from where it repeats")
+                          << " (shifts within the loop of 96,037 samples)";
+                }
+            }
             double peak = 0;
             for (auto v : copied) peak = std::max (peak, (double) std::abs (v));
             std::cout << "        copy against interpolation: aligned at " << shift << " samples; " << misses << " block(s) the file cache missed, left out"
                       << (missedAt.isEmpty() ? juce::String() : " (" + missedAt.joinIntoString (", ") + ")")
-                      << (where.isEmpty() ? juce::String() : "; differences at " + where.joinIntoString ("; ")) << std::endl;
+                      << (where.isEmpty() ? juce::String() : "; differences at " + where.joinIntoString ("; ")) << after << std::endl;
             check (shift > -1000000 && compared >= 96037 && differ == 0 && peak > 0.1 && misses <= 8,
                    "Immersive object cost: a clip at the device's rate plays the same samples copied as interpolated, bit for bit, through a loop "
                    "whose end falls inside a block (" + juce::String ((int) compared) + " samples compared, " + juce::String ((int) differ) + " differ, peak "
