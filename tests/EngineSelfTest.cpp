@@ -691,6 +691,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "VoleryTests.inc"                // Volery: a flock of small tones (group 163)
 #include "EphemerisTests.inc"             // Ephemeris: planets, the note tool (group 164)
 #include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
+#include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
@@ -1437,6 +1438,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[150] Tonkori Miniatures, the family: the six effects and the instruments: 64-bit, the serial (kept, Recast and Undo, Exact), hands and their automation, safe, Mix at zero (effects), the face" << std::endl;
                 minitest::tests (engine, dir);
+            }
+            if (all || only.contains ("169"))
+            {
+                std::cout << "[169] Springtide's Tension turned (or Exact switched) while the tank rings: no click, no level of its own; at a steady tension what it was, to under -140 dBFS" << std::endl;
+                springtidetensiontest::tests();
             }
             for (int g = 151; g <= 156; ++g)
                 if (all || only.contains (juce::String (g)))
