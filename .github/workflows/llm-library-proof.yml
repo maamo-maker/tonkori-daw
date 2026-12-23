@@ -12,7 +12,7 @@ on:
       - 'tests/llm/prove_library.py'
       - 'tests/llm/measure_pins.py'
       - 'tests/llm/check_manual_links.py'
-      - 'tests/llm/real-questions.txt'
+      - 'tests/llm/real-questions*.txt'
       - '.github/workflows/llm-library-proof.yml'
   workflow_dispatch:
 
@@ -117,6 +117,8 @@ jobs:
       - name: The models and the shelves
         run: |
           D=/mnt/t/drive; mkdir -p $D/library; cd $D
+          # "[ask] online": the two encyclopedias alone, mounted over the web and read in place, as the first proof read them; the other shelves stay away
+          ONLINE=${{ contains(github.event.head_commit.message, 'online') }}; echo "ONLINE=$ONLINE" >> "$GITHUB_ENV"
           python3 - <<'PY' > /tmp/get.txt
           import json
           m = json.load(open("${{ github.workspace }}/resources/llm/models.json"))["models"]
@@ -125,7 +127,14 @@ jobs:
           for x in json.load(open("${{ github.workspace }}/resources/llm/shelves.json"))["shelves"]:
               if x["id"] in ("theory", "analyses", "solos", "songs"): print(x["link"], "library/" + x["file"], x["sha256"])
           PY
-          while read -r link file sha; do echo "$file"; curl -fsSL --retry 5 -o "$file" "$link"; echo "$sha  $file" | sha256sum -c -; done < /tmp/get.txt
+          while read -r link file sha; do echo "$file"; curl -fsSL --retry 5 -o "$file" "$link"; echo "$sha  $file" | sha256sum -c -; done < <(if [ "$ONLINE" = true ]; then grep -v library/ /tmp/get.txt; else cat /tmp/get.txt; fi)
+          if [ "$ONLINE" = true ]; then
+            sudo apt-get install -yq rclone fuse3 > /dev/null; mkdir -p /mnt/t/web
+            rclone mount ":http:wikipedia/" /mnt/t/web --http-url https://download.kiwix.org/zim/ --read-only \
+              --vfs-cache-mode off --vfs-read-chunk-size 512k --vfs-read-chunk-size-limit 4M --buffer-size 0 --daemon --daemon-timeout 2m --daemon-wait 60s
+            for s in wikipedia_en_all_nopic wikipedia_fr_all_nopic; do n=$(ls /mnt/t/web | grep -E "^${s}_[0-9]{4}-[0-9]{2}[a-z]?\.zim$" | sort | tail -1); ln -s "/mnt/t/web/$n" "library/$n"; ls -laL "library/$n"; done
+            exit 0
+          fi
           python3 - <<'PY'
           import json
           rec = {}
@@ -146,7 +155,8 @@ jobs:
       - name: The questions
         run: |
           A=$(find build-ask -name TonkoriLlmAsk -type f -perm -u+x | head -1)
-          "$A" drive=/mnt/t/drive mac=/mnt/t/mac "engine=$PWD/llm-helper/Tonkori LLM" "reader=$PWD/library-helper/Tonkori Library" questions=tests/llm/real-questions.txt 2>&1 | tee answers.txt
+          Q=tests/llm/real-questions.txt; if [ "$ONLINE" = true ]; then Q=tests/llm/real-questions-online.txt; fi
+          "$A" drive=/mnt/t/drive mac=/mnt/t/mac "engine=$PWD/llm-helper/Tonkori LLM" "reader=$PWD/library-helper/Tonkori Library" questions=$Q 2>&1 | tee answers.txt
           printf 'How loud is the bass track?\nWhat is a stopped horn?\n' > /tmp/two.txt
           "$A" drive=/mnt/t/drive mac=/mnt/t/mac session=yes "engine=$PWD/llm-helper/Tonkori LLM" "reader=$PWD/library-helper/Tonkori Library" questions=/tmp/two.txt 2>&1 | tee -a answers.txt
       - uses: actions/upload-artifact@v4
