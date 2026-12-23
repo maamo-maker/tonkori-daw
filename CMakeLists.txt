@@ -102,6 +102,7 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxVolery.cpp
     src/fx/FxEphemeris.cpp
     src/ai/AiPlatform.cpp
+    src/llm/DriveUnder.cpp
     src/llm/LlmMachine.cpp
     src/llm/LlmSocket.cpp
     src/llm/LlmHelper.cpp

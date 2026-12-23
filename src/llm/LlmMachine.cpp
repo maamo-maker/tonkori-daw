@@ -1,23 +1,18 @@
-#include "LlmMachine.h"
-
 #include <sys/stat.h>
 #include <sys/param.h>
 #include <sys/mount.h>
-#if JUCE_MAC
+#if defined (__APPLE__)
  #include <mach/mach.h>
  #include <mach/mach_host.h>
  #include <libproc.h>
  #include <sys/resource.h>
  #include <sys/sysctl.h>
- #include <CoreFoundation/CoreFoundation.h>
- #include <IOKit/IOKitLib.h>
- #include <IOKit/IOBSD.h>
- #include <IOKit/storage/IOMedia.h>
- #include <IOKit/storage/IOStorageDeviceCharacteristics.h>
-#elif JUCE_LINUX
+#elif defined (__linux__)
  #include <sys/sysmacros.h>
  #include <sys/statfs.h>
 #endif
+#include "LlmMachine.h"
+#include "DriveUnder.h"
 
 namespace tonkori::llm
 {
@@ -65,11 +60,6 @@ namespace tonkori::llm
         return sysctlbyname ("kern.osproductversion", v, &size, nullptr, 0) == 0 ? "macOS " + juce::String (v) : juce::SystemStats::getOperatingSystemName();
     }
 
-    static juce::String text (CFTypeRef s)
-    {
-        return s != nullptr && CFGetTypeID (s) == CFStringGetTypeID() ? juce::String::fromCFString (static_cast<CFStringRef> (s)) : juce::String();
-    }
-
     DriveFacts driveOf (const juce::File& f)
     {
         DriveFacts d;
@@ -81,38 +71,11 @@ namespace tonkori::llm
         const auto type = juce::String (s.f_fstypename);
         d.format = type == "apfs" ? "APFS" : type == "hfs" ? "Mac OS Extended" : type == "exfat" ? "exFAT" : type == "msdos" ? "FAT" : type;
         const auto bsd = juce::String::fromUTF8 (s.f_mntfromname).fromLastOccurrenceOf ("/", false, false);
-        d.device = bsd;
-        struct statfs root {};
         d.external = d.volume != "/" && ! d.volume.startsWith ("/System/Volumes/");
-
-        // from the volume up to the physical drive under it: the last whole medium on the way, and what that drive says it is
-        io_registry_entry_t entry = IOServiceGetMatchingService (MACH_PORT_NULL, IOBSDNameMatching (MACH_PORT_NULL, 0, bsd.toRawUTF8()));
-        while (entry != IO_OBJECT_NULL)
-        {
-            if (IOObjectConformsTo (entry, kIOMediaClass))
-            {
-                const auto whole = static_cast<CFBooleanRef> (IORegistryEntryCreateCFProperty (entry, CFSTR (kIOMediaWholeKey), kCFAllocatorDefault, 0));
-                const auto name = IORegistryEntryCreateCFProperty (entry, CFSTR (kIOBSDNameKey), kCFAllocatorDefault, 0);
-                if (whole != nullptr && CFGetTypeID (whole) == CFBooleanGetTypeID() && CFBooleanGetValue (whole) && text (name).isNotEmpty()) d.device = text (name);
-                if (whole != nullptr) CFRelease (whole);
-                if (name != nullptr) CFRelease (name);
-            }
-            if (auto about = IORegistryEntryCreateCFProperty (entry, CFSTR (kIOPropertyDeviceCharacteristicsKey), kCFAllocatorDefault, 0))
-            {
-                if (CFGetTypeID (about) == CFDictionaryGetTypeID())
-                {
-                    const auto kind = text (CFDictionaryGetValue (static_cast<CFDictionaryRef> (about), CFSTR (kIOPropertyMediumTypeKey)));
-                    if (kind == kIOPropertyMediumTypeSolidStateKey) d.kind = DriveKind::solid;
-                    if (kind == kIOPropertyMediumTypeRotationalKey) d.kind = DriveKind::spinning;
-                }
-                CFRelease (about);
-            }
-            io_registry_entry_t parent = IO_OBJECT_NULL;
-            const auto ok = IORegistryEntryGetParentEntry (entry, kIOServicePlane, &parent) == KERN_SUCCESS;
-            IOObjectRelease (entry);
-            entry = ok ? parent : IO_OBJECT_NULL;
-        }
-        juce::ignoreUnused (root);
+        const auto under = driveUnder (bsd.toStdString());
+        d.device = juce::String::fromUTF8 (under.device.c_str());
+        if (under.solid)    d.kind = DriveKind::solid;
+        if (under.spinning) d.kind = DriveKind::spinning;
         return d;
     }
 
