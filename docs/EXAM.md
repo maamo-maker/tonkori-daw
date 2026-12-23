@@ -22,7 +22,7 @@ What must be true afterwards is a list of paths and values (`"tracks/Bass/fader_
 
 Each is asked with the library and without it. The three figures are what was **right**; what was **made up** (wrong, and not marked as from memory); and where it **said that it does not know**. Asked for, with the library: 80 % right, and at most 5 % made up.
 
-Every answer names its source. For the general questions that is a page of an encyclopedia, and `tests/llm-exam/check_key.py` reads the page and looks for the answer on it. For software it is the maker's manual, by chapter. No question is from a book's or a site's own test.
+Every answer names its source. For the general questions that is a page of an encyclopedia, and `tests/llm-exam/check_key.py` reads the page and looks for the answer on it. For software it is the maker's manual, by chapter: these answers were not read against the manuals while the exam was written, since no manual may be in this repository. The app does that itself. It looks each answer up in the owner's own copy first, and leaves the question out if that copy does not have it in those words. The report says so. No question is from a book's or a site's own test.
 
 ## The owner's ear
 

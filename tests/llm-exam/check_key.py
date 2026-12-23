@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The answer key of the exam's general questions (world.json), checked against the pages it names: each page exists, says what
 the key says it does ("says"), and holds the answer. Run by .github/workflows/llm-library-proof.yml ([key]) when the questions
-change. A question about a program names its manual, which is not fetched here: those were read by hand (docs/EXAM.md)."""
+change. A question about a program names its manual, which is not fetched here: the app itself looks the answer up in the owner's copy
+before it asks (src/llm/exam/Sitting.cpp), and leaves out a question whose answer is not in it."""
 import json, os, re, sys, time, unicodedata, urllib.parse, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 plain = lambda s: re.sub(r"\s+", " ", "".join(c for c in unicodedata.normalize("NFKD", s.replace("♭", "-flat").replace("♯", "-sharp").replace("’", "'").replace("–", "-").replace("\xa0", " ")) if not unicodedata.combining(c)).lower())

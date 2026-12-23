@@ -14,6 +14,21 @@ namespace tonkori::llm::exam
         return v[v.size() / 2];
     }
 
+    bool inTheManual (Librarian& l, const Question& q, const Cancelled& cancelled)
+    {
+        for (auto& i : l.manuals.items())
+        {
+            if (i.program != q.program || i.problem.isNotEmpty()) continue;
+            for (auto& a : q.accept)
+            {
+                juce::String why;
+                for (auto& f : l.reader.find ("manuals", a.joinIntoString (" "), 12, why, cancelled, i.file)) if (holds (f.heading + ". " + f.text, a)) return true;
+                if (why.isNotEmpty()) return true;                   // it could not be looked for: asked, as any other
+            }
+        }
+        return false;
+    }
+
     static int wordsIn (const juce::String& s) { juce::StringArray w; w.addTokens (s, " \t\r\n", ""); w.removeEmptyStrings(); return w.size(); }
 
     Result sit (std::shared_ptr<Service> service, std::shared_ptr<Librarian> library, const Model& model, Desk* desk, const Options& options, const Result& soFar, const Cancelled& cancelled,
@@ -52,14 +67,16 @@ namespace tonkori::llm::exam
         {
             std::vector<Question> questions;
             for (auto& q : p.world) if (q.kind != "software") questions.push_back (q);
-            juce::StringArray programs;
+            juce::StringArray programs, left;
             for (auto& q : softwareFor (p, [&] (const juce::String& program) { if (library == nullptr) return false; for (auto& i : library->manuals.items()) if (i.program == program && i.problem.isEmpty()) return true; return false; }))
             {
+                if (! q.absent && ! q.none && ! inTheManual (*library, q, cancelled)) { left.addIfNotAlreadyThere (q.program); continue; }
                 questions.push_back (q);
                 if (! q.absent) programs.addIfNotAlreadyThere (q.program);
             }
             r.notes.add (programs.isEmpty() ? juce::String ("Software: no manual is on the shelf, so three questions alone were asked, whose answers have to be marked as from memory.")
                                             : "Software was asked where the manual is on the shelf: " + programs.joinIntoString (", ") + "; and three questions on programs whose manual is not.");
+            if (! left.isEmpty()) r.notes.add ("Not every question on " + left.joinIntoString (", ") + " was asked: the manual here does not have the answer in the words that the exam looks for.");
             if (! shelves) r.notes.add ("The library was empty: every general question was answered from memory.");
             if (options.atMost > 0)
             {

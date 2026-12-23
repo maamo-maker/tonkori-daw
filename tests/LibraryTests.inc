@@ -4,6 +4,8 @@
 // (Group 208 is another pull request's, so the whole library is in this one.)
 #pragma once
 
+#include "llm/exam/Sitting.h"
+
 #include <iostream>
 #include <csignal>
 #include <sys/resource.h>
@@ -734,6 +736,13 @@ namespace librarytest
             check (! o.looked.sources.empty() && o.looked.sources[0].text.contains ("Warp stretches") && o.looked.notice == "This manual is for Birch Live 9; this Mac has 10.1.", "Manuals: the same thing under another program's name for it, and the older manual pointed out (" + given (o) + "; " + o.looked.notice + ")");
             o = t->ask ("What is a playlist in Dogwood?");
             check (o.looked.sources.empty() && o.notChecked() && o.looked.notice.startsWith ("There is no manual of Dogwood"), "Manuals: a program with none is answered from memory, marked, and it says so (" + o.looked.notice + ")");
+            // the exam (stage 4) asks about a program only what this copy of its manual answers
+            {
+                namespace ex = tonkori::llm::exam;
+                auto about = [] (const char* program, const char* answer) { ex::Question x; x.kind = "software"; x.program = program; x.accept = { { "nowhere to be found" }, { answer } }; return x; };
+                check (ex::inTheManual (*d.library, about ("Birch Live", "Warp")) && ! ex::inTheManual (*d.library, about ("Birch Live", "Elastic Audio")) && ! ex::inTheManual (*d.library, about ("Dogwood", "Warp")),
+                       "Manuals: the exam looks its own answer up in this copy first, and leaves out what it does not have");
+            }
             // by meaning: none of the page's words are in the question
             const auto q = d.library->meaning.ofQuestion ("tempo", {});
             const auto near = d.library->meaning.nearest ("manuals", q, 3);

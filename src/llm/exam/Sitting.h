@@ -38,6 +38,10 @@ namespace tonkori::llm::exam
     Result sit (std::shared_ptr<Service>, std::shared_ptr<Librarian>, const Model&, Desk*, const Options&, const Result& soFar, const Cancelled&, const std::function<void (const Progress&)>&,
                 const std::function<void (const Result&)>& keep, const Say&, juce::String& problem);
 
+    /** Is the answer to a question on a program, in the words that are looked for, on a page of the owner's own copy of its manual? One
+        that is not is left out: an edition that calls the thing something else would mark a model wrong for reading it. */
+    bool inTheManual (Librarian&, const Question&, const Cancelled& = {});
+
     /** How a general question is put: a short answer can be marked, an essay cannot. */
     juce::String asked (const Question&);
 

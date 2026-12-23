@@ -27,7 +27,6 @@ In Local, Tonkori LLM can now change the session, always with a plan first. An e
 ## Fixed
 
 - The small search model's program went on using the folder it had when Tonkori was opened, after another was chosen.
-- While a plan of Tonkori LLM's was shown, it said "Claude wants to:".
 
 ## Not as the plan has it
 
@@ -40,4 +39,4 @@ In Local, Tonkori LLM can now change the session, always with a plan first. An e
 
 ## Licences
 
-No new part was added. The exam's questions were written for this project; each names the page or the manual that its answer is in, and none is from a book's or a site's own test.
+No new part was added. The exam's questions were written for this project; each names the page or the manual that its answer is in, and a question on a program is asked only when your copy of its manual has the answer, and none is from a book's or a site's own test.

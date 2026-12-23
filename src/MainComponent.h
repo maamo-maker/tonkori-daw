@@ -109,6 +109,7 @@ using namespace tracktion::literals;
 class MainComponent;
 class Robot;
 namespace tonkori::testing { std::unique_ptr<RobotBase> makeRobot (MainComponent&); }
+namespace tonkori::ui { class LlmExamPanel; }
 
 namespace tonkori
 {
