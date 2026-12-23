@@ -34,6 +34,10 @@ namespace tonkori::llm
     /** "52.7 GB", "76 MB". */
     inline juce::String sizeWords (juce::int64 bytes) { return bytes >= 1000000000 ? gigabytes (bytes) : juce::String (juce::jmax ((juce::int64) 1, (bytes + 500000) / 1000000)) + " MB"; }
 
+    /** How a shelf is read into its index. Raised when that changes: an index made before is made again from its file.
+        2, the scores: the keys of an analysis in words, and a signature that says neither major nor minor. */
+    inline int readingNow (const juce::String& shelf) { return shelf == "songs" || shelf == "quartets" || shelf == "analyses" ? 2 : 1; }
+
     class Shelves
     {
     public:

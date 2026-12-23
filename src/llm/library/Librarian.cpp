@@ -138,8 +138,37 @@ namespace tonkori::llm
         if (! which.empty())
             if (const auto n = const_cast<Meaning&> (meaning).of (texts, cancelled); n.size() == which.size())
                 for (size_t i = 0; i < which.size(); ++i) all[which[i]].alike = Meaning::alike (q, n[i]);
-        for (auto& c : all) if (c.alike >= 0) c.score = 0.35 * c.words + 0.65 * juce::jlimit (0.0, 1.0, (c.alike - 0.25) / 0.5);
+        for (auto& c : all) c.score = scoreOf (c.words, c.alike);
         std::stable_sort (all.begin(), all.end(), [] (auto& a, auto& b) { return a.score > b.score; });
+    }
+
+    double Librarian::scoreOf (double words, double alike) { return alike < 0 ? words : 0.5 * words + 0.5 * juce::jlimit (0.0, 1.0, (alike - 0.45) / 0.35); }
+
+    bool Librarian::worthGiving (double words, double alike)
+    {
+        if (alike < 0) return words >= 0.5;
+        // the fewer of the words it has, the nearer it has to be: 0.74 with none of them, 0.6 with three in ten, 0.4 with half
+        return alike >= (words >= 0.5 ? 0.4 : words >= 0.3 ? 0.9 - words : 0.74 - words * 0.14 / 0.3);
+    }
+
+    /** A score, a solo, an analysis: what is found by words is its first lines, who plays and in what key. What is asked for is mostly
+        the music. The best of each such shelf comes with its beginning, and with the bars that were found when they are further on. */
+    void Librarian::withItsNotes (Looked& l, const Cancelled& cancelled)
+    {
+        std::set<juce::String> done;
+        for (auto& s : l.sources)
+        {
+            if (cancelled && cancelled()) return;
+            const auto& i = s.found.index;
+            if (s.isNote || (i != "solos" && i != "analyses" && i != "songs" && i != "quartets") || ! done.insert (i).second) continue;
+            juce::String title, why;
+            auto whole = reader.wholePage (s.found, title, why).replace (text::headingMark, "").trim();
+            if (why.isNotEmpty() || whole.length() <= s.text.length()) continue;
+            constexpr int beginning = 4200;
+            const bool all = whole.length() <= beginning;
+            const auto from = all ? whole : whole.substring (0, beginning).upToLastOccurrenceOf (" ", false, false) + " ...";
+            s.text = from.contains (s.text.substring (0, 60)) ? from : from + "\n\n" + (s.found.heading.isNotEmpty() ? s.found.heading + ": " : juce::String()) + s.text;
+        }
     }
 
     //==============================================================================
@@ -169,7 +198,7 @@ namespace tonkori::llm
                 "about: " + juce::String (sessionOpen ? "\"session\" when it is about the session open in the DAW now (its tracks, clips, levels, plug-ins, routing, sound) or asks for something to be done there; " : "")
                 + "\"software\" for how something is done in a program; \"music\" for theory, works, composers, orchestration, harmony, history of music; \"sound\" for recording, mixing, acoustics, equipment; \"film\" for film and picture; "
                   "\"facts\" for any other thing that can be looked up; \"none\" when nothing needs looking up: a greeting, arithmetic, writing or translating a text, an opinion, or what was already said.\n"
-                  "english: the search in English, two to six words that the page with the answer would have: names, titles, terms; not the question's small words. french: the same in French. other: another way to ask it, with other terms; empty if there is none. "
+                  "english: the search in English, two to six words that the page with the answer would have: names, titles, terms; not the question's small words. french: the same in French, but a title or a name stays as its author wrote it. other: another way to ask it, with other terms; empty if there is none. "
                   "With \"session\" or \"none\", leave all three empty. What the question leaves unsaid (\"it\", \"he\") is in what was said before: write the name.";
             const auto plan = ask ? ask (instructions, (before.isNotEmpty() ? "Said before:\n" + before + "\n\n" : juce::String()) + "The question:\n" + question, schema) : juce::var();
             l.about = plan["about"].toString();
@@ -287,13 +316,12 @@ namespace tonkori::llm
         for (auto& s : l.sources) letters += s.text.length();
         std::map<juce::String, int> ofPage;
         std::set<juce::String> texts;
-        const double top = all.empty() ? 0.0 : all[0].score;
+        double top = 0;                                              // the best of those that are worth giving at all
+        for (auto& c : all) if (worthGiving (c.words, c.alike)) top = juce::jmax (top, c.score);
         int given = 0;
         for (auto& c : all)
         {
-            // half of what was asked for is in it, or it means the same; and it is not far behind the best
-            const bool good = c.alike >= 0 ? c.alike >= 0.45 || (c.words >= 0.75 && c.alike >= 0.3) : c.words >= 0.5;
-            if (! good || c.score < top * 0.55) continue;
+            if (! worthGiving (c.words, c.alike) || c.score < top * fallsBehind) continue;
             if (given >= mostPassages) break;
             const auto page = c.f.file + c.f.index + "|" + c.f.path + c.f.doc + "|" + juce::String (c.f.page);
             if (letters + c.f.text.length() > mostLetters || ofPage[page] >= mostOfOnePage || ! texts.insert (c.f.text).second) continue;
@@ -303,6 +331,7 @@ namespace tonkori::llm
             l.sources.push_back (std::move (s));
         }
         for (size_t i = 0; i < l.sources.size(); ++i) l.sources[i].number = (int) i + 1;
+        withItsNotes (l, cancelled);
         l.notice = l.notice.trim();
         l.searchSeconds = seconds() - start;
         return l;
@@ -334,10 +363,13 @@ namespace tonkori::llm
         }
         s << "The question: " << question << "\n\n";
         if (pages || notes)
-            s << "Answer from " << (pages ? "the passages" : "the notes") << " that answer it, and put the number of each one you use in brackets right after what came from it, like [1]. Leave out those that do not answer it. "
-                 "If they do not answer it, say so, then answer from what you know and say that it is from memory. ";
+            s << "Answer the question itself, in your own words, from " << (pages ? "the passages" : "the notes") << " that answer it. Put the number of each one you use in brackets right after the sentence that came from it, like [1]. "
+                 "Leave out those that do not answer it. Do not speak of the passages, the library or how you were given them. "
+                 "If they do not answer it, say in one sentence that the library has nothing on it. ";
         else if (l.searched)
-            s << "The library was searched and nothing in it answers this. Say so in a few words, then say what you know, from memory, and how sure you are. ";
+            s << "The library was searched and nothing in it answers this. Say so in one sentence. ";
+        if (pages || notes || l.searched)
+            s << "Do not then give a name, a date, a number or a title from memory: a wrong one is worse than none. How a thing works, or what is generally done, you may explain from what you know, in a paragraph that begins with \"From memory:\". ";
         s << (l.language == "fr" ? "Answer in French." : l.language == "en" ? "Answer in English." : "Answer in the language of the question.");
         return s;
     }
