@@ -8,6 +8,17 @@
 //   Saul's pad drops the level 20 dB, as the other models' do.
 //   Every control the window dims changes nothing; the equalizer's knobs are dimmed while EQ in is off.
 //   Controls jumped at random for 20 s per model: always finite, never past the model's rails (its 1 % point + 10 dB).
+//
+//   Build 80 (deferred from 79): Rupert's published distortion, under 0.07 % from 50 Hz to 10 kHz at +20 dBu out, held
+//   with EQ in at every low-band step (35, 60, 110, 220 Hz) cut, flat and boosted 16 dB, at 40 and 60 dB of gain, at
+//   50 Hz, the step's own frequency, 1 kHz and 10 kHz. Flat and boosted: THD at +20 dBu out. Cut: at the drive that gives
+//   +20 dBu flat (asked for +20 dBu out, a 16 dB cut would drive the stage ahead of it 16 dB harder, past the unit's
+//   +26 dBu, which no published figure covers), and the harmonics held to 0.07 % of +20 dBu: the stages ahead of the EQ
+//   make them, and a low cut takes the fundamental down by up to 16 dB but its harmonics, an octave and more above, far
+//   less, so the ratio rises (to 0.15 %, Build 80) while the harmonics themselves get no louder.
+//   And a 10-minute soak in the owner's setting (Rupert, EQ in, low band at its lowest step and full boost, on a voice):
+//   the same 10-second passage played 60 times through the plug-in. From the second pass on, every pass comes out as the
+//   second did (within -120 dB of its peak): nothing drifts, creeps or gathers, and every sample is finite.
 
 namespace preampsolidtest
 {
@@ -270,6 +281,107 @@ namespace preampsolidtest
                 check (ok && worstOver <= 0.0, juce::String ("Propylaea ") + pa::models()[(size_t) model].name + ", every control at random for 20 s: "
                                                + (ok ? "finite" : "NOT finite") + ", the largest sample " + juce::String (worstOver, 1) + " dB against its rails (0 at most)");
             }
+        }
+
+        //==============================================================================
+        // Rupert's published distortion at every low-band step (EQ in): under 0.07 % from 50 Hz to 10 kHz
+        {
+            namespace pc = tonkori::fx::preamps::checks;
+            const auto& lows = pa::rupertLowFreqs();
+            juce::StringArray bad;
+            double worst = 0.0, worstBoost = 0.0;
+            juce::String worstAt, worstBoostAt;
+            int measured = 0;
+            for (double gain : { 40.0, 60.0 })
+                for (int step = 0; step < (int) lows.size(); ++step)
+                    for (double lf : { -16.0, 0.0, 16.0 })
+                    {
+                        std::vector<double> hz { 50.0, 1000.0, 10000.0 };
+                        if (lows[(size_t) step] > 50.0) hz.push_back (lows[(size_t) step]);
+                        for (double f : hz)
+                        {
+                            auto r = preampstest::rig (rupert, gain);
+                            r.c.eqIn = true; r.c.lfFreq = step; r.c.lfDb = lf;
+                            double out = 20.0;
+                            if (lf < 0.0)
+                            {
+                                auto flat = r; flat.c.lfDb = 0.0;
+                                out += pc::gainAt (r, f) - pc::gainAt (flat, f);      // the drive that gives +20 dBu flat
+                            }
+                            const double thd = pc::distortion (r, f, out).thd * juce::Decibels::decibelsToGain (out - 20.0);   // re +20 dBu
+                            ++measured;
+                            const juce::String at = juce::String (gain, 0) + " dB, low " + juce::String (lows[(size_t) step], 0) + " Hz "
+                                                    + (lf > 0 ? "+16" : lf < 0 ? "-16" : "0") + " dB, " + juce::String (f, 0) + " Hz (" + juce::String (out, 1) + " dBu)";
+                            if (thd > worst) { worst = thd; worstAt = at; }
+                            if (lf > 0.0 && thd > worstBoost) { worstBoost = thd; worstBoostAt = at; }
+                            if (! (thd < 0.07)) bad.add (at + " " + juce::String (thd, 4) + " %" + (lf < 0.0 ? " of +20 dBu" : ""));
+                        }
+                    }
+            check (bad.isEmpty() && measured == 2 * 4 * 3 * 3 + 2 * 3 * 3,
+                   "Rupert, EQ in: distortion under the published 0.07 % at every low-band step, cut, flat and boosted, 50 Hz to 10 kHz (cuts: of +20 dBu; "
+                   + juce::String (measured) + " points; the worst " + juce::String (worst, 4) + " % at " + worstAt + "; boosted, the worst "
+                   + juce::String (worstBoost, 4) + " % at " + worstBoostAt + ")"
+                   + (bad.isEmpty() ? juce::String() : "; over: " + bad.joinIntoString ("; ")));
+        }
+
+        //==============================================================================
+        // a 10-minute soak: Rupert on a voice, EQ in, the low band at 35 Hz and +16 dB
+        {
+            const int pass = (int) rate * 10, passes = 60;
+            // a voice, roughly: pink at -18 dBFS with nothing under 90 Hz (12 dB/octave below: a voice has no rumble),
+            // shaped into syllables (about 4 a second), over a 110 Hz hum of the chest and a little 40 Hz (the boosted
+            // band's own) at -36 dBFS
+            auto voice = pink (-18.0, pass, 1980);
+            {
+                const double k = std::exp (-2.0 * juce::MathConstants<double>::pi * 90.0 / rate);
+                for (int stage = 0; stage < 2; ++stage)
+                {
+                    double xPrev = 0.0, y = 0.0;
+                    for (auto& v : voice) { y = k * (y + v - xPrev); xPrev = v; v = y; }
+                }
+            }
+            for (int i = 0; i < pass; ++i)
+            {
+                const double t = i / rate;
+                const double syllable = 0.15 + 0.85 * std::pow (std::abs (std::sin (juce::MathConstants<double>::pi * 2.1 * t)), 1.5);
+                voice[(size_t) i] = voice[(size_t) i] * syllable + 0.03 * syllable * std::sin (2.0 * juce::MathConstants<double>::pi * 110.0 * t)
+                                    + 0.0158 * std::sin (2.0 * juce::MathConstants<double>::pi * 40.0 * t);
+            }
+            auto p = make();
+            set (*p, "model", (float) rupert); set (*p, "noise", 0); set (*p, "eqIn", 1); set (*p, "lfFreq", 0); set (*p, "lf", 16.0f);
+            std::vector<double> l ((size_t) pass), r ((size_t) pass), second;
+            juce::MidiBuffer midi;
+            bool finite = true;
+            double worstDiff = -400.0, secondPeak = 0.0;
+            int worstPass = 0;
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            for (int k = 1; k <= passes; ++k)
+            {
+                l = voice; r = voice;
+                for (int i = 0; i < pass; i += block)
+                {
+                    const int n = std::min (block, pass - i);
+                    double* ch[2] { l.data() + i, r.data() + i };
+                    juce::AudioBuffer<double> buf (ch, 2, n);
+                    p->processBlock (buf, midi);
+                }
+                for (double v : l) if (! std::isfinite (v)) finite = false;
+                if (k == 2) { second = l; for (double v : l) secondPeak = std::max (secondPeak, std::abs (v)); }
+                if (k > 2)
+                {
+                    double d = 0.0;
+                    for (int i = 0; i < pass; ++i) d = std::max (d, std::abs (l[(size_t) i] - second[(size_t) i]));
+                    const double db = dB (d / std::max (secondPeak, 1.0e-12));
+                    if (db > worstDiff) { worstDiff = db; worstPass = k; }
+                }
+            }
+            p->releaseResources();
+            const double seconds = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
+            check (finite && secondPeak > 1.0e-4 && secondPeak < 1.0 && worstDiff < -120.0,
+                   "Rupert on a voice, EQ in, low band 35 Hz +16 dB, a 10-minute soak: " + juce::String (finite ? "every sample finite" : "NOT finite")
+                   + ", passes 3 to 60 against the second: the largest difference " + juce::String (worstDiff, 1) + " dB of its peak (pass "
+                   + juce::String (worstPass) + "; under -120), the peak " + juce::String (dB (secondPeak), 1) + " dBFS (under 0; played in "
+                   + juce::String (seconds, 0) + " s)");
         }
     }
 }

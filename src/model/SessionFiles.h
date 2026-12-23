@@ -30,6 +30,15 @@ namespace tonkori::session
     inline juce::String openPattern() { return "*.tki;*.tracktionedit"; }
     inline bool isSessionFile (const juce::File& f) { return f.hasFileExtension ("tki") || f.hasFileExtension ("tracktionedit"); }
 
+    /** How many undo steps a session keeps (the owner's choice, 22 Dec 2026; the engine's own default is 30). */
+    constexpr int undoSteps = 200;
+
+    /** Sets a session's undo depth: past 1,000 units a step the oldest steps go, down to undoSteps (group 223). */
+    inline void keepUndoSteps (te::Edit& edit)
+    {
+        edit.getUndoManager().setMaxNumberOfStoredUnits (1000 * undoSteps, undoSteps);
+    }
+
     /** The most recently saved session in a folder (either extension), or none. */
     inline juce::File newestIn (const juce::File& dir)
     {

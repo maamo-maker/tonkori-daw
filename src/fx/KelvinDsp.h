@@ -192,7 +192,7 @@ namespace tonkori::fx::kelvin
             mask = n - 1;
             pos = 0;
         }
-        void clear() { std::fill (buf.begin(), buf.end(), 0.0); }
+        void clear() { std::fill (buf.begin(), buf.end(), 0.0); pos = 0; }   // the write position too, as prepare() leaves it: a reset line reads as a fresh one, bit for bit
         inline void push (double x) { pos = (pos + 1) & mask; buf[(size_t) pos] = x; }
         inline double at (int d) const { return buf[(size_t) ((pos - d) & mask)]; }
         /** d samples back from the last push (d >= 1 reads before it; d = 0 is the last push). */
