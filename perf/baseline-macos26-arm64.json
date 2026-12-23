@@ -1,0 +1,9 @@
+{
+ "platform": "macos26-arm64",
+ "build": "runs 51182834848, 51230349546 and 51257988331",
+ "runs": 3,
+ "figures": {
+  "open the 128-track session 3 times": 18.395,
+  "render 3 s of 128 tracks": 40.459
+ }
+}
