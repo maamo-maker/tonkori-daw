@@ -80,6 +80,7 @@ namespace tonkori::fx
             }
 
             void prepare (double r, int, int) override { fs = r; phase = 0; sampleCount = 0; }
+            void resetState() override { phase = 0; sampleCount = 0; }      // the engine's reset (group 224)
 
             bool processesInDouble() const override { return true; }      // main line, 16 Dec: rendered in 64-bit
             void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
@@ -186,6 +187,16 @@ namespace tonkori::fx
                 rng.setSeed (1234);
                 scratch.resize (8192);
                 ltcScratch.resize (8192);
+            }
+
+            /** The running state prepare sets, nothing allocated (the engine's reset, group 224). */
+            void resetState() override
+            {
+                phase = 0; sweepPos = 0;
+                pink.fill (0.0);
+                ltcEnc.prepare (fs);           // its smoothing only: nothing allocated
+                rng.setSeed (1234);
+                haveSpare = false; spare = 0;
             }
 
             bool processesInDouble() const override { return true; }      // main line, 16 Dec: rendered in 64-bit

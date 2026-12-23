@@ -114,7 +114,14 @@ namespace tonkori::fx
                 pre.setSize (ch, maxBlock);
             }
 
-            void resetState() override { eq.reset(); }
+            /** The running state prepare sets, nothing allocated (the engine's reset, group 224). */
+            void resetState() override
+            {
+                eq.reset();
+                for (auto& b : ball) b = {};
+                keyF.runner.reset();
+                autoGain.reset();
+            }
 
             bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
             void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) override   { run (io, key); }
