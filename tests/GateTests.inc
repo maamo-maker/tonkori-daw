@@ -245,6 +245,25 @@ namespace gatetest
             int cuts = 0;
             const auto before2 = server.ranges().size();
             const auto cut = net::fetch (w, [&] (const net::Progress& p) { if (p.done >= 700000 && cuts++ == 0) server.cutAfter = 100000; return true; });
+            // cut before the first byte came, though the server had answered (a Mac's system throws away what was on its way when
+            // a line is cut: run 51385211048): that is a line to try again, not an address where nobody is
+            {
+                net::StandIns si;
+                int opened = 0;
+                si.open = [&] (const juce::URL&, const juce::URL::InputStreamOptions& o) -> std::unique_ptr<juce::InputStream>
+                {
+                    if (auto* st = o.getStatusCode()) *st = 200;
+                    struct Nothing : juce::MemoryInputStream { using juce::MemoryInputStream::MemoryInputStream; juce::int64 getTotalLength() override { return 1000000; } int read (void*, int) override { return 0; } };
+                    if (++opened <= 2) return std::make_unique<Nothing> ("", 0, true);
+                    return std::make_unique<juce::MemoryInputStream> (server.file, true);
+                };
+                net::setStandIns (si);
+                auto w2 = w; w2.to = w.to.getSiblingFile ("cut-at-once.gguf");
+                const auto atOnce = net::fetch (w2, {});
+                net::setStandIns ({});
+                check (atOnce.isEmpty() && opened == 3 && w2.to.getSize() == w.bytes, "Download: the line cut before its first byte, twice, it goes on too (" + juce::String (opened) + " connections) " + atOnce);
+                w2.to.deleteFile();
+            }
             check (cut.isEmpty() && same() && server.ranges().size() - before2 >= 2, "Download: the line cut in the middle, it goes on by itself (" + juce::String (server.ranges().size() - before2) + " connections) " + cut);
             w.to.deleteFile();
 
