@@ -79,7 +79,7 @@ namespace tonkori::fx::space
             mask = n - 1;
             pos = 0;
         }
-        void clear() { std::fill (buf.begin(), buf.end(), 0.0); }
+        void clear() { std::fill (buf.begin(), buf.end(), 0.0); pos = 0; }   // the write position too, as prepare() leaves it: a reset line reads as a fresh one, bit for bit
         void push (double x) { pos = (pos + 1) & mask; buf[(size_t) pos] = x; }
         double at (int d) const { return buf[(size_t) ((pos - d) & mask)]; }
         double read (double d) const
@@ -131,7 +131,6 @@ namespace tonkori::fx::space
             pre.prepare ((int) (rate * 0.52) + 8);
             sidePre.prepare ((int) (rate * 0.52) + 8);
             for (auto& e : earlyLine) e.prepare ((int) (rate * 0.1 * 2.6) + 8);
-            for (int i = 0; i < N; ++i) phase[(size_t) i] = 2 * pi * i / N;
             reset();
             applied = Params();
             applied.size = -1;          // forces set() to compute
@@ -139,6 +138,7 @@ namespace tonkori::fx::space
 
         void reset()
         {
+            for (int i = 0; i < N; ++i) phase[(size_t) i] = 2 * pi * i / N;     // the lines' modulation from the start too (group 224)
             for (auto& l : lines) l.clear();
             for (auto& c : input) for (auto& a : c) a.line.clear();
             pre.clear();

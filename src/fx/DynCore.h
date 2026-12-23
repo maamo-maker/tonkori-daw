@@ -39,6 +39,7 @@ namespace tonkori::fx
         double inMs = 0, outMs = 0, coef = 0, gainDb = 0;
 
         void prepare (double rate) { coef = dsp::coefFor (3000.0, rate); inMs = outMs = 0; gainDb = 0; }
+        void reset() noexcept { inMs = outMs = 0; gainDb = 0; }      // as just prepared (group 224)
 
         /** Feed one frame's mean squares (before the makeup is applied); returns the makeup (linear). */
         inline double step (double inSq, double outSq) noexcept
