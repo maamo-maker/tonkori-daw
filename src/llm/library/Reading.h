@@ -37,6 +37,8 @@ namespace tonkori::llm
     Book readWebPage (const juce::String& html, const juce::String& title);
     Book readEpub (const juce::File&, const ReadingOptions&);
     Book readZip (const juce::File&, const ReadingOptions&);         // an EPUB in it, or web pages: how some open manuals come
+    /** The keys of an analysis in words: "d:" is "D minor:", "b-:" is "B flat minor:". */
+    juce::String keysInWords (const juce::String& romanText);
     Book readScore (const juce::String& musicXml, const juce::String& title);
     Book readMidi (const juce::File&);
     Book readPdf (const juce::File&, const ReadingOptions&);         // the system's PDF reader and, for pictures, its text recognition (ReadPdf.mm)

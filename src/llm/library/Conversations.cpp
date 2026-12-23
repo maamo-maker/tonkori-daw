@@ -44,10 +44,8 @@ namespace tonkori::llm
         Exchanged e;
         e.question = question; e.who = who; e.answer = answer.trim(); e.notice = l.notice; e.problem = problem; e.when = juce::Time::getCurrentTime();
         e.notChecked = notChecked; e.nothingFound = l.nothingFound();
-        // those it names; when it names none, those it was given
-        bool any = false;
-        for (auto& s : l.sources) any = any || s.cited;
-        for (auto& s : l.sources) if (! any || s.cited || s.isNote) e.sources.push_back (s);
+        // those it names: a page that it was given and does not name says nothing of the answer
+        for (auto& s : l.sources) if (s.cited || s.isNote) e.sources.push_back (s);
         for (auto& m : marks) e.marks.addIfNotAlreadyThere (juce::String::fromUTF8 (m.text.c_str()));
         return e;
     }

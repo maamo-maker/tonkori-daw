@@ -32,6 +32,7 @@ namespace llmtest
         const auto named = juce::SystemStats::getEnvironmentVariable ("TONKORI_LLM_HELPER", {});
         const juce::File program (named.isNotEmpty() ? named : juce::String (TONKORI_SOURCE_DIR) + "/llm-helper/Tonkori LLM");
         if (! program.existsAsFile()) return "  (no helper here: the exam was not tried with a model)";
+        const bool whole = juce::SystemStats::getEnvironmentVariable ("TONKORI_EXAM", {}) == "desk";
         Rig r (dir, "exam-engine");
         const llm::Model* known = nullptr;
         for (auto& x : llm::models()) if (x.file == file.getFileName()) known = &x;
@@ -43,7 +44,6 @@ namespace llmtest
         if (whole) h.silentMs = 900000;                              // a processor without a graphics part reads slowly
         auto service = std::make_shared<llm::Service> (*r.props, h, std::vector<llm::Model> { m });
         auto d = examDesk.desk();
-        const bool whole = juce::SystemStats::getEnvironmentVariable ("TONKORI_EXAM", {}) == "desk";
         ex::Options o; o.atMost = whole ? 0 : 5; o.world = ! whole; o.withoutLibrary = false; o.ear = false;
         juce::String problem;
         const auto began = juce::Time::getMillisecondCounterHiRes();

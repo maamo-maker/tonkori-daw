@@ -84,6 +84,13 @@ namespace tonkori::llm
         /** The notes alone, for a question the shelves are not asked about. */
         std::vector<Source> notesFor (const juce::String& question, const Cancelled&);
 
+        // what is worth giving to the model, by the figures of real questions (docs/RELEASE-NOTES-LIBRARY.md; LibraryTests.inc, realAnswerTests)
+        /** Words: the share of the search's words that a passage has. Alike: how near in meaning; below 0: not known. The search model finds
+            any two texts on music somewhat alike, 0.55 to 0.68, so that alone says nothing. */
+        static bool worthGiving (double words, double alike);
+        static double scoreOf (double words, double alike);
+        static constexpr double fallsBehind = 0.7;                   // of the best one's score: further behind, it is left out
+
         /** What goes with the question: the notes and the passages, as data, and how to use them. */
         static juce::String withQuestion (const Looked&, const juce::String& question);
         /** Step 6: marks the sources the answer names, and finds what is not in any of them. */
@@ -108,6 +115,7 @@ namespace tonkori::llm
         mutable juce::uint32 lookedForPrograms = 0;
 
         struct Candidate { Found f; double words = 0, alike = -1, score = 0; };
+        void withItsNotes (Looked&, const Cancelled&);
         void rank (std::vector<Candidate>&, const juce::StringArray& searches, const juce::StringArray& otherNames, const Meaning::Numbers& question, const Cancelled&) const;
         juce::String shelfWords (const Found&) const;
         JUCE_DECLARE_NON_COPYABLE (Librarian)

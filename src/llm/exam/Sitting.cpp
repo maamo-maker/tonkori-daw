@@ -225,6 +225,19 @@ namespace tonkori::llm::exam
         return {};
     }
 
+    Result Shelf::toGoOnFrom (const juce::String& sha256, const Options& o) const
+    {
+        if (auto stopped = newest (sha256, false)) if (const auto done = newest (sha256); ! done || done->when < stopped->when) return *stopped;
+        if (auto done = newest (sha256))
+        {
+            const auto v = verdict (*done);
+            bool heard = false;
+            for (auto& i : done->items) heard = heard || i.half == Half::ear;
+            if ((o.desk && ! v.deskAsked) || (o.world && ! v.worldAsked) || (o.ear && ! heard)) return *done;
+        }
+        return {};
+    }
+
     std::vector<Question> Shelf::own() const
     {
         std::vector<Question> out;

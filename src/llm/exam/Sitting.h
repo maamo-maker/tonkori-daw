@@ -55,6 +55,8 @@ namespace tonkori::llm::exam
         void keep (const Result&) const;
         /** The newest finished one of a model's, by its file's SHA-256; and the newest one not finished. */
         std::optional<Result> newest (const juce::String& sha256, bool finished = true) const;
+        /** What a sitting goes on from: the one that was stopped; or a finished one that a part now asked for was left out of; else nothing. */
+        Result toGoOnFrom (const juce::String& sha256, const Options&) const;
         std::vector<Result> all() const;                                         // the oldest first
         juce::File report (const Result&) const;
 
