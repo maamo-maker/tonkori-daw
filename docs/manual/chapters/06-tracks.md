@@ -1,0 +1,106 @@
+# Tracks, groups and folders
+
+There is one kind of track, as in Reaper. What it holds and where it sends its sound decide what it is: an audio track, an instrument, a bus, a group. A session holds up to 4,096 tracks.
+
+## Make tracks
+
+| To | Choose |
+|---|---|
+| Add an audio track | {{Track > Insert Audio Track}} [[Cmd T]] |
+| Add an instrument track | {{Track > New Instrument Track...}}, then pick the instrument |
+| Add a MIDI track | {{Track > Insert MIDI Track}} [[Shift Cmd T]] |
+| Add a bus | {{Track > Insert Bus}} [[Opt Cmd T]] |
+
+An instrument track routes your MIDI inputs to its instrument. Drag a header to reorder tracks.
+
+| To | Keys |
+|---|---|
+| Arm the selected tracks | [[Shift C]] |
+| Solo the selected tracks | [[Shift S]] |
+| Activate or deactivate tracks 1 to 8 | [[F1]] to [[F8]] |
+| Delete a track | select its header, then [[Delete]] |
+| Duplicate a track | click its header, then [[Cmd D]] |
+
+Right-click a track and choose **Duplicate track...** to decide whether the copy takes the comment, the warp settings and the ARA editors with it. **Comment...** keeps a note with the track.
+
+## Group tracks
+
+Select tracks and choose {{Track > Group Tracks}} [[Cmd G]]. A group track appears above them and sums them through its own fader and plug-ins. Fold it to see one row with a summary of its tracks' clips. Groups nest, and you can drag tracks in and out. [[Shift Cmd G]] ungroups.
+
+## Folders
+
+A group track is a **routing folder**: its tracks play through it. A **basic folder** only holds, nests and folds tracks. Each track inside keeps its own output, the folder carries no audio and has no mixer strip, and its mute and solo act on the tracks inside.
+
+| To | Choose |
+|---|---|
+| Put the selected tracks in a basic folder | {{Track > Folder Tracks (Basic)}} [[Ctrl Opt Cmd G]] |
+| Make an empty folder | {{Track > New Basic Folder}} or {{Track > New Routing Folder}} |
+| Fold or unfold | {{Track > Fold / Unfold Group}} |
+
+## Mix groups and edit groups
+
+{{Track > New Mix/Edit Group from Selected Tracks...}} [[Opt Shift Cmd G]] links tracks without routing them anywhere.
+
+- **A mix group** links volume, mute, solo and record arm, at every button, key and control surface. Volume is relative: a fader moved by 3 dB moves the others by 3 dB. Mute safe and record safe still hold.
+- **An edit group** links selection. Selecting a member selects the others, and selecting a clip selects the clips lined up with it. Delete, Cut, nudges, fades and drags then act on all of them.
+
+{{Window > Groups...}} lists each group with its links to switch on and off. Right-click a group there to select its tracks, add the selected tracks or delete it. {{Track > Suspend All Groups}} lets each track move on its own until you turn it off again. Right-click a track and choose **Leave group** to take it out.
+
+## VCA faders
+
+{{Track > New VCA from Selected Tracks}} makes a VCA track. Its fader raises or lowers its tracks without moving their own faders, exactly in dB, in playback and in every render.
+
+- Its automation lane plays through its tracks.
+- Pre-fader sends are untouched. Post-fader sends follow.
+- Right-click the VCA and choose **Add the selected tracks to this VCA**. Right-click a track and choose **Leave** the VCA.
+- Deleting a VCA returns its tracks to their own level.
+
+## Pin and hide
+
+{{Track > Pin and Hide}} keeps long sessions in hand.
+
+- **Pinned** tracks stay at the top of the Edit window while the rest scrolls.
+- **Hidden** tracks leave the Edit and Mixer windows. They still play and record.
+- {{Window > Track List...}} [[Ctrl Opt Cmd T]] shows every track with Show and Pin.
+
+## Solo modes and safes
+
+{{Track > Solo Mode}} chooses how solo behaves.
+
+| Mode | What it does |
+|---|---|
+| Latching | Solos add up until you clear them |
+| Exclusive | A new solo clears the last |
+| Momentary | A track is soloed while you hold its button |
+| AFL | The main mix is left alone. The Solo Listen bus hears the track after its fader |
+| PFL | The same, before its fader |
+
+**Solo Listen Output...** chooses where the Solo Listen bus plays. Right-click a track and choose **Safe and lock** for solo safe, mute safe, record safe and a lock on its record arm.
+
+## Freeze
+
+Freezing takes a track's plug-ins off the processor. {{Track > Freeze Selected Tracks}} renders the track's plug-ins, up to its fader, once to a 32-bit float file and switches them off. The fader, pan and sends stay live.
+
+- Freeze is also on the track header, the mixer strip and in the Power window.
+- Editing the track's clips unfreezes it.
+- Cancel during the render leaves the track live.
+- A frozen track stays frozen across launches, and Undo unfreezes it.
+- Any track can be frozen, whatever its routing: one that feeds a headphone mix, one that plays to a bus. The headphone mix still hears it, and moving its fader does not change what the musician hears.
+
+## Commit
+
+{{Track > Commit Selected Tracks...}} renders each track as it plays, with clips, plug-ins, automation, fader and pan, onto a new track under it. The source is muted only if you tick **Mute Source**.
+
+## Track presets and chains
+
+{{Track > Presets}} saves and recalls a track's setup, and the whole mixer's. **Add Factory Chain...** puts one of 55 ready chains on a track. One of them, **Prooimion**, places a microphone and then its preamp in one slot. See [Microphones, preamps and originals](#collections).
+
+## Pan law
+
+{{Track > Pan Law}} sets the session's pan law: linear, the default, or a centre of −3, −4.5 or −6 dB. It applies to every track and bus, and to tracks added later. It is kept with the session and is one undo step. Linear keeps the unity path bit-exact.
+
+## Try it
+
+1. Select four drum tracks and press [[Cmd G]]. Fold the group.
+2. Select the group and two more tracks, and choose {{Track > New VCA from Selected Tracks}}.
+3. Lower the VCA by 6 dB. The tracks' own faders have not moved.

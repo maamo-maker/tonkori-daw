@@ -48,6 +48,10 @@ Two small engine patches live in `patches/`. The first lets each clip supply its
 
 Four sets: Ableton Live (the default), Pro Tools, Logic Pro and Pyramix. Switch in **Help → Shortcut Set** or **Tonkori DAW → Settings → Shortcuts**, where every key can also be changed. See [docs/SHORTCUTS.md](docs/SHORTCUTS.md).
 
+## User's manual
+
+The user's manual is in [docs/manual](docs/manual): 29 chapters as text files, with its menu and shortcut tables, its eight colour schemes and its measures generated from this source by `docs/manual/tools/build_ref.py`. The owner reads it as one published page that is updated in place; [docs/manual/UPDATING.md](docs/manual/UPDATING.md) says how.
+
 ## Plug-ins
 
 On first launch Tonkori scans every AU and VST3 on the Mac. Each plug-in is opened, prepared and run for one block by a separate helper process, the way Logic validates Audio Units, so a plug-in that crashes or hangs is listed as failed instead of taking Tonkori (or a session) down. Four helpers run at once.
