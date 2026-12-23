@@ -250,7 +250,7 @@ namespace tonkori::fx
                     g.setColour (col::line.withAlpha (0.5f));
                     g.drawHorizontalLine (juce::roundToInt (y (d)), r.getX(), r.getRight());
                     g.setColour (col::textFaint);
-                    g.drawText (rel ? juce::String (d - st.target, 0) : juce::String (d, 0), juce::Rectangle<float> (r.getX() + 3, y (d) - 11, 34, 10), juce::Justification::left);
+                    g.drawText (rel ? tonkori::numbers::whole (d - st.target) : tonkori::numbers::whole (d), juce::Rectangle<float> (r.getX() + 3, y (d) - 11, 34, 10), juce::Justification::left);
                 }
                 g.setColour (col::accent.withAlpha (0.8f));
                 g.drawHorizontalLine (juce::roundToInt (y (st.target)), r.getX(), r.getRight());

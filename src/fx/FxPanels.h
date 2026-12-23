@@ -276,7 +276,7 @@ namespace tonkori::fx::ui
                 g.setColour (col::textFaint);
                 g.drawText (names[b], cell.withHeight (11.0f).translated (0.0f, cell.getHeight() - 12.0f), juce::Justification::centred);
                 g.setColour (col::textDim);
-                g.drawText (juce::String (shown[(size_t) b], std::abs (hi - lo) > 50.0f ? 0 : 1) + unit, cell.withHeight (11.0f).translated (0.0f, 2.0f), juce::Justification::centred);
+                g.drawText (tonkori::numbers::fixed (shown[(size_t) b], std::abs (hi - lo) > 50.0f ? 0 : 1) + unit, cell.withHeight (11.0f).translated (0.0f, 2.0f), juce::Justification::centred);
             }
             for (int i = 1; i < 4; ++i) { g.setColour (col::line); g.fillRect (edges[i] - 0.5f, plot.getY(), 1.0f, plot.getHeight()); }
             if (style == Style::centred) { g.setColour (col::line.withAlpha (0.6f)); g.fillRect (plot.getX(), plot.getCentreY(), plot.getWidth(), 1.0f); }
@@ -442,19 +442,13 @@ namespace tonkori::fx::ui
         void place_ (Section& s, juce::Rectangle<int> area, const std::vector<juce::Component*>& items)
         {
             s.setBounds (area);
-            auto c = s.contentInParent();
-            float total = 0;
-            for (auto* x : items) total += cells (x);
-            if (total <= 0.0f) total = 1.0f;
-            const float unit = (float) c.getWidth() / total;
+            std::vector<juce::Component*> inRow;
             for (auto* x : items)
             {
-                if (isTitleSwitch (x)) { x->setBounds (area.getRight() - 8 - 40, area.getY() + 4, 40, 18); continue; }
-                auto cell = c.removeFromLeft (juce::roundToInt (unit * cells (x)));
-                if (dynamic_cast<juce::ComboBox*> (x) != nullptr) x->setBounds (cell.reduced (4, 0).withSizeKeepingCentre (cell.getWidth() - 8, 24));
-                else if (dynamic_cast<juce::TextButton*> (x) != nullptr) x->setBounds (cell.withSizeKeepingCentre (juce::jmin (cell.getWidth() - 8, 76), 24));
-                else x->setBounds (cell.withSizeKeepingCentre (juce::jmin (cell.getWidth(), knobW), juce::jmin (cell.getHeight(), knobH)));
+                if (isTitleSwitch (x)) x->setBounds (area.getRight() - 8 - 40, area.getY() + 4, 40, 18);
+                else inRow.push_back (x);
             }
+            if (! inRow.empty()) layoutCells (s.contentInParent(), inRow, { 1.7f, 0.9f, knobW, knobH, 24, 8, 76 });
         }
     };
 }

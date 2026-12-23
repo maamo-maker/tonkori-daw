@@ -385,6 +385,22 @@ namespace tonkori::fx::mics
         return n;
     }
 
+    /** Build 71: whether a control changes the sound with this model and pattern; the window dims the rest (the owner,
+        20 Dec: "some of the knobs are either not responsive or my ears are deaf"). Electronics: a valve, a FET or an
+        output transformer to drive. Level at the capsule: what drives them (against the published maximum SPL), and
+        where the self-noise sits. Self-noise: a published figure. Distance: proximity, which an omni pattern has
+        none of. The Reference model is flat: only Recorded with acts on it. */
+    inline bool controlLive (const Model& m, Pattern p, const juce::String& id)
+    {
+        const bool electronics = m.circuit == Circuit::tube || m.circuit == Circuit::fet || m.transformer;
+        if (m.isReference()) return id == "with" || id == "mic";
+        if (id == "elec")  return electronics;
+        if (id == "noise") return m.selfNoiseDbA > 0.0;
+        if (id == "spl")   return (electronics && m.maxSplDb > 0.0) || m.selfNoiseDbA > 0.0;
+        if (id == "dist")  return firstOrderA (p) < 1.0;
+        return true;
+    }
+
     inline int indexOf (const juce::String& id)
     {
         for (int i = 0; i < (int) models().size(); ++i) if (models()[(size_t) i].id == id) return i;

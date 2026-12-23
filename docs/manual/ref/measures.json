@@ -1,0 +1,49 @@
+{
+ "red": [
+  4,
+  6,
+  10,
+  16,
+  27,
+  43,
+  70,
+  113,
+  183,
+  296
+ ],
+ "blue": [
+  8,
+  13,
+  20,
+  33,
+  53,
+  86,
+  140,
+  226,
+  366
+ ],
+ "named": {
+  "gutter": 6,
+  "hit": 16,
+  "roof": 43,
+  "ribbon": 27,
+  "ruler": 53,
+  "plinth": 70,
+  "status": 27,
+  "header": 226,
+  "inspector": 296,
+  "strip": 86,
+  "stripNarrow": 70,
+  "master": 140,
+  "fader": 226,
+  "faderTall": 366,
+  "trackCompact": 33,
+  "track": 53,
+  "trackComfort": 86,
+  "trackFocus": 140,
+  "toolbarTop": 53,
+  "toolbarBottom": 33,
+  "33": 86,
+  "mixerDock": 296
+ }
+}

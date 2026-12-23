@@ -48,9 +48,9 @@ namespace tonkori::fx
                 l.add (floatParam ("scatter", "Scatter", { 0.0f, 100.0f, 0.1f }, 40.0f, pctText, "%"));
                 l.add (floatParam ("wind", "Wind", { 0.0f, 100.0f, 0.1f }, 30.0f, pctText, "%"));
                 l.add (floatParam ("attack", "Attack", juce::NormalisableRange<float> (1.0f, 2000.0f, 0.1f, 0.4f), 40.0f,
-                                   [] (float v, int) { return juce::String (v, 0) + " ms"; }, "ms"));
+                                   [] (float v, int) { return tonkori::numbers::upTo (v, 1) + " ms"; }, "ms"));
                 l.add (floatParam ("release", "Release", juce::NormalisableRange<float> (10.0f, 4000.0f, 0.1f, 0.4f), 400.0f,
-                                   [] (float v, int) { return juce::String (v, 0) + " ms"; }, "ms"));
+                                   [] (float v, int) { return tonkori::numbers::upTo (v, 1) + " ms"; }, "ms"));
                 l.add (boolParam ("startle", "Startle", false));
                 return l;
             }
@@ -205,7 +205,7 @@ namespace tonkori::fx
             g.setColour (col::text);
             g.setFont (tonkori::ui::fontMedium (14.0f));
             g.drawText (juce::String (juce::roundToInt (flockP->load())) + " tones a note, " + (pull > 99.5f ? juce::String ("gathered in unison")
-                                                                                                  : pull < 0.5f ? juce::String ("a cloud") : "Pull " + juce::String (pull, 0) + " %"),
+                                                                                                  : pull < 0.5f ? juce::String ("a cloud") : "Pull " + tonkori::numbers::whole (pull) + " %"),
                         juce::Rectangle<float> (r.getX(), r.getY(), r.getWidth() - 150.0f, 18.0f).toNearestInt(), juce::Justification::centredLeft);
             g.setColour (col::textDim);
             g.setFont (tonkori::ui::mono (11.0f));

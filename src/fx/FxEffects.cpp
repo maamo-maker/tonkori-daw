@@ -74,7 +74,7 @@ namespace tonkori::fx
                 curL = curR = -1;
             }
 
-            void resetState() override { line.clear(); }
+            void resetState() override { line.clear(); curL = curR = -1; }        // as prepare(): the delays start on their targets
 
             double timeMs (bool right)
             {
@@ -245,7 +245,7 @@ namespace tonkori::fx
                 phase = 0;
             }
 
-            void resetState() override { line.clear(); dry.clear(); fbState.fill (0.0); }
+            void resetState() override { line.clear(); dry.clear(); fbState.fill (0.0); phase = 0; }     // the LFO's phase too (group 224)
 
             int currentLatency() const override
             {

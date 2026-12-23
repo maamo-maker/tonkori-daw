@@ -47,6 +47,15 @@ namespace tonkori::dither
             if (s == Shape::strong) taps.assign (std::begin (f9), std::end (f9));
         }
 
+        /** As just prepared, nothing allocated (the engine's reset, group 224): the error held, the silence count and
+            each channel's noise stream from its seed again. */
+        void reset (juce::uint32 seed = 0x1234567u) noexcept
+        {
+            for (auto& e : err) e.fill (0.0);
+            std::fill (silentRun.begin(), silentRun.end(), blackAfter + 1);
+            for (size_t c = 0; c < rng.size(); ++c) rng[c] = seed + 0x9e3779b9u * (juce::uint32) (c + 1);
+        }
+
         void setBits (int bits)
         {
             wordBits = juce::jlimit (2, 32, bits);

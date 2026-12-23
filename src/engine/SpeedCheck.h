@@ -105,11 +105,15 @@ namespace tonkori::speed
         return lines.joinIntoString ("\n");
     }
 
-    /** Where the figures are kept for: macos-arm64, macos-x86_64, linux-x86_64 and so on. */
+    /** Where the figures are kept for: macos15-arm64, macos26-arm64, linux-x86_64 and so on. On macOS the system's
+        major version is in the name, so each keeps its own baseline: the same code opened the stress session 24 %
+        slower on macOS 26's build Macs than on macOS 15's (PR #81's run 342). */
     inline juce::String platform()
     {
        #if JUCE_MAC
-        const juce::String os = "macos";
+        // "Mac OSX 26.1" -> "macos26"
+        const auto version = juce::SystemStats::getOperatingSystemName().fromLastOccurrenceOf (" ", false, false);
+        const juce::String os = "macos" + version.upToFirstOccurrenceOf (".", false, false);
        #elif JUCE_LINUX
         const juce::String os = "linux";
        #elif JUCE_WINDOWS

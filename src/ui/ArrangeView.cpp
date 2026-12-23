@@ -28,6 +28,7 @@
 #include "../model/Routing.h"
 #include "../model/Groups.h"
 #include "../model/RecordFrom.h"
+#include "ThumbHold.h"
 #include "../model/ParamUndo.h"
 #include "../model/AutoModes.h"
 
@@ -676,7 +677,7 @@ public:
         for (int i = 0; i < plugins.size(); ++i)
         {
             m.addItem (100 + i, slotName (*plugins[i]), true, pluginWindowShowing (*plugins[i]));
-            bypass.addItem (200 + i, plugins[i]->getName(), true, ! plugins[i]->isEnabled());
+            bypass.addItem (200 + i, plugins[i]->getName(), true, tonkori::bypass::isBypassed (*plugins[i]));
         }
         if (! plugins.isEmpty()) { m.addSubMenu ("Bypass", bypass); m.addSeparator(); }
         m.addItem (1, "Add plug-in" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
@@ -875,7 +876,7 @@ private:
             juce::String sig;
             bool anyOpen = false, anyBypassed = false;
             const auto plugins = userPlugins (*track);
-            for (auto* p : plugins) { sig << p->itemID.toString() << ";"; anyOpen |= pluginWindowShowing (*p); anyBypassed |= ! p->isEnabled(); }
+            for (auto* p : plugins) { sig << p->itemID.toString() << ";"; anyOpen |= pluginWindowShowing (*p); anyBypassed |= tonkori::bypass::isBypassed (*p); }
             if (sig != chipSignature) { chipSignature = sig; rebuildChips(); }
             for (auto* c : chips) c->update();
             const auto fxText = chipsShown ? juce::String ("+") : (plugins.isEmpty() ? juce::String ("FX") : "FX " + juce::String (plugins.size()));
@@ -1253,7 +1254,17 @@ public:
 
     void mouseDown (const juce::MouseEvent& e) override
     {
-        if (! e.mods.isPopupMenu() || ! track) return;
+        if (! track) return;
+        if (! e.mods.isPopupMenu())
+        {
+            // a click on the take's name selects its clips: Delete (or Cut) then removes the take, and the lanes close up
+            te::SelectableList l;
+            for (auto* c : tonkori::takes::clipsOnLane (*track, lane)) l.add (c);
+            if (e.mods.isShiftDown() || e.mods.isCommandDown()) for (auto* c : l) vs.selection.addToSelection (c);
+            else vs.selection.select (l);
+            vs.changed();
+            return;
+        }
         juce::PopupMenu m;
         m.addSectionHeader ("Take " + juce::String (lane));
         m.addItem ("Use this whole take", [this] { promote.triggerClick(); });
@@ -1265,8 +1276,10 @@ public:
         });
         m.addItem ("Delete this take", [this]
         {
+            // the lanes above move down one: a take deleted from the middle left an empty lane standing (Build 71)
             vs.edit.getUndoManager().beginNewTransaction ("Delete take");
-            for (auto* c : tonkori::takes::clipsOnLane (*track, lane)) c->removeFromParent();
+            vs.selection.deselectAll();
+            tonkori::takes::deleteLane (*track, lane);
             vs.changed();
         });
         m.addSeparator();
@@ -1985,7 +1998,7 @@ private:
             g.setColour (tempoDrag.index == i ? colours::text : colours::warn);
             g.fillEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f);
             g.setColour (colours::text);
-            g.drawText (juce::String (t->getBpm(), std::abs (t->getBpm() - std::round (t->getBpm())) < 0.005 ? 0 : 2) + (tonkori::tempo::isRamp (*t) && i + 1 < ts.getNumTempos() ? " ramp" : ""),
+            g.drawText (tonkori::numbers::fixed (t->getBpm(), std::abs (t->getBpm() - std::round (t->getBpm())) < 0.005 ? 0 : 2) + (tonkori::tempo::isRamp (*t) && i + 1 < ts.getNumTempos() ? " ramp" : ""),
                         juce::Rectangle<float> (x + 6, y - 13, 80, 12), juce::Justification::centredLeft, false);
         }
         // metre changes
@@ -3252,7 +3265,7 @@ public:
 private:
     ViewState& vs;
     ArrangeView& owner;
-    std::map<te::EditItemID, std::pair<juce::File, std::unique_ptr<te::SmartThumbnail>>> thumbs;
+    std::map<te::EditItemID, tonkori::ui::thumbhold::Holder<te::SmartThumbnail>> thumbs;      // the last ready waveform held through a trim (ThumbHold.h)
 
     enum class Zone { none, body, range, trimStart, trimEnd, fadeIn, fadeOut, split, gainLine, gainPoint, xfade, video, envLine, envPoint };
     struct Hit { te::Clip* clip = nullptr; Zone zone = Zone::none; int point = -1; int row = -1; te::Clip* other = nullptr; };
@@ -3565,17 +3578,16 @@ private:
         }
     }
 
-    te::SmartThumbnail* thumbFor (te::AudioClipBase& c)
+    /** The waveform to draw and the clip position to map it with: while a stretched clip's proxy is remade (every
+        step of a trim names a new one), the last ready waveform, drawn where it was (Build 71, item 6). */
+    tonkori::ui::thumbhold::Pick<te::SmartThumbnail> thumbFor (te::AudioClipBase& c)
     {
         te::AudioFile af = c.getPlaybackFile();
         if (af.getFile() == juce::File()) af = te::AudioFile (vs.edit.engine, c.getOriginalFile());
-        auto& entry = thumbs[c.itemID];
-        if (entry.second == nullptr || entry.first != af.getFile())
-        {
-            entry.first = af.getFile();
-            entry.second = std::make_unique<te::SmartThumbnail> (vs.edit.engine, af, *this, &vs.edit);
-        }
-        return entry.second.get();
+        auto& holder = thumbs[c.itemID];
+        holder.update (af.getFile(), c.getPosition(),
+                       [this, &af] (const juce::File&) { return std::make_unique<te::SmartThumbnail> (vs.edit.engine, af, *this, &vs.edit); });
+        return holder.pick();
     }
 
     void drawClip (juce::Graphics& g, te::Clip& c, juce::Rectangle<float> r, const Lane& lane, float alpha)
@@ -3754,13 +3766,14 @@ private:
 
     void drawWaveform (juce::Graphics& g, te::AudioClipBase& c, juce::Rectangle<float> area, juce::Colour base, float alpha)
     {
-        auto* thumb = thumbFor (c);
+        const auto picked = thumbFor (c);
+        auto* thumb = picked.thumb;
         if (thumb == nullptr) return;
 
         const int left = (int) juce::jmax (0.0f, area.getX()), right = (int) juce::jmin ((float) getWidth(), area.getRight());
         if (right <= left) return;
 
-        const auto pos = c.getPosition();
+        const auto pos = picked.position;          // the clip's position, or, for a held waveform, the one it was made for
         const auto t1 = vs.xToTime (left), t2 = vs.xToTime (right);
         te::TimeRange sourceRange;
 

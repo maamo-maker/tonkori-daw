@@ -58,6 +58,7 @@
 #include "PluginScanner.h"
 #include "model/GainLine.h"
 #include "model/Takes.h"
+#include "model/TakeAbsorber.h"
 #include "model/TrackOrder.h"
 #include "model/TrackOps.h"
 #include "model/Duplicate.h"
@@ -92,6 +93,7 @@
 #include "model/Routing.h"
 #include "model/Automation.h"
 #include "model/SessionFiles.h"
+#include "help/UserManual.h"
 #include "video/Video.h"
 #include "ui/CdWindow.h"
 #include "engine/CdImage.h"
@@ -202,7 +204,7 @@ namespace Cmd
 namespace Cmd
 {
     // The smoothness pass (Branch 1): numbered on their own, from 0x6000
-    enum : juce::CommandID { performanceWindow = 0x6000 };
+    enum : juce::CommandID { performanceWindow = 0x6000, usersManual = 0x6001 };
     // Recording and DSD (lane B): numbered on their own, so commands added to the list above never collide with them
     enum : juce::CommandID
     {
@@ -377,7 +379,7 @@ private:
     std::unique_ptr<tonkori::BestResampling> bestResampling;      // every audio clip of the session on the best sinc
     std::unique_ptr<te::EditInsertPoint> insertPoint;
     juce::ApplicationCommandManager commandManager;
-    juce::TooltipWindow tooltips { this, 600 };
+    tonkori::ui::Tooltips tooltips;
 
     // The Edit window (rebuilt per session)
     std::unique_ptr<tonkori::ui::ViewState> view;
@@ -514,6 +516,7 @@ private:
     std::unique_ptr<tonkori::ui::FloatingWindow> captureWindow;
     std::unique_ptr<juce::DocumentWindow> aboutWindow;        // Tonkori DAW > About Tonkori DAW (ui/About.h)
     void showAbout();
+    void openUsersManual();                                          // Help > User's Manual (MainStress.inc)
     void showCaptureWindow (bool show);
     void toggleListen();
     std::unique_ptr<tonkori::ui::ListenOverlay> listenOverlay;
@@ -686,6 +689,7 @@ private:
     int titleTicks = 0;
     tonkori::savepoint::Tracker savePoint;      // undoing back to the saved point makes the session clean again
     std::unique_ptr<tonkori::savepoint::Watch> saveWatch;   // changes outside the undo history mark the session edited
+    std::unique_ptr<tonkori::takes::Absorber> takeAbsorber; // Build 71: new recordings filed on take lanes as the stop returns
     int lastMidiEditorView = 0;
     void buildEditWindow();
     void newSession();
@@ -843,6 +847,8 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
 
     // File dialogs: native normally, JUCE's own while the robot tester drives them
+    /** Where a save, open or export dialog starts: the open session's folder (Build 71, model/DialogFolders.h). */
+    juce::File dialogFolder (bool forExport);
     std::shared_ptr<juce::FileChooser> makeChooser (const juce::String& title, const juce::File& start = {}, const juce::String& pattern = {})
     {
         return std::make_shared<juce::FileChooser> (title, start, pattern, ! tonkori::testing::robotActive());

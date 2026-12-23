@@ -188,7 +188,7 @@ namespace tonkori::fx
                 g.setColour (miniui::roleColour (k == 0 ? 1 : 2));
                 g.fillRoundedRectangle (juce::Rectangle<float> (38.0f, 8.0f).withCentre ({ sc.getCentreX(), y }), 3.0f);
                 g.setColour (col::text);
-                g.drawText (juce::String (k == 0 ? "upper " : "lower ") + (f < 1000.0 ? juce::String (f, 0) + " Hz" : juce::String (f / 1000.0, 2) + " kHz"),
+                g.drawText (juce::String (k == 0 ? "upper " : "lower ") + (f < 1000.0 ? tonkori::numbers::whole (f) + " Hz" : juce::String (f / 1000.0, 2) + " kHz"),
                             juce::Rectangle<float> (sc.getCentreX() + 22.0f, y - 6.0f, 90.0f, 12.0f).toNearestInt(), juce::Justification::centredLeft);
             }
         }

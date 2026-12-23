@@ -52,6 +52,8 @@ namespace tonkori::fx
                 attCoef = dsp::coefFor (12.0, r);
             }
 
+            void resetState() override { env = 0; gr = 0; grAvg = 0; }      // the engine's reset (group 224)
+
             /** Static gain (dB) for a detector level (dB). */
             static double staticGain (double x, double amount)
             {
@@ -182,7 +184,7 @@ namespace tonkori::fx
                 g.setColour (col::text);
                 g.drawText (juce::String (grShown, 1) + " dB", inner.removeFromBottom (18), juce::Justification::centred);
                 g.setColour (col::textFaint);
-                g.drawText ("scale " + juce::String (scale, 0) + " dB", r.reduced (10, 4).removeFromTop (14), juce::Justification::centred);
+                g.drawText ("scale " + tonkori::numbers::whole (scale) + " dB", r.reduced (10, 4).removeFromTop (14), juce::Justification::centred);
             }
 
             void mouseDoubleClick (const juce::MouseEvent&) override { scale = scale < 9.0f ? 12.0f : 6.0f; repaint(); }
