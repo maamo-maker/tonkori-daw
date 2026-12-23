@@ -20,6 +20,7 @@ namespace tonkori::ui
         void paint (juce::Graphics& g) override
         {
             auto r = getLocalBounds().toFloat().reduced (0.5f);
+            r.removeFromTop (8.0f);                                  // room for a dot, and for its figure, at the very top
             auto foot = r.removeFromBottom (18.0f); r.removeFromLeft (36.0f); foot.removeFromLeft (36.0f);
             auto y = [&r] (double v) { return r.getBottom() - (float) (v / 100.0) * r.getHeight(); };
             g.setFont (font (11.0f));
@@ -237,7 +238,7 @@ namespace tonkori::ui
                     if (w.asked > 0) chart->dots.push_back ({ x.when, x.name, w.percent (w.right), w.percent (w.wrong), m != nullptr && m->role == llm::Role::deep });
                 }
                 if (chart->dots.empty()) r.words.push_back (words ("Each finished exam is a dot here: what was right with the library, and under it, open, what was made up.", 12.0f, colours::textDim));
-                else { r.words.push_back (words ("Each finished exam: right with the library (filled), made up (open). Light: Deep. Ochre: Quick. The stronger line is the pass mark, 80 %.", 12.0f, colours::textDim)); r.under = std::move (chart); r.tall = 150; }
+                else { r.words.push_back (words ("Each finished exam: right with the library (filled), made up (open). In ink: Deep. In ochre: Quick. The stronger line is the pass mark, 80 %.", 12.0f, colours::textDim)); r.under = std::move (chart); r.tall = 160; }
                 rows.push_back (std::move (r));
                 for (auto c = known.changes.rbegin(); c != known.changes.rend(); ++c)
                 {

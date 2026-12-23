@@ -305,6 +305,7 @@ namespace tonkori::ui
             file = f;
             text.setText (words, false);
             line.setText (finished ? "Finished. The report is " + f.getFileName() + ", in the folder \"" + f.getParentDirectory().getFileName() + "\" of " + f.getParentDirectory().getParentDirectory().getFileName() + "."
+                          : f == juce::File() && problem.isEmpty() ? juce::String ("A try, and not kept as an exam.")
                           : problem == "Stopped." || problem.isEmpty() ? juce::String ("Stopped. What was answered is kept, and it goes on from there.") : problem, juce::dontSendNotification);
             copy.setEnabled (words.isNotEmpty()); reveal.setEnabled (f.existsAsFile());
             repaint();

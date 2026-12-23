@@ -103,6 +103,7 @@ namespace llmtest
             // ten of it: one task of each kind, then one question of each of the first five kinds
             for (auto& k : ex::deskKinds()) for (auto& t : tasks) if (t["kind"].toString() == k) { for (auto& a : played (t)) answers.push_back (a); break; }
             juce::StringArray kinds; for (auto& q : ex::paper().world) if (! kinds.contains (q.kind) && kinds.size() < 5) { kinds.add (q.kind); answers.push_back (rightAnswer (q)); }
+            for (size_t i = answers.size() - 5, k = 0; k < 5; ++k) answers.push_back (juce::var (answers[i + k]));     // and the five again, without the library
             r.play (answers, 10);
             r.make();
             r.service->change ([] (llm::Settings& s) { s.model = "quick"; });
@@ -125,7 +126,7 @@ namespace llmtest
             w->start (5);
             until ([&] { return ! w->running(); }, 60000);
             const auto report = w->reportText();
-            check (! w->running() && report.contains ("A short plan") && report.contains ("1 of 1, 100 %") && shelf.all().size() == 2, "The exam's window: a try of five tasks and five questions, its figures shown, and not kept as an exam (" + w->said() + ")");
+            check (! w->running() && report.contains ("A short plan") && report.contains ("1 of 1, 100 %") && report.contains ("without the library") && w->said() == "A try, and not kept as an exam." && shelf.all().size() == 2, "The exam's window: a try of five tasks and five questions, its figures shown, and not kept as an exam (" + w->said() + ")");
             w->show (tonkori::ui::LlmExamPanel::two);
             until ([&] { return w->reportText().contains ("beside"); });
             check (w->reportText().contains (r.list[1].name + ", beside " + r.list[0].name + ":  BETTER") && w->reportText().contains ("Only the new one got these right"), "The exam's window: two models side by side, and the questions between them");
@@ -230,7 +231,7 @@ namespace llmtest
         auto words = [&panel] { juce::StringArray all; wordsOf (*panel, all); return all.joinIntoString ("\n"); };
         const auto before = now();
         panel->sendText ("The vocal down 3, and mute the drums");
-        until ([&] { return words().contains ("Tonkori LLM wants to:"); });
+        until ([&] { return panel->planShowing(); });
         const auto shown = words();
         check (shown.contains ("Tonkori LLM wants to:") && shown.contains ("fader to -5.0 dB") && shown.contains ("mute") && ! shown.contains ("Claude wants to") && now() == before, "Acting in the window: the plan first, in its own name, and nothing is touched yet");
         librarytest::shot (*panel, "assistant-plan");
@@ -241,7 +242,8 @@ namespace llmtest
         session.session()->getUndoManager().undo();
         check (now() == before, "Acting in the window: one Undo takes the whole plan back");
         panel->sendText ("Remove the compressor on the vocal");
-        until ([&] { return words().contains ("Tonkori LLM wants to:"); });
+        until ([&] { return panel->planShowing(); });
+        check (words().contains ("Compressor"), "Acting in the window: the removal is shown as a plan");
         panel->decide (false);
         until ([&] { return ! panel->isBusy(); });
         check (now() == before && panel->transcriptText().contains ("I left it in place."), "Acting in the window: a removal asks, and No means no");
