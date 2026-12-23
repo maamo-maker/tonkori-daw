@@ -1,0 +1,88 @@
+name: Tonkori LLM, the engine (macOS)
+
+# Tonkori LLM's helper program and its two test groups (214, 215) on their own, without the app around them: minutes
+# instead of the best part of an hour. Not a release, and not a gate: build-macos.yml builds the same helper into the app
+# and runs the same groups inside the whole self-test. It answers one question quickly: does the engine still do the four
+# things Tonkori LLM stands on (tests/llm/prove_engine.py), on a Mac, with its graphics processor.
+
+on:
+  push:
+    branches: [tonkori-llm, 'tonkori-llm-*', '!tonkori-llm-plan']
+    paths:
+      - 'src/llm/**'
+      - 'tests/llm/**'
+      - 'tests/Llm*'
+      - 'resources/llm/**'
+      - 'scripts/build-llm-helper.sh'
+      - 'deps.lock'
+      - '.github/workflows/llm-engine.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: llm-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prove:
+    name: engine on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # the build Mac's system, and the oldest one GitHub still offers: nearer the owner's macOS 13.7.1
+        os: [macos-26, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: llm-engine-${{ matrix.os }}
+          max-size: 500M
+
+      - name: The helper, from its cache when nothing it is made of changed
+        uses: actions/cache@v4
+        with:
+          path: |
+            llm-helper/Tonkori LLM
+            llm-helper/licences
+            llm-helper/.stamp
+          key: llm-helper-${{ hashFiles('deps.lock', 'scripts/build-llm-helper.sh', 'src/llm/helper/*') }}
+
+      - name: Build the helper
+        run: bash scripts/build-llm-helper.sh
+
+      - name: The test model (cached)
+        uses: actions/cache@v4
+        with:
+          path: ~/tonkori-llm
+          key: llm-ci-bd258782
+
+      - name: Fetch the test model if it is not cached
+        run: bash scripts/fetch-models.sh llm
+
+      - name: The four things Tonkori LLM stands on
+        run: |
+          sw_vers; sysctl -n machdep.cpu.brand_string; system_profiler SPDisplaysDataType | head -20
+          python3 tests/llm/prove_engine.py "llm-helper/Tonkori LLM" ~/tonkori-llm/Qwen3.5-0.8B-Q4_K_M.gguf --expect-gpu
+
+      - name: Groups 214 and 215, with the engine itself
+        if: ${{ !cancelled() }}
+        env:
+          TONKORI_REQUIRE_LLM: "1"
+        run: |
+          JUCE_URL=$(awk '$1=="juce"{print $2}' deps.lock); JUCE_REV=$(awk '$1=="juce"{print $3}' deps.lock)
+          mkdir -p libs/tracktion_engine/modules/juce && cd libs/tracktion_engine/modules/juce
+          git init -q . && git remote add origin "$JUCE_URL" && git fetch -q --depth 1 origin "$JUCE_REV" && git checkout -q FETCH_HEAD
+          for p in "$GITHUB_WORKSPACE"/patches/juce/*.patch; do git apply --whitespace=nowarn "$p"; done
+          cd "$GITHUB_WORKSPACE"
+          cmake -S tests/llm/quick -B build-llm -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build-llm --target TonkoriLlmTest -j 4
+          export TONKORI_LLM_MODEL="$HOME/tonkori-llm/Qwen3.5-0.8B-Q4_K_M.gguf"
+          "$(find build-llm -name TonkoriLlmTest -type f -perm -u+x | head -1)" 2>&1 | tee llm-test.txt
+          grep -q "ALL PASS" llm-test.txt

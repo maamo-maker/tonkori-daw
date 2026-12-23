@@ -102,6 +102,12 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxVolery.cpp
     src/fx/FxEphemeris.cpp
     src/ai/AiPlatform.cpp
+    src/llm/LlmMachine.cpp
+    src/llm/LlmSocket.cpp
+    src/llm/LlmHelper.cpp
+    src/llm/LlmService.cpp
+    src/llm/LlmLocal.cpp
+    src/llm/LlmCheck.cpp
     src/engine/AudioCodec.cpp)
 if (APPLE)
     list(APPEND TONKORI_ENGINE_SOURCES src/platform/Keychain.cpp)      # the AI key's one home (no JUCE in that file)
@@ -163,6 +169,13 @@ set_target_properties(TonkoriHrtf PROPERTIES POSITION_INDEPENDENT_CODE ON)
 file(GLOB TONKORI_PRESET_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/*.json ${CMAKE_CURRENT_SOURCE_DIR}/resources/chains/*.json)
 juce_add_binary_data(TonkoriPresets NAMESPACE TonkoriPresets HEADER_NAME TonkoriPresets.h SOURCES ${TONKORI_PRESET_FILES})
 set_target_properties(TonkoriPresets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Tonkori LLM (docs/PLAN-TONKORI-LLM.md): the list of models and their licence. The engine is not here: it is a program
+# of its own (src/llm/helper, built by scripts/build-llm-helper.sh), because its tensor library and the speech library's
+# are two copies of the same one and cannot share a program.
+juce_add_binary_data(TonkoriLlmFiles NAMESPACE TonkoriLlmData HEADER_NAME TonkoriLlmData.h
+    SOURCES resources/llm/models.json resources/llm/Apache-2.0.txt)
+set_target_properties(TonkoriLlmFiles PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Stem separation: demucs.cpp (MIT) on Eigen (MPL-2.0), pinned in deps.lock. Built optimised even in
 # debug builds (the network is unusably slow otherwise). On the Mac, Eigen's matrix products go to
@@ -273,6 +286,7 @@ function(tonkori_configure target)
         tonkori_mysofa
         TonkoriHrtf
         TonkoriPresets
+        TonkoriLlmFiles
         whisper
         z)
     if (APPLE)
@@ -280,7 +294,7 @@ function(tonkori_configure target)
         target_link_libraries(${target} PRIVATE
             "-framework VideoToolbox" "-framework CoreMedia" "-framework CoreVideo"
             "-framework CoreFoundation" "-framework CoreServices" "-framework AudioToolbox"
-            "-framework Security" "-framework Accelerate")
+            "-framework Security" "-framework Accelerate" "-framework IOKit")
     endif()
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_libraries(${target} PRIVATE "-latomic" m pthread)

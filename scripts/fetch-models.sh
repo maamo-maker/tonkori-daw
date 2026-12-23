@@ -1,6 +1,8 @@
 #!/bin/bash
 # The models the engine self-test and the MIDI robot use, fetched when the CI cache does not hold them already.
 #   scripts/fetch-models.sh stem     the 4-stem Demucs weights into ~/tonkori-models (SHA-256 checked)
+#   scripts/fetch-models.sh llm      the smallest model of resources/llm/models.json into ~/tonkori-llm (SHA-256 checked): it proves
+#                                    Tonkori LLM's plumbing on the build Mac, not its answers
 #   scripts/fetch-models.sh speech   Whisper tiny.en and its Core ML encoder into ~/tonkori-whisper (SHA-1 as whisper.cpp
 #                                    publishes it); the Core ML encoders' SHA-256 are measured once into coreml-hashes.txt
 # Used by both Mac jobs of .github/workflows/build-macos.yml (the self-tests job and the robots job).
@@ -41,6 +43,16 @@ case "$1" in
     ls -la
     ;;
 
+  llm)
+    mkdir -p ~/tonkori-llm && cd ~/tonkori-llm
+    F=Qwen3.5-0.8B-Q4_K_M.gguf
+    if [ ! -f "$F" ]; then
+      curl -fsSL --retry 3 -o "$F.part" "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/$F"
+      echo "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517  $F.part" | shasum -a 256 -c - && mv "$F.part" "$F"
+    fi
+    ls -la ~/tonkori-llm
+    ;;
+
   *)
-    echo "usage: $0 stem|speech" >&2; exit 2 ;;
+    echo "usage: $0 stem|speech|llm" >&2; exit 2 ;;
 esac

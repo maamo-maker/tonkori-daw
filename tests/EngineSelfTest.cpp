@@ -700,6 +700,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
 #include "AiVoiceTests.inc"               // Claude, Phase 4: voice beside typing, heard on this Mac (group 213)
+#include "LlmHelperTests.inc"             // Tonkori LLM, stage 1: the helper program and the transport (group 214)
+#include "LlmLocalTests.inc"              // Tonkori LLM, stage 1: answers in Local, the models, the session first (group 215)
 // Build 52: MusicXML (lane C, group 97)
 #include "MusicXmlTests.inc"
 // Build 57: video (groups 107 to 109)
@@ -716,6 +718,7 @@ int main (int argc, char* argv[])
         juce::StringArray args;
         for (int i = 0; i < argc; ++i) args.add (argv[i]);
         if (args.contains (tonkori::scan::flag)) return tonkori::scan::runChildScan (args);
+        if (args.contains (llmstandin::flag)) return llmstandin::run (args);          // Tonkori LLM's scripted helper (groups 214, 215)
         // a plug-in in its own process: the self-test is its own helper, as the app is
         for (auto& a : args)
             if (a.startsWith ("--" + tonkori::sandbox::uid + ":"))
@@ -1509,6 +1512,17 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[213] Claude by voice: hold Talk, speak, let go; heard on this Mac by Whisper, only the words leave and only in Advise or Act" << std::endl;
                 aivoice::tests (dir);
+            }
+            if (all || only.contains ("214"))
+            {
+                std::cout << "[214] Tonkori LLM, the helper and the transport: a private socket file and no network port, still loading, a crash, a silence, Stop, tool calls; the engine itself" << std::endl;
+                llmtest::helperTests (dir);
+                llmtest::engineTests (dir);
+            }
+            if (all || only.contains ("215"))
+            {
+                std::cout << "[215] Tonkori LLM answers in Local: any subject, marked when from memory; the folder and the models, a slow drive, the copy, the memory; the session first; Check This Mac" << std::endl;
+                llmtest::localTests (dir);
             }
         };
         if (! only.isEmpty())

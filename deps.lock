@@ -16,3 +16,5 @@ eigen https://gitlab.com/libeigen/eigen/-/archive/dd8c71e62852b2fe429edb6682ac91
 link https://github.com/Ableton/link.git 5ba907ae027a8c2ec8824463e37296dcefc5e9be
 asio https://github.com/chriskohlhoff/asio.git 8806a6803cde7054c3049d3666d3ec36786568c5
 libmysofa https://github.com/hoene/libmysofa.git 648eed03472e6720a1ea45d1a1f86c4efb569ff9
+# Tonkori LLM's engine: llama.cpp (MIT) at its tag b13642, built apart from the app by scripts/build-llm-helper.sh
+llama_cpp https://github.com/ggml-org/llama.cpp.git b580dc116e822c85138c7dfcfc396ec60645cb23
