@@ -887,6 +887,7 @@ void MainComponent::loadEdit (const juce::File& requested)
         if (edit != nullptr) return;
         next = te::createEmptyEdit (engine, getSessionsFolder().getNonexistentChildFile ("Untitled", tonkori::session::extension, false));
     }
+    tonkori::session::keepUndoSteps (*next);        // 200 steps, not the engine's 30 (group 223)
 
     if (! skipSaveOnLoad) saveCurrentEdit();
     skipSaveOnLoad = false;
