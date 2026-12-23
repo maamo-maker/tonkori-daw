@@ -39,6 +39,7 @@ namespace tonkori::fx
         double inMs = 0, outMs = 0, coef = 0, gainDb = 0;
 
         void prepare (double rate) { coef = dsp::coefFor (3000.0, rate); inMs = outMs = 0; gainDb = 0; }
+        void reset() noexcept { inMs = outMs = 0; gainDb = 0; }      // as just prepared (group 224)
 
         /** Feed one frame's mean squares (before the makeup is applied); returns the makeup (linear). */
         inline double step (double inSq, double outSq) noexcept
@@ -166,7 +167,7 @@ namespace tonkori::fx
 
             g.setFont (mono (9.5f));
             g.setColour (col::textFaint);
-            g.drawText ("GR " + juce::String (grRange, 0) + " dB", r.reduced (6, 3), juce::Justification::topRight);
+            g.drawText ("GR " + tonkori::numbers::whole (grRange) + " dB", r.reduced (6, 3), juce::Justification::topRight);
         }
 
         void mouseDown (const juce::MouseEvent&) override
@@ -203,6 +204,7 @@ namespace tonkori::fx
                 l->setFont (font (10.0f));
                 l->setColour (juce::Label::textColourId, col::textFaint);
                 l->setJustificationType (juce::Justification::centred);
+                l->setBorderSize ({ 0, 0, 0, 0 });
                 addAndMakeVisible (*l);
             }
             l1.setText ("IN", juce::dontSendNotification); l2.setText ("GR", juce::dontSendNotification); l3.setText ("OUT", juce::dontSendNotification);

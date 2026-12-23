@@ -182,11 +182,20 @@ namespace tonkori::fx
                 const int n = io.getNumSamples(), chans = juce::jmin (numCh, io.getNumChannels());
                 const double freq = v ("freq"), thr = v ("thr"), range = v ("range");
                 const bool whole = v ("mode") > 0.5f, listen = v ("listen") > 0.5f;
-                if (freq != lastFreq) { for (int c = 0; c < chans; ++c) split[(size_t) c].set (freq, sampleRate); lastFreq = freq; }
+                // Build 71: the crossover glides to a new frequency (20 ms), its filters re-tuned every 16 samples; a jump
+                // retuned them at once while they rang, a 4.6 dB spike
+                if (lastFreq <= 0.0) { for (int c = 0; c < chans; ++c) split[(size_t) c].set (freq, sampleRate); lastFreq = freq; }
+                const double freqGlide = std::pow (coefFor (20.0, sampleRate), 16.0);
                 follower.set (0.3, 60.0, sampleRate);
                 const double glide = coefFor (0.5, sampleRate);
                 for (int i = 0; i < n; ++i)
                 {
+                    if ((i & 15) == 0 && lastFreq != freq)
+                    {
+                        lastFreq = std::exp (std::log (freq) + (std::log (lastFreq) - std::log (freq)) * freqGlide);
+                        if (std::abs (lastFreq - freq) < 1.0e-4 * freq) lastFreq = freq;
+                        for (int c = 0; c < chans; ++c) split[(size_t) c].set (lastFreq, sampleRate);
+                    }
                     double lo[maxChannels] {}, hi[maxChannels] {}, level = 1.0e-9;
                     for (int c = 0; c < chans; ++c)
                     {

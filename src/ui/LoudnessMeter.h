@@ -4,6 +4,7 @@
 #include <JuceHeader.h>
 #include "Theme.h"
 #include "../engine/Loudness.h"
+#include "../util/NumberText.h"
 
 namespace te = tracktion;
 
@@ -224,7 +225,7 @@ namespace tonkori::ui
             g.setColour (colours::textFaint);
             g.setFont (font (11.0f));
             g.drawText ("Integrated and range accumulate while playing. Double-click or Reset to start over. "
-                        + juce::String (stats.seconds(), 0) + " s measured.", r.removeFromTop (16), juce::Justification::left);
+                        + tonkori::numbers::whole (stats.seconds()) + " s measured.", r.removeFromTop (16), juce::Justification::left);
         }
 
         void resized() override { repaint(); }

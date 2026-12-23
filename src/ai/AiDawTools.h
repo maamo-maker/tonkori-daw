@@ -3,10 +3,12 @@
 #include "AiCore.h"
 #include "../engine/Power.h"
 #include "../fx/FxCore.h"
+#include "../model/Bypass.h"
 #include "../model/ClipFades.h"
 #include "../model/Routing.h"
 #include "../model/Automation.h"
 #include "../engine/MixAnalysis.h"
+#include "../util/NumberText.h"
 
 /*  What Claude may do in a session: each tool one thing; each change to the session one undo step.
     Tools that read: session_overview, plugin_parameters, track_clips, midi_notes; and (Phase 2, "reach") track_detail,
@@ -61,7 +63,7 @@ namespace tonkori::ai
         {
             juce::Array<juce::var> out;
             int slot = 0;
-            for (auto* p : inserts (list)) out.add (object ({ { "slot", ++slot }, { "name", p->getName() }, { "bypassed", ! p->isEnabled() } }));
+            for (auto* p : inserts (list)) out.add (object ({ { "slot", ++slot }, { "name", p->getName() }, { "bypassed", tonkori::bypass::isBypassed (*p) } }));
             return juce::var (out);
         }
         inline double round2 (double v) { return std::round (v * 100.0) / 100.0; }
@@ -397,7 +399,7 @@ namespace tonkori::ai
                      if (params.size() >= 80) break;
                      params.add (object ({ { "name", a->getParameterName() }, { "value", a->getCurrentValueAsString() } }));
                  }
-                 return object ({ { "plugin", p->getName() }, { "bypassed", ! p->isEnabled() }, { "parameters", juce::var (params) } });
+                 return object ({ { "plugin", p->getName() }, { "bypassed", tonkori::bypass::isBypassed (*p) }, { "parameters", juce::var (params) } });
              });
 
         add ("set_track", "Change a track: its name, fader (dB), pan (-1 left to 1 right), mute or solo. Give only what should change.",
@@ -488,7 +490,7 @@ namespace tonkori::ai
                  auto* p = daw::insertAt (e, (int) in["track"], (int) in["slot"], error);
                  if (p == nullptr) return {};
                  p->state.setProperty (te::IDs::enabled, ! (bool) in["bypassed"], &e.getUndoManager());
-                 return object ({ { "plugin", p->getName() }, { "bypassed", ! p->isEnabled() } });
+                 return object ({ { "plugin", p->getName() }, { "bypassed", tonkori::bypass::isBypassed (*p) } });
              },
              [] (te::Edit& e, const juce::var& in)
              {
@@ -575,8 +577,8 @@ namespace tonkori::ai
                  if (in.hasProperty ("start_seconds")) parts.add ("move to " + juce::String ((double) in["start_seconds"], 3) + " s");
                  if (in.hasProperty ("length_seconds")) parts.add ("length " + juce::String ((double) in["length_seconds"], 3) + " s");
                  if (in.hasProperty ("gain_db")) parts.add ("gain " + juce::String ((double) in["gain_db"], 1) + " dB");
-                 if (in.hasProperty ("fade_in_ms")) parts.add ("fade in " + juce::String ((double) in["fade_in_ms"], 0) + " ms");
-                 if (in.hasProperty ("fade_out_ms")) parts.add ("fade out " + juce::String ((double) in["fade_out_ms"], 0) + " ms");
+                 if (in.hasProperty ("fade_in_ms")) parts.add ("fade in " + tonkori::numbers::upTo ((double) in["fade_in_ms"], 1) + " ms");
+                 if (in.hasProperty ("fade_out_ms")) parts.add ("fade out " + tonkori::numbers::upTo ((double) in["fade_out_ms"], 1) + " ms");
                  if (in.hasProperty ("mute")) parts.add ((bool) in["mute"] ? "mute" : "unmute");
                  return daw::clipName (e, (int) in["track"], (int) in["clip"]) + ": " + (parts.isEmpty() ? juce::String ("no change") : parts.joinIntoString (", "));
              });

@@ -33,6 +33,42 @@ namespace tonkori::platform
         }
     }
 
+    void runAsHelper (bool canShowWindows)
+    {
+        @autoreleasepool
+        {
+            [NSApplication sharedApplication];
+            [NSApp setActivationPolicy:(canShowWindows ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyProhibited)];
+        }
+    }
+
+    int activationPolicy()
+    {
+        @autoreleasepool
+        {
+            switch ([[NSRunningApplication currentApplication] activationPolicy])
+            {
+                case NSApplicationActivationPolicyRegular:    return 0;
+                case NSApplicationActivationPolicyAccessory:  return 1;
+                case NSApplicationActivationPolicyProhibited: return 2;
+            }
+            return -1;
+        }
+    }
+
+    int dockVisibleInstances()
+    {
+        @autoreleasepool
+        {
+            NSString* bundleID = [[NSBundle mainBundle] bundleIdentifier];
+            if (bundleID == nil) return -1;
+            int n = 0;
+            for (NSRunningApplication* app in [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleID])
+                if (! [app isTerminated] && [app activationPolicy] == NSApplicationActivationPolicyRegular) ++n;
+            return n;
+        }
+    }
+
     void setWindowDocument (void* nativeView, const std::string& path, bool edited)
     {
         @autoreleasepool

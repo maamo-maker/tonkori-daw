@@ -8,6 +8,7 @@
 #include "../model/LinkGroups.h"
 #include "../model/ParamUndo.h"
 #include "../model/AutoModes.h"
+#include "../model/Bypass.h"
 #include "Theme.h"
 #include "PluginMenu.h"
 #include "Material.h"
@@ -323,8 +324,8 @@ public:
                     if (std::abs (knobs[k]->getValue() - rp->getValue()) > 1.0e-6)
                         knobs[k]->setValue (rp->getValue(), juce::dontSendNotification);
         in.setVisible (p != nullptr);
-        in.setToggleState (p != nullptr && p->isEnabled(), juce::dontSendNotification);
-        if (const bool on = p != nullptr && p->isEnabled(); on != shownOn) { shownOn = on; repaint(); }
+        in.setToggleState (p != nullptr && ! tonkori::bypass::isBypassed (*p), juce::dontSendNotification);
+        if (const bool on = p != nullptr && ! tonkori::bypass::isBypassed (*p); on != shownOn) { shownOn = on; repaint(); }
     }
 
     /** The module's height: its header, and with full its knobs. */
@@ -335,8 +336,7 @@ public:
     {
         if (auto* p = plugin())
         {
-            vs.edit.getUndoManager().beginNewTransaction ((p->isEnabled() ? "Switch out " : "Switch in ") + p->getName());
-            p->setEnabled (! p->isEnabled());
+            tonkori::bypass::toggle (*p);                             // Build 71: the switch the effect's window shares
             update();
         }
     }
@@ -463,7 +463,7 @@ private:
         if (p != nullptr)
         {
             m.addItem ("Open " + p->getName(), [pp = te::Plugin::Ptr (p)] { tonkori::ui::showPluginWindow (*pp); });
-            m.addItem (p->isEnabled() ? "Switch out" : "Switch in", [safe = juce::Component::SafePointer<ConsoleModule> (this)] { if (safe != nullptr) safe->toggleIn(); });
+            m.addItem (! tonkori::bypass::isBypassed (*p) ? "Switch out" : "Switch in", [safe = juce::Component::SafePointer<ConsoleModule> (this)] { if (safe != nullptr) safe->toggleIn(); });
             m.addSeparator();
         }
         juce::PopupMenu others;
@@ -1234,7 +1234,7 @@ private:
         model.route = track ? tonkori::routing::currentDestination (*track) : mainOutputName();
         model.routeIsSource = false;
         model.inserts.clear();
-        for (auto* p : currentPlugins()) model.inserts.push_back ({ slotName (*p), p->isEnabled() });
+        for (auto* p : currentPlugins()) model.inserts.push_back ({ slotName (*p), ! tonkori::bypass::isBypassed (*p) });
         if (auto* vp = volumePlugin())
         {
             if (! fader.isMouseButtonDown()) model.faderDb = vp->getVolumeDb();

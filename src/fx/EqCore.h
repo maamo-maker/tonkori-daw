@@ -262,7 +262,7 @@ namespace tonkori::fx
                 g.setColour (col::line.withAlpha (0.6f));
                 g.drawVerticalLine (juce::roundToInt (x), r.getY(), r.getBottom());
                 g.setColour (col::textFaint);
-                g.drawText (f >= 1000 ? juce::String (f / 1000.0, 0) + "k" : juce::String (f, 0), juce::Rectangle<float> (x + 2, r.getBottom() - 13, 30, 12), juce::Justification::centredLeft);
+                g.drawText (f >= 1000 ? tonkori::numbers::upTo (f / 1000.0, 1) + "k" : tonkori::numbers::upTo (f, 1), juce::Rectangle<float> (x + 2, r.getBottom() - 13, 30, 12), juce::Justification::centredLeft);
             }
             const float step = dbRange > 12.0f ? 6.0f : 3.0f;
             for (float db = -dbRange; db <= dbRange + 0.01f; db += step)
@@ -271,7 +271,7 @@ namespace tonkori::fx
                 g.setColour (std::abs (db) < 0.01f ? col::lineStrong : col::line.withAlpha (0.5f));
                 g.drawHorizontalLine (juce::roundToInt (y), r.getX(), r.getRight());
                 g.setColour (col::textFaint);
-                g.drawText ((db > 0 ? "+" : "") + juce::String (db, 0), juce::Rectangle<float> (r.getRight() - 30, y - 7, 27, 12), juce::Justification::centredRight);
+                g.drawText ((db > 0 ? "+" : "") + tonkori::numbers::upTo (db, 1), juce::Rectangle<float> (r.getRight() - 30, y - 7, 27, 12), juce::Justification::centredRight);
             }
 
             // spectrum
