@@ -1,0 +1,73 @@
+--- a/modules/tracktion_engine/audio_files/tracktion_LoopInfo.cpp
++++ b/modules/tracktion_engine/audio_files/tracktion_LoopInfo.cpp
+@@ -475,33 +475,53 @@
+ 
+ std::optional<float> LoopInfo::getFileNameTempo (const juce::String& rawName)
+ {
++    // Tonkori: only an explicit "bpm" names a tempo: joined to the number ("120bpm", "bpm120") or beside it, either side
++    // ("120 BPM", "Drums_96_BPM", "bpm 100"). A bare number ("Take 96", "noise-168") is a take, a seed or a count as often
++    // as a tempo, and read as one it set the clip following the session's tempo, stretched and resized, and silent until
++    // its stretched copy was made. The file's own loop data (an acid chunk, a cue tempo) is read elsewhere, as before.
+     auto name = rawName.replace (" ", "_").replace ("-", "_");
++    auto tokens = juce::StringArray::fromTokens (name, "_", "");
++    tokens.removeEmptyStrings();
+ 
+-    for (auto token : reverseTokens (name, "_", ""))
++    auto asTempo = [] (juce::String token) -> std::optional<float>
+     {
+-        if (token.containsIgnoreCase ("bpm"))
+-        {
+-            token = token.replace ("bpm", "", true).trim();
++        token = token.trim();
+ 
+-            while (token.startsWith ("0"))
+-                token = token.substring (1);
++        while (token.startsWith ("0"))
++            token = token.substring (1);
+ 
+-            auto val = token.getIntValue();
++        auto val = token.getIntValue();
+ 
+-            if (val > 50 && val < 250 && juce::String (val) == token)
+-                return float (val);
+-        }
+-    }
++        if (val > 50 && val < 250 && juce::String (val) == token)
++            return float (val);
+ 
+-    for (auto token : reverseTokens (name, "_", ""))
++        return {};
++    };
++
++    for (int i = tokens.size(); --i >= 0;)      // the last mention wins
+     {
+-        auto val = token.getIntValue();
++        auto token = tokens[i];
+ 
+-        while (token.startsWith ("0"))
+-            token = token.substring (1);
++        if (! token.containsIgnoreCase ("bpm"))
++            continue;
+ 
+-        if (val > 50 && val < 250 && juce::String (val) == token)
+-            return float (val);
++        auto number = token.replace ("bpm", "", true);
++
++        if (number.isNotEmpty())
++        {
++            if (auto t = asTempo (number))
++                return t;
++
++            continue;
++        }
++
++        if (i > 0)
++            if (auto t = asTempo (tokens[i - 1]))
++                return t;
++
++        if (i + 1 < tokens.size())
++            if (auto t = asTempo (tokens[i + 1]))
++                return t;
+     }
+ 
+     return {};

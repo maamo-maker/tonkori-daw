@@ -333,6 +333,31 @@ juce_add_binary_data(TonkoriMics NAMESPACE TonkoriMics HEADER_NAME TonkoriMics.h
 set_target_properties(TonkoriSplash PROPERTIES POSITION_INDEPENDENT_CODE ON)
 set_target_properties(TonkoriMics PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# Help > User's Manual (src/help/UserManual.h): docs/manual packed into one HTML file that needs no connection, made again
+# when a chapter or a picture changes, and put in the Mac app's Resources (beside the program elsewhere). Python's own
+# library is enough; without Python the app is built without it, and the menu item opens the chapters on GitHub.
+find_package(Python3 COMPONENTS Interpreter)
+set(TONKORI_MANUAL_FILE "${CMAKE_BINARY_DIR}/manual/Tonkori DAW Users Manual.html")
+if (Python3_FOUND)
+    file(GLOB_RECURSE TONKORI_MANUAL_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/docs/manual/*)
+    add_custom_command(OUTPUT "${TONKORI_MANUAL_FILE}"
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/docs/manual/tools/pack.py
+                ${CMAKE_CURRENT_SOURCE_DIR}/docs/manual ${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts "${TONKORI_MANUAL_FILE}"
+        DEPENDS ${TONKORI_MANUAL_SOURCES}
+        COMMENT "Packing the user's manual into one file" VERBATIM)
+    add_custom_target(TonkoriManual DEPENDS "${TONKORI_MANUAL_FILE}")
+    add_dependencies(TonkoriDAW TonkoriManual)
+    set_property(TARGET TonkoriDAW APPEND PROPERTY LINK_DEPENDS "${TONKORI_MANUAL_FILE}")
+    if (APPLE)
+        set(TONKORI_MANUAL_PLACE "$<TARGET_BUNDLE_CONTENT_DIR:TonkoriDAW>/Resources")
+    else()
+        set(TONKORI_MANUAL_PLACE "$<TARGET_FILE_DIR:TonkoriDAW>")
+    endif()
+    add_custom_command(TARGET TonkoriDAW POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${TONKORI_MANUAL_PLACE}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${TONKORI_MANUAL_FILE}" "${TONKORI_MANUAL_PLACE}" VERBATIM)
+endif()
+
 tonkori_configure(TonkoriDAW)
 target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts TonkoriSplash TonkoriMics)
 target_include_directories(TonkoriDAW PRIVATE src/vendor/tracktion_examples)
@@ -367,6 +392,11 @@ if (TONKORI_BUILD_TESTS)
     target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
         TONKORI_NOTES_VST3_PATH="${CMAKE_BINARY_DIR}/TonkoriNotes_artefacts/$<CONFIG>/VST3/Tonkori Notes.vst3"
         TONKORI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    # the packed manual (group 208); given to the one file that reads it, so nothing else is compiled again for it
+    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/tests/EngineSelfTest.cpp APPEND PROPERTY COMPILE_DEFINITIONS "TONKORI_MANUAL_FILE=\"${TONKORI_MANUAL_FILE}\"")
+    if (TARGET TonkoriManual)
+        add_dependencies(TonkoriSelfTest TonkoriManual)
+    endif()
     target_include_directories(TonkoriSelfTest PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/libs/ara_sdk
         ${TE_DIR}/modules/juce/modules/juce_audio_processors_headless/format_types/VST3_SDK)

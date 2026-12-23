@@ -164,6 +164,7 @@ void MainComponent::exportBroadcastMxf()
     aw->addTextEditor ("tc", "10:00:00:00", "Start timecode");
     aw->addButton ("Export...", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, sv] (int r)
     {
         if (r == 0 || edit == nullptr) return;

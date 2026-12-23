@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include <array>
+#include "../util/NumberText.h"
 
 /*  Clock watch: the audio interface's sample clock timed against the Mac's own clock.
 
@@ -38,7 +39,7 @@ namespace tonkori::audio
                     case Kind::measuring:  return "Measuring the interface's clock (" + juce::String ((int) seconds) + " s of the 10 needed)...";
                     case Kind::ok:         return "Clock steady: " + hz (measured) + " (" + juce::String (ppm, 1) + " ppm against this Mac's clock; set to "
                                                   + juce::String (nominal / 1000.0, 1) + " kHz).";
-                    case Kind::offSpeed:   return "Clock off speed: " + hz (measured) + ", " + juce::String (ppm, 0) + " ppm from " + juce::String (nominal / 1000.0, 1)
+                    case Kind::offSpeed:   return "Clock off speed: " + hz (measured) + ", " + tonkori::numbers::whole (ppm) + " ppm from " + juce::String (nominal / 1000.0, 1)
                                                   + " kHz. The interface follows an external clock that isn't at the right speed (pull-up/down, varispeed, or a drifting master).";
                     case Kind::wrongRate:  return "Wrong clock rate: the interface runs at about " + juce::String (measured / 1000.0, 2) + " kHz but is set to "
                                                   + juce::String (nominal / 1000.0, 1) + " kHz. Its clock master (MADI or word clock) is at another rate.";

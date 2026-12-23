@@ -422,7 +422,7 @@ namespace tonkori::ui::desk
     inline juce::String formatDb (double db, int decimals = 1)
     {
         if (db <= -95.95) return minusSign() + "inf";
-        const auto t = juce::String (std::abs (db), decimals);
+        const auto t = tonkori::numbers::fixed (std::abs (db), decimals);
         if (t.getDoubleValue() == 0.0) return t;
         return (db < 0 ? minusSign() : (db > 0 ? juce::String ("+") : juce::String())) + t;
     }

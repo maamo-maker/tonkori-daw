@@ -23,9 +23,9 @@ namespace tonkori::fx
     {
         namespace mc = mics;
 
-        juce::String degText (float v, int) { return juce::String (v, v < 10.0f ? 1 : 0) + juce::String::fromUTF8 ("\xc2\xb0"); }
-        juce::String cmText (float v, int) { return v >= 100.0f ? juce::String (v / 100.0f, 2) + " m" : juce::String (v, v < 10.0f ? 1 : 0) + " cm"; }
-        juce::String splText (float v, int) { return juce::String (v, 0) + " dB SPL"; }
+        juce::String degText (float v, int) { return tonkori::numbers::fixed (v, v < 10.0f ? 1 : 0) + juce::String::fromUTF8 ("\xc2\xb0"); }
+        juce::String cmText (float v, int) { return v >= 100.0f ? juce::String (v / 100.0f, 2) + " m" : tonkori::numbers::fixed (v, v < 10.0f ? 1 : 0) + " cm"; }
+        juce::String splText (float v, int) { return tonkori::numbers::upTo (v, 1) + " dB SPL"; }
 
         constexpr int maxCh = maxChannels;
 
@@ -429,7 +429,7 @@ namespace tonkori::fx
                 auto grille = body.removeFromTop (head);
                 for (float y = grille.getY() + 2.0f; y < grille.getBottom(); y += 3.0f) g.drawHorizontalLine ((int) y, grille.getX() + 2.0f, grille.getRight() - 2.0f);
                 g.setFont (tonkori::ui::font (11.0f));
-                g.drawText (juce::String (len, 0) + " mm", area.removeFromBottom (14.0f), juce::Justification::centred);
+                g.drawText (tonkori::numbers::upTo (len, 1) + " mm", area.removeFromBottom (14.0f), juce::Justification::centred);
             }
         };
 
@@ -574,7 +574,7 @@ namespace tonkori::fx
                     g.setColour (col::line);
                     g.drawVerticalLine ((int) xOf (f), plot.getY(), plot.getBottom());
                     g.setColour (col::textFaint);
-                    const auto t = f >= 1000.0 ? juce::String (f / 1000.0, 0) + "k" : juce::String (f, 0);
+                    const auto t = f >= 1000.0 ? tonkori::numbers::upTo (f / 1000.0, 1) + "k" : tonkori::numbers::upTo (f, 1);
                     g.drawText (t, juce::Rectangle<float> (xOf (f) - 18.0f, plot.getBottom() + 2.0f, 36.0f, 12.0f), juce::Justification::centred);
                 }
                 const auto& m = lap.model();
@@ -854,15 +854,15 @@ namespace tonkori::fx
                 const int setting = lap.targetNow().voicing;
                 for (int i = 0; i < switches.size(); ++i) switches[i]->setToggleState (i == setting, juce::dontSendNotification);
                 // the backlit display: what it is, where it is, how hard it is driven
-                const auto deg = juce::String (lap.raw ("angle"), 0) + juce::String::fromUTF8 ("\xc2\xb0");
+                const auto deg = tonkori::numbers::upTo (lap.raw ("angle"), 1) + juce::String::fromUTF8 ("\xc2\xb0");
                 const float cm = lap.raw ("dist");
-                const auto distance = cm >= 100.0f ? juce::String (cm / 100.0f, 2) + " M" : juce::String (cm, 0) + " CM";
+                const auto distance = cm >= 100.0f ? juce::String (cm / 100.0f, 2) + " M" : tonkori::numbers::whole (cm) + " CM";
                 const double thd = lap.thdAtFullScale();
                 std::vector<az::AzureDisplay::Line> lines;
                 lines.push_back ({ { { m.name.toUpperCase() + (setting > 0 ? "  " + m.voicings[(size_t) setting].name.toUpperCase() : juce::String()) } }, true });
                 lines.push_back ({ { { circuitWord (m) + "  " + mc::patternNames()[pat].toUpperCase() + "  " + deg + "  " + distance } } });
                 const bool hot = thd > 1.0;
-                lines.push_back ({ { { juce::String (lap.raw ("spl"), 0) + " DB SPL AT 0 DBFS" }, { thd > 0.0 ? "  THD " + juce::String (thd, thd < 0.1 ? 3 : 2) + " %" : juce::String(), hot } } });
+                lines.push_back ({ { { tonkori::numbers::upTo (lap.raw ("spl"), 1) + " DB SPL AT 0 DBFS" }, { thd > 0.0 ? "  THD " + juce::String (thd, thd < 0.1 ? 3 : 2) + " %" : juce::String(), hot } } });
                 display.setLines (std::move (lines));
             }
         };
