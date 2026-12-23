@@ -1,9 +1,9 @@
 {
  "title": "Tonkori DAW user's manual",
- "lead": "Tonkori DAW is the Tonkori studio's own workstation: one object model seen through several views, each of its mechanisms borrowed from one of five DAWs and carried further. This manual describes Build 79: every command of every menu, every control of every plug-in, and every window.",
+ "lead": "Tonkori DAW is the Tonkori studio's own workstation: one object model seen through several views, each of its mechanisms borrowed from one of five DAWs and carried further. This manual describes Build 80: every command of every menu, every control of every plug-in, and every window.",
  "edition": {
   "version": "0.5.0",
-  "build": 79,
+  "build": 80,
   "manual": 2,
   "updated": "23 Dec 2026"
  },
@@ -474,8 +474,9 @@
     "New chapters: the Inspector, Settings page by page, Tonkori Notes, the engine's classics and the Hardware Insert, and the 56 factory chains.",
     "The pictures are of the app itself, playing a song. They follow the page: Paper in the light schemes, Ink in the dark ones. Click one to enlarge it.",
     "The MIDI editor's bar, notes panel, Transform and Generate tools and MIDI Tools menu are listed in full.",
-    "The tables are read from the app itself, so ranges, defaults, presets and menus match Build 79.",
-    "The dialogs are pictured beside the commands that open them. Four entries say what is wrong in Build 79 until its corrections are merged."
+    "The tables are read from the app itself, so ranges, defaults, presets and menus match Build 80 (nothing in them changed since 79).",
+    "The dialogs are pictured beside the commands that open them. Four entries say what is still wrong until its corrections are merged.",
+    "Brought up to Build 80, later the same day: Undo keeps at least 200 steps. This edition had said that steps go back to the opening of the session; Build 79 kept 30."
    ]
   },
   {

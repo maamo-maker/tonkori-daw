@@ -65,7 +65,7 @@ Light, simple effects, in {{+ > Tonkori Built-in > Engine classics}}. Tonkori's 
 
 <figure data-shot="win-classic-chorus"><figcaption>Chorus.</figcaption></figure>
 
-> **Caution** In Build 79 this window shows only **Bypass**. The chorus plays at the settings below, and they cannot be changed yet. The controls are made, and wait in a pull request.
+> **Caution** In Build 80 this window shows only **Bypass**. The chorus plays at the settings below, and they cannot be changed yet. The controls are made, and wait in a pull request.
 
 | Control | Default | What it does |
 |---|---|---|
@@ -78,7 +78,7 @@ Light, simple effects, in {{+ > Tonkori Built-in > Engine classics}}. Tonkori's 
 
 <figure data-shot="win-classic-phaser"><figcaption>Phaser.</figcaption></figure>
 
-> **Caution** In Build 79 this window shows only **Bypass**, as Chorus does. It plays at the settings below. For a phaser you can set, use **Flanger**.
+> **Caution** In Build 80 this window shows only **Bypass**, as Chorus does. It plays at the settings below. For a phaser you can set, use **Flanger**.
 
 | Control | Default | What it does |
 |---|---|---|

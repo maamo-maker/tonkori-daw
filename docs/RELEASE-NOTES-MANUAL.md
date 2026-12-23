@@ -9,7 +9,7 @@ not change: what is added to `src/` is a robot that photographs it, and the buil
 
 | What | State | How it is checked |
 |---|---|---|
-| The manual, edition 2, for Build 79: 55 chapters (`docs/manual/chapters`), about 67,000 words | **Built** | `check_manual.py`: 0 faults |
+| The manual, edition 2, for Build 80: 55 chapters (`docs/manual/chapters`), about 67,000 words | **Built** | `check_manual.py`: 0 faults |
 | Every command of every menu has its own entry: 476 entries, with what the command asks, what each field means, and its keys in the shortcut set the reader chooses | **Built** | The check fails when a command of the app has no entry, or an entry names a command that is gone |
 | All 58 of Tonkori's plug-ins in full: how each works, its 758 own controls with their ranges and defaults, how to use it, its 1,119 factory presets; the 56 factory chains; the engine's classics and the Hardware Insert | **Built** | The ranges, defaults, presets and chains are written out by the app. The check fails when a control has no description |
 | Pictures of the app itself, in Paper and in Ink: every window, every plug-in with music passing through it, and the dialogs | **Built** | Taken by the robot below. They are not in the repository (11 MB a build): `docs/manual/shots` is ignored, and the published page has them |

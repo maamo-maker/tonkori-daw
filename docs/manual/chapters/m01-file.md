@@ -393,7 +393,7 @@ The scene is written over the time selection when there is one.
 
 A table of the markers that opens in any spreadsheet: number, name, bar and beat, timecode, seconds, and length.
 
-> **Caution** In Build 79 the timecode column is counted at 24 frames a second from zero, whatever the session's rate and start. Use the bar and beat or the seconds column. The correction is made, and waits in a pull request.
+> **Caution** In Build 80 the timecode column is counted at 24 frames a second from zero, whatever the session's rate and start. Use the bar and beat or the seconds column. The correction is made, and waits in a pull request.
 
 ### {{File > Export > Export Clip List (CSV)...}}
 
@@ -490,7 +490,7 @@ Checks a fileset from any tool without importing it: the disc's summary, its mas
 
 The session at a glance: its file and when it was saved; its length, tempo and metre, and whether they change; its timecode rate and the device's sample rate; the number of tracks, plug-ins, audio and MIDI clips and markers; how many audio files it uses and their size; and how many backups are kept. **Reveal in Finder** shows the session file.
 
-> **Note** In Build 79 the timecode line always says 24 fps, and the plug-in count includes each track's own fader and meter. The Inspector shows the session's true rate.
+> **Note** In Build 80 the timecode line always says 24 fps, and the plug-in count includes each track's own fader and meter. The Inspector shows the session's true rate.
 
 ### {{File > Reveal Session in Finder}}
 

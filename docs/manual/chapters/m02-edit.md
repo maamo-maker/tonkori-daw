@@ -22,7 +22,7 @@ Edits act on the **main lane**. Takes on their lanes stay as they are unless you
 
 ### {{Edit > Undo}}
 
-Takes back the last step. The menu item names it, so you can read what will go. Steps go back to the opening of the session, and Save does not clear them. Plug-in settings saved by an autosave are not steps, so Undo always takes back something you did.
+Takes back the last step. The menu item names it, so you can read what will go. A session keeps at least the last 200 steps since it was opened, and Save does not clear them. (Build 79 kept 30.) Plug-in settings saved by an autosave are not steps, so Undo always takes back something you did.
 
 ### {{Edit > Redo}}
 
