@@ -230,7 +230,8 @@ private:
 #endif
 
 PluginWindow::PluginWindow (te::Plugin& plug)
-    : DocumentWindow (plug.getName(), Colours::black, DocumentWindow::closeButton, shouldAddPluginWindowToDesktop),
+    : DocumentWindow (tonkori::ui::windowTitleFor (plug), Colours::black,         // Tonkori: "Hardware Insert", as the menu says
+                       DocumentWindow::closeButton, shouldAddPluginWindowToDesktop),
       plugin (plug), windowState (*plug.windowState)
 {
     getConstrainer()->setMinimumOnscreenAmounts (0x10000, 50, 30, 50);

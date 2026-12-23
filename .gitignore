@@ -5,3 +5,4 @@ build-*/
 *.tracktionedit.bak
 *.log
 llm-helper/
+docs/manual/ref/base-tokens.txt

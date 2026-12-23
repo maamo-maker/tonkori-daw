@@ -55,9 +55,22 @@ group; every build-Mac run so far passed). See the branch springtide-overshoot b
 | --- | --- | --- |
 | A macOS 26 speed baseline (deferred in Build 79 until three green runs): each figure the slowest of runs 343, 345 and 358, open 18.395 and render 40.459 (against macOS 15's 13.258 and 33.78: the build Macs changed, not the code). macOS 26 builds are now held to their own figures | **Built** | `perf/baseline-macos26-arm64.json`; group 202 |
 
+## Branch freeze-rack-diagnostics: why a Freeze check failed now and then on the build Mac
+
+| Item | Status | Proof |
+| --- | --- | --- |
+| Freeze 165's shared-rack null failed once on the build Mac (+2.1 dBFS) and passed in every other run. Not Freeze: the test named its noise files after random seeds, and the engine took "noise-168" for a 168 bpm loop (10 s = 28 beats), so that clip followed the tempo, stretched, and played silent until its stretched copy was made, which on a busy Mac came after the "live" render and before the "frozen" one. The files are named "seed168" now, the test's clips must play their own files unstretched, and the null explains itself when it fails (where the renders part, each track's peak alone, the freeze file read from disk) | **Fixed** (the test) | Group 165: it failed every time with extra renders before the fix, passes after; green on the build Mac |
+
+## Branch import-tempo-needs-bpm: a file follows the tempo only when it says it is a loop
+
+| Item | Status | Proof |
+| --- | --- | --- |
+| The engine read a tempo from any number from 51 to 249 in a file's name, when the length came to whole bars at it: "Take 96.wav", 10 s long, came in following the session's tempo, stretched to 8 s at 120 bpm and silent until its stretched copy was made. The owner, 23 Dec: a tempo comes from an explicit "bpm" in the name (joined to the number or beside it: "120bpm", "Drums_96_BPM", "bpm 100") or from the file's own loop data, and from nothing else | **Fixed** (engine patch 0033) | Group 225: "Take 96", "noise-168" and "Vocal_take_120" came in following the tempo before; after, they play as recorded, and the four "bpm" names and a file with loop data still follow |
+
 ## Sources and licences
 
-- No new dependency. No engine patch added; Tracktion Engine (GPLv3) and JUCE as before.
+- No new dependency. One engine patch added, 0033 (a tempo from a file's name only with "bpm"), to Tracktion Engine
+  (GPLv3); JUCE as before.
 - Springtide's model: Parker and Valimaki's parametric spring reverberation (2010), as before; the figures above are
   measurements of Tonkori's own engine.
 - Rupert's distortion figure: the published specification of the unit it is modeled on, under 0.07 % from 50 Hz to

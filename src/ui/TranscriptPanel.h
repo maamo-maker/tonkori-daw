@@ -104,10 +104,13 @@ namespace tonkori::ui
             bottom.removeFromLeft (6);
             separate.setBounds (bottom.removeFromLeft (170));
             bottom.removeFromLeft (10);
-            lane.setBounds (bottom.removeFromLeft (150));
-            language.setBounds (bottom.removeFromRight (110));
-            bottom.removeFromRight (6);
-            model.setBounds (bottom);
+            lane.setBounds (bottom.removeFromLeft (180));
+            r.removeFromBottom (6);
+            // the model and the language on a row of their own, wide enough for the longest name
+            auto row = r.removeFromBottom (26);
+            language.setBounds (row.removeFromRight (150));
+            row.removeFromRight (6);
+            model.setBounds (row);
             r.removeFromBottom (4);
             statusLabel.setBounds (r.removeFromBottom (20));
             r.removeFromBottom (4);

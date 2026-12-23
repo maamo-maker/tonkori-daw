@@ -93,6 +93,7 @@
 #include "model/Routing.h"
 #include "model/Automation.h"
 #include "model/SessionFiles.h"
+#include "help/UserManual.h"
 #include "video/Video.h"
 #include "ui/CdWindow.h"
 #include "engine/CdImage.h"
@@ -203,7 +204,7 @@ namespace Cmd
 namespace Cmd
 {
     // The smoothness pass (Branch 1): numbered on their own, from 0x6000
-    enum : juce::CommandID { performanceWindow = 0x6000 };
+    enum : juce::CommandID { performanceWindow = 0x6000, usersManual = 0x6001 };
     // Recording and DSD (lane B): numbered on their own, so commands added to the list above never collide with them
     enum : juce::CommandID
     {
@@ -386,7 +387,7 @@ private:
     std::unique_ptr<tonkori::BestResampling> bestResampling;      // every audio clip of the session on the best sinc
     std::unique_ptr<te::EditInsertPoint> insertPoint;
     juce::ApplicationCommandManager commandManager;
-    juce::TooltipWindow tooltips { this, 600 };
+    tonkori::ui::Tooltips tooltips;
 
     // The Edit window (rebuilt per session)
     std::unique_ptr<tonkori::ui::ViewState> view;
@@ -536,6 +537,7 @@ private:
     std::unique_ptr<tonkori::ui::FloatingWindow> captureWindow;
     std::unique_ptr<juce::DocumentWindow> aboutWindow;        // Tonkori DAW > About Tonkori DAW (ui/About.h)
     void showAbout();
+    void openUsersManual();                                          // Help > User's Manual (MainStress.inc)
     void showCaptureWindow (bool show);
     void toggleListen();
     std::unique_ptr<tonkori::ui::ListenOverlay> listenOverlay;

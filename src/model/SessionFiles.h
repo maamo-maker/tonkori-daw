@@ -4,6 +4,8 @@
 // and the session's facts.
 
 #include "../midi/Mpe.h"
+#include "../engine/Power.h"
+#include "Timecode.h"
 #include <JuceHeader.h>
 
 namespace te = tracktion;
@@ -335,21 +337,20 @@ namespace tonkori::session
         return s.containsAnyOf (",\"\n") ? "\"" + s.replace ("\"", "\"\"") + "\"" : s;
     }
 
-    /** Markers as CSV: number, name, bars|beats, timecode, seconds, length. */
-    inline bool exportMarkersCsv (te::Edit& edit, const juce::File& dest)
+    /** Markers as CSV: number, name, bars|beats, timecode (the session's own rate and start, as the counter shows it),
+        seconds, length. */
+    inline bool exportMarkersCsv (te::Edit& edit, const juce::File& dest, juce::PropertiesFile* props = nullptr)
     {
         juce::String out = "#,Name,Bar|Beat,Timecode,Seconds,Length (s)\n";
         int i = 0;
         auto& ts = edit.tempoSequence;
-        const double fps = (double) edit.getTimecodeFormat().getFPS();
         for (auto* m : edit.getMarkerManager().getMarkers())
         {
             const auto t = m->getPosition().getStart();
             const auto bb = ts.toBarsAndBeats (t);
             const double sec = t.inSeconds();
-            const int hh = (int) (sec / 3600), mm = (int) (sec / 60) % 60, ss = (int) sec % 60, ff = (int) std::floor ((sec - std::floor (sec)) * fps);
             out << ++i << "," << csvField (m->getName()) << "," << (bb.bars + 1) << "|" << (bb.getWholeBeats() + 1) << ","
-                << juce::String::formatted ("%02d:%02d:%02d:%02d", hh, mm, ss, ff) << "," << juce::String (sec, 3) << ","
+                << tonkori::tc::format (edit, t, props) << "," << juce::String (sec, 3) << ","
                 << juce::String (m->getPosition().getLength().inSeconds(), 3) << "\n";
         }
         return dest.replaceWithText (out);
@@ -374,7 +375,7 @@ namespace tonkori::session
 
     //==============================================================================
     /** Facts about the session, for Session Info. */
-    inline juce::String info (te::Edit& edit, double deviceRate)
+    inline juce::String info (te::Edit& edit, double deviceRate, juce::PropertiesFile* props = nullptr)
     {
         const auto f = editFile (edit);
         int audioClips = 0, midiClips = 0, tracks = 0, plugins = 0;
@@ -383,7 +384,7 @@ namespace tonkori::session
         for (auto* t : te::getAudioTracks (edit))
         {
             ++tracks;
-            plugins += t->pluginList.size();
+            for (auto* p : t->pluginList) if (tonkori::power::isUserPlugin (p)) ++plugins;      // (not the fader, the meter and the sends every track has)
             for (auto* c : t->getClips())
             {
                 if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
@@ -404,7 +405,7 @@ namespace tonkori::session
           << "Tempo: " << juce::String (ts.getTempo (0) ? ts.getTempo (0)->getBpm() : 120.0, 2) << " BPM"
           << (ts.getNumTempos() > 1 ? " (" + juce::String (ts.getNumTempos()) + " tempo changes)" : juce::String()) << "\n"
           << "Metre: " << ts.getTimeSig (0)->getStringTimeSig() << (ts.getNumTimeSigs() > 1 ? " (with changes)" : "") << "\n"
-          << "Timecode: " << juce::String ((double) edit.getTimecodeFormat().getFPS(), 2) << " fps\n"
+          << "Timecode: " << tonkori::tc::rateOf (edit, props).name << " fps, from " << tonkori::tc::format (edit, te::TimePosition(), props) << "\n"
           << "Audio device: " << juce::String (deviceRate / 1000.0, 1) << " kHz\n\n"
           << "Tracks: " << tracks << "   Plug-ins on tracks: " << plugins << "\n"
           << "Audio clips: " << audioClips << " from " << (int) files.size() << " files (" << juce::File::descriptionOfSizeInBytes (bytes) << ")\n"

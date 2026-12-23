@@ -4,6 +4,7 @@
 #include "Scene.h"
 #include "FoldDown.h"
 #include "BassManagement.h"
+#include "../util/NumberText.h"
 
 namespace te = tracktion;
 
@@ -103,7 +104,7 @@ namespace tonkori::immersive::engine
             juce::String s = speakerSet.get().isEmpty() ? "Monitoring " + layout.name + " on all its speakers"
                                                         : "Monitoring " + speakerSet.get() + ", folded down from " + layout.name;
             if (bassOn.get())
-                s << (hasLfe (layout) ? "; bass managed at " + juce::String (crossoverHz.get(), 0) + " Hz to the sub" + (lfeGainDb.get() != 0.0 ? ", LFE " + juce::String (lfeGainDb.get(), 1) + " dB" : juce::String())
+                s << (hasLfe (layout) ? "; bass managed at " + tonkori::numbers::whole (crossoverHz.get()) + " Hz to the sub" + (lfeGainDb.get() != 0.0 ? ", LFE " + juce::String (lfeGainDb.get(), 1) + " dB" : juce::String())
                                       : juce::String ("; bass management needs an LFE speaker, and ") + layout.name + " has none");
             return s;
         }
