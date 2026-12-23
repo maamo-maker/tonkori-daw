@@ -282,6 +282,17 @@ namespace tonkori::llm::facts
         std::vector<std::set<std::string>> pages;
     };
 
+    namespace detail
+    {
+        /** "**Microphone Setup:** use ...": at the beginning of a line, with a colon after it, a heading that the answer gives itself. */
+        inline bool isHeading (const std::string& answer, size_t from, size_t to)
+        {
+            for (size_t k = from; k > 0 && answer[k - 1] != '\n'; --k) if (std::strchr (" \t*-#_0123456789.)", answer[k - 1]) == nullptr && (unsigned char) answer[k - 1] < 0x80) return false;
+            while (to < answer.size() && (answer[to] == '*' || answer[to] == '_')) ++to;
+            return to < answer.size() && answer[to] == ':';
+        }
+    }
+
     /** What the answer says that is not in what it was given, in the order it says it. */
     inline std::vector<Mark> notIn (const Known& known, const std::string& answer)
     {
@@ -334,6 +345,7 @@ namespace tonkori::llm::facts
                 break;
             }
             if (words.size() >= 2) aName = true;
+            if (aName && isHeading (answer, t[i].from, t[last].to)) aName = false;
             if (aName && ! words.empty() && ! known.name (words)) mark (Mark::Kind::name, i, last);
             i = last;
         }
