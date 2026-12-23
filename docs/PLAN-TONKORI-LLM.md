@@ -66,7 +66,7 @@ not known until they are measured on the owner's Mac (Mac Studio 2022, M1 Max, 3
   │               · a private socket file, never a network port
   │               · cannot reach the network (the system's sandbox; its own offline switch)
   │               · low priority, capped threads; a crash or a hang never touches the session
-  │               · reads its weights from the drive
+  │               · reads its weights from the drive, or from a copy on the Mac's own disk
   │
  ─┼──────────────────────────────── the line ────────────────────────────────
   │
@@ -106,9 +106,10 @@ not known until they are measured on the owner's Mac (Mac Studio 2022, M1 Max, 3
 - One model is loaded at a time. Before loading, Tonkori reads the memory the Mac has free and what the session
   holds, and refuses in plain words ("Deep needs 21 GB; 14 GB is free with this session open") rather than push the Mac
   into swapping, which is what makes audio stutter.
-- The model is unloaded after ten idle minutes (a setting), when the mode goes to Off, and on quit.
+- The model is unloaded after ten idle minutes (a setting), when the mode goes to Off, and on quit. A model loaded from
+  a spinning drive (section 5) stays loaded until the session needs the memory: loading it again costs minutes.
 - The first answer after loading is slow unless the unchanged beginning of every request (the system prompt and the
-  tools) is kept: Tonkori saves that state on the drive, per model, and restores it. *To measure*: time to first word,
+  tools) is kept: Tonkori saves that state on the Mac's own disk, per model, and restores it. *To measure*: time to first word,
   cold and restored.
 
 ## 4. The models (*read on 22 December 2026*)
@@ -159,13 +160,24 @@ their licences and notices, are named under Help > Licences, as every dependency
   Tonkori LLM/
     models/       the weight files, and models.json (name, bytes, SHA-256, licence, where it came from)
     licences/     each model's LICENSE and NOTICE
-    state/        the saved beginning of a conversation, per model (the fast first answer)
     knowledge/    the manual's index and the release notes' index
     library/      the index of your sessions, clips, markers and transcripts
     exam/         each exam's report
   ```
-- The drive should be formatted APFS (Disk Utility shows the format). A solid-state drive loads Deep in well under a
-  minute; a spinning drive takes minutes each time, and Quick then belongs on the Mac's own disk.
+- **The owner's drive** (his answer, 22 December 2026): a G-DRIVE ArmorATD, 2 TB, spinning, "for now". It is a portable
+  hard disk rated at up to 130 MB/s, so at best Quick takes about 50 seconds to read and Deep a little over 2 minutes
+  (arithmetic from the rated speed; *to measure*). What follows from it:
+  - **The drive is the store; the model in use runs from the Mac's own disk where there is room.** Settings > AI > Tonkori
+    LLM > "Keep a copy on this Mac", per model: on for Quick (6.6 GB), off for Deep (16.6 GB). A copy is made in the
+    background, checked by SHA-256, and never made if it would leave less than 20 GB free. It is one click to remove.
+  - **Never read a model from the drive the session is playing from.** One spinning drive cannot feed both. While a
+    session whose audio is on that drive plays or records, loading waits and the Assistant says so.
+  - The saved beginning of a conversation and the search index's working copy live on the Mac's own disk; the drive
+    keeps the models, the index's store and the exam's reports.
+  - **Format:** leave the drive as it is if it already works with the Mac. For a spinning drive, Mac OS Extended
+    (Journaled) suits it better than APFS, which is made for solid-state drives. A Windows format (exFAT) also works for
+    storing the files. Check This Mac reports the format and the drive's measured speed.
+  - A solid-state drive later needs no change: choose the new folder, and Deep loads from it in seconds, not minutes.
 - Drive not connected: the Assistant says so in plain words. Nothing else in Tonkori depends on the drive.
 - Getting the files: once, while online, Settings > AI > Tonkori LLM > Models > Download (resumed if interrupted,
   kept only if its SHA-256 matches). Or download a link above in a browser and choose "I have the file…". After that
@@ -229,6 +241,8 @@ Defaults are in bold; a one-word "go" takes them.
 1. Unplugged as **a switch in the one app**, or also a second app with the network left out of the program?
 2. Local may change the session, **always with a plan first**, or read-only until the exam's report is in?
 3. Models to start with: **Quick and Deep as listed** (about 23 GB to download), or Quick alone first?
+   Answered in part: the drive is spinning. Still open: how much room is free on the Mac's own disk (Quick's copy wants
+   7 GB; both want 24 GB).
 4. Merge the Assistant's four phases first (#63, #69, #70, #71). **Until then the build starts from `claude-phase4`.**
 
 ## Sources (read on 22 December 2026)
@@ -237,4 +251,6 @@ Defaults are in bold; a one-word "go" takes them.
 - The Messages endpoint in llama.cpp: https://huggingface.co/blog/ggml-org/anthropic-messages-api-in-llamacpp
 - Qwen3.5-9B: https://huggingface.co/Qwen/Qwen3.5-9B · Qwen3.8-27B: https://huggingface.co/Qwen/Qwen3.8-27B
 - Gemma 4: https://ai.google.dev/gemma/docs/core/model_card_4
+- G-DRIVE ArmorATD: https://www.westerndigital.com/en-se/products/portable-drives/g-drive-armoratd-usb-3-1-hdd
+- APFS and spinning drives: https://eclecticlight.co/2022/05/16/should-you-continue-using-hfs/
 - Sizes and SHA-256: the Hugging Face file listings of the repositories linked in section 4.

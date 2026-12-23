@@ -51,13 +51,22 @@ After each stage, send the owner the app link and try-it steps, then go straight
    time; before loading, the memory the Mac has free and what the session holds are read, and a model that does not
    fit is refused in plain words with the two numbers; unloaded after ten idle minutes (a setting), when the mode goes
    to Off, and on quit. Drive not connected, folder empty, file damaged: each said plainly, each with what to do.
+   **The owner's drive is a spinning one** (plan, section 5: a G-DRIVE ArmorATD, 2 TB, up to 130 MB/s). So: "Keep a copy
+   on this Mac" per model (on for Quick, off for Deep), copied in the background, checked by SHA-256, refused if it
+   would leave less than 20 GB free, removed in one click; loading shows its progress and can be cancelled; a model
+   loaded from a spinning drive is not unloaded for being idle, only when the session needs the memory.
+   Tests: a stand-in slow drive (a throttled reader): the copy is used when it is there; a damaged copy is thrown away
+   and the drive's file used; a cancelled load leaves nothing loaded; the room check refuses at the limit.
 5. **The session comes first.** The helper runs at low priority with a thread cap (default: half the performance
-   cores). A question asked while recording waits for the take to end (a setting, on). The speed pass's benchmark gains
+   cores). A question asked while recording waits for the take to end (a setting, on). A model is never read from the
+   drive the session's audio is on while that session plays or records: loading waits, and the Assistant says so (test:
+   the wait, with a scripted session on the models' own drive). The speed pass's benchmark gains
    one figure: late audio blocks in the 128-track stress session with Tonkori LLM answering, beside the figure without.
    It is reported, and it gates nothing on the build machine, whose model is too small to mean anything.
 6. **Check this Mac.** Help > Tonkori LLM > Check This Mac: loads Quick, asks one fixed question, and writes a short
    report into the drive's `exam/` folder: the macOS version, whether the graphics processor did the work, words per
-   second, time to first word, memory held. This is the first proof on macOS 13.7.1, which the build machine cannot give.
+   second, time to first word, memory held, the models' drive (spinning or solid-state, its format, its measured speed),
+   and how long each model took to load. This is the first proof on macOS 13.7.1, which the build machine cannot give.
 
 Try-it steps for the owner end with: send me the Check This Mac report.
 
@@ -89,7 +98,7 @@ Try-it steps for the owner end with: send me the Check This Mac report.
     back to the model once with the tool's own words; a second miss ends the exchange in plain words. Eight steps at
     most in one exchange.
 13. **A fast first answer.** The unchanged beginning of every request (the system prompt and the tools) is saved on
-    the drive per model and restored on loading; a changed prompt or tool list makes the saved one stale (a hash).
+    the Mac's own disk per model and restored on loading; a changed prompt or tool list makes the saved one stale (a hash).
     Tests: restored, the first word comes sooner than cold, and the answer is the same.
 14. **The exam.** At least 40 fixed tasks in `tests/llm-exam/`, each a scripted session, a request, and what must be
     true afterwards. Five kinds: a fact read from the session; a one-step change; a short plan (two to four steps);
