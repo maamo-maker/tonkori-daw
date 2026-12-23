@@ -41,6 +41,7 @@ namespace tonkori::llm
         juce::StringArray searches, languages;                       // and the language each was written in
         std::vector<Source> sources;                                 // notes first
         juce::String notice;                                         // for the person: what was not searched, and why
+        juce::String notSearched;                                    // the part of it that the model is told too, when nothing was found
         juce::String language;                                       // the question's: "en", "fr", or empty: another
         juce::String program;                                        // the one it names
         bool searched = false;                                       // the shelves were asked

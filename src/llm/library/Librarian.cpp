@@ -237,6 +237,9 @@ namespace tonkori::llm
         }
 
         if (l.program.isNotEmpty() || l.about == "software") others = otherNames (l.searches.joinIntoString (" ") + " " + question);
+        // a shelf that cannot be read is not one that has nothing: it is named, with the reason
+        juce::StringArray unread;
+        auto couldNot = [&] (const juce::String& name, const juce::String& why) { if (why.isNotEmpty() && why != "Stopped." && ! stopped()) unread.addIfNotAlreadyThere (name + " could not be read: " + why); };
         const auto indexes = reader.indexes();
         const bool aboutMusic = l.about == "music";
         for (auto& index : indexes)
@@ -262,11 +265,13 @@ namespace tonkori::llm
                     if (! others.isEmpty()) find (others.joinIntoString (" "), 6, d);
                 }
                 if (! manualDocs.isEmpty()) near (12, manualDocs);
+                couldNot ("The manuals", why);
                 continue;
             }
             for (auto& s : l.searches) find (s, index == "yours" || index == "manuals" ? 6 : 4);
             if (index == "manuals" && ! others.isEmpty()) find (others.joinIntoString (" "), 6);
             near (index == "yours" || index == "manuals" ? 10 : 6);
+            couldNot (index == "yours" ? juce::String ("Your books") : index == "manuals" ? juce::String ("The manuals") : shelves.row (index) != nullptr ? shelves.row (index)->name : index, why);
         }
 
         const bool busy = hooks.driveIsBusy && hooks.driveIsBusy();
@@ -293,12 +298,14 @@ namespace tonkori::llm
                     juce::String why;
                     auto late = [&] { return stopped() || seconds() > deadline; };
                     for (auto& f : reader.look (id, o.file, s, 4, 2, why, late)) take (f);
-                    if (seconds() > deadline) slow.addIfNotAlreadyThere (o.row->name);
+                    if (seconds() > deadline) slow.addIfNotAlreadyThere (o.row->name); else couldNot (o.row->name, why);
                 }
             }
         if (stopped()) return l;
-        if (skipped) l.notice << "The session is playing from the library's drive, so the encyclopedias were left alone. ";
-        if (! slow.isEmpty()) l.notice << slow.joinIntoString (" and ") << (slow.size() > 1 ? " were" : " was") << " still being searched when the time was up. ";
+        if (skipped) l.notSearched << "The session is playing from the library's drive, so the encyclopedias were left alone. ";
+        if (! unread.isEmpty()) l.notSearched << unread.joinIntoString (" ") << " ";
+        if (! slow.isEmpty()) l.notSearched << slow.joinIntoString (" and ") << (slow.size() > 1 ? " were" : " was") << " still being searched when the time was up. ";
+        l.notice << l.notSearched;
         l.searched = true;
 
         // 3 and 4. one order, and the best of it
@@ -367,9 +374,11 @@ namespace tonkori::llm
                  "Leave out those that do not answer it. Do not speak of the passages, the library or how you were given them. "
                  "If they do not answer it, say in one sentence that the library has nothing on it. ";
         else if (l.searched)
-            s << "The library was searched and nothing in it answers this. Say so in one sentence. ";
+            s << (l.notSearched.isEmpty() ? juce::String ("The library was searched and nothing in it answers this. Say so in one sentence. ")
+                                          : "What could be searched of the library has nothing on this, but not all of it was. " + asData (l.notSearched) + "Say both in one sentence. ");
         if (pages || notes || l.searched)
-            s << "Do not then give a name, a date, a number or a title from memory: a wrong one is worse than none. How a thing works, or what is generally done, you may explain from what you know, in a paragraph that begins with \"From memory:\". ";
+            s << "If it was a name, a date, a number or a title, stop there: from memory these come out wrong, and a wrong one is worse than none. If it was how a thing works or what is generally done, explain that from what you know, in a paragraph that begins with "
+              << (l.language == "fr" ? juce::String::fromUTF8 ("\"De mémoire :\"") : juce::String ("\"From memory:\"")) << ". ";
         s << (l.language == "fr" ? "Answer in French." : l.language == "en" ? "Answer in English." : "Answer in the language of the question.");
         return s;
     }

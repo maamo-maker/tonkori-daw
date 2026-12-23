@@ -878,8 +878,24 @@ namespace librarytest
             const auto nothing = L::withQuestion (l, "Who engineered Quarry Lights?");
             l.sources.push_back ({}); l.sources[0].number = 1; l.sources[0].text = "x";
             const auto some = L::withQuestion (l, "Who engineered Quarry Lights?");
-            for (auto& s : { nothing, some }) check (s.contains ("Do not then give a name, a date, a number or a title from memory"), "Real answers: where the library has nothing, it is told to say so and not to fill the gap");
+            for (auto& s : { nothing, some }) check (s.contains ("a name, a date, a number or a title, stop there") && s.contains ("\"From memory:\""), "Real answers: where the library has nothing, it is told to say so, to stop there when a fact was asked for, and not to fill the gap");
+            l.language = "fr";
+            check (L::withQuestion (l, "Qui ?").contains (juce::String::fromUTF8 ("\"De mémoire :\"")), "and in French it is told so in French words");
             check (some.contains ("Do not speak of the passages"), "and to answer the question, not to describe what it was given");
+        }
+
+        // the first questions put to the whole encyclopedias found nothing, because every search had been refused; and nobody said so
+        {
+            Desk d (dir, "real-refused", false);
+            smallShelf ("test_fr_all_2026-10.zim").copyFileTo (d.room.library().getChildFile ("test_fr_all_2026-10.zim"));
+            d.room.library().getChildFile ("test_en_all_2026-11.zim").replaceWithText ("This was a file of 52 GB once. " + juce::String::repeatedString ("x", 5000));
+            d.play ({ plan ("music", "Tess Player biography", "Tess Player biographie"), plan ("music", "Ravel Bolero first performance", juce::CharPointer_UTF8 ("Boléro Ravel création")) }, { said8 ("The library could not be read."), said8 ("22 novembre 1928 [1].") });
+            auto t = d.talk();
+            auto o = t->ask ("Who was Tess Player?");
+            check (o.looked.notice.contains ("Encyclopedia, English could not be read: This file is damaged") && ! o.looked.notice.contains ("French could not"), "Real answers: a shelf that cannot be read is named under the answer, with the reason (" + o.looked.notice + ") " + o.problem);
+            check (o.looked.nothingFound() && ! d.asked().contains ("nothing in it answers this") && d.asked().contains ("could not be read"), "and the model is not told that the library has nothing on it");
+            o = t->ask (juce::String::fromUTF8 ("Quand le Boléro a-t-il été créé ?"));
+            check (! o.looked.sources.empty() && o.looked.notice.contains ("Encyclopedia, English could not be read"), "and the other shelves answer meanwhile (" + given (o) + ")");
         }
     }
 
