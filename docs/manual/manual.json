@@ -466,7 +466,7 @@
  "changes": [
   {
    "edition": 2,
-   "build": 79,
+   "build": 80,
    "date": "23 Dec 2026",
    "items": [
     "Every command of every menu has its own entry: what it asks, what each field means, and its keys in the shortcut set you choose. The File menu is described in most depth.",

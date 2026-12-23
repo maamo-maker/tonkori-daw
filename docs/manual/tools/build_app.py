@@ -125,6 +125,7 @@ for m in own['menus']:
         items = [x for i, x in enumerate(items) if i not in cut] + [{'sub': 'Go to marker', 'items': [], 'note': 'every marker of the session, with its position, listed at the end of the menu'}]
         items = [x for i, x in enumerate(items) if not (x.get('sep') and i + 1 < len(items) and items[i + 1].get('sep'))]
     if m['menu'] == 'Help': items = [x for x in items if x.get('name') != 'About Tonkori DAW']
+    while items and items[-1].get('sep'): items.pop()
     menus.append({'menu': m['menu'], 'items': items})
 own['menus'] = menus
 save('menus.json', own)
