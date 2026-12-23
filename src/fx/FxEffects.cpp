@@ -74,7 +74,7 @@ namespace tonkori::fx
                 curL = curR = -1;
             }
 
-            void resetState() override { line.clear(); }
+            void resetState() override { line.clear(); curL = curR = -1; }        // as prepare(): the delays start on their targets
 
             double timeMs (bool right)
             {
