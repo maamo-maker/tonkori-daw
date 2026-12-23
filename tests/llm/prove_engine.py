@@ -337,7 +337,7 @@ def main():
         else:
             print("        (not a Mac: the oldest macOS is not checked here)")
         off = re.search(r"offloaded (\d+)/(\d+) layers to GPU", text)
-        for keep in ("GPU name", "offloaded", "model buffer size", "is assigned to device"):
+        for keep in ("using device", "offloaded", "model buffer size", "is assigned to device"):
             for row in [x for x in text.splitlines() if keep in x][:4]:
                 print("        " + row[:170])
         if expect_gpu:

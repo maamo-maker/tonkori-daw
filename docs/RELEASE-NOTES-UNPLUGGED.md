@@ -15,7 +15,8 @@ One switch, and nothing in Tonkori leaves this Mac. Tonkori LLM goes on answerin
 - **One gate.** Every connection that leaves the Mac goes through one piece of code (`src/net/Gate`): Claude, the three kinds of model downloads, web pages, Ableton Link, and the interface's mixer control when it is set to a
   mixer on another machine. A test reads the source and fails if a connection is opened anywhere else.
 - **The switch.** With it on, the gate lets nothing through. What was open is closed: a download stops, and Ableton Link goes off.
-- **The helper cannot reach the network.** It enters the system's sandbox before it loads a model, and the system then refuses it any connection, this Mac included. Its socket file still works. The proof asks from inside.
+- **The helper cannot reach the network.** It enters the system's sandbox before it loads a model, and the system then refuses it any connection, this Mac included. Its socket file and the
+  graphics processor still work. The proof asks from inside, and passes on macOS 26; on macOS 13.7.1 Check This Mac says.
 - **Downloads that resume.** Tonkori LLM's models now download inside Tonkori, with the bytes done and the time left. Stopped, cut off or closed in the middle, the next try goes on from the last byte. A file is kept only if its
   SHA-256 is the expected one. The stem model and the speech model come through the same code.
 

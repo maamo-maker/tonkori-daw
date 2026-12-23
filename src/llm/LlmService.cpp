@@ -48,9 +48,9 @@ namespace tonkori::llm
         const auto off = log.fromFirstOccurrenceOf ("offloaded ", false, false).upToFirstOccurrenceOf (" layers to GPU", false, false);
         if (off.length() < 12 && off.containsChar ('/')) { f.layersOnGpu = off.upToFirstOccurrenceOf ("/", false, false).getIntValue(); f.layers = off.fromFirstOccurrenceOf ("/", false, false).getIntValue(); }
         f.sandboxed = log.contains ("sandbox: entered");
-        // "GPU name:   MTL0 (Apple M1 Max)"
-        const auto gpu = log.fromFirstOccurrenceOf ("GPU name:", false, false).upToFirstOccurrenceOf ("\n", false, false);
-        f.device = gpu.contains ("(") ? gpu.fromFirstOccurrenceOf ("(", false, false).upToLastOccurrenceOf (")", false, false).trim() : gpu.trim();
+        // "using device MTL0 (Apple M1 Max) (unknown id) - 21845 MiB free"
+        const auto gpu = log.fromFirstOccurrenceOf ("using device ", false, false).upToFirstOccurrenceOf ("\n", false, false).upToLastOccurrenceOf (" - ", false, false);
+        f.device = gpu.fromFirstOccurrenceOf (" (", false, false).upToLastOccurrenceOf (") (", false, false).trim();
         return f;
     }
 
