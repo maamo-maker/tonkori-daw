@@ -183,6 +183,19 @@ namespace tonkori::fx
         const Info info;
         juce::AudioProcessorValueTreeState apvts;
 
+        /** Set by Tonkori (tonkori::bypass::connect) when the effect's window opens: true while the host has the effect
+            resting off its graph (switched out at the console, costing nothing), so the window's Bypass shows on; and
+            the window's Bypass, clicked then, asks the host to bring it in. Empty outside Tonkori. Message thread. */
+        std::function<bool()> hostResting;
+        std::function<void()> bringIn;
+
+        /** What the window's Bypass shows: the effect's own Bypass, or the host's rest. */
+        bool bypassShown() const
+        {
+            const auto* b = apvts.getRawParameterValue ("bypass");
+            return (b != nullptr && b->load() >= 0.5f) || (hostResting != nullptr && hostResting());
+        }
+
         //==============================================================================
         // To implement
         virtual void prepare (double rate, int maxBlock, int numChannels) = 0;

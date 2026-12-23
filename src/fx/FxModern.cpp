@@ -84,6 +84,7 @@ namespace tonkori::fx
                 for (auto& f : keyFilter) f.reset();
                 ms.fill (0.0);
                 for (auto& e : env) e.reset();
+                makeupPrimed = false;
             }
 
             bool processesInDouble() const override { return true; }
@@ -113,6 +114,10 @@ namespace tonkori::fx
                 const bool ext = p.at ("keyExt")->load() > 0.5f && key != nullptr && key->getNumChannels() > 0;
                 const bool listen = p.at ("keyListen")->load() > 0.5f;
                 const double makeup = dsp::dbToGain (p.at ("makeup")->load() + (p.at ("autoMakeup")->load() > 0.5f ? autoMakeupDb (thr, ratio, knee) : 0.0));
+                // Build 71: the make-up glides at the attack's pace at least, so a threshold pulled down cannot raise the
+                // make-up before the compression it makes up for has arrived (an 11.9 dB overshoot otherwise)
+                const double makeupC = dsp::coefFor (juce::jmax (20.0, (double) p.at ("attack")->load()), sampleRate);
+                if (! makeupPrimed) { makeupNow = makeup; makeupPrimed = true; }
                 const int look = juce::jmin (currentLatency(), delay.size - 2);
                 const double msC = dsp::coefFor (8.0, sampleRate);
                 float inPk = 0, outPk = 0, grMin = 0;
@@ -142,6 +147,7 @@ namespace tonkori::fx
                         deepest = juce::jmin (deepest, gr[(size_t) c]);
                     }
 
+                    makeupNow = makeup + (makeupNow - makeup) * makeupC;
                     for (int c = 0; c < ch; ++c)
                     {
                         auto* d = io.getWritePointer (c);
@@ -149,7 +155,7 @@ namespace tonkori::fx
                         inPk = juce::jmax (inPk, (float) std::abs (x));
                         delay.write (c, x);
                         const double dry = look > 0 ? delay.tap (c, look) : x;
-                        const double wet = dry * dsp::dbToGain (gr[(size_t) c]) * makeup;
+                        const double wet = dry * dsp::dbToGain (gr[(size_t) c]) * makeupNow;
                         const double y = listen ? keyOut[c] : dry + (wet - dry) * mix;
                         d[i] = y;
                         outPk = juce::jmax (outPk, (float) std::abs (y));
@@ -174,6 +180,8 @@ namespace tonkori::fx
             std::array<OnePole, maxChannels> keyFilter;
             std::array<double, maxChannels> ms {}, gr {};
             std::array<Recovery, maxChannels> env;
+            double makeupNow = 1.0;
+            bool makeupPrimed = false;
         };
 
         std::unique_ptr<juce::Component> Compressor::createPanel()

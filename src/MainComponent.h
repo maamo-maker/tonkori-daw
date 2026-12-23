@@ -58,6 +58,7 @@
 #include "PluginScanner.h"
 #include "model/GainLine.h"
 #include "model/Takes.h"
+#include "model/TakeAbsorber.h"
 #include "model/TrackOrder.h"
 #include "model/TrackOps.h"
 #include "model/Duplicate.h"
@@ -687,6 +688,7 @@ private:
     int titleTicks = 0;
     tonkori::savepoint::Tracker savePoint;      // undoing back to the saved point makes the session clean again
     std::unique_ptr<tonkori::savepoint::Watch> saveWatch;   // changes outside the undo history mark the session edited
+    std::unique_ptr<tonkori::takes::Absorber> takeAbsorber; // Build 71: new recordings filed on take lanes as the stop returns
     int lastMidiEditorView = 0;
     void buildEditWindow();
     void newSession();
@@ -844,6 +846,8 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
 
     // File dialogs: native normally, JUCE's own while the robot tester drives them
+    /** Where a save, open or export dialog starts: the open session's folder (Build 71, model/DialogFolders.h). */
+    juce::File dialogFolder (bool forExport);
     std::shared_ptr<juce::FileChooser> makeChooser (const juce::String& title, const juce::File& start = {}, const juce::String& pattern = {})
     {
         return std::make_shared<juce::FileChooser> (title, start, pattern, ! tonkori::testing::robotActive());

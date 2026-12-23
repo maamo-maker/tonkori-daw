@@ -3,6 +3,7 @@
 #include "AiCore.h"
 #include "../engine/Power.h"
 #include "../fx/FxCore.h"
+#include "../model/Bypass.h"
 #include "../model/ClipFades.h"
 #include "../model/Routing.h"
 #include "../model/Automation.h"
@@ -61,7 +62,7 @@ namespace tonkori::ai
         {
             juce::Array<juce::var> out;
             int slot = 0;
-            for (auto* p : inserts (list)) out.add (object ({ { "slot", ++slot }, { "name", p->getName() }, { "bypassed", ! p->isEnabled() } }));
+            for (auto* p : inserts (list)) out.add (object ({ { "slot", ++slot }, { "name", p->getName() }, { "bypassed", tonkori::bypass::isBypassed (*p) } }));
             return juce::var (out);
         }
         inline double round2 (double v) { return std::round (v * 100.0) / 100.0; }
@@ -397,7 +398,7 @@ namespace tonkori::ai
                      if (params.size() >= 80) break;
                      params.add (object ({ { "name", a->getParameterName() }, { "value", a->getCurrentValueAsString() } }));
                  }
-                 return object ({ { "plugin", p->getName() }, { "bypassed", ! p->isEnabled() }, { "parameters", juce::var (params) } });
+                 return object ({ { "plugin", p->getName() }, { "bypassed", tonkori::bypass::isBypassed (*p) }, { "parameters", juce::var (params) } });
              });
 
         add ("set_track", "Change a track: its name, fader (dB), pan (-1 left to 1 right), mute or solo. Give only what should change.",
@@ -488,7 +489,7 @@ namespace tonkori::ai
                  auto* p = daw::insertAt (e, (int) in["track"], (int) in["slot"], error);
                  if (p == nullptr) return {};
                  p->state.setProperty (te::IDs::enabled, ! (bool) in["bypassed"], &e.getUndoManager());
-                 return object ({ { "plugin", p->getName() }, { "bypassed", ! p->isEnabled() } });
+                 return object ({ { "plugin", p->getName() }, { "bypassed", tonkori::bypass::isBypassed (*p) } });
              },
              [] (te::Edit& e, const juce::var& in)
              {

@@ -37,6 +37,13 @@ namespace speedtest
         check (sp::writeBaseline (f, then) && sp::readBaseline (f).figures == then.figures && sp::readBaseline (f).platform == "test",
                "Speed: a baseline is written and read back the same");
         check (sp::platform().isNotEmpty(), "Speed: the platform is named (" + sp::platform() + ")");
+       #if JUCE_MAC
+        // one macOS's figures are not another's: the same code opened the stress session 24 % slower on macOS 26's
+        // build Macs than macOS 15's baseline (PR #81's run 342: 16.481 against 13.258; run 340 on macOS 15: 12.852)
+        const auto major = sp::platform().fromFirstOccurrenceOf ("macos", false, false).upToFirstOccurrenceOf ("-", false, false);
+        check (major.isNotEmpty() && major.containsOnly ("0123456789"),
+               "Speed: on macOS the platform names the system's major version, so each keeps its own baseline (" + sp::platform() + ")");
+       #endif
     }
 
     inline void measureTests (te::Engine& engine, const juce::File& dir)
