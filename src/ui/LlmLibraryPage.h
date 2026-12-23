@@ -250,6 +250,7 @@ namespace tonkori::ui
                 const int room = juce::jmax (120, right - 18 - 8);
                 for (auto t : r.words)
                 {
+                    if (t.text.isEmpty()) continue;
                     const auto f = t.strong ? fontMedium (t.size) : font (t.size);
                     t.rows = juce::jmax (1, (int) std::ceil ((float) juce::GlyphArrangement::getStringWidthInt (f, t.text) * 1.08f / (float) room));
                     const int h = t.rows * (int) std::ceil (f.getHeight() * 1.3f);

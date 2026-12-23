@@ -41,6 +41,8 @@ namespace tonkori::llm
     Book readMidi (const juce::File&);
     Book readPdf (const juce::File&, const ReadingOptions&);         // the system's PDF reader and, for pictures, its text recognition (ReadPdf.mm)
 
+    /** An author as a file gives it, or nothing when a page-making program put a word there because nobody wrote a name. */
+    juce::String realAuthor (const juce::String&);
     /** Text cut into pieces, all on one page. */
     void addPieces (Book&, const juce::String& text, int page, const juce::String& heading = {});
     /** "Bb3": a note's name, spelled with flats when `flats`. */

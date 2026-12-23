@@ -161,6 +161,8 @@ namespace librarytest
         auto has = [] (const llm::Book& b, const juce::String& words, int page = -1) { for (auto& p : b.pieces) if (p.text.contains (words) && (page < 0 || p.page == page)) return true; return false; };
         auto pdf = llm::readBook (book ("a-book.pdf"));
         check (pdf.ok() && pdf.pages == 3 && has (pdf, "Voice four horns in close position", 3), "Books: a PDF, page by page (" + juce::String (pdf.pages) + ") " + pdf.problem);
+        // (a Mac's PDF reader gives the author, and "anonymous" when nobody wrote one: run 51390606307)
+        check (llm::realAuthor ("anonymous").isEmpty() && llm::realAuthor (" Unknown ").isEmpty() && llm::realAuthor ("N. Rimsky-Korsakov") == "N. Rimsky-Korsakov" && pdf.author.isEmpty(), "Books: \"anonymous\" is nobody's name");
         const auto epub = llm::readBook (book ("a-novel.epub"));
         check (epub.ok() && epub.title == "Le carnet du chef" && epub.author == "A. Testeur" && has (epub, "Le hautbois donne le la", 0) && has (epub, "une octave sous les violoncelles", 17) && has (epub, "Avant la page", 0), "Books: an EPUB, its chapters in order, with the printed book's page when it says so " + epub.problem);
         check (has (llm::readBook (book ("a-note.txt")), "The kick sits at 55 Hz") && has (llm::readBook (book ("old-letters.txt")), juce::String::fromUTF8 ("le timbre du célesta")), "Books: a text, in today's letters or yesterday's");

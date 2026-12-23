@@ -279,7 +279,7 @@ namespace tonkori::llm
             if (book.problem == "cancelled" || stopped()) break;
             ++dealt;
             Item i;
-            i.file = name; i.title = book.title; i.author = book.author; i.pages = book.pages; i.pictures = book.pictures; i.problem = book.problem;
+            i.file = name; i.title = book.title; i.author = kind == Kind::yours ? book.author : juce::String(); i.pages = book.pages; i.pictures = book.pictures; i.problem = book.problem;
             if (book.ok())
             {
                 if (kind == Kind::manuals)

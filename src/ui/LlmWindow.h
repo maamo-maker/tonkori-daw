@@ -82,7 +82,7 @@ namespace tonkori::ui
             fresh.setButtonText ("New"); fresh.setComponentID ("llm.new"); fresh.onClick = [this] { if (! busy) open ({}); };
             list.setModel (this); list.setComponentID ("llm.list"); list.setRowHeight (answers::lineOf (13.0f) + answers::lineOf (11.5f) + 6);
             list.setColour (juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
-            title.setFont (fontMedium (15.0f)); title.setColour (juce::Label::textColourId, colours::text); title.setMinimumHorizontalScale (1.0f);
+            title.setFont (fontMedium (15.0f)); title.setColour (juce::Label::textColourId, colours::text); title.setMinimumHorizontalScale (1.0f); title.setBorderSize ({});
             use.setButtonText ("Use this in the session"); use.setComponentID ("llm.use"); use.setTooltip ("Goes on with this conversation in the Assistant, in Local, where the open session can be read");
             use.onClick = [this] { if (host.useInSession && now.messages.size() > 0) host.useInSession (now.messages, now.title); };
             column.setComponentID ("llm.column");
@@ -95,7 +95,7 @@ namespace tonkori::ui
             model.addItem ("Automatic", 1); ids.add ("auto");
             for (auto& m : host.service->list()) if (m.id == "quick" || m.id == "deep") { ids.add (m.id); model.addItem (m.role == llm::Role::quick ? "Quick" : "Deep", ids.size()); }
             model.onChange = [this] { const int i = model.getSelectedItemIndex(); if (juce::isPositiveAndBelow (i, ids.size())) { host.service->change ([&] (llm::Settings& s) { s.model = ids[i]; }); host.service->lookAgain(); } };
-            state.setFont (font (12.0f)); state.setColour (juce::Label::textColourId, colours::textDim); state.setMinimumHorizontalScale (1.0f); state.setComponentID ("llm.state");
+            state.setFont (font (12.0f)); state.setColour (juce::Label::textColourId, colours::textDim); state.setMinimumHorizontalScale (1.0f); state.setBorderSize ({}); state.setComponentID ("llm.state");
             setUp.setButtonText ("Set up" + answers::dots()); setUp.onClick = [this] { if (host.setUp) host.setUp(); };
             for (auto* c : std::initializer_list<juce::Component*> { &search, &fresh, &list, &title, &use, &view, &input, &send, &model, &state }) addAndMakeVisible (c);
             addChildComponent (setUp); addChildComponent (page);

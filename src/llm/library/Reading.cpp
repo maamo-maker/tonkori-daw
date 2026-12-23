@@ -9,6 +9,13 @@ namespace tonkori::llm
 {
     static bool stopped (const ReadingOptions& o) { return o.cancelled && o.cancelled(); }
 
+    juce::String realAuthor (const juce::String& a)
+    {
+        static const juce::StringArray nobody { "anonymous", "unknown", "author", "user", "admin", "administrator", "untitled", "none", "owner", "default", "(anonymous)", "(unspecified)", "unspecified" };
+        const auto t = a.trim();
+        return t.length() < 2 || nobody.contains (t, true) ? juce::String() : t;
+    }
+
     bool canRead (const juce::File& f) { return f.hasFileExtension ("pdf;epub;txt;md;html;htm;xhtml;musicxml;xml;mxl;mid;midi;zip"); }
 
     bool isWhole (const juce::File& f)
@@ -551,7 +558,7 @@ namespace tonkori::llm
         Book b;
         const auto t = pdfText (f.getFullPathName().toStdString(), [&o] (int page, int of) { if (o.step) o.step (page, of); return ! stopped (o); });
         b.title = juce::String::fromUTF8 (t.title.c_str()).trim();
-        b.author = juce::String::fromUTF8 (t.author.c_str()).trim();
+        b.author = realAuthor (juce::String::fromUTF8 (t.author.c_str()));
         b.problem = juce::String::fromUTF8 (t.problem.c_str());
         // what a page-making program puts there when nobody wrote a title
         if (b.title.length() < 4 || b.title.endsWithIgnoreCase (".indd") || b.title.endsWithIgnoreCase (".doc") || b.title.endsWithIgnoreCase (".docx") || b.title.startsWithIgnoreCase ("untitled") || b.title.startsWithIgnoreCase ("microsoft word")) b.title = f.getFileNameWithoutExtension();
