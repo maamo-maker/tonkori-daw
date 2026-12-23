@@ -427,13 +427,9 @@ namespace llmtest
         llm::Settings st = llm::loadSettings (*r.props);
         st.folder = file.getParentDirectory(); st.keepCopy[m.id] = false;
         llm::saveSettings (*r.props, st);
-        // By now the whole self-test holds most of the build Mac's 8 GB, and Tonkori LLM would rightly decline to load beside
-        // it. That refusal has its own tests (group 215): here it is told there is room, because the engine is what is asked.
         r.memory = llm::memoryNow();
-        r.memory.available = juce::jmax (r.memory.available, (juce::int64) 8000000000);
         llm::Hooks h;
         h.program = program; h.localFolder = r.local; h.tickMs = 0;
-        h.memory = [&r] { return r.memory; };
         r.service = std::make_shared<llm::Service> (*r.props, h, r.list);
         auto& s = *r.service;
 
@@ -458,7 +454,8 @@ namespace llmtest
         check ((o.problem.isEmpty() || (! real && o.problem.contains ("length limit"))) && r.pieces.size() > 1 && r.said.size() >= 1, "Engine: one streamed answer, " + juce::String (r.pieces.size()) + " pieces: \"" + r.said.joinIntoString (" / ").substring (0, 120) + "\" " + o.problem);
 
         // one tool call, held to the tool's schema: asked for outright, so that even a model that knows nothing must make one
-        const auto body = ai::object ({ { "model", "tonkori-llm" }, { "max_tokens", 140 }, { "temperature", 1.5 }, { "tool_choice", ai::object ({ { "type", "any" } }) },
+        // (the real one at its likeliest words, the same every time; the one of noise at random, with its seed)
+        const auto body = ai::object ({ { "model", "tonkori-llm" }, { "max_tokens", 140 }, { "temperature", real ? 0.0 : 1.5 }, { "tool_choice", ai::object ({ { "type", "any" } }) },
                                         { "tools", ai::array ({ ai::object ({ { "name", "track_detail" }, { "description", "One track" }, { "input_schema", ai::schema ({ { "track", "integer", "The track's number", true } }) } }) }) },
                                         { "messages", ai::array ({ ai::object ({ { "role", "user" }, { "content", "How loud is track 3?" } }) }) } });
         // (a model of noise never opens a call by itself: pushed into opening one, what it writes inside is the engine's doing alone)
@@ -467,14 +464,24 @@ namespace llmtest
             const auto token = juce::JSON::parse (llm::exchange (s.helper().socketFile(), "POST", "/tokenize", R"({"content":"<tool_call>","parse_special":true})", {}).text())["tokens"][0];
             body.getDynamicObject()->setProperty ("extra_params", ai::object ({ { "seed", 3 }, { "logit_bias", ai::array ({ ai::array ({ token, juce::var (12.0) }) }) } }));
         }
+        const auto pid = s.helper().pid();
         llm::ExchangeOptions eo;
+        eo.silentMs = 120000;                                            // not streamed, as the app's own always are: nothing comes until all of it is written
+        const auto asked = juce::Time::getMillisecondCounter();
         const auto x = llm::exchange (s.helper().socketFile(), "POST", "/v1/messages", juce::JSON::toString (body, true), eo);
+        const auto noAnswer = [&]
+        {
+            juce::Thread::sleep (300);                                   // the line closes a moment before the system calls the process dead
+            const bool running = s.helper().isRunning();
+            return juce::String (! x.connected ? "it took no connection" : x.silent ? "silent" : x.status == 0 ? "it closed the line without an answer" : ("HTTP " + juce::String (x.status)).toRawUTF8())
+                   + " after " + juce::String ((juce::Time::getMillisecondCounter() - asked) / 1000.0, 1) + " s; the helper " + (running ? "is running" : s.helper().howItEnded())
+                   + "; free memory " + llm::gigabytes (llm::memoryNow().available, 1) + "; its last words: " + s.helper().log().trim().replace ("\n", " | ").getLastCharacters (500) + "; " + x.text().substring (0, 300);
+        };
         const auto got = juce::JSON::parse (x.text());
         juce::var call;
         if (auto* blocks = got["content"].getArray()) for (auto& b : *blocks) if (b["type"].toString() == "tool_use" && call.isVoid()) call = b;
         check (x.status == 200 && call["name"].toString() == "track_detail" && (call["input"]["track"].isInt() || call["input"]["track"].isInt64()) && call["input"].getDynamicObject()->getProperties().size() == 1,
-               "Engine: one tool call, valid for its schema (" + (call.isVoid() ? "HTTP " + juce::String (x.status) + " " + x.text().substring (0, 300) : juce::JSON::toString (call, true).substring (0, 160)) + ")");
-        const auto pid = s.helper().pid();
+               "Engine: one tool call, valid for its schema (" + (call.isVoid() ? noAnswer() : juce::JSON::toString (call, true).substring (0, 160)) + ")");
         t = nullptr;
         r.service = nullptr;
         check (gone (pid), "Engine: quitting stops it");
