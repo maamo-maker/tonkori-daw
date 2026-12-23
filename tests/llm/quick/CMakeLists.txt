@@ -13,13 +13,14 @@ juce_add_binary_data(TonkoriLlmFiles NAMESPACE TonkoriLlmData HEADER_NAME Tonkor
         ${ROOT}/resources/llm/names.json ${ROOT}/resources/llm/Apache-2.0.txt)
 juce_add_console_app(TonkoriLlmTest PRODUCT_NAME "TonkoriLlmTest")
 juce_generate_juce_header(TonkoriLlmTest)
-target_sources(TonkoriLlmTest PRIVATE main.cpp
+set(LLM_SOURCES
     ${ROOT}/src/llm/DriveUnder.cpp ${ROOT}/src/llm/LlmMachine.cpp ${ROOT}/src/llm/LlmSocket.cpp ${ROOT}/src/llm/LlmHelper.cpp
     ${ROOT}/src/llm/LlmService.cpp ${ROOT}/src/llm/LlmLocal.cpp ${ROOT}/src/llm/LlmCheck.cpp
     ${ROOT}/src/llm/library/Reader.cpp ${ROOT}/src/llm/library/Reading.cpp ${ROOT}/src/llm/library/Shelves.cpp
     ${ROOT}/src/llm/library/Books.cpp ${ROOT}/src/llm/library/Notebook.cpp
     ${ROOT}/src/llm/library/Meaning.cpp ${ROOT}/src/llm/library/Librarian.cpp ${ROOT}/src/llm/library/Conversations.cpp
     ${ROOT}/src/net/Gate.cpp ${ROOT}/src/net/Fetch.cpp)
+target_sources(TonkoriLlmTest PRIVATE main.cpp ${LLM_SOURCES})
 target_include_directories(TonkoriLlmTest PRIVATE ${ROOT}/src ${ROOT}/tests)
 target_compile_definitions(TonkoriLlmTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 TONKORI_SOURCE_DIR="${ROOT}")
 # juce_graphics is here for its names, not its use: what clashes with Apple's headers in the app then clashes here too
@@ -34,3 +35,17 @@ endif()
 find_package(SQLite3 REQUIRED)               # the system's own, for the jazz solos' database
 target_link_libraries(TonkoriLlmTest PRIVATE SQLite::SQLite3)
 target_compile_definitions(TonkoriLlmTest PRIVATE TONKORI_SQLITE=1)
+
+# the same code asked real questions with the real models and shelves (ask.cpp); built only when asked for
+juce_add_console_app(TonkoriLlmAsk PRODUCT_NAME "TonkoriLlmAsk")
+juce_generate_juce_header(TonkoriLlmAsk)
+set_target_properties(TonkoriLlmAsk PROPERTIES EXCLUDE_FROM_ALL ON)
+target_sources(TonkoriLlmAsk PRIVATE ask.cpp ${LLM_SOURCES})
+target_include_directories(TonkoriLlmAsk PRIVATE ${ROOT}/src)
+target_compile_definitions(TonkoriLlmAsk PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 TONKORI_SQLITE=1)
+target_link_libraries(TonkoriLlmAsk PRIVATE TonkoriLlmFiles juce::juce_core juce::juce_graphics juce::juce_events juce::juce_data_structures
+    juce::juce_cryptography juce::juce_audio_basics juce::juce_recommended_config_flags SQLite::SQLite3)
+if (APPLE)
+    target_sources(TonkoriLlmAsk PRIVATE ${ROOT}/src/llm/library/ReadPdf.mm)
+    target_link_libraries(TonkoriLlmAsk PRIVATE "-framework CoreFoundation" "-framework IOKit" "-framework PDFKit" "-framework Vision" "-framework CoreGraphics")
+endif()

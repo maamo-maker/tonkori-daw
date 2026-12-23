@@ -1,4 +1,4 @@
-// Tonkori LLM in the app (stage 1): the steps of its own robot (--robot llm), included in buildLlmScript(). In Local the Assistant answers from the helper inside the app, with the smallest model there is
+// Tonkori LLM in the app: the steps of its own robot (--robot llm), included in buildLlmScript(). In Local the Assistant answers from the helper inside the app, with the smallest model there is
 // (TONKORI_LLM_MODELS on the build Mac); without it, the way to set it up is offered. Then Settings > AI, Check This Mac
 // and Licences open, and quitting nothing: the helper is stopped by turning the Assistant Off.
 {
@@ -64,6 +64,77 @@
            return juce::String();
        }, 1500);
 
+    // the library (stage 3): a small encyclopedia written for the tests, under the name the real one's file has, as if it
+    // had been put on the drive by hand
+    S ("Tonkori LLM: a shelf and a book on the drive are found and read in", [this]
+       {
+           if (! testLlm().existsAsFile()) return;
+           const juce::File from = juce::File (TONKORI_SOURCE_DIR).getChildFile ("tests/llm");
+           const auto to = testLlm().getParentDirectory().getChildFile ("library");
+           to.getChildFile ("yours").createDirectory();
+           from.getChildFile ("shelves/test_en_all_2026-11.zim").copyFileTo (to.getChildFile ("wikipedia_en_all_nopic_2026-11.zim"));
+           from.getChildFile ("books/a-book.pdf").copyFileTo (to.getChildFile ("yours/a-book.pdf"));
+           mc.getLibrary()->wake();
+       },
+       [this]
+       {
+           if (! testLlm().existsAsFile()) return juce::String();
+           const auto seen = mc.getLibrary()->seen();
+           if (! seen.looked || ! seen.connected) return juce::String ("its drive was not looked at");
+           const auto it = seen.shelves.find ("encyclopedia-en");
+           const auto own = mc.getLibrary()->librarian->reader.indexes();
+           report.add ("        on this Mac's disk: " + own.joinIntoString (", "));
+           if (it == seen.shelves.end() || ! it->second.here) return juce::String ("the encyclopedia is not seen");
+           if (! own.contains ("tonkori")) return juce::String ("Tonkori's own shelf is not in the app");
+           return seen.yours.size() == 1 && seen.yours[0].pages == 3 ? juce::String() : juce::String ("the book was not read in");
+       }, 12000);
+
+    SP ("Window > Tonkori LLM: a question is looked up, and answered with its page", [this]
+        {
+            if (mc.llmMainWindow == nullptr || ! mc.llmMainWindow->isVisible()) invoke (Cmd::llmWindow);
+            if (auto* w = mc.llmMainWindow != nullptr ? dynamic_cast<tonkori::ui::LlmWindow*> (mc.llmMainWindow->getContentComponent()) : nullptr) w->sendText ("How much does a harmon mute lower the level?");
+        },
+        [this]
+        {
+            auto* w = mc.llmMainWindow != nullptr ? dynamic_cast<tonkori::ui::LlmWindow*> (mc.llmMainWindow->getContentComponent()) : nullptr;
+            if (w == nullptr) return juce::String ("no window");
+            if (w->isBusy()) return juce::String ("still answering");
+            auto* e = w->exchange (w->numExchanges() - 1);
+            if (e == nullptr) return juce::String ("nothing was asked");
+            report.add ("        " + e->answerText().replace ("\n", " / ").substring (0, 300));
+            if (! testLlm().existsAsFile()) return e->answerText().contains ("Settings > AI") ? juce::String() : juce::String ("it did not say how to set it up");
+            if (e->answerText().contains ("of memory, and 2 GB left over")) { report.add ("        (too little memory free here, and it said so)"); return juce::String(); }
+            const auto& x = e->foot.exchange();
+            for (auto& s : x.sources) report.add ("        [" + juce::String (s.number) + "] " + tonkori::llm::Librarian::whereWords (s));
+            if (! x.marks.isEmpty()) report.add ("        from memory, not checked: " + x.marks.joinIntoString ("; "));
+            // the smallest model there is writes the searches: what must hold is that the shelf was asked and its page came
+            if (x.sources.empty() && ! x.nothingFound) return juce::String ("the library was not looked in");
+            if (! x.sources.empty() && ! w->pageShows()) e->foot.openSource (0);
+            if (! x.sources.empty() && ! w->pageText().contains ("The stem can be pulled out") && w->pageText().length() < 40) return juce::String ("the page is not there yet");
+            juce::FileOutputStream out (opt.dir.getChildFile ("tonkori-llm-window.png"));
+            if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (mc.llmMainWindow->createComponentSnapshot (mc.llmMainWindow->getLocalBounds()), out); }
+            return juce::String();
+        }, 2500, 150000);
+
+    S ("Settings > AI: Library and Notebook open", [this] { invoke (Cmd::llmLibrary); },
+       [this]
+       {
+           auto snap = [this] (const char* name)
+           {
+               juce::FileOutputStream out (opt.dir.getChildFile (juce::String (name) + ".png"));
+               if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (mc.settingsWindow->createComponentSnapshot (mc.settingsWindow->getLocalBounds()), out); }
+           };
+           auto* tabs = mc.settingsWindow != nullptr ? dynamic_cast<tonkori::ui::SettingsComponent*> (mc.settingsWindow->getContentComponent()) : nullptr;
+           auto* pages = tabs != nullptr ? dynamic_cast<tonkori::ui::LlmSettings*> (tabs->getTabContentComponent (tonkori::ui::SettingsComponent::aiTab)) : nullptr;
+           if (pages == nullptr || pages->page() != tonkori::ui::LlmSettings::library) return juce::String ("the Library page is not open");
+           if (! pages->libraryShown()->allWords().contains ("Encyclopedia, English")) return juce::String ("the shelves are not listed");
+           snap ("settings-library");
+           invoke (Cmd::llmNotebook);
+           if (pages->page() != tonkori::ui::LlmSettings::notebook) return juce::String ("the Notebook page is not open");
+           snap ("settings-notebook");
+           return juce::String();
+       }, 2500);
+
     S ("Unplugged: on, the status bar says so, Claude cannot be chosen and is not asked", [this]
        {
            mc.setUnplugged (true);
@@ -103,6 +174,7 @@
        {
            if (auto* a = assistant()) a->setMode (ai::Mode::off);
            mc.settingsWindow = nullptr;
+           mc.llmMainWindow = nullptr;
            mc.llmCheckWindow = nullptr;
            mc.licencesWindow = nullptr;
            invoke (Cmd::assistantWindow);

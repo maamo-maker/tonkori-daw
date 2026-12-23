@@ -32,6 +32,7 @@ namespace tonkori::llm
         Found found;                                                 // opens its page
         juce::String note;                                           // a note's id
         bool cited = false;                                          // the answer names it
+        double words = 0, alike = -1;                                // how it was chosen: the share of the words asked for; how near in meaning
     };
 
     struct Looked

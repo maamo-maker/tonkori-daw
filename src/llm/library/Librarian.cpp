@@ -299,7 +299,7 @@ namespace tonkori::llm
             if (letters + c.f.text.length() > mostLetters || ofPage[page] >= mostOfOnePage || ! texts.insert (c.f.text).second) continue;
             ++ofPage[page]; ++given; letters += c.f.text.length();
             Source s;
-            s.found = c.f; s.title = c.f.title; s.text = c.f.text; s.where = shelfWords (c.f);
+            s.found = c.f; s.title = c.f.title; s.text = c.f.text; s.where = shelfWords (c.f); s.words = c.words; s.alike = c.alike;
             l.sources.push_back (std::move (s));
         }
         for (size_t i = 0; i < l.sources.size(); ++i) l.sources[i].number = (int) i + 1;

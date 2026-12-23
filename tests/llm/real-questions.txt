@@ -1,0 +1,15 @@
+# Asked by tests/llm/quick/ask.cpp of the real models and shelves (.github/workflows/llm-library-proof.yml, "ask").
+Who wrote Boléro, and when was it first performed?
+What is the lowest written note of the bass clarinet, and how does it depend on the instrument?
+Quelle est l'histoire de la musique acadienne en Nouvelle-Écosse ?
+What are parallel fifths, and why are they avoided in part writing?
+How do I record convincing footsteps for a film?
+What key is Schubert's Gute Nacht in, and how does its harmony begin?
+What notes does Charlie Parker play at the start of his solo in Donna Lee?
+In orchestration, how should a melody in the horn be doubled by the woodwinds?
+What does attack and release do on a compressor, and what settings suit a snare drum?
+How do I warp a clip in Ableton Live?
+Who engineered the 2019 album Quarry Lights by the Molten Herons?
+Write four short lines about fog on a harbour.
+What is 17 times 23?
+longer: Why does the tritone substitution work?
