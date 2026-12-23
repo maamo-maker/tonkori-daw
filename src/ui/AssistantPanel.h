@@ -3,6 +3,7 @@
 #include "../ai/AiCore.h"
 #include "../ai/AiVoice.h"
 #include "../llm/LlmLocal.h"
+#include "AnswerParts.h"
 #include "../net/Gate.h"
 #include "Theme.h"
 
@@ -12,7 +13,8 @@
     an exchange where it stands.
 
     In Local, Tonkori LLM answers (src/llm/LlmLocal.h): a conversation of its own, with the tools
-    that read, never sent anywhere. An answer that did not come from the session is marked. */
+    that read, never sent anywhere. It looks in the library first; under its last answer are the pages it rests on, and
+    what can be done with it (AnswerParts.h). What came from no page and not from the session is marked. */
 
 namespace tonkori::ui
 {
@@ -76,6 +78,9 @@ namespace tonkori::ui
             std::function<bool()> sessionOpen;
             std::function<juce::File()> localConversationFile;
             std::function<void()> setUpLocal;
+            // its library (none: it answers from memory), and the page of a source, shown beside
+            std::shared_ptr<llm::LibraryKeeper> library;
+            std::function<void (const llm::Source&)> openSource;
         };
 
         AssistantPanel (juce::PropertiesFile& p, Host h) : props (p), host (std::move (h)), link (std::make_shared<Link>())
@@ -116,9 +121,12 @@ namespace tonkori::ui
             localSetUp.onClick = [this] { if (host.setUpLocal) host.setUpLocal(); };
             addChildComponent (localSetUp);
             localModel.setComponentID ("assistant.local.model");
-            localModel.setTooltip ("Which model answers. Quick beside a session; Deep when no session is playing: slower, and it says more often when it does not know.");
+            localModel.setTooltip ("Which model answers. Automatic: Deep when nothing is playing and it fits in memory, otherwise Quick. Deep is slower, and says more often when it does not know.");
             if (host.llm != nullptr)
+            {
+                localModel.addItem ("Automatic", 1); localIds.add ("auto");
                 for (auto& m : host.llm->list()) if (m.id == "quick" || m.id == "deep") { localModel.addItem (m.name, localModel.getNumItems() + 1); localIds.add (m.id); }
+            }
             localModel.onChange = [this]
             {
                 const int i = localModel.getSelectedItemIndex();
@@ -183,6 +191,7 @@ namespace tonkori::ui
             transcript.setFont (font (13.5f));
             transcript.setComponentID ("assistant.transcript");
             addAndMakeVisible (transcript);
+            addChildComponent (foot);
 
             planText.setColour (juce::Label::textColourId, colours::text);
             planText.setFont (font (13.0f));
@@ -217,6 +226,7 @@ namespace tonkori::ui
             {
                 if (busy) return;
                 transcript.clear();
+                foot.setVisible (false);
                 if (local()) { link->localTalk->clear(); localLog.clear(); localTokens = 0; localSpeed = 0; }
                 else
                 {
@@ -289,6 +299,20 @@ namespace tonkori::ui
             if (net::unplugged() && mode() >= ai::Mode::advise) setMode (ai::Mode::local);
             refresh();
         }
+
+        /** A conversation from the Tonkori LLM window goes on here, in Local. */
+        void takeOver (const juce::var& messages, const juce::String& title)
+        {
+            if (busy || link->localTalk == nullptr) return;
+            setMode (ai::Mode::local);
+            link->localTalk->setHistory (messages);
+            foot.setVisible (false);
+            append ("Tonkori", "From the Tonkori LLM window: " + title);
+            showHistory (messages, "Tonkori LLM");
+            keepConversation();
+            refresh();
+        }
+        AnswerFoot& answerFoot() noexcept { return foot; }
 
         /** True when a question goes to Tonkori LLM. */
         bool local() const { return mode() == ai::Mode::local && link->localTalk != nullptr; }
@@ -527,6 +551,11 @@ namespace tonkori::ui
             cost.setVisible (claude || here);
             cost.setBounds (r.removeFromBottom (claude || here ? 18 : 0));
             r.removeFromBottom (4);
+            if (here && foot.isVisible())
+            {
+                foot.setBounds (r.removeFromBottom (juce::jmin (r.getHeight() / 2, foot.heightFor (r.getWidth()))));
+                r.removeFromBottom (6);
+            }
             if (planShowing())
             {
                 auto plan = r.removeFromBottom (juce::jlimit (64, 240, 34 + 18 * planLines));
@@ -576,6 +605,14 @@ namespace tonkori::ui
         struct Ticker : public juce::Timer { std::function<void()> tick; void timerCallback() override { if (tick) tick(); } } ticker, pulse;
         // Local: what Tonkori LLM is doing
         juce::Label localState;
+        AnswerFoot foot { { [this] (const llm::Source& s) { if (host.openSource) host.openSource (s); },
+                            [this] (const juce::String& words, bool correction)
+                            {
+                                if (host.library == nullptr) return;
+                                std::thread ([k = host.library, q = foot.exchange().question, words, correction] { k->librarian->notebook.add (q, words, correction); k->wake(); }).detach();
+                            },
+                            [this] { if (! busy && local()) ask (foot.exchange().question, true); },
+                            [this] { resized(); } } };
         juce::TextButton localSetUp;
         juce::ComboBox localModel;
         juce::StringArray localIds, localLog;
@@ -761,7 +798,7 @@ namespace tonkori::ui
             {
                 juce::MessageManager::callAsync ([w, line] { if (auto l = w.lock()) if (auto* p = l->panel.getComponent()) p->logLine (line, true); });
             };
-            link->localTalk = std::make_unique<llm::Local> (host.llm, host.tools ? host.tools() : std::vector<ai::Tool>(), lh);
+            link->localTalk = std::make_unique<llm::Local> (host.llm, host.tools ? host.tools() : std::vector<ai::Tool>(), lh, host.library != nullptr ? host.library->librarian : nullptr);
         }
 
         /** The line beside the model's name: what it is doing, or how it stands. */
@@ -793,16 +830,29 @@ namespace tonkori::ui
             const auto text = ai::aboutQuestion (about, typed);
             input.clear();
             askAbout ({});                                                // a question is about it once
-            append ("You", text);
+            ask (text, false);
+        }
+
+        /** `longer`: "Think longer" under Tonkori LLM's last answer. */
+        void ask (const juce::String& text, bool longer)
+        {
+            const bool here = local();
+            if (foot.isVisible())
+            {
+                // the pages the last answer rested on stay with it, as words
+                for (auto& s : foot.exchange().sources) mark ("[" + juce::String (s.number) + "] " + llm::Librarian::whereWords (s));
+                foot.setVisible (false);
+            }
+            append ("You", longer ? text + "  (think longer)" : text);
             busy = true; busyLocal = here; link->stop = false;
             link->sessionIsOpen = host.sessionOpen && host.sessionOpen();
             refresh();
             if (here)
             {
-                std::thread ([l = link, text]
+                std::thread ([l = link, text, longer]
                 {
-                    const auto o = l->localTalk->ask (text);
-                    juce::MessageManager::callAsync ([l, o] { if (auto* p = l->panel.getComponent()) p->finishedLocal (o); });
+                    const auto o = l->localTalk->ask (text, longer);
+                    juce::MessageManager::callAsync ([l, o, text, longer] { if (auto* p = l->panel.getComponent()) p->finishedLocal (o, text, longer); });
                 }).detach();
                 return;
             }
@@ -814,12 +864,20 @@ namespace tonkori::ui
         }
 
         /** Tonkori LLM has answered, or could not. What did not come from the session says so under it. */
-        void finishedLocal (const llm::Local::Outcome& o)
+        void finishedLocal (const llm::Local::Outcome& o, const juce::String& text, bool longer)
         {
             localTokens += o.tokens;
             if (o.tokensPerSecond > 0) localSpeed = o.tokensPerSecond;
             localLine = {}; localFraction = -1.0;
-            if (o.notChecked()) mark (llm::notChecked);
+            auto e = llm::Exchanged::from (text, o.who, o.answer, o.looked, o.marks, o.notChecked(), o.problem);
+            if (const auto words = answers::memoryWords (e); words.isNotEmpty() && ! o.fromSession) mark (words);
+            if (e.notice.isNotEmpty()) mark (e.notice);
+            if (o.answered && host.library != nullptr)
+            {
+                e.notChecked = false; e.marks.clear(); e.notice = {};      // said in the conversation already
+                foot.show (e, ! longer, o.fromSession);
+                foot.setVisible (true);
+            }
             host.llm->lookAgain();
             finished (o.problem);
         }

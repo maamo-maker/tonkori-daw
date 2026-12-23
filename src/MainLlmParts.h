@@ -6,6 +6,7 @@
 #include "MainComponent.h"
 #include "llm/LlmLocal.h"
 #include "ui/LlmCheckPanel.h"
+#include "ui/LlmWindow.h"
 #include "ui/LicencesPanel.h"
 
 /** What the service asks about the session, from its own threads: read here on the message thread, ten times a second. */

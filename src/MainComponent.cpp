@@ -347,6 +347,9 @@ namespace
             { Cmd::llmCheckThisMac,    "Check This Mac...",       "Help", {} },
             { Cmd::llmSettings,        "Tonkori LLM Settings...", "Help", {} },
             { Cmd::licences,           "Licences...",             "Help", {} },
+            { Cmd::llmWindow,          "Tonkori LLM...",          "Window", {} },
+            { Cmd::llmLibrary,         "Tonkori LLM Library...",  "Help", {} },
+            { Cmd::llmNotebook,        "Tonkori LLM Notebook...", "Help", {} },
             { Cmd::removeSilence,      "Remove Silence...",       "Clip", {} },
             { Cmd::automationFollowsClips, "Automation Moves with Clips", "Transport", {} },
             { Cmd::envelopesOnClips,   "Envelopes on Clips",      "Transport", {} },
@@ -3832,6 +3835,8 @@ void MainComponent::showAssistantWindow()
         host.sessionOpen = [this] { return edit != nullptr; };
         host.localConversationFile = [this] { return edit != nullptr ? tonkori::llm::Local::conversationFileFor (tonkori::session::editFile (*edit)) : juce::File(); };
         host.setUpLocal = [this] { showAiSettings(); };
+        host.library = getLibrary();
+        host.openSource = [this] (const tonkori::llm::Source& s) { showLibraryPage (s); };
         assistantWindow = std::make_unique<ToolWindow> ("Assistant", new tonkori::ui::AssistantPanel (props(), host), true, commandManager.getKeyMappings());
     }
     assistantWindow->setVisible (true);
@@ -7325,6 +7330,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::powerWindow:     info.setTicked (powerWindow != nullptr && powerWindow->isVisible()); break;
         case Cmd::performanceWindow: info.setTicked (performanceWindow != nullptr && performanceWindow->isVisible()); break;
         case Cmd::assistantWindow: info.setTicked (assistantWindow != nullptr && assistantWindow->isVisible()); break;
+        case Cmd::llmWindow:       info.setTicked (llmMainWindow != nullptr && llmMainWindow->isVisible()); break;
         case Cmd::textSmaller:     info.setActive (getTextSizeStep() > 0); break;
         case Cmd::toggleInspector: info.setTicked (view->showInspector); break;
         case Cmd::toggleAutoFade:  info.setTicked (fades::isAutoFadeOn (*edit)); break;
@@ -7553,6 +7559,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::askClaude: askClaudeAbout (aboutSelection()); break;
         case Cmd::llmCheckThisMac: showLlmCheck(); break;
         case Cmd::llmSettings:     showAiSettings(); break;
+        case Cmd::llmWindow:       showLlmWindow(); break;
+        case Cmd::llmLibrary:      showAiSettings (tonkori::ui::LlmSettings::library); break;
+        case Cmd::llmNotebook:     showAiSettings (tonkori::ui::LlmSettings::notebook); break;
         case Cmd::licences:        showLicences(); break;
         case Cmd::talkToClaude: talkToClaude (info.invocationMethod == juce::ApplicationCommandTarget::InvocationInfo::fromKeyPress, info.isKeyDown); break;
         case Cmd::removeSilence:   removeSilence(); break;
@@ -8394,7 +8403,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::classicConsole });
             addDeskViewMenu (m);
-            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::performanceWindow, Cmd::assistantWindow, Cmd::askClaude, Cmd::talkToClaude }); m.addSeparator();
+            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::performanceWindow, Cmd::assistantWindow, Cmd::askClaude, Cmd::talkToClaude, Cmd::llmWindow }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
             addWindowConfigMenu (m); m.addSeparator();
             {
@@ -8436,7 +8445,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             {
                 juce::PopupMenu own;
-                add (own, { Cmd::llmCheckThisMac, Cmd::llmSettings });
+                add (own, { Cmd::llmLibrary, Cmd::llmNotebook, Cmd::llmCheckThisMac, Cmd::llmSettings });
                 m.addSubMenu ("Tonkori LLM", own);
             }
             add (m, { Cmd::licences });

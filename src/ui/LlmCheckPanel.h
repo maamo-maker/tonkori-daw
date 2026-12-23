@@ -12,12 +12,12 @@ namespace tonkori::ui
     class LlmCheckPanel : public juce::Component, private juce::Timer
     {
     public:
-        LlmCheckPanel (std::shared_ptr<llm::Service> s, juce::String buildName) : service (std::move (s)), build (std::move (buildName)), work (std::make_shared<Work>())
+        LlmCheckPanel (std::shared_ptr<llm::Service> s, juce::String buildName, std::shared_ptr<llm::Librarian> l = {}) : service (std::move (s)), library (std::move (l)), build (std::move (buildName)), work (std::make_shared<Work>())
         {
             setComponentID ("llm.check");
             line.setFont (font (13.0f));
             line.setColour (juce::Label::textColourId, colours::text);
-            line.setText ("Loads Quick, asks it one question, and writes down what this Mac did. The first time, every byte of its file is checked, which takes a minute or more from a spinning drive.", juce::dontSendNotification);
+            line.setText ("Loads Quick, asks it one question, searches each shelf of the library twice, and writes down what this Mac did. The first time, every byte of its file is checked, which takes a minute or more from a spinning drive.", juce::dontSendNotification);
             line.setJustificationType (juce::Justification::topLeft);
             line.setMinimumHorizontalScale (1.0f);
             addAndMakeVisible (line);
@@ -47,9 +47,9 @@ namespace tonkori::ui
             go.setButtonText ("Stop");
             text.clear();
             startTimer (120);
-            std::thread ([s = service, w = work, b = build, safe = juce::Component::SafePointer<LlmCheckPanel> (this)]
+            std::thread ([s = service, lib = library, w = work, b = build, safe = juce::Component::SafePointer<LlmCheckPanel> (this)]
             {
-                const auto r = llm::checkThisMac (*s, b, [w] { return w->stop.load(); }, [w] (const juce::String& l, double f) { const juce::ScopedLock sl (w->lock); w->line = l; w->fraction = f; });
+                const auto r = llm::checkThisMac (*s, b, [w] { return w->stop.load(); }, [w] (const juce::String& l, double f) { const juce::ScopedLock sl (w->lock); w->line = l; w->fraction = f; }, lib.get());
                 juce::MessageManager::callAsync ([r, w, safe] { w->running = false; if (safe != nullptr) safe->finished (r); });
             }).detach();
         }
@@ -82,6 +82,7 @@ namespace tonkori::ui
             double fraction = -1.0;
         };
         std::shared_ptr<llm::Service> service;
+        std::shared_ptr<llm::Librarian> library;
         juce::String build;
         std::shared_ptr<Work> work;
         juce::Label line;

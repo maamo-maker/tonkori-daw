@@ -2,7 +2,31 @@
 
 namespace tonkori::llm
 {
-    Report checkThisMac (Service& s, const juce::String& build, const Cancelled& cancelled, const Say& say)
+    juce::StringArray timeTheShelves (Librarian& l, const Cancelled& cancelled, const Say& say)
+    {
+        juce::StringArray t;
+        auto seconds = [] { return juce::Time::getMillisecondCounterHiRes() / 1000.0; };
+        for (auto& o : l.shelves.open())
+        {
+            if (cancelled && cancelled()) return t;
+            if (say) say ("Searching " + o.row->name, -1.0);
+            juce::String why;
+            if (! o.row->hasIndex()) l.reader.letGo (o.file.getFileName());
+            double took[2] {};
+            size_t found = 0;
+            const char* const words[2] { "oboe reed", "string quartet harmony" };        // two searches, so that the second is not the first one's memory
+            for (int i = 0; i < 2 && why.isEmpty(); ++i)
+            {
+                const auto began = seconds();
+                found += (o.row->hasIndex() ? l.reader.find (o.row->id, words[i], 6, why, cancelled) : l.reader.look (o.row->id, o.file, words[i], 4, 2, why, cancelled)).size();
+                took[i] = seconds() - began;
+            }
+            t.add (o.row->name + ": " + (why.isNotEmpty() ? why : juce::String (took[0], 2) + " s for a first search, " + juce::String (took[1], 2) + " s for a second (" + juce::String ((int) found) + " passages; " + sizeWords (o.file.getSize()) + ")"));
+        }
+        return t;
+    }
+
+    Report checkThisMac (Service& s, const juce::String& build, const Cancelled& cancelled, const Say& say, Librarian* library)
     {
         Report r;
         const auto when = juce::Time::getCurrentTime();
@@ -61,6 +85,16 @@ namespace tonkori::llm
             t.add ("Asked: " + juce::String (checkQuestion()));
             t.add ("Answered: " + (words.trim().isNotEmpty() ? words.trim() : juce::String ("(nothing)")));
             if (o.problem.isNotEmpty()) { r.problem = o.problem; t.add ("Stopped by: " + o.problem); }
+        }
+        if (library != nullptr)
+        {
+            t.add ({});
+            const auto shelves = timeTheShelves (*library, cancelled, say);
+            t.add (shelves.isEmpty() ? juce::String ("The library: no shelf yet") : juce::String ("The library, each shelf's first search and its second:"));
+            t.addArray (shelves);
+            int known = 0;
+            for (auto& i : library->reader.indexes()) known += library->meaning.known (i);
+            t.add (library->meaning.isThere() ? "The search model is here; the meaning of " + juce::String (known) + " passages is known" : juce::String ("The search model is not here: passages are found by their words alone"));
         }
         // the other model, as far as it can be told without loading it
         for (auto& m : s.list())

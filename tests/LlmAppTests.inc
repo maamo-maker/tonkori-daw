@@ -158,7 +158,8 @@ namespace llmtest
             const auto lock = juce::File (TONKORI_SOURCE_DIR).getChildFile ("deps.lock").loadFileAsString();
             const std::map<juce::String, juce::String> shown { { "tracktion_engine", "Tracktion Engine" }, { "juce", "JUCE" }, { "ffmpeg", "FFmpeg" }, { "rubberband", "Rubber Band" }, { "ARA_API", "ARA SDK" }, { "ARA_Library", "ARA SDK" },
                                                                { "libaaf", "LibAAF" }, { "opus", "Opus" }, { "lame", "LAME" }, { "demucs_cpp", "demucs.cpp" }, { "whisper_cpp", "whisper.cpp" }, { "eigen", "Eigen" },
-                                                               { "link", "Ableton Link" }, { "asio", "Asio" }, { "libmysofa", "libmysofa" }, { "llama_cpp", "llama.cpp" } };
+                                                               { "link", "Ableton Link" }, { "asio", "Asio" }, { "libmysofa", "libmysofa" }, { "llama_cpp", "llama.cpp" },
+                                                               { "libzim", "libzim" }, { "xapian_core", "Xapian" }, { "icu", "ICU" }, { "icu_data", "ICU" }, { "zstd", "Zstandard" }, { "xz", "liblzma" } };
             for (auto& line : juce::StringArray::fromLines (lock))
                 if (line.trim().isNotEmpty() && ! line.startsWith ("#"))
                 {
@@ -166,9 +167,12 @@ namespace llmtest
                     if (shown.count (name) == 0 || ! t.contains (shown.at (name))) lacking.add (name);
                 }
             check (lacking.isEmpty(), "Licences: every pinned dependency is there " + lacking.joinIntoString (", "));
+            juce::StringArray shelves;
+            for (auto& r : llm::shelfRows()) if (r.read != llm::ShelfRow::Read::builtIn && ! t.contains (r.name + ": " + r.licence)) shelves.add (r.id);
+            check (shelves.isEmpty(), "Licences: every shelf of the library, with its licence and where it is from " + shelves.joinIntoString (", "));
         }
 
-        // ===== Tonkori LLM's own commands (0x6020 to 0x602F) are in the Help menu, and filed there: the Keys window and the
+        // ===== Tonkori LLM's own commands (0x6020 to 0x602F) are filed under the menu they are in (its window under Window, the rest under Help): the Keys window and the
         // Shortcut Booklet go by the filing (the Mac robot found three under "Tonkori")
         {
             const auto src = juce::File (TONKORI_SOURCE_DIR).getChildFile ("src");
@@ -184,9 +188,9 @@ namespace llmtest
                 for (auto& row : rows)
                     if (row.trimStart().startsWith ("{ Cmd::" + id + ","))
                         filed = row.fromFirstOccurrenceOf ("\",", false, false).fromFirstOccurrenceOf ("\"", false, false).upToFirstOccurrenceOf ("\"", false, false);
-                if (filed != "Help") misfiled.add (id + " under \"" + filed + "\"");
+                if (filed != (id == "llmWindow" ? "Window" : "Help")) misfiled.add (id + " under \"" + filed + "\"");
             }
-            check (ids.size() >= 3 && misfiled.isEmpty(), "Help: its " + juce::String (ids.size()) + " commands are filed under Help, where they are " + misfiled.joinIntoString (", "));
+            check (ids.size() >= 6 && misfiled.isEmpty(), "Menus: its " + juce::String (ids.size()) + " commands are filed under the menu they are in " + misfiled.joinIntoString (", "));
         }
 
         // ===== the benchmark's figure

@@ -13,10 +13,14 @@ on:
       - 'src/net/**'
       - 'tests/llm/**'
       - '!tests/llm/prove_library.py'
+      - '!tests/llm/measure_pins.py'
+      - '!tests/llm/check_manual_links.py'
       - 'tests/Llm*'
       - 'tests/Gate*'
+      - 'tests/Library*'
       - 'resources/llm/**'
       - 'scripts/build-llm-helper.sh'
+      - 'scripts/build-library-helper.sh'
       - 'deps.lock'
       - '.github/workflows/llm-engine.yml'
   workflow_dispatch:
@@ -59,6 +63,18 @@ jobs:
       - name: Build the helper
         run: bash scripts/build-llm-helper.sh
 
+      - name: The library's reader, from its cache when nothing it is made of changed
+        uses: actions/cache@v4
+        with:
+          path: |
+            library-helper/Tonkori Library
+            library-helper/licences
+            library-helper/.stamp
+          key: library-helper-${{ hashFiles('deps.lock', 'scripts/build-library-helper.sh', 'src/llm/library/helper/*', 'src/llm/library/PlainText.h') }}
+
+      - name: Build the library's reader
+        run: bash scripts/build-library-helper.sh
+
       - name: The test model (cached)
         uses: actions/cache@v4
         with:
@@ -73,7 +89,7 @@ jobs:
           sw_vers; sysctl -n machdep.cpu.brand_string; system_profiler SPDisplaysDataType | head -20
           python3 tests/llm/prove_engine.py "llm-helper/Tonkori LLM" ~/tonkori-llm/Qwen3.5-0.8B-Q4_K_M.gguf --expect-gpu
 
-      - name: Groups 214 and 215, with the engine itself
+      - name: Groups 207, 214, 215 and 216, with the engine and the reader themselves
         if: ${{ !cancelled() }}
         env:
           TONKORI_REQUIRE_LLM: "1"

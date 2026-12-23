@@ -705,7 +705,9 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "LlmHelperTests.inc"             // Tonkori LLM, stage 1: the helper program and the transport (group 214)
 #include "LlmLocalTests.inc"              // Tonkori LLM, stage 1: answers in Local, the models, the session first (group 215)
 #include "GateTests.inc"                  // Tonkori LLM, stage 2: one gate, Unplugged, downloads that resume (group 216)
+#include "LibraryTests.inc"               // Tonkori LLM, stage 3: the library, and an answer that looks first (group 207)
 #include "LlmAppTests.inc"                // and in the app's own windows: the Assistant, Settings > AI, Licences, the benchmark (group 215)
+#include "LibraryAppTests.inc"            // and in the app's own windows: Window > Tonkori LLM, the Assistant, the Library and Notebook pages (group 207)
 #include "GateAppTests.inc"               // and in the app's own windows, with the callers that go through it (group 216)
 // Build 52: MusicXML (lane C, group 97)
 #include "MusicXmlTests.inc"
@@ -1541,6 +1543,12 @@ int main (int argc, char* argv[])
                 std::cout << "[215] Tonkori LLM answers in Local: any subject, marked when from memory; the folder and the models, a slow drive, the copy, the memory; the session first; Check This Mac" << std::endl;
                 llmtest::localTests (dir);
                 llmtest::appTests (dir);
+            }
+            if (all || only.contains ("207"))
+            {
+                std::cout << "[207] Tonkori LLM's library: the reader, the shelves, the owner's own books, the manuals, the notebook, an answer that looks first, its window" << std::endl;
+                librarytest::tests (dir);
+                librarytest::appTests (dir);
             }
             if (all || only.contains ("216"))
             {

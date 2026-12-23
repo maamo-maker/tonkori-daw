@@ -55,15 +55,15 @@ namespace tonkori::ui
             addAndMakeVisible (haveFile);
 
             for (auto& m : service->list())
-                if (m.id == "quick" || m.id == "deep")
+                if (m.id == "quick" || m.id == "deep" || m.id == "search")
                 {
                     auto* r = rows.add (new Row());
                     r->model = &m;
                     label (r->name, m.name, 13.5f, colours::text);
                     r->name.setFont (fontMedium (13.5f));
-                    label (r->use, m.role == llm::Role::quick ? "Beside a session. Quicker, and lighter on memory." : "When no session is playing. It says more often when it does not know; slower.", 12.0f, colours::textDim);
+                    label (r->use, m.role == llm::Role::search ? "Small. It answers nothing: it finds the library's passages by what they mean, and not only by their words." : m.role == llm::Role::quick ? "Beside a session. Quicker, and lighter on memory." : "When no session is playing. It says more often when it does not know; slower.", 12.0f, colours::textDim);
                     label (r->state, {}, 12.0f, colours::text);
-                    r->copy.setButtonText ("Keep a copy on this Mac (" + llm::gigabytes (m.bytes) + ")");
+                    r->copy.setButtonText ("Keep a copy on this Mac (" + sizeOf (m) + ")");
                     r->copy.setTooltip ("Loads in seconds instead of minutes, and answers with the drive away. Made in the background, checked, and never if it would leave under 20 GB free. Untick it to remove the copy.");
                     r->copy.setComponentID ("settings.ai.copy." + m.id);
                     r->copy.onClick = [this, r]
@@ -75,7 +75,7 @@ namespace tonkori::ui
                         update();
                     };
                     addAndMakeVisible (r->copy);
-                    r->get.setButtonText ("Download (" + llm::gigabytes (m.bytes) + ")");
+                    r->get.setButtonText ("Download (" + sizeOf (m) + ")");
                     r->get.setTooltip ("Into the folder. Stopped or interrupted, it goes on from where it was the next time; kept only if it is exactly the file Tonkori knows.");
                     r->get.setComponentID ("settings.ai.download." + m.id);
                     r->get.onClick = [this, r] { download (*r->model); };
@@ -178,6 +178,9 @@ namespace tonkori::ui
             claude.setBounds (r.removeFromTop (22));
         }
 
+        /** How high it is with everything on it. */
+        int needed() const { return service == nullptr ? 160 : 40 + 38 + 28 + 36 + 42 + rows.size() * 116 + 62 + 60 + 40 + (int) std::ceil (fontHeight (12.5f) * 3.0f); }
+
         /** The words shown for a model's file (the robot and the tests read them). */
         juce::String stateOf (const juce::String& id) const { for (auto* r : rows) if (r->model->id == id) return r->state.getText(); return {}; }
         juce::String folderShown() const { return where.getText(); }
@@ -276,6 +279,7 @@ namespace tonkori::ui
         const std::vector<int> idles { 2, 5, 10, 20, 30, 60, 0 };
 
         static juce::String dots() { return juce::String::fromUTF8 ("\xe2\x80\xa6"); }
+        static juce::String sizeOf (const llm::Model& m) { return m.bytes >= 1000000000 ? llm::gigabytes (m.bytes) : juce::String (m.bytes / 1000000) + " MB"; }
         static float fontHeight (float size) { return font (size).getHeight(); }
 
         void say (const juce::String& s, bool wrong = false)

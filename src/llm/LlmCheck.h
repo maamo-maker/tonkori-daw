@@ -13,5 +13,8 @@ namespace tonkori::llm
     inline const char* checkQuestion() { return "What is an oboe? Answer in three sentences."; }
 
     /** Blocks; a worker thread's work. */
-    Report checkThisMac (Service&, const juce::String& build, const Cancelled&, const Say&);
+    Report checkThisMac (Service&, const juce::String& build, const Cancelled&, const Say&, Librarian* = nullptr);
+
+    /** How long a first search takes on each shelf (its file just opened), and a second: one line a shelf. */
+    juce::StringArray timeTheShelves (Librarian&, const Cancelled&, const Say&);
 }

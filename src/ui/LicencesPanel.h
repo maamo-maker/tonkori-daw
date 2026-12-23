@@ -3,6 +3,8 @@
 #include <JuceHeader.h>
 #include "Theme.h"
 #include "../llm/LlmModels.h"
+#include "../llm/library/Shelves.h"
+#include "../llm/library/Books.h"
 
 /*  Help > Licences: every part of Tonkori that others made, its licence and where it comes from; and, for Tonkori LLM, the
     weights behind each model. The one place in the app where a model or its maker is named. */
@@ -30,6 +32,12 @@ namespace tonkori::ui
             { "whisper.cpp", "MIT", "Speech-to-Text", "https://github.com/ggml-org/whisper.cpp" },
             { "Whisper, the weights", "MIT", "Speech-to-Text", "https://github.com/openai/whisper" },
             { "llama.cpp", "MIT", "Tonkori LLM's engine, in a helper program of its own", "https://github.com/ggml-org/llama.cpp" },
+            { "libzim", "GPL-2.0-or-later", "reading the encyclopedias of Tonkori LLM's library, in a helper program of its own", "https://github.com/openzim/libzim" },
+            { "Xapian", "GPL-2.0-or-later", "finding words in the library", "https://xapian.org" },
+            { "ICU", "Unicode-3.0", "used by libzim", "https://icu.unicode.org" },
+            { "Zstandard", "BSD-3-Clause", "used by libzim", "https://github.com/facebook/zstd" },
+            { "liblzma (XZ Utils)", "0BSD", "used by libzim", "https://tukaani.org/xz/" },
+            { "SQLite", "public domain", "the system's own: reading the jazz solos", "https://sqlite.org" },
             { "libmysofa", "BSD-3-Clause", "reading SOFA files", "https://github.com/hoene/libmysofa" },
             { "The KU 100 head's measurements, TH K\xc3\xb6ln", "CC BY-SA 3.0", "the binaural monitor", "https://github.com/hoene/libmysofa (tests/FHK_HRIR_L2354.sofa)" },
             { "SOYUZ Microphones Open Technical Dataset", "CC BY 4.0", "Lapidary's curves", "https://github.com/Soyuzmicrophones/soyuz-microphones-open-data" },
@@ -48,6 +56,11 @@ namespace tonkori::ui
         for (auto& m : llm::models())
             if (m.role != llm::Role::ci)
                 t << "\n" << m.name << ": " << m.weights << ", by " << m.maker << ", " << m.licence << "\n    " << m.page << "\n    " << m.file << "\n";
+        t << "\n\nTonkori LLM's library\n\nThe shelves are not in the app: you download them, and each keeps its licence.\n";
+        for (auto& r : llm::shelfRows())
+            if (r.read != llm::ShelfRow::Read::builtIn) t << "\n" << r.name << ": " << r.licence << "\n    from " << r.from << "\n    " << (r.page.isNotEmpty() ? r.page : r.isSeries() ? r.folder : r.link) << "\n";
+        for (auto& m : llm::manualRows())
+            if (m.release.isNotEmpty()) t << "\nThe manual of " << m.program << ": " << m.licence << "\n    from " << m.maker << "\n    " << m.page << "\n";
         return t;
     }
 

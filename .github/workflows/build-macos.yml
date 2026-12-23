@@ -80,6 +80,18 @@ jobs:
       - name: Build Tonkori LLM's helper (its engine at the pinned commit; a program of its own)
         run: bash scripts/build-llm-helper.sh
 
+      - name: Tonkori LLM's library reader, from its cache when nothing it is made of changed
+        uses: actions/cache@v4
+        with:
+          path: |
+            library-helper/Tonkori Library
+            library-helper/licences
+            library-helper/.stamp
+          key: library-helper-${{ hashFiles('deps.lock', 'scripts/build-library-helper.sh', 'src/llm/library/helper/*', 'src/llm/library/PlainText.h') }}
+
+      - name: Build the library's reader (at the pinned versions; a program of its own)
+        run: bash scripts/build-library-helper.sh
+
       - name: Build number (the build this commit's release notes are for, with the run number beside it)
         id: num
         run: |
@@ -200,9 +212,17 @@ jobs:
           cp "llm-helper/Tonkori LLM" "$APP/Contents/Helpers/Tonkori LLM"
           cp llm-helper/licences/* "$APP/Contents/Resources/Licences/"
           codesign --force --sign - --identifier studio.tonkori.daw.llm "$APP/Contents/Helpers/Tonkori LLM"
+          # the reader of its library, the same way; and Tonkori's own shelf: the user's manual (when it is in the repository) and the release notes
+          cp "library-helper/Tonkori Library" "$APP/Contents/Helpers/Tonkori Library"
+          cp library-helper/licences/* "$APP/Contents/Resources/Licences/"
+          mkdir -p "$APP/Contents/Resources/library"
+          MANUAL=(); while IFS= read -r f; do MANUAL+=("$f"); done < <(find docs/manual -name '*.md' 2>/dev/null | sort)
+          "library-helper/Tonkori Library" --make-index "$APP/Contents/Resources/library/tonkori" ${MANUAL[@]+"${MANUAL[@]}"} docs/RELEASE-NOTES-*.md
+          codesign --force --sign - --identifier studio.tonkori.daw.library "$APP/Contents/Helpers/Tonkori Library"
           codesign --force --deep --sign - "$APP"
           codesign --verify --verbose "$APP"
           codesign --verify --verbose "$APP/Contents/Helpers/Tonkori LLM"
+          codesign --verify --verbose "$APP/Contents/Helpers/Tonkori Library"
           ls -la "$APP/Contents/Helpers"; vtool -show-build "$APP/Contents/Helpers/Tonkori LLM" | grep -E "minos|sdk"
           /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist" || true
           lipo -info "$APP/Contents/MacOS/Tonkori DAW"

@@ -109,11 +109,21 @@ set(TONKORI_ENGINE_SOURCES
     src/llm/LlmService.cpp
     src/llm/LlmLocal.cpp
     src/llm/LlmCheck.cpp
+    src/llm/library/Reader.cpp
+    src/llm/library/Reading.cpp
+    src/llm/library/Shelves.cpp
+    src/llm/library/Books.cpp
+    src/llm/library/Notebook.cpp
+    src/llm/library/Meaning.cpp
+    src/llm/library/Librarian.cpp
+    src/llm/library/Conversations.cpp
     src/net/Gate.cpp
     src/net/Fetch.cpp
     src/engine/AudioCodec.cpp)
 if (APPLE)
     list(APPEND TONKORI_ENGINE_SOURCES src/platform/Keychain.cpp)      # the AI key's one home (no JUCE in that file)
+    list(APPEND TONKORI_ENGINE_SOURCES src/llm/library/ReadPdf.mm)     # a book's pages: the system's PDF reader and text recognition
+    set_source_files_properties(src/llm/library/ReadPdf.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
 
 # LibAAF (GPL-2.0-or-later, pinned in deps.lock): AAF reading for File > Import > AAF.
@@ -177,7 +187,8 @@ set_target_properties(TonkoriPresets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # of its own (src/llm/helper, built by scripts/build-llm-helper.sh), because its tensor library and the speech library's
 # are two copies of the same one and cannot share a program.
 juce_add_binary_data(TonkoriLlmFiles NAMESPACE TonkoriLlmData HEADER_NAME TonkoriLlmData.h
-    SOURCES resources/llm/models.json resources/llm/Apache-2.0.txt)
+    SOURCES resources/llm/models.json resources/llm/shelves.json resources/llm/manuals.json resources/llm/names.json
+            resources/llm/Apache-2.0.txt)
 set_target_properties(TonkoriLlmFiles PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Stem separation: demucs.cpp (MIT) on Eigen (MPL-2.0), pinned in deps.lock. Built optimised even in
@@ -297,7 +308,7 @@ function(tonkori_configure target)
         target_link_libraries(${target} PRIVATE
             "-framework VideoToolbox" "-framework CoreMedia" "-framework CoreVideo"
             "-framework CoreFoundation" "-framework CoreServices" "-framework AudioToolbox"
-            "-framework Security" "-framework Accelerate" "-framework IOKit")
+            "-framework Security" "-framework Accelerate" "-framework IOKit" "-framework PDFKit" "-framework Vision" "-framework CoreGraphics")
     endif()
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_libraries(${target} PRIVATE "-latomic" m pthread)
@@ -305,6 +316,10 @@ function(tonkori_configure target)
     if (CMAKE_CXX_COMPILER_ID MATCHES "GNU")
         target_compile_options(${target} PRIVATE -Wno-unknown-pragmas)
     endif()
+    # the jazz solos of Tonkori LLM's library are a SQLite database: the system's own library reads it
+    find_package(SQLite3 REQUIRED)
+    target_link_libraries(${target} PRIVATE SQLite::SQLite3)
+    target_compile_definitions(${target} PRIVATE TONKORI_SQLITE=1)
 endfunction()
 
 target_sources(TonkoriDAW PRIVATE
