@@ -91,6 +91,7 @@ namespace tonkori::llm
         instructions for it: a 16 GB file must not cost a minute); elsewhere this one (FIPS 180-4). */
     class Sha256
     {
+        static constexpr int unspaced = 0;                       // the letters in one piece, not in groups
     public:
        #if JUCE_MAC
         Sha256() { CC_SHA256_Init (&ctx); }
@@ -103,7 +104,7 @@ namespace tonkori::llm
         {
             unsigned char d[CC_SHA256_DIGEST_LENGTH];
             CC_SHA256_Final (d, &ctx);
-            return juce::String::toHexString (d, (int) sizeof (d), 0);
+            return juce::String::toHexString (d, (int) sizeof (d), unspaced);
         }
     private:
         CC_SHA256_CTX ctx;
@@ -132,7 +133,7 @@ namespace tonkori::llm
             add (len, 8);
             juce::uint8 d[32];
             for (int i = 0; i < 32; ++i) d[i] = (juce::uint8) (h[i / 4] >> (24 - 8 * (i % 4)));
-            return juce::String::toHexString (d, 32, 0);
+            return juce::String::toHexString (d, 32, unspaced);
         }
     private:
         juce::uint32 h[8] { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
