@@ -101,6 +101,10 @@ namespace tonkori::fx
                 fs = rate;
                 for (auto& s : strings) s.prepare (rate);
                 for (auto& o : open) o.prepare (rate);
+                // the controls first: the open strings were tuned with the defaults, not this serial's tolerances, and
+                // kept so until the tuning, key or serial changed; after the engine's reset they took the tolerances,
+                // so an export differed from a fresh instance by up to -92 dBFS (group 224)
+                readControls();
                 tuneOpen (true);
                 setBody();
             }
@@ -110,7 +114,7 @@ namespace tonkori::fx
                 for (auto& s : strings) s.clear();
                 for (auto& o : open) o.clear();
                 for (auto& m : body) m.clear();
-                strumAt = -1; strumWasHeld = false; restLeft = 0;
+                strumAt = -1; strumClock = 0; strumWasHeld = false; restLeft = 0;      // the strum's clock too (group 224)
                 tuneOpen (true);
             }
 

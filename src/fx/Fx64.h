@@ -92,7 +92,7 @@ namespace tonkori::fx
             buf.assign ((size_t) juce::jmax (1, channels), std::vector<double> ((size_t) size, 0.0));
             pos = 0;
         }
-        void clear() { for (auto& b : buf) std::fill (b.begin(), b.end(), 0.0); }
+        void clear() { for (auto& b : buf) std::fill (b.begin(), b.end(), 0.0); pos = 0; }   // the write position too, as prepare() leaves it: a reset line reads as a fresh one, bit for bit
 
         inline void write (int ch, double x) noexcept { buf[(size_t) ch][(size_t) pos] = x; }
         inline double tap (int ch, int delay) const noexcept { return buf[(size_t) ch][(size_t) ((pos - delay) & (size - 1))]; }
