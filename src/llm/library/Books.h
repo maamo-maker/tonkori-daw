@@ -58,6 +58,7 @@ namespace tonkori::llm
         };
         BookFolder (Kind k, Reader& r, Hooks h, ManualRows table = manualRows()) : kind (k), reader (r), hooks (std::move (h)), rows (std::move (table)) {}
 
+        const ManualRows& table() const noexcept { return rows; }
         juce::String index() const { return kind == Kind::yours ? "yours" : "manuals"; }
         juce::File folder() const { const auto l = hooks.library(); return l == juce::File() ? l : l.getChildFile (index()); }
 

@@ -15,6 +15,7 @@ namespace tonkori::llm
         juce::String shelf;                                          // the shelf's id
         juce::String file, path;                                     // a shelf's file and its page; or
         juce::String index, doc;                                     // a small shelf's index and its document
+        juce::uint32 id = 0;                                         // its number in that index
         juce::String title, heading, text, edition;
         int page = 0;                                                // a book's own page; 0: it has none
         int from = 0;
@@ -42,6 +43,12 @@ namespace tonkori::llm
 
         std::vector<Found> look (const juce::String& shelf, const juce::File&, const juce::String& words, int pages, int each, juce::String& problem, const std::function<bool()>& cancelled = {});
         std::vector<Found> find (const juce::String& index, const juce::String& words, int count, juce::String& problem, const std::function<bool()>& cancelled = {}, const juce::String& onlyDoc = {});
+        /** A small shelf's passages after a number, in order; `uuid` changes when the index was made again from nothing. */
+        struct Run { juce::String uuid; juce::uint32 last = 0; int passages = 0; std::vector<Found> found; };
+        Run every (const juce::String& index, juce::uint32 after, int count, juce::String& problem);
+        Run these (const juce::String& index, const std::vector<juce::uint32>& ids, juce::String& problem);
+        /** The small shelves there are: the Mac's own, and those that came with the app. */
+        juce::StringArray indexes() const;
         /** One whole page of a shelf's file, or of a small shelf's document, as plain text. */
         juce::String wholePage (const Found&, juce::String& title, juce::String& problem);
 

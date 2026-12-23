@@ -18,6 +18,7 @@ target_sources(TonkoriLlmTest PRIVATE main.cpp
     ${ROOT}/src/llm/LlmService.cpp ${ROOT}/src/llm/LlmLocal.cpp ${ROOT}/src/llm/LlmCheck.cpp
     ${ROOT}/src/llm/library/Reader.cpp ${ROOT}/src/llm/library/Reading.cpp ${ROOT}/src/llm/library/Shelves.cpp
     ${ROOT}/src/llm/library/Books.cpp ${ROOT}/src/llm/library/Notebook.cpp
+    ${ROOT}/src/llm/library/Meaning.cpp ${ROOT}/src/llm/library/Librarian.cpp
     ${ROOT}/src/net/Gate.cpp ${ROOT}/src/net/Fetch.cpp)
 target_include_directories(TonkoriLlmTest PRIVATE ${ROOT}/src ${ROOT}/tests)
 target_compile_definitions(TonkoriLlmTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 TONKORI_SOURCE_DIR="${ROOT}")

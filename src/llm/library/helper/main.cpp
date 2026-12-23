@@ -71,6 +71,7 @@ namespace
     std::string indexRoot;                                           // the small shelves' indexes, read and written
     std::vector<std::string> readyRoots;                             // indexes that came with the app, read only
     std::mutex reading;                                              // one thing at a time: the shelves are on one drive
+    std::mutex indexing;                                             // and the small ones on another
 
     struct Problem { int status; std::string words; };               // what went wrong, for a person
 
@@ -406,6 +407,58 @@ namespace
         return out;
     }
 
+    /** One passage of a small shelf, as every answer about them gives it. */
+    void writeStored (std::ostream& s, const Xapian::Document& d, Xapian::docid id, double score)
+    {
+        const auto f = fields (d.get_data(), 5);
+        text::Passage p;
+        p.page = std::atoi (f[2].c_str()); p.heading = f[3]; p.text = f[4]; p.score = score;
+        p.from = (size_t) Xapian::sortable_unserialise (d.get_value (0));
+        s << "{\"id\":" << id << ",\"passage\":";
+        writePassage (s, p, f[1], f[0], "doc");
+        s << "}";
+    }
+
+    /** The passages after a number, in order: how the app goes through a shelf once, for its meaning index. */
+    std::string every (const Values& v)
+    {
+        Xapian::Database db (indexFolder (value (v, "index"), false));
+        const auto after = (Xapian::docid) number (v, "after", 0, 4000000000u);
+        const auto count = number (v, "count", 32, 256);
+        std::ostringstream s;
+        s << "{\"ok\":true,\"uuid\":" << quoted (db.get_uuid()) << ",\"passages\":" << db.get_doccount() << ",\"last\":" << db.get_lastdocid() << ",\"found\":[";
+        size_t n = 0;
+        for (auto it = db.postlist_begin (""); it != db.postlist_end ("") && n < count; ++it)
+        {
+            if (n == 0 && *it <= after) { it.skip_to (after + 1); if (it == db.postlist_end ("")) break; }
+            s << (n == 0 ? "" : ",");
+            writeStored (s, db.get_document (*it), *it, 0);
+            ++n;
+        }
+        s << "]}";
+        return s.str();
+    }
+
+    /** These ones, by number; those that are gone are left out. */
+    std::string these (const Values& v)
+    {
+        Xapian::Database db (indexFolder (value (v, "index"), false));
+        std::ostringstream s;
+        s << "{\"ok\":true,\"uuid\":" << quoted (db.get_uuid()) << ",\"found\":[";
+        std::istringstream ids (value (v, "ids"));
+        bool first = true;
+        int n = 0;
+        for (std::string one; std::getline (ids, one, ',') && n < 256; ++n)
+        {
+            const auto id = (Xapian::docid) std::strtoul (one.c_str(), nullptr, 10);
+            if (id == 0) continue;
+            try { const auto d = db.get_document (id); s << (first ? "" : ","); first = false; writeStored (s, d, id, 0); }
+            catch (const Xapian::DocNotFoundError&) {}
+        }
+        s << "]}";
+        return s.str();
+    }
+
     std::string find (const Values& v)
     {
         Xapian::Database db (indexFolder (value (v, "index"), false));
@@ -427,15 +480,7 @@ namespace
             e.set_query (q);
             const auto m = e.get_mset (0, (Xapian::doccount) number (v, "count", 8, 200));
             bool first = true;
-            for (auto it = m.begin(); it != m.end(); ++it)
-            {
-                const auto f = fields (it.get_document().get_data(), 5);
-                text::Passage p;
-                p.page = std::atoi (f[2].c_str()); p.heading = f[3]; p.text = f[4]; p.score = it.get_weight();
-                p.from = (size_t) Xapian::sortable_unserialise (it.get_document().get_value (0));
-                s << (first ? "" : ","); first = false;
-                writePassage (s, p, f[1], f[0], "doc");
-            }
+            for (auto it = m.begin(); it != m.end(); ++it) { s << (first ? "" : ","); first = false; writeStored (s, it.get_document(), *it, it.get_weight()); }
         }
         s << "]}";
         return s.str();
@@ -568,9 +613,13 @@ namespace
     std::string answer (const std::string& method, const std::string& path, const Values& v, const std::string& body)
     {
         if (path == "/health") return std::string ("{\"ok\":true,\"sandbox\":") + (sandboxed ? "true" : "false") + "}";
-        const std::lock_guard<std::mutex> one (reading);
+        // the small shelves are on the Mac's own disk: they do not wait for an encyclopedia on a slow drive
+        const bool small = path == "/find" || path == "/leaf" || path == "/contents" || path == "/every" || path == "/these" || path == "/add" || path == "/remove";
+        const std::lock_guard<std::mutex> one (small ? indexing : reading);
         if (method == "GET")
         {
+            if (path == "/every") return every (v);
+            if (path == "/these") return these (v);
             if (path == "/about") return about (v);
             if (path == "/look") return look (v);
             if (path == "/page") return page (v);

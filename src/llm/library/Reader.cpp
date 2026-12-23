@@ -56,9 +56,11 @@ namespace tonkori::llm
         std::vector<Found> out;
         const auto edition = json["date"].toString();
         if (auto* list = json["found"].getArray())
-            for (auto& f : *list)
+            for (auto& each : *list)
             {
+                const auto f = each["passage"].isObject() ? each["passage"] : each;
                 Found x;
+                x.id = (juce::uint32) (juce::int64) each["id"];
                 x.shelf = shelf; x.edition = edition;
                 x.path = f["path"].toString(); x.doc = f["doc"].toString();
                 x.title = f["title"].toString(); x.heading = f["heading"].toString(); x.text = f["text"].toString();
@@ -83,6 +85,41 @@ namespace tonkori::llm
         problem = a.problem;
         auto out = foundIn (a.json, index);
         for (auto& f : out) f.index = index;
+        return out;
+    }
+
+    static Reader::Run runIn (const Reader::Answer& a, const juce::String& index, juce::String& problem)
+    {
+        problem = a.problem;
+        Reader::Run r;
+        r.uuid = a.json["uuid"].toString(); r.last = (juce::uint32) (juce::int64) a.json["last"]; r.passages = (int) a.json["passages"];
+        r.found = foundIn (a.json, index);
+        for (auto& f : r.found) f.index = index;
+        return r;
+    }
+
+    Reader::Run Reader::every (const juce::String& index, juce::uint32 after, int count, juce::String& problem)
+    {
+        return runIn (ask ("/every?index=" + index + "&after=" + juce::String ((juce::int64) after) + "&count=" + juce::String (count)), index, problem);
+    }
+
+    Reader::Run Reader::these (const juce::String& index, const std::vector<juce::uint32>& ids, juce::String& problem)
+    {
+        juce::StringArray s;
+        for (auto i : ids) s.add (juce::String ((juce::int64) i));
+        return runIn (ask ("/these?index=" + index + "&ids=" + s.joinIntoString (",")), index, problem);
+    }
+
+    juce::StringArray Reader::indexes() const
+    {
+        const auto f = folders();
+        juce::StringArray out;
+        auto places = f.ready;
+        places.insert (0, f.index);
+        for (auto& p : places)
+            if (p.isDirectory())
+                for (const auto& e : juce::RangedDirectoryIterator (p, false, "*", juce::File::findDirectories))
+                    if (e.getFile().getFileName().containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789-")) out.addIfNotAlreadyThere (e.getFile().getFileName());
         return out;
     }
 

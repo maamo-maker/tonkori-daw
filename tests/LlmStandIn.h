@@ -115,6 +115,46 @@ namespace llmstandin
                 else if (loading) reply (fd, 503, "{\"error\":{\"code\":503,\"message\":\"Loading model\",\"type\":\"unavailable_error\"}}");
                 else if (h.path == "/slots") reply (fd, 200, "[]");
                 else if (h.path == "/v1/messages/count_tokens") reply (fd, 200, "{\"input_tokens\":" + juce::String (h.body.length() / 4) + "}");
+                else if (h.path == "/v1/chat/completions")            // the searches, held to a form: a list of their own, "plans"
+                {
+                    scriptFile.getSiblingFile ("plans.txt").appendText (h.body.replace ("\n", " ") + "\n");
+                    const auto at = scriptFile.getSiblingFile ("nextplan.txt");
+                    const int which = at.loadFileAsString().getIntValue();
+                    at.replaceWithText (juce::String (which + 1));
+                    const auto* plans = script["plans"].getArray();
+                    if (plans == nullptr || which >= plans->size()) { reply (fd, 500, "{}"); ::close (fd); return; }
+                    juce::DynamicObject::Ptr m (new juce::DynamicObject()), c (new juce::DynamicObject()), o (new juce::DynamicObject());
+                    m->setProperty ("role", "assistant"); m->setProperty ("content", plans->getReference (which)); c->setProperty ("message", m.get());
+                    o->setProperty ("choices", juce::Array<juce::var> { juce::var (c.get()) });
+                    reply (fd, 200, juce::JSON::toString (juce::var (o.get()), true));
+                }
+                else if (h.path == "/v1/embeddings")                  // a meaning: its words, those of one row of "alike" being one word
+                {
+                    const auto asked = juce::JSON::parse (h.body);
+                    juce::Array<juce::var> data;
+                    if (auto* in = asked["input"].getArray())
+                        for (auto& t : *in)
+                        {
+                            std::vector<float> n (1024, 0.0f);
+                            auto say = juce::StringArray::fromTokens (t.toString().toLowerCase().replaceCharacters (".,:;?!()\"'\n|", "               "), " ", {});
+                            for (auto& w : say)
+                            {
+                                if (w.length() < 4 || w == "instruct" || w == "given" || w == "question" || w == "retrieve" || w == "passages" || w == "answer" || w == "query" || w == "that") continue;
+                                juce::String root = w;
+                                if (auto* rows = script["alike"].getArray()) for (auto& row : *rows) if (auto* r = row.getArray(); r != nullptr && r->contains (w)) root = (*r)[0].toString();
+                                n[(size_t) (1 + std::abs (root.hashCode()) % 255)] += 1.0f;
+                            }
+                            // as with a real one, two texts with nothing in common are still a little alike (0.39)
+                            float sum = 0; for (auto v : n) sum += v * v;
+                            n[0] += 0.8f * std::sqrt (juce::jmax (1.0f, sum));
+                            juce::DynamicObject::Ptr o (new juce::DynamicObject());
+                            o->setProperty ("index", data.size()); o->setProperty ("embedding", juce::Base64::toBase64 (n.data(), n.size() * 4));
+                            data.add (juce::var (o.get()));
+                        }
+                    juce::DynamicObject::Ptr o (new juce::DynamicObject());
+                    o->setProperty ("data", data);
+                    reply (fd, 200, juce::JSON::toString (juce::var (o.get()), true));
+                }
                 else if (h.path == "/v1/messages")
                 {
                     requests.appendText (h.body.replace ("\n", " ") + "\n");

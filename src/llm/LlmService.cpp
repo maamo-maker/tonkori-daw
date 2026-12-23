@@ -84,9 +84,24 @@ namespace tonkori::llm
         saveSettings (props, current);
     }
 
-    const Model* Service::chosen() const
+    const Model* Service::chosen (bool longer) const
     {
-        const auto id = settings().model;
+        auto id = settings().model;
+        if (id == "auto" || longer)
+        {
+            if (id == "auto") id = "quick";
+            if (const auto* deep = findModel ("deep", known))
+                if (const auto place = look (*deep); place.usable())
+                {
+                    const auto loaded = loadedModel();
+                    auto memory = hooks.memory ? hooks.memory() : MemoryNow();
+                    if (const auto* l = findModel (loaded, known)) memory.available += l->bytes + l->workingBytes;      // it goes before the other comes
+                    const bool fit = loaded == deep->id || fits (*deep, memory).ok;
+                    const bool plays = hooks.rolling && hooks.rolling();
+                    const bool slow = loaded != deep->id && hooks.drive && hooks.drive (place.file).kind == DriveKind::spinning;
+                    if (fit && ! plays && (longer || ! slow)) return deep;
+                }
+        }
         const auto* m = findModel (id, known);
         if (m == nullptr) m = findModel ("quick", known);
         if (m == nullptr) return known.empty() ? nullptr : &known.front();
@@ -274,6 +289,13 @@ namespace tonkori::llm
         const auto s = settings();
         const auto threads = juce::String (s.threads > 0 ? s.threads : defaultThreads());
         juce::StringArray a = hooks.firstArguments;
+        if (m.role == Role::search)                                  // short texts, several at once; no conversation to keep
+        {
+            a.addArray ({ "--purpose", "search", "--model", f.getFullPathName(), "--alias", "tonkori-search", "--ctx-size", juce::String (m.context), "--parallel", "4" });
+            a.addArray ({ "--threads", threads, "--threads-batch", threads, "--threads-http", "2", "--prio", "-1", "--n-gpu-layers", "999" });
+            a.addArray ({ "--batch-size", "4096", "--ubatch-size", "4096", "--cache-ram", "0", "--sse-ping-interval", "-1", "--verbosity", "4", "--load-mode", readOnce ? "mmap+mlock" : "mmap" });
+            return a;
+        }
         a.addArray ({ "--model", f.getFullPathName(), "--alias", "tonkori-llm", "--ctx-size", juce::String (m.context), "--parallel", "1" });
         a.addArray ({ "--threads", threads, "--threads-batch", threads, "--threads-http", "4", "--prio", "-1" });
         a.addArray ({ "--n-gpu-layers", "999", "--batch-size", "1024", "--ubatch-size", "512", "--cache-ram", "512", "--sse-ping-interval", "-1", "--verbosity", "4" });      // no pings: silence must be silence
@@ -600,12 +622,12 @@ namespace tonkori::llm
             service.tick();
             auto look = [this] { if (juce::Time::getMillisecondCounter() - service.askedAt.load() < 5000) service.look(); };     // only while a window asks
             look();
-            if (! service.copiesWanted.exchange (false)) continue;
+            if (! service.copiesWanted.exchange (false) || ! service.hooks.makesCopies) continue;
             // never beside an answer, a load or a session that plays: a copy can always wait
             auto busy = [this] { return service.answering.load() > 0 || (service.hooks.rolling && service.hooks.rolling()); };
             for (auto& m : service.known)
             {
-                if (m.role != Role::quick && m.role != Role::deep) continue;
+                if (m.role == Role::ci) continue;
                 if (! service.settings().keepCopy[m.id]) continue;
                 while (busy()) { if (wait (500) || threadShouldExit()) { if (threadShouldExit()) return; } service.tick(); look(); }
                 service.copyNow (m, [this, &m, &look] { look(); return threadShouldExit() || ! service.settings().keepCopy[m.id]; });

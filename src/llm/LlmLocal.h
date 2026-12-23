@@ -2,6 +2,7 @@
 
 #include "LlmService.h"
 #include "../ai/AiCore.h"
+#include "library/Librarian.h"
 
 /*  Tonkori LLM answers in Local (docs/prompts/TONKORI-LLM.md, items 2 and 3).
 
@@ -18,7 +19,7 @@ namespace tonkori::llm
     /** Its instructions: not the ones written for Claude. The second part goes with the tools, when a session is open. */
     juce::String instructions (bool sessionOpen);
 
-    /** Under every answer that did not come from the session. Until the library is in, that is every general one. */
+    /** Under every answer that came neither from the session nor from the library; and beside what the library does not have. */
     inline constexpr const char* notChecked = "from memory, not checked";
 
     /** The messages, cut to fit `limit` tokens as `count` counts them: the oldest exchanges go first, whole (a tool's
@@ -66,17 +67,20 @@ namespace tonkori::llm
             juce::String who;                                        // the model that answered, as shown
             bool answered = false;                                   // words were said
             bool fromSession = false;                                // the session's tools were read for it
-            /** The mark goes under it: something was said, and not from the session. */
-            bool notChecked() const { return answered && ! fromSession; }
+            juce::String answer;                                     // its words
+            Looked looked;                                           // what was looked for, and what it was given
+            std::vector<facts::Mark> marks;                          // the names, dates and numbers in it that no source has
+            /** The mark goes under it: something was said, and neither the session nor the library was read for it. */
+            bool notChecked() const { return answered && ! fromSession && looked.sources.empty(); }
             double tokensPerSecond = 0, firstWordSeconds = 0, seconds = 0;
             int tokens = 0;
         };
 
-        /** Only the tools that read are kept: Local changes nothing. */
-        Local (std::shared_ptr<Service>, std::vector<ai::Tool>, Host);
+        /** Only the tools that read are kept: Local changes nothing. With a library, an answer looks first. */
+        Local (std::shared_ptr<Service>, std::vector<ai::Tool>, Host, std::shared_ptr<Librarian> = {});
 
-        /** Asks, and blocks until it is answered (a worker thread's work). */
-        Outcome ask (const juce::String& text);
+        /** Asks, and blocks until it is answered (a worker thread's work). `longer`: by Deep if it can be had, and thought about. */
+        Outcome ask (const juce::String& text, bool longer = false);
 
         juce::var history() const { return talk->history(); }
         void setHistory (const juce::var& kept) { talk->setHistory (kept); }
@@ -92,8 +96,15 @@ namespace tonkori::llm
         std::unique_ptr<ai::Conversation> talk;
         const Model* model = nullptr;                                // the one answering, during ask()
         Outcome now;
+        std::shared_ptr<Librarian> library;
+        juce::String question, given;                                // during ask(): the question, and the same with what was found
+        bool looksOnly = false;                                      // the library answers this one: the model is handed no tools
+        bool thinkLonger = false;
         double askedAt = 0;
         bool leftOut = false;
+
+        juce::var askInForm (const juce::String& instructions, const juce::String& text, const juce::var& schema);
+        juce::String saidBefore() const;
 
         ai::Response send (const ai::Request&, const Cancelled&);
         bool stopped() const { return service->isClosing() || (host.cancelled && host.cancelled()); }
