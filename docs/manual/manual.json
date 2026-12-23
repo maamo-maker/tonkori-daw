@@ -470,7 +470,7 @@
    "date": "23 Dec 2026",
    "items": [
     "The pictures are taken again, from the app with its display corrected: plug-in windows in the scheme's colours, names and controls no longer cut, dialogs with room for their words.",
-    "The four warnings of edition 2 are gone, since what they warned of is fixed: the timecode in Export Markers, the rate and the plug-in count in Session Info, and the windows of Chorus and Phaser, which now have their controls. Downloads of Build 80 up to run 386 still have those faults, and no User's Manual in their Help menu.",
+    "The four warnings of edition 2 are gone, since what they warned of is fixed: the timecode in Export Markers, the rate and the plug-in count in Session Info, and the windows of Chorus and Phaser, which now have their controls. Downloads of Build 80 up to run 400 still have those faults, and no User's Manual in their Help menu.",
     "Import Audio: a file follows the session's tempo only when its name says \"bpm\" or it carries loop data.",
     "Springtide: Tension bends the pitch of what is ringing, without a click.",
     "Export DDP Image had the wrong caption: the picture is what it says when it has finished."
