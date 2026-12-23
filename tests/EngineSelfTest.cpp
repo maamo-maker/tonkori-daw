@@ -692,6 +692,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "CantoriaTests.inc"              // Cantoria: six singers share out the chord (group 162)
 #include "VoleryTests.inc"                // Volery: a flock of small tones (group 163)
 #include "EphemerisTests.inc"             // Ephemeris: planets, the note tool (group 164)
+#include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
 #include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
@@ -1366,6 +1367,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[222] A clip stays drawn while it is trimmed: a stretched clip's new proxy is shown only when ready, the last ready waveform held until then" << std::endl;
                 thumbholdtest::tests (engine, dir);
+            }
+            if (all || only.contains ("207"))
+            {
+                std::cout << "[207] What the manual's pictures found: whole names, words that can be read in every scheme, buttons beside each other, whole numbers, tooltips in every window" << std::endl;
+                displaytest::tests (engine, dir);
             }
             if (all || only.contains ("206"))
             {

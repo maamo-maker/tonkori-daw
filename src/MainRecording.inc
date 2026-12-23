@@ -209,6 +209,7 @@ void MainComponent::exportDsd()
     aw->getComboBoxComponent ("rate")->setSelectedItemIndex (juce::jlimit (0, 2, props().getIntValue ("tkDsdRate", 0)), juce::dontSendNotification);
     aw->addButton ("Export", 1, KP (KP::returnKey));
     aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, hasRange] (int r)
     {
         if (r == 0 || edit == nullptr) return;

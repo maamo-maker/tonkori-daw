@@ -200,7 +200,7 @@ namespace tonkori
             auto& dm = engine.getDeviceManager();
             const bool wg = (bool) dm.deviceManager.getDeviceAudioWorkgroup();
 
-            return juce::String (sums64Bit (engine) ? "32f engine, 64f summing | rec WAV 32f | " : "32f engine | rec WAV 32f | ")
+            return juce::String (sums64Bit (engine) ? "64-bit engine | rec WAV 32f | " : "32-bit engine | rec WAV 32f | ")
                  + juce::String (juce::SystemStats::getNumCpus()) + " thr"
                  + (wg ? " +workgroup" : "");
         }

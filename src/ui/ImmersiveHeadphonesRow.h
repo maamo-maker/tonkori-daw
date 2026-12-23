@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "../immersive/Headphones.h"
+#include "Theme.h"
 
 namespace te = tracktion;
 
@@ -28,12 +29,14 @@ namespace tonkori::ui
             hrtf.setComponentID ("immersive.headphones.hrtf");
             hrtf.onClick = [this] { showHrtf(); };
             addAndMakeVisible (info);
-            info.setColour (juce::Label::textColourId, juce::Colours::lightgrey);
+            lookAndFeelChanged();
             fill();
             startTimerHz (2);
         }
 
         ~ImmersiveHeadphonesRow() override { window = nullptr; }
+
+        void lookAndFeelChanged() override { info.setColour (juce::Label::textColourId, colours::textDim); }
 
         void resized() override
         {
@@ -75,7 +78,7 @@ namespace tonkori::ui
         struct HrtfWindow : juce::DocumentWindow
         {
             explicit HrtfWindow (immersive::headphones::HeadphonePlugin& p)
-                : juce::DocumentWindow ("Headphones: Tonkori Immersive Binaural", juce::Colour (0xff1b1e22), juce::DocumentWindow::closeButton),
+                : juce::DocumentWindow ("Headphones: Tonkori Immersive Binaural", colours::bg, juce::DocumentWindow::closeButton),
                   keepAlive (&p)
             {
                 setUsingNativeTitleBar (true);
