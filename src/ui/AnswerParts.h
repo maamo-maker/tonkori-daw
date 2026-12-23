@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include <thread>
 #include "Theme.h"
+#include "../llm/LlmLocal.h"
 #include "../llm/library/Conversations.h"
 #include "../llm/library/LibraryKeeper.h"
 

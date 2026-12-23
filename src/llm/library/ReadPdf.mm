@@ -48,7 +48,7 @@ namespace tonkori::llm
         PdfText out;
         @autoreleasepool
         {
-            PDFDocument* d = [[PDFDocument alloc] initWithURL: [NSURL fileURLWithPath: [NSString stringWithUTF8String: path.c_str()]]];
+            PDFDocument* d = [[PDFDocument alloc] initWithURL: [NSURL fileURLWithFileSystemRepresentation: path.c_str() isDirectory: NO relativeToURL: nil]];
             if (d == nil) { out.problem = "It is damaged, or not a PDF."; return out; }
             if (d.isLocked) { out.problem = "It is locked with a password. Open it in Preview, export it without one, and add that file."; return out; }
             if (id t = d.documentAttributes[PDFDocumentTitleAttribute]; [t isKindOfClass: [NSString class]]) out.title = letters (t);
@@ -62,7 +62,7 @@ namespace tonkori::llm
                     PDFPage* page = [d pageAtIndex: (NSUInteger) i];
                     std::string t = letters (page.string);
                     size_t seen = 0;
-                    for (unsigned char ch : t) if (ch > ' ') ++seen;
+                    for (char ch : t) if ((unsigned char) ch > ' ') ++seen;
                     bool picture = false;
                     if (seen < 12)                                   // a page number at most: a picture, or an empty page
                     {

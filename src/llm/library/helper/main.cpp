@@ -78,7 +78,7 @@ namespace
     int refuse (const std::string& why) { std::fprintf (stderr, "Tonkori Library: not started: %s\n", why.c_str()); return refused; }
 
     //==============================================================================
-    std::string quoted (const std::string& s)
+    std::string inJson (const std::string& s)
     {
         std::string out = "\"";
         for (size_t i = 0; i < s.size();)
@@ -165,8 +165,8 @@ namespace
     std::string otherSpelling (const std::string& s)
     {
         std::string out = s;
-        const auto swap = [&out] (const std::string& a, const std::string& b) { bool did = false; for (size_t at = 0; (at = out.find (a, at)) != std::string::npos; at += b.size()) { out.replace (at, a.size(), b); did = true; } return did; };
-        if (swap ("œ", "oe") | swap ("Œ", "Oe") | swap ("æ", "ae") | swap ("Æ", "Ae")) return out;
+        const auto swap = [&out] (const std::string& a, const std::string& b) { int did = 0; for (size_t at = 0; (at = out.find (a, at)) != std::string::npos; at += b.size()) { out.replace (at, a.size(), b); ++did; } return did; };
+        if (swap ("œ", "oe") + swap ("Œ", "Oe") + swap ("æ", "ae") + swap ("Æ", "Ae") > 0) return out;
         bool did = false;
         for (auto* root : { "oeuvre", "coeur", "choeur", "soeur", "oeil", "voeu", "noeud", "moeurs", "boeuf", "manoeuvre", "oeuf" })
         {
@@ -266,15 +266,15 @@ namespace
         auto& o = archive (value (v, "file"));
         const auto& a = *o.archive;
         std::ostringstream s;
-        s << "{\"ok\":true,\"title\":" << quoted (metadata (a, "Title")) << ",\"name\":" << quoted (metadata (a, "Name")) << ",\"date\":" << quoted (metadata (a, "Date"))
-          << ",\"licence\":" << quoted (metadata (a, "License")) << ",\"language\":" << quoted (metadata (a, "Language")) << ",\"publisher\":" << quoted (metadata (a, "Publisher"))
+        s << "{\"ok\":true,\"title\":" << inJson (metadata (a, "Title")) << ",\"name\":" << inJson (metadata (a, "Name")) << ",\"date\":" << inJson (metadata (a, "Date"))
+          << ",\"licence\":" << inJson (metadata (a, "License")) << ",\"language\":" << inJson (metadata (a, "Language")) << ",\"publisher\":" << inJson (metadata (a, "Publisher"))
           << ",\"entries\":" << a.getEntryCount() << ",\"index\":" << (a.hasFulltextIndex() ? "true" : "false") << ",\"openSeconds\":" << o.seconds << "}";
         return s.str();
     }
 
     void writePassage (std::ostream& s, const text::Passage& p, const std::string& title, const std::string& at, const char* key)
     {
-        s << "{\"" << key << "\":" << quoted (at) << ",\"title\":" << quoted (title) << ",\"page\":" << p.page << ",\"heading\":" << quoted (p.heading) << ",\"from\":" << p.from << ",\"score\":" << p.score << ",\"text\":" << quoted (p.text) << "}";
+        s << "{\"" << key << "\":" << inJson (at) << ",\"title\":" << inJson (title) << ",\"page\":" << p.page << ",\"heading\":" << inJson (p.heading) << ",\"from\":" << p.from << ",\"score\":" << p.score << ",\"text\":" << inJson (p.text) << "}";
     }
 
     std::string look (const Values& v)
@@ -284,7 +284,7 @@ namespace
         const auto asked = value (v, "words");
         const size_t each = number (v, "each", 2, 8);
         std::ostringstream s;
-        s << "{\"ok\":true,\"date\":" << quoted (metadata (*o.archive, "Date")) << ",\"found\":[";
+        s << "{\"ok\":true,\"date\":" << inJson (metadata (*o.archive, "Date")) << ",\"found\":[";
         bool first = true;
         int unread = 0;
         for (auto& p : pagesFor (o, asked, number (v, "pages", 5, 20)))
@@ -305,7 +305,7 @@ namespace
         auto& o = archive (value (v, "file"));
         std::string title, where;
         const auto plain = plainPage (*o.archive, value (v, "path"), title, where);
-        return "{\"ok\":true,\"title\":" + quoted (title) + ",\"path\":" + quoted (where) + ",\"text\":" + quoted (plain) + "}";
+        return "{\"ok\":true,\"title\":" + inJson (title) + ",\"path\":" + inJson (where) + ",\"text\":" + inJson (plain) + "}";
     }
 
     std::string letGo (const Values& v)
@@ -426,7 +426,7 @@ namespace
         const auto after = (Xapian::docid) number (v, "after", 0, 4000000000u);
         const auto count = number (v, "count", 32, 256);
         std::ostringstream s;
-        s << "{\"ok\":true,\"uuid\":" << quoted (db.get_uuid()) << ",\"passages\":" << db.get_doccount() << ",\"last\":" << db.get_lastdocid() << ",\"found\":[";
+        s << "{\"ok\":true,\"uuid\":" << inJson (db.get_uuid()) << ",\"passages\":" << db.get_doccount() << ",\"last\":" << db.get_lastdocid() << ",\"found\":[";
         size_t n = 0;
         for (auto it = db.postlist_begin (""); it != db.postlist_end ("") && n < count; ++it)
         {
@@ -444,7 +444,7 @@ namespace
     {
         Xapian::Database db (indexFolder (value (v, "index"), false));
         std::ostringstream s;
-        s << "{\"ok\":true,\"uuid\":" << quoted (db.get_uuid()) << ",\"found\":[";
+        s << "{\"ok\":true,\"uuid\":" << inJson (db.get_uuid()) << ",\"found\":[";
         std::istringstream ids (value (v, "ids"));
         bool first = true;
         int n = 0;
@@ -504,7 +504,7 @@ namespace
             all += f[4] + "\n";
         }
         if (m.empty()) throw Problem { 404, "That page is not on the shelf any more." };
-        return "{\"ok\":true,\"title\":" + quoted (title) + ",\"text\":" + quoted (all) + "}";
+        return "{\"ok\":true,\"title\":" + inJson (title) + ",\"text\":" + inJson (all) + "}";
     }
 
     std::string contents (const Values& v)
@@ -518,7 +518,7 @@ namespace
             for (auto k = db.metadata_keys_begin ("doc:"); k != db.metadata_keys_end ("doc:"); ++k)
             {
                 const auto f = fields (db.get_metadata (*k), 3);
-                s << (first ? "" : ",") << "{\"doc\":" << quoted ((*k).substr (4)) << ",\"title\":" << quoted (f[0]) << ",\"passages\":" << (f[1].empty() ? "0" : f[1]) << ",\"extra\":" << quoted (f[2]) << "}";
+                s << (first ? "" : ",") << "{\"doc\":" << inJson ((*k).substr (4)) << ",\"title\":" << inJson (f[0]) << ",\"passages\":" << (f[1].empty() ? "0" : f[1]) << ",\"extra\":" << inJson (f[2]) << "}";
                 first = false;
             }
         }
@@ -671,7 +671,7 @@ namespace
         int status = 200;
         std::string out;
         try { out = answer (method, target.substr (0, q), v, body); }
-        catch (const Problem& p) { status = p.status; out = "{\"ok\":false,\"why\":" + quoted (p.words) + "}"; }
+        catch (const Problem& p) { status = p.status; out = "{\"ok\":false,\"why\":" + inJson (p.words) + "}"; }
         catch (const Xapian::Error& e)
         {
             std::fprintf (stderr, "Tonkori Library: index: %s\n", e.get_description().c_str());
