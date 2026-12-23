@@ -245,7 +245,7 @@ void MainComponent::exportAafFile (const juce::File& aaf, bool embed, int sample
     text << (embed ? "The media is inside the " + format + "."
                    : "The media is in \"" + r.mediaFolder.getFileName() + "\" beside it: keep the two together.") << "\n";
     text << "Timecode " << tonkori::tc::rate (o.rateIndex).name << " from " << tonkori::tc::format (*edit, te::TimePosition()) << ", "
-         << juce::String (sampleRate / 1000.0, sampleRate % 1000 == 0 ? 0 : 1) << " kHz.";
+         << tonkori::numbers::fixed (sampleRate / 1000.0, sampleRate % 1000 == 0 ? 0 : 1) << " kHz.";
     if (! r.notes.isEmpty()) text << "\n\n" << r.notes.joinIntoString ("\n");
     juce::AlertWindow::showMessageBoxAsync (r.notes.isEmpty() ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
                                             "Exported " + aaf.getFileName(), text);

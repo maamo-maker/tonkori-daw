@@ -209,19 +209,19 @@ namespace tonkori::ui
 
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (juce::Colour (0xff101214));
+            g.fillAll (colours::bg);
             const auto lay = vt::universe::layoutFor (model.tracks, model.edit.getLength().inSeconds(), juce::jmax (1, getWidth() - labelWidth));
             const int n = (int) model.tracks.size();
-            if (n == 0) { g.setColour (juce::Colours::grey); g.drawText ("No video tracks", getLocalBounds(), juce::Justification::centred); return; }
+            if (n == 0) { g.setColour (colours::textDim); g.drawText ("No video tracks", getLocalBounds(), juce::Justification::centred); return; }
             const int rowH = juce::jmax (24, getHeight() / n);
             std::vector<VideoTrackDecoder::Job> jobs;
             for (int i = 0; i < n; ++i)
             {
                 const auto& t = model.tracks[(size_t) i];
                 auto row = juce::Rectangle<int> (0, i * rowH, getWidth(), rowH).reduced (0, 1);
-                g.setColour (juce::Colour (0xff1c2024));
+                g.setColour (colours::panel);
                 g.fillRect (row);
-                g.setColour (juce::Colours::white.withAlpha (0.8f));
+                g.setColour (colours::text);
                 g.setFont (juce::FontOptions (12.0f));
                 g.drawFittedText (t.name + "\n" + (t.current() != nullptr ? t.current()->name : juce::String()), row.removeFromLeft (labelWidth).reduced (6, 2), juce::Justification::centredLeft, 2);
                 const int thumbW = juce::jmax (16, (int) (row.getHeight() * 16 / 9));
@@ -235,7 +235,7 @@ namespace tonkori::ui
                     if (img.isValid()) g.drawImageWithin (img, x, row.getY(), thumbW - 1, row.getHeight(), juce::RectanglePlacement::centred);
                     else
                     {
-                        g.setColour (juce::Colour (0xff2c3440));
+                        g.setColour (colours::line);
                         g.fillRect (x, row.getY(), thumbW - 1, row.getHeight());
                         if (! decoder.has (key)) jobs.push_back ({ key, t, tt, thumbW, row.getHeight(), {} });
                     }
@@ -244,7 +244,7 @@ namespace tonkori::ui
             if (! jobs.empty()) decoder.request (std::move (jobs));
             // the playhead
             const float x = (float) labelWidth + lay.timeToX (position);
-            g.setColour (juce::Colours::orange);
+            g.setColour (colours::playhead);
             g.drawLine (x, 0, x, (float) getHeight(), 2.0f);
         }
 
@@ -348,13 +348,13 @@ namespace tonkori::ui
 
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (juce::Colour (0xff15181b));
+            g.fillAll (colours::bg);
             const auto lanes = getLocalBounds().withTrimmedTop (barHeight + rulerHeight);
             // the ruler: session timecode
             auto ruler = getLocalBounds().withTrimmedTop (barHeight).removeFromTop (rulerHeight).withTrimmedLeft (headerWidth);
-            g.setColour (juce::Colour (0xff22272c));
+            g.setColour (colours::panel);
             g.fillRect (ruler);
-            g.setColour (juce::Colours::white.withAlpha (0.6f));
+            g.setColour (colours::textDim);
             g.setFont (juce::FontOptions (10.0f));
             const double step = niceStep();
             for (double t = std::ceil (scrollTime / step) * step; timeToX (t) < getWidth(); t += step)
@@ -367,19 +367,19 @@ namespace tonkori::ui
             {
                 const auto& t = model.tracks[(size_t) i];
                 auto row = juce::Rectangle<int> (0, lanes.getY() + i * laneHeight, getWidth(), laneHeight);
-                g.setColour (t.id == selectedTrack ? juce::Colour (0xff26303a) : juce::Colour (0xff1d2126));
+                g.setColour (t.id == selectedTrack ? colours::panel : colours::lane);
                 g.fillRect (row.reduced (0, 1));
                 auto head = row.removeFromLeft (headerWidth).reduced (6, 4);
-                g.setColour (juce::Colours::white);
+                g.setColour (colours::text);
                 g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
                 g.drawText (t.name, head.removeFromTop (16), juce::Justification::left);
                 g.setFont (juce::FontOptions (11.0f));
-                g.setColour (juce::Colours::white.withAlpha (0.7f));
+                g.setColour (colours::textDim);
                 g.drawText ((t.current() != nullptr ? t.current()->name : juce::String ("-")) + "  (" + juce::String ((int) t.playlists.size()) + ")  v",
                             head.removeFromTop (14), juce::Justification::left);
                 auto flags = head.removeFromTop (16);
-                drawFlag (g, flags.removeFromLeft (22), "S", t.satellite, juce::Colours::deepskyblue);
-                drawFlag (g, flags.removeFromLeft (22), "M", t.mute, juce::Colours::orange);
+                drawFlag (g, flags.removeFromLeft (22), "S", t.satellite, colours::trackColour (4));
+                drawFlag (g, flags.removeFromLeft (22), "M", t.mute, colours::warn);
                 if (const auto* p = t.current())
                     for (auto& c : p->clips)
                     {
@@ -387,11 +387,13 @@ namespace tonkori::ui
                         if (x2 < headerWidth || x1 > getWidth()) continue;
                         auto r = juce::Rectangle<float> (x1, (float) row.getY() + 4, juce::jmax (2.0f, x2 - x1), (float) row.getHeight() - 8);
                         const bool offline = ! c.file.existsAsFile() && ! c.file.getFileName().contains ("%");
-                        g.setColour (offline ? juce::Colour (0xff5a2a2a) : (t.satellite ? juce::Colour (0xff1f4a5a) : juce::Colour (0xff3a5f8a)));
+                        // a clip is the lane tinted by its colour, as in the Edit window: ochre when its file is missing
+                        const auto body = colours::clipBody (offline ? colours::warn : colours::trackColour (t.satellite ? 4 : 0), colours::lane);
+                        g.setColour (body);
                         g.fillRoundedRectangle (r, 3.0f);
-                        g.setColour (c.id == selected ? juce::Colours::yellow : juce::Colours::white.withAlpha (0.4f));
+                        g.setColour (c.id == selected ? colours::text : colours::lineStrong);
                         g.drawRoundedRectangle (r, 3.0f, c.id == selected ? 2.0f : 1.0f);
-                        g.setColour (juce::Colours::white);
+                        g.setColour (colours::text);
                         g.setFont (juce::FontOptions (11.0f));
                         g.drawText (c.name + (offline ? "  (offline)" : ""), r.reduced (4, 2).toNearestInt(), juce::Justification::topLeft, true);
                     }
@@ -399,7 +401,7 @@ namespace tonkori::ui
             const double ph = host.playhead ? host.playhead().inSeconds() : 0.0;
             if (timeToX (ph) >= headerWidth)
             {
-                g.setColour (juce::Colours::orange);
+                g.setColour (colours::playhead);
                 g.drawVerticalLine ((int) timeToX (ph), (float) barHeight, (float) getHeight());
             }
         }
@@ -524,9 +526,9 @@ namespace tonkori::ui
         static void drawFlag (juce::Graphics& g, juce::Rectangle<int> r, const juce::String& text, bool on, juce::Colour c)
         {
             r = r.reduced (2, 1);
-            g.setColour (on ? c : juce::Colour (0xff30363c));
+            g.setColour (on ? c : colours::panelHi);
             g.fillRoundedRectangle (r.toFloat(), 3.0f);
-            g.setColour (on ? juce::Colours::black : juce::Colours::white.withAlpha (0.7f));
+            g.setColour (on ? colours::onFill (c) : colours::textDim);
             g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
             g.drawText (text, r, juce::Justification::centred);
         }

@@ -167,7 +167,7 @@ namespace tonkori::fx
 
             g.setFont (mono (9.5f));
             g.setColour (col::textFaint);
-            g.drawText ("GR " + juce::String (grRange, 0) + " dB", r.reduced (6, 3), juce::Justification::topRight);
+            g.drawText ("GR " + tonkori::numbers::whole (grRange) + " dB", r.reduced (6, 3), juce::Justification::topRight);
         }
 
         void mouseDown (const juce::MouseEvent&) override
@@ -204,6 +204,7 @@ namespace tonkori::fx
                 l->setFont (font (10.0f));
                 l->setColour (juce::Label::textColourId, col::textFaint);
                 l->setJustificationType (juce::Justification::centred);
+                l->setBorderSize ({ 0, 0, 0, 0 });
                 addAndMakeVisible (*l);
             }
             l1.setText ("IN", juce::dontSendNotification); l2.setText ("GR", juce::dontSendNotification); l3.setText ("OUT", juce::dontSendNotification);

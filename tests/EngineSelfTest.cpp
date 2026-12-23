@@ -649,6 +649,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "StressSessionTests.inc"         // Branch 1, the smoothness pass: the 128-track stress session (group 201)
 #include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
 #include "UndoDepthTests.inc"            // a session keeps 200 undo steps (group 223)
+#include "ManualTests.inc"               // Help > User's Manual: the packed manual and where the app finds it (group 208)
 #include "ResetTests.inc"                // a processor after the engine's reset plays as one just prepared (group 224)
 #include "ImportTempoTests.inc"          // an imported file follows the tempo only when it says it is a loop (group 225)
 #include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
@@ -691,6 +692,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "CantoriaTests.inc"              // Cantoria: six singers share out the chord (group 162)
 #include "VoleryTests.inc"                // Volery: a flock of small tones (group 163)
 #include "EphemerisTests.inc"             // Ephemeris: planets, the note tool (group 164)
+#include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
 #include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
@@ -707,9 +709,9 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "LlmHelperTests.inc"             // Tonkori LLM, stage 1: the helper program and the transport (group 214)
 #include "LlmLocalTests.inc"              // Tonkori LLM, stage 1: answers in Local, the models, the session first (group 215)
 #include "GateTests.inc"                  // Tonkori LLM, stage 2: one gate, Unplugged, downloads that resume (group 216)
-#include "LibraryTests.inc"               // Tonkori LLM, stage 3: the library, and an answer that looks first (group 207)
+#include "LibraryTests.inc"               // Tonkori LLM, stage 3: the library, and an answer that looks first (group 209)
 #include "LlmAppTests.inc"                // and in the app's own windows: the Assistant, Settings > AI, Licences, the benchmark (group 215)
-#include "LibraryAppTests.inc"            // and in the app's own windows: Window > Tonkori LLM, the Assistant, the Library and Notebook pages (group 207)
+#include "LibraryAppTests.inc"            // and in the app's own windows: Window > Tonkori LLM, the Assistant, the Library and Notebook pages (group 209)
 #include "GateAppTests.inc"               // and in the app's own windows, with the callers that go through it (group 216)
 // Build 52: MusicXML (lane C, group 97)
 #include "MusicXmlTests.inc"
@@ -1358,6 +1360,11 @@ int main (int argc, char* argv[])
                 std::cout << "[221] Deleting a take lane always works: the lanes close up, the comp's take follows, 50 deletes land, each one Undo" << std::endl;
                 takelanedeletetest::tests (engine, dir);
             }
+            if (all || only.contains ("208"))
+            {
+                std::cout << "[208] Help > User's Manual: one file, whole, that needs no connection; found in the app" << std::endl;
+                manualtest::tests (dir);
+            }
             if (all || only.contains ("223"))
             {
                 std::cout << "[223] Undo: a session keeps 200 steps (the engine's default is 30), the oldest kept whole" << std::endl;
@@ -1378,6 +1385,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[222] A clip stays drawn while it is trimmed: a stretched clip's new proxy is shown only when ready, the last ready waveform held until then" << std::endl;
                 thumbholdtest::tests (engine, dir);
+            }
+            if (all || only.contains ("207"))
+            {
+                std::cout << "[207] What the manual's pictures found: whole names, words that can be read in every scheme, buttons beside each other, whole numbers, tooltips in every window" << std::endl;
+                displaytest::tests (engine, dir);
             }
             if (all || only.contains ("206"))
             {
@@ -1556,9 +1568,9 @@ int main (int argc, char* argv[])
                 llmtest::localTests (dir);
                 llmtest::appTests (dir);
             }
-            if (all || only.contains ("207"))
+            if (all || only.contains ("209"))
             {
-                std::cout << "[207] Tonkori LLM's library: the reader, the shelves, the owner's own books, the manuals, the notebook, an answer that looks first, its window" << std::endl;
+                std::cout << "[209] Tonkori LLM's library: the reader, the shelves, the owner's own books, the manuals, the notebook, an answer that looks first, its window" << std::endl;
                 librarytest::tests (dir);
                 librarytest::appTests (dir);
             }

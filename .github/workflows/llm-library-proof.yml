@@ -31,6 +31,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Tonkori's own shelf, the user's manual in plain words
+        run: python3 tests/llm/check_manual_for_library.py .
       - run: python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q libzim==4.1.0
       - run: '"$RUNNER_TEMP/v/bin/python" tests/llm/prove_library.py --small'
       - run: '"$RUNNER_TEMP/v/bin/python" tests/llm/prove_library.py --others'

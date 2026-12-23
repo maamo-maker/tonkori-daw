@@ -67,7 +67,7 @@ namespace tonkori::fx
             static Layout layout()
             {
                 Layout l;
-                auto sizeText = [] (float v, int) { return juce::String (v, 1) + " in, " + juce::String (dr::sizeToHz (v), 0) + " Hz"; };
+                auto sizeText = [] (float v, int) { return juce::String (v, 1) + " in, " + tonkori::numbers::whole (dr::sizeToHz (v)) + " Hz"; };
                 auto bendText = [] (float v, int) { return v < 0.05f ? juce::String ("none") : "+" + juce::String (v, 2) + " st at full"; };
                 auto dampText = [] (float v, int) { return juce::String (v, 2) + " s"; };
                 const juce::NormalisableRange<float> sizeR (6.0f, 28.0f, 0.1f), bendR (0.0f, 12.0f, 0.01f), rattleR (0.0f, 100.0f, 0.1f),
@@ -327,7 +327,7 @@ namespace tonkori::fx
                 g.setFont (tonkori::ui::mono (10.0f));
                 const double glide = drumGlide[(size_t) d].load (std::memory_order_relaxed);
                 const juce::String bendNow = lv > 1.0e-5 && glide > 1.0005 ? "  +" + juce::String (12.0 * std::log2 (glide), 2) + " st" : juce::String();
-                g.drawText (juce::String (d + 1) + "  " + juce::String (inches, 1) + " in  " + juce::String (dr::sizeToHz (inches), 0) + " Hz" + bendNow,
+                g.drawText (juce::String (d + 1) + "  " + juce::String (inches, 1) + " in  " + tonkori::numbers::whole (dr::sizeToHz (inches)) + " Hz" + bendNow,
                             juce::Rectangle<float> (cell.getX(), cell.getBottom() - 14.0f, cell.getWidth(), 14.0f).toNearestInt(), juce::Justification::centred);
             }
         }
