@@ -66,6 +66,8 @@ A track whose sound already reaches this one is greyed, because recording it wou
 
 ## Several recorders at once
 
+<figure class="wide" data-shot="win-recorders"><figcaption>The Recorders window, before the first recorder is added.</figcaption></figure>
+
 {{Record > Recorders...}} runs several multitrack recorders together, each to its own drive and format. They start with Record, on the same sample. **Run Recorders Now** starts them at once.
 
 ## DSD
@@ -77,6 +79,8 @@ DSD is recorded from a converter that sends it as DoP, or modulated from PCM. DS
 {{Clip > Field Recorder}} expands a guide clip into its original channels by timecode, from the folder of field recordings you name.
 
 ## Notes, logs and locks
+
+<figure class="wide" data-shot="win-take-log"><figcaption>The Take Log.</figcaption></figure>
 
 | To | Choose |
 |---|---|

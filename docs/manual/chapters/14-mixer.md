@@ -10,6 +10,8 @@ If it shows long strips instead, {{Window > Classic Console}} is ticked. Click i
 
 ## The desk
 
+<figure class="wide" data-shot="win-mixer"><figcaption>The mixer in its own window.</figcaption></figure>
+
 <figure data-fig="fig/desk.svg"><figcaption>The desk in plan: three bands, the Control Room and the sidebar.</figcaption></figure>
 
 - **Tracks and inputs** on top.
@@ -43,6 +45,47 @@ A fader moved by automation has a little weight. Under your hand it stays exact.
 Click **+** in an insert slot to add a plug-in. See [Plug-ins](#plugins). A slot shows the effect's name, its Dry/Wet when below 100 percent, and a line for its share of the audio time. Right-click a slot for bypass, **Run in its own process**, and removal.
 
 Sends are balanced like faders. A send is pre-fader or post-fader. {{Track > Insert Bus}} [[Opt Cmd T]] makes a bus to send to.
+
+### Every control of a strip
+
+| Control | What it does |
+|---|---|
+| The name | Double-click to rename. Right-click for the channel menu |
+| > Master | Where the strip goes: click to choose the master, a bus or a pair of outputs |
+| An insert slot | Click opens or closes the plug-in's window. The dot, or a [[Cmd]]-click, bypasses it. Right-click for the rest |
+| + | Adds an insert |
+| A send | Drag for its level. Double-click for 0 dB. Right-click for pre- or post-fader, mute and removal |
+| Pan | Drag up or down. Double-click for the centre |
+| M, S | Mute, solo |
+| R, I | Record arm, and input monitoring: automatic, on, off |
+| The fader | See above |
+| The meter | Click to clear its overs |
+| The arrow at the foot | Folds the strip to its meter |
+
+### The sidebar
+
+| Control | What it does |
+|---|---|
+| Pan law | Linear, which leaves the centre at 0 dB and a centred track bit-exact, or a centre of −3, −4.5 or −6 dB. It belongs to the session |
+| RMS +3 dB | Reads RMS so that a sine shows its peak level |
+| Overs | How many full-scale samples in a row light an over: 1 to 10 |
+| Wide | Wide strips, with room for longer plug-in names |
+| Fold inserts, Fold sends | Folds them on every strip |
+
+## The Classic Console
+
+<figure class="wide" data-shot="win-classic-console"><figcaption>The Classic Console.</figcaption></figure>
+
+{{Window > Classic Console}} turns the mixer into long strips, as on a large desk. Each channel has two modules at the top: the [Desk EQ](#fx-eq--desk-eq) and [Desk Dynamics](#fx-dynamics--desk-dynamics), with their knobs on the strip. They are bypassed until you switch them **IN**.
+
+| Control | What it does |
+|---|---|
+| IN | Switches the module in or out |
+| Desk EQ, Desk Dynamics | Click for the module's window, or to put another processor in its place |
+| The EQ's knobs | From the top: high gain and frequency, high-mid, low-mid, low, then the two filters |
+| The dynamics' knobs | Compressor threshold, ratio and release, then gate threshold, range and release |
+| + send | A send to a bus, before or after the fader |
+| + Bus | Makes a new bus |
 
 ## What the colours mean
 

@@ -20,11 +20,15 @@ The meters follow the published standards, and their ballistics are checked agai
 
 ## The Meter Bridge
 
+<figure class="wide" data-shot="win-meter-bridge"><figcaption>The Meter Bridge.</figcaption></figure>
+
 {{Window > Meter Bridge}} [[Opt Cmd J]] shows the master on two VU needles, the bar meter in the chosen scale, correlation, a goniometer, a third-octave spectrum, and the session's maximum peak and true peak. It also shows a meter for every track and bus with its peak. Click a peak to reset it.
 
 The needles move as a real meter's do, drawn on the display's refresh.
 
 ## The loudness meter
+
+<figure data-shot="win-loudness"><figcaption>The Loudness window.</figcaption></figure>
 
 {{Window > Loudness Meter}} [[Opt Cmd U]] reads the master's loudness (LUFS, to BS.1770) and true peak.
 
@@ -62,6 +66,8 @@ All are Tonkori processors, inserted like any plug-in.
 | Wordlength Meter | The bits actually in use, bit by bit, per channel |
 
 ## The reference strip
+
+<figure data-shot="win-reference-strip"><figcaption>The Reference Strip.</figcaption></figure>
 
 {{Window > Reference Strip}} compares your mix with a reference track at matched loudness. {{Window > Reference A/B}} switches between them.
 

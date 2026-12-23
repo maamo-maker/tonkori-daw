@@ -4,7 +4,7 @@ Tonkori has four shortcut sets: **Ableton Live**, the default, **Pro Tools**, **
 
 ## Choose a set
 
-Pick one in {{Help > Shortcut Set}}, or in {{Tonkori DAW > Settings... > Shortcuts}}. The menu bar always shows the keys of the current set.
+Pick one in {{Help > Shortcut Set}}, or in {{Settings > Shortcuts}}. The menu bar always shows the keys of the current set.
 
 ## How a set is made
 
@@ -12,7 +12,7 @@ Each set starts from the Live keys. The set then puts its own keys on the comman
 
 ## Change a key
 
-In {{Tonkori DAW > Settings... > Shortcuts}} [[Opt Shift Cmd K]]:
+In {{Settings > Shortcuts}} [[Opt Shift Cmd K]]:
 
 - click any command's key to change it;
 - press **+** to add a second key;

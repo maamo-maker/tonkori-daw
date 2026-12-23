@@ -93,7 +93,7 @@ Freezing takes a track's plug-ins off the processor. {{Track > Freeze Selected T
 
 ## Track presets and chains
 
-{{Track > Presets}} saves and recalls a track's setup, and the whole mixer's. **Add Factory Chain...** puts one of 55 ready chains on a track. One of them, **Prooimion**, places a microphone and then its preamp in one slot. See [Microphones, preamps and originals](#collections).
+{{Track > Presets}} saves and recalls a track's setup, and the whole mixer's. **Add Factory Chain...** puts one of 55 ready chains on a track. One of them, **Prooimion**, places a microphone and then its preamp in one slot. See [Microphones, preamps and originals](#fx-colour).
 
 ## Pan law
 

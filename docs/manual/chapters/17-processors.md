@@ -1,89 +1,68 @@
-# Tonkori processors
+# Tonkori's own plug-ins
 
-Tonkori's own mixing, mastering and metering processors began as counterparts to Pyramix's native set and grew from there. They load like any plug-in: from the Plug-ins menu, the **+** slot, **Tonkori Built-in**, and the categories. All of them render in 64-bit float, and every one carries the Tonkori tree.
+Fifty-eight processors come with the app. Each has a section of its own in this part, with its window, how it works, every control with its range and its default, how to use it, and its presets.
 
-Their common top strip, presets, key input and Dry/Wet are described in [Plug-ins](#plugins).
+They are in every insert slot: **+**, then **Tonkori Built-in**, then the category. They also answer to {{Plug-ins > Insert Plug-in...}} by name.
 
-## Equalizers
+<div data-ref="processors"></div>
 
-| Processor | What it is |
+## The header
+
+The strip along the top is the same on all of them.
+
+<figure class="wide" data-shot="fx-dyn-compressor"><figcaption>The Compressor. The header has two lines: buttons and presets above, the description and the levels under them.</figcaption></figure>
+
+| Control | What it does |
 |---|---|
-| Parametric EQ | 4 bands. Band 1 can be a low shelf or a high-pass, band 4 a high shelf or a low-pass, bands 2 and 3 a bell or a notch |
-| Graphic EQ | 10 octave bands, 31.5 Hz to 16 kHz, ±24 dB |
-| Precision EQ | 5 bands, each a bell, shelf, high-pass or low-pass (6 to 48 dB per octave), notch or band-pass. Q from 0.1 to 100 |
-| Dynamic EQ | 4 bands, bell or shelf. Each has a fixed gain and a part that moves only while the band is loud |
-| Passive EQ | Tonkori's model of a passive equalizer's published behaviour |
-| Match EQ | Shapes one sound toward the spectrum of another |
+| Bypass | The sound passes unchanged, with a crossfade. The plug-in's delay is kept, so nothing shifts in time. It is the same switch as the dot on the insert slot |
+| Channels | Ticks which channels are processed. The others pass through, in time |
+| 1 to 5 | Quick presets. [[Cmd]]-click stores the present settings, click recalls them. Use them to compare versions |
+| **<** and **>** | The previous and the next preset |
+| The preset's name | Opens the preset menu. An asterisk after the name means a setting has moved since |
+| Reset | Every control back to its default |
+| 100% | The size of the window, up to 200% |
+| In | The level before the processor, and a switch for it |
+| Out | The level after it, and a switch for it. Match the loudness here before you judge |
 
-The curves are **analog-matched**. The usual bilinear design squeezes everything near the top of the band: a 16 kHz bell at 44.1 kHz comes out 6 dB wrong. Here each band follows the analog curve to 20 kHz at any sample rate, within 0.4 dB in that worst case.
+## The preset menu
 
-Drag a band's dot on the curve for frequency and gain. Right-drag, or use the wheel, for Q. Double-click a dot to switch its band off. Bands glide when moved and fade when switched, and the spectrum is drawn behind.
-
-## Dynamics
-
-| Processor | What it is |
+| Command | What it does |
 |---|---|
-| Dynamics | Gate, expander, two compressors and a limiter on one curve, a de-esser, peak or RMS, link, look-ahead, a key EQ with listen, auto gain |
-| Compressor | Key input, look-ahead, automatic make-up, parallel mix |
-| Limiter | True peak, look-ahead, and the loudness of its output |
-| Multiband Dynamics | Four bands on a split that sums back flat |
-| Transient Shaper | Reads the music, not its level, with a three-second trace of the gain it applies |
-| De-esser | The same, for sibilance |
-| Bridge Compressor | A diode-bridge design |
-| Valve Limiter | Variable-mu, six time constants, mid-side |
-| Opto Leveler | A light-cell leveller |
+| Find a Preset... | A list to search by name, category, description and technique. The arrow keys load each preset as you pass over it, while the song plays. Return closes the list |
+| The categories | The factory presets, by what they are for |
+| Your presets | The ones you saved |
+| Save Preset As... | Asks for a name and a line about it |
+| Rename This Preset... | Your own presets only |
+| Delete This Preset | Your own presets only |
+| Show Presets Folder | Opens the folder in Finder. Copy a preset from there to share it |
 
-The last three, with the Passive EQ and Desk, are Tonkori's own models of published behaviour. Their sources and the decisions taken are in the repository's `docs/RESEARCH-VINTAGE.md`.
+There are 1,119 factory presets on 56 processors. Each one has a description and names the technique it rests on, and the app's own tests measure that it does what it says. Move the pointer over the name to read it.
 
-## Strips
+## Moving a control
 
-| Processor | What it is |
+| Do this | To |
 |---|---|
-| Channel Strip | A 5-band EQ before or after the dynamics. A compressor or an upward "de-compressor". An expander or an upward expander. The key comes from the track or a key input |
-| Bus Strip | The same EQ and a look-ahead brick-wall limiter with true-peak detection and a program-dependent release. Its delay is reported to the session |
-| Desk | A console channel: filters, four-band EQ, compressor, gate or expander |
+| Drag a knob up or down | Move it |
+| [[Opt]]-drag | Move it in steps of 0.1 |
+| [[Opt Cmd]]-drag | Move it in steps of 0.01 |
+| Double-click a knob | Put it back to its default |
+| Double-click the number | Type a value |
+| Scroll over it | Move it a little |
 
-## Mastering
+Every control glides to its new value, so nothing clicks. A control that does nothing in the chosen mode is dimmed.
 
-| Processor | What it is |
-|---|---|
-| Master Shaper | The last stage of a master: program-dependent compression that keeps the attacks, lifts low-level detail, and has three release behaviours (Smooth, Lively, Manual), M/S width, linked trims, and Sub for 5.1 |
-| Imager | Stereo width by band |
-| Exciter | Harmonics by band |
-| MS Encoder | Left and right to mid and side, with polarity, level and pan per input, or back again with width. Listen to Mid or Side |
-| Redither | Word-length reduction to 24, 20, 18, 16, 14, 12 or 8 bits, with TPDF dither and noise shaping (gentle, moderate, strong) and auto-black. It shows the noise curve |
+## The key input
 
-The same redither makes the 24-bit and 16-bit files of {{File > Export > Export Mix...}}, so an export is bit-identical to what the Redither plays.
+Compressors, gates and a few others can listen to a track other than their own. For those, a bar at the bottom of the window chooses the track. Set the processor to use its key input as well: **External key** on the Compressor, **Key source** on Dynamics and the Channel Strip.
 
-## Time and space
+## Dry/Wet
 
-| Processor | What it is |
-|---|---|
-| Delay | Delay, echo, comb filter or all-pass. Time in ms, metres or samples, or a note value at the session tempo. Feedback with damping. Sample-exact, for alignment |
-| Echo | In time or to the tempo, ping-pong, filtered repeats, digital or tape |
-| Flanger | Sine or triangle sweep, feedback of either polarity, stereo phase, tempo sync, through-zero |
-| Spot Aligner | Places a spot microphone in the main pair's picture. Each capsule gets the delay and level it would have heard the source with |
-| Reverb | An algorithmic reverb of 16 delay lines, whose decay is set separately for lows, mids and highs |
-| Space | A convolution reverb with no latency |
-| Binaural | Plays a speaker layout on headphones |
+A bar above every effect's window has a Dry/Wet knob, also for plug-ins from other makers. The dry sound is delayed by exactly the plug-in's own delay, so the two never comb. It is separate from a Mix control inside the plug-in.
 
-**Spot Aligner** takes the pair's spacing, angle and pattern, and the spot's position on a stage map. **Learn** measures it for you: put the main pair on the key input, play 6 seconds, and the delays are measured from the recording to a fraction of a sample. {{Track > Compute Spot Mic Positions...}} works them out from a clap.
+## Automation
 
-Reverb and Space have a section of their own in [Microphones, preamps and originals](#collections).
+Every control in the tables can be automated. See [Automation](#automation).
 
-## Meters and generators
+## Reading the tables
 
-The meters (Loudness Check, Level Meter, Phase Scope, Surround Meter, Modulometer, DC Meter, Wordlength Meter) are described in [Metering and loudness](#metering).
-
-| Processor | What it is |
-|---|---|
-| Tone | An alignment sine (1 kHz at −18 or −20 dBFS), an EBU stereo ident, left or right only, opposite polarity |
-| Generator | Sine, band-limited pulse of any width, triangle, sawtooth, DC, white and pink noise, a log sweep, and LTC timecode locked to the timeline |
-
-The Generator's LTC runs at 24, 25, 29.97 drop and non-drop and 30 fps, and follows the session's timecode.
-
-## Try it
-
-1. Insert **Precision EQ** on a track. Drag a band's dot, then right-drag it to change its Q.
-2. Insert **Compressor** after it. In the bar at the bottom of its window, choose another track as the key input.
-3. Insert **Loudness Check** on the master, choose EBU R128, and play the whole song.
+Each table gives a control's **range**, its **default** (the value when you insert the plug-in), and what it does. The ranges and defaults are read from the app itself when this manual is made. Where bands repeat, one row speaks for all of them, and the defaults are given band by band.

@@ -4,6 +4,8 @@ Tonkori works with any Core Audio interface. With an RME interface it also talks
 
 ## Latency and sync
 
+<figure class="wide" data-shot="win-settings-latency"><figcaption>Settings, Latency & sync.</figcaption></figure>
+
 {{Tonkori DAW > Latency & Sync...}} shows what the driver reports: the device, its safety offset and the buffer, and the plug-in delay.
 
 To measure the real round trip, patch an output to an input with a cable, or use TotalMix's loopback, and click **Measure**. Recordings are shifted by the reported latency plus any extra offset found there.
@@ -11,6 +13,8 @@ To measure the real round trip, patch an output to an input with a cable, or use
 The same page holds the sync offset for video.
 
 ## Set up TotalMix FX, once
+
+<figure class="wide" data-shot="win-totalmix"><figcaption>The TotalMix FX window, on its Interface page.</figcaption></figure>
 
 Tonkori talks to TotalMix FX 2.1 or later over its **Global OSC** interface.
 
@@ -100,6 +104,8 @@ Starting a recording while the clock is not steady shows a warning in the transp
 > **Caution** TotalMix FX does not report its clock source over OSC. When the clock watch warns, check TotalMix's own Settings.
 
 ## Power
+
+<figure class="wide" data-shot="win-power"><figcaption>The Power window, with the tracks in order of what they cost.</figcaption></figure>
 
 {{Window > Power...}} lists every track by processor use, with its heaviest plug-in, and names the engine ("64-bit engine"). Each plug-in's share of the audio time also shows as a line under its slot. Freeze and the buffer modes are in the same window.
 

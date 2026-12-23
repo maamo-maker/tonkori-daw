@@ -4,6 +4,8 @@ Anything with a value can move by itself: volume, pan, sends, every plug-in para
 
 ## Lanes
 
+<figure class="wide" data-shot="main-automation"><figcaption>A volume lane open under the vocal.</figcaption></figure>
+
 Right-click a track header and choose **Automation**, then **Show volume automation** or any other parameter. [[Opt Cmd A]] toggles the volume lane on the selected tracks.
 
 Each lane sits under its track with a header of its own.

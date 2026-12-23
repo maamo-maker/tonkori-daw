@@ -1,6 +1,6 @@
 # Plug-ins
 
-Tonkori hosts Audio Units and VST3 plug-ins, and brings 57 processors of its own. This chapter is about the library and the slot. The next three describe what is built in.
+Tonkori hosts Audio Units and VST3 plug-ins, and brings 58 processors of its own. This chapter is about the library and the slot. The [next part](#processors) describes everything that is built in.
 
 ## The scan
 
@@ -29,6 +29,8 @@ A track takes up to 48 plug-ins and the master 24. A full chain says so.
 {{Track > New Instrument Track...}} picks an instrument the same way and routes your MIDI inputs to it.
 
 ## The Plug-in Manager
+
+<figure class="wide" data-shot="win-plug-in-manager"><figcaption>The Plug-in Manager.</figcaption></figure>
 
 {{Plug-ins > Plug-in Manager...}} lists everything with its vendor, category, formats, use count and status. It holds **Scan for New**, **Rescan All** and **Retry Failed**.
 
@@ -65,15 +67,17 @@ Every Tonkori plug-in's window names its preset, with an asterisk once a setting
 - **Find a Preset...** searches by name, category, description and technique.
 - Save, rename and delete your own beside the factory set. Yours are kept in Application Support/Tonkori DAW/Presets.
 
-There are 907 factory presets on 40 plug-ins. Each has a description and names the technique it rests on, and each is measured by the self-test against what it says. No preset is named after a person, a brand or a platform.
+There are 1,119 factory presets on 56 plug-ins. Each has a description and names the technique it rests on, and each is measured by the self-test against what it says. No preset is named after a person, a brand or a platform.
 
 The preset categories are: Starting Points, Vocals, Drums, Bass, Guitars, Keys & Synths, Strings & Orchestral, Recording & Mics, Buses & Groups, Mix Bus, Mastering, Post & Dialogue, Broadcast & Delivery, Immersive, Creative, Test & Alignment, Utility.
 
 ## Chains
 
-{{Track > Presets > Add Factory Chain...}} puts one of 55 factory chains on a track. {{Track > Presets > Save Track Preset...}} keeps a chain of your own.
+{{Track > Presets > Add Factory Chain...}} puts one of 56 [factory chains](#chains) on a track. {{Track > Presets > Save Track Preset...}} keeps a chain of your own.
 
 ## The top strip of a Tonkori processor
+
+It is described in [Tonkori's own plug-ins](#processors--the-header). In short:
 
 Every Tonkori processor has the same strip along its top.
 

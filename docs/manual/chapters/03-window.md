@@ -2,6 +2,8 @@
 
 The Edit window is where a session is laid out in time. Everything in it works while the session plays or records.
 
+<figure class="wide" data-shot="main-edit"><figcaption>The Edit window, with a song playing. Click any picture in this manual to see it full size.</figcaption></figure>
+
 ## What stands where
 
 <figure class="wide" data-fig="fig/edit-window.svg"><figcaption>The Edit window in plan, with its measures in points. Every size is a rung of the Modulor ladders.</figcaption></figure>
@@ -14,6 +16,64 @@ The Edit window is where a session is laid out in time. Everything in it works w
 - **The Inspector** at the right shows what is selected: a clip's gain, fades, stretch and pitch, a track's settings, and the session's frame rate and start timecode. [[Opt Cmd I]] shows and hides it.
 - **The mixer** docks under the tracks, or floats in its own window. [[Opt Cmd M]] shows and hides it. The MIDI editor docks in the same place.
 - **The status bar** at the bottom reports what just happened, and the state of the timecode chase.
+
+## The transport bar
+
+| Control | What it does |
+|---|---|
+| The tree | The app's mark |
+| To the start | Puts the insert marker at the start. [[Home]] |
+| Play | Plays from the insert marker, and stops. [[Space]] |
+| Record | Records on the armed tracks. [[F9]] |
+| Loop | Repeats the range you drag in the ruler's top strip. [[Cmd L]] |
+| Punch | Records only inside that range. [[Shift Cmd P]] |
+| Metronome | The click. [[O]] |
+| Follow | Keeps the playhead in view. [[Shift Cmd F]] |
+| The counter | Two readings of the position. Click for the next format, double-click to type a place to go to |
+| bpm | The tempo. Double-click to type it |
+| 4/4 | The meter. Change it in the Inspector with nothing selected |
+| Inspector, Mixer | Show and hide them |
+| Audio | The Audio page of Settings |
+| Plug-ins | The Plug-in Manager |
+
+## The tool bar
+
+| Control | What it does |
+|---|---|
+| Smart | One tool for most work: near the top corners it fades, at the edges it trims, on the upper half it selects time, on the lower half it moves. Keys S or 1 |
+| Range | Selects time across tracks. R or 2 |
+| Grab | Moves clips. G or 3 |
+| Trim | Moves clip edges. T or 4 |
+| Fade | Drags fades from either half. [[Opt]]-drag bends the curve. F or 5 |
+| Cut | Cuts a clip in two where you click. C or 6 |
+| Audition | Drag to hear the sound under the mouse, forwards or backwards. A or 7 |
+| Slip, Grid, Shuffle, Spot | The four edit modes. [Tools and edit modes](#tools) describes them |
+| 1/16 | The grid's value, from a bar to a sixty-fourth. [[Cmd 1]] narrower, [[Cmd 2]] wider |
+| 3 | Triplets. [[Cmd 3]] |
+| Auto-fade | Shows the session's shortest edge fade, and switches it. [[Shift F]] |
+| Insert | Where the insert marker is |
+| Import | Brings in audio. [[Shift Cmd O]] |
+| Collapse | Every track to one thin row, and back. [[Opt U]] |
+| Export | {{File > Export > Export Mix...}} |
+
+With several clips selected, Trim, Fade and Cut act on all of them.
+
+## A track header
+
+| Control | What it does |
+|---|---|
+| The coloured edge | The track's colour. Right-click the header to change it |
+| The arrow | Collapses this track. [[Opt]]-click for every track |
+| The name | Double-click to rename |
+| FX | The track's plug-ins, and how many. Click for each one's window, bypass, or to add another |
+| A | Shows and hides the automation lanes. They play either way |
+| R | Arms the track for recording |
+| I | Input monitoring: automatic, on or off |
+| M, S | Mute and solo |
+| No input | What the track records: an input of the interface, a MIDI device, or another track, before its effects, after them, or after the mixer |
+| L | Opens the take lanes. Dimmed until there are takes |
+| The slider and the knob | Volume and pan, on tracks tall enough to show them. Double-click for 0 dB and for the centre |
+| The number | The track's place in the list. A bus says BUS |
 
 ## Moving through time
 

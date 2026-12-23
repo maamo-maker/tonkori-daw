@@ -6,6 +6,8 @@ Open it with {{Window > Assistant...}}.
 
 ## The four modes
 
+<figure data-shot="win-assistant"><figcaption>The Assistant, off.</figcaption></figure>
+
 | Mode | What it means |
 |---|---|
 | Off | No AI code runs. Nothing touches the network or the keychain |

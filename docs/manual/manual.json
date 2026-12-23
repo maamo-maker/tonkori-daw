@@ -1,61 +1,492 @@
 {
-  "title": "Tonkori DAW user's manual",
-  "lead": "Tonkori DAW is the Tonkori studio's own workstation: one object model seen through several views, each of its mechanisms borrowed from one of five DAWs and carried further. This manual describes Build 79, menu by menu and window by window.",
-  "edition": { "version": "0.5.0", "build": 79, "manual": 1, "updated": "22 Dec 2026" },
-  "parts": [
-    { "title": "Begin", "chapters": [
-      { "id": "idea", "file": "01-idea.md", "title": "The idea", "lead": "One object model, several views, and an interface designed as a building.", "art": "img/plate-tonkori.svg", "artAlt": "A tonkori, the five-stringed instrument the studio is named for, lying along a dark plate" },
-      { "id": "start", "file": "02-start.md", "title": "Getting started", "lead": "Install the app, let it find your plug-ins, choose the interface and make a first session." },
-      { "id": "window", "file": "03-window.md", "title": "The Edit window", "lead": "What stands where, how to move through time, and how everything answers a right-click." }
-    ] },
-    { "title": "Edit", "chapters": [
-      { "id": "tools", "file": "04-tools.md", "title": "Tools and edit modes", "lead": "Seven tools, four edit modes and a grid, all working while the session plays or records.", "from": ["Pro Tools", "Ableton Live"] },
-      { "id": "clips", "file": "05-clips.md", "title": "Clips, fades and gain", "lead": "Fades you can type, crossfades with a splice offset, a gain line on every clip, and the edits that follow.", "art": "img/plate-clip.svg", "artAlt": "An audio clip with its waveform and a fade at each end", "from": ["Pro Tools", "Pyramix"] },
-      { "id": "tracks", "file": "06-tracks.md", "title": "Tracks, groups and folders", "lead": "One kind of track, grouped, foldered, linked, pinned, frozen and committed.", "from": ["Reaper", "Pro Tools"] },
-      { "id": "source-destination", "file": "07-source-destination.md", "title": "Source-destination editing", "lead": "Assemble a master from takes with two, three or four points, as classical editors do.", "from": ["Pyramix"] },
-      { "id": "tempo", "file": "08-tempo.md", "title": "Tempo and warp", "lead": "A tempo and metre strip, clips that follow the session, and warp markers on the attacks.", "from": ["Ableton Live"] },
-      { "id": "automation", "file": "09-automation.md", "title": "Automation", "lead": "Lanes for every parameter, five modes, snapshots, and envelopes that travel with their clips.", "from": ["Pro Tools", "Ableton Live"] }
-    ] },
-    { "title": "Record", "chapters": [
-      { "id": "recording", "file": "10-recording.md", "title": "Recording", "lead": "Takes and comping, punching on the fly, one track into another, and a recorder that never stops.", "art": "img/plate-microphone.svg", "artAlt": "A microphone between two audio clips", "from": ["Pyramix", "Pro Tools"] },
-      { "id": "rig", "file": "11-rig.md", "title": "The interface and TotalMix FX", "lead": "Latency measured, monitoring with none, the record path checked bit for bit, and the room corrected.", "from": ["RME TotalMix FX"] }
-    ] },
-    { "title": "Notes and MIDI", "chapters": [
-      { "id": "midi", "file": "12-midi.md", "title": "The MIDI editor", "lead": "Piano roll, drums and score, docked under the arrangement, with Live 12's keys and tools.", "art": "img/plate-piano.svg", "artAlt": "A piano roll with its keyboard and notes in the track colours", "from": ["Ableton Live", "Logic Pro", "Cubase"] },
-      { "id": "notes", "file": "13-notes.md", "title": "Notes inside audio", "lead": "Tonkori Notes, ARA editors, audio to MIDI, stems and speech: audio opened into what it is made of.", "art": "img/plate-harmonics.svg", "artAlt": "The harmonics of a note drawn as layers", "from": ["RipX", "Melodyne"] }
-    ] },
-    { "title": "Mix", "chapters": [
-      { "id": "mixer", "file": "14-mixer.md", "title": "The mixer", "lead": "A desk of three rows that reads at a glance, and a Classic Console of long strips.", "art": "img/plate-mixer.svg", "artAlt": "Mixer strips with faders, pan controls and meters", "from": ["Reaper", "RME TotalMix FX"] },
-      { "id": "metering", "file": "15-metering.md", "title": "Metering and loudness", "lead": "Every professional scale on every strip, a Meter Bridge, and loudness measured without writing a file." },
-      { "id": "plugins", "file": "16-plugins.md", "title": "Plug-ins", "lead": "One entry per plug-in, scanned out of harm's way, with presets you can search and a Dry/Wet on every effect." },
-      { "id": "processors", "file": "17-processors.md", "title": "Tonkori processors", "lead": "The built-in mixing, mastering and metering set, all in 64-bit.", "from": ["Pyramix"] },
-      { "id": "collections", "file": "18-collections.md", "title": "Microphones, preamps and originals", "lead": "Lapidary and Propylaea rebuild hardware from its published figures. Triple Point, Parhelion and Space exist nowhere else.", "art": "img/plate-kelvin.svg", "artAlt": "A temperature scale from absolute zero to a million kelvin" },
-      { "id": "miniatures", "file": "19-miniatures.md", "title": "Tonkori Miniatures", "lead": "Six effects, six instruments and a note tool, each one idea with four controls and hands to hold." }
-    ] },
-    { "title": "Picture and space", "chapters": [
-      { "id": "video", "file": "20-video.md", "title": "Video", "lead": "Picture on its own tracks, a monitor with burned-in timecode, and export in the delivery codecs." },
-      { "id": "immersive", "file": "21-immersive.md", "title": "Tonkori Immersive", "lead": "Beds, objects and ambisonics on open standards, from a 3D panner to ADM files and headphones.", "art": "img/plate-dome.svg", "artAlt": "A dome of speakers in 7.1.4 with an object moving through it", "from": ["Pyramix"] }
-    ] },
-    { "title": "Deliver", "chapters": [
-      { "id": "interchange", "file": "22-interchange.md", "title": "AAF, OMF and timecode", "lead": "Sessions exchanged with picture editors and other DAWs, and a transport that chases timecode." },
-      { "id": "export", "file": "23-export.md", "title": "Export, CD and DDP", "lead": "Mixes, stems and DSD, and a Red Book master checked before it leaves." , "from": ["Pyramix"] }
-    ] },
-    { "title": "Keep it running", "chapters": [
-      { "id": "assistant", "file": "24-assistant.md", "title": "The Assistant", "lead": "Claude inside the DAW: it reads numbers, proposes a plan, and changes nothing you have not approved." },
-      { "id": "safety", "file": "25-safety.md", "title": "When something goes wrong", "lead": "Plug-in crashes contained, an autosave every minute, backups of every save, and reports you can read." },
-      { "id": "appearance", "file": "26-appearance.md", "title": "Appearance and settings", "lead": "Eight schemes on one measure, relief, text size, Listen Mode, and the Settings window page by page.", "art": "img/plate-tree.svg", "artAlt": "The Tonkori tree mark" }
-    ] },
-    { "title": "Reference", "chapters": [
-      { "id": "menus", "file": "27-menus.md", "title": "Every menu", "lead": "The menu bar as the app builds it, command by command, with the keys of the set you choose." },
-      { "id": "shortcuts", "file": "28-shortcuts.md", "title": "Keyboard shortcuts", "lead": "Four sets: Ableton Live, Pro Tools, Logic Pro and Pyramix. No key ever does two things." },
-      { "id": "about", "file": "29-about.md", "title": "About this manual", "lead": "How it is made from the app, how it is kept up to date, and what the app is built on." }
-    ] }
-  ],
-  "changes": [
-    { "edition": 1, "build": 79, "date": "22 Dec 2026", "items": [
-      "First edition, written for Build 79 (version 0.5.0).",
-      "The menu and shortcut tables, the eight schemes and the measures are generated from the app's source, so they match the app command for command.",
-      "Illustrations are the app's own loading image and microphone portraits, and plans drawn to the app's measures. Screenshots of the running app are not in this edition."
-    ] }
-  ]
+ "title": "Tonkori DAW user's manual",
+ "lead": "Tonkori DAW is the Tonkori studio's own workstation: one object model seen through several views, each of its mechanisms borrowed from one of five DAWs and carried further. This manual describes Build 79: every command of every menu, every control of every plug-in, and every window.",
+ "edition": {
+  "version": "0.5.0",
+  "build": 79,
+  "manual": 2,
+  "updated": "23 Dec 2026"
+ },
+ "parts": [
+  {
+   "title": "Begin",
+   "chapters": [
+    {
+     "id": "idea",
+     "file": "01-idea.md",
+     "title": "The idea",
+     "lead": "One object model, several views, and an interface designed as a building.",
+     "art": "img/plate-tonkori.svg",
+     "artAlt": "A tonkori, the five-stringed instrument the studio is named for, lying along a dark plate"
+    },
+    {
+     "id": "start",
+     "file": "02-start.md",
+     "title": "Getting started",
+     "lead": "Install the app, let it find your plug-ins, choose the interface and make a first session."
+    },
+    {
+     "id": "window",
+     "file": "03-window.md",
+     "title": "The Edit window",
+     "lead": "What stands where, how to move through time, and how everything answers a right-click."
+    },
+    {
+     "id": "inspector",
+     "file": "w01-inspector.md",
+     "title": "The Inspector",
+     "lead": "What is selected, in numbers you can type: a track, a clip, or the session itself."
+    },
+    {
+     "id": "prefs",
+     "file": "w02-settings.md",
+     "title": "Settings, page by page",
+     "lead": "Seven pages: audio, latency, shortcuts, editing, appearance, MIDI and the library."
+    }
+   ]
+  },
+  {
+   "title": "The menus",
+   "chapters": [
+    {
+     "id": "menu-file",
+     "file": "m01-file.md",
+     "title": "The File menu",
+     "lead": "Every command from New Session to CD Mastering: what it asks, what it writes, and what each field of each dialog means."
+    },
+    {
+     "id": "menu-edit",
+     "file": "m02-edit.md",
+     "title": "The Edit menu",
+     "lead": "Undo, the clipboard, selecting, nudging and moving clips on the grid."
+    },
+    {
+     "id": "menu-clip",
+     "file": "m03-clip.md",
+     "title": "The Clip menu",
+     "lead": "Everything that can happen to a piece of sound: fades, gain, time and pitch, takes, silence, beats, stems and words."
+    },
+    {
+     "id": "menu-track",
+     "file": "m04-track.md",
+     "title": "The Track menu",
+     "lead": "Tracks, buses, folders, groups, freezing, presets, pan law and Tonkori Immersive."
+    },
+    {
+     "id": "menu-plugins",
+     "file": "m05-plugins.md",
+     "title": "The Plug-ins menu",
+     "lead": "Find a plug-in and put it on the track, and keep the library in order."
+    },
+    {
+     "id": "menu-record",
+     "file": "m06-record.md",
+     "title": "The Record menu",
+     "lead": "Arming, punching, pre-roll, retrospective recording and the recorders that run beside the session."
+    },
+    {
+     "id": "menu-transport",
+     "file": "m07-transport.md",
+     "title": "The Transport menu",
+     "lead": "Play, stop, loop, the metronome, scrubbing, and every way to move the playhead."
+    },
+    {
+     "id": "menu-markers",
+     "file": "m08-markers.md",
+     "title": "The Markers menu",
+     "lead": "Mark places in the song and jump between them."
+    },
+    {
+     "id": "menu-view",
+     "file": "m09-view.md",
+     "title": "The View menu",
+     "lead": "What you see: tools, lanes, zoom, meters, colours."
+    },
+    {
+     "id": "menu-window",
+     "file": "m10-window.md",
+     "title": "The Window menu",
+     "lead": "Every window the app has, and what is in each."
+    },
+    {
+     "id": "menu-app",
+     "file": "m11-app.md",
+     "title": "Tonkori DAW and Help",
+     "lead": "Settings, shortcuts, latency, the shortcut set and the version you are running."
+    }
+   ]
+  },
+  {
+   "title": "Edit",
+   "chapters": [
+    {
+     "id": "tools",
+     "file": "04-tools.md",
+     "title": "Tools and edit modes",
+     "lead": "Seven tools, four edit modes and a grid, all working while the session plays or records.",
+     "from": [
+      "Pro Tools",
+      "Ableton Live"
+     ]
+    },
+    {
+     "id": "clips",
+     "file": "05-clips.md",
+     "title": "Clips, fades and gain",
+     "lead": "Fades you can type, crossfades with a splice offset, a gain line on every clip, and the edits that follow.",
+     "art": "img/plate-clip.svg",
+     "artAlt": "An audio clip with its waveform and a fade at each end",
+     "from": [
+      "Pro Tools",
+      "Pyramix"
+     ]
+    },
+    {
+     "id": "tracks",
+     "file": "06-tracks.md",
+     "title": "Tracks, groups and folders",
+     "lead": "One kind of track, grouped, foldered, linked, pinned, frozen and committed.",
+     "from": [
+      "Reaper",
+      "Pro Tools"
+     ]
+    },
+    {
+     "id": "source-destination",
+     "file": "07-source-destination.md",
+     "title": "Source-destination editing",
+     "lead": "Assemble a master from takes with two, three or four points, as classical editors do.",
+     "from": [
+      "Pyramix"
+     ]
+    },
+    {
+     "id": "tempo",
+     "file": "08-tempo.md",
+     "title": "Tempo and warp",
+     "lead": "A tempo and metre strip, clips that follow the session, and warp markers on the attacks.",
+     "from": [
+      "Ableton Live"
+     ]
+    },
+    {
+     "id": "automation",
+     "file": "09-automation.md",
+     "title": "Automation",
+     "lead": "Lanes for every parameter, five modes, snapshots, and envelopes that travel with their clips.",
+     "from": [
+      "Pro Tools",
+      "Ableton Live"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Record",
+   "chapters": [
+    {
+     "id": "recording",
+     "file": "10-recording.md",
+     "title": "Recording",
+     "lead": "Takes and comping, punching on the fly, one track into another, and a recorder that never stops.",
+     "art": "img/plate-microphone.svg",
+     "artAlt": "A microphone between two audio clips",
+     "from": [
+      "Pyramix",
+      "Pro Tools"
+     ]
+    },
+    {
+     "id": "rig",
+     "file": "11-rig.md",
+     "title": "The interface and TotalMix FX",
+     "lead": "Latency measured, monitoring with none, the record path checked bit for bit, and the room corrected.",
+     "from": [
+      "RME TotalMix FX"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Notes and MIDI",
+   "chapters": [
+    {
+     "id": "midi",
+     "file": "12-midi.md",
+     "title": "The MIDI editor",
+     "lead": "Piano roll, drums and score, docked under the arrangement, with Live 12's keys and tools.",
+     "art": "img/plate-piano.svg",
+     "artAlt": "A piano roll with its keyboard and notes in the track colours",
+     "from": [
+      "Ableton Live",
+      "Logic Pro",
+      "Cubase"
+     ]
+    },
+    {
+     "id": "notes",
+     "file": "13-notes.md",
+     "title": "Notes inside audio",
+     "lead": "Tonkori Notes, ARA editors, audio to MIDI, stems and speech: audio opened into what it is made of.",
+     "art": "img/plate-harmonics.svg",
+     "artAlt": "The harmonics of a note drawn as layers",
+     "from": [
+      "RipX",
+      "Melodyne"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Mix",
+   "chapters": [
+    {
+     "id": "mixer",
+     "file": "14-mixer.md",
+     "title": "The mixer",
+     "lead": "A desk of three rows that reads at a glance, and a Classic Console of long strips.",
+     "art": "img/plate-mixer.svg",
+     "artAlt": "Mixer strips with faders, pan controls and meters",
+     "from": [
+      "Reaper",
+      "RME TotalMix FX"
+     ]
+    },
+    {
+     "id": "metering",
+     "file": "15-metering.md",
+     "title": "Metering and loudness",
+     "lead": "Every professional scale on every strip, a Meter Bridge, and loudness measured without writing a file."
+    },
+    {
+     "id": "plugins",
+     "file": "16-plugins.md",
+     "title": "Plug-ins",
+     "lead": "One entry per plug-in, scanned out of harm's way, with presets you can search and a Dry/Wet on every effect."
+    }
+   ]
+  },
+  {
+   "title": "The plug-ins",
+   "chapters": [
+    {
+     "id": "processors",
+     "file": "17-processors.md",
+     "title": "Tonkori's own plug-ins",
+     "lead": "Fifty-eight processors, each with its own section here. First, what they all share: the header, the presets, the key input and how to move a control.",
+     "from": [
+      "Pyramix"
+     ]
+    },
+    {
+     "id": "fx-eq",
+     "file": "p01-eq.md",
+     "title": "Equalizers",
+     "lead": "Parametric, Graphic, Precision, Passive, Dynamic, Match and the Desk's."
+    },
+    {
+     "id": "fx-dynamics",
+     "file": "p02-dynamics.md",
+     "title": "Dynamics",
+     "lead": "Two clean tools, three characters, and four that each do one thing."
+    },
+    {
+     "id": "fx-strips",
+     "file": "p03-strips.md",
+     "title": "Channel strips and preamps",
+     "lead": "Channel Strip, Desk and Propylaea."
+    },
+    {
+     "id": "fx-mastering",
+     "file": "p04-mastering.md",
+     "title": "Mastering",
+     "lead": "Master Shaper, Multiband Dynamics, Imager, Exciter, Bus Strip and Redither."
+    },
+    {
+     "id": "fx-stereo",
+     "file": "p05-stereo.md",
+     "title": "Stereo and space",
+     "lead": "MS Encoder, Spot Aligner and Tonkori Immersive Binaural."
+    },
+    {
+     "id": "fx-delay",
+     "file": "p06-delay.md",
+     "title": "Delay and modulation",
+     "lead": "Delay, Echo and Flanger."
+    },
+    {
+     "id": "fx-reverb",
+     "file": "p07-reverb.md",
+     "title": "Reverb",
+     "lead": "Reverb, Space and Parhelion."
+    },
+    {
+     "id": "fx-colour",
+     "file": "p08-colour.md",
+     "title": "Microphones and colour",
+     "lead": "Lapidary, sixteen microphones rebuilt from their published data. Triple Point, one temperature from absolute zero to a million kelvin.",
+     "art": "img/plate-kelvin.svg",
+     "artAlt": "A temperature scale from absolute zero to a million kelvin"
+    },
+    {
+     "id": "fx-miniatures",
+     "file": "p11-miniatures.md",
+     "title": "Miniatures",
+     "lead": "Earthshine, Permeance, Springtide, Escapement, Noctiluca and Palimpsest: effects you hold."
+    },
+    {
+     "id": "fx-instruments",
+     "file": "p12-instruments.md",
+     "title": "Instruments",
+     "lead": "Quintile, Nodaline, Drumlin, Levanter, Cantoria, Volery, and Ephemeris, which plays them."
+    },
+    {
+     "id": "fx-meters",
+     "file": "p09-meters.md",
+     "title": "Meters",
+     "lead": "Seven meters, and what to look for in each."
+    },
+    {
+     "id": "fx-generators",
+     "file": "p10-generators.md",
+     "title": "Generators",
+     "lead": "Tone and Generator: line-up, calibration, sweeps and timecode."
+    },
+    {
+     "id": "fx-notes",
+     "file": "p14-notes.md",
+     "title": "Tonkori Notes",
+     "lead": "Move the notes inside a recording: one voice, every voice, or live."
+    },
+    {
+     "id": "fx-classics",
+     "file": "p13-classics.md",
+     "title": "Engine classics and hardware",
+     "lead": "Nine small effects that come with the engine, and a slot for a unit in your rack."
+    },
+    {
+     "id": "chains",
+     "file": "p15-chains.md",
+     "title": "Factory chains",
+     "lead": "Fifty-six complete chains, each plug-in with its preset."
+    }
+   ]
+  },
+  {
+   "title": "Picture and space",
+   "chapters": [
+    {
+     "id": "video",
+     "file": "20-video.md",
+     "title": "Video",
+     "lead": "Picture on its own tracks, a monitor with burned-in timecode, and export in the delivery codecs."
+    },
+    {
+     "id": "immersive",
+     "file": "21-immersive.md",
+     "title": "Tonkori Immersive",
+     "lead": "Beds, objects and ambisonics on open standards, from a 3D panner to ADM files and headphones.",
+     "art": "img/plate-dome.svg",
+     "artAlt": "A dome of speakers in 7.1.4 with an object moving through it",
+     "from": [
+      "Pyramix"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Deliver",
+   "chapters": [
+    {
+     "id": "interchange",
+     "file": "22-interchange.md",
+     "title": "AAF, OMF and timecode",
+     "lead": "Sessions exchanged with picture editors and other DAWs, and a transport that chases timecode."
+    },
+    {
+     "id": "export",
+     "file": "23-export.md",
+     "title": "Export, CD and DDP",
+     "lead": "Mixes, stems and DSD, and a Red Book master checked before it leaves.",
+     "from": [
+      "Pyramix"
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Keep it running",
+   "chapters": [
+    {
+     "id": "assistant",
+     "file": "24-assistant.md",
+     "title": "The Assistant",
+     "lead": "Claude inside the DAW: it reads numbers, proposes a plan, and changes nothing you have not approved."
+    },
+    {
+     "id": "safety",
+     "file": "25-safety.md",
+     "title": "When something goes wrong",
+     "lead": "Plug-in crashes contained, an autosave every minute, backups of every save, and reports you can read."
+    },
+    {
+     "id": "appearance",
+     "file": "26-appearance.md",
+     "title": "Appearance and settings",
+     "lead": "Eight schemes on one measure, relief, text size, Listen Mode, and the Settings window page by page.",
+     "art": "img/plate-tree.svg",
+     "artAlt": "The Tonkori tree mark"
+    }
+   ]
+  },
+  {
+   "title": "Reference",
+   "chapters": [
+    {
+     "id": "menus",
+     "file": "27-menus.md",
+     "title": "Every menu",
+     "lead": "The menu bar as the app builds it, command by command, with the keys of the set you choose."
+    },
+    {
+     "id": "shortcuts",
+     "file": "28-shortcuts.md",
+     "title": "Keyboard shortcuts",
+     "lead": "Four sets: Ableton Live, Pro Tools, Logic Pro and Pyramix. No key ever does two things."
+    },
+    {
+     "id": "about",
+     "file": "29-about.md",
+     "title": "About this manual",
+     "lead": "How it is made from the app, how it is kept up to date, and what the app is built on."
+    }
+   ]
+  }
+ ],
+ "changes": [
+  {
+   "edition": 2,
+   "build": 79,
+   "date": "23 Dec 2026",
+   "items": [
+    "Every command of every menu has its own entry: what it asks, what each field means, and its keys in the shortcut set you choose. The File menu is described in most depth.",
+    "All 58 of Tonkori's plug-ins have a section: a picture of the real window, how it works, every control with its range and default, how to use it, and its factory presets.",
+    "New chapters: the Inspector, Settings page by page, Tonkori Notes, the engine's classics and the Hardware Insert, and the 56 factory chains.",
+    "The pictures are of the app itself, playing a song. They follow the page: Paper in the light schemes, Ink in the dark ones. Click one to enlarge it.",
+    "The MIDI editor's bar, notes panel, Transform and Generate tools and MIDI Tools menu are listed in full.",
+    "The tables are read from the app itself, so ranges, defaults, presets and menus match Build 79.",
+    "The dialogs are pictured beside the commands that open them. Four entries say what is wrong in Build 79 until its corrections are merged."
+   ]
+  },
+  {
+   "edition": 1,
+   "build": 79,
+   "date": "22 Dec 2026",
+   "items": [
+    "First edition, written for Build 79 (version 0.5.0).",
+    "The menu and shortcut tables, the eight schemes and the measures are generated from the app's source, so they match the app command for command.",
+    "Illustrations are the app's own loading image and microphone portraits, and plans drawn to the app's measures. Screenshots of the running app are not in this edition."
+   ]
+  }
+ ]
 }

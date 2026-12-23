@@ -95,7 +95,7 @@ DYNAMIC = {
     'Insert Favourite on Selected Track': 'the plug-ins you marked as favourites',
     'Insert Recent on Selected Track': 'the plug-ins used lately',
     'When a Plug-in Is Both AU and VST3, Use': 'VST3 (needed for Melodyne and ARA) or Audio Unit',
-    'Interface Colors': 'Auto (by the hour, Paper / Ink, Glass / Slate), the four light and four dark schemes, Appearance Settings',
+    'Interface Colors': 'Auto (by the hour, Paper / Ink, Glass / Slate), the three light and five dark schemes, Appearance Settings',
     'Waveform Colours': 'Track colour, Frequency colours, Pitch colours',
     'Meter Scale': 'every meter scale, and Reference Level (0 VU at -18, -20, -14, -12 or -9 dBFS)',
     'Text Size': 'four sizes for every window; Larger Text, Smaller Text',

@@ -16,6 +16,8 @@ The picture is shown at the playhead minus the output latency, and minus a sync 
 
 ## Video tracks
 
+<figure class="wide" data-shot="win-video-tracks"><figcaption>The Video Tracks window.</figcaption></figure>
+
 {{Window > Video Tracks}} manages them: more than one video track, playlists on a track, and the **Video Universe**. {{Track > Remove Video}} takes the picture out of the session.
 
 ## The session's timecode

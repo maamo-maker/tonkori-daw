@@ -1,5 +1,6 @@
 // Included at the end of MainComponent.cpp: the robot tester (see testing/RobotOptions.h).
 // It drives the real app: commands, model edits, plug-ins, windows and the app's own dialogs.
+#include "../fx/Miniature.h"
 
 /** A stand-in TotalMix FX for the robot: answers /sendall with a small MADI mixer and keeps
     every message it gets, so the robot can see what the DAW sent. */
@@ -202,6 +203,7 @@ public:
         if (opt.mode == "ownprocess") buildOwnProcessScript();
         if (opt.mode == "midi") buildMidiScript();
         if (opt.mode == "speed") buildSpeedScript();
+        if (opt.mode == "manual") buildManualScript();
         started = now();
         startTimer (opt.stepMs);
     }
@@ -235,7 +237,7 @@ private:
     bool scripted() const
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
-            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed";
+            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual";
     }
 
     void log (const juce::String& s)
@@ -533,6 +535,12 @@ private:
         if (mcm->getNumModalComponents() == 0) { modalSeen = nullptr; return false; }
         auto* top = mcm->getModalComponent (0);
         if (top != modalSeen) { modalSeen = top; modalSince = now(); fileStage = 0; cancelledModal = nullptr; }
+        if (now() - modalSince > 90) shootDialog (top);
+        if (holdDialogs)
+        {
+            if (busy && now() - modalSince > 2500) { shootAsking (holdName, holdTag); return true; }      // a dialog that waits inside its command
+            return false;
+        }
         const double age = now() - modalSince;
 
         // A dialog open for two minutes means something hangs (the robot's sessions are tiny): record it
@@ -5942,6 +5950,7 @@ private:
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
     #include "RobotMidiControl.inc"
+    #include "RobotManual.inc"
     #include "RobotFreeze.inc"
     #include "RobotStability.inc"
     #include "RobotFadersKeep.inc"

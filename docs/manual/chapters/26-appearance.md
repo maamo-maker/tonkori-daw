@@ -4,7 +4,7 @@ The app has eight colour schemes on one measure. Pick the one that suits the lig
 
 ## The eight schemes
 
-{{Tonkori DAW > Settings... > Appearance}}, or {{View > Interface Colors}}, chooses the scheme. Each row there is drawn in its own colours, with its ten track colours and its measured text contrast, so you choose by looking. The change is immediate and is remembered.
+{{Settings > Appearance}}, or {{View > Interface Colors}}, chooses the scheme. Each row there is drawn in its own colours, with its ten track colours and its measured text contrast, so you choose by looking. The change is immediate and is remembered.
 
 <div data-ref="schemes"></div>
 
@@ -72,9 +72,15 @@ The same page sets the **surface material**.
 
 ## Listen Mode
 
+<figure class="wide" data-shot="main-listen"><figcaption>Listen Mode, with the song playing.</figcaption></figure>
+
 {{Window > Listen Mode}} [[Ctrl Opt L]] turns the screen dark, except for a horizon line, the shape of what has played, the playhead and the timecode. It is for listening without watching. The transport keys still work. [[Esc]] or a click returns.
 
 ## The Settings window
+
+Every page is described in [Settings, page by page](#prefs).
+
+<figure class="wide" data-shot="win-settings-appearance"><figcaption>Settings, Appearance.</figcaption></figure>
 
 {{Tonkori DAW > Settings...}} [[Cmd ,]] has seven pages.
 

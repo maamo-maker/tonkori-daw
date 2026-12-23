@@ -24,6 +24,8 @@ Overlap two clips, select the overlap as time, and press [[Opt Cmd F]]. Double-c
 
 ## Clip gain
 
+<figure class="wide" data-shot="main-clips-close"><figcaption>Clips close up.</figcaption></figure>
+
 Every clip has a gain of its own, applied before the track's plug-ins.
 
 | To | Keys |
@@ -68,6 +70,8 @@ The whole source is processed once in the background into the session's "Process
 
 ## The Clip List
 
+<figure class="wide" data-shot="win-clip-list"><figcaption>The Clip List.</figcaption></figure>
+
 {{Window > Clip List...}} lists every clip of the session. Select one there and choose {{Clip > Replace Clip with Clip List Selection}} to swap it for the selected clip on the timeline.
 
 ## Rename, many at once
@@ -85,6 +89,8 @@ The whole source is processed once in the background into the session's "Process
 {{Clip > Process with Plug-in...}} renders a clip through any plug-in. The plug-in's latency is compensated and the original is kept. {{Clip > Revert to Unprocessed}} goes back.
 
 ## Beat Detective
+
+<figure data-shot="dialog-beat-detective-7"><figcaption>Beat Detective.</figcaption></figure>
 
 {{Clip > Beat Detective...}} works across a drum kit's tracks. Every microphone is cut at the same beats and moved alike, so the phase between them is kept.
 

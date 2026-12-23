@@ -29,6 +29,8 @@ A bed in the output layout plays channel to channel. A bed in another layout is 
 
 ## The monitor
 
+<figure class="wide" data-shot="win-immersive-monitor"><figcaption>The Tonkori Immersive window.</figcaption></figure>
+
 {{Track > Tonkori Immersive > Tonkori Immersive Monitor...}} sets the output layout: a preset, or one edited into your own, with speakers added, removed, named and placed. Each speaker has a trim, a delay, a mute and a solo. You also choose the device output the speakers start at. On a MADIface, that is the first MADI channel of your speaker feeds.
 
 Changing the layout while playing takes effect at once. Every edit is one undo step.
@@ -46,6 +48,8 @@ Changing the layout while playing takes effect at once. Every edit is one undo s
 An object's X, Y, Z and Size are automation lanes, so a movement can also be drawn. A bounce equals playback at any buffer size.
 
 ## Monitoring
+
+<figure class="wide" data-shot="win-immersive-monitor-section"><figcaption>The Monitor Section, in 7.1.4.</figcaption></figure>
 
 {{Window > Tonkori Immersive Monitor Section}} chooses what you listen to.
 
@@ -80,6 +84,8 @@ Insert **Binaural** on the speaker bus to hear the layout on headphones. Each sp
 Insert **Loudness Check** on the speaker bus and set **Layout** to Auto. It weighs each channel by its position as BS.1770 does: the side and rear speakers count 1.5 dB more than the front and the heights, and the LFE is left out. It measures layouts up to 22.2.
 
 ## How much your Mac can carry
+
+<figure class="wide" data-shot="win-immersive-load-test"><figcaption>The Load Test.</figcaption></figure>
 
 {{Help > Tonkori Immersive Load Test...}} measures on your own Mac and interface. Choose a number of objects, 128 for instance, and click **Run**.
 

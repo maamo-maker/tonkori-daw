@@ -39,6 +39,8 @@ Lay the CD out on the timeline and deliver it three ways: as a DDP fileset for t
 
 ### The CD strip
 
+<figure class="wide" data-shot="main-cd-strip"><figcaption>The CD strip, above the tracks.</figcaption></figure>
+
 {{View > Show CD Strip}} opens a strip under the ruler.
 
 | To | Do this |
@@ -54,6 +56,8 @@ Right-click the strip to add a track or an index here, set the pause before a tr
 Positions snap to the grid when it is on, and always to CD frames, 1/75 of a second. Hold Shift for CD frames only.
 
 ### The CD / DDP window
+
+<figure class="wide" data-shot="win-cd"><figcaption>The CD / DDP window.</figcaption></figure>
 
 {{File > CD Mastering > CD / DDP}} [[Opt Shift Cmd D]] holds the disc's details.
 
