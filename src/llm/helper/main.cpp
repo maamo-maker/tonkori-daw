@@ -126,6 +126,7 @@ int main (int argc, char** argv)
     std::vector<std::string> args { argc > 0 ? argv[0] : "Tonkori LLM" };
     std::string host, model;
     long parent = 0;
+    bool search = false;
 
     // --try-network ADDRESS PORT [open]: goes in, and tries to get out (tests/llm/prove_engine.py); "open": without going in
     if (argc >= 4 && std::strcmp (argv[1], "--try-network") == 0)
@@ -145,6 +146,7 @@ int main (int argc, char** argv)
         if (name == "--purpose")                                                             // and this: "search" gives a text's meaning as numbers
         {
             if (value != "search") return refuse ("it has no purpose called " + value);
+            search = true;
             for (auto* a : { "--embeddings", "--pooling", "last" }) args.push_back (a);
             continue;
         }
@@ -163,6 +165,9 @@ int main (int argc, char** argv)
     unlink (host.c_str());                                   // left by a helper that was killed; the folder is Tonkori's own
 
     for (auto* fixed : { "--offline", "--no-ui", "--jinja", "--no-warmup" }) args.push_back (fixed);
+    // two places in one memory: the conversation's, and the one where the library's searches are written. Neither is cleared for
+    // the other, so the beginning of a conversation (the instructions and the tools) is not read again after every search
+    if (! search) for (auto* fixed : { "--kv-unified", "--no-cache-idle-slots" }) args.push_back (fixed);
 
     if (parent > 1)
         std::thread ([parent, host]

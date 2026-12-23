@@ -284,6 +284,9 @@ namespace tonkori::llm
     }
 
     //==============================================================================
+    // the searches are written in a place of their own (Local::askInForm), with this much room beside the conversation's
+    static constexpr int searchesRoom = 2048;
+
     juce::StringArray Service::engineArguments (const Model& m, const juce::File& f, bool readOnce) const
     {
         const auto s = settings();
@@ -296,7 +299,7 @@ namespace tonkori::llm
             a.addArray ({ "--batch-size", "4096", "--ubatch-size", "4096", "--cache-ram", "0", "--sse-ping-interval", "-1", "--verbosity", "4", "--load-mode", readOnce ? "mmap+mlock" : "mmap" });
             return a;
         }
-        a.addArray ({ "--model", f.getFullPathName(), "--alias", "tonkori-llm", "--ctx-size", juce::String (m.context), "--parallel", "1" });
+        a.addArray ({ "--model", f.getFullPathName(), "--alias", "tonkori-llm", "--ctx-size", juce::String (m.context + searchesRoom), "--parallel", "2" });
         a.addArray ({ "--threads", threads, "--threads-batch", threads, "--threads-http", "4", "--prio", "-1" });
         a.addArray ({ "--n-gpu-layers", "999", "--batch-size", "1024", "--ubatch-size", "512", "--cache-ram", "512", "--sse-ping-interval", "-1", "--verbosity", "4" });      // no pings: silence must be silence
         // from a drive: held in memory once read, so that nothing goes back to that drive while the session plays from it

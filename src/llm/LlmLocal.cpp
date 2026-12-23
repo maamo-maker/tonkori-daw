@@ -81,6 +81,7 @@ namespace tonkori::llm
         o->setProperty ("model", "tonkori-llm");
         o->setProperty ("system", instructions (sessionOpen));
         if (! sessionOpen || o->getProperty ("tools").size() == 0) o->removeProperty ("tools");
+        o->setProperty ("id_slot", 0);                               // the conversation's place; the searches are written in the other
         o->setProperty ("temperature", 0.4);                         // facts and settings, not verse
         o->setProperty ("chat_template_kwargs", ai::object ({ { "enable_thinking", m.thinking != "off" } }));
         return body;
@@ -197,7 +198,7 @@ namespace tonkori::llm
         conversation's is untouched. */
     juce::var Local::askInForm (const juce::String& how, const juce::String& text, const juce::var& schema)
     {
-        const auto body = ai::object ({ { "model", "tonkori-llm" }, { "stream", false }, { "max_tokens", 220 }, { "temperature", 0.0 },
+        const auto body = ai::object ({ { "model", "tonkori-llm" }, { "id_slot", 1 }, { "stream", false }, { "max_tokens", 220 }, { "temperature", 0.0 },
                                         { "chat_template_kwargs", ai::object ({ { "enable_thinking", false } }) },
                                         { "messages", juce::var (juce::Array<juce::var> { ai::object ({ { "role", "system" }, { "content", how } }), ai::object ({ { "role", "user" }, { "content", text } }) }) },
                                         { "response_format", ai::object ({ { "type", "json_schema" }, { "json_schema", ai::object ({ { "name", "searches" }, { "schema", schema } }) } }) } });

@@ -183,7 +183,7 @@ def main():
     folder = tempfile.mkdtemp(prefix="tkllm-")                      # 0700: this user only
     sock = os.path.join(folder, "llm.sock")
     log = os.path.join(folder, "log.txt")
-    line = [helper, "--model", model, "--alias", "tonkori-llm", "--host", sock, "--ctx-size", "8192", "--parallel", "1",
+    line = [helper, "--model", model, "--alias", "tonkori-llm", "--host", sock, "--ctx-size", "10240", "--parallel", "2",
             "--threads", "2", "--prio", "-1", "--n-gpu-layers", "999", "--verbosity", "4", "--parent-pid", str(os.getpid())]
 
     print("[0] The helper refuses to be anything but private")
@@ -362,6 +362,17 @@ def main():
             wrong += [f"{q!r}: {bad}"] if bad else []
             held += 0 if bad else 1
         check(held == 5 and not wrong, f"{held} of 5 plans are the form asked for {'; '.join(wrong)[:200]}")
+        # the conversation's beginning is not read again after the searches were written: two places in one memory
+        talk = {"model": "tonkori-llm", "max_tokens": 4, "stream": True, "id_slot": 0, "system": "You answer in one word. " * 160, "messages": [{"role": "user", "content": "One."}]}
+        read = []
+        for body in (talk, None, talk):
+            if body is None:
+                ask(sock, "POST", "/v1/chat/completions", {"model": "tonkori-llm", "id_slot": 1, "stream": False, "max_tokens": 4, "messages": [{"role": "user", "content": "Another matter altogether. " * 40}]})
+                continue
+            r = ask(sock, "POST", "/v1/messages", body)
+            t = [d["timings"] for _, d in events_of(r.body) if "timings" in d]
+            read.append(t[-1].get("prompt_n", -1) if t else -1)
+        check(len(read) == 2 and read[0] > 300 and 0 < read[1] <= 64, f"after the searches were written the conversation goes on where it was: {read[0]} tokens read the first time, {read[1]} the second")
         sock2 = os.path.join(folder, "search.sock")
         with open(log + "2", "wb") as out:
             p2 = subprocess.Popen([helper, "--purpose", "search", "--model", model, "--alias", "tonkori-search", "--host", sock2, "--ctx-size", "8192", "--parallel", "4", "--threads", "2", "--prio", "-1",
