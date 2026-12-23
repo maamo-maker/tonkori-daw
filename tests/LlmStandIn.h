@@ -90,7 +90,7 @@ namespace llmstandin
         const bool dieLoading = (bool) script.getProperty ("dieLoading", false);
         const auto counter = scriptFile.getSiblingFile ("next.txt"), requests = scriptFile.getSiblingFile ("requests.txt"), starts = scriptFile.getSiblingFile ("starts.txt");
         starts.appendText (args.joinIntoString (" ") + "\n");
-        std::cerr << "stand-in: offloaded 2/2 layers to GPU" << std::endl;
+        std::cerr << "ggml_metal_device_init: GPU name:   MTL0 (Apple Stand-in)\nload_tensors: offloaded 2/2 layers to GPU" << std::endl;
 
         umask (077);
         ::unlink (sock.toRawUTF8());
@@ -133,7 +133,13 @@ namespace llmstandin
                             usleep ((useconds_t) gap * 1000);
                         }
                     const auto then = one.getProperty ("then", "end").toString();
-                    if (then == "crash") _exit (139);
+                    if (then == "crash")
+                    {
+                        // the line first and the program a moment later, as macOS has it (run 51261671479): the hard order
+                        ::shutdown (fd, SHUT_RDWR);
+                        usleep (150000);
+                        _exit (139);
+                    }
                     if (then == "hang")
                     {
                         char b[16];

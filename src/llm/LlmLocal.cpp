@@ -268,6 +268,9 @@ namespace tonkori::llm
             service->unload();
             return fail (model->name + " went silent in the middle of its answer and was stopped." + safe);
         }
+        // a program's line closes a moment before the system calls it dead: when an answer broke off, it is given that moment
+        // before anything else is blamed
+        for (int i = 0; i < 40 && ! x.whole && service->helper().isRunning(); ++i) juce::Thread::sleep (20);
         if (! service->helper().isRunning())
         {
             service->unload();

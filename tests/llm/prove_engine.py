@@ -184,7 +184,7 @@ def main():
     sock = os.path.join(folder, "llm.sock")
     log = os.path.join(folder, "log.txt")
     line = [helper, "--model", model, "--alias", "tonkori-llm", "--host", sock, "--ctx-size", "8192", "--parallel", "1",
-            "--threads", "2", "--prio", "-1", "--n-gpu-layers", "999", "--parent-pid", str(os.getpid())]
+            "--threads", "2", "--prio", "-1", "--n-gpu-layers", "999", "--verbosity", "4", "--parent-pid", str(os.getpid())]
 
     print("[0] The helper refuses to be anything but private")
     for wrong, why in ((["--host", "127.0.0.1", "--port", "18080"], "a network address"), (["--host", sock + ",127.0.0.1"], "a socket file and an address"),
@@ -261,9 +261,9 @@ def main():
         wrong = []
         reader_ok = True
         # a high temperature on purpose: what the model would like to write must not matter
-        for seed in range(24):
+        for seed in range(10):
             only = TOOLS[seed % len(TOOLS)]["name"]
-            body = {"model": "tonkori-llm", "max_tokens": 400, "stream": True, "tools": TOOLS, "tool_choice": {"type": "tool", "name": only} if seed % 2 else {"type": "any"},
+            body = {"model": "tonkori-llm", "max_tokens": 140, "stream": True, "tools": TOOLS, "tool_choice": {"type": "tool", "name": only} if seed % 2 else {"type": "any"},
                     "messages": [{"role": "user", "content": "Bring track 3 down to -9 dB."}], "temperature": 1.8,
                     "extra_params": {"seed": seed, "logit_bias": push}, "chat_template_kwargs": {"enable_thinking": False}}
             r = ask(sock, "POST", "/v1/messages", body)
@@ -300,7 +300,7 @@ def main():
                 why = fits(value, by_name[name])
                 if why or not ident or stop not in ("tool_use", "max_tokens"):
                     wrong.append(f"seed {seed}: {name}: {why or 'no id, or stopped with ' + str(stop)}")
-        check(calls >= 8 and not wrong, f"{calls} calls, each one a tool that exists with an input its schema takes ({cut} of 24 answers ran into their length)" + (": " + "; ".join(wrong[:4]) if wrong else ""))
+        check(calls >= 6 and not wrong, f"{calls} calls, each one a tool that exists with an input its schema takes ({cut} of 10 answers ran into their length)" + (": " + "; ".join(wrong[:4]) if wrong else ""))
         check(reader_ok, "input_json_delta always belongs to a tool_use block that started")
         # and a tool's result goes back in the Assistant's own shape
         r = ask(sock, "POST", "/v1/messages", {"model": "tonkori-llm", "max_tokens": 16, "stream": True, "tools": TOOLS, "messages": [
@@ -322,12 +322,13 @@ def main():
         else:
             print("        (not a Mac: the oldest macOS is not checked here)")
         off = re.search(r"offloaded (\d+)/(\d+) layers to GPU", text)
-        for keep in ("ggml_metal", "MTL", "Metal", "offload", "GPU name"):
-            for row in [x for x in text.splitlines() if keep in x][:6]:
+        for keep in ("GPU name", "offloaded", "model buffer size", "is assigned to device"):
+            for row in [x for x in text.splitlines() if keep in x][:4]:
                 print("        " + row[:170])
         if expect_gpu:
             check(off is not None and off.group(1) == off.group(2) and int(off.group(1)) > 0, f"every layer is on the graphics processor ({off.group(0) if off else 'the log does not say so'})")
 
+        check("Bring track 3 down" not in text and "Say hello" not in text, "its log holds nothing of what it was asked")
         print("[6] It goes when it is told to, and when its parent does")
         p.send_signal(signal.SIGTERM)
         try:

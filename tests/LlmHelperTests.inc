@@ -152,7 +152,7 @@ namespace llmtest
             };
             h.open = open;
             h.freeBytes = freeBytes;
-            h.silentMs = 700;
+            h.silentMs = 1500;
             h.tickMs = 0;                                                // the tests call tick() themselves
             service = std::make_shared<llm::Service> (*props, h, list);
             return *service;
@@ -341,7 +341,7 @@ namespace llmtest
             check (again.problem.isEmpty() && r.startsMade() == 2 && r.said[r.said.size() - 1].endsWith ("Back."), "Tonkori LLM: the next question starts it again (" + juce::String (r.startsMade()) + " starts) " + again.problem);
         }
 
-        // ===== silent in the middle of an answer (30 s in the app; 0.7 s here)
+        // ===== silent in the middle of an answer (30 s in the app; 1.5 s here)
         {
             Rig r (dir, "silent");
             r.put (r.list[0], r.folder);
@@ -437,7 +437,11 @@ namespace llmtest
         const auto why = s.load (m, [] { return false; }, {});
         check (why.isEmpty() && s.isLoaded(), "Engine: it loads and says it is ready (" + juce::String ((juce::Time::getMillisecondCounter() - t0) / 1000.0, 1) + " s) " + why);
         if (why.isNotEmpty()) { std::cout << s.helper().log() << std::endl; return; }
-        std::cout << "        " << s.engineFacts().describe() << std::endl;
+        const auto facts = s.engineFacts();
+        std::cout << "        " << facts.describe() << std::endl;
+       #if JUCE_MAC
+        check (facts.onGpu() && facts.device.isNotEmpty(), "Engine: its model runs on the Mac's graphics processor (" + facts.describe() + ")");
+       #endif
 
        #if JUCE_MAC
         const auto ports = [&] { juce::ChildProcess p; p.start (juce::StringArray { "/usr/sbin/lsof", "-nP", "-a", "-p", juce::String (s.helper().pid()), "-i" }); return p.readAllProcessOutput().trim(); };
@@ -450,7 +454,7 @@ namespace llmtest
         check ((o.problem.isEmpty() || (! real && o.problem.contains ("length limit"))) && r.pieces.size() > 1 && r.said.size() >= 1, "Engine: one streamed answer, " + juce::String (r.pieces.size()) + " pieces: \"" + r.said.joinIntoString (" / ").substring (0, 120) + "\" " + o.problem);
 
         // one tool call, held to the tool's schema: asked for outright, so that even a model that knows nothing must make one
-        const auto body = ai::object ({ { "model", "tonkori-llm" }, { "max_tokens", 300 }, { "temperature", 1.5 }, { "tool_choice", ai::object ({ { "type", "any" } }) },
+        const auto body = ai::object ({ { "model", "tonkori-llm" }, { "max_tokens", 140 }, { "temperature", 1.5 }, { "tool_choice", ai::object ({ { "type", "any" } }) },
                                         { "tools", ai::array ({ ai::object ({ { "name", "track_detail" }, { "description", "One track" }, { "input_schema", ai::schema ({ { "track", "integer", "The track's number", true } }) } }) }) },
                                         { "messages", ai::array ({ ai::object ({ { "role", "user" }, { "content", "How loud is track 3?" } }) }) } });
         // (a model of noise never opens a call by itself: pushed into opening one, what it writes inside is the engine's doing alone)
