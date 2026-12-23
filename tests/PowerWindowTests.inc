@@ -36,7 +36,7 @@ namespace powerwindowtest
         auto* b = buttonFor (panel, second);
         if (b != nullptr) b->triggerClick();
         toTop (third);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (120);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (400);      // the click, and the button's flash after it
         check (asked.size() == 1 && asked[0] == second, "Window > Power: a click on Freeze is kept when the tracks change places at that moment, and is for the track it was made on"
                                                             + juce::String (asked.isEmpty() ? " (it was lost)" : ""));
 
