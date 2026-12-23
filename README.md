@@ -50,7 +50,7 @@ Four sets: Ableton Live (the default), Pro Tools, Logic Pro and Pyramix. Switch 
 
 ## User's manual
 
-The user's manual is in [docs/manual](docs/manual): 29 chapters as text files, with its menu and shortcut tables, its eight colour schemes and its measures generated from this source by `docs/manual/tools/build_ref.py`. The owner reads it as one published page that is updated in place; [docs/manual/UPDATING.md](docs/manual/UPDATING.md) says how.
+The user's manual is in [docs/manual](docs/manual): 55 chapters as text files, with an entry for every menu command and every plug-in. Its tables of menus, shortcuts, controls, presets and chains, and its pictures, are made by the app itself (`--robot manual`) and by the tools in `docs/manual/tools`. The owner reads it as one published page that is updated in place; [docs/manual/UPDATING.md](docs/manual/UPDATING.md) says how.
 
 ## Plug-ins
 
