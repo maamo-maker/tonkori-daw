@@ -98,7 +98,7 @@ namespace tonkori::ui
             words.setFont (font (13.0f));
             words.setComponentID ("answer.words");
             addChildComponent (words);
-            ask (false, false);
+            keep.setVisible (false); cancel.setVisible (false); longer.setVisible (false);       // (nothing is told of a height here: whoever owns it is still being made)
         }
 
         void show (const llm::Exchanged& e, bool offerLonger, bool fromSession)
@@ -202,14 +202,14 @@ namespace tonkori::ui
             setMouseCursor (i >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
             repaint();
         }
-        void ask (bool correction, bool open = true)
+        void ask (bool correction)
         {
-            writing = open; correcting = correction;
+            writing = true; correcting = correction;
             words.setTextToShowWhenEmpty (correction ? "What is right, in your own words" : "What to remember, in your own words", colours::textFaint);
             // what the answer said is offered to be kept or changed, never a session's: that he writes himself if he wants it
-            words.setText (open && ! correction && ! session ? shown.answer.replace ("**", "") : juce::String(), false);
-            if (open) words.grabKeyboardFocus();
+            words.setText (! correction && ! session ? shown.answer.replace ("**", "") : juce::String(), false);
             layOut();
+            if (words.isShowing()) words.grabKeyboardFocus();
         }
         void keepIt()
         {
