@@ -50,4 +50,4 @@ So the plan's rule ("the newest edition, checked against its publisher's SHA-256
 added, as `src/speech/Recognizer.cpp` already does for the Core ML encoders. A file that no longer matches is not kept, and the
 shelf says that its publisher has changed it and that the next Tonkori brings the new one. The other shelves keep the plan's rule.
 
-By the prompt's own words, nothing is built on this until the owner has answered.
+**The owner's answer, 23 December 2026: yes.** The library is built on it.
