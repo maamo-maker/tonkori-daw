@@ -375,7 +375,7 @@ private:
     std::unique_ptr<tonkori::BestResampling> bestResampling;      // every audio clip of the session on the best sinc
     std::unique_ptr<te::EditInsertPoint> insertPoint;
     juce::ApplicationCommandManager commandManager;
-    juce::TooltipWindow tooltips { this, 600 };
+    tonkori::ui::Tooltips tooltips;
 
     // The Edit window (rebuilt per session)
     std::unique_ptr<tonkori::ui::ViewState> view;

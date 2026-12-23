@@ -606,7 +606,7 @@ namespace
 
             auto* dev = vs.edit.engine.getDeviceManager().deviceManager.getCurrentAudioDevice();
             juce::String info;
-            info << "Processing  32-bit float\n"
+            info << "Processing  64-bit float\n"
                  << "Recording   WAV 32-bit float\n"
                  << "Device      " << (dev ? dev->getName() : juce::String ("none")) << "\n"
                  << "Rate        " << (dev ? juce::String (dev->getCurrentSampleRate() / 1000.0, 1) + " kHz" : juce::String ("-")) << "\n"

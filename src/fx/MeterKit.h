@@ -134,7 +134,7 @@ namespace tonkori::fx
             {
                 const float y = yFor (d);
                 g.setColour (col::textFaint);
-                if (showScale) g.drawText (juce::String (d, 0), juce::Rectangle<float> (scale.getX(), y - 6, 30, 12), juce::Justification::centredRight);
+                if (showScale) g.drawText (tonkori::numbers::upTo (d, 1), juce::Rectangle<float> (scale.getX(), y - 6, 30, 12), juce::Justification::centredRight);
                 g.setColour (col::line.withAlpha (0.35f));
                 g.drawHorizontalLine (juce::roundToInt (y), r.getX(), r.getRight());
             }

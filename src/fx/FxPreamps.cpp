@@ -19,7 +19,7 @@ namespace tonkori::fx
         namespace pa = preamps;
 
         juce::String dbuText (float v, int)  { return "0 dBFS = " + juce::String (v >= 0 ? "+" : "") + juce::String (v, 1) + " dBu"; }
-        juce::String ohmText (float v, int)  { return v >= 1000.0f ? juce::String (v / 1000.0f, v < 10000.0f ? 2 : 1) + " k" : juce::String (v, 0); }
+        juce::String ohmText (float v, int)  { return v >= 1000.0f ? juce::String (v / 1000.0f, v < 10000.0f ? 2 : 1) + " k" : tonkori::numbers::whole (v); }
         juce::String gainText (float v, int) { return (v >= 0 ? "+" : "") + juce::String (v, 1) + " dB"; }
 
         juce::StringArray modelNames()
@@ -268,7 +268,7 @@ namespace tonkori::fx
                 g.setColour (col::text);
                 g.setFont (font (13.0f, true));
                 const float gs = proc.shown.gainSet.load();
-                g.drawText ("Gain " + juce::String (gs >= 0 ? "+" : "") + juce::String (gs, gs == std::round (gs) ? 0 : 1) + " dB", in.removeFromTop (18.0f), juce::Justification::centredLeft);
+                g.drawText ("Gain " + juce::String (gs >= 0 ? "+" : "") + tonkori::numbers::fixed (gs, gs == std::round (gs) ? 0 : 1) + " dB", in.removeFromTop (18.0f), juce::Justification::centredLeft);
                 g.setColour (col::textDim);
                 g.setFont (font (11.0f));
                 const int lat = proc.currentLatency();
@@ -277,7 +277,7 @@ namespace tonkori::fx
                             in.removeFromTop (16.0f), juce::Justification::centredLeft);
                 const float out = proc.shown.outDbu.load();
                 g.drawText ("Output peak " + (out < -99.0f ? juce::String ("-") : juce::String (out >= 0 ? "+" : "") + juce::String (out, 1) + " dBu")
-                                + juce::String::fromUTF8 (" \xc2\xb7 maximum +") + juce::String (info.pub.maxOutDbu, 0) + " dBu",
+                                + juce::String::fromUTF8 (" \xc2\xb7 maximum +") + tonkori::numbers::upTo (info.pub.maxOutDbu, 1) + " dBu",
                             in.removeFromTop (16.0f), juce::Justification::centredLeft);
 
                 in.removeFromTop (10.0f);
@@ -317,10 +317,10 @@ namespace tonkori::fx
                     g.setColour (col::text);    g.drawText (b, row, juce::Justification::centredRight);
                 };
                 const auto& p = info.pub;
-                line ("Gain", juce::String (p.gainMin, 0) + " to " + juce::String (p.gainMax, 0) + " dB" + (p.gainStep > 0 ? ", " + juce::String (p.gainStep, 0) + " dB steps" : juce::String (", continuous")));
+                line ("Gain", tonkori::numbers::upTo (p.gainMin, 1) + " to " + tonkori::numbers::upTo (p.gainMax, 1) + " dB" + (p.gainStep > 0 ? ", " + tonkori::numbers::upTo (p.gainStep, 1) + " dB steps" : juce::String (", continuous")));
                 line ("Input impedance", ohmText ((float) p.inputOhms, 0) + juce::String::fromUTF8 (" \xce\xa9"));
-                line ("Maximum output", "+" + juce::String (p.maxOutDbu, 0) + " dBu");
-                line ("Input noise", juce::String (p.einDbu, 1) + " dBu, " + juce::String (p.einSourceOhms, 0) + juce::String::fromUTF8 (" \xce\xa9"));
+                line ("Maximum output", "+" + tonkori::numbers::upTo (p.maxOutDbu, 1) + " dBu");
+                line ("Input noise", juce::String (p.einDbu, 1) + " dBu, " + tonkori::numbers::upTo (p.einSourceOhms, 1) + juce::String::fromUTF8 (" \xce\xa9"));
             }
 
         private:

@@ -13,6 +13,12 @@ namespace tonkori::fx
         namespace pm = permeance;
         namespace col = tonkori::ui::colours;
 
+        juce::Point<float> reelCentre (juce::Rectangle<float> r, int which)
+        {
+            return { r.getCentreX() + (which == 0 ? -0.26f : 0.26f) * r.getWidth(), r.getY() + r.getHeight() * 0.44f };
+        }
+        float pxPerCm (juce::Rectangle<float> r) { return std::min (r.getHeight() * 0.40f, r.getWidth() * 0.22f) / 8.9f; }
+
         class Permeance : public Miniature
         {
         public:
@@ -143,11 +149,6 @@ namespace tonkori::fx
                 for (int i = 0; i < n; ++i) { const double x = d[i]; d[i] = line[(size_t) p]; line[(size_t) p] = x; p = (p + 1) % L; }
             }
 
-            juce::Point<float> reelCentre (juce::Rectangle<float> r, int which) const
-            {
-                return { r.getCentreX() + (which == 0 ? -0.26f : 0.26f) * r.getWidth(), r.getY() + r.getHeight() * 0.44f };
-            }
-            float pxPerCm (juce::Rectangle<float> r) const { return std::min (r.getHeight() * 0.40f, r.getWidth() * 0.22f) / 8.9f; }
         };
 
         void Permeance::drawStage (juce::Graphics& g, juce::Rectangle<float> area, double seconds)
@@ -208,27 +209,26 @@ namespace tonkori::fx
                 g.setColour (col::text);
                 g.drawText (heads[k], h.toNearestInt(), juce::Justification::centred);
             }
-            // what the machine is doing
-            g.setColour (col::text);
-            g.setFont (tonkori::ui::fontMedium (14.0f));
-            g.drawText (juce::String ((double) speedP->load(), 2) + " cm/s", juce::Rectangle<float> (r.getX(), r.getY(), 160.0f, 18.0f).toNearestInt(), juce::Justification::centredLeft);
-            g.setColour (col::textDim);
-            g.setFont (tonkori::ui::font (11.5f));
+            // what the machine is doing, written between the reels
+            const auto words = permeanceWords (area);
+            auto write = [&] (size_t k, const juce::String& t, juce::Colour c, juce::Font f, int lines = 1)
+            {
+                g.setColour (c);
+                g.setFont (f);
+                g.drawFittedText (t, words[k].toNearestInt(), juce::Justification::centred, lines, 0.8f);
+            };
+            write (0, juce::String ((double) speedP->load(), 2) + " cm/s", col::text, tonkori::ui::fontMedium (14.0f));
             const double wear = (double) wearP->load() * 0.01;
-            g.drawText ("wow and flutter " + juce::String (pm::wowFlutterRms (wear) * 100.0, 3) + " % rms   hiss " + (wear <= 0.0 ? juce::String ("none") : juce::String (pm::hissDb (wear), 0) + " dBFS"),
-                        juce::Rectangle<float> (r.getX(), r.getY() + 18.0f, 340.0f, 16.0f).toNearestInt(), juce::Justification::centredLeft);
+            write (1, "wow and flutter " + juce::String (pm::wowFlutterRms (wear) * 100.0, 3) + " % rms", col::textDim, tonkori::ui::font (11.5f));
+            write (2, "hiss " + (wear <= 0.0 ? juce::String ("none") : tonkori::numbers::whole (pm::hissDb (wear)) + " dBFS"), col::textDim, tonkori::ui::font (11.5f));
+            write (3, "tape " + juce::String (v, 2) + " cm/s", col::textFaint, tonkori::ui::font (11.0f));
             juce::StringArray state;
             if (brakeP->load() > 0.5f) state.add ("BRAKE");
             if (reverseP->load() > 0.5f) state.add ("REVERSE");
             if (halfP->load() > 0.5f) state.add ("HALF");
             if (loopP->load() > 0.5f) state.add ("LOOP");
             if (scrubbing.load()) state.add ("SCRUB");
-            g.setColour (col::text);
-            g.setFont (tonkori::ui::font (12.0f, true));
-            g.drawText (state.joinIntoString ("  "), juce::Rectangle<float> (r.getRight() - 260.0f, r.getY(), 260.0f, 18.0f).toNearestInt(), juce::Justification::centredRight);
-            g.setColour (col::textFaint);
-            g.setFont (tonkori::ui::font (11.0f));
-            g.drawText ("tape " + juce::String (v, 2) + " cm/s", juce::Rectangle<float> (r.getRight() - 160.0f, r.getY() + 18.0f, 160.0f, 16.0f).toNearestInt(), juce::Justification::centredRight);
+            write (4, state.joinIntoString ("  "), col::text, tonkori::ui::font (12.0f, true), 2);
         }
 
         bool Permeance::stageMouse (const juce::MouseEvent& e, juce::Rectangle<float> area, int phase)
@@ -274,4 +274,20 @@ namespace tonkori::fx
 
     std::unique_ptr<Processor> makePermeance() { return std::make_unique<Permeance>(); }
     Info permeanceInfo()                       { return Permeance::info(); }
+
+    std::vector<juce::Rectangle<float>> permeanceReels (juce::Rectangle<float> stage)
+    {
+        const auto r = stage.reduced (14.0f, 10.0f);
+        const float d = 2.0f * 8.9f * pxPerCm (r);
+        return { juce::Rectangle<float> (d, d).withCentre (reelCentre (r, 0)), juce::Rectangle<float> (d, d).withCentre (reelCentre (r, 1)) };
+    }
+    std::vector<juce::Rectangle<float>> permeanceWords (juce::Rectangle<float> stage)
+    {
+        const auto reels = permeanceReels (stage);
+        auto c = juce::Rectangle<float>::leftTopRightBottom (reels[0].getRight() + 8.0f, reels[0].getCentreY() - 58.0f, reels[1].getX() - 8.0f, reels[0].getCentreY() + 58.0f);
+        std::vector<juce::Rectangle<float>> w { c.removeFromTop (22.0f), c.removeFromTop (18.0f), c.removeFromTop (18.0f), c.removeFromTop (18.0f) };
+        c.removeFromTop (4.0f);
+        w.push_back (c.removeFromTop (34.0f));
+        return w;
+    }
 }
