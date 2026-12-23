@@ -133,7 +133,7 @@ namespace librarytest
             d.r.make();
             auto keeper = std::make_shared<llm::LibraryKeeper> (d.library, 100);
             d.library->notebook.add ("How long is the plate?", "The short plate is 1.2 s.", false);
-            tonkori::ui::LlmSettings s (d.r.service, keeper, [] {}, [] (bool) {}, tonkori::ui::LlmSettings::library);
+            tonkori::ui::LlmSettings s (d.r.service, keeper, [] {}, [] (bool) {}, {}, tonkori::ui::LlmSettings::library);
             s.setSize (960, 640);
             auto* page = s.libraryShown();
             check (until ([&] { page->refreshNow(); return page->allWords().contains ("November 2026"); }), "Settings > AI > Library: each shelf, and the edition that is here");

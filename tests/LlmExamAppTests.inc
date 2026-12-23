@@ -131,7 +131,7 @@ namespace llmtest
             check (w->reportText().contains (r.list[1].name + ", beside " + r.list[0].name + ":  BETTER") && w->reportText().contains ("Only the new one got these right"), "The exam's window: two models side by side, and the questions between them");
             librarytest::shot (*w, "exam-two-models");
             w->show (tonkori::ui::LlmExamPanel::ear);
-            auto* count = [&]() -> juce::Label* { for (auto* c : w->getChildren()) if (auto* l = dynamic_cast<juce::Label*> (c); l != nullptr && l->getText().contains ("1 of 12")) return l; return nullptr; };
+            auto count = [&]() -> juce::Label* { for (auto* c : w->getChildren()) if (auto* l = dynamic_cast<juce::Label*> (c); l != nullptr && l->getText().contains ("1 of 12")) return l; return nullptr; };
             until ([&] { return count() != nullptr; });
             juce::String everything;
             for (auto* c : w->getChildren()) if (c->isVisible()) { if (auto* l = dynamic_cast<juce::Label*> (c)) everything << l->getText() << "\n"; if (auto* e = dynamic_cast<juce::TextEditor*> (c)) everything << e->getText() << "\n"; }
