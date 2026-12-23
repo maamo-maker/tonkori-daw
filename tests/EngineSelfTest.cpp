@@ -803,6 +803,12 @@ int main (int argc, char* argv[])
 
         // TONKORI_ONLY=27,28: run only those groups (quick iteration); the full run does everything.
         const auto only = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("TONKORI_ONLY", {}), ",", {});
+        auto llmHelperGroup = [&]
+        {
+            std::cout << "[214] Tonkori LLM, the helper and the transport: a private socket file and no network port, still loading, a crash, a silence, Stop, tool calls; the engine itself" << std::endl;
+            llmtest::helperTests (dir);
+            llmtest::engineTests (dir);
+        };
         auto fxGroups = [&] (bool all)
         {
             if (all || only.contains ("27"))
@@ -1520,12 +1526,7 @@ int main (int argc, char* argv[])
                 std::cout << "[213] Claude by voice: hold Talk, speak, let go; heard on this Mac by Whisper, only the words leave and only in Advise or Act" << std::endl;
                 aivoice::tests (dir);
             }
-            if (all || only.contains ("214"))
-            {
-                std::cout << "[214] Tonkori LLM, the helper and the transport: a private socket file and no network port, still loading, a crash, a silence, Stop, tool calls; the engine itself" << std::endl;
-                llmtest::helperTests (dir);
-                llmtest::engineTests (dir);
-            }
+            if (only.contains ("214")) llmHelperGroup();             // (the full run does it first: see there)
             if (all || only.contains ("215"))
             {
                 std::cout << "[215] Tonkori LLM answers in Local: any subject, marked when from memory; the folder and the models, a slow drive, the copy, the memory; the session first; Check This Mac" << std::endl;
@@ -1546,6 +1547,10 @@ int main (int argc, char* argv[])
             std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;
             return failures == 0 ? 0 : 1;
         }
+
+        // First, while this process is small. By the end the self-test holds nearly 7 GB of the build Mac's 8, and a language
+        // model beside that is a case the app itself declines: the engine took nine times as long there, and went silent.
+        llmHelperGroup();
 
         std::cout << "[1] Null tests (render through track + master at unity)" << std::endl;
         nullTest (engine, dir, 96000.0, 32);
