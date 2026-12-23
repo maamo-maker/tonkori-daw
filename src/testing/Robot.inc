@@ -2036,6 +2036,18 @@ private:
                return juce::String ("no source folder");
            #endif
            }, 100);
+        // The owner, 23 Dec: the user's manual in the Help menu. The robot opens no browser: it sees the item, first in the
+        // menu, and the file it opens, in the app
+        S ("Help > User's Manual: first in the Help menu, and its file is in the app", [this] { invoke (Cmd::usersManual); },
+           [this]
+           {
+               auto menu = mc.getMenuForIndex (mc.getMenuBarNames().indexOf ("Help"), "Help");
+               juce::PopupMenu::MenuItemIterator it (menu, false);
+               if (! it.next() || it.getItem().itemID != Cmd::usersManual || ! it.getItem().isEnabled) return juce::String ("it is not the first item of Help");
+               const auto f = tonkori::help::manualFile();
+               log ("    " + f.getFullPathName() + ", " + juce::String (f.getSize() / 1024) + " KB");
+               return f.getSize() > 5 * 1024 * 1024 ? juce::String() : juce::String ("the manual is not in the app");
+           }, 100);
         S ("About Tonkori DAW", [this] { invoke (Cmd::aboutTonkori); },
            [this]
            {
