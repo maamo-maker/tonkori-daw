@@ -31,6 +31,16 @@ namespace tonkori::llm::exam
         {
             Desk d;
             d.tools = ai::dawTools ([this] { return edit.get(); });
+            // the exam is never heard: asked to play, its session says that it does, and the owner's interface is left alone
+            for (auto& t : d.tools)
+                if (t.name == "transport")
+                    t.run = [this, real = t.run] (const juce::var& in, juce::String& error) -> juce::var
+                    {
+                        if (in["action"].toString().trim().toLowerCase() != "play") return real (in, error);
+                        if (edit == nullptr) { error = "No session is open."; return {}; }
+                        const auto at = in.hasProperty ("time_seconds") ? (double) in["time_seconds"] : edit->getTransport().getPosition().inSeconds();
+                        return ai::object ({ { "playing", true }, { "at_seconds", ai::daw::round3 (at) } });
+                    };
             d.open = [this] (const juce::String& name) { juce::String why; onMessageThread ([&] { why = open (name); }); return why; };
             d.now = [this] { juce::var v; onMessageThread ([&] { v = snapshot(); }); return v; };
             d.run = [this] (const ai::Tool& t, const juce::var& in, juce::String& error) { juce::var v; onMessageThread ([&] { v = t.run (in, error); }); return v; };

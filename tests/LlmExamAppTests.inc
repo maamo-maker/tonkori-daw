@@ -67,6 +67,13 @@ namespace llmtest
         check (examDesk.open ("song").isEmpty() && (double) examDesk.snapshot()["tracks"]["Lead Vocal"]["fader_db"] < -1.95 && examDesk.snapshot()["tracks"]["Lead Vocal"]["inserts"]["2"]["name"].toString() == "Compressor"
                    && (double) examDesk.snapshot()["tracks"]["Lead Vocal"]["sends"]["Reverb"]["level_db"] < -11.9 && examDesk.snapshot()["tracks"]["Keys"]["clips"]["2"]["notes"].toString() == "62 65 69", "The desk: and holds what it says it does");
 
+        {
+            // it is never heard
+            auto d = examDesk.desk();
+            for (auto& t : d.tools)
+                if (t.name == "transport") { juce::String error; const auto v = d.run (t, ai::object ({ { "action", "play" }, { "time_seconds", 30 } }), error); check (error.isEmpty() && (bool) v["playing"] && ! examDesk.session()->getTransport().isPlaying(), "The desk: asked to play, it says so, and nothing sounds"); }
+        }
+
         // ===== a scripted model that passes, one that fails
         for (const bool passes : { true, false })
         {
