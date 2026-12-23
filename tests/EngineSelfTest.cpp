@@ -649,6 +649,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "StressSessionTests.inc"         // Branch 1, the smoothness pass: the 128-track stress session (group 201)
 #include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
 #include "UndoDepthTests.inc"            // a session keeps 200 undo steps (group 223)
+#include "ResetTests.inc"                // a processor after the engine's reset plays as one just prepared (group 224)
 #include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
 #include "BenchmarkTests.inc"             // and the one-click benchmark (group 204)
 #include "PlaySaveTests.inc"              // and what its robot found: playing a session is no edit (group 205)
@@ -1357,6 +1358,12 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[223] Undo: a session keeps 200 steps (the engine's default is 30), the oldest kept whole" << std::endl;
                 undodepthtest::tests (engine, dir);
+            }
+            if (all || only.contains ("224"))
+            {
+                std::cout << "[224] Reset: every processor, after the engine's reset (as before every export), plays as one just prepared, bit for bit" << std::endl;
+                resettest::tests();
+                resettest::exportTests (engine, dir);
             }
             if (all || only.contains ("222"))
             {

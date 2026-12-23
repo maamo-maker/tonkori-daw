@@ -80,6 +80,35 @@ namespace freezeroutingtest
         return worst;
     }
 
+    inline float peakOf (const juce::AudioBuffer<float>& b)
+    {
+        float p = 0.0f;
+        for (int ch = 0; ch < b.getNumChannels(); ++ch) p = std::max (p, b.getMagnitude (ch, 0, b.getNumSamples()));
+        return p;
+    }
+
+    /** Where two renders part most, in seconds (for a report). */
+    inline double whereTheyPart (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b, double sr)
+    {
+        float worst = -1.0f; int at = 0;
+        const int n = juce::jmin (a.getNumSamples(), b.getNumSamples());
+        for (int ch = 0; ch < juce::jmin (a.getNumChannels(), b.getNumChannels()); ++ch)
+            for (int i = 0; i < n; ++i)
+                if (const float d = std::abs (a.getSample (ch, i) - b.getSample (ch, i)); d > worst) { worst = d; at = i; }
+        return at / sr;
+    }
+
+    /** A freeze file as it is on disk, read directly (not through the engine's cache): its length and peak. */
+    inline juce::String fileOnDisk (te::Engine& engine, const juce::File& f)
+    {
+        if (! f.existsAsFile()) return "no file";
+        std::unique_ptr<juce::AudioFormatReader> r (engine.getAudioFileFormatManager().readFormatManager.createReaderFor (f));
+        if (r == nullptr) return "unreadable";
+        juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
+        r->read (&b, 0, (int) r->lengthInSamples, 0, true, true);
+        return juce::String (r->lengthInSamples / r->sampleRate, 2) + " s, peak " + juce::String (juce::Decibels::gainToDecibels (peakOf (b), -300.0f), 1) + " dBFS";
+    }
+
     inline juce::AudioBuffer<float> minus (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
     {
         const int n = juce::jmin (a.getNumSamples(), b.getNumSamples());
@@ -103,7 +132,10 @@ namespace freezeroutingtest
 
     inline juce::File noise (const juce::File& dir, int seed)
     {
-        auto f = dir.getChildFile ("freeze165-noise-" + juce::String (seed) + ".wav");
+        // "seed168", not "168": the engine reads a bare number from 51 to 249 in a file's name as its tempo when the
+        // length comes to whole bars (168 bpm x 10 s = 28 beats), and a clip made from it then follows the session
+        // tempo, stretched, and plays silent until its stretched copy is made (Freeze 165's shared rack, Build 80)
+        auto f = dir.getChildFile ("freeze165-noise-seed" + juce::String (seed) + ".wav");
         if (f.existsAsFile()) return f;
         juce::AudioBuffer<float> b (2, (int) (seconds * rate));
         juce::Random rng (seed);
@@ -149,7 +181,11 @@ namespace freezeroutingtest
         auto t = edit.insertNewAudioTrack (te::TrackInsertPoint (nullptr, last), nullptr);
         if (t == nullptr) return nullptr;
         t->setName (name);
-        t->insertWaveClip (name, noise (dir, seed), { { 0_tp, te::TimePosition::fromSeconds (seconds) }, {} }, false);
+        auto clip = t->insertWaveClip (name, noise (dir, seed), { { 0_tp, te::TimePosition::fromSeconds (seconds) }, {} }, false);
+        // the test's clips play their own files as they are: a stretched clip would be heard only once its copy is made
+        if (clip != nullptr && (clip->getAutoTempo() || clip->getPlaybackFile().getFile() != clip->getAudioFile().getFile()))
+            check (false, "Freeze 165: " + name + "'s clip plays its own file, unstretched (it follows the tempo: "
+                              + juce::String ((int) clip->getAutoTempo()) + ", plays " + clip->getPlaybackFile().getFile().getFileName() + ")");
         return t.get();
     }
 
@@ -336,14 +372,28 @@ namespace freezeroutingtest
             if (rackType == nullptr) return;
             gtr->pluginList.insertPlugin (te::RackInstance::create (*rackType), 1);
             other->pluginList.insertPlugin (te::RackInstance::create (*rackType), 0);
-            const juce::Array<te::Track*> both { gtr, other };
+            const juce::Array<te::Track*> both { gtr, other }, gtrOnly { gtr }, otherOnly { other };
             const auto live = asHeard (*edit, both, dir.getChildFile ("f165c-live.wav"));
+            // each alone too, so a difference says whose it is (it parted by +2.1 dBFS once on the build Mac, run
+            // 51263071591, and passed in every other run there and in 42 here)
+            const auto gtrLive = asHeard (*edit, gtrOnly, dir.getChildFile ("f165c-gtr-live.wav"));
+            const auto otherLive = asHeard (*edit, otherOnly, dir.getChildFile ("f165c-other-live.wav"));
             const auto out = pw::freezeAsStep (*gtr, true);
             check (out.error.isEmpty() && pw::isFrozen (*gtr) && indexOfFreezePoint (*gtr) == 1,
                    "Freeze 165: a track with a rack shared with another track freezes, its Freeze Point before the rack"
                    + (out.error.isEmpty() ? juce::String() : ": " + out.error));
             const auto frozen = asHeard (*edit, both, dir.getChildFile ("f165c-frozen.wav"));
-            check (largestDifference (live, frozen) < nullLimit, "Freeze 165: and both tracks sound as before (" + dbfs (largestDifference (live, frozen)) + ")");
+            const auto gtrFrozen = asHeard (*edit, gtrOnly, dir.getChildFile ("f165c-gtr-frozen.wav"));
+            const auto otherFrozen = asHeard (*edit, otherOnly, dir.getChildFile ("f165c-other-frozen.wav"));
+            const bool same = largestDifference (live, frozen) < nullLimit;
+            auto pk = [] (const juce::AudioBuffer<float>& b) { return juce::String (juce::Decibels::gainToDecibels (peakOf (b), -300.0f), 1); };
+            const bool show = juce::SystemStats::getEnvironmentVariable ("TONKORI_FREEZE_REPORT", {}) == "1";   // to look, on a pass
+            const juce::String why = same && ! show ? juce::String()
+                : ": parted most at " + juce::String (whereTheyPart (live, frozen, engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : rate), 3) + " s; peaks live / frozen: both " + pk (live) + " / " + pk (frozen)
+                  + ", Guitar alone " + pk (gtrLive) + " / " + pk (gtrFrozen) + " (differs by " + dbfs (largestDifference (gtrLive, gtrFrozen))
+                  + "), Other alone " + pk (otherLive) + " / " + pk (otherFrozen) + " (differs by " + dbfs (largestDifference (otherLive, otherFrozen))
+                  + "); the freeze file on disk: " + fileOnDisk (engine, te::TemporaryFileManager::getFreezeFileForTrack (*gtr));
+            check (same, "Freeze 165: and both tracks sound as before (" + dbfs (largestDifference (live, frozen)) + ")" + why);
             pw::applyFreeze (*gtr, false);
         }
 
