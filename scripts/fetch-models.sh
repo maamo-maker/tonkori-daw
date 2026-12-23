@@ -47,8 +47,19 @@ case "$1" in
     mkdir -p ~/tonkori-llm && cd ~/tonkori-llm
     F=Qwen3.5-0.8B-Q4_K_M.gguf
     if [ ! -f "$F" ]; then
-      curl -fsSL --retry 3 -o "$F.part" "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/$F"
-      echo "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517  $F.part" | shasum -a 256 -c - && mv "$F.part" "$F"
+      # half a gigabyte: a line cut in the middle goes on from the last byte (curl's own --retry does not take a cut
+      # HTTP/2 stream for one, and would start again). A file that is whole and wrong is thrown away.
+      U="${TONKORI_LLM_TEST_LINK:-https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/$F}"
+      SUM="${TONKORI_LLM_TEST_SUM:-bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517}"
+      for try in 1 2 3 4 5 6 7 8; do
+        if curl -fsSL --http1.1 --connect-timeout 30 --speed-limit 1000 --speed-time 60 -C - -o "$F.part" "$U"; then
+          if echo "$SUM  $F.part" | shasum -a 256 -c -; then mv "$F.part" "$F"; break; fi
+          rm -f "$F.part"
+        fi
+        echo "try $try: $( [ -f "$F.part" ] && wc -c < "$F.part" || echo 0 ) bytes so far"
+        sleep $(( try * ${TONKORI_LLM_TEST_WAIT:-5} ))
+      done
+      [ -f "$F" ] || { echo "The test model could not be fetched from $U"; exit 1; }
     fi
     ls -la ~/tonkori-llm
     ;;

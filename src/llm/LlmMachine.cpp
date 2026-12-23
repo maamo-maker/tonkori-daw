@@ -1,6 +1,7 @@
 #include <sys/stat.h>
 #include <sys/param.h>
 #include <sys/mount.h>
+#include <unistd.h>
 #if defined (__APPLE__)
  #include <mach/mach.h>
  #include <mach/mach_host.h>

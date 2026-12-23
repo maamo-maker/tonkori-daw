@@ -136,7 +136,7 @@ jobs:
           key: llm-ci-bd258782
 
       - name: Fetch the test model if it is not cached (its SHA-256 as resources/llm/models.json has it)
-        continue-on-error: true
+        # without it group 214 is a failure in any case: said here, half an hour earlier
         run: bash scripts/fetch-models.sh llm
 
       - name: Engine self-test (audio, editing, loudness, latency, video, Tonkori Notes)
