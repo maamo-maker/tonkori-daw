@@ -84,14 +84,14 @@ namespace tonkori::llm
         saveSettings (props, current);
     }
 
-    const Model* Service::chosen (bool longer) const
+    const Model* Service::pick (bool longer, const std::function<Place (const Model&)>& where) const
     {
         auto id = settings().model;
         if (id == "auto" || longer)
         {
             if (id == "auto") id = "quick";
             if (const auto* deep = findModel ("deep", known))
-                if (const auto place = look (*deep); place.usable())
+                if (const auto place = where (*deep); place.usable())
                 {
                     const auto loaded = loadedModel();
                     auto memory = hooks.memory ? hooks.memory() : MemoryNow();
@@ -105,9 +105,9 @@ namespace tonkori::llm
         const auto* m = findModel (id, known);
         if (m == nullptr) m = findModel ("quick", known);
         if (m == nullptr) return known.empty() ? nullptr : &known.front();
-        if (! look (*m).usable())
+        if (! where (*m).usable())
             for (auto& other : known)                                // the second candidate for the same place, when only that one is here
-                if (other.role == m->role && other.id != m->id && look (other).usable()) return &other;
+                if (other.role == m->role && other.id != m->id && where (other).usable()) return &other;
         return m;
     }
 
@@ -227,7 +227,7 @@ namespace tonkori::llm
             const auto words = copyWords (m, fraction);
             s.copies[m.id] = { words, fraction };
         }
-        if (const auto* m = chosen()) { s.answers = m->name; s.setUp = s.places[m->id].usable(); }
+        if (const auto* m = pick (false, [&s] (const Model& x) { return s.places[x.id]; })) { s.answers = m->name; s.setUp = s.places[m->id].usable(); }
         s.loaded = isLoaded() ? loadedModel() : juce::String();
         const juce::ScopedLock sl (lock);
         s.facts = facts;

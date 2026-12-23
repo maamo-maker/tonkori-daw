@@ -96,7 +96,7 @@ namespace tonkori::llm
         /** The model that answers: the one chosen in Settings, or the second candidate when only that one is there. Automatic:
             Deep when nothing plays and it fits in memory, otherwise Quick; and Quick too while Deep would first have to be read
             from a turning disk, which takes minutes (a copy on this Mac settles that). `longer`: Deep if it can be had at all. */
-        const Model* chosen (bool longer = false) const;
+        const Model* chosen (bool longer = false) const { return pick (longer, [this] (const Model& m) { return look (m); }); }
 
         //==============================================================================
         // the folder and its files
@@ -186,6 +186,7 @@ namespace tonkori::llm
         std::atomic<bool> closing { false }, copiesWanted { false };
         std::map<juce::String, std::pair<juce::String, double>> copies;   // by model: words, and how far
 
+        const Model* pick (bool longer, const std::function<Place (const Model&)>& where) const;
         void look();                                             // the files, for seen(); twice a second at most
         Seen lastSeen;
         std::atomic<juce::uint32> askedAt { 0 };

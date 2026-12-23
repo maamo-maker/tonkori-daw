@@ -13,6 +13,8 @@
 #include "llm/library/Shelves.h"
 #include "llm/library/Books.h"
 #include "llm/library/Notebook.h"
+#include "llm/library/Conversations.h"
+#include "llm/library/LibraryKeeper.h"
 #include "llm/library/PlainText.h"
 #include "llm/library/FactCheck.h"
 #include "net/Fetch.h"
@@ -716,6 +718,41 @@ namespace librarytest
             const auto q = d.library->meaning.ofQuestion ("tempo", {});
             const auto near = d.library->meaning.nearest ("manuals", q, 3);
             check (! near.empty() && near[0].alike > 0.45, "Library: passages by their meaning (" + juce::String (near.empty() ? 0.0 : near[0].alike, 2) + ")");
+        }
+
+        // the window's conversations: kept on this Mac, searched, removed; and the keeper that looks after it all
+        {
+            llm::Conversations all (dir.getChildFile ("conversations"));
+            llm::Looked l; l.searched = true;
+            for (int i = 1; i <= 3; ++i) { llm::Source x; x.number = i; x.title = "Page " + juce::String (i); x.where = "Encyclopedia"; x.text = "text"; x.cited = i == 2; x.found.file = "a.zim"; x.found.path = "P" + juce::String (i); x.found.heading = "H"; l.sources.push_back (x); }
+            llm::Kept one, two;
+            one.exchanges.push_back (llm::Exchanged::from (juce::String::fromUTF8 ("Who wrote Boléro?"), "Tonkori LLM, Quick", "Maurice Ravel, in 1928 [2].", l, { { llm::facts::Mark::Kind::number, 18, 22, "1928" } }, false, {}));
+            one.messages = juce::var (juce::Array<juce::var> { ai::object ({ { "role", "user" }, { "content", "x" } }) });
+            two.exchanges.push_back (llm::Exchanged::from ("What is a stopped horn?", "Tonkori LLM, Quick", "A horn with the hand in its bell.", {}, {}, true, {}));
+            auto why = all.write (one); juce::Thread::sleep (5); why << all.write (two);
+            dir.getChildFile ("conversations/broken.json").replaceWithText ("{ half");
+            const auto back = all.read (one.id);
+            check (why.isEmpty() && all.list().size() == 2 && all.list()[0].id == two.id && all.list ("bolero rav").size() == 1 && all.list ("ravel horn").empty() && one.id != two.id, "Conversations: kept on this Mac, the newest first, and searched, accents or not; a damaged file is passed over " + why);
+            check (back.title == juce::String::fromUTF8 ("Who wrote Boléro?") && back.exchanges.size() == 1 && back.exchanges[0].sources.size() == 1 && back.exchanges[0].sources[0].number == 2 && back.exchanges[0].sources[0].found.path == "P2" && back.exchanges[0].marks.joinIntoString (",") == "1928" && back.messages.size() == 1,
+                   "Conversations: opened again, with the sources the answer named, which still open their page, and its marks");
+            all.remove (one.id);
+            check (all.list().size() == 1 && all.read (one.id).id.isEmpty(), "Conversations: each one can be removed");
+        }
+        {
+            Desk d (dir, "keeper", false);
+            d.library->yours.add (book ("a-book.pdf"));
+            llm::LibraryKeeper k (d.library, 50);
+            bool there = false;
+            for (int i = 0; i < 200 && ! there; ++i) { juce::Thread::sleep (50); const auto s = k.seen(); there = s.looked && s.connected && s.yours.size() == 1 && s.yours[0].pages == 3; }
+            d.r.rolling = true; d.busy = true;
+            d.library->yours.add (book ("a-note.txt"));
+            k.wake(); juce::Thread::sleep (400);
+            const auto during = k.seen().yours.size();
+            d.busy = false; d.r.rolling = false;
+            bool after = false;
+            for (int i = 0; i < 100 && ! after; ++i) { juce::Thread::sleep (50); after = k.seen().yours.size() == 2; }
+            check (there && during == 1 && after, "Library: its keeper reads in what is new, waits while the session has the drive, and goes on after");
+            k.stop();
         }
 
         // without anything in the library nothing is planned, and the answer comes as before
