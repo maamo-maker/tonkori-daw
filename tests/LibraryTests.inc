@@ -319,6 +319,13 @@ namespace librarytest
         p.there[exact][3] = 'x';
         why = s.download (theory, {}, say);
         check (why.contains ("its publisher has changed the file") && ! s.state (theory).here && ! r.library().getChildFile ("theory.xml").exists(), "Shelves: changed by its publisher since, nothing is kept and it says so");
+        // the drive on another Mac: the file and its record are there, the index is not
+        p.there[exact] = th;
+        why = s.download (theory, {}, say);
+        r.reader->stop();
+        r.mac.getChildFile ("library/theory").deleteRecursively();
+        check (why.isEmpty() && s.state (theory).here && s.state (theory).needsIndex && s.makeIndex (theory, {}, say).isEmpty() && ! s.state (theory).needsIndex && ! r.reader->find ("theory", "parallel fifths", 3, why).empty(), "Shelves: a drive that comes from another Mac: its shelf is read in here too " + why);
+        s.remove (theory);
         // a file somebody put there by hand
         s.remove (enc);
         smallShelf ("test_en_all_2026-11.zim").copyFileTo (r.library().getChildFile ("small_en_2026-09.zim"));
@@ -471,6 +478,17 @@ namespace librarytest
         const auto carried = llm::carriedManuals (here, invented);
         juce::StringArray c; for (auto& x : carried) c.add (x.program + ": " + x.file.getFileName());
         check (c.joinIntoString ("; ") == "Alder Studio: Alder Reference Guide.pdf; Cedar Cut: Cedar Cut Manual.pdf", "Manuals: what the programs brought with them (" + c.joinIntoString ("; ") + ")");
+
+        // an index damaged on the Mac's disk: said, thrown away, and made again from the files
+        {
+            const auto before = r.reader->find ("yours", "snare release plate", 2, why).size();
+            for (const auto& x : juce::RangedDirectoryIterator (r.mac.getChildFile ("library/yours"), false, "*", juce::File::findFiles)) x.getFile().replaceWithText ("not an index");
+            r.reader->find ("yours", "snare release plate", 2, why);
+            const auto wrong = why;
+            const int n = yours.scan ({}, {});
+            const auto after = r.reader->find ("yours", "snare release plate", 2, why);
+            check (before > 0 && wrong.contains ("index is damaged") && n == (int) yours.items().size() && after.size() == before, "Library: a damaged index is said, thrown away, and made again from its files (" + juce::String (n) + " files; " + wrong + ")");
+        }
 
         // the drive goes away and comes back
         const auto away = r.base.getChildFile ("away");

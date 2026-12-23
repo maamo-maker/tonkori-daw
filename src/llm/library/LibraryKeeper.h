@@ -2,16 +2,17 @@
 
 #include "Librarian.h"
 
-/*  Looks after the library in the background: once at the start, whenever something was added, and every half minute after
-    that, it reads in what is new and learns its meaning (Librarian::tend), always behind the session. And it tells the
-    windows how things stand without their ever asking a drive, which may be asleep. */
+/*  Looks after the library in the background: it reads in what is new and learns its meaning (Librarian::tend), always behind
+    the session. Once at the start, and whenever something was added; every ten seconds while the Library page is open, where
+    a manual just saved is waited for; every five minutes while a window that uses the library is; and otherwise not at all,
+    so that the drive can sleep. And it tells the windows how things stand without their ever asking that drive. */
 
 namespace tonkori::llm
 {
     class LibraryKeeper : private juce::Thread
     {
     public:
-        explicit LibraryKeeper (std::shared_ptr<Librarian> l, int everyMs = 30000) : juce::Thread ("Tonkori library"), librarian (std::move (l)), every (everyMs) { startThread (juce::Thread::Priority::background); }
+        explicit LibraryKeeper (std::shared_ptr<Librarian> l, int everyMs = 10000) : juce::Thread ("Tonkori library"), librarian (std::move (l)), every (everyMs) { startThread (juce::Thread::Priority::background); }
         ~LibraryKeeper() override { stop(); }
         void stop() { signalThreadShouldExit(); notify(); stopThread (20000); }
 
@@ -19,6 +20,8 @@ namespace tonkori::llm
 
         /** Something was added, or a drive came: now, and not at the next round. */
         void wake() { woken = true; notify(); }
+        /** Called by a window while it shows. `closely`: the Library page. */
+        void watch (bool closely) { (closely ? closeAt : watchedAt) = juce::jmax (1u, juce::Time::getMillisecondCounter()); }
 
         struct Seen
         {
@@ -68,20 +71,35 @@ namespace tonkori::llm
         juce::String line;
         double how = -1.0;
         std::atomic<bool> woken { false };
+        std::atomic<juce::uint32> watchedAt { 0 }, closeAt { 0 };
+        bool isWatched (const std::atomic<juce::uint32>& at) const { const auto t = at.load(); return t != 0 && juce::Time::getMillisecondCounter() - t < 3000; }
 
         void run() override
         {
-            wait (1500);                                             // the app comes first
+            wait (juce::jmin (1500, every * 10));                     // the app comes first
+            auto sessionFirst = [this] { const auto& h = librarian->given(); return (h.driveIsBusy && h.driveIsBusy()) || (h.rolling && h.rolling()); };
             while (! threadShouldExit())
             {
                 woken = false;
+                bool waited = sessionFirst();
                 look();
                 librarian->tend ([this] { return threadShouldExit(); }, [this] (const juce::String& l, double f) { say (l, f); });
                 if (threadShouldExit()) return;
+                waited = waited || sessionFirst();                   // cut short for the session: gone on with when it stops
                 say ({}, -1.0);
                 look();
-                librarian->reader.tidy();
-                if (! woken) wait (every);
+                bool saving = false;                                 // a file still being saved into its folder is waited for
+                for (auto& i : librarian->manuals.items()) saving = saving || i.problem == "Still being saved.";
+                for (auto& i : librarian->yours.items()) saving = saving || i.problem == "Still being saved.";
+                for (int passed = 0; ! threadShouldExit() && ! woken;)
+                {
+                    const int step = juce::jmin (every, 1000);
+                    wait (step);
+                    passed += step;
+                    librarian->reader.tidy();
+                    if (passed < every) continue;
+                    if (((waited || saving) && ! sessionFirst()) || isWatched (closeAt) || (isWatched (watchedAt) && passed >= every * 30)) break;
+                }
             }
         }
     };

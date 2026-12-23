@@ -91,6 +91,8 @@ namespace tonkori::llm
         const ManualRows rows;
         mutable juce::CriticalSection lock;
         std::vector<Item> known;
+        std::map<juce::String, juce::String> inIndex;                // what is in the index, by file, with what was written down of it; asked for once
+        bool askedIndex = false;
         std::set<juce::String> copied;                               // put there by add(): whole, however new
         std::map<juce::String, juce::int64> unread;                  // files that could not be read, by when they were changed
 

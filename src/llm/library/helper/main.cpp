@@ -675,7 +675,11 @@ namespace
         catch (const Xapian::Error& e)
         {
             std::fprintf (stderr, "Tonkori Library: index: %s\n", e.get_description().c_str());
-            status = 500; out = "{\"ok\":false,\"index\":true,\"why\":\"This shelf's index is damaged. It is made again from its files.\"}";
+            const std::string kind = e.get_type();
+            status = 500;
+            // a full disk or an index in use is not a damaged one: it is not made again for that
+            if (kind != "DatabaseCorruptError" && kind != "DatabaseOpeningError" && kind != "DatabaseVersionError" && kind != "DatabaseNotFoundError") out = "{\"ok\":false,\"why\":" + inJson ("This shelf's index could not be used just now (" + kind + "). Try again.") + "}";
+            else out = "{\"ok\":false,\"index\":true,\"why\":\"This shelf's index is damaged. It is made again from its files.\"}";
         }
         catch (const std::exception& e)
         {

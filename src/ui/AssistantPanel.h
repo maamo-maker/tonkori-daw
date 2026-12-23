@@ -805,6 +805,7 @@ namespace tonkori::ui
         void showLocalState()
         {
             if (! local()) return;
+            if (host.library != nullptr && isShowing()) host.library->watch (false);
             const auto seen = host.llm->seen();
             const bool setUp = seen.setUp || ! seen.looked;
             const auto dots = juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6"));

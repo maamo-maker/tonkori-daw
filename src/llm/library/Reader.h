@@ -58,6 +58,8 @@ namespace tonkori::llm
         juce::String remove (const juce::String& index, const juce::String& doc);
         struct Listed { juce::String doc, title, extra; int passages = 0; };
         std::vector<Listed> contents (const juce::String& index, juce::String& problem);
+        /** Throws a small shelf's index away: it is made again from its files. */
+        void forget (const juce::String& index);
         /** Lets go of a file (all of them: an empty name), before it is replaced or its drive is taken away. */
         void letGo (const juce::String& fileName);
 
@@ -80,6 +82,7 @@ namespace tonkori::llm
         std::atomic<juce::uint32> lastAsked { 0 };
         juce::String startedWith;
 
+        Answer askIndex (const juce::String& index, const juce::String& path, const std::function<bool()>& cancelled = {}, const juce::String& body = {}, bool post = false);
         juce::String makeReady (const std::function<bool()>& cancelled);
         JUCE_DECLARE_NON_COPYABLE (Reader)
     };

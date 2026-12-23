@@ -325,7 +325,7 @@ namespace tonkori::ui
             model.setEnabled (! busy);
             if (setUp.isVisible() == there) { setUp.setVisible (! there && host.setUp != nullptr); resized(); }
         }
-        void timerCallback() override { if (isShowing()) show(); }
+        void timerCallback() override { if (isShowing()) { host.keeper->watch (false); show(); } }
 
         //==============================================================================
         void fillList()

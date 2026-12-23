@@ -230,9 +230,20 @@ namespace tonkori::llm
         const auto dir = folder();
         if (! dir.isDirectory()) { if (hooks.library() != juce::File() && hooks.library().getParentDirectory().isDirectory()) dir.createDirectory(); if (! dir.isDirectory()) return 0; }      // the drive is away: what is known stays known
         juce::String why;
-        const auto listed = reader.contents (index(), why);
-        std::map<juce::String, Reader::Listed> before;
-        for (auto& l : listed) before[l.doc] = l;
+        std::map<juce::String, juce::String> before;
+        {
+            // the reader is asked once, and not at every round: a program is not kept running, nor a drive awake, to hear the same
+            const juce::ScopedLock sl (lock);
+            if (askedIndex && ! inIndex.empty() && ! reader.indexes().contains (index())) askedIndex = false;       // thrown away: it was damaged
+            if (askedIndex) before = inIndex;
+        }
+        if (! askedIndex)
+        {
+            if (reader.indexes().contains (index())) for (auto& l : reader.contents (index(), why)) before[l.doc] = l.extra;
+            const juce::ScopedLock sl (lock);
+            askedIndex = why.isEmpty();
+            inIndex = before;
+        }
         const auto confirmed = juce::JSON::parse (confirmedFile());
         std::vector<Item> now;
         int dealt = 0;
@@ -248,8 +259,8 @@ namespace tonkori::llm
             const auto his = confirmed[juce::Identifier (name)];
             if (auto b = before.find (name); b != before.end())
             {
-                const auto e = juce::JSON::parse (b->second.extra);
-                auto item = itemFrom (b->second);
+                const auto e = juce::JSON::parse (b->second);
+                auto item = itemFrom ({ b->first, {}, b->second, 0 });
                 before.erase (b);
                 if (e["stamp"].toString() == stamp && (! his.isObject() || (item.program == his["program"].toString() && item.version == his["version"].toString()))) { now.push_back (item); continue; }
             }
@@ -282,12 +293,15 @@ namespace tonkori::llm
                 auto extra = std::make_unique<juce::DynamicObject>();
                 extra->setProperty ("stamp", stamp); extra->setProperty ("title", i.title); extra->setProperty ("author", i.author); extra->setProperty ("program", i.program); extra->setProperty ("version", i.version);
                 extra->setProperty ("confirmed", i.confirmed); extra->setProperty ("pages", i.pages); extra->setProperty ("pictures", i.pictures);
-                i.problem = reader.add (index(), name, i.label() + (i.author.isNotEmpty() ? ", " + i.author : juce::String()), juce::JSON::toString (juce::var (extra.release()), true), book.pieces);
+                const auto written = juce::JSON::toString (juce::var (extra.release()), true);
+                i.problem = reader.add (index(), name, i.label() + (i.author.isNotEmpty() ? ", " + i.author : juce::String()), written, book.pieces);
+                const juce::ScopedLock sl (lock);
+                if (i.problem.isEmpty()) inIndex[name] = written; else askedIndex = false;
             }
             else { const juce::ScopedLock sl (lock); unread[name] = f.getLastModificationTime().toMilliseconds(); }
             now.push_back (i);
         }
-        if (! stopped()) for (auto& [name, l] : before) { reader.remove (index(), name); ++dealt; }
+        if (! stopped()) for (auto& [name, l] : before) { reader.remove (index(), name); ++dealt; const juce::ScopedLock sl (lock); inIndex.erase (name); }
         if (problem != nullptr) *problem = why;
         const juce::ScopedLock sl (lock);
         if (! stopped() || known.empty()) known = std::move (now);
@@ -354,6 +368,7 @@ namespace tonkori::llm
         if (f.existsAsFile() && ! f.deleteFile()) return "It could not be removed: the drive would not allow it.";
         const auto why = reader.remove (index(), file);
         const juce::ScopedLock sl (lock);
+        inIndex.erase (file);
         known.erase (std::remove_if (known.begin(), known.end(), [&] (const Item& i) { return i.file == file; }), known.end());
         return why;
     }

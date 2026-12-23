@@ -278,6 +278,7 @@ namespace tonkori::ui
         void timerCallback() override
         {
             if (! isShowing()) return;
+            keeper->watch (true);
             seen = keeper->seen();
             double f = -1.0;
             const bool moving = (job != nullptr && ! job->done) || keeper->doing (f).isNotEmpty();

@@ -149,7 +149,8 @@ namespace tonkori::llm
             s.here = s.file.existsAsFile() && mine["sha256"].toString() == r.sha256;
             s.partly = net::partOf (s.file).existsAsFile();
             s.edition = r.edition;
-            s.needsIndex = s.here && ! (bool) mine["indexed"];
+            // its index is on this Mac: a drive that comes from another one has the file and the record, and no index here
+            s.needsIndex = s.here && (! (bool) mine["indexed"] || ! reader.indexes().contains (r.id));
         }
         s.bytes = s.here ? s.file.getSize() : 0;
         s.words = s.here ? (s.byHand ? "On the drive, put there by hand." : s.needsIndex ? "On the drive; not read in yet." : "On the drive.") : s.partly ? "Partly downloaded." : "Not on the drive.";

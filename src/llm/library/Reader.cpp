@@ -51,6 +51,20 @@ namespace tonkori::llm
         return a;
     }
 
+    /** The same, of a small shelf: an index found damaged is thrown away there and then, so that it is made again. */
+    Reader::Answer Reader::askIndex (const juce::String& index, const juce::String& path, const std::function<bool()>& cancelled, const juce::String& body, bool post)
+    {
+        auto a = ask (path, cancelled, body, post);
+        if (a.damagedIndex) forget (index);
+        return a;
+    }
+
+    void Reader::forget (const juce::String& index)
+    {
+        const auto dir = folders().index;
+        if (dir != juce::File() && index.isNotEmpty() && index.containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789-")) dir.getChildFile (index).deleteRecursively();
+    }
+
     static std::vector<Found> foundIn (const juce::var& json, const juce::String& shelf)
     {
         std::vector<Found> out;
@@ -81,7 +95,7 @@ namespace tonkori::llm
 
     std::vector<Found> Reader::find (const juce::String& index, const juce::String& words, int count, juce::String& problem, const std::function<bool()>& cancelled, const juce::String& onlyDoc)
     {
-        const auto a = ask ("/find?index=" + index + "&words=" + escaped (words) + "&count=" + juce::String (count) + (onlyDoc.isNotEmpty() ? "&doc=" + escaped (onlyDoc) : juce::String()), cancelled);
+        const auto a = askIndex (index, "/find?index=" + index + "&words=" + escaped (words) + "&count=" + juce::String (count) + (onlyDoc.isNotEmpty() ? "&doc=" + escaped (onlyDoc) : juce::String()), cancelled);
         problem = a.problem;
         auto out = foundIn (a.json, index);
         for (auto& f : out) f.index = index;
@@ -100,14 +114,14 @@ namespace tonkori::llm
 
     Reader::Run Reader::every (const juce::String& index, juce::uint32 after, int count, juce::String& problem)
     {
-        return runIn (ask ("/every?index=" + index + "&after=" + juce::String ((juce::int64) after) + "&count=" + juce::String (count)), index, problem);
+        return runIn (askIndex (index, "/every?index=" + index + "&after=" + juce::String ((juce::int64) after) + "&count=" + juce::String (count)), index, problem);
     }
 
     Reader::Run Reader::these (const juce::String& index, const std::vector<juce::uint32>& ids, juce::String& problem)
     {
         juce::StringArray s;
         for (auto i : ids) s.add (juce::String ((juce::int64) i));
-        return runIn (ask ("/these?index=" + index + "&ids=" + s.joinIntoString (",")), index, problem);
+        return runIn (askIndex (index, "/these?index=" + index + "&ids=" + s.joinIntoString (",")), index, problem);
     }
 
     juce::StringArray Reader::indexes() const
@@ -126,7 +140,7 @@ namespace tonkori::llm
     juce::String Reader::wholePage (const Found& f, juce::String& title, juce::String& problem)
     {
         const auto a = f.file.isNotEmpty() ? ask ("/page?file=" + escaped (f.file) + "&path=" + escaped (f.path))
-                                           : ask ("/leaf?index=" + f.index + "&doc=" + escaped (f.doc) + (f.page > 0 ? "&page=" + juce::String (f.page) : juce::String()));
+                                           : askIndex (f.index, "/leaf?index=" + f.index + "&doc=" + escaped (f.doc) + (f.page > 0 ? "&page=" + juce::String (f.page) : juce::String()));
         problem = a.problem;
         title = a.json["title"].toString();
         return a.json["text"].toString();
@@ -140,15 +154,15 @@ namespace tonkori::llm
             auto clean = [] (const juce::String& s) { return s.removeCharacters (juce::String::fromUTF8 ("\x1e\x1f")); };
             body << p.page << "\x1f" << clean (p.heading) << "\x1f" << clean (p.text) << "\x1e";
         }
-        return ask ("/add?index=" + index + "&doc=" + escaped (doc) + "&title=" + escaped (title) + "&extra=" + escaped (extra), {}, body, true).problem;
+        return askIndex (index, "/add?index=" + index + "&doc=" + escaped (doc) + "&title=" + escaped (title) + "&extra=" + escaped (extra), {}, body, true).problem;
     }
 
-    juce::String Reader::remove (const juce::String& index, const juce::String& doc) { return ask ("/remove?index=" + index + "&doc=" + escaped (doc), {}, {}, true).problem; }
+    juce::String Reader::remove (const juce::String& index, const juce::String& doc) { return askIndex (index, "/remove?index=" + index + "&doc=" + escaped (doc), {}, {}, true).problem; }
 
     std::vector<Reader::Listed> Reader::contents (const juce::String& index, juce::String& problem)
     {
         std::vector<Listed> out;
-        const auto a = ask ("/contents?index=" + index);
+        const auto a = askIndex (index, "/contents?index=" + index);
         problem = a.problem;
         if (auto* list = a.json["documents"].getArray())
             for (auto& d : *list) out.push_back ({ d["doc"].toString(), d["title"].toString(), d["extra"].toString(), (int) d["passages"] });
