@@ -2,6 +2,7 @@
 
 #include "Reading.h"
 #include "../LlmService.h"
+#include <set>
 
 /*  The two shelves that are the owner's own (docs/prompts/TONKORI-LLM.md, items 13 and 14).
 
@@ -17,28 +18,33 @@ namespace tonkori::llm
     struct ManualRow
     {
         juce::String program, kind, maker, page, how, licence;
+        juce::String release, asset;                                 // an open manual whose publisher gives a SHA-256: its releases, and its file's name there
         juce::StringArray names, apps, installed;                    // apps: its names in /Applications; installed: manuals it puts elsewhere
     };
-    const std::vector<ManualRow>& manualRows();
+    using ManualRows = std::vector<ManualRow>;
+    ManualRows parseManuals (const juce::String& json);
+    const ManualRows& manualRows();
 
     /** The program a question names, or nothing. An ordinary word that is also a program ("live", "reason") counts only when it
         is written as a name. */
-    juce::String programIn (const juce::String& question, const std::vector<ManualRow>& = manualRows());
+    juce::String programIn (const juce::String& question, const ManualRows& = manualRows());
     /** Other names for what a search is about, from Tonkori's own table; at most `most`. */
     juce::StringArray otherNames (const juce::String& words, int most = 6);
 
     struct ManualIs { juce::String program, version; };
     /** Which program's manual this is, and of which version, from its title, its file's name and its first pages. */
-    ManualIs recogniseManual (const juce::String& title, const juce::String& fileName, const juce::String& firstPages);
+    ManualIs recogniseManual (const juce::String& title, const juce::String& fileName, const juce::String& firstPages, const ManualRows& = manualRows());
     /** True when the program on the Mac is newer than its manual, as far as the manual says: 12.3 is newer than 12.2, and not than 12. */
     bool isNewer (const juce::String& program, const juce::String& manual);
 
     struct Installed { juce::String program, version; juce::File app; };
     /** The programs of the table that are on this Mac. */
-    std::vector<Installed> installedPrograms (const juce::Array<juce::File>& folders);
+    std::vector<Installed> installedPrograms (const juce::Array<juce::File>& folders, const ManualRows& = manualRows());
+    /** "This is the manual of Live 11; this Mac has 12.2.", or nothing. */
+    juce::String olderManualWords (const juce::String& program, const juce::String& manual, const std::vector<Installed>&);
     struct Carried { juce::String program; juce::File file; };
     /** The manuals they brought with them. */
-    std::vector<Carried> carriedManuals (const std::vector<Installed>&, const std::vector<ManualRow>& = manualRows());
+    std::vector<Carried> carriedManuals (const std::vector<Installed>&, const ManualRows& = manualRows());
 
     /** One of the two folders, and its index. */
     class BookFolder
@@ -50,7 +56,7 @@ namespace tonkori::llm
             std::function<juce::File()> library;                     // the drive's library folder
             std::function<bool()> wait;                              // true while the session needs the drive
         };
-        BookFolder (Kind k, Reader& r, Hooks h) : kind (k), reader (r), hooks (std::move (h)) {}
+        BookFolder (Kind k, Reader& r, Hooks h, ManualRows table = manualRows()) : kind (k), reader (r), hooks (std::move (h)), rows (std::move (table)) {}
 
         juce::String index() const { return kind == Kind::yours ? "yours" : "manuals"; }
         juce::File folder() const { const auto l = hooks.library(); return l == juce::File() ? l : l.getChildFile (index()); }
@@ -72,6 +78,8 @@ namespace tonkori::llm
         /** Copies a file into the folder (it is read at the next scan). Empty, or why not. */
         juce::String add (const juce::File&);
         juce::String remove (const juce::String& file);
+        /** The newest edition of an open manual, checked against its publisher's SHA-256; the one before it goes when it is whole. */
+        juce::String download (const ManualRow&, const Cancelled&, const Say&, bool* already = nullptr);
         /** He puts a manual's program and version right. */
         juce::String confirm (const juce::String& file, const juce::String& program, const juce::String& version);
 
@@ -79,8 +87,10 @@ namespace tonkori::llm
         const Kind kind;
         Reader& reader;
         Hooks hooks;
+        const ManualRows rows;
         mutable juce::CriticalSection lock;
         std::vector<Item> known;
+        std::set<juce::String> copied;                               // put there by add(): whole, however new
         std::map<juce::String, juce::int64> unread;                  // files that could not be read, by when they were changed
 
         static Item itemFrom (const Reader::Listed&);

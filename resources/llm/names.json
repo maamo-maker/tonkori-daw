@@ -1,6 +1,6 @@
 {
   "kind": "Tonkori LLM names",
-  "about": "What different programs call the same thing, in Tonkori's own words. It widens a search: it is never shown as a fact. The first word of a row is only its label.",
+  "about": "What different programs call the same thing, in Tonkori's own words. It widens a search: it is never shown as a fact. The first entry of a row is only its label.",
   "names": [
     ["takes on one track", "playlist", "playlists", "comp", "comping", "take folder", "take lane", "lanes", "swipe comping", "track version", "take system", "version playlist"],
     ["stretching to the tempo", "elastic audio", "elastic time", "warp", "warping", "warp marker", "flex time", "flex", "audiowarp", "time stretch", "stretch marker", "zplane", "retime"],

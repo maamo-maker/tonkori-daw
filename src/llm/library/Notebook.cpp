@@ -44,9 +44,8 @@ namespace tonkori::llm
                 Note n;
                 if (e.getFile().getFileName() == "removed.txt" || e.getFile().getSize() > 1000000 || ! Note::fromText (e.getFile().loadFileAsString(), n)) continue;
                 n.id = e.getFile().getFileNameWithoutExtension();
-                // opened and changed in another program: the file's own date says so
-                const auto touched = e.getFile().getLastModificationTime();
-                if (e.getFile().loadFileAsString() != n.asText() && touched > n.changed) n.changed = touched;
+                // changed in another program: a file written here carries the note's own date (write), so a later one says so
+                if (const auto touched = e.getFile().getLastModificationTime(); touched > n.changed + juce::RelativeTime::seconds (5)) n.changed = touched;
                 out[n.id] = n;
             }
         return out;
@@ -74,8 +73,11 @@ namespace tonkori::llm
         for (auto& p : places())
         {
             p.createDirectory();
-            juce::TemporaryFile t (p.getChildFile (n.id + ".txt"));
-            once = (t.getFile().replaceWithText (n.asText(), false, false, "\n") && t.overwriteTargetFileWithTemporary()) || once;
+            const auto to = p.getChildFile (n.id + ".txt");
+            juce::TemporaryFile t (to);
+            if (! t.getFile().replaceWithText (n.asText(), false, false, "\n") || ! t.overwriteTargetFileWithTemporary()) continue;
+            to.setLastModificationTime (n.changed);
+            once = true;
         }
         return once ? juce::String() : juce::String ("The note could not be written down: neither the drive nor this Mac's disk would take it.");
     }
@@ -182,8 +184,8 @@ namespace tonkori::llm
             const double share = asked.empty() ? 0.0 : hits / (double) asked.size();
             const double same = questionSize == 0 ? 0.0 : inQuestion / (double) juce::jmax (questionSize, asked.size());
             double score = juce::jmax (share, same);
-            // one word in common is a subject, not a question: "Boléro" alone does not bring every note on Ravel
-            bool good = hits >= 2 ? share >= 0.5 || same >= 0.5 : hits == 1 && asked.size() <= 2;
+            // one word in common is a subject, not a question: "the range of the snare" does not bring the snare's chain
+            bool good = hits >= 2 ? share >= 0.5 || same >= 0.5 : hits == 1 && asked.size() == 1 && (same >= 0.5 || (n.question.isEmpty() && n.words.length() < 60));
             if (alike) { const double a = alike (n.question + "\n" + n.words); if (a >= 0.62) { good = true; score = juce::jmax (score, a); } else if (a < 0.35) good = good && share > 0.8; }
             if (good) found.push_back ({ score, n });
         }

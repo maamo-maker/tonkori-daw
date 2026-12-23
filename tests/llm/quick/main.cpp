@@ -24,15 +24,27 @@ int main (int argc, char* argv[])
     const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tonkori-llm-test");
     dir.deleteRecursively();
     dir.createDirectory();
+    // "only=207": that group alone
+    juce::String only;
+    for (auto& a : args) if (a.startsWith ("only=")) only = a.fromFirstOccurrenceOf ("=", false, false);
+    auto wanted = [&only] (const char* g) { return only.isEmpty() || only == g; };
+    if (wanted ("214")) {
     std::cout << "[214] the helper and the transport" << std::endl;
     llmtest::helperTests (dir);
     llmtest::engineTests (dir);
+    }
+    if (wanted ("215")) {
     std::cout << "[215] answers in Local, the models, the session first, Check This Mac" << std::endl;
     llmtest::localTests (dir);
+    }
+    if (wanted ("216")) {
     std::cout << "[216] Unplugged: one gate, the switch, downloads that resume" << std::endl;
     gatetest::tests (dir);
+    }
+    if (wanted ("207")) {
     std::cout << "[207] The library: the reader, the shelves, the owner's own books, the manuals, the notebook, an answer that looks first" << std::endl;
     librarytest::tests (dir);
+    }
     std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;
     dir.deleteRecursively();
     return failures == 0 ? 0 : 1;

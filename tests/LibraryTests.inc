@@ -11,6 +11,8 @@
 #include "llm/library/Reader.h"
 #include "llm/library/Reading.h"
 #include "llm/library/Shelves.h"
+#include "llm/library/Books.h"
+#include "llm/library/Notebook.h"
 #include "llm/library/PlainText.h"
 #include "llm/library/FactCheck.h"
 #include "net/Fetch.h"
@@ -321,6 +323,206 @@ namespace librarytest
         check (st.here && st.byHand && st.edition == "September 2026", "Shelves: a file fetched on another computer and put there by hand is used, and marked so (" + st.words + ")");
     }
 
+    /** Items 13 and 14: the two shelves that are the owner's. */
+    inline void bookFolderTests (const juce::File& dir)
+    {
+        // the table that is in the app
+        const auto& table = llm::manualRows();
+        int links = 0; juce::StringArray programs, twice;
+        for (auto& r : table) { links += r.page.startsWith ("http") ? 1 : 0; if (programs.contains (r.program)) twice.add (r.program); programs.add (r.program); if (r.how.isEmpty() || r.maker.isEmpty()) twice.add (r.program + "?"); }
+        check (table.size() >= 48 && links >= 44 && twice.isEmpty(), "Manuals: " + juce::String ((int) table.size()) + " programs on the list, " + juce::String (links) + " with their maker's page " + twice.joinIntoString (", "));
+        auto names = [] (const char* q) { return llm::programIn (juce::String::fromUTF8 (q)); };
+        check (names ("How do I warp a clip in Ableton Live?") == "Ableton Live" && names ("In Live, how do I warp?") == "Ableton Live" && names ("How do I play live with a click?").isEmpty() && names ("What is the reason for the logic of this mix?").isEmpty()
+               && names ("Where are track versions in Cubase Pro?") == "Cubase" && names ("how do I comp in pro tools") == "Pro Tools" && names ("Comment faire un bounce dans Logic Pro ?") == "Logic Pro" && names ("What does the Color page in Resolve do?") == "DaVinci Resolve"
+               && names ("the max level of a vital serum").isEmpty(), "Manuals: a question's program is seen, and an ordinary word is not one");
+        const auto others = llm::otherNames ("warp a clip in Ableton Live");
+        check (others.contains ("elastic audio") && others.contains ("flex time") && ! others.contains ("warp") && others.size() <= 6 && llm::otherNames ("harmon mute").isEmpty(), "Manuals: the same thing under its other names (" + others.joinIntoString (", ") + ")");
+        auto is = [] (const char* t, const char* f, const char* p) { const auto m = llm::recogniseManual (t, f, p); return m.program + "|" + m.version; };
+        check (is ("Ableton Reference Manual Version 12", "live12-manual-en", "") == "Ableton Live|12" && is ("", "ReaperUserGuide786c", "REAPER User Guide\nVersion 7.86") == "REAPER|7.86" && is ("Pro Tools Reference Guide", "Pro_Tools_Reference_Guide", "Pro Tools\u00ae Reference Guide Version 2026.10") == "Pro Tools|2026.10"
+               && is ("Some Other Book", "book", "Nothing here") == "|", "Manuals: the program and its version from the title, the file's name and the first pages (" + is ("Ableton Reference Manual Version 12", "live12-manual-en", "") + ", " + is ("", "ReaperUserGuide786c", "REAPER User Guide\nVersion 7.86") + ")");
+        check (llm::isNewer ("12.3", "12.2") && ! llm::isNewer ("12.3", "12") && llm::isNewer ("13", "12.9") && ! llm::isNewer ("12.1", "12.2") && ! llm::isNewer ("", "9") && llm::isNewer ("2026.10", "2025.6"), "Manuals: newer, as far as the manual says");
+
+        Room r (dir.getChildFile ("folders"));
+        const auto invented = llm::parseManuals ("{\"manuals\":[{\"program\":\"Alder Studio\",\"names\":[\"alder\"],\"maker\":\"A\",\"how\":\"PDF\",\"apps\":[\"Alder Studio\"]},{\"program\":\"Birch Live\",\"names\":[\"birch\"],\"maker\":\"B\",\"how\":\"PDF\",\"apps\":[\"Birch Live\"]},"
+                                                 "{\"program\":\"Cedar Cut\",\"names\":[\"cedar\"],\"maker\":\"C\",\"how\":\"PDF\",\"apps\":[\"Cedar Cut\"]},{\"program\":\"Dogwood\",\"names\":[],\"maker\":\"D\",\"how\":\"none\",\"apps\":[\"Dogwood\"]}]}");
+        llm::BookFolder::Hooks h;
+        h.library = [&r] { return r.library(); };
+        llm::BookFolder yours (llm::BookFolder::Kind::yours, *r.reader, h), manuals (llm::BookFolder::Kind::manuals, *r.reader, h, invented);
+        juce::String why;
+        for (auto* n : { "a-book.pdf", "a-novel.epub", "a-note.txt", "a-page.html", "a-song.musicxml", "a-tune.mid" }) why << yours.add (book (n));
+        check (why.isEmpty() && yours.scan ({}, {}) == 6 && yours.items().size() == 6 && yours.scan ({}, {}) == 0, "Yours: six kinds added, read once, and left alone after that " + why);
+        for (auto& i : yours.items()) if (i.problem.isNotEmpty()) check (false, "Yours: " + i.file + ": " + i.problem);
+        auto page = [&] (const char* index, const char* words) { const auto f = r.reader->find (index, juce::String::fromUTF8 (words), 3, why); return f.empty() ? juce::String ("nothing ") + why : f[0].doc + " p" + juce::String (f[0].page); };
+        const juce::String each = page ("yours", "how do I voice four horns") + "; " + page ("yours", "an octave under the violoncelles, une octave sous les violoncelles") + "; " + page ("yours", "where does the kick sit") + "; " + page ("yours", "snare gate hold") + "; " + page ("yours", "winter tide falls slowly") + "; " + page ("yours", "bassoon notes");
+        check (each == "a-book.pdf p3; a-novel.epub p17; a-note.txt p0; a-page.html p0; a-song.musicxml p0; a-tune.mid p0" || each.replace ("p1", "p0") == "a-book.pdf p3; a-novel.epub p07; a-note.txt p0; a-page.html p0; a-song.musicxml p0; a-tune.mid p0", "Yours: each found by a question, a book with its own page number (" + each + ")");
+        check (r.library().getChildFile ("yours/a-book.pdf").existsAsFile() && book ("a-book.pdf").existsAsFile(), "Yours: the copy is on the drive, and his own file is where it was");
+        {
+            // any words together: two that meet in one passage once stopped the reader (a fault in the search library)
+            const juce::StringArray w { "winter", "tide", "falls", "slowly", "voice", "horns", "bassoon", "notes", "hold", "kick", "octave", "violoncelles", "bar", "major", "gate", "Hz" };
+            juce::Random rnd (5);
+            int stopped = 0, answered = 0;
+            for (int i = 0; i < 300; ++i)
+            {
+                juce::StringArray q;
+                for (int k = 2 + rnd.nextInt (5); --k >= 0;) q.add (w[rnd.nextInt (w.size())]);
+                answered += r.reader->find ("yours", q.joinIntoString (" "), 1 + rnd.nextInt (9), why).empty() ? 0 : 1;
+                stopped += why.contains ("stopped unexpectedly") ? 1 : 0;
+            }
+            check (stopped == 0 && answered == 300, "Yours: 300 questions of words thrown together, " + juce::String (answered) + " answered, and the reader never stopped (" + juce::String (stopped) + ")");
+        }
+        why = yours.remove ("a-book.pdf");
+        check (why.isEmpty() && page ("yours", "voice four horns") != "a-book.pdf p3" && ! r.library().getChildFile ("yours/a-book.pdf").exists(), "Yours: removed, it is found no more");
+        r.library().getChildFile ("yours/a-note.txt").deleteFile();
+        check (yours.scan ({}, {}) == 1 && page ("yours", "where does the kick sit") != "a-note.txt p0", "Yours: taken out of the folder in the Finder, it is found no more either");
+        r.library().getChildFile ("yours/a-page.html").replaceWithText ("<html><title>Gates</title><body><p>Set the release to 240 ms for the big plate.</p></body></html>");
+        r.library().getChildFile ("yours/a-page.html").setLastModificationTime (juce::Time::getCurrentTime() + juce::RelativeTime::seconds (5));
+        bool old = false;
+        const int again = yours.scan ({}, {});
+        for (auto& x : r.reader->find ("yours", "snare hold 90 ms", 9, why)) old = old || x.text.contains ("90 ms");
+        check (again == 1 && ! old && page ("yours", "release of the big plate").startsWith ("a-page.html"), "Yours: changed in its folder, it is read again");
+        check (yours.add (dir.getChildFile ("x.wav")).contains ("does not read"), "Yours: a file of a kind it does not read is refused in a sentence");
+
+        // the manuals: three programs that use one word for three things
+        manuals.scan ({}, {});
+        check (r.library().getChildFile ("manuals").isDirectory(), "Manuals: their folder is on the drive, ready for what he saves");
+        for (auto* n : { "Alder Studio 12.2 Reference.pdf", "Birch Live 9.pdf", "cedar.pdf" }) book (n).copyFileTo (r.library().getChildFile ("manuals").getChildFile (n));
+        manuals.scan ({}, {});
+        juce::StringArray labels; for (auto& i : manuals.items()) labels.add (i.label());
+        check (labels.joinIntoString ("; ") == "Alder Studio 12.2; Birch Live 9; Cedar Cut 21.1", "Manuals: saved into the folder, read, their programs and versions known (" + labels.joinIntoString ("; ") + ")");
+        why = manuals.confirm ("cedar.pdf", "Cedar Cut", "21.2");
+        manuals.scan ({}, {});
+        check (why.isEmpty() && manuals.item ("cedar.pdf").label() == "Cedar Cut 21.2" && manuals.item ("cedar.pdf").confirmed && ! manuals.item ("Birch Live 9.pdf").confirmed, "Manuals: he puts a version right, and it stays right");
+        const auto f = r.reader->find ("manuals", "playlist", 5, why);
+        check (f.size() >= 3, "Manuals: one word in three manuals (" + said (f) + ")");
+        // a file still being saved
+        const auto e = data (book ("a-book.pdf"));
+        const auto late = r.library().getChildFile ("manuals/Dogwood 3 Guide.pdf");
+        late.replaceWithData (e.getData(), e.getSize() / 2);
+        manuals.scan ({}, {});
+        const auto during = manuals.item ("Dogwood 3 Guide.pdf").problem;
+        late.replaceWithData (e.getData(), e.getSize());
+        manuals.scan ({}, {});
+        check (during == "Still being saved." && manuals.item ("Dogwood 3 Guide.pdf").problem.isEmpty() && manuals.item ("Dogwood 3 Guide.pdf").label() == "Dogwood 3", "Manuals: a file half saved is waited for, then read (" + manuals.item ("Dogwood 3 Guide.pdf").label() + ")");
+
+        // an open manual, downloaded: a zip of web pages, with its publisher's SHA-256
+        {
+            Publisher p;
+            juce::MemoryBlock zip, zip2;
+            for (auto* z : { &zip, &zip2 })
+            {
+                juce::ZipFile::Builder b;
+                const juce::String words = z == &zip ? "Set the noise floor with the profile of 0.5 s." : "Set the noise floor with the profile of 0.8 s.";
+                const juce::String one = "<html><title>Noise Reduction</title><body><p>" + words + "</p></body></html>", two = "<html><title>Labels</title><body><p>A label marks a place.</p></body></html>";
+                b.addEntry (new juce::MemoryInputStream (one.toRawUTF8(), one.getNumBytesAsUTF8(), true), 6, "manual/noise.html", {});
+                b.addEntry (new juce::MemoryInputStream (two.toRawUTF8(), two.getNumBytesAsUTF8(), true), 6, "manual/labels.html", {});
+                juce::MemoryOutputStream o (*z, false);
+                b.writeToStream (o, nullptr);
+            }
+            const auto list = [&] (const char* v, const juce::MemoryBlock& b, const juce::String& digest)
+            {
+                const juce::String at = "https://github.com/elm/elm-manual/releases/download/v" + juce::String (v) + "/elm-manual-" + v + ".zip";
+                p.there[at] = b;
+                p.put ("https://api.github.com/repos/elm/elm-manual/releases/latest", "{\"assets\":[{\"name\":\"elm-manual-" + juce::String (v) + ".tar.gz\",\"size\":1},{\"name\":\"elm-manual-" + v + ".zip\",\"size\":" + juce::String ((int) b.getSize()) + ",\"digest\":\"" + digest + "\",\"browser_download_url\":\"" + at + "\"}]}");
+            };
+            const auto elms = llm::parseManuals ("{\"manuals\":[{\"program\":\"Elm\",\"names\":[],\"maker\":\"E\",\"how\":\"open\",\"release\":\"elm/elm-manual\",\"asset\":\"elm-manual-\"}]}");
+            Room er (dir.getChildFile ("elm"));
+            auto eh = h; eh.library = [&er] { return er.library(); };
+            llm::BookFolder em (llm::BookFolder::Kind::manuals, *er.reader, eh, elms);
+            p.install();
+            list ("3.1", zip, "sha256:" + juce::SHA256 (zip).toHexString());
+            why = em.download (elms[0], {}, {});
+            em.scan ({}, {});
+            auto g = er.reader->find ("manuals", "noise floor profile", 2, why);
+            check (why.isEmpty() && em.items().size() == 1 && em.items()[0].label() == "Elm 3.1" && ! g.empty() && g[0].text.contains ("0.5 s") && g[0].heading == "Noise Reduction", "Manuals: an open one downloads like a shelf, a zip of its pages, and is read (" + (em.items().empty() ? juce::String() : em.items()[0].label()) + ") " + why);
+            list ("3.2", zip2, "sha256:" + juce::SHA256 (zip).toHexString());
+            why = em.download (elms[0], {}, {});
+            em.scan ({}, {});
+            check (why.contains ("was not downloaded") && em.items().size() == 1 && em.items()[0].version == "3.1", "Manuals: a wrong file is thrown away, and the one before it kept (" + why + ")");
+            list ("3.2", zip2, "sha256:" + juce::SHA256 (zip2).toHexString());
+            why = em.download (elms[0], {}, {});
+            em.scan ({}, {});
+            juce::String none;
+            g = er.reader->find ("manuals", "noise floor profile", 2, none);
+            check (why.isEmpty() && em.items().size() == 1 && em.items()[0].version == "3.2" && g.size() == 1 && g[0].text.contains ("0.8 s"), "Manuals: a newer one takes its place once it is whole " + why);
+        }
+
+        // the programs on the Mac, and what they carry
+        const auto apps = dir.getChildFile ("Applications");
+        auto app = [&] (const char* name, const char* version)
+        {
+            const auto a = apps.getChildFile (name);
+            a.getChildFile ("Contents/Resources").createDirectory();
+            a.getChildFile ("Contents/Info.plist").replaceWithText ("<?xml version=\"1.0\"?><plist><dict><key>CFBundleShortVersionString</key>\n<string>" + juce::String (version) + "</string></dict></plist>");
+            return a;
+        };
+        app ("Alder Studio 11.app", "11.4"); app ("Alder Studio 12.app", "12.5 (2026-12-01)"); app ("Birch Live 9 Suite.app", "9.7"); app ("Alder Studio Installer.app", "99");
+        app ("Cedar Cut/Cedar Cut.app", "21.0");
+        book ("cedar.pdf").copyFileTo (apps.getChildFile ("Cedar Cut/Documents/Cedar Cut Manual.pdf"));
+        apps.getChildFile ("Cedar Cut/Documents").createDirectory();
+        book ("cedar.pdf").copyFileTo (apps.getChildFile ("Cedar Cut/Documents/Cedar Cut Manual.pdf"));
+        book ("a-book.pdf").copyFileTo (apps.getChildFile ("Alder Studio 12.app/Contents/Resources/Alder Reference Guide.pdf"));
+        const auto here = llm::installedPrograms ({ apps }, invented);
+        juce::StringArray ver; for (auto& i : here) ver.add (i.program + " " + i.version);
+        check (ver.joinIntoString ("; ") == "Alder Studio 12.5; Birch Live 9.7; Cedar Cut 21.0", "Manuals: the programs on this Mac, the newest of each (" + ver.joinIntoString ("; ") + ")");
+        check (llm::olderManualWords ("Alder Studio", "12.2", here) == "This manual is for Alder Studio 12.2; this Mac has 12.5." && llm::olderManualWords ("Birch Live", "9", here).isEmpty() && llm::olderManualWords ("Cedar Cut", "21.2", here).isEmpty(), "Manuals: one older than its program is pointed out");
+        const auto carried = llm::carriedManuals (here, invented);
+        juce::StringArray c; for (auto& x : carried) c.add (x.program + ": " + x.file.getFileName());
+        check (c.joinIntoString ("; ") == "Alder Studio: Alder Reference Guide.pdf; Cedar Cut: Cedar Cut Manual.pdf", "Manuals: what the programs brought with them (" + c.joinIntoString ("; ") + ")");
+
+        // the drive goes away and comes back
+        const auto away = r.base.getChildFile ("away");
+        r.drive.moveFileTo (away);
+        const int dealt = manuals.scan ({}, {});
+        check (dealt == 0 && manuals.items().size() == 4 && ! r.drive.exists(), "Manuals: with the drive away nothing is forgotten, and nothing is made in its place");
+        away.moveFileTo (r.drive);
+        check (manuals.scan ({}, {}) == 0 && manuals.items().size() == 4, "Manuals: back again, nothing is read twice");
+    }
+
+    /** Item 15: the notebook. */
+    inline void notebookTests (const juce::File& dir)
+    {
+        const auto drive = dir.getChildFile ("drive"), mac = dir.getChildFile ("mac/notebook");
+        drive.createDirectory();
+        juce::Time t (2026, 11, 23, 9, 0, 0);
+        llm::Notebook n ([&] { return drive; }, mac);
+        n.clock = [&t] { t += juce::RelativeTime::minutes (1); return t; };
+        llm::Note made;
+        auto why = n.add ("Who engineered the first Tonkori record?", "Ana, not Paul. Paul mixed it.", true, &made);
+        why << n.add ("", "My snare chain is the short plate at 1.2 s, then the bus.", false);
+        check (why.isEmpty() && n.all().size() == 2 && mac.getNumberOfChildFiles (juce::File::findFiles, "*.txt") == 2 && drive.getChildFile ("notebook").getNumberOfChildFiles (juce::File::findFiles, "*.txt") == 2 && made.date() == "23 December", "Notebook: one plain file a note, on the drive and on the Mac (" + made.id + ") " + why);
+        check (mac.getChildFile (made.id + ".txt").loadFileAsString().contains ("Question: Who engineered the first Tonkori record?\n\nAna, not Paul."), "Notebook: a note opens in any program, with its date and its question");
+        auto best = [&] (const char* q) { const auto f = n.forQuestion (juce::String::fromUTF8 (q)); return f.empty() ? juce::String ("none") : f[0].words.substring (0, 12); };
+        check (best ("Who engineered the first Tonkori record?") == "Ana, not Pau" && best ("the first record of Tonkori: who was its engineer?") == "Ana, not Pau" && best ("What is my snare chain?") == "My snare cha", "Notebook: found by the same question, by its words in another order, and by what a note says");
+        check (best ("What is the range of the snare?") == "none" && best ("Who recorded Kind of Blue?") == "none" && best ("What is a record?") == "none", "Notebook: a note that only shares a word is left out (" + best ("What is the range of the snare?") + ", " + best ("Who recorded Kind of Blue?") + ", " + best ("What is a record?") + ")");
+        const auto alike = [] (const juce::String& note) { return note.contains ("engineered") ? 0.8 : 0.1; };
+        const auto other = n.forQuestion ("Qui tenait la console pour le premier disque ?", 3, alike);
+        check (other.size() == 1 && other[0].correction, "Notebook: and by its meaning, in another language, when the search model is there");
+        check (n.all ("snare bus").size() == 1 && n.all ("snare paul").empty(), "Notebook: his page searches them");
+
+        // the drive away: what is done then holds when it returns
+        const auto away = dir.getChildFile ("away");
+        drive.moveFileTo (away);
+        why = n.change (made.id, "Ana engineered it. Paul mixed it.");
+        why << n.add ("What tuning do we use?", "A at 442.", false);
+        const auto snare = n.all ("snare")[0].id;
+        why << n.remove (snare);
+        check (why.isEmpty() && n.all().size() == 2 && ! drive.exists(), "Notebook: it works with the drive away, and makes nothing in its place " + why);
+        away.moveFileTo (drive);
+        check (n.agree() && ! n.agree(), "Notebook: the two places agree once the drive is back");
+        juce::StringArray a, b;
+        for (auto& f : mac.findChildFiles (juce::File::findFiles, false, "*.txt")) a.add (f.getFileName() + f.loadFileAsString());
+        for (auto& f : drive.getChildFile ("notebook").findChildFiles (juce::File::findFiles, false, "*.txt")) b.add (f.getFileName() + f.loadFileAsString());
+        a.sort (false); b.sort (false);
+        check (a == b && a.size() == 3 && a.joinIntoString ("").contains ("Ana engineered it") && ! a.joinIntoString ("").contains ("short plate"), "Notebook: with the later words, the new note, and without the removed one (" + juce::String (a.size()) + " files)");
+        // and the other way: changed on the drive, by another Mac or by hand
+        const auto onDrive = drive.getChildFile ("notebook").getChildFile (made.id + ".txt");
+        onDrive.replaceWithText (onDrive.loadFileAsString().replace ("Paul mixed it.", "Paul mixed it in May."), false, false, "\n");
+        onDrive.setLastModificationTime (juce::Time (2027, 0, 2, 9, 0, 0));
+        n.agree();
+        check (n.all ("may").size() == 1, "Notebook: a note changed by hand on the drive is changed on the Mac");
+        check (n.change (made.id, "  ").contains ("choose Remove") && n.change ("nothing", "x").contains ("not there"), "Notebook: an empty change is not a removal");
+    }
+
     inline void tests (const juce::File& base)
     {
         const auto dir = base.getChildFile ("library");
@@ -331,5 +533,7 @@ namespace librarytest
         readerTests (dir);
         readingTests (dir.getChildFile ("reading"));
         shelfTests (dir);
+        bookFolderTests (dir.getChildFile ("books"));
+        notebookTests (dir.getChildFile ("notes"));
     }
 }

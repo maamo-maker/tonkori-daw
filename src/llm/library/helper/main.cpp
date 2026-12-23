@@ -414,7 +414,9 @@ namespace
         const Xapian::Stem en ("en"), fr ("fr");
         for (auto& w : text::words (asked))
             if (! text::isSmallWord (w.folded))
-                any.push_back (Xapian::Query (Xapian::Query::OP_MAX, Xapian::Query ("XE" + en (w.folded)), Xapian::Query ("XF" + fr (w.folded))));
+                // one word, whichever language's ending it lost. (Not OP_MAX: under an OR it reads through a null pointer in 1.4.33
+                // once one side of the OR runs out, MaxPostList::recalc_maxweight; the group's test asks 300 questions that did.)
+                any.push_back (Xapian::Query (Xapian::Query::OP_SYNONYM, Xapian::Query ("XE" + en (w.folded)), Xapian::Query ("XF" + fr (w.folded))));
         std::ostringstream s;
         s << "{\"ok\":true,\"found\":[";
         if (! any.empty())

@@ -9,7 +9,7 @@ namespace tonkori::llm
 {
     static bool stopped (const ReadingOptions& o) { return o.cancelled && o.cancelled(); }
 
-    bool canRead (const juce::File& f) { return f.hasFileExtension ("pdf;epub;txt;md;html;htm;xhtml;musicxml;xml;mxl;mid;midi"); }
+    bool canRead (const juce::File& f) { return f.hasFileExtension ("pdf;epub;txt;md;html;htm;xhtml;musicxml;xml;mxl;mid;midi;zip"); }
 
     bool isWhole (const juce::File& f)
     {
@@ -24,7 +24,7 @@ namespace tonkori::llm
             in.setPosition (juce::jmax ((juce::int64) 0, f.getSize() - 2048));
             return in.readEntireStreamAsString().contains ("%%EOF");
         }
-        if (f.hasFileExtension ("epub;mxl")) return juce::ZipFile (f).getNumEntries() > 0;         // its table is at its end
+        if (f.hasFileExtension ("epub;mxl;zip")) return juce::ZipFile (f).getNumEntries() > 0;         // its table is at its end
         if (f.hasFileExtension ("html;htm;xhtml"))
         {
             in.setPosition (juce::jmax ((juce::int64) 0, f.getSize() - 4096));
@@ -320,6 +320,40 @@ namespace tonkori::llm
         return {};
     }
 
+    Book readZip (const juce::File& f, const ReadingOptions& o)
+    {
+        Book b;
+        b.title = f.getFileNameWithoutExtension();
+        juce::ZipFile z (f);
+        juce::StringArray pages;
+        for (int i = 0; i < z.getNumEntries(); ++i)
+        {
+            const auto name = z.getEntry (i)->filename;
+            if (name.endsWithIgnoreCase (".epub"))
+            {
+                juce::TemporaryFile t (".epub");
+                {
+                    std::unique_ptr<juce::InputStream> in (z.createStreamForEntry (i));
+                    juce::FileOutputStream out (t.getFile());
+                    if (in == nullptr || out.failedToOpen() || out.writeFromInputStream (*in, -1) != z.getEntry (i)->uncompressedSize) { b.problem = "It could not be unpacked: it is damaged, or there is no room."; return b; }
+                }
+                return readEpub (t.getFile(), o);
+            }
+            if (name.endsWithIgnoreCase (".html") || name.endsWithIgnoreCase (".htm")) pages.add (name);
+        }
+        pages.sortNatural();
+        for (int i = 0; i < pages.size(); ++i)
+        {
+            if (stopped (o)) { b.problem = "cancelled"; return b; }
+            if (o.step) o.step (i + 1, pages.size());
+            const auto one = readWebPage (zipText (z, pages[i]), pages[i].fromLastOccurrenceOf ("/", false, false).upToLastOccurrenceOf (".", false, false));
+            // a page's own title stands over each of its parts: "Noise Reduction: Settings"
+            for (auto p : one.pieces) { p.heading = p.heading.isEmpty() || p.heading == one.title ? one.title : one.title + ": " + p.heading; b.pieces.push_back (std::move (p)); }
+        }
+        if (b.pieces.empty()) b.problem = pages.isEmpty() ? "There is no EPUB and no web page in it." : "There is no text in it.";
+        return b;
+    }
+
     Book readBook (const juce::File& f, const ReadingOptions& o)
     {
         Book b;
@@ -327,6 +361,7 @@ namespace tonkori::llm
         if (! f.existsAsFile()) { b.problem = "It is not there any more."; return b; }
         if (f.hasFileExtension ("pdf")) b = readPdf (f, o);
         else if (f.hasFileExtension ("epub")) b = readEpub (f, o);
+        else if (f.hasFileExtension ("zip")) b = readZip (f, o);
         else if (f.hasFileExtension ("mid;midi")) b = readMidi (f);
         else
         {

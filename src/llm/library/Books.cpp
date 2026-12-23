@@ -1,22 +1,25 @@
 #include "Books.h"
 #include "PlainText.h"
+#include "../../net/Fetch.h"
 #include <TonkoriLlmData.h>
 
 namespace tonkori::llm
 {
     static juce::StringArray strings (const juce::var& v) { juce::StringArray s; if (auto* a = v.getArray()) for (auto& x : *a) s.add (x.toString()); return s; }
 
-    const std::vector<ManualRow>& manualRows()
+    ManualRows parseManuals (const juce::String& json)
     {
-        static const auto rows = []
-        {
-            std::vector<ManualRow> out;
-            const auto root = juce::JSON::parse (juce::String::fromUTF8 (TonkoriLlmData::manuals_json, TonkoriLlmData::manuals_jsonSize));
-            if (auto* list = root["manuals"].getArray())
-                for (auto& m : *list)
-                    out.push_back ({ m["program"].toString(), m["kind"].toString(), m["maker"].toString(), m["page"].toString(), m["how"].toString(), m["licence"].toString(), strings (m["names"]), strings (m["apps"]), strings (m["installed"]) });
-            return out;
-        }();
+        ManualRows out;
+        const auto root = juce::JSON::parse (json);
+        if (auto* list = root["manuals"].getArray())
+            for (auto& m : *list)
+                out.push_back ({ m["program"].toString(), m["kind"].toString(), m["maker"].toString(), m["page"].toString(), m["how"].toString(), m["licence"].toString(), m["release"].toString(), m["asset"].toString(), strings (m["names"]), strings (m["apps"]), strings (m["installed"]) });
+        return out;
+    }
+
+    const ManualRows& manualRows()
+    {
+        static const auto rows = parseManuals (juce::String::fromUTF8 (TonkoriLlmData::manuals_json, TonkoriLlmData::manuals_jsonSize));
         return rows;
     }
 
@@ -40,7 +43,7 @@ namespace tonkori::llm
         return ordinary.contains (name.toLowerCase());
     }
 
-    juce::String programIn (const juce::String& question, const std::vector<ManualRow>& rows)
+    juce::String programIn (const juce::String& question, const ManualRows& rows)
     {
         const auto written = question.toStdString();
         const auto words = text::words (written);
@@ -79,8 +82,8 @@ namespace tonkori::llm
         for (auto& row : rows)
         {
             bool here = false;
-            for (int i = 0; i < row.size() && ! here; ++i) here = placeOf (row[i], words, written, false) >= 0;
-            if (here) for (auto& n : row) if (placeOf (n, words, written, false) < 0) out.addIfNotAlreadyThere (n);
+            for (int i = 1; i < row.size() && ! here; ++i) here = placeOf (row[i], words, written, false) >= 0;
+            if (here) for (int i = 1; i < row.size(); ++i) if (placeOf (row[i], words, written, false) < 0) out.addIfNotAlreadyThere (row[i]);
             if (out.size() >= most) break;
         }
         while (out.size() > most) out.remove (out.size() - 1);
@@ -98,24 +101,36 @@ namespace tonkori::llm
         return v.length() <= 12 && v.upToFirstOccurrenceOf (".", false, false).length() <= 4 ? v : juce::String();
     }
 
-    ManualIs recogniseManual (const juce::String& title, const juce::String& fileName, const juce::String& firstPages)
+    static juce::String versionAfter (juce::String t)                 // "Manual 3.7", "User Guide, version 7": what stands between is not a version
+    {
+        for (bool again = true; again;)
+        {
+            again = false;
+            t = t.trimCharactersAtStart (" \t\r\n:-,").trimCharactersAtStart (juce::String::fromUTF8 ("®™©"));
+            for (auto* w : { "Pro", "Studio", "User", "Users", "Reference", "Manual", "Guide", "Handbook", "Documentation", "Operation" })
+                if (const juce::String word (w); t.startsWithIgnoreCase (word) && ! juce::CharacterFunctions::isLetter (t[word.length()])) { t = t.substring (word.length()); again = true; }
+        }
+        return versionAt (t);
+    }
+
+    ManualIs recogniseManual (const juce::String& title, const juce::String& fileName, const juce::String& firstPages, const ManualRows& rows)
     {
         ManualIs is;
         const auto file = fileName.replaceCharacters ("_-", "  ");
         for (auto& source : { title, file, firstPages.substring (0, 1500) })
         {
             // a manual is named after its program; its first page often names others too
-            is.program = programIn ("x " + source.replaceCharacters ("\r\n", "  "));
+            is.program = programIn ("x " + source.replaceCharacters ("\r\n", "  "), rows);
             if (is.program.isNotEmpty()) break;
         }
         juce::StringArray names { is.program };
-        for (auto& r : manualRows()) if (r.program == is.program) names.addArray (r.names);
+        for (auto& r : rows) if (r.program == is.program) names.addArray (r.names);
         for (auto& source : { title, file, firstPages.substring (0, 3000) })
         {
             if (is.version.isNotEmpty()) break;
             for (auto& n : names)
                 for (int at = 0; n.isNotEmpty() && is.version.isEmpty() && (at = source.indexOfIgnoreCase (at, n)) >= 0; at += n.length())
-                    is.version = versionAt (source.substring (at + n.length()).trimCharactersAtStart (" \t\r\n:-,").replaceFirstOccurrenceOf ("Pro ", "", true));
+                    is.version = versionAfter (source.substring (at + n.length()));
             for (int at = 0; is.version.isEmpty() && (at = source.indexOfIgnoreCase (at, "version")) >= 0; at += 7) is.version = versionAt (source.substring (at));
         }
         return is;
@@ -130,19 +145,26 @@ namespace tonkori::llm
         return false;
     }
 
+    juce::String olderManualWords (const juce::String& program, const juce::String& manual, const std::vector<Installed>& here)
+    {
+        for (auto& i : here) if (i.program == program && isNewer (i.version, manual)) return "This manual is for " + program + " " + manual + "; this Mac has " + i.version + ".";
+        return {};
+    }
+
     static juce::String versionOf (const juce::File& app)
     {
         const auto plist = app.getChildFile ("Contents/Info.plist");
+        const auto number = [] (const juce::String& v) { return v.trim().initialSectionContainingOnly ("0123456789.").trimCharactersAtEnd ("."); };       // "12.3.1 (2026-12-01)"
         const auto t = plist.loadFileAsString();
-        if (t.contains ("<plist")) return t.fromFirstOccurrenceOf ("CFBundleShortVersionString", false, false).fromFirstOccurrenceOf ("<string>", false, false).upToFirstOccurrenceOf ("</string>", false, false).trim();
+        if (t.contains ("<plist")) return number (t.fromFirstOccurrenceOf ("CFBundleShortVersionString", false, false).fromFirstOccurrenceOf ("<string>", false, false).upToFirstOccurrenceOf ("</string>", false, false));
        #if JUCE_MAC
         juce::ChildProcess p;                                        // written the short way: the system's own tool reads it
-        if (plist.existsAsFile() && p.start (juce::StringArray { "/usr/libexec/PlistBuddy", "-c", "Print :CFBundleShortVersionString", plist.getFullPathName() }, juce::ChildProcess::wantStdOut)) return p.readAllProcessOutput().trim();
+        if (plist.existsAsFile() && p.start (juce::StringArray { "/usr/libexec/PlistBuddy", "-c", "Print :CFBundleShortVersionString", plist.getFullPathName() }, juce::ChildProcess::wantStdOut)) return number (p.readAllProcessOutput());
        #endif
         return {};
     }
 
-    std::vector<Installed> installedPrograms (const juce::Array<juce::File>& folders)
+    std::vector<Installed> installedPrograms (const juce::Array<juce::File>& folders, const ManualRows& rows)
     {
         std::vector<Installed> out;
         juce::Array<juce::File> apps;
@@ -152,7 +174,7 @@ namespace tonkori::llm
             f.findChildFiles (apps, juce::File::findDirectories, false, "*.app");
             for (auto& sub : f.findChildFiles (juce::File::findDirectories, false)) if (! sub.hasFileExtension ("app")) sub.findChildFiles (apps, juce::File::findDirectories, false, "*.app");
         }
-        for (auto& r : manualRows())
+        for (auto& r : rows)
         {
             Installed best;
             for (auto& a : apps)
@@ -170,7 +192,7 @@ namespace tonkori::llm
         return out;
     }
 
-    std::vector<Carried> carriedManuals (const std::vector<Installed>& programs, const std::vector<ManualRow>& rows)
+    std::vector<Carried> carriedManuals (const std::vector<Installed>& programs, const ManualRows& rows)
     {
         std::vector<Carried> out;
         auto isManual = [] (const juce::File& f)
@@ -231,7 +253,8 @@ namespace tonkori::llm
                 before.erase (b);
                 if (e["stamp"].toString() == stamp && (! his.isObject() || (item.program == his["program"].toString() && item.version == his["version"].toString()))) { now.push_back (item); continue; }
             }
-            if (! isWhole (f)) { Item i; i.file = name; i.title = f.getFileNameWithoutExtension(); i.problem = "Still being saved."; now.push_back (i); continue; }
+            const bool ours = [&] { const juce::ScopedLock sl (lock); return copied.count (name) > 0; }();
+            if (! ours && ! isWhole (f)) { Item i; i.file = name; i.title = f.getFileNameWithoutExtension(); i.problem = "Still being saved."; now.push_back (i); continue; }
             { const juce::ScopedLock sl (lock); if (auto u = unread.find (name); u != unread.end() && u->second == f.getLastModificationTime().toMilliseconds()) { for (auto& k : known) if (k.file == name) now.push_back (k); continue; } }
             ReadingOptions o;
             o.cancelled = cancelled;
@@ -252,7 +275,7 @@ namespace tonkori::llm
                 {
                     juce::String first;
                     for (auto& p : book.pieces) if (p.page <= 3 && first.length() < 3000) first << p.heading << "\n" << p.text << "\n";
-                    const auto is = recogniseManual (book.title, f.getFileNameWithoutExtension(), first);
+                    const auto is = recogniseManual (book.title, f.getFileNameWithoutExtension(), first, rows);
                     i.program = is.program; i.version = is.version;
                     if (his.isObject()) { i.program = his["program"].toString(); i.version = his["version"].toString(); i.confirmed = true; }
                 }
@@ -281,7 +304,48 @@ namespace tonkori::llm
         if (f.getParentDirectory() == dir) return {};
         auto to = dir.getChildFile (f.getFileName());
         if (to.existsAsFile() && ! to.hasIdenticalContentTo (f)) to = to.getNonexistentSibling();
-        return to.existsAsFile() || f.copyFileTo (to) ? juce::String() : f.getFileName() + " could not be copied to the drive.";
+        // under another name until it is whole: a drive pulled out in the middle leaves no half book
+        const auto part = to.getSiblingFile (to.getFileName() + ".part");
+        if (! to.existsAsFile() && ! (f.copyFileTo (part) && part.moveFileTo (to))) { part.deleteFile(); return f.getFileName() + " could not be copied to the drive."; }
+        const juce::ScopedLock sl (lock);
+        copied.insert (to.getFileName());
+        return {};
+    }
+
+    juce::String BookFolder::download (const ManualRow& r, const Cancelled& cancelled, const Say& say, bool* already)
+    {
+        if (already != nullptr) *already = false;
+        if (r.release.isEmpty()) return "Its maker's page is where it is.";
+        const auto dir = folder();
+        if (dir == juce::File()) return "Choose Tonkori LLM's folder first.";
+        dir.createDirectory();
+        if (! dir.isDirectory()) return "The drive with Tonkori LLM's folder is not connected.";
+        if (say) say ("Looking for the newest manual of " + r.program, -1.0);
+        const juce::URL list ("https://api.github.com/repos/" + r.release + "/releases/latest");
+        juce::String refused;
+        int status = 0;
+        const auto in = net::open (net::What::library, list, juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress).withConnectionTimeoutMs (15000).withStatusCode (&status).withExtraHeaders ("Accept: application/vnd.github+json"), refused);
+        if (in == nullptr || status != 200) return "The manual of " + r.program + " was not downloaded: " + (refused.isNotEmpty() ? refused : "its publisher did not answer.");
+        const auto latest = juce::JSON::parse (in->readEntireStreamAsString());
+        net::Wanted w;
+        w.what = net::What::library;
+        juce::String name;
+        if (auto* assets = latest["assets"].getArray())
+            for (auto& a : *assets)
+                if (const auto n = a["name"].toString(); n.startsWith (r.asset) && n.endsWith (".zip"))
+                { name = juce::File::createLegalFileName (n); w.addresses = { a["browser_download_url"].toString() }; w.bytes = (juce::int64) a["size"]; w.sha256 = a["digest"].toString().fromFirstOccurrenceOf ("sha256:", false, false).toLowerCase(); }
+        if (name.isEmpty() || ! w.addresses[0].startsWith ("https://github.com/" + r.release + "/")) return "The manual of " + r.program + " was not downloaded: its publisher does not list it any more.";
+        if (w.sha256.length() != 64) return "The manual of " + r.program + " was not downloaded: its publisher gives no SHA-256 for it, so it could not be checked.";
+        w.to = dir.getChildFile (name);
+        if (w.to.existsAsFile()) { if (already != nullptr) *already = true; return {}; }
+        const auto why = net::fetch (w, [&] (const net::Progress& p)
+        {
+            if (say) say ((p.checking ? "Checking" : "Downloading") + juce::String (" the manual of ") + r.program, w.bytes > 0 ? (double) p.done / (double) w.bytes : -1.0);
+            return ! (cancelled && cancelled());
+        });
+        if (why.isNotEmpty()) return why == "cancelled" ? why : "The manual of " + r.program + " was not downloaded: " + why;
+        for (const auto& e : juce::RangedDirectoryIterator (dir, false, r.asset + "*.zip", juce::File::findFiles)) if (e.getFile() != w.to) e.getFile().deleteFile();
+        return {};
     }
 
     juce::String BookFolder::remove (const juce::String& file)

@@ -25,7 +25,7 @@ namespace tonkori::llm
     };
 
     /** The files it can read, as a file chooser's pattern. */
-    inline constexpr const char* readableFiles = "*.pdf;*.epub;*.txt;*.md;*.html;*.htm;*.xhtml;*.musicxml;*.xml;*.mxl;*.mid;*.midi";
+    inline constexpr const char* readableFiles = "*.pdf;*.epub;*.txt;*.md;*.html;*.htm;*.xhtml;*.musicxml;*.xml;*.mxl;*.mid;*.midi;*.zip";
     bool canRead (const juce::File&);
     /** True once a file is whole: a browser writes one for a while, and a half PDF has no end. */
     bool isWhole (const juce::File&);
@@ -36,6 +36,7 @@ namespace tonkori::llm
     Book readPlain (const juce::String& text, const juce::String& title);
     Book readWebPage (const juce::String& html, const juce::String& title);
     Book readEpub (const juce::File&, const ReadingOptions&);
+    Book readZip (const juce::File&, const ReadingOptions&);         // an EPUB in it, or web pages: how some open manuals come
     Book readScore (const juce::String& musicXml, const juce::String& title);
     Book readMidi (const juce::File&);
     Book readPdf (const juce::File&, const ReadingOptions&);         // the system's PDF reader and, for pictures, its text recognition (ReadPdf.mm)
