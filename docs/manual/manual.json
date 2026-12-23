@@ -4,7 +4,7 @@
  "edition": {
   "version": "0.5.0",
   "build": 80,
-  "manual": 2,
+  "manual": 3,
   "updated": "23 Dec 2026"
  },
  "parts": [
@@ -464,6 +464,17 @@
   }
  ],
  "changes": [
+  {
+   "edition": 3,
+   "build": 80,
+   "date": "23 Dec 2026",
+   "items": [
+    "The pictures are taken again, from the app with its display corrected: plug-in windows in the scheme's colours, names and controls no longer cut, dialogs with room for their words.",
+    "The four warnings of edition 2 are gone, since what they warned of is fixed: the timecode in Export Markers, the rate and the plug-in count in Session Info, and the windows of Chorus and Phaser, which now have their controls. If your copy of Build 80 still shows them with Bypass only, download the newest one.",
+    "Import Audio: a file follows the session's tempo only when its name says \"bpm\" or it carries loop data.",
+    "Springtide: Tension bends the pitch of what is ringing, without a click."
+   ]
+  },
   {
    "edition": 2,
    "build": 80,

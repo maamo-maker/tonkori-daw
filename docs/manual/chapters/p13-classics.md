@@ -65,26 +65,26 @@ Light, simple effects, in {{+ > Tonkori Built-in > Engine classics}}. Tonkori's 
 
 <figure data-shot="win-classic-chorus"><figcaption>Chorus.</figcaption></figure>
 
-> **Caution** In Build 80 this window shows only **Bypass**. The chorus plays at the settings below, and they cannot be changed yet. The controls are made, and wait in a pull request.
+| Control | Range | Default | What it does |
+|---|---|---|---|
+| Speed | 0.05 to 10 Hz | 1 Hz | How fast the copies move |
+| Depth | 0 to 20 ms | 3 ms | How far they move |
+| Width | 0 to 100% | 50% | How far apart left and right are |
+| Mix | 0 to 100% | 50% | |
 
-| Control | Default | What it does |
-|---|---|---|
-| Depth | 3 ms | How far the copies move |
-| Speed | 1 Hz | How fast |
-| Width | 0.5 | How far apart left and right are |
-| Mix | 0.5 | |
+Each move is one Undo step, and the settings are kept with the session. They cannot be automated. For a chorus you can automate, use [Flanger](#fx-delay--flanger) with a longer delay.
 
 ### Phaser
 
 <figure data-shot="win-classic-phaser"><figcaption>Phaser.</figcaption></figure>
 
-> **Caution** In Build 80 this window shows only **Bypass**, as Chorus does. It plays at the settings below. For a phaser you can set, use **Flanger**.
+| Control | Range | Default | What it does |
+|---|---|---|---|
+| Speed | 0.02 to 10 Hz | 0.4 Hz | How fast it sweeps |
+| Depth | 0 to 8 octaves | 5 octaves | How far it sweeps |
+| Feedback | 0 to 95% | 70% | How sharp the notches are |
 
-| Control | Default | What it does |
-|---|---|---|
-| Depth | 5 | How many octaves it sweeps |
-| Rate | 0.4 | How fast it sweeps |
-| Feedback | 0.7 | How sharp the notches are |
+As on Chorus, a move is one Undo step, and the settings cannot be automated.
 
 ### Low/High-pass
 

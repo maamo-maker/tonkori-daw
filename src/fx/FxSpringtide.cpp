@@ -126,23 +126,20 @@ namespace tonkori::fx
             const int count = juce::roundToInt (springsP->load());
             const double tension = (double) tensionP->load() * 0.01;
             // the tank
-            auto tank = r.withTrimmedTop (24.0f).withTrimmedBottom (10.0f);
+            const auto tank = springtideTank (area);
             g.setColour (col::panel);
             g.fillRoundedRectangle (tank, 6.0f);
             g.setColour (col::lineStrong);
             g.drawRoundedRectangle (tank, 6.0f, 1.2f);
             const float x0 = tank.getX() + 40.0f, x1 = tank.getRight() - 40.0f;
             // the transducers at each end
-            for (float x : { x0 - 18.0f, x1 + 2.0f })
-            {
-                g.setColour (col::lineStrong);
-                g.fillRoundedRectangle (juce::Rectangle<float> (16.0f, tank.getHeight() - 30.0f).withPosition (x, tank.getY() + 15.0f), 3.0f);
-            }
+            g.setColour (col::lineStrong);
+            for (auto& end : springtideEnds (area)) g.fillRoundedRectangle (end, 3.0f);
             const int at = written.load (std::memory_order_acquire);
             for (int s = 0; s < 3; ++s)
             {
                 const bool on = s < count;
-                const float y = tank.getY() + tank.getHeight() * (0.25f + 0.25f * s);
+                const float y = springtideLine (area, s);
                 const double len = tolerance (s);
                 const float x1s = x0 + (x1 - x0) * (float) (len / sp::lengths[2]);
                 const double halfTripMs = 0.5 * sp::spacing (len, tension) * 1000.0;
@@ -166,7 +163,7 @@ namespace tonkori::fx
                 g.setColour (on ? col::textDim : col::textFaint);
                 g.setFont (tonkori::ui::mono (10.0f));
                 g.drawText (juce::String (len * 100.0, 1) + " cm   " + juce::String (sp::spacing (len, tension) * 1000.0, 1) + " ms",
-                            juce::Rectangle<float> (x1s + 8.0f, y - 7.0f, 140.0f, 14.0f).toNearestInt(), juce::Justification::centredLeft);
+                            springtideWords (area, s, len).toNearestInt(), juce::Justification::centredRight);
             }
             g.setColour (col::text);
             g.setFont (tonkori::ui::fontMedium (14.0f));
@@ -179,6 +176,29 @@ namespace tonkori::fx
                 g.drawText ("KICK", juce::Rectangle<float> (r.getRight() - 80.0f, r.getY(), 80.0f, 18.0f).toNearestInt(), juce::Justification::centredRight);
             }
         }
+    }
+
+    juce::Rectangle<float> springtideTank (juce::Rectangle<float> stage)  { return stage.reduced (18.0f, 14.0f).withTrimmedTop (24.0f).withTrimmedBottom (10.0f); }
+
+    std::array<juce::Rectangle<float>, 2> springtideEnds (juce::Rectangle<float> stage)
+    {
+        const auto tank = springtideTank (stage);
+        const auto plate = juce::Rectangle<float> (16.0f, tank.getHeight() - 30.0f).withPosition (tank.getX() + 22.0f, tank.getY() + 15.0f);
+        return { plate, plate.withX (tank.getRight() - 38.0f) };
+    }
+
+    float springtideLine (juce::Rectangle<float> stage, int spring)
+    {
+        const auto tank = springtideTank (stage);
+        return tank.getY() + tank.getHeight() * (0.25f + 0.25f * (float) spring);
+    }
+
+    juce::Rectangle<float> springtideWords (juce::Rectangle<float> stage, int spring, double length)
+    {
+        const auto tank = springtideTank (stage);
+        const float x0 = tank.getX() + 40.0f, x1 = tank.getRight() - 40.0f;
+        const float end = std::min (x1, x0 + (x1 - x0) * (float) (length / springtide::lengths[2]));      // under the coil's far end
+        return juce::Rectangle<float> (end - 140.0f, springtideLine (stage, spring) + tank.getHeight() * 0.125f - 7.0f, 140.0f, 14.0f);
     }
 
     std::unique_ptr<Processor> makeSpringtide() { return std::make_unique<Springtide>(); }
