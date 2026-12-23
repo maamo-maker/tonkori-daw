@@ -1079,7 +1079,7 @@ namespace tonkori::ai
              [] (te::Edit& e, const juce::var& in)
              {
                  juce::StringArray parts;
-                 if (in.hasProperty ("length_ms")) parts.add (juce::String ((double) in["length_ms"], 0) + " ms");
+                 if (in.hasProperty ("length_ms")) parts.add (tonkori::numbers::upTo ((double) in["length_ms"], 1) + " ms");
                  if (in.hasProperty ("shape")) parts.add (in["shape"].toString().trim().toLowerCase());
                  return daw::clipName (e, (int) in["track"], (int) in["clip"]) + ": fade " + in["which"].toString().trim().toLowerCase() + " "
                         + (parts.isEmpty() ? juce::String ("unchanged") : parts.joinIntoString (", "));
