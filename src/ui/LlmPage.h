@@ -256,6 +256,7 @@ namespace tonkori::ui
                 const auto p = seen.places[r->model->id];
                 const auto [copy, fraction] = seen.copies[r->model->id];
                 auto words = p.usable() ? p.words : p.words.replace ("Settings > AI > ", "").replace (" (Settings > AI)", "").replace ("Settings > AI", "above");
+                if (p.kind == llm::Place::Kind::noFolder) words = "Choose the folder first: the drive with the model files.";
                 if (copy.isNotEmpty() && copy != p.words) words << (p.usable() ? ".  " : "  ") << copy;
                 if (loaded == r->model->id) words << ".  Loaded: " << seen.facts.describe();
                 r->state.setText (words, juce::dontSendNotification);

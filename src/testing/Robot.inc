@@ -207,6 +207,7 @@ public:
         if (opt.mode == "menus") buildMenusScript();
         if (opt.mode == "shots") buildShotsScript();
         if (opt.mode == "assistant") buildAssistantScript();
+        if (opt.mode == "llm") buildLlmScript();
         if (opt.mode == "templates") buildTemplateSteps();
         if (opt.mode == "drop") buildDropScript();
         if (opt.mode == "ownprocess") buildOwnProcessScript();
@@ -245,7 +246,7 @@ private:
     bool scripted() const
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
-            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed";
+            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "llm";
     }
 
     void log (const juce::String& s)
@@ -2608,6 +2609,16 @@ private:
         if (! testLlm().existsAsFile()) return;
         mc.getLlm()->change ([] (tonkori::llm::Settings& s) { s.folder = testLlm().getParentDirectory(); s.model = "ci"; });
         mc.getLlm()->lookAgain();
+    }
+
+    /** Tonkori LLM, a robot of its own (--robot llm): a new session, then its steps. */
+    void buildLlmScript()
+    {
+        S ("New Session", [this] { answer (sessions().getChildFile ("Tonkori LLM Robot")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("Tonkori LLM Robot") ? juce::String() : juce::String ("no session"); }, 1500);
+        S ("Two tracks", [this] { transaction ("llm"); edit()->ensureNumberOfAudioTracks (2); tracks()[0]->setName ("Lead Vocal"); tracks()[1]->setName ("Bass"); },
+           [this] { return tracks().size() >= 2 ? juce::String() : juce::String ("no tracks"); }, 600);
+        #include "RobotLlm.inc"
     }
 
     /** Names what changes in a session's tree while it is watched (node type and property), the first 12 of them. */
@@ -6006,7 +6017,6 @@ private:
         buildFaderKeepsSteps();                         // a fader dragged while playing stays, and is saved (RobotFadersKeep.inc)
         #include "RobotSpeech.inc"
         #include "RobotVoice.inc"                     // Claude by voice: what Talk heard, in Local and Advise
-        #include "RobotLlm.inc"                       // Tonkori LLM: an answer in Local, its settings, Check This Mac, Licences
         #include "RobotVideo.inc"
         #include "RobotFoldown.inc"
         #include "RobotImmersiveHeadphones.inc"       // lane D: the monitor section's Headphones output
