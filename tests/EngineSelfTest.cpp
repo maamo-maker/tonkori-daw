@@ -650,6 +650,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
 #include "UndoDepthTests.inc"            // a session keeps 200 undo steps (group 223)
 #include "ResetTests.inc"                // a processor after the engine's reset plays as one just prepared (group 224)
+#include "ImportTempoTests.inc"          // an imported file follows the tempo only when it says it is a loop (group 225)
 #include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
 #include "BenchmarkTests.inc"             // and the one-click benchmark (group 204)
 #include "PlaySaveTests.inc"              // and what its robot found: playing a session is no edit (group 205)
@@ -690,6 +691,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "CantoriaTests.inc"              // Cantoria: six singers share out the chord (group 162)
 #include "VoleryTests.inc"                // Volery: a flock of small tones (group 163)
 #include "EphemerisTests.inc"             // Ephemeris: planets, the note tool (group 164)
+#include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
@@ -1349,6 +1351,11 @@ int main (int argc, char* argv[])
                 resettest::tests();
                 resettest::exportTests (engine, dir);
             }
+            if (all || only.contains ("225"))
+            {
+                std::cout << "[225] Import: a clip follows the session's tempo only when its file says it is a loop (an explicit bpm in its name, or its own loop data)" << std::endl;
+                importtempotest::tests (engine, dir);
+            }
             if (all || only.contains ("222"))
             {
                 std::cout << "[222] A clip stays drawn while it is trimmed: a stretched clip's new proxy is shown only when ready, the last ready waveform held until then" << std::endl;
@@ -1431,6 +1438,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[150] Tonkori Miniatures, the family: the six effects and the instruments: 64-bit, the serial (kept, Recast and Undo, Exact), hands and their automation, safe, Mix at zero (effects), the face" << std::endl;
                 minitest::tests (engine, dir);
+            }
+            if (all || only.contains ("169"))
+            {
+                std::cout << "[169] Springtide's Tension turned (or Exact switched) while the tank rings: no click, no level of its own; at a steady tension what it was, to under -140 dBFS" << std::endl;
+                springtidetensiontest::tests();
             }
             for (int g = 151; g <= 156; ++g)
                 if (all || only.contains (juce::String (g)))
