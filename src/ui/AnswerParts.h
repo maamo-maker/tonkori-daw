@@ -5,6 +5,7 @@
 #include "Theme.h"
 #include "../llm/LlmLocal.h"
 #include "../llm/library/Conversations.h"
+#include "../llm/exam/Sitting.h"
 #include "../llm/library/LibraryKeeper.h"
 
 /*  The parts of an answer that looked first, used by the Assistant and by Window > Tonkori LLM: what is under an answer (its
@@ -81,6 +82,8 @@ namespace tonkori::ui
             std::function<void (const juce::String& words, bool correction)> keep;       // his note
             std::function<void()> longer;                            // the same question, with more thought (none: not offered)
             std::function<void()> resized;                           // its height changed
+            /** "Add to my exam": his question, and what a right answer has to hold (none: not offered). */
+            std::function<void (const juce::String& question, const juce::String& right)> exam;
         };
         explicit AnswerFoot (Host h) : host (std::move (h))
         {
@@ -99,6 +102,9 @@ namespace tonkori::ui
             words.setFont (font (13.0f));
             words.setComponentID ("answer.words");
             addChildComponent (words);
+            must.setFont (font (13.0f)); must.setComponentID ("answer.exam");
+            must.setTooltip ("Every later model is asked this question. A name, a year, a number: all of what is between commas has to be in its answer; what comes after a stroke will do as well (8 / eight).");
+            addChildComponent (must);
             keep.setVisible (false); cancel.setVisible (false); longer.setVisible (false);       // (nothing is told of a height here: whoever owns it is still being made)
         }
 
@@ -114,7 +120,7 @@ namespace tonkori::ui
             int h = 0;
             for (auto& l : quiet()) h += juce::jmax (1, wrapped (l.first, width)) * answers::lineOf (12.0f);
             h += (int) shown.sources.size() * answers::lineOf (12.5f) + 4;
-            return h + 28 + (writing ? 96 : 0);
+            return h + 28 + (writing ? 96 : 0) + (writing && offersExam() ? 30 : 0);
         }
 
         void paint (juce::Graphics& g) override
@@ -156,6 +162,7 @@ namespace tonkori::ui
                 cancel.setBounds (buttons.removeFromRight (72)); buttons.removeFromRight (6);
                 keep.setBounds (buttons.removeFromRight (72));
                 r.removeFromBottom (6);
+                if (offersExam()) { must.setBounds (r.removeFromBottom (24)); r.removeFromBottom (6); }
                 words.setBounds (r.removeFromBottom (84));
                 return;
             }
@@ -169,13 +176,14 @@ namespace tonkori::ui
         void mouseUp (const juce::MouseEvent& e) override { if (const int i = sourceAt (e.y); i >= 0 && ! e.mouseWasDraggedSinceMouseDown()) openSource (i); }
         /** The robot's and the tests' way in. */
         void openSource (int i) { if (juce::isPositiveAndBelow (i, (int) shown.sources.size()) && host.open) host.open (shown.sources[(size_t) i]); }
-        void write (const juce::String& text, bool correction) { ask (correction); words.setText (text, false); keepIt(); }
+        void write (const juce::String& text, bool correction, const juce::String& right = {}) { ask (correction); words.setText (text, false); must.setText (right, false); keepIt(); }
 
     private:
         Host host;
         llm::Exchanged shown;
         juce::TextButton wrong, remember, longer, keep, cancel;
-        juce::TextEditor words;
+        juce::TextEditor words, must;
+        bool offersExam() const { return correcting && host.exam != nullptr && shown.question.isNotEmpty(); }
         bool writing = false, correcting = false, canThinkLonger = false, session = false;
         juce::String kept;
         int hovered = -1;
@@ -209,6 +217,8 @@ namespace tonkori::ui
             words.setTextToShowWhenEmpty (correction ? "What is right, in your own words" : "What to remember, in your own words", colours::textFaint);
             // what the answer said is offered to be kept or changed, never a session's: that he writes himself if he wants it
             words.setText (! correction && ! session ? shown.answer.replace ("**", "") : juce::String(), false);
+            must.setText ({}, false);
+            must.setTextToShowWhenEmpty ("Add to my exam: what a right answer has to hold (a name, a year). Empty: not added", colours::textFaint);
             layOut();
             if (words.isShowing()) words.grabKeyboardFocus();
         }
@@ -218,6 +228,7 @@ namespace tonkori::ui
             if (text.isEmpty()) return;
             if (host.keep) host.keep (text, correcting);
             kept = "Kept in your notebook. It is read before anything else from now on.";
+            if (const auto right = must.getText().trim(); offersExam() && right.isNotEmpty()) { host.exam (shown.question, right); kept << " And it is one of your exam questions: every later model is asked it."; }
             writing = false;
             layOut();
         }
@@ -225,6 +236,7 @@ namespace tonkori::ui
         {
             for (auto* c : std::initializer_list<juce::Component*> { &words, &keep, &cancel }) c->setVisible (writing);
             for (auto* c : std::initializer_list<juce::Component*> { &wrong, &remember }) c->setVisible (! writing);
+            must.setVisible (writing && offersExam());
             longer.setVisible (! writing && canThinkLonger && host.longer != nullptr);
             if (host.resized) host.resized();
             resized();

@@ -120,6 +120,47 @@ void MainComponent::showLlmCheck()
     llmCheckWindow->toFront (true);
 }
 
+std::shared_ptr<tonkori::llm::Upgrades> MainComponent::getUpgrades()
+{
+    if (upgrades == nullptr) upgrades = std::make_shared<tonkori::llm::Upgrades> (getLlm(), props(), getLlm()->given().localFolder, tonkori::llm::engineHere(), tonkori::llm::memoryNow().total);
+    return upgrades;
+}
+
+/** Once a month, by itself (Upgrades.h). On a thread: an answer that does not come holds nobody up. */
+void MainComponent::lookForNewerModels()
+{
+    if (tonkori::net::unplugged() || ! getLlm()->seen().setUp) return;
+    std::thread ([u = getUpgrades(), s = getLlm()] { u->lookIfDue ([s] { return s->isClosing(); }); }).detach();
+}
+
+tonkori::ui::LlmExamPanel* MainComponent::showExam()
+{
+    if (examWindow == nullptr)
+    {
+        tonkori::ui::LlmExamPanel::Host h;
+        h.service = getLlm();
+        h.library = getLibrary()->librarian;
+        h.upgrades = getUpgrades();
+        h.build = tonkori::build::describe (ProjectInfo::versionString);
+        h.desk = [this] { return std::make_shared<tonkori::llm::exam::ExamDesk> (engine); };
+        examWindow = std::make_unique<ToolWindow> ("Exam", new tonkori::ui::LlmExamPanel (h), true, commandManager.getKeyMappings());
+    }
+    examWindow->setVisible (true);
+    examWindow->toFront (true);
+    return dynamic_cast<tonkori::ui::LlmExamPanel*> (examWindow->getContentComponent());
+}
+
+tonkori::ui::LlmUpgradesPage::Host MainComponent::getUpgradesHost()
+{
+    tonkori::ui::LlmUpgradesPage::Host h;
+    h.service = getLlm();
+    h.upgrades = getUpgrades();
+    h.keeper = getLibrary();
+    h.exam = [this] (const juce::String& id) { if (auto* p = showExam()) p->choose (id); };
+    h.compare = [this] (const juce::String& a, const juce::String& b) { if (auto* p = showExam()) p->compareWith (a, b); };
+    return h;
+}
+
 void MainComponent::showLicences()
 {
     if (licencesWindow == nullptr)
@@ -171,6 +212,8 @@ void MainComponent::showAiSettings (int page)
 void MainComponent::closeLlm()
 {
     llmCheckWindow = nullptr;
+    examWindow = nullptr;                                            // its sessions are the engine's: they go first
+    upgrades = nullptr;
     licencesWindow = nullptr;
     llmMainWindow = nullptr;
     libraryPageWindow = nullptr;

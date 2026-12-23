@@ -300,6 +300,14 @@ namespace tonkori::ui
         {
             unplugged.setToggleState (net::unplugged(), juce::dontSendNotification);
             if (service == nullptr) return;
+            for (auto* r : rows)                                     // another model has been put in this one's place (Upgrades)
+                if (const auto* now = service->standing (r->model->role); now != nullptr && now != r->model && r->model->role != llm::Role::search && now->id != r->model->id)
+                {
+                    r->model = now;
+                    r->name.setText (now->name, juce::dontSendNotification);
+                    r->copy.setButtonText ("Keep a copy on this Mac (" + sizeOf (*now) + ")");
+                    r->get.setButtonText ("Download (" + sizeOf (*now) + ")");
+                }
             auto seen = service->seen();
             where.setText (! seen.looked ? juce::String() : seen.folder == juce::File() ? juce::String ("None chosen yet")
                                : seen.folder.getFullPathName() + (! seen.connected ? "  (not connected)" : seen.found ? "  (found beside Tonkori)" : ""), juce::dontSendNotification);

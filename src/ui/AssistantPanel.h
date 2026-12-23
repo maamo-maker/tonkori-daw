@@ -612,7 +612,8 @@ namespace tonkori::ui
                                 std::thread ([k = host.library, q = foot.exchange().question, words, correction] { k->librarian->notebook.add (q, words, correction); k->wake(); }).detach();
                             },
                             [this] { if (! busy && local()) ask (foot.exchange().question, true); },
-                            [this] { resized(); } } };
+                            [this] { resized(); },
+                            [this] (const juce::String& q, const juce::String& right) { if (host.llm != nullptr) std::thread ([s = host.llm, q, right] { llm::exam::addOwn (*s, q, right); }).detach(); } } };
         juce::TextButton localSetUp;
         juce::ComboBox localModel;
         juce::StringArray localIds, localLog;

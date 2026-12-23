@@ -66,4 +66,9 @@ namespace tonkori::llm::exam
 
         const juce::File folder;
     };
+
+    /** Where it is: the folder called exam beside the models, or on this Mac while there is no drive. */
+    juce::File folderOf (const Service&);
+    /** "Add to my exam", on a correction. */
+    void addOwn (const Service&, const juce::String& question, const juce::String& right);
 }

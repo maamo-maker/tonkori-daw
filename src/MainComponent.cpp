@@ -346,6 +346,8 @@ namespace
             { Cmd::askClaude,          "Ask Claude...",           "Window", { KP ('a', cmdKey | shiftKey, 0) } },
             { Cmd::talkToClaude,       "Talk to Claude",          "Window", { KP (KP::spaceKey, altKey, 0) } },
             { Cmd::llmCheckThisMac,    "Check This Mac...",       "Help", {} },
+            { Cmd::llmExam,            "Run the Exam...",         "Help", {} },
+            { Cmd::llmUpgrades,        "Tonkori LLM Upgrades...", "Help", {} },
             { Cmd::llmSettings,        "Tonkori LLM Settings...", "Help", {} },
             { Cmd::licences,           "Licences...",             "Help", {} },
             { Cmd::llmWindow,          "Tonkori LLM...",          "Window", {} },
@@ -610,6 +612,8 @@ MainComponent::MainComponent()
     };
     if (props().getBoolValue ("tkBgRecOn", false))
         juce::Timer::callAfterDelay (1500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->setBackgroundRecording (true); });
+    if (! tonkori::testing::robotActive())                         // once a month, and only when Tonkori LLM is in use: is there a newer model? (never with Unplugged on)
+        juce::Timer::callAfterDelay (90000, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->lookForNewerModels(); });
     if (! tonkori::testing::robotActive())
         juce::Timer::callAfterDelay (2500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->checkForNewPlugins(); });
     else
@@ -7568,6 +7572,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::assistantWindow: showAssistantWindow(); break;
         case Cmd::askClaude: askClaudeAbout (aboutSelection()); break;
         case Cmd::llmCheckThisMac: showLlmCheck(); break;
+        case Cmd::llmExam:         showExam(); break;
+        case Cmd::llmUpgrades:     showAiSettings (tonkori::ui::LlmSettings::upgrades); break;
         case Cmd::llmSettings:     showAiSettings(); break;
         case Cmd::llmWindow:       showLlmWindow(); break;
         case Cmd::llmLibrary:      showAiSettings (tonkori::ui::LlmSettings::library); break;
@@ -8456,7 +8462,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addSeparator();
             {
                 juce::PopupMenu own;
-                add (own, { Cmd::llmLibrary, Cmd::llmNotebook, Cmd::llmCheckThisMac, Cmd::llmSettings });
+                add (own, { Cmd::llmLibrary, Cmd::llmNotebook, Cmd::llmExam, Cmd::llmUpgrades, Cmd::llmCheckThisMac, Cmd::llmSettings });
                 m.addSubMenu ("Tonkori LLM", own);
             }
             add (m, { Cmd::licences });

@@ -50,6 +50,10 @@ namespace llmtest
         check (is (listWith (newer, 14000), 13642, 64000000000) == Is::needsTonkori && is (listWith (newer), 13642, 4000000000) == Is::needsMemory, "One that needs a newer engine, or more memory than this Mac has, says that instead");
         check (llm::offersOf (*llm::readCatalog (listWith (r.list[0]), why), s.list(), 13642, 64000000000).empty(), "What is in the app already is not offered again");
 
+        // ===== the list that is published with the releases
+        const auto published = llm::readCatalog (juce::File (TONKORI_SOURCE_DIR).getChildFile ("resources/llm/catalog.json").loadFileAsString(), why);
+        check (published && published->models.size() >= 3 && llm::offersOf (*published, llm::models(), llm::engineHere(), 64000000000).empty(), "The list published with this release can be read, and offers nothing that this release does not have " + why);
+
         // ===== looking for it
         int asked = 0;
         juce::String page = listWith (newer);

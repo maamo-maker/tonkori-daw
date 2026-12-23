@@ -302,7 +302,7 @@ namespace tonkori::llm
         if (service->examined().isNotEmpty() && ! host.examining) { now.problem = "A model is sitting the exam, and has the Mac to itself for it. Stop it in Help > Tonkori LLM > Run the Exam, and ask again: it goes on later from where it was."; return now; }
         model = service->chosen (longer, what);
         if (model == nullptr) { now.problem = "There is no model to answer."; return now; }
-        auto below = [this] (Service::For half) { return model->name + " is below the exam's marks for " + (half == Service::For::session ? "work in the session" : "general questions") + ", so it is not offered for that. Settings > AI > Models says why, and has \"Use it anyway\"."; };
+        auto below = [this] (Service::For half) { return model->name + " is below the exam's marks for " + (half == Service::For::session ? "work in the session" : "general questions") + ", so it is not offered for that. Settings > AI > Upgrades says why, and has \"Use it anyway\"."; };
         if (! host.examining && ! service->offered (*model, what)) { now.problem = below (what); return now; }
         now.who = model->name;
         auto status = [this] (const juce::String& line, double f = -1.0) { if (host.status) host.status (line, f); };

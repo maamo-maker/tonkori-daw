@@ -37,7 +37,7 @@ namespace tonkori::llm
         const auto before = memoryNow();
         t.add ("Memory: " + gigabytes (before.total, 0) + ", " + gigabytes (before.available) + " free before loading (Tonkori and its session hold " + gigabytes (before.session) + ")");
 
-        const auto* quick = findModel ("quick", s.list());
+        const auto* quick = s.standing (Role::quick);
         if (quick != nullptr && ! s.look (*quick).usable()) quick = s.chosen();
         if (quick == nullptr) { r.problem = "There is no model to check."; return r; }
 

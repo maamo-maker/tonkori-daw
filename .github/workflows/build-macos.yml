@@ -276,6 +276,9 @@ jobs:
           } | sed "s/COMMIT_SHA/${{ github.sha }}/" > release-body.md
           head -5 release-body.md
 
+      - name: The list of models that were tried, published with the release (Settings > AI > Upgrades looks there)
+        run: cp resources/llm/catalog.json catalog.json
+
       - name: This build's files, for the release job (main only)
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
@@ -290,6 +293,7 @@ jobs:
             Tonkori-DAW-Shortcuts.pdf
             selftest.txt
             release-body.md
+            catalog.json
           retention-days: 1
 
   robots:
@@ -509,3 +513,4 @@ jobs:
             Tonkori-DAW-Shortcuts.pdf
             selftest.txt
             robot.txt
+            catalog.json

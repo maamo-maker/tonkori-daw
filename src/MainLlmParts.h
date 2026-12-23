@@ -6,6 +6,7 @@
 #include "MainComponent.h"
 #include "llm/LlmLocal.h"
 #include "ui/LlmCheckPanel.h"
+#include "ui/LlmExamPanel.h"
 #include "ui/LlmWindow.h"
 #include "ui/LicencesPanel.h"
 

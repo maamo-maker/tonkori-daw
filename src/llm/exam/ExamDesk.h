@@ -20,7 +20,11 @@ namespace tonkori::llm::exam
             folder.createDirectory();
             sessions = juce::JSON::parse (juce::String::fromUTF8 (TonkoriLlmData::desk_json, TonkoriLlmData::desk_jsonSize))["sessions"];
         }
-        ~ExamDesk() { onMessageThread ([this] { edit = nullptr; }); folder.deleteRecursively(); }
+        ~ExamDesk() { jassert (edit == nullptr || *closed || juce::MessageManager::existsAndIsCurrentThread()); folder.deleteRecursively(); }
+
+        /** On the message thread, before the engine goes or its window does: nothing more is done in a session, and whoever waits
+            for that is let go. */
+        void close() { *closed = true; edit = nullptr; }
 
         /** What the sitting is given: every call runs on the message thread and waits for it. */
         Desk desk()
@@ -143,13 +147,18 @@ namespace tonkori::llm::exam
         std::unique_ptr<te::Edit> edit;
         int made = 0;
 
-        static void onMessageThread (const std::function<void()>& f)
+        std::shared_ptr<std::atomic<bool>> closed = std::make_shared<std::atomic<bool>> (false);
+
+        /** Closed is only ever set on the message thread, so what is waiting there either ran before it or does not run at all:
+            whoever stopped waiting leaves nothing behind that could still be used. */
+        void onMessageThread (std::function<void()> f) const
         {
-            auto* mm = juce::MessageManager::getInstanceWithoutCreating();
-            if (mm == nullptr || mm->isThisTheMessageThread()) { f(); return; }
-            juce::WaitableEvent done;
-            juce::MessageManager::callAsync ([&] { f(); done.signal(); });
-            done.wait (-1);
+            if (juce::MessageManager::existsAndIsCurrentThread()) { if (! *closed) f(); return; }
+            struct Call { std::function<void()> f; juce::WaitableEvent done; };
+            auto call = std::make_shared<Call>();
+            call->f = std::move (f);
+            juce::MessageManager::callAsync ([call, c = closed] { if (! *c) call->f(); call->done.signal(); });
+            while (! call->done.wait (100)) if (*closed) return;
         }
 
         int numberOf (const juce::String& name) const

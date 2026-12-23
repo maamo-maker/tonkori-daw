@@ -170,6 +170,9 @@ namespace tonkori::llm::exam
         return r;
     }
 
+    juce::File folderOf (const Service& s) { const auto f = s.folder(); return (f.isDirectory() ? f : s.given().localFolder).getChildFile ("exam"); }
+    void addOwn (const Service& s, const juce::String& question, const juce::String& right) { Shelf (folderOf (s)).add (question, right, languageOf (question) == "fr" ? "fr" : "en"); }
+
     //==============================================================================
     juce::File Shelf::file (const Result& r) const { return folder.getChildFile (juce::File::createLegalFileName ("Exam " + r.when.replace (":", ".") + " " + r.name.fromFirstOccurrenceOf (", ", false, false)) + ".json"); }
     juce::File Shelf::report (const Result& r) const { return file (r).withFileExtension (".txt"); }

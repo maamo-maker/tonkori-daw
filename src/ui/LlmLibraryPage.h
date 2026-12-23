@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AnswerParts.h"
+#include "RowsPage.h"
 #include "../net/Fetch.h"
 #include "../net/Gate.h"
 
@@ -10,7 +11,7 @@
 
 namespace tonkori::ui
 {
-    class LlmLibraryPage : public juce::Component, public juce::FileDragAndDropTarget, private juce::Timer
+    class LlmLibraryPage : public RowsPage, public juce::FileDragAndDropTarget, private juce::Timer
     {
     public:
         explicit LlmLibraryPage (std::shared_ptr<llm::LibraryKeeper> k) : keeper (std::move (k)), librarian (keeper->librarian)
@@ -21,19 +22,9 @@ namespace tonkori::ui
         }
         ~LlmLibraryPage() override { if (job != nullptr) job->stop = true; }
 
-        /** How high it is at this width: the window scrolls it. */
-        int heightFor (int width) { setSize (width, juce::jmax (100, getHeight())); layOut (width); return total; }
-        void resized() override { layOut (getWidth()); }
-
         void paint (juce::Graphics& g) override
         {
-            for (auto& t : lines)
-            {
-                g.setColour (t.colour); g.setFont (t.strong ? fontMedium (t.size) : font (t.size));
-                g.drawFittedText (t.text, t.box, juce::Justification::topLeft, juce::jmax (1, t.rows), 1.0f);
-            }
-            g.setColour (colours::line);
-            for (auto& r : rules) g.drawHorizontalLine (r.getY(), (float) r.getX(), (float) r.getRight());
+            RowsPage::paint (g);
             if (dropping) { g.setColour (colours::accent); g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (2.0f), 6.0f, 2.0f); }
         }
 
@@ -42,8 +33,6 @@ namespace tonkori::ui
         void fileDragExit (const juce::StringArray&) override { dropping = false; repaint(); }
         void filesDropped (const juce::StringArray& f, int, int) override { dropping = false; repaint(); juce::Array<juce::File> a; for (auto& x : f) a.add (juce::File (x)); addBooks (a); }
 
-        /** The words on the page, for the robot and the tests. */
-        juce::String allWords() const { juce::StringArray s; for (auto& t : lines) s.add (t.text); return s.joinIntoString ("\n"); }
         juce::String note() const { return said; }
         void refreshNow() { seen = keeper->seen(); build(); }
 
@@ -65,28 +54,12 @@ namespace tonkori::ui
         }
 
     private:
-        struct Job
-        {
-            std::atomic<bool> stop { false }, done { false };
-            juce::CriticalSection lock;
-            juce::String line; double fraction = -1.0;
-            void say (const juce::String& l, double f) { const juce::ScopedLock sl (lock); line = l; fraction = f; }
-        };
-        struct Line { juce::String text; float size = 13.0f; juce::Colour colour; bool strong = false; juce::Rectangle<int> box; int rows = 1; };
-        struct Button { std::unique_ptr<juce::Component> c; int width = 90; };
-        /** A row: its words on the left, its buttons on the right. */
-        struct Row { std::vector<Line> words; std::vector<Button> buttons; bool rule = false; int indent = 0, above = 4; };
-
         std::shared_ptr<llm::LibraryKeeper> keeper;
         std::shared_ptr<llm::Librarian> librarian;
         llm::LibraryKeeper::Seen seen;
-        std::vector<Row> rows;
-        std::vector<Line> lines;
-        std::vector<juce::Rectangle<int>> rules;
         std::shared_ptr<Job> job;
         std::unique_ptr<juce::FileChooser> chooser;
         juce::String said, shownFor;
-        int total = 100;
         bool dropping = false;
 
         void work (const juce::String& first, std::function<juce::String (Job&)> what)
@@ -103,14 +76,6 @@ namespace tonkori::ui
                 juce::MessageManager::callAsync ([j, r, safe] { j->done = true; if (safe != nullptr) { safe->said = r; safe->refreshNow(); } });
             }).detach();
             build();
-        }
-
-        Button button (const juce::String& text, const juce::String& tip, const juce::String& id, std::function<void()> f, int width = 0, bool enabled = true)
-        {
-            auto b = std::make_unique<juce::TextButton> (text);
-            b->setTooltip (tip); b->setComponentID (id); b->onClick = std::move (f); b->setEnabled (enabled);
-            const int w = width > 0 ? width : juce::GlyphArrangement::getStringWidthInt (font (13.0f), text) + 26;
-            return { std::move (b), w };
         }
 
         /** The whole page made again from what was seen: rows are few, and a second is long for a person. */
@@ -229,41 +194,12 @@ namespace tonkori::ui
                     }
                 }
             }
-            for (auto& r : rows) for (auto& b : r.buttons) addAndMakeVisible (*b.c);
             shownFor = stamp();
-            layOut (getWidth());
+            shown();
             if (auto* p = getParentComponent()) p->childBoundsChanged (this);
             repaint();
         }
 
-        void layOut (int width)
-        {
-            lines.clear(); rules.clear();
-            const int w = juce::jmax (200, width - 36);
-            int y = 16;
-            for (auto& r : rows)
-            {
-                y += r.above;
-                int right = 18 + w;
-                int buttonsBottom = y;
-                for (auto& b : r.buttons) { right -= b.width; b.c->setBounds (right, y + 2, b.width, 24); right -= 6; buttonsBottom = y + 28; }
-                const int room = juce::jmax (120, right - 18 - 8);
-                for (auto t : r.words)
-                {
-                    if (t.text.isEmpty()) continue;
-                    const auto f = t.strong ? fontMedium (t.size) : font (t.size);
-                    t.rows = juce::jmax (1, (int) std::ceil ((float) juce::GlyphArrangement::getStringWidthInt (f, t.text) * 1.08f / (float) room));
-                    const int h = t.rows * (int) std::ceil (f.getHeight() * 1.3f);
-                    t.box = { 18, y, room, h };
-                    lines.push_back (t);
-                    y += h;
-                }
-                y = juce::jmax (y, buttonsBottom) + 6;
-                if (r.rule) rules.push_back ({ 18, y, w, 1 });
-            }
-            total = y + 24;
-            if (getHeight() != total && getWidth() > 0) setSize (getWidth(), total);
-        }
 
         /** What the page depends on, so that it is only made again when something changed (a button being pressed stays). */
         juce::String stamp() const

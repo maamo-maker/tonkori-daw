@@ -251,7 +251,7 @@ namespace Cmd
     enum : juce::CommandID { askClaude = 0x6010, talkToClaude = 0x6011 };
 
     // Tonkori LLM (MainLlm.inc): numbered in 0x6020 to 0x602F
-    enum : juce::CommandID { llmCheckThisMac = 0x6020, llmSettings = 0x6021, licences = 0x6022, llmWindow = 0x6023, llmLibrary = 0x6024, llmNotebook = 0x6025 };
+    enum : juce::CommandID { llmCheckThisMac = 0x6020, llmSettings = 0x6021, licences = 0x6022, llmWindow = 0x6023, llmLibrary = 0x6024, llmNotebook = 0x6025, llmExam = 0x6026, llmUpgrades = 0x6027 };
 
     // The mixer (Build 67, branch 2; MainDesk.inc): numbered in 0x6100 to 0x61FF
     enum : juce::CommandID
@@ -372,6 +372,9 @@ private:
     std::shared_ptr<tonkori::llm::Service> getLlm() override;  // Tonkori LLM, one for the whole app (MainLlm.inc)
     std::shared_ptr<tonkori::llm::LibraryKeeper> getLibrary() override;     // its library (MainLlm.inc)
     void showLlmCheck() override;
+    tonkori::ui::LlmUpgradesPage::Host getUpgradesHost() override;
+    std::shared_ptr<tonkori::llm::Upgrades> getUpgrades();     // newer models (MainLlm.inc)
+    tonkori::ui::LlmExamPanel* showExam();                     // Help > Tonkori LLM > Run the Exam
     void setUnplugged (bool) override;                         // the switch, everywhere at once (MainLlm.inc)
     /** Opens a web page in the browser, through the gate; Unplugged says why it does not. */
     void browse (const juce::String& address);
@@ -484,13 +487,15 @@ private:
     std::shared_ptr<tonkori::llm::Service> llmService;      // Tonkori LLM: made the first time it is asked for
     std::unique_ptr<LlmSession> llmSession;
     std::unique_ptr<LlmTalker> llmTalker;                   // answering beside the benchmark
-    std::unique_ptr<ToolWindow> llmCheckWindow, licencesWindow, llmMainWindow, libraryPageWindow;
+    std::unique_ptr<ToolWindow> llmCheckWindow, licencesWindow, llmMainWindow, libraryPageWindow, examWindow;
+    std::shared_ptr<tonkori::llm::Upgrades> upgrades;
     std::shared_ptr<tonkori::llm::Service> searchService;   // its small search model, beside the one that answers
     std::shared_ptr<tonkori::llm::LibraryKeeper> libraryKeeper;
     void showLlmWindow();
     void showLibraryPage (const tonkori::llm::Source&);     // a source of the Assistant's, beside it
-    void showAiSettings (int page);                         // Settings > AI, on Models, Library or Notebook
+    void showAiSettings (int page);                         // Settings > AI, on Models, Library, Notebook or Upgrades
     void showLicences();
+    void lookForNewerModels();
     void showAiSettings();
     void closeLlm();
     void startLlmTalker();

@@ -135,6 +135,33 @@
            return juce::String();
        }, 2500);
 
+    S ("Settings > AI: Upgrades opens; Help > Tonkori LLM > Run the Exam, a try of two tasks and two questions", [this]
+       {
+           invoke (Cmd::llmUpgrades);
+           if (auto* w = mc.showExam()) w->start (2);
+       },
+       [this]
+       {
+           auto* w = mc.examWindow != nullptr ? dynamic_cast<tonkori::ui::LlmExamPanel*> (mc.examWindow->getContentComponent()) : nullptr;
+           if (w == nullptr) return juce::String ("no window");
+           if (w->running()) return juce::String ("still at it");
+           auto* tabs = mc.settingsWindow != nullptr ? dynamic_cast<tonkori::ui::SettingsComponent*> (mc.settingsWindow->getContentComponent()) : nullptr;
+           auto* pages = tabs != nullptr ? dynamic_cast<tonkori::ui::LlmSettings*> (tabs->getTabContentComponent (tonkori::ui::SettingsComponent::aiTab)) : nullptr;
+           if (pages == nullptr || pages->page() != tonkori::ui::LlmSettings::upgrades || pages->upgradesShown() == nullptr) return juce::String ("the Upgrades page is not open");
+           if (! pages->upgradesShown()->allWords().contains ("How it has grown")) return juce::String ("the Upgrades page is empty");
+           for (auto& [name, c] : { std::pair<const char*, juce::Component*> { "settings-upgrades", mc.settingsWindow.get() }, { "exam", mc.examWindow.get() } })
+           {
+               juce::FileOutputStream out (opt.dir.getChildFile (juce::String (name) + ".png"));
+               if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (c->createComponentSnapshot (c->getLocalBounds()), out); }
+           }
+           report.add ("        the exam: " + w->said());
+           if (! testLlm().existsAsFile()) return w->said().contains ("Download a model first") ? juce::String() : "without a model it said: " + w->said();
+           if (w->said().contains ("of memory, and 2 GB left over")) return juce::String();
+           // the smallest model there is sits it: what must hold is that its answers were marked and the session on the desk is as it was
+           if (! w->reportText().contains ("THE DESK") || ! w->reportText().contains ("THE WORLD, with the library")) return "no report: " + w->reportText().substring (0, 200);
+           return mc.getLlm()->examined().isEmpty() ? juce::String() : juce::String ("the model was not given back");
+       }, 3000, 240000);
+
     S ("Unplugged: on, the status bar says so, Claude cannot be chosen and is not asked", [this]
        {
            mc.setUnplugged (true);

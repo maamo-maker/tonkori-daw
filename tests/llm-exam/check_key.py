@@ -14,6 +14,10 @@ def page(title, lang):
         try:
             with urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Tonkori-DAW-exam-key/1 (https://github.com/maamo-maker/tonkori-daw)"}), timeout=60) as r:
                 p = next(iter(json.load(r)["query"]["pages"].values()))
+                if "extract" not in p:                        # no page of that name: those it could be, for whoever puts it right
+                    f = f"https://{lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode({"action": "query", "list": "search", "srsearch": title, "srlimit": 6, "format": "json"})
+                    with urllib.request.urlopen(urllib.request.Request(f, headers={"User-Agent": "Tonkori-DAW-exam-key/1 (https://github.com/maamo-maker/tonkori-daw)"}), timeout=60) as g:
+                        return "no such page; could be: " + " | ".join(x["title"] for x in json.load(g)["query"]["search"]), ""
                 return p.get("title", ""), p.get("extract", "") or ""
         except Exception as e:
             last = e
@@ -29,7 +33,8 @@ for q in json.load(open(os.path.join(HERE, "world.json")))["questions"]:
     body = plain(title + "\n" + text)
     says = [w for w in s.get("says", []) if plain(w) in body]
     answers = [a if isinstance(a, str) else " ".join(a) for a in q["accept"]]
-    held = q.get("form") == "notes" or any(plain(a) in body for a in answers)
+    # worked out from the page and not written on it (a set of notes, half a sample rate, one of four tempos): what the page says is enough
+    held = q.get("form") == "notes" or s.get("workedOut") or q.get("others") or any(plain(a) in body for a in answers)
     ok = len(text) > 200 and (says or not s.get("says")) and held
     bad += not ok
     print(("ok    " if ok else "LOOK  ") + f"{q['id']} [{title or s['page']}] {len(text)} letters; says {says}; answer {'there' if held else 'NOT there'}: {q['ask']}", flush=True)

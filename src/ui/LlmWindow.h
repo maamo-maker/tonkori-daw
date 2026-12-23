@@ -227,6 +227,7 @@ namespace tonkori::ui
                 std::thread ([k = host.keeper, q = now.exchanges[(size_t) index].question, words, correction] { k->librarian->notebook.add (q, words, correction); k->wake(); }).detach();
             };
             f.longer = [this, index] { if (! busy && juce::isPositiveAndBelow (index, (int) now.exchanges.size())) ask (now.exchanges[(size_t) index].question, true); };
+            f.exam = [s = host.service] (const juce::String& q, const juce::String& right) { std::thread ([s, q, right] { llm::exam::addOwn (*s, q, right); }).detach(); };
             f.resized = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<LlmWindow> (this)] { if (safe != nullptr) safe->layColumn(); }); };
             return f;
         }
