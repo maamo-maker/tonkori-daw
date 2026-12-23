@@ -364,7 +364,7 @@ namespace tonkori::fx
                 g.setColour (col::line);
                 g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
                 const double T = kel.shownK.load();
-                const auto c = colourAt (T);
+                const auto c = col::inkOn (colourAt (T).withAlpha (1.0f), col::lane, 3.0f);      // (a hot colour is near white: it was not seen on paper)
                 auto xOf = [&] (double f) { return r.getX() + (float) (std::log (f / 20.0) / std::log (1000.0)) * r.getWidth(); };
                 g.setFont (tonkori::ui::font (11.0f));
                 for (auto& [f, t] : { std::pair<double, const char*> { 100.0, "100 Hz" }, { 1000.0, "1 kHz" }, { 10000.0, "10 kHz" } })
@@ -531,8 +531,15 @@ namespace tonkori::fx
                 r.removeFromTop (4);
                 scale.setBounds (r.removeFromTop (78));
                 auto row = r.removeFromTop (30);
-                const int w = row.getWidth() / (int) marks.size();
-                for (auto* b : marks) b->setBounds (row.removeFromLeft (w).reduced (2, 2));
+                // each as wide as its name asks for
+                float needs = 0.0f, at = (float) row.getX();
+                for (auto* b : marks) needs += cellNeeds (b);
+                for (auto* b : marks)
+                {
+                    const float next = at + (float) row.getWidth() * cellNeeds (b) / juce::jmax (1.0f, needs);
+                    b->setBounds (juce::Rectangle<int>::leftTopRightBottom (juce::roundToInt (at) + 2, row.getY() + 2, juce::roundToInt (next) - 2, row.getBottom() - 2));
+                    at = next;
+                }
                 r.removeFromTop (8);
                 auto bottom = r;
                 layoutSection (blend, bottom.removeFromLeft (330), { mix.get(), noise.get(), autoGain.get() });
@@ -556,7 +563,7 @@ namespace tonkori::fx
                 const auto& ph = kv::phaseOf (T);
                 const auto a = kv::amountsAt (T, kel.raw ("noise") * 0.01);
                 bigT.setText (kelvinText (T), juce::dontSendNotification);
-                bigT.setColour (juce::Label::textColourId, T > kv::room && T < 900.0 ? col::text : colourAt (T));
+                bigT.setColour (juce::Label::textColourId, kelvinWordColour (T));
                 const auto celsius = T < 1.0e4 ? "   " + number (T - 273.15) + " " + juce::String::fromUTF8 ("\xc2\xb0") + "C" : juce::String();
                 if (kv::atTriplePoint (T))   // ice, water and vapor in equilibrium (and transparent, as the line below says)
                     phase.setText ("Ice, water and vapor, all at once" + celsius, juce::dontSendNotification);
@@ -578,6 +585,12 @@ namespace tonkori::fx
 
     std::unique_ptr<Processor> makeKelvin() { return std::make_unique<Kelvin>(); }
     Info kelvinInfo()                       { return Kelvin::info(); }
+
+    juce::Colour kelvinWordColour (double T)
+    {
+        // the colour of the heat, moved until it can be read on this scheme (ice was white on paper)
+        return T > kv::room && T < 900.0 ? col::text : col::inkOn (colourAt (T).withAlpha (1.0f), col::bg, 3.2f);
+    }
 
     void kelvinSetForTest (Processor& p, double kelvin) { if (auto* k = dynamic_cast<Kelvin*> (&p)) k->setKelvin (kelvin); }
     double kelvinExactForTest (Processor& p)          { if (auto* k = dynamic_cast<Kelvin*> (&p)) return k->kelvinSet(); return -1.0; }

@@ -1998,7 +1998,7 @@ private:
             g.setColour (tempoDrag.index == i ? colours::text : colours::warn);
             g.fillEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f);
             g.setColour (colours::text);
-            g.drawText (juce::String (t->getBpm(), std::abs (t->getBpm() - std::round (t->getBpm())) < 0.005 ? 0 : 2) + (tonkori::tempo::isRamp (*t) && i + 1 < ts.getNumTempos() ? " ramp" : ""),
+            g.drawText (tonkori::numbers::fixed (t->getBpm(), std::abs (t->getBpm() - std::round (t->getBpm())) < 0.005 ? 0 : 2) + (tonkori::tempo::isRamp (*t) && i + 1 < ts.getNumTempos() ? " ramp" : ""),
                         juce::Rectangle<float> (x + 6, y - 13, 80, 12), juce::Justification::centredLeft, false);
         }
         // metre changes

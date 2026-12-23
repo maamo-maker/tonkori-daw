@@ -39,6 +39,16 @@ void MainComponent::showPerformanceWindow()
     performanceWindow->toFront (true);
 }
 
+void MainComponent::openUsersManual()
+{
+    const auto manual = tonkori::help::manualFile();
+    if (tonkori::testing::robotActive()) return;                    // no browser windows on the robot's screen
+    if (manual.existsAsFile() && manual.startAsProcess())
+        statusBar.flashMessage ("The User's Manual is opening in your browser");
+    else
+        browse (tonkori::help::manualOnline);                  // through the one gate
+}
+
 void MainComponent::showBenchmark()
 {
     if (benchmarkWindow == nullptr)

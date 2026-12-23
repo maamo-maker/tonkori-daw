@@ -50,7 +50,7 @@ It looks before it answers. Every answer names the pages it rests on, and what n
 - The string quartets are a 613 MB download for 40 MB of notation: their publisher packs them with pictures of every page.
 - Three manuals are open but have no fingerprint from their publishers (Csound, Kdenlive, Blender): Tonkori opens their page, as for the makers'.
 - No manual was found at the makers of Sound Forge, Vital, RipX and Soundminer. Theirs come with the program, or not at all.
-- This stage's tests are all in self-test group 207: group 208 is used by another pull request.
+- This stage's tests are all in self-test group 209: 207 and 208 came into main with other pull requests while this one was open.
 
 ## Deferred
 

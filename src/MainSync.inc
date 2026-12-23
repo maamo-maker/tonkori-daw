@@ -99,6 +99,7 @@ void MainComponent::showSyncSettings()
     aw->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
 
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, inputs, outNames] (int r)
     {
         if (r != 1 || sync == nullptr) return;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the small books, manuals, scores and downloads that the self-test's group 207 reads (tests/llm/books/). Every word and
+"""Writes the small books, manuals, scores and downloads that the self-test's group 209 reads (tests/llm/books/). Every word and
 note is written for the test. Run by hand when one changes (pip install reportlab pillow). The dates inside are fixed, so that
 the same script gives the same files."""
 import io, os, sqlite3, struct, zipfile

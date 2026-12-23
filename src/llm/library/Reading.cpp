@@ -1,3 +1,4 @@
+#include "../../util/NumberText.h"
 #include "Reading.h"
 #include "PlainText.h"
 #include "ReadPdf.h"
@@ -235,7 +236,7 @@ namespace tonkori::llm
                     if (e->hasTagName ("direction"))
                     {
                         if (auto* d = e->getChildByName ("direction-type")) if (auto* w = d->getChildByName ("words")) if (const auto s = w->getAllSubText().trim(); s.isNotEmpty() && tempi.size() < 30) tempi.addIfNotAlreadyThere ("\"" + s + "\" at bar " + juce::String (bar));
-                        if (auto* s = e->getChildByName ("sound")) if (s->hasAttribute ("tempo")) tempi.addIfNotAlreadyThere (juce::String (s->getDoubleAttribute ("tempo"), 0) + " a minute at bar " + juce::String (bar));
+                        if (auto* s = e->getChildByName ("sound")) if (s->hasAttribute ("tempo")) tempi.addIfNotAlreadyThere (tonkori::numbers::whole (s->getDoubleAttribute ("tempo")) + " a minute at bar " + juce::String (bar));
                     }
                     if (! e->hasTagName ("note")) continue;
                     if (auto* p = e->getChildByName ("pitch"))
@@ -512,7 +513,7 @@ namespace tonkori::llm
             const bool flats = solos.text (7).containsChar ('b') || solos.text (7).startsWith ("F") || solos.text (7).startsWith ("C-min") || solos.text (7).startsWith ("G-min") || solos.text (7).startsWith ("D-min");
             juce::String about;
             about << "A transcribed jazz solo: " << solos.text (1) << " on " << what << " in " << solos.text (2) << (solos.text (11).isNotEmpty() ? ", composed by " + solos.text (11) : juce::String()) << ".\n"
-                  << "Style: " << solos.text (4).toLowerCase() << ". Tempo: " << juce::String (solos.text (5).getDoubleValue(), 0) << " beats a minute, " << solos.text (6).toLowerCase() << ". Key: " << solos.text (7) << ". Metre: " << solos.text (8) << ". Choruses: " << solos.text (10) << ".\n";
+                  << "Style: " << solos.text (4).toLowerCase() << ". Tempo: " << tonkori::numbers::whole (solos.text (5).getDoubleValue()) << " beats a minute, " << solos.text (6).toLowerCase() << ". Key: " << solos.text (7) << ". Metre: " << solos.text (8) << ". Choruses: " << solos.text (10) << ".\n";
             if (solos.text (12).isNotEmpty()) about << "Form: " << solos.text (12) << (solos.text (13).isNotEmpty() ? ", on " + solos.text (13) : juce::String()) << ".\n";
             about << "Players: " << solos.text (14) << ". Recorded: " << solos.text (15) << ". Record: " << solos.text (16) << ".\n";
             Document d { "solo-" + juce::String (id), title, "ODbL 1.0", {} };
