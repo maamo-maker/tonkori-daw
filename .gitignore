@@ -4,3 +4,4 @@ build-*/
 .DS_Store
 *.tracktionedit.bak
 *.log
+docs/manual/ref/base-tokens.txt
