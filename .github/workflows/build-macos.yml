@@ -307,6 +307,9 @@ jobs:
         run: |
           APP="$RUNNER_TEMP/app/Tonkori DAW.app"                # the app the self-tests job built and packaged
           BIN="$APP/Contents/MacOS/Tonkori DAW"
+          # each robot starts with the app's settings as the first found them, so one that is killed before it can put
+          # back what it changed (the watchdog below, a crash) leaves the next robots as they were (src/testing/RobotSettings.h)
+          export TONKORI_ROBOT_SETTINGS="$RUNNER_TEMP/robot-settings.xml"
           mkdir -p "$RUNNER_TEMP/robot-fm" "$RUNNER_TEMP/robot-menus" "$RUNNER_TEMP/robot-chaos" "$RUNNER_TEMP/robot-own" "$RUNNER_TEMP/robot-scribble" "$RUNNER_TEMP/robot-midi" robot-shots
           # run_robot NAME LIMIT_SECONDS ARGS...: a watchdog kills a run that hangs, after a screenshot
           run_robot () {

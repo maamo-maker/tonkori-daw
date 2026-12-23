@@ -1,6 +1,8 @@
 // Included at the end of MainComponent.cpp: the robot tester (see testing/RobotOptions.h).
 // It drives the real app: commands, model edits, plug-ins, windows and the app's own dialogs.
 
+#include "RobotSettings.h"
+
 /** A stand-in TotalMix FX for the robot: answers /sendall with a small MADI mixer and keeps
     every message it gets, so the robot can see what the DAW sent. */
 struct RobotTotalMix : juce::OSCReceiver::Listener<juce::OSCReceiver::RealtimeCallback>
@@ -189,6 +191,14 @@ public:
         out.deleteRecursively();
         out.createDirectory();
         log ("robot " + opt.mode + ", seed " + juce::String (opt.seed) + ", " + juce::String (opt.seconds) + " s, step " + juce::String (opt.stepMs) + " ms");
+        // before any step reads one: the app's settings as the first robot found them (TONKORI_ROBOT_SETTINGS, which
+        // the build Mac's robots step sets). A robot that runs to its end puts back what it changed (below); one the
+        // watchdog kills, or that crashes, cannot, and the next robot starts from these all the same (RobotSettings.h)
+        if (const auto settingsNote = tonkori::testing::settings::isolate (mc.props()); settingsNote.isNotEmpty())
+        {
+            log ("  " + settingsNote);
+            report.add ("        " + settingsNote);
+        }
         makeFixtures();
         if (putsSettingsBack()) noteSettings();
         buildActions();
@@ -686,7 +696,7 @@ private:
     juce::StringPairArray settingsFound;
 
     bool putsSettingsBack() const { return opt.mode == "menus" || ! scripted(); }
-    static bool appSetting (const juce::String& key) { return key.startsWith ("tk") || key == "fadePresets"; }
+    static bool appSetting (const juce::String& key) { return tonkori::testing::settings::isAppSetting (key); }
 
     void noteSettings()
     {
