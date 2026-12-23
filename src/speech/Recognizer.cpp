@@ -1,5 +1,6 @@
 #include "speech/Recognizer.h"
 #include "engine/Resample.h"
+#include "net/Fetch.h"
 #include "whisper.h"
 #include <mutex>
 
