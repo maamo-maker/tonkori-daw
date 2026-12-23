@@ -649,6 +649,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "StressSessionTests.inc"         // Branch 1, the smoothness pass: the 128-track stress session (group 201)
 #include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
 #include "UndoDepthTests.inc"            // a session keeps 200 undo steps (group 223)
+#include "ManualTests.inc"               // Help > User's Manual: the packed manual and where the app finds it (group 208)
 #include "ResetTests.inc"                // a processor after the engine's reset plays as one just prepared (group 224)
 #include "ImportTempoTests.inc"          // an imported file follows the tempo only when it says it is a loop (group 225)
 #include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
@@ -1340,6 +1341,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[221] Deleting a take lane always works: the lanes close up, the comp's take follows, 50 deletes land, each one Undo" << std::endl;
                 takelanedeletetest::tests (engine, dir);
+            }
+            if (all || only.contains ("208"))
+            {
+                std::cout << "[208] Help > User's Manual: one file, whole, that needs no connection; found in the app" << std::endl;
+                manualtest::tests (dir);
             }
             if (all || only.contains ("223"))
             {

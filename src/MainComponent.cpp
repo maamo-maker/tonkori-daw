@@ -340,6 +340,7 @@ namespace
             { Cmd::bufferMixing,       "Mixing Buffer (most plug-ins)",    "Transport", {} },
             { Cmd::powerWindow,        "Power...",                "Window", {} },
             { Cmd::performanceWindow,  "Performance...",          "Window", {} },
+            { Cmd::usersManual,        "User's Manual",           "Help", {} },
             { Cmd::assistantWindow,    "Assistant...",            "Window", {} },
             { Cmd::removeSilence,      "Remove Silence...",       "Clip", {} },
             { Cmd::automationFollowsClips, "Automation Moves with Clips", "Transport", {} },
@@ -7496,6 +7497,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::bufferMixing:    setBufferMode (true); break;
         case Cmd::powerWindow:     showPowerWindow(); break;
         case Cmd::performanceWindow: showPerformanceWindow(); break;
+        case Cmd::usersManual:     openUsersManual(); break;
         case Cmd::assistantWindow: showAssistantWindow(); break;
         case Cmd::removeSilence:   removeSilence(); break;
         case Cmd::automationFollowsClips:
@@ -8354,6 +8356,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 10:  // Help
         {
+            add (m, { Cmd::usersManual });
             m.addItem ("Shortcut Booklet (PDF, printable)", []
             {
                 const auto pdf = juce::File::getSpecialLocation (juce::File::currentApplicationFile)
