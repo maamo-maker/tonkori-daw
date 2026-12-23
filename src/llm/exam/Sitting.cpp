@@ -38,7 +38,7 @@ namespace tonkori::llm::exam
         Result r = soFar;
         const auto& p = paper();
         r.model = model.id; r.name = model.name; r.sha256 = model.sha256; r.edition = p.edition; r.build = options.build;
-        r.system = systemName() + ", " + juce::SystemStats::getCpuModel().trim() + ", " + juce::String ((double) memoryNow().total / 1073741824.0, 0) + " GB";
+        r.system = systemName() + ", " + juce::SystemStats::getCpuModel().trim() + ", " + juce::String (juce::roundToInt ((double) memoryNow().total / 1073741824.0)) + " GB";
         if (r.when.isEmpty()) r.when = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H:%M");
         r.finished = false;
         r.notes.clear();
