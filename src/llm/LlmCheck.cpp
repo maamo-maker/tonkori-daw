@@ -34,6 +34,8 @@ namespace tonkori::llm
             t.add ((f.onGpu() ? "The graphics processor did the work: " : f.layersOnGpu > 0 ? "The graphics processor did part of the work: " : "The graphics processor did NOT do the work: ")
                    + juce::String (f.layersOnGpu) + " of " + juce::String (f.layers) + " layers" + (f.device.isNotEmpty() ? " (" + f.device + ")" : juce::String()));
 
+            t.add (juce::String ("Kept from the network by the system's sandbox: ") + (f.sandboxed ? "yes" : "no (it still has no network port, and nothing to download with)"));
+
             // one question, on a line of its own: no session, no history
             ai::Request rq;
             juce::String words;

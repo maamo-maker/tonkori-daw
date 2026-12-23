@@ -77,6 +77,7 @@ namespace tonkori::llm
         juce::File file;
         DriveFacts drive;
         bool onThisMac = false;
+        bool sandboxed = false;                                  // the system keeps it from the network
         bool onGpu() const { return layers > 0 && layersOnGpu == layers; }
         juce::String describe() const;
     };
@@ -121,6 +122,10 @@ namespace tonkori::llm
         void lookAgain();
         /** A file the person has: kept only when its SHA-256 is one in the list. Empty, or what was wrong. */
         juce::String accept (const juce::File&, const Cancelled&, const Say&, juce::String* accepted = nullptr);
+
+        /** Downloads a model into the folder, through the gate, going on from where an earlier try stopped; checked before it
+            takes its name. Empty, "cancelled", or what was wrong. */
+        juce::String download (const Model&, const Cancelled&, const Say&);
 
         // the copy on this Mac
         /** Makes the copy of a model now, if it is wanted and there is room. Empty, or why there is none. */

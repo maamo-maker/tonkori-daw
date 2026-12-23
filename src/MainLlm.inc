@@ -44,6 +44,29 @@ void MainComponent::showLicences()
     licencesWindow->toFront (true);
 }
 
+/** Settings > AI > Unplugged: from here on nothing in Tonkori leaves this Mac, and what was open to elsewhere is closed. */
+void MainComponent::setUnplugged (bool on)
+{
+    tonkori::net::setUnplugged (on, &props());
+    if (on)
+    {
+        if (abletonLinkSync != nullptr && abletonLinkSync->isEnabled()) abletonLinkSync->setEnabled (false);
+        if (totalMix != nullptr && totalMix->isOn() && ! tonkori::net::isThisMac (totalMix->settings().host)) { totalMix->client.stop(); totalMix->client.start (totalMix->settings()); }     // refused, and it says so
+    }
+    else if (totalMix != nullptr && totalMix->isOn() && ! tonkori::net::isThisMac (totalMix->settings().host)) totalMix->client.start (totalMix->settings());
+    if (assistantWindow != nullptr)
+        if (auto* p = dynamic_cast<tonkori::ui::AssistantPanel*> (assistantWindow->getContentComponent())) p->unpluggedChanged();
+    statusBar.flashMessage (on ? "Unplugged: nothing in Tonkori leaves this Mac" : "Unplugged is off");
+    menuItemsChanged();
+    commandManager.commandStatusChanged();
+}
+
+void MainComponent::browse (const juce::String& address)
+{
+    juce::String refused;
+    if (! tonkori::net::browse (address, refused) && refused.isNotEmpty()) statusBar.flashMessage (refused);
+}
+
 void MainComponent::showAiSettings()
 {
     showSettings (tonkori::ui::SettingsComponent::aiTab);

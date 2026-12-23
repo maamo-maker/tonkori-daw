@@ -14,7 +14,8 @@ juce_add_console_app(TonkoriLlmTest PRODUCT_NAME "TonkoriLlmTest")
 juce_generate_juce_header(TonkoriLlmTest)
 target_sources(TonkoriLlmTest PRIVATE main.cpp
     ${ROOT}/src/llm/LlmMachine.cpp ${ROOT}/src/llm/LlmSocket.cpp ${ROOT}/src/llm/LlmHelper.cpp
-    ${ROOT}/src/llm/LlmService.cpp ${ROOT}/src/llm/LlmLocal.cpp ${ROOT}/src/llm/LlmCheck.cpp)
+    ${ROOT}/src/llm/LlmService.cpp ${ROOT}/src/llm/LlmLocal.cpp ${ROOT}/src/llm/LlmCheck.cpp
+    ${ROOT}/src/net/Gate.cpp ${ROOT}/src/net/Fetch.cpp)
 target_include_directories(TonkoriLlmTest PRIVATE ${ROOT}/src ${ROOT}/tests)
 target_compile_definitions(TonkoriLlmTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 TONKORI_SOURCE_DIR="${ROOT}")
 target_link_libraries(TonkoriLlmTest PRIVATE TonkoriLlmFiles juce::juce_core juce::juce_events juce::juce_data_structures

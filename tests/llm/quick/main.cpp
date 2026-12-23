@@ -12,6 +12,7 @@ static void check (bool ok, const juce::String& what)
 
 #include "LlmHelperTests.inc"
 #include "LlmLocalTests.inc"
+#include "GateTests.inc"
 
 int main (int argc, char* argv[])
 {
@@ -27,6 +28,8 @@ int main (int argc, char* argv[])
     llmtest::engineTests (dir);
     std::cout << "[215] answers in Local, the models, the session first, Check This Mac" << std::endl;
     llmtest::localTests (dir);
+    std::cout << "[216] Unplugged: one gate, the switch, downloads that resume" << std::endl;
+    gatetest::tests (dir);
     std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;
     dir.deleteRecursively();
     return failures == 0 ? 0 : 1;

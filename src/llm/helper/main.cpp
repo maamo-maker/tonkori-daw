@@ -7,6 +7,8 @@
       - takes the switches below and no others: none that downloads a model, opens the engine's chat page, runs its
         tools, or proxies to outside tool servers. The environment cannot add one either (LLAMA_ARG_... is cleared)
       - has the engine's own offline switch on, always
+      - enters the system's sandbox before it loads a model: from then on it cannot open a connection to anywhere, this Mac
+        included, whatever the engine or a damaged model file would have it do (on a Mac; asked from inside with --try-network)
       - makes its files readable by their owner only
       - leaves when the program that started it is gone, however that ended
 
@@ -23,8 +25,15 @@
 #include <thread>
 #include <vector>
 
+#include <arpa/inet.h>
+#include <cerrno>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined (__APPLE__)
+ #include <sandbox.h>
+#endif
 
 int llama_server (int argc, char** argv);        // the engine
 
@@ -59,6 +68,43 @@ namespace
             && host.compare (host.size() - ending.size(), ending.size(), ending) == 0;
     }
 
+    /** Into the system's sandbox: no internet, no local network, no address at all. A socket file is not a network. True when
+        it is in; false where there is none (not a Mac), or the system would not, which it says in its log. */
+    bool enterSandbox()
+    {
+       #if defined (__APPLE__)
+        #pragma clang diagnostic push
+        #pragma clang diagnostic ignored "-Wdeprecated-declarations"     // deprecated for apps, and what the system's own tools still use
+        char* why = nullptr;
+        if (sandbox_init (kSBXProfileNoInternet, SANDBOX_NAMED, &why) == 0) { std::fprintf (stderr, "Tonkori LLM: sandbox: entered, no network\n"); return true; }
+        std::fprintf (stderr, "Tonkori LLM: sandbox: not entered: %s\n", why != nullptr ? why : "no reason given");
+        if (why != nullptr) sandbox_free_error (why);
+        #pragma clang diagnostic pop
+       #else
+        std::fprintf (stderr, "Tonkori LLM: sandbox: none on this system\n");
+       #endif
+        return false;
+    }
+
+    /** Asked from inside: does a connection to this address go out? 0: it does not; 1: it does. */
+    int tryNetwork (const std::string& address, int port)
+    {
+        const int s = ::socket (AF_INET, SOCK_STREAM, 0);
+        int result = -1, reason = errno;
+        if (s >= 0)
+        {
+            sockaddr_in a {};
+            a.sin_family = AF_INET;
+            a.sin_port = htons ((unsigned short) port);
+            inet_pton (AF_INET, address.c_str(), &a.sin_addr);
+            result = ::connect (s, reinterpret_cast<sockaddr*> (&a), sizeof (a));
+            reason = errno;
+            ::close (s);
+        }
+        std::printf ("%s\n", result == 0 ? "connected" : std::strerror (reason));
+        return result == 0 ? 1 : 0;
+    }
+
     void clearEngineEnvironment()
     {
         std::vector<std::string> names;
@@ -80,6 +126,15 @@ int main (int argc, char** argv)
     std::string host, model;
     long parent = 0;
 
+    // --try-network ADDRESS PORT [open]: goes in, and tries to get out (tests/llm/prove_engine.py); "open": without going in
+    if (argc >= 4 && std::strcmp (argv[1], "--try-network") == 0)
+    {
+        const bool open = argc >= 5 && std::strcmp (argv[4], "open") == 0;
+        if (open && std::strcmp (argv[2], "127.0.0.1") != 0) return refuse ("outside its sandbox it tries this machine only");
+        if (! open) enterSandbox();
+        return tryNetwork (argv[2], std::atoi (argv[3]));
+    }
+
     for (int i = 1; i < argc; ++i)
     {
         const std::string name = argv[i];
@@ -96,6 +151,7 @@ int main (int argc, char** argv)
     if (model.empty()) return refuse ("no model file was named");
 
     clearEngineEnvironment();
+    enterSandbox();
     umask (077);
     unlink (host.c_str());                                   // left by a helper that was killed; the folder is Tonkori's own
 

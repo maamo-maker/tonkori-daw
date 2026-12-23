@@ -1,4 +1,5 @@
 #include "LlmService.h"
+#include "../net/Fetch.h"
 
 namespace tonkori::llm
 {
@@ -46,6 +47,7 @@ namespace tonkori::llm
         EngineFacts f;
         const auto off = log.fromFirstOccurrenceOf ("offloaded ", false, false).upToFirstOccurrenceOf (" layers to GPU", false, false);
         if (off.length() < 12 && off.containsChar ('/')) { f.layersOnGpu = off.upToFirstOccurrenceOf ("/", false, false).getIntValue(); f.layers = off.fromFirstOccurrenceOf ("/", false, false).getIntValue(); }
+        f.sandboxed = log.contains ("sandbox: entered");
         // "GPU name:   MTL0 (Apple M1 Max)"
         const auto gpu = log.fromFirstOccurrenceOf ("GPU name:", false, false).upToFirstOccurrenceOf ("\n", false, false);
         f.device = gpu.contains ("(") ? gpu.fromFirstOccurrenceOf ("(", false, false).upToLastOccurrenceOf (")", false, false).trim() : gpu.trim();
@@ -489,6 +491,35 @@ namespace tonkori::llm
         writeLicence (*m);
         wantCopies();
         if (accepted != nullptr) *accepted = m->id;
+        return {};
+    }
+
+    juce::String Service::download (const Model& m, const Cancelled& cancelled, const Say& say)
+    {
+        const auto where = folder();
+        if (where == juce::File()) return "Choose Tonkori LLM's folder first.";
+        if (! where.isDirectory()) return "The drive with Tonkori LLM's folder is not connected (" + where.getFullPathName() + ").";
+        net::Wanted w;
+        w.what = net::What::llmModel;
+        w.addresses = { m.link };
+        w.to = where.getChildFile ("models").getChildFile (m.file);
+        w.bytes = m.bytes;
+        w.sha256 = m.sha256;
+        const auto have = net::partOf (w.to).getSize();
+        if (hooks.freeBytes (where) < m.bytes - have + 1000000000) return "There is not enough room for it on the drive: it needs " + gigabytes (m.bytes - have) + " more.";
+        const auto why = net::fetch (w, [&] (const net::Progress& p)
+        {
+            if (say)
+            {
+                const auto left = net::timeWords (p.secondsLeft);
+                say ((p.checking ? "Checking " : "Downloading ") + m.name + ": " + gigabytes (p.done) + " of " + gigabytes (m.bytes) + (left.isNotEmpty() ? ", " + left + " left" : juce::String()), (double) p.done / (double) m.bytes);
+            }
+            return ! closing.load() && ! (cancelled && cancelled());
+        });
+        if (why.isNotEmpty()) return why == "cancelled" ? why : m.name + " was not downloaded: " + why;
+        mark (w.to, m, true);
+        writeLicence (m);
+        wantCopies();
         return {};
     }
 

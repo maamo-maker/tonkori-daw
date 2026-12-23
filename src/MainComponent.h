@@ -370,6 +370,9 @@ private:
     void chooseLibraryFolder (std::function<void()> then) override;
     std::shared_ptr<tonkori::llm::Service> getLlm() override;  // Tonkori LLM, one for the whole app (MainLlm.inc)
     void showLlmCheck() override;
+    void setUnplugged (bool) override;                         // the switch, everywhere at once (MainLlm.inc)
+    /** Opens a web page in the browser, through the gate; Unplugged says why it does not. */
+    void browse (const juce::String& address);
     int getMpeMode (const juce::String& input) override;
     void setMpeMode (const juce::String& input, int) override;
     void applyMpeInputs();                                     // Build 52: Settings > MIDI on every MIDI input

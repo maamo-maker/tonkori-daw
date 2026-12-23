@@ -3,6 +3,7 @@
 #include "../ai/AiCore.h"
 #include "../ai/AiVoice.h"
 #include "../llm/LlmLocal.h"
+#include "../net/Gate.h"
 #include "Theme.h"
 
 /*  Window > Assistant: the AI mode (Off, Local, Advise, Act), the key, the model, and the
@@ -250,6 +251,7 @@ namespace tonkori::ui
             };
             for (auto* c : std::initializer_list<juce::Component*> { &send, &fresh, &sent, &measure, &master }) addAndMakeVisible (c);
 
+            if (net::unplugged() && link->settings.mode >= ai::Mode::advise) change ([] (ai::Settings& s) { s.mode = ai::Mode::local; });
             makeConversation();
             readKeptConversation();
             refresh();
@@ -272,11 +274,19 @@ namespace tonkori::ui
 
         void setMode (ai::Mode m)
         {
+            if (m >= ai::Mode::advise && net::unplugged()) { append ("Tonkori", net::whyNot (net::What::claude)); m = juce::jmin (mode(), ai::Mode::local); }
             const auto was = mode();
             change ([m] (ai::Settings& s) { s.mode = m; });
             if (busy && (m < ai::Mode::advise || (busyLocal && m != ai::Mode::local))) { link->stop = true; link->decided.signal(); }       // turning it down stops what is running
             if (m == ai::Mode::off && was != m && host.llm != nullptr)
                 std::thread ([s = host.llm] { s->unload(); }).detach();                         // Off gives its memory back
+            refresh();
+        }
+
+        /** The switch was turned: on, Advise and Act cannot be chosen, and a mode that was one of them becomes Local. */
+        void unpluggedChanged()
+        {
+            if (net::unplugged() && mode() >= ai::Mode::advise) setMode (ai::Mode::local);
             refresh();
         }
 
@@ -614,8 +624,14 @@ namespace tonkori::ui
         {
             ai::Settings s;
             { const juce::ScopedLock sl (link->lock); s = link->settings; }
-            for (int i = 0; i < 4; ++i) modes[i]->setToggleState (i == (int) s.mode, juce::dontSendNotification);
-            blurb.setText (ai::modeBlurb (s.mode), juce::dontSendNotification);
+            for (int i = 0; i < 4; ++i)
+            {
+                modes[i]->setToggleState (i == (int) s.mode, juce::dontSendNotification);
+                const bool online = i >= (int) ai::Mode::advise;
+                modes[i]->setEnabled (! (online && net::unplugged()));
+                modes[i]->setTooltip (online && net::unplugged() ? net::whyNot (net::What::claude) : ai::modeBlurb ((ai::Mode) i));
+            }
+            blurb.setText ((net::unplugged() ? "Unplugged. " : "") + ai::modeBlurb (s.mode), juce::dontSendNotification);
             const bool has = s.mode >= ai::Mode::advise && host.key().isNotEmpty();
             keyState.setText (has ? (ai::keys::kept() ? "API key: in the keychain" : "API key: held for this run") : "No API key yet", juce::dontSendNotification);
             removeKey.setEnabled (has);

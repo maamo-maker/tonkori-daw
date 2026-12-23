@@ -141,37 +141,16 @@ juce::String sha1Of (const juce::File& f)
 //==============================================================================
 namespace
 {
-    /** Streams a URL into `to` (via a ".part" file). Empty if it came whole, else what was wrong. */
-    juce::String fetchUrl (const juce::String& url, const juce::File& to, const std::function<bool (juce::int64, juce::int64)>& onBytes)
+    /** One file from one address, checked by `wrong` (empty: it is right): through the gate, gone on with after an interruption. */
+    juce::String fetchUrl (const juce::String& url, const juce::File& to, std::function<juce::String (const juce::File&)> wrong, const std::function<bool (juce::int64, juce::int64)>& onBytes)
     {
-        int status = 0;
-        auto in = juce::URL (url).createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
-                                                        .withConnectionTimeoutMs (20000)
-                                                        .withNumRedirectsToFollow (8)
-                                                        .withStatusCode (&status));
-        if (in == nullptr || status >= 400) return "could not reach " + juce::URL (url).getDomain() + (status >= 400 ? " (" + juce::String (status) + ")" : juce::String());
-        const auto expected = in->getTotalLength();
-        auto part = to.getSiblingFile (to.getFileName() + ".part");
-        part.deleteFile();
-        {
-            juce::FileOutputStream out (part);
-            if (! out.openedOk()) return "could not write " + part.getFullPathName();
-            constexpr int chunk = 1 << 16;
-            juce::HeapBlock<char> buf (chunk);
-            juce::int64 got = 0;
-            for (;;)
-            {
-                const int n = in->read (buf.getData(), chunk);
-                if (n <= 0) break;
-                if (! out.write (buf.getData(), (size_t) n)) { out.flush(); part.deleteFile(); return "the disk is full"; }
-                got += n;
-                if (! onBytes (got, expected)) { out.flush(); part.deleteFile(); return "cancelled"; }
-            }
-            out.flush();
-        }
-        if (expected > 0 && part.getSize() != expected) { const auto sz = part.getSize(); part.deleteFile(); return "incomplete (" + juce::String (sz) + " of " + juce::String (expected) + " bytes)"; }
-        to.deleteFile();
-        return part.moveFileTo (to) ? juce::String() : "could not move it into place";
+        net::Wanted w;
+        w.what = net::What::speechModel;
+        w.addresses = { url };
+        w.to = to;
+        w.check = std::move (wrong);
+        const auto r = net::fetch (w, [&] (const net::Progress& p) { return onBytes (p.done, p.total); });
+        return r.startsWith (juce::URL (url).getDomain() + ": ") ? r.fromFirstOccurrenceOf (": ", false, false) : r;
     }
 }
 
@@ -191,18 +170,14 @@ juce::String fetchModel (const Model& m, const juce::File& folder, std::function
         for (auto& url : { "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + file,
                            "https://github.com/maamo-maker/tonkori-daw/releases/download/models-whisper-v1/" + file })
         {
-            auto r = fetchUrl (url, to, [&] (juce::int64 got, juce::int64 total)
+            auto r = fetchUrl (url, to, [&m] (const juce::File& f) { return sha1Of (f) == m.sha1 ? juce::String() : juce::String ("its SHA-1 is not the published one (thrown away)"); },
+                               [&] (juce::int64 got, juce::int64 total)
             {
                 const double t = total > 0 ? (double) total : (double) m.megabytes * 1.048576e6;
                 return ! progress || progress (share * juce::jmin (1.0, (double) got / t), file + "  from " + juce::URL (url).getDomain());
             });
             if (r == "cancelled") return r;
-            if (r.isEmpty())
-            {
-                if (sha1Of (to) == m.sha1) { ok = true; break; }
-                to.deleteFile();
-                r = "its SHA-1 is not the published one (thrown away)";
-            }
+            if (r.isEmpty()) { ok = true; break; }
             tried.add (juce::URL (url).getDomain() + ": " + r);
         }
         if (! ok) { problems.add (file + " - " + tried.joinIntoString ("; ")); return problems.joinIntoString ("\n"); }
@@ -217,7 +192,8 @@ juce::String fetchModel (const Model& m, const juce::File& folder, std::function
         for (auto& url : { "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + file,
                            "https://huggingface.co/datasets/ggerganov/whisper.cpp-coreml/resolve/main/" + file })
         {
-            auto r = fetchUrl (url, zip, [&] (juce::int64 got, juce::int64 total)
+            auto r = fetchUrl (url, zip, [&m] (const juce::File& f) { return juce::SHA256 (f).toHexString() == m.coreMlSha256 ? juce::String() : juce::String ("its SHA-256 is not the expected one (thrown away)"); },
+                               [&] (juce::int64 got, juce::int64 total)
             {
                 return ! progress || progress (share + (1.0 - share) * (total > 0 ? juce::jmin (1.0, (double) got / (double) total) : 0.5),
                                                file + "  from " + juce::URL (url).getDomain());
@@ -225,15 +201,11 @@ juce::String fetchModel (const Model& m, const juce::File& folder, std::function
             if (r == "cancelled") return r;
             if (r.isEmpty())
             {
-                if (juce::SHA256 (zip).toHexString() == m.coreMlSha256)
-                {
-                    juce::ZipFile z (zip);
-                    const auto unzipped = z.uncompressTo (folder, true);
-                    zip.deleteFile();
-                    if (unzipped.wasOk() && coreMlPresent (m, folder)) { ok = true; break; }
-                    r = "it could not be unpacked: " + unzipped.getErrorMessage();
-                }
-                else { zip.deleteFile(); r = "its SHA-256 is not the expected one (thrown away)"; }
+                juce::ZipFile z (zip);
+                const auto unzipped = z.uncompressTo (folder, true);
+                zip.deleteFile();
+                if (unzipped.wasOk() && coreMlPresent (m, folder)) { ok = true; break; }
+                r = "it could not be unpacked: " + unzipped.getErrorMessage();
             }
             tried.add (juce::URL (url).getDomain() + ": " + r);
         }

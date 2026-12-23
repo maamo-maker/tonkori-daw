@@ -222,6 +222,21 @@ def main():
             check(nets is not None and nets == [], f"{when}: network sockets open: {nets}")
         quiet("ready")
 
+        if platform.system() == "Darwin":
+            # a server on this very machine, so that nothing but the sandbox can be what stops it
+            server = socket.socket()
+            server.bind(("127.0.0.1", 0))
+            server.listen(4)
+            port = str(server.getsockname()[1])
+            outside = subprocess.run([helper, "--try-network", "127.0.0.1", port, "open"], capture_output=True, text=True)
+            inside = subprocess.run([helper, "--try-network", "127.0.0.1", port], capture_output=True, text=True)
+            far = subprocess.run([helper, "--try-network", "1.1.1.1", "443"], capture_output=True, text=True)
+            server.close()
+            check(outside.returncode == 1 and outside.stdout.strip() == "connected", f"outside its sandbox a connection goes out ({outside.stdout.strip()})")
+            check(inside.returncode == 0 and "entered" in inside.stderr, f"asked from inside its sandbox, it fails: {inside.stdout.strip()} (to this Mac), {far.stdout.strip()} (to the internet)")
+            check(far.returncode == 0, "nor does one to the internet")
+            check("sandbox: entered" in open(log, errors="replace").read(), "and the helper that answers is in it, with its socket file working")
+
         print("[3] The stream: every event the Assistant's reader depends on")
         # the request as the Assistant builds it (AiCore.h, request()), the cache marks taken out as the transport will
         body = {"model": "tonkori-llm", "max_tokens": 48, "stream": True,

@@ -398,7 +398,7 @@ namespace llmtest
             const auto report = llm::checkThisMac (s, "Build 80 (test)", [] { return false; }, {});
             std::cout << "        " << report.text.replace ("\n", "\n        ") << std::endl;
             bool all = report.problem.isEmpty();
-            for (auto* w : { "Build 80 (test)", "Tonkori LLM, Quick", "graphics processor", "2 of 2 layers (Apple Stand-in)", "words a second", "first word", "Memory held", "spinning", "Mac OS Extended", "MB/s", "Ready after", "SHA-256" })
+            for (auto* w : { "Build 80 (test)", "Tonkori LLM, Quick", "graphics processor", "2 of 2 layers (Apple Stand-in)", "words a second", "first word", "Memory held", "spinning", "Mac OS Extended", "MB/s", "Ready after", "sandbox: yes", "SHA-256" })
                 if (! report.text.contains (w)) { all = false; std::cout << "        missing: " << w << std::endl; }
             check (all && report.text.contains (llm::systemName()), "Check This Mac: the report has the system, the graphics processor, the speed, the first word, the memory, the drive and the loading time " + report.problem);
             check (report.file.getParentDirectory() == r.folder.getChildFile ("exam") && report.file.loadFileAsString() == report.text, "Check This Mac: it is written into the drive's exam folder (" + report.file.getFileName() + ")");

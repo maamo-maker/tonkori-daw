@@ -500,6 +500,7 @@ MainComponent::MainComponent()
     juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
     juce::Typeface::clearTypefaceCache();                          // the bundled faces from now on
     applyReadingPrefs();                                           // text size, interface zoom, material
+    tonkori::net::loadSwitch (props());                            // Unplugged stays on across launches: known before anything could go out
     tonkori::ui::themes::apply (getTheme(), lookAndFeel);
     tonkori::automation::followsClips() = props().getBoolValue ("tkAutomationFollowsClips", true);
     tonkori::automation::onClips() = props().getBoolValue ("tkEnvelopesOnClips", true);
@@ -7945,8 +7946,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             if (abletonLinkSync != nullptr)
             {
                 const bool on = ! abletonLinkSync->isEnabled();
-                abletonLinkSync->setEnabled (on);
-                statusBar.flashMessage (on ? "Ableton Link on: this session joins any Link app on the network for tempo, beat phase and start and stop"
+                const auto refused = abletonLinkSync->setEnabled (on);
+                statusBar.flashMessage (refused.isNotEmpty() ? refused : on ? "Ableton Link on: this session joins any Link app on the network for tempo, beat phase and start and stop"
                                            : "Ableton Link off: the network no longer changes this session");
                 menuItemsChanged();
             }
@@ -8410,12 +8411,12 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 10:  // Help
         {
-            m.addItem ("Shortcut Booklet (PDF, printable)", []
+            m.addItem ("Shortcut Booklet (PDF, printable)", [this]
             {
                 const auto pdf = juce::File::getSpecialLocation (juce::File::currentApplicationFile)
                                      .getChildFile ("Contents/Resources/Tonkori Shortcut Booklet.pdf");
                 if (pdf.existsAsFile()) pdf.startAsProcess();
-                else juce::URL ("https://github.com/maamo-maker/tonkori-daw/releases/latest").launchInDefaultBrowser();
+                else browse ("https://github.com/maamo-maker/tonkori-daw/releases/latest");
             });
             add (m, { Cmd::shortcutSettings });
             juce::PopupMenu sets;
@@ -8424,8 +8425,10 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                               [this, i] { applyKeyProfile ((tonkori::keys::Profile) i, true); statusBar.flashMessage ("Shortcuts: " + tonkori::keys::profileNames()[i]); });
             m.addSubMenu ("Shortcut Set", sets);
             m.addSeparator();
-            m.addItem ("Tonkori DAW on GitHub (releases, notes)", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/releases").launchInDefaultBrowser(); });
-            m.addItem ("Feature Map", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/blob/main/docs/FEATURE-MAP.md").launchInDefaultBrowser(); });
+            const bool online = ! tonkori::net::unplugged();                 // Unplugged: the web pages are there, greyed, and say why
+            const juce::String off = online ? "" : "  (Unplugged is on)";
+            m.addItem ("Tonkori DAW on GitHub (releases, notes)" + off, online, false, [this] { browse ("https://github.com/maamo-maker/tonkori-daw/releases"); });
+            m.addItem ("Feature Map" + off, online, false, [this] { browse ("https://github.com/maamo-maker/tonkori-daw/blob/main/docs/FEATURE-MAP.md"); });
             m.addItem ("Tonkori Immersive Load Test...", [this] { showImmersiveLoadTest(); });
             m.addItem ("Benchmark...", [this] { showBenchmark(); });
             m.addItem ("New Stress Session (128 Tracks)", [this] { newStressSession(); });

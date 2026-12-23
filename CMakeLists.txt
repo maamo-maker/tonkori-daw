@@ -108,6 +108,8 @@ set(TONKORI_ENGINE_SOURCES
     src/llm/LlmService.cpp
     src/llm/LlmLocal.cpp
     src/llm/LlmCheck.cpp
+    src/net/Gate.cpp
+    src/net/Fetch.cpp
     src/engine/AudioCodec.cpp)
 if (APPLE)
     list(APPEND TONKORI_ENGINE_SOURCES src/platform/Keychain.cpp)      # the AI key's one home (no JUCE in that file)

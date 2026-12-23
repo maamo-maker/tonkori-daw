@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "Theme.h"
 #include "../llm/LlmService.h"
+#include "../net/Gate.h"
 
 /*  Settings > AI: Tonkori LLM's folder, its models, the copy of each kept on this Mac, and how it behaves beside the
     session. Everything here is a click; the names are Tonkori's (the weights behind them are under Help > Licences). */
@@ -12,7 +13,8 @@ namespace tonkori::ui
     class LlmPage : public juce::Component, private juce::Timer
     {
     public:
-        LlmPage (std::shared_ptr<llm::Service> s, std::function<void()> checkThisMac) : service (std::move (s)), check (std::move (checkThisMac))
+        LlmPage (std::shared_ptr<llm::Service> s, std::function<void()> checkThisMac, std::function<void (bool)> setUnplugged = {})
+            : service (std::move (s)), check (std::move (checkThisMac)), switchTo (std::move (setUnplugged))
         {
             setComponentID ("settings.ai");
             auto label = [this] (juce::Label& l, const juce::String& text, float size, juce::Colour c)
@@ -29,6 +31,13 @@ namespace tonkori::ui
             title.setFont (fontMedium (17.0f));
             label (about, "The Assistant's own model, on this Mac. In Local it answers any question, and reads the open session when the question is about it. "
                           "Nothing it is asked leaves the Mac.", 12.5f, colours::textDim);
+            unplugged.setButtonText ("Unplugged");
+            unplugged.setComponentID ("settings.ai.unplugged");
+            unplugged.setTooltip ("Nothing in Tonkori opens a connection that leaves this Mac: no Claude, no downloads, no web pages, no Ableton Link. Third-party plug-ins have their own connections, which Tonkori cannot close.");
+            unplugged.setToggleState (net::unplugged(), juce::dontSendNotification);
+            unplugged.onClick = [this] { if (switchTo) switchTo (unplugged.getToggleState()); else net::setUnplugged (unplugged.getToggleState()); update(); };
+            addAndMakeVisible (unplugged);
+            label (unpluggedNote, "Nothing leaves this Mac. Tonkori LLM goes on answering. (Plug-ins from other makers have their own connections.)", 12.0f, colours::textDim);
             if (service == nullptr) { label (where, "Not in this copy of Tonkori.", 12.5f, colours::textDim); return; }
 
             label (folderName, "Folder", 12.5f, colours::textDim);
@@ -66,9 +75,10 @@ namespace tonkori::ui
                         update();
                     };
                     addAndMakeVisible (r->copy);
-                    r->get.setButtonText ("Download in the browser");
-                    r->get.setTooltip ("Opens the file's direct link (" + llm::gigabytes (m.bytes) + "). Then: I have the file" + dots());
-                    r->get.onClick = [r] { juce::URL (r->model->link).launchInDefaultBrowser(); };
+                    r->get.setButtonText ("Download (" + llm::gigabytes (m.bytes) + ")");
+                    r->get.setTooltip ("Into the folder. Stopped or interrupted, it goes on from where it was the next time; kept only if it is exactly the file Tonkori knows.");
+                    r->get.setComponentID ("settings.ai.download." + m.id);
+                    r->get.onClick = [this, r] { download (*r->model); };
                     addAndMakeVisible (r->get);
                 }
 
@@ -126,6 +136,12 @@ namespace tonkori::ui
             auto r = getLocalBounds().reduced (18, 16);
             title.setBounds (r.removeFromTop (24));
             about.setBounds (r.removeFromTop (juce::jmax (38, (int) std::ceil (fontHeight (12.5f) * 2.4f))));
+            r.removeFromTop (4);
+            {
+                auto line = r.removeFromTop (26);
+                unplugged.setBounds (line.removeFromLeft (120).withTrimmedLeft (-4));
+                unpluggedNote.setBounds (line.withTrimmedTop (5));
+            }
             if (service == nullptr) { where.setBounds (r.removeFromTop (24)); return; }
             r.removeFromTop (6);
             auto row = r.removeFromTop (28);
@@ -201,6 +217,31 @@ namespace tonkori::ui
             }).detach();
         }
 
+        /** Downloads a model into the folder, on a thread of its own; Stop keeps what came. */
+        void download (const llm::Model& m)
+        {
+            if (job != nullptr && ! job->done) return;
+            juce::String no = net::whyNot (net::What::llmModel);
+            if (no.isNotEmpty()) { say (no, true); return; }
+            job = std::make_shared<Job>();
+            haveFile.setButtonText ("Stop");
+            std::thread ([s = service, j = job, m, safe = juce::Component::SafePointer<LlmPage> (this)]
+            {
+                const auto why = s->download (m, [j] { return j->stop.load(); }, [j] (const juce::String& line, double fraction)
+                {
+                    const juce::ScopedLock sl (j->lock); j->line = line; j->fraction = fraction;
+                });
+                juce::MessageManager::callAsync ([j, why, safe, name = m.name]
+                {
+                    j->done = true;
+                    if (safe == nullptr) return;
+                    safe->say (why.isEmpty() ? name + " is in place, checked, with its licence." : why == "cancelled" ? juce::String ("Stopped. What came is kept: Download goes on from there.") : why, why.isNotEmpty() && why != "cancelled");
+                    safe->service->lookAgain();
+                    safe->update();
+                });
+            }).detach();
+        }
+
     private:
         struct Row
         {
@@ -221,6 +262,9 @@ namespace tonkori::ui
 
         std::shared_ptr<llm::Service> service;
         std::function<void()> check;
+        std::function<void (bool)> switchTo;
+        juce::ToggleButton unplugged;
+        juce::Label unpluggedNote;
         juce::Label title, about, folderName, where, idleName, threadsName, note, claude;
         juce::TextButton choose, haveFile, checkButton;
         juce::ToggleButton wait;
@@ -243,6 +287,7 @@ namespace tonkori::ui
         /** What the service last saw: this never asks the drive itself. */
         void update()
         {
+            unplugged.setToggleState (net::unplugged(), juce::dontSendNotification);
             if (service == nullptr) return;
             auto seen = service->seen();
             where.setText (! seen.looked ? juce::String() : seen.folder == juce::File() ? juce::String ("None chosen yet")
@@ -263,6 +308,7 @@ namespace tonkori::ui
                 r->state.setColour (juce::Label::textColourId, p.usable() ? colours::text : colours::warn);
                 r->copy.setToggleState (s.keepCopy.count (r->model->id) > 0 && s.keepCopy.at (r->model->id), juce::dontSendNotification);
                 r->get.setVisible (! p.usable());
+                r->get.setEnabled ((job == nullptr || job->done) && ! net::unplugged());
                 if (! juce::approximatelyEqual (r->fraction, fraction)) { r->fraction = fraction; repaint (r->box); }
             }
             if (job != nullptr && ! job->done) { const juce::ScopedLock sl (job->lock); say (job->line); }
