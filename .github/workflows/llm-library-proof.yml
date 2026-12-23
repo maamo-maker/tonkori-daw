@@ -162,3 +162,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tests/llm-exam/check_key.py
+
+  exam:
+    # the desk half of the exam with the real Quick, before the owner spends a night on it: the app's own self-test on a
+    # machine without a graphics processor, so it is slow, and what it says of speed says nothing about his Mac
+    name: the exam's desk, the real Quick, the real tools
+    if: contains(github.event.head_commit.message, '[exam]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Room, and what is built with
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          sudo mkdir -p /mnt/t && sudo chown "$USER" /mnt/t; df -h / /mnt || true; nproc; free -g | head -2
+          sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends ninja-build nasm pkg-config meson xvfb libsqlite3-dev libasound2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libgtk-3-dev libcurl4-openssl-dev libgl1-mesa-dev ladspa-sdk
+      - uses: actions/cache@v4
+        with: { path: libs, key: "linux-deps-${{ hashFiles('deps.lock') }}" }
+      - run: bash scripts/fetch-deps.sh > /tmp/d.txt 2>&1 || { tail -40 /tmp/d.txt; exit 1; }
+      - run: bash scripts/build-ffmpeg.sh > /tmp/f.txt 2>&1 || { tail -40 /tmp/f.txt; exit 1; }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            llm-helper/Tonkori LLM
+            llm-helper/.stamp
+          key: linux-llm-helper-${{ hashFiles('deps.lock', 'scripts/build-llm-helper.sh', 'src/llm/helper/*') }}
+      - run: bash scripts/build-llm-helper.sh > /tmp/h.txt 2>&1 || { tail -40 /tmp/h.txt; exit 1; }
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: { key: linux-selftest, max-size: 2G }
+      - name: The self-test
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /tmp/c.txt 2>&1 || { tail -40 /tmp/c.txt; exit 1; }
+          cmake --build build --target TonkoriSelfTest > /tmp/b.txt 2>&1 || { grep -E "error|FAILED" /tmp/b.txt | head -40; exit 1; }
+      - name: The model
+        run: |
+          python3 - <<'PY' > /tmp/get.txt
+          import json
+          for x in json.load(open("resources/llm/models.json"))["models"]:
+              if x["id"] == "quick": print(x["link"], x["file"], x["sha256"])
+          PY
+          cd /mnt/t; while read -r link file sha; do curl -fsSL --retry 5 -o "$file" "$link"; echo "$sha  $file" | sha256sum -c -; echo "MODEL=/mnt/t/$file" >> "$GITHUB_ENV"; done < /tmp/get.txt
+      - name: The desk
+        run: |
+          export TONKORI_LLM_MODEL="$MODEL" TONKORI_EXAM=desk TONKORI_ONLY=218
+          xvfb-run -a "$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)" 2>&1 | grep -v "^  PASS" | tee answers.txt | tail -400
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: the-desk, path: answers.txt }

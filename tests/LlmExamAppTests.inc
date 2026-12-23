@@ -25,25 +25,31 @@ namespace llmtest
         return out;
     }
 
-    /** Five tasks and five questions of a real model's: what it did, in lines. The CI model is far too small to pass, and nothing here is gated. */
+    /** Five tasks and five questions of a real model's: what it did, in lines. The CI model is far too small to pass, and nothing here is gated.
+        TONKORI_EXAM=desk: the whole desk, and its report (.github/workflows/llm-library-proof.yml, "exam", with the real Quick). */
     inline juce::String tryTheExam (const juce::File& dir, const juce::File& file, ex::ExamDesk& examDesk)
     {
         const auto named = juce::SystemStats::getEnvironmentVariable ("TONKORI_LLM_HELPER", {});
         const juce::File program (named.isNotEmpty() ? named : juce::String (TONKORI_SOURCE_DIR) + "/llm-helper/Tonkori LLM");
         if (! program.existsAsFile()) return "  (no helper here: the exam was not tried with a model)";
         Rig r (dir, "exam-engine");
-        const auto* known = llm::findModel ("ci");
-        llm::Model m; if (known != nullptr && known->file == file.getFileName()) m = *known;
+        const llm::Model* known = nullptr;
+        for (auto& x : llm::models()) if (x.file == file.getFileName()) known = &x;
+        llm::Model m; if (known != nullptr) m = *known;
         else { m = r.model ("quick", llm::Role::quick, "Tonkori LLM, Quick", "x.gguf", 1000, 500000000); m.file = file.getFileName(); m.bytes = file.getSize(); juce::FileInputStream in (file); m.sha256 = juce::SHA256 (in).toHexString(); }
         llm::Settings set; set.folder = file.getParentDirectory(); set.model = m.id; for (auto& [id, on] : set.keepCopy) { juce::ignoreUnused (id); on = false; }
         llm::saveSettings (*r.props, set);
         llm::Hooks h; h.program = program; h.localFolder = r.local; h.tickMs = 0; h.memory = [] { return llm::MemoryNow { 64000000000, 32000000000, 0 }; };
+        if (whole) h.silentMs = 900000;                              // a processor without a graphics part reads slowly
         auto service = std::make_shared<llm::Service> (*r.props, h, std::vector<llm::Model> { m });
         auto d = examDesk.desk();
-        ex::Options o; o.atMost = 5; o.withoutLibrary = false; o.ear = false;
+        const bool whole = juce::SystemStats::getEnvironmentVariable ("TONKORI_EXAM", {}) == "desk";
+        ex::Options o; o.atMost = whole ? 0 : 5; o.world = ! whole; o.withoutLibrary = false; o.ear = false;
         juce::String problem;
         const auto began = juce::Time::getMillisecondCounterHiRes();
-        const auto result = ex::sit (service, {}, m, &d, o, {}, [&] { return juce::Time::getMillisecondCounterHiRes() - began > 240000.0; }, {}, {}, {}, problem);
+        const auto result = ex::sit (service, {}, m, &d, o, {}, [&] { return juce::Time::getMillisecondCounterHiRes() - began > (whole ? 18000000.0 : 240000.0); },
+                                     [whole] (const ex::Progress& p) { if (whole) std::cout << "  .. " << p.done + 1 << " of " << p.of << ", " << juce::roundToInt (p.secondsLeft / 60.0) << " min left: " << p.asking << std::endl; }, {}, {}, problem);
+        if (whole) return ex::report (result) + (problem.isNotEmpty() ? "ended early: " + problem + "\n" : juce::String());
         juce::StringArray t { "  Tried with " + m.name + " (reported, not gated)" + (problem.isNotEmpty() ? "; ended early: " + problem : juce::String()) };
         for (auto& i : result.items) t.add ("    " + i.id + ": " + ex::nameOf (i.mark) + "  \"" + i.ask + "\"  ->  \"" + i.answer.replace ("\n", " ").substring (0, 140) + "\"" + (i.why.isNotEmpty() ? "  (" + i.why.substring (0, 160) + ")" : juce::String()));
         return t.joinIntoString ("\n");
