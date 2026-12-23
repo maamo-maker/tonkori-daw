@@ -76,6 +76,14 @@ The shelves that Tonkori LLM reads before it answers: what can be downloaded, yo
 
 What you put right and what you asked it to remember. Each note can be changed or removed.
 
+### {{Help > Tonkori LLM > Run the Exam...}}
+
+Lets a model sit an exam on this Mac and writes a report. It can be stopped and gone on with. See [The Assistant](#assistant).
+
+### {{Help > Tonkori LLM > Tonkori LLM Upgrades...}}
+
+Newer models, what the exam said of those that are here, and the way back to the one before.
+
 ### {{Help > Tonkori LLM > Check This Mac...}}
 
 Measures how fast each model answers on this Mac, how much memory it takes, whether the audio stays undisturbed, and how long a search takes on each shelf. It writes a report beside the models.

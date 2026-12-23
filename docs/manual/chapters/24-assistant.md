@@ -21,7 +21,9 @@ In Act, a checkbox can waive the wait for ordinary changes. Removals still ask.
 
 ## Local: Tonkori LLM
 
-Type a question, or hold **Talk**, and Tonkori LLM answers in the same window. It can read the session: which track is loudest, what is on an insert, where the markers are. It cannot change the session yet: ask it to, and it says how to do it by hand.
+Type a question, or hold **Talk**, and Tonkori LLM answers in the same window. It can read the session: which track is loudest, what is on an insert, where the markers are.
+
+It can also change the session. It always shows a plan first, and nothing happens until you click **Apply**. A removal always asks. Each approved plan is one Undo. For a model on this Mac the plan cannot be waived. To let it only read, open Settings > AI > Models and untick **Tonkori LLM may change the session**.
 
 **Its models** are files of their own, downloaded once in {{Help > Tonkori LLM > Tonkori LLM Settings...}}, on the page **Models**:
 
@@ -57,6 +59,32 @@ Under every answer, **That's wrong...** keeps what is right, and **Remember this
 ## The Tonkori LLM window
 
 {{Window > Tonkori LLM...}} is for general questions and needs no session. Its conversations are kept on this Mac, can be searched, and are removed one by one. **Think longer** hands the question to Deep. **Use this in the session** carries an answer to the Assistant.
+
+## The exam
+
+{{Help > Tonkori LLM > Run the Exam...}} measures what a model can be trusted with on this Mac: 49 tasks in sessions made for it, never yours, then some 135 questions with the library and without it. A program marks them. Every answer is kept as it comes, so you can stop it and go on another day. While you record, it waits.
+
+| Half | Passed when |
+|---|---|
+| The desk | 90 % of facts, 85 % of single changes, 70 % of short plans, 80 % of what is not there, and every time that it must ask first |
+| The world | 80 % right with the library, and at most 5 % made up |
+
+A model below the marks of a half is not offered for that half. Settings > AI > Upgrades says so, and has **Use it anyway**.
+
+On the page **By ear**, two models' answers to twelve open questions stand side by side without their names. You pick one, or neither.
+
+To add a question of your own, click **That's wrong...** under an answer and fill in **Add to my exam**. Every later model is asked it.
+
+## Newer models
+
+{{Help > Tonkori LLM > Tonkori LLM Upgrades...}} lists newer models that were tried for Tonkori. The list is looked for once a month, or when you click **Look now**. With Unplugged on it is never looked for by itself.
+
+1. **Download** puts the new model beside the old one, which goes on answering.
+2. **Exam...** lets the new one sit the exam.
+3. **Compare...** sets the two side by side, question by question, and says better, about the same or worse.
+4. **Put the new one in its place** makes it answer from then on. **Go Back** returns to the one before.
+
+A model's file is removed only when you remove it. Your notebook, your library and your own exam questions stay as they are.
 
 ## Unplugged
 
@@ -112,4 +140,5 @@ In Advise and Act, your words and the tools' results leave the Mac: names, setti
 3. Click **Master...**, choose Streaming, read the proposal, and click **Apply**.
 4. Press [[Cmd Z]]. The whole chain is gone.
 5. With the model **Quick** downloaded, ask in the same window: *Which track is the loudest?*
-6. Open {{Window > Tonkori LLM...}} and ask *What does the Reverb's Diffusion do?* The number under the answer opens this manual's page.
+6. Ask *Bring the bass down 2 dB*, read the plan, and click **Apply**. [[Cmd Z]] takes it back.
+7. Open {{Window > Tonkori LLM...}} and ask *What does the Reverb's Diffusion do?* The number under the answer opens this manual's page.
