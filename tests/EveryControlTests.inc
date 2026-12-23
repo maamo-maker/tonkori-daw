@@ -19,7 +19,7 @@
 //   its level. Retuned, the ringing at the old tuning and the build-up at the new one add for a round trip or three, and
 //   can top both settled levels. Measured on the engine over 2,000 units (Build 80): 241 overshot 3 dB, the worst by
 //   6.4 dB (7.5 dB had it gone up instead). Not a click: a glide of 0.5 ms to 300 ms in its place overshot as often or
-//   more; with no move the worst was 1.6 dB. So Tension and Exact are held to 9 dB, not 3: over the springs' own, and
+//   more (the click there was as well, which a glide does take away, is group 169's); with no move the worst was 1.6 dB. So Tension and Exact are held to 9 dB, not 3: over the springs' own, and
 //   still under the 11.9 dB jumps this group was written for, and a retune that rang up without end would fail it.
 //   (Mix, 35 to 100 %, stays at 3 dB: one unit in a hundred tops it, by up to 4.2 dB, as a 3-second tank hasn't
 //   settled from the tones' start by half a second and full wet shows it; none of the sixteen does.)
