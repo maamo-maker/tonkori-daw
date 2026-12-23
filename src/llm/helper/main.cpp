@@ -7,7 +7,7 @@
       - takes the switches below and no others: none that downloads a model, opens the engine's chat page, runs its
         tools, or proxies to outside tool servers. The environment cannot add one either (LLAMA_ARG_... is cleared)
       - has the engine's own offline switch on, always
-      - answers questions, or, started with --purpose search, turns text into numbers for the library's search and answers nothing
+      - answers questions; started with --purpose search it also turns text into numbers, for the library's search by meaning
       - enters the system's sandbox before it loads a model: from then on it cannot open a connection to anywhere, this Mac
         included, whatever the engine or a damaged model file would have it do (on a Mac; asked from inside with --try-network)
       - makes its files readable by their owner only
@@ -142,7 +142,7 @@ int main (int argc, char** argv)
         if (i + 1 >= argc) return refuse (name + " has no value");
         const std::string value = argv[++i];
         if (name == "--parent-pid") { parent = std::atol (value.c_str()); continue; }        // this file's own
-        if (name == "--purpose")                                                             // and this: "search" gives a text's meaning as numbers, and nothing else
+        if (name == "--purpose")                                                             // and this: "search" gives a text's meaning as numbers
         {
             if (value != "search") return refuse ("it has no purpose called " + value);
             for (auto* a : { "--embeddings", "--pooling", "last" }) args.push_back (a);

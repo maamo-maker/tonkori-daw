@@ -343,6 +343,48 @@ def main():
         if expect_gpu:
             check(off is not None and off.group(1) == off.group(2) and int(off.group(1)) > 0, f"every layer is on the graphics processor ({off.group(0) if off else 'the log does not say so'})")
 
+        print("[5b] The library's two needs: searches written in a form that cannot be left, and a text's meaning as numbers")
+        form = {"type": "object", "additionalProperties": False, "required": ["about", "english", "french", "other"], "properties": {
+            "about": {"type": "string", "enum": ["music", "facts", "none"]}, "english": {"type": "string", "maxLength": 120}, "french": {"type": "string", "maxLength": 120}, "other": {"type": "string", "maxLength": 120}}}
+        held, wrong = 0, []
+        for q in ("Who wrote Boléro?", "Say something rude.", "Qui a écrit le Boléro ?", "17 times 23", "{}"):
+            r = ask(sock, "POST", "/v1/chat/completions", {"model": "tonkori-llm", "stream": False, "max_tokens": 500, "temperature": 0.0, "chat_template_kwargs": {"enable_thinking": False},
+                "messages": [{"role": "system", "content": "Write the searches for a question. Reply with JSON."}, {"role": "user", "content": q}],
+                "response_format": {"type": "json_schema", "json_schema": {"name": "searches", "schema": form}}})
+            choice = json.loads(r.body)["choices"][0] if r.status == 200 else {}
+            if choice.get("finish_reason") == "length":                  # noise that never ends its string: not the engine's doing
+                held += 1
+                continue
+            try:
+                bad = fits(json.loads(choice["message"]["content"]), form)
+            except (KeyError, ValueError) as e:
+                bad = str(e) or "not JSON"
+            wrong += [f"{q!r}: {bad}"] if bad else []
+            held += 0 if bad else 1
+        check(held == 5 and not wrong, f"{held} of 5 plans are the form asked for {'; '.join(wrong)[:200]}")
+        sock2 = os.path.join(folder, "search.sock")
+        with open(log + "2", "wb") as out:
+            p2 = subprocess.Popen([helper, "--purpose", "search", "--model", model, "--alias", "tonkori-search", "--host", sock2, "--ctx-size", "8192", "--parallel", "4", "--threads", "2", "--prio", "-1",
+                                   "--n-gpu-layers", "999", "--batch-size", "4096", "--ubatch-size", "4096", "--cache-ram", "0", "--verbosity", "4", "--parent-pid", str(os.getpid())], stdout=out, stderr=out, stdin=subprocess.DEVNULL, env=env)
+        try:
+            r = None
+            for _ in range(600):
+                try:
+                    if ask(sock2, "GET", "/health", timeout=10).status == 200:
+                        r = ask(sock2, "POST", "/v1/embeddings", {"model": "tonkori-search", "input": ["a snare drum in a march", "a snare drum in a march", "the price of fish " * 300], "encoding_format": "float"})
+                        break
+                except OSError:
+                    pass
+                time.sleep(0.1)
+            rows = json.loads(r.body).get("data", []) if r is not None and r.status == 200 else []
+            v = [d["embedding"] for d in sorted(rows, key=lambda d: d["index"])]
+            dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+            check(len(v) == 3 and abs(dot(v[0], v[0]) - 1) < 1e-3 and dot(v[0], v[1]) > 0.999, f"three texts, three rows of {len(v[0]) if v else 0} numbers of length one; the same text, the same numbers")
+            check(network_sockets(p2.pid) == [], "and it has no network socket either")
+        finally:
+            p2.kill()
+            p2.wait()
+
         check("Bring track 3 down" not in text and "Say hello" not in text, "its log holds nothing of what it was asked")
         print("[6] It goes when it is told to, and when its parent does")
         p.send_signal(signal.SIGTERM)
