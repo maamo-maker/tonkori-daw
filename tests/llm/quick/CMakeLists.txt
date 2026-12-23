@@ -13,11 +13,12 @@ juce_add_binary_data(TonkoriLlmFiles NAMESPACE TonkoriLlmData HEADER_NAME Tonkor
 juce_add_console_app(TonkoriLlmTest PRODUCT_NAME "TonkoriLlmTest")
 juce_generate_juce_header(TonkoriLlmTest)
 target_sources(TonkoriLlmTest PRIVATE main.cpp
-    ${ROOT}/src/llm/LlmMachine.cpp ${ROOT}/src/llm/LlmSocket.cpp ${ROOT}/src/llm/LlmHelper.cpp
+    ${ROOT}/src/llm/DriveUnder.cpp ${ROOT}/src/llm/LlmMachine.cpp ${ROOT}/src/llm/LlmSocket.cpp ${ROOT}/src/llm/LlmHelper.cpp
     ${ROOT}/src/llm/LlmService.cpp ${ROOT}/src/llm/LlmLocal.cpp ${ROOT}/src/llm/LlmCheck.cpp)
 target_include_directories(TonkoriLlmTest PRIVATE ${ROOT}/src ${ROOT}/tests)
 target_compile_definitions(TonkoriLlmTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 TONKORI_SOURCE_DIR="${ROOT}")
-target_link_libraries(TonkoriLlmTest PRIVATE TonkoriLlmFiles juce::juce_core juce::juce_events juce::juce_data_structures
+# juce_graphics is here for its names, not its use: what clashes with Apple's headers in the app then clashes here too
+target_link_libraries(TonkoriLlmTest PRIVATE TonkoriLlmFiles juce::juce_core juce::juce_graphics juce::juce_events juce::juce_data_structures
     juce::juce_cryptography juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 if (APPLE)
     target_link_libraries(TonkoriLlmTest PRIVATE "-framework CoreFoundation" "-framework IOKit")
