@@ -37,7 +37,7 @@ namespace tonkori::fx
                 Layout l;
                 l.add (choiceParam ("rate", "Rate", { "1/32", "1/16", "1/8", "1/4", "1/2", "1 bar" }, 2));
                 l.add (floatParam ("depth", "Depth", { 0.0f, 100.0f, 0.1f }, 70.0f, pctText, "%"));
-                l.add (floatParam ("tone", "Tone", { -100.0f, 100.0f, 0.1f }, 0.0f, [] (float v, int) { return std::abs (v) < 0.05f ? juce::String ("flat") : (v < 0 ? "darker " : "brighter ") + juce::String (std::abs (v), 0) + " %"; }, "%"));
+                l.add (floatParam ("tone", "Tone", { -100.0f, 100.0f, 0.1f }, 0.0f, [] (float v, int) { return std::abs (v) < 0.05f ? juce::String ("flat") : (v < 0 ? "darker " : "brighter ") + tonkori::numbers::upTo (std::abs (v), 1) + " %"; }, "%"));
                 l.add (floatParam ("mix", "Mix", { 0.0f, 100.0f, 0.1f }, 100.0f, pctText, "%"));
                 for (int p = 0; p < nc::padCount; ++p) l.add (boolParam (nc::padId (p), nc::padName (p), false));
                 return l;
@@ -178,7 +178,7 @@ namespace tonkori::fx
             const float hx = xBack (head);
             g.drawVerticalLine ((int) hx, wave.getY(), wave.getBottom());
             g.setFont (tonkori::ui::fontMedium (14.0f));
-            g.drawText ("Rate " + juce::String (shown[2].load() * 1000.0, 0) + " ms" + (head > 0.0 ? "   playing from " + juce::String (head, 2) + " s back" : juce::String()),
+            g.drawText ("Rate " + tonkori::numbers::whole (shown[2].load() * 1000.0) + " ms" + (head > 0.0 ? "   playing from " + juce::String (head, 2) + " s back" : juce::String()),
                         juce::Rectangle<float> (left.getX(), left.getY(), left.getWidth(), 18.0f).toNearestInt(), juce::Justification::centredLeft);
 
             // the pads: each glows while held

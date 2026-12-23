@@ -4,6 +4,7 @@
 #include <atomic>
 #include <functional>
 #include <map>
+#include "../util/NumberText.h"
 
 /*  Tonkori processors: the built-in mixing, mastering and metering set (the Pyramix "native"
     plug-ins, rebuilt). They are juce::AudioPluginInstances made by their own plug-in format
@@ -74,11 +75,11 @@ namespace tonkori::fx
     //==============================================================================
     // Parameter helpers
     inline juce::String dbText (float v, int)            { return (v > 0 ? "+" : "") + juce::String (v, std::abs (v) < 10 ? 2 : 1) + " dB"; }
-    inline juce::String hzText (float v, int)            { return v >= 1000.0f ? juce::String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : juce::String (v, v < 100.0f ? 1 : 0) + " Hz"; }
-    inline juce::String msText (float v, int)            { return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : juce::String (v, v < 10.0f ? 2 : (v < 100.0f ? 1 : 0)) + " ms"; }
+    inline juce::String hzText (float v, int)            { return v >= 1000.0f ? juce::String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : tonkori::numbers::fixed (v, v < 100.0f ? 1 : 0) + " Hz"; }
+    inline juce::String msText (float v, int)            { return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : tonkori::numbers::fixed (v, v < 10.0f ? 2 : (v < 100.0f ? 1 : 0)) + " ms"; }
     inline juce::String ratioText (float v, int)         { return v >= 99.5f ? juce::String ("inf : 1") : juce::String (v, 2) + " : 1"; }
     inline juce::String qText (float v, int)             { return juce::String (v, v < 10.0f ? 2 : 1); }
-    inline juce::String pctText (float v, int)           { return juce::String (v, 0) + " %"; }
+    inline juce::String pctText (float v, int)           { return tonkori::numbers::upTo (v, 1) + " %"; }
 
     inline juce::NormalisableRange<float> logRange (float lo, float hi, float centre)
     {
@@ -182,6 +183,19 @@ namespace tonkori::fx
 
         const Info info;
         juce::AudioProcessorValueTreeState apvts;
+
+        /** Set by Tonkori (tonkori::bypass::connect) when the effect's window opens: true while the host has the effect
+            resting off its graph (switched out at the console, costing nothing), so the window's Bypass shows on; and
+            the window's Bypass, clicked then, asks the host to bring it in. Empty outside Tonkori. Message thread. */
+        std::function<bool()> hostResting;
+        std::function<void()> bringIn;
+
+        /** What the window's Bypass shows: the effect's own Bypass, or the host's rest. */
+        bool bypassShown() const
+        {
+            const auto* b = apvts.getRawParameterValue ("bypass");
+            return (b != nullptr && b->load() >= 0.5f) || (hostResting != nullptr && hostResting());
+        }
 
         //==============================================================================
         // To implement
@@ -474,6 +488,22 @@ namespace tonkori::fx
         }
 
         void releaseResources() override {}
+
+        /** The host's reset: the processor plays as one just prepared (group 224). The engine calls it before every
+            render (Renderer::flushAllPlugins) and prepares again only if the rate or block changed, so without it an
+            export began with whatever the session's playback had left: envelopes, phases, filter and noise states.
+            It also calls it as an effect is switched in or out, holding the processing lock the audio thread waits on:
+            so the running state only, nothing allocated and nothing designed again (preparing again took up to 121 ms,
+            Binaural's). Each processor clears its own in resetState(). */
+        void reset() override
+        {
+            inGain.setCurrentAndTargetValue (gainNow (inOnParam, inParam));
+            outGain.setCurrentAndTargetValue (gainNow (outOnParam, outParam));
+            bypassMix.setCurrentAndTargetValue (bypassParam->load() > 0.5f ? 1.0 : 0.0);
+            for (auto& d : dryDelay) std::fill (d.begin(), d.end(), 0.0);
+            dryDelayPos = 0;
+            resetState();
+        }
 
         bool supportsDoublePrecisionProcessing() const override { return processesInDouble(); }
 

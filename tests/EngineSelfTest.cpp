@@ -648,6 +648,10 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
 #include "StressSessionTests.inc"         // Branch 1, the smoothness pass: the 128-track stress session (group 201)
 #include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
+#include "UndoDepthTests.inc"            // a session keeps 200 undo steps (group 223)
+#include "ManualTests.inc"               // Help > User's Manual: the packed manual and where the app finds it (group 208)
+#include "ResetTests.inc"                // a processor after the engine's reset plays as one just prepared (group 224)
+#include "ImportTempoTests.inc"          // an imported file follows the tempo only when it says it is a loop (group 225)
 #include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
 #include "BenchmarkTests.inc"             // and the one-click benchmark (group 204)
 #include "PlaySaveTests.inc"              // and what its robot found: playing a session is no edit (group 205)
@@ -663,6 +667,20 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "RecordFromTests.inc"             // main line, 15 Dec: record one track into another, from Pre FX, Post FX or Post Mixer (group 192)
 #include "Engine64Tests.inc"              // main line, 16 Dec: 64-bit audio through the whole engine (group 193)
 #include "PreampsTests.inc"               // Build 70: Propylaea, the microphone preamps (group 194)
+#include "../src/model/RecordStart.h"
+#include "RecordStartTests.inc"            // Build 71: where Record starts, from the cursor (group 195)
+#include "../src/model/Bypass.h"
+#include "BypassTests.inc"                 // Build 71: one bypass per plug-in (group 196)
+#include "PreampsSolidTests.inc"           // Build 71: Propylaea held to what the hands do (group 197)
+#include "../src/model/DialogFolders.h"
+#include "DialogFoldersTests.inc"          // Build 71: dialogs start in the session's folder; exports take its name (group 200)
+#include "LapidaryDimTests.inc"            // Build 71: Lapidary dims what does nothing (group 198)
+#include "EveryControlTests.inc"           // Build 71: every control of every processor moved while playing (group 199)
+#include "../src/model/TakeAbsorber.h"
+#include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
+#include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
+#include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
+#include "ThumbHoldTests.inc"              // Build 71: a clip stays drawn while it is trimmed (group 222)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
@@ -674,9 +692,12 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "CantoriaTests.inc"              // Cantoria: six singers share out the chord (group 162)
 #include "VoleryTests.inc"                // Volery: a flock of small tones (group 163)
 #include "EphemerisTests.inc"             // Ephemeris: planets, the note tool (group 164)
+#include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
+#include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
+#include "RobotSettingsTests.inc"         // each robot starts from the settings the first robot found (group 168)
 #include "FreezeRoutingTests.inc"        // Build 64, 64.1: Freeze never refuses because of routing (group 165)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
 // lane B: Speech-to-Text (group 93)
@@ -1287,6 +1308,82 @@ int main (int argc, char* argv[])
                 std::cout << "[194] Propylaea, the microphone preamps: each model held to its published figures (gain law, response, distortion, clip point, input noise), aliasing, latency, the Reference null, 64-bit, the audio thread" << std::endl;
                 preampstest::tests();
             }
+            if (all || only.contains ("195"))
+            {
+                std::cout << "[195] Record starts at the cursor: stopped, the take begins where the cursor was put; with pre-roll, Loop, Punch and a count-in" << std::endl;
+                recordstarttest::tests (engine, dir);
+            }
+            if (all || only.contains ("196"))
+            {
+                std::cout << "[196] One bypass per plug-in: the console and the effect's window share one switch, one undo step, kept with the session, older sessions moved onto it" << std::endl;
+                bypasstest::tests (engine, dir);
+            }
+            if (all || only.contains ("198"))
+            {
+                std::cout << "[198] Lapidary: what the window dims changes nothing, what it leaves lit changes the sound" << std::endl;
+                lapidarydimtest::tests();
+            }
+            if (all || only.contains ("199"))
+            {
+                std::cout << "[199] Every control of every Tonkori processor, moved while the sound plays: finite, and no overshoot past the settled levels" << std::endl;
+                everycontroltest::tests();
+            }
+            if (all || only.contains ("200"))
+            {
+                std::cout << "[200] File dialogs start in the open session's folder; an export takes the session's name as it is now, and the name typed for it" << std::endl;
+                dialogfolderstest::tests (dir);
+            }
+            if (all || only.contains ("220"))
+            {
+                std::cout << "[220] Consolidate over a time selection: every clip under it on every track it covers, cut at its edges, sounding the same; one Undo" << std::endl;
+                consolidaterangetest::tests (engine, dir);
+            }
+            if (all || only.contains ("221"))
+            {
+                std::cout << "[221] Deleting a take lane always works: the lanes close up, the comp's take follows, 50 deletes land, each one Undo" << std::endl;
+                takelanedeletetest::tests (engine, dir);
+            }
+            if (all || only.contains ("208"))
+            {
+                std::cout << "[208] Help > User's Manual: one file, whole, that needs no connection; found in the app" << std::endl;
+                manualtest::tests (dir);
+            }
+            if (all || only.contains ("223"))
+            {
+                std::cout << "[223] Undo: a session keeps 200 steps (the engine's default is 30), the oldest kept whole" << std::endl;
+                undodepthtest::tests (engine, dir);
+            }
+            if (all || only.contains ("224"))
+            {
+                std::cout << "[224] Reset: every processor, after the engine's reset (as before every export), plays as one just prepared, bit for bit" << std::endl;
+                resettest::tests();
+                resettest::exportTests (engine, dir);
+            }
+            if (all || only.contains ("225"))
+            {
+                std::cout << "[225] Import: a clip follows the session's tempo only when its file says it is a loop (an explicit bpm in its name, or its own loop data)" << std::endl;
+                importtempotest::tests (engine, dir);
+            }
+            if (all || only.contains ("222"))
+            {
+                std::cout << "[222] A clip stays drawn while it is trimmed: a stretched clip's new proxy is shown only when ready, the last ready waveform held until then" << std::endl;
+                thumbholdtest::tests (engine, dir);
+            }
+            if (all || only.contains ("207"))
+            {
+                std::cout << "[207] What the manual's pictures found: whole names, words that can be read in every scheme, buttons beside each other, whole numbers, tooltips in every window" << std::endl;
+                displaytest::tests (engine, dir);
+            }
+            if (all || only.contains ("206"))
+            {
+                std::cout << "[206] Recording over a clip replaces it on the main lane as the stop returns; the clip is kept whole on a take lane; saved; Undo" << std::endl;
+                recordovertest::tests (engine, dir);
+            }
+            if (all || only.contains ("197"))
+            {
+                std::cout << "[197] Propylaea held to what the hands do: Rupert's high-pass, no spike or click from any switch, step or knob, Saul's pad, dimmed means dead, noise heard, at random under the rails" << std::endl;
+                preampsolidtest::tests();
+            }
             if (all || only.contains ("140"))
             {
                 std::cout << "[140] Kelvin (now Triple Point): 64-bit throughout, transparent from 273.15 to 293.15 K, 0 K holds, echo at the speed of sound, noise with T, no allocation" << std::endl;
@@ -1355,6 +1452,11 @@ int main (int argc, char* argv[])
                 std::cout << "[150] Tonkori Miniatures, the family: the six effects and the instruments: 64-bit, the serial (kept, Recast and Undo, Exact), hands and their automation, safe, Mix at zero (effects), the face" << std::endl;
                 minitest::tests (engine, dir);
             }
+            if (all || only.contains ("169"))
+            {
+                std::cout << "[169] Springtide's Tension turned (or Exact switched) while the tank rings: no click, no level of its own; at a steady tension what it was, to under -140 dBFS" << std::endl;
+                springtidetensiontest::tests();
+            }
             for (int g = 151; g <= 156; ++g)
                 if (all || only.contains (juce::String (g)))
                 {
@@ -1411,6 +1513,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[167] What must wait for a job behind its progress window does (a session opened during an export)" << std::endl;
                 jobwaittest::tests();
+            }
+            if (all || only.contains ("168"))
+            {
+                std::cout << "[168] Each robot starts from the settings the first robot found: the app's own put back, the engine's left alone" << std::endl;
+                robotsettingstest::tests (dir);
             }
             if (all || only.contains ("165"))
             {

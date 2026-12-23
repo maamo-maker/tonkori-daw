@@ -233,7 +233,7 @@ namespace tonkori::fx::mini
             mask = (std::uint32_t) (n - 1);
             pos = 0;
         }
-        void clear() noexcept { std::fill (buf.begin(), buf.end(), 0.0); }
+        void clear() noexcept { std::fill (buf.begin(), buf.end(), 0.0); pos = 0; }   // the write position too, as prepare() leaves it: a reset line reads as a fresh one, bit for bit
         std::size_t size() const noexcept { return buf.size(); }
         inline void push (double x) noexcept { pos = (pos + 1) & mask; buf[pos] = x; }
         /** d samples ago (0 = the newest). */

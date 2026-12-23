@@ -47,7 +47,7 @@ namespace tonkori::fx
                 }, "%"));
                 l.add (floatParam ("bell", "Bell", { 0.0f, 100.0f, 0.1f }, 50.0f, pctText, "%"));
                 l.add (floatParam ("glide", "Glide", juce::NormalisableRange<float> (0.0f, 400.0f, 0.1f, 0.5f), 18.0f,
-                                   [] (float v, int) { return v < 0.5f ? juce::String ("none") : juce::String (v, 0) + " ms"; }, "ms"));
+                                   [] (float v, int) { return v < 0.5f ? juce::String ("none") : tonkori::numbers::upTo (v, 1) + " ms"; }, "ms"));
                 l.add (floatParam ("air", "Air", { 0.0f, 100.0f, 0.1f }, 30.0f, pctText, "%"));
                 l.add (boolParam ("blow", "Breath", false));
                 return l;

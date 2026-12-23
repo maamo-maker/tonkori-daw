@@ -243,13 +243,18 @@ namespace tonkori::fx
             {
                 for (auto& s : stage) s = {};
                 for (auto& t : tone) t.reset();
+                gainsPrimed = false;
             }
 
             void render (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
                 const auto t = table[(size_t) juce::jlimit (0, 5, (int) v ("time"))];
-                const double in = dbToGain (v ("input")), out = dbToGain (v ("output")), thr = v ("thr"), curve = v ("curve");
+                const double inTarget = dbToGain (v ("input")), outTarget = dbToGain (v ("output")), thr = v ("thr"), curve = v ("curve");
+                // Build 71: Input and Output glide (20 ms): a step of Input reached the valves faster than their attack,
+                // so the limiter let a 10 dB overshoot through before it caught up
+                const double glideC = coefFor (20.0, sampleRate);
+                if (! gainsPrimed) { inNow = inTarget; outNow = outTarget; gainsPrimed = true; }
                 const int mode = ch > 1 ? (int) v ("mode") : 1;
                 const bool ms = mode == 2;
                 const double color = v ("color") * 0.01, mix = v ("mix") * 0.01;
@@ -261,6 +266,9 @@ namespace tonkori::fx
 
                 for (int i = 0; i < n; ++i)
                 {
+                    inNow = inTarget + (inNow - inTarget) * glideC;
+                    outNow = outTarget + (outNow - outTarget) * glideC;
+                    const double in = inNow, out = outNow;
                     double x[maxChannels], level[maxChannels], top = -200.0;
                     for (int c = 0; c < ch; ++c) x[c] = io.getReadPointer (c)[i] * in;
                     if (ms) { const double m = 0.5 * (x[0] + x[1]), s = 0.5 * (x[0] - x[1]); x[0] = m; x[1] = s; }
@@ -303,6 +311,8 @@ namespace tonkori::fx
             }
 
         private:
+            double inNow = 1.0, outNow = 1.0;
+            bool gainsPrimed = false;
             struct Stage { double a = 0, b = 0, c = 0; };
             std::array<Stage, maxChannels> stage;
             std::array<Tone, maxChannels> tone;

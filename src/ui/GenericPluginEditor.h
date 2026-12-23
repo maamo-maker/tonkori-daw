@@ -5,16 +5,44 @@
 #include "Logo.h"
 #include "HardwareInsertPanel.h"
 #include "../model/Routing.h"
+#include "../util/NumberText.h"
 
 namespace te = tracktion;
 
-/*  Editor for Tonkori's built-in processors (EQ, compressor, reverb, delay, ...), which
+/*  Editor for the engine's classics (EQ, compressor, reverb, delay, ...), which
     have no GUI of their own: one row per parameter with a slider and a typed value,
     double-click resets, the bypass switch on top, and "Load IR..." for the convolver.
+    Chorus and Phaser keep their settings as plain properties, which nothing showed: they have rows too
+    (kept with the session, one Undo step a move; they cannot be automated).
     Edits are undoable and heard live. */
 
 namespace tonkori::ui
 {
+    /** The name a plug-in's window carries: the menu's name for the Hardware Insert ("Insert Plugin" to the engine). */
+    inline juce::String windowTitleFor (te::Plugin& p) { return dynamic_cast<te::InsertPlugin*> (&p) != nullptr ? juce::String ("Hardware Insert") : p.getName(); }
+
+    /** A setting a classic keeps as a property of its state. */
+    struct StateControl
+    {
+        juce::Identifier id;
+        juce::String name;
+        double lo, hi, standard, middle;            // its range, its default, and what stands in the middle of the slider
+        double shown;                               // what the number is multiplied by to be read ("0.5" is "50 %")
+        int decimals;
+        juce::String unit;
+        juce::String text (double v) const          { return tonkori::numbers::upTo (v * shown, decimals) + unit; }
+    };
+    inline std::vector<StateControl> stateControls (te::Plugin& p)
+    {
+        if (dynamic_cast<te::ChorusPlugin*> (&p) != nullptr)
+            return { { te::IDs::speedHz, "Speed", 0.05, 10.0, 1.0, 1.0, 1.0, 2, " Hz" }, { te::IDs::depthMs, "Depth", 0.0, 20.0, 3.0, 5.0, 1.0, 1, " ms" },
+                     { te::IDs::width, "Width", 0.0, 1.0, 0.5, 0.5, 100.0, 0, " %" }, { te::IDs::mixProportion, "Mix", 0.0, 1.0, 0.5, 0.5, 100.0, 0, " %" } };
+        if (dynamic_cast<te::PhaserPlugin*> (&p) != nullptr)
+            return { { te::IDs::rate, "Speed", 0.02, 10.0, 0.4, 0.8, 1.0, 2, " Hz" }, { te::IDs::depth, "Depth", 0.0, 8.0, 5.0, 4.0, 1.0, 1, " octaves" },
+                     { te::IDs::feedback, "Feedback", 0.0, 0.95, 0.7, 0.475, 100.0, 0, " %" } };
+        return {};
+    }
+
     class GenericPluginEditor : public te::Plugin::EditorComponent, private juce::Timer
     {
     public:
@@ -61,7 +89,13 @@ namespace tonkori::ui
                 addAndMakeVisible (row);
             }
 
-            setSize (420, 64 + rows.size() * 28 + (loadIR.isVisible() ? 30 : 0));
+            for (auto& c : stateControls (p))
+            {
+                auto* row = stateRows.add (new StateRow (p, c));
+                addAndMakeVisible (row);
+            }
+
+            setSize (420, 64 + (rows.size() + stateRows.size()) * 28 + (loadIR.isVisible() ? 30 : 0));
             startTimerHz (15);
         }
 
@@ -92,6 +126,7 @@ namespace tonkori::ui
                 r.removeFromTop (6);
             }
             for (auto* row : rows) { row->setBounds (r.removeFromTop (24)); r.removeFromTop (4); }
+            for (auto* row : stateRows) { row->setBounds (r.removeFromTop (24)); r.removeFromTop (4); }
         }
 
     private:
@@ -133,7 +168,7 @@ namespace tonkori::ui
             {
                 if (param == nullptr) return;
                 if (! slider.isMouseButtonDown()) slider.setValue (param->getCurrentValue(), juce::dontSendNotification);
-                if (! value.isBeingEdited()) value.setText (param->getCurrentValueAsStringWithLabel(), juce::dontSendNotification);
+                if (! value.isBeingEdited()) value.setText (tonkori::numbers::tidy (param->getCurrentValueAsStringWithLabel()), juce::dontSendNotification);
             }
 
             void resized() override
@@ -150,15 +185,66 @@ namespace tonkori::ui
             tonkori::ui::FineSlider slider;
         };
 
+        /** A row for a setting kept as a property. */
+        struct StateRow : public juce::Component
+        {
+            StateRow (te::Plugin& p, const StateControl& c) : plugin (&p), control (c)
+            {
+                name.setText (c.name, juce::dontSendNotification);
+                name.setFont (font (12.0f));
+                name.setColour (juce::Label::textColourId, colours::textDim);
+                addAndMakeVisible (name);
+                slider.setSliderStyle (juce::Slider::LinearBar);
+                slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+                slider.setRange (c.lo, c.hi, 0.0);
+                slider.setSkewFactorFromMidPoint (c.middle);
+                slider.setDoubleClickReturnValue (true, c.standard);
+                slider.onDragStart = [this] { plugin->edit.getUndoManager().beginNewTransaction (control.name); };
+                slider.onValueChange = [this] { write (slider.getValue()); };
+                addAndMakeVisible (slider);
+                value.setFont (mono (11.5f));
+                value.setJustificationType (juce::Justification::centredRight);
+                value.setEditable (false, true, false);
+                value.setColour (juce::Label::textColourId, colours::text);
+                value.onTextChange = [this]
+                {
+                    plugin->edit.getUndoManager().beginNewTransaction (control.name);
+                    write (juce::jlimit (control.lo, control.hi, value.getText().getDoubleValue() / control.shown));
+                };
+                addAndMakeVisible (value);
+                refresh();
+            }
+            double read() const { return (double) plugin->state.getProperty (control.id, control.standard); }
+            void write (double v) { if (std::abs (v - read()) > 1.0e-9) plugin->state.setProperty (control.id, v, &plugin->edit.getUndoManager()); refresh(); }
+            void refresh()
+            {
+                if (! slider.isMouseButtonDown()) slider.setValue (read(), juce::dontSendNotification);
+                if (! value.isBeingEdited()) value.setText (control.text (read()), juce::dontSendNotification);
+            }
+            void resized() override
+            {
+                auto r = getLocalBounds();
+                name.setBounds (r.removeFromLeft (130));
+                value.setBounds (r.removeFromRight (90));
+                slider.setBounds (r.reduced (4, 3));
+            }
+            te::Plugin::Ptr plugin;
+            StateControl control;
+            juce::Label name, value;
+            tonkori::ui::FineSlider slider;
+        };
+
         te::Plugin::Ptr plugin;
         juce::Label title, irName;
         juce::TextButton bypass, loadIR;
         juce::OwnedArray<Row> rows;
+        juce::OwnedArray<StateRow> stateRows;
         std::shared_ptr<juce::FileChooser> chooser;
 
         void timerCallback() override
         {
             for (auto* r : rows) r->refresh();
+            for (auto* r : stateRows) r->refresh();
             if (plugin) bypass.setToggleState (! plugin->isEnabled(), juce::dontSendNotification);
         }
     };

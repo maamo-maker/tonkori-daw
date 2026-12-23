@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <complex>
+#include <limits>
 #include <cstdint>
 #include <vector>
 
@@ -122,6 +123,12 @@ namespace tonkori::fx::preamps
             return s;
         }
         int length() const noexcept { return len; }
+        /** Takes another FIR's history (same taps, so the same length): nothing is allocated. */
+        void copyStateFrom (const Fir& o) noexcept
+        {
+            if (o.buf.size() == buf.size()) std::copy (o.buf.begin(), o.buf.end(), buf.begin());
+            pos = o.pos;
+        }
 
     private:
         std::vector<double> rev, buf;
@@ -142,6 +149,11 @@ namespace tonkori::fx::preamps
             return buf[(size_t) pos];
         }
         int length() const noexcept { return d; }
+        void copyStateFrom (const Delay& o) noexcept
+        {
+            if (o.buf.size() == buf.size()) std::copy (o.buf.begin(), o.buf.end(), buf.begin());
+            pos = o.pos;
+        }
     private:
         std::vector<double> buf;
         int d = 0, pos = 0;
@@ -241,6 +253,14 @@ namespace tonkori::fx::preamps
 
         const std::vector<double>& coefficients() const noexcept { return taps; }
 
+        /** Takes another stage's filter histories (the same design): nothing is allocated. */
+        void copyStateFrom (const Stage2x& o) noexcept
+        {
+            upEven.copyStateFrom (o.upEven); upOddFir.copyStateFrom (o.upOddFir);
+            downEven.copyStateFrom (o.downEven); downOddFir.copyStateFrom (o.downOddFir);
+            upOdd.copyStateFrom (o.upOdd); downOdd.copyStateFrom (o.downOdd);
+        }
+
     private:
         static std::vector<double> scaled (std::vector<double> v, double k) { for (auto& x : v) x *= k; return v; }
         Fir upEven, upOddFir, downEven, downOddFir;
@@ -310,6 +330,15 @@ namespace tonkori::fx::preamps
         {
             for (int k = 0; k < nStages; ++k) stages[(size_t) k].reset();
             padDelay.reset();
+        }
+
+        /** Takes another oversampler's state (prepared the same way): nothing is allocated. Used when a circuit
+            switch moves the sound to a second path that must carry on where the first one is. */
+        void copyStateFrom (const Oversampler& o) noexcept
+        {
+            if (o.nStages != nStages || o.mode != mode) return;
+            for (int k = 0; k < nStages; ++k) stages[(size_t) k].copyStateFrom (o.stages[(size_t) k]);
+            padDelay.copyStateFrom (o.padDelay);
         }
 
         int factor() const noexcept { return 1 << nStages; }
@@ -650,6 +679,14 @@ namespace tonkori::fx::preamps
 
         void setCore (const Core& c) noexcept
         {
+            // Build 71: a re-strapped core (a tap, a 300 ohm strap) keeps its flux where it sits on the curve, not in
+            // volt-seconds: the new core bends at a different flux, and the old value read on the new curve was deep
+            // saturation, which the solver answered with a voltage spike (Saul's tap: +53 dBFS)
+            if (core.fluxScale > 0.0 && c.fluxScale > 0.0 && c.fluxScale != core.fluxScale)
+            {
+                const double k = c.fluxScale / core.fluxScale;
+                lam *= k; lamPrev *= k;
+            }
             core = c;
             coshDc = std::cosh (c.dc);
             sinhDc = std::sinh (c.dc);
@@ -691,16 +728,29 @@ namespace tonkori::fx::preamps
             const double g = 1.0 / Rs + 1.0 / RLp;
             double l = 2.0 * lam - lamPrev;                               // the last two, extrapolated
             lamPrev = lam;
-            for (int it = 0; it < 12; ++it)
+            // F falls as lambda rises (its slope is -c2T g - dIm/dlambda, always negative), so it has one root. Build 71:
+            // Newton inside a bracket that every step narrows, halving when a step would leave it. Deep in saturation
+            // (a hard-driven tapped core) twelve unbracketed Newton steps could stop far from the root, and the output
+            // ran away (+53 dBFS).
+            double lo = -std::numeric_limits<double>::infinity(), hi = std::numeric_limits<double>::infinity();
+            for (int it = 0; it < 60; ++it)
             {
                 const double v = c2T * (l - lam) - vp;
                 double slope = 0.0;
                 const double im = magnetizing (l / core.fluxScale, slope);
                 const double F = e / Rs - v * g - im;
                 if (std::abs (F) * Rs < 1.0e-11) break;                        // within 1e-11 V at the primary
+                if (F > 0.0) lo = l; else hi = l;
                 const double dF = -c2T * g - slope;
-                const double step = F / dF;
-                l -= step;
+                double next = l - F / dF;
+                if (! (next > lo && next < hi) || ! std::isfinite (next))
+                {
+                    if (std::isfinite (lo) && std::isfinite (hi)) next = 0.5 * (lo + hi);
+                    else if (std::isfinite (lo)) next = lo + 2.0 * (std::abs (l - lo) + core.fluxScale);
+                    else next = hi - 2.0 * (std::abs (hi - l) + core.fluxScale);
+                }
+                const double step = next - l;
+                l = next;
                 if (std::abs (step) < 1.0e-16 + 1.0e-11 * std::abs (l)) break;
             }
             const double v = c2T * (l - lam) - vp;

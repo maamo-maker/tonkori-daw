@@ -140,8 +140,9 @@ namespace consoletest
             // switched in and turned: heard
             if (eq != nullptr)
             {
-                edit->getUndoManager().beginNewTransaction ("Switch in");
-                eq->setEnabled (true);
+                // switched in as the console's In switch does it (Build 71: a resting module is off the graph with its
+                // own Bypass on, so the engine's flag alone would leave it bypassed)
+                tonkori::bypass::set (*eq, false);
                 if (auto* ext = dynamic_cast<te::ExternalPlugin*> (eq))
                     if (auto* inst = fx::asTonkori (ext->getAudioPluginInstance())) { setP (*inst, "hfGain", 6.0f); setP (*inst, "hfFreq", 2000.0f); }
                 juce::MessageManager::getInstance()->runDispatchLoopUntil (100);

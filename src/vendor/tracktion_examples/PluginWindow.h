@@ -2,6 +2,7 @@
 
 #include "ui/GenericPluginEditor.h"
 #include "model/ParamUndo.h"
+#include "model/Bypass.h"
 #include "safety/Safety.h"
 
 inline bool isDPIAware (te::Plugin&)
@@ -229,7 +230,8 @@ private:
 #endif
 
 PluginWindow::PluginWindow (te::Plugin& plug)
-    : DocumentWindow (plug.getName(), Colours::black, DocumentWindow::closeButton, shouldAddPluginWindowToDesktop),
+    : DocumentWindow (tonkori::ui::windowTitleFor (plug), Colours::black,         // Tonkori: "Hardware Insert", as the menu says
+                       DocumentWindow::closeButton, shouldAddPluginWindowToDesktop),
       plugin (plug), windowState (*plug.windowState)
 {
     getConstrainer()->setMinimumOnscreenAmounts (0x10000, 50, 30, 50);
@@ -319,6 +321,7 @@ std::unique_ptr<Component> PluginWindow::create (te::Plugin& plugin)
 void PluginWindow::recreateEditor()
 {
     setEditor (nullptr);
+    tonkori::bypass::connect (plugin);                            // Tonkori: the window's Bypass shows the console's rest (Build 71)
     auto editorToShow = tonkori::ui::createEditorFor (plugin);   // Tonkori: built-in processors get a generic editor
     // Tonkori: an effect's Dry/Wet above its own window (the owner, 14 Dec)
     if (editorToShow != nullptr)

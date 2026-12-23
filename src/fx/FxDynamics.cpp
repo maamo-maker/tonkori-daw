@@ -28,7 +28,7 @@ namespace tonkori::fx
                 Info i { "dyn.dynamics", "Dynamics", "Dynamics", "Pyramix Dynamics",
                          "Gate, expander, two compressors, limiter and de-esser on one curve" };
                 i.sidechain = true;
-                i.width = 1060; i.height = 470;
+                i.width = 1180; i.height = 470;
                 return i;
             }
 
@@ -94,7 +94,17 @@ namespace tonkori::fx
                 keyBuf.setSize (ch, maxBlock);
             }
 
-            void resetState() override { lookahead.clear(); }
+            /** The running state prepare sets, nothing allocated (the engine's reset, group 224). */
+            void resetState() override
+            {
+                lookahead.clear();
+                for (int c = 0; c < maxChannels; ++c) { comp[(size_t) c] = {}; gate[(size_t) c] = {}; det[(size_t) c] = {}; gateLv[(size_t) c] = {}; dsBall[(size_t) c] = {}; }
+                for (auto& w : ahead) w.clear();
+                keyF.runner.reset();
+                dsSplit.reset(); dsDetect.reset();
+                autoGain.reset();
+                makeup = 1.0; lastDs = -1; dsLevel = 0; dsGain = 1.0; dsShelfDb = 0; dsCount = 0;
+            }
 
             int currentLatency() const override { return (int) std::round (p.at ("delay")->load() * 0.001 * sampleRate); }
 

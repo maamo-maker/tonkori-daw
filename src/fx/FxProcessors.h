@@ -73,10 +73,15 @@ namespace tonkori::fx
     /** Sets Kelvin's temperature exactly, as its window does; and reads it back (the double the DSP uses). */
     void kelvinSetForTest (Processor&, double kelvin);
     double kelvinExactForTest (Processor&);
+    /** The colour its temperature is written in, for the current scheme. */
+    juce::Colour kelvinWordColour (double kelvin);
 
     // Tonkori Miniatures (Build 64, item 64.2; src/fx/Miniature.h): six effects, each one piece of the physical world to play
     std::unique_ptr<Processor> makeEarthshine();     Info earthshineInfo();
     std::unique_ptr<Processor> makePermeance();      Info permeanceInfo();
+    /** Permeance's picture: where its two reels stand (left, right), and where it writes (between them). */
+    std::vector<juce::Rectangle<float>> permeanceReels (juce::Rectangle<float> stage);
+    std::vector<juce::Rectangle<float>> permeanceWords (juce::Rectangle<float> stage);
     std::unique_ptr<Processor> makeSpringtide();     Info springtideInfo();
     /** The self-test listens to one of Springtide's springs (0 to 2), or to all again (-1). */
     void springtideSoloForTest (Processor&, int spring);
