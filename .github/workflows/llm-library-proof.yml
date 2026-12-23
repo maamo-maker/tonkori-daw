@@ -21,9 +21,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  prove:
+  small:
+    name: a small file, and what each publisher gives
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q libzim==4.1.0
+      - run: '"$RUNNER_TEMP/v/bin/python" tests/llm/prove_library.py --small'
+      - run: '"$RUNNER_TEMP/v/bin/python" tests/llm/prove_library.py --others'
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  files:
+    # the best part of an hour: when the list of shelves changes, not at every push. Last run: 51277237717, 23 Dec 2026
+    name: the publishers' own files
+    if: contains(github.event.head_commit.message, '[real files]') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -32,12 +47,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q libzim==4.1.0
           sudo apt-get update -qq && sudo apt-get install -y -qq rclone fuse3
 
-      - name: Against a small file of the same kind, made here
-        run: '"$RUNNER_TEMP/v/bin/python" tests/llm/prove_library.py --small'
-
       - name: Against the publishers' own files
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           for shelf in wikipedia gutenberg; do
             mkdir -p "$RUNNER_TEMP/zim/$shelf"

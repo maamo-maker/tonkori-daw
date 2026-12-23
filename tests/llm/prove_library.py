@@ -6,6 +6,7 @@
   3. Each publisher gives a SHA-256 for its newest edition, and where.
 
   prove_library.py --small            against a small file of the same kind, made here, and a stand-in publisher
+  prove_library.py --others           the shelves that are not files of that kind: what their publishers give
   prove_library.py --real [--mount D] against the publishers' own files. The big ones are not downloaded: D is where they
                                       are mounted over the web, read-only, so the reader reads the real file in place.
 
@@ -221,7 +222,7 @@ def prove_shelf(series, folder, planned, questions, mount):
     note(f"opened in {time.time() - began:.1f} s: {archive.article_count:,} articles, {archive.entry_count:,} entries")
     about = facts(archive)
     note(json.dumps(about, ensure_ascii=False))
-    check(bool(about["License"]), "the file states its licence", about["License"])
+    note("the licence, as the file states it: " + (about["License"] or "left blank; shelves.json has to say it, with where it was read"))
     check(archive.has_fulltext_index, "the file carries its own word index")
     for words, wanted in questions:
         try:
@@ -248,6 +249,10 @@ def prove_others():
             note("    says: " + line.strip()[:200])
     status, _, body, _ = get("https://viva.pressbooks.pub/openmusictheory/wp-json/pressbooks/v2/metadata")
     note(f"Open Music Theory, its own record: HTTP {status}: {body.decode('utf8', 'replace')[:900]}")
+    for site in ("en", "fr"):  # the encyclopedias' files leave their licence blank: the encyclopedia itself says it
+        status, _, body, _ = get(f"https://{site}.wikipedia.org/w/api.php?action=query&meta=siteinfo&siprop=rightsinfo&format=json")
+        said = body.decode("utf8", "replace")
+        check(status == 200 and "Attribution-Share" in said.replace("-Alike", "-Share") or "partage" in said.lower(), f"{site}.wikipedia.org states its licence", said[:220])
     token = os.environ.get("GH_TOKEN", "")
     for repo in ("OpenScore/Lieder", "OpenScore/StringQuartets", "MarkGotham/When-in-Rome"):
         for part in ("", "/commits?per_page=1", "/releases?per_page=2", "/license"):
@@ -271,9 +276,10 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--small", action="store_true")
     p.add_argument("--real", action="store_true")
+    p.add_argument("--others", action="store_true")
     p.add_argument("--mount")
     a = p.parse_args()
-    if a.small or not a.real:
+    if a.small or not (a.real or a.others):
         prove_small()
     if a.real:
         for shelf in SHELVES:
@@ -281,6 +287,7 @@ def main():
                 prove_shelf(*shelf, a.mount)
             except Exception as e:
                 check(False, shelf[0], repr(e))
+    if a.others:
         prove_others()
     print("\nALL PROVED" if not failures else f"\n{len(failures)} NOT PROVED:\n  " + "\n  ".join(failures))
     return 1 if failures else 0

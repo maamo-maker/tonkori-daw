@@ -12,6 +12,7 @@ on:
       - 'src/llm/**'
       - 'src/net/**'
       - 'tests/llm/**'
+      - '!tests/llm/prove_library.py'
       - 'tests/Llm*'
       - 'tests/Gate*'
       - 'resources/llm/**'
