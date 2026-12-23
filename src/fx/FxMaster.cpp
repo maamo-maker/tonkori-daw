@@ -52,6 +52,8 @@ namespace tonkori::fx
                 attCoef = dsp::coefFor (12.0, r);
             }
 
+            void resetState() override { env = 0; gr = 0; grAvg = 0; }      // the engine's reset (group 224)
+
             /** Static gain (dB) for a detector level (dB). */
             static double staticGain (double x, double amount)
             {

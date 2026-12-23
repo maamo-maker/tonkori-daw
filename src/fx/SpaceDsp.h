@@ -131,7 +131,6 @@ namespace tonkori::fx::space
             pre.prepare ((int) (rate * 0.52) + 8);
             sidePre.prepare ((int) (rate * 0.52) + 8);
             for (auto& e : earlyLine) e.prepare ((int) (rate * 0.1 * 2.6) + 8);
-            for (int i = 0; i < N; ++i) phase[(size_t) i] = 2 * pi * i / N;
             reset();
             applied = Params();
             applied.size = -1;          // forces set() to compute
@@ -139,6 +138,7 @@ namespace tonkori::fx::space
 
         void reset()
         {
+            for (int i = 0; i < N; ++i) phase[(size_t) i] = 2 * pi * i / N;     // the lines' modulation from the start too (group 224)
             for (auto& l : lines) l.clear();
             for (auto& c : input) for (auto& a : c) a.line.clear();
             pre.clear();
