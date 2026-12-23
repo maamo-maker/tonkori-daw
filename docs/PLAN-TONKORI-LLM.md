@@ -235,7 +235,7 @@ their licences and notices, are named under Help > Licences, as every dependency
 | Questions and answers | What working people asked and had answered: music practice and theory (329 MB), sound design (73 MB), film and television (276 MB) | about 0.7 GB | CC BY-SA |
 | Scores and solos | About 1,300 songs and a corpus of string quartets as notation a program can read; 456 transcribed jazz solos by 78 players with their chords; harmonic analyses of classical movements | *to measure*, small | CC0; ODbL; CC BY-SA 4.0 |
 | Tonkori | The user's manual and the release notes | small | the project's |
-| Manuals | Every audio workstation, sound design program and video editor whose manual can be had: 31 to start with (below) | *to measure*, small | open ones as marked; the rest are his own copies from their makers |
+| Manuals | Every audio workstation, sound design program and video editor whose manual can be had: 49 listed to start with, 39 of them found (below) | *to measure*, small | open ones as marked; the rest are his own copies from their makers |
 | Yours | Any book, score or notes the owner adds (PDF, EPUB, text, web page, MusicXML, MIDI) | as he likes | his copies, never leave the drive |
 
 - **Software** has a shelf of its own, the manuals (below). Without a program's manual, Tonkori LLM says that a menu path
@@ -292,7 +292,21 @@ their licences and notices, are named under Help > Licences, as every dependency
 | Media Composer 2026 | https://kb.avid.com/pkb/articles/en_US/Knowledge/Media-Composer-2026-Documentation (editing, effects and colour) | PDF |
 | Premiere Pro, After Effects, Audition | https://helpx.adobe.com/pdf/premiere_pro_reference.pdf and its siblings | old PDFs (Premiere's last is from about 2019); today's help is online only |
 | Kdenlive, Blender | https://docs.kdenlive.org · https://docs.blender.org/manual/en/latest/ | open, CC BY-SA 4.0 |
-| Reason, RipX, Ardour, Max, Pure Data, SuperCollider | not yet found at their makers | stage 3 looks |
+| Reason 14 | https://help.reasonstudios.com/hc/en-us/articles/360002216673 | PDF, also in its Help menu |
+| Max 9 | https://docs.cycling74.com/api/pdfs/Max9-UserGuide/?locale=en (the rest: https://docs.cycling74.com/pdfs/) | PDF |
+| Melodyne 5 | https://helpcenter.celemony.com/M5/pdf/melodyneEditor5/en?env=standAlone | PDF |
+| LUNA 3.1 | https://help.uaudio.com/hc/en-us/articles/360041758592-Download-LUNA-Manual | PDF |
+| Mixbus 11 | https://rsrc.harrisonconsoles.com/mixbus/mixbus-live-manual/11/en/topic/about-this-manual | PDF |
+| Waveform 14 | https://www.tracktion.com/training/manuals | on that page |
+| Cakewalk Sonar | https://bandlab.github.io/cakewalk/docs/Cakewalk%20Sonar%20Reference%20Guide.pdf | PDF |
+| Wwise | its launcher's offline documentation; https://www.audiokinetic.com/download/documents/Wwise_Fundamentals.pdf | PDF |
+| SuperCollider | https://doc.sccode.org/ | open, CC BY-SA 3.0, comes with the program |
+| Pure Data | http://msp.ucsd.edu/Pd_documentation/index.htm | comes with the program, under its own open licence |
+| Ardour | https://manual.ardour.org/ | web pages; licence and offline copy not confirmed |
+| RipX | its Help menu; no manual found on its maker's site | with the program |
+| GarageBand | https://support.apple.com/guide/garageband/welcome/mac | online only |
+| Lightworks | https://cdn.lwks.com/docs/2020.1/Lightworks_2020.1_User_Guide.pdf | an old PDF (2020.1) |
+| VEGAS Pro, Sound Forge, Samplitude, Sequoia, Reaktor, Serum, Vital, FMOD Studio, Soundminer, Shotcut | not yet found at their makers | stage 3 looks |
 
 - **Two kinds.** An open manual is downloaded like any shelf. Any other is the maker's: Tonkori opens the maker's own page in
   the browser, the owner saves the PDF into the drive's `library/manuals/` folder, and whatever appears there is read and
@@ -304,8 +318,9 @@ their licences and notices, are named under Help > Licences, as every dependency
 - **The same thing under another name.** One program warps what another stretches, flexes or conforms. A table of Tonkori's
   own, in its own words, joins the names, so that a question in one program's language finds the page in another's: "how do
   I do in Resolve what I do with playlists in Pro Tools?"
-- **The gap:** the three programs whose help is now online only. What the owner saves from their pages is read; the rest is
-  marked as from memory.
+- **The gap:** the programs whose current help is online only (Premiere Pro, After Effects, Audition, GarageBand). What the
+  owner saves from their pages is read; the rest is marked as from memory.
+- **"All" stays open.** The table is a start, not a limit: any program's manual saved into the folder joins the shelf.
 
 ### The music desk
 
