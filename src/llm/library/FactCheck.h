@@ -68,7 +68,7 @@ namespace tonkori::llm::facts
                 const auto f = text::foldLetter (c);
                 if (f.empty())
                 {
-                    if (c == '.' || c == '!' || c == '?' || c == '\n' || c == ':' || c == ';' || c == 0x2026 || c == 0x2022) { if (c != '.' || out.empty() || out.back().number || out.back().folded.size() > 2 || ! out.back().capital) fresh = true; }
+                    if (c == '.' || c == '!' || c == '?' || c == '\n' || c == ':' || c == 0x2026 || c == 0x2022) { if (c != '.' || out.empty() || out.back().number || out.back().folded.size() > 2 || ! out.back().capital) fresh = true; }
                     continue;
                 }
                 Token t; t.from = start; t.startsSentence = fresh; fresh = false;
