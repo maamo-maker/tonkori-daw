@@ -1,5 +1,6 @@
 #include <map>
 #include "MainComponent.h"
+#include "MainLlmParts.h"
 #include "stems/SeparateStems.h"
 #include "ui/TemplateChooser.h"
 #include "stems/ModelDownload.h"
@@ -343,6 +344,9 @@ namespace
             { Cmd::assistantWindow,    "Assistant...",            "Window", {} },
             { Cmd::askClaude,          "Ask Claude...",           "Window", { KP ('a', cmdKey | shiftKey, 0) } },
             { Cmd::talkToClaude,       "Talk to Claude",          "Window", { KP (KP::spaceKey, altKey, 0) } },
+            { Cmd::llmCheckThisMac,    "Check This Mac...",       "Tonkori", {} },
+            { Cmd::llmSettings,        "Tonkori LLM Settings...", "Tonkori", {} },
+            { Cmd::licences,           "Licences...",             "Tonkori", {} },
             { Cmd::removeSilence,      "Remove Silence...",       "Clip", {} },
             { Cmd::automationFollowsClips, "Automation Moves with Clips", "Transport", {} },
             { Cmd::envelopesOnClips,   "Envelopes on Clips",      "Transport", {} },
@@ -753,6 +757,7 @@ MainComponent::~MainComponent()
     powerWindow = nullptr;
     performanceWindow = nullptr;            // it reads the session's tracks
     assistantWindow = nullptr;              // its tools reach into the session
+    closeLlm();                             // and Tonkori LLM's helper with it
     saveWatch = nullptr;                    // it listens to the session too
     takeAbsorber = nullptr;                 // it listens to the session's transport
     edit = nullptr;
@@ -1461,6 +1466,7 @@ bool MainComponent::saveSessionAsFile (const juce::File& f)
     }
     savePoint.noteSaved (*edit);                                   // the copy is the session now, saved: Save greys
     tonkori::ai::carryConversation (current, f);                   // and its conversation with Claude goes with it
+    if (const auto was = tonkori::llm::Local::conversationFileFor (current); was.existsAsFile()) was.copyFileTo (tonkori::llm::Local::conversationFileFor (f));     // and Tonkori LLM's
     updateWindowTitle();
     tonkori::platform::showFileExtension (f.getFullPathName().toStdString());
     noteRecentSession (f);
@@ -3819,6 +3825,11 @@ void MainComponent::showAssistantWindow()
         host.devices = [this] { return &engine.getDeviceManager().deviceManager; };
         host.speechModel = [this] { return &speechModelChosen(); };
         host.speechLanguage = [this] { return props().getValue ("tkWhisperLanguage", "auto"); };
+        // Local: Tonkori LLM answers, on this Mac; its conversation is kept beside the session in a file of its own
+        host.llm = getLlm();
+        host.sessionOpen = [this] { return edit != nullptr; };
+        host.localConversationFile = [this] { return edit != nullptr ? tonkori::llm::Local::conversationFileFor (tonkori::session::editFile (*edit)) : juce::File(); };
+        host.setUpLocal = [this] { showAiSettings(); };
         assistantWindow = std::make_unique<ToolWindow> ("Assistant", new tonkori::ui::AssistantPanel (props(), host), true, commandManager.getKeyMappings());
     }
     assistantWindow->setVisible (true);
@@ -7538,6 +7549,9 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::performanceWindow: showPerformanceWindow(); break;
         case Cmd::assistantWindow: showAssistantWindow(); break;
         case Cmd::askClaude: askClaudeAbout (aboutSelection()); break;
+        case Cmd::llmCheckThisMac: showLlmCheck(); break;
+        case Cmd::llmSettings:     showAiSettings(); break;
+        case Cmd::licences:        showLicences(); break;
         case Cmd::talkToClaude: talkToClaude (info.invocationMethod == juce::ApplicationCommandTarget::InvocationInfo::fromKeyPress, info.isKeyDown); break;
         case Cmd::removeSilence:   removeSilence(); break;
         case Cmd::automationFollowsClips:
@@ -8416,6 +8430,13 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             m.addItem ("Benchmark...", [this] { showBenchmark(); });
             m.addItem ("New Stress Session (128 Tracks)", [this] { newStressSession(); });
             m.addSeparator();
+            {
+                juce::PopupMenu own;
+                add (own, { Cmd::llmCheckThisMac, Cmd::llmSettings });
+                m.addSubMenu ("Tonkori LLM", own);
+            }
+            add (m, { Cmd::licences });
+            m.addSeparator();
            #if ! JUCE_MAC
             add (m, { Cmd::aboutTonkori });          // on a Mac it is the first item of the Tonkori DAW menu
            #endif
@@ -8437,6 +8458,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainMidiControl.inc"
 #include "MainImmersiveStems.inc"
 #include "MainSpeech.inc"
+#include "MainLlm.inc"
 #include "MainWindowConfigs.inc"
 #include "MainDesk.inc"
 #include "MainImmersive.inc"

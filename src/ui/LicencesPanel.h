@@ -1,0 +1,71 @@
+#pragma once
+
+#include <JuceHeader.h>
+#include "Theme.h"
+#include "../llm/LlmModels.h"
+
+/*  Help > Licences: every part of Tonkori that others made, its licence and where it comes from; and, for Tonkori LLM, the
+    weights behind each model. The one place in the app where a model or its maker is named. */
+
+namespace tonkori::ui
+{
+    struct Licence { const char* name; const char* licence; const char* what; const char* where; };
+
+    inline const std::vector<Licence>& licences()
+    {
+        static const std::vector<Licence> all {
+            { "Tracktion Engine", "GPL-3.0", "the audio engine", "https://github.com/Tracktion/tracktion_engine" },
+            { "JUCE", "AGPL-3.0", "the interface, the plug-in formats and the devices", "https://juce.com" },
+            { "Rubber Band Library", "GPL-2.0-or-later", "time stretching", "https://breakfastquay.com/rubberband/" },
+            { "FFmpeg", "LGPL-2.1-or-later", "video, and audio files", "https://ffmpeg.org" },
+            { "LAME", "LGPL-2.0-or-later", "MP3", "https://lame.sourceforge.io" },
+            { "Opus", "BSD-3-Clause", "Opus", "https://opus-codec.org" },
+            { "LibAAF", "GPL-2.0-or-later", "reading AAF", "https://github.com/agfline/LibAAF" },
+            { "Ableton Link", "GPL-2.0-or-later", "playing in time with other apps", "https://github.com/Ableton/link" },
+            { "Asio", "BSL-1.0", "used by Link", "https://github.com/chriskohlhoff/asio" },
+            { "ARA SDK", "Apache-2.0", "Melodyne and other ARA editors", "https://github.com/Celemony/ARA_SDK" },
+            { "demucs.cpp", "MIT", "Separate Stems", "https://github.com/sevagh/demucs.cpp" },
+            { "Demucs v4, the weights", "MIT", "Separate Stems", "https://github.com/facebookresearch/demucs" },
+            { "Eigen", "MPL-2.0", "used by Separate Stems", "https://eigen.tuxfamily.org" },
+            { "whisper.cpp", "MIT", "Speech-to-Text", "https://github.com/ggml-org/whisper.cpp" },
+            { "Whisper, the weights", "MIT", "Speech-to-Text", "https://github.com/openai/whisper" },
+            { "llama.cpp", "MIT", "Tonkori LLM's engine, in a helper program of its own", "https://github.com/ggml-org/llama.cpp" },
+            { "libmysofa", "BSD-3-Clause", "reading SOFA files", "https://github.com/hoene/libmysofa" },
+            { "The KU 100 head's measurements, TH K\xc3\xb6ln", "CC BY-SA 3.0", "the binaural monitor", "https://github.com/hoene/libmysofa (tests/FHK_HRIR_L2354.sofa)" },
+            { "SOYUZ Microphones Open Technical Dataset", "CC BY 4.0", "Lapidary's curves", "https://github.com/Soyuzmicrophones/soyuz-microphones-open-data" },
+            { "pyaaf2", "MIT", "the AAF class model", "https://github.com/markreidvfx/pyaaf2" },
+            { "Instrument Sans, Geist Mono, Bravura", "OFL-1.1", "the typefaces and the music font", "https://openfontlicense.org" } };
+        return all;
+    }
+
+    /** The whole page, as text. */
+    inline juce::String licencesText()
+    {
+        juce::String t ("Tonkori DAW is built with the work of others. Each part keeps its own licence.\n");
+        for (auto& l : licences())
+            t << "\n" << juce::String::fromUTF8 (l.name) << ", " << l.licence << "\n    " << l.what << "\n    " << l.where << "\n";
+        t << "\n\nTonkori LLM\n\nThe weights are not in the app: you download them. Each is a conversion, by a third party, of the weights named here.\n";
+        for (auto& m : llm::models())
+            if (m.role != llm::Role::ci)
+                t << "\n" << m.name << ": " << m.weights << ", by " << m.maker << ", " << m.licence << "\n    " << m.page << "\n    " << m.file << "\n";
+        return t;
+    }
+
+    class LicencesPanel : public juce::Component
+    {
+    public:
+        LicencesPanel()
+        {
+            setComponentID ("licences");
+            text.setMultiLine (true); text.setReadOnly (true); text.setScrollbarsShown (true); text.setCaretVisible (false);
+            text.setFont (font (13.5f));
+            text.setText (licencesText(), false);
+            addAndMakeVisible (text);
+            setSize (640, 620);
+        }
+        void paint (juce::Graphics& g) override { g.fillAll (colours::panel); }
+        void resized() override { text.setBounds (getLocalBounds().reduced (12)); }
+    private:
+        juce::TextEditor text;
+    };
+}

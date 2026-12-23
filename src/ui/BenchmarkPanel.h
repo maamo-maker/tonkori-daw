@@ -17,7 +17,15 @@ namespace tonkori::ui
     class BenchmarkPanel : public juce::Component, private juce::Timer
     {
     public:
-        struct Host { std::function<void()> stopOpenSession; };
+        struct Host
+        {
+            std::function<void()> stopOpenSession;
+            // Tonkori LLM answering beside the session, for the second time through: whether it can, start, how it goes, stop
+            std::function<bool()> llmThere;
+            std::function<void()> llmStart, llmStop;
+            struct Llm { int pieces = 0; juce::String who, problem; };
+            std::function<Llm()> llmNow;
+        };
 
         BenchmarkPanel (te::Engine& e, Host h) : engine (e), host (std::move (h))
         {
@@ -82,7 +90,7 @@ namespace tonkori::ui
         }
 
     private:
-        enum class Stage { idle, make, offline, play };
+        enum class Stage { idle, make, offline, play, loadLlm, playLlm };
 
         te::Engine& engine;
         Host host;
@@ -158,7 +166,24 @@ namespace tonkori::ui
                 say ("Playing it silently for " + juce::String (juce::roundToInt (playLength)) + " s...");
                 return;
             }
-            if (stage != Stage::play) return;
+            if (stage == Stage::loadLlm)
+            {
+                // loaded with the session stopped, as the session comes first; it plays again once words are coming
+                const auto l = host.llmNow();
+                const bool given = juce::Time::getMillisecondCounterHiRes() - startedAt > 300000.0;
+                if (l.problem.isNotEmpty() || given) { result.llmNote = given ? juce::String ("it was not ready in five minutes.") : l.problem; finish (true); return; }
+                if (l.pieces < 3) return;
+                result.llm = l.who;
+                auto& t = playing->getTransport();
+                t.setPosition (te::TimePosition());
+                t.play (false);
+                stage = Stage::playLlm;
+                startedAt = juce::Time::getMillisecondCounterHiRes();
+                measuring = false;
+                say ("Playing it again with " + l.who + " answering beside it, " + juce::String (juce::roundToInt (playLength)) + " s...");
+                return;
+            }
+            if (stage != Stage::play && stage != Stage::playLlm) return;
             const double now = juce::Time::getMillisecondCounterHiRes();
             auto& dm = engine.getDeviceManager();
             if (! measuring)
@@ -179,7 +204,16 @@ namespace tonkori::ui
             audio.add ((juce::int64) s.numRuns, s.meanSeconds, s.maximumSeconds, deadline);
             if (frames.frames() == 120)
                 if (const double m = frames.medianIntervalMs(); m > 0.0) frames.setNominalHz (1000.0 / m);
-            if (now - measuringFrom >= playLength * 1000.0)
+            if (now - measuringFrom >= playLength * 1000.0 && stage == Stage::playLlm)
+            {
+                result.llmMeanLoad = audio.meanLoad();
+                result.llmWorstLoad = audio.worstLoad();
+                result.llmWindows = (int) audio.columns().size();
+                for (auto& c : audio.columns()) if (c.worstLoad > 1.0) ++result.llmWindowsOver;
+                result.llmLate = juce::jmax (0, (d != nullptr ? d->getXRunCount() : 0) - xrunsAtStart);
+                finish (true);
+            }
+            else if (now - measuringFrom >= playLength * 1000.0)
             {
                 result.played = true;
                 result.playedSeconds = (now - measuringFrom) / 1000.0;
@@ -192,6 +226,15 @@ namespace tonkori::ui
                 result.refreshesHz = frames.nominalHz();
                 result.onTime = frames.onTimeShare();
                 result.worstStallMs = frames.worstStallMs();
+                if (host.llmThere && host.llmThere())
+                {
+                    playing->getTransport().stop (false, false);
+                    stage = Stage::loadLlm;
+                    startedAt = juce::Time::getMillisecondCounterHiRes();
+                    say ("Loading Tonkori LLM, to play it once more with it answering...");
+                    host.llmStart();
+                    return;
+                }
                 finish (true);
             }
         }
@@ -199,6 +242,7 @@ namespace tonkori::ui
         /** Stops the run; with `report`, writes its paragraph and keeps it. */
         void finish (bool report)
         {
+            if ((stage == Stage::loadLlm || stage == Stage::playLlm) && host.llmStop) host.llmStop();
             if (playing != nullptr)
             {
                 playing->getTransport().stop (false, false);

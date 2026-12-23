@@ -150,7 +150,8 @@ namespace tonkori::llm
             ai::Settings a;
             a.mode = ai::Mode::advise;                               // the tools that read, and none that change
             a.model = "tonkori-llm";
-            a.maxSteps = 8; a.maxTokens = 2048; a.stream = true;
+            a.maxSteps = 8; a.stream = true;
+            a.maxTokens = model != nullptr && model->thinking != "off" ? 4096 : 2048;      // what it thinks to itself is written out of the same allowance
             return a;
         };
         ch.apiKey = [] { return juce::String ("none"); };            // there is no key: the transport below sends none

@@ -96,11 +96,29 @@ namespace tonkori::llm
 
         //==============================================================================
         // the folder and its files
+        // (these ask the drive: worker threads only; the windows use seen())
         juce::File folder() const;                               // chosen, or found beside the app; none: File()
         bool folderWasFound() const;                             // found, not chosen
         Place look (const Model&) const;
         /** True when a question could be answered now (a model is there). */
         bool isSetUp() const;
+
+        /** What the windows show, as last seen from the service's own thread: asking a drive that sleeps about a file can
+            take seconds, and the interface never waits for that. */
+        struct Seen
+        {
+            bool looked = false;                                 // false: nobody has looked yet
+            juce::File folder;
+            bool found = false, connected = false, setUp = false;
+            juce::String answers;                                // the name of the model that would answer
+            std::map<juce::String, Place> places;                // by model
+            std::map<juce::String, std::pair<juce::String, double>> copies;
+            juce::String loaded;                                 // the model in memory, by id
+            EngineFacts facts;
+        };
+        Seen seen();
+        /** Something changed: look again now, not at the next tick. */
+        void lookAgain();
         /** A file the person has: kept only when its SHA-256 is one in the list. Empty, or what was wrong. */
         juce::String accept (const juce::File&, const Cancelled&, const Say&, juce::String* accepted = nullptr);
 
@@ -159,6 +177,11 @@ namespace tonkori::llm
         std::atomic<juce::uint32> lastUsed { 0 };
         std::atomic<bool> closing { false }, copiesWanted { false };
         std::map<juce::String, std::pair<juce::String, double>> copies;   // by model: words, and how far
+
+        void look();                                             // the files, for seen(); twice a second at most
+        Seen lastSeen;
+        std::atomic<juce::uint32> askedAt { 0 };
+        std::atomic<juce::uint32> lookedAt { 0 };
 
         struct Pass { juce::String problem, sha256; double seconds = 0; juce::int64 bytes = 0; double mbs() const { return seconds > 0 ? (double) bytes / 1.0e6 / seconds : 0; } };
         Pass readThrough (const juce::File&, bool hash, juce::OutputStream* copyTo, const Cancelled&, const std::function<void (juce::int64)>& progress, const Say& waiting) const;

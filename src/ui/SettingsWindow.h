@@ -6,6 +6,7 @@
 #include "Material.h"
 #include "KeyProfiles.h"
 #include "../engine/LatencyProbe.h"
+#include "LlmPage.h"
 
 namespace te = tracktion;
 
@@ -32,6 +33,8 @@ namespace tonkori::ui
         virtual int getReliefStep() = 0;       virtual void setReliefStep (int) = 0;          // 0..2: Flat, Soft, Full
         virtual int getMotionStep() = 0;       virtual void setMotionStep (int) = 0;          // 0..1: Smooth, Reduced (Build 63)
         virtual juce::File getLibraryFolder() = 0; virtual void chooseLibraryFolder (std::function<void()> then) = 0;   // Build 52: the global library
+        virtual std::shared_ptr<tonkori::llm::Service> getLlm() { return {}; }                                                   // Tonkori LLM (Settings > AI)
+        virtual void showLlmCheck() {}
         virtual int getMpeMode (const juce::String& input) = 0; virtual void setMpeMode (const juce::String& input, int) = 0;   // 0..2: Auto, On, Off
     };
 
@@ -837,6 +840,7 @@ namespace tonkori::ui
     class SettingsComponent : public juce::TabbedComponent
     {
     public:
+        static constexpr int aiTab = 7;
         SettingsComponent (SettingsHost& h, int initialTab) : juce::TabbedComponent (juce::TabbedButtonBar::TabsAtTop)
         {
             const auto bg = colours::panel;
@@ -847,6 +851,7 @@ namespace tonkori::ui
             addTab ("Appearance", bg, new AppearancePage (h), true);
             addTab ("MIDI", bg, new MidiPage (h), true);
             addTab ("Library", bg, new LibraryPage (h), true);
+            addTab ("AI", bg, new LlmPage (h.getLlm(), [&h] { h.showLlmCheck(); }), true);
             setTabBarDepth (34);
             // tabs keep their width: a window too narrow for all of them lists the rest under the bar's » button
             getTabbedButtonBar().setMinimumTabScaleFactor (1.0);

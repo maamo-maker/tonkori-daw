@@ -702,6 +702,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "AiVoiceTests.inc"               // Claude, Phase 4: voice beside typing, heard on this Mac (group 213)
 #include "LlmHelperTests.inc"             // Tonkori LLM, stage 1: the helper program and the transport (group 214)
 #include "LlmLocalTests.inc"              // Tonkori LLM, stage 1: answers in Local, the models, the session first (group 215)
+#include "LlmAppTests.inc"                // and in the app's own windows: the Assistant, Settings > AI, Licences, the benchmark (group 215)
 // Build 52: MusicXML (lane C, group 97)
 #include "MusicXmlTests.inc"
 // Build 57: video (groups 107 to 109)
@@ -1523,6 +1524,7 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[215] Tonkori LLM answers in Local: any subject, marked when from memory; the folder and the models, a slow drive, the copy, the memory; the session first; Check This Mac" << std::endl;
                 llmtest::localTests (dir);
+                llmtest::appTests (dir);
             }
         };
         if (! only.isEmpty())

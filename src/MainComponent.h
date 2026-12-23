@@ -249,6 +249,9 @@ namespace Cmd
     // Claude where you work (branch 1, item 9, Phase 3): Window > Ask Claude..., about what is selected
     enum : juce::CommandID { askClaude = 0x6010, talkToClaude = 0x6011 };
 
+    // Tonkori LLM (MainLlm.inc): numbered in 0x6020 to 0x602F
+    enum : juce::CommandID { llmCheckThisMac = 0x6020, llmSettings = 0x6021, licences = 0x6022 };
+
     // The mixer (Build 67, branch 2; MainDesk.inc): numbered in 0x6100 to 0x61FF
     enum : juce::CommandID
     {
@@ -365,6 +368,8 @@ private:
     void setMotionStep (int) override;
     juce::File getLibraryFolder() override;
     void chooseLibraryFolder (std::function<void()> then) override;
+    std::shared_ptr<tonkori::llm::Service> getLlm() override;  // Tonkori LLM, one for the whole app (MainLlm.inc)
+    void showLlmCheck() override;
     int getMpeMode (const juce::String& input) override;
     void setMpeMode (const juce::String& input, int) override;
     void applyMpeInputs();                                     // Build 52: Settings > MIDI on every MIDI input
@@ -469,6 +474,18 @@ private:
     juce::String applyMasterProposal();
     bool setProcessorSettings (te::Plugin&, const tonkori::master::Step&);
     std::unique_ptr<ToolWindow> assistantWindow;
+    struct LlmSession;
+    struct LlmTalker;
+    std::shared_ptr<tonkori::llm::Service> llmService;      // Tonkori LLM: made the first time it is asked for
+    std::unique_ptr<LlmSession> llmSession;
+    std::unique_ptr<LlmTalker> llmTalker;                   // answering beside the benchmark
+    std::unique_ptr<ToolWindow> llmCheckWindow, licencesWindow;
+    void showLicences();
+    void showAiSettings();
+    void closeLlm();
+    void startLlmTalker();
+    void stopLlmTalker();
+    tonkori::ui::BenchmarkPanel::Host::Llm llmTalkerNow() const;
     tonkori::ai::Transport assistantTransport;             // a robot's scripted Claude; empty: HTTPS
     std::function<juce::String()> assistantKey;            // a robot's; empty: the keychain
     bool monitoringInInterface() const;

@@ -69,6 +69,21 @@ namespace llmtest
                    "Local: with no session open it still answers, and is handed no tools " + alone.problem);
         }
 
+        // ===== a model that thinks first has room for both: its thinking is held to half of what it may write
+        {
+            Rig r (dir, "thinks");
+            r.list[0].thinking = "low";
+            r.put (r.list[0], r.folder);
+            r.play ({ words ({ "Yes." }), words ({ "No." }) });
+            auto& s = r.make();
+            const auto args = s.engineArguments (r.list[0], {}, false);
+            auto t = r.talk();
+            t->ask ("Is it?");
+            const auto body = juce::JSON::parse (r.requests()[0]);
+            check (args[args.indexOf ("--reasoning") + 1] == "on" && args[args.indexOf ("--reasoning-effort") + 1] == "low" && args[args.indexOf ("--reasoning-budget") + 1].getIntValue() * 2 <= (int) body["max_tokens"]
+                   && (bool) body["chat_template_kwargs"]["enable_thinking"] && (int) body["max_tokens"] < r.list[0].context / 2, "Local: a model that thinks first thinks little, and has as much room again for its answer");
+        }
+
         // ===== it changes nothing: a tool that changes or removes is not even known to it
         {
             Rig r (dir, "readonly");
@@ -114,6 +129,33 @@ namespace llmtest
             auto t = r.talk();
             const auto o = t->ask ("Hello?");
             check (o.problem == s.look (quick).words && r.startsMade() == 0 && ! o.answered, "Models: asked with no model, the Assistant says the same, and nothing is started");
+        }
+
+        // ===== the windows never ask the drive: they are shown what the service last saw from its own thread
+        {
+            Rig r (dir, "seen");
+            r.put (r.list[0], r.folder);
+            auto& made = r.make();
+            const auto now = made.seen();
+            check (now.looked && now.setUp && now.connected && now.answers == "Tonkori LLM, Quick" && now.places.at ("quick").usable() && ! now.places.at ("deep").usable() && now.loaded.isEmpty(),
+                   "Models: what the windows show is what is there");
+            // a drive that takes 600 ms to answer anything about itself, and the service's own thread looking
+            llm::Hooks h = made.given();
+            h.tickMs = 50;
+            h.app = r.folder.getChildFile ("Tonkori DAW.app");
+            r.service = nullptr;
+            llm::saveSettings (*r.props, [] { llm::Settings s; s.keepCopy["quick"] = false; return s; }());
+            h.drive = [&r] (const juce::File&) { juce::Thread::sleep (600); return drive ("disk9", r.folder, llm::DriveKind::spinning, true); };
+            llm::Service slow (*r.props, h, r.list);
+            double worst = 0; bool there = false;
+            for (int i = 0; i < 60 && ! there; ++i)
+            {
+                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                there = slow.seen().setUp;
+                worst = juce::jmax (worst, juce::Time::getMillisecondCounterHiRes() - t0);
+                juce::Thread::sleep (50);
+            }
+            check (there && worst < 100.0, "Models: with a drive that takes 600 ms to answer, a window waits " + juce::String (worst, 1) + " ms at most, and is told when it is known");
         }
 
         // ===== the app on the same drive as its models: nothing to choose

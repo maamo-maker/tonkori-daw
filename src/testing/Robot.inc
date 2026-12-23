@@ -2573,6 +2573,7 @@ private:
             2000, 20000);                                                    // closing 128 tracks can take a while
         SP ("Help > Benchmark, a short run (one minute of the session, 3 s rendered, 5 s played): its paragraph", [this]
             {
+                setUpTestLlm();                                             // (with its test model here: once more with it answering)
                 mc.showBenchmark();
                 if (auto* p = mc.benchmarkWindow != nullptr ? dynamic_cast<tonkori::ui::BenchmarkPanel*> (mc.benchmarkWindow->getContentComponent()) : nullptr)
                     p->startWith (1.0, 3.0, 5.0);
@@ -2588,10 +2589,25 @@ private:
                 if (! text.contains ("not played") && ! text.contains ("Drawing:")) return juce::String ("played, but no drawing figures");
                 juce::FileOutputStream out (opt.dir.getChildFile ("benchmark-window.png"));
                 if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (mc.benchmarkWindow->createComponentSnapshot (mc.benchmarkWindow->getLocalBounds()), out); }
+                if (testLlm().existsAsFile() && ! text.contains ("not played") && ! text.contains ("Tonkori LLM")) return juce::String ("nothing of Tonkori LLM answering beside it");
                 return tonkori::bench::history (tonkori::bench::historyFile()).size() >= 1 ? juce::String() : juce::String ("the run was not kept");
-            }, 5000, 120000);
+            }, 5000, 240000);
         S ("Help > Benchmark: closed; the session open is still the one it was run from, untouched", [this] { mc.benchmarkWindow = nullptr; },
            [this] { return current().getFileName().startsWith ("Benchmark Robot") && te::getAudioTracks (*edit()).size() <= 1 ? juce::String() : "the session open is " + current().getFileName(); }, 1000);
+    }
+
+    // Tonkori LLM's test model (scripts/fetch-models.sh llm), when the build Mac has it: too small to judge its answers by
+    static juce::File testLlm()
+    {
+        const auto dir = juce::SystemStats::getEnvironmentVariable ("TONKORI_LLM_MODELS", {});
+        const auto* m = tonkori::llm::findModel ("ci");
+        return dir.isEmpty() || m == nullptr ? juce::File() : juce::File (dir).getChildFile (m->file);
+    }
+    void setUpTestLlm()
+    {
+        if (! testLlm().existsAsFile()) return;
+        mc.getLlm()->change ([] (tonkori::llm::Settings& s) { s.folder = testLlm().getParentDirectory(); s.model = "ci"; });
+        mc.getLlm()->lookAgain();
     }
 
     /** Names what changes in a session's tree while it is watched (node type and property), the first 12 of them. */
@@ -5990,6 +6006,7 @@ private:
         buildFaderKeepsSteps();                         // a fader dragged while playing stays, and is saved (RobotFadersKeep.inc)
         #include "RobotSpeech.inc"
         #include "RobotVoice.inc"                     // Claude by voice: what Talk heard, in Local and Advise
+        #include "RobotLlm.inc"                       // Tonkori LLM: an answer in Local, its settings, Check This Mac, Licences
         #include "RobotVideo.inc"
         #include "RobotFoldown.inc"
         #include "RobotImmersiveHeadphones.inc"       // lane D: the monitor section's Headphones output

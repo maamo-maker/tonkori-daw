@@ -24,6 +24,10 @@ namespace tonkori::bench
         int windowsOver = 0, windows = 0, late = 0;
         double refreshesHz = 0, onTime = 0, worstStallMs = 0;
         int channels = 0;
+        // the same seconds again with Tonkori LLM answering beside the session (empty: not measured; or why not)
+        juce::String llm, llmNote;
+        double llmMeanLoad = 0, llmWorstLoad = 0;
+        int llmWindowsOver = 0, llmWindows = 0, llmLate = 0;
     };
 
     inline juce::String machineName()
@@ -48,6 +52,12 @@ namespace tonkori::bench
               << r.windowsOver << " of " << r.windows << " windows over it); late blocks " << r.late << ". Drawing: "
               << juce::String (juce::roundToInt (r.refreshesHz)) << " refreshes a second, " << s1 (r.onTime * 100.0) << " % on time, worst stall "
               << juce::String (juce::roundToInt (r.worstStallMs)) << " ms.";
+        if (r.played && r.llm.isNotEmpty())
+            p << "\nAgain with " << r.llm << " answering beside it: late blocks " << r.llmLate << " (" << r.late << " without it); audio blocks mean "
+              << juce::String (juce::roundToInt (r.llmMeanLoad * 100.0)) << " %, worst " << juce::String (juce::roundToInt (r.llmWorstLoad * 100.0)) << " % of the deadline ("
+              << r.llmWindowsOver << " of " << r.llmWindows << " windows over it).";
+        else if (r.played && r.llmNote.isNotEmpty())
+            p << "\nNot measured with Tonkori LLM answering beside it: " << r.llmNote;
         return p;
     }
 

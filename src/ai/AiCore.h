@@ -7,8 +7,8 @@
     Four modes, each a step down in what AI may touch (Settings > AI, and the Assistant panel):
 
       Off      no AI code runs and nothing touches the network: the DAW as it is without it
-      Local    only what runs on this Mac (the measuring Assistant, on-device models);
-               nothing leaves the machine and Claude is never contacted
+      Local    only what runs on this Mac (Tonkori LLM, src/llm/LlmLocal.h, and the measuring
+               Assistant); nothing leaves the machine and Claude is never contacted
       Advise   Claude reads the session (text and measurements) and answers or proposes,
                and is given no tool that changes anything
       Act      Claude may also change the session through the DAW's tools; changes are shown
@@ -40,7 +40,7 @@ namespace tonkori::ai
     {
         static const char* n[] {
             "No AI runs and nothing touches the network.",
-            "Only what runs on this Mac. Nothing leaves it; Claude is never contacted.",
+            "Only what runs on this Mac: Tonkori LLM answers. Nothing leaves it; Claude is never contacted.",
             "Claude reads the session and answers or proposes. It cannot change anything.",
             "Claude can also change the session: a plan first, one undo step each; removals always ask." };
         return n[juce::jlimit (0, 3, (int) m)];

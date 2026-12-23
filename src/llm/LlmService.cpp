@@ -177,6 +177,45 @@ namespace tonkori::llm
         return p;
     }
 
+    Service::Seen Service::seen()
+    {
+        askedAt = juce::Time::getMillisecondCounter();
+        if (keeper == nullptr) { lookedAt = 0; look(); }             // nobody looks for us (the tests)
+        const juce::ScopedLock sl (lock);
+        return lastSeen;
+    }
+
+    void Service::lookAgain()
+    {
+        askedAt = juce::Time::getMillisecondCounter();
+        lookedAt = 0;
+        if (keeper != nullptr) keeper->notify();
+    }
+
+    void Service::look()
+    {
+        const auto t = juce::Time::getMillisecondCounter();
+        if (lookedAt != 0 && t - lookedAt < 500) return;
+        lookedAt = t;
+        Seen s;
+        s.looked = true;
+        s.folder = folder();
+        s.found = settings().folder == juce::File() && s.folder != juce::File();
+        s.connected = s.folder.isDirectory();
+        for (auto& m : known)
+        {
+            s.places[m.id] = look (m);
+            double fraction = -1.0;
+            const auto words = copyWords (m, fraction);
+            s.copies[m.id] = { words, fraction };
+        }
+        if (const auto* m = chosen()) { s.answers = m->name; s.setUp = s.places[m->id].usable(); }
+        s.loaded = isLoaded() ? loadedModel() : juce::String();
+        const juce::ScopedLock sl (lock);
+        s.facts = facts;
+        lastSeen = std::move (s);
+    }
+
     bool Service::isSetUp() const { const auto* m = chosen(); return m != nullptr && look (*m).usable(); }
 
     //==============================================================================
@@ -527,6 +566,8 @@ namespace tonkori::llm
             wait (service.hooks.tickMs);
             if (threadShouldExit()) return;
             service.tick();
+            auto look = [this] { if (juce::Time::getMillisecondCounter() - service.askedAt.load() < 5000) service.look(); };     // only while a window asks
+            look();
             if (! service.copiesWanted.exchange (false)) continue;
             // never beside an answer, a load or a session that plays: a copy can always wait
             auto busy = [this] { return service.answering.load() > 0 || (service.hooks.rolling && service.hooks.rolling()); };
@@ -534,8 +575,8 @@ namespace tonkori::llm
             {
                 if (m.role != Role::quick && m.role != Role::deep) continue;
                 if (! service.settings().keepCopy[m.id]) continue;
-                while (busy()) { if (wait (500) || threadShouldExit()) { if (threadShouldExit()) return; } service.tick(); }
-                service.copyNow (m, [this, &m] { return threadShouldExit() || ! service.settings().keepCopy[m.id]; });
+                while (busy()) { if (wait (500) || threadShouldExit()) { if (threadShouldExit()) return; } service.tick(); look(); }
+                service.copyNow (m, [this, &m, &look] { look(); return threadShouldExit() || ! service.settings().keepCopy[m.id]; });
                 if (threadShouldExit()) return;
             }
         }

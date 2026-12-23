@@ -68,6 +68,18 @@ jobs:
           key: macos-arm64-release
           max-size: 2G
 
+      - name: Tonkori LLM's helper, from its cache when nothing it is made of changed
+        uses: actions/cache@v4
+        with:
+          path: |
+            llm-helper/Tonkori LLM
+            llm-helper/licences
+            llm-helper/.stamp
+          key: llm-helper-${{ hashFiles('deps.lock', 'scripts/build-llm-helper.sh', 'src/llm/helper/*') }}
+
+      - name: Build Tonkori LLM's helper (its engine at the pinned commit; a program of its own)
+        run: bash scripts/build-llm-helper.sh
+
       - name: Build number (the build this commit's release notes are for, with the run number beside it)
         id: num
         run: |
@@ -117,6 +129,16 @@ jobs:
         continue-on-error: true
         run: bash scripts/fetch-models.sh speech
 
+      - name: Tonkori LLM's test model (the smallest there is, for the plumbing and not its answers; cached)
+        uses: actions/cache@v4
+        with:
+          path: ~/tonkori-llm
+          key: llm-ci-bd258782
+
+      - name: Fetch the test model if it is not cached (its SHA-256 as resources/llm/models.json has it)
+        continue-on-error: true
+        run: bash scripts/fetch-models.sh llm
+
       - name: Engine self-test (audio, editing, loudness, latency, video, Tonkori Notes)
         env:
           TONKORI_REQUIRE_NOTES_PLUGIN: "1"
@@ -125,6 +147,8 @@ jobs:
           export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models"
           # Speech-to-Text (group 93): Whisper tiny.en on the CPU and on Core ML; missing, it is a failure
           export TONKORI_WHISPER_MODELS="$HOME/tonkori-whisper" TONKORI_REQUIRE_WHISPER=1
+          # Tonkori LLM (group 214): the helper built above and its test model; either missing, it is a failure
+          export TONKORI_LLM_MODEL="$HOME/tonkori-llm/Qwen3.5-0.8B-Q4_K_M.gguf" TONKORI_REQUIRE_LLM=1
           T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
           # drop the engine's device chatter, never a test's own line (those start with spaces or "[")
           "$T" 2>&1 | grep -vE "^(MIDI|Audio|Rebuilding|Wave |Default Wave|Settings file|Creating Default|Cleaning up)" | tee selftest.txt
@@ -171,8 +195,15 @@ jobs:
           mkdir -p "$APP/Contents/Resources/Plug-Ins/VST3" "$APP/Contents/Resources/Plug-Ins/Components"
           cp -R ~/Library/Audio/Plug-Ins/VST3/"Tonkori Notes.vst3" "$APP/Contents/Resources/Plug-Ins/VST3/"
           cp -R ~/Library/Audio/Plug-Ins/Components/"Tonkori Notes.component" "$APP/Contents/Resources/Plug-Ins/Components/"
+          # Tonkori LLM's helper, signed on its own before the app around it, and the licences that travel with it
+          mkdir -p "$APP/Contents/Helpers" "$APP/Contents/Resources/Licences"
+          cp "llm-helper/Tonkori LLM" "$APP/Contents/Helpers/Tonkori LLM"
+          cp llm-helper/licences/* "$APP/Contents/Resources/Licences/"
+          codesign --force --sign - --identifier studio.tonkori.daw.llm "$APP/Contents/Helpers/Tonkori LLM"
           codesign --force --deep --sign - "$APP"
           codesign --verify --verbose "$APP"
+          codesign --verify --verbose "$APP/Contents/Helpers/Tonkori LLM"
+          ls -la "$APP/Contents/Helpers"; vtool -show-build "$APP/Contents/Helpers/Tonkori LLM" | grep -E "minos|sdk"
           /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist" || true
           lipo -info "$APP/Contents/MacOS/Tonkori DAW"
           VERSION=$(grep -m1 "project(TonkoriDAW VERSION" CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
@@ -275,6 +306,16 @@ jobs:
         continue-on-error: true
         run: bash scripts/fetch-models.sh speech
 
+      - name: Tonkori LLM's test model (the smallest there is, for the plumbing and not its answers; cached)
+        uses: actions/cache@v4
+        with:
+          path: ~/tonkori-llm
+          key: llm-ci-bd258782
+
+      - name: Fetch the test model if it is not cached (its SHA-256 as resources/llm/models.json has it)
+        continue-on-error: true
+        run: bash scripts/fetch-models.sh llm
+
       - name: The files the robots read from the source tree (whisper.cpp's JFK sample, LibAAF's test AAFs)
         # this job has no libs/: without these the speech steps found no transcript and the AAF imports had nothing to
         # import (main's runs 310 to 332). A robot step that needs one fails if it is missing, so this may fail softly
@@ -340,6 +381,7 @@ jobs:
           # Separate Stems with the 4-stem model, and the right-click menus
           export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models"
           export TONKORI_WHISPER_MODELS="$HOME/tonkori-whisper"
+          export TONKORI_LLM_MODELS="$HOME/tonkori-llm"             # Tonkori LLM in the Assistant (midi), and beside the benchmark (speed)
           run_robot midi 900 --robot midi dir="$RUNNER_TEMP/robot-midi"; MI=$?
           # the smoothness pass: the 128-track stress session made, played and measured; Help > Benchmark, a short run
           mkdir -p "$RUNNER_TEMP/robot-speed"
