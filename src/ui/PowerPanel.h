@@ -130,6 +130,8 @@ namespace tonkori::ui
 
         void timerCallback() override { refresh(); }
 
+    public:
+        /** Reads the session again: four times a second while the window is open (and from self-test group 209). */
         void refresh()
         {
             const auto b = power::buffersFor (engine, props);
