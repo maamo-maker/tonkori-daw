@@ -25,6 +25,10 @@ set(LLM_SOURCES
 target_sources(TonkoriLlmTest PRIVATE main.cpp ${LLM_SOURCES})
 target_include_directories(TonkoriLlmTest PRIVATE ${ROOT}/src ${ROOT}/tests)
 target_compile_definitions(TonkoriLlmTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 TONKORI_SOURCE_DIR="${ROOT}")
+# what stops the test on a Mac (an empty optional read, an index past the end) stops it here too, and does not pass by luck
+if (NOT APPLE)
+    target_compile_definitions(TonkoriLlmTest PRIVATE _GLIBCXX_ASSERTIONS=1)
+endif()
 # juce_graphics is here for its names, not its use: what clashes with Apple's headers in the app then clashes here too
 target_link_libraries(TonkoriLlmTest PRIVATE TonkoriLlmFiles juce::juce_core juce::juce_graphics juce::juce_events juce::juce_data_structures
     juce::juce_cryptography juce::juce_audio_basics juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)

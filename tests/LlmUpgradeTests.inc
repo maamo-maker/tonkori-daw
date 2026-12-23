@@ -45,10 +45,12 @@ namespace llmtest
         evil = newer; evil.file = "../../x.gguf";
         check (! llm::readCatalog (listWith (evil), why), "and a file name that is a path");
         using Is = llm::Offer::Is;
-        auto is = [&] (const juce::String& json, int engine, juce::int64 memory) { const auto o = llm::offersOf (*llm::readCatalog (json, why), s.list(), engine, memory); return o.empty() ? Is::here : o[0].is; };
+        auto is = [&] (const juce::String& json, int engine, juce::int64 memory) { const auto c = llm::readCatalog (json, why); if (! c) return Is::here; const auto o = llm::offersOf (*c, s.list(), engine, memory); return o.empty() ? Is::here : o[0].is; };
         check (is (listWith (newer), 13642, 64000000000) == Is::offered, "A newer model that this Mac can run is offered");
         check (is (listWith (newer, 14000), 13642, 64000000000) == Is::needsTonkori && is (listWith (newer), 13642, 4000000000) == Is::needsMemory, "One that needs a newer engine, or more memory than this Mac has, says that instead");
-        check (llm::offersOf (*llm::readCatalog (listWith (r.list[0]), why), s.list(), 13642, 64000000000).empty(), "What is in the app already is not offered again");
+        auto had = r.list[0]; had.link = "https://example.org/quick.gguf";      // a row with no link is refused whole, and would show nothing here
+        const auto same = llm::readCatalog (listWith (had), why);
+        check (same && same->models.size() == 1 && llm::offersOf (*same, s.list(), 13642, 64000000000).empty(), "What is in the app already is not offered again " + why);
 
         // ===== the list that is published with the releases
         const auto published = llm::readCatalog (juce::File (TONKORI_SOURCE_DIR).getChildFile ("resources/llm/catalog.json").loadFileAsString(), why);
