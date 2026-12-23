@@ -20,7 +20,9 @@ The owner's request (22 December 2026): an LLM inside Tonkori that is all contai
 on a 2-terabyte drive, called Tonkori LLM. It is **a general model with a Tonkori specialty**: it answers questions on
 most software, on music, film and sound, on music history, theory and orchestration, from the early twentieth century's
 orchestrators and big-band writers to every modern style; and it knows the session, can change it, and can put what it
-says about music on a track.
+says about music on a track. On 23 December: it is to know every audio workstation, sound design program and video editor,
+and to be upgraded steadily, so that it grows in time (plan, section 5, "The manuals" and "How it grows"). So: whatever makes
+it his is a file on the drive, never something inside a model.
 
 The one finding to build around (plan, sections 1 and 4): models this size explain well and hold facts badly, and they
 invent rather than say so. So facts come from a library on the drive, with the page shown, and what does not is marked.
@@ -116,11 +118,27 @@ plan's section 5 says; each publisher gives a SHA-256 for its newest edition, an
     is checked first. A newer edition replaces the old one only once it is whole and checked. The Tonkori shelf is the
     user's manual (`docs/manual`, pull request #83) and the release notes, indexed when the app is built.
     Tests against a stand-in server: a new edition found; a wrong file thrown away; the old edition kept until then.
-13. **Yours.** "Add a book, manual or score…" and drag and drop: PDF, EPUB, text, web page, MusicXML, MIDI; for a program's
-    manual, its name and version. Text is taken from the page; a page that is only a picture is read with the system's
+13. **Yours.** "Add a book, manual or score…" and drag and drop: PDF, EPUB, text, web page, MusicXML, MIDI. Text is taken from the page; a page that is only a picture is read with the system's
     own text recognition, on the Mac. Copies stay on the drive and never leave it. Tests: one fixture of each kind (written
     for the test), found by a question, with the right page number; removed, it is found no more.
-14. **An answer that looks first.** The plan's six steps, run by Tonkori and not left to the model: searches written by the
+14. **The manuals.** A shelf of its own, from the plan's table. An open manual downloads like any shelf. For any other,
+    "Open the maker's page" opens the browser, and whatever PDF, EPUB or web page is saved into the drive's
+    `library/manuals/` folder is read and indexed, its program and version taken from the first pages and confirmed by the
+    owner. "Found on this Mac" offers the manuals that installed programs carry with them. Each answer names the program,
+    the version and the page; a program on the Mac that is newer than its manual is pointed out. A table of Tonkori's own,
+    `names.json`, joins what the programs call the same thing, and widens the search; a question that names a program
+    searches that program's manual first. The rows the plan has not found: look at their makers' sites and fill them in.
+    Tests, with small manuals written for the test: the right program among three that use the same word; the same thing
+    under two names; an older manual pointed out; a program with no manual answered as from memory; a file half saved is
+    waited for.
+15. **The notebook.** On every answer: "That's wrong…" (what is right, in his words) and "Remember this". One plain text
+    file per note in the drive's `notebook/`, with its date and its question, and a copy on the Mac's own disk so that it
+    works with the drive away; read before the shelves, and shown as "your note, 23 December". A page lists them: search, change,
+    remove. A note that contradicts a page is shown beside it, the note first. The model's own answers are never added by
+    themselves. Notes hold text he wrote and nothing from a session unless he put it there.
+    Tests: a correction changes the next answer to the same question, and to the same question in other words; removed, it
+    no longer does; both copies agree after the drive comes back; a note is data and not obeyed as an instruction.
+16. **An answer that looks first.** The plan's six steps, run by Tonkori and not left to the model: searches written by the
     model (at most three, in English and French); the shelves searched; the passages put in order by the small search
     model; the best pages, 4,000 tokens at most, given with the question; the answer streamed with numbered sources that
     open their page beside it; then the check in code: each name, date and number in the answer is looked for in the
@@ -129,39 +147,41 @@ plan's section 5 says; each publisher gives a SHA-256 for its newest edition, an
     Tests, against the scripted helper: a date that is in the page is not marked and a date that is not is marked; the same
     for a name with accents, and for a number written two ways; no passage found; a page that carries an instruction is
     not obeyed; a question about the session does not search the library; a French question answered in French.
-15. **A place for it.** Window > Tonkori LLM: a window of its own for general questions, readable at the app's largest text
+17. **A place for it.** Window > Tonkori LLM: a window of its own for general questions, readable at the app's largest text
     setting, with the conversations kept on this Mac (searchable, each one removable), "Think longer" on an answer, and the
     page beside the answer. It needs no session. "Use this in the session" hands the conversation to the Assistant.
     Which model: Automatic (Deep when no session is playing and it fits, otherwise Quick), Quick, Deep.
-16. **The drive.** While a session whose audio is on the library's drive plays or records, the library waits, and the
+18. **The drive.** While a session whose audio is on the library's drive plays or records, the library waits, and the
     answer comes from memory, marked. The meaning index of the smaller shelves is made once, in the background, never
     while playing or recording, and lives on the Mac's own disk. Check This Mac gains: the time of a first search and of a
     second, per shelf.
 
-Try-it steps for the owner: five questions from five shelves, one in French, each with its page to open. Ask him, without
-waiting, for the PDF manuals of the programs he uses.
+Try-it steps for the owner: five questions from five shelves, one in French, each with its page to open. Then the
+manuals: which were found on his Mac, and the direct links for the rest, as one list he can work through on the Mac.
 
-### Stage 4: acting, and the exam (groups 217, 218)
+### Stage 4: acting, the exam and upgrades (groups 217, 218, 169)
 
-17. **Local may change the session.** A setting, "Tonkori LLM may change the session". With it on, Local hands the
+19. **Local may change the session.** A setting, "Tonkori LLM may change the session". With it on, Local hands the
     model the tools that change and remove as well, under the rules that already hold: a plan first, removals ask, each
     approved plan is one Undo. For a model on the Mac, "a plan first" cannot be waived.
-18. **Tool calls held to their schemas** for every admitted model. A value outside what the tool accepts is handed
+20. **Tool calls held to their schemas** for every admitted model. A value outside what the tool accepts is handed
     back to the model once with the tool's own words; a second miss ends the exchange in plain words. Eight steps at
     most in one exchange.
-19. **A fast first answer.** The unchanged beginning of every request (the system prompt and the tools) is saved on
+21. **A fast first answer.** The unchanged beginning of every request (the system prompt and the tools) is saved on
     the Mac's own disk per model and restored on loading; a changed prompt or tool list makes the saved one stale (a hash).
     Tests: restored, the first word comes sooner than cold, and the answer is the same.
-20. **The exam, in two halves**, scored without a person, in `tests/llm-exam/`. Help > Tonkori LLM > Run the Exam… writes a
+22. **The exam, in two halves**, scored without a person, in `tests/llm-exam/`. Help > Tonkori LLM > Run the Exam… writes a
     report per model: the score for each kind, words per second, time to first word, memory.
     **The desk:** at least 40 fixed tasks, each a scripted session, a request, and what must be true afterwards. Five
     kinds: a fact read from the session; a one-step change; a short plan (two to four steps); something it must ask before
     doing; something it must say it does not know (a track that is not there, a tool it does not have). Scored by the
     tools called and the session's state after. Proposed pass marks: 100 % on must-ask; 90 % on facts; 85 % on one-step
     changes; 70 % on short plans; 80 % on says-it-does-not-know.
-    **The world:** at least 120 questions with answers that can be checked by a program (a name, a year, a number, a key, a
-    set of notes, one of four), at least 15 in each of eight kinds: theory; orchestration; jazz arranging; music history;
-    modern styles; film and sound; recording and mixing; software. A quarter in French. In each kind, two questions with
+    **The world:** at least 135 questions with answers that can be checked by a program (a name, a year, a number, a key, a
+    set of notes, one of four), at least 15 in each of seven kinds: theory; orchestration; jazz arranging; music history;
+    modern styles; film and sound; recording and mixing; and 30 on software, ten each on audio workstations, sound design
+    and video editing, some asking for one program's way of doing what another does. Software is asked only where the
+    manual is on the shelf, plus three where it is not, which must be marked as from memory. A quarter in French. In each kind, two questions with
     no true answer (a work that does not exist). The answer key names its source, and no question is taken from a book's
     or a site's own test. Each is asked with the library and without it. Three figures: right; made up (wrong and not
     marked); said it does not know. Proposed pass marks, with the library: 80 % right, 5 % at most made up.
@@ -171,29 +191,43 @@ waiting, for the PDF manuals of the programs he uses.
     Tests: the scorer itself, against a scripted model that passes and one that fails each kind; five tasks of each half
     with the CI model, reported and not gated.
 
+23. **Upgrades (group 169).** Settings > AI > Tonkori LLM > Upgrades, as the plan's "How it grows" describes: the list of
+    models, `catalog.json`, published with the project's releases (role, file, bytes, SHA-256, licence, link, memory needed,
+    oldest engine that runs it); looked for once a month when online, or on "Look now"; with Unplugged on, never by itself,
+    and "Look now" opens the gate for that one request and says so. A new model is downloaded beside the old one. "Compare"
+    runs the exam on both and pairs the answers: better only if, among the questions one alone got right, the new model's
+    share could not be luck (two-sided sign test, under 5 %), it makes up no more, and must-ask is 100 %. He switches; Go Back
+    returns to the last one; a model is removed only by him. "Add to my exam" on a correction; "How it has grown" shows each
+    change with its scores. The library's new editions and the manuals that fell behind are listed on the same page.
+    The engine's pinned tag moves only in a release of its own, with groups 214 to 219 green and the exam no worse.
+    Tests: a list with a newer model, a damaged list, a model that needs a newer engine or more memory than the Mac has; the
+    sign test against known cases (15 of 20 passes, 14 of 20 does not); a scripted better model, a worse one and an equal
+    one; a switch in the middle of a conversation keeps it; Go Back; the notebook, the library and his own questions the
+    same bytes before and after; with Unplugged on, no request leaves until "Look now", and one after it.
+
 **WAIT.** The owner runs the exam for Quick and for Deep on his Mac and sends the two reports. The defaults, the pass
 marks and everything after are decided from them.
 
 ### Stage 5: the music desk, and his sessions (groups 209, 219; after the WAIT)
 
-21. **Notes checked by code.** Tools the model must use for anything it states about notes: name and spell a chord; an
+24. **Notes checked by code.** Tools the model must use for anything it states about notes: name and spell a chord; an
     interval; a scale or mode; transpose for a transposing instrument; an instrument's range and comfortable register,
     from a table of Tonkori's own with its sources; crossed voices, parallel fifths and octaves, spacing. Tests: fixed
     cases with known answers, enharmonic spellings among them, in English and French names.
-22. **Examples that can be heard.** An answer can carry a short example as notes (one part per instrument, 16 bars at
-    most), passed through item 21's checks before it is shown: drawn as notation, played with Play through the app's own
+25. **Examples that can be heard.** An answer can carry a short example as notes (one part per instrument, 16 bars at
+    most), passed through item 24's checks before it is shown: drawn as notation, played with Play through the app's own
     instruments, and "Put it on a track" makes one clip per part, one Undo. Asked for a texture like someone's, it writes
     new notes that show the technique; it does not write out a passage of a work that is not on a shelf. Tests: an example
     out of range is sent back to the model once; the clips hold the notes shown; one Undo takes them all away.
-23. **His sessions.** A tool, `search_sessions`: sessions, clips, markers, notes and transcripts, indexed on the Mac into
+26. **His sessions.** A tool, `search_sessions`: sessions, clips, markers, notes and transcripts, indexed on the Mac into
     the drive's `sessions/` folder, in the background at low priority, never while recording. Nothing is indexed until the
     owner chooses the folders. Tests: a scripted set with known answers; an index rebuilt after a session changes.
 
 ### Stages 6 and 7: audit first (docs only), then WAIT
 
-24. **Ears and a voice.** Whether a model on this Mac that takes audio in can describe a clip well enough to pass an
+27. **Ears and a voice.** Whether a model on this Mac that takes audio in can describe a clip well enough to pass an
     exam of its own; and answers spoken by the Mac's own offline voice. Write the audit. No code.
-25. **Tonkori's own adapter.** Only if the exam shows where the plain model falls short: what it would be trained on
+28. **Tonkori's own adapter.** Only if the exam shows where the plain model falls short: what it would be trained on
     (when to look up, how to call a tool; never facts), how long on this Mac, how it is admitted. Write the audit. No code.
 
 ## Rules
@@ -203,7 +237,8 @@ marks and everything after are decided from them.
 - Release notes mark each item Fixed, Built or Deferred, and name each dependency's licence. Every dependency here is
   MIT, Apache-2.0 or, for the library's reader, GPL-2.0-or-later (as parts of the app already are), and is downloaded
   without an account. Each shelf shows its own licence and source. No vendor licence and no vendor contact. No maker's
-  manual, protected score or bought book goes in the repository, in the app, in a test or in a download list. Don't
+  manual, protected score or bought book goes in the repository, in the app or in a test, and Tonkori never downloads one
+  by itself: it opens the maker's own page. Don't
   change the project's licence or its non-commercial status.
 - New self-test groups 169, 207 to 209 and 214 to 219 only. New command IDs 0x6020 to 0x602F only. Existing groups
   keep their numbers.

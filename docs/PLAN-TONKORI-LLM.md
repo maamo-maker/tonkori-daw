@@ -3,7 +3,9 @@
 The owner's request (22 December 2026): map out the LLM inside the unplugged Tonkori; there is a 2-terabyte drive for it;
 call it **Tonkori LLM**; all contained, without internet. And, the same evening: it is to be **a general model with a
 Tonkori specialty**, one that answers questions on most software, on music, film and sound, on music history, theory
-and orchestration, from Ravel and Duke Ellington to every modern style. A separate build session executes it from
+and orchestration, from Ravel and Duke Ellington to every modern style. On 23 December: it is to know **every audio
+workstation, sound design program and video editor**, and it is to be **upgraded steadily, so that it grows in time**. A
+separate build session executes it from
 `docs/prompts/TONKORI-LLM.md`. This document is the audit and the map. It changes no code.
 
 Everything marked *read on 22 December 2026* was checked that day against its source. Figures marked *to measure* are
@@ -17,6 +19,8 @@ not known until they are measured on the owner's Mac (Mac Studio 2022, M1 Max, 3
   French. What makes it Tonkori's: it can read and change the session, it has a library of music, film, sound and
   software beside it on the drive (section 5), and what it says about music can be seen as notes, heard, and put on a
   track.
+- **It grows.** The model is the part that gets replaced. What makes it his (the notebook of his corrections, the library,
+  the exam) is kept outside the model, as files on the drive, and every new model inherits it (section 5, "How it grows").
 - **It is not** a model trained from nothing. Training one takes a data centre and a large part of everything ever
   written; a Mac Studio cannot do it. What is Tonkori's own is everything around the weights: the tools, the rules
   (a plan first, one Undo), the library it looks things up in, the exam that decides which weights are
@@ -71,6 +75,8 @@ not known until they are measured on the owner's Mac (Mac Studio 2022, M1 Max, 3
   ├── the library ─────────────────▶ encyclopedia · music books · scores and solos · questions and answers ·
   │                                   Tonkori's manual · your own books and manuals   (all on the drive)
   │
+  ├── the notebook ────────────────▶ your corrections, read first; every new model inherits them
+  │
   ├── the music desk ──────────────▶ notes shown, checked by code, heard, put on a track
   │
   ▼
@@ -87,7 +93,7 @@ not known until they are measured on the owner's Mac (Mac Studio 2022, M1 Max, 3
   └── Advise, Act ──▶ Claude (online; text and numbers only; your key)
                       model downloads (once, checked by SHA-256)
 
- THE DRIVE  /Volumes/<yours>/Tonkori LLM/   models · library · sessions · exam · licences
+ THE DRIVE  /Volumes/<yours>/Tonkori LLM/   models · library · notebook · sessions · exam · licences
 ```
 
 ### The engine
@@ -197,6 +203,7 @@ their licences and notices, are named under Help > Licences, as every dependency
     models/       the weight files, and models.json (name, bytes, SHA-256, licence, where it came from)
     licences/     each model's LICENSE and NOTICE
     library/      the shelves (below), each with its licence, its edition's date and its index
+    notebook/     his corrections and "remember this", one plain text file each
     sessions/     the index of your sessions, clips, markers and transcripts
     exam/         each exam's report
   ```
@@ -228,12 +235,11 @@ their licences and notices, are named under Help > Licences, as every dependency
 | Questions and answers | What working people asked and had answered: music practice and theory (329 MB), sound design (73 MB), film and television (276 MB) | about 0.7 GB | CC BY-SA |
 | Scores and solos | About 1,300 songs and a corpus of string quartets as notation a program can read; 456 transcribed jazz solos by 78 players with their chords; harmonic analyses of classical movements | *to measure*, small | CC0; ODbL; CC BY-SA 4.0 |
 | Tonkori | The user's manual and the release notes | small | the project's |
-| Yours | Any book, manual, score or notes the owner adds (PDF, EPUB, text, web page, MusicXML, MIDI) | as he likes | his copies, never leave the drive |
+| Manuals | Every audio workstation, sound design program and video editor whose manual can be had: 31 to start with (below) | *to measure*, small | open ones as marked; the rest are his own copies from their makers |
+| Yours | Any book, score or notes the owner adds (PDF, EPUB, text, web page, MusicXML, MIDI) | as he likes | his copies, never leave the drive |
 
-- **Software.** The encyclopedia says what a program is and does. It does not teach its menus, and open manuals exist
-  only for open programs. Makers' manuals are not Tonkori's to pass on, but the owner may keep his own copies: he drops
-  the PDF of each program he uses on "Yours", with its version, and the answers cite its pages. Without the manual,
-  Tonkori LLM says that a menu path is from memory and may be from another version.
+- **Software** has a shelf of its own, the manuals (below). Without a program's manual, Tonkori LLM says that a menu path
+  is from memory and may be from another version.
 - **Ravel and Ellington are not in the same position.** In Canada the works of anyone who died before 1972 are in the
   public domain (the music itself; a modern edition can have rights of its own), so Ravel's (d. 1937) scores can sit on
   the shelf; Ellington's (d. 1974) are protected until the end of 2044. The library holds what is written *about* his music, and the solos in the jazz set; the scores and
@@ -241,7 +247,7 @@ their licences and notices, are named under Help > Licences, as every dependency
 - **Modern styles** are covered by the encyclopedia and the questions, unevenly: strong on history and names, thin on how
   a sound is made. That gap is best filled by the owner: his own notes on "Yours" are read like any other book.
 - **How a question is answered.** Tonkori does this itself; it does not wait for the model to think of it:
-  1. The model turns the question into two or three searches, in English and French.
+  1. The notebook is read first. Then the model turns the question into two or three searches, in English and French.
   2. The shelves' own word indexes are searched. The small search model puts the passages found in order of meaning.
   3. The best few pages go in front of the model with the question, inside its 16,000 tokens.
   4. The answer streams, each fact with a small number that opens its page.
@@ -263,6 +269,44 @@ their licences and notices, are named under Help > Licences, as every dependency
   where). The edition's date is shown
   with each answer: an unplugged library does not know last month.
 
+### The manuals (his answer, 23 December 2026: all audio workstations, sound design and video editing)
+
+| Program | Where its maker gives the manual | Form |
+|---|---|---|
+| Ableton Live 12 | https://www.ableton.com/en/manual/welcome-to-live/ ("Download PDF") | PDF |
+| Pro Tools 2026.11 | https://kb.avid.com/pkb/articles/en_US/user_guide/Pro-Tools-Documentation | PDF, also installed with it |
+| Logic Pro | https://support.apple.com/guide/logicpro/welcome/mac (guide, instruments, effects) | PDF |
+| Cubase, Nuendo, WaveLab, SpectraLayers | https://www.steinberg.help | PDF |
+| REAPER 7.86 | https://www.reaper.fm/userguide/ReaperUserGuide786c.pdf | PDF |
+| Pyramix 15 | https://www.merging.com/support/downloads#pyramix | PDF, also in its Help menu |
+| Bitwig Studio | https://www.bitwig.com/userguide/latest/welcome_to_bitwig_studio/ ("Download PDF") | PDF |
+| Digital Performer 12 | https://motu.com/en-us/techsupport/manuals/ | PDF |
+| Studio One Pro 7 | http://my.presonus.com (with an account), or from its own installation window | with the program |
+| FL Studio | https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/help_offline.htm | web pages, an installer |
+| Audacity | https://manual.audacityteam.org/ | open, CC BY 3.0 |
+| RX 11 | https://www.native-instruments.com/fileadmin/ni_media/downloads/manuals/RX/RX_11_Manual_English.pdf | PDF; for RX 12 none was found to keep |
+| Kontakt 8 | https://native-instruments.com/en/products/komplete/samplers/kontakt-8/downloads | PDF |
+| Csound | https://flossmanual.csound.com/build/csound-flossmanual-8.1.1.pdf | open, GPL-3.0 |
+| DaVinci Resolve 21.1 | https://www.blackmagicdesign.com/welcome/en/W-DRE-03 | PDF, over 4,400 pages |
+| Final Cut Pro | https://help.apple.com/pdf/final-cut-pro/en_US/final-cut-pro-user-guide.pdf | PDF |
+| Media Composer 2026 | https://kb.avid.com/pkb/articles/en_US/Knowledge/Media-Composer-2026-Documentation (editing, effects and colour) | PDF |
+| Premiere Pro, After Effects, Audition | https://helpx.adobe.com/pdf/premiere_pro_reference.pdf and its siblings | old PDFs (Premiere's last is from about 2019); today's help is online only |
+| Kdenlive, Blender | https://docs.kdenlive.org · https://docs.blender.org/manual/en/latest/ | open, CC BY-SA 4.0 |
+| Reason, RipX, Ardour, Max, Pure Data, SuperCollider | not yet found at their makers | stage 3 looks |
+
+- **Two kinds.** An open manual is downloaded like any shelf. Any other is the maker's: Tonkori opens the maker's own page in
+  the browser, the owner saves the PDF into the drive's `library/manuals/` folder, and whatever appears there is read and
+  indexed. Tonkori never fetches, copies or passes on a maker's manual itself.
+- **Found on this Mac.** Several programs install their manual with themselves. Tonkori looks for those in the programs he has,
+  and offers each one: one click, no download.
+- **The version is part of the answer** ("Pro Tools 2026.11, page 412"). When the program on the Mac is newer than its
+  manual, the shelf says so. That is how this shelf keeps up.
+- **The same thing under another name.** One program warps what another stretches, flexes or conforms. A table of Tonkori's
+  own, in its own words, joins the names, so that a question in one program's language finds the page in another's: "how do
+  I do in Resolve what I do with playlists in Pro Tools?"
+- **The gap:** the three programs whose help is now online only. What the owner saves from their pages is read; the rest is
+  marked as from memory.
+
 ### The music desk
 
 - **What the model says about notes is checked by code.** Models this size misspell chords and miscount intervals. The desk
@@ -273,6 +317,42 @@ their licences and notices, are named under Help > Licences, as every dependency
   and with "Put it on a track" it becomes clips in the session, one part per track, one Undo.
 - **Examples are written fresh.** Asked for a texture "like" someone, it writes new notes that show the technique. It does
   not write out passages of protected works; a passage from a score on the shelf is shown from the score.
+
+### How it grows
+
+Six things grow, each at its own pace. The first three are his, and no upgrade ever touches them.
+
+| What | How it grows | When |
+|---|---|---|
+| **The notebook** | "That's wrong" or "Remember this" keeps a note in plain words, with its date and the question it came from. It is read before every shelf. He can read, change or remove each note | every day he uses it |
+| **The library** | New editions of the shelves; a manual when its program is updated; his books | every few months |
+| **The exam** | "Add to my exam" on a correction makes it a question with its right answer. What it once got wrong, every later model is asked | with the corrections |
+| **The models** | A newer model of the same size takes over Quick or Deep, if it beats the old one | when one appears: several a year so far |
+| **The engine** | New kinds of models need a newer engine, which comes with a Tonkori release | with the releases |
+| **The Mac** | More memory opens a third role, Large. The notebook, library and exam carry over | one day |
+
+- **How a model is changed.** Settings > AI > Tonkori LLM > Upgrades:
+  1. **Look.** Once a month when online, or when he clicks. With Unplugged on it never looks by itself: "Look now" opens
+     the gate for this one look, and says so. It reads one file, the project's own list of models that have been tried,
+     each with its size, licence, SHA-256, the memory it needs and the oldest engine that runs it. Nothing about him is
+     sent. On a Mac that never goes online: fetch the files on another computer, then "I have the file…".
+  2. **Beside, not over.** The new model is downloaded next to the old one, which goes on answering.
+  3. **The same exam, both models,** on his Mac, with his library and his own questions, at night if he likes.
+  4. **Better, or not.** The two are compared question by question. A few points apart is luck, so the list of questions
+     only one of them got right decides: of 20 such questions, the new model has to take at least 15. It may not make up
+     more than the old one, and must-ask stays at 100 %. Otherwise the page says "about the same" or "worse", and shows where.
+  5. **He switches.** Never by itself. The conversations, the notebook and the library stay as they are.
+  6. **Go Back** stays, one click, until the next change. Two generations of both models are about 50 GB; the drive has room
+     for dozens.
+- **A page of its own, "How it has grown":** each change with its date and its scores, as a line that goes up or does not.
+- **What to expect, honestly.** Models of one size do get better: one maker's 9B model of March 2026 scored 32 on a published
+  index where its 8B model from the generation before scored 17. They get better at reasoning, language and using tools. The
+  facts they hold hardly grow, because that depends on size. So the library stays, however good the models get.
+- **What it does not do.** It does not train itself on its own answers: errors would feed on errors. A note that
+  contradicts a page is shown beside that page, the note first. Twice a year it lists the notes that disagree with a newer
+  edition, or with each other, for him to settle.
+- **Who keeps the list of models.** The project does: a new row goes in by pull request, after the engine has run the model
+  and its licence has been read. A session once a month can do the looking; that is the owner's to decide.
 
 ## 6. Unplugged
 
@@ -299,18 +379,20 @@ Each stage is one pull request into main, tests first, with the app link and try
    hang; low priority and a thread cap; answers streamed into the Assistant with the read tools only. "Check this Mac".
 2. **Unplugged.** The gate, the switch, the sandbox, the proofs above. Resumable downloads through the gate.
 3. **The library.** The reader; the shelves and their downloads; "Yours"; the six steps of an answer; pages that open;
-   "from memory, not checked". A window of its own for general questions (Window > Tonkori LLM), with no session needed;
+   "from memory, not checked". The manuals shelf and its table of names. The notebook: "That's wrong", "Remember this". A
+   window of its own for general questions (Window > Tonkori LLM), with no session needed;
    its conversations are kept on this Mac.
 4. **Acting, and the exam.** In Local, "Tonkori LLM may change the session": always a plan first (it cannot be
    waived for a model on the Mac), removals ask, one Undo per plan. Constrained tool calls; a wrong argument is
    handed back to the model once, then the exchange stops in plain words. The saved state for a fast first answer.
    **The exam, in two halves**, scored without a person. *The desk*: at least 40 fixed tasks against scripted sessions:
    facts read from a session, one-step changes, short plans, things it must ask before doing, things it must say it does
-   not know. *The world*: at least 120 questions with known answers, a quarter of them in French: theory, orchestration,
-   jazz arranging, music history, modern styles, film and sound, recording and mixing, software; each asked with the
-   library and without. Beside them, twelve open questions whose two answers, Quick's and Deep's, the owner compares
+   not know. *The world*: at least 135 questions with known answers, a quarter of them in French: theory, orchestration,
+   jazz arranging, music history, modern styles, film and sound, recording and mixing, and twice as many on software (audio
+   workstations, sound design, video editing); each asked with the library and without. Beside them, twelve open questions whose two answers, Quick's and Deep's, the owner compares
    without knowing which is which. Help > Tonkori LLM > Run the Exam writes the report. A model is admitted to Quick or
-   Deep only above the pass marks. **The owner runs the exam and sends the report (WAIT): the defaults are chosen from
+   Deep only above the pass marks. **Upgrades**: the list of models, a new one tested against the old, the switch, Go Back,
+   "Add to my exam", "How it has grown". **The owner runs the exam and sends the report (WAIT): the defaults are chosen from
    it.**
 5. **The music desk, and your sessions.** Chords, spelling, ranges and voice leading checked by code; examples as notation,
    heard, put on a track. `search_sessions`: the owner's sessions, clips, markers, notes and transcripts, indexed on the
@@ -344,8 +426,9 @@ Defaults are in bold; a one-word "go" takes them.
    Answered in part: the drive is spinning. Still open: how much room is free on the Mac's own disk (Quick's copy wants
    7 GB; both want 24 GB).
 4. The library to start with: **every shelf, English and French** (about 70 GB), or without the encyclopedia at first?
-5. Which programs' manuals go on "Yours"? **The ones he uses**; the build asks for the PDFs at stage 3 and waits for none.
-6. Merge the Assistant's four phases first (#63, #69, #70, #71). **Until then the build starts from `claude-phase4`.**
+5. Which programs' manuals? *Answered, 23 December 2026: all audio workstations, sound design and video editing.*
+6. How often does it look for upgrades? **Once a month when online; never by itself with Unplugged on.**
+7. Merge the Assistant's four phases first (#63, #69, #70, #71). **Until then the build starts from `claude-phase4`.**
 
 ## Sources (read on 22 December 2026)
 
@@ -357,6 +440,8 @@ Defaults are in bold; a one-word "go" takes them.
   https://benchlm.ai/benchmarks/omnisciencehallucinationrate (Quick, second) ·
   https://openrouter.ai/qwen/qwen3.8-27b:tee (Deep, thinking little) · https://artificialanalysis.ai/models/qwen3-8-27b (Deep,
   thinking longest) · https://benchmarklist.com/benchmarks/aa_omniscience/ (the 26B mixture)
+- Models of one size getting better: https://artificialanalysis.ai/articles/qwen3-5-small-models
+- The manuals: the pages in their table, read on 23 December 2026
 - The encyclopedia files: https://dumps.wikimedia.org/other/kiwix/zim/wikipedia/ · https://lb.download.kiwix.org/zim/wikipedia/
 - The music books: https://lb.download.kiwix.org/zim/gutenberg/ (`gutenberg_en_lcc-m`) ·
   https://www.gutenberg.org/ebooks/33900 (Rimsky-Korsakov) · https://viva.pressbooks.pub/openmusictheory/
