@@ -90,7 +90,7 @@ namespace llmstandin
         const bool dieLoading = (bool) script.getProperty ("dieLoading", false);
         const auto counter = scriptFile.getSiblingFile ("next.txt"), requests = scriptFile.getSiblingFile ("requests.txt"), starts = scriptFile.getSiblingFile ("starts.txt");
         starts.appendText (args.joinIntoString (" ") + "\n");
-        std::cerr << "ggml_metal_device_init: GPU name:   MTL0 (Apple Stand-in)\nload_tensors: offloaded 2/2 layers to GPU" << std::endl;
+        std::cerr << "llama_model_load_from_file_impl: using device MTL0 (Apple Stand-in) (unknown id) - 5461 MiB free\nload_tensors: offloaded 2/2 layers to GPU" << std::endl;
 
         umask (077);
         ::unlink (sock.toRawUTF8());
