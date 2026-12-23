@@ -150,7 +150,7 @@ namespace tonkori::llm
             s.partly = net::partOf (s.file).existsAsFile();
             s.edition = r.edition;
             // its index is on this Mac: a drive that comes from another one has the file and the record, and no index here
-            s.needsIndex = s.here && (! (bool) mine["indexed"] || ! reader.indexes().contains (r.id));
+            s.needsIndex = s.here && (! (bool) mine["indexed"] || (int) mine.getProperty ("reading", 1) < readingNow (r.id) || ! reader.indexes().contains (r.id));
         }
         s.bytes = s.here ? s.file.getSize() : 0;
         s.words = s.here ? (s.byHand ? "On the drive, put there by hand." : s.needsIndex ? "On the drive; not read in yet." : "On the drive.") : s.partly ? "Partly downloaded." : "Not on the drive.";
@@ -264,7 +264,7 @@ namespace tonkori::llm
         for (auto& d : reader.contents (r.id, problem)) if (kept.count (d.doc) == 0) reader.remove (r.id, d.doc);
         const juce::ScopedLock sl (lock);
         auto rec = readRecord()[juce::Identifier (r.id)];
-        if (auto* o2 = rec.getDynamicObject()) { o2->setProperty ("indexed", true); o2->setProperty ("documents", (int) kept.size()); if (leftOut > 0) o2->setProperty ("leftOut", leftOut); note (r.id, rec); }
+        if (auto* o2 = rec.getDynamicObject()) { o2->setProperty ("indexed", true); o2->setProperty ("reading", readingNow (r.id)); o2->setProperty ("documents", (int) kept.size()); if (leftOut > 0) o2->setProperty ("leftOut", leftOut); note (r.id, rec); }
         return {};
     }
 

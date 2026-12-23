@@ -28,7 +28,7 @@ namespace tonkori::fx
                 Info i { "dyn.dynamics", "Dynamics", "Dynamics", "Pyramix Dynamics",
                          "Gate, expander, two compressors, limiter and de-esser on one curve" };
                 i.sidechain = true;
-                i.width = 1060; i.height = 470;
+                i.width = 1180; i.height = 470;
                 return i;
             }
 

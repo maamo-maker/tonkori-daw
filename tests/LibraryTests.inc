@@ -1,4 +1,4 @@
-// Group 207: Tonkori LLM's library (docs/prompts/TONKORI-LLM.md, items 11 to 18). Included by the engine self-test and by the
+// Group 209: Tonkori LLM's library (docs/prompts/TONKORI-LLM.md, items 11 to 18). Included by the engine self-test and by the
 // quick test (tests/llm/quick). It uses the real reader (scripts/build-library-helper.sh), small shelves and books written for
 // it (tests/llm/shelves, tests/llm/books), and a publisher that is not on any network.
 // (Group 208 is another pull request's, so the whole library is in this one.)
@@ -197,7 +197,7 @@ namespace librarytest
         d.clear(); why = llm::readScoreSet (book ("songs.zip"), put, {});
         check (why.isEmpty() && d.size() == 2 && d[0].title == "Este, Tess, 3 Tides, Op.1, 1 Winter Tide" && text (0).contains ("Winter tide falls") && d[1].title == juce::String::fromUTF8 ("Autre, Aurélie, Été"), "Shelves: the songs, by composer, set and title; one that is broken does not hold up the rest " + why + (d.empty() ? "" : d[0].title));
         d.clear(); int out = 0; why = llm::readAnalyses (book ("analyses.zip"), put, {}, &out);
-        check (why.isEmpty() && d.size() == 1 && out == 1 && d[0].title == "Este, Tess, Op1 No1, 1, harmonic analysis" && text (0).contains ("m1 G: I b3 V6"), "Shelves: the analyses, without those that carry another licence (" + juce::String (out) + " left out) " + why);
+        check (why.isEmpty() && d.size() == 1 && out == 1 && d[0].title == "Este, Tess, Op1 No1, 1, harmonic analysis" && text (0).contains ("m1 G major: I b3 V6"), "Shelves: the analyses, without those that carry another licence (" + juce::String (out) + " left out) " + why);
         d.clear(); why = llm::readSolos (book ("solos.db"), put, {});
         check (why.isEmpty() && d.size() == 1 && d[0].title == "Tess Player, Small Blues" && text (0).contains ("Tess Player on tenor saxophone in Small Blues, composed by P. Writer") && text (0).contains ("Recorded: 11.05.1957") && text (0).contains ("1 (Bb7): Bb4 Db5 | 2 (Eb7): Eb5"),
                "Shelves: the solos, with their players, dates, changes and notes " + why + text (0).replace ("\n", " / ").substring (0, 120));
@@ -327,6 +327,15 @@ namespace librarytest
         r.reader->stop();
         r.mac.getChildFile ("library/theory").deleteRecursively();
         check (why.isEmpty() && s.state (theory).here && s.state (theory).needsIndex && s.makeIndex (theory, {}, say).isEmpty() && ! s.state (theory).needsIndex && ! r.reader->find ("theory", "parallel fifths", 3, why).empty(), "Shelves: a drive that comes from another Mac: its shelf is read in here too " + why);
+        // read in by an earlier Tonkori, before the way it is read changed
+        {
+            const auto file = r.library().getChildFile ("library.json");
+            auto was = juce::JSON::parse (file);
+            check ((int) was["theory"]["reading"] == llm::readingNow ("theory") && llm::readingNow ("analyses") > 1, "Shelves: the record says how it was read");
+            was["theory"].getDynamicObject()->setProperty ("reading", llm::readingNow ("theory") - 1);
+            file.replaceWithText (juce::JSON::toString (was));
+            check (s.state (theory).needsIndex && s.makeIndex (theory, {}, say).isEmpty() && ! s.state (theory).needsIndex, "Shelves: a shelf that an earlier Tonkori read in another way is read in again, from the file that is there");
+        }
         s.remove (theory);
         // a file somebody put there by hand
         s.remove (enc);
@@ -611,7 +620,7 @@ namespace librarytest
     }
     inline juce::var said8 (const char* t) { return llmtest::words ({ juce::String::fromUTF8 (t) }); }
     inline juce::String marked (const llm::Local::Outcome& o) { juce::StringArray m; for (auto& x : o.marks) m.add (juce::String::fromUTF8 (x.text.c_str())); return m.joinIntoString ("; "); }
-    inline juce::String given (const llm::Local::Outcome& o) { juce::StringArray m; for (auto& x : o.looked.sources) m.add (juce::String (x.number) + (x.cited ? "*" : "") + " " + x.title + (x.found.page > 0 ? " p" + juce::String (x.found.page) : juce::String()) + " (" + x.where + ")"); return m.joinIntoString ("; "); }
+    inline juce::String given (const llm::Local::Outcome& o) { juce::StringArray m; for (auto& x : o.looked.sources) m.add (juce::String (x.number) + (x.cited ? "*" : "") + " " + x.title + (x.found.page > 0 ? " p" + juce::String (x.found.page) : juce::String()) + " (" + x.where + (x.isNote ? juce::String() : ", words " + juce::String (x.words, 2) + ", alike " + juce::String (x.alike, 2)) + ")"); return m.joinIntoString ("; "); }
 
     inline void lookingTests (const juce::File& dir)
     {
@@ -784,6 +793,22 @@ namespace librarytest
             check (o.problem.isEmpty() && d.plansAsked().isEmpty() && o.notChecked() && d.asked() == "Is it?", "Looking: with nothing in the library an answer comes at once, as before");
         }
 
+        // the search model's service follows the first one's settings: a folder chosen later is its folder too
+        {
+            llmtest::Rig r (dir, "follow");
+            auto& first = r.make();
+            const auto later = dir.getChildFile ("another drive");
+            const auto m = r.model ("search", llm::Role::search, "Tonkori LLM, Search", "small-search.gguf", 200000, 500000000);
+            r.put (m, later);
+            auto h = first.given();
+            h.follow = [&first] { return first.settings(); };
+            h.makesCopies = false;
+            llm::Service second (*r.props, h, { m });
+            const bool before = second.look (m).usable();
+            first.change ([&] (llm::Settings& s) { s.folder = later; });
+            check (! before && second.look (m).usable(), "Library: the search model is found in a folder chosen after Tonkori was opened");
+        }
+
         // Automatic; and thinking longer
         {
             llmtest::Rig r (dir, "automatic");
@@ -807,6 +832,57 @@ namespace librarytest
         }
     }
 
+    /** What the real models and the real shelves showed on 23 December 2026 (run 51403420536): the figures are theirs. */
+    inline void realAnswerTests (const juce::File& dir)
+    {
+        // the search model finds any song a little like any question: 0.6 and more says nothing by itself
+        using L = llm::Librarian;
+        check (! L::worthGiving (0.00, 0.68) && ! L::worthGiving (0.25, 0.58) && ! L::worthGiving (0.09, 0.57) && ! L::worthGiving (0.00, 0.63) && ! L::worthGiving (0.15, 0.54),
+               "Real answers: a page of another subject is left out, though the search model finds it somewhat alike");
+        check (L::worthGiving (0.74, 0.72) && L::worthGiving (0.49, 0.68) && L::worthGiving (0.92, 0.63) && L::worthGiving (0.84, 0.52) && L::worthGiving (0.66, 0.54) && L::worthGiving (1.00, 0.56) && L::worthGiving (0.60, 0.75) && L::worthGiving (0.62, 0.79) && L::worthGiving (0.00, 0.80) && L::worthGiving (0.6, -1),
+               "and the pages that answered are given, those without a word of the question too when they mean the same");
+        check (L::scoreOf (1.0, 0.76) > L::scoreOf (0.92, 0.67) && L::scoreOf (0.62, 0.79) * L::fallsBehind > L::scoreOf (0.32, 0.71) && L::scoreOf (1.0, 0.76) * L::fallsBehind < L::scoreOf (0.92, 0.67), "Real answers: another solo of the same player is far enough behind the one that was asked for");
+
+        // "**Microphone Setup:** use a shotgun microphone": a heading of the answer's own, not a name
+        auto off = [] (const char* page, const char* answer) { llm::facts::Known k; k.add (page); juce::StringArray m; for (auto& x : llm::facts::notIn (k, answer)) m.add (juce::String::fromUTF8 (x.text.c_str())); return m.joinIntoString ("; "); };
+        const auto labels = off ("Use a shotgun microphone and a room microphone.", "Do this:\n*   **Microphone Setup:** Use a shotgun microphone.\n*   **Surface Substitutes**: sand.\n- Location Scouting: go there.\n1. **Room Tone:** wait.\n**Mike Kinsella** engineered it. The Molten Herons played.");
+        check (labels == "Mike Kinsella; The Molten Herons", "Real answers: the headings an answer gives itself are not names, and the names still are (" + labels + ")");
+
+        // a key signature with no mode is two keys; an analysis says its keys in words
+        const auto song = [] (const char* mode) { return juce::String ("<score-partwise><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><attributes><key><fifths>-1</fifths>") + mode + "</key></attributes><note><pitch><step>D</step><octave>4</octave></pitch></note></measure></part></score-partwise>"; };
+        const auto text = [&] (const char* mode) { const auto b = llm::readScore (song (mode), "x"); return b.pieces.empty() ? juce::String() : b.pieces[0].text; };
+        check (text ("").contains ("one flat (F major or D minor) from bar 1") && text ("<mode>minor</mode>").contains ("D minor from bar 1") && text ("<mode>major</mode>").contains ("F major from bar 1"), "Real answers: a score that does not say major or minor is not called major (" + text ("").fromFirstOccurrenceOf ("Key", true, false).upToFirstOccurrenceOf (".", true, false) + ")");
+        check (llm::keysInWords ("m1 d: i b2 V7\nm9 F: I b3 b-: ii\nm12 f#: i || Time Signature: 2/4 b3 V") == "m1 D minor: i b2 V7\nm9 F major: I b3 B flat minor: ii\nm12 F sharp minor: i || Time Signature: 2/4 b3 V", "Real answers: an analysis says D minor, and not \"d:\" (" + llm::keysInWords ("m1 d: i") + ")");
+
+        // the best page of a solo comes with its notes, not only with who plays on it; and an answer that names no page rests on none
+        {
+            Desk d (dir, "real-notes", false);
+            const std::vector<llm::Reader::Piece> solo { { 0, "The solo", "A transcribed jazz solo: Tess Player on alto saxophone in Small Blues, composed by P. Writer. Tempo: 200 beats a minute." }, { 0, "The changes", "Chord changes: Bb7 | Eb7 | Bb7 | Bb7" },
+                                                        { 0, "Bars 1 to 8", "1 (Bb7): Bb4 Db5 | 2 (Eb7): Eb5 G5 | 3 (Bb7): F5 D5 Bb4 | 4 (Bb7): Ab4 G4 F4" }, { 0, "Bars 33 to 40", "33 (Bb7): F4 Ab4 | 34 (Eb7): G4 Bb4 | 35 (Bb7): D5 F5 Ab5 | 36 (Bb7): G5 F5 D5" } };
+            check (d.library->reader.add ("solos", "solo-1", "Tess Player, Small Blues", "", solo).isEmpty(), "Real answers: a small shelf of solos");
+            d.play ({ plan ("music", "Tess Player Small Blues solo opening notes"), plan ("music", "Tess Player Small Blues bars 33 to 40"), plan ("music", "Tess Player Small Blues") },
+                    { said8 ("It begins on Bb4, then Db5 [1]."), said8 ("F4 and Ab4 [1]."), said8 ("These pages do not say. From memory: Este recorded it in 1911, and it is in B flat.") });
+            auto t = d.talk();
+            auto o = t->ask ("What notes does Tess Player play at the start of the solo in Small Blues?");
+            check (d.asked().contains ("1 (Bb7): Bb4 Db5") && d.asked().contains ("Tempo: 200") && ! o.notChecked(), "Real answers: asked for the notes of a solo, its first bars go with the question (" + given (o) + ") " + o.problem);
+            o = t->ask ("And in bars 33 to 40?");
+            check (d.asked().contains ("33 (Bb7): F4 Ab4"), "and the bars that were asked for, when they are further on (" + given (o) + ")");
+            o = t->ask ("Who recorded Small Blues first?");
+            const auto e = llm::Exchanged::from ("q", "w", o.answer, o.looked, o.marks, o.notChecked(), {});
+            check (o.answered && ! o.looked.sources.empty() && o.notChecked() && e.notChecked && e.sources.empty(), "Real answers: an answer that names none of its pages is marked as from memory, whole, and lists no page under it");
+        }
+
+        // what the model is told: the answer itself, the number where it belongs, and no name out of its head when the pages have none
+        {
+            llm::Looked l; l.searched = true; l.language = "en";
+            const auto nothing = L::withQuestion (l, "Who engineered Quarry Lights?");
+            l.sources.push_back ({}); l.sources[0].number = 1; l.sources[0].text = "x";
+            const auto some = L::withQuestion (l, "Who engineered Quarry Lights?");
+            for (auto& s : { nothing, some }) check (s.contains ("Do not then give a name, a date, a number or a title from memory"), "Real answers: where the library has nothing, it is told to say so and not to fill the gap");
+            check (some.contains ("Do not speak of the passages"), "and to answer the question, not to describe what it was given");
+        }
+    }
+
     inline void tests (const juce::File& base)
     {
         const auto dir = base.getChildFile ("library");
@@ -820,5 +896,6 @@ namespace librarytest
         bookFolderTests (dir.getChildFile ("books"));
         notebookTests (dir.getChildFile ("notes"));
         lookingTests (dir.getChildFile ("looking"));
+        realAnswerTests (dir.getChildFile ("answers"));
     }
 }

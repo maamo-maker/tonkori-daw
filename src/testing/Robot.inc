@@ -1,5 +1,6 @@
 // Included at the end of MainComponent.cpp: the robot tester (see testing/RobotOptions.h).
 // It drives the real app: commands, model edits, plug-ins, windows and the app's own dialogs.
+#include "../fx/Miniature.h"
 
 #include "RobotSettings.h"
 
@@ -213,6 +214,7 @@ public:
         if (opt.mode == "ownprocess") buildOwnProcessScript();
         if (opt.mode == "midi") buildMidiScript();
         if (opt.mode == "speed") buildSpeedScript();
+        if (opt.mode == "manual") buildManualScript();
         started = now();
         startTimer (opt.stepMs);
     }
@@ -246,7 +248,7 @@ private:
     bool scripted() const
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
-            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "llm";
+            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm";
     }
 
     void log (const juce::String& s)
@@ -544,6 +546,12 @@ private:
         if (mcm->getNumModalComponents() == 0) { modalSeen = nullptr; return false; }
         auto* top = mcm->getModalComponent (0);
         if (top != modalSeen) { modalSeen = top; modalSince = now(); fileStage = 0; cancelledModal = nullptr; }
+        if (now() - modalSince > 90) shootDialog (top);
+        if (holdDialogs)
+        {
+            if (busy && now() - modalSince > 2500) { shootAsking (holdName, holdTag); return true; }      // a dialog that waits inside its command
+            return false;
+        }
         const double age = now() - modalSince;
 
         // A dialog open for two minutes means something hangs (the robot's sessions are tiny): record it
@@ -2028,6 +2036,18 @@ private:
            #else
                return juce::String ("no source folder");
            #endif
+           }, 100);
+        // The owner, 23 Dec: the user's manual in the Help menu. The robot opens no browser: it sees the item, first in the
+        // menu, and the file it opens, in the app
+        S ("Help > User's Manual: first in the Help menu, and its file is in the app", [this] { invoke (Cmd::usersManual); },
+           [this]
+           {
+               auto menu = mc.getMenuForIndex (mc.getMenuBarNames().indexOf ("Help"), "Help");
+               juce::PopupMenu::MenuItemIterator it (menu, false);
+               if (! it.next() || it.getItem().itemID != Cmd::usersManual || ! it.getItem().isEnabled) return juce::String ("it is not the first item of Help");
+               const auto f = tonkori::help::manualFile();
+               log ("    " + f.getFullPathName() + ", " + juce::String (f.getSize() / 1024) + " KB");
+               return f.getSize() > 5 * 1024 * 1024 ? juce::String() : juce::String ("the manual is not in the app");
            }, 100);
         S ("About Tonkori DAW", [this] { invoke (Cmd::aboutTonkori); },
            [this]
@@ -6071,6 +6091,7 @@ private:
         S ("Save", [this] { invoke (Cmd::save); }, [] { return juce::String(); }, 800);
     }
     #include "RobotMidiControl.inc"
+    #include "RobotManual.inc"
     #include "RobotFreeze.inc"
     #include "RobotStability.inc"
     #include "RobotFadersKeep.inc"

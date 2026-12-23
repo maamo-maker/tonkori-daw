@@ -89,7 +89,7 @@ jobs:
           sw_vers; sysctl -n machdep.cpu.brand_string; system_profiler SPDisplaysDataType | head -20
           python3 tests/llm/prove_engine.py "llm-helper/Tonkori LLM" ~/tonkori-llm/Qwen3.5-0.8B-Q4_K_M.gguf --expect-gpu
 
-      - name: Groups 207, 214, 215 and 216, with the engine and the reader themselves
+      - name: Groups 209, 214, 215 and 216, with the engine and the reader themselves
         if: ${{ !cancelled() }}
         env:
           TONKORI_REQUIRE_LLM: "1"

@@ -424,6 +424,10 @@ namespace tonkori::plugins::ui
 
         std::function<void (const Entry&)> onChoose;
 
+        static juce::Colour rowFill (int row, bool selected) { const auto lane = row % 2 ? colours::laneAlt : colours::lane; return selected ? lane.overlaidWith (colours::accent.withAlpha (colours::lightTheme ? 0.35f : 0.2f)) : lane; }
+        /** The small words at the end of a row: full ink on the row chosen, whose ground is darker. */
+        static juce::Colour rowInk (bool selected)           { return selected ? colours::text : colours::textDim; }
+
     private:
         Service& service;
         bool instrumentsOnly;
@@ -474,12 +478,12 @@ namespace tonkori::plugins::ui
         {
             if (row >= (int) results.size()) return;
             const auto& e = results[(size_t) row];
-            g.fillAll (selected ? colours::accent.withAlpha (0.35f) : (row % 2 ? colours::laneAlt : colours::lane));
+            g.fillAll (rowFill (row, selected));
             g.setColour (e.favourite ? colours::warn : colours::text);
             g.setFont (font (14.0f, true));
             g.drawText ((e.favourite ? juce::String::charToString (0x2605) + " " : juce::String()) + e.name, 10, 0, w / 2, h, juce::Justification::centredLeft, true);
             g.setFont (font (12.5f));
-            g.setColour (colours::textDim);
+            g.setColour (rowInk (selected));
             g.drawText (e.vendor + "    " + e.category + "    " + e.formatsText(), w / 2, 0, w / 2 - 10, h, juce::Justification::centredRight, true);
         }
 

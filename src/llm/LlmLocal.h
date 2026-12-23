@@ -71,7 +71,9 @@ namespace tonkori::llm
             Looked looked;                                           // what was looked for, and what it was given
             std::vector<facts::Mark> marks;                          // the names, dates and numbers in it that no source has
             /** The mark goes under it: something was said, and neither the session nor the library was read for it. */
-            bool notChecked() const { return answered && ! fromSession && looked.sources.empty(); }
+            bool notChecked() const { return answered && ! fromSession && ! rests(); }
+            /** It names a page, or he wrote a note on it. */
+            bool rests() const { for (auto& s : looked.sources) if (s.cited || s.isNote) return true; return false; }
             double tokensPerSecond = 0, firstWordSeconds = 0, seconds = 0;
             int tokens = 0;
         };

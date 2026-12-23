@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the small shelves that the self-test's group 207 reads (tests/llm/shelves/*.zim): the same kind of file as the real
+"""Writes the small shelves that the self-test's group 209 reads (tests/llm/shelves/*.zim): the same kind of file as the real
 ones, with the word index inside, every word written for the test. Run by hand when a page changes (pip install libzim==4.1.0).
 """
 import os, sys

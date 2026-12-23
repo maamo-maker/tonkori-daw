@@ -60,7 +60,7 @@ namespace tonkori::fx
             {
                 if (s < 60.0) return juce::String (s, s < 10.0 ? 2 : 1) + " s";
                 const int m = (int) (s / 60.0);
-                return juce::String (m) + " min " + juce::String (s - 60.0 * m, 0) + " s";
+                return juce::String (m) + " min " + tonkori::numbers::whole (s - 60.0 * m) + " s";
             }
 
             std::array<juce::String, 4> faceIds() const override { return { "back", "speed", "length", "mix" }; }

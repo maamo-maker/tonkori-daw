@@ -3,6 +3,7 @@
 #include <JuceHeader.h>
 #include "../immersive/ImmersivePlugins.h"
 #include "ImmersiveHeadphonesRow.h"           // lane D: headphones beside the speakers
+#include "Theme.h"
 
 namespace te = tracktion;
 
@@ -85,10 +86,16 @@ namespace tonkori::ui
             crossover.setBounds (row.removeFromLeft (260));
             lfeGain.setBounds (row.removeFromLeft (260));
             r.removeFromTop (6);
+            // the solo buttons, in as many rows as the layout's speakers need, beside Clear Solo
             row = r.removeFromTop (26);
             clearSolo.setBounds (row.removeFromRight (100));
-            int x = row.getX();
-            for (auto* b : soloButtons) { b->setBounds (x, row.getY(), 58, row.getHeight()); x += 60; }
+            row.removeFromRight (8);
+            const int perRow = juce::jmax (1, (row.getWidth() + 2) / 54);
+            for (int i = 0; i < soloButtons.size(); ++i)
+            {
+                if (i > 0 && i % perRow == 0) { r.removeFromTop (2); row = r.removeFromTop (26).withWidth (row.getWidth()); }
+                soloButtons[i]->setBounds (row.getX() + (i % perRow) * 54, row.getY(), 52, row.getHeight());
+            }
             r.removeFromTop (6);
             if (headphones != nullptr) headphones->setBounds (r.removeFromTop (26));
             r.removeFromTop (8);
@@ -98,7 +105,10 @@ namespace tonkori::ui
             grid.setSize (juce::jmax (r.getWidth() - 14, grid.wanted.x), grid.wanted.y);
         }
 
-        void paint (juce::Graphics& g) override { g.fillAll (juce::Colour (0xff1b1e22)); }
+        void paint (juce::Graphics& g) override { g.fillAll (colours::bg); }
+
+        /** The scheme changed: the cells are drawn again in its colours. */
+        void lookAndFeelChanged() override { shownKey.clear(); }
 
     private:
         //==============================================================================
@@ -113,7 +123,7 @@ namespace tonkori::ui
             juce::OwnedArray<Cell> cells;
             juce::OwnedArray<juce::Label> heads;
             juce::Point<int> wanted { 400, 200 };
-            void paint (juce::Graphics& g) override { g.fillAll (juce::Colour (0xff15181b)); }
+            void paint (juce::Graphics& g) override { g.fillAll (colours::lane); }
         } grid;
 
         te::Plugin::Ptr keepAlive;          // the Monitor stays while its section is open
@@ -181,7 +191,7 @@ namespace tonkori::ui
                 auto* b = soloButtons.add (new juce::TextButton (layout.speakers[(size_t) i].label));
                 b->setClickingTogglesState (true);
                 b->setToggleState (solo.contains (juce::String (i)), juce::dontSendNotification);
-                b->setColour (juce::TextButton::buttonOnColourId, juce::Colours::gold.darker (0.2f));
+                b->setColour (juce::TextButton::buttonOnColourId, colours::warn);
                 b->onClick = [this]
                 {
                     juce::Array<int> s;
@@ -232,8 +242,9 @@ namespace tonkori::ui
                         cell->setText (g == 0.0 ? juce::String ("0") : juce::String (g, 4), juce::dontSendNotification);
                         cell->setEditable (false, true, false);
                         cell->setJustificationType (juce::Justification::centred);
-                        cell->setColour (juce::Label::backgroundColourId, g != 0.0 ? juce::Colour (0xff2d4a66) : juce::Colour (0xff23272c));
-                        cell->setColour (juce::Label::outlineColourId, juce::Colour (0xff3a4048));
+                        cell->setColour (juce::Label::backgroundColourId, g != 0.0 ? colours::clipBody (colours::trackColour (0), colours::panel) : colours::panelHi);
+                        cell->setColour (juce::Label::textColourId, g != 0.0 ? colours::text : colours::textDim);
+                        cell->setColour (juce::Label::outlineColourId, colours::line);
                         cell->onTextChange = [this, cell]
                         {
                             const double v = cell->getText().trim().getDoubleValue();

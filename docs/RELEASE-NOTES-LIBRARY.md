@@ -41,6 +41,9 @@ It looks before it answers. Every answer names the pages it rests on, and what n
 
 ## Fixed
 
+- Fourteen questions were put to the real Quick with real shelves, and its answers read against their pages. Five things were wrong and each has its test now: pages of another subject went with the question
+  (song texts, for Boléro); an answer that named none of its pages passed as checked, and it is marked as from memory now; a score that gives a signature and no mode was called major, and an analysis's "d:"
+  was not read as D minor; a solo was found without its notes; and where the library has nothing, it filled the gap with invented names and dates, which it is now told not to do.
 - The search library stops a program when two words of a question meet in one passage in a certain way (a null pointer in its version 1.4.33). Found by a test here, and avoided.
 
 ## Not as the plan has it
@@ -50,7 +53,7 @@ It looks before it answers. Every answer names the pages it rests on, and what n
 - The string quartets are a 613 MB download for 40 MB of notation: their publisher packs them with pictures of every page.
 - Three manuals are open but have no fingerprint from their publishers (Csound, Kdenlive, Blender): Tonkori opens their page, as for the makers'.
 - No manual was found at the makers of Sound Forge, Vital, RipX and Soundminer. Theirs come with the program, or not at all.
-- This stage's tests are all in self-test group 207: group 208 is used by another pull request.
+- This stage's tests are all in self-test group 209: 207 and 208 came into main with other pull requests while this one was open.
 
 ## Deferred
 

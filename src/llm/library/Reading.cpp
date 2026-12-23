@@ -1,3 +1,4 @@
+#include "../../util/NumberText.h"
 #include "Reading.h"
 #include "PlainText.h"
 #include "ReadPdf.h"
@@ -188,6 +189,40 @@ namespace tonkori::llm
         return juce::String ((minor ? minors : major)[juce::jlimit (-7, 7, fifths) + 7]) + (minor ? " minor" : " major");
     }
 
+    /** "one flat (F major or D minor)": what a signature says when nobody says which of the two it is. */
+    static juce::String signatureWords (int fifths)
+    {
+        static const char* const count[] { "no sharps and no flats", "one", "two", "three", "four", "five", "six", "seven" };
+        const int n = juce::jlimit (0, 7, std::abs (fifths));
+        return juce::String (count[n]) + (n == 0 ? "" : fifths > 0 ? (n == 1 ? " sharp" : " sharps") : (n == 1 ? " flat" : " flats")) + " (" + keyName (fifths, false) + " or " + keyName (fifths, true) + ")";
+    }
+
+    juce::String keysInWords (const juce::String& t)
+    {
+        juce::String out;
+        out.preallocateBytes (t.getNumBytesAsUTF8() + 64);
+        for (int i = 0; i < t.length();)
+        {
+            const auto c = t[i];
+            const bool letter = (c >= 'A' && c <= 'G') || (c >= 'a' && c <= 'g');
+            const auto before = i > 0 ? t[i - 1] : juce::juce_wchar (' ');
+            int k = i + 1, sharp = 0, flat = 0;
+            if (letter && juce::CharacterFunctions::isWhitespace (before))
+            {
+                for (; t[k] == '#' || t[k] == '-' || t[k] == 'b'; ++k) (t[k] == '#' ? sharp : flat)++;
+                if (t[k] == ':' && (t[k + 1] == 0 || juce::CharacterFunctions::isWhitespace (t[k + 1])) && sharp + flat <= 1)
+                {
+                    out << juce::String::charToString (juce::CharacterFunctions::toUpperCase (c)) << (sharp > 0 ? " sharp" : flat > 0 ? " flat" : "") << (c >= 'a' ? " minor" : " major") << ":";
+                    i = k + 1;
+                    continue;
+                }
+            }
+            out << juce::String::charToString (c);
+            ++i;
+        }
+        return out;
+    }
+
     Book readScore (const juce::String& xmlText, const juce::String& title)
     {
         Book b;
@@ -229,13 +264,13 @@ namespace tonkori::llm
                 {
                     if (e->hasTagName ("attributes"))
                     {
-                        if (auto* k = e->getChildByName ("key")) { fifths = k->getChildElementAllSubText ("fifths", "0").getIntValue(); keys.addIfNotAlreadyThere (keyName (fifths, k->getChildElementAllSubText ("mode", {}) == "minor") + " from bar " + juce::String (bar)); }
+                        if (auto* k = e->getChildByName ("key")) { fifths = k->getChildElementAllSubText ("fifths", "0").getIntValue(); const auto mode = k->getChildElementAllSubText ("mode", {}).trim(); keys.addIfNotAlreadyThere ((mode == "major" || mode == "minor" ? keyName (fifths, mode == "minor") : signatureWords (fifths)) + " from bar " + juce::String (bar)); }
                         if (auto* t = e->getChildByName ("time")) metres.addIfNotAlreadyThere (t->getChildElementAllSubText ("beats", {}) + "/" + t->getChildElementAllSubText ("beat-type", {}) + " from bar " + juce::String (bar));
                     }
                     if (e->hasTagName ("direction"))
                     {
                         if (auto* d = e->getChildByName ("direction-type")) if (auto* w = d->getChildByName ("words")) if (const auto s = w->getAllSubText().trim(); s.isNotEmpty() && tempi.size() < 30) tempi.addIfNotAlreadyThere ("\"" + s + "\" at bar " + juce::String (bar));
-                        if (auto* s = e->getChildByName ("sound")) if (s->hasAttribute ("tempo")) tempi.addIfNotAlreadyThere (juce::String (s->getDoubleAttribute ("tempo"), 0) + " a minute at bar " + juce::String (bar));
+                        if (auto* s = e->getChildByName ("sound")) if (s->hasAttribute ("tempo")) tempi.addIfNotAlreadyThere (tonkori::numbers::whole (s->getDoubleAttribute ("tempo")) + " a minute at bar " + juce::String (bar));
                     }
                     if (! e->hasTagName ("note")) continue;
                     if (auto* p = e->getChildByName ("pitch"))
@@ -472,7 +507,7 @@ namespace tonkori::llm
             parts.remove (0);
             for (auto& p : parts) p = p.replaceCharacter ('_', ' ');
             Book b;
-            addPieces (b, "A harmonic analysis in Roman numerals: m is the bar, b the beat, a letter and a colon the key.\n" + t, 0, set);
+            addPieces (b, "A harmonic analysis in Roman numerals, bar by bar: m is the bar, b the beat; a key stands before what is in it; capitals are major chords, small letters minor ones.\n" + keysInWords (t), 0, set);
             if (! put ({ name.fromFirstOccurrenceOf ("/Corpus/", false, false), parts.joinIntoString (", ") + ", harmonic analysis", "CC BY-SA 4.0", b.pieces })) return "cancelled";
         }
         if (leftOut != nullptr) *leftOut = out;
@@ -512,7 +547,7 @@ namespace tonkori::llm
             const bool flats = solos.text (7).containsChar ('b') || solos.text (7).startsWith ("F") || solos.text (7).startsWith ("C-min") || solos.text (7).startsWith ("G-min") || solos.text (7).startsWith ("D-min");
             juce::String about;
             about << "A transcribed jazz solo: " << solos.text (1) << " on " << what << " in " << solos.text (2) << (solos.text (11).isNotEmpty() ? ", composed by " + solos.text (11) : juce::String()) << ".\n"
-                  << "Style: " << solos.text (4).toLowerCase() << ". Tempo: " << juce::String (solos.text (5).getDoubleValue(), 0) << " beats a minute, " << solos.text (6).toLowerCase() << ". Key: " << solos.text (7) << ". Metre: " << solos.text (8) << ". Choruses: " << solos.text (10) << ".\n";
+                  << "Style: " << solos.text (4).toLowerCase() << ". Tempo: " << tonkori::numbers::whole (solos.text (5).getDoubleValue()) << " beats a minute, " << solos.text (6).toLowerCase() << ". Key: " << solos.text (7) << ". Metre: " << solos.text (8) << ". Choruses: " << solos.text (10) << ".\n";
             if (solos.text (12).isNotEmpty()) about << "Form: " << solos.text (12) << (solos.text (13).isNotEmpty() ? ", on " + solos.text (13) : juce::String()) << ".\n";
             about << "Players: " << solos.text (14) << ". Recorded: " << solos.text (15) << ". Record: " << solos.text (16) << ".\n";
             Document d { "solo-" + juce::String (id), title, "ODbL 1.0", {} };
