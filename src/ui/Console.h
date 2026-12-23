@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "../fx/FxCore.h"
+#include "../model/Bypass.h"
 
 namespace te = tracktion;
 
@@ -69,6 +70,7 @@ namespace tonkori::console
         p->state.setProperty (slotProp, slotName (s), nullptr);
         p->state.setProperty (te::IDs::enabled, on, nullptr);
         t.pluginList.insertPlugin (p, indexFor (t, s), nullptr);
+        if (! on) tonkori::bypass::rest (*p);         // off the graph, its window saying Bypass (Bypass.h)
         return t.pluginList.indexOf (p.get()) >= 0 ? p.get() : nullptr;
     }
 
@@ -91,9 +93,13 @@ namespace tonkori::console
         auto p = makeProcessor (t.edit, id);
         if (p == nullptr || at < 0) return nullptr;
         p->state.setProperty (slotProp, slotName (s), nullptr);
-        p->state.setProperty (te::IDs::enabled, old->isEnabled(), nullptr);
+        // switched as the old one was: resting stays resting (off the graph), bypassed stays bypassed (Bypass.h)
+        const bool wasResting = ! old->isEnabled();
+        const bool wasBypassed = tonkori::bypass::isBypassed (*old);
         old->deleteFromParent();
         t.pluginList.insertPlugin (p, at, nullptr);
+        if (wasResting) tonkori::bypass::rest (*p);
+        else if (wasBypassed) tonkori::bypass::apply (*p, true);
         return t.pluginList.indexOf (p.get()) >= 0 ? p.get() : nullptr;
     }
 

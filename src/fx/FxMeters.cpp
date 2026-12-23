@@ -331,7 +331,7 @@ namespace tonkori::fx
                 for (int k = 1; k <= 4; ++k) g.drawEllipse (c.x - R * k / 4, c.y - R * k / 4, R * k / 2, R * k / 2, 0.7f);
                 g.setColour (col::textFaint);
                 g.setFont (mono (9.0f));
-                g.drawText (juce::String (top, 0) + " dB", juce::Rectangle<float> (c.x + 4, c.y - R - 12, 60, 11), juce::Justification::left);
+                g.drawText (tonkori::numbers::whole (top) + " dB", juce::Rectangle<float> (c.x + 4, c.y - R - 12, 60, 11), juce::Justification::left);
                 const juce::Colour layerCol[3] { juce::Colour (0xff6fae5e), juce::Colour (0xffe8a23a), juce::Colour (0xffe5484d) };   // bottom, ear, top
                 for (int layer = -1; layer <= 1; ++layer)
                 {

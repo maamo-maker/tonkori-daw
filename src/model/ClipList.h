@@ -31,6 +31,8 @@ namespace tonkori::cliplist
         std::vector<Entry> r;
         juce::Array<juce::File> files, originals;
         for (auto* t : te::getClipTracks (e))
+        {
+            if (dynamic_cast<te::AudioTrack*> (t) == nullptr) continue;      // markers and chords are clips to the engine, not to a person
             for (auto* c : t->getClips())
             {
                 Entry x;
@@ -52,6 +54,7 @@ namespace tonkori::cliplist
                         if (auto f = te::SourceFileReference::findFileFromString (e, rec["original"].toString()); f.existsAsFile()) originals.addIfNotAlreadyThere (f);
                 r.push_back (x);
             }
+        }
         for (auto& f : files)
         {
             Entry x;

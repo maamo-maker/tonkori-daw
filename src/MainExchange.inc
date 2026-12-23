@@ -188,7 +188,7 @@ void MainComponent::exportAaf (bool omf)
         props().setValue (embedKey, embed ? 1 : 0);
 
         const auto folderKey = omf ? "tkLastOmfExportFolder" : "tkLastAafExportFolder";
-        auto start = juce::File (props().getValue (folderKey, getSessionsFolder().getParentDirectory().getChildFile ("Exports").getFullPathName()));
+        auto start = dialogFolder (true);                                  // Build 71: the session's folder
         start.createDirectory();
         const auto name = juce::File::createLegalFileName (tonkori::session::editFile (*edit).getFileNameWithoutExtension());
         chooser = makeChooser ("Export " + format, start.getChildFile (name + "." + ext), "*." + ext);
@@ -245,7 +245,7 @@ void MainComponent::exportAafFile (const juce::File& aaf, bool embed, int sample
     text << (embed ? "The media is inside the " + format + "."
                    : "The media is in \"" + r.mediaFolder.getFileName() + "\" beside it: keep the two together.") << "\n";
     text << "Timecode " << tonkori::tc::rate (o.rateIndex).name << " from " << tonkori::tc::format (*edit, te::TimePosition()) << ", "
-         << juce::String (sampleRate / 1000.0, sampleRate % 1000 == 0 ? 0 : 1) << " kHz.";
+         << tonkori::numbers::fixed (sampleRate / 1000.0, sampleRate % 1000 == 0 ? 0 : 1) << " kHz.";
     if (! r.notes.isEmpty()) text << "\n\n" << r.notes.joinIntoString ("\n");
     juce::AlertWindow::showMessageBoxAsync (r.notes.isEmpty() ? juce::MessageBoxIconType::InfoIcon : juce::MessageBoxIconType::WarningIcon,
                                             "Exported " + aaf.getFileName(), text);

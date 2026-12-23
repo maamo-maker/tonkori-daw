@@ -3,6 +3,9 @@
 #include "stems/SeparateStems.h"
 #include "ui/TemplateChooser.h"
 #include "stems/ModelDownload.h"
+#include "model/Bypass.h"
+#include "model/DialogFolders.h"
+#include "model/RecordStart.h"
 #include "model/Groups.h"
 #include "model/RecordFrom.h"
 #include "model/Consolidate.h"
@@ -337,6 +340,7 @@ namespace
             { Cmd::bufferMixing,       "Mixing Buffer (most plug-ins)",    "Transport", {} },
             { Cmd::powerWindow,        "Power...",                "Window", {} },
             { Cmd::performanceWindow,  "Performance...",          "Window", {} },
+            { Cmd::usersManual,        "User's Manual",           "Help", {} },
             { Cmd::assistantWindow,    "Assistant...",            "Window", {} },
             { Cmd::removeSilence,      "Remove Silence...",       "Clip", {} },
             { Cmd::automationFollowsClips, "Automation Moves with Clips", "Transport", {} },
@@ -749,6 +753,7 @@ MainComponent::~MainComponent()
     performanceWindow = nullptr;            // it reads the session's tracks
     assistantWindow = nullptr;              // its tools reach into the session
     saveWatch = nullptr;                    // it listens to the session too
+    takeAbsorber = nullptr;                 // it listens to the session's transport
     edit = nullptr;
     {
         // temporary files go at quit, but a frozen track's audio stays (in its session's folder
@@ -876,6 +881,7 @@ void MainComponent::loadEdit (const juce::File& requested)
         if (edit != nullptr) return;
         next = te::createEmptyEdit (engine, getSessionsFolder().getNonexistentChildFile ("Untitled", tonkori::session::extension, false));
     }
+    tonkori::session::keepUndoSteps (*next);        // 200 steps, not the engine's 30 (group 223)
 
     if (! skipSaveOnLoad) saveCurrentEdit();
     skipSaveOnLoad = false;
@@ -946,9 +952,17 @@ void MainComponent::loadEdit (const juce::File& requested)
     skinLight.clearOvers();
     if (kompleteKontrol != nullptr) kompleteKontrol->getSurface().sessionClosing();   // its meters on the old session's tracks
     saveWatch.reset();                                             // it listens to the old session
+    takeAbsorber.reset();                                          // it listens to the old session's transport
     edit = std::move (next);
     savePoint.forget();                                            // taken once the new session settles, clean
     saveWatch = std::make_unique<tonkori::savepoint::Watch> (*edit);
+    takeAbsorber = std::make_unique<tonkori::takes::Absorber> (*edit);
+    takeAbsorber->onNewClip = [this] (te::Clip& c)
+    {
+        c.state.setProperty ("tkRecordedAt", juce::Time::getCurrentTime().toISO8601 (true), nullptr);
+        if (auto* ac = dynamic_cast<te::AudioClipBase*> (&c)) mirrorNewTakes ({ ac->getOriginalFile() });
+    };
+    takeAbsorber->onFiled = [this] (int) { statusBar.flashMessage ("Take kept on a new lane (L on the track shows the takes)"); if (view) view->changed(); };
     savePoint.attach (*edit);                                      // a plug-in's report counts only if its settings changed
 
     edit->playInStopEnabled = true;
@@ -963,6 +977,8 @@ void MainComponent::loadEdit (const juce::File& requested)
 
     tonkori::EngineProfile::applyToEdit (*edit);
     tonkori::automodes::settleOnOpen (*edit);                     // Read unless the session chose a mode (faders keep what is set)
+    // Build 71: a session opens exactly as saved; an effect resting off the graph shows Bypass in its window when the
+    // window opens (tonkori::bypass::connect)
     {
         juce::StringArray names;
         for (auto* p : te::getAllPlugins (*edit, false))
@@ -1330,8 +1346,8 @@ void MainComponent::newSession()
         const auto rate = tonkori::tc::rateNames()[t.tcRate];
         const juce::String dot (juce::CharPointer_UTF8 ("  \xc2\xb7  "));
         cards.push_back ({ t.name, t.blurb,
-                           juce::String ((int) t.tracks.size()) + " tracks" + dot + juce::String ((int) t.buses.size()) + " buses" + dot + juce::String (t.bpm, 0) + " bpm\n"
-                               + rate + dot + "meters at " + juce::String (t.meterReference, 0) + " dBFS",
+                           juce::String ((int) t.tracks.size()) + " tracks" + dot + juce::String ((int) t.buses.size()) + " buses" + dot + tonkori::numbers::upTo (t.bpm, 2) + " bpm\n"
+                               + rate + dot + "meters at " + tonkori::numbers::upTo (t.meterReference, 1) + " dBFS",
                            "Tonkori's templates" });
     }
     for (auto& f : own)
@@ -1348,7 +1364,7 @@ void MainComponent::newSession()
         self.props().setValue ("tkNewSessionFrom", names[choice]);
         const int builtIn = choice - 1, yours = choice - 1 - (int) tp::all().size();
         const auto suggested = choice == 0 ? juce::String ("Untitled") : names[choice].upToFirstOccurrenceOf (" (yours)", false, false).replace ("/", "-");
-        self.chooser = self.makeChooser ("New session", self.getSessionsFolder().getChildFile (suggested + tonkori::session::extension), "*" + tonkori::session::extension);
+        self.chooser = self.makeChooser ("New session", self.dialogFolder (false).getChildFile (suggested + tonkori::session::extension), "*" + tonkori::session::extension);
         self.chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
                                    [safe, builtIn, yours, own] (const juce::FileChooser& fc)
                                    {
@@ -1385,7 +1401,7 @@ void MainComponent::newSessionFromTemplateIndex (juce::File f, int builtIn)
 
 void MainComponent::openSession()
 {
-    chooser = makeChooser ("Open session", getSessionsFolder(), tonkori::session::openPattern());
+    chooser = makeChooser ("Open session", dialogFolder (false), tonkori::session::openPattern());
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
                           {
@@ -1398,7 +1414,7 @@ void MainComponent::saveSessionAs()
 {
     if (edit == nullptr) return;
 
-    chooser = makeChooser ("Save session as", getSessionsFolder(), "*" + tonkori::session::extension);
+    chooser = makeChooser ("Save session as", dialogFolder (false).getChildFile (exportName() + tonkori::session::extension), "*" + tonkori::session::extension);
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                             | juce::FileBrowserComponent::warnAboutOverwriting,
                           [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::FileChooser& fc)
@@ -1740,7 +1756,7 @@ void MainComponent::runFileCommand (int cmd)
             saveDialog ("Export markers", current.getSiblingFile (current.getFileNameWithoutExtension() + " markers.csv"), "*.csv", [this] (juce::File f)
             {
                 f = f.withFileExtension ("csv");
-                statusBar.flashMessage (tonkori::session::exportMarkersCsv (*edit, f) ? "Markers written to " + f.getFileName() : "Could not write the markers");
+                statusBar.flashMessage (tonkori::session::exportMarkersCsv (*edit, f, &props()) ? "Markers written to " + f.getFileName() : "Could not write the markers");
             });
             break;
 
@@ -1765,7 +1781,7 @@ void MainComponent::runFileCommand (int cmd)
 
         case Cmd::sessionInfo:
         {
-            const auto text = tonkori::session::info (*edit, engine.getDeviceManager().getSampleRate());
+            const auto text = tonkori::session::info (*edit, engine.getDeviceManager().getSampleRate(), &props());
             juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOkCancel (juce::MessageBoxIconType::InfoIcon, "Session Info", text, "OK", "Reveal in Finder"),
                                           [current] (int r) { if (r == 0) tonkori::reveal (current); });
             break;
@@ -1896,10 +1912,16 @@ void MainComponent::consolidateSelection()
     namespace co = tonkori::consolidate;
     if (edit == nullptr) return;
     if (! renderSourcesReady ("Consolidate")) return;     // first, while nothing is held: the clips are read after it
-    auto clips = clipsForCommand();
-    if (clips.isEmpty()) { statusBar.flashMessage ("Select the clips to consolidate (or a time range over them)"); return; }
+    // with a time selection: every clip under it on the tracks it covers, clicked or not (Build 71: it took the clips
+    // under the cursor alone and deleted them whole); without one, the selected clips (or the clips at the cursor)
     std::optional<te::TimeRange> range;
     if (view && view->timeSelection && view->timeSelection->getLength() > te::TimeDuration()) range = *view->timeSelection;
+    auto clips = co::gather (range ? getSelectedClips() : clipsForCommand(), range, getRangeTracks());
+    if (clips.isEmpty())
+    {
+        statusBar.flashMessage (range ? "No clips under the time selection on its tracks" : "Select the clips to consolidate (or a time range over them)");
+        return;
+    }
     auto plans = co::plan (clips, range);
     if (plans.empty()) { statusBar.flashMessage ("Nothing to consolidate on the main lane"); return; }
 
@@ -1910,26 +1932,14 @@ void MainComponent::consolidateSelection()
 
     edit->getUndoManager().beginNewTransaction ("Consolidate");
     const double rate = engine.getDeviceManager().getSampleRate() > 0 ? engine.getDeviceManager().getSampleRate() : 48000.0;
-    const auto folder = co::audioFolder (*edit);
+    const auto result = co::run (clips, range, rate, co::audioFolder (*edit), [] { return tonkori::progressWasCancelled(); });
     te::SelectableList made;
-    int tracksDone = 0;
-    for (auto& p : plans)
-    {
-        bool any = false;
-        if (! p.midi.isEmpty())
-            if (auto* mc = co::mergeMidi (*p.track, p.midi, p.range)) { made.add (mc); any = true; }
-        if (! p.audio.isEmpty())
-        {
-            const auto file = folder.getNonexistentChildFile (juce::File::createLegalFileName (p.track->getName() + " consolidated"), ".wav", false);
-            if (auto* wc = co::renderAudio (*p.track, p.audio, p.range, rate, file)) { made.add (wc); any = true; }
-            if (tonkori::progressWasCancelled()) { statusBar.flashMessage ("Consolidate cancelled"); break; }
-        }
-        if (any) ++tracksDone;
-    }
+    for (auto* c : result.made) made.add (c);
     selectionManager.select (made);
-    if (tracksDone > 0)
-        statusBar.flashMessage ("Consolidated into " + juce::String (made.size()) + (made.size() == 1 ? " clip" : " clips") + " on " + juce::String (tracksDone)
-                                + (tracksDone == 1 ? " track" : " tracks") + " (audio rendered before the track's plug-ins and fader, into Audio Files)");
+    if (result.cancelled) { statusBar.flashMessage ("Consolidate cancelled"); return; }
+    if (result.tracks > 0)
+        statusBar.flashMessage ("Consolidated into " + juce::String (made.size()) + (made.size() == 1 ? " clip" : " clips") + " on " + juce::String (result.tracks)
+                                + (result.tracks == 1 ? " track" : " tracks") + " (audio rendered before the track's plug-ins and fader, into Audio Files)");
 }
 
 /** Every MIDI input keeps the last two minutes for Capture MIDI (the engine's default is 30 s, shared with audio). */
@@ -2432,6 +2442,7 @@ void MainComponent::exportAudio()
     aw->addButton ("Choose File...", 1, KP (KP::returnKey));
     aw->addButton ("Cancel", 0, KP (KP::escapeKey));
 
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, hasRange, kinds, sessionRate] (int r)
     {
         if (r == 0 || edit == nullptr || kinds.empty()) return;
@@ -2461,7 +2472,7 @@ void MainComponent::exportAudio()
         o.description = edit->getName();
         o.timeReference = (juce::int64) std::llround ((tonkori::tc::startSeconds (*edit) + range.getStart().inSeconds()) * outRate);
 
-        auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
+        auto start = dialogFolder (true);
         start.createDirectory();
         chooser = makeChooser ("Export mix", start.getChildFile (exportName() + "." + fmt.extension), "*." + fmt.extension);
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -2477,9 +2488,13 @@ void MainComponent::exportAudio()
                                       return;
                                   }
                                   juce::Result written = juce::Result::ok();
+                                  // Build 71: the title written into the file is the name given in the dialog (it was the
+                                  // session's name, so a mix renamed there still showed the old name in players)
+                                  auto named = o;
+                                  named.title = tonkori::dialogs::titleFor (f);
                                   const bool finished = tonkori::runWithProgress ("Writing " + f.getFileName() + "...", [&] (std::function<bool (double)> progress)
                                   {
-                                      written = tonkori::codec::encode (rendered, f, kind, o, progress);
+                                      written = tonkori::codec::encode (rendered, f, kind, named, progress);
                                       return written.wasOk();
                                   });
                                   rendered.deleteFile();
@@ -2528,7 +2543,7 @@ void MainComponent::setBackgroundRecording (bool on)
     bgRecorder.startRecording (st);
     transportHistory.clear();
     statusBar.flashMessage ("Background recording: " + juce::String (bgRecorder.numChannels()) + " inputs, last "
-                            + juce::String (st.minutesToKeep, 0) + " min kept in " + st.folder.getFullPathName()
+                            + tonkori::numbers::whole (st.minutesToKeep) + " min kept in " + st.folder.getFullPathName()
                             + (st.mirrorFolder != juce::File() ? ", mirrored to " + st.mirrorFolder.getFullPathName() : juce::String()));
 }
 
@@ -2540,12 +2555,13 @@ void MainComponent::showBackgroundRecordingSettings()
         juce::MessageBoxIconType::NoIcon);
     w->addTextEditor ("folder", props().getValue ("tkBgRecFolder", getSessionsFolder().getParentDirectory().getChildFile ("Background Recording").getFullPathName()), "Folder");
     w->addTextEditor ("mirror", props().getValue ("tkBgRecMirror"), "Mirror folder (optional, another drive)");
-    w->addTextEditor ("minutes", juce::String (props().getDoubleValue ("tkBgRecMinutes", 30.0), 0), "Minutes to keep");
+    w->addTextEditor ("minutes", tonkori::numbers::upTo (props().getDoubleValue ("tkBgRecMinutes", 30.0), 1), "Minutes to keep");
     w->addComboBox ("bits", { "32-bit float", "24-bit" }, "Format");
     w->getComboBoxComponent ("bits")->setSelectedItemIndex (props().getIntValue ("tkBgRecBits", 32) == 24 ? 1 : 0);
     w->addTextEditor ("takeMirror", props().getValue ("tkTakeMirror"), "Also copy every new take to (optional)");
     w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    tonkori::ui::roomForButtons (*w);
     w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int r)
     {
         if (r == 1)
@@ -2606,7 +2622,7 @@ void MainComponent::captureLast (double seconds)
         return active[deviceIndex] ? r : -1;
     };
 
-    edit->getUndoManager().beginNewTransaction ("Capture last " + juce::String (seconds, 0) + " s");
+    edit->getUndoManager().beginNewTransaction ("Capture last " + tonkori::numbers::whole (seconds) + " s");
     int made = 0;
     for (auto* t : tracks)
     {
@@ -2641,7 +2657,7 @@ void MainComponent::captureLast (double seconds)
         }
     }
     statusBar.flashMessage (made == 0 ? juce::String ("Nothing captured: the tracks have no audio inputs")
-                                      : "Captured the last " + juce::String (seconds, 0) + " s on " + juce::String (made) + " track(s) at "
+                                      : "Captured the last " + tonkori::numbers::whole (seconds) + " s on " + juce::String (made) + " track(s) at "
                                         + view->format (te::TimePosition::fromSeconds (placeAt)) + (playedAlong ? " (where it was played)" : " (insert marker)"));
 }
 
@@ -3022,9 +3038,17 @@ void MainComponent::themeChanged()
 juce::String MainComponent::exportName() const
 {
     if (edit == nullptr) return "Untitled";
-    if (edit->getName().isNotEmpty()) return edit->getName();
-    const auto f = tonkori::session::editFile (*edit).getFileNameWithoutExtension();
-    return f.isNotEmpty() ? f : juce::String ("Untitled");
+    // Build 71: the session as it is called now (its file), not the name it was first given
+    return tonkori::dialogs::exportName (tonkori::session::editFile (*edit), edit->getName());
+}
+
+juce::File MainComponent::dialogFolder (bool forExport)
+{
+    const auto session = edit != nullptr ? tonkori::session::editFile (*edit) : juce::File();
+    const juce::File last (props().getValue (forExport ? "tkLastExportFolder" : "tkLastSessionFolder"));
+    auto fallback = forExport ? getSessionsFolder().getParentDirectory().getChildFile ("Exports") : getSessionsFolder();
+    if (forExport) fallback.createDirectory();
+    return tonkori::dialogs::startFolder (session, last, fallback);
 }
 
 bool MainComponent::cancelledSo (const juce::String& what)
@@ -3352,7 +3376,7 @@ void MainComponent::separateStems()
     auto status = [] (st::Quality k)
     {
         const auto n = st::bytesToFetch (k);
-        return n == 0 ? juce::String ("ready") : "needs " + juce::String ((double) n / 1.0e6, 0) + " MB, fetched once and checked";
+        return n == 0 ? juce::String ("ready") : "needs " + tonkori::numbers::whole ((double) n / 1.0e6) + " MB, fetched once and checked";
     };
     auto* aw = new juce::AlertWindow ("Separate Stems",
         juce::String (clips.size()) + (clips.size() == 1 ? " clip" : " clips") + " into instruments, each on a new track under its own, in a group; "
@@ -3370,6 +3394,7 @@ void MainComponent::separateStems()
     aw->getComboBoxComponent ("midi")->setSelectedItemIndex (p.getBoolValue ("tkStemsMidi", false) ? 1 : 0, juce::dontSendNotification);
     aw->addButton ("Separate", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
     {
         if (r == 0 || edit == nullptr) return;
@@ -3668,17 +3693,17 @@ void MainComponent::removeSilence()
     for (auto& pr : sl::presets()) names.add (pr.name);
     aw->addComboBox ("preset", names, "Preset");
     aw->addTextEditor ("thr", juce::String (last.thresholdDb, 1), "Silence is below (dB)");
-    aw->addTextEditor ("min", juce::String (last.minSilenceMs, 0), "And lasts at least (ms)");
-    aw->addTextEditor ("pre", juce::String (last.prePadMs, 0), "Keep before each sound (ms)");
-    aw->addTextEditor ("post", juce::String (last.postPadMs, 0), "Keep after each sound (ms)");
-    aw->addTextEditor ("fade", juce::String (last.fadeMs, 0), "Fade at each cut (ms)");
+    aw->addTextEditor ("min", tonkori::numbers::upTo (last.minSilenceMs, 1), "And lasts at least (ms)");
+    aw->addTextEditor ("pre", tonkori::numbers::upTo (last.prePadMs, 1), "Keep before each sound (ms)");
+    aw->addTextEditor ("post", tonkori::numbers::upTo (last.postPadMs, 1), "Keep after each sound (ms)");
+    aw->addTextEditor ("fade", tonkori::numbers::upTo (last.fadeMs, 1), "Fade at each cut (ms)");
     aw->addComboBox ("gaps", { "Leave the gaps", "Close the gaps" }, "Afterwards");
     aw->getComboBoxComponent ("gaps")->setSelectedItemIndex (last.closeGaps ? 1 : 0, juce::dontSendNotification);
     auto fill = [aw] (const sl::Options& o)
     {
-        aw->getTextEditor ("thr")->setText (juce::String (o.thresholdDb, 1)); aw->getTextEditor ("min")->setText (juce::String (o.minSilenceMs, 0));
-        aw->getTextEditor ("pre")->setText (juce::String (o.prePadMs, 0)); aw->getTextEditor ("post")->setText (juce::String (o.postPadMs, 0));
-        aw->getTextEditor ("fade")->setText (juce::String (o.fadeMs, 0));
+        aw->getTextEditor ("thr")->setText (juce::String (o.thresholdDb, 1)); aw->getTextEditor ("min")->setText (tonkori::numbers::upTo (o.minSilenceMs, 1));
+        aw->getTextEditor ("pre")->setText (tonkori::numbers::upTo (o.prePadMs, 1)); aw->getTextEditor ("post")->setText (tonkori::numbers::upTo (o.postPadMs, 1));
+        aw->getTextEditor ("fade")->setText (tonkori::numbers::upTo (o.fadeMs, 1));
         aw->getComboBoxComponent ("gaps")->setSelectedItemIndex (o.closeGaps ? 1 : 0, juce::dontSendNotification);
     };
     aw->getComboBoxComponent ("preset")->onChange = [aw, fill, last]
@@ -3688,6 +3713,7 @@ void MainComponent::removeSilence()
     };
     aw->addButton ("Remove Silence", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
     {
         if (r == 0 || edit == nullptr) return;
@@ -4025,10 +4051,13 @@ juce::File MainComponent::exportMixNow (te::TimeRange range, juce::String name, 
     while (name.startsWithChar ('.')) name = name.substring (1);
     if (name.endsWithIgnoreCase ("." + fmt.extension)) name = name.dropLastCharacters (fmt.extension.length() + 1);
     if (name.isEmpty()) name = juce::File::createLegalFileName (exportName());
+    // the Exports folder, always: the Assistant writes nowhere else (Build 71 moved the export dialogs to the session's
+    // folder, and this, with no dialog, went with them; the menus robot caught it)
     auto folder = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
     if (! folder.createDirectory()) { error = "The Exports folder could not be made."; return {}; }
     auto f = folder.getChildFile (name + "." + fmt.extension);
     for (int n = 2; f.exists(); ++n) f = folder.getChildFile (name + " " + juce::String (n) + "." + fmt.extension);      // "Mix 2", as the Finder names a second copy
+    o.title = tonkori::dialogs::titleFor (f);                          // Build 71: the name it was given
 
     const auto temp = f.getSiblingFile (f.getFileNameWithoutExtension() + ".mix-render.wav");
     auto rendered = renderRange (range, temp, renderBits, te::getAllTracks (*edit), true, shape, targetRate);
@@ -4296,15 +4325,19 @@ void MainComponent::toggleRecord()
         beginRecordingSnapshot();
         if (! t.isPlaying())
         {
-            auto start = insertMarker();
-            if (edit->recordingPunchInOut.get())
-            {
-                ensureLoopRange();
-                start = t.getLoopRange().getStart();
-                if (postRollOn) stopAt = t.getLoopRange().getEnd() + te::TimeDuration::fromSeconds (postRollSeconds);
-            }
-            if (preRollOn) start = juce::jmax (0_tp, start - te::TimeDuration::fromSeconds (preRollSeconds));
-            t.setPosition (start);
+            // Build 71: the rule is model/RecordStart.h's, held by group 195
+            if (edit->recordingPunchInOut.get()) ensureLoopRange();
+            tonkori::recordstart::Options o;
+            o.punch = edit->recordingPunchInOut.get();
+            o.loop = t.looping.get() && t.getLoopRange().getLength() > te::TimeDuration();
+            o.preRollOn = preRollOn;   o.preRollSeconds = preRollSeconds;
+            o.postRollOn = postRollOn; o.postRollSeconds = postRollSeconds;
+            const auto plan = tonkori::recordstart::plan (t.getLoopRange(), insertMarker(), o);
+            if (plan.loopMovesIt)
+                statusBar.flashMessage ("Loop is on: Record takes the loop from its start, " + view->format (t.getLoopRange().getStart())
+                                        + " (with Loop off it starts at the cursor)");
+            if (plan.stopAt) stopAt = plan.stopAt;
+            t.setPosition (plan.from);
         }
         else if (edit->recordingPunchInOut.get()) ensureLoopRange();
         t.record (false);
@@ -4327,50 +4360,10 @@ void MainComponent::absorbNewRecordings()
 {
     // Record has stopped: so do the recorders that went with it (on the same sample for all of them)
     if (recordersFollowRecord) stopRecorders();
-    // Runs once the engine has added the new clips: keep every pass as a take lane.
-    auto snapshot = clipsBeforeRecording;
     clipsBeforeRecording.clear();
-    juce::Component::SafePointer<MainComponent> safe (this);
-    juce::Timer::callAfterDelay (250, [safe, snapshot]
-    {
-        if (safe == nullptr || safe->edit == nullptr) return;
-        auto& e = *safe->edit;
-        bool any = false;
-        for (auto* track : te::getAudioTracks (e))
-        {
-            auto it = snapshot.find (track->itemID);
-            if (it == snapshot.end()) continue;
-            juce::Array<te::Clip*> fresh;
-            for (auto* c : track->getClips()) if (! it->second.contains (c->itemID)) fresh.add (c);
-
-            juce::Array<juce::File> newFiles;
-            for (auto* c : fresh)
-            {
-                c->state.setProperty ("tkRecordedAt", juce::Time::getCurrentTime().toISO8601 (true), nullptr);
-                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c)) newFiles.add (ac->getOriginalFile());
-            }
-            safe->mirrorNewTakes (newFiles);
-
-            // Absorbing one take can delete another new clip it overlaps (it clears the main lane under
-            // it): hold them weakly and skip any that are gone.
-            juce::Array<te::Selectable::WeakRef> freshRefs;
-            for (auto* c : fresh) freshRefs.add (c);
-            auto isFresh = [&freshRefs] (te::Clip* o) { for (auto& r : freshRefs) if (r.get() == o) return true; return false; };
-
-            for (auto& ref : freshRefs)
-            {
-                auto* c = dynamic_cast<te::Clip*> (ref.get());
-                if (c == nullptr || c->getTrack() != track) continue;
-                bool overlaps = tonkori::takes::numLanes (*track) > 0;
-                for (auto* o : track->getClips())
-                    if (o != c && ! isFresh (o) && tonkori::takes::laneOf (*o) == 0 && o->getPosition().time.overlaps (c->getPosition().time)) overlaps = true;
-                auto* wc = dynamic_cast<te::WaveAudioClip*> (c);
-                const bool loopTakes = wc != nullptr && wc->getNumTakes (false) > 1;
-                if (overlaps || loopTakes) { tonkori::takes::absorbRecording (*c); any = true; }
-            }
-        }
-        if (any) { safe->statusBar.flashMessage ("Take kept on a new lane (L on the track shows the takes)"); safe->view->changed(); }
-    });
+    // Build 71: every pass the engine has just finished goes on a take lane now, before the session is saved (a clip it
+    // lands on leaves the main lane under it and is kept on a lane of its own). It was a timer, 250 ms later.
+    if (takeAbsorber != nullptr) takeAbsorber->flush();
 }
 
 void MainComponent::timerCallback()
@@ -4665,10 +4658,13 @@ void MainComponent::deleteSelection()
     auto clips = getSelectedClips();
     if (! clips.isEmpty())
     {
+        juce::Array<te::ClipTrack*> touched;
+        selectionManager.deselectAll();           // nothing selected points at a clip that is gone
         for (auto* c : clips)
         {
             const auto pos = c->getPosition();
             auto* ct = dynamic_cast<te::ClipTrack*> (c->getTrack());
+            if (ct != nullptr) touched.addIfNotAlreadyThere (ct);
             c->removeFromParent();
 
             if (view && view->mode == tui::EditMode::shuffle && ct != nullptr)
@@ -4676,6 +4672,8 @@ void MainComponent::deleteSelection()
                     if (o->getPosition().getStart() >= pos.getEnd())
                         o->setStart (o->getPosition().getStart() - pos.getLength(), false, true);
         }
+        // a take emptied by the delete leaves no empty lane behind (Build 71, item 5)
+        for (auto* ct : touched) tonkori::takes::compact (*ct);
         return;
     }
 
@@ -4813,6 +4811,7 @@ void MainComponent::batchRename()
     aw->addButton ("Cancel", 0, KP (KP::escapeKey));
     juce::Array<te::EditItemID> ids;
     for (auto* c : clips) ids.add (c->itemID);
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, ids] (int r)
     {
         if (r == 0 || edit == nullptr) return;
@@ -5582,6 +5581,7 @@ void MainComponent::showBeatDetective()
     aw->addButton ("Cancel", 0, KP (KP::escapeKey));
     juce::Array<te::EditItemID> ids;
     for (auto* t : tracks) ids.add (t->itemID);
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, ids, hasRange] (int r)
     {
         if (r == 0 || edit == nullptr) return;
@@ -5880,7 +5880,7 @@ void MainComponent::exportMixInSeveralFormats()
         self.props().setValue ("tkExportDither", c.ditherIndex);
         const te::TimeRange range = c.timeSelection && self.view && self.view->timeSelection ? *self.view->timeSelection
                                                                                               : te::TimeRange (0_tp, te::TimePosition::fromSeconds (self.edit->getLength().inSeconds()));
-        auto start = self.getSessionsFolder().getParentDirectory().getChildFile ("Exports");
+        auto start = self.dialogFolder (true);
         start.createDirectory();
         self.chooser = self.makeChooser ("Export mix in several formats: the name and folder (each file adds what it is)", start.getChildFile (self.exportName()), "*");
         self.chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles, [safe, c, range] (const juce::FileChooser& fc)
@@ -5890,7 +5890,7 @@ void MainComponent::exportMixInSeveralFormats()
             const auto f = fc.getResult();
             if (f == juce::File()) return;
             tonkori::codec::Options o;
-            o.title = me.exportName();
+            o.title = tonkori::dialogs::titleFor (f);                  // Build 71: the name given in the dialog
             o.description = me.edit->getName();
             const double startSeconds = tonkori::tc::startSeconds (*me.edit) + range.getStart().inSeconds();
             const auto rep = mx::run ([&me, range] (const juce::File& dest)
@@ -6685,6 +6685,7 @@ void MainComponent::exportVideo()
     aw->addButton ("Choose File...", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
 
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, codecs, info, sv, hasSel] (int r)
     {
         if (r == 0 || edit == nullptr) return;
@@ -6709,7 +6710,7 @@ void MainComponent::exportVideo()
 
         auto ext = V::containerFor (p.codec, mxf);
         if (p.codec == V::Codec::sameAsSource) ext = sv.file.getFileExtension().isNotEmpty() ? sv.file.getFileExtension() : juce::String (".mov");
-        auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
+        auto start = dialogFolder (true);
         start.createDirectory();
         chooser = makeChooser ("Export video", start.getChildFile (exportName() + ext), "*" + ext);
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -6765,6 +6766,7 @@ void MainComponent::exportStems()
     aw->addButton ("Choose Folder...", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
 
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, hasRange] (int r)
     {
         if (r == 0 || edit == nullptr) return;
@@ -6791,7 +6793,7 @@ void MainComponent::exportStems()
         }
         if (tracks.isEmpty()) { statusBar.flashMessage ("No tracks to export"); return; }
 
-        auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
+        auto start = dialogFolder (true);
         start.createDirectory();
         chooser = makeChooser ("Folder for stems", start, "*");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
@@ -7505,6 +7507,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::bufferMixing:    setBufferMode (true); break;
         case Cmd::powerWindow:     showPowerWindow(); break;
         case Cmd::performanceWindow: showPerformanceWindow(); break;
+        case Cmd::usersManual:     openUsersManual(); break;
         case Cmd::assistantWindow: showAssistantWindow(); break;
         case Cmd::removeSilence:   removeSilence(); break;
         case Cmd::automationFollowsClips:
@@ -8363,6 +8366,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 10:  // Help
         {
+            add (m, { Cmd::usersManual });
             m.addItem ("Shortcut Booklet (PDF, printable)", []
             {
                 const auto pdf = juce::File::getSpecialLocation (juce::File::currentApplicationFile)

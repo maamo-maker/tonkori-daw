@@ -5,6 +5,7 @@
 #include "../hw/TotalMixBridge.h"
 #include "../hw/RoomCorrection.h"
 #include "../engine/ClockWatch.h"
+#include "../util/NumberText.h"
 
 /*  The TotalMix FX window's other pages:
       Room             measure the speakers, write the correction into TotalMix's Room EQ, verify;
@@ -161,7 +162,7 @@ namespace tonkori::ui
             listen.addItem ("Leave Main Out as it is", 1);
             const double offs[] { 0, -3, -6, -10, -14, -20 };
             for (int i = 0; i < 6; ++i)
-                listen.addItem (i == 0 ? juce::String ("The reference") : juce::String (offs[i], 0) + " dB from the reference", i + 2);
+                listen.addItem (i == 0 ? juce::String ("The reference") : tonkori::numbers::upTo (offs[i], 1) + " dB from the reference", i + 2);
             listen.onChange = [this, offs]
             {
                 const int id = listen.getSelectedId();
@@ -437,7 +438,7 @@ namespace tonkori::ui
                 text << names[s] << ": " << (int) f.peaks.size() << " band" << (f.peaks.size() == 1 ? "" : "s") << ", largest deviation "
                      << juce::String (f.maxBefore, 1) << " dB to " << juce::String (f.maxAfter, 1) << " dB (RMS "
                      << juce::String (f.rmsBefore, 1) << " to " << juce::String (f.rmsAfter, 1) << " dB) up to "
-                     << juce::String (t.highFreq >= 1000 ? juce::String (t.highFreq / 1000.0, 0) + " kHz" : juce::String (t.highFreq, 0) + " Hz") << ".\n";
+                     << juce::String (t.highFreq >= 1000 ? tonkori::numbers::upTo (t.highFreq / 1000.0, 1) + " kHz" : tonkori::numbers::upTo (t.highFreq, 1) + " Hz") << ".\n";
             }
             if (has[0] && has[1])
             {
@@ -619,7 +620,7 @@ namespace tonkori::ui
             else
             {
                 t << "Calibrated: Main Out at " << juce::String (bridge.calibratedMainDb(), 1) << " dB plays -20 dBFS RMS pink noise at "
-                  << juce::String (bridge.calibratedSpl(), 0) << " dB SPL per speaker.";
+                  << tonkori::numbers::whole (bridge.calibratedSpl()) << " dB SPL per speaker.";
                 if (bridge.client.isAnswering() && bridge.mainOut() >= 0)
                 {
                     const double off = bridge.listeningOffsetNow();

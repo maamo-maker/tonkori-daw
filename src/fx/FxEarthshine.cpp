@@ -29,7 +29,7 @@ namespace tonkori::fx
         }
         juce::String secondsText (double s)
         {
-            if (s < 0.001) return juce::String (s * 1.0e6, 0) + " us";
+            if (s < 0.001) return tonkori::numbers::whole (s * 1.0e6) + " us";
             if (s < 1.0) return juce::String (s * 1000.0, s < 0.01 ? 2 : 1) + " ms";
             return juce::String (s, 4) + " s";
         }

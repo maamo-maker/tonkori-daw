@@ -44,7 +44,7 @@ void MainComponent::exportImmersiveStems()
         self.props().setValue ("tkImmersiveStemsBits", c.bits);
         const te::TimeRange range = c.timeSelection && self.view && self.view->timeSelection ? *self.view->timeSelection
                                                                                              : te::TimeRange (0_tp, te::TimePosition::fromSeconds (self.edit->getLength().inSeconds()));
-        auto start = self.getSessionsFolder().getParentDirectory().getChildFile ("Exports");
+        auto start = self.dialogFolder (true);
         start.createDirectory();
         self.chooser = self.makeChooser ("Tonkori Immersive stems: the name and folder (each file adds its layout, \"7.1.4\")", start.getChildFile (self.exportName()), "*.wav");
         self.chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles, [safe, c, range] (const juce::FileChooser& fc)

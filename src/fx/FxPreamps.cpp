@@ -19,7 +19,7 @@ namespace tonkori::fx
         namespace pa = preamps;
 
         juce::String dbuText (float v, int)  { return "0 dBFS = " + juce::String (v >= 0 ? "+" : "") + juce::String (v, 1) + " dBu"; }
-        juce::String ohmText (float v, int)  { return v >= 1000.0f ? juce::String (v / 1000.0f, v < 10000.0f ? 2 : 1) + " k" : juce::String (v, 0); }
+        juce::String ohmText (float v, int)  { return v >= 1000.0f ? juce::String (v / 1000.0f, v < 10000.0f ? 2 : 1) + " k" : tonkori::numbers::whole (v); }
         juce::String gainText (float v, int) { return (v >= 0 ? "+" : "") + juce::String (v, 1) + " dB"; }
 
         juce::StringArray modelNames()
@@ -36,17 +36,15 @@ namespace tonkori::fx
             return s;
         }
 
-        /** Which controls a model has (the rest are dimmed in the window and ignored by the model). */
-        bool modelHas (int model, const juce::String& id)
+        bool modelHas (int model, const juce::String& id) { return pa::modelHas (model, id.toStdString()); }
+        bool controlLive (int model, bool eqIn, const juce::String& id) { return pa::controlLive (model, eqIn, id.toStdString()); }
+
+        /** The gains a model reaches (dB), with its switches as they are: Gain's knob stops there. */
+        juce::Range<double> gainRange (int model, const pa::Controls& c)
         {
-            const juce::String m = pa::models()[(size_t) juce::jlimit (0, (int) pa::models().size() - 1, model)].id;
-            if (id == "lowZ" || id == "line" || id.startsWith ("eq") || id == "hf" || id == "mid" || id == "midFreq"
-                || id == "lf" || id == "lfFreq" || id == "hpf") return m == "rupert";
-            if (id == "tap") return m == "saul";
-            if (id == "load") return m == "front-range";
-            if (id == "ribbon") return m == "boulder" || m == "front-range";
-            if (id == "pad") return m != "rupert";
-            return true;
+            pa::Controls lo = c, hi = c;
+            lo.gainDb = -1000.0; hi.gainDb = 1000.0;
+            return { pa::steppedGain (model, lo), pa::steppedGain (model, hi) };
         }
 
         //==============================================================================
@@ -141,6 +139,10 @@ namespace tonkori::fx
                 c.eqIn = b (P.eqIn);
                 c.hfDb = P.hf->load(); c.midDb = P.mid->load(); c.lfDb = P.lf->load();
                 c.midFreq = (int) P.midFreq->load(); c.lfFreq = (int) P.lfFreq->load(); c.hpf = (int) P.hpf->load();
+                c.midHz = pa::rupertMidFreqs()[(size_t) juce::jlimit (0, 5, c.midFreq)];
+                c.lfHz = pa::rupertLowFreqs()[(size_t) juce::jlimit (0, 3, c.lfFreq)];
+                c.hpfHz = pa::rupertHpfFreqs()[(size_t) juce::jlimit (0, 4, c.hpf)];
+                c.eqAmount = c.eqIn ? 1.0 : 0.0;
                 c.noise = b (P.noise);
                 c.gainDb = P.gain->load();
                 c.gainDb = pa::steppedGain (model(), c);
@@ -208,12 +210,20 @@ namespace tonkori::fx
             {
                 auto toward = [a] (double& v, double t) { v += (t - v) * a; };
                 const double g = smoothed.gainDb, hf = smoothed.hfDb, mid = smoothed.midDb, lf = smoothed.lfDb, load = smoothed.loadOhms;
+                const double midHz = smoothed.midHz, lfHz = smoothed.lfHz, hpfHz = smoothed.hpfHz, eqAmt = smoothed.eqAmount;
                 smoothed = w;
                 smoothed.gainDb = g; smoothed.hfDb = hf; smoothed.midDb = mid; smoothed.lfDb = lf; smoothed.loadOhms = load;
                 toward (smoothed.gainDb, w.gainDb);
                 toward (smoothed.hfDb, w.hfDb); toward (smoothed.midDb, w.midDb); toward (smoothed.lfDb, w.lfDb);
                 smoothed.loadOhms = std::exp (std::log (load) + (std::log (w.loadOhms) - std::log (load)) * a);
                 if (std::abs (smoothed.gainDb - w.gainDb) < 1.0e-6) smoothed.gainDb = w.gainDb;
+                // Build 71: EQ in glides; the stepped frequencies and the high-pass change as the channel's transitions
+                // (a copy of the path takes the new setting, rings out, and is crossfaded in: pa::Channel::configure)
+                smoothed.midHz = w.midHz; smoothed.lfHz = w.lfHz; smoothed.hpfHz = w.hpfHz;
+                juce::ignoreUnused (midHz, lfHz, hpfHz);
+                smoothed.eqAmount = eqAmt >= 0.0 ? eqAmt : w.eqAmount;
+                toward (smoothed.eqAmount, w.eqAmount);
+                if (std::abs (smoothed.eqAmount - w.eqAmount) < 1.0e-4) smoothed.eqAmount = w.eqAmount;
             }
 
             struct Params
@@ -258,7 +268,7 @@ namespace tonkori::fx
                 g.setColour (col::text);
                 g.setFont (font (13.0f, true));
                 const float gs = proc.shown.gainSet.load();
-                g.drawText ("Gain " + juce::String (gs >= 0 ? "+" : "") + juce::String (gs, gs == std::round (gs) ? 0 : 1) + " dB", in.removeFromTop (18.0f), juce::Justification::centredLeft);
+                g.drawText ("Gain " + juce::String (gs >= 0 ? "+" : "") + tonkori::numbers::fixed (gs, gs == std::round (gs) ? 0 : 1) + " dB", in.removeFromTop (18.0f), juce::Justification::centredLeft);
                 g.setColour (col::textDim);
                 g.setFont (font (11.0f));
                 const int lat = proc.currentLatency();
@@ -267,7 +277,7 @@ namespace tonkori::fx
                             in.removeFromTop (16.0f), juce::Justification::centredLeft);
                 const float out = proc.shown.outDbu.load();
                 g.drawText ("Output peak " + (out < -99.0f ? juce::String ("-") : juce::String (out >= 0 ? "+" : "") + juce::String (out, 1) + " dBu")
-                                + juce::String::fromUTF8 (" \xc2\xb7 maximum +") + juce::String (info.pub.maxOutDbu, 0) + " dBu",
+                                + juce::String::fromUTF8 (" \xc2\xb7 maximum +") + tonkori::numbers::upTo (info.pub.maxOutDbu, 1) + " dBu",
                             in.removeFromTop (16.0f), juce::Justification::centredLeft);
 
                 in.removeFromTop (10.0f);
@@ -307,10 +317,10 @@ namespace tonkori::fx
                     g.setColour (col::text);    g.drawText (b, row, juce::Justification::centredRight);
                 };
                 const auto& p = info.pub;
-                line ("Gain", juce::String (p.gainMin, 0) + " to " + juce::String (p.gainMax, 0) + " dB" + (p.gainStep > 0 ? ", " + juce::String (p.gainStep, 0) + " dB steps" : juce::String (", continuous")));
+                line ("Gain", tonkori::numbers::upTo (p.gainMin, 1) + " to " + tonkori::numbers::upTo (p.gainMax, 1) + " dB" + (p.gainStep > 0 ? ", " + tonkori::numbers::upTo (p.gainStep, 1) + " dB steps" : juce::String (", continuous")));
                 line ("Input impedance", ohmText ((float) p.inputOhms, 0) + juce::String::fromUTF8 (" \xce\xa9"));
-                line ("Maximum output", "+" + juce::String (p.maxOutDbu, 0) + " dBu");
-                line ("Input noise", juce::String (p.einDbu, 1) + " dBu, " + juce::String (p.einSourceOhms, 0) + juce::String::fromUTF8 (" \xce\xa9"));
+                line ("Maximum output", "+" + tonkori::numbers::upTo (p.maxOutDbu, 1) + " dBu");
+                line ("Input noise", juce::String (p.einDbu, 1) + " dBu, " + tonkori::numbers::upTo (p.einSourceOhms, 1) + juce::String::fromUTF8 (" \xce\xa9"));
             }
 
         private:
@@ -352,15 +362,29 @@ namespace tonkori::fx
             void timerCallback() override
             {
                 const int m = proc.model();
-                if (m == shownModel) return;
+                const auto want = proc.target();
+                // Gain stops at the model's range (with its switches); a value set outside it (another model, typed)
+                // is brought inside, so the knob shows the gain the model runs at
+                const auto range = gainRange (m, want);
+                if (auto* g = dynamic_cast<juce::RangedAudioParameter*> (proc.apvts.getParameter ("gain")))
+                {
+                    const double now = g->convertFrom0to1 (g->getValue());
+                    if (! range.contains (now) && now != range.getEnd())
+                        g->setValueNotifyingHost (g->convertTo0to1 ((float) range.clipValue (now)));
+                }
+                if (m == shownModel && want.eqIn == shownEq && range == shownRange) return;
                 shownModel = m;
+                shownEq = want.eqIn;
+                shownRange = range;
                 for (int i = 0; i < panel->getNumChildComponents() && i < order.size(); ++i)
                 {
                     if (order[i].isEmpty()) continue;
                     auto* c = panel->getChildComponent (i);
-                    const bool has = modelHas (m, order[i]);
-                    c->setEnabled (has);
-                    c->setAlpha (has ? 1.0f : 0.32f);
+                    const bool live = controlLive (m, want.eqIn, order[i]);
+                    c->setEnabled (live);
+                    c->setAlpha (live ? 1.0f : 0.32f);
+                    if (order[i] == "gain")
+                        if (auto* k = dynamic_cast<Knob*> (c)) k->setLimits (range);
                 }
             }
 
@@ -368,6 +392,8 @@ namespace tonkori::fx
             std::unique_ptr<ui::SectionPanel> panel;
             juce::StringArray order;
             int shownModel = -1;
+            bool shownEq = false;
+            juce::Range<double> shownRange;
         };
 
         std::unique_ptr<juce::Component> Preamps::createPanel() { return std::make_unique<PreampsPanel> (*this); }
