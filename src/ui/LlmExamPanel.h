@@ -118,7 +118,7 @@ namespace tonkori::ui
                 const ex::Shelf shelf (folderOf (*h.service));
                 o.own = shelf.own();
                 ex::Result from;
-                if (o.atMost == 0) if (auto half = shelf.newest (m->sha256, false)) from = std::move (*half);
+                if (o.atMost == 0) from = shelf.toGoOnFrom (m->sha256, o);
                 ex::Desk d;
                 if (w->desk != nullptr) d = w->desk->desk();
                 juce::String problem;

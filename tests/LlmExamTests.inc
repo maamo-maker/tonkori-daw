@@ -245,6 +245,10 @@ namespace llmtest
         const auto text = shelf.report (whole).loadFileAsString();
         check (text.contains ("The world, with the library: passed") && text.contains (r.list[0].sha256) && text.contains ("a test"), "Sitting: the report is beside it, in words");
 
+        // a part that was left out is added to it; all of it done, a new sitting is a new one
+        auto more = o; more.desk = true;
+        check (shelf.toGoOnFrom (r.list[0].sha256, o).items.empty() && shelf.toGoOnFrom (r.list[0].sha256, more).items.size() == whole.items.size() && shelf.toGoOnFrom ("another file", more).items.empty(), "Sitting: the half that was left out is added to the same sitting, and a whole one is not gone on with");
+
         // meanwhile nobody else is answered; and the owner's model setting is what it was
         r.service->examine ("deep");
         llm::Local::Host h;
