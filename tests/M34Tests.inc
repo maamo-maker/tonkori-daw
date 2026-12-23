@@ -96,10 +96,12 @@ namespace consoletest
         // ===== the slots' menus and the strip's knobs
         {
             const auto eqChoices = cs::choicesFor (cs::Slot::eq), dynChoices = cs::choicesFor (cs::Slot::dyn);
+            size_t effects = 0;
+            for (auto& e : fx::catalogue()) effects += e.info.kind == fx::Info::Kind::effect ? 1u : 0u;
             bool eqFirst = true, seenOther = false;
             for (auto& c : eqChoices) { if (c.category != "EQ") seenOther = true; else if (seenOther) eqFirst = false; }
-            check (eqChoices.size() == fx::catalogue().size() && dynChoices.size() == fx::catalogue().size() && eqFirst && dynChoices.front().category == "Dynamics",
-                   "Classic Console: each slot offers every processor of the roster (" + juce::String ((int) eqChoices.size()) + "), its own kind first");
+            check (eqChoices.size() == effects && dynChoices.size() == effects && eqFirst && dynChoices.front().category == "Dynamics",
+                   "Classic Console: each slot offers every effect of the roster (" + juce::String ((int) eqChoices.size()) + "), its own kind first");
             juce::StringArray missing;
             for (auto* id : { "strip.deskEq", "strip.deskDyn", "eq.parametric", "dyn.compressor", "dyn.opto" })
             {
@@ -138,8 +140,9 @@ namespace consoletest
             // switched in and turned: heard
             if (eq != nullptr)
             {
-                edit->getUndoManager().beginNewTransaction ("Switch in");
-                eq->setEnabled (true);
+                // switched in as the console's In switch does it (Build 71: a resting module is off the graph with its
+                // own Bypass on, so the engine's flag alone would leave it bypassed)
+                tonkori::bypass::set (*eq, false);
                 if (auto* ext = dynamic_cast<te::ExternalPlugin*> (eq))
                     if (auto* inst = fx::asTonkori (ext->getAudioPluginInstance())) { setP (*inst, "hfGain", 6.0f); setP (*inst, "hfFreq", 2000.0f); }
                 juce::MessageManager::getInstance()->runDispatchLoopUntil (100);

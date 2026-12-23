@@ -27,6 +27,8 @@ All are word marks except the tree, which is a design mark. Class 9 is downloada
 | CANTORIA | Cantoria | inst.cantoria | 9 | To be filed with Build 64 |
 | VOLERY | Volery | inst.volery | 9 | To be filed with Build 64 |
 | EPHEMERIS | Ephemeris | note.ephemeris | 9 | To be filed with Build 64 |
+| LAPIDARY | Lapidary | fx.lapidary | 9 | To be filed at first sale (Build 65) |
+| PROPYLAEA | Propylaea | fx.preamps | 9 | To be filed at first sale (Build 70) |
 
 The 13 Miniatures (Earthshine to Ephemeris) are planned for Build 64 (`docs/prompts/BUILD64-MINIATURES.md`) and are not in the code yet.
 
@@ -42,6 +44,34 @@ Triple Point alone is already another company's registered mark, so the mark is 
 
 - In the app it stays **Triple Point**: menus, insert slots, its window, automation lanes.
 - For people outside the app (the README's product list, release-notes headings, the About window) it is **Tonkori Triple Point**.
+
+## Lapidary's name
+
+Cleared on 15 Dec 2026, before Build 65's pull request.
+- **Canadian Trademarks Database** (all fields): 47 records mention "lapidary". The one mark that contains the word,
+  Mercury Lapidary, is for machines in class 7. None is in classes 9, 15, 41 or 42.
+- **The plug-in market** (a web search; KVR Audio): no audio product of that name.
+
+The name suggests the collection without describing it: a lapidary cuts and polishes stones, and each microphone in
+it is named for a mineral. The microphones' own names (Moonstone, Carnelian and the rest) are names inside the
+plug-in, as presets are, and are not filed.
+
+## Propylaea's name
+
+Chosen by the owner on 16 Dec 2026 and cleared that day, before it entered code.
+- **Canadian Trademarks Database** (all fields): no record for "propylaea", nor for "propylaeum", "propylea" or
+  "propylaia". The nearest, PROPYLON, is expunged (classes 7, 11, 17, 20, 22 and others). The same search finds the 47
+  records for "lapidary" that Lapidary's clearance found, so it was searching.
+- **The plug-in market** (a web search for an audio product of that name): none.
+
+The Propylaea is the gateway of the Athenian Acropolis (Mnesikles, 437 BC): every visitor passed through it before the
+temples, as every sound passes through a preamp before anything else. The name suggests that without describing it.
+The preamps' own names (Boulder, Saul, Rupert, Front Range and the rest) are names inside the plug-in, as presets are,
+and are not filed.
+
+**Prooimion** (Greek, the prelude sung before the song) names a factory chain, Lapidary into Propylaea: a microphone,
+then its preamp. A chain's name is not filed, as a preset's is not. Cleared the same day: no record for "prooimion" or
+"proimion"; PROEM is registered for classes 3 and 4 only, and its class 9 records are expunged.
 
 ## Plain names
 

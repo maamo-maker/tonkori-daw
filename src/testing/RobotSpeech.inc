@@ -24,7 +24,14 @@
            t->insertWaveClip ("JFK", speechFile, { { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (12.0) }, {} }, false);
            mc.props().setValue ("tkWhisperModel", "tiny.en");
        },
-       [speechClip, speechFile] { return speechClip() != nullptr ? juce::String() : "no clip (" + speechFile.getFullPathName() + ")"; }, 800);
+       [speechClip, speechFile]
+       {
+           // the sample must be here: a clip of a missing file is still made, and Transcribe then skips it ("no transcript
+           // yet", main's runs 310 to 332, when the robots moved to a job of their own that had no libs/)
+           if (! speechFile.existsAsFile())
+               return "whisper.cpp's sample is not on this machine (" + speechFile.getFullPathName() + "): scripts/fetch-fixtures.sh fetches it";
+           return speechClip() != nullptr ? juce::String() : "no clip (" + speechFile.getFullPathName() + ")";
+       }, 800);
 
     SP ("Clip > Speech-to-Text > Transcribe Selected Clips: the words are kept with the session, the lane shows them", [this, speechClip]
         {

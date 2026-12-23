@@ -64,7 +64,7 @@ namespace tonkori::fx::ui
             attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.apvts, paramId, slider);
             if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (param))
                 slider.setDoubleClickReturnValue (true, rp->convertFrom0to1 (rp->getDefaultValue()));
-            slider.onValueChange = [this] { refresh(); };
+            slider.onValueChange = [this] { clampToLimits(); refresh(); };
             addAndMakeVisible (slider);
 
             name.setText (label, juce::dontSendNotification);
@@ -97,6 +97,14 @@ namespace tonkori::fx::ui
             if (param != nullptr) value.setText (param->getCurrentValueAsText(), juce::dontSendNotification);
         }
 
+        /** Build 71: the part of the parameter's range this knob may reach now (a preamp model's gain range, say).
+            A drag or a typed value past it stops at its end. An empty range lifts the limit. */
+        void setLimits (juce::Range<double> r)
+        {
+            limits = r;
+            clampToLimits();
+        }
+
         void resized() override
         {
             auto r = getLocalBounds();
@@ -108,9 +116,17 @@ namespace tonkori::fx::ui
         tonkori::ui::FineSlider slider;
 
     private:
+        void clampToLimits()
+        {
+            if (limits.isEmpty()) return;
+            const double v = slider.getValue(), k = limits.clipValue (v);
+            if (k != v) slider.setValue (k, juce::sendNotificationSync);
+        }
+
         juce::AudioProcessorParameter* param;
         juce::Colour colour;
         juce::Label name, value;
+        juce::Range<double> limits;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
         std::unique_ptr<ParamWatch> watch;
     };
@@ -349,6 +365,9 @@ namespace tonkori::fx::ui
 
             addAndMakeVisible (bypass);
             bypass.setTooltip ("Bypass (stays in circuit, latency kept)");
+            // switched out at the console (resting off the graph): Bypass shows on, and a click brings the effect in
+            // through the console's own switch, one undo step (tonkori::bypass; Build 71)
+            bypass.onClick = [this] { if (restingShown && proc.bringIn != nullptr) proc.bringIn(); refreshBypass(); };
             if (p.info.hasInOut)
             {
                 for (auto* c : { (juce::Component*) &inOn, (juce::Component*) &outOn, (juce::Component*) &inKnob, (juce::Component*) &outKnob })
@@ -537,7 +556,19 @@ namespace tonkori::fx::ui
                 slots[i]->setColour (juce::TextButton::buttonColourId, proc.quickSlotUsed (i) ? col::accent.withAlpha (0.35f) : col::panelHi);
         }
 
-        void timerCallback() override { refreshSlots(); refreshPresetLabel(); }
+        void timerCallback() override { refreshSlots(); refreshPresetLabel(); refreshBypass(); }
+
+        /** The host's rest shown on the Bypass button (its own parameter shows itself). */
+        void refreshBypass()
+        {
+            const bool resting = proc.hostResting != nullptr && proc.hostResting();
+            if (resting != restingShown || (resting && ! bypass.getToggleState()))
+            {
+                restingShown = resting;
+                if (! bypass.isMouseButtonDown()) bypass.setToggleState (proc.bypassShown(), juce::dontSendNotification);
+            }
+        }
+        bool restingShown = false;
 
         /** The preset button names the preset loaded, with "*" once a setting has moved from it. */
         void refreshPresetLabel()
@@ -770,16 +801,17 @@ namespace tonkori::fx::ui
     public:
         static constexpr int order = 12, size = 1 << order;
 
-        void push (const juce::AudioBuffer<float>& b, int numChannels)
+        template<typename SampleType>   // a display: read from a 64-bit block or a 32-bit one
+        void push (const juce::AudioBuffer<SampleType>& b, int numChannels)
         {
             const int n = b.getNumSamples();
-            const float g = 1.0f / (float) juce::jmax (1, numChannels);
+            const double g = 1.0 / (double) juce::jmax (1, numChannels);
             int w = writePos.load (std::memory_order_relaxed);
             for (int i = 0; i < n; ++i)
             {
-                float s = 0;
-                for (int c = 0; c < numChannels; ++c) s += b.getSample (c, i);
-                ring[(size_t) w].store (s * g, std::memory_order_relaxed);
+                double s = 0;
+                for (int c = 0; c < numChannels; ++c) s += (double) b.getSample (c, i);
+                ring[(size_t) w].store ((float) (s * g), std::memory_order_relaxed);
                 w = (w + 1) & (size - 1);
             }
             writePos.store (w, std::memory_order_release);

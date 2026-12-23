@@ -1,0 +1,240 @@
+{
+  "plugin": "inst.nodaline",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Rosewood Bar",
+      "category": "Starting Points",
+      "description": "Rings 1.2 s at C4. A tuned wooden bar struck a third of the way in, its high modes gone in a moment.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "wood",
+        "mallet"
+      ],
+      "values": {
+        "shape": 1,
+        "material": 5,
+        "strike": 35,
+        "ring": 1.2,
+        "mallet": 40,
+        "bowforce": 70
+      }
+    },
+    {
+      "name": "Low Wooden Bars",
+      "category": "Strings & Orchestral",
+      "description": "Rings 1.8 s at C4. Soft yarn on tuned wood: round, the 4th and 10th partials under the note.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "soft",
+        "wood"
+      ],
+      "values": {
+        "shape": 1,
+        "material": 0,
+        "strike": 30,
+        "ring": 1.8,
+        "mallet": 10,
+        "bowforce": 70
+      }
+    },
+    {
+      "name": "Free Steel Bar",
+      "category": "Strings & Orchestral",
+      "description": "Rings 4 s at C4. A plain bar, not tuned: 2.76 and 5.40 times the note ring with it.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "metal",
+        "inharmonic"
+      ],
+      "values": {
+        "shape": 0,
+        "material": 80,
+        "strike": 15,
+        "ring": 4,
+        "mallet": 75,
+        "bowforce": 70
+      }
+    },
+    {
+      "name": "Struck at the Middle",
+      "category": "Creative",
+      "description": "Rings 3 s at C4. A free glass bar struck on the second mode's node: that mode is silent.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "glass",
+        "node"
+      ],
+      "values": {
+        "shape": 0,
+        "material": 50,
+        "strike": 100,
+        "ring": 3,
+        "mallet": 60,
+        "bowforce": 70
+      }
+    },
+    {
+      "name": "Tine Piano",
+      "category": "Keys & Synths",
+      "description": "Rings 2.5 s at C4. A clamped tine struck near its root: the note, and a bright edge 6.27 times above.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "tine",
+        "keys"
+      ],
+      "values": {
+        "shape": 2,
+        "material": 90,
+        "strike": 20,
+        "ring": 2.5,
+        "mallet": 70,
+        "bowforce": 70
+      }
+    },
+    {
+      "name": "Music Box Tine",
+      "category": "Keys & Synths",
+      "description": "Rings 1.5 s at C4. A short bronze tine plucked near its tip with a hard edge.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "tine",
+        "small"
+      ],
+      "values": {
+        "shape": 2,
+        "material": 100,
+        "strike": 80,
+        "ring": 1.5,
+        "mallet": 95,
+        "bowforce": 70
+      }
+    },
+    {
+      "name": "Struck Plate",
+      "category": "Creative",
+      "description": "Rings 6 s at C4. A bronze plate struck near the edge: modes close together beat and shimmer.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "plate",
+        "metal"
+      ],
+      "values": {
+        "shape": 3,
+        "material": 90,
+        "strike": 70,
+        "ring": 6,
+        "mallet": 60,
+        "bowforce": 70
+      }
+    },
+    {
+      "name": "Plate Near the Centre",
+      "category": "Creative",
+      "description": "Rings 9 s at C4. Near the centre the modes with nodal diameters barely move: hollow, the note itself faint.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "plate",
+        "node"
+      ],
+      "values": {
+        "shape": 3,
+        "material": 100,
+        "strike": 6,
+        "ring": 9,
+        "mallet": 30,
+        "bowforce": 70
+      }
+    },
+    {
+      "name": "Rim of the Bowl",
+      "category": "Creative",
+      "description": "Rings 12 s at C4. A bronze bowl struck at the rim with a padded mallet; hold Bow to make it sing.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "bowl",
+        "singing"
+      ],
+      "values": {
+        "shape": 4,
+        "material": 100,
+        "strike": 100,
+        "ring": 12,
+        "mallet": 25,
+        "bowforce": 70
+      }
+    },
+    {
+      "name": "Low on the Wall",
+      "category": "Creative",
+      "description": "Rings 8 s at C4. The same bowl struck low on its wall: the higher modes barely move there.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "bowl",
+        "dark"
+      ],
+      "values": {
+        "shape": 4,
+        "material": 95,
+        "strike": 10,
+        "ring": 8,
+        "mallet": 40,
+        "bowforce": 70
+      }
+    },
+    {
+      "name": "Glass Bowl",
+      "category": "Creative",
+      "description": "Rings 5 s at C4. A glass bowl, its higher modes dying sooner than bronze would let them.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "glass",
+        "bowl"
+      ],
+      "values": {
+        "shape": 4,
+        "material": 50,
+        "strike": 90,
+        "ring": 5,
+        "mallet": 50,
+        "bowforce": 70
+      }
+    },
+    {
+      "name": "Tower Bell",
+      "category": "Strings & Orchestral",
+      "description": "Rings 9 s at C4. A bronze bell struck at the lip: the hum an octave below, tierce and nominal bright.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "bell",
+        "bronze"
+      ],
+      "values": {
+        "shape": 5,
+        "material": 100,
+        "strike": 90,
+        "ring": 9,
+        "mallet": 70,
+        "bowforce": 70
+      }
+    },
+    {
+      "name": "Small Handbell",
+      "category": "Strings & Orchestral",
+      "description": "Rings 3 s at C4. A smaller bell, struck higher on the sound bow, ringing a shorter while.",
+      "basis": "Modal synthesis at each shape's mode ratios (Euler-Bernoulli bars, Leissa's free plate, a measured singing bowl, a true-harmonic bell); Tonkori's original set",
+      "tags": [
+        "bell",
+        "small"
+      ],
+      "values": {
+        "shape": 5,
+        "material": 90,
+        "strike": 60,
+        "ring": 3,
+        "mallet": 85,
+        "bowforce": 70
+      }
+    }
+  ]
+}

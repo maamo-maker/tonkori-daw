@@ -79,7 +79,16 @@ namespace tonkori::immersive
             return n.isNotEmpty() ? n : binaural::Library::shippedName();
         }
         juce::String layoutChoice() const { return apvts.state.getProperty ("layout", "auto").toString(); }
-        juce::String layoutInUse() const { return layoutChoice() == "auto" ? layoutForChannels (channels) : layoutChoice(); }
+        juce::String layoutInUse() const
+        {
+            if (layoutChoice() != "auto") return layoutChoice();
+            return autoLayout.isNotEmpty() ? autoLayout : layoutForChannels (channels);
+        }
+
+        /** What Auto stands for where the layout is known rather than guessed from the channel count (the headphones
+            beside the speakers: the session's output layout, a preset's id). Empty: from the channel count. Before
+            prepare(). */
+        void setAutoLayout (const juce::String& id) { autoLayout = id; }
         juce::String status() const { const juce::SpinLock::ScopedLockType sl (statusLock); return statusText; }
 
         /** Chooses an HRTF set from the library. False (and the choice as it was) if it can't be loaded. */
@@ -104,8 +113,8 @@ namespace tonkori::immersive
         {
             rate = r;
             channels = numChannels;
-            left.assign ((size_t) std::max (1, maxBlock), 0.0f);
-            right.assign ((size_t) std::max (1, maxBlock), 0.0f);
+            left.assign ((size_t) std::max (1, maxBlock), 0.0);
+            right.assign ((size_t) std::max (1, maxBlock), 0.0);
             room.prepare (r);
             roomSetFor = -1.0f;
             rebuild (nullptr);
@@ -120,7 +129,12 @@ namespace tonkori::immersive
             room.reset();
         }
 
-        void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+        bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+        void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+        void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+
+        template<typename T>
+        void run (juce::AudioBuffer<T>& io)
         {
             const int n = io.getNumSamples(), ch = io.getNumChannels();
             const juce::SpinLock::ScopedTryLockType tl (swapLock);
@@ -133,7 +147,7 @@ namespace tonkori::immersive
             const float lfe = lfeDb->load();
             if (std::abs (lfe) > 0.001f)
             {
-                const float g = lfe <= -59.9f ? 0.0f : juce::Decibels::decibelsToGain (lfe);
+                const T g = lfe <= -59.9f ? (T) 0 : juce::Decibels::decibelsToGain ((T) lfe);
                 const auto mask = lfeMask.load (std::memory_order_relaxed);
                 for (int c = 0; c < juce::jmin (ch, 64); ++c)
                     if ((mask >> c) & 1u) io.applyGain (c, 0, n, g);
@@ -150,14 +164,14 @@ namespace tonkori::immersive
                 {
                     double wl = 0, wr = 0;
                     room.process (left[(size_t) i], right[(size_t) i], wl, wr);
-                    left[(size_t) i] += (float) (g * wl);
-                    right[(size_t) i] += (float) (g * wr);
+                    left[(size_t) i] += g * wl;
+                    right[(size_t) i] += g * wr;
                 }
             }
             else if (roomSetFor >= 0.0f) { room.reset(); roomSetFor = -1.0f; }       // off: the next time on starts clean
             io.clear();
-            if (ch > 0) io.copyFrom (0, 0, left.data(), n);
-            if (ch > 1) io.copyFrom (1, 0, right.data(), n);
+            if (ch > 0) { auto* d = io.getWritePointer (0); for (int i = 0; i < n; ++i) d[i] = (T) left[(size_t) i]; }
+            if (ch > 1) { auto* d = io.getWritePointer (1); for (int i = 0; i < n; ++i) d[i] = (T) right[(size_t) i]; }
         }
 
         void writeExtraState (juce::ValueTree& extra) const override
@@ -184,7 +198,8 @@ namespace tonkori::immersive
         std::atomic<juce::uint64> lfeMask { 0 };
         double rate = 0;
         int channels = 2;
-        std::vector<float> left, right;
+        juce::String autoLayout;
+        std::vector<double> left, right;     // the ears, in 64-bit
         std::unique_ptr<binaural::Renderer> active;
         juce::SpinLock swapLock;
         mutable juce::SpinLock statusLock;

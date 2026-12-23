@@ -44,8 +44,8 @@ namespace tonkori::loudness
         }
 
         /** Calls onSubBlock (weightedMeanSquare, truePeakLinear) every 100 ms of audio. */
-        template <typename Fn>
-        void process (const float* const* data, int numChannels, int numSamples, Fn&& onSubBlock)
+        template <typename SampleType, typename Fn>   // 64-bit samples from the engine (main line, 16 Dec), or 32-bit
+        void process (const SampleType* const* data, int numChannels, int numSamples, Fn&& onSubBlock)
         {
             numChannels = juce::jmin (numChannels, channels);
             for (int i = 0; i < numSamples; ++i)
@@ -53,7 +53,7 @@ namespace tonkori::loudness
                 double sum = 0;
                 for (int ch = 0; ch < numChannels; ++ch)
                 {
-                    const float x = data[ch][i];
+                    const double x = (double) data[ch][i];
                     const double y = stage2[(size_t) ch].process (stage1[(size_t) ch].process (x));
                     sum += weights[(size_t) ch] * y * y;
                     peak = juce::jmax (peak, truePeakSample (ch, x));
@@ -80,7 +80,7 @@ namespace tonkori::loudness
         std::array<std::array<double, 64>, maxChannels> history {};   // ring of last taps
         std::array<int, maxChannels> histPos {};
 
-        float truePeakSample (int ch, float x) noexcept;
+        float truePeakSample (int ch, double x) noexcept;
     };
 
     class LoudnessStats

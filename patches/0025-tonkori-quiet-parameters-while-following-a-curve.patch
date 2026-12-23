@@ -1,0 +1,76 @@
+--- a/modules/tracktion_engine/model/automation/tracktion_AutomatableParameter.cpp
++++ b/modules/tracktion_engine/model/automation/tracktion_AutomatableParameter.cpp
+@@ -1419,11 +1419,15 @@
+ 
+         auto& ed = getEdit();
+ 
++        const bool quiet = isFollowingCurve && quietWhileFollowing.load (std::memory_order_relaxed);   // Tonkori (patch 0020)
++
+         if (isFollowingCurve)
+         {
+             ed.getParameterChangeHandler().parameterChanged (*this, true);
+ 
+-            if (attachedValue != nullptr)
++            if (quiet)
++                quietChangePending.store (true, std::memory_order_release);
++            else if (attachedValue != nullptr)
+                 attachedValue->triggerAsyncUpdate();
+         }
+         else
+@@ -1468,6 +1472,7 @@
+             }
+         }
+ 
++        if (! quiet)
+         {
+             SCOPED_REALTIME_CHECK
+             parameterChangedCaller.triggerAsyncUpdate();
+@@ -1475,6 +1480,21 @@
+     }
+ }
+ 
++bool AutomatableParameter::flushQuietChanges()
++{
++    TRACKTION_ASSERT_MESSAGE_THREAD
++
++    if (! quietChangePending.exchange (false, std::memory_order_acq_rel))
++        return false;
++
++    if (attachedValue != nullptr)
++        attachedValue->handleAsyncUpdate();         // its listeners hear of it through the state, as before
++    else
++        listeners.call (&Listener::currentValueChanged, *this);
++
++    return true;
++}
++
+ void AutomatableParameter::setParameter (float value, juce::NotificationType nt)
+ {
+     currentParameterValue = value;
+--- a/modules/tracktion_engine/model/automation/tracktion_AutomatableParameter.h
++++ b/modules/tracktion_engine/model/automation/tracktion_AutomatableParameter.h
+@@ -42,6 +42,16 @@
+     void attachToCurrentValue (juce::CachedValue<int>&);
+     void attachToCurrentValue (juce::CachedValue<bool>&);
+     void updateFromAttachedValue();
++
++    /** Tonkori (patch 0020): while this parameter follows its curve, its new value is not posted to the message thread
++        every block (the attached value's and the listeners' async updates: two posts from the audio thread per
++        parameter per block, each also a wake of the message thread's run loop on macOS). The change is marked instead,
++        and the owner hands it on with flushQuietChanges() from the message thread, at the interface's rate. */
++    void setQuietWhileFollowingCurve (bool quiet) noexcept      { quietWhileFollowing.store (quiet, std::memory_order_relaxed); }
++
++    /** Tonkori (patch 0020), message thread: a value marked while following the curve is written to the attached value
++        (whose listeners hear of it as before) or, with none, told to the listeners. True if there was one. */
++    bool flushQuietChanges();
+     void detachFromCurrentValue();
+ 
+     //==============================================================================
+@@ -252,6 +262,7 @@
+     struct AttachedIntValue;
+     struct AttachedBoolValue;
+     std::unique_ptr<AttachedValue> attachedValue;
++    std::atomic<bool> quietWhileFollowing { false }, quietChangePending { false };   // Tonkori (patch 0020)
+     juce::ListenerList<Listener> listeners;
+ 
+     SafeSelectable<Edit> editRef;

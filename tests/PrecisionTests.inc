@@ -9,6 +9,11 @@
 // own (the delay line, the binaural convolver) the test runs Tonkori's own code; where it can't (a meter's private
 // coefficients) it runs the same filter at the same size and then checks the class declares 64-bit storage.
 // docs/PRECISION.md has the audit table.
+//
+// Superseded in part, 16 Dec: the owner asked for "all 64 bit processing", "Whole engine, end to end". The buffers
+// between processors and every gain ramp are now 64-bit as well (group 193 proves it on the running engine). The two
+// checks below that once concluded "float stays" still measure what 32-bit would leave; their conclusion is now that
+// 64-bit replaced it.
 
 #include "../src/fx/dsp/Filters.h"
 #include "../src/immersive/Binaural.h"
@@ -157,7 +162,7 @@ namespace precisiontest
             Residue<float> r;
             for (auto v : x) r.add ((float) v, v);
             check (dbfs (r.worst) < -140.0, "Buffers between processors: a signal held in 32-bit float differs from exact by "
-                                            + juce::String (dbfs (r.worst), 1) + " dBFS, under -140: float buffers stay");
+                                            + juce::String (dbfs (r.worst), 1) + " dBFS (since 16 Dec the buffers are 64-bit: group 193)");
         }
 
         // ---- filter state and coefficients: a 20 Hz high-pass at 192 kHz ----
@@ -370,7 +375,7 @@ namespace precisiontest
                 const float g32 = 0.25f + 0.5f * (float) i / (float) n;
                 r.add (g32 * 0.9f, g * (long double) 0.9f);
             }
-            check (dbfs (r.worst) < -140.0, "A gain ramp in 32-bit float is off by " + juce::String (dbfs (r.worst), 1) + " dBFS: smoothing stays float");
+            check (dbfs (r.worst) < -140.0, "A gain ramp in 32-bit float is off by " + juce::String (dbfs (r.worst), 1) + " dBFS (since 16 Dec the ramps are 64-bit: group 193)");
         }
     }
 }

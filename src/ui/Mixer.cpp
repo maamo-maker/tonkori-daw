@@ -1,3 +1,4 @@
+#include "Motion.h"
 #include "Mixer.h"
 #include "AutomationMenu.h"
 #include "ui/ContextMenu.h"
@@ -6,6 +7,8 @@
 #include "../model/SoloModes.h"
 #include "../model/LinkGroups.h"
 #include "../model/ParamUndo.h"
+#include "../model/AutoModes.h"
+#include "../model/Bypass.h"
 #include "Theme.h"
 #include "PluginMenu.h"
 #include "Material.h"
@@ -115,7 +118,13 @@ private:
 class VuWindow : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    VuWindow() { setTooltip ("VU (the louder side). 0 VU is the reference level: View > Meter Scale > Reference Level"); }
+    VuWindow()
+    {
+        setTooltip ("VU (the louder side). 0 VU is the reference level: View > Meter Scale > Reference Level");
+        // Build 63: the needle moves on the display's own refresh, reading the VU's ballistics as the audio thread runs them
+        vblank = std::make_unique<juce::VBlankAttachment> (this, [this] { update(); });
+    }
+    std::unique_ptr<juce::VBlankAttachment> vblank;
 
     void setSource (std::shared_ptr<tm::MeterCore> c, MeterHub* h) { core = std::move (c); hub = h; }
 
@@ -315,8 +324,8 @@ public:
                     if (std::abs (knobs[k]->getValue() - rp->getValue()) > 1.0e-6)
                         knobs[k]->setValue (rp->getValue(), juce::dontSendNotification);
         in.setVisible (p != nullptr);
-        in.setToggleState (p != nullptr && p->isEnabled(), juce::dontSendNotification);
-        if (const bool on = p != nullptr && p->isEnabled(); on != shownOn) { shownOn = on; repaint(); }
+        in.setToggleState (p != nullptr && ! tonkori::bypass::isBypassed (*p), juce::dontSendNotification);
+        if (const bool on = p != nullptr && ! tonkori::bypass::isBypassed (*p); on != shownOn) { shownOn = on; repaint(); }
     }
 
     /** The module's height: its header, and with full its knobs. */
@@ -327,8 +336,7 @@ public:
     {
         if (auto* p = plugin())
         {
-            vs.edit.getUndoManager().beginNewTransaction ((p->isEnabled() ? "Switch out " : "Switch in ") + p->getName());
-            p->setEnabled (! p->isEnabled());
+            tonkori::bypass::toggle (*p);                             // Build 71: the switch the effect's window shares
             update();
         }
     }
@@ -455,7 +463,7 @@ private:
         if (p != nullptr)
         {
             m.addItem ("Open " + p->getName(), [pp = te::Plugin::Ptr (p)] { tonkori::ui::showPluginWindow (*pp); });
-            m.addItem (p->isEnabled() ? "Switch out" : "Switch in", [safe = juce::Component::SafePointer<ConsoleModule> (this)] { if (safe != nullptr) safe->toggleIn(); });
+            m.addItem (! tonkori::bypass::isBypassed (*p) ? "Switch out" : "Switch in", [safe = juce::Component::SafePointer<ConsoleModule> (this)] { if (safe != nullptr) safe->toggleIn(); });
             m.addSeparator();
         }
         juce::PopupMenu others;
@@ -487,6 +495,9 @@ class ChannelStrip : public juce::Component
 public:
     ChannelStrip (ViewState& v, te::AudioTrack* t, int idx, bool onDesk = false) : vs (v), deskMode (onDesk), track (t), index (idx)
     {
+        // Build 63: the fader follows the volume on the display's own refresh, with a little weight when automation or
+        // a remote moves it (about 60 ms, no overshoot); under your hand it is exact
+        faderFrame = std::make_unique<juce::VBlankAttachment> (this, [this] (double now) { stepFader (now); });
         name.setFont (font (11.5f, true));
         name.setJustificationType (juce::Justification::centred);
         name.setColour (juce::Label::textColourId, colours::text);
@@ -508,7 +519,11 @@ public:
             vs.edit.getUndoManager().beginNewTransaction ("Fader");
             if (auto* vp = volumePlugin()) faderGesture.begin (*vp->volParam);
         };
-        fader.onDragEnd = [this] { faderGesture.end (vs.edit.getUndoManager()); };
+        fader.onDragEnd = [this]
+        {
+            faderGesture.end (vs.edit.getUndoManager());
+            noteLane (volumePlugin() != nullptr ? volumePlugin()->volParam.get() : nullptr);
+        };
         fader.onValueChange = [this]
         {
             if (auto* vp = volumePlugin())
@@ -528,7 +543,11 @@ public:
             vs.edit.getUndoManager().beginNewTransaction ("Pan");
             if (auto* vp = volumePlugin()) panGesture.begin (*vp->panParam);
         };
-        pan.onDragEnd = [this] { panGesture.end (vs.edit.getUndoManager()); };
+        pan.onDragEnd = [this]
+        {
+            panGesture.end (vs.edit.getUndoManager());
+            noteLane (volumePlugin() != nullptr ? volumePlugin()->panParam.get() : nullptr);
+        };
         pan.onValueChange = [this]
         {
             if (auto* vp = volumePlugin())
@@ -672,7 +691,7 @@ public:
 
         if (auto* vp = volumePlugin())
         {
-            if (! fader.isMouseButtonDown()) fader.setValue (vp->getVolumeDb(), juce::dontSendNotification);
+            // the fader itself follows on its own frames (stepFader)
             if (! pan.isMouseButtonDown()) pan.setValue (vp->getPan(), juce::dontSendNotification);
             if (! db.isBeingEdited()) db.setText (vp->getVolumeDb() <= -95.0f ? juce::String ("-inf") : juce::String (vp->getVolumeDb(), 1), juce::dontSendNotification);
         }
@@ -693,7 +712,7 @@ public:
         {
             auto core = vs.meters ? vs.meters->coreFor (&ctx->masterLevels, true) : nullptr;
             meter.setSource (core, vs.meters);
-            if (vu) { vu->setSource (core, vs.meters); vu->update(); }
+            if (vu) vu->setSource (core, vs.meters);         // the needle moves on its own frames
         }
         if (const auto ink = colours::onFill (scribbleColour()); name.findColour (juce::Label::textColourId) != ink)
             name.setColour (juce::Label::textColourId, ink);
@@ -707,7 +726,7 @@ public:
             for (auto* sr : sendSliders) if (! sr->isDragging()) sr->repaint();
             output.setButtonText ("> " + tonkori::routing::currentDestination (*track));
         }
-        if (! deskMode) meter.update();
+        // the meter moves on its own frames (Build 63); on the desk, its meters have their own (Build 67)
         if (eqModule) eqModule->update();
         if (dynModule) dynModule->update();
         if (deskMode) updateDesk();
@@ -922,9 +941,23 @@ public:
         fader.setBounds (r);
     }
 
-    /** A long strip: its colour on top, the EQ and dynamics modules, inserts, sends and output, pan; then the long
-        fader with its meter and scale, the level, the name on its scribble strip, and M, S, R. The fader keeps its
-        length first; the modules show their knobs when there is room, their headers when not. */
+    /** How tall a long strip is with every part shown: the modules with their knobs, every insert and send row, the
+        output, pan, and the fader at its minimum length. The mixer makes its strips at least this tall and scrolls
+        when it is shorter (the owner, 14 Dec: the long channels expose their knobs, always). */
+    int longHeightNeeded() const
+    {
+        if (! console) return 0;
+        const int slotH = textRoom (18), rowH = textRoom (16), faderMin = 190;
+        const int bottomH = textRoom (22) + 4 + textRoom (20) + 4 + textRoom (16) + 2 + 4;
+        const int modules = eqModule->heightFor (true) + 7 + dynModule->heightFor (true) + 7;
+        const int rowsWanted = juce::jmax (insertRows, inserts.size()) + 1;
+        const int lowerH = (juce::jmax (sendRows, sendSliders.size()) + 1) * (rowH + 2) + 3 + rowH + 5;
+        return 10 + 6 + 7 + modules + 5 + rowsWanted * (slotH + 2) + lowerH + (38 + 4) + bottomH + faderMin;
+    }
+
+    /** A long strip: its colour on top, the EQ and dynamics modules with their knobs, inserts, sends and output, pan;
+        then the long fader with its meter and scale, the level, the name on its scribble strip, and M, S, R. The
+        modules always show their knobs; the mixer gives the strip the height it needs (longHeightNeeded). */
     void resizedLong()
     {
         auto r = getLocalBounds().reduced (6, 5);
@@ -935,8 +968,7 @@ public:
         const int bottomH = textRoom (22) + 4 + textRoom (20) + 4 + textRoom (16) + 2 + 4;
         int budget = r.getHeight() - bottomH - faderMin - (38 + 4);
         const int lowerH = (juce::jmax (sendRows, sendSliders.size()) + 1) * (rowH + 2) + 3 + rowH + 5;
-        const int fullModules = eqModule->heightFor (true) + dynModule->heightFor (true) + 14;
-        const bool full = budget - fullModules - (slotH + 2 + 5) >= 0;
+        const bool full = true;
         eqModule->setFull (full);
         dynModule->setFull (full);
         for (auto* m : { eqModule.get(), dynModule.get() })
@@ -1202,7 +1234,7 @@ private:
         model.route = track ? tonkori::routing::currentDestination (*track) : mainOutputName();
         model.routeIsSource = false;
         model.inserts.clear();
-        for (auto* p : currentPlugins()) model.inserts.push_back ({ slotName (*p), p->isEnabled() });
+        for (auto* p : currentPlugins()) model.inserts.push_back ({ slotName (*p), ! tonkori::bypass::isBypassed (*p) });
         if (auto* vp = volumePlugin())
         {
             if (! fader.isMouseButtonDown()) model.faderDb = vp->getVolumeDb();
@@ -1448,7 +1480,13 @@ void showSendMenu (int i)
         auto buses = tonkori::routing::buses (vs.edit);
         int id = 1;
         for (auto* b : buses)
-            if (b != track) m.addItem (id + tonkori::routing::busNumberOf (*b), b->getName(), tonkori::routing::findSend (*track, tonkori::routing::busNumberOf (*b)) == nullptr);
+            if (b != track)
+            {
+                // greyed when the bus's sound already reaches this track (it records the bus, say): a send would be a loop
+                const bool loop = tonkori::routing::feeds (*b, *track);
+                m.addItem (id + tonkori::routing::busNumberOf (*b), b->getName() + (loop ? " (it already reaches " + track->getName() + ")" : juce::String()),
+                           ! loop && tonkori::routing::findSend (*track, tonkori::routing::busNumberOf (*b)) == nullptr);
+            }
         if (! buses.isEmpty()) m.addSeparator();
         m.addItem (1000, "New bus + post-fader send");
         m.addItem (1001, "New bus + pre-fader send");
@@ -1497,6 +1535,42 @@ void showSendMenu (int i)
             safe->vs.edit.getUndoManager().beginNewTransaction ("Track output");
             tonkori::routing::setDestination (*safe->track, dests[(size_t) (r - 1)]);
         });
+    }
+
+    tonkori::ui::motion::Spring faderMotion;
+    std::unique_ptr<juce::VBlankAttachment> faderFrame;
+    double lastFaderFrame = 0.0;
+    bool faderMotionStarted = false;
+
+    void stepFader (double now)
+    {
+        const double dt = lastFaderFrame > 0.0 ? juce::jlimit (0.0, 0.1, now - lastFaderFrame) : 1.0 / 60.0;
+        lastFaderFrame = now;
+        auto* vp = volumePlugin();
+        if (vp == nullptr) return;
+        const double target = vp->getVolumeDb();
+        if (fader.isMouseButtonDown() || ! faderMotionStarted)
+        {
+            faderMotion.snap (target);
+            faderMotionStarted = true;
+        }
+        else
+        {
+            faderMotion.target = target;
+            faderMotion.omega = 97.0;      // 98 % in about 60 ms
+            faderMotion.zeta = 1.0;
+            faderMotion.step (dt);
+        }
+        if (! fader.isMouseButtonDown() && std::abs (fader.getValue() - faderMotion.value) > 0.001)
+            fader.setValue (faderMotion.value, juce::dontSendNotification);
+    }
+
+    /** A move made with the session stopped that the track's lane will take back on playback: the status bar says
+        so, and how to keep a fixed level (the owner, 14 Dec: "fader settings don't save"). */
+    void noteLane (te::AutomatableParameter* p)
+    {
+        if (p == nullptr || track == nullptr || gone() || ! vs.say || vs.edit.getTransport().isPlaying()) return;
+        if (const auto m = tonkori::automodes::followsLane (*track, *p); m.isNotEmpty()) vs.say (m);
     }
 
     te::VolumeAndPanPlugin* volumePlugin() const
@@ -1784,9 +1858,11 @@ public:
     {
         switch (o)
         {
+            // a band as it stands on screen: folded by hand, or for room where the window is short (Build 70: the menu
+            // showed a band folded for room as open, and choosing it folded it by hand, with nothing to see)
             case Option::foldTracks:  return tracksBand.folded;
-            case Option::foldBuses:   return busesBand.folded;
-            case Option::foldOutputs: return outputsBand.folded;
+            case Option::foldBuses:   return busesBand.folded || busesBand.autoFolded;
+            case Option::foldOutputs: return outputsBand.folded || outputsBand.autoFolded;
             case Option::wideStrips:  return props().getBoolValue ("tkDeskWide", false);
             case Option::foldInserts: return props().getBoolValue ("tkDeskFoldInserts", false);
             case Option::foldSends:   return props().getBoolValue ("tkDeskFoldSends", false);
@@ -1800,8 +1876,8 @@ public:
         switch (o)
         {
             case Option::foldTracks:  tracksBand.folded = on; props().setValue ("tkDeskFoldTracks", on); break;
-            case Option::foldBuses:   busesBand.folded = on; props().setValue ("tkDeskFoldBuses", on); break;
-            case Option::foldOutputs: outputsBand.folded = on; props().setValue ("tkDeskFoldOutputs", on); break;
+            case Option::foldBuses:   busesBand.folded = on; busesBand.forceOpen = false; props().setValue ("tkDeskFoldBuses", on); break;
+            case Option::foldOutputs: outputsBand.folded = on; outputsBand.forceOpen = false; props().setValue ("tkDeskFoldOutputs", on); break;
             case Option::wideStrips:  props().setValue ("tkDeskWide", on); break;
             case Option::foldInserts: props().setValue ("tkDeskFoldInserts", on); break;
             case Option::foldSends:   props().setValue ("tkDeskFoldSends", on); break;
@@ -1809,6 +1885,15 @@ public:
         }
         refreshSidebar();
         resized();
+        // a band opened by hand where the window is short opens, the column scrolling, as a band folded for room opens
+        // with its Fold button (Build 70: it folded for room again at once, so one click on Fold showed nothing and the
+        // menu could not open it at all)
+        if (! on && (o == Option::foldBuses || o == Option::foldOutputs))
+            if (auto& b = o == Option::foldBuses ? busesBand : outputsBand; b.autoFolded)
+            {
+                b.forceOpen = true;
+                resized();
+            }
     }
 
     int overSamples() const { return hub.overSamples; }
@@ -1883,7 +1968,22 @@ public:
             layoutSidebar();
         }
         bandsView.setBounds (r);
-        layoutBands (r.getWidth() - (bandsView.isVerticalScrollBarShown() ? 8 : 0), r.getHeight());
+        // the robot's room: the bands planned for a desk of that height, whatever the window gives (the column scrolls)
+        const int planHeight = robotRoom > 0 ? juce::jmax (1, robotRoom - (getHeight() - r.getHeight())) : r.getHeight();
+        layoutBands (r.getWidth() - (bandsView.isVerticalScrollBarShown() ? 8 : 0), planHeight);
+    }
+
+    void setRobotRoom (int pointsTall)
+    {
+        if (robotRoom == juce::jmax (0, pointsTall)) return;
+        robotRoom = juce::jmax (0, pointsTall);
+        if (! getLocalBounds().isEmpty()) resized();
+    }
+
+    void bandsAsTheyCome()
+    {
+        for (auto* b : { &tracksBand, &busesBand, &outputsBand }) b->forceOpen = false;
+        resized();
     }
 
     void paint (juce::Graphics& g) override
@@ -1939,15 +2039,17 @@ private:
                      wideBtn { "Wide", "mixer.wide" }, insertsBtn { "Fold inserts", "mixer.foldInserts" }, sendsBtn { "Fold sends", "mixer.foldSends" };
     std::vector<std::pair<juce::String, int>> sideLabels;
     int tracksBandSends = 0, busesBandSends = 0, ticks = 0;
+    int robotRoom = 0;                                   // Mixer::setDeskRoomForRobot
     juce::VBlankAttachment vblank { this, [this] { frame(); } };
 
     juce::PropertiesFile& props() const { return vs.edit.engine.getPropertyStorage().getPropertiesFile(); }
 
+    /** A band's Fold button: folded (by hand or for room), it opens, the column scrolling where the window is short;
+        open, it folds by hand. The menu's command does the same. */
     void toggleBandFold (DeskBand& b)
     {
-        if (b.autoFolded) { b.forceOpen = true; resized(); return; }          // folded for room: open it, and let the column scroll
-        b.forceOpen = false;
-        setOption (&b == &tracksBand ? Option::foldTracks : &b == &busesBand ? Option::foldBuses : Option::foldOutputs, ! b.folded);
+        const auto o = &b == &tracksBand ? Option::foldTracks : &b == &busesBand ? Option::foldBuses : Option::foldOutputs;
+        setOption (o, ! option (o));
     }
 
     void attachMeters()
@@ -2142,7 +2244,7 @@ Mixer::Mixer (ViewState& v) : vs (v), panLawKeeper (std::make_unique<tonkori::pa
     addBus.onClick = [this] { vs.edit.getUndoManager().beginNewTransaction ("New bus"); tonkori::routing::createBus (vs.edit); };
     addAndMakeVisible (addBus);
     viewport.setViewedComponent (&strips, false);
-    viewport.setScrollBarsShown (false, true);
+    viewport.setScrollBarsShown (true, true);             // up and down too: long strips keep their full height
     viewport.setScrollBarThickness (8);
     addAndMakeVisible (viewport);
     rebuild();
@@ -2154,6 +2256,8 @@ void Mixer::setDeskOption (int o, bool on)        { if (deskView != nullptr) des
 int Mixer::deskOverSamples() const                { return deskView != nullptr ? deskView->overSamples() : 3; }
 void Mixer::setDeskOverSamples (int n)            { if (deskView != nullptr) deskView->setOverSamples (n); }
 juce::Component* Mixer::deskComponent() const     { return deskView.get(); }
+void Mixer::setDeskRoomForRobot (int h)            { deskRoomForRobot = juce::jmax (0, h); if (deskView != nullptr) deskView->setRobotRoom (deskRoomForRobot); }
+void Mixer::deskBandsAsTheyCome()                  { if (deskView != nullptr) deskView->bandsAsTheyCome(); }
 
 Mixer::~Mixer() = default;
 
@@ -2207,7 +2311,7 @@ void Mixer::rebuild()
         shown = tonkori::groups::mixerTracks (vs.edit);
         viewport.setVisible (false);
         addBus.setVisible (false);
-        if (deskView == nullptr) { deskView = std::make_unique<DeskLayout> (vs); addAndMakeVisible (*deskView); }
+        if (deskView == nullptr) { deskView = std::make_unique<DeskLayout> (vs); deskView->setRobotRoom (deskRoomForRobot); addAndMakeVisible (*deskView); }
         else deskView->rebuild();
         resized();
         repaint();
@@ -2220,11 +2324,18 @@ void Mixer::rebuild()
     shown = tonkori::groups::mixerTracks (vs.edit);       // a folded group shows its own strip only; basic folders none
     shownConsole = vs.consoleView;
     if (vs.consoleView)
-        for (auto* t : shown) console::preload (*t);              // a track added in the console view gets its modules (in the step that added it)
+        for (auto* t : shown)
+            if (! vs.tracksAsOpened.contains (t->itemID))        // a session just opened is left as it was saved (run 177)
+                console::preload (*t);                              // a track added in the console view gets its modules (in the step that added it)
     for (int i = 0; i < shown.size(); ++i)
     {
         strips.addAndMakeVisible (channelStrips.add (new ChannelStrip (vs, shown[i], i)));
         channelStrips.getLast()->tagForRobot();
+    }
+    {
+        int ins = 0, sends = 0;                                    // the rows line up across strips from the start
+        for (auto* st : channelStrips) { ins = juce::jmax (ins, st->numInserts()); sends = juce::jmax (sends, st->numSends()); }
+        for (auto* st : channelStrips) st->setRows (ins, sends);
     }
 
     if (master == nullptr)
@@ -2240,7 +2351,7 @@ void Mixer::resized()
 {
     if (deskView != nullptr)
     {
-        // View > Text Size grows the whole desk: drawn larger, laid out in the same points
+        // Window > Text Size grows the whole desk: drawn larger, laid out in the same points
         shownGrowth = tonkori::ui::desk::growth();
         deskView->setTransform (juce::AffineTransform::scale (shownGrowth));
         deskView->setBounds (0, 0, (int) std::ceil ((float) getWidth() / shownGrowth), (int) std::ceil ((float) getHeight() / shownGrowth));
@@ -2253,9 +2364,28 @@ void Mixer::resized()
     addBus.setBounds (column.withSizeKeepingCentre (48, 22).withY (6));
     badge = column.withTrimmedTop (40).withTrimmedBottom (14).removeFromBottom (juce::jmin (112, column.getHeight() - 60)).reduced (5, 0);
     viewport.setBounds (r);
-    strips.setSize (juce::jmax (r.getWidth(), channelStrips.size() * stripW), r.getHeight() - (channelStrips.size() * stripW > r.getWidth() ? 8 : 0));
+    // long strips are as tall as their knobs need; when the mixer is shorter, they scroll up and down as well as across
+    shownLongHeight = vs.consoleView ? longestStrip() : 0;
+    const int bar = viewport.getScrollBarThickness();
+    const bool across = channelStrips.size() * stripW > r.getWidth() - (shownLongHeight > r.getHeight() ? bar : 0);
+    const int room = r.getHeight() - (across ? bar : 0);
+    const bool upDown = shownLongHeight > room;
+    strips.setSize (juce::jmax (r.getWidth() - (upDown ? bar : 0), channelStrips.size() * stripW), juce::jmax (room, shownLongHeight));
     for (int i = 0; i < channelStrips.size(); ++i)
         channelStrips[i]->setBounds (i * stripW, 0, stripW, strips.getHeight());
+}
+
+int Mixer::longestStrip() const
+{
+    int h = 0;
+    for (auto* s : channelStrips) h = juce::jmax (h, s->longHeightNeeded());
+    return h;
+}
+
+int Mixer::consoleHeightNeeded() const
+{
+    // the strips, the trimmed top line and a scroll bar's room across
+    return longestStrip() + 1 + viewport.getScrollBarThickness();
 }
 
 void Mixer::timerCallback()
@@ -2278,6 +2408,7 @@ void Mixer::timerCallback()
     int ins = 0, sends = 0;
     for (auto* s : channelStrips) { ins = juce::jmax (ins, s->numInserts()); sends = juce::jmax (sends, s->numSends()); }
     for (auto* s : channelStrips) s->setRows (ins, sends);
+    if (vs.consoleView && longestStrip() != shownLongHeight) resized();      // a row added or the text size changed
 }
 
 bool chooseForModule (juce::Component& module, const juce::String& processorId)

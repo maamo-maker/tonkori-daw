@@ -140,7 +140,7 @@ void MainComponent::exportDdp()
 {
     cdl::Mapped m;
     if (! checkCdLayout ("Export DDP", m)) return;
-    auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
+    auto start = dialogFolder (true);
     start.createDirectory();
     chooser = makeChooser ("Export DDP: name the folder for the fileset", start.getChildFile (exportName() + " DDP"), "");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles,
@@ -236,7 +236,7 @@ void MainComponent::exportCdWav()
 {
     cdl::Mapped m;
     if (! checkCdLayout ("Export WAV + cue", m)) return;
-    auto start = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
+    auto start = dialogFolder (true);
     start.createDirectory();
     chooser = makeChooser ("Export the CD image (16-bit WAV and cue sheet)", start.getChildFile (exportName() + ".wav"), "*.wav");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::warnAboutOverwriting,
@@ -262,7 +262,7 @@ void MainComponent::exportCdWav()
 void MainComponent::verifyDdp()
 {
     chooser = makeChooser ("Verify a DDP fileset: choose its folder (or its DDPMS file)",
-                                                   getSessionsFolder().getParentDirectory().getChildFile ("Exports"), "");
+                                                   dialogFolder (true), "");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
     {
@@ -292,7 +292,7 @@ void MainComponent::importDdp()
 {
     if (edit == nullptr) return;
     chooser = makeChooser ("Import a DDP fileset: choose its folder (or its DDPMS file)",
-                                                   getSessionsFolder().getParentDirectory().getChildFile ("Exports"), "");
+                                                   dialogFolder (true), "");
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories | juce::FileBrowserComponent::canSelectFiles,
                           [this] (const juce::FileChooser& fc)
     {
@@ -432,7 +432,7 @@ void MainComponent::burnCd()
         }
 
         chooser = makeChooser ("Burn a DDP fileset: choose its folder (or its DDPMS file)",
-                                                       getSessionsFolder().getParentDirectory().getChildFile ("Exports"), "");
+                                                       dialogFolder (true), "");
         chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories | juce::FileBrowserComponent::canSelectFiles,
                               [this, finished] (const juce::FileChooser& fc)
         {

@@ -81,7 +81,7 @@ namespace tonkori::savepoint
         change, and what a save or an autosave writes (each plug-in's stored state, where its window sits). */
     struct Watch : private juce::ValueTree::Listener
     {
-        explicit Watch (te::Edit& e) : edit (e) { edit.state.addListener (this); }
+        explicit Watch (te::Edit& e) : edit (e) { learn (edit.state); edit.state.addListener (this); }
         ~Watch() override { edit.state.removeListener (this); }
 
         /** Hold one while saving or autosaving. */
@@ -107,15 +107,59 @@ namespace tonkori::savepoint
             if (quiet == 0 && ! edit.isLoading() && ! inTransport (v)) edit.markAsChanged();
         }
 
+        /** Tracktion tells some properties changed when they did not: a MIDI clip's mute after every tempo update (so
+            the MIDI editor redraws), a track's height after a freeze. Their values are kept here to tell the two apart. */
+        std::map<juce::uint64, juce::var> midiMute, trackHeight;
+
+        static juce::uint64 idOf (const juce::ValueTree& v) { return te::EditItemID::fromID (v).getRawID(); }
+
+        std::map<juce::uint64, juce::var>* resent (const juce::ValueTree& v, const juce::Identifier& id)
+        {
+            if (id == te::IDs::mute && v.hasType (te::IDs::MIDICLIP)) return &midiMute;
+            if (id == te::IDs::height && v.hasType (te::IDs::TRACK)) return &trackHeight;
+            return nullptr;
+        }
+
+        void learn (const juce::ValueTree& v)
+        {
+            if (v.hasType (te::IDs::MIDICLIP)) midiMute[idOf (v)] = v[te::IDs::mute];
+            if (v.hasType (te::IDs::TRACK)) trackHeight[idOf (v)] = v[te::IDs::height];
+            for (const auto& c : v) learn (c);
+        }
+
+        /** True when the property holds what it held: told again, not changed. */
+        bool unchanged (const juce::ValueTree& v, const juce::Identifier& id)
+        {
+            auto* known = resent (v, id);
+            if (known == nullptr) return false;
+            const auto key = idOf (v);
+            const auto now = v[id];
+            if (auto it = known->find (key); it != known->end() && it->second == now) return true;
+            (*known)[key] = now;
+            return false;
+        }
+
         void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& id) override
         {
             static const juce::Identifier clock ("lastSignificantChange"), stateBlob ("state");
             if (id == clock) return;
+            if (unchanged (v, id)) return;
             if (id == te::IDs::windowX || id == te::IDs::windowY || id == te::IDs::windowPos) return;
             if (id == stateBlob && v.hasType (te::IDs::PLUGIN)) return;
+            if (v.hasType (te::IDs::PLUGIN) && followsItsCurve (v, id)) return;
             touched (v);
         }
-        void valueTreeChildAdded (juce::ValueTree& p, juce::ValueTree&) override          { touched (p); }
+
+        /** A parameter that follows its automation writes its value into the session as the session plays (a fader's
+            volume, a pan): playing, not an edit. What it saves is its curve, and a change to that counts. */
+        bool followsItsCurve (const juce::ValueTree& v, const juce::Identifier& id) const
+        {
+            if (auto p = edit.getPluginCache().getPluginFor (v))
+                if (auto param = p->getAutomatableParameterByID (id.toString()))
+                    return param->isAutomationActive();
+            return false;
+        }
+        void valueTreeChildAdded (juce::ValueTree& p, juce::ValueTree& c) override        { learn (c); touched (p); }
         void valueTreeChildRemoved (juce::ValueTree& p, juce::ValueTree&, int) override   { touched (p); }
         void valueTreeChildOrderChanged (juce::ValueTree& p, int, int) override           { touched (p); }
     };
