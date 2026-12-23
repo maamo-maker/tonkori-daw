@@ -3,6 +3,8 @@
 #include "LlmService.h"
 #include "../ai/AiCore.h"
 #include "library/Librarian.h"
+#include "LlmBeginning.h"
+#include "ToolCheck.h"
 
 /*  Tonkori LLM answers in Local (docs/prompts/TONKORI-LLM.md, items 2 and 3).
 
@@ -17,7 +19,7 @@
 namespace tonkori::llm
 {
     /** Its instructions: not the ones written for Claude. The second part goes with the tools, when a session is open. */
-    juce::String instructions (bool sessionOpen);
+    juce::String instructions (bool sessionOpen, bool acting = false);
 
     /** Under every answer that came neither from the session nor from the library; and beside what the library does not have. */
     inline constexpr const char* notChecked = "from memory, not checked";
@@ -26,8 +28,8 @@ namespace tonkori::llm
         result never without its call); then, if one exchange alone is too long, its longest tool results are shortened. */
     juce::var fitConversation (const juce::var& messages, int limit, const std::function<int (const juce::var&)>& count);
 
-    /** The Assistant's request as the engine takes it. */
-    juce::var requestForEngine (const juce::String& assistantBody, const Model&, bool sessionOpen);
+    /** The Assistant's request as the engine takes it. `acting`: the tools that change go with it. */
+    juce::var requestForEngine (const juce::String& assistantBody, const Model&, bool sessionOpen, bool acting = false);
 
     /** The engine's stream as the Assistant's reader takes it: whole events only, without the thinking. It notices what
         the conversation would say in Claude's name, so that it can be said in plain words. */
@@ -38,6 +40,16 @@ namespace tonkori::llm
         std::function<void()> thinking;                              // it has begun to think
         juce::String stop, error;                                    // the stop reason; an error inside the stream
         bool finished = false, words = false;
+
+        /** What is wrong with a call, by its tool's schema; empty: nothing. With it, calls are held back until the message is whole:
+            all of them go on together, or none does. */
+        std::function<juce::String (const juce::String& tool, const juce::var& input)> wrongWith;
+        struct Call { juce::String id, name, wrong; juce::var input; };
+        std::vector<Call> calls;                                     // this message's
+        juce::String said;                                           // and its words
+        bool anyWrong() const { for (auto& c : calls) if (c.wrong.isNotEmpty()) return true; return false; }
+        /** The same message goes on in a second answer of the engine's: its blocks are numbered after those already passed. */
+        void goOn();
         double tokensPerSecond = 0;
         int tokens = 0;
 
@@ -45,6 +57,11 @@ namespace tonkori::llm
     private:
         std::string held;
         std::set<int> hidden;                                        // the blocks that are thinking
+        std::map<int, juce::String> written;                         // a call's input, as it comes
+        std::map<int, size_t> callAt;
+        juce::String kept;                                           // the events of the calls, held back
+        int shift = 0, highest = -1;
+        bool again = false;
         void event (const juce::String&);
     };
 
@@ -60,6 +77,11 @@ namespace tonkori::llm
             Say status;                                              // what it is doing while nothing is said yet; empty: nothing
             std::function<void (const juce::String&)> log;
             Cancelled cancelled;
+            // with these, and the setting, it may change the session: always a plan first, whatever the Assistant's own setting says
+            std::function<bool()> mayChange;
+            std::function<bool (const juce::StringArray& plan)> approve;
+            std::function<void (const juce::StringArray& plan)> beginChanges;
+            std::function<void()> endChanges;
         };
         struct Outcome
         {
@@ -67,6 +89,9 @@ namespace tonkori::llm
             juce::String who;                                        // the model that answered, as shown
             bool answered = false;                                   // words were said
             bool fromSession = false;                                // the session's tools were read for it
+            int changed = 0;                                         // changes carried out
+            int handedBack = 0;                                      // calls that did not fit their tool, or named what is not there
+            Beginning::Done beginning;                               // what was done for a fast first word
             juce::String answer;                                     // its words
             Looked looked;                                           // what was looked for, and what it was given
             std::vector<facts::Mark> marks;                          // the names, dates and numbers in it that no source has
@@ -76,7 +101,7 @@ namespace tonkori::llm
             int tokens = 0;
         };
 
-        /** Only the tools that read are kept: Local changes nothing. With a library, an answer looks first. */
+        /** The tools that change are handed to the model only while Host::mayChange says so. With a library, an answer looks first. */
         Local (std::shared_ptr<Service>, std::vector<ai::Tool>, Host, std::shared_ptr<Librarian> = {});
 
         /** Asks, and blocks until it is answered (a worker thread's work). `longer`: by Deep if it can be had, and thought about. */
@@ -94,6 +119,13 @@ namespace tonkori::llm
         std::shared_ptr<Service> service;
         Host host;
         std::unique_ptr<ai::Conversation> talk;
+        std::vector<ai::Tool> tools;
+        bool acting = false;                                         // the conversation has the tools that change
+        bool giveUp = false;                                         // a second miss: the exchange ends
+        juce::String inPlace;                                        // what the engine's first place holds: the beginning's file, by name
+        int loadSeen = -1;
+        void makeTalk (bool withChanges);
+        juce::String missed (const juce::String& why);
         const Model* model = nullptr;                                // the one answering, during ask()
         Outcome now;
         std::shared_ptr<Librarian> library;
@@ -107,7 +139,7 @@ namespace tonkori::llm
         juce::String saidBefore() const;
 
         ai::Response send (const ai::Request&, const Cancelled&);
-        bool stopped() const { return service->isClosing() || (host.cancelled && host.cancelled()); }
+        bool stopped() const { return giveUp || service->isClosing() || (host.cancelled && host.cancelled()); }
         JUCE_DECLARE_NON_COPYABLE (Local)
     };
 }

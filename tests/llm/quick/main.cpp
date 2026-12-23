@@ -12,6 +12,7 @@ static void check (bool ok, const juce::String& what)
 
 #include "LlmHelperTests.inc"
 #include "LlmLocalTests.inc"
+#include "LlmActTests.inc"
 #include "GateTests.inc"
 #include "LibraryTests.inc"
 
@@ -36,6 +37,11 @@ int main (int argc, char* argv[])
     if (wanted ("215")) {
     std::cout << "[215] answers in Local, the models, the session first, Check This Mac" << std::endl;
     llmtest::localTests (dir);
+    }
+    if (wanted ("217")) {
+    std::cout << "[217] Acting: a plan first, calls held to their schemas, a fast first answer" << std::endl;
+    llmtest::actTests (dir);
+    llmtest::actEngineTests (dir);
     }
     if (wanted ("216")) {
     std::cout << "[216] Unplugged: one gate, the switch, downloads that resume" << std::endl;

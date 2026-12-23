@@ -152,6 +152,10 @@ namespace tonkori::llm
         Helper& helper() noexcept { return process; }
         EngineFacts engineFacts() const { const juce::ScopedLock sl (lock); return facts; }
         juce::String lastUnloaded() const { const juce::ScopedLock sl (lock); return whyUnloaded; }
+        /** Where the state of having read the instructions is kept (LlmBeginning.h); on this Mac's own disk. */
+        juce::File beginnings() const { return hooks.localFolder.getChildFile ("beginnings"); }
+        /** Counts the times the engine was started: what it held before is gone. */
+        int timesLoaded() const noexcept { return loads.load(); }
         juce::StringArray engineArguments (const Model&, const juce::File&, bool readOnce) const;
 
         /** While one of these lives, the helper is answering: it is not unloaded under it. */
@@ -181,7 +185,7 @@ namespace tonkori::llm
         juce::String loadedId, whyUnloaded;
         EngineFacts facts;
         bool loadedOnce = false;                                 // from a slow drive: not unloaded for being idle
-        std::atomic<int> answering { 0 };
+        std::atomic<int> answering { 0 }, loads { 0 };
         std::atomic<juce::uint32> lastUsed { 0 };
         std::atomic<bool> closing { false }, copiesWanted { false };
         std::map<juce::String, std::pair<juce::String, double>> copies;   // by model: words, and how far

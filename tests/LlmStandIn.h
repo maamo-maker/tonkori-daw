@@ -114,6 +114,30 @@ namespace llmstandin
                 if (h.path == "/health") reply (fd, loading ? 503 : 200, loading ? "{\"error\":{\"code\":503,\"message\":\"Loading model\",\"type\":\"unavailable_error\"}}" : "{\"status\":\"ok\"}");
                 else if (loading) reply (fd, 503, "{\"error\":{\"code\":503,\"message\":\"Loading model\",\"type\":\"unavailable_error\"}}");
                 else if (h.path == "/slots") reply (fd, 200, "[]");
+                else if ((bool) script.getProperty ("places", false) && (h.path == "/apply-template" || h.path == "/tokenize" || h.path == "/completion" || h.path.startsWith ("/slots/") || h.path == "/v1/messages/count_tokens"))
+                {
+                    // enough of an engine for a saved beginning: a word is a token; what was done is written to places.txt
+                    const auto b = juce::JSON::parse (h.body);
+                    auto written = [] (const juce::var& v, bool anthropic)
+                    {
+                        juce::String s = anthropic ? v["system"].toString() : v["messages"][0]["content"].toString();
+                        if (auto* tools = v["tools"].getArray()) for (auto& t : *tools) s << " " << (anthropic ? t["name"] : t["function"]["name"]).toString() << " " << (anthropic ? t["description"] : t["function"]["description"]).toString();
+                        return s + " user: " + v["messages"][anthropic ? 0 : 1]["content"].toString();
+                    };
+                    auto count = [] (const juce::String& s) { return juce::StringArray::fromTokens (s, " ", {}); };
+                    juce::String what;
+                    if (h.path == "/apply-template") reply (fd, 200, juce::JSON::toString (juce::var (new juce::DynamicObject()), true).replace ("{}", "{\"prompt\":" + juce::JSON::toString (juce::var (written (b, false)), true) + "}"));
+                    else if (h.path == "/tokenize") { juce::Array<juce::var> n; for (auto& w : count (b["content"].toString())) n.add (std::abs (w.hashCode()) % 100000); reply (fd, 200, "{\"tokens\":" + juce::JSON::toString (juce::var (n), true) + "}"); }
+                    else if (h.path == "/v1/messages/count_tokens") reply (fd, 200, "{\"input_tokens\":" + juce::String (count (written (b, true)).size()) + "}");
+                    else if (h.path == "/completion") { what = "read " + juce::String (b["prompt"].size()) + " into " + b["id_slot"].toString(); reply (fd, 200, "{}"); }
+                    else
+                    {
+                        const auto f = juce::File (args[args.indexOf ("--slot-save-path") + 1]).getChildFile (b["filename"].toString());
+                        if (h.path.contains ("save")) { f.replaceWithText ("state"); what = "saved"; reply (fd, 200, "{\"n_saved\":1}"); }
+                        else { const bool good = f.loadFileAsString() == "state"; what = good ? "given back" : "refused"; reply (fd, good ? 200 : 400, good ? "{\"n_restored\":900}" : "{}"); }
+                    }
+                    if (what.isNotEmpty()) scriptFile.getSiblingFile ("places.txt").appendText (what + "\n");
+                }
                 else if (h.path == "/v1/messages/count_tokens") reply (fd, 200, "{\"input_tokens\":" + juce::String (h.body.length() / 4) + "}");
                 else if (h.path == "/v1/chat/completions")            // the searches, held to a form: a list of their own, "plans"
                 {

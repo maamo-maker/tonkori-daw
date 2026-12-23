@@ -109,6 +109,7 @@ set(TONKORI_ENGINE_SOURCES
     src/llm/LlmService.cpp
     src/llm/LlmLocal.cpp
     src/llm/LlmCheck.cpp
+    src/llm/LlmBeginning.cpp
     src/llm/library/Reader.cpp
     src/llm/library/Reading.cpp
     src/llm/library/Shelves.cpp

@@ -302,6 +302,7 @@ namespace tonkori::llm
         a.addArray ({ "--model", f.getFullPathName(), "--alias", "tonkori-llm", "--ctx-size", juce::String (m.context + searchesRoom), "--parallel", "2" });
         a.addArray ({ "--threads", threads, "--threads-batch", threads, "--threads-http", "4", "--prio", "-1" });
         a.addArray ({ "--n-gpu-layers", "999", "--batch-size", "1024", "--ubatch-size", "512", "--cache-ram", "512", "--sse-ping-interval", "-1", "--verbosity", "4" });      // no pings: silence must be silence
+        if (beginnings().createDirectory()) a.addArray ({ "--slot-save-path", beginnings().getFullPathName() });
         // from a drive: held in memory once read, so that nothing goes back to that drive while the session plays from it
         a.addArray ({ "--load-mode", readOnce ? "mmap+mlock" : "mmap" });
         if (m.thinking == "low") a.addArray ({ "--reasoning", "on", "--reasoning-effort", "low", "--reasoning-budget", "2048" });
@@ -403,6 +404,7 @@ namespace tonkori::llm
                 facts.loadSeconds = (juce::Time::getMillisecondCounterHiRes() - began) / 1000.0;
                 loadedId = m.id;
                 loadedOnce = slow;
+                ++loads;
                 whyUnloaded = {};
             }
             touch();

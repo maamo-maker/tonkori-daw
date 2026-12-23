@@ -56,7 +56,7 @@ namespace
         static const char* const known[] {
             "--model", "--alias", "--host", "--ctx-size", "--parallel", "--threads", "--threads-batch", "--threads-http", "--prio",
             "--n-gpu-layers", "--batch-size", "--ubatch-size", "--reasoning", "--reasoning-effort", "--reasoning-budget", "--cache-ram",
-            "--load-mode", "--verbosity", "--seed", "--sse-ping-interval" };
+            "--load-mode", "--verbosity", "--seed", "--sse-ping-interval", "--slot-save-path" };
         for (auto* k : known) if (s == k) return true;
         return false;
     }
