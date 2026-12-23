@@ -30,7 +30,9 @@ jobs:
     # app and attaches it to the run; the robots run on that same app in a job of their own (below), with their own
     # time, so a compile that the cache cannot help (a header nearly everything includes) still leaves room for both
     name: self-tests
-    runs-on: macos-15
+    # macOS 26 (Apple silicon): on 22 Dec macos-15 found no Mac for five tries of main's run 341
+    # ("not acquired by Runner", capacity). The app is still built for macOS 13.0 and later
+    runs-on: macos-26
     timeout-minutes: 150
     outputs:
       tk_build: ${{ steps.num.outputs.tk_build }}
@@ -243,7 +245,9 @@ jobs:
     # its own time. Reported in robot.txt (attached to the run, and to the release on main); not yet a gate.
     name: robots
     needs: build
-    runs-on: macos-15
+    # macOS 26 (Apple silicon): on 22 Dec macos-15 found no Mac for five tries of main's run 341
+    # ("not acquired by Runner", capacity). The app is still built for macOS 13.0 and later
+    runs-on: macos-26
     timeout-minutes: 150
     env:
       TK_BUILD: ${{ needs.build.outputs.tk_build }}
@@ -271,6 +275,12 @@ jobs:
         continue-on-error: true
         run: bash scripts/fetch-models.sh speech
 
+      - name: The files the robots read from the source tree (whisper.cpp's JFK sample, LibAAF's test AAFs)
+        # this job has no libs/: without these the speech steps found no transcript and the AAF imports had nothing to
+        # import (main's runs 310 to 332). A robot step that needs one fails if it is missing, so this may fail softly
+        continue-on-error: true
+        run: bash scripts/fetch-fixtures.sh
+
       - name: The app this run built and packaged
         uses: actions/download-artifact@v4
         with:
@@ -293,7 +303,7 @@ jobs:
       - name: Robot tests on this Mac (every File menu function; every menu command and the mixer while playing; 3 minutes of random editing while playing; a plug-in in a process of its own, the app as its helper; the File menu again with freed memory scribbled)
         # Reported in robot.txt on the release; not yet a gate (first runs on the build Mac).
         continue-on-error: true
-        timeout-minutes: 60
+        timeout-minutes: 75                                     # the robots' own limits below add up to under 75 minutes of real runs
         run: |
           APP="$RUNNER_TEMP/app/Tonkori DAW.app"                # the app the self-tests job built and packaged
           BIN="$APP/Contents/MacOS/Tonkori DAW"
@@ -316,7 +326,9 @@ jobs:
           }
           set +e
           run_robot fm 480 --robot filemenu dir="$RUNNER_TEMP/robot-fm"; FM=$?
-          run_robot menus 1200 --robot menus dir="$RUNNER_TEMP/robot-menus"; MN=$?
+          # 30 minutes: run 316 stopped it at 1,220 s, at step 1,437 of 1,463, with no report (it was 907 s in run 285;
+          # Freeze's 200 freezes and unfreezes while playing and the steps merged since then came in)
+          run_robot menus 1800 --robot menus dir="$RUNNER_TEMP/robot-menus"; MN=$?
           run_robot chaos 540 --robot chaos seconds=180 seed=${{ github.run_number }} dir="$RUNNER_TEMP/robot-chaos"; CH=$?
           # The build machine is a virtual Mac, and its GPU driver (Apple's paravirtual Metal) has aborted the chaos robot
           # while the window drew (runs 153 and 193): not Tonkori's code, but it stopped the three minutes of random editing

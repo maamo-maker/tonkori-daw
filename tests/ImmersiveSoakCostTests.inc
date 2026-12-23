@@ -287,8 +287,20 @@ namespace immersivesoakcosttest
                 audio.join();
                 const double wall = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
                 const int during = count.calls;
-                mm->runDispatchLoopUntil (150);
-                const float now = obj->xParam->getCurrentValue(), stored = (float) obj->state.getProperty ("x");
+                // the last value arrives with the interface's next tick (30 a second). On a loaded build machine the message
+                // thread runs late (#79's run 50805489360: 16 ticks in the second, and a fixed 150 ms wait looked before the
+                // tick came), so the value is given up to 2 s to arrive, looked for every 10 ms, and the wait is reported; a
+                // value that never arrives still fails
+                float now = obj->xParam->getCurrentValue(), stored = (float) obj->state.getProperty ("x");
+                double waited = 0.0;
+                const double w0 = juce::Time::getMillisecondCounterHiRes();
+                while (std::abs (now - stored) >= 1.0e-6f && waited < 2000.0)
+                {
+                    mm->runDispatchLoopUntil (10);
+                    now = obj->xParam->getCurrentValue();
+                    stored = (float) obj->state.getProperty ("x");
+                    waited = juce::Time::getMillisecondCounterHiRes() - w0;
+                }
                 obj->xParam->removeListener (&count);
                 const int allowed = blocks / 10;                // the interface's rate (30 a second), well under once a block
                                                                 // (75 in the second; JUCE may run a due timer twice in a headless loop)
@@ -297,8 +309,9 @@ namespace immersivesoakcosttest
                 check (during > 0 && during <= allowed, "Immersive object cost: a playing lane's value reaches the message thread at the interface's rate, "
                                                        "not every block (" + juce::String (during) + " times in " + juce::String (blocks)
                                                        + " blocks; a tenth of them at most)");
+                std::cout << "        its last value reached the parameter's state " << juce::String (waited, 0) << " ms after the lane stopped" << std::endl;
                 check (std::abs (now - stored) < 1.0e-6f, "Immersive object cost: the lane's last value arrives in the parameter's state (parameter "
-                                                         + juce::String (now, 6) + ", state " + juce::String (stored, 6) + ")");
+                                                         + juce::String (now, 6) + ", state " + juce::String (stored, 6) + ", within 2 s of the lane stopping)");
             }
         }
 
@@ -419,7 +432,14 @@ namespace immersivesoakcosttest
                     const auto t0 = juce::Time::getHighResolutionTicks();
                     hosted.processBlock (buf, midi);
                     times.push_back (juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0));
-                    if (out != nullptr) out->insert (out->end(), buf.getReadPointer (0), buf.getReadPointer (0) + 64);
+                    if (out != nullptr)
+                    {
+                        out->insert (out->end(), buf.getReadPointer (0), buf.getReadPointer (0) + 64);
+                        // a capture, not a timing: let the file cache's thread keep up with this unpaced playback now
+                        // and then, so fewer of its reads miss (outside the timed call, so no timing changes). Paced at the
+                        // device's rate instead (PR #80's run 339), it still missed twice on the build Mac: pacing is not it
+                        if (k % 16 == 15) juce::Thread::sleep (1);
+                    }
                 }
                 transport.stop (false, false);
                 mm->runDispatchLoopUntil (20);
@@ -451,7 +471,9 @@ namespace immersivesoakcosttest
             // than real time, and on the 3-core runner the cache's thread can fall behind: run 151, one block of 6,400)
             // plays the clip as silence after a 40-sample fade. That is the file cache, not the copy or the interpolator,
             // so such a block (a run of 16 or more exact zeros, which the noise never has) is left out in both captures,
-            // with the block after it (whose interpolation starts from that silence), and counted.
+            // with the block after it (whose interpolation starts from that silence) and the block before it (the
+            // interpolator reads ahead of what it plays, and the fade into the silence can begin there: #55's run 313
+            // missed at copy block 1 and differed only at copy block 0), and counted.
             auto missed = [] (const std::vector<float>& v)
             {
                 std::vector<bool> m (v.size() / 64 + 2, false);
@@ -459,7 +481,7 @@ namespace immersivesoakcosttest
                 {
                     int run = 0, longest = 0;
                     for (size_t i = b * 64; i < b * 64 + 64; ++i) { run = v[i] == 0.0f ? run + 1 : 0; longest = std::max (longest, run); }
-                    if (longest >= 16) { m[b] = true; m[b + 1] = true; }
+                    if (longest >= 16) { m[b] = true; m[b + 1] = true; if (b > 0) m[b - 1] = true; }
                 }
                 return m;
             };
@@ -485,11 +507,54 @@ namespace immersivesoakcosttest
                         if (where.size() < 4) where.addIfNotAlreadyThere ("copy block " + juce::String ((int) (i / 64)) + ", interpolated block " + juce::String ((int) (k / 64)));
                     }
                 }
+            // What follows the first difference (main's run 50830536237 and PR #80's run 339 differed from three blocks after
+            // a miss to the end, through later loop wraps, which a miss alone cannot do: the block after a miss reads the
+            // file afresh). Where the copy's samples two blocks on are found in the interpolated capture, and elsewhere in
+            // the copy (one loop away is the loop repeating), with both blocks' peaks: a shift means the playback after the
+            // miss moved in time; nowhere means it played something else. The check below is unchanged
+            juce::String after;
+            if (differ > 0)
+            {
+                constexpr long none = std::numeric_limits<long>::min();
+                size_t first = copied.size();
+                for (size_t i = 0; i < copied.size() && first == copied.size(); ++i)
+                {
+                    const long k = (long) i + shift;
+                    if (k >= 0 && k < (long) interpolated.size() && ! missedCopy[i / 64] && ! missedLagrange[(size_t) k / 64] && copied[i] != interpolated[(size_t) k])
+                        first = i;
+                }
+                const size_t at = (first / 64 + 2) * 64;
+                if (at + 64 <= copied.size() && (long) at + shift >= 0 && (long) at + shift + 64 <= (long) interpolated.size())
+                {
+                    auto findIn = [&] (const std::vector<float>& v, bool skipSelf)
+                    {
+                        for (size_t j = 0; j + 64 <= v.size(); ++j)
+                            if (! (skipSelf && j == at) && std::equal (copied.begin() + (long) at, copied.begin() + (long) at + 64, v.begin() + (long) j))
+                                return (long) j - (long) at;
+                        return none;
+                    };
+                    auto blockPeak = [] (const std::vector<float>& v, size_t from)
+                    {
+                        float p = 0.0f;
+                        for (size_t i = from; i < from + 64; ++i) p = std::max (p, std::abs (v[i]));
+                        return p;
+                    };
+                    // a shift as the nearest one within the loop (2 s and 37 samples): the first match may be a pass earlier
+                    const long loopLen = 2 * 48000 + 37;
+                    auto inLoop = [loopLen] (long d) { d %= loopLen; if (d > loopLen / 2) d -= loopLen; if (d < -loopLen / 2) d += loopLen; return d; };
+                    const long inLagrange = findIn (interpolated, false), inCopy = findIn (copied, true);
+                    after << "; from copy sample " << (int) first << " on: copy block " << (int) (at / 64) << " (peak " << juce::String (blockPeak (copied, at), 3)
+                          << ", the interpolated block it is aligned with " << juce::String (blockPeak (interpolated, (size_t) ((long) at + shift)), 3) << ") is in the interpolated capture "
+                          << (inLagrange == none ? juce::String ("nowhere") : juce::String (inLoop (inLagrange - shift)) + " samples from where it is aligned")
+                          << ", and in the copy " << (inCopy == none ? juce::String ("nowhere else") : juce::String (inLoop (inCopy)) + " samples from where it repeats")
+                          << " (shifts within the loop of 96,037 samples)";
+                }
+            }
             double peak = 0;
             for (auto v : copied) peak = std::max (peak, (double) std::abs (v));
             std::cout << "        copy against interpolation: aligned at " << shift << " samples; " << misses << " block(s) the file cache missed, left out"
                       << (missedAt.isEmpty() ? juce::String() : " (" + missedAt.joinIntoString (", ") + ")")
-                      << (where.isEmpty() ? juce::String() : "; differences at " + where.joinIntoString ("; ")) << std::endl;
+                      << (where.isEmpty() ? juce::String() : "; differences at " + where.joinIntoString ("; ")) << after << std::endl;
             check (shift > -1000000 && compared >= 96037 && differ == 0 && peak > 0.1 && misses <= 8,
                    "Immersive object cost: a clip at the device's rate plays the same samples copied as interpolated, bit for bit, through a loop "
                    "whose end falls inside a block (" + juce::String ((int) compared) + " samples compared, " + juce::String ((int) differ) + " differ, peak "

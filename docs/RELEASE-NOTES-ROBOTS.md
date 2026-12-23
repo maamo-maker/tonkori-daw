@@ -8,13 +8,14 @@ so main's fixes stand and this pull request no longer carries its own versions o
 screen (main gives the desk the room its steps were written for), Separate Stems' near-empty stem (main skips a stem 30 dB
 under the clip, and a silent clip's stems), and the MIDI Clock Out steps opening the window only when it is closed. The
 Chase LTC change from lane D's #16 is left to #16: main has its own rework of that step (Build 70), and the two need one
-answer there. What this pull request still adds is below.
+answer there. Window configurations left by one robot for the next are also main's now: the menus and chaos robots put
+back every setting of the app as they found it, which covers them, so this pull request's own set-aside is gone too.
+What this pull request still adds is below.
 
 ## Fixed
 
 | Item | Status | Tested by |
 |---|---|---|
-| Window configurations stored by one robot reached the next (the menus robot runs before the MIDI robot with the same settings): the MIDI robot found slots full, and a recalled configuration closed its Clip List (main's run on 70aeec0: "Store 3 … an empty slot closed the Clip List") and, before Build 70, left the MIDI Clock Out window open | **Fixed**: every robot sets the stored configurations aside when it starts and puts them back when it ends, so it starts with none and a person's own configurations come back after a robot run | The menus and MIDI robots' first step, "Window configurations: none left by an earlier robot", written first |
 | Group 79's memory check failed by chance on a slower machine: the first 10 s of the soak touch the pages the scene plays from (43.7 then 46.4 MB, then flat), counted as 2.89 MB of growth | **Fixed**: growth is judged from the reading after the first 10 s; a start over 16 MB still counts as growth | Group 79: six judgements written first (the start touching its pages is not growth; a steady leak, a late leak and a big start are; a short soak is judged start to end; one reading fails) |
 
 ## Built

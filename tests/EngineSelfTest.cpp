@@ -663,6 +663,20 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "RecordFromTests.inc"             // main line, 15 Dec: record one track into another, from Pre FX, Post FX or Post Mixer (group 192)
 #include "Engine64Tests.inc"              // main line, 16 Dec: 64-bit audio through the whole engine (group 193)
 #include "PreampsTests.inc"               // Build 70: Propylaea, the microphone preamps (group 194)
+#include "../src/model/RecordStart.h"
+#include "RecordStartTests.inc"            // Build 71: where Record starts, from the cursor (group 195)
+#include "../src/model/Bypass.h"
+#include "BypassTests.inc"                 // Build 71: one bypass per plug-in (group 196)
+#include "PreampsSolidTests.inc"           // Build 71: Propylaea held to what the hands do (group 197)
+#include "../src/model/DialogFolders.h"
+#include "DialogFoldersTests.inc"          // Build 71: dialogs start in the session's folder; exports take its name (group 200)
+#include "LapidaryDimTests.inc"            // Build 71: Lapidary dims what does nothing (group 198)
+#include "EveryControlTests.inc"           // Build 71: every control of every processor moved while playing (group 199)
+#include "../src/model/TakeAbsorber.h"
+#include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
+#include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
+#include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
+#include "ThumbHoldTests.inc"              // Build 71: a clip stays drawn while it is trimmed (group 222)
 #include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
 #include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
 #include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
@@ -677,6 +691,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
+#include "FreezeRoutingTests.inc"        // Build 64, 64.1: Freeze never refuses because of routing (group 165)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
@@ -1285,6 +1300,56 @@ int main (int argc, char* argv[])
                 std::cout << "[194] Propylaea, the microphone preamps: each model held to its published figures (gain law, response, distortion, clip point, input noise), aliasing, latency, the Reference null, 64-bit, the audio thread" << std::endl;
                 preampstest::tests();
             }
+            if (all || only.contains ("195"))
+            {
+                std::cout << "[195] Record starts at the cursor: stopped, the take begins where the cursor was put; with pre-roll, Loop, Punch and a count-in" << std::endl;
+                recordstarttest::tests (engine, dir);
+            }
+            if (all || only.contains ("196"))
+            {
+                std::cout << "[196] One bypass per plug-in: the console and the effect's window share one switch, one undo step, kept with the session, older sessions moved onto it" << std::endl;
+                bypasstest::tests (engine, dir);
+            }
+            if (all || only.contains ("198"))
+            {
+                std::cout << "[198] Lapidary: what the window dims changes nothing, what it leaves lit changes the sound" << std::endl;
+                lapidarydimtest::tests();
+            }
+            if (all || only.contains ("199"))
+            {
+                std::cout << "[199] Every control of every Tonkori processor, moved while the sound plays: finite, and no overshoot past the settled levels" << std::endl;
+                everycontroltest::tests();
+            }
+            if (all || only.contains ("200"))
+            {
+                std::cout << "[200] File dialogs start in the open session's folder; an export takes the session's name as it is now, and the name typed for it" << std::endl;
+                dialogfolderstest::tests (dir);
+            }
+            if (all || only.contains ("220"))
+            {
+                std::cout << "[220] Consolidate over a time selection: every clip under it on every track it covers, cut at its edges, sounding the same; one Undo" << std::endl;
+                consolidaterangetest::tests (engine, dir);
+            }
+            if (all || only.contains ("221"))
+            {
+                std::cout << "[221] Deleting a take lane always works: the lanes close up, the comp's take follows, 50 deletes land, each one Undo" << std::endl;
+                takelanedeletetest::tests (engine, dir);
+            }
+            if (all || only.contains ("222"))
+            {
+                std::cout << "[222] A clip stays drawn while it is trimmed: a stretched clip's new proxy is shown only when ready, the last ready waveform held until then" << std::endl;
+                thumbholdtest::tests (engine, dir);
+            }
+            if (all || only.contains ("206"))
+            {
+                std::cout << "[206] Recording over a clip replaces it on the main lane as the stop returns; the clip is kept whole on a take lane; saved; Undo" << std::endl;
+                recordovertest::tests (engine, dir);
+            }
+            if (all || only.contains ("197"))
+            {
+                std::cout << "[197] Propylaea held to what the hands do: Rupert's high-pass, no spike or click from any switch, step or knob, Saul's pad, dimmed means dead, noise heard, at random under the rails" << std::endl;
+                preampsolidtest::tests();
+            }
             if (all || only.contains ("140"))
             {
                 std::cout << "[140] Kelvin (now Triple Point): 64-bit throughout, transparent from 273.15 to 293.15 K, 0 K holds, echo at the speed of sound, noise with T, no allocation" << std::endl;
@@ -1409,6 +1474,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[167] What must wait for a job behind its progress window does (a session opened during an export)" << std::endl;
                 jobwaittest::tests();
+            }
+            if (all || only.contains ("165"))
+            {
+                std::cout << "[165] Freeze never refuses because of routing: sends, headphone mixes, racks and bus outputs stay live; one undo step each way" << std::endl;
+                freezeroutingtest::tests (engine, dir);
             }
         };
         if (! only.isEmpty())

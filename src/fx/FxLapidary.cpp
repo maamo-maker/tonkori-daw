@@ -841,6 +841,16 @@ namespace tonkori::fx
                 }
                 const int pat = (int) lap.patternNow();
                 for (int i = 0; i < patterns.size(); ++i) patterns[i]->setToggleState (i == pat, juce::dontSendNotification);
+                // Build 71: dim what does nothing with this model and pattern
+                {
+                    const auto pn = lap.patternNow();
+                    auto dim = [&m, pn] (juce::Component* c, const char* id)
+                    {
+                        const bool live = mc::controlLive (m, pn, id);
+                        if (c->isEnabled() != live) { c->setEnabled (live); c->setAlpha (live ? 1.0f : 0.32f); }
+                    };
+                    dim (angle.get(), "angle"); dim (dist.get(), "dist"); dim (spl.get(), "spl"); dim (elec.get(), "elec"); dim (noise.get(), "noise");
+                }
                 const int setting = lap.targetNow().voicing;
                 for (int i = 0; i < switches.size(); ++i) switches[i]->setToggleState (i == setting, juce::dontSendNotification);
                 // the backlit display: what it is, where it is, how hard it is driven

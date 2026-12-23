@@ -1,5 +1,5 @@
 {
- "platform": "macos-arm64",
+ "platform": "macos15-arm64",
  "build": "runs 49578520311, 49619086048 and 49646228373",
  "runs": 3,
  "figures": {
