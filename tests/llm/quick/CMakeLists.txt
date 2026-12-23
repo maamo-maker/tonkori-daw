@@ -10,7 +10,8 @@ get_filename_component(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../.. ABSOLUTE)
 add_subdirectory(${ROOT}/libs/tracktion_engine/modules/juce ${CMAKE_BINARY_DIR}/juce)
 juce_add_binary_data(TonkoriLlmFiles NAMESPACE TonkoriLlmData HEADER_NAME TonkoriLlmData.h
     SOURCES ${ROOT}/resources/llm/models.json ${ROOT}/resources/llm/shelves.json ${ROOT}/resources/llm/manuals.json
-        ${ROOT}/resources/llm/names.json ${ROOT}/resources/llm/Apache-2.0.txt)
+        ${ROOT}/resources/llm/names.json ${ROOT}/resources/llm/Apache-2.0.txt
+        ${ROOT}/tests/llm-exam/world.json ${ROOT}/tests/llm-exam/software.json ${ROOT}/tests/llm-exam/desk.json ${ROOT}/tests/llm-exam/ear.json)
 juce_add_console_app(TonkoriLlmTest PRODUCT_NAME "TonkoriLlmTest")
 juce_generate_juce_header(TonkoriLlmTest)
 set(LLM_SOURCES
@@ -19,6 +20,7 @@ set(LLM_SOURCES
     ${ROOT}/src/llm/library/Reader.cpp ${ROOT}/src/llm/library/Reading.cpp ${ROOT}/src/llm/library/Shelves.cpp
     ${ROOT}/src/llm/library/Books.cpp ${ROOT}/src/llm/library/Notebook.cpp
     ${ROOT}/src/llm/library/Meaning.cpp ${ROOT}/src/llm/library/Librarian.cpp ${ROOT}/src/llm/library/Conversations.cpp
+    ${ROOT}/src/llm/exam/Exam.cpp
     ${ROOT}/src/net/Gate.cpp ${ROOT}/src/net/Fetch.cpp)
 target_sources(TonkoriLlmTest PRIVATE main.cpp ${LLM_SOURCES})
 target_include_directories(TonkoriLlmTest PRIVATE ${ROOT}/src ${ROOT}/tests)

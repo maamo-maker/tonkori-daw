@@ -13,6 +13,7 @@ static void check (bool ok, const juce::String& what)
 #include "LlmHelperTests.inc"
 #include "LlmLocalTests.inc"
 #include "LlmActTests.inc"
+#include "LlmExamTests.inc"
 #include "GateTests.inc"
 #include "LibraryTests.inc"
 
@@ -42,6 +43,10 @@ int main (int argc, char* argv[])
     std::cout << "[217] Acting: a plan first, calls held to their schemas, a fast first answer" << std::endl;
     llmtest::actTests (dir);
     llmtest::actEngineTests (dir);
+    }
+    if (wanted ("218")) {
+    std::cout << "[218] The exam and the upgrades: the paper, the marking, two results side by side" << std::endl;
+    llmtest::examTests();
     }
     if (wanted ("216")) {
     std::cout << "[216] Unplugged: one gate, the switch, downloads that resume" << std::endl;
