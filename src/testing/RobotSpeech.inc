@@ -13,8 +13,7 @@
         auto* t = speechTrack();
         return t != nullptr ? dynamic_cast<te::WaveAudioClip*> (t->getClips().getFirst()) : nullptr;
     };
-    // the model, and the sample in the source tree (on the build Mac both must be there: TONKORI_REQUIRE_FIXTURES)
-    auto haveModel = [speechFile] { auto* m = tonkori::speech::findModel ("tiny.en"); return m != nullptr && tonkori::speech::weightsPresent (*m) && speechFile.existsAsFile(); };
+    auto haveModel = [] { auto* m = tonkori::speech::findModel ("tiny.en"); return m != nullptr && tonkori::speech::weightsPresent (*m); };
 
     S ("Speech: JFK's \"ask not\" (whisper.cpp's public-domain sample) on a track of its own, from 1 s", [this, speechFile]
        {
@@ -25,13 +24,12 @@
            t->insertWaveClip ("JFK", speechFile, { { te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (12.0) }, {} }, false);
            mc.props().setValue ("tkWhisperModel", "tiny.en");
        },
-       [this, speechClip, speechFile]
+       [speechClip, speechFile]
        {
+           // the sample must be here: a clip of a missing file is still made, and Transcribe then skips it ("no transcript
+           // yet", main's runs 310 to 332, when the robots moved to a job of their own that had no libs/)
            if (! speechFile.existsAsFile())
-           {
-               if (fixturesRequired()) return missingFixture (speechFile);
-               report.add ("        (Whisper's sample is not in a source tree here: transcription not tried)");
-           }
+               return "whisper.cpp's sample is not on this machine (" + speechFile.getFullPathName() + "): scripts/fetch-fixtures.sh fetches it";
            return speechClip() != nullptr ? juce::String() : "no clip (" + speechFile.getFullPathName() + ")";
        }, 800);
 
@@ -42,7 +40,7 @@
         },
         [this, speechClip, haveModel]
         {
-            if (! haveModel()) { report.add ("        (no Whisper model or sample on this Mac: transcription not tried)"); return juce::String(); }
+            if (! haveModel()) { report.add ("        (no Whisper model on this Mac: transcription not tried)"); return juce::String(); }
             auto* c = speechClip();
             auto tr = c != nullptr ? tonkori::speech::transcriptOf (*edit(), *c) : nullptr;
             if (tr == nullptr) return juce::String ("no transcript yet");

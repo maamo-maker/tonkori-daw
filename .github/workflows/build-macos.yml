@@ -30,7 +30,9 @@ jobs:
     # app and attaches it to the run; the robots run on that same app in a job of their own (below), with their own
     # time, so a compile that the cache cannot help (a header nearly everything includes) still leaves room for both
     name: self-tests
-    runs-on: macos-15
+    # macOS 26 (Apple silicon): on 22 Dec macos-15 found no Mac for five tries of main's run 341
+    # ("not acquired by Runner", capacity). The app is still built for macOS 13.0 and later
+    runs-on: macos-26
     timeout-minutes: 150
     outputs:
       tk_build: ${{ steps.num.outputs.tk_build }}
@@ -243,7 +245,9 @@ jobs:
     # its own time. Reported in robot.txt (attached to the run, and to the release on main); not yet a gate.
     name: robots
     needs: build
-    runs-on: macos-15
+    # macOS 26 (Apple silicon): on 22 Dec macos-15 found no Mac for five tries of main's run 341
+    # ("not acquired by Runner", capacity). The app is still built for macOS 13.0 and later
+    runs-on: macos-26
     timeout-minutes: 150
     env:
       TK_BUILD: ${{ needs.build.outputs.tk_build }}
@@ -271,18 +275,11 @@ jobs:
         continue-on-error: true
         run: bash scripts/fetch-models.sh speech
 
-      - name: The source tree's test files the robots read (LibAAF's reference AAFs, Whisper's sample speech), from the self-tests job's libs/
-        # since the robots moved to this job (run 309) its checkout had no libs/: the AAF imports passed untried and the
-        # speech steps found no sample to transcribe. The self-tests job caches libs/ under this key; restored, not saved
-        id: deps
-        uses: actions/cache/restore@v4
-        with:
-          path: libs
-          key: deps-${{ hashFiles('deps.lock') }}
-
-      - name: Fetch them if that cache does not hold them
-        if: steps.deps.outputs.cache-hit != 'true'
-        run: bash scripts/fetch-deps.sh
+      - name: The files the robots read from the source tree (whisper.cpp's JFK sample, LibAAF's test AAFs)
+        # this job has no libs/: without these the speech steps found no transcript and the AAF imports had nothing to
+        # import (main's runs 310 to 332). A robot step that needs one fails if it is missing, so this may fail softly
+        continue-on-error: true
+        run: bash scripts/fetch-fixtures.sh
 
       - name: The app this run built and packaged
         uses: actions/download-artifact@v4
@@ -309,9 +306,10 @@ jobs:
         timeout-minutes: 75                                     # the robots' own limits below add up to under 75 minutes of real runs
         run: |
           APP="$RUNNER_TEMP/app/Tonkori DAW.app"                # the app the self-tests job built and packaged
-          export TONKORI_REQUIRE_FIXTURES=1                     # a step whose test file is not in libs/ fails (it used to pass untried)
-          export TONKORI_ROBOT_SETTINGS="$RUNNER_TEMP/robot-settings.xml"   # each robot starts with the settings the first found (src/testing/RobotSettings.h)
           BIN="$APP/Contents/MacOS/Tonkori DAW"
+          # each robot starts with the app's settings as the first found them, so one that is killed before it can put
+          # back what it changed (the watchdog below, a crash) leaves the next robots as they were (src/testing/RobotSettings.h)
+          export TONKORI_ROBOT_SETTINGS="$RUNNER_TEMP/robot-settings.xml"
           mkdir -p "$RUNNER_TEMP/robot-fm" "$RUNNER_TEMP/robot-menus" "$RUNNER_TEMP/robot-chaos" "$RUNNER_TEMP/robot-own" "$RUNNER_TEMP/robot-scribble" "$RUNNER_TEMP/robot-midi" robot-shots
           # run_robot NAME LIMIT_SECONDS ARGS...: a watchdog kills a run that hangs, after a screenshot
           run_robot () {

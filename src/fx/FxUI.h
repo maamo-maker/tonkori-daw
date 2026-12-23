@@ -365,6 +365,9 @@ namespace tonkori::fx::ui
 
             addAndMakeVisible (bypass);
             bypass.setTooltip ("Bypass (stays in circuit, latency kept)");
+            // switched out at the console (resting off the graph): Bypass shows on, and a click brings the effect in
+            // through the console's own switch, one undo step (tonkori::bypass; Build 71)
+            bypass.onClick = [this] { if (restingShown && proc.bringIn != nullptr) proc.bringIn(); refreshBypass(); };
             if (p.info.hasInOut)
             {
                 for (auto* c : { (juce::Component*) &inOn, (juce::Component*) &outOn, (juce::Component*) &inKnob, (juce::Component*) &outKnob })
@@ -553,7 +556,19 @@ namespace tonkori::fx::ui
                 slots[i]->setColour (juce::TextButton::buttonColourId, proc.quickSlotUsed (i) ? col::accent.withAlpha (0.35f) : col::panelHi);
         }
 
-        void timerCallback() override { refreshSlots(); refreshPresetLabel(); }
+        void timerCallback() override { refreshSlots(); refreshPresetLabel(); refreshBypass(); }
+
+        /** The host's rest shown on the Bypass button (its own parameter shows itself). */
+        void refreshBypass()
+        {
+            const bool resting = proc.hostResting != nullptr && proc.hostResting();
+            if (resting != restingShown || (resting && ! bypass.getToggleState()))
+            {
+                restingShown = resting;
+                if (! bypass.isMouseButtonDown()) bypass.setToggleState (proc.bypassShown(), juce::dontSendNotification);
+            }
+        }
+        bool restingShown = false;
 
         /** The preset button names the preset loaded, with "*" once a setting has moved from it. */
         void refreshPresetLabel()

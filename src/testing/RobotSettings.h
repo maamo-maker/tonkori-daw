@@ -2,23 +2,27 @@
 
 #include <JuceHeader.h>
 
-/*  Each robot starts from the settings the first robot found (Branch 1, 21 Dec).
+/*  Each robot starts from the settings the first robot found (Branch 1, 21 Dec; brought up to Build 79 on 22 Dec).
 
     The robots run one after another on the build Mac, in one app installation, so a setting one robot changes is
-    still changed when the next one starts. The menus robot runs every command three times (once per selection), so
-    each toggle that is not on its "twice" list ends the other way round; the chaos robot runs commands at random.
-    Run 330 showed what that did: Clip > Convert to MIDI > Mute Source When Converting to MIDI was on when the MIDI
-    robot began, so its first Convert Melody to MIDI muted the phrase, and Consolidate rendered the muted pieces as
-    silence (10 of runs 302 to 329), and Separate Stems was given that silence.
+    still changed when the next one starts. Main's runs 307, 310 and 332 showed what that did: the menus robot left
+    Clip > Convert to MIDI > Mute Source When Converting to MIDI on, the MIDI robot's first Convert Melody to MIDI
+    muted its phrase, and Consolidate rendered the muted pieces as silence.
+
+    Build 79 fixed that at the robot's end: the menus and the chaos robot put back, as they finish, the settings they
+    changed (Robot.inc, putSettingsBack). A robot that does not reach its end cannot: one the watchdog kills when it
+    hangs, or one that crashes. This is for those runs.
 
     With TONKORI_ROBOT_SETTINGS set to a file (the build Mac's robots step sets it), the first robot writes the app's
-    own settings there (the keys that start with "tk") and every later robot puts them back before it starts: changed
-    values get their first value back, settings made since go, settings removed since come back. The engine's own
-    settings (its plug-in list among them) are left alone. Without the variable nothing changes. */
+    own settings there (the keys that start with "tk", and the fade presets) and every later robot puts them back
+    before it starts: changed values get their first value back, settings made since go, settings removed since come
+    back. The engine's own settings (its plug-in list among them) are left alone. Without the variable nothing
+    changes. */
 
 namespace tonkori::testing::settings
 {
-    inline bool isAppSetting (const juce::String& key)     { return key.startsWith ("tk"); }
+    /** The app's own settings: the robots' to put back. One definition, for this and for Robot.inc's putSettingsBack. */
+    inline bool isAppSetting (const juce::String& key)     { return key.startsWith ("tk") || key == "fadePresets"; }
 
     /** The app's own settings, as an XML element. */
     inline std::unique_ptr<juce::XmlElement> snapshot (juce::PropertySet& props)

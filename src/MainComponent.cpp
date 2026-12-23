@@ -975,8 +975,8 @@ void MainComponent::loadEdit (const juce::File& requested)
 
     tonkori::EngineProfile::applyToEdit (*edit);
     tonkori::automodes::settleOnOpen (*edit);                     // Read unless the session chose a mode (faders keep what is set)
-    if (const int moved = tonkori::bypass::open (*edit); moved > 0)   // Build 71: one bypass per plug-in
-        tonkori::safety::note (juce::String (moved) + " bypassed effect(s) moved onto their own Bypass");
+    // Build 71: a session opens exactly as saved; an effect resting off the graph shows Bypass in its window when the
+    // window opens (tonkori::bypass::connect)
     {
         juce::StringArray names;
         for (auto* p : te::getAllPlugins (*edit, false))
@@ -4035,8 +4035,10 @@ juce::File MainComponent::exportMixNow (te::TimeRange range, juce::String name, 
     while (name.startsWithChar ('.')) name = name.substring (1);
     if (name.endsWithIgnoreCase ("." + fmt.extension)) name = name.dropLastCharacters (fmt.extension.length() + 1);
     if (name.isEmpty()) name = juce::File::createLegalFileName (exportName());
-    auto folder = dialogFolder (true);                                 // Build 71: the session's folder
-    if (! folder.createDirectory()) { error = "The export folder could not be made."; return {}; }
+    // the Exports folder, always: the Assistant writes nowhere else (Build 71 moved the export dialogs to the session's
+    // folder, and this, with no dialog, went with them; the menus robot caught it)
+    auto folder = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
+    if (! folder.createDirectory()) { error = "The Exports folder could not be made."; return {}; }
     auto f = folder.getChildFile (name + "." + fmt.extension);
     for (int n = 2; f.exists(); ++n) f = folder.getChildFile (name + " " + juce::String (n) + "." + fmt.extension);      // "Mix 2", as the Finder names a second copy
     o.title = tonkori::dialogs::titleFor (f);                          // Build 71: the name it was given
