@@ -1,7 +1,11 @@
 # Updating the Tonkori DAW user's manual
 
-The manual is one page with a fixed address. It is updated in place: only the files that change are sent again,
-and every reader sees the new edition at the same link.
+The manual is read in two places, from the same files:
+
+- **In the app**, Help > User's Manual. The build packs this folder into one HTML file (`tools/pack.py`), puts it in the
+  app and tests it (self-test group 208). It needs no connection, and it is always the edition of that build.
+- **As one page with a fixed address**, updated in place: only the files that change are sent again, and every reader sees
+  the new edition at the same link.
 
 ## What each file is
 
@@ -10,10 +14,11 @@ and every reader sees the new edition at the same link.
 | `manual.json` | hand | a chapter is added, renamed or moved; every new edition (edition number, build, date, list of changes) |
 | `chapters/*.md` | hand | the app's behaviour in that chapter changes |
 | `ref/menus.json`, `ref/schemes.*`, `ref/measures.json`, `ref/edition.json` | `tools/build_ref.py`, from the source | every new build |
-| `ref/fx.json`, `ref/presets.json`, `ref/chains.json`, `ref/shots.json`, `shots/*.webp` | `tools/build_app.py`, from a run of the app | every new build. The pictures are on the page and not in the repository (11 MB a build) |
+| `ref/fx.json`, `ref/presets.json`, `ref/chains.json`, `ref/shots.json`, `shots/*.webp` | `tools/build_app.py`, from a run of the app | every new build. The pictures are in the repository, since the app carries them: 11 MB, so send them once per edition and not per try |
 | `index.html`, `img/*` | `tools/assemble.py`, from `tools/index.template.html` | the page's design changes, or the app's loading image or tree mark changes |
 | `fig/*.svg` | `tools/make_figs.py` | a drawing changes |
-| `manual.js` | hand | the reader itself changes |
+| `manual.js` | hand | the reader itself changes. A file it loads goes through `text()` or `asset()`, so that the packed manual finds it |
+| `vendor/marked.min.js` | marked 4.3.0, MIT | never by hand: the Markdown library, for the packed manual |
 
 Ranges, defaults, presets, menus and pictures are never typed by hand. They come out of the app.
 
@@ -29,6 +34,8 @@ Ranges, defaults, presets, menus and pictures are never typed by hand. They come
    - `python3 tools/assemble.py REPO site`
    - `python3 tools/make_figs.py site`
    - `python3 tools/check_manual.py site`
+   - `python3 tools/pack.py site REPO/resources/fonts out.html`, then `node tools/open_packed.js out.html`: it opens the packed
+     file in Chrome with the network off, visits every chapter and says which pictures did not load
 4. The check lists what the words no longer match: a menu path that was renamed, a command with no entry, a control with no
    description, a picture that is missing. Correct the chapters until it says 0 faults.
 5. Read the build's release notes and edit the chapters they touch.

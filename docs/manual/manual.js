@@ -19,8 +19,11 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const slug = s => s.toLowerCase().replace(/&[a-z]+;/g, ' ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
+  /* Packed into one file (tools/pack.py, for the app's Help menu), the page carries its own files and asks the network for none. */
+  const PACK = window.TONKORI_MANUAL || null;
+  const asset = url => PACK ? PACK.files[url] || '' : url;
   const cache = {};
-  const text = url => cache[url] || (cache[url] = fetch(url, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.text(); }));
+  const text = url => cache[url] || (cache[url] = PACK ? (url in PACK.text ? Promise.resolve(PACK.text[url]) : Promise.reject(new Error(url))) : fetch(url, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.text(); }));
   const parsed = {}, json = url => parsed[url] || (parsed[url] = text(url).then(JSON.parse));
 
   let M = null, chapters = [], current = null, keyset = store.get('tonkori-manual-keys') || 'live';
@@ -164,7 +167,7 @@
       const a = sz[name + '-paper'], b = sz[name + '-ink']; if (!a && !b) { f.remove(); return; }
       number(f, ch);
       const cap = f.querySelector('figcaption'), alt = cap ? cap.textContent.replace(/^Fig\. [\d.]+/, '') : name, w = (a || b)[0];
-      const make = (t, z, cls) => { const i = el('img', { src: 'shots/' + name + '-' + t + '.webp', width: z[0], height: z[1], alt: alt, loading: 'lazy', decoding: 'async', class: cls }); i.addEventListener('click', () => zoom(i)); return i; };
+      const make = (t, z, cls) => { const i = el('img', { src: asset('shots/' + name + '-' + t + '.webp'), width: z[0], height: z[1], alt: alt, loading: 'lazy', decoding: 'async', class: cls }); i.addEventListener('click', () => zoom(i)); return i; };
       const box = el('div', { class: 'shot' }); box.style.setProperty('--w', w + 'px');
       if (a && b) box.append(make('paper', a, 'lt'), make('ink', b, 'dk')); else box.append(a ? make('paper', a, '') : make('ink', b, ''));
       f.insertBefore(box, f.firstChild);
@@ -231,7 +234,7 @@
       if (f.dataset.shot) { picture(f, ch); return; }
       number(f, ch);
       if (f.dataset.fig) { const d = el('div', { class: 'draw' }); f.insertBefore(d, f.firstChild); text(f.dataset.fig).then(svg => { d.innerHTML = svg; const s = d.querySelector('svg'); if (s && cap) { s.setAttribute('role', 'img'); s.setAttribute('aria-label', cap.textContent); } }).catch(() => { d.innerHTML = '<p style="padding:16px">This drawing could not be loaded.</p>'; }); }
-      if (f.dataset.img) f.insertBefore(el('img', { src: f.dataset.img, alt: cap ? cap.textContent : '', loading: 'lazy' }), f.firstChild);
+      if (f.dataset.img) f.insertBefore(el('img', { src: asset(f.dataset.img), alt: cap ? cap.textContent : '', loading: 'lazy' }), f.firstChild);
     });
     root.querySelectorAll('[data-fx]').forEach(b => drawFx(b, ch)); root.querySelectorAll('[data-fxtable]').forEach(drawFxTable); root.querySelectorAll('[data-fxpresets]').forEach(drawFxPresets);
     root.querySelectorAll('[data-ref]').forEach(b => { const r = b.dataset.ref; if (r === 'keyset') drawKeyset(b); else if (r === 'processors') drawProcessors(b); else if (r === 'chains') drawChains(b); else if (r === 'menus') drawMenus(b, false); else if (r === 'keys') drawMenus(b, true); else if (r === 'schemes') drawSchemes(b); else if (r === 'measures') drawMeasures(b); else if (r === 'changes') drawChanges(b); });
@@ -271,7 +274,7 @@
   function cover(section) {
     chrome(null);
     const e = M.edition, year = e.updated.slice(-4);
-    let h = '<article><div class="cover"><img src="img/splash.svg" width="1200" height="750" alt="The Tonkori loading image: a tonkori with its five strings, a piano roll, an audio clip with fades, the layers of a note\'s harmonics, mixer strips, a microphone, the immersive speaker dome with a moving object, a temperature scale and the tree mark, on a dark ground">' +
+    let h = '<article><div class="cover"><img src="' + asset('img/splash.svg') + '" width="1200" height="750" alt="The Tonkori loading image: a tonkori with its five strings, a piano roll, an audio clip with fades, the layers of a note\'s harmonics, mixer strips, a microphone, the immersive speaker dome with a moving object, a temperature scale and the tree mark, on a dark ground">' +
       '<div><h1><small>User\'s manual</small>Tonkori DAW</h1><p><b>Version ' + esc(e.version) + ' · Build ' + e.build + '</b><br>Created by Mamoru Kobayakawa<br>© ' + year + ' Mamoru Kobayakawa</p></div></div>' +
       '<p class="lead" style="font-size:20px;line-height:33px;color:var(--ink-2);max-width:34em">' + esc(M.lead) + '</p><div class="toc">';
     let tc = 0;
@@ -292,7 +295,7 @@
       let h = '<article><header class="head"><div class="no"><b>' + String(ch.no).padStart(2, '0') + '</b><span>' + esc(ch.part) + '</span></div><h1>' + esc(ch.title) + '</h1>' +
         (ch.lead ? '<p class="lead">' + esc(ch.lead) + '</p>' : '') +
         (ch.from ? '<ul class="from" aria-label="Where the mechanism comes from">' + ch.from.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul>' : '') + '</header>' +
-        (ch.art ? '<div class="art"><img src="' + ch.art + '" alt="' + esc(ch.artAlt || '') + '" width="1200" height="300"></div>' : '') +
+        (ch.art ? '<div class="art"><img src="' + asset(ch.art) + '" alt="' + esc(ch.artAlt || '') + '" width="1200" height="300"></div>' : '') +
         render(md.replace(/^#\s+.*\n/, '')) +
         '<nav class="next" aria-label="Next and previous chapter">' + (prev ? '<a href="#' + prev.id + '"><small>← ' + String(prev.no).padStart(2, '0') + '</small><b>' + esc(prev.title) + '</b></a>' : '<span></span>') +
         (next ? '<a href="#' + next.id + '" style="text-align:right"><small>' + String(next.no).padStart(2, '0') + ' →</small><b>' + esc(next.title) + '</b></a>' : '') + '</nav></article>';

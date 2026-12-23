@@ -26,6 +26,10 @@ Opens Settings on the Latency page: what the driver reports, the loopback measur
 
 <figure class="wide" data-shot="win-menu-help"><figcaption>The Help menu.</figcaption></figure>
 
+### {{Help > User's Manual}}
+
+Opens this manual in your browser, from the copy inside the app: every chapter, table and picture, with its search. It needs no connection, and it is the edition that came with the app you are running, so an older copy of the app keeps the manual that describes it.
+
 ### {{Help > Shortcut Booklet (PDF, printable)}}
 
 Opens the booklet that ships in the app: all four shortcut sets, laid out as A5 pages to print and fold.
