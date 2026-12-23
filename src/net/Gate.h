@@ -15,7 +15,7 @@
 
 namespace tonkori::net
 {
-    enum class What { claude, speechModel, stemModel, llmModel, library, webPage, link, mixer };
+    enum class What { claude, speechModel, stemModel, llmModel, library, catalog, webPage, link, mixer };
 
     /** True for an address that is this machine: what is sent there never leaves it. */
     bool isThisMac (const juce::String& address);
@@ -35,6 +35,14 @@ namespace tonkori::net
     bool browse (const juce::String& address, juce::String& refused);
     /** For what opens its own connection (Ableton Link's library): asked before it is switched on. */
     bool mayUse (What, juce::String& refused);
+
+    /** "Look now" with Unplugged on: the owner asked for this one request, so it goes out, and the gate is closed again behind it.
+        One request of that kind, on this thread, while this lives. */
+    struct LetOutOnce
+    {
+        explicit LetOutOnce (What);
+        ~LetOutOnce();
+    };
 
     /** How often the gate was asked, and how often it let something out. */
     struct Counts { int asked = 0, letOut = 0; };

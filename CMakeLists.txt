@@ -110,6 +110,9 @@ set(TONKORI_ENGINE_SOURCES
     src/llm/LlmLocal.cpp
     src/llm/LlmCheck.cpp
     src/llm/LlmBeginning.cpp
+    src/llm/Upgrades.cpp
+    src/llm/exam/Exam.cpp
+    src/llm/exam/Sitting.cpp
     src/llm/library/Reader.cpp
     src/llm/library/Reading.cpp
     src/llm/library/Shelves.cpp
@@ -189,7 +192,8 @@ set_target_properties(TonkoriPresets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # are two copies of the same one and cannot share a program.
 juce_add_binary_data(TonkoriLlmFiles NAMESPACE TonkoriLlmData HEADER_NAME TonkoriLlmData.h
     SOURCES resources/llm/models.json resources/llm/shelves.json resources/llm/manuals.json resources/llm/names.json
-            resources/llm/Apache-2.0.txt)
+            resources/llm/Apache-2.0.txt
+            tests/llm-exam/world.json tests/llm-exam/software.json tests/llm-exam/desk.json tests/llm-exam/ear.json)
 set_target_properties(TonkoriLlmFiles PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Stem separation: demucs.cpp (MIT) on Eigen (MPL-2.0), pinned in deps.lock. Built optimised even in

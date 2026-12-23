@@ -14,6 +14,7 @@ static void check (bool ok, const juce::String& what)
 #include "LlmLocalTests.inc"
 #include "LlmActTests.inc"
 #include "LlmExamTests.inc"
+#include "LlmUpgradeTests.inc"
 #include "GateTests.inc"
 #include "LibraryTests.inc"
 
@@ -47,6 +48,7 @@ int main (int argc, char* argv[])
     if (wanted ("218")) {
     std::cout << "[218] The exam and the upgrades: the paper, the marking, two results side by side" << std::endl;
     llmtest::examTests (dir);
+    llmtest::upgradeTests (dir);
     }
     if (wanted ("216")) {
     std::cout << "[216] Unplugged: one gate, the switch, downloads that resume" << std::endl;

@@ -17,6 +17,10 @@ namespace tonkori::llm
         s.threads = juce::jlimit (0, 32, p.getIntValue ("tkLlmThreads", 0));
         s.waitForTake = p.getBoolValue ("tkLlmWaitForTake", true);
         s.mayChange = p.getBoolValue ("tkLlmMayChange", true);
+        s.added = p.getValue ("tkLlmAdded");
+        const auto placed = juce::JSON::parse (p.getValue ("tkLlmStanding"));
+        if (auto* o = placed.getDynamicObject())
+            for (auto& x : o->getProperties()) { auto& one = s.standing[x.name.toString()]; one.now = x.value["now"].toString(); if (auto* b = x.value["before"].getArray()) for (auto& i : *b) one.before.add (i.toString()); }
         const auto exam = juce::JSON::parse (p.getValue ("tkLlmExam"));
         if (auto* o = exam.getDynamicObject())
             for (auto& x : o->getProperties()) s.exam[x.name.toString()] = { x.value["sha256"].toString(), (bool) x.value["desk"], (bool) x.value["world"], (bool) x.value["anyway"] };
@@ -31,6 +35,10 @@ namespace tonkori::llm
         p.setValue ("tkLlmThreads", s.threads);
         p.setValue ("tkLlmWaitForTake", s.waitForTake);
         p.setValue ("tkLlmMayChange", s.mayChange);
+        p.setValue ("tkLlmAdded", s.added);
+        juce::DynamicObject::Ptr placed = new juce::DynamicObject();
+        for (auto& [place, one] : s.standing) { juce::DynamicObject::Ptr x = new juce::DynamicObject(); x->setProperty ("now", one.now); x->setProperty ("before", juce::var (one.before)); placed->setProperty (place, juce::var (x.get())); }
+        p.setValue ("tkLlmStanding", juce::JSON::toString (juce::var (placed.get()), true));
         juce::DynamicObject::Ptr exam = new juce::DynamicObject();
         for (auto& [id, e] : s.exam)
         {
@@ -68,8 +76,12 @@ namespace tonkori::llm
     }
 
     //==============================================================================
-    Service::Service (juce::PropertiesFile& p, Hooks h, std::vector<Model> l) : props (p), hooks (std::move (h)), known (std::move (l)), current (loadSettings (p))
+    Service::Service (juce::PropertiesFile& p, Hooks h, std::vector<Model> l) : props (p), hooks (std::move (h)), current (loadSettings (p))
     {
+        editions.push_back (std::move (l));
+        known = &editions.back();
+        juce::String wrong;
+        if (current.added.isNotEmpty()) for (auto& m : parseModels (current.added, wrong)) add (m);
         if (! hooks.memory) hooks.memory = [] { return memoryNow(); };
         if (! hooks.drive) hooks.drive = [] (const juce::File& f) { return driveOf (f); };
         if (! hooks.open) hooks.open = [] (const juce::File& f) { auto in = std::make_unique<juce::FileInputStream> (f); return in->openedOk() ? std::unique_ptr<juce::InputStream> (std::move (in)) : nullptr; };
@@ -97,6 +109,25 @@ namespace tonkori::llm
         saveSettings (props, current);
     }
 
+    void Service::add (const Model& m)
+    {
+        const juce::ScopedLock sl (lock);
+        if (findModel (m.id, list()) != nullptr) return;
+        auto more = list();
+        more.push_back (m);
+        editions.push_back (std::move (more));
+        known = &editions.back();
+    }
+
+    const Model* Service::standing (Role role) const
+    {
+        const juce::String place = role == Role::deep ? "deep" : role == Role::search ? "search" : "quick";
+        const auto s = settings();
+        if (const auto i = s.standing.find (place); i != s.standing.end())
+            if (const auto* m = findModel (i->second.now, list())) return m;
+        return findModel (place, list());
+    }
+
     bool Service::offered (const Model& m, For what) const
     {
         const auto s = settings();
@@ -106,31 +137,31 @@ namespace tonkori::llm
 
     const Model* Service::pick (bool longer, For what, const std::function<Place (const Model&)>& where) const
     {
-        if (const auto only = examined(); only.isNotEmpty()) return findModel (only, known);
+        if (const auto only = examined(); only.isNotEmpty()) return findModel (only, list());
         auto id = settings().model;
         if (id == "auto" || longer)
         {
             if (id == "auto") id = "quick";
-            if (const auto* deep = findModel ("deep", known); deep != nullptr && offered (*deep, what))
+            if (const auto* deep = standing (Role::deep); deep != nullptr && offered (*deep, what))
                 if (const auto place = where (*deep); place.usable())
                 {
                     const auto loaded = loadedModel();
                     auto memory = hooks.memory ? hooks.memory() : MemoryNow();
-                    if (const auto* l = findModel (loaded, known)) memory.available += l->bytes + l->workingBytes;      // it goes before the other comes
+                    if (const auto* l = findModel (loaded, list())) memory.available += l->bytes + l->workingBytes;      // it goes before the other comes
                     const bool fit = loaded == deep->id || fits (*deep, memory).ok;
                     const bool plays = hooks.rolling && hooks.rolling();
                     const bool slow = loaded != deep->id && hooks.drive && hooks.drive (place.file).kind == DriveKind::spinning;
                     if (fit && ! plays && (longer || ! slow)) return deep;
                 }
         }
-        const auto* m = findModel (id, known);
-        if (m == nullptr) m = findModel ("quick", known);
-        if (m == nullptr) return known.empty() ? nullptr : &known.front();
+        const auto* m = id == "quick" ? standing (Role::quick) : id == "deep" ? standing (Role::deep) : findModel (id, list());
+        if (m == nullptr) m = standing (Role::quick);
+        if (m == nullptr) return list().empty() ? nullptr : &list().front();
         if (! where (*m).usable())
-            for (auto& other : known)                                // the second candidate for the same place, when only that one is here
+            for (auto& other : list())                                // the second candidate for the same place, when only that one is here
                 if (other.role == m->role && other.id != m->id && where (other).usable()) return &other;
         if (! offered (*m, what))                                    // below the exam's marks: the other one, when that is here and passed
-            for (auto& other : known)
+            for (auto& other : list())
                 if (other.role != Role::search && other.id != m->id && offered (other, what) && where (other).usable()) return &other;
         return m;
     }
@@ -146,7 +177,7 @@ namespace tonkori::llm
         juce::Array<juce::File> places { hooks.app.getParentDirectory(), hooks.app.getParentDirectory().getChildFile ("Tonkori LLM") };
         if (drive.external && drive.volume.isNotEmpty()) { places.add (juce::File (drive.volume)); places.add (juce::File (drive.volume).getChildFile ("Tonkori LLM")); }
         for (auto& p : places)
-            for (auto& m : known)
+            for (auto& m : list())
                 for (auto& f : { p.getChildFile (m.file), p.getChildFile ("models").getChildFile (m.file) })
                     if (f.getSize() == m.bytes) return p;
         return {};
@@ -244,7 +275,7 @@ namespace tonkori::llm
         s.folder = folder();
         s.found = settings().folder == juce::File() && s.folder != juce::File();
         s.connected = s.folder.isDirectory();
-        for (auto& m : known)
+        for (auto& m : list())
         {
             s.places[m.id] = look (m);
             double fraction = -1.0;
@@ -497,10 +528,10 @@ namespace tonkori::llm
     {
         const Model* m = nullptr;
         const auto size = f.getSize();
-        for (auto& k : known) if (k.role != Role::ci && k.bytes == size) m = &k;
+        for (auto& k : list()) if (k.role != Role::ci && k.bytes == size) m = &k;
         if (m == nullptr)
         {
-            for (auto& k : known) if (k.file == f.getFileName() && size < k.bytes) return "That is " + k.name + "'s file, but only " + gigabytes (size) + " of " + gigabytes (k.bytes) + ": the download did not finish.";
+            for (auto& k : list()) if (k.file == f.getFileName() && size < k.bytes) return "That is " + k.name + "'s file, but only " + gigabytes (size) + " of " + gigabytes (k.bytes) + ": the download did not finish.";
             return "That is not a file Tonkori LLM knows (" + f.getFileName() + ", " + gigabytes (size) + ").";
         }
         const auto where = folder();
@@ -654,7 +685,7 @@ namespace tonkori::llm
             if (! service.copiesWanted.exchange (false) || ! service.hooks.makesCopies) continue;
             // never beside an answer, a load or a session that plays: a copy can always wait
             auto busy = [this] { return service.answering.load() > 0 || (service.hooks.rolling && service.hooks.rolling()); };
-            for (auto& m : service.known)
+            for (auto& m : service.list())
             {
                 if (m.role == Role::ci) continue;
                 if (! service.settings().keepCopy[m.id]) continue;

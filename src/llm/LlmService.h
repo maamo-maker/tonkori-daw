@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <deque>
 #include "LlmModels.h"
 #include "LlmMachine.h"
 #include "LlmHelper.h"
@@ -30,6 +31,9 @@ namespace tonkori::llm
         /** What the exam said of a model on this Mac, and whether the owner uses it all the same (docs/EXAM.md). */
         struct Exam { juce::String sha256; bool desk = true, world = true, anyway = false; };
         std::map<juce::String, Exam> exam;                       // by model; none: it has not sat it, and is offered
+        struct Placed { juce::String now; juce::StringArray before; };
+        std::map<juce::String, Placed> standing;                 // "quick", "deep": the model in that place, when it is not the app's own; and those before it
+        juce::String added;                                      // the models added to the app's list, as its rows are written
         bool mayChange = true;                                   // it may change the session: always a plan first, whatever else is set
         bool waitForTake = true;                                 // a question asked while recording waits for the take to end
     };
@@ -95,7 +99,11 @@ namespace tonkori::llm
         Service (juce::PropertiesFile&, Hooks, std::vector<Model> list = models());
         ~Service();
 
-        const std::vector<Model>& list() const noexcept { return known; }
+        /** The models there are: the app's own, and those that were added since (Upgrades.h). A list once given stays as it is. */
+        const std::vector<Model>& list() const noexcept { return *known.load(); }
+        void add (const Model&);
+        /** The one that answers as Quick, or as Deep: the app's own until the owner puts another in its place. */
+        const Model* standing (Role) const;
         Settings settings() const { if (hooks.follow) return hooks.follow(); const juce::ScopedLock sl (lock); return current; }
         void change (const std::function<void (Settings&)>&);
         /** The model that answers: the one chosen in Settings, or the second candidate when only that one is there. Automatic:
@@ -188,7 +196,8 @@ namespace tonkori::llm
     private:
         juce::PropertiesFile& props;
         Hooks hooks;
-        std::vector<Model> known;
+        std::deque<std::vector<Model>> editions;                 // every list ever given out
+        std::atomic<const std::vector<Model>*> known { nullptr };
         mutable juce::CriticalSection lock;                      // settings, facts, the copy's progress
         juce::CriticalSection loading;                           // one load or unload at a time
         Settings current;
