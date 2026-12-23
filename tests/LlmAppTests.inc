@@ -168,6 +168,27 @@ namespace llmtest
             check (lacking.isEmpty(), "Licences: every pinned dependency is there " + lacking.joinIntoString (", "));
         }
 
+        // ===== Tonkori LLM's own commands (0x6020 to 0x602F) are in the Help menu, and filed there: the Keys window and the
+        // Shortcut Booklet go by the filing (the Mac robot found three under "Tonkori")
+        {
+            const auto src = juce::File (TONKORI_SOURCE_DIR).getChildFile ("src");
+            juce::StringArray ids, misfiled;
+            for (auto& line : juce::StringArray::fromLines (src.getChildFile ("MainComponent.h").loadFileAsString()))
+                for (auto& part : juce::StringArray::fromTokens (line.upToFirstOccurrenceOf ("//", false, false), ",", ""))
+                    if (part.containsIgnoreCase ("= 0x602"))
+                        ids.add (part.fromLastOccurrenceOf ("{", false, false).upToFirstOccurrenceOf ("=", false, false).trim());
+            const auto rows = juce::StringArray::fromLines (src.getChildFile ("MainComponent.cpp").loadFileAsString());
+            for (auto& id : ids)
+            {
+                juce::String filed;
+                for (auto& row : rows)
+                    if (row.trimStart().startsWith ("{ Cmd::" + id + ","))
+                        filed = row.fromFirstOccurrenceOf ("\",", false, false).fromFirstOccurrenceOf ("\"", false, false).upToFirstOccurrenceOf ("\"", false, false);
+                if (filed != "Help") misfiled.add (id + " under \"" + filed + "\"");
+            }
+            check (ids.size() >= 3 && misfiled.isEmpty(), "Help: its " + juce::String (ids.size()) + " commands are filed under Help, where they are " + misfiled.joinIntoString (", "));
+        }
+
         // ===== the benchmark's figure
         {
             tonkori::bench::Result b;
