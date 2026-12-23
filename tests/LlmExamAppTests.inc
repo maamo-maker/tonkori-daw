@@ -251,7 +251,10 @@ namespace llmtest
         panel->sendText ("The vocal down 3");
         until ([&] { return ! panel->isBusy(); });
         const auto asked = r.requests();
-        check (now() == before && ! asked[asked.size() - 1].contains ("set_track") && claude == 0, "Acting in the window: with the setting off it is not handed the tools that change, and nobody else is ever asked");
+        juce::StringArray handed;                                    // (what was said before is still in the conversation, and names them)
+        const auto last = juce::JSON::parse (asked[asked.size() - 1]);
+        if (auto* list = last["tools"].getArray()) for (auto& t : *list) handed.add (t["name"].toString());
+        check (now() == before && handed.contains ("session_overview") && ! handed.contains ("set_track") && ! handed.contains ("remove_insert") && claude == 0, "Acting in the window: with the setting off it is not handed the tools that change, and nobody else is ever asked");
         panel = nullptr;
         session.close();
     }
