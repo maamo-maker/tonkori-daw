@@ -34,7 +34,7 @@ namespace tonkori::net
         enum class End { whole, cut, stopped, failed };
 
         /** One connection: what the part lacks, from one address. */
-        End receive (const Wanted& w, const juce::URL& url, const juce::File& part, juce::int64& total, Pace& pace, const std::function<bool (const Progress&)>& step, juce::String& problem)
+        End receive (const Wanted& w, const juce::URL& url, const juce::File& part, juce::int64& total, Pace& pace, const std::function<bool (const Progress&)>& step, juce::String& problem, bool& answered)
         {
             const auto have = part.getSize();
             int status = 0;
@@ -46,6 +46,7 @@ namespace tonkori::net
             if (status == 416) { part.deleteFile(); problem = "it would not go on from where it stopped"; return End::cut; }       // the part is longer than the file: from the start
             if (in == nullptr || status >= 400) { problem = "could not reach " + url.getDomain() + (status >= 400 ? " (" + juce::String (status) + ")" : juce::String()); return status >= 400 && status < 500 ? End::failed : End::cut; }
 
+            answered = true;
             juce::int64 at = have;
             if (have > 0)
             {
@@ -121,13 +122,12 @@ namespace tonkori::net
                 juce::int64 total = w.bytes;
                 Pace pace;
                 End end = End::cut;
-                bool came = false;                                                        // something came from here: worth going on with
+                bool came = false;                                                        // somebody is there, even if the line was cut before the first byte: worth going on with
                 for (int nothing = 0; end == End::cut && nothing < 5;)
                 {
                     const auto before = part.getSize();
-                    end = receive (w, url, part, total, pace, step, problem);
+                    end = receive (w, url, part, total, pace, step, problem, came);
                     if (end != End::cut) break;
-                    came = came || part.getSize() > before;
                     if (! came) break;                                                    // nobody there: the next address, not half a minute of trying
                     nothing = part.getSize() > before ? 0 : nothing + 1;
                     for (int waited = 0, ms = w.retryMs << juce::jmin (nothing, 4); waited < ms; waited += 50)
