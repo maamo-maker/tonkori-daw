@@ -105,7 +105,7 @@ Where the processing goes.
 | Tracking | A small buffer, 64 samples: the lowest delay, for playing through the app's own monitoring and plug-ins |
 | Mixing | A large buffer, 1,024 samples: the most plug-ins. With monitoring in TotalMix FX it is safe while recording too |
 | The line under them | The load now, the cores on audio, the engine's word length, and how far ahead files are read |
-| The list | Every track by what it costs, with its heaviest plug-in |
+| The list | Every track, the costliest first, with its heaviest plug-in. The rows change places as the load changes, and stay where they are while the pointer is on a Freeze button |
 | Freeze | Renders the track's plug-ins once and switches them off. Fader, pan and sends stay live |
 
 <figure class="wide" data-shot="win-power"><figcaption>The Power window.</figcaption></figure>
