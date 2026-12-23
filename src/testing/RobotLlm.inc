@@ -41,6 +41,11 @@
             report.add ("        " + said.replace ("\n", " / ").substring (0, 300));
             if (aiSent() != 0) return juce::String ("Claude was asked");
             if (! testLlm().existsAsFile()) return said.contains ("Settings > AI") ? juce::String() : "it did not say how to set it up: " + said;
+            if (said.contains ("of memory, and 2 GB left over"))          // a build Mac of 8 GB with the app open: the right answer, and nothing was loaded
+            {
+                report.add ("        (too little memory free here, and it said so: the engine itself is asked in the self-test)");
+                return juce::String();
+            }
             report.add ("        " + mc.getLlm()->engineFacts().describe());
             return said.startsWith ("Tonkori LLM") && said.contains (tonkori::llm::notChecked) ? juce::String() : "answered: " + said.substring (0, 200);
         }, 1500, 120000);

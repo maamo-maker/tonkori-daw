@@ -30,6 +30,6 @@
       "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
       "link": "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf",
       "weights": "Qwen3.5-0.8B", "maker": "Qwen", "page": "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF", "licence": "Apache-2.0",
-      "context": 8192, "workingBytes": 1000000000, "thinking": "off" }
+      "context": 8192, "workingBytes": 500000000, "thinking": "off" }
   ]
 }
