@@ -189,3 +189,61 @@ namespace llmtest
         examDesk.close();
     }
 }
+
+namespace llmtest
+{
+    /** Group 217's second half: a plan of Tonkori LLM's in the Assistant's own window, on a real session. */
+    inline void actAppTests (te::Engine& engine, const juce::File& base)
+    {
+        using Panel = tonkori::ui::AssistantPanel;
+        const auto dir = base.getChildFile ("act-app");
+        dir.deleteRecursively(); dir.createDirectory();
+        ex::ExamDesk session (engine);                               // (a session of the exam's: it is there, and small)
+        if (const auto why = session.open ("song"); why.isNotEmpty()) { check (false, "Acting in the window: " + why); return; }
+        Rig r (dir, "panel");
+        r.put (r.list[0], r.folder);
+        r.play ({ twoCalls ({ { "set_track", "{\"track\":6,\"fader_db\":-5}" }, { "set_track", "{\"track\":1,\"mute\":true}" } }), words ({ "Both are done." }),
+                  toolCall ("remove_insert", "{\"track\":6,", "\"slot\":2}"), words ({ "I left it in place." }),
+                  words ({ "Pull the fader down by hand." }) });
+        r.make();
+        r.service->change ([] (llm::Settings& s) { s.model = "quick"; });
+        r.props->setValue ("tkAiMode", 1);
+        int claude = 0;
+        Panel::Host h;
+        h.tools = [&] { return ai::dawTools ([&] { return session.session(); }); };
+        h.key = [] { return juce::String(); };
+        h.transport = [&] (const ai::Request&, const std::function<bool()>&) -> ai::Response { ++claude; return {}; };
+        h.beginPlan = [&] (const juce::StringArray& plan) { ai::daw::beginPlan (*session.session(), plan); };
+        h.endPlan = [] { ai::daw::endPlan(); };
+        h.llm = r.service;
+        h.sessionOpen = [] { return true; };
+        auto panel = std::make_unique<Panel> (*r.props, h);
+        panel->setSize (520, 640);
+        auto now = [&] { return ex::paths (session.snapshot()); };
+        auto words = [&panel] { juce::StringArray all; wordsOf (*panel, all); return all.joinIntoString ("\n"); };
+        const auto before = now();
+        panel->sendText ("The vocal down 3, and mute the drums");
+        until ([&] { return words().contains ("Tonkori LLM wants to:"); });
+        const auto shown = words();
+        check (shown.contains ("Tonkori LLM wants to:") && shown.contains ("fader to -5.0 dB") && shown.contains ("mute") && ! shown.contains ("Claude wants to") && now() == before, "Acting in the window: the plan first, in its own name, and nothing is touched yet");
+        librarytest::shot (*panel, "assistant-plan");
+        panel->decide (true);
+        until ([&] { return ! panel->isBusy(); });
+        const auto after = now();
+        check ((double) after.at ("tracks/Lead Vocal/fader_db") < -4.95 && (bool) after.at ("tracks/Drums/muted") && panel->transcriptText().contains ("Both are done."), "Acting in the window: Apply, and both are done");
+        session.session()->getUndoManager().undo();
+        check (now() == before, "Acting in the window: one Undo takes the whole plan back");
+        panel->sendText ("Remove the compressor on the vocal");
+        until ([&] { return words().contains ("Tonkori LLM wants to:"); });
+        panel->decide (false);
+        until ([&] { return ! panel->isBusy(); });
+        check (now() == before && panel->transcriptText().contains ("I left it in place."), "Acting in the window: a removal asks, and No means no");
+        r.service->change ([] (llm::Settings& s) { s.mayChange = false; });
+        panel->sendText ("The vocal down 3");
+        until ([&] { return ! panel->isBusy(); });
+        const auto asked = r.requests();
+        check (now() == before && ! asked[asked.size() - 1].contains ("set_track") && claude == 0, "Acting in the window: with the setting off it is not handed the tools that change, and nobody else is ever asked");
+        panel = nullptr;
+        session.close();
+    }
+}

@@ -1577,6 +1577,7 @@ int main (int argc, char* argv[])
                 std::cout << "[217] Tonkori LLM acts: a plan first always, one Undo; a call that does not fit is handed back once; eight steps at most; its instructions read once" << std::endl;
                 llmtest::actTests (dir);
                 llmtest::actEngineTests (dir);
+                llmtest::actAppTests (engine, dir);
             }
             if (all || only.contains ("218"))
             {
