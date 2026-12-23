@@ -1,0 +1,48 @@
+name: Tonkori LLM, the library's files (proof)
+
+# Asks the publishers' own files the three questions the library stands on (tests/llm/prove_library.py): can the reader
+# find words with the index a file carries, are the sizes and licences what the plan says, and who gives a SHA-256. Run
+# before the library is built, and again whenever the list of shelves changes. The two encyclopedias are 66 GB: they are
+# mounted over the web, read-only, and read in place, never downloaded.
+
+on:
+  push:
+    branches: ['tonkori-llm-3*']
+    paths:
+      - 'tests/llm/prove_library.py'
+      - '.github/workflows/llm-library-proof.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: llm-library-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The reader's test binding, and a way to mount a web folder
+        run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q libzim==4.1.0
+          sudo apt-get update -qq && sudo apt-get install -y -qq rclone fuse3
+
+      - name: Against a small file of the same kind, made here
+        run: '"$RUNNER_TEMP/v/bin/python" tests/llm/prove_library.py --small'
+
+      - name: Against the publishers' own files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for shelf in wikipedia gutenberg; do
+            mkdir -p "$RUNNER_TEMP/zim/$shelf"
+            rclone mount ":http:$shelf/" "$RUNNER_TEMP/zim/$shelf" --http-url https://download.kiwix.org/zim/ --read-only \
+              --vfs-cache-mode off --vfs-read-chunk-size 512k --vfs-read-chunk-size-limit 4M --buffer-size 0 --daemon --daemon-timeout 2m --daemon-wait 60s \
+              || echo "::warning::$shelf could not be mounted"
+          done
+          "$RUNNER_TEMP/v/bin/python" tests/llm/prove_library.py --real --mount "$RUNNER_TEMP/zim"
