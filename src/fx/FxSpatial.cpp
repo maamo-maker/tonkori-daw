@@ -244,7 +244,7 @@ namespace tonkori::fx
                 juce::ignoreUnused (maxBlock);
             }
 
-            void resetState() override { line.clear(); }
+            void resetState() override { line.clear(); curDelay.fill (-1.0); }      // as prepare(): the delays start on their targets
 
             bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
             void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) override   { run (io, key); }

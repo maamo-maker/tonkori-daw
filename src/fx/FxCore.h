@@ -489,6 +489,22 @@ namespace tonkori::fx
 
         void releaseResources() override {}
 
+        /** The host's reset: the processor plays as one just prepared (group 224). The engine calls it before every
+            render (Renderer::flushAllPlugins) and prepares again only if the rate or block changed, so without it an
+            export began with whatever the session's playback had left: envelopes, phases, filter and noise states.
+            It also calls it as an effect is switched in or out, holding the processing lock the audio thread waits on:
+            so the running state only, nothing allocated and nothing designed again (preparing again took up to 121 ms,
+            Binaural's). Each processor clears its own in resetState(). */
+        void reset() override
+        {
+            inGain.setCurrentAndTargetValue (gainNow (inOnParam, inParam));
+            outGain.setCurrentAndTargetValue (gainNow (outOnParam, outParam));
+            bypassMix.setCurrentAndTargetValue (bypassParam->load() > 0.5f ? 1.0 : 0.0);
+            for (auto& d : dryDelay) std::fill (d.begin(), d.end(), 0.0);
+            dryDelayPos = 0;
+            resetState();
+        }
+
         bool supportsDoublePrecisionProcessing() const override { return processesInDouble(); }
 
         void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override
