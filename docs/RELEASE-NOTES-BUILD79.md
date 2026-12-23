@@ -76,6 +76,15 @@ Checked here (Linux):
   pass. Separate Stems fails here only for want of the stem models, which the build Mac has.
 - `scripts/fetch-fixtures.sh` fetched both trees in 3 s, byte-identical to the full fetch.
 
+**Built** on GitHub's macOS 26 machines (Apple silicon), not macOS 15: on 22 Dec, main's run 341 (PR #80 merged)
+found no macOS 15 Mac in five tries ("not acquired by Runner", a capacity shortage). The app is still built for
+macOS 13.0 and later, as before.
+
+| | |
+| --- | --- |
+| **Fixed**: the speed check (group 202) compared macOS 26's figures with macOS 15's | Its platform was named `macos-arm64` alone. On macOS 26's build Macs the same code opened the stress session 24 % slower than macOS 15's baseline (PR #81's run 342: 16.481 against 13.258; run 340 on macOS 15: 12.852), and rendered within 2 %. The platform now names the system's major version (`macos15-arm64`, `macos26-arm64`); macOS 15's baseline is kept as it was, under its new name. A check fails if the name on macOS has no version. |
+| **Deferred**: a macOS 26 speed baseline | There is none yet, so on macOS 26 the speed figures are measured and printed, not compared, which is what the check does on a platform without one. A baseline from one run would fail the next ordinary one (build Macs vary by about a fifth between runs), so it will come from several green macOS 26 runs, each figure the slowest (`scripts/speed-baseline.py`). |
+
 Sources and licences: no new dependency. The fixtures come from whisper.cpp (MIT; `samples/jfk.wav` is public
 domain) and LibAAF (GPLv2 or later; its test AAFs come with it), both already in deps.lock, fetched for the robots only. Nothing
 goes into the app.
