@@ -1,5 +1,4 @@
-// Tonkori LLM in the app (stage 1): the MIDI robot's last Assistant steps, included after RobotVoice.inc in
-// buildMidiScript(). In Local the Assistant answers from the helper inside the app, with the smallest model there is
+// Tonkori LLM in the app (stage 1): the steps of its own robot (--robot llm), included in buildLlmScript(). In Local the Assistant answers from the helper inside the app, with the smallest model there is
 // (TONKORI_LLM_MODELS on the build Mac); without it, the way to set it up is offered. Then Settings > AI, Check This Mac
 // and Licences open, and quitting nothing: the helper is stopped by turning the Assistant Off.
 {
@@ -9,6 +8,13 @@
            setUpTestLlm();
            mc.assistantWindow = nullptr;
            mc.props().setValue ("tkAiMode", 1);
+           mc.assistantKey = [] { return juce::String ("robot-key"); };
+           mc.assistantTransport = [this] (const ai::Request& rq, const std::function<bool()>&)
+           {
+               const juce::ScopedLock sl (aiLock);
+               aiBodies.add (rq.body);                                 // Claude asked: it must not be
+               return aiWords ("Done.");
+           };
            aiPlay ({});
            invoke (Cmd::assistantWindow);
        },
