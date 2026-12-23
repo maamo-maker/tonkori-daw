@@ -10,8 +10,10 @@ on:
     branches: [tonkori-llm, 'tonkori-llm-*', '!tonkori-llm-plan']
     paths:
       - 'src/llm/**'
+      - 'src/net/**'
       - 'tests/llm/**'
       - 'tests/Llm*'
+      - 'tests/Gate*'
       - 'resources/llm/**'
       - 'scripts/build-llm-helper.sh'
       - 'deps.lock'
