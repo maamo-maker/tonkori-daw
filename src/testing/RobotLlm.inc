@@ -59,6 +59,41 @@
            return juce::String();
        }, 1500);
 
+    S ("Unplugged: on, the status bar says so, Claude cannot be chosen and is not asked", [this]
+       {
+           mc.setUnplugged (true);
+           if (auto* a = assistant()) a->setMode (ai::Mode::act);
+       },
+       [this]
+       {
+           auto* a = assistant();
+           auto* sign = mc.statusBar.findChildWithID ("status.unplugged");
+           if (sign == nullptr || ! sign->isVisible()) return juce::String ("the status bar does not say so");
+           if (a == nullptr || a->mode() != ai::Mode::local) return juce::String ("Act was chosen");
+           for (auto& [name, w] : { std::pair<const char*, juce::Component*> { "assistant-unplugged", mc.assistantWindow.get() }, { "settings-unplugged", mc.settingsWindow.get() }, { "status-unplugged", &mc.statusBar } })
+           {
+               juce::FileOutputStream out (opt.dir.getChildFile (juce::String (name) + ".png"));
+               if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (w->createComponentSnapshot (w->getLocalBounds()), out); }
+           }
+           return aiSent() == 0 && mc.props().getBoolValue ("tkUnplugged", false) ? juce::String() : juce::String ("Claude was asked, or the switch was not kept");
+       }, 1500);
+
+    S ("Unplugged: Ableton Link and the web pages stay shut, and say why", [this]
+       {
+           invoke (Cmd::abletonLink);
+       },
+       [this]
+       {
+           const bool link = mc.abletonLinkSync != nullptr && mc.abletonLinkSync->isEnabled();
+           const auto said = mc.statusBar.lastMessage();
+           const auto before = tonkori::net::counts().letOut;
+           mc.browse ("https://github.com/maamo-maker/tonkori-daw/releases");
+           return ! link && said.contains ("Unplugged is on") && tonkori::net::counts().letOut == before && mc.statusBar.lastMessage().contains ("no web page") ? juce::String() : "Link " + juce::String (link ? "on" : "off") + "; said: " + said;
+       }, 800);
+
+    S ("Unplugged: off again", [this] { mc.setUnplugged (false); },
+       [this] { auto* sign = mc.statusBar.findChildWithID ("status.unplugged"); return sign != nullptr && ! sign->isVisible() ? juce::String() : juce::String ("the status bar still says so"); }, 600);
+
     S ("Tonkori LLM: turned Off, its helper stops; the windows close", [this]
        {
            if (auto* a = assistant()) a->setMode (ai::Mode::off);
