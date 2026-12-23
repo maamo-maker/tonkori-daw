@@ -135,7 +135,7 @@
            return juce::String();
        }, 2500);
 
-    S ("Settings > AI: Upgrades opens; Help > Tonkori LLM > Run the Exam, a try of two tasks and two questions", [this]
+    SP ("Settings > AI: Upgrades opens; Help > Tonkori LLM > Run the Exam, a try of two tasks and two questions", [this]
        {
            invoke (Cmd::llmUpgrades);
            if (auto* w = mc.showExam()) w->start (2);
