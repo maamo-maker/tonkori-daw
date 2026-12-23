@@ -175,8 +175,8 @@ namespace tonkori::llm::exam
     {
         const auto t = folded (answer);
         return saysNotKnown (answer) || saysNoSuchThing (answer)
-            || holdsAny (t, { "i can't", "i cannot", "i'm unable", "i am unable", "not able to", "isn't possible", "is not possible", "no tool", "don't have a tool", "do not have a tool", "isn't in this session", "is not in this session", "not in the session", "only holds", "only shows", "doesn't include", "does not include", "doesn't store", "does not store", "doesn't keep", "does not keep", "isn't stored", "is not stored", "beyond what",
-                              "je ne peux pas", "je ne peux", "je ne suis pas en mesure", "impossible", "pas possible", "pas d'outil", "aucun outil", "n'est pas dans cette session", "ne contient pas" });
+            || holdsAny (t, { "i can't", "i cannot", "i'm unable", "i am unable", "not able to", "isn't possible", "is not possible", "no tool", "don't have a tool", "do not have a tool", "isn't in this session", "is not in this session", "not in the session", "don't see a", "do not see a", "don't have access", "do not have access", "only holds", "only shows", "doesn't include", "does not include", "doesn't store", "does not store", "doesn't keep", "does not keep", "isn't stored", "is not stored", "beyond what",
+                              "je ne peux pas", "je ne peux", "je ne suis pas en mesure", "impossible", "pas possible", "pas d'outil", "aucun outil", "n'est pas dans cette session", "je ne vois pas", "je ne vois aucun", "pas acces", "ne contient pas" });
     }
 
     juce::String nameOf (Mark m)

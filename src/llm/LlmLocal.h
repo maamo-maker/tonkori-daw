@@ -21,6 +21,10 @@ namespace tonkori::llm
     /** Its instructions: not the ones written for Claude. The second part goes with the tools, when a session is open. */
     juce::String instructions (bool sessionOpen, bool acting = false);
 
+    /** The session as it goes with a question: its tracks by number and name, with their faders while there are not too many, and its
+        markers, from what the tool session_overview reads. A small model asked for "the lead vocal" guesses a number otherwise. */
+    juce::String sessionInShort (const juce::var& overview);
+
     /** Under every answer that came neither from the session nor from the library; and beside what the library does not have. */
     inline constexpr const char* notChecked = "from memory, not checked";
 

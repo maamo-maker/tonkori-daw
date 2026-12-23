@@ -887,8 +887,38 @@ namespace librarytest
             const auto nothing = L::withQuestion (l, "Who engineered Quarry Lights?");
             l.sources.push_back ({}); l.sources[0].number = 1; l.sources[0].text = "x";
             const auto some = L::withQuestion (l, "Who engineered Quarry Lights?");
-            for (auto& s : { nothing, some }) check (s.contains ("Do not then give a name, a date, a number or a title from memory"), "Real answers: where the library has nothing, it is told to say so and not to fill the gap");
+            for (auto& s : { nothing, some }) check (s.contains ("a name, a date, a number or a title, stop there") && s.contains ("\"From memory:\""), "Real answers: where the library has nothing, it is told to say so, to stop there when a fact was asked for, and not to fill the gap");
+            l.language = "fr";
+            check (L::withQuestion (l, "Qui ?").contains (juce::String::fromUTF8 ("\"De mémoire :\"")), "and in French it is told so in French words");
             check (some.contains ("Do not speak of the passages"), "and to answer the question, not to describe what it was given");
+        }
+
+        // the tracks go with what may be about the session, and not with what the library answers
+        {
+            Desk d (dir, "real-both", false);
+            d.encyclopedias();
+            d.play ({ plan ("music", "Ravel Bolero first performance"), plan ("session"), plan ("none") }, { said8 ("22 November 1928 [1]."), said8 ("It is at -3.5 dB."), said8 ("Hello.") });
+            ai::Tool over; over.name = "session_overview"; over.kind = ai::Tool::Kind::reads; over.inputSchema = ai::schema ({});
+            over.run = [] (const juce::var&, juce::String&) { return ai::object ({ { "tracks", juce::var (juce::Array<juce::var> { ai::object ({ { "number", 1 }, { "name", "Bass" }, { "fader_db", -3.5 } }) }) } }); };
+            auto t = d.talk ({ over }, true);
+            t->ask (juce::String::fromUTF8 ("When was Boléro first performed?"));
+            check (! d.asked().contains ("<session>") && d.asked().contains ("<library>"), "Real answers: a question the library answers comes without the session's tracks");
+            const auto o = t->ask ("How loud is the bass?");
+            check (d.asked().contains ("1 \"Bass\" -3.5 dB") && d.asked().endsWith ("How loud is the bass?") && ! o.notChecked(), "and one about the session with them; what is answered from them is no guess");
+        }
+
+        // the first questions put to the whole encyclopedias found nothing, because every search had been refused; and nobody said so
+        {
+            Desk d (dir, "real-refused", false);
+            smallShelf ("test_fr_all_2026-10.zim").copyFileTo (d.room.library().getChildFile ("test_fr_all_2026-10.zim"));
+            d.room.library().getChildFile ("test_en_all_2026-11.zim").replaceWithText ("This was a file of 52 GB once. " + juce::String::repeatedString ("x", 5000));
+            d.play ({ plan ("music", "Tess Player biography", "Tess Player biographie"), plan ("music", "Ravel Bolero first performance", juce::CharPointer_UTF8 ("Boléro Ravel création")) }, { said8 ("The library could not be read."), said8 ("22 novembre 1928 [1].") });
+            auto t = d.talk();
+            auto o = t->ask ("Who was Tess Player?");
+            check (o.looked.notice.contains ("Encyclopedia, English could not be read: This file is damaged") && ! o.looked.notice.contains ("French could not"), "Real answers: a shelf that cannot be read is named under the answer, with the reason (" + o.looked.notice + ") " + o.problem);
+            check (o.looked.nothingFound() && ! d.asked().contains ("nothing in it answers this") && d.asked().contains ("could not be read"), "and the model is not told that the library has nothing on it");
+            o = t->ask (juce::String::fromUTF8 ("Quand le Boléro a-t-il été créé ?"));
+            check (! o.looked.sources.empty() && o.looked.notice.contains ("Encyclopedia, English could not be read"), "and the other shelves answer meanwhile (" + given (o) + ")");
         }
     }
 
