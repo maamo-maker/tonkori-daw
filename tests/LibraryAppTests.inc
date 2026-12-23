@@ -16,6 +16,16 @@ namespace librarytest
         return nullptr;
     }
 
+    /** With TONKORI_SHOTS naming a folder, a picture of a window there, twice its size: to look at, not a check. */
+    inline void shot (juce::Component& c, const juce::String& name)
+    {
+        const juce::File dir (juce::SystemStats::getEnvironmentVariable ("TONKORI_SHOTS", {}));
+        if (! dir.isDirectory()) return;
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (60);
+        juce::FileOutputStream out (dir.getChildFile (name + ".png"));
+        if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f), out); }
+    }
+
     inline void appTests (const juce::File& base)
     {
         using llmtest::until;
@@ -49,6 +59,7 @@ namespace librarytest
             until ([&] { return w->pageText().contains ("The composer, 1930"); });
             check (w->pageShows() && w->pageText().contains ("snare drum repeats one two-bar rhythm") && w->pageText().contains ("The composer, 1930"), "Tonkori LLM's window: a source opens its whole page beside the answer");
 
+            shot (*w, "window");
             // more thought; then what is right, in his words
             if (one != nullptr) if (auto* b = childOf<juce::Button> (one->foot, "answer.longer")) b->onClick();
             until ([&] { return ! w->isBusy() && w->numExchanges() == 2; }, 20000);
@@ -74,6 +85,7 @@ namespace librarytest
             check (d.body()["messages"].size() == 5 && w->numExchanges() == 3 && w->exchange (2)->foot.exchange().sources.size() >= 1 && w->exchange (2)->foot.exchange().sources[0].isNote, "Tonkori LLM's window: it goes on from there, and the note comes first");
             w->removeKept (id);
             check (w->numExchanges() == 0 && ! dir.getChildFile ("kept").getChildFile (id + ".json").exists(), "Tonkori LLM's window: a conversation is removed");
+            shot (*w, "window-empty");
             juce::StringArray all; llmtest::wordsOf (*w, all);
             check (llmtest::named (all.joinIntoString (" ")).isEmpty(), "Tonkori LLM's window: no maker's or model's name is shown " + llmtest::named (all.joinIntoString (" ")));
             w = nullptr;
@@ -100,6 +112,7 @@ namespace librarytest
             p->sendText (juce::String::fromUTF8 ("When was Boléro first performed?"));
             until ([&] { return ! p->isBusy(); }, 20000);
             check (p->transcriptText().contains ("On 22 November 1928 [1]; Toscanini followed in 1930.\nfrom memory, not checked: Toscanini; 1930") && p->answerFoot().isVisible() && p->answerFoot().exchange().sources.size() >= 1, "The Assistant, Local: what is in no page is said under the answer (" + p->transcriptText().fromLastOccurrenceOf ("\n", false, false) + "), with its sources below");
+            shot (*p, "assistant");
             p->answerFoot().openSource (0);
             check (opened == juce::String::fromUTF8 ("Boléro"), "The Assistant, Local: a source opens its page (" + opened + ")");
             p->sendText ("How loud is track 3?");
@@ -137,6 +150,7 @@ namespace librarytest
                 juce::Array<juce::Rectangle<int>> boxes;
                 for (auto* c : page->getChildren()) if (c->isVisible()) boxes.add (c->getBounds());
                 for (int i = 0; i < boxes.size(); ++i) { clear = clear && boxes[i].getX() >= 0 && boxes[i].getRight() <= page->getWidth(); for (int k = 0; k < i; ++k) clear = clear && ! boxes[i].intersects (boxes[k]); }
+                if (step == 0) { shot (s, "library"); shot (*page, "library-whole"); } else shot (s, "library-largest");
                 check (clear && page->getHeight() > 640, "Settings > AI > Library: " + juce::String (boxes.size()) + " buttons, none over another, at " + juce::String (step == 0 ? "the standard" : "the largest") + " text size");
             }
             tonkori::ui::textScale = before;
@@ -144,6 +158,8 @@ namespace librarytest
             auto* notes = childOf<tonkori::ui::LlmNotebookPage> (s, "settings.ai.notebook");
             check (notes != nullptr && notes->numNotes() == 1, "Settings > AI > Notebook: the notes");
             notes->choose (0);
+            shot (s, "notebook");
+            s.show (tonkori::ui::LlmSettings::models); shot (s, "models"); s.show (tonkori::ui::LlmSettings::notebook);
             if (auto* e = childOf<juce::TextEditor> (*notes, "notebook.words")) e->setText ("The short plate is 1.4 s.", false);
             if (auto* b = childOf<juce::Button> (*notes, "notebook.keep")) b->onClick();
             check (until ([&] { return d.library->notebook.all ("1.4").size() == 1; }), "Settings > AI > Notebook: a note is changed");
