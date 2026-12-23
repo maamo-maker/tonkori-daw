@@ -157,7 +157,10 @@ void MainComponent::showAiSettings()
 
 void MainComponent::showAiSettings (int page)
 {
-    showSettings (tonkori::ui::SettingsComponent::aiTab);
+    // open already: turned to that page, not opened again (a download that runs in it goes on)
+    if (settingsWindow == nullptr || ! settingsWindow->isVisible()) showSettings (tonkori::ui::SettingsComponent::aiTab);
+    settingsWindow->toFront (true);
+    if (auto* t = dynamic_cast<tonkori::ui::SettingsComponent*> (settingsWindow->getContentComponent())) t->setCurrentTabIndex (tonkori::ui::SettingsComponent::aiTab);
     if (settingsWindow != nullptr)
         if (auto* tabs = dynamic_cast<tonkori::ui::SettingsComponent*> (settingsWindow->getContentComponent()))
             if (auto* p = dynamic_cast<tonkori::ui::LlmSettings*> (tabs->getTabContentComponent (tonkori::ui::SettingsComponent::aiTab))) p->show ((tonkori::ui::LlmSettings::Page) page);
