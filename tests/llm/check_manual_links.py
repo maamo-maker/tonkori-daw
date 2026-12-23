@@ -32,3 +32,13 @@ for name, page in (("Blender", "https://docs.blender.org/manual/en/latest/"), ("
     for l in links[:14]:
         s2, k2, n2, at2, _ = ask(l, 10)
         print(f"     {s2} {k2} {n2} {l}")
+
+print("-- open manuals whose publisher gives a fingerprint")
+for repo in ("csound-flossmanual/csound-floss", "audacity/manual", "audacity/audacity-manual", "audacity/audacity", "supercollider/supercollider", "pure-data/pure-data", "Ardour/manual", "blender/blender-manual"):
+    s, _, _, _, body = ask(f"https://api.github.com/repos/{repo}/releases?per_page=3", 3_000_000)
+    found = [(r["tag_name"], r["published_at"][:10], a["name"], a["size"], a.get("digest")) for r in (json.loads(body) if s == 200 else []) for a in r["assets"] if re.search(r"(?i)manual|floss|book|help|doc|pdf|epub", a["name"])]
+    print(f"{repo}: {s} {found[:6]}")
+for u in ("https://docs.kdenlive.org/en/epub/KdenliveManual.epub.sha256", "https://docs.blender.org/manual/en/latest/sha256sums.txt", "https://docs.blender.org/manual/en/5.0/blender_manual_epub.zip", "https://docs.blender.org/manual/en/4.5/blender_manual_epub.zip",
+          "https://flossmanual.csound.com/build/csound-flossmanual-8.1.1.pdf", "https://flossmanual.csound.com/build/csound-flossmanual-8.1.1.epub", "https://www.shotcut.org/stockmedia/Shotcut%20User%20Guide.pdf"):
+    s, k, n, at, _ = ask(u, 10)
+    print(s, k, n, u)
