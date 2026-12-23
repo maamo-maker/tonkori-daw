@@ -477,7 +477,7 @@
     "The tables are read from the app itself, so ranges, defaults, presets and menus match Build 80 (nothing in them changed since 79).",
     "The dialogs are pictured beside the commands that open them. Four entries say what is still wrong until its corrections are merged.",
     "Brought up to Build 80, later the same day: Undo keeps at least 200 steps. This edition had said that steps go back to the opening of the session; Build 79 kept 30.",
-     "The manual is in the app: Help > User's Manual opens it, whole, with no connection."
+    "The manual is in the app: Help > User's Manual opens it, whole, with no connection."
    ]
   },
   {
