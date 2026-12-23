@@ -380,9 +380,26 @@ Six things grow, each at its own pace. The first three are his, and no upgrade e
 - **Proved, not promised.** Tests: with Unplugged on, each of the three network paths is asked to go out and none
   opens a connection (the gate counts attempts: 0 reach the system). The helper is asked to connect out from inside
   its sandbox and fails. The helper listens on no network port (the test lists its open sockets).
-- **Decision for the owner (section 9):** whether to also ship a second app, *Tonkori DAW Unplugged*, built with the
-  three network paths left out of the program altogether. The switch can be turned back on by its owner; the second app
-  cannot go online at all.
+- The switch can be turned back off by its owner. The app of its own, below, cannot go online at all.
+
+### Its own app (the owner, 23 December 2026: yes)
+
+**Tonkori LLM**, an app beside Tonkori DAW: its own icon in the Dock, and it opens without Tonkori.
+
+- **What it is:** the conversation, in a window of its own, typed or spoken, for any question. It is the same window that
+  Tonkori opens under Window > Tonkori LLM, built once and used in both, so the library, the manuals, the notebook and
+  the music desk arrive in it as their stages are built.
+- **Never online.** It has no download, no web link and no Claude in it, and it enters the system's sandbox when it opens, as
+  the engine does: macOS itself refuses it any connection. Models and shelves are fetched by Tonkori, or on another
+  computer and then "I have the file…".
+- **Everything is shared:** the folder on the drive, the copy of Quick on the Mac's own disk, the library, the notebook and the
+  general conversations. What he corrects in one, the other knows.
+- **One engine, not two.** Two copies of Quick would take up to 22 of the Mac's 32 GB. So whichever app is open first runs the
+  engine, and the other borrows it. If the first quits, the other starts its own and carries on.
+- **The session still comes first.** While Tonkori plays or records, a question asked in the app follows the same rules as
+  one asked in Tonkori: low priority, it waits for a take, and nothing is read from the drive the session plays from.
+- **It has no session.** It cannot read or change one. "Open in Tonkori" hands the conversation to the Assistant, which can.
+- **How it comes:** a zip of its own beside Tonkori's, no installer. It can sit in Applications or on the drive.
 
 ## 7. The stages
 
@@ -393,10 +410,11 @@ Each stage is one pull request into main, tests first, with the app link and try
    folder and model list with SHA-256; load, unload, the memory check; start on demand, restart after a crash, stop a
    hang; low priority and a thread cap; answers streamed into the Assistant with the read tools only. "Check this Mac".
 2. **Unplugged.** The gate, the switch, the sandbox, the proofs above. Resumable downloads through the gate.
+   **2b. Its own app.** The window for general questions, with its conversations; the app around it; one engine for both apps;
+   never online. It needs nothing from stage 3, so it can be built while that waits.
 3. **The library.** The reader; the shelves and their downloads; "Yours"; the six steps of an answer; pages that open;
-   "from memory, not checked". The manuals shelf and its table of names. The notebook: "That's wrong", "Remember this". A
-   window of its own for general questions (Window > Tonkori LLM), with no session needed;
-   its conversations are kept on this Mac.
+   "from memory, not checked". The manuals shelf and its table of names. The notebook: "That's wrong", "Remember this". The page
+   opens beside the answer, in Tonkori and in the app of its own.
 4. **Acting, and the exam.** In Local, "Tonkori LLM may change the session": always a plan first (it cannot be
    waived for a model on the Mac), removals ask, one Undo per plan. Constrained tool calls; a wrong argument is
    handed back to the model once, then the exchange stops in plain words. The saved state for a fast first answer.
@@ -427,14 +445,15 @@ Each stage is one pull request into main, tests first, with the app link and try
 - The audio thread comes first. With Tonkori LLM answering, the 128-track stress session must miss no more audio
   deadlines than without it (*to measure* with the speed pass's benchmark, on the owner's Mac). By default a question
   asked while recording waits for the take to end.
-- App only, no installer. The models and the library are never inside the app or the repository: the app stays small,
+- Two apps, each a zip; no installer. The models and the library are never inside the app or the repository: the app stays small,
   they live on the drive.
 
 ## 9. For the owner
 
 Defaults are in bold; a one-word "go" takes them.
 
-1. Unplugged as **a switch in the one app**, or also a second app with the network left out of the program?
+1. Unplugged as a switch in the one app, or also a second app? *Answered, 23 December 2026: both. The switch in Tonkori, and
+   Tonkori LLM as an app of its own that is never online.*
 2. Local may change the session, **always with a plan first**, or read-only until the exam's report is in?
 3. Models to start with: **Quick and Deep as listed** (about 23 GB to download), or Quick alone first? General questions
    make Deep worth having: it admits what it does not know far more often.
