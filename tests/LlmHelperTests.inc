@@ -427,9 +427,13 @@ namespace llmtest
         llm::Settings st = llm::loadSettings (*r.props);
         st.folder = file.getParentDirectory(); st.keepCopy[m.id] = false;
         llm::saveSettings (*r.props, st);
+        // By now the whole self-test holds most of the build Mac's 8 GB, and Tonkori LLM would rightly decline to load beside
+        // it. That refusal has its own tests (group 215): here it is told there is room, because the engine is what is asked.
         r.memory = llm::memoryNow();
+        r.memory.available = juce::jmax (r.memory.available, (juce::int64) 8000000000);
         llm::Hooks h;
         h.program = program; h.localFolder = r.local; h.tickMs = 0;
+        h.memory = [&r] { return r.memory; };
         r.service = std::make_shared<llm::Service> (*r.props, h, r.list);
         auto& s = *r.service;
 
