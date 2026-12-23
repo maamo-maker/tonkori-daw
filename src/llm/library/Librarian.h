@@ -80,7 +80,7 @@ namespace tonkori::llm
         /** Asks the model one thing in a form it cannot leave; the answer as JSON, or nothing. Local gives it. */
         using AskModel = std::function<juce::var (const juce::String& instructions, const juce::String& text, const juce::var& schema)>;
         /** Steps 1 to 4. `before`: the last exchanges, for a question that leans on them. */
-        Looked look (const juce::String& question, const juce::String& before, bool sessionOpen, const AskModel&, const Cancelled&, const Say&);
+        Looked look (const juce::String& question, const juce::String& before, bool sessionOpen, const AskModel&, const Cancelled&, const Say&, bool withNotes = true);
         /** The notes alone, for a question the shelves are not asked about. */
         std::vector<Source> notesFor (const juce::String& question, const Cancelled&);
 

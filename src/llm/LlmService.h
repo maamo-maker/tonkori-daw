@@ -27,6 +27,9 @@ namespace tonkori::llm
         std::map<juce::String, bool> keepCopy { { "quick", true }, { "quick-2", true }, { "deep", false }, { "search", true } };
         int idleMinutes = 10;                                    // unloaded after this long unasked; 0: not for being idle
         int threads = 0;                                         // 0: half the fast cores
+        /** What the exam said of a model on this Mac, and whether the owner uses it all the same (docs/EXAM.md). */
+        struct Exam { juce::String sha256; bool desk = true, world = true, anyway = false; };
+        std::map<juce::String, Exam> exam;                       // by model; none: it has not sat it, and is offered
         bool mayChange = true;                                   // it may change the session: always a plan first, whatever else is set
         bool waitForTake = true;                                 // a question asked while recording waits for the take to end
     };
@@ -98,7 +101,13 @@ namespace tonkori::llm
         /** The model that answers: the one chosen in Settings, or the second candidate when only that one is there. Automatic:
             Deep when nothing plays and it fits in memory, otherwise Quick; and Quick too while Deep would first have to be read
             from a turning disk, which takes minutes (a copy on this Mac settles that). `longer`: Deep if it can be had at all. */
-        const Model* chosen (bool longer = false) const { return pick (longer, [this] (const Model& m) { return look (m); }); }
+        enum class For { session, general };                     // the exam's two halves: a model may pass one and not the other
+        const Model* chosen (bool longer = false, For what = For::session) const { return pick (longer, what, [this] (const Model& m) { return look (m); }); }
+        /** False when it sat the exam and is below that half's marks, and the owner has not said to use it anyway. */
+        bool offered (const Model&, For) const;
+        /** While a model sits the exam it is the only one there is, and nobody else is answered. Empty: over. */
+        void examine (const juce::String& id) { const juce::ScopedLock sl (lock); underExam = id; }
+        juce::String examined() const { const juce::ScopedLock sl (lock); return underExam; }
 
         //==============================================================================
         // the folder and its files
@@ -192,7 +201,8 @@ namespace tonkori::llm
         std::atomic<bool> closing { false }, copiesWanted { false };
         std::map<juce::String, std::pair<juce::String, double>> copies;   // by model: words, and how far
 
-        const Model* pick (bool longer, const std::function<Place (const Model&)>& where) const;
+        const Model* pick (bool longer, For, const std::function<Place (const Model&)>& where) const;
+        juce::String underExam;
         void look();                                             // the files, for seen(); twice a second at most
         Seen lastSeen;
         std::atomic<juce::uint32> askedAt { 0 };

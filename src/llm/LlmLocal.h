@@ -82,6 +82,10 @@ namespace tonkori::llm
             std::function<bool (const juce::StringArray& plan)> approve;
             std::function<void (const juce::StringArray& plan)> beginChanges;
             std::function<void()> endChanges;
+            // the exam's own (src/llm/exam/Sitting.h)
+            bool examining = false;                                  // this is the one that may ask while a model sits it
+            bool withNotes = true;                                   // the owner's notebook goes with the question
+            juce::String also;                                       // said to the model after the question, and not to the library
         };
         struct Outcome
         {

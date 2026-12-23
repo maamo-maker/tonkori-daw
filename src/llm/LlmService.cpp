@@ -17,6 +17,9 @@ namespace tonkori::llm
         s.threads = juce::jlimit (0, 32, p.getIntValue ("tkLlmThreads", 0));
         s.waitForTake = p.getBoolValue ("tkLlmWaitForTake", true);
         s.mayChange = p.getBoolValue ("tkLlmMayChange", true);
+        const auto exam = juce::JSON::parse (p.getValue ("tkLlmExam"));
+        if (auto* o = exam.getDynamicObject())
+            for (auto& x : o->getProperties()) s.exam[x.name.toString()] = { x.value["sha256"].toString(), (bool) x.value["desk"], (bool) x.value["world"], (bool) x.value["anyway"] };
         return s;
     }
     void saveSettings (juce::PropertiesFile& p, const Settings& s)
@@ -28,6 +31,14 @@ namespace tonkori::llm
         p.setValue ("tkLlmThreads", s.threads);
         p.setValue ("tkLlmWaitForTake", s.waitForTake);
         p.setValue ("tkLlmMayChange", s.mayChange);
+        juce::DynamicObject::Ptr exam = new juce::DynamicObject();
+        for (auto& [id, e] : s.exam)
+        {
+            juce::DynamicObject::Ptr one = new juce::DynamicObject();
+            one->setProperty ("sha256", e.sha256); one->setProperty ("desk", e.desk); one->setProperty ("world", e.world); one->setProperty ("anyway", e.anyway);
+            exam->setProperty (id, juce::var (one.get()));
+        }
+        p.setValue ("tkLlmExam", juce::JSON::toString (juce::var (exam.get()), true));
     }
     int defaultThreads()
     {
@@ -86,13 +97,21 @@ namespace tonkori::llm
         saveSettings (props, current);
     }
 
-    const Model* Service::pick (bool longer, const std::function<Place (const Model&)>& where) const
+    bool Service::offered (const Model& m, For what) const
     {
+        const auto s = settings();
+        const auto e = s.exam.find (m.id);
+        return e == s.exam.end() || e->second.sha256 != m.sha256 || e->second.anyway || (what == For::session ? e->second.desk : e->second.world);
+    }
+
+    const Model* Service::pick (bool longer, For what, const std::function<Place (const Model&)>& where) const
+    {
+        if (const auto only = examined(); only.isNotEmpty()) return findModel (only, known);
         auto id = settings().model;
         if (id == "auto" || longer)
         {
             if (id == "auto") id = "quick";
-            if (const auto* deep = findModel ("deep", known))
+            if (const auto* deep = findModel ("deep", known); deep != nullptr && offered (*deep, what))
                 if (const auto place = where (*deep); place.usable())
                 {
                     const auto loaded = loadedModel();
@@ -110,6 +129,9 @@ namespace tonkori::llm
         if (! where (*m).usable())
             for (auto& other : known)                                // the second candidate for the same place, when only that one is here
                 if (other.role == m->role && other.id != m->id && where (other).usable()) return &other;
+        if (! offered (*m, what))                                    // below the exam's marks: the other one, when that is here and passed
+            for (auto& other : known)
+                if (other.role != Role::search && other.id != m->id && offered (other, what) && where (other).usable()) return &other;
         return m;
     }
 
@@ -229,7 +251,7 @@ namespace tonkori::llm
             const auto words = copyWords (m, fraction);
             s.copies[m.id] = { words, fraction };
         }
-        if (const auto* m = pick (false, [&s] (const Model& x) { return s.places[x.id]; })) { s.answers = m->name; s.setUp = s.places[m->id].usable(); }
+        if (const auto* m = pick (false, For::session, [&s] (const Model& x) { return s.places[x.id]; })) { s.answers = m->name; s.setUp = s.places[m->id].usable(); }
         s.loaded = isLoaded() ? loadedModel() : juce::String();
         const juce::ScopedLock sl (lock);
         s.facts = facts;

@@ -143,7 +143,7 @@ namespace tonkori::llm
     }
 
     //==============================================================================
-    Looked Librarian::look (const juce::String& question, const juce::String& before, bool sessionOpen, const AskModel& ask, const Cancelled& cancelled, const Say& say)
+    Looked Librarian::look (const juce::String& question, const juce::String& before, bool sessionOpen, const AskModel& ask, const Cancelled& cancelled, const Say& say, bool withNotes)
     {
         Looked l;
         auto stopped = [&] { return cancelled && cancelled(); };
@@ -181,7 +181,7 @@ namespace tonkori::llm
         }
         l.planSeconds = seconds() - began;
         if (stopped()) return l;
-        l.sources = notesFor (question, cancelled);
+        if (withNotes) l.sources = notesFor (question, cancelled);
         if (l.about == "session" || l.about == "none") { for (size_t i = 0; i < l.sources.size(); ++i) l.sources[i].number = (int) i + 1; return l; }
         if (l.searches.isEmpty()) { l.searches.add (question); l.languages.add ({}); }
 

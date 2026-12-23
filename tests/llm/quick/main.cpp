@@ -46,7 +46,7 @@ int main (int argc, char* argv[])
     }
     if (wanted ("218")) {
     std::cout << "[218] The exam and the upgrades: the paper, the marking, two results side by side" << std::endl;
-    llmtest::examTests();
+    llmtest::examTests (dir);
     }
     if (wanted ("216")) {
     std::cout << "[216] Unplugged: one gate, the switch, downloads that resume" << std::endl;

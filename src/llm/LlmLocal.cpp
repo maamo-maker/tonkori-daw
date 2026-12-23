@@ -298,8 +298,12 @@ namespace tonkori::llm
         if (may != acting) makeTalk (may);
         thinkLonger = longer;
         askedAt = juce::Time::getMillisecondCounterHiRes() / 1000.0;
-        model = service->chosen (longer);
+        const auto what = host.sessionOpen && host.sessionOpen() ? Service::For::session : Service::For::general;
+        if (service->examined().isNotEmpty() && ! host.examining) { now.problem = "A model is sitting the exam, and has the Mac to itself for it. Stop it in Help > Tonkori LLM > Run the Exam, and ask again: it goes on later from where it was."; return now; }
+        model = service->chosen (longer, what);
         if (model == nullptr) { now.problem = "There is no model to answer."; return now; }
+        auto below = [this] (Service::For half) { return model->name + " is below the exam's marks for " + (half == Service::For::session ? "work in the session" : "general questions") + ", so it is not offered for that. Settings > AI > Models says why, and has \"Use it anyway\"."; };
+        if (! host.examining && ! service->offered (*model, what)) { now.problem = below (what); return now; }
         now.who = model->name;
         auto status = [this] (const juce::String& line, double f = -1.0) { if (host.status) host.status (line, f); };
         auto cancelled = [this] { return stopped(); };
@@ -311,13 +315,14 @@ namespace tonkori::llm
         {
             if (library != nullptr && library->hasAnything())
             {
-                now.looked = library->look (text, saidBefore(), host.sessionOpen && host.sessionOpen(), [this] (const juce::String& how, const juce::String& t, const juce::var& form) { return askInForm (how, t, form); }, cancelled, host.status);
+                now.looked = library->look (text, saidBefore(), host.sessionOpen && host.sessionOpen(), [this] (const juce::String& how, const juce::String& t, const juce::var& form) { return askInForm (how, t, form); }, cancelled, host.status, host.withNotes);
                 if (stopped()) { status ({}); now.problem = "Stopped."; return now; }
                 looksOnly = now.looked.searched;
-                if (looksOnly || ! now.looked.sources.empty()) { question = text; given = Librarian::withQuestion (now.looked, text); }
+                if (looksOnly && ! host.examining && ! service->offered (*model, Service::For::general)) { status ({}); now.problem = below (Service::For::general); return now; }
+                if (looksOnly || ! now.looked.sources.empty()) { question = text + host.also; given = Librarian::withQuestion (now.looked, text) + host.also; }
             }
             // what the transport noticed is said in plain words; the conversation's own words would say Claude's name
-            const auto why = talk->ask (text);
+            const auto why = talk->ask (text + host.also);
             if (now.problem.isEmpty()) now.problem = why;
             if (now.answered && ! now.looked.sources.empty()) now.marks = Librarian::check (now.looked, text, now.answer);
         }

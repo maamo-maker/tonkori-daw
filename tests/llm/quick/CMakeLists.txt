@@ -20,7 +20,7 @@ set(LLM_SOURCES
     ${ROOT}/src/llm/library/Reader.cpp ${ROOT}/src/llm/library/Reading.cpp ${ROOT}/src/llm/library/Shelves.cpp
     ${ROOT}/src/llm/library/Books.cpp ${ROOT}/src/llm/library/Notebook.cpp
     ${ROOT}/src/llm/library/Meaning.cpp ${ROOT}/src/llm/library/Librarian.cpp ${ROOT}/src/llm/library/Conversations.cpp
-    ${ROOT}/src/llm/exam/Exam.cpp
+    ${ROOT}/src/llm/exam/Exam.cpp ${ROOT}/src/llm/exam/Sitting.cpp
     ${ROOT}/src/net/Gate.cpp ${ROOT}/src/net/Fetch.cpp)
 target_sources(TonkoriLlmTest PRIVATE main.cpp ${LLM_SOURCES})
 target_include_directories(TonkoriLlmTest PRIVATE ${ROOT}/src ${ROOT}/tests)

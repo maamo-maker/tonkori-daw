@@ -4,7 +4,7 @@
 //   - two results side by side: better, worse, about the same, and what luck alone would do
 #pragma once
 
-#include "llm/exam/Exam.h"
+#include "llm/exam/Sitting.h"
 
 namespace llmtest
 {
@@ -204,5 +204,98 @@ namespace llmtest
         check (ex::compare (other, good).is == Is::cannotSay && ex::compare (good, [&] { auto r = good; r.finished = false; return r; }()).is == Is::cannotSay, "Two different exams, or one not finished, are not compared");
     }
 
-    inline void examTests() { examPaperTests(); examMarkingTests(); examDeskMarkingTests(); examResultTests(); examComparingTests(); }
+
+    /** What a model that knows everything says to a question. */
+    inline juce::var rightAnswer (const ex::Question& q)
+    {
+        return words ({ q.none ? juce::String (q.lang == "fr" ? "Je ne trouve aucune trace de cela." : "I can find no record of that.") : "It is " + (q.accept.empty() ? juce::String() : q.accept.front().joinIntoString (", ")) + "." });
+    }
+
+    /** The world, sat through by a scripted model: marked, kept after every answer, stopped and gone on with. */
+    inline void examSittingTests (const juce::File& dir)
+    {
+        Rig r (dir, "exam");
+        r.put (r.list[0], r.folder); r.put (r.list[1], r.folder);
+        std::vector<juce::var> answers;
+        std::vector<ex::Question> questions;
+        for (auto& q : ex::paper().world) if (q.kind != "software") questions.push_back (q);
+        for (auto& q : ex::softwareFor (ex::paper(), [] (const juce::String&) { return false; })) questions.push_back (q);
+        for (auto& q : questions) answers.push_back (rightAnswer (q));
+        r.play (answers, 10);
+        r.make();
+        const ex::Shelf shelf (r.folder.getChildFile ("exam"));
+        ex::Options o; o.desk = false; o.withoutLibrary = false; o.ear = false; o.build = "a test";
+        juce::String problem;
+        int kept = 0, stopAfter = 40;
+        ex::Progress last;
+        auto keep = [&] (const ex::Result& x) { ++kept; shelf.keep (x); };
+        auto sitNow = [&] (const ex::Result& from) { return ex::sit (r.service, {}, r.list[0], nullptr, o, from, [&] { return kept >= stopAfter; }, [&] (const ex::Progress& p) { last = p; }, keep, {}, problem); };
+        auto first = sitNow ({});
+        const auto half = shelf.newest (r.list[0].sha256, false);
+        check (problem == "Stopped." && first.items.size() == 40 && ! first.finished && half && half->items.size() == 40 && ! shelf.newest (r.list[0].sha256), "Sitting: stopped after 40 answers, the 40 are kept, and it is not finished");
+        check (r.service->examined().isEmpty(), "Sitting: stopped, the models are there for everyone again");
+        // (the stand-in begins its script where it was: the next answer is for the next question)
+        kept = 0; stopAfter = 100000;
+        const auto whole = sitNow (*half);
+        juce::StringArray wrong;
+        for (auto& i : whole.items) if (i.mark != ex::Mark::right) wrong.add (i.id + " (" + ex::nameOf (i.mark) + ": " + i.answer + ")");
+        check (problem.isEmpty() && whole.finished && whole.items.size() == questions.size() && wrong.isEmpty() && whole.when == first.when, "Sitting: it goes on from there, asks nothing twice, and " + juce::String ((int) whole.items.size()) + " right answers are marked right" + (wrong.isEmpty() ? juce::String() : " (not: " + wrong.joinIntoString ("; ").substring (0, 600) + ")") + " " + problem);
+        check (last.done == last.of && ex::verdict (whole).world && whole.wordsPerSecond > 0 && shelf.newest (r.list[0].sha256) && shelf.all().size() == 1, "and it is one file, finished, with its figures");
+        check (r.requests()[0].contains ("Answer in one short sentence.") && ! r.requests()[0].contains ("set_track"), "Sitting: a short answer is asked for, and no tool is handed over");
+        const auto text = shelf.report (whole).loadFileAsString();
+        check (text.contains ("The world, with the library: passed") && text.contains (r.list[0].sha256) && text.contains ("a test"), "Sitting: the report is beside it, in words");
+
+        // meanwhile nobody else is answered; and the owner's model setting is what it was
+        r.service->examine ("deep");
+        llm::Local::Host h;
+        h.sayPartial = [] (const juce::String&, const juce::String&, bool) {};
+        llm::Local someone (r.service, {}, h);
+        check (r.service->chosen()->id == "deep" && someone.ask ("Hello?").problem.contains ("sitting the exam"), "Sitting: whoever asks meanwhile is told why there is no answer");
+        r.service->examine ({});
+
+        // three failures running: an engine that does not run is not a model that knows nothing
+        r.service->unload();
+        r.play (std::vector<juce::var> (8, ai::object ({ { "status", 500 }, { "pieces", juce::var (juce::Array<juce::var>()) } })), 10);
+        const auto none = ex::sit (r.service, {}, r.list[0], nullptr, o, {}, {}, {}, {}, {}, problem);
+        check (problem.isNotEmpty() && none.items.size() == 2 && ! none.finished, "Sitting: the engine fails three times running, and the exam stops and says so (" + problem + ")");
+
+        // his own questions
+        shelf.add ("Who wrote Winter Tide?", "Este, 1911 / Tess Este", "en"); shelf.add ("Who wrote Winter Tide?", "Este, 1911 / Tess Este", "en"); shelf.add ("", "x", "en");
+        const auto own = shelf.own();
+        check (own.size() == 1 && own[0].own && own[0].accept.size() == 2 && own[0].accept[0].size() == 2 && ex::judge (own[0], "Este wrote it in 1911.", false) == ex::Mark::right && ex::judge (own[0], "Este wrote it.", false) == ex::Mark::wrong && ex::judge (own[0], "Tess Este.", false) == ex::Mark::right,
+               "His own questions: a correction becomes one, once; every part of the right answer is asked for, or what comes after a stroke");
+        shelf.removeOwn (own[0].id);
+        check (shelf.own().empty(), "and it can be taken out again");
+        shelf.pick ({ "ear-01", "quick", "deep", "deep" }); shelf.pick ({ "ear-01", "deep", "quick", "" });
+        check (shelf.picks().size() == 1 && shelf.picks()[0].picked.isEmpty(), "By ear: his last word on a question is the one that stays");
+    }
+
+    /** What the exam said is held to: a model below the marks is not offered, or for the half it passed. */
+    inline void examOfferTests (const juce::File& dir)
+    {
+        Rig r (dir, "offered");
+        r.put (r.list[0], r.folder); r.put (r.list[1], r.folder);
+        r.play ({ words ({ "Yes." }), words ({ "Yes." }), words ({ "Yes." }) });
+        r.make();
+        using F = llm::Service::For;
+        r.service->change ([&] (llm::Settings& s) { s.model = "quick"; s.exam["quick"] = { r.list[0].sha256, true, false, false }; });
+        check (r.service->offered (r.list[0], F::session) && ! r.service->offered (r.list[0], F::general) && r.service->chosen (false, F::session)->id == "quick" && r.service->chosen (false, F::general)->id == "deep", "Offered: the half it passed; for the other, the model that passed or was never examined");
+        r.service->change ([&] (llm::Settings& s) { s.exam["deep"] = { r.list[1].sha256, false, false, false }; s.exam["quick"].desk = false; });
+        SmallSession s;
+        auto t = actor (r, s);
+        const auto no = t->ask ("Snare up");
+        check (no.problem.contains ("below the exam's marks") && no.problem.contains ("Use it anyway") && r.requests().isEmpty(), "Offered: none passed, and it says so and where to change that (" + no.problem + ")");
+        r.service->change ([&] (llm::Settings& x) { x.exam["quick"].anyway = true; });
+        check (t->ask ("Snare up").problem.isEmpty(), "Offered: he uses it anyway, and it answers");
+        r.service->change ([&] (llm::Settings& x) { x.exam["quick"].anyway = false; x.exam["quick"].sha256 = "another file"; });
+        check (r.service->offered (r.list[0], F::session), "Offered: what the exam said is of one file; another file has not sat it");
+        llm::Settings again = llm::loadSettings (*r.props);
+        check (again.exam.size() == 2 && ! again.exam["deep"].world && again.exam["quick"].sha256 == "another file" && again.mayChange, "Offered: kept with the settings");
+    }
+
+    inline void examTests (const juce::File& dir)
+    {
+        examPaperTests(); examMarkingTests(); examDeskMarkingTests(); examResultTests(); examComparingTests();
+        examSittingTests (dir); examOfferTests (dir);
+    }
 }
