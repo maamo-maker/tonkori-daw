@@ -1139,6 +1139,24 @@ private:
 
         S ("New Session (.tki)", [this] { answer (sessions().getChildFile ("FM Session")); invoke (Cmd::newSet); },
            [this] { auto f = current(); return f == sessions().getChildFile ("FM Session.tki") && f.existsAsFile() ? juce::String() : "current session is " + f.getFullPathName(); });
+        // the session the app opened keeps 200 undo steps (group 223 tests the setting; this, that the app makes it):
+        // 250 large steps on a tree of the robot's own through the session's undo, 200 undone, then the history cleared
+        S ("The new session keeps 200 undo steps", [] {},
+           [this]
+           {
+               auto& um = edit()->getUndoManager();
+               um.clearUndoHistory();
+               juce::ValueTree v ("ROBOTUNDO");
+               for (int step = 0; step < 250; ++step)
+               {
+                   um.beginNewTransaction ("robot step " + juce::String (step + 1));
+                   for (int c = 0; c < 300; ++c) v.setProperty ("p" + juce::String (c), step, &um);
+               }
+               int undone = 0;
+               while (um.canUndo() && undone < 260) { um.undo(); ++undone; }
+               um.clearUndoHistory();
+               return undone == tonkori::session::undoSteps ? juce::String() : juce::String (undone) + " of 250 large steps could be undone (" + juce::String (tonkori::session::undoSteps) + " wanted)";
+           });
         S ("Import Audio", [this] { answer (tone); invoke (Cmd::importAudio); },
            [this] { return clips().isEmpty() ? juce::String ("no clip after import") : juce::String(); }, 2000);
         S ("Import Audio (mono)", [this] { answer (mono); invoke (Cmd::importAudio); },
