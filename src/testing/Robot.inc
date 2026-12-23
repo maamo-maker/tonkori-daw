@@ -1,6 +1,8 @@
 // Included at the end of MainComponent.cpp: the robot tester (see testing/RobotOptions.h).
 // It drives the real app: commands, model edits, plug-ins, windows and the app's own dialogs.
 
+#include "RobotSettings.h"
+
 /** A stand-in TotalMix FX for the robot: answers /sendall with a small MADI mixer and keeps
     every message it gets, so the robot can see what the DAW sent. */
 struct RobotTotalMix : juce::OSCReceiver::Listener<juce::OSCReceiver::RealtimeCallback>
@@ -189,6 +191,14 @@ public:
         out.deleteRecursively();
         out.createDirectory();
         log ("robot " + opt.mode + ", seed " + juce::String (opt.seed) + ", " + juce::String (opt.seconds) + " s, step " + juce::String (opt.stepMs) + " ms");
+        // before any step reads one: the app's settings as the first robot found them (TONKORI_ROBOT_SETTINGS, which
+        // the build Mac's robots step sets). A robot that runs to its end puts back what it changed (below); one the
+        // watchdog kills, or that crashes, cannot, and the next robot starts from these all the same (RobotSettings.h)
+        if (const auto settingsNote = tonkori::testing::settings::isolate (mc.props()); settingsNote.isNotEmpty())
+        {
+            log ("  " + settingsNote);
+            report.add ("        " + settingsNote);
+        }
         makeFixtures();
         if (putsSettingsBack()) noteSettings();
         buildActions();
@@ -686,7 +696,7 @@ private:
     juce::StringPairArray settingsFound;
 
     bool putsSettingsBack() const { return opt.mode == "menus" || ! scripted(); }
-    static bool appSetting (const juce::String& key) { return key.startsWith ("tk") || key == "fadePresets"; }
+    static bool appSetting (const juce::String& key) { return tonkori::testing::settings::isAppSetting (key); }
 
     void noteSettings()
     {
@@ -1139,6 +1149,24 @@ private:
 
         S ("New Session (.tki)", [this] { answer (sessions().getChildFile ("FM Session")); invoke (Cmd::newSet); },
            [this] { auto f = current(); return f == sessions().getChildFile ("FM Session.tki") && f.existsAsFile() ? juce::String() : "current session is " + f.getFullPathName(); });
+        // the session the app opened keeps 200 undo steps (group 223 tests the setting; this, that the app makes it):
+        // 250 large steps on a tree of the robot's own through the session's undo, 200 undone, then the history cleared
+        S ("The new session keeps 200 undo steps", [] {},
+           [this]
+           {
+               auto& um = edit()->getUndoManager();
+               um.clearUndoHistory();
+               juce::ValueTree v ("ROBOTUNDO");
+               for (int step = 0; step < 250; ++step)
+               {
+                   um.beginNewTransaction ("robot step " + juce::String (step + 1));
+                   for (int c = 0; c < 300; ++c) v.setProperty ("p" + juce::String (c), step, &um);
+               }
+               int undone = 0;
+               while (um.canUndo() && undone < 260) { um.undo(); ++undone; }
+               um.clearUndoHistory();
+               return undone == tonkori::session::undoSteps ? juce::String() : juce::String (undone) + " of 250 large steps could be undone (" + juce::String (tonkori::session::undoSteps) + " wanted)";
+           });
         S ("Import Audio", [this] { answer (tone); invoke (Cmd::importAudio); },
            [this] { return clips().isEmpty() ? juce::String ("no clip after import") : juce::String(); }, 2000);
         S ("Import Audio (mono)", [this] { answer (mono); invoke (Cmd::importAudio); },
@@ -1514,22 +1542,32 @@ private:
         S ("Plug-in Manager window", [this] { invoke (Cmd::pluginList); }, [this] { return closeWindowNamed ("Plug-in"); }, 1200);
         S ("Import Video (cancelled)", [this] { answers.push_back ({ {}, true }); invoke (Cmd::importVideo); }, [] { return juce::String(); }, 1000);
         buildImmersiveStemsSteps();                     // lane D: Tonkori Immersive stems (RobotImmersiveStems.inc)
-        // Build 71, item 6: "when trimming a clip the clip itself flashes and disappears". A clip is trimmed with the
-        // Trim tool, start and end, at two zooms, ten steps a drag; after each step the messages are let run and the
-        // canvas is photographed: the clip's area must still show the clip as it did before the drag
-        S ("Trim: a clip stays drawn through every step of a trim, both edges, at two zooms", [this]
+        // Build 71, item 6: "when trimming a clip the clip itself flashes and disappears". A clip is trimmed, start and
+        // end, ten steps a drag; after each step the messages are let run and the canvas is photographed: the clip's area
+        // must still show the clip as it did before the drag. Build 79 fixed it for clips played through a proxy (group
+        // 222) and this passed at 100 % on the build Mac for a plain clip and the Trim tool; the other ways a clip is
+        // trimmed are here too: the Smart tool at an edge, Shuffle and Grid, a clip with fades, and while playing
+        S ("Trim: a clip stays drawn through every step of a trim, both edges: Trim and Smart tools, Slip, Shuffle and Grid, with fades, while playing", [this]
            {
-               trimWorst = 2.0f; trimReport.clear();
+               trimWorst = 2.0f; trimReport.clear(); trimMissed.clear();
                auto* canvas = autoCanvas();
                if (canvas == nullptr || tracks().isEmpty()) { trimWorst = -1.0f; return; }
                transaction ("trim frames");
-               auto clip = tracks()[0]->insertWaveClip ("Trim Me", tone, { { te::TimePosition::fromSeconds (200.0), te::TimePosition::fromSeconds (206.0) }, {} }, false);
-               if (clip == nullptr) { trimWorst = -1.0f; return; }
                const auto oldTool = mc.view->tool;
                const auto oldMode = mc.view->mode;
-               mc.view->tool = tui::Tool::trim;                 // the left half trims the start, the right half the end
-               mc.view->mode = tui::EditMode::slip;
-               for (double pps : { 60.0, 240.0 })
+               const bool oldFollow = mc.view->follow;
+               auto& transport = edit()->getTransport();
+
+               // one variant: a fresh clip, trimmed at its start and then its end
+               auto variant = [&] (const juce::String& label, tui::Tool tool, tui::EditMode mode, double pps, bool fades, bool playing)
+               {
+                   auto clip = tracks()[0]->insertWaveClip ("Trim Me", tone, { { te::TimePosition::fromSeconds (200.0), te::TimePosition::fromSeconds (206.0) }, {} }, false);
+                   if (clip == nullptr) { trimWorst = -1.0f; return; }
+                   if (fades) { clip->setFadeIn (te::TimeDuration::fromSeconds (0.5)); clip->setFadeOut (te::TimeDuration::fromSeconds (0.5)); }
+                   mc.view->tool = tool;
+                   mc.view->mode = mode;
+                   mc.view->follow = false;                          // the clip stays where the drag is while playing
+                   if (playing) { transport.setPosition (te::TimePosition::fromSeconds (199.0)); transport.play (false); }
                    for (bool startEdge : { true, false })
                    {
                        mc.view->pixelsPerSecond = pps;
@@ -1538,9 +1576,13 @@ private:
                        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
                        const float still = drawnShare (*canvas, *clip);
                        const auto r = canvas->getLocalArea (nullptr, mc.arrange->getScreenBoundsOfClip (*clip)).toFloat();
-                       const auto at = juce::Point<float> (startEdge ? r.getX() + juce::jmin (20.0f, r.getWidth() * 0.2f) : r.getRight() - juce::jmin (20.0f, r.getWidth() * 0.2f), r.getCentreY());
+                       // the Trim tool trims from either half; the Smart tool within 7 px of an edge, below the fade corners
+                       const float inset = tool == tui::Tool::smart ? 3.0f : juce::jmin (20.0f, r.getWidth() * 0.2f);
+                       const float y = tool == tui::Tool::smart ? r.getY() + r.getHeight() * 0.75f : r.getCentreY();
+                       const auto at = juce::Point<float> (startEdge ? r.getX() + inset : r.getRight() - inset, y);
                        autoDown = at;
                        const auto mods = juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier);
+                       const auto before = clip->getPosition();
                        canvas->mouseDown (autoEvent (*canvas, at, mods));
                        float worst = 2.0f;
                        auto p = at;
@@ -1554,25 +1596,41 @@ private:
                        canvas->mouseUp (autoEvent (*canvas, p, {}));
                        juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
                        worst = juce::jmin (worst, still > 0.0f ? drawnShare (*canvas, *clip) / still : 0.0f);
-                       trimReport.add (juce::String (pps, 0) + " px/s " + (startEdge ? "start" : "end") + ": " + juce::String (juce::roundToInt (100.0f * worst)) + "%");
+                       // the drag must have trimmed, or a clip that stayed drawn proves nothing
+                       const auto after = clip->getPosition();
+                       const double shorter = (before.getLength() - after.getLength()).inSeconds();
+                       const bool trimmed = shorter > 0.05 && (startEdge ? after.getStart() > before.getStart() : after.getEnd() < before.getEnd());
+                       if (! trimmed) trimMissed.add (label + " " + (startEdge ? "start" : "end"));
+                       trimReport.add (label + " " + (startEdge ? "start" : "end") + ": " + juce::String (juce::roundToInt (100.0f * worst)) + "% (" + juce::String (shorter, 2) + " s off)");
                        trimWorst = juce::jmin (trimWorst, worst);
                    }
+                   if (playing) transport.stop (false, false);
+                   clip->removeFromParent();
+               };
+               variant ("Trim, Slip, 60 px/s", tui::Tool::trim, tui::EditMode::slip, 60.0, false, false);
+               variant ("Trim, Slip, 240 px/s", tui::Tool::trim, tui::EditMode::slip, 240.0, false, false);
+               variant ("Smart at the edge, Slip", tui::Tool::smart, tui::EditMode::slip, 240.0, false, false);
+               variant ("Trim, Shuffle", tui::Tool::trim, tui::EditMode::shuffle, 240.0, false, false);
+               variant ("Trim, Grid", tui::Tool::trim, tui::EditMode::grid, 240.0, false, false);
+               variant ("Smart, a clip with fades", tui::Tool::smart, tui::EditMode::slip, 240.0, true, false);
+               variant ("Trim, while playing", tui::Tool::trim, tui::EditMode::slip, 240.0, false, true);
                mc.view->tool = oldTool;
                mc.view->mode = oldMode;
-               clip->removeFromParent();
+               mc.view->follow = oldFollow;
            },
            [this]
            {
                report.add ("        the clip's area drawn during each trim, the worst step against the clip before it: " + trimReport.joinIntoString (", "));
                if (trimWorst < 0.0f) return juce::String ("no canvas or clip");
+               if (! trimMissed.isEmpty()) return "these drags did not trim the clip: " + trimMissed.joinIntoString (", ");
                return trimWorst >= 0.6f ? juce::String() : juce::String ("the clip faded to ") + juce::String (juce::roundToInt (100.0f * trimWorst)) + "% of itself during a trim";
-           }, 4000);
+           }, 6000);
 
         S ("Save on the way out", [this] { invoke (Cmd::save); }, [this] { return expectFile (current()); });
     }
 
     float trimWorst = 2.0f;
-    juce::StringArray trimReport;
+    juce::StringArray trimReport, trimMissed;
 
     /** The share of a clip's area on the canvas that differs from the empty lane beside it (0 when it is not drawn). */
     float drawnShare (juce::Component& canvas, te::Clip& c)

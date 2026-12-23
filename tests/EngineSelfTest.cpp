@@ -648,6 +648,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
 #include "StressSessionTests.inc"         // Branch 1, the smoothness pass: the 128-track stress session (group 201)
 #include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
+#include "UndoDepthTests.inc"            // a session keeps 200 undo steps (group 223)
 #include "ResetTests.inc"                // a processor after the engine's reset plays as one just prepared (group 224)
 #include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
 #include "BenchmarkTests.inc"             // and the one-click benchmark (group 204)
@@ -692,6 +693,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "../src/model/AutoModes.h"
 #include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
+#include "RobotSettingsTests.inc"         // each robot starts from the settings the first robot found (group 168)
 #include "FreezeRoutingTests.inc"        // Build 64, 64.1: Freeze never refuses because of routing (group 165)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
@@ -1336,6 +1338,11 @@ int main (int argc, char* argv[])
                 std::cout << "[221] Deleting a take lane always works: the lanes close up, the comp's take follows, 50 deletes land, each one Undo" << std::endl;
                 takelanedeletetest::tests (engine, dir);
             }
+            if (all || only.contains ("223"))
+            {
+                std::cout << "[223] Undo: a session keeps 200 steps (the engine's default is 30), the oldest kept whole" << std::endl;
+                undodepthtest::tests (engine, dir);
+            }
             if (all || only.contains ("224"))
             {
                 std::cout << "[224] Reset: every processor, after the engine's reset (as before every export), plays as one just prepared, bit for bit" << std::endl;
@@ -1481,6 +1488,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[167] What must wait for a job behind its progress window does (a session opened during an export)" << std::endl;
                 jobwaittest::tests();
+            }
+            if (all || only.contains ("168"))
+            {
+                std::cout << "[168] Each robot starts from the settings the first robot found: the app's own put back, the engine's left alone" << std::endl;
+                robotsettingstest::tests (dir);
             }
             if (all || only.contains ("165"))
             {
