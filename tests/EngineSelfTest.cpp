@@ -649,6 +649,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "StressSessionTests.inc"         // Branch 1, the smoothness pass: the 128-track stress session (group 201)
 #include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
 #include "UndoDepthTests.inc"            // a session keeps 200 undo steps (group 223)
+#include "ResetTests.inc"                // a processor after the engine's reset plays as one just prepared (group 224)
 #include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
 #include "BenchmarkTests.inc"             // and the one-click benchmark (group 204)
 #include "PlaySaveTests.inc"              // and what its robot found: playing a session is no edit (group 205)
@@ -805,6 +806,12 @@ int main (int argc, char* argv[])
 
         // TONKORI_ONLY=27,28: run only those groups (quick iteration); the full run does everything.
         const auto only = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("TONKORI_ONLY", {}), ",", {});
+        auto llmHelperGroup = [&]
+        {
+            std::cout << "[214] Tonkori LLM, the helper and the transport: a private socket file and no network port, still loading, a crash, a silence, Stop, tool calls; the engine itself" << std::endl;
+            llmtest::helperTests (dir);
+            llmtest::engineTests (dir);
+        };
         auto fxGroups = [&] (bool all)
         {
             if (all || only.contains ("27"))
@@ -1352,6 +1359,12 @@ int main (int argc, char* argv[])
                 std::cout << "[223] Undo: a session keeps 200 steps (the engine's default is 30), the oldest kept whole" << std::endl;
                 undodepthtest::tests (engine, dir);
             }
+            if (all || only.contains ("224"))
+            {
+                std::cout << "[224] Reset: every processor, after the engine's reset (as before every export), plays as one just prepared, bit for bit" << std::endl;
+                resettest::tests();
+                resettest::exportTests (engine, dir);
+            }
             if (all || only.contains ("222"))
             {
                 std::cout << "[222] A clip stays drawn while it is trimmed: a stretched clip's new proxy is shown only when ready, the last ready waveform held until then" << std::endl;
@@ -1522,12 +1535,7 @@ int main (int argc, char* argv[])
                 std::cout << "[213] Claude by voice: hold Talk, speak, let go; heard on this Mac by Whisper, only the words leave and only in Advise or Act" << std::endl;
                 aivoice::tests (dir);
             }
-            if (all || only.contains ("214"))
-            {
-                std::cout << "[214] Tonkori LLM, the helper and the transport: a private socket file and no network port, still loading, a crash, a silence, Stop, tool calls; the engine itself" << std::endl;
-                llmtest::helperTests (dir);
-                llmtest::engineTests (dir);
-            }
+            if (only.contains ("214")) llmHelperGroup();             // (the full run does it first: see there)
             if (all || only.contains ("215"))
             {
                 std::cout << "[215] Tonkori LLM answers in Local: any subject, marked when from memory; the folder and the models, a slow drive, the copy, the memory; the session first; Check This Mac" << std::endl;
@@ -1554,6 +1562,10 @@ int main (int argc, char* argv[])
             std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;
             return failures == 0 ? 0 : 1;
         }
+
+        // First, while this process is small. By the end the self-test holds nearly 7 GB of the build Mac's 8, and a language
+        // model beside that is a case the app itself declines: the engine took nine times as long there, and went silent.
+        llmHelperGroup();
 
         std::cout << "[1] Null tests (render through track + master at unity)" << std::endl;
         nullTest (engine, dir, 96000.0, 32);

@@ -401,7 +401,7 @@ namespace tonkori::fx::dsp
             pos = 0;
         }
 
-        void clear() { for (auto& b : buf) std::fill (b.begin(), b.end(), 0.0); }
+        void clear() { for (auto& b : buf) std::fill (b.begin(), b.end(), 0.0); pos = 0; }   // the write position too, as prepare() leaves it: a reset line reads as a fresh one, bit for bit
 
         /** Writes x and returns the sample written `delay` samples ago (channel-wise; call
             advance() once per frame after all channels). */
