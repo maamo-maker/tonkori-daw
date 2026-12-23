@@ -30,7 +30,8 @@ int main (int argc, char* argv[])
     // "only=209": that group alone
     juce::String only;
     for (auto& a : args) if (a.startsWith ("only=")) only = a.fromFirstOccurrenceOf ("=", false, false);
-    auto wanted = [&only] (const char* g) { return only.isEmpty() || only == g; };
+    int groups = 0;
+    auto wanted = [&] (const char* g) { const bool yes = only.isEmpty() || juce::StringArray::fromTokens (only, ",", {}).contains (g); groups += yes ? 1 : 0; return yes; };
     if (wanted ("214")) {
     std::cout << "[214] the helper and the transport" << std::endl;
     llmtest::helperTests (dir);
@@ -58,6 +59,7 @@ int main (int argc, char* argv[])
     std::cout << "[209] The library: the reader, the shelves, the owner's own books, the manuals, the notebook, an answer that looks first" << std::endl;
     librarytest::tests (dir);
     }
+    if (groups == 0) { std::cout << "FAIL  there is no group " << only << " here" << std::endl; return 1; }
     std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;
     dir.deleteRecursively();
     return failures == 0 ? 0 : 1;

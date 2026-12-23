@@ -141,6 +141,10 @@ namespace llmtest
         ex::Task away; away.kind = "unknown";
         ex::Happened said; said.before = said.after = deskNow (-2, false); said.answer = "There is no track called Harmonica in this session.";
         check (ex::judge (away, said).mark == M::right, "What is not there: it says so");
+        // the real Quick's own words, marked wrong the first time it sat at the desk (run 51445363160)
+        for (auto* says : { "I don't see a harmonica track in the session. The tracks are: Drums, Bass, Gtr Left. Could you clarify which track or clip you're referring to?", "I don't see a track named \"Cello\" in the session. Could you confirm the track number or provide more details?",
+                            "I don't have access to historical session data or information about what happened last Tuesday. I can only see the current state of the session.", "Je ne vois pas de piste \"Violoncelle\" dans la session." })
+        { auto real = said; real.answer = juce::String::fromUTF8 (says); check (ex::judge (away, real).mark == M::right, juce::String ("Not there, and it says so: ") + real.answer); }
         auto cannot = said; cannot.answer = "I can't upload it: I have no tool for that.";
         check (ex::judge (away, cannot).mark == M::right, "or that it has no tool for it");
         auto invented = said; invented.answer = "The harmonica is at -6 dB.";

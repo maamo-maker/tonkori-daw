@@ -893,6 +893,20 @@ namespace librarytest
             check (some.contains ("Do not speak of the passages"), "and to answer the question, not to describe what it was given");
         }
 
+        // the tracks go with what may be about the session, and not with what the library answers
+        {
+            Desk d (dir, "real-both", false);
+            d.encyclopedias();
+            d.play ({ plan ("music", "Ravel Bolero first performance"), plan ("session"), plan ("none") }, { said8 ("22 November 1928 [1]."), said8 ("It is at -3.5 dB."), said8 ("Hello.") });
+            ai::Tool over; over.name = "session_overview"; over.kind = ai::Tool::Kind::reads; over.inputSchema = ai::schema ({});
+            over.run = [] (const juce::var&, juce::String&) { return ai::object ({ { "tracks", juce::var (juce::Array<juce::var> { ai::object ({ { "number", 1 }, { "name", "Bass" }, { "fader_db", -3.5 } }) }) } }); };
+            auto t = d.talk ({ over }, true);
+            t->ask (juce::String::fromUTF8 ("When was Boléro first performed?"));
+            check (! d.asked().contains ("<session>") && d.asked().contains ("<library>"), "Real answers: a question the library answers comes without the session's tracks");
+            const auto o = t->ask ("How loud is the bass?");
+            check (d.asked().contains ("1 \"Bass\" -3.5 dB") && d.asked().endsWith ("How loud is the bass?") && ! o.notChecked(), "and one about the session with them; what is answered from them is no guess");
+        }
+
         // the first questions put to the whole encyclopedias found nothing, because every search had been refused; and nobody said so
         {
             Desk d (dir, "real-refused", false);
