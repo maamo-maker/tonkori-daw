@@ -7,12 +7,13 @@ name: Tonkori LLM, the library's files (proof)
 
 on:
   push:
-    branches: ['tonkori-llm-3*']
+    branches: ['tonkori-llm-3*', 'tonkori-llm-4*']
     paths:
       - 'tests/llm/prove_library.py'
       - 'tests/llm/measure_pins.py'
       - 'tests/llm/check_manual_links.py'
       - 'tests/llm/real-questions.txt'
+      - 'tests/llm-exam/**'
       - '.github/workflows/llm-library-proof.yml'
   workflow_dispatch:
 
@@ -149,3 +150,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: answers, path: answers.txt }
+
+  key:
+    name: the exam's answer key, against the pages it names
+    if: contains(github.event.head_commit.message, '[key]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/llm-exam/check_key.py

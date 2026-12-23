@@ -777,6 +777,11 @@ namespace tonkori::ui
                 const juce::ScopedLock sl (l->lock);
                 return l->settings.mode != ai::Mode::local;                 // read live, as Claude's side reads it
             };
+            // the setting read as it is now; the plan is shown as Claude's is, and its changes are one Undo
+            lh.mayChange = [s = host.llm] { return s->settings().mayChange; };
+            lh.approve = ch.approve;
+            lh.beginChanges = ch.beginChanges;
+            lh.endChanges = ch.endChanges;
             lh.sessionOpen = [w]
             {
                 auto l = w.lock();
@@ -999,7 +1004,7 @@ namespace tonkori::ui
         void showPlan (const juce::StringArray& plan)
         {
             planLines = plan.size();
-            planText.setText ("Claude wants to:\n" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa2 ")) + plan.joinIntoString ("\n" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa2 "))), juce::dontSendNotification);
+            planText.setText ((busyLocal ? "Tonkori LLM wants to:\n" : "Claude wants to:\n") + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa2 ")) + plan.joinIntoString ("\n" + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa2 "))), juce::dontSendNotification);
             showPlanControls (true);
         }
         void showPlanControls (bool on)

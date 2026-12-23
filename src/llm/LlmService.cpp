@@ -16,6 +16,7 @@ namespace tonkori::llm
         s.idleMinutes = juce::jlimit (0, 240, p.getIntValue ("tkLlmIdleMinutes", s.idleMinutes));
         s.threads = juce::jlimit (0, 32, p.getIntValue ("tkLlmThreads", 0));
         s.waitForTake = p.getBoolValue ("tkLlmWaitForTake", true);
+        s.mayChange = p.getBoolValue ("tkLlmMayChange", true);
         return s;
     }
     void saveSettings (juce::PropertiesFile& p, const Settings& s)
@@ -26,6 +27,7 @@ namespace tonkori::llm
         p.setValue ("tkLlmIdleMinutes", s.idleMinutes);
         p.setValue ("tkLlmThreads", s.threads);
         p.setValue ("tkLlmWaitForTake", s.waitForTake);
+        p.setValue ("tkLlmMayChange", s.mayChange);
     }
     int defaultThreads()
     {

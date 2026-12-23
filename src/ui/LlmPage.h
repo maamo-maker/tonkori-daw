@@ -82,6 +82,11 @@ namespace tonkori::ui
                     addAndMakeVisible (r->get);
                 }
 
+            may.setButtonText ("Tonkori LLM may change the session (it always shows a plan first, and each plan is one Undo)");
+            may.setComponentID ("settings.ai.maychange");
+            may.setTooltip ("In Local. Off: it reads the session, and says how you can do it by hand. A plan first cannot be turned off for a model on this Mac.");
+            may.onClick = [this] { service->change ([&] (llm::Settings& x) { x.mayChange = may.getToggleState(); }); };
+            addAndMakeVisible (may);
             wait.setButtonText ("A question asked while recording waits for the take to end");
             wait.onClick = [this] { service->change ([&] (llm::Settings& x) { x.waitForTake = wait.getToggleState(); }); };
             addAndMakeVisible (wait);
@@ -106,6 +111,7 @@ namespace tonkori::ui
 
             const auto s2 = service->settings();
             wait.setToggleState (s2.waitForTake, juce::dontSendNotification);
+            may.setToggleState (s2.mayChange, juce::dontSendNotification);
             idle.setSelectedId (s2.idleMinutes + 1, juce::dontSendNotification);
             threads.setSelectedId (s2.threads + 1, juce::dontSendNotification);
             update();
@@ -165,6 +171,7 @@ namespace tonkori::ui
                 m->copy.setBounds (b.removeFromTop (22).withTrimmedLeft (-4));
             }
             r.removeFromTop (6);
+            may.setBounds (r.removeFromTop (26).withTrimmedLeft (-4));
             wait.setBounds (r.removeFromTop (26).withTrimmedLeft (-4));
             r.removeFromTop (6);
             row = r.removeFromTop (28);
@@ -179,7 +186,7 @@ namespace tonkori::ui
         }
 
         /** How high it is with everything on it. */
-        int needed() const { return service == nullptr ? 160 : 40 + 38 + 28 + 36 + 42 + rows.size() * 116 + 62 + 60 + 40 + (int) std::ceil (fontHeight (12.5f) * 3.0f); }
+        int needed() const { return service == nullptr ? 160 : 40 + 38 + 28 + 36 + 42 + rows.size() * 116 + 88 + 60 + 40 + (int) std::ceil (fontHeight (12.5f) * 3.0f); }
 
         /** The words shown for a model's file (the robot and the tests read them). */
         juce::String stateOf (const juce::String& id) const { for (auto* r : rows) if (r->model->id == id) return r->state.getText(); return {}; }
@@ -270,7 +277,7 @@ namespace tonkori::ui
         juce::Label unpluggedNote;
         juce::Label title, about, folderName, where, idleName, threadsName, note, claude;
         juce::TextButton choose, haveFile, checkButton;
-        juce::ToggleButton wait;
+        juce::ToggleButton wait, may;
         juce::ComboBox idle, threads;
         juce::OwnedArray<Row> rows;
         std::unique_ptr<juce::FileChooser> chooser;

@@ -27,6 +27,7 @@ namespace tonkori::llm
         std::map<juce::String, bool> keepCopy { { "quick", true }, { "quick-2", true }, { "deep", false }, { "search", true } };
         int idleMinutes = 10;                                    // unloaded after this long unasked; 0: not for being idle
         int threads = 0;                                         // 0: half the fast cores
+        bool mayChange = true;                                   // it may change the session: always a plan first, whatever else is set
         bool waitForTake = true;                                 // a question asked while recording waits for the take to end
     };
     Settings loadSettings (juce::PropertiesFile&);
