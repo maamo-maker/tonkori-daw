@@ -128,15 +128,17 @@ namespace tonkori::ui
             }
         }
 
-        bool pointerOnButton() const
-        {
-            for (auto* b : freezeButtons) if (b->isOver() || b->isDown()) return true;
-            return false;
-        }
-
         void timerCallback() override { refresh(); }
 
     public:
+        /** Whether the pointer is on a Freeze button, or pressing one: asked of the pointer and not of the button, which JUCE
+            leaves "down" after a click made without a mouse (VoiceOver, the robot). Self-test group 209 puts its own here. */
+        std::function<bool()> pointerOnButton = [this]
+        {
+            for (auto* b : freezeButtons) if (b->isMouseOverOrDragging()) return true;
+            return false;
+        };
+
         /** Reads the session again: four times a second while the window is open (and from self-test group 209). */
         void refresh()
         {

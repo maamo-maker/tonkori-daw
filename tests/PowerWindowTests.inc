@@ -36,24 +36,25 @@ namespace powerwindowtest
         auto* b = buttonFor (panel, second);
         if (b != nullptr) b->triggerClick();
         toTop (third);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil (400);      // the click, and the button's flash after it
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (120);
         check (asked.size() == 1 && asked[0] == second, "Window > Power: a click on Freeze is kept when the tracks change places at that moment, and is for the track it was made on"
                                                             + juce::String (asked.isEmpty() ? " (it was lost)" : ""));
 
         // under the pointer, the rows stay where they are
         b = buttonFor (panel, first);
         const auto before = b != nullptr ? b->getBounds() : juce::Rectangle<int>();
-        if (b != nullptr) b->setState (juce::Button::buttonOver);
+        const auto pointer = panel.pointerOnButton;
+        panel.pointerOnButton = [] { return true; };
         toTop (second);
         const bool stayed = b != nullptr && buttonFor (panel, first) == b && b->getBounds() == before;
-        if (b != nullptr) b->setState (juce::Button::buttonNormal);
+        panel.pointerOnButton = pointer;                         // it leaves; the button clicked above must not hold them either
         toTop (first);
         const bool sorted = buttonFor (panel, first) != nullptr && buttonFor (panel, first)->getY() < buttonFor (panel, second)->getY() && buttonFor (panel, second)->getY() < buttonFor (panel, third)->getY();
         check (stayed && sorted, juce::String ("While the pointer is on a Freeze button the rows keep their places, and are sorted again when it leaves") + (stayed ? "" : " (they moved)") + (sorted ? "" : " (not sorted after)"));
 
         // a track that goes takes its row, held or not
         b = buttonFor (panel, first);
-        if (b != nullptr) b->setState (juce::Button::buttonOver);
+        panel.pointerOnButton = [] { return true; };
         if (auto* t = te::findTrackForID (*edit, third)) edit->deleteTrack (t);
         panel.refresh();
         check (buttonFor (panel, third) == nullptr && buttonFor (panel, first) == b && buttonFor (panel, second) != nullptr, "and a deleted track's row goes, even then");
