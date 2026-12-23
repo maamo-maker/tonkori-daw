@@ -4,6 +4,7 @@
 #include <atomic>
 #include <functional>
 #include <map>
+#include "../util/NumberText.h"
 
 /*  Tonkori processors: the built-in mixing, mastering and metering set (the Pyramix "native"
     plug-ins, rebuilt). They are juce::AudioPluginInstances made by their own plug-in format
@@ -74,11 +75,11 @@ namespace tonkori::fx
     //==============================================================================
     // Parameter helpers
     inline juce::String dbText (float v, int)            { return (v > 0 ? "+" : "") + juce::String (v, std::abs (v) < 10 ? 2 : 1) + " dB"; }
-    inline juce::String hzText (float v, int)            { return v >= 1000.0f ? juce::String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : juce::String (v, v < 100.0f ? 1 : 0) + " Hz"; }
-    inline juce::String msText (float v, int)            { return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : juce::String (v, v < 10.0f ? 2 : (v < 100.0f ? 1 : 0)) + " ms"; }
+    inline juce::String hzText (float v, int)            { return v >= 1000.0f ? juce::String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : tonkori::numbers::fixed (v, v < 100.0f ? 1 : 0) + " Hz"; }
+    inline juce::String msText (float v, int)            { return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : tonkori::numbers::fixed (v, v < 10.0f ? 2 : (v < 100.0f ? 1 : 0)) + " ms"; }
     inline juce::String ratioText (float v, int)         { return v >= 99.5f ? juce::String ("inf : 1") : juce::String (v, 2) + " : 1"; }
     inline juce::String qText (float v, int)             { return juce::String (v, v < 10.0f ? 2 : 1); }
-    inline juce::String pctText (float v, int)           { return juce::String (v, 0) + " %"; }
+    inline juce::String pctText (float v, int)           { return tonkori::numbers::upTo (v, 1) + " %"; }
 
     inline juce::NormalisableRange<float> logRange (float lo, float hi, float centre)
     {

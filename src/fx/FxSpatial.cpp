@@ -214,7 +214,7 @@ namespace tonkori::fx
                 l.add (floatParam ("x", "Spot left / right", { -30.0f, 30.0f, 0.01f }, -1.5f, [] (float v, int) { return juce::String (v, 2) + " m"; }, "m"));
                 l.add (floatParam ("y", "Spot distance in front", { 0.0f, 50.0f, 0.01f }, 4.0f, [] (float v, int) { return juce::String (v, 2) + " m"; }, "m"));
                 l.add (floatParam ("z", "Height difference", { -10.0f, 10.0f, 0.01f }, -1.5f, [] (float v, int) { return juce::String (v, 2) + " m"; }, "m"));
-                l.add (floatParam ("src", "Spot to source", { 0.0f, 3.0f, 0.01f }, 0.3f, [] (float v, int) { return juce::String (v * 100.0f, 0) + " cm"; }, "m"));
+                l.add (floatParam ("src", "Spot to source", { 0.0f, 3.0f, 0.01f }, 0.3f, [] (float v, int) { return tonkori::numbers::upTo (v * 100.0f, 1) + " cm"; }, "m"));
                 l.add (choiceParam ("input", "Spot input", { "Mono (sum)", "Left", "Right", "Stereo spot" }, 0));
                 l.add (floatParam ("width", "Stereo spot width", { 0.0f, 6.0f, 0.01f }, 1.0f, [] (float v, int) { return juce::String (v, 2) + " m"; }, "m"));
                 l.add (dbParam ("level", "Spot level", -24.0f, 12.0f, 0.0f));
@@ -445,7 +445,7 @@ namespace tonkori::fx
                     g.setColour (col::line.withAlpha (0.5f));
                     g.drawHorizontalLine (juce::roundToInt (y), r.getX(), r.getRight());
                     g.setColour (col::textFaint);
-                    g.drawText (juce::String (m, 0) + " m", juce::Rectangle<float> (r.getX() + 4, y - 12, 40, 11), juce::Justification::left);
+                    g.drawText (tonkori::numbers::upTo (m, 1) + " m", juce::Rectangle<float> (r.getX() + 4, y - 12, 40, 11), juce::Justification::left);
                 }
                 for (double m = -span; m <= span; m += step)
                 {

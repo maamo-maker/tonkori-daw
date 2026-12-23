@@ -1344,8 +1344,8 @@ void MainComponent::newSession()
         const auto rate = tonkori::tc::rateNames()[t.tcRate];
         const juce::String dot (juce::CharPointer_UTF8 ("  \xc2\xb7  "));
         cards.push_back ({ t.name, t.blurb,
-                           juce::String ((int) t.tracks.size()) + " tracks" + dot + juce::String ((int) t.buses.size()) + " buses" + dot + juce::String (t.bpm, 0) + " bpm\n"
-                               + rate + dot + "meters at " + juce::String (t.meterReference, 0) + " dBFS",
+                           juce::String ((int) t.tracks.size()) + " tracks" + dot + juce::String ((int) t.buses.size()) + " buses" + dot + tonkori::numbers::upTo (t.bpm, 2) + " bpm\n"
+                               + rate + dot + "meters at " + tonkori::numbers::upTo (t.meterReference, 1) + " dBFS",
                            "Tonkori's templates" });
     }
     for (auto& f : own)
@@ -1754,7 +1754,7 @@ void MainComponent::runFileCommand (int cmd)
             saveDialog ("Export markers", current.getSiblingFile (current.getFileNameWithoutExtension() + " markers.csv"), "*.csv", [this] (juce::File f)
             {
                 f = f.withFileExtension ("csv");
-                statusBar.flashMessage (tonkori::session::exportMarkersCsv (*edit, f) ? "Markers written to " + f.getFileName() : "Could not write the markers");
+                statusBar.flashMessage (tonkori::session::exportMarkersCsv (*edit, f, &props()) ? "Markers written to " + f.getFileName() : "Could not write the markers");
             });
             break;
 
@@ -1779,7 +1779,7 @@ void MainComponent::runFileCommand (int cmd)
 
         case Cmd::sessionInfo:
         {
-            const auto text = tonkori::session::info (*edit, engine.getDeviceManager().getSampleRate());
+            const auto text = tonkori::session::info (*edit, engine.getDeviceManager().getSampleRate(), &props());
             juce::AlertWindow::showAsync (juce::MessageBoxOptions::makeOptionsOkCancel (juce::MessageBoxIconType::InfoIcon, "Session Info", text, "OK", "Reveal in Finder"),
                                           [current] (int r) { if (r == 0) tonkori::reveal (current); });
             break;
@@ -2440,6 +2440,7 @@ void MainComponent::exportAudio()
     aw->addButton ("Choose File...", 1, KP (KP::returnKey));
     aw->addButton ("Cancel", 0, KP (KP::escapeKey));
 
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, hasRange, kinds, sessionRate] (int r)
     {
         if (r == 0 || edit == nullptr || kinds.empty()) return;
@@ -2540,7 +2541,7 @@ void MainComponent::setBackgroundRecording (bool on)
     bgRecorder.startRecording (st);
     transportHistory.clear();
     statusBar.flashMessage ("Background recording: " + juce::String (bgRecorder.numChannels()) + " inputs, last "
-                            + juce::String (st.minutesToKeep, 0) + " min kept in " + st.folder.getFullPathName()
+                            + tonkori::numbers::whole (st.minutesToKeep) + " min kept in " + st.folder.getFullPathName()
                             + (st.mirrorFolder != juce::File() ? ", mirrored to " + st.mirrorFolder.getFullPathName() : juce::String()));
 }
 
@@ -2552,12 +2553,13 @@ void MainComponent::showBackgroundRecordingSettings()
         juce::MessageBoxIconType::NoIcon);
     w->addTextEditor ("folder", props().getValue ("tkBgRecFolder", getSessionsFolder().getParentDirectory().getChildFile ("Background Recording").getFullPathName()), "Folder");
     w->addTextEditor ("mirror", props().getValue ("tkBgRecMirror"), "Mirror folder (optional, another drive)");
-    w->addTextEditor ("minutes", juce::String (props().getDoubleValue ("tkBgRecMinutes", 30.0), 0), "Minutes to keep");
+    w->addTextEditor ("minutes", tonkori::numbers::upTo (props().getDoubleValue ("tkBgRecMinutes", 30.0), 1), "Minutes to keep");
     w->addComboBox ("bits", { "32-bit float", "24-bit" }, "Format");
     w->getComboBoxComponent ("bits")->setSelectedItemIndex (props().getIntValue ("tkBgRecBits", 32) == 24 ? 1 : 0);
     w->addTextEditor ("takeMirror", props().getValue ("tkTakeMirror"), "Also copy every new take to (optional)");
     w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    tonkori::ui::roomForButtons (*w);
     w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int r)
     {
         if (r == 1)
@@ -2618,7 +2620,7 @@ void MainComponent::captureLast (double seconds)
         return active[deviceIndex] ? r : -1;
     };
 
-    edit->getUndoManager().beginNewTransaction ("Capture last " + juce::String (seconds, 0) + " s");
+    edit->getUndoManager().beginNewTransaction ("Capture last " + tonkori::numbers::whole (seconds) + " s");
     int made = 0;
     for (auto* t : tracks)
     {
@@ -2653,7 +2655,7 @@ void MainComponent::captureLast (double seconds)
         }
     }
     statusBar.flashMessage (made == 0 ? juce::String ("Nothing captured: the tracks have no audio inputs")
-                                      : "Captured the last " + juce::String (seconds, 0) + " s on " + juce::String (made) + " track(s) at "
+                                      : "Captured the last " + tonkori::numbers::whole (seconds) + " s on " + juce::String (made) + " track(s) at "
                                         + view->format (te::TimePosition::fromSeconds (placeAt)) + (playedAlong ? " (where it was played)" : " (insert marker)"));
 }
 
@@ -3372,7 +3374,7 @@ void MainComponent::separateStems()
     auto status = [] (st::Quality k)
     {
         const auto n = st::bytesToFetch (k);
-        return n == 0 ? juce::String ("ready") : "needs " + juce::String ((double) n / 1.0e6, 0) + " MB, fetched once and checked";
+        return n == 0 ? juce::String ("ready") : "needs " + tonkori::numbers::whole ((double) n / 1.0e6) + " MB, fetched once and checked";
     };
     auto* aw = new juce::AlertWindow ("Separate Stems",
         juce::String (clips.size()) + (clips.size() == 1 ? " clip" : " clips") + " into instruments, each on a new track under its own, in a group; "
@@ -3390,6 +3392,7 @@ void MainComponent::separateStems()
     aw->getComboBoxComponent ("midi")->setSelectedItemIndex (p.getBoolValue ("tkStemsMidi", false) ? 1 : 0, juce::dontSendNotification);
     aw->addButton ("Separate", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
     {
         if (r == 0 || edit == nullptr) return;
@@ -3688,17 +3691,17 @@ void MainComponent::removeSilence()
     for (auto& pr : sl::presets()) names.add (pr.name);
     aw->addComboBox ("preset", names, "Preset");
     aw->addTextEditor ("thr", juce::String (last.thresholdDb, 1), "Silence is below (dB)");
-    aw->addTextEditor ("min", juce::String (last.minSilenceMs, 0), "And lasts at least (ms)");
-    aw->addTextEditor ("pre", juce::String (last.prePadMs, 0), "Keep before each sound (ms)");
-    aw->addTextEditor ("post", juce::String (last.postPadMs, 0), "Keep after each sound (ms)");
-    aw->addTextEditor ("fade", juce::String (last.fadeMs, 0), "Fade at each cut (ms)");
+    aw->addTextEditor ("min", tonkori::numbers::upTo (last.minSilenceMs, 1), "And lasts at least (ms)");
+    aw->addTextEditor ("pre", tonkori::numbers::upTo (last.prePadMs, 1), "Keep before each sound (ms)");
+    aw->addTextEditor ("post", tonkori::numbers::upTo (last.postPadMs, 1), "Keep after each sound (ms)");
+    aw->addTextEditor ("fade", tonkori::numbers::upTo (last.fadeMs, 1), "Fade at each cut (ms)");
     aw->addComboBox ("gaps", { "Leave the gaps", "Close the gaps" }, "Afterwards");
     aw->getComboBoxComponent ("gaps")->setSelectedItemIndex (last.closeGaps ? 1 : 0, juce::dontSendNotification);
     auto fill = [aw] (const sl::Options& o)
     {
-        aw->getTextEditor ("thr")->setText (juce::String (o.thresholdDb, 1)); aw->getTextEditor ("min")->setText (juce::String (o.minSilenceMs, 0));
-        aw->getTextEditor ("pre")->setText (juce::String (o.prePadMs, 0)); aw->getTextEditor ("post")->setText (juce::String (o.postPadMs, 0));
-        aw->getTextEditor ("fade")->setText (juce::String (o.fadeMs, 0));
+        aw->getTextEditor ("thr")->setText (juce::String (o.thresholdDb, 1)); aw->getTextEditor ("min")->setText (tonkori::numbers::upTo (o.minSilenceMs, 1));
+        aw->getTextEditor ("pre")->setText (tonkori::numbers::upTo (o.prePadMs, 1)); aw->getTextEditor ("post")->setText (tonkori::numbers::upTo (o.postPadMs, 1));
+        aw->getTextEditor ("fade")->setText (tonkori::numbers::upTo (o.fadeMs, 1));
         aw->getComboBoxComponent ("gaps")->setSelectedItemIndex (o.closeGaps ? 1 : 0, juce::dontSendNotification);
     };
     aw->getComboBoxComponent ("preset")->onChange = [aw, fill, last]
@@ -3708,6 +3711,7 @@ void MainComponent::removeSilence()
     };
     aw->addButton ("Remove Silence", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
     {
         if (r == 0 || edit == nullptr) return;
@@ -4795,6 +4799,7 @@ void MainComponent::batchRename()
     aw->addButton ("Cancel", 0, KP (KP::escapeKey));
     juce::Array<te::EditItemID> ids;
     for (auto* c : clips) ids.add (c->itemID);
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, ids] (int r)
     {
         if (r == 0 || edit == nullptr) return;
@@ -5564,6 +5569,7 @@ void MainComponent::showBeatDetective()
     aw->addButton ("Cancel", 0, KP (KP::escapeKey));
     juce::Array<te::EditItemID> ids;
     for (auto* t : tracks) ids.add (t->itemID);
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, ids, hasRange] (int r)
     {
         if (r == 0 || edit == nullptr) return;
@@ -6667,6 +6673,7 @@ void MainComponent::exportVideo()
     aw->addButton ("Choose File...", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
 
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, codecs, info, sv, hasSel] (int r)
     {
         if (r == 0 || edit == nullptr) return;
@@ -6747,6 +6754,7 @@ void MainComponent::exportStems()
     aw->addButton ("Choose Folder...", 1, juce::KeyPress (juce::KeyPress::returnKey));
     aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
 
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, hasRange] (int r)
     {
         if (r == 0 || edit == nullptr) return;

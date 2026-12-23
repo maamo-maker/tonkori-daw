@@ -40,7 +40,7 @@ namespace tonkori::fx
                 Layout l;
                 l.add (floatParam ("year", "Year", juce::NormalisableRange<float> (0.25f, 16.0f, 0.25f, 0.5f), 1.0f, [] (float v, int)
                 {
-                    return juce::String (v, v < 1.0f ? 2 : (std::abs (v - std::round (v)) < 0.01f ? 0 : 2)) + (std::abs (v - 1.0f) < 0.01f ? " bar" : " bars");
+                    return tonkori::numbers::fixed (v, v < 1.0f ? 2 : (std::abs (v - std::round (v)) < 0.01f ? 0 : 2)) + (std::abs (v - 1.0f) < 0.01f ? " bar" : " bars");
                 }, "bars"));
                 l.add (floatParam ("spacing", "Spacing", { 0.0f, 2.0f, 0.01f }, 1.0f, [] (float v, int)
                 {
@@ -49,7 +49,7 @@ namespace tonkori::fx
                 l.add (floatParam ("ecc", "Eccentricity", { 0.0f, 0.9f, 0.001f }, 0.3f, [] (float v, int) { return juce::String (v, 3); }, {}));
                 l.add (floatParam ("lines", "Lines", { 1.0f, 12.0f, 1.0f }, 4.0f, [] (float v, int) { return juce::String (juce::roundToInt (v)); }, {}));
                 l.add (floatParam ("length", "Length", juce::NormalisableRange<float> (10.0f, 2000.0f, 0.1f, 0.4f), 120.0f,
-                                   [] (float v, int) { return juce::String (v, 0) + " ms"; }, "ms"));
+                                   [] (float v, int) { return tonkori::numbers::upTo (v, 1) + " ms"; }, "ms"));
                 l.add (floatParam ("near", "Near and far", { 0.0f, 100.0f, 0.1f }, 30.0f, pctText, "%"));
                 l.add (boolParam ("hold", "Hold", false));
                 return l;

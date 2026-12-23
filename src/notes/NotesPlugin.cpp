@@ -16,6 +16,7 @@
 #include "notes/Poly.h"
 #include "stems/Separator.h"
 #include "ui/Logo.h"
+#include "util/NumberText.h"
 
 using namespace juce;
 namespace tn = tonkori::notes;
@@ -1132,7 +1133,7 @@ public:
             g.drawVerticalLine ((int) x, 0.0f, (float) getHeight());
             g.setColour (theme::faint);
             g.setFont (theme::font (10.0f));
-            g.drawText (String (t, step < 0.5 ? 2 : (step < 1 ? 1 : 0)) + " s", (int) x + 3, 2, 50, 12, Justification::centredLeft);
+            g.drawText (tonkori::numbers::fixed (t, step < 0.5 ? 2 : (step < 1 ? 1 : 0)) + " s", (int) x + 3, 2, 50, 12, Justification::centredLeft);
             g.setColour (theme::grid);
         }
 
@@ -1517,7 +1518,7 @@ public:
     void show (const pl::PolyNote& n, const String& layerName)
     {
         loading = true;
-        title = tn::noteName (n.pitch + n.shift) + (std::abs (n.shift - std::round (n.shift)) > 0.01 ? " (" + String (n.shift * 100.0, 0) + " ct)" : String())
+        title = tn::noteName (n.pitch + n.shift) + (std::abs (n.shift - std::round (n.shift)) > 0.01 ? " (" + tonkori::numbers::whole (n.shift * 100.0) + " ct)" : String())
                 + "  " + layerName;
         harm = n.harmDb;
         gain.setValue (n.gainDb, dontSendNotification);
