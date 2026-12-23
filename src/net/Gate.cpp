@@ -50,7 +50,7 @@ namespace tonkori::net
         if (! closed.load()) return {};
         const char* what = w == What::claude ? "Claude is not contacted" : w == What::webPage ? "no web page is opened" : w == What::link ? "Ableton Link stays off (it speaks to other Macs on the network)"
                          : w == What::mixer ? "the interface's mixer is not reached on another machine"
-                         : w == What::speechModel ? "the speech model is not downloaded" : w == What::stemModel ? "the stem model is not downloaded" : "Tonkori LLM's model is not downloaded";
+                         : w == What::speechModel ? "the speech model is not downloaded" : w == What::stemModel ? "the stem model is not downloaded" : w == What::library ? "the library's shelves are not looked for or downloaded" : "Tonkori LLM's model is not downloaded";
         return juce::String ("Unplugged is on: ") + what + ". Turn it off in Settings > AI.";
     }
 

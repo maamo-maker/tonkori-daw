@@ -5,3 +5,4 @@ build-*/
 *.tracktionedit.bak
 *.log
 llm-helper/
+library-helper/

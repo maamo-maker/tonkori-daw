@@ -11,6 +11,7 @@ on:
     paths:
       - 'tests/llm/prove_library.py'
       - 'tests/llm/measure_pins.py'
+      - 'tests/llm/check_manual_links.py'
       - '.github/workflows/llm-library-proof.yml'
   workflow_dispatch:
 
@@ -67,3 +68,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tests/llm/measure_pins.py "$RUNNER_TEMP/pins" --peek
+
+  manuals:
+    name: the makers' pages in the manuals' table
+    if: contains(github.event.head_commit.message, '[manuals]') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/llm/check_manual_links.py

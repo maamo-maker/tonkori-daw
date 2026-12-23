@@ -5,7 +5,7 @@
 /*  One gate: every connection that leaves this Mac goes through here (docs/PLAN-TONKORI-LLM.md, section 6), and the switch
     called Unplugged closes it.
 
-    What goes through: Claude (Advise and Act), the three kinds of model downloads, web pages opened in the browser, and
+    What goes through: Claude (Advise and Act), the three kinds of model downloads, the library's shelves, web pages opened in the browser, and
     Ableton Link, which speaks to other Macs on the local network; and the audio interface's mixer control, when it is set to
     a mixer on another machine. What does not, because it never leaves the Mac: Tonkori LLM's socket file, and the mixer
     control at its usual address, which is this machine's.
@@ -15,7 +15,7 @@
 
 namespace tonkori::net
 {
-    enum class What { claude, speechModel, stemModel, llmModel, webPage, link, mixer };
+    enum class What { claude, speechModel, stemModel, llmModel, library, webPage, link, mixer };
 
     /** True for an address that is this machine: what is sent there never leaves it. */
     bool isThisMac (const juce::String& address);

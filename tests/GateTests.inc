@@ -124,7 +124,8 @@ namespace gatetest
             // the one file that opens connections; and the interface's own mixer control, whose usual address is this machine:
             // it asks the gate before it goes to any other
             const std::map<juce::String, juce::String> allowed { { "net/Gate.cpp", "the gate" }, { "hw/TotalMix.cpp", "asks" }, { "hw/TotalMix.h", "its sockets, declared" }, { "testing/Robot.inc", "a mixer of the robot's own, on this machine" },
-                                                                         { "llm/helper/main.cpp", "tries to get out of its own sandbox, for the proof that it cannot" } };
+                                                                         { "llm/helper/main.cpp", "tries to get out of its own sandbox, for the proof that it cannot" },
+                                                                         { "llm/library/helper/main.cpp", "the same proof, for the library's reader" } };
             juce::StringArray outside;
             for (auto& [path, text] : all)
                 if (allowed.count (path) == 0)
@@ -141,7 +142,7 @@ namespace gatetest
 
         // ===== the switch: every path asked, none let out
         {
-            const std::vector<net::What> every { net::What::claude, net::What::speechModel, net::What::stemModel, net::What::llmModel, net::What::webPage, net::What::link, net::What::mixer };
+            const std::vector<net::What> every { net::What::claude, net::What::speechModel, net::What::stemModel, net::What::llmModel, net::What::library, net::What::webPage, net::What::link, net::What::mixer };
             int opened = 0, browsed = 0;
             net::StandIns si;
             si.open = [&opened] (const juce::URL&, const juce::URL::InputStreamOptions&) -> std::unique_ptr<juce::InputStream> { ++opened; return std::make_unique<juce::MemoryInputStream> ("hello", 5, true); };
@@ -161,8 +162,8 @@ namespace gatetest
                 why.addIfNotAlreadyThere (no);
             }
             auto c1 = net::counts();
-            check (came == 0 && opened == 0 && browsed == 0 && c1.asked - c0.asked == 7 && c1.letOut - c0.letOut == 0, "Unplugged: seven paths asked to go out, " + juce::String (c1.letOut - c0.letOut) + " let through");
-            bool said = why.size() == 7;
+            check (came == 0 && opened == 0 && browsed == 0 && c1.asked - c0.asked == 8 && c1.letOut - c0.letOut == 0, "Unplugged: eight paths asked to go out, " + juce::String (c1.letOut - c0.letOut) + " let through");
+            bool said = why.size() == 8;
             for (auto& w : why) said = said && w.contains ("Unplugged is on") && w.contains ("Settings > AI");
             check (said, "Unplugged: each says why it is off (" + why[0] + ")");
 
@@ -177,7 +178,7 @@ namespace gatetest
                 else if (auto in = net::open (w, juce::URL ("https://example.org"), juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress), no)) came += in->readEntireStreamAsString() == "hello" ? 1 : 0;
             }
             c1 = net::counts();
-            check (came == 7 && opened == 4 && browsed == 1 && c1.letOut - c0.letOut == 7, "Plugged in: each of the seven works as before");
+            check (came == 8 && opened == 5 && browsed == 1 && c1.letOut - c0.letOut == 8, "Plugged in: each of the eight works as before");
 
             // turned on in the middle: what is open ends there
             si.open = [] (const juce::URL&, const juce::URL::InputStreamOptions&) -> std::unique_ptr<juce::InputStream> { return std::make_unique<juce::MemoryInputStream> (bytes (100000), true); };

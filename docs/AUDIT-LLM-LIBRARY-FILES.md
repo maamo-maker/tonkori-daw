@@ -51,3 +51,20 @@ added, as `src/speech/Recognizer.cpp` already does for the Core ML encoders. A f
 shelf says that its publisher has changed it and that the next Tonkori brings the new one. The other shelves keep the plan's rule.
 
 **The owner's answer, 23 December 2026: yes.** The library is built on it.
+
+## 4. The five, measured by this project (23 December 2026, run 51375001124)
+
+Each was downloaded twice, two minutes apart, and was the same file both times; the two score collections and the analyses also
+gave the same bytes on a second machine. `tests/llm/measure_pins.py` measures them again when a row changes.
+
+| Source | Edition | Bytes | SHA-256 |
+|---|---|---|---|
+| *Open Music Theory*, version 2 (the book's own XML export: chapters and headings, which a PDF loses) | as published 23 December 2026 | 11,548,867 | `a97f3b52…f964b2` |
+| Songs (OpenScore Lieder) | commit `38c5db51`, 9 September 2026 | 192,311,711 | `51248b7b…52b690` |
+| String quartets (OpenScore) | commit `2614b0b2`, 6 October 2026 | 612,640,092 | `f1a9d69c…ddd50` |
+| Harmonic analyses (When in Rome) | commit `1c61fe41`, 27 May 2026 | 35,971,513 | `40bf6815…5dbcd` |
+| Jazz solos (Weimar Jazz Database) | release 2.1 | 42,512,384 | `af6a0d9d…4bf12` |
+
+**A correction to point 2.** The README of the analyses says CC BY-SA 4.0, and 1,107 of its 1,663 analyses are. The other 556, converted
+from another project's, each say "Licence CC-BY-NC-SA" in their own text. Those 556 are left out when the shelf is read in. Of the
+quartets' 613 MB, 40 MB is notation Tonkori reads; the rest (pictures of the pages) is not kept.

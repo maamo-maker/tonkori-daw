@@ -1,4 +1,4 @@
-// Groups 214 and 215 on their own (tests/llm/quick/CMakeLists.txt). The same files the engine self-test includes.
+// Groups 207, 214, 215 and 216 on their own (tests/llm/quick/CMakeLists.txt). The same files the engine self-test includes.
 #include <JuceHeader.h>
 #include <iostream>
 #include <thread>
@@ -13,6 +13,7 @@ static void check (bool ok, const juce::String& what)
 #include "LlmHelperTests.inc"
 #include "LlmLocalTests.inc"
 #include "GateTests.inc"
+#include "LibraryTests.inc"
 
 int main (int argc, char* argv[])
 {
@@ -30,6 +31,8 @@ int main (int argc, char* argv[])
     llmtest::localTests (dir);
     std::cout << "[216] Unplugged: one gate, the switch, downloads that resume" << std::endl;
     gatetest::tests (dir);
+    std::cout << "[207] The library: the reader, the shelves, the owner's own books, the manuals, the notebook, an answer that looks first" << std::endl;
+    librarytest::tests (dir);
     std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;
     dir.deleteRecursively();
     return failures == 0 ? 0 : 1;
