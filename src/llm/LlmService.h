@@ -50,6 +50,7 @@ namespace tonkori::llm
         std::function<juce::uint32()> clock;
         int silentMs = 30000;                                    // silent this long in the middle of an answer: stopped
         int readyMs = 600000;                                    // not ready this long after its file was read: given up
+        std::function<Settings()> follow;                        // a second service has the first one's settings, as they are now
         bool makesCopies = true;                                 // false: a second service beside the first leaves the copies to it
         int tickMs = 2000;                                       // 0: nobody looks after it but the caller
     };
@@ -91,7 +92,7 @@ namespace tonkori::llm
         ~Service();
 
         const std::vector<Model>& list() const noexcept { return known; }
-        Settings settings() const { const juce::ScopedLock sl (lock); return current; }
+        Settings settings() const { if (hooks.follow) return hooks.follow(); const juce::ScopedLock sl (lock); return current; }
         void change (const std::function<void (Settings&)>&);
         /** The model that answers: the one chosen in Settings, or the second candidate when only that one is there. Automatic:
             Deep when nothing plays and it fits in memory, otherwise Quick; and Quick too while Deep would first have to be read

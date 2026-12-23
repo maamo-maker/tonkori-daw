@@ -784,6 +784,22 @@ namespace librarytest
             check (o.problem.isEmpty() && d.plansAsked().isEmpty() && o.notChecked() && d.asked() == "Is it?", "Looking: with nothing in the library an answer comes at once, as before");
         }
 
+        // the search model's service follows the first one's settings: a folder chosen later is its folder too
+        {
+            llmtest::Rig r (dir, "follow");
+            auto& first = r.make();
+            const auto later = dir.getChildFile ("another drive");
+            const auto m = r.model ("search", llm::Role::search, "Tonkori LLM, Search", "small-search.gguf", 200000, 500000000);
+            r.put (m, later);
+            auto h = first.given();
+            h.follow = [&first] { return first.settings(); };
+            h.makesCopies = false;
+            llm::Service second (*r.props, h, { m });
+            const bool before = second.look (m).usable();
+            first.change ([&] (llm::Settings& s) { s.folder = later; });
+            check (! before && second.look (m).usable(), "Library: the search model is found in a folder chosen after Tonkori was opened");
+        }
+
         // Automatic; and thinking longer
         {
             llmtest::Rig r (dir, "automatic");

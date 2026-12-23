@@ -40,6 +40,7 @@ std::shared_ptr<tonkori::llm::LibraryKeeper> MainComponent::getLibrary()
     // the small search model is a program of its own beside the one that answers, so that neither puts the other out of memory
     auto h = service->given();
     h.makesCopies = false;
+    h.follow = [w = std::weak_ptr<llm::Service> (service)] { const auto s = w.lock(); return s != nullptr ? s->settings() : llm::Settings(); };      // the folder chosen today, not the one at the start
     std::vector<llm::Model> small;
     for (auto& m : service->list()) if (m.role == llm::Role::search) small.push_back (m);
     searchService = std::make_shared<llm::Service> (props(), h, small);
