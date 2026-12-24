@@ -168,7 +168,11 @@ jobs:
           "$A" drive=/mnt/t/drive mac=/mnt/t/mac session=yes "engine=$PWD/llm-helper/Tonkori LLM" "reader=$PWD/library-helper/Tonkori Library" questions=/tmp/two.txt 2>&1 | tee -a answers.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: answers, path: answers.txt }
+        with:
+          name: answers
+          path: |
+            answers.txt
+            searches.txt
 
   key:
     name: the exam's answer key, against the pages it names
@@ -226,6 +230,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: the-desk, path: answers.txt }
-          name: answers
-            answers.txt
-            searches.txt
