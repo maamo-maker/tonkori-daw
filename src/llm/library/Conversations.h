@@ -14,6 +14,7 @@ namespace tonkori::llm
         juce::String question, answer, who, notice, problem;
         juce::Time when;
         bool notChecked = false, longer = false, nothingFound = false;
+        bool searched = false;                                       // the library was looked in, whether or not the answer names a page of it
         std::vector<Source> sources;
         juce::StringArray marks;                                     // what is in no source, as written in the answer
 

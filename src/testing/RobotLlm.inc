@@ -108,7 +108,9 @@
             for (auto& s : x.sources) report.add ("        [" + juce::String (s.number) + "] " + tonkori::llm::Librarian::whereWords (s));
             if (! x.marks.isEmpty()) report.add ("        from memory, not checked: " + x.marks.joinIntoString ("; "));
             // the smallest model there is writes the searches: what must hold is that the shelf was asked and its page came
-            if (x.sources.empty() && ! x.nothingFound) return juce::String ("the library was not looked in");
+            if (! x.searched) return juce::String ("the library was not looked in");
+            // it may answer from the page and not name it; then it is marked, and no page is listed under it (run 51513455932)
+            if (x.sources.empty() && ! x.nothingFound && ! x.notChecked) return juce::String ("it names no page and carries no mark");
             if (! x.sources.empty() && ! w->pageShows()) e->foot.openSource (0);
             if (! x.sources.empty() && ! w->pageText().contains ("The stem can be pulled out") && w->pageText().length() < 40) return juce::String ("the page is not there yet");
             juce::FileOutputStream out (opt.dir.getChildFile ("tonkori-llm-window.png"));

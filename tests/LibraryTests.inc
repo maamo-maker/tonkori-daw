@@ -885,7 +885,7 @@ namespace librarytest
             check (d.asked().contains ("33 (Bb7): F4 Ab4"), "and the bars that were asked for, when they are further on (" + given (o) + ")");
             o = t->ask ("Who recorded Small Blues first?");
             const auto e = llm::Exchanged::from ("q", "w", o.answer, o.looked, o.marks, o.notChecked(), {});
-            check (o.answered && ! o.looked.sources.empty() && o.notChecked() && e.notChecked && e.sources.empty(), "Real answers: an answer that names none of its pages is marked as from memory, whole, and lists no page under it");
+            check (o.answered && ! o.looked.sources.empty() && o.notChecked() && e.notChecked && e.searched && e.sources.empty(), "Real answers: an answer that names none of its pages is marked as from memory, whole, and lists no page under it");
         }
 
         // what the model is told: the answer itself, the number where it belongs, and no name out of its head when the pages have none

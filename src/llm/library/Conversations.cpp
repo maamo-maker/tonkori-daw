@@ -25,7 +25,7 @@ namespace tonkori::llm
         for (auto& x : sources) s.add (llm::toVar (x));
         for (auto& x : marks) m.add (x);
         return ai::object ({ { "question", question }, { "answer", answer }, { "who", who }, { "notice", notice }, { "problem", problem }, { "when", when.toISO8601 (true) },
-                             { "not_checked", notChecked }, { "longer", longer }, { "nothing_found", nothingFound }, { "sources", juce::var (s) }, { "marks", juce::var (m) } });
+                             { "not_checked", notChecked }, { "longer", longer }, { "nothing_found", nothingFound }, { "searched", searched }, { "sources", juce::var (s) }, { "marks", juce::var (m) } });
     }
 
     Exchanged Exchanged::fromVar (const juce::var& v)
@@ -33,7 +33,7 @@ namespace tonkori::llm
         Exchanged e;
         e.question = v["question"].toString(); e.answer = v["answer"].toString(); e.who = v["who"].toString(); e.notice = v["notice"].toString(); e.problem = v["problem"].toString();
         e.when = juce::Time::fromISO8601 (v["when"].toString());
-        e.notChecked = (bool) v["not_checked"]; e.longer = (bool) v["longer"]; e.nothingFound = (bool) v["nothing_found"];
+        e.notChecked = (bool) v["not_checked"]; e.longer = (bool) v["longer"]; e.nothingFound = (bool) v["nothing_found"]; e.searched = (bool) v["searched"];
         if (auto* a = v["sources"].getArray()) for (auto& x : *a) e.sources.push_back (sourceFrom (x));
         if (auto* a = v["marks"].getArray()) for (auto& x : *a) e.marks.add (x.toString());
         return e;
@@ -43,7 +43,7 @@ namespace tonkori::llm
     {
         Exchanged e;
         e.question = question; e.who = who; e.answer = answer.trim(); e.notice = l.notice; e.problem = problem; e.when = juce::Time::getCurrentTime();
-        e.notChecked = notChecked; e.nothingFound = l.nothingFound();
+        e.notChecked = notChecked; e.nothingFound = l.nothingFound(); e.searched = l.searched;
         // those it names: a page that it was given and does not name says nothing of the answer
         for (auto& s : l.sources) if (s.cited || s.isNote) e.sources.push_back (s);
         for (auto& m : marks) e.marks.addIfNotAlreadyThere (juce::String::fromUTF8 (m.text.c_str()));
