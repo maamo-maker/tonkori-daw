@@ -849,6 +849,9 @@ namespace librarytest
         const auto labels = off ("Use a shotgun microphone and a room microphone.", "Do this:\n*   **Microphone Setup:** Use a shotgun microphone.\n*   **Surface Substitutes**: sand.\n- Location Scouting: go there.\n1. **Room Tone:** wait.\n**Mike Kinsella** engineered it. The Molten Herons played.");
         check (labels == "Mike Kinsella; The Molten Herons", "Real answers: the headings an answer gives itself are not names, and the names still are (" + labels + ")");
 
+        const auto sentences = off ("Most have an extension key to play down to written E\xe2\x99\xad, some to low C and A.", "They play down to written E\xe2\x99\xad [2]. However, certain models reach written C [5]. Moreover, others go to F\xe2\x99\xaf. Therefore the lowest is A.");
+        check (sentences.isEmpty(), "Real answers: a sentence that begins after a flat is still a sentence (" + sentences + ")");
+
         // a key signature with no mode is two keys; an analysis says its keys in words
         const auto song = [] (const char* mode) { return juce::String ("<score-partwise><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><attributes><key><fifths>-1</fifths>") + mode + "</key></attributes><note><pitch><step>D</step><octave>4</octave></pitch></note></measure></part></score-partwise>"; };
         const auto text = [&] (const char* mode) { const auto b = llm::readScore (song (mode), "x"); return b.pieces.empty() ? juce::String() : b.pieces[0].text; };
