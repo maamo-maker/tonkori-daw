@@ -650,7 +650,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
 #include "UndoDepthTests.inc"            // a session keeps 200 undo steps (group 223)
 #include "ManualTests.inc"               // Help > User's Manual: the packed manual and where the app finds it (group 208)
-#include "PowerWindowTests.inc"          // Window > Power keeps a click while its tracks change places (group 209)
+#include "PowerWindowTests.inc"          // Window > Power keeps a click while its tracks change places (group 219)
 #include "ResetTests.inc"                // a processor after the engine's reset plays as one just prepared (group 224)
 #include "ImportTempoTests.inc"          // an imported file follows the tempo only when it says it is a loop (group 225)
 #include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
@@ -710,9 +710,9 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "LlmHelperTests.inc"             // Tonkori LLM, stage 1: the helper program and the transport (group 214)
 #include "LlmLocalTests.inc"              // Tonkori LLM, stage 1: answers in Local, the models, the session first (group 215)
 #include "GateTests.inc"                  // Tonkori LLM, stage 2: one gate, Unplugged, downloads that resume (group 216)
-#include "LibraryTests.inc"               // Tonkori LLM, stage 3: the library, and an answer that looks first (group 209)
+#include "LibraryTests.inc"               // Tonkori LLM, stage 3: the library, and an answer that looks first (group 219)
 #include "LlmAppTests.inc"                // and in the app's own windows: the Assistant, Settings > AI, Licences, the benchmark (group 215)
-#include "LibraryAppTests.inc"            // and in the app's own windows: Window > Tonkori LLM, the Assistant, the Library and Notebook pages (group 209)
+#include "LibraryAppTests.inc"            // and in the app's own windows: Window > Tonkori LLM, the Assistant, the Library and Notebook pages (group 219)
 #include "GateAppTests.inc"               // and in the app's own windows, with the callers that go through it (group 216)
 // Build 52: MusicXML (lane C, group 97)
 #include "MusicXmlTests.inc"
@@ -1574,9 +1574,9 @@ int main (int argc, char* argv[])
                 llmtest::localTests (dir);
                 llmtest::appTests (dir);
             }
-            if (all || only.contains ("209"))
+            if (all || only.contains ("219"))
             {
-                std::cout << "[209] Tonkori LLM's library: the reader, the shelves, the owner's own books, the manuals, the notebook, an answer that looks first, its window" << std::endl;
+                std::cout << "[219] Tonkori LLM's library: the reader, the shelves, the owner's own books, the manuals, the notebook, an answer that looks first, its window" << std::endl;
                 librarytest::tests (dir);
                 librarytest::appTests (dir);
             }
