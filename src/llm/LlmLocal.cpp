@@ -58,6 +58,16 @@ namespace tonkori::llm
         return s + "\n</session>";
     }
 
+    bool restsOnTheList (const juce::var& overview, const juce::String& question, const juce::String& answer)
+    {
+        if (answer.containsAnyOf ("0123456789")) return true;
+        for (auto* list : { "tracks", "markers" })
+            if (auto* all = overview[list].getArray())
+                for (auto& x : *all)
+                    if (const auto n = x["name"].toString().trim(); n.length() > 1 && (question.containsIgnoreCase (n) || answer.containsIgnoreCase (n))) return true;
+        return false;
+    }
+
     //==============================================================================
     static juce::var copyOfVar (const juce::var& v) { return juce::JSON::parse (juce::JSON::toString (v, true)); }
 
@@ -349,6 +359,7 @@ namespace tonkori::llm
                 if (looksOnly && ! host.examining && ! service->offered (*model, Service::For::general)) { status ({}); now.problem = below (Service::For::general); return now; }
                 if (looksOnly || ! now.looked.sources.empty()) { question = text + host.also; given = Librarian::withQuestion (now.looked, text) + host.also; }
             }
+            juce::var listed;
             // a question that may be about the session comes with its tracks: read by the app, once, and not kept in the conversation
             if (! looksOnly && host.sessionOpen && host.sessionOpen() && host.runTool)
                 for (auto& t : tools)
@@ -361,13 +372,14 @@ namespace tonkori::llm
                             if (given.isEmpty()) given = text + host.also;
                             question = text + host.also;
                             given = list + "\n\n" + given;
-                            if (now.looked.about == "session") now.fromSession = true;
+                            if (now.looked.about == "session") listed = seen;
                         }
                     }
             if (stopped()) { status ({}); now.problem = "Stopped."; return now; }
             // what the transport noticed is said in plain words; the conversation's own words would say Claude's name
             const auto why = talk->ask (text + host.also);
             if (now.problem.isEmpty()) now.problem = why;
+            if (listed.isObject() && restsOnTheList (listed, text, now.answer)) now.fromSession = true;
             if (now.answered && ! now.looked.sources.empty()) now.marks = Librarian::check (now.looked, text, now.answer);
         }
         status ({});

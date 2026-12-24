@@ -915,7 +915,7 @@ namespace librarytest
         {
             Desk d (dir, "real-both", false);
             d.encyclopedias();
-            d.play ({ plan ("music", "Ravel Bolero first performance"), plan ("session"), plan ("none") }, { said8 ("22 November 1928 [1]."), said8 ("It is at -3.5 dB."), said8 ("Hello.") });
+            d.play ({ plan ("music", "Ravel Bolero first performance"), plan ("session"), plan ("session"), plan ("session"), plan ("none") }, { said8 ("22 November 1928 [1]."), said8 ("It is at -3.5 dB."), said8 ("Hello! What would you like to work on?"), said8 ("The bass is, yes."), said8 ("Hello.") });
             ai::Tool over; over.name = "session_overview"; over.kind = ai::Tool::Kind::reads; over.inputSchema = ai::schema ({});
             over.run = [] (const juce::var&, juce::String&) { return ai::object ({ { "tracks", juce::var (juce::Array<juce::var> { ai::object ({ { "number", 1 }, { "name", "Bass" }, { "fader_db", -3.5 } }) }) } }); };
             auto t = d.talk ({ over }, true);
@@ -923,6 +923,10 @@ namespace librarytest
             check (! d.asked().contains ("<session>") && d.asked().contains ("<library>"), "Real answers: a question the library answers comes without the session's tracks");
             const auto o = t->ask ("How loud is the bass?");
             check (d.asked().contains ("1 \"Bass\" -3.5 dB") && d.asked().endsWith ("How loud is the bass?") && ! o.notChecked(), "and one about the session with them; what is answered from them is no guess");
+            // the smallest model takes a greeting for a question about the session (the build Mac's robot, run 51487060806)
+            const auto hello = t->ask ("Say hello in one short sentence.");
+            check (hello.answered && hello.notChecked(), "Real answers: a greeting that was taken for the session's rests on nothing, and is marked");
+            check (! t->ask ("Is there a bass?").notChecked(), "and one that speaks of a track rests on the list");
         }
 
         // on a turning drive each encyclopedia takes seconds: the one in the question's language is first
