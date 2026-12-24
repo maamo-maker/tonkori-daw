@@ -899,6 +899,20 @@ namespace librarytest
             check (some.contains ("Do not speak of the passages"), "and to answer the question, not to describe what it was given");
         }
 
+        // on a turning drive each encyclopedia takes seconds: the one in the question's language is first
+        {
+            Desk d (dir, "real-order", false);
+            d.encyclopedias();
+            d.play ({ plan ("music", "Ravel Bolero premiere", "Boléro Ravel création"), plan ("music", "Ravel Bolero premiere", "Boléro Ravel création") }, { said8 ("Le 22 novembre 1928 [1]."), said8 ("22 November 1928 [1].") });
+            auto t = d.talk();
+            auto order = [&] { const juce::ScopedLock sl (d.r.lock); juce::StringArray l; for (auto& x : d.r.statusLines) if (x.startsWith ("Looking in Enc")) l.add (x.fromLastOccurrenceOf (" ", false, false)); d.r.statusLines.clear(); return l.joinIntoString (", "); };
+            t->ask (juce::String::fromUTF8 ("Quand le Boléro a-t-il été créé ?"));
+            const auto fr = order();
+            t->ask (juce::String::fromUTF8 ("When was Boléro first performed?"));
+            const auto en = order();
+            check (fr == "French, English" && en == "English, French", "Real answers: the encyclopedia in the question's language is looked in first (" + fr + "; " + en + ")");
+        }
+
         // a fact that is not there; and where it could have been
         {
             Desk d (dir, "real-fact", false);

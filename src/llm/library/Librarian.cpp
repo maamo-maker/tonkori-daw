@@ -278,7 +278,9 @@ namespace tonkori::llm
         }
 
         const bool busy = hooks.driveIsBusy && hooks.driveIsBusy();
-        const auto open = shelves.open();
+        // the ones in the question's own language first: on a turning drive the time may be up before the last
+        auto open = shelves.open();
+        std::stable_partition (open.begin(), open.end(), [&] (const Shelves::Open& o) { return l.language.isEmpty() || o.row->language == l.language; });
         bool skipped = false;
         // the encyclopedias, and the shelf of what it is about; the rest when it is about anything
         for (int round = 0; round < 2; ++round)
