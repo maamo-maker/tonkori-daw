@@ -137,7 +137,7 @@ namespace librarytest
             p.hold = true;
             p.install();
             auto keeper = std::make_shared<llm::LibraryKeeper> (d.library, 100);
-            tonkori::ui::LlmSettings s (d.r.service, keeper, [] {}, [] (bool) {}, tonkori::ui::LlmSettings::library);
+            tonkori::ui::LlmSettings s (d.r.service, keeper, [] {}, [] (bool) {}, {}, tonkori::ui::LlmSettings::library);
             s.setSize (960, 640);
             auto* page = s.libraryShown();
             until ([&] { page->refreshNow(); return page->allWords().contains ("CC0") && keeper->seen().connected; });
