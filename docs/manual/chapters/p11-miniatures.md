@@ -101,7 +101,7 @@ A spring tank you can kick.
 
 ```fx fx.springtide
 springs | Springs | One is splashy and clear; three are dense
-tension | Tension | Tighter springs answer faster, ring longer (1.2 to 4.5 seconds) and chirp more
+tension | Tension | Tighter springs answer faster, ring longer (1.2 to 4.5 seconds) and chirp more. Turn it while they ring and the sound bends in pitch on its way
 drive | Drive | How hard the tank is driven, into saturation
 mix | Mix | 100% on a send
 kick | Kick | A hand: jolts the tank, with a thump and a rattle for as long as you hold it. What it sets ringing rings out
