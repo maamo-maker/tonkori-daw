@@ -27,7 +27,7 @@ int main (int argc, char* argv[])
     const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tonkori-llm-test");
     dir.deleteRecursively();
     dir.createDirectory();
-    // "only=209": that group alone
+    // "only=219": that group alone
     juce::String only;
     for (auto& a : args) if (a.startsWith ("only=")) only = a.fromFirstOccurrenceOf ("=", false, false);
     int groups = 0;
@@ -55,8 +55,8 @@ int main (int argc, char* argv[])
     std::cout << "[216] Unplugged: one gate, the switch, downloads that resume" << std::endl;
     gatetest::tests (dir);
     }
-    if (wanted ("209")) {
-    std::cout << "[209] The library: the reader, the shelves, the owner's own books, the manuals, the notebook, an answer that looks first" << std::endl;
+    if (wanted ("219")) {
+    std::cout << "[219] The library: the reader, the shelves, the owner's own books, the manuals, the notebook, an answer that looks first" << std::endl;
     librarytest::tests (dir);
     }
     if (groups == 0) { std::cout << "FAIL  there is no group " << only << " here" << std::endl; return 1; }

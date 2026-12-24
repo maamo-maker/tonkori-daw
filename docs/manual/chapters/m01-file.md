@@ -165,6 +165,8 @@ Places an audio file on the selected track at the insert marker. With no track s
 
 Cancelling a conversion cancels the import: nothing is placed.
 
+**Loops.** A file whose name gives its tempo with the letters "bpm" ("Drums_96_BPM.wav", "bpm 100 shaker.wav", "120bpm bass.wav"), or that carries its own loop data, comes in following the session's tempo, stretched to fit. A number alone ("Take 96.wav") means nothing: the file plays as it was recorded. To change it, see [Tempo and warp](#tempo).
+
 > **Note** To place files at their own rate and hear them resampled live, turn off "Convert files at another sample rate on import" in {{Settings > Audio}}. Plain clips sound better converted.
 
 ### {{File > Import > Import MIDI File...}}
@@ -391,9 +393,7 @@ The scene is written over the time selection when there is one.
 
 ### {{File > Export > Export Markers (CSV)...}}
 
-A table of the markers that opens in any spreadsheet: number, name, bar and beat, timecode, seconds, and length.
-
-> **Caution** In Build 80 the timecode column is counted at 24 frames a second from zero, whatever the session's rate and start. Use the bar and beat or the seconds column. The correction is made, and waits in a pull request.
+A table of the markers that opens in any spreadsheet: number, name, bar and beat, timecode, seconds, and length. The timecode is the session's own, at its frame rate and from its start, as the counter shows it.
 
 ### {{File > Export > Export Clip List (CSV)...}}
 
@@ -407,9 +407,9 @@ Lists the plug-ins this Mac could not find: track, insert, name, maker and forma
 
 ### {{File > Export > Export DDP Image...}}
 
-<figure data-shot="ask-export-ddp-fields"><figcaption>Export DDP Image.</figcaption></figure>
+<figure data-shot="ask-export-ddp-done"><figcaption>What it says when the fileset is written and read back.</figcaption></figure>
 
-See [CD Mastering](#menu-file--cd-mastering), below. It is in both submenus.
+Asks where to put the fileset. The disc is what you laid out in the CD / DDP window. See [CD Mastering](#menu-file--cd-mastering), below. It is in both submenus.
 
 ### {{File > Export > Export CD Image (WAV + Cue)...}}
 
@@ -488,9 +488,7 @@ Checks a fileset from any tool without importing it: the disc's summary, its mas
 
 <figure data-shot="ask-session-info"><figcaption>Session Info.</figcaption></figure>
 
-The session at a glance: its file and when it was saved; its length, tempo and metre, and whether they change; its timecode rate and the device's sample rate; the number of tracks, plug-ins, audio and MIDI clips and markers; how many audio files it uses and their size; and how many backups are kept. **Reveal in Finder** shows the session file.
-
-> **Note** In Build 80 the timecode line always says 24 fps, and the plug-in count includes each track's own fader and meter. The Inspector shows the session's true rate.
+The session at a glance: its file and when it was saved; its length, tempo and metre, and whether they change; its timecode rate and the device's sample rate; the number of tracks, plug-ins, audio and MIDI clips and markers; how many audio files it uses and their size; and how many backups are kept. The plug-ins it counts are the ones you put there, not each track's own fader and meter. **Reveal in Finder** shows the session file.
 
 ### {{File > Reveal Session in Finder}}
 

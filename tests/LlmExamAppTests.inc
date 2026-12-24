@@ -130,7 +130,9 @@ namespace llmtest
             check (w->reportText().contains ("The desk: passed") && w->said().contains ("2026-12-24 01:10"), "The exam's window: opened, it shows how the model did last (" + w->said() + ")");
             librarytest::shot (*w, "exam-report");
             w->start (5);
-            until ([&] { return ! w->running(); }, 60000);
+            int awake = 0;
+            until ([&] { awake = juce::jmax (awake, llm::Awake::count()); return ! w->running(); }, 60000);
+            check (awake > 0 && until ([] { return llm::Awake::count() == 0; }, 5000), "The exam's window: the Mac is kept awake while a model sits it, and not after");
             const auto report = w->reportText();
             check (! w->running() && report.contains ("A short plan") && report.contains ("1 of 1, 100 %") && report.contains ("without the library") && w->said() == "A try, and not kept as an exam." && shelf.all().size() == 2, "The exam's window: a try of five tasks and five questions, its figures shown, and not kept as an exam (" + w->said() + ")");
             w->show (tonkori::ui::LlmExamPanel::two);

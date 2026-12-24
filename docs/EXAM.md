@@ -32,7 +32,7 @@ Twelve open questions of craft. Quick's and Deep's answers stand side by side wi
 
 - A model below the marks of a half is not offered for that half: work in the session, or general questions. **Settings > AI > Upgrades** says so and has **Use it anyway**. The marks are proposals until the first two reports.
 - The notebook is left out while a model sits the exam: a correction in it would answer for the model.
-- Every answer is kept as it comes, in the folder `exam` beside the models. Stopped, it goes on from there. While a take is recorded, it waits.
+- Every answer is kept as it comes, in the folder `exam` beside the models. Stopped, it goes on from there. While a take is recorded, it waits. The Mac is kept awake while it runs; the screen may go dark.
 - **Add to my exam**, under **That's wrong…**, makes a correction a question of the owner's own. Every later model is asked it. Those are counted apart.
 
 ## Two models

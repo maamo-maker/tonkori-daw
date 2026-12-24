@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RowsPage.h"
+#include "../llm/Awake.h"
 #include "../llm/Upgrades.h"
 #include "../llm/exam/Sitting.h"
 #include "../llm/library/LibraryKeeper.h"
@@ -136,6 +137,7 @@ namespace tonkori::ui
             if (const auto no = net::whyNot (net::What::llmModel); no.isNotEmpty()) { said = no; build(); return; }
             work ({}, [s = host.service, u = host.upgrades, m, addFirst] (Job& j)
             {
+                const llm::Awake awake ("Tonkori: a model of Tonkori LLM");
                 if (addFirst) if (const auto why = u->add (m.id); why.isNotEmpty()) return why;
                 const auto why = s->download (m, [&j] { return j.stop.load(); }, [&j] (const juce::String& line, double f) { j.say (line, f); });
                 return why == "cancelled" ? juce::String ("Stopped. What came is kept: Download goes on from there.") : why.isNotEmpty() ? why : m.name + " is in the folder, checked, beside the one that answers now. Let it sit the exam, then compare the two.";

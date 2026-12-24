@@ -1,6 +1,7 @@
 #pragma once
 
 #include "RowsPage.h"
+#include "../llm/Awake.h"
 #include "../llm/exam/ExamDesk.h"
 #include "../llm/Upgrades.h"
 
@@ -115,6 +116,7 @@ namespace tonkori::ui
             for (auto* c : std::initializer_list<juce::Component*> { &model, &desk, &world, &without, &byEar }) c->setEnabled (false);
             std::thread ([h = host, w = work, m, o, safe = juce::Component::SafePointer<LlmExamPanel> (this)]() mutable
             {
+                const llm::Awake awake ("Tonkori: the exam of Tonkori LLM");
                 const ex::Shelf shelf (folderOf (*h.service));
                 o.own = shelf.own();
                 ex::Result from;

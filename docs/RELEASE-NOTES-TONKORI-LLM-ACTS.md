@@ -29,12 +29,13 @@ In Local, Tonkori LLM can now change the session, always with a plan first. An e
 - The real Quick sat the 49 tasks at the desk before you do. It got 75 % of the facts and 67 % of the changes, and most of what it got wrong had one cause: asked for "the lead vocal", it took track 1
   without looking. The session's tracks and markers now come with every question that may be about the session, read by Tonkori itself. On
   its second sitting it did all 49. That figure flatters it: the fault was found with these same tasks. Your own sessions are the test that counts.
+- The Mac fell asleep over a night's exam or download if its own settings let it. While a model sits the exam, and while a shelf or a model comes, Tonkori keeps it awake; the screen may go dark.
 - The exam marked "I don't see a harmonica track in the session" as wrong. That is the right answer.
 - The small search model's program went on using the folder it had when Tonkori was opened, after another was chosen.
 
 ## Not as the plan has it
 
-- This stage's exam and upgrades share self-test group 218, since group 169 came into main with another pull request while this one was open. The library's group is 209 for the same reason.
+- This stage's exam and upgrades share self-test group 218, since group 169 came into main with another pull request while this one was open. The library's group is 219 for the same reason: 207 to 209 are taken.
 - A newer search model is not offered by the list: it would make every passage's figures useless. It comes with a Tonkori that makes them anew.
 
 ## Deferred

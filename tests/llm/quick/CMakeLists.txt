@@ -15,7 +15,7 @@ juce_add_binary_data(TonkoriLlmFiles NAMESPACE TonkoriLlmData HEADER_NAME Tonkor
 juce_add_console_app(TonkoriLlmTest PRODUCT_NAME "TonkoriLlmTest")
 juce_generate_juce_header(TonkoriLlmTest)
 set(LLM_SOURCES
-    ${ROOT}/src/llm/DriveUnder.cpp ${ROOT}/src/llm/LlmMachine.cpp ${ROOT}/src/llm/LlmSocket.cpp ${ROOT}/src/llm/LlmHelper.cpp
+    ${ROOT}/src/llm/Awake.cpp ${ROOT}/src/llm/DriveUnder.cpp ${ROOT}/src/llm/LlmMachine.cpp ${ROOT}/src/llm/LlmSocket.cpp ${ROOT}/src/llm/LlmHelper.cpp
     ${ROOT}/src/llm/LlmService.cpp ${ROOT}/src/llm/LlmLocal.cpp ${ROOT}/src/llm/LlmCheck.cpp ${ROOT}/src/llm/LlmBeginning.cpp ${ROOT}/src/llm/Upgrades.cpp
     ${ROOT}/src/llm/library/Reader.cpp ${ROOT}/src/llm/library/Reading.cpp ${ROOT}/src/llm/library/Shelves.cpp
     ${ROOT}/src/llm/library/Books.cpp ${ROOT}/src/llm/library/Notebook.cpp

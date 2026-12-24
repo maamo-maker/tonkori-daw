@@ -27,7 +27,7 @@ Right-click the strip for the rest:
 Right-click an audio clip and choose **Tempo and warp**.
 
 - **Detect tempo** finds the clip's tempo and its first beat. Then you choose: set the session to it, set it and line the clip's first beat up with a bar, or make the clip follow the session.
-- **Follow the session tempo** stretches the clip with the session's tempo and its changes, in real time.
+- **Follow the session tempo** stretches the clip with the session's tempo and its changes, in real time. A file that says its tempo comes in with this on: "bpm" in its name, or loop data inside it. No other file does.
 
 ## Warp markers
 
