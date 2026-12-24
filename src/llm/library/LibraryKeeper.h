@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../Awake.h"
 #include "Librarian.h"
 
 /*  Looks after the library in the background: it reads in what is new and learns its meaning (Librarian::tend), always behind
@@ -83,7 +84,10 @@ namespace tonkori::llm
                 woken = false;
                 bool waited = sessionFirst();
                 look();
-                librarian->tend ([this] { return threadShouldExit(); }, [this] (const juce::String& l, double f) { say (l, f); });
+                {
+                    std::unique_ptr<Awake> awake;                    // from the first thing there is to do until the last: hours, for a big shelf's meaning
+                    librarian->tend ([this] { return threadShouldExit(); }, [&] (const juce::String& l, double f) { if (awake == nullptr) awake = std::make_unique<Awake> ("Tonkori: the library"); say (l, f); });
+                }
                 if (threadShouldExit()) return;
                 waited = waited || sessionFirst();                   // cut short for the session: gone on with when it stops
                 say ({}, -1.0);

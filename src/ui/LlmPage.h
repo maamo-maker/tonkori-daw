@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../llm/Awake.h"
 #include <JuceHeader.h>
 #include "Theme.h"
 #include "../llm/LlmService.h"
@@ -203,6 +204,7 @@ namespace tonkori::ui
             haveFile.setButtonText ("Stop");
             std::thread ([s = service, j = job, f, safe = juce::Component::SafePointer<LlmPage> (this)]
             {
+                const llm::Awake awake ("Tonkori: a model of Tonkori LLM");
                 juce::String id;
                 const auto why = s->accept (f, [j] { return j->stop.load(); }, [j] (const juce::String& line, double fraction)
                 {
@@ -230,6 +232,7 @@ namespace tonkori::ui
             haveFile.setButtonText ("Stop");
             std::thread ([s = service, j = job, m, safe = juce::Component::SafePointer<LlmPage> (this)]
             {
+                const llm::Awake awake ("Tonkori: a model of Tonkori LLM");
                 const auto why = s->download (m, [j] { return j->stop.load(); }, [j] (const juce::String& line, double fraction)
                 {
                     const juce::ScopedLock sl (j->lock); j->line = line; j->fraction = fraction;

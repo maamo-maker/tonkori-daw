@@ -126,6 +126,46 @@ namespace librarytest
             juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
         }
 
+        // ===== Settings > AI > Library: a night's downloads, one after another, with the Mac kept awake
+        {
+            Desk d (dir, "queue", false);
+            d.r.make();
+            Publisher p;
+            const auto bytes = [] (const juce::File& f) { juce::MemoryBlock b; f.loadFileAsData (b); return b; };
+            p.edition ("https://p.test/", "test_en_all_2026-11.zim", bytes (smallShelf ("test_en_all_2026-11.zim")));
+            p.edition ("https://p.test/", "test_fr_all_2026-10.zim", bytes (smallShelf ("test_fr_all_2026-10.zim")));
+            p.hold = true;
+            p.install();
+            auto keeper = std::make_shared<llm::LibraryKeeper> (d.library, 100);
+            tonkori::ui::LlmSettings s (d.r.service, keeper, [] {}, [] (bool) {}, tonkori::ui::LlmSettings::library);
+            s.setSize (960, 640);
+            auto* page = s.libraryShown();
+            until ([&] { page->refreshNow(); return page->allWords().contains ("CC0") && keeper->seen().connected; });
+            auto press = [&] (const char* id) { auto* b = childOf<juce::Button> (*page, id); if (b == nullptr || ! b->isEnabled()) return false; b->onClick(); return true; };
+            check (llm::Awake::count() == 0, "Downloads: nothing keeps the Mac awake while nothing is done");
+            const bool first = press ("library.get.encyclopedia-en"), second = press ("library.get.encyclopedia-fr");
+            check (first && second && until ([&] { return llm::Awake::count() == 1; }) && page->allWords().contains ("Waits for Encyclopedia, English."), "Downloads: the second is asked for while the first comes, and says what it waits for");
+            #if JUCE_MAC
+            { juce::ChildProcess c; const bool ran = c.start ("/usr/bin/pmset -g assertions"); const auto said = ran ? c.readAllProcessOutput() : juce::String(); check (llm::Awake::isHeld() && said.contains ("Tonkori: the library"), "Downloads: the system knows that the Mac is kept awake, and for what"); }
+            #endif
+            shot (s, "library-queue");
+            p.go.signal();
+            check (until ([&] { page->refreshNow(); const auto w = page->allWords(); return w.contains ("November 2026") && w.contains ("October 2026") && ! w.contains ("Waits for"); }, 20000), "Downloads: one after another, both are there");
+            check (page->allWords().contains ("Encyclopedia, English is on the drive, checked.") && page->allWords().contains ("Encyclopedia, French is on the drive, checked."), "Downloads: and in the morning it says what became of each");
+            check (until ([&] { return llm::Awake::count() == 0; }), "Downloads: after the last one the Mac may sleep");
+            // Stop is the end of all of it; and one that waits can be let go alone
+            d.library->shelves.remove (*d.library->shelves.row ("encyclopedia-en")); d.library->shelves.remove (*d.library->shelves.row ("encyclopedia-fr"));
+            keeper->look(); page->refreshNow();
+            p.go.reset();
+            press ("library.get.encyclopedia-en"); press ("library.get.encyclopedia-fr");
+            check (press ("library.wait.encyclopedia-fr") && ! page->allWords().contains ("Waits for"), "Downloads: one that waits is let go");
+            press ("library.get.encyclopedia-fr"); press ("library.stop");
+            p.go.signal();
+            check (until ([&] { page->refreshNow(); return page->allWords().contains ("Stopped."); }, 20000) && ! page->allWords().contains ("Waits for") && ! page->allWords().contains ("October 2026"), "Downloads: Stop stops the one that comes, and the ones that waited are not begun");
+            keeper->stop();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+        }
+
         // ===== Settings > AI > Library, and Notebook
         {
             Desk d (dir, "pages", false);

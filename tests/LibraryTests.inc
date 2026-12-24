@@ -209,7 +209,9 @@ namespace librarytest
     {
         std::map<juce::String, juce::MemoryBlock> there;
         std::map<juce::String, int> cutAfter;                        // the line is cut after this many bytes, once
-        int asked = 0, ranges = 0;
+        std::atomic<int> asked { 0 }, ranges { 0 };
+        std::atomic<bool> hold { false };
+        juce::WaitableEvent go { true };
         void put (const juce::String& address, const juce::String& t) { there[address] = juce::MemoryBlock (t.toRawUTF8(), t.getNumBytesAsUTF8()); }
         void edition (const juce::String& folder, const juce::String& name, const juce::MemoryBlock& b, bool withSum = true)
         {
@@ -224,6 +226,7 @@ namespace librarytest
             net::StandIns si;
             si.open = [this] (const juce::URL& u, const juce::URL::InputStreamOptions& o) -> std::unique_ptr<juce::InputStream>
             {
+                if (hold && u.toString (true).endsWith (".zim")) go.wait (20000);       // a file comes when the test says so
                 ++asked;
                 const auto a = u.toString (true);
                 const auto f = there.find (a);
@@ -944,6 +947,11 @@ namespace librarytest
         dir.deleteRecursively();
         dir.createDirectory();
         textTests();
+        {
+            const int before = llm::Awake::count();
+            { const llm::Awake a ("Tonkori: a test"); const llm::Awake b ("Tonkori: another"); check (llm::Awake::count() == before + 2, "Awake: as many as there is work"); }
+            check (llm::Awake::count() == before && ! llm::Awake::isHeld(), "Awake: and none after it");
+        }
         if (! program().existsAsFile()) { check (false, "The library's reader is here (" + program().getFullPathName() + "): scripts/build-library-helper.sh makes it"); return; }
         readerTests (dir);
         readingTests (dir.getChildFile ("reading"));

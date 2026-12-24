@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AnswerParts.h"
+#include "../llm/Awake.h"
 #include "../net/Fetch.h"
 #include "../net/Gate.h"
 
@@ -55,8 +56,11 @@ namespace tonkori::ui
         {
             const auto* r = librarian->shelves.row (id);
             if (r == nullptr) return;
-            if (const auto no = net::whyNot (net::What::library); no.isNotEmpty()) { said = no; build(); return; }
-            work ({}, [l = librarian, r, k = keeper] (Job& j)
+            if (const auto no = net::whyNot (net::What::library); no.isNotEmpty()) { said = no; waiting.clear(); goesOn = false; build(); return; }
+            // one at a time, in the order they were asked for: two at once from one line take as long, and a turning drive would jump between them
+            if (job != nullptr && ! job->done) { if (id != coming) waiting.addIfNotAlreadyThere (id); build(); return; }
+            coming = id;
+            work ("Downloading " + r->name, [l = librarian, r, k = keeper] (Job& j)
             {
                 bool already = false;
                 const auto why = l->shelves.download (*r, [&j] { return j.stop.load(); }, [&j, k] (const juce::String& line, double f) { j.say (line, f); }, &already);
@@ -84,6 +88,8 @@ namespace tonkori::ui
         std::vector<Line> lines;
         std::vector<juce::Rectangle<int>> rules;
         std::shared_ptr<Job> job;
+        juce::String coming;                                         // the shelf that is being downloaded
+        juce::StringArray waiting;                                   // and those after it
         std::unique_ptr<juce::FileChooser> chooser;
         juce::String said, shownFor;
         int total = 100;
@@ -94,13 +100,14 @@ namespace tonkori::ui
             if (job != nullptr && ! job->done) return;
             job = std::make_shared<Job>();
             job->say (first, -1.0);
-            said = {};
+            if (! goesOn) said = {};
             std::thread ([j = job, what, k = keeper, safe = juce::Component::SafePointer<LlmLibraryPage> (this)]
             {
-                const auto r = what (*j);
+                juce::String r;
+                { const llm::Awake awake ("Tonkori: the library"); r = what (*j); }
                 k->look();
                 k->wake();
-                juce::MessageManager::callAsync ([j, r, safe] { j->done = true; if (safe != nullptr) { safe->said = r; safe->refreshNow(); } });
+                juce::MessageManager::callAsync ([j, r, safe] { j->done = true; if (safe != nullptr) safe->finished (r, j->stop); });
             }).detach();
             build();
         }
@@ -112,6 +119,20 @@ namespace tonkori::ui
             const int w = width > 0 ? width : juce::GlyphArrangement::getStringWidthInt (font (13.0f), text) + 26;
             return { std::move (b), w };
         }
+
+        /** What became of it is said, and the next one begins; Stop was for all of them. */
+        void finished (const juce::String& what, bool stopped)
+        {
+            said = (goesOn ? said + "\n" : juce::String()) + what;
+            coming = {};
+            if (stopped) waiting.clear();
+            const auto next = waiting[0];
+            waiting.remove (0);
+            goesOn = next.isNotEmpty();
+            refreshNow();
+            if (goesOn) download (next);
+        }
+        bool goesOn = false;                                         // one of several: what was said of the ones before stays
 
         /** The whole page made again from what was seen: rows are few, and a second is long for a person. */
         void build()
@@ -132,7 +153,13 @@ namespace tonkori::ui
             {
                 Row r;
                 juce::String line = said; double f = -1.0;
-                if (working) { const juce::ScopedLock sl (job->lock); line = job->line; f = job->fraction; }
+                if (working)
+                {
+                    const juce::ScopedLock sl (job->lock);
+                    line = job->line; f = job->fraction;
+                }
+                if (! working || goesOn) for (auto& l : juce::StringArray::fromLines (said)) if (l.isNotEmpty() && (working || l != said)) r.words.push_back ({ l, 12.5f, working ? colours::textDim : colours::text, false, {}, 1 });
+                if (! working && said.containsChar ('\n')) line = {};
                 r.words.push_back ({ line + (f >= 0.0 ? "  (" + juce::String (juce::roundToInt (f * 100.0)) + " %)" : juce::String()), 12.5f, colours::text, false, {}, 1 });
                 if (working) r.buttons.push_back (button ("Stop", {}, "library.stop", [this] { if (job != nullptr) job->stop = true; }));
                 rows.push_back (std::move (r));
@@ -154,12 +181,19 @@ namespace tonkori::ui
                 r.words.push_back ({ s.name, 13.5f, colours::text, true, {}, 1 });
                 r.words.push_back ({ s.what, 12.0f, colours::textDim, false, {}, 1 });
                 const auto size = llm::sizeWords (st.here && st.bytes > 0 ? st.bytes : s.bytes);
+                if (const int place = waiting.indexOf (s.id); place >= 0)
+                {
+                    const auto* before = librarian->shelves.row (place > 0 ? waiting[place - 1] : coming);
+                    r.words.push_back ({ "Waits for " + (before != nullptr ? before->name : juce::String ("what is being done now")) + ".", 12.0f, colours::text, false, {}, 1 });
+                }
                 r.words.push_back ({ (s.read == llm::ShelfRow::Read::builtIn ? st.words : (st.here ? st.words + (st.edition.isNotEmpty() ? "  " + st.edition + "." : juce::String()) : st.partly ? st.words : juce::String()) + (st.here || st.partly ? "  " : "") + (s.isSeries() && ! st.here ? "About " : "") + size + ".  " + s.licence + ", from " + s.from + "."), 12.0f, st.here ? colours::text : colours::textFaint, false, {}, 1 });
                 if (s.read != llm::ShelfRow::Read::builtIn)
                 {
                     if (st.here) r.buttons.push_back (button ("Remove", "Takes it off the drive", "library.remove." + s.id, [this, id = s.id] { removeShelf (id); }, 0, ! working && seen.connected));
-                    if (! st.here || s.isSeries())
-                        r.buttons.push_back (button (st.here ? "Newer edition" : st.partly ? "Go on" : "Download", st.here ? "Looks for a newer edition; the one that is here answers until it is whole" : "Onto the drive, checked before it is used; stopped, it goes on from there the next time", "library.get." + s.id, [this, id = s.id] { download (id); }, 0, ! working && ! offline && seen.connected));
+                    if (const int place = waiting.indexOf (s.id); place >= 0)
+                        r.buttons.push_back (button ("Don't wait", "It is not downloaded after the one before it", "library.wait." + s.id, [this, id = s.id] { waiting.removeString (id); build(); }));
+                    else if (s.id != coming && (! st.here || s.isSeries()))
+                        r.buttons.push_back (button (st.here ? "Newer edition" : st.partly ? "Go on" : "Download", st.here ? "Looks for a newer edition; the one that is here answers until it is whole" : "Onto the drive, checked before it is used; stopped, it goes on from there the next time", "library.get." + s.id, [this, id = s.id] { download (id); }, 0, ! offline && seen.connected));
                 }
                 if (s.page.isNotEmpty()) r.buttons.push_back (button ("Its page", "Opens " + s.page + " in the browser", "library.page." + s.id, [a = s.page] { juce::String no; net::browse (a, no); }, 0, ! offline));
                 rows.push_back (std::move (r));
