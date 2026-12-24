@@ -820,7 +820,21 @@ namespace tonkori::fx
                 lastTuneKey.clear();
             }
 
-            void resetState() override { for (auto& c : voices) for (auto& v : c) v.clear(); }
+            /** What prepare() sets, nothing allocated: the strings silent and retuned at once (not gliding from where they
+                were), the filters, the duck and the listening as new. A reset Parhelion plays as a fresh one, bit for bit. */
+            void resetState() override
+            {
+                for (auto& c : voices) for (auto& v : c) v.clear();
+                std::fill (chromaIn.begin(), chromaIn.end(), 0.0);
+                chromaPos = 0;
+                chroma.fill (0.0);
+                listenMask = 0b000010010001;
+                tuned = false;
+                lastTuneKey.clear();
+                exciteLo.reset(); exciteHi.reset();
+                for (auto& t : toneF) for (auto& f : t) f.reset();
+                env = 0;
+            }
             double getTailLengthSeconds() const override { return juce::jmin (30.0, (double) p.at ("sustain")->load() * 1.1); }
             bool processesInDouble() const override { return true; }
 

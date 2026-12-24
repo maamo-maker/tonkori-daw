@@ -73,10 +73,21 @@ namespace tonkori::fx
     /** Sets Kelvin's temperature exactly, as its window does; and reads it back (the double the DSP uses). */
     void kelvinSetForTest (Processor&, double kelvin);
     double kelvinExactForTest (Processor&);
+    /** The colour its temperature is written in, for the current scheme. */
+    juce::Colour kelvinWordColour (double kelvin);
 
     // Tonkori Miniatures (Build 64, item 64.2; src/fx/Miniature.h): six effects, each one piece of the physical world to play
     std::unique_ptr<Processor> makeEarthshine();     Info earthshineInfo();
     std::unique_ptr<Processor> makePermeance();      Info permeanceInfo();
+    /** Permeance's picture: where its two reels stand (left, right), and where it writes (between them). */
+    std::vector<juce::Rectangle<float>> permeanceReels (juce::Rectangle<float> stage);
+    std::vector<juce::Rectangle<float>> permeanceWords (juce::Rectangle<float> stage);
+    /** Springtide's stage: the tank, the plates at its two ends, the height each coil runs at, and where a coil's length and
+        time are written, under its far end (group 207). length is in metres. */
+    juce::Rectangle<float> springtideTank (juce::Rectangle<float> stage);
+    std::array<juce::Rectangle<float>, 2> springtideEnds (juce::Rectangle<float> stage);
+    float springtideLine (juce::Rectangle<float> stage, int spring);
+    juce::Rectangle<float> springtideWords (juce::Rectangle<float> stage, int spring, double length);
     std::unique_ptr<Processor> makeSpringtide();     Info springtideInfo();
     /** The self-test listens to one of Springtide's springs (0 to 2), or to all again (-1). */
     void springtideSoloForTest (Processor&, int spring);

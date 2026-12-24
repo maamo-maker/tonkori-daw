@@ -6,6 +6,7 @@
 #include "../model/Bypass.h"
 #include "../model/ClipFades.h"
 #include "../model/Routing.h"
+#include "../util/NumberText.h"
 
 /*  What Claude may do in a session: each tool one thing; each change to the session one undo step.
     Tools that read: session_overview, plugin_parameters, track_clips, midi_notes.
@@ -379,8 +380,8 @@ namespace tonkori::ai
                  if (in.hasProperty ("start_seconds")) parts.add ("move to " + juce::String ((double) in["start_seconds"], 3) + " s");
                  if (in.hasProperty ("length_seconds")) parts.add ("length " + juce::String ((double) in["length_seconds"], 3) + " s");
                  if (in.hasProperty ("gain_db")) parts.add ("gain " + juce::String ((double) in["gain_db"], 1) + " dB");
-                 if (in.hasProperty ("fade_in_ms")) parts.add ("fade in " + juce::String ((double) in["fade_in_ms"], 0) + " ms");
-                 if (in.hasProperty ("fade_out_ms")) parts.add ("fade out " + juce::String ((double) in["fade_out_ms"], 0) + " ms");
+                 if (in.hasProperty ("fade_in_ms")) parts.add ("fade in " + tonkori::numbers::upTo ((double) in["fade_in_ms"], 1) + " ms");
+                 if (in.hasProperty ("fade_out_ms")) parts.add ("fade out " + tonkori::numbers::upTo ((double) in["fade_out_ms"], 1) + " ms");
                  if (in.hasProperty ("mute")) parts.add ((bool) in["mute"] ? "mute" : "unmute");
                  return daw::clipName (e, (int) in["track"], (int) in["clip"]) + ": " + (parts.isEmpty() ? juce::String ("no change") : parts.joinIntoString (", "));
              });
