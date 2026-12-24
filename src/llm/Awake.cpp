@@ -1,10 +1,10 @@
+#if defined (__APPLE__)
+ #include <CoreFoundation/CoreFoundation.h>
+ #include <IOKit/pwr_mgt/IOPMLib.h>
+#endif
 #include "Awake.h"
 
 #include <mutex>
-
-#if defined (__APPLE__)
- #include <IOKit/pwr_mgt/IOPMLib.h>
-#endif
 
 namespace tonkori::llm
 {
