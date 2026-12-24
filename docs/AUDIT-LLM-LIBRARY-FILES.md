@@ -22,6 +22,9 @@ What the build has to allow for:
 - A book comes back whole (over 500,000 characters), so its pages are cut into passages before any reaches the model.
 - Opening the English file took 11 minutes over the web, in thousands of small reads. On the owner's spinning drive that is
   the number to watch: open it once, keep it open, and read ahead as little as the library allows. *To measure on his drive.*
+- Counted with Tonkori's own reader (`tests/llm/read_online.py`, 24 December 2026, run 51482754351, thirteen searches in each language): opening either file takes some 60 small reads. A search with its four
+  pages takes 150 to 2,000 jumps in the English file (670 in the middle) and 60 to 1,150 in the French one (160 in the middle); a jump is a read more than 128 KB away from the last one. At some 12 ms each
+  on a portable turning drive (an estimate; Check This Mac measures his) that is 8 s in the middle for the English file and 2 s for the French one, and 25 s at worst.
 
 ## 2. Sizes and licences as in the plan's section 5: true
 

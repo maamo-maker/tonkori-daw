@@ -65,7 +65,9 @@ namespace tonkori::llm
             std::function<bool()> rolling;                           // it plays or records at all: background work waits
             std::function<juce::int64 (const juce::File&)> freeBytes;
             juce::Array<juce::File> applications { juce::File ("/Applications"), juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Applications") };
-            int searchMs = 25000;                                    // the shelves are given this long for one question
+            /** The shelves are given this long for one question. A search of the English encyclopedia jumps some 700 times in its file, and
+                up to 2,000 (docs/AUDIT-LLM-LIBRARY-FILES.md): on a turning drive some eight seconds, and at worst twenty-five. */
+            int searchMs = 40000;
         };
         Librarian (std::function<Reader::Folders()>, Hooks, std::shared_ptr<Service> searchModel, std::vector<ShelfRow> = shelfRows(), ManualRows = manualRows());
         ~Librarian() { stop(); }

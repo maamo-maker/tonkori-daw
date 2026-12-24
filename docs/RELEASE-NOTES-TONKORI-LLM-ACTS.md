@@ -27,7 +27,8 @@ In Local, Tonkori LLM can now change the session, always with a plan first. An e
 ## Fixed
 
 - The real Quick sat the 49 tasks at the desk before you do. It got 75 % of the facts and 67 % of the changes, and most of what it got wrong had one cause: asked for "the lead vocal", it took track 1
-  without looking. The session's tracks and markers now come with every question that may be about the session, read by Tonkori itself.
+  without looking. The session's tracks and markers now come with every question that may be about the session, read by Tonkori itself. On
+  its second sitting it did all 49. That figure flatters it: the fault was found with these same tasks. Your own sessions are the test that counts.
 - The exam marked "I don't see a harmonica track in the session" as wrong. That is the right answer.
 - The small search model's program went on using the folder it had when Tonkori was opened, after another was chosen.
 

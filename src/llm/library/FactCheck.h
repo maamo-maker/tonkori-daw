@@ -68,7 +68,7 @@ namespace tonkori::llm::facts
                 const auto f = text::foldLetter (c);
                 if (f.empty())
                 {
-                    if (c == '.' || c == '!' || c == '?' || c == '\n' || c == ':' || c == 0x2026 || c == 0x2022) { if (c != '.' || out.empty() || out.back().number || out.back().folded.size() > 2 || ! out.back().capital) fresh = true; }
+                    if (c == '.' || c == '!' || c == '?' || c == '\n' || c == ':' || c == 0x2026 || c == 0x2022) { if (c != '.' || out.empty() || out.back().number || out.back().folded.size() > 2 || ! out.back().capital || out.back().to != start) fresh = true; }
                     continue;
                 }
                 Token t; t.from = start; t.startsSentence = fresh; fresh = false;
@@ -213,6 +213,8 @@ namespace tonkori::llm::facts
                 "scottish welsh portuguese brazilian cuban mexican acadian western eastern northern southern christian catholic baroque classical romantic renaissance medieval modern "
                 "monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december "
                 "tonkori mr mrs ms dr st no op opus ok internet mac windows macos ios midi eq daw cd lp tv i you he she it we they the a an in on at for from if when while with as and or but so this that these those its his her their there here "
+                "however therefore moreover furthermore although though also then thus hence because since after before some many most other others each both either neither note "
+                "cependant toutefois ainsi alors comme quand lorsque bien tandis puisque parce apres avant plusieurs certains certaines chaque "
                 "le la les un une il elle ils elles on ce cette ces et ou mais donc si dans sur pour avec par en au aux du des de ";
             return std::strstr (plain, (" " + w + " ").c_str()) != nullptr;
         }

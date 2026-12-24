@@ -706,7 +706,7 @@ namespace librarytest
             Desk d (dir, "notes", true);
             d.encyclopedias();
             const auto wrong = [&] (const char* q, const char* w) { d.library->notebook.add (juce::String::fromUTF8 (q), juce::String::fromUTF8 (w), true); };
-            d.play ({ plan ("music", "Bolero length minutes conductor", "durée Boléro"), plan ("music", "Bolero duration minutes", "durée Boléro"), plan ("music", "Bolero length minutes", "durée Boléro"), plan ("facts", "kick chain", "") },
+            d.play ({ plan ("music", "Bolero length minutes conductor", "durée Boléro"), plan ("music", "Bolero length conductor", "durée Boléro"), plan ("music", "Bolero length minutes", "durée Boléro"), plan ("facts", "kick chain", "") },
                     { said8 ("15:50 [1]."), said8 ("Your note says 17 minutes [1]; the page has 15:50 [2]."), said8 ("15:50 [1]."), said8 ("Your note [1].") });
             auto t = d.talk();
             t->ask (juce::String::fromUTF8 ("How long is Boléro, in minutes?"));
@@ -841,12 +841,13 @@ namespace librarytest
         }
     }
 
-    /** What the real models and the real shelves showed on 23 December 2026 (run 51403420536): the figures are theirs. */
+    /** What the real models and the real shelves showed on 23 December 2026 (runs 51403420536 and 51444347413): the figures are theirs. */
     inline void realAnswerTests (const juce::File& dir)
     {
         // the search model finds any song a little like any question: 0.6 and more says nothing by itself
         using L = llm::Librarian;
-        check (! L::worthGiving (0.00, 0.68) && ! L::worthGiving (0.25, 0.58) && ! L::worthGiving (0.09, 0.57) && ! L::worthGiving (0.00, 0.63) && ! L::worthGiving (0.15, 0.54),
+        check (! L::worthGiving (0.00, 0.68) && ! L::worthGiving (0.25, 0.58) && ! L::worthGiving (0.09, 0.57) && ! L::worthGiving (0.00, 0.63) && ! L::worthGiving (0.15, 0.54)
+                   && ! L::worthGiving (0.31, 0.60) && ! L::worthGiving (0.44, 0.51) && ! L::worthGiving (0.63, 0.41) && ! L::worthGiving (0.74, 0.44) && ! L::worthGiving (0.55, 0.41),
                "Real answers: a page of another subject is left out, though the search model finds it somewhat alike");
         check (L::worthGiving (0.74, 0.72) && L::worthGiving (0.49, 0.68) && L::worthGiving (0.92, 0.63) && L::worthGiving (0.84, 0.52) && L::worthGiving (0.66, 0.54) && L::worthGiving (1.00, 0.56) && L::worthGiving (0.60, 0.75) && L::worthGiving (0.62, 0.79) && L::worthGiving (0.00, 0.80) && L::worthGiving (0.6, -1),
                "and the pages that answered are given, those without a word of the question too when they mean the same");
@@ -856,6 +857,9 @@ namespace librarytest
         auto off = [] (const char* page, const char* answer) { llm::facts::Known k; k.add (page); juce::StringArray m; for (auto& x : llm::facts::notIn (k, answer)) m.add (juce::String::fromUTF8 (x.text.c_str())); return m.joinIntoString ("; "); };
         const auto labels = off ("Use a shotgun microphone and a room microphone.", "Do this:\n*   **Microphone Setup:** Use a shotgun microphone.\n*   **Surface Substitutes**: sand.\n- Location Scouting: go there.\n1. **Room Tone:** wait.\n**Mike Kinsella** engineered it. The Molten Herons played.");
         check (labels == "Mike Kinsella; The Molten Herons", "Real answers: the headings an answer gives itself are not names, and the names still are (" + labels + ")");
+
+        const auto sentences = off ("Most have an extension key to play down to written E\xe2\x99\xad, some to low C and A.", "They play down to written E\xe2\x99\xad [2]. However, certain models reach written C [5]. Moreover, others go to F\xe2\x99\xaf. Therefore the lowest is A.");
+        check (sentences.isEmpty(), "Real answers: a sentence that begins after a flat is still a sentence (" + sentences + ")");
 
         // a key signature with no mode is two keys; an analysis says its keys in words
         const auto song = [] (const char* mode) { return juce::String ("<score-partwise><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><attributes><key><fifths>-1</fifths>") + mode + "</key></attributes><note><pitch><step>D</step><octave>4</octave></pitch></note></measure></part></score-partwise>"; };
@@ -916,6 +920,20 @@ namespace librarytest
             check (! d.asked().contains ("<session>") && d.asked().contains ("<library>"), "Real answers: a question the library answers comes without the session's tracks");
             const auto o = t->ask ("How loud is the bass?");
             check (d.asked().contains ("1 \"Bass\" -3.5 dB") && d.asked().endsWith ("How loud is the bass?") && ! o.notChecked(), "and one about the session with them; what is answered from them is no guess");
+        }
+
+        // on a turning drive each encyclopedia takes seconds: the one in the question's language is first
+        {
+            Desk d (dir, "real-order", false);
+            d.encyclopedias();
+            d.play ({ plan ("music", "Ravel Bolero premiere", "Boléro Ravel création"), plan ("music", "Ravel Bolero premiere", "Boléro Ravel création") }, { said8 ("Le 22 novembre 1928 [1]."), said8 ("22 November 1928 [1].") });
+            auto t = d.talk();
+            auto order = [&] { const juce::ScopedLock sl (d.r.lock); juce::StringArray l; for (auto& x : d.r.statusLines) if (x.startsWith ("Looking in Enc")) l.add (x.fromLastOccurrenceOf (" ", false, false)); d.r.statusLines.clear(); return l.joinIntoString (", "); };
+            t->ask (juce::String::fromUTF8 ("Quand le Boléro a-t-il été créé ?"));
+            const auto fr = order();
+            t->ask (juce::String::fromUTF8 ("When was Boléro first performed?"));
+            const auto en = order();
+            check (fr == "French, English" && en == "English, French", "Real answers: the encyclopedia in the question's language is looked in first (" + fr + "; " + en + ")");
         }
 
         // a fact that is not there; and where it could have been

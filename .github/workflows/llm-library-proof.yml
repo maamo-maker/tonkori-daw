@@ -131,7 +131,7 @@ jobs:
           for x in json.load(open("${{ github.workspace }}/resources/llm/shelves.json"))["shelves"]:
               if x["id"] in ("theory", "analyses", "solos", "songs"): print(x["link"], "library/" + x["file"], x["sha256"])
           PY
-          while read -r link file sha; do echo "$file"; curl -fsSL --retry 5 -o "$file" "$link"; echo "$sha  $file" | sha256sum -c -; done < <(if [ "$ONLINE" = true ]; then grep -v library/ /tmp/get.txt; else cat /tmp/get.txt; fi)
+          while read -r link file sha; do echo "$file"; curl -fsSL --retry 5 -o "$file" "$link"; echo "$sha  $file" | sha256sum -c -; done < <(if ${{ contains(github.event.head_commit.message, 'searches only') }}; then true; elif [ "$ONLINE" = true ]; then grep -v library/ /tmp/get.txt; else cat /tmp/get.txt; fi)
           if [ "$ONLINE" = true ]; then
             sudo apt-get install -yq rclone fuse3 strace > /dev/null; mkdir -p /mnt/t/web
             sudo rclone mount ":http:wikipedia/" /mnt/t/web --http-url https://download.kiwix.org/zim/ --read-only --allow-other \
@@ -160,6 +160,7 @@ jobs:
         if: contains(github.event.head_commit.message, 'online')
         run: python3 -u tests/llm/read_online.py "$PWD/library-helper/Tonkori Library" /mnt/t/drive/library tests/llm/online-searches.txt 2>&1 | tee searches.txt
       - name: The questions
+        if: ${{ !contains(github.event.head_commit.message, 'searches only') }}
         run: |
           A=$(find build-ask -name TonkoriLlmAsk -type f -perm -u+x | head -1)
           Q=tests/llm/real-questions.txt; if [ "$ONLINE" = true ]; then Q=tests/llm/real-questions-online.txt; fi
