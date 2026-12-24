@@ -191,17 +191,20 @@ namespace tonkori::llm
             for (auto* k : { "software", "music", "sound", "film", "facts", "none" }) kinds.add (k);
             const auto word = ai::object ({ { "type", "string" }, { "maxLength", 120 } });
             const auto schema = ai::object ({ { "type", "object" }, { "additionalProperties", false },
-                                              { "properties", ai::object ({ { "about", ai::object ({ { "type", "string" }, { "enum", juce::var (kinds) } }) }, { "english", word }, { "french", word }, { "other", word } }) },
-                                              { "required", juce::var (juce::Array<juce::var> { "about", "english", "french", "other" }) } });
+                                              { "properties", ai::object ({ { "about", ai::object ({ { "type", "string" }, { "enum", juce::var (kinds) } }) },
+                                                                                 { "wants", ai::object ({ { "type", "string" }, { "enum", juce::var (juce::Array<juce::var> { "fact", "explanation" }) } }) }, { "english", word }, { "french", word }, { "other", word } }) },
+                                              { "required", juce::var (juce::Array<juce::var> { "about", "wants", "english", "french", "other" }) } });
             const juce::String instructions =
                 "You prepare the searches for a question; you do not answer it. The library has encyclopedias in English and French, books on music, manuals of audio and video programs, scores, and questions with answers on music, sound and film. Reply with JSON.\n"
                 "about: " + juce::String (sessionOpen ? "\"session\" when it is about the session open in the DAW now (its tracks, clips, levels, plug-ins, routing, sound) or asks for something to be done there; " : "")
                 + "\"software\" for how something is done in a program; \"music\" for theory, works, composers, orchestration, harmony, history of music; \"sound\" for recording, mixing, acoustics, equipment; \"film\" for film and picture; "
                   "\"facts\" for any other thing that can be looked up; \"none\" when nothing needs looking up: a greeting, arithmetic, writing or translating a text, an opinion, or what was already said.\n"
+                  "wants: \"fact\" when the answer is a name, a date, a number, a place, a title or what happened; \"explanation\" when it is how or why something works, or how it is done.\n"
                   "english: the search in English, two to six words that the page with the answer would have: names, titles, terms; not the question's small words. french: the same in French, but a title or a name stays as its author wrote it. other: another way to ask it, with other terms; empty if there is none. "
                   "With \"session\" or \"none\", leave all three empty. What the question leaves unsaid (\"it\", \"he\") is in what was said before: write the name.";
             const auto plan = ask ? ask (instructions, (before.isNotEmpty() ? "Said before:\n" + before + "\n\n" : juce::String()) + "The question:\n" + question, schema) : juce::var();
             l.about = plan["about"].toString();
+            l.wantsFact = plan["wants"].toString() == "fact";
             for (auto* k : { "english", "french", "other" })
                 if (const auto s = plan[k].toString().trim(); s.isNotEmpty() && ! l.searches.contains (s, true)) { l.searches.add (s.substring (0, 160)); l.languages.add (juce::String (k) == "french" ? "fr" : "en"); }
             if (! kinds.contains (l.about)) l.about = "facts";       // it did not say: looked up, to be safe
@@ -231,7 +234,7 @@ namespace tonkori::llm
             if (manualDocs.isEmpty())
             {
                 const auto* r = [&]() -> const ManualRow* { for (auto& x : manuals.table()) if (x.program == l.program) return &x; return nullptr; }();
-                l.notice << "There is no manual of " << l.program << " in the library." << (r != nullptr && r->page.isNotEmpty() ? " Settings > AI > Tonkori LLM > Library opens its maker's page." : "") << " ";
+                l.notice << "There is no manual of " << l.program << " in the library." << (r != nullptr && r->page.isNotEmpty() ? " Settings > AI > Library opens its maker's page." : "") << " ";
             }
             for (auto& i : manuals.items()) if (i.program == l.program) l.notice << olderManualWords (i.program, i.version, programs()) << " ";
         }
@@ -306,6 +309,8 @@ namespace tonkori::llm
         if (! unread.isEmpty()) l.notSearched << unread.joinIntoString (" ") << " ";
         if (! slow.isEmpty()) l.notSearched << slow.joinIntoString (" and ") << (slow.size() > 1 ? " were" : " was") << " still being searched when the time was up. ";
         l.notice << l.notSearched;
+        bool encyclopedia = false;
+        for (auto& o : open) encyclopedia = encyclopedia || o.row->id.startsWith ("encyclopedia");
         l.searched = true;
 
         // 3 and 4. one order, and the best of it
@@ -339,6 +344,7 @@ namespace tonkori::llm
         }
         for (size_t i = 0; i < l.sources.size(); ++i) l.sources[i].number = (int) i + 1;
         withItsNotes (l, cancelled);
+        if (l.nothingFound() && l.wantsFact && ! encyclopedia && l.program.isEmpty()) l.notice << "No encyclopedia is on the drive: Settings > AI > Library has them. ";
         l.notice = l.notice.trim();
         l.searchSeconds = seconds() - start;
         return l;
@@ -369,16 +375,21 @@ namespace tonkori::llm
             s << "</library>\n\n";
         }
         s << "The question: " << question << "\n\n";
+        // a small model that is told several things at once keeps to the first: what it is to do comes alone wherever that is possible
+        const auto fromMemory = "explain it from what you know, in a paragraph that begins with " + (l.language == "fr" ? juce::String::fromUTF8 ("\"De mémoire :\"") : juce::String ("\"From memory:\"")) + ", with no name, date or number in it that you are not sure of. ";
         if (pages || notes)
+        {
             s << "Answer the question itself, in your own words, from " << (pages ? "the passages" : "the notes") << " that answer it. Put the number of each one you use in brackets right after the sentence that came from it, like [1]. "
-                 "Leave out those that do not answer it. Do not speak of the passages, the library or how you were given them. "
-                 "If they do not answer it, say in one sentence that the library has nothing on it. ";
+                 "Leave out those that do not answer it. Do not speak of the passages, the library or how you were given them. ";
+            if (l.wantsFact) s << "If they do not answer it, say in one sentence that the library has nothing on it, and nothing else. ";
+            else s << "If they do not answer it, say in one sentence that the library has nothing on it, then " << fromMemory;
+        }
         else if (l.searched)
-            s << (l.notSearched.isEmpty() ? juce::String ("The library was searched and nothing in it answers this. Say so in one sentence. ")
-                                          : "What could be searched of the library has nothing on this, but not all of it was. " + asData (l.notSearched) + "Say both in one sentence. ");
-        if (pages || notes || l.searched)
-            s << "If it was a name, a date, a number or a title, stop there: from memory these come out wrong, and a wrong one is worse than none. If it was how a thing works or what is generally done, explain that from what you know, in a paragraph that begins with "
-              << (l.language == "fr" ? juce::String::fromUTF8 ("\"De mémoire :\"") : juce::String ("\"From memory:\"")) << ". ";
+        {
+            const juce::String what = l.notSearched.isEmpty() ? "The library was searched and has nothing on this. " : "The library could not be read just now, so this could not be looked up. ";
+            if (l.wantsFact) s << what << "Answer with one short sentence that says so, and nothing else. ";
+            else s << what << "Say so in one short sentence, then " << fromMemory;
+        }
         s << (l.language == "fr" ? "Answer in French." : l.language == "en" ? "Answer in English." : "Answer in the language of the question.");
         return s;
     }
