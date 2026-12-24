@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "Library.h"
+#include "../util/NumberText.h"
 
 /*  Build 52, default 2: the content browser and the global library.
 
@@ -111,7 +112,7 @@ namespace tonkori::content
         std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
         if (r == nullptr) return {};
         const double s = (double) r->lengthInSamples / r->sampleRate;
-        const auto rate = r->sampleRate >= 1000 ? juce::String (r->sampleRate / 1000.0, r->sampleRate == std::floor (r->sampleRate / 1000.0) * 1000.0 ? 0 : 1) + " kHz" : juce::String (r->sampleRate, 0) + " Hz";
+        const auto rate = r->sampleRate >= 1000 ? tonkori::numbers::fixed (r->sampleRate / 1000.0, r->sampleRate == std::floor (r->sampleRate / 1000.0) * 1000.0 ? 0 : 1) + " kHz" : tonkori::numbers::whole (r->sampleRate) + " Hz";
         const auto ch = r->numChannels == 1 ? juce::String ("mono") : r->numChannels == 2 ? juce::String ("stereo") : juce::String ((int) r->numChannels) + " ch";
         return (s < 60 ? juce::String (s, 2) + " s" : juce::String ((int) s / 60) + ":" + juce::String ((int) s % 60).paddedLeft ('0', 2)) + ", " + rate + ", " + ch;
     }

@@ -258,6 +258,12 @@ namespace tonkori::fx::dsp
             q.assign ((size_t) cap, {});
             head = tail = index = 0;
         }
+        /** As just prepared, nothing allocated (the engine's reset, group 224). */
+        void clear() noexcept
+        {
+            std::fill (q.begin(), q.end(), std::pair<juce::uint32, double> {});
+            head = tail = index = 0;
+        }
 
         inline double push (double v) noexcept
         {
