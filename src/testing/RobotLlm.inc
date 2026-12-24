@@ -48,7 +48,7 @@
             }
             report.add ("        " + mc.getLlm()->engineFacts().describe());
             return said.startsWith ("Tonkori LLM") && said.contains (tonkori::llm::notChecked) ? juce::String() : "answered: " + said.substring (0, 200);
-        }, 1500, 120000);
+        }, 1500, 300000);                                            // the build Mac has no graphics part to read with: the tools, some 5,000 tokens, take it two minutes the first time
 
     S ("Tonkori LLM: Settings > AI, Check This Mac and Licences open", [this] { invoke (Cmd::llmSettings); invoke (Cmd::llmCheckThisMac); invoke (Cmd::licences); },
        [this]
@@ -114,7 +114,7 @@
             juce::FileOutputStream out (opt.dir.getChildFile ("tonkori-llm-window.png"));
             if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (mc.llmMainWindow->createComponentSnapshot (mc.llmMainWindow->getLocalBounds()), out); }
             return juce::String();
-        }, 2500, 150000);
+        }, 2500, 240000);
 
     S ("Settings > AI: Library and Notebook open", [this] { invoke (Cmd::llmLibrary); },
        [this]
@@ -160,7 +160,7 @@
            // the smallest model there is sits it: what must hold is that its answers were marked and the session on the desk is as it was
            if (! w->reportText().contains ("THE DESK") || ! w->reportText().contains ("THE WORLD, with the library")) return "no report: " + w->reportText().substring (0, 200);
            return mc.getLlm()->examined().isEmpty() ? juce::String() : juce::String ("the model was not given back");
-       }, 3000, 240000);
+       }, 3000, 420000);
 
     S ("Unplugged: on, the status bar says so, Claude cannot be chosen and is not asked", [this]
        {

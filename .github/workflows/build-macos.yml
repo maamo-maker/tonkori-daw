@@ -413,7 +413,7 @@ jobs:
           run_robot speed 600 --robot speed dir="$RUNNER_TEMP/robot-speed"; SPD=$?
           # Tonkori LLM: an answer in Local from the helper inside this app, Settings > AI, Check This Mac, Licences
           mkdir -p "$RUNNER_TEMP/robot-llm"
-          run_robot llm 420 --robot llm dir="$RUNNER_TEMP/robot-llm"; LLM=$?
+          run_robot llm 1100 --robot llm dir="$RUNNER_TEMP/robot-llm"; LLM=$?
           cp "$RUNNER_TEMP"/robot-llm/*.png robot-shots/ 2>/dev/null || true
           unset TONKORI_DEMUCS_MODELS
           # macOS's allocator fills freed memory with 0x55: a use of freed memory then crashes
