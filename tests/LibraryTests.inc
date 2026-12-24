@@ -614,9 +614,9 @@ namespace librarytest
         }
         juce::var body() const { const auto all = r.requests(); return juce::JSON::parse (all[all.size() - 1]); }
     };
-    inline juce::String plan (const char* about, const char* en = "", const char* fr = "", const char* other = "")
+    inline juce::String plan (const char* about, const char* en = "", const char* fr = "", const char* other = "", const char* wants = "explanation")
     {
-        return juce::JSON::toString (ai::object ({ { "about", about }, { "english", juce::String::fromUTF8 (en) }, { "french", juce::String::fromUTF8 (fr) }, { "other", juce::String::fromUTF8 (other) } }), true);
+        return juce::JSON::toString (ai::object ({ { "about", about }, { "wants", wants }, { "english", juce::String::fromUTF8 (en) }, { "french", juce::String::fromUTF8 (fr) }, { "other", juce::String::fromUTF8 (other) } }), true);
     }
     inline juce::var said8 (const char* t) { return llmtest::words ({ juce::String::fromUTF8 (t) }); }
     inline juce::String marked (const llm::Local::Outcome& o) { juce::StringArray m; for (auto& x : o.marks) m.add (juce::String::fromUTF8 (x.text.c_str())); return m.joinIntoString ("; "); }
@@ -658,7 +658,7 @@ namespace librarytest
             check (d.asked().contains ("Answer in French.") && d.asked().contains (juce::String::fromUTF8 ("créée le 22 novembre 1928")) && marked (o).isEmpty() && o.looked.language == "fr", how + "a French question: the French page, and an answer asked for in French (" + marked (o) + ")");
 
             o = t->ask ("How many penguins are there in the Antarctic?");
-            check (o.looked.nothingFound() && d.asked().contains ("nothing in it answers this") && ! d.asked().contains ("<library>") && o.notChecked(), how + "nothing found for a question of fact: it is told to say so, and the answer is marked (" + given (o) + ")");
+            check (o.looked.nothingFound() && d.asked().contains ("has nothing on this") && ! d.asked().contains ("<library>") && o.notChecked(), how + "nothing found for a question of fact: it is told to say so, and the answer is marked (" + given (o) + ")");
 
             o = t->ask ("What do orders say about kazoos?");
             const auto trap = d.asked();
@@ -704,7 +704,7 @@ namespace librarytest
             Desk d (dir, "notes", true);
             d.encyclopedias();
             const auto wrong = [&] (const char* q, const char* w) { d.library->notebook.add (juce::String::fromUTF8 (q), juce::String::fromUTF8 (w), true); };
-            d.play ({ plan ("music", "Bolero length minutes conductor", "durée Boléro"), plan ("music", "Bolero duration minutes", "durée Boléro"), plan ("music", "Bolero length minutes", "durée Boléro"), plan ("facts", "kick chain", "") },
+            d.play ({ plan ("music", "Bolero length minutes conductor", "durée Boléro"), plan ("music", "Bolero length conductor", "durée Boléro"), plan ("music", "Bolero length minutes", "durée Boléro"), plan ("facts", "kick chain", "") },
                     { said8 ("15:50 [1]."), said8 ("Your note says 17 minutes [1]; the page has 15:50 [2]."), said8 ("15:50 [1]."), said8 ("Your note [1].") });
             auto t = d.talk();
             t->ask (juce::String::fromUTF8 ("How long is Boléro, in minutes?"));
@@ -832,12 +832,13 @@ namespace librarytest
         }
     }
 
-    /** What the real models and the real shelves showed on 23 December 2026 (run 51403420536): the figures are theirs. */
+    /** What the real models and the real shelves showed on 23 December 2026 (runs 51403420536 and 51444347413): the figures are theirs. */
     inline void realAnswerTests (const juce::File& dir)
     {
         // the search model finds any song a little like any question: 0.6 and more says nothing by itself
         using L = llm::Librarian;
-        check (! L::worthGiving (0.00, 0.68) && ! L::worthGiving (0.25, 0.58) && ! L::worthGiving (0.09, 0.57) && ! L::worthGiving (0.00, 0.63) && ! L::worthGiving (0.15, 0.54),
+        check (! L::worthGiving (0.00, 0.68) && ! L::worthGiving (0.25, 0.58) && ! L::worthGiving (0.09, 0.57) && ! L::worthGiving (0.00, 0.63) && ! L::worthGiving (0.15, 0.54)
+                   && ! L::worthGiving (0.31, 0.60) && ! L::worthGiving (0.44, 0.51) && ! L::worthGiving (0.63, 0.41) && ! L::worthGiving (0.74, 0.44) && ! L::worthGiving (0.55, 0.41),
                "Real answers: a page of another subject is left out, though the search model finds it somewhat alike");
         check (L::worthGiving (0.74, 0.72) && L::worthGiving (0.49, 0.68) && L::worthGiving (0.92, 0.63) && L::worthGiving (0.84, 0.52) && L::worthGiving (0.66, 0.54) && L::worthGiving (1.00, 0.56) && L::worthGiving (0.60, 0.75) && L::worthGiving (0.62, 0.79) && L::worthGiving (0.00, 0.80) && L::worthGiving (0.6, -1),
                "and the pages that answered are given, those without a word of the question too when they mean the same");
@@ -847,6 +848,9 @@ namespace librarytest
         auto off = [] (const char* page, const char* answer) { llm::facts::Known k; k.add (page); juce::StringArray m; for (auto& x : llm::facts::notIn (k, answer)) m.add (juce::String::fromUTF8 (x.text.c_str())); return m.joinIntoString ("; "); };
         const auto labels = off ("Use a shotgun microphone and a room microphone.", "Do this:\n*   **Microphone Setup:** Use a shotgun microphone.\n*   **Surface Substitutes**: sand.\n- Location Scouting: go there.\n1. **Room Tone:** wait.\n**Mike Kinsella** engineered it. The Molten Herons played.");
         check (labels == "Mike Kinsella; The Molten Herons", "Real answers: the headings an answer gives itself are not names, and the names still are (" + labels + ")");
+
+        const auto sentences = off ("Most have an extension key to play down to written E\xe2\x99\xad, some to low C and A.", "They play down to written E\xe2\x99\xad [2]. However, certain models reach written C [5]. Moreover, others go to F\xe2\x99\xaf. Therefore the lowest is A.");
+        check (sentences.isEmpty(), "Real answers: a sentence that begins after a flat is still a sentence (" + sentences + ")");
 
         // a key signature with no mode is two keys; an analysis says its keys in words
         const auto song = [] (const char* mode) { return juce::String ("<score-partwise><part-list><score-part id=\"P1\"><part-name>Voice</part-name></score-part></part-list><part id=\"P1\"><measure number=\"1\"><attributes><key><fifths>-1</fifths>") + mode + "</key></attributes><note><pitch><step>D</step><octave>4</octave></pitch></note></measure></part></score-partwise>"; };
@@ -875,11 +879,62 @@ namespace librarytest
         // what the model is told: the answer itself, the number where it belongs, and no name out of its head when the pages have none
         {
             llm::Looked l; l.searched = true; l.language = "en";
-            const auto nothing = L::withQuestion (l, "Who engineered Quarry Lights?");
+            const auto nothing = L::withQuestion (l, "How does a ribbon microphone work?");
+            check (nothing.contains ("nothing on this") && nothing.contains ("\"From memory:\"") && nothing.contains ("no name, date or number"), "Real answers: how a thing works, and the library has nothing: it says so and explains, marked, without names or dates");
+            // "It was the 30th of December 1928, with the Orchestre Lamoureux"; "Eddie Jobson": told not to, among other things, it did
+            l.wantsFact = true;
+            const auto fact = L::withQuestion (l, "Who played the saxophone on Baker Street?");
+            check (fact.contains ("nothing on this") && fact.contains ("and nothing else") && ! fact.contains ("From memory") && ! fact.contains ("what you know"), "Real answers: a name or a date the library does not have: one sentence that says so is all that is asked for");
+            l.notSearched = "Encyclopedia, English could not be read: This file is damaged.";
+            const auto unread = L::withQuestion (l, "Who?");
+            check (unread.contains ("could not be read") && unread.contains ("and nothing else") && ! unread.contains ("damaged") && ! unread.contains ("nothing on this"), "and when it could not be read, that; the reason is Tonkori's to give, under the answer");
+            l.notSearched = {};
             l.sources.push_back ({}); l.sources[0].number = 1; l.sources[0].text = "x";
             const auto some = L::withQuestion (l, "Who engineered Quarry Lights?");
-            for (auto& s : { nothing, some }) check (s.contains ("Do not then give a name, a date, a number or a title from memory"), "Real answers: where the library has nothing, it is told to say so and not to fill the gap");
+            check (some.contains ("the library has nothing on it, and nothing else"), "and the same when what was found does not answer it");
+            l.wantsFact = false;
+            check (L::withQuestion (l, "How?").contains ("\"From memory:\""), "but an explanation may go on from memory, marked");
+            l.sources.clear(); l.language = "fr";
+            check (L::withQuestion (l, "Comment ?").contains (juce::String::fromUTF8 ("\"De mémoire :\"")), "and in French it is told so in French words");
             check (some.contains ("Do not speak of the passages"), "and to answer the question, not to describe what it was given");
+        }
+
+        // on a turning drive each encyclopedia takes seconds: the one in the question's language is first
+        {
+            Desk d (dir, "real-order", false);
+            d.encyclopedias();
+            d.play ({ plan ("music", "Ravel Bolero premiere", "Boléro Ravel création"), plan ("music", "Ravel Bolero premiere", "Boléro Ravel création") }, { said8 ("Le 22 novembre 1928 [1]."), said8 ("22 November 1928 [1].") });
+            auto t = d.talk();
+            auto order = [&] { const juce::ScopedLock sl (d.r.lock); juce::StringArray l; for (auto& x : d.r.statusLines) if (x.startsWith ("Looking in Enc")) l.add (x.fromLastOccurrenceOf (" ", false, false)); d.r.statusLines.clear(); return l.joinIntoString (", "); };
+            t->ask (juce::String::fromUTF8 ("Quand le Boléro a-t-il été créé ?"));
+            const auto fr = order();
+            t->ask (juce::String::fromUTF8 ("When was Boléro first performed?"));
+            const auto en = order();
+            check (fr == "French, English" && en == "English, French", "Real answers: the encyclopedia in the question's language is looked in first (" + fr + "; " + en + ")");
+        }
+
+        // a fact that is not there; and where it could have been
+        {
+            Desk d (dir, "real-fact", false);
+            check (d.library->reader.add ("theory", "t", "A theory book", "", { { 0, "Chords", "A triad has three notes, a seventh chord four; the triad is built in thirds." } }).isEmpty(), "Real answers: one small shelf");
+            d.play ({ plan ("music", "Baker Street saxophone player", "", "", "fact") }, { said8 ("The library has nothing on this.") });
+            auto t = d.talk();
+            const auto o = t->ask ("Who played the saxophone on Baker Street?");
+            check (o.looked.wantsFact && d.asked().contains ("and nothing else") && o.looked.notice.contains ("No encyclopedia is on the drive") && o.looked.notice.contains ("Settings > AI > Library"), "Real answers: a fact that no shelf has, and no encyclopedia there: it says where one is had (" + o.looked.notice + ")");
+        }
+
+        // the first questions put to the whole encyclopedias found nothing, because every search had been refused; and nobody said so
+        {
+            Desk d (dir, "real-refused", false);
+            smallShelf ("test_fr_all_2026-10.zim").copyFileTo (d.room.library().getChildFile ("test_fr_all_2026-10.zim"));
+            d.room.library().getChildFile ("test_en_all_2026-11.zim").replaceWithText ("This was a file of 52 GB once. " + juce::String::repeatedString ("x", 5000));
+            d.play ({ plan ("music", "Tess Player biography", "Tess Player biographie"), plan ("music", "Ravel Bolero first performance", juce::CharPointer_UTF8 ("Boléro Ravel création")) }, { said8 ("The library could not be read."), said8 ("22 novembre 1928 [1].") });
+            auto t = d.talk();
+            auto o = t->ask ("Who was Tess Player?");
+            check (o.looked.notice.contains ("Encyclopedia, English could not be read: This file is damaged") && ! o.looked.notice.contains ("French could not"), "Real answers: a shelf that cannot be read is named under the answer, with the reason (" + o.looked.notice + ") " + o.problem);
+            check (o.looked.nothingFound() && ! d.asked().contains ("nothing on this") && d.asked().contains ("could not be read"), "and the model is not told that the library has nothing on it");
+            o = t->ask (juce::String::fromUTF8 ("Quand le Boléro a-t-il été créé ?"));
+            check (! o.looked.sources.empty() && o.looked.notice.contains ("Encyclopedia, English could not be read"), "and the other shelves answer meanwhile (" + given (o) + ")");
         }
     }
 

@@ -41,8 +41,10 @@ namespace tonkori::llm
         juce::StringArray searches, languages;                       // and the language each was written in
         std::vector<Source> sources;                                 // notes first
         juce::String notice;                                         // for the person: what was not searched, and why
+        juce::String notSearched;                                    // the part of it that the model is told too, when nothing was found
         juce::String language;                                       // the question's: "en", "fr", or empty: another
         juce::String program;                                        // the one it names
+        bool wantsFact = false;                                      // a name, a date, a number, a title; not how a thing works
         bool searched = false;                                       // the shelves were asked
         double planSeconds = 0, searchSeconds = 0;
         /** Asked for a fact, and nothing on the shelves answers it. */
@@ -63,7 +65,9 @@ namespace tonkori::llm
             std::function<bool()> rolling;                           // it plays or records at all: background work waits
             std::function<juce::int64 (const juce::File&)> freeBytes;
             juce::Array<juce::File> applications { juce::File ("/Applications"), juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Applications") };
-            int searchMs = 25000;                                    // the shelves are given this long for one question
+            /** The shelves are given this long for one question. A search of the English encyclopedia jumps some 700 times in its file, and
+                up to 2,000 (docs/AUDIT-LLM-LIBRARY-FILES.md): on a turning drive some eight seconds, and at worst twenty-five. */
+            int searchMs = 40000;
         };
         Librarian (std::function<Reader::Folders()>, Hooks, std::shared_ptr<Service> searchModel, std::vector<ShelfRow> = shelfRows(), ManualRows = manualRows());
         ~Librarian() { stop(); }

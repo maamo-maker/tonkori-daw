@@ -12,7 +12,9 @@ on:
       - 'tests/llm/prove_library.py'
       - 'tests/llm/measure_pins.py'
       - 'tests/llm/check_manual_links.py'
-      - 'tests/llm/real-questions.txt'
+      - 'tests/llm/real-questions*.txt'
+      - 'tests/llm/online-searches.txt'
+      - 'tests/llm/read_online.py'
       - '.github/workflows/llm-library-proof.yml'
   workflow_dispatch:
 
@@ -117,6 +119,8 @@ jobs:
       - name: The models and the shelves
         run: |
           D=/mnt/t/drive; mkdir -p $D/library; cd $D
+          # "[ask] online": the two encyclopedias alone, mounted over the web and read in place, as the first proof read them; the other shelves stay away
+          ONLINE=${{ contains(github.event.head_commit.message, 'online') }}; echo "ONLINE=$ONLINE" >> "$GITHUB_ENV"
           python3 - <<'PY' > /tmp/get.txt
           import json
           m = json.load(open("${{ github.workspace }}/resources/llm/models.json"))["models"]
@@ -125,7 +129,14 @@ jobs:
           for x in json.load(open("${{ github.workspace }}/resources/llm/shelves.json"))["shelves"]:
               if x["id"] in ("theory", "analyses", "solos", "songs"): print(x["link"], "library/" + x["file"], x["sha256"])
           PY
-          while read -r link file sha; do echo "$file"; curl -fsSL --retry 5 -o "$file" "$link"; echo "$sha  $file" | sha256sum -c -; done < /tmp/get.txt
+          while read -r link file sha; do echo "$file"; curl -fsSL --retry 5 -o "$file" "$link"; echo "$sha  $file" | sha256sum -c -; done < <(if ${{ contains(github.event.head_commit.message, 'searches only') }}; then true; elif [ "$ONLINE" = true ]; then grep -v library/ /tmp/get.txt; else cat /tmp/get.txt; fi)
+          if [ "$ONLINE" = true ]; then
+            sudo apt-get install -yq rclone fuse3 strace > /dev/null; mkdir -p /mnt/t/web
+            sudo rclone mount ":http:wikipedia/" /mnt/t/web --http-url https://download.kiwix.org/zim/ --read-only --allow-other \
+              --vfs-cache-mode full --cache-dir /mnt/t/cache --vfs-read-chunk-size 1M --vfs-read-chunk-size-limit 8M --vfs-read-ahead 0 --buffer-size 0 --daemon --daemon-timeout 2m --daemon-wait 60s
+            for s in wikipedia_en_all_nopic wikipedia_fr_all_nopic; do n=$(ls /mnt/t/web | grep -E "^${s}_[0-9]{4}-[0-9]{2}[a-z]?\.zim$" | sort | tail -1); touch "library/$n"; sudo mount --bind "/mnt/t/web/$n" "library/$n"; ls -la "library/$n"; done      # not a link: the reader refuses one that leads out of the folder
+            exit 0
+          fi
           python3 - <<'PY'
           import json
           rec = {}
@@ -143,12 +154,21 @@ jobs:
           free=$(df --output=avail -BG /mnt | tail -1 | tr -dc 0-9); echo "free: $free GB"
           [ "$free" -gt 60 ] && get $K/wikipedia/ wikipedia_en_all_nopic || echo "no room for the English one"
           df -h /mnt; ls -la $D $D/library
+      - name: The searches alone, each as long as it takes over the web, and how often the reader went to the file for it
+        if: contains(github.event.head_commit.message, 'online')
+        run: python3 -u tests/llm/read_online.py "$PWD/library-helper/Tonkori Library" /mnt/t/drive/library tests/llm/online-searches.txt 2>&1 | tee searches.txt
       - name: The questions
+        if: ${{ !contains(github.event.head_commit.message, 'searches only') }}
         run: |
           A=$(find build-ask -name TonkoriLlmAsk -type f -perm -u+x | head -1)
-          "$A" drive=/mnt/t/drive mac=/mnt/t/mac "engine=$PWD/llm-helper/Tonkori LLM" "reader=$PWD/library-helper/Tonkori Library" questions=tests/llm/real-questions.txt 2>&1 | tee answers.txt
+          Q=tests/llm/real-questions.txt; if [ "$ONLINE" = true ]; then Q=tests/llm/real-questions-online.txt; fi
+          "$A" drive=/mnt/t/drive mac=/mnt/t/mac "engine=$PWD/llm-helper/Tonkori LLM" "reader=$PWD/library-helper/Tonkori Library" questions=$Q 2>&1 | tee answers.txt
           printf 'How loud is the bass track?\nWhat is a stopped horn?\n' > /tmp/two.txt
           "$A" drive=/mnt/t/drive mac=/mnt/t/mac session=yes "engine=$PWD/llm-helper/Tonkori LLM" "reader=$PWD/library-helper/Tonkori Library" questions=/tmp/two.txt 2>&1 | tee -a answers.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: answers, path: answers.txt }
+        with:
+          name: answers
+          path: |
+            answers.txt
+            searches.txt
