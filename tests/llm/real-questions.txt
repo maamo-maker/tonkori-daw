@@ -1,4 +1,5 @@
 # Asked by tests/llm/quick/ask.cpp of the real models and shelves (.github/workflows/llm-library-proof.yml, "ask").
+# Read again after every change of what the model is told (24 December 2026: the third time).
 Who wrote Boléro, and when was it first performed?
 What is the lowest written note of the bass clarinet, and how does it depend on the instrument?
 Quelle est l'histoire de la musique acadienne en Nouvelle-Écosse ?
