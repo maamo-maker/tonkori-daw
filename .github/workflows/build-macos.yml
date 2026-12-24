@@ -415,6 +415,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/robot-llm"
           run_robot llm 1100 --robot llm dir="$RUNNER_TEMP/robot-llm"; LLM=$?
           cp "$RUNNER_TEMP"/robot-llm/*.png robot-shots/ 2>/dev/null || true
+          # the LTC step after this one failed twice on late sound card blocks (stages 2 and 4, 24 Dec) and not before: is
+          # anything of Tonkori's still running here, and what takes the processor?
+          { echo "-- of Tonkori's still running after it:"; pgrep -fl "Tonkori" || echo "nothing"; echo "-- what takes the processor:"; top -l 2 -n 6 -o cpu -stats pid,command,cpu | tail -7; } > "$RUNNER_TEMP/robot-llm/after.txt" 2>&1
           unset TONKORI_DEMUCS_MODELS
           # macOS's allocator fills freed memory with 0x55: a use of freed memory then crashes
           # (and is reported) instead of passing by luck
@@ -450,6 +453,7 @@ jobs:
             cat "$RUNNER_TEMP/robot-speed/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-speed/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-speed.log"; }
             echo; echo "== Tonkori LLM in the app (exit $LLM)"
             cat "$RUNNER_TEMP/robot-llm/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-llm/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-llm.log"; }
+            cat "$RUNNER_TEMP/robot-llm/after.txt" 2>/dev/null || true
             echo; echo "== File menu with freed memory scribbled (exit $SC)"
             cat "$RUNNER_TEMP/robot-scribble/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-scribble/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-scribble.log"; }
             for f in ~/Library/Logs/"Tonkori DAW"/crash*.txt ~/Library/Logs/"Tonkori DAW"/freeze*.txt ~/Library/Logs/"Tonkori DAW"/stall*.txt; do [ -f "$f" ] && { echo; echo "== $f"; cat "$f"; }; done
