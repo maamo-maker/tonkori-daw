@@ -47,6 +47,8 @@ It looks before it answers. Every answer names the pages it rests on, and what n
 - A shelf that could not be read passed for one that has nothing on the question. It is named under the answer now, with the reason, and the model is told too.
 - Asked who played the saxophone on *Baker Street* with no page that says so, it named somebody. A question for a name, a date, a number or a title now gets one sentence that says the library does not have it, and
   where the encyclopedias are had. How a thing works is still explained, marked "from memory, not checked".
+- One download at a time, with the others greyed out: a shelf asked for while another comes now waits its turn, says so, and begins by itself. Tonkori keeps the Mac awake while a shelf or a model comes or is
+  read in; the screen may go dark.
 - The search library stops a program when two words of a question meet in one passage in a certain way (a null pointer in its version 1.4.33). Found by a test here, and avoided.
 
 ## Not as the plan has it
