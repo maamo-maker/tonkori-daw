@@ -147,8 +147,8 @@ namespace tonkori::llm
     bool Librarian::worthGiving (double words, double alike)
     {
         if (alike < 0) return words >= 0.5;
-        // the fewer of the words it has, the nearer it has to be: 0.74 with none of them, 0.6 with three in ten, 0.4 with half
-        return alike >= (words >= 0.5 ? 0.4 : words >= 0.3 ? 0.9 - words : 0.74 - words * 0.14 / 0.3);
+        // the fewer of the words it has, the nearer it has to be: 0.74 with none of them, 0.68 with three in ten, 0.5 with half and more
+        return alike >= (words >= 0.5 ? 0.5 : words >= 0.3 ? 0.95 - words * 0.9 : 0.74 - words * 0.2);
     }
 
     /** A score, a solo, an analysis: what is found by words is its first lines, who plays and in what key. What is asked for is mostly

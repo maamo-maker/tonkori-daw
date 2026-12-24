@@ -704,7 +704,7 @@ namespace librarytest
             Desk d (dir, "notes", true);
             d.encyclopedias();
             const auto wrong = [&] (const char* q, const char* w) { d.library->notebook.add (juce::String::fromUTF8 (q), juce::String::fromUTF8 (w), true); };
-            d.play ({ plan ("music", "Bolero length minutes conductor", "durée Boléro"), plan ("music", "Bolero duration minutes", "durée Boléro"), plan ("music", "Bolero length minutes", "durée Boléro"), plan ("facts", "kick chain", "") },
+            d.play ({ plan ("music", "Bolero length minutes conductor", "durée Boléro"), plan ("music", "Bolero length conductor", "durée Boléro"), plan ("music", "Bolero length minutes", "durée Boléro"), plan ("facts", "kick chain", "") },
                     { said8 ("15:50 [1]."), said8 ("Your note says 17 minutes [1]; the page has 15:50 [2]."), said8 ("15:50 [1]."), said8 ("Your note [1].") });
             auto t = d.talk();
             t->ask (juce::String::fromUTF8 ("How long is Boléro, in minutes?"));
@@ -832,12 +832,13 @@ namespace librarytest
         }
     }
 
-    /** What the real models and the real shelves showed on 23 December 2026 (run 51403420536): the figures are theirs. */
+    /** What the real models and the real shelves showed on 23 December 2026 (runs 51403420536 and 51444347413): the figures are theirs. */
     inline void realAnswerTests (const juce::File& dir)
     {
         // the search model finds any song a little like any question: 0.6 and more says nothing by itself
         using L = llm::Librarian;
-        check (! L::worthGiving (0.00, 0.68) && ! L::worthGiving (0.25, 0.58) && ! L::worthGiving (0.09, 0.57) && ! L::worthGiving (0.00, 0.63) && ! L::worthGiving (0.15, 0.54),
+        check (! L::worthGiving (0.00, 0.68) && ! L::worthGiving (0.25, 0.58) && ! L::worthGiving (0.09, 0.57) && ! L::worthGiving (0.00, 0.63) && ! L::worthGiving (0.15, 0.54)
+                   && ! L::worthGiving (0.31, 0.60) && ! L::worthGiving (0.44, 0.51) && ! L::worthGiving (0.63, 0.41) && ! L::worthGiving (0.74, 0.44) && ! L::worthGiving (0.55, 0.41),
                "Real answers: a page of another subject is left out, though the search model finds it somewhat alike");
         check (L::worthGiving (0.74, 0.72) && L::worthGiving (0.49, 0.68) && L::worthGiving (0.92, 0.63) && L::worthGiving (0.84, 0.52) && L::worthGiving (0.66, 0.54) && L::worthGiving (1.00, 0.56) && L::worthGiving (0.60, 0.75) && L::worthGiving (0.62, 0.79) && L::worthGiving (0.00, 0.80) && L::worthGiving (0.6, -1),
                "and the pages that answered are given, those without a word of the question too when they mean the same");
