@@ -4823,6 +4823,7 @@ private:
            {
                if (auto* t = freezeTrack())
                {
+                   if (frozenNow()) tonkori::power::freezeAsStep (*t, false);      // the step before failed: this one still tests its own
                    transaction ("long clip");
                    t->insertWaveClip ("far", tone, { { te::TimePosition::fromSeconds (900.0), te::TimePosition::fromSeconds (906.0) }, {} }, false);
                    mc.selectionManager.selectOnly (t);
@@ -4840,6 +4841,7 @@ private:
            }, 4000, 8000);
         S ("Buffer: Mixing, then Tracking", [this]
            {
+               cancelProgress = false;                       // if the step before never saw its render, no later one is cancelled for it
                bufferBefore = pw::currentBuffer (mc.engine);
                invoke (Cmd::bufferMixing);
                bufferMixingSeen = pw::currentBuffer (mc.engine);

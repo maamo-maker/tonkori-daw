@@ -98,9 +98,11 @@ def convert(items, path, mine):
             continue
         t = norm(x['text'])
         if session_only.match(t): continue
+        if path[-1] == 'Revert to Backup' and x.get('header'): continue
         if x.get('header'): out.append({'head': t}); continue
         if re.match(r'^(Undo|Redo) .+', t) and path == ('Edit',): t = t.split(' ')[0]
         if path[-1] == 'Open Recent' and t != 'Clear List': continue
+        if path[-1] == 'Revert to Backup' and re.search(r'\d{1,2} \w{3} \d{4} ', t): continue    # this session's own backups
         t = re.sub(r'\s{2,}\(fetched when first used\)$|\s\(fetched when first used\)$', '', t).replace(' (default)', '')
         old = mine.get(path + (t,), {})
         if x.get('items') is not None:
@@ -146,7 +148,7 @@ if not A.no_pictures:
     # dialogs the other robots met, under the name the picture run gives them
     ALIAS = {'dialog-export-mix-8': 'ask-export-mix', 'dialog-export-stems-9': 'ask-export-stems', 'dialog-export-mix-in-several-formats': 'ask-export-mix-in-several-formats',
              'dialog-save-as-template-4': 'ask-save-as-template', 'dialog-new-session': 'ask-new-session', 'dialog-export-aaf-5': 'ask-export-aaf', 'dialog-export-omf-5': 'ask-export-omf',
-             'dialog-export-ddp-4': 'ask-export-ddp-fields'}
+             'dialog-export-ddp-4': 'ask-export-ddp-done-paper'}
     for r in A.run:
         for f in sorted(glob.glob(os.path.join(r, 'pics', '*.png'))):
             b = os.path.basename(f)[:-4]

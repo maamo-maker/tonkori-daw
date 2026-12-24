@@ -351,6 +351,21 @@ namespace displaytest
                 if (near.getDistanceFrom (reel.getCentre()) < reel.getWidth() * 0.5f) ++under;
             }
             check (under == 0, "Permeance's words stand clear of its reels");
+            // Springtide (23 Dec, found by the manual's pictures): the longest spring's length ran over the tank's end and was cut
+            juce::StringArray lost;
+            const juce::Rectangle<float> springs (10.0f, 78.0f, 740.0f, 260.0f);      // its stage, as its window lays it out
+            const auto tank = fx::springtideTank (springs);
+            for (double longer : { 0.97, 1.0, 1.03 })
+                for (int s = 0; s < 3; ++s)
+                {
+                    const auto words = fx::springtideWords (springs, s, fx::springtide::lengths[s] * longer);
+                    const float needs = juce::GlyphArrangement::getStringWidth (tonkori::ui::mono (10.0f), "28.8 cm   57.7 ms");
+                    for (auto& end : fx::springtideEnds (springs)) if (end.intersects (words)) lost.add ("spring " + juce::String (s + 1) + " over an end");
+                    if (! tank.contains (words) || words.getWidth() < needs) lost.add ("spring " + juce::String (s + 1) + " out of the tank or cut");
+                    for (int other = 0; other < 3; ++other)
+                        if (std::abs (words.getCentreY() - fx::springtideLine (springs, other)) < 17.0f + words.getHeight() * 0.5f - 1.0f) lost.add ("spring " + juce::String (s + 1) + " over a coil");
+                }
+            check (lost.isEmpty(), "Springtide's lengths and times stand clear of its coils and of the tank's ends" + (lost.isEmpty() ? juce::String() : " (not: " + lost.joinIntoString (", ").substring (0, 300) + ")"));
             juce::StringArray pale;
             for (auto& s : schemes)
             {

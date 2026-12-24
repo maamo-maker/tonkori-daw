@@ -130,6 +130,16 @@ namespace tonkori::ui
 
         void timerCallback() override { refresh(); }
 
+    public:
+        /** Whether the pointer is on a Freeze button, or pressing one: asked of the pointer and not of the button, which JUCE
+            leaves "down" after a click made without a mouse (VoiceOver, the robot). Self-test group 209 puts its own here. */
+        std::function<bool()> pointerOnButton = [this]
+        {
+            for (auto* b : freezeButtons) if (b->isMouseOverOrDragging()) return true;
+            return false;
+        };
+
+        /** Reads the session again: four times a second while the window is open (and from self-test group 209). */
         void refresh()
         {
             const auto b = power::buffersFor (engine, props);
@@ -160,16 +170,28 @@ namespace tonkori::ui
                     if (auto* p = power::heaviest (*t)) r.heaviest = p->getName() + (r.frozen ? juce::String() : "  " + power::percent (power::cpuOf (*p)));
                     next.push_back (r);
                 }
-            std::stable_sort (next.begin(), next.end(), [] (const Row& a, const Row& b) { return a.cpu > b.cpu; });
+            // The heaviest first. While the pointer is on a Freeze button the rows keep their places, so the one you press is
+            // the one you read; a track that has come since goes to the end.
+            const auto placeBefore = [this] (const Row& r)
+            {
+                for (size_t i = 0; i < rows.size(); ++i) if (rows[i].id == r.id) return i;
+                return rows.size();
+            };
+            if (pointerOnButton()) std::stable_sort (next.begin(), next.end(), [&] (const Row& a, const Row& b) { return placeBefore (a) < placeBefore (b); });
+            else                   std::stable_sort (next.begin(), next.end(), [] (const Row& a, const Row& b) { return a.cpu > b.cpu; });
 
             bool sameTracks = next.size() == rows.size();
             for (size_t i = 0; sameTracks && i < next.size(); ++i) sameTracks = next[i].id == rows[i].id;
             rows = std::move (next);
             if (! sameTracks)
             {
-                freezeButtons.clear();
+                // each track keeps its own button wherever its row goes: a click on its way to one is never lost
+                std::vector<std::unique_ptr<juce::TextButton>> had;
+                while (! freezeButtons.isEmpty()) had.emplace_back (freezeButtons.removeAndReturn (freezeButtons.size() - 1));
                 for (auto& r : rows)
                 {
+                    const auto mine = std::find_if (had.begin(), had.end(), [&r] (const auto& h) { return h != nullptr && h->getProperties()["track"].toString() == r.id.toString(); });
+                    if (mine != had.end()) { freezeButtons.add (mine->release()); continue; }
                     auto* b = freezeButtons.add (new juce::TextButton());
                     b->setWantsKeyboardFocus (false);
                     b->setComponentID ("power.freeze");
