@@ -45,6 +45,8 @@ It looks before it answers. Every answer names the pages it rests on, and what n
   (song texts, for Boléro); an answer that named none of its pages passed as checked, and it is marked as from memory now; a score that gives a signature and no mode was called major, and an analysis's "d:"
   was not read as D minor; a solo was found without its notes; and where the library has nothing, it filled the gap with invented names and dates, which it is now told not to do.
 - A shelf that could not be read passed for one that has nothing on the question. It is named under the answer now, with the reason, and the model is told too.
+- Asked who played the saxophone on *Baker Street* with no page that says so, it named somebody. A question for a name, a date, a number or a title now gets one sentence that says the library does not have it, and
+  where the encyclopedias are had. How a thing works is still explained, marked "from memory, not checked".
 - The search library stops a program when two words of a question meet in one passage in a certain way (a null pointer in its version 1.4.33). Found by a test here, and avoided.
 
 ## Not as the plan has it

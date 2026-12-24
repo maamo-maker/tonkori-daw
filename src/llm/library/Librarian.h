@@ -44,6 +44,7 @@ namespace tonkori::llm
         juce::String notSearched;                                    // the part of it that the model is told too, when nothing was found
         juce::String language;                                       // the question's: "en", "fr", or empty: another
         juce::String program;                                        // the one it names
+        bool wantsFact = false;                                      // a name, a date, a number, a title; not how a thing works
         bool searched = false;                                       // the shelves were asked
         double planSeconds = 0, searchSeconds = 0;
         /** Asked for a fact, and nothing on the shelves answers it. */

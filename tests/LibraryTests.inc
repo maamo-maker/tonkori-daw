@@ -616,9 +616,9 @@ namespace librarytest
         }
         juce::var body() const { const auto all = r.requests(); return juce::JSON::parse (all[all.size() - 1]); }
     };
-    inline juce::String plan (const char* about, const char* en = "", const char* fr = "", const char* other = "")
+    inline juce::String plan (const char* about, const char* en = "", const char* fr = "", const char* other = "", const char* wants = "explanation")
     {
-        return juce::JSON::toString (ai::object ({ { "about", about }, { "english", juce::String::fromUTF8 (en) }, { "french", juce::String::fromUTF8 (fr) }, { "other", juce::String::fromUTF8 (other) } }), true);
+        return juce::JSON::toString (ai::object ({ { "about", about }, { "wants", wants }, { "english", juce::String::fromUTF8 (en) }, { "french", juce::String::fromUTF8 (fr) }, { "other", juce::String::fromUTF8 (other) } }), true);
     }
     inline juce::var said8 (const char* t) { return llmtest::words ({ juce::String::fromUTF8 (t) }); }
     inline juce::String marked (const llm::Local::Outcome& o) { juce::StringArray m; for (auto& x : o.marks) m.add (juce::String::fromUTF8 (x.text.c_str())); return m.joinIntoString ("; "); }
@@ -660,7 +660,7 @@ namespace librarytest
             check (d.asked().contains ("Answer in French.") && d.asked().contains (juce::String::fromUTF8 ("créée le 22 novembre 1928")) && marked (o).isEmpty() && o.looked.language == "fr", how + "a French question: the French page, and an answer asked for in French (" + marked (o) + ")");
 
             o = t->ask ("How many penguins are there in the Antarctic?");
-            check (o.looked.nothingFound() && d.asked().contains ("nothing in it answers this") && ! d.asked().contains ("<library>") && o.notChecked(), how + "nothing found for a question of fact: it is told to say so, and the answer is marked (" + given (o) + ")");
+            check (o.looked.nothingFound() && d.asked().contains ("has nothing on this") && ! d.asked().contains ("<library>") && o.notChecked(), how + "nothing found for a question of fact: it is told to say so, and the answer is marked (" + given (o) + ")");
 
             o = t->ask ("What do orders say about kazoos?");
             const auto trap = d.asked();
@@ -884,12 +884,23 @@ namespace librarytest
         // what the model is told: the answer itself, the number where it belongs, and no name out of its head when the pages have none
         {
             llm::Looked l; l.searched = true; l.language = "en";
-            const auto nothing = L::withQuestion (l, "Who engineered Quarry Lights?");
+            const auto nothing = L::withQuestion (l, "How does a ribbon microphone work?");
+            check (nothing.contains ("nothing on this") && nothing.contains ("\"From memory:\"") && nothing.contains ("no name, date or number"), "Real answers: how a thing works, and the library has nothing: it says so and explains, marked, without names or dates");
+            // "It was the 30th of December 1928, with the Orchestre Lamoureux"; "Eddie Jobson": told not to, among other things, it did
+            l.wantsFact = true;
+            const auto fact = L::withQuestion (l, "Who played the saxophone on Baker Street?");
+            check (fact.contains ("nothing on this") && fact.contains ("and nothing else") && ! fact.contains ("From memory") && ! fact.contains ("what you know"), "Real answers: a name or a date the library does not have: one sentence that says so is all that is asked for");
+            l.notSearched = "Encyclopedia, English could not be read: This file is damaged.";
+            const auto unread = L::withQuestion (l, "Who?");
+            check (unread.contains ("could not be read") && unread.contains ("and nothing else") && ! unread.contains ("damaged") && ! unread.contains ("nothing on this"), "and when it could not be read, that; the reason is Tonkori's to give, under the answer");
+            l.notSearched = {};
             l.sources.push_back ({}); l.sources[0].number = 1; l.sources[0].text = "x";
             const auto some = L::withQuestion (l, "Who engineered Quarry Lights?");
-            for (auto& s : { nothing, some }) check (s.contains ("a name, a date, a number or a title, stop there") && s.contains ("\"From memory:\""), "Real answers: where the library has nothing, it is told to say so, to stop there when a fact was asked for, and not to fill the gap");
-            l.language = "fr";
-            check (L::withQuestion (l, "Qui ?").contains (juce::String::fromUTF8 ("\"De mémoire :\"")), "and in French it is told so in French words");
+            check (some.contains ("the library has nothing on it, and nothing else"), "and the same when what was found does not answer it");
+            l.wantsFact = false;
+            check (L::withQuestion (l, "How?").contains ("\"From memory:\""), "but an explanation may go on from memory, marked");
+            l.sources.clear(); l.language = "fr";
+            check (L::withQuestion (l, "Comment ?").contains (juce::String::fromUTF8 ("\"De mémoire :\"")), "and in French it is told so in French words");
             check (some.contains ("Do not speak of the passages"), "and to answer the question, not to describe what it was given");
         }
 
@@ -907,6 +918,16 @@ namespace librarytest
             check (d.asked().contains ("1 \"Bass\" -3.5 dB") && d.asked().endsWith ("How loud is the bass?") && ! o.notChecked(), "and one about the session with them; what is answered from them is no guess");
         }
 
+        // a fact that is not there; and where it could have been
+        {
+            Desk d (dir, "real-fact", false);
+            check (d.library->reader.add ("theory", "t", "A theory book", "", { { 0, "Chords", "A triad has three notes, a seventh chord four; the triad is built in thirds." } }).isEmpty(), "Real answers: one small shelf");
+            d.play ({ plan ("music", "Baker Street saxophone player", "", "", "fact") }, { said8 ("The library has nothing on this.") });
+            auto t = d.talk();
+            const auto o = t->ask ("Who played the saxophone on Baker Street?");
+            check (o.looked.wantsFact && d.asked().contains ("and nothing else") && o.looked.notice.contains ("No encyclopedia is on the drive") && o.looked.notice.contains ("Settings > AI > Library"), "Real answers: a fact that no shelf has, and no encyclopedia there: it says where one is had (" + o.looked.notice + ")");
+        }
+
         // the first questions put to the whole encyclopedias found nothing, because every search had been refused; and nobody said so
         {
             Desk d (dir, "real-refused", false);
@@ -916,7 +937,7 @@ namespace librarytest
             auto t = d.talk();
             auto o = t->ask ("Who was Tess Player?");
             check (o.looked.notice.contains ("Encyclopedia, English could not be read: This file is damaged") && ! o.looked.notice.contains ("French could not"), "Real answers: a shelf that cannot be read is named under the answer, with the reason (" + o.looked.notice + ") " + o.problem);
-            check (o.looked.nothingFound() && ! d.asked().contains ("nothing in it answers this") && d.asked().contains ("could not be read"), "and the model is not told that the library has nothing on it");
+            check (o.looked.nothingFound() && ! d.asked().contains ("nothing on this") && d.asked().contains ("could not be read"), "and the model is not told that the library has nothing on it");
             o = t->ask (juce::String::fromUTF8 ("Quand le Boléro a-t-il été créé ?"));
             check (! o.looked.sources.empty() && o.looked.notice.contains ("Encyclopedia, English could not be read"), "and the other shelves answer meanwhile (" + given (o) + ")");
         }
