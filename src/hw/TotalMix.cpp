@@ -1,3 +1,4 @@
+#include "../net/Gate.h"
 #include "TotalMix.h"
 #include "../engine/LatencyProbe.h"
 
@@ -13,6 +14,9 @@ namespace tonkori::rme
     {
         stop();
         settings = s;
+        // a mixer on another machine is a line that leaves this one: asked of the gate, like every other
+        juce::String refused;
+        if (! net::isThisMac (s.host) && ! net::mayUse (net::What::mixer, refused)) { setState (State::unplugged); return false; }
         socket = std::make_unique<juce::DatagramSocket> (false);
         socket->setEnablePortReuse (false);
         if (! socket->bindToPort (s.totalMixOut))
@@ -58,6 +62,7 @@ namespace tonkori::rme
         switch (state)
         {
             case State::off:       return "Not connected.";
+            case State::unplugged: return net::unplugged() ? net::whyNot (net::What::mixer) : juce::String ("Not connected.");
             case State::portBusy:  return "Port " + juce::String (settings.totalMixOut) + " is taken by another program. Choose another outgoing port, here and in TotalMix FX.";
             case State::waiting:   return "Waiting for TotalMix FX (" + ports + ", " + settings.host + ").";
             case State::silent:    return "TotalMix FX stopped answering: closed, or OSC Control turned off.";

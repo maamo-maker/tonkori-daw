@@ -651,7 +651,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
 #include "UndoDepthTests.inc"            // a session keeps 200 undo steps (group 223)
 #include "ManualTests.inc"               // Help > User's Manual: the packed manual and where the app finds it (group 208)
-#include "PowerWindowTests.inc"          // Window > Power keeps a click while its tracks change places (group 209)
+#include "PowerWindowTests.inc"          // Window > Power keeps a click while its tracks change places (group 219)
 #include "ResetTests.inc"                // a processor after the engine's reset plays as one just prepared (group 224)
 #include "ImportTempoTests.inc"          // an imported file follows the tempo only when it says it is a loop (group 225)
 #include "TapHandoverTests.inc"          // a meter tap is never freed while the audio thread is inside it (group 226)
@@ -710,6 +710,17 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
 #include "AiVoiceTests.inc"               // Claude, Phase 4: voice beside typing, heard on this Mac (group 213)
+#include "LlmHelperTests.inc"             // Tonkori LLM, stage 1: the helper program and the transport (group 214)
+#include "LlmLocalTests.inc"              // Tonkori LLM, stage 1: answers in Local, the models, the session first (group 215)
+#include "LlmActTests.inc"                // Tonkori LLM, stage 4: acting with a plan first, calls held to their schemas, a fast first answer (group 217)
+#include "LlmExamTests.inc"               // Tonkori LLM, stage 4: the exam (group 218)
+#include "LlmUpgradeTests.inc"            // and the upgrades (group 218)
+#include "GateTests.inc"                  // Tonkori LLM, stage 2: one gate, Unplugged, downloads that resume (group 216)
+#include "LibraryTests.inc"               // Tonkori LLM, stage 3: the library, and an answer that looks first (group 219)
+#include "LlmAppTests.inc"                // and in the app's own windows: the Assistant, Settings > AI, Licences, the benchmark (group 215)
+#include "LibraryAppTests.inc"            // and in the app's own windows: Window > Tonkori LLM, the Assistant, the Library and Notebook pages (group 219)
+#include "LlmExamAppTests.inc"            // the exam's desk with the Assistant's real tools, its window, the Upgrades page (group 218)
+#include "GateAppTests.inc"               // and in the app's own windows, with the callers that go through it (group 216)
 // Build 52: MusicXML (lane C, group 97)
 #include "MusicXmlTests.inc"
 // Build 57: video (groups 107 to 109)
@@ -726,6 +737,7 @@ int main (int argc, char* argv[])
         juce::StringArray args;
         for (int i = 0; i < argc; ++i) args.add (argv[i]);
         if (args.contains (tonkori::scan::flag)) return tonkori::scan::runChildScan (args);
+        if (args.contains (llmstandin::flag)) return llmstandin::run (args);          // Tonkori LLM's scripted helper (groups 214, 215)
         // a plug-in in its own process: the self-test is its own helper, as the app is
         for (auto& a : args)
             if (a.startsWith ("--" + tonkori::sandbox::uid + ":"))
@@ -808,6 +820,12 @@ int main (int argc, char* argv[])
 
         // TONKORI_ONLY=27,28: run only those groups (quick iteration); the full run does everything.
         const auto only = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("TONKORI_ONLY", {}), ",", {});
+        auto llmHelperGroup = [&]
+        {
+            std::cout << "[214] Tonkori LLM, the helper and the transport: a private socket file and no network port, still loading, a crash, a silence, Stop, tool calls; the engine itself" << std::endl;
+            llmtest::helperTests (dir);
+            llmtest::engineTests (dir);
+        };
         auto fxGroups = [&] (bool all)
         {
             if (all || only.contains ("27"))
@@ -1567,6 +1585,39 @@ int main (int argc, char* argv[])
                 std::cout << "[213] Claude by voice: hold Talk, speak, let go; heard on this Mac by Whisper, only the words leave and only in Advise or Act" << std::endl;
                 aivoice::tests (dir);
             }
+            if (only.contains ("214")) llmHelperGroup();             // (the full run does it first: see there)
+            if (all || only.contains ("215"))
+            {
+                std::cout << "[215] Tonkori LLM answers in Local: any subject, marked when from memory; the folder and the models, a slow drive, the copy, the memory; the session first; Check This Mac" << std::endl;
+                llmtest::localTests (dir);
+                llmtest::appTests (dir);
+            }
+            if (all || only.contains ("217"))
+            {
+                std::cout << "[217] Tonkori LLM acts: a plan first always, one Undo; a call that does not fit is handed back once; eight steps at most; its instructions read once" << std::endl;
+                llmtest::actTests (dir);
+                llmtest::actEngineTests (dir);
+                llmtest::actAppTests (engine, dir);
+            }
+            if (all || only.contains ("218"))
+            {
+                std::cout << "[218] The exam and the upgrades: the paper, the marking, a scripted model that passes and one that fails, two side by side; a newer model beside the old, Go Back" << std::endl;
+                llmtest::examTests (dir);
+                llmtest::upgradeTests (dir);
+                llmtest::examAppTests (engine, dir);
+            }
+            if (all || only.contains ("219"))
+            {
+                std::cout << "[219] Tonkori LLM's library: the reader, the shelves, the owner's own books, the manuals, the notebook, an answer that looks first, its window" << std::endl;
+                librarytest::tests (dir);
+                librarytest::appTests (dir);
+            }
+            if (all || only.contains ("216"))
+            {
+                std::cout << "[216] Unplugged: one gate for every connection that leaves the Mac, the switch, downloads that resume" << std::endl;
+                gatetest::tests (dir);
+                gatetest::appTests (dir);
+            }
         };
         if (! only.isEmpty())
         {
@@ -1581,6 +1632,10 @@ int main (int argc, char* argv[])
             std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;
             return failures == 0 ? 0 : 1;
         }
+
+        // First, while this process is small. By the end the self-test holds nearly 7 GB of the build Mac's 8, and a language
+        // model beside that is a case the app itself declines: the engine took nine times as long there, and went silent.
+        llmHelperGroup();
 
         std::cout << "[1] Null tests (render through track + master at unity)" << std::endl;
         nullTest (engine, dir, 96000.0, 32);

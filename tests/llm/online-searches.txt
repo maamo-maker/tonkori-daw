@@ -1,0 +1,26 @@
+en|Boléro composer premiere
+fr|Boléro compositeur première
+en|history Acadian music Nova Scotia
+fr|histoire musique acadienne Nouvelle-Écosse
+en|bass clarinet lowest written note
+fr|plus basse note écrite clarinette basse
+en|Baker Street saxophone player
+fr|Baker Street saxophone
+en|music film Elevator to the Gallows
+fr|musique film Ascenseur pour l'échafaud
+en|Jaws music composer release date
+fr|compositeur musique Jaws date de sortie
+en|Neumann U 47 U 67 difference
+fr|Neumann U 47 U 67 différence
+en|Satie Vexations instructions
+fr|Vexations Satie instructions
+en|Baie Sainte-Marie Acadian settlement
+fr|peuplement Acadien Baie Sainte-Marie
+en|phantom power voltage
+fr|tension d'alimentation fantôme
+en|Quarry Lights Molten Herons engineer
+fr|Quarry Lights Molten Herons ingénieur
+en|population Markdale Ontario
+fr|population Markdale Ontario
+en|stopped horn
+fr|cor bouché

@@ -3,8 +3,8 @@
 Build 81 is Build 80 with what was merged after Build 80's notes: the fixes for the two data races of Tonkori's own
 that the thread sanitizer found (pull request #98), and the user's manual in the Help menu with the 27 faults found
 while making it (#83, #89, #96). The owner named it, 25 Dec: "Build 81 do it". The same day he
-merged Claude in the DAW (phases 1 to 4), the delay presets, the robots' fixes for main and the Tonkori LLM's plan (#58,
-#60, #71, #84).
+merged Claude in the Assistant (phases 1 to 4), Tonkori LLM (stages 1 to 4) with its plan, the delay presets and the
+robots' fixes for main (#58, #60, #71, #84, #97).
 
 Build 80's sanitizer run (checks-macos, run 8) let the thread sanitizer finish on macOS 15 at its fifth try: 77
 reports, 12 distinct data races. Two are Tonkori's and are fixed here. The rest are scalar reads inside Tracktion
@@ -43,24 +43,36 @@ Each is described in full, with its proof, in docs/RELEASE-NOTES-MANUAL.md (#83,
 | Window > Power: a click on Freeze or Unfreeze could be lost while the window re-sorted its tracks | Fixed | Group 209, failing first; found by the menus robot |
 | Springtide: the longest spring's length and time were cut at the tank's end | Fixed | Group 207 |
 
-## Pull requests #58, #60, #71, #84, merged 25 Dec
+## Pull requests #71 and #97: Claude in the Assistant, and Tonkori LLM
+
+#71 brought #63, #69 and #70 with it, and #97 brought #91, #92 and #93. In runs of Build 81 made before #97 was merged,
+Settings has no AI tab. Each part is described in full, with what is deferred, in its own notes, named here.
+
+| Item | Status | Proof |
+| --- | --- | --- |
+| Tonkori LLM answers in the Assistant's Local, on your Mac, about the session and any subject. Its models are downloaded in Settings > AI > Models, to the folder you choose (docs/RELEASE-NOTES-TONKORI-LLM.md) | Built | Groups 214 and 215; the engine's own run on macOS 15 and 26 |
+| Unplugged: one switch, and nothing in Tonkori leaves the Mac (docs/RELEASE-NOTES-UNPLUGGED.md) | Built | Group 216; a test that reads the source for connections opened anywhere else |
+| The library: twelve shelves, your own books, the makers' manuals and a notebook, looked in before it answers, with the pages named under the answer; Window > Tonkori LLM (docs/RELEASE-NOTES-LIBRARY.md) | Built | Group 219 |
+| It changes the session, always with a plan first and one Undo; an exam for your own Mac; a newer model tried beside the old one (docs/RELEASE-NOTES-TONKORI-LLM-ACTS.md) | Built | Groups 217 and 218. What each model can be trusted with is said by the exam on your Mac, not yet sat |
+| Claude in the Assistant: more tools, answers as they are written, a daily cap, conversations kept with the session, and Talk (docs/RELEASE-NOTES-CLAUDE-REACH.md, -FOLLOW, -WHERE, -VOICE) | Built | Groups 210 to 213 |
+
+## Pull requests #58, #60, #84, merged 25 Dec
 
 Each is described in full, with its proof, deferrals and licences, in its own notes.
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Claude in the DAW, phases 1 to 4 (#71, which carries #63, #69 and #70), all in Window > Assistant: 13 new tools, with a plan first, one Undo step for each change and removals always asked; answers that stream, waiting when Claude is busy, and a US$5 daily cap; the conversation kept beside each session, and Ask Claude about a track, a plug-in or a clip, or Window > Ask Claude (Cmd Shift A) for what is selected; hold Talk to speak, turned into words on this Mac, with only the words sent and only in Advise or Act | Built | docs/RELEASE-NOTES-CLAUDE-REACH.md, -FOLLOW.md, -WHERE.md, -VOICE.md |
 | Delay presets: Delay 35, Echo 33, Flanger 24, each measured as its description says; the Delay's all-pass mode no longer dulls the top (8.3 dB off flat at 18 kHz before) | Built, Fixed | docs/RELEASE-NOTES-DELAY-PRESETS.md (group 116) |
 | The robots on main: group 79's memory check and the chaos robot no longer fail or hide results by chance on the build Mac | Fixed | docs/RELEASE-NOTES-ROBOTS.md |
 | The Tonkori LLM's map and build prompt | Built (a plan, no code) | docs/PLAN-TONKORI-LLM.md |
 
 ## Deferred, as before
 
-- The manual is edition 3, written for Build 80: nothing it describes changed in Build 81.
+- The manual is edition 3, written for Build 80: nothing it describes changed in Build 81, and #97
+  brought its own sections and menu entries.
 - Pictures of the Mac's own file choosers and title bars (the manual's photographer runs on Linux).
-- From #58 to #84, each lane's own deferrals, as its notes list them (for example: Chase LTC failing some runs; Claude's
-  answers read aloud).
-- The manual does not yet describe Claude in the DAW's phases or the new delay presets.
+- Each of #58, #60, #71, #84 and #97 lists its own deferrals in its notes (for example: Chase LTC failing some runs;
+  Claude's answers read aloud).
 
 ## Sources and licences
 
@@ -70,4 +82,8 @@ Each is described in full, with its proof, deferrals and licences, in its own no
   Instrument Sans and Geist Mono (SIL Open Font License) are the faces the app already bundles.
 - Talk uses Whisper (MIT) through whisper.cpp (MIT), already in the app for Speech-to-Text. #58, #60, #71 and #84
   add no dependency and no engine patch.
+- New with Tonkori LLM (#97), in two helper programs of their own: llama.cpp b13642 (MIT); libzim 9.9.1
+  (GPL-2.0-or-later), Xapian 1.4.33 (GPL-2.0-or-later), ICU 78.3 (Unicode-3.0), Zstandard 1.5.7 (BSD-3-Clause) and
+  liblzma 5.8.4 (0BSD). The models and the library are not in the app: you download them, each named with its licence
+  under Help > Licences.
 - Nothing about the project's licence or its non-commercial status changes.

@@ -1,4 +1,5 @@
 #include "AiCore.h"
+#include "../net/Gate.h"
 
 #if JUCE_MAC
 namespace tonkori::platform
@@ -19,11 +20,12 @@ namespace tonkori::ai
             juce::String headers;
             for (auto& k : rq.headers.getAllKeys()) headers << k << ": " << rq.headers[k] << "\r\n";
             int status = 0;
-            auto stream = juce::URL (rq.url).withPOSTData (rq.body)
-                              .createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
-                                                      .withExtraHeaders (headers).withConnectionTimeoutMs (30000).withStatusCode (&status).withHttpRequestCmd ("POST")
-                                                      .withResponseHeaders (&rs.headers));
-            if (stream == nullptr) { rs.networkError = "no connection"; return rs; }
+            juce::String refused;
+            auto stream = net::open (net::What::claude, juce::URL (rq.url).withPOSTData (rq.body),
+                                     juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
+                                         .withExtraHeaders (headers).withConnectionTimeoutMs (30000).withStatusCode (&status).withHttpRequestCmd ("POST")
+                                         .withResponseHeaders (&rs.headers), refused);
+            if (stream == nullptr) { rs.networkError = refused.isNotEmpty() ? refused : juce::String ("no connection"); return rs; }
             juce::MemoryOutputStream out;
             char buffer[8192];
             while (! stream->isExhausted())

@@ -1,5 +1,6 @@
 #include <map>
 #include "MainComponent.h"
+#include "MainLlmParts.h"
 #include "stems/SeparateStems.h"
 #include "ui/TemplateChooser.h"
 #include "stems/ModelDownload.h"
@@ -344,6 +345,14 @@ namespace
             { Cmd::assistantWindow,    "Assistant...",            "Window", {} },
             { Cmd::askClaude,          "Ask Claude...",           "Window", { KP ('a', cmdKey | shiftKey, 0) } },
             { Cmd::talkToClaude,       "Talk to Claude",          "Window", { KP (KP::spaceKey, altKey, 0) } },
+            { Cmd::llmCheckThisMac,    "Check This Mac...",       "Help", {} },
+            { Cmd::llmExam,            "Run the Exam...",         "Help", {} },
+            { Cmd::llmUpgrades,        "Tonkori LLM Upgrades...", "Help", {} },
+            { Cmd::llmSettings,        "Tonkori LLM Settings...", "Help", {} },
+            { Cmd::licences,           "Licences...",             "Help", {} },
+            { Cmd::llmWindow,          "Tonkori LLM...",          "Window", {} },
+            { Cmd::llmLibrary,         "Tonkori LLM Library...",  "Help", {} },
+            { Cmd::llmNotebook,        "Tonkori LLM Notebook...", "Help", {} },
             { Cmd::removeSilence,      "Remove Silence...",       "Clip", {} },
             { Cmd::automationFollowsClips, "Automation Moves with Clips", "Transport", {} },
             { Cmd::envelopesOnClips,   "Envelopes on Clips",      "Transport", {} },
@@ -497,6 +506,7 @@ MainComponent::MainComponent()
     juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
     juce::Typeface::clearTypefaceCache();                          // the bundled faces from now on
     applyReadingPrefs();                                           // text size, interface zoom, material
+    tonkori::net::loadSwitch (props());                            // Unplugged stays on across launches: known before anything could go out
     tonkori::ui::themes::apply (getTheme(), lookAndFeel);
     tonkori::automation::followsClips() = props().getBoolValue ("tkAutomationFollowsClips", true);
     tonkori::automation::onClips() = props().getBoolValue ("tkEnvelopesOnClips", true);
@@ -602,6 +612,8 @@ MainComponent::MainComponent()
     };
     if (props().getBoolValue ("tkBgRecOn", false))
         juce::Timer::callAfterDelay (1500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->setBackgroundRecording (true); });
+    if (! tonkori::testing::robotActive())                         // once a month, and only when Tonkori LLM is in use: is there a newer model? (never with Unplugged on)
+        juce::Timer::callAfterDelay (90000, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->lookForNewerModels(); });
     if (! tonkori::testing::robotActive())
         juce::Timer::callAfterDelay (2500, [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->checkForNewPlugins(); });
     else
@@ -754,6 +766,7 @@ MainComponent::~MainComponent()
     powerWindow = nullptr;
     performanceWindow = nullptr;            // it reads the session's tracks
     assistantWindow = nullptr;              // its tools reach into the session
+    closeLlm();                             // and Tonkori LLM's helper with it
     saveWatch = nullptr;                    // it listens to the session too
     takeAbsorber = nullptr;                 // it listens to the session's transport
     edit = nullptr;
@@ -1463,6 +1476,7 @@ bool MainComponent::saveSessionAsFile (const juce::File& f)
     }
     savePoint.noteSaved (*edit);                                   // the copy is the session now, saved: Save greys
     tonkori::ai::carryConversation (current, f);                   // and its conversation with Claude goes with it
+    if (const auto was = tonkori::llm::Local::conversationFileFor (current); was.existsAsFile()) was.copyFileTo (tonkori::llm::Local::conversationFileFor (f));     // and Tonkori LLM's
     updateWindowTitle();
     tonkori::platform::showFileExtension (f.getFullPathName().toStdString());
     noteRecentSession (f);
@@ -3825,6 +3839,13 @@ void MainComponent::showAssistantWindow()
         host.devices = [this] { return &engine.getDeviceManager().deviceManager; };
         host.speechModel = [this] { return &speechModelChosen(); };
         host.speechLanguage = [this] { return props().getValue ("tkWhisperLanguage", "auto"); };
+        // Local: Tonkori LLM answers, on this Mac; its conversation is kept beside the session in a file of its own
+        host.llm = getLlm();
+        host.sessionOpen = [this] { return edit != nullptr; };
+        host.localConversationFile = [this] { return edit != nullptr ? tonkori::llm::Local::conversationFileFor (tonkori::session::editFile (*edit)) : juce::File(); };
+        host.setUpLocal = [this] { showAiSettings(); };
+        host.library = getLibrary();
+        host.openSource = [this] (const tonkori::llm::Source& s) { showLibraryPage (s); };
         assistantWindow = std::make_unique<ToolWindow> ("Assistant", new tonkori::ui::AssistantPanel (props(), host), true, commandManager.getKeyMappings());
     }
     assistantWindow->setVisible (true);
@@ -7322,6 +7343,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::powerWindow:     info.setTicked (powerWindow != nullptr && powerWindow->isVisible()); break;
         case Cmd::performanceWindow: info.setTicked (performanceWindow != nullptr && performanceWindow->isVisible()); break;
         case Cmd::assistantWindow: info.setTicked (assistantWindow != nullptr && assistantWindow->isVisible()); break;
+        case Cmd::llmWindow:       info.setTicked (llmMainWindow != nullptr && llmMainWindow->isVisible()); break;
         case Cmd::textSmaller:     info.setActive (getTextSizeStep() > 0); break;
         case Cmd::toggleInspector: info.setTicked (view->showInspector); break;
         case Cmd::toggleAutoFade:  info.setTicked (fades::isAutoFadeOn (*edit)); break;
@@ -7549,6 +7571,14 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::usersManual:     openUsersManual(); break;
         case Cmd::assistantWindow: showAssistantWindow(); break;
         case Cmd::askClaude: askClaudeAbout (aboutSelection()); break;
+        case Cmd::llmCheckThisMac: showLlmCheck(); break;
+        case Cmd::llmExam:         showExam(); break;
+        case Cmd::llmUpgrades:     showAiSettings (tonkori::ui::LlmSettings::upgrades); break;
+        case Cmd::llmSettings:     showAiSettings(); break;
+        case Cmd::llmWindow:       showLlmWindow(); break;
+        case Cmd::llmLibrary:      showAiSettings (tonkori::ui::LlmSettings::library); break;
+        case Cmd::llmNotebook:     showAiSettings (tonkori::ui::LlmSettings::notebook); break;
+        case Cmd::licences:        showLicences(); break;
         case Cmd::talkToClaude: talkToClaude (info.invocationMethod == juce::ApplicationCommandTarget::InvocationInfo::fromKeyPress, info.isKeyDown); break;
         case Cmd::removeSilence:   removeSilence(); break;
         case Cmd::automationFollowsClips:
@@ -7942,8 +7972,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             if (abletonLinkSync != nullptr)
             {
                 const bool on = ! abletonLinkSync->isEnabled();
-                abletonLinkSync->setEnabled (on);
-                statusBar.flashMessage (on ? "Ableton Link on: this session joins any Link app on the network for tempo, beat phase and start and stop"
+                const auto refused = abletonLinkSync->setEnabled (on);
+                statusBar.flashMessage (refused.isNotEmpty() ? refused : on ? "Ableton Link on: this session joins any Link app on the network for tempo, beat phase and start and stop"
                                            : "Ableton Link off: the network no longer changes this session");
                 menuItemsChanged();
             }
@@ -8389,7 +8419,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 9:   // Window
             add (m, { Cmd::toggleInspector, Cmd::toggleMixer, Cmd::dockMixer, Cmd::classicConsole });
             addDeskViewMenu (m);
-            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::performanceWindow, Cmd::assistantWindow, Cmd::askClaude, Cmd::talkToClaude }); m.addSeparator();
+            add (m, { Cmd::transportWindow, Cmd::totalMixWindow, Cmd::captureSpace, Cmd::powerWindow, Cmd::performanceWindow, Cmd::assistantWindow, Cmd::askClaude, Cmd::talkToClaude, Cmd::llmWindow }); m.addSeparator();
             add (m, { Cmd::listenMode }); m.addSeparator();
             addWindowConfigMenu (m); m.addSeparator();
             {
@@ -8408,12 +8438,12 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
         case 10:  // Help
         {
             add (m, { Cmd::usersManual });
-            m.addItem ("Shortcut Booklet (PDF, printable)", []
+            m.addItem ("Shortcut Booklet (PDF, printable)", [this]
             {
                 const auto pdf = juce::File::getSpecialLocation (juce::File::currentApplicationFile)
                                      .getChildFile ("Contents/Resources/Tonkori Shortcut Booklet.pdf");
                 if (pdf.existsAsFile()) pdf.startAsProcess();
-                else juce::URL ("https://github.com/maamo-maker/tonkori-daw/releases/latest").launchInDefaultBrowser();
+                else browse ("https://github.com/maamo-maker/tonkori-daw/releases/latest");
             });
             add (m, { Cmd::shortcutSettings });
             juce::PopupMenu sets;
@@ -8422,11 +8452,20 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                               [this, i] { applyKeyProfile ((tonkori::keys::Profile) i, true); statusBar.flashMessage ("Shortcuts: " + tonkori::keys::profileNames()[i]); });
             m.addSubMenu ("Shortcut Set", sets);
             m.addSeparator();
-            m.addItem ("Tonkori DAW on GitHub (releases, notes)", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/releases").launchInDefaultBrowser(); });
-            m.addItem ("Feature Map", [] { juce::URL ("https://github.com/maamo-maker/tonkori-daw/blob/main/docs/FEATURE-MAP.md").launchInDefaultBrowser(); });
+            const bool online = ! tonkori::net::unplugged();                 // Unplugged: the web pages are there, greyed, and say why
+            const juce::String off = online ? "" : "  (Unplugged is on)";
+            m.addItem ("Tonkori DAW on GitHub (releases, notes)" + off, online, false, [this] { browse ("https://github.com/maamo-maker/tonkori-daw/releases"); });
+            m.addItem ("Feature Map" + off, online, false, [this] { browse ("https://github.com/maamo-maker/tonkori-daw/blob/main/docs/FEATURE-MAP.md"); });
             m.addItem ("Tonkori Immersive Load Test...", [this] { showImmersiveLoadTest(); });
             m.addItem ("Benchmark...", [this] { showBenchmark(); });
             m.addItem ("New Stress Session (128 Tracks)", [this] { newStressSession(); });
+            m.addSeparator();
+            {
+                juce::PopupMenu own;
+                add (own, { Cmd::llmLibrary, Cmd::llmNotebook, Cmd::llmExam, Cmd::llmUpgrades, Cmd::llmCheckThisMac, Cmd::llmSettings });
+                m.addSubMenu ("Tonkori LLM", own);
+            }
+            add (m, { Cmd::licences });
             m.addSeparator();
            #if ! JUCE_MAC
             add (m, { Cmd::aboutTonkori });          // on a Mac it is the first item of the Tonkori DAW menu
@@ -8449,6 +8488,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainMidiControl.inc"
 #include "MainImmersiveStems.inc"
 #include "MainSpeech.inc"
+#include "MainLlm.inc"
 #include "MainWindowConfigs.inc"
 #include "MainDesk.inc"
 #include "MainImmersive.inc"

@@ -16,3 +16,13 @@ eigen https://gitlab.com/libeigen/eigen/-/archive/dd8c71e62852b2fe429edb6682ac91
 link https://github.com/Ableton/link.git 5ba907ae027a8c2ec8824463e37296dcefc5e9be
 asio https://github.com/chriskohlhoff/asio.git 8806a6803cde7054c3049d3666d3ec36786568c5
 libmysofa https://github.com/hoene/libmysofa.git 648eed03472e6720a1ea45d1a1f86c4efb569ff9
+# Tonkori LLM's engine: llama.cpp (MIT) at its tag b13642, built apart from the app by scripts/build-llm-helper.sh
+llama_cpp https://github.com/ggml-org/llama.cpp.git b580dc116e822c85138c7dfcfc396ec60645cb23
+# Tonkori Library's reader (GPL-2.0-or-later, as the app is distributed): libzim with its search library Xapian (GPL-2.0-or-later),
+# and what the two need: ICU (Unicode-3.0), zstd (BSD-3-Clause), liblzma (0BSD). Built apart from the app by scripts/build-library-helper.sh
+libzim https://codeload.github.com/openzim/libzim/tar.gz/refs/tags/9.9.1 sha256:e93e04278e0816bfc0e3c88575a1ec226d8e85f14b338fb12d3558f2b07a2f2d
+xapian_core https://oligarchy.co.uk/xapian/1.4.33/xapian-core-1.4.33.tar.xz sha256:615d97f14a598e415047b1337eae9cacaeed4a7601a8d20663b514e01a0ae119
+icu https://github.com/unicode-org/icu/releases/download/release-78.3/icu4c-78.3-sources.tgz sha256:3a2e7a47604ba702f345878308e6fefeca612ee895cf4a5f222e7955fabfe0c0
+icu_data https://github.com/unicode-org/icu/releases/download/release-78.3/icu4c-78.3-data.zip sha256:9d8b3899096aeb83e4e21ef8a40fec9e03b28db18c48452efac882ce25a91e27
+zstd https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz sha256:eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
+xz https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.xz sha256:4ce24038fd4221e0d13bc1a2de7a4db56e90b92b3bf75321f6c14be73f65de4b

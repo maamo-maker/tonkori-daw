@@ -46,7 +46,7 @@ void MainComponent::openUsersManual()
     if (manual.existsAsFile() && manual.startAsProcess())
         statusBar.flashMessage ("The User's Manual is opening in your browser");
     else
-        juce::URL (tonkori::help::manualOnline).launchInDefaultBrowser();
+        browse (tonkori::help::manualOnline);                  // through the one gate
 }
 
 void MainComponent::showBenchmark()
@@ -55,6 +55,11 @@ void MainComponent::showBenchmark()
     {
         tonkori::ui::BenchmarkPanel::Host host;
         host.stopOpenSession = [this] { if (edit != nullptr && edit->getTransport().isPlaying()) edit->getTransport().stop (false, false); };
+        // and once more with Tonkori LLM answering beside it, when it is set up here
+        host.llmThere = [this] { return getLlm()->seen().setUp; };
+        host.llmStart = [this] { startLlmTalker(); };
+        host.llmStop = [this] { stopLlmTalker(); };
+        host.llmNow = [this] { return llmTalkerNow(); };
         benchmarkWindow = std::make_unique<ToolWindow> ("Benchmark", new tonkori::ui::BenchmarkPanel (engine, host), true, commandManager.getKeyMappings());
     }
     benchmarkWindow->setVisible (true);

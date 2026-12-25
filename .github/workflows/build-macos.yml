@@ -68,6 +68,30 @@ jobs:
           key: macos-arm64-release
           max-size: 2G
 
+      - name: Tonkori LLM's helper, from its cache when nothing it is made of changed
+        uses: actions/cache@v4
+        with:
+          path: |
+            llm-helper/Tonkori LLM
+            llm-helper/licences
+            llm-helper/.stamp
+          key: llm-helper-${{ hashFiles('deps.lock', 'scripts/build-llm-helper.sh', 'src/llm/helper/*') }}
+
+      - name: Build Tonkori LLM's helper (its engine at the pinned commit; a program of its own)
+        run: bash scripts/build-llm-helper.sh
+
+      - name: Tonkori LLM's library reader, from its cache when nothing it is made of changed
+        uses: actions/cache@v4
+        with:
+          path: |
+            library-helper/Tonkori Library
+            library-helper/licences
+            library-helper/.stamp
+          key: library-helper-${{ hashFiles('deps.lock', 'scripts/build-library-helper.sh', 'src/llm/library/helper/*', 'src/llm/library/PlainText.h') }}
+
+      - name: Build the library's reader (at the pinned versions; a program of its own)
+        run: bash scripts/build-library-helper.sh
+
       - name: Build number (the build this commit's release notes are for, with the run number beside it)
         id: num
         run: |
@@ -117,6 +141,16 @@ jobs:
         continue-on-error: true
         run: bash scripts/fetch-models.sh speech
 
+      - name: Tonkori LLM's test model (the smallest there is, for the plumbing and not its answers; cached)
+        uses: actions/cache@v4
+        with:
+          path: ~/tonkori-llm
+          key: llm-ci-bd258782
+
+      - name: Fetch the test model if it is not cached (its SHA-256 as resources/llm/models.json has it)
+        # without it group 214 is a failure in any case: said here, half an hour earlier
+        run: bash scripts/fetch-models.sh llm
+
       - name: Engine self-test (audio, editing, loudness, latency, video, Tonkori Notes)
         env:
           TONKORI_REQUIRE_NOTES_PLUGIN: "1"
@@ -125,6 +159,8 @@ jobs:
           export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models"
           # Speech-to-Text (group 93): Whisper tiny.en on the CPU and on Core ML; missing, it is a failure
           export TONKORI_WHISPER_MODELS="$HOME/tonkori-whisper" TONKORI_REQUIRE_WHISPER=1
+          # Tonkori LLM (group 214): the helper built above and its test model; either missing, it is a failure
+          export TONKORI_LLM_MODEL="$HOME/tonkori-llm/Qwen3.5-0.8B-Q4_K_M.gguf" TONKORI_REQUIRE_LLM=1
           T=$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)
           # drop the engine's device chatter, never a test's own line (those start with spaces or "[")
           "$T" 2>&1 | grep -vE "^(MIDI|Audio|Rebuilding|Wave |Default Wave|Settings file|Creating Default|Cleaning up)" | tee selftest.txt
@@ -171,8 +207,23 @@ jobs:
           mkdir -p "$APP/Contents/Resources/Plug-Ins/VST3" "$APP/Contents/Resources/Plug-Ins/Components"
           cp -R ~/Library/Audio/Plug-Ins/VST3/"Tonkori Notes.vst3" "$APP/Contents/Resources/Plug-Ins/VST3/"
           cp -R ~/Library/Audio/Plug-Ins/Components/"Tonkori Notes.component" "$APP/Contents/Resources/Plug-Ins/Components/"
+          # Tonkori LLM's helper, signed on its own before the app around it, and the licences that travel with it
+          mkdir -p "$APP/Contents/Helpers" "$APP/Contents/Resources/Licences"
+          cp "llm-helper/Tonkori LLM" "$APP/Contents/Helpers/Tonkori LLM"
+          cp llm-helper/licences/* "$APP/Contents/Resources/Licences/"
+          codesign --force --sign - --identifier studio.tonkori.daw.llm "$APP/Contents/Helpers/Tonkori LLM"
+          # the reader of its library, the same way; and Tonkori's own shelf: the user's manual and the release notes
+          cp "library-helper/Tonkori Library" "$APP/Contents/Helpers/Tonkori Library"
+          cp library-helper/licences/* "$APP/Contents/Resources/Licences/"
+          mkdir -p "$APP/Contents/Resources/library"
+          python3 scripts/manual-for-library.py docs/manual manual-as-words      # keys, ranges, defaults and presets written out
+          "library-helper/Tonkori Library" --make-index "$APP/Contents/Resources/library/tonkori" manual-as-words/*.md docs/RELEASE-NOTES-*.md
+          codesign --force --sign - --identifier studio.tonkori.daw.library "$APP/Contents/Helpers/Tonkori Library"
           codesign --force --deep --sign - "$APP"
           codesign --verify --verbose "$APP"
+          codesign --verify --verbose "$APP/Contents/Helpers/Tonkori LLM"
+          codesign --verify --verbose "$APP/Contents/Helpers/Tonkori Library"
+          ls -la "$APP/Contents/Helpers"; vtool -show-build "$APP/Contents/Helpers/Tonkori LLM" | grep -E "minos|sdk"
           /usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist" || true
           lipo -info "$APP/Contents/MacOS/Tonkori DAW"
           VERSION=$(grep -m1 "project(TonkoriDAW VERSION" CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
@@ -225,6 +276,9 @@ jobs:
           } | sed "s/COMMIT_SHA/${{ github.sha }}/" > release-body.md
           head -5 release-body.md
 
+      - name: The list of models that were tried, published with the release (Settings > AI > Upgrades looks there)
+        run: cp resources/llm/catalog.json catalog.json
+
       - name: This build's files, for the release job (main only)
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v4
@@ -239,6 +293,7 @@ jobs:
             Tonkori-DAW-Shortcuts.pdf
             selftest.txt
             release-body.md
+            catalog.json
           retention-days: 1
 
   robots:
@@ -275,6 +330,16 @@ jobs:
       - name: Fetch the speech model if it is not cached (its SHA-1 as whisper.cpp publishes it)
         continue-on-error: true
         run: bash scripts/fetch-models.sh speech
+
+      - name: Tonkori LLM's test model (the smallest there is, for the plumbing and not its answers; cached)
+        uses: actions/cache@v4
+        with:
+          path: ~/tonkori-llm
+          key: llm-ci-bd258782
+
+      - name: Fetch the test model if it is not cached (its SHA-256 as resources/llm/models.json has it)
+        continue-on-error: true
+        run: bash scripts/fetch-models.sh llm
 
       - name: The files the robots read from the source tree (whisper.cpp's JFK sample, LibAAF's test AAFs)
         # this job has no libs/: without these the speech steps found no transcript and the AAF imports had nothing to
@@ -355,10 +420,18 @@ jobs:
           # Separate Stems with the 4-stem model, and the right-click menus
           export TONKORI_DEMUCS_MODELS="$HOME/tonkori-models"
           export TONKORI_WHISPER_MODELS="$HOME/tonkori-whisper"
+          export TONKORI_LLM_MODELS="$HOME/tonkori-llm"             # Tonkori LLM beside the benchmark (speed), and in the Assistant (llm)
           run_robot midi 900 --robot midi dir="$RUNNER_TEMP/robot-midi"; MI=$?
           # the smoothness pass: the 128-track stress session made, played and measured; Help > Benchmark, a short run
           mkdir -p "$RUNNER_TEMP/robot-speed"
           run_robot speed 600 --robot speed dir="$RUNNER_TEMP/robot-speed"; SPD=$?
+          # Tonkori LLM: an answer in Local from the helper inside this app, Settings > AI, Check This Mac, Licences
+          mkdir -p "$RUNNER_TEMP/robot-llm"
+          run_robot llm 1100 --robot llm dir="$RUNNER_TEMP/robot-llm"; LLM=$?
+          cp "$RUNNER_TEMP"/robot-llm/*.png robot-shots/ 2>/dev/null || true
+          # the LTC step after this one failed twice on late sound card blocks (stages 2 and 4, 24 Dec) and not before: is
+          # anything of Tonkori's still running here, and what takes the processor?
+          { echo "-- of Tonkori's still running after it:"; pgrep -fl "Tonkori" || echo "nothing"; echo "-- what takes the processor:"; top -l 2 -n 6 -o cpu -stats pid,command,cpu | tail -7; } > "$RUNNER_TEMP/robot-llm/after.txt" 2>&1
           unset TONKORI_DEMUCS_MODELS
           # macOS's allocator fills freed memory with 0x55: a use of freed memory then crashes
           # (and is reported) instead of passing by luck
@@ -398,13 +471,16 @@ jobs:
             tail -60 ~/Library/Logs/"Tonkori DAW"/"plug-in helpers.txt" 2>/dev/null || echo "(no log)"
             echo; echo "== The smoothness pass: the stress session and the benchmark (exit $SPD)"
             cat "$RUNNER_TEMP/robot-speed/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-speed/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-speed.log"; }
+            echo; echo "== Tonkori LLM in the app (exit $LLM)"
+            cat "$RUNNER_TEMP/robot-llm/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-llm/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-llm.log"; }
+            cat "$RUNNER_TEMP/robot-llm/after.txt" 2>/dev/null || true
             echo; echo "== File menu with freed memory scribbled (exit $SC)"
             cat "$RUNNER_TEMP/robot-scribble/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-scribble/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-scribble.log"; }
             for f in ~/Library/Logs/"Tonkori DAW"/crash*.txt ~/Library/Logs/"Tonkori DAW"/freeze*.txt ~/Library/Logs/"Tonkori DAW"/stall*.txt; do [ -f "$f" ] && { echo; echo "== $f"; cat "$f"; }; done
             true                                                  # no crash logs is the good case (set -e)
           } > robot.txt 2>&1
           cat robot.txt                                         # every robot's report (a pull request has no release to attach robot.txt to)
-          test $FM -eq 0 && test $MN -eq 0 && test $CH -eq 0 && test $OP -eq 0 && test $SC -eq 0 && test $MI -eq 0 && test $SPD -eq 0
+          test $FM -eq 0 && test $MN -eq 0 && test $CH -eq 0 && test $OP -eq 0 && test $SC -eq 0 && test $MI -eq 0 && test $SPD -eq 0 && test $LLM -eq 0
 
       - name: Robot screenshots
         if: always()
@@ -461,3 +537,4 @@ jobs:
             Tonkori-DAW-Shortcuts.pdf
             selftest.txt
             robot.txt
+            catalog.json
