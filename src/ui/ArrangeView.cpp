@@ -1079,6 +1079,22 @@ private:
                                [t] (te::AutomatableParameter& p) { return tonkori::automation::isShown (*t, p); });
             m.addSubMenu ("Automation", autoMenu);
         }
+        if (track && vs.askClaude)
+        {
+            // Ask Claude about this track, or one of its plug-ins (Window > Ask Claude... asks about what is selected)
+            te::AudioTrack::Ptr t (track.get());
+            auto* vsp = &vs;
+            juce::PopupMenu ask;
+            ask.addItem ("This track", [t, vsp] { if (vsp->askClaude) vsp->askClaude (t.get(), nullptr, nullptr); });
+            int slot = 0;
+            for (auto* p : t->pluginList)
+                if (p != t->getVolumePlugin() && p != t->getLevelMeterPlugin() && dynamic_cast<te::AuxSendPlugin*> (p) == nullptr && dynamic_cast<te::AuxReturnPlugin*> (p) == nullptr)
+                {
+                    te::Plugin::Ptr plug (p);
+                    ask.addItem (p->getName() + " (insert " + juce::String (++slot) + ")", [t, plug, vsp] { if (vsp->askClaude) vsp->askClaude (t.get(), nullptr, plug.get()); });
+                }
+            m.addSubMenu ("Ask Claude about", ask);
+        }
         m.addSeparator();
         m.addItem (1, "Rename");
         juce::PopupMenu colourMenu;
@@ -4717,6 +4733,12 @@ private:
             }
             m.addItem (6, "Mute", true, hit.clip->isMuted());
             m.addItem (10, "Rename...");
+            if (vs.askClaude)
+            {
+                te::Clip::Ptr asked (hit.clip);
+                auto* vsp = &vs;
+                m.addItem ("Ask Claude about this clip...", [asked, vsp] { if (vsp->askClaude) vsp->askClaude (nullptr, asked.get(), nullptr); });
+            }
             m.addItem (7, "Split here");
             m.addItem (8, "Spot...");
             {

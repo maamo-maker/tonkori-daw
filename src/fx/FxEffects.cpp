@@ -117,7 +117,16 @@ namespace tonkori::fx
                             case 0: wet = delayed; toLine = x + fb * damp.process (delayed, dampCoef); break;                    // pure delay (+ optional feedback)
                             case 1: wet = x + g * delayed; toLine = x + fb * damp.process (delayed, dampCoef); break;           // echo
                             case 2: { const double y = x + g * damp.process (delayed, dampCoef); wet = y; toLine = y; break; }  // feedback comb
-                            case 3: { const double v = x + g * delayed; wet = delayed - g * v; toLine = v; break; }             // all-pass
+                            case 3:                                                                                                // all-pass
+                            {
+                                // whole samples inside the loop: a read between samples filters each pass, and the
+                                // all-pass was no longer flat (8.3 dB off at 18 kHz for 7.3 ms at 48 kHz)
+                                const int k = std::max (1, (int) std::round (D));
+                                const double back = line.buf[(size_t) c][(size_t) ((line.pos - k) & (line.size - 1))];
+                                const double v = x + g * back;
+                                wet = back - g * v; toLine = v;
+                                break;
+                            }
                             default: break;
                         }
                         line.buf[(size_t) c][(size_t) line.pos] = toLine;

@@ -640,6 +640,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "SavePointTests.inc"                // main line, 13 Dec: Save greyed when clean, Undo back to the saved point is clean (group 127)
 #include "DuplicateTests.inc"                // main line, 13 Dec: Cmd-D duplicates tracks, clips and time as Live does (group 125)
 #include "PresetsDynamicsTests.inc"         // Build 57, lane B: the dynamics presets do what they say (group 116)
+#include "PresetsDelayTests.inc"            // Branch 1: the delays' presets do what they say (group 116, the dynamics-and-delays family)
 #include "PresetsEqTests.inc"              // Build 57, lane C: EQ, strip and stereo presets measured (group 117)
 #include "PresetsSpaceTests.inc"           // Build 57, lane D: the rooms family's presets measured (group 118)            // lane D: stability (groups 113 and 114)
 #include "RoomSimTests.inc"               // Build 57, lane D: Space's room simulator and the Tonkori room library (group 120)
@@ -702,9 +703,13 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
 #include "RobotSettingsTests.inc"         // each robot starts from the settings the first robot found (group 168)
 #include "FreezeRoutingTests.inc"        // Build 64, 64.1: Freeze never refuses because of routing (group 165)
+#include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
+#include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
+#include "AiWhereTests.inc"               // Claude, Phase 3: the conversation kept with the session, Ask Claude about this (group 212)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
+#include "AiVoiceTests.inc"               // Claude, Phase 4: voice beside typing, heard on this Mac (group 213)
 // Build 52: MusicXML (lane C, group 97)
 #include "MusicXmlTests.inc"
 // Build 57: video (groups 107 to 109)
@@ -1262,8 +1267,9 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("116"))
             {
-                std::cout << "[116] Dynamics presets: each one's intent measured on reference loops (gain reduction, attack and tail, gate, de-esser band, ceiling), no near-duplicates; the Dynamics gate and look-ahead" << std::endl;
+                std::cout << "[116] Dynamics and delay presets: each one's intent measured on reference loops (gain reduction, attack and tail, gate, de-esser band, ceiling) and on impulses and tones (echo times and levels, combs, all-passes, flanger sweeps), no near-duplicates; the Dynamics gate and look-ahead; the delay's all-pass" << std::endl;
                 presetsdynamicstest::tests();
+                presetsdelaytest::tests();
             }
             if (all || only.contains ("117"))
             {
@@ -1540,6 +1546,26 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[165] Freeze never refuses because of routing: sends, headphone mixes, racks and bus outputs stay live; one undo step each way" << std::endl;
                 freezeroutingtest::tests (engine, dir);
+            }
+            if (all || only.contains ("210"))
+            {
+                std::cout << "[210] Claude's reach: presets, automation, routing, fades, freeze, tempo, markers, one track measured; a short overview at scale; Opus 5.5 by default" << std::endl;
+                aireach::tests (engine, dir);
+            }
+            if (all || only.contains ("211"))
+            {
+                std::cout << "[211] Claude, answers you can follow and trust: streaming, waiting when busy, prompt caching, one Undo per plan, the cost and the US$5 daily cap" << std::endl;
+                aifollow::tests (engine, dir);
+            }
+            if (all || only.contains ("212"))
+            {
+                std::cout << "[212] Claude where you work: the conversation kept beside the session, carried by Save As, never the key; Ask Claude about a track, a clip, a plug-in or the selection" << std::endl;
+                aiwhere::tests (engine, dir);
+            }
+            if (all || only.contains ("213"))
+            {
+                std::cout << "[213] Claude by voice: hold Talk, speak, let go; heard on this Mac by Whisper, only the words leave and only in Advise or Act" << std::endl;
+                aivoice::tests (dir);
             }
         };
         if (! only.isEmpty())
