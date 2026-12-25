@@ -35,11 +35,10 @@ Each is described in full, with its proof, in docs/RELEASE-NOTES-MANUAL.md (#83,
 | Window > Power: a click on Freeze or Unfreeze could be lost while the window re-sorted its tracks | Fixed | Group 209, failing first; found by the menus robot |
 | Springtide: the longest spring's length and time were cut at the tank's end | Fixed | Group 207 |
 
-## Pull request #97: Tonkori LLM, and Claude in the Assistant
+## Pull requests #71 and #97: Claude in the Assistant, and Tonkori LLM
 
-It holds eight pull requests: #63, #69, #70 and #71 (Claude), and #91, #92, #93 and #97 (Tonkori LLM). In runs of
-Build 81 made before it was merged, Settings has no AI tab. Each part is described in full, with what is deferred, in its
-own notes, named here.
+#71 brought #63, #69 and #70 with it, and #97 brought #91, #92 and #93. In runs of Build 81 made before #97 was merged,
+Settings has no AI tab. Each part is described in full, with what is deferred, in its own notes, named here.
 
 | Item | Status | Proof |
 | --- | --- | --- |
