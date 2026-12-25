@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../ai/AiCore.h"
+#include "../ai/AiVoice.h"
 #include "Theme.h"
 
 /*  Window > Assistant: the AI mode (Off, Local, Advise, Act), the key, the model, and the
@@ -10,6 +11,39 @@
 
 namespace tonkori::ui
 {
+    /** Talk: held, it listens; let go, the words go on. Its foot shows the input's level while it listens. */
+    class HoldButton : public juce::TextButton
+    {
+    public:
+        std::function<void()> onDown, onUp, onMenu;
+        float level = 0.0f;                                              // 0..1 of the bar, while listening
+        bool hot = false;                                                // listening
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu()) { if (onMenu) onMenu(); return; }
+            juce::TextButton::mouseDown (e);
+            if (isEnabled() && onDown) onDown();
+        }
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (e.mods.isPopupMenu()) return;
+            juce::TextButton::mouseUp (e);
+            if (onUp) onUp();
+        }
+        void paintButton (juce::Graphics& g, bool over, bool down) override
+        {
+            juce::TextButton::paintButton (g, over, down || hot);
+            if (! hot) return;
+            auto r = getLocalBounds().toFloat().reduced (3.0f, 0.0f);
+            auto foot = r.removeFromBottom (2.0f).translated (0.0f, -2.0f);
+            g.setColour (colours::textFaint.withAlpha (0.5f));
+            g.fillRect (foot);
+            g.setColour (colours::accent);
+            g.fillRect (foot.withWidth (foot.getWidth() * juce::jlimit (0.0f, 1.0f, level)));
+        }
+    };
+
     class AssistantPanel : public juce::Component
     {
     public:
@@ -23,12 +57,24 @@ namespace tonkori::ui
             std::function<juce::StringArray()> masterTargets;
             std::function<void (int target, std::function<void (const juce::String& text, const juce::StringArray& plan)>)> proposeMaster;
             std::function<void (std::function<void (const juce::String& report)>)> applyMaster;
+            // around the changes of one approved plan (the message thread): one Undo step for all of them
+            std::function<void (const juce::StringArray& plan)> beginPlan;
+            std::function<void()> endPlan;
+            // where the conversation is kept beside the open session (none: not kept)
+            std::function<juce::File()> conversationFile;
+            // voice: the open audio device (its inputs), and the Speech-to-Text model and language chosen in Clip > Speech-to-Text
+            std::function<juce::AudioDeviceManager*()> devices;
+            std::function<const tonkori::speech::Model*()> speechModel;
+            std::function<juce::String()> speechLanguage;
         };
 
         AssistantPanel (juce::PropertiesFile& p, Host h) : props (p), host (std::move (h)), link (std::make_shared<Link>())
         {
             setComponentID ("assistant.panel");
             link->settings = ai::loadSettings (props);
+            link->props = &props;
+            link->beginPlan = host.beginPlan;
+            link->endPlan = host.endPlan;
             link->panel = this;
             if (! host.key) host.key = [] { return ai::keys::load(); };
 
@@ -66,7 +112,40 @@ namespace tonkori::ui
             askFirst.setButtonText ("Ask before changes");
             askFirst.setTooltip ("Show each change as a plan and wait for a click. Removals always ask.");
             askFirst.onClick = [this] { change ([&] (ai::Settings& s) { s.askBeforeChanges = askFirst.getToggleState(); }); };
-            for (auto* c : std::initializer_list<juce::Component*> { &setKey, &removeKey, &model, &askFirst }) addAndMakeVisible (c);
+            capLabel.setText ("Daily cap  US$", juce::dontSendNotification);
+            capLabel.setColour (juce::Label::textColourId, colours::textDim);
+            capLabel.setFont (font (12.5f));
+            capLabel.setJustificationType (juce::Justification::centredRight);
+            capEdit.setComponentID ("assistant.cap");
+            capEdit.setInputRestrictions (7, "0123456789.");
+            capEdit.setTooltip ("Claude is not asked again on a day once that day's answers have cost this much, priced from the tokens each answer reports "
+                                "at the published prices. 0 is no cap.");
+            capEdit.onReturnKey = capEdit.onFocusLost = [this]
+            {
+                const double cap = juce::jmax (0.0, capEdit.getText().getDoubleValue());
+                change ([cap] (ai::Settings& s) { s.dailyCapUsd = cap; });
+                refresh();
+            };
+            cost.setComponentID ("assistant.cost");
+            cost.setColour (juce::Label::textColourId, colours::textDim);
+            cost.setFont (font (12.0f));
+            keep.setButtonText ("Keep with the session");
+            keep.setComponentID ("assistant.keep");
+            keep.setTooltip ("Keep this conversation beside the session (as Session.assistant.json), and go on with it the next time. It never holds the key.");
+            keep.onClick = [this]
+            {
+                change ([&] (ai::Settings& s) { s.keepWithSession = keep.getToggleState(); });
+                if (keep.getToggleState()) keepConversation();
+            };
+            aboutLine.setComponentID ("assistant.about");
+            aboutLine.setColour (juce::Label::textColourId, colours::text);
+            aboutLine.setFont (font (12.5f));
+            aboutClear.setButtonText ("Not about it");
+            aboutClear.setTooltip ("Ask without naming that part of the session");
+            aboutClear.onClick = [this] { askAbout ({}); };
+            addChildComponent (aboutLine);
+            addChildComponent (aboutClear);
+            for (auto* c : std::initializer_list<juce::Component*> { &setKey, &removeKey, &model, &askFirst, &keep, &capLabel, &capEdit, &cost }) addAndMakeVisible (c);
 
             transcript.setMultiLine (true); transcript.setReadOnly (true); transcript.setScrollbarsShown (true); transcript.setCaretVisible (false);
             transcript.setFont (font (13.5f));
@@ -90,8 +169,27 @@ namespace tonkori::ui
             addAndMakeVisible (input);
             send.onClick = [this] { sendOrStop(); };
             send.setComponentID ("assistant.send");
+            talk.setButtonText ("Talk");
+            talk.setComponentID ("assistant.talk");
+            talk.setTooltip ("Hold to speak, let go to ask (or hold Option Space). Heard on this Mac with the Speech-to-Text model; "
+                             "only the words leave, and only in Advise or Act. Right-click to choose the input.");
+            talk.onDown = [this] { startListening (false); };
+            talk.onUp = [this] { stopListening(); };
+            talk.onMenu = [this] { chooseVoiceInput(); };
+            addAndMakeVisible (talk);
+            talkKeys.panel = this;
+            input.addKeyListener (&talkKeys);
+            addKeyListener (&talkKeys);
+            ticker.tick = [this] { tick(); };
             fresh.setButtonText ("New"); fresh.setTooltip ("Start a new conversation");
-            fresh.onClick = [this] { if (! busy) { link->talk->clear(); transcript.clear(); logLines.clear(); } };
+            fresh.onClick = [this]
+            {
+                if (busy) return;
+                link->talk->clear(); transcript.clear(); logLines.clear();
+                { const juce::ScopedLock sl (link->lock); link->used = {}; link->usedUsd = 0.0; }
+                showCost();
+                keepConversation();                                         // a new conversation: the kept one goes
+            };
             sent.setButtonText ("What was sent"); sent.setTooltip ("Everything this conversation sent to Claude and received, word for word");
             sent.onClick = [this] { showLog(); };
             measure.setComponentID ("assistant.measure");
@@ -118,12 +216,17 @@ namespace tonkori::ui
             for (auto* c : std::initializer_list<juce::Component*> { &send, &fresh, &sent, &measure, &master }) addAndMakeVisible (c);
 
             makeConversation();
+            readKeptConversation();
             refresh();
             setSize (560, 680);
         }
 
         ~AssistantPanel() override
         {
+            ticker.stopTimer();
+            if (listener != nullptr && listeningOn != nullptr) listeningOn->removeAudioCallback (listener.get());
+            input.removeKeyListener (&talkKeys);
+            removeKeyListener (&talkKeys);
             link->gone = true; link->stop = true;
             link->decided.signal();
         }
@@ -145,6 +248,126 @@ namespace tonkori::ui
         juce::String transcriptText() const { return transcript.getText(); }
         int requestsMade() const { return link->talk->requestsMade(); }
         void sendText (const juce::String& text) { input.setText (text, false); sendOrStop(); }
+        juce::String aboutWords() const { return about; }
+        juce::String inputText() const { return input.getText(); }
+        bool isListening() const noexcept { return listener != nullptr; }
+        bool isHearing() const noexcept { return hearing; }
+
+        //==============================================================================
+        // voice: hold Talk (or Option Space), speak, let go
+
+        static bool isTalkKey (const juce::KeyPress& k)
+        {
+            const auto m = k.getModifiers();
+            return k.getKeyCode() == juce::KeyPress::spaceKey && m.isAltDown() && ! m.isCommandDown() && ! m.isCtrlDown();
+        }
+
+        /** Window > Talk to Claude: by its key, down listens and up sends; from the menu, once listens and again sends. */
+        void talkCommand (bool fromKey, bool keyDown)
+        {
+            if (fromKey) { if (keyDown) startListening (true); else stopListening(); return; }
+            if (listener != nullptr) stopListening(); else startListening (false);
+        }
+
+        void startListening (bool byKey)
+        {
+            if (listener != nullptr || hearing) return;
+            if (mode() == ai::Mode::off) { append ("Tonkori", "Voice: the Assistant is Off. Choose Local, Advise or Act first."); return; }
+            if (busy) return;
+            auto* dm = host.devices ? host.devices() : nullptr;
+            if (dm == nullptr || dm->getCurrentAudioDevice() == nullptr || dm->getCurrentAudioDevice()->getActiveInputChannels().isZero())
+            {
+                append ("Tonkori", "Voice: no audio input is open. Choose one in Settings > Audio.");
+                return;
+            }
+            listener = std::make_unique<ai::voice::Listener>();
+            listener->setInput (props.getIntValue ("tkAiVoiceInput", 1));
+            listeningOn = dm;
+            talkingByKey = byKey;
+            dm->addAudioCallback (listener.get());
+            talk.hot = true;
+            talk.setButtonText ("Let go");
+            ticker.startTimer (50);
+        }
+
+        void stopListening()
+        {
+            if (listener == nullptr) return;
+            ticker.stopTimer();
+            if (listeningOn != nullptr) listeningOn->removeAudioCallback (listener.get());
+            auto samples = listener->take();
+            const auto rate = listener->sampleRate();
+            const bool there = listener->inputThere();
+            const int which = listener->inputNumber();
+            listener = nullptr;
+            listeningOn = nullptr;
+            talkingByKey = false;
+            talk.hot = false; talk.level = 0.0f;
+            talk.setButtonText ("Talk");
+            if (! there) { append ("Tonkori", "Voice: input " + juce::String (which) + " is not open on this device. Right-click Talk to choose another."); return; }
+            hearAudio (std::move (samples), rate);
+        }
+
+        /** What was heard, turned into words on this Mac, then sent on by the mode (the robot hands audio straight here). */
+        void hearAudio (std::vector<float> samples, double rate)
+        {
+            if (hearing) return;
+            hearing = true;
+            talk.setButtonText ("...");
+            talk.setEnabled (false);
+            const auto* chosen = host.speechModel ? host.speechModel() : nullptr;
+            const auto model = chosen != nullptr ? *chosen : tonkori::speech::defaultModel();
+            const auto language = host.speechLanguage ? host.speechLanguage() : juce::String ("auto");
+            std::thread ([l = link, samples = std::move (samples), rate, model, language]
+            {
+                const auto h = ai::voice::hear (samples, rate, model, tonkori::speech::modelFolder(), language);
+                juce::MessageManager::callAsync ([l, h] { if (auto* p = l->panel.getComponent()) p->heard (h); });
+            }).detach();
+        }
+
+        void heard (const ai::voice::Heard& h)
+        {
+            hearing = false;
+            talk.setButtonText ("Talk");
+            refresh();
+            if (h.error.isNotEmpty()) { append ("Tonkori", "Voice: " + h.error); return; }
+            switch (ai::voice::routeFor (mode(), h.text))
+            {
+                case ai::voice::Route::send:    sendText (h.text); break;
+                case ai::voice::Route::box:
+                    input.setText (h.text, false);
+                    append ("Tonkori", "Heard, and left in the box: Local sends nothing. Choose Advise or Act to ask Claude.");
+                    break;
+                case ai::voice::Route::nothing: break;
+            }
+        }
+
+        void chooseVoiceInput()
+        {
+            auto* dm = host.devices ? host.devices() : nullptr;
+            auto* d = dm != nullptr ? dm->getCurrentAudioDevice() : nullptr;
+            if (d == nullptr) { append ("Tonkori", "Voice: no audio input is open. Choose one in Settings > Audio."); return; }
+            const auto names = d->getInputChannelNames();
+            const auto active = d->getActiveInputChannels();
+            const int chosen = props.getIntValue ("tkAiVoiceInput", 1);
+            juce::PopupMenu m;
+            m.addSectionHeader ("Talk listens to");
+            int n = 0;
+            for (int i = 0; i < names.size(); ++i)
+                if (active[i]) { ++n; m.addItem (n, names[i], true, n == chosen); }
+            if (n == 0) m.addItem (-1, "No input is open", false, false);
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&talk),
+                             [safe = juce::Component::SafePointer<AssistantPanel> (this)] (int r) { if (safe != nullptr && r > 0) safe->props.setValue ("tkAiVoiceInput", r); });
+        }
+
+        /** Ready for a question about one part of the session (named as the tools number it); empty: about nothing in particular. */
+        void askAbout (const juce::String& what)
+        {
+            about = what;
+            aboutLine.setText (about.isEmpty() ? juce::String() : "About " + about, juce::dontSendNotification);
+            resized();
+            input.grabKeyboardFocus();
+        }
 
         /** Local: measures the mix and shows a chain for the master as a plan (Apply carries it out, Don't leaves all as it is). */
         void proposeMaster (int target)
@@ -205,18 +428,42 @@ namespace tonkori::ui
             model.setBounds (keys.removeFromRight (180)); keys.removeFromRight (8);
             keyState.setBounds (keys);
             r.removeFromTop (4);
-            askFirst.setBounds (r.removeFromTop (22).removeFromLeft (190));
+            {
+                auto row = r.removeFromTop (22);
+                askFirst.setBounds (row.removeFromLeft (170));
+                keep.setVisible (claude);
+                keep.setBounds (row.removeFromLeft (180));
+                for (auto* c : std::initializer_list<juce::Component*> { &capLabel, &capEdit }) c->setVisible (claude);
+                capEdit.setBounds (row.removeFromRight (56));
+                capLabel.setBounds (row.removeFromRight (110));
+            }
             r.removeFromTop (6);
 
             auto bottom = r.removeFromBottom (26);
             send.setBounds (bottom.removeFromRight (72)); bottom.removeFromRight (6);
+            talk.setVisible (mode() != ai::Mode::off);
+            talk.setBounds (bottom.removeFromRight (60)); bottom.removeFromRight (6);
             fresh.setBounds (bottom.removeFromLeft (52)); bottom.removeFromLeft (6);
             sent.setBounds (bottom.removeFromLeft (112)); bottom.removeFromLeft (6);
             measure.setBounds (bottom.removeFromLeft (126)); bottom.removeFromLeft (6);
             master.setBounds (bottom.removeFromLeft (84));
             r.removeFromBottom (6);
             input.setBounds (r.removeFromBottom (64));
-            r.removeFromBottom (6);
+            {
+                const bool shown = claude && about.isNotEmpty();
+                aboutLine.setVisible (shown);
+                aboutClear.setVisible (shown);
+                if (shown)
+                {
+                    auto line = r.removeFromBottom (22);
+                    aboutClear.setBounds (line.removeFromRight (96));
+                    aboutLine.setBounds (line);
+                }
+            }
+            r.removeFromBottom (2);
+            cost.setVisible (claude);
+            cost.setBounds (r.removeFromBottom (claude ? 18 : 0));
+            r.removeFromBottom (4);
             if (planShowing())
             {
                 auto plan = r.removeFromBottom (juce::jlimit (64, 240, 34 + 18 * planLines));
@@ -237,6 +484,11 @@ namespace tonkori::ui
             ai::Settings settings;
             std::atomic<bool> stop { false }, gone { false }, approved { false };
             juce::WaitableEvent decided;
+            juce::PropertiesFile* props = nullptr;                        // the app's: it outlives every window
+            std::function<void (const juce::StringArray&)> beginPlan;
+            std::function<void()> endPlan;
+            ai::Usage used;                                               // this conversation's tokens, under the lock
+            double usedUsd = 0.0;
             std::unique_ptr<ai::Conversation> talk;
             juce::Component::SafePointer<AssistantPanel> panel;           // message thread only
         };
@@ -249,7 +501,41 @@ namespace tonkori::ui
         juce::TextButton setKey, removeKey, apply, deny, send, fresh, sent, measure, master;
         juce::ToggleButton askFirst;
         juce::ComboBox model;
-        juce::TextEditor transcript, input;
+        juce::TextEditor transcript, input, capEdit;
+        juce::Label capLabel, cost, aboutLine;
+        juce::ToggleButton keep;
+        juce::TextButton aboutClear;
+        HoldButton talk;
+        std::unique_ptr<ai::voice::Listener> listener;                    // while Talk is held
+        juce::AudioDeviceManager* listeningOn = nullptr;
+        bool hearing = false, talkingByKey = false;
+        struct Ticker : public juce::Timer { std::function<void()> tick; void timerCallback() override { if (tick) tick(); } } ticker;
+        struct TalkKeys : public juce::KeyListener
+        {
+            AssistantPanel* panel = nullptr;
+            bool keyPressed (const juce::KeyPress& k, juce::Component*) override
+            {
+                if (panel == nullptr || ! isTalkKey (k)) return false;
+                panel->startListening (true);                             // held: the repeats find it listening already
+                return true;
+            }
+            bool keyStateChanged (bool, juce::Component*) override
+            {
+                if (panel == nullptr || ! panel->talkingByKey || juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::spaceKey)) return false;
+                panel->stopListening();
+                return true;
+            }
+        } talkKeys;
+
+        void tick()
+        {
+            if (listener == nullptr) return;
+            talk.level = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (listener->level(), -60.0f) + 60.0f) / 60.0f);
+            talk.repaint();
+            // the key let go while another window had the keys, or the minute is up
+            if ((talkingByKey && ! juce::KeyPress::isKeyCurrentlyDown (juce::KeyPress::spaceKey)) || listener->isFull()) stopListening();
+        }
+        juce::String about;                                               // what the next question is about (Ask Claude about this)
         juce::StringArray logLines;
         bool busy = false, localPlan = false;
         int planLines = 1;
@@ -274,9 +560,13 @@ namespace tonkori::ui
             for (auto& m : ai::modelChoices()) if (s.model == m.id) shown = m.name;
             model.setText (shown, juce::dontSendNotification);
             askFirst.setToggleState (s.askBeforeChanges, juce::dontSendNotification);
+            keep.setToggleState (s.keepWithSession, juce::dontSendNotification);
+            if (! capEdit.hasKeyboardFocus (true)) capEdit.setText (juce::String (s.dailyCapUsd, 2), false);
+            showCost();
             send.setButtonText (busy ? "Stop" : "Send");
             send.setEnabled (busy || s.mode >= ai::Mode::advise);
             input.setEnabled (s.mode >= ai::Mode::advise);
+            talk.setEnabled (! busy && ! hearing && s.mode != ai::Mode::off);
             measure.setVisible (host.measure != nullptr);
             measure.setEnabled (s.mode >= ai::Mode::local && ! busy);
             master.setVisible (host.proposeMaster != nullptr);
@@ -296,6 +586,36 @@ namespace tonkori::ui
             {
                 juce::MessageManager::callAsync ([w, who, text] { if (auto l = w.lock()) if (auto* p = l->panel.getComponent()) p->append (who, text); });
             };
+            ch.sayPartial = [w] (const juce::String& piece, bool startsBlock)
+            {
+                juce::MessageManager::callAsync ([w, piece, startsBlock] { if (auto l = w.lock()) if (auto* p = l->panel.getComponent()) p->appendPiece (piece, startsBlock); });
+            };
+            ch.spent = [w] (const ai::Usage& u, double usd)
+            {
+                auto l = w.lock();
+                if (l == nullptr) return;
+                { const juce::ScopedLock sl (l->lock); l->used += u; l->usedUsd += usd; }
+                if (l->props != nullptr) ai::spend::add (*l->props, usd);          // PropertySet locks itself
+                juce::MessageManager::callAsync ([w] { if (auto l2 = w.lock()) if (auto* p = l2->panel.getComponent()) p->showCost(); });
+            };
+            ch.refuse = [w]
+            {
+                auto l = w.lock();
+                if (l == nullptr || l->props == nullptr) return juce::String();
+                double cap = 0.0;
+                { const juce::ScopedLock sl (l->lock); cap = l->settings.dailyCapUsd; }
+                return ai::spend::capMessage (cap, ai::spend::today (*l->props));
+            };
+            auto onMessageThread = [w] (std::function<void (Link&)> f)
+            {
+                auto l = w.lock();
+                if (l == nullptr || l->gone) return;
+                juce::WaitableEvent done;
+                juce::MessageManager::callAsync ([w, f, &done] { if (auto l2 = w.lock()) f (*l2); done.signal(); });
+                while (! done.wait (100)) if (l->gone) return;
+            };
+            ch.beginChanges = [onMessageThread] (const juce::StringArray& plan) { onMessageThread ([plan] (Link& l) { if (l.beginPlan) l.beginPlan (plan); }); };
+            ch.endChanges = [onMessageThread] { onMessageThread ([] (Link& l) { if (l.endPlan) l.endPlan(); }); };
             ch.log = [w] (const juce::String& line)
             {
                 juce::MessageManager::callAsync ([w, line] { if (auto l = w.lock()) if (auto* p = l->panel.getComponent()) p->logLine (line); });
@@ -332,9 +652,11 @@ namespace tonkori::ui
         void sendOrStop()
         {
             if (busy) { link->stop = true; link->decided.signal(); return; }
-            const auto text = input.getText().trim();
-            if (text.isEmpty() || mode() < ai::Mode::advise) return;
+            const auto typed = input.getText().trim();
+            if (typed.isEmpty() || mode() < ai::Mode::advise) return;
+            const auto text = ai::aboutQuestion (about, typed);
             input.clear();
+            askAbout ({});                                                // a question is about it once
             append ("You", text);
             busy = true; link->stop = false;
             refresh();
@@ -348,6 +670,7 @@ namespace tonkori::ui
         void finished (const juce::String& why)
         {
             busy = false;
+            keepConversation();
             showPlanControls (false);
             if (why.isNotEmpty()) append ("Tonkori", why);
             refresh();
@@ -361,6 +684,64 @@ namespace tonkori::ui
             transcript.setColour (juce::TextEditor::textColourId, colours::text);
             transcript.insertTextAtCaret (text);
             transcript.moveCaretToEnd();
+        }
+
+        /** The conversation, written beside the session (when it is kept), after each exchange. */
+        void keepConversation()
+        {
+            ai::Settings s;
+            { const juce::ScopedLock sl (link->lock); s = link->settings; }
+            if (! s.keepWithSession || ! host.conversationFile || busy) return;
+            ai::writeConversation (host.conversationFile(), link->talk->history(), s.model);
+        }
+
+        /** The conversation kept with this session, shown and gone on with. */
+        void readKeptConversation()
+        {
+            ai::Settings s;
+            { const juce::ScopedLock sl (link->lock); s = link->settings; }
+            if (! s.keepWithSession || ! host.conversationFile) return;
+            const auto kept = ai::readConversation (host.conversationFile());
+            link->talk->setHistory (kept);
+            if (link->talk->numMessages() == 0) return;
+            append ("Tonkori", "The conversation kept with this session:");
+            const auto history = link->talk->history();
+            if (auto* list = history.getArray())
+                for (auto& m : *list)
+                {
+                    if (m["content"].isString()) { append (m["role"].toString() == "user" ? "You" : "Claude", m["content"].toString()); continue; }
+                    if (m["role"].toString() != "assistant") continue;                  // tool results: what was read, not what was said
+                    if (auto* blocks = m["content"].getArray())
+                        for (auto& b : *blocks)
+                            if (b["type"].toString() == "text" && b["text"].toString().trim().isNotEmpty()) append ("Claude", b["text"].toString());
+                }
+        }
+
+        /** Claude's words as they are written: a block's first piece starts a new paragraph under "Claude". */
+        void appendPiece (const juce::String& piece, bool startsBlock)
+        {
+            transcript.moveCaretToEnd();
+            if (startsBlock)
+            {
+                transcript.setColour (juce::TextEditor::textColourId, colours::textDim);
+                transcript.insertTextAtCaret (juce::String (transcript.isEmpty() ? "" : "\n\n") + "Claude\n");
+                transcript.setColour (juce::TextEditor::textColourId, colours::text);
+            }
+            transcript.insertTextAtCaret (piece);
+            transcript.moveCaretToEnd();
+        }
+
+        /** This conversation's tokens and price, and the day's spend against the cap. */
+        void showCost()
+        {
+            ai::Usage u; double usd = 0.0, cap = 0.0;
+            { const juce::ScopedLock sl (link->lock); u = link->used; usd = link->usedUsd; cap = link->settings.dailyCapUsd; }
+            auto k = [] (juce::int64 n) { return n >= 10000 ? juce::String ((double) n / 1000.0, 1) + "k" : juce::String (n); };
+            const double today = ai::spend::today (props);
+            cost.setText ("This conversation: " + k (u.input + u.cacheRead + u.cacheWrite) + " tokens in (" + k (u.cacheRead) + " from the cache), " + k (u.output) + " out, "
+                              + ai::dollars (usd) + ".  Today: " + ai::dollars (today) + (cap > 0.0 ? " of " + ai::dollars (cap) : juce::String (" (no cap)")),
+                          juce::dontSendNotification);
+            cost.setColour (juce::Label::textColourId, cap > 0.0 && today >= cap ? colours::warn : colours::textDim);
         }
 
         void logLine (const juce::String& line)
