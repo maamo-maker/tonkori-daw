@@ -1,6 +1,6 @@
 # Dynamics presets: research
 
-Build 57 presets, lane B. This file covers eight plug-ins: `dyn.dynamics`, `dyn.compressor`, `dyn.bridge`, `dyn.valve`, `dyn.opto`, `dyn.transient`, `dyn.deesser` and `dyn.limiter`.
+Build 57 presets, lane B. This file covers eight plug-ins: `dyn.dynamics`, `dyn.compressor`, `dyn.bridge`, `dyn.valve`, `dyn.opto`, `dyn.transient`, `dyn.deesser` and `dyn.limiter`. Section 4 covers the family's three delays: `fx.delay`, `fx.echo` and `fx.flanger`.
 
 It gathers the publicly documented mixing and mastering technique that the presets are built from, sorted by source type and then by plug-in. Every figure is paraphrased from the source named beside it.
 
@@ -212,3 +212,61 @@ closed at its attack speed and opened at its release speed (it now opens in its 
 holds, then closes at its release speed); and with look-ahead the limiter let a drum mix 6 dB too loud through 1 dB
 over its threshold (the gain is now the lowest the curve asks for over the look-ahead window).
 
+---
+
+## 4. Delays: `fx.delay`, `fx.echo`, `fx.flanger`
+
+`scripts/presets/delays.py` writes the three files and `tests/presets/delay-intents.json` from one table: 35 presets for
+`fx.delay`, 33 for `fx.echo`, 24 for `fx.flanger`. The presets already in the files keep their names, former names,
+categories and descriptions; their basis now names the technique and its source.
+
+### 4.1 Sources
+
+| Ref | Source | What the presets take from it | Link |
+|---|---|---|---|
+| D1 | Wallach, Newman and Rosenzweig, "The Precedence Effect in Sound Localization", American Journal of Psychology, 1949 | A copy arriving within a few tens of milliseconds is heard as one sound, placed by the first arrival | — |
+| D2 | Encyclopaedia entry "Precedence effect" (Haas, 1949) | The window for one sound reaches about 30–40 ms; the mono wideners stay inside it (12, 25 ms) | https://en.wikipedia.org/wiki/Precedence_effect |
+| D3 | Sound On Sound, "Six Practical Uses For Delay" | Delay on a send, 100 % wet; a low-pass on the repeats when they sound too bright | https://www.soundonsound.com/techniques/six-practical-uses-delay |
+| D4 | Sweetwater, "Supercharge Your Vocals with Delay Processing" (*secondary*) | Slapback: one short repeat, usually 60–140 ms | https://www.sweetwater.com/insync/supercharge-your-vocals-with-delay-processing/ |
+| D5 | PreSonus, "Delay Time" (*secondary*) | Slap-back from about 30–100 ms; shorter times thicken rather than echo | https://support.presonus.com/hc/en-us/articles/210045563-Delay-Time |
+| D6 | Sweetwater, "Musical Formulas for Delay Times" (*secondary*) | A beat lasts 60000 / BPM ms; note values divide it | https://www.sweetwater.com/insync/musical-formulas-for-delay-times/ |
+| D7 | P. White, "Using Your Plug-in Delay Effects", Sound On Sound, 2003 | Ping-pong: two lines, one to each side; feedback raised until repeats build, a dub move | https://www.soundonsound.com/techniques/using-your-plugin-delay-effects |
+| D8 | J. O. Smith III, *Physical Audio Signal Processing*, CCRMA | A feedback comb resonates at 1 / delay and its multiples; a Schroeder all-pass has unity gain at every frequency, and only very short ones (under about 10 ms) sound colourless on hits | https://ccrma.stanford.edu/~jos/pasp/Allpass_Two_Combs.html |
+| D9 | Schroeder and Logan, "Colorless Artificial Reverberation", JAES 9(3), 1961 | All-pass diffusers; delays in a series near 100 ms / 3^i (the presets' 3.7 and 11 ms) | — (through D8) |
+| D10 | P. White, "Vintage FX: Faking Tape Loop Echo", Sound On Sound, 1995 | Tape echo's warmth includes wow and flutter, a slight chorus on the repeats | https://www.soundonsound.com/techniques/vintage-fx-faking-tape-loop-echo |
+| D11 | Apple, Logic Tape Delay (*secondary*) | Filters in the feedback loop act more on each repeat | https://help.apple.com/mainstage-effects/mac/3.2/en.lproj/lgcef18b8994.html |
+| D12 | Premier Guitar, "Get More Out of Your Flanger" | A flanger's delay runs about 0.5–10 ms; filter-like at the short end, pitch-like (chorus) at the long end | https://www.premierguitar.com/articles/Get_More_Out_of_Your_Flanger |
+| D13 | Sound On Sound, "Vintage Flanging" | Through zero: one copy polarity-inverted, the sound cancels where the two delays cross | https://www.soundonsound.com/sound-advice/vintage-flanging |
+| D14 | MusicRadar, "The ultimate guide to modulation effects" | Flanger delay up to about 10 ms; chorus 20–50 ms | https://musicradar.com/news/ultimate-guide-modulation-effects |
+| P1 | Speed of sound in air at 20 °C, 343 m/s | Align presets: 1 m is 2.92 ms | — |
+| P2 | 25 fps video | One frame is 40 ms: 1920 samples at 48 kHz | — |
+
+### 4.2 How each plug-in's presets use it
+
+- **`fx.delay`** (delay, echo, comb, all-pass; ms, metres or samples; tempo sync). Alignment by distance (P1) and by
+  whole frames (P2); a 1 ms nudge; mono wideners and a double inside the precedence window (D1, D2); slaps (D3–D5);
+  tempo echoes from a sixteenth to a bar (D6, D7); unlinked stereo times; combs tuned to A2, A4, 220, 330 Hz and 1 kHz
+  (D8); all-pass diffusers at 1.3, 3.7, 7.3 and 11 ms (D8, D9).
+- **`fx.echo`** (feedback with low and high cut in the loop, digital or tape, ping-pong). Vocal echoes and throws,
+  slaps (D3–D5), tempo echoes (D6), ping-pong (D7), tape (D10, D11), telephone and radio bands, instrument echoes.
+- **`fx.flanger`** (rate or synced cycle, depth, delay, feedback, stereo phase, sine or triangle, through-zero).
+  Jets and sweeps in the 0.5–10 ms range (D12, D14), positive and negative feedback, synced cycles, stereo and mono
+  sweeps, through-zero (D13), and one longer, chorus-like setting (D14).
+
+### 4.3 How they are checked
+
+Group 116 (`tests/PresetsDelayTests.inc`) loads each preset as the app does, at 48 kHz with no host (120 BPM):
+
+- **Times**: an impulse's first echo, on each side, to within 0.05 ms (0.1 ms for the echo, more for tape's wow); a
+  pure delay moves a tone by exactly its samples.
+- **Repeats**: the second echo against the first at 1 kHz, by what the description says: one or two (-20 to -11 dB),
+  a few (-13 to -6), long (-6 to -0.5); a slap's later echoes 18 dB or more down; ping-pong's first echo on the left
+  alone and its second on the right; repeats that lose top.
+- **Combs and all-passes**: the resonance within 1–1.5 % of the named pitch; an all-pass within 0.1 dB of flat from
+  30 Hz to 18 kHz.
+- **Flangers**: a 3 kHz tone's level every 5 ms: it repeats at the sweep's period, within 4 %, and swings by what the
+  description says (1 dB subtle, 3 quick, 5 a sweep or jet, 12 through zero).
+
+Measuring found one fault, fixed with this set (test first, in the same group): the delay's all-pass read between
+samples inside its loop, so at most times it was not flat (the All-Pass Diffuser preset, 7.3 ms at 48 kHz, was 8.3 dB
+off at 18 kHz). It now reads whole samples.

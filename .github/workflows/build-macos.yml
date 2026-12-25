@@ -399,6 +399,20 @@ jobs:
           # Freeze's 200 freezes and unfreezes while playing and the steps merged since then came in)
           run_robot menus 1800 --robot menus dir="$RUNNER_TEMP/robot-menus"; MN=$?
           run_robot chaos 540 --robot chaos seconds=180 seed=${{ github.run_number }} dir="$RUNNER_TEMP/robot-chaos"; CH=$?
+          # The build machine is a virtual Mac, and its GPU driver (Apple's paravirtual Metal) has aborted the chaos robot
+          # while the window drew (runs 153 and 193): not Tonkori's code, but it stopped the three minutes of random editing
+          # early and hid what they would have found. When the newest crash report is that driver's, the chaos robot runs
+          # again with another seed, and the report says so (both runs are in robot.txt).
+          CH_NOTE=""
+          if [ $CH -ne 0 ]; then
+            LAST_CRASH=$(ls -t ~/Library/Logs/"Tonkori DAW"/crash*.txt 2>/dev/null | head -1)
+            if [ -n "$LAST_CRASH" ] && grep -q "AppleParavirtGPU" "$LAST_CRASH"; then
+              CH_NOTE="stopped by the build machine's GPU driver (AppleParavirtGPU, in $(basename "$LAST_CRASH")), not Tonkori; run again with seed $(( ${{ github.run_number }} + 100000 ))"
+              mv "$RUNNER_TEMP/robot-chaos" "$RUNNER_TEMP/robot-chaos-gpu"
+              mkdir -p "$RUNNER_TEMP/robot-chaos"
+              run_robot chaos 540 --robot chaos seconds=180 seed=$(( ${{ github.run_number }} + 100000 )) dir="$RUNNER_TEMP/robot-chaos"; CH=$?
+            fi
+          fi
           # a plug-in in a process of its own: the app starts itself a second time as the helper (a Tonkori Limiter, then
           # Apple's AULowpass): its sound, its window, its keys, a crash, a hang, a session saved and opened
           run_robot own 300 --robot ownprocess dir="$RUNNER_TEMP/robot-own"; OP=$?
@@ -441,7 +455,13 @@ jobs:
             else
               echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-menus/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-menus.log"
             fi
-            echo; echo "== Chaos, seed ${{ github.run_number }} (exit $CH)"
+            if [ -n "$CH_NOTE" ]; then
+              echo; echo "== Chaos, first run: $CH_NOTE"
+              tail -25 "$RUNNER_TEMP/robot-chaos-gpu/robot.log" 2>/dev/null
+              echo; echo "== Chaos, run again (exit $CH)"
+            else
+              echo; echo "== Chaos, seed ${{ github.run_number }} (exit $CH)"
+            fi
             tail -60 "$RUNNER_TEMP/robot-chaos/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-chaos/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-chaos.log"; }
             echo; echo "== A plug-in in a process of its own, the app as its helper (exit $OP)"
             cat "$RUNNER_TEMP/robot-own/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-own/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-own.log"; }
