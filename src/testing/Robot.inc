@@ -208,6 +208,7 @@ public:
         if (opt.mode == "menus") buildMenusScript();
         if (opt.mode == "shots") buildShotsScript();
         if (opt.mode == "assistant") buildAssistantScript();
+        if (opt.mode == "llm") buildLlmScript();
         if (opt.mode == "templates") buildTemplateSteps();
         if (opt.mode == "drop") buildDropScript();
         if (opt.mode == "ownprocess") buildOwnProcessScript();
@@ -247,7 +248,7 @@ private:
     bool scripted() const
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
-            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual";
+            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm";
     }
 
     void log (const juce::String& s)
@@ -2641,6 +2642,7 @@ private:
             2000, 20000);                                                    // closing 128 tracks can take a while
         SP ("Help > Benchmark, a short run (one minute of the session, 3 s rendered, 5 s played): its paragraph", [this]
             {
+                setUpTestLlm();                                             // (with its test model here: once more with it answering)
                 mc.showBenchmark();
                 if (auto* p = mc.benchmarkWindow != nullptr ? dynamic_cast<tonkori::ui::BenchmarkPanel*> (mc.benchmarkWindow->getContentComponent()) : nullptr)
                     p->startWith (1.0, 3.0, 5.0);
@@ -2656,10 +2658,35 @@ private:
                 if (! text.contains ("not played") && ! text.contains ("Drawing:")) return juce::String ("played, but no drawing figures");
                 juce::FileOutputStream out (opt.dir.getChildFile ("benchmark-window.png"));
                 if (out.openedOk()) { out.setPosition (0); out.truncate(); juce::PNGImageFormat().writeImageToStream (mc.benchmarkWindow->createComponentSnapshot (mc.benchmarkWindow->getLocalBounds()), out); }
+                if (testLlm().existsAsFile() && ! text.contains ("not played") && ! text.contains ("Tonkori LLM")) return juce::String ("nothing of Tonkori LLM answering beside it");
                 return tonkori::bench::history (tonkori::bench::historyFile()).size() >= 1 ? juce::String() : juce::String ("the run was not kept");
-            }, 5000, 120000);
+            }, 5000, 240000);
         S ("Help > Benchmark: closed; the session open is still the one it was run from, untouched", [this] { mc.benchmarkWindow = nullptr; },
            [this] { return current().getFileName().startsWith ("Benchmark Robot") && te::getAudioTracks (*edit()).size() <= 1 ? juce::String() : "the session open is " + current().getFileName(); }, 1000);
+    }
+
+    // Tonkori LLM's test model (scripts/fetch-models.sh llm), when the build Mac has it: too small to judge its answers by
+    static juce::File testLlm()
+    {
+        const auto dir = juce::SystemStats::getEnvironmentVariable ("TONKORI_LLM_MODELS", {});
+        const auto* m = tonkori::llm::findModel ("ci");
+        return dir.isEmpty() || m == nullptr ? juce::File() : juce::File (dir).getChildFile (m->file);
+    }
+    void setUpTestLlm()
+    {
+        if (! testLlm().existsAsFile()) return;
+        mc.getLlm()->change ([] (tonkori::llm::Settings& s) { s.folder = testLlm().getParentDirectory(); s.model = "ci"; });
+        mc.getLlm()->lookAgain();
+    }
+
+    /** Tonkori LLM, a robot of its own (--robot llm): a new session, then its steps. */
+    void buildLlmScript()
+    {
+        S ("New Session", [this] { answer (sessions().getChildFile ("Tonkori LLM Robot")); invoke (Cmd::newSet); },
+           [this] { return current().getFileName().startsWith ("Tonkori LLM Robot") ? juce::String() : juce::String ("no session"); }, 1500);
+        S ("Two tracks", [this] { transaction ("llm"); edit()->ensureNumberOfAudioTracks (2); tracks()[0]->setName ("Lead Vocal"); tracks()[1]->setName ("Bass"); },
+           [this] { return tracks().size() >= 2 ? juce::String() : juce::String ("no tracks"); }, 600);
+        #include "RobotLlm.inc"
     }
 
     /** Names what changes in a session's tree while it is watched (node type and property), the first 12 of them. */

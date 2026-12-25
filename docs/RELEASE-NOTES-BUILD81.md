@@ -35,9 +35,23 @@ Each is described in full, with its proof, in docs/RELEASE-NOTES-MANUAL.md (#83,
 | Window > Power: a click on Freeze or Unfreeze could be lost while the window re-sorted its tracks | Fixed | Group 209, failing first; found by the menus robot |
 | Springtide: the longest spring's length and time were cut at the tank's end | Fixed | Group 207 |
 
+## Pull requests #71 and #97: Claude in the Assistant, and Tonkori LLM
+
+#71 brought #63, #69 and #70 with it, and #97 brought #91, #92 and #93. In runs of Build 81 made before #97 was merged,
+Settings has no AI tab. Each part is described in full, with what is deferred, in its own notes, named here.
+
+| Item | Status | Proof |
+| --- | --- | --- |
+| Tonkori LLM answers in the Assistant's Local, on your Mac, about the session and any subject. Its models are downloaded in Settings > AI > Models, to the folder you choose (docs/RELEASE-NOTES-TONKORI-LLM.md) | Built | Groups 214 and 215; the engine's own run on macOS 15 and 26 |
+| Unplugged: one switch, and nothing in Tonkori leaves the Mac (docs/RELEASE-NOTES-UNPLUGGED.md) | Built | Group 216; a test that reads the source for connections opened anywhere else |
+| The library: twelve shelves, your own books, the makers' manuals and a notebook, looked in before it answers, with the pages named under the answer; Window > Tonkori LLM (docs/RELEASE-NOTES-LIBRARY.md) | Built | Group 219 |
+| It changes the session, always with a plan first and one Undo; an exam for your own Mac; a newer model tried beside the old one (docs/RELEASE-NOTES-TONKORI-LLM-ACTS.md) | Built | Groups 217 and 218. What each model can be trusted with is said by the exam on your Mac, not yet sat |
+| Claude in the Assistant: more tools, answers as they are written, a daily cap, conversations kept with the session, and Talk (docs/RELEASE-NOTES-CLAUDE-REACH.md, -FOLLOW, -WHERE, -VOICE) | Built | Groups 210 to 213 |
+
 ## Deferred, as before
 
-- The manual is edition 3, written for Build 80: nothing it describes changed in Build 81.
+- The manual is edition 3, written for Build 80: nothing it describes changed in Build 81, and #97
+  brought its own sections and menu entries.
 - Pictures of the Mac's own file choosers and title bars (the manual's photographer runs on Linux).
 
 ## Sources and licences
@@ -46,4 +60,8 @@ Each is described in full, with its proof, in docs/RELEASE-NOTES-MANUAL.md (#83,
   JUCE as before.
 - New with the manual (#83), inside the manual's file only: marked 4.3.0 (MIT, with its licence in docs/manual/vendor).
   Instrument Sans and Geist Mono (SIL Open Font License) are the faces the app already bundles.
+- New with Tonkori LLM (#97), in two helper programs of their own: llama.cpp b13642 (MIT); libzim 9.9.1
+  (GPL-2.0-or-later), Xapian 1.4.33 (GPL-2.0-or-later), ICU 78.3 (Unicode-3.0), Zstandard 1.5.7 (BSD-3-Clause) and
+  liblzma 5.8.4 (0BSD). The models and the library are not in the app: you download them, each named with its licence
+  under Help > Licences.
 - Nothing about the project's licence or its non-commercial status changes.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "../net/Gate.h"
 
 namespace te = tracktion;
 
@@ -41,12 +42,16 @@ namespace tonkori::linksync
             link.removeListener (this);
         }
 
-        void setEnabled (bool on)
+        /** Empty, or why it stays off (Unplugged: Link speaks to other Macs on the network). */
+        juce::String setEnabled (bool on)
         {
-            if (on == link.isEnabled()) return;
+            if (on == link.isEnabled()) return {};
+            juce::String refused;
+            if (on && ! net::mayUse (net::What::link, refused)) return refused;
             if (on) link.requestTempoChange (tempoHere());      // alone, Link starts at this session's tempo
             link.setEnabled (on);
             link.enableStartStopSync (on);
+            return {};
         }
 
         bool isEnabled() const  { return link.isEnabled(); }

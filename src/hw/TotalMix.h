@@ -170,7 +170,7 @@ namespace tonkori::rme
             int totalMixOut = 9004;     // TotalMix's "Port outgoing": we listen here
         };
 
-        enum class State { off, portBusy, waiting, answering, silent };
+        enum class State { off, portBusy, waiting, answering, silent, unplugged };
 
         Client();
         ~Client() override;

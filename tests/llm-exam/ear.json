@@ -1,0 +1,54 @@
+{
+ "kind": "Tonkori LLM exam, the owner's ear",
+ "about": "Open questions of craft. Two models' answers are shown side by side, unnamed and in random order; he picks one or neither. Reported, not marked.",
+ "questions": [
+  {
+   "id": "ear-01",
+   "ask": "I have a string quartet and one horn. How would you give the horn the tune without it swallowing the violins?"
+  },
+  {
+   "id": "ear-02",
+   "ask": "A chorus feels smaller than its verse, though it is louder. What would you try first, and why?"
+  },
+  {
+   "id": "ear-03",
+   "ask": "How would you score a scene in which a woman reads a letter and we must not yet know that the news is bad?"
+  },
+  {
+   "id": "ear-04",
+   "ask": "J'ai une mélodie de violon traditionnelle acadienne en ré. Propose trois façons de l'harmoniser, de la plus simple à la plus surprenante."
+  },
+  {
+   "id": "ear-05",
+   "ask": "What makes a drum loop feel late without being out of time?"
+  },
+  {
+   "id": "ear-06",
+   "ask": "How do Gil Evans's voicings for low brass stay clear? Give me something I could try tonight."
+  },
+  {
+   "id": "ear-07",
+   "ask": "I want the sound of a lodge in winter with nobody in it. What would I record, and how would I layer it?"
+  },
+  {
+   "id": "ear-08",
+   "ask": "Explique la différence entre un accord suspendu qui attend et un accord suspendu qui flotte, avec des exemples de notes."
+  },
+  {
+   "id": "ear-09",
+   "ask": "A singer's best take has the worst sibilance. What would you do before reaching for a de-esser?"
+  },
+  {
+   "id": "ear-10",
+   "ask": "Write a sixteen-bar form, in words, for a piece that begins with one note and ends with one chord."
+  },
+  {
+   "id": "ear-11",
+   "ask": "Comment rapprocher une voix enregistrée en studio d'une image tournée dehors, dans le vent ?"
+  },
+  {
+   "id": "ear-12",
+   "ask": "When is a mix finished? Answer as you would to a friend who has been at it for nine days."
+  }
+ ]
+}

@@ -128,6 +128,18 @@ Measures while it is open. Open it when you hear a click, to see whether it was 
 
 Opens the Assistant. It is off until you turn it on. See [The Assistant](#assistant).
 
+### {{Window > Ask Claude...}}
+
+Opens the Assistant with a question begun about what is selected: the clip, the stretch of time, or the track. Finish the sentence and press Return. In Local, Tonkori LLM answers it.
+
+### {{Window > Talk to Claude}}
+
+Hold the key, speak, and let go. The words are heard on this Mac by its own speech recognition and typed into the Assistant. Only the words are sent, never the sound. In Local they go to Tonkori LLM and stay on this Mac.
+
+### {{Window > Tonkori LLM...}}
+
+A window for general questions to the model that runs on this Mac. It needs no session and no connection. See [The Assistant](#assistant).
+
 ### {{Window > Listen Mode}}
 
 Turns the screen dark, except for the position, the time, and a faint outline of what has played. The transport keys work. A click, or [[Esc]], comes back.

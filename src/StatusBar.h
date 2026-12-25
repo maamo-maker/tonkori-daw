@@ -4,6 +4,7 @@
 #include "EngineProfile.h"
 #include "ui/Theme.h"
 #include "ui/Material.h"
+#include "net/Gate.h"
 
 namespace te = tracktion;
 
@@ -24,6 +25,12 @@ public:
         }
         refreshFonts();
         cpuLabel.setJustificationType (juce::Justification::centredRight);
+        unpluggedLabel.setText ("Unplugged", juce::dontSendNotification);
+        unpluggedLabel.setComponentID ("status.unplugged");
+        unpluggedLabel.setJustificationType (juce::Justification::centred);
+        unpluggedLabel.setTooltip ("Nothing in Tonkori leaves this Mac (Settings > AI)");
+        addChildComponent (unpluggedLabel);
+        refreshFonts();
         startTimerHz (30);
     }
 
@@ -32,6 +39,7 @@ public:
     {
         for (auto* l : { &deviceLabel, &cpuLabel }) l->setFont (tonkori::ui::mono (12.0f));
         timeLabel.setFont (tonkori::ui::mono (15.5f, true));
+        unpluggedLabel.setFont (tonkori::ui::fontMedium (11.5f));
         resized();
     }
 
@@ -70,6 +78,7 @@ public:
         auto r = getLocalBounds().reduced (8, 2);
         timeLabel.setBounds (r.removeFromLeft (400));
         cpuLabel.setBounds (r.removeFromRight (470));
+        if (unpluggedLabel.isVisible()) unpluggedLabel.setBounds (r.removeFromRight (juce::roundToInt (juce::GlyphArrangement::getStringWidth (unpluggedLabel.getFont(), unpluggedLabel.getText())) + 18).reduced (0, 1));
         deviceLabel.setBounds (r);
     }
 
@@ -77,7 +86,7 @@ private:
     te::Engine& engine;
     te::Edit* edit = nullptr;
     const te::TimePosition* insertMarker = nullptr;
-    juce::Label timeLabel, deviceLabel, cpuLabel;
+    juce::Label timeLabel, deviceLabel, cpuLabel, unpluggedLabel;
     juce::String message;
     juce::uint32 messageUntil = 0;
 
@@ -92,6 +101,13 @@ private:
     void timerCallback() override
     {
         auto& dm = engine.getDeviceManager();
+
+        if (unpluggedLabel.isVisible() != tonkori::net::unplugged()) { unpluggedLabel.setVisible (tonkori::net::unplugged()); resized(); }
+        if (unpluggedLabel.isVisible())
+        {
+            unpluggedLabel.setColour (juce::Label::textColourId, tonkori::ui::colours::text);
+            unpluggedLabel.setColour (juce::Label::outlineColourId, tonkori::ui::colours::textFaint);
+        }
 
         if (edit != nullptr)
         {

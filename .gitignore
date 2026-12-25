@@ -4,4 +4,6 @@ build-*/
 .DS_Store
 *.tracktionedit.bak
 *.log
+llm-helper/
+library-helper/
 docs/manual/ref/base-tokens.txt

@@ -1,0 +1,233 @@
+name: Tonkori LLM, the library's files (proof)
+
+# Asks the publishers' own files the three questions the library stands on (tests/llm/prove_library.py): can the reader
+# find words with the index a file carries, are the sizes and licences what the plan says, and who gives a SHA-256. Run
+# before the library is built, and again whenever the list of shelves changes. The two encyclopedias are 66 GB: they are
+# mounted over the web, read-only, and read in place, never downloaded.
+
+on:
+  push:
+    branches: ['tonkori-llm-3*', 'tonkori-llm-4*']
+    paths:
+      - 'tests/llm/prove_library.py'
+      - 'tests/llm/measure_pins.py'
+      - 'tests/llm/check_manual_links.py'
+      - 'tests/llm/real-questions*.txt'
+      - 'tests/llm-exam/**'
+      - 'tests/LlmExamAppTests.inc'
+      - 'tests/llm/online-searches.txt'
+      - 'tests/llm/read_online.py'
+      - '.github/workflows/llm-library-proof.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: llm-library-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  small:
+    name: a small file, and what each publisher gives
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tonkori's own shelf, the user's manual in plain words
+        run: python3 tests/llm/check_manual_for_library.py .
+      - run: python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q libzim==4.1.0
+      - run: '"$RUNNER_TEMP/v/bin/python" tests/llm/prove_library.py --small'
+      - run: '"$RUNNER_TEMP/v/bin/python" tests/llm/prove_library.py --others'
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  files:
+    # the best part of an hour: when the list of shelves changes, not at every push. Last run: 51277237717, 23 Dec 2026
+    name: the publishers' own files
+    if: contains(github.event.head_commit.message, '[real files]') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The reader's test binding, and a way to mount a web folder
+        run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q libzim==4.1.0
+          sudo apt-get update -qq && sudo apt-get install -y -qq rclone fuse3
+
+      - name: Against the publishers' own files
+        run: |
+          for shelf in wikipedia gutenberg; do
+            mkdir -p "$RUNNER_TEMP/zim/$shelf"
+            rclone mount ":http:$shelf/" "$RUNNER_TEMP/zim/$shelf" --http-url https://download.kiwix.org/zim/ --read-only \
+              --vfs-cache-mode off --vfs-read-chunk-size 512k --vfs-read-chunk-size-limit 4M --buffer-size 0 --daemon --daemon-timeout 2m --daemon-wait 60s \
+              || echo "::warning::$shelf could not be mounted"
+          done
+          "$RUNNER_TEMP/v/bin/python" tests/llm/prove_library.py --real --mount "$RUNNER_TEMP/zim"
+
+  pins:
+    # the five sources without a publisher's SHA-256: measured when a row of theirs changes
+    name: the five that this project measures itself
+    if: contains(github.event.head_commit.message, '[pins]') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/llm/measure_pins.py "$RUNNER_TEMP/pins" --peek
+
+  manuals:
+    name: the makers' pages in the manuals' table
+    if: contains(github.event.head_commit.message, '[manuals]') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/llm/check_manual_links.py
+
+  ask:
+    name: real questions, the real models, real shelves
+    if: contains(github.event.head_commit.message, '[ask]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Room (the disks as they are)
+        run: |
+          df -h / /mnt || true; nproc; free -g | head -2; grep -m1 "model name" /proc/cpuinfo
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          sudo mkdir -p /mnt/t && sudo chown "$USER" /mnt/t; df -h / /mnt || true
+          sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends ninja-build poppler-utils libsqlite3-dev libfreetype-dev libfontconfig1-dev libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libasound2-dev meson
+      - name: The two helpers, from their cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            llm-helper/Tonkori LLM
+            llm-helper/.stamp
+            library-helper/Tonkori Library
+            library-helper/.stamp
+          key: ask-helpers-${{ hashFiles('deps.lock', 'scripts/build-llm-helper.sh', 'scripts/build-library-helper.sh', 'src/llm/helper/*', 'src/llm/library/helper/*', 'src/llm/library/PlainText.h') }}
+      - name: The helpers and the program that asks
+        run: |
+          bash scripts/build-llm-helper.sh > /tmp/h.txt 2>&1 || { tail -40 /tmp/h.txt; exit 1; }
+          bash scripts/build-library-helper.sh > /tmp/l.txt 2>&1 || { tail -40 /tmp/l.txt; exit 1; }
+          JUCE_URL=$(awk '$1=="juce"{print $2}' deps.lock); JUCE_REV=$(awk '$1=="juce"{print $3}' deps.lock)
+          mkdir -p libs/tracktion_engine/modules/juce && cd libs/tracktion_engine/modules/juce
+          git init -q . && git remote add origin "$JUCE_URL" && git fetch -q --depth 1 origin "$JUCE_REV" && git checkout -q FETCH_HEAD
+          for p in "$GITHUB_WORKSPACE"/patches/juce/*.patch; do git apply --whitespace=nowarn "$p"; done
+          cd "$GITHUB_WORKSPACE"
+          cmake -S tests/llm/quick -B build-ask -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-ask --target TonkoriLlmAsk 2>&1 | tail -5
+      - name: The models and the shelves
+        run: |
+          D=/mnt/t/drive; mkdir -p $D/library; cd $D
+          # "[ask] online": the two encyclopedias alone, mounted over the web and read in place, as the first proof read them; the other shelves stay away
+          ONLINE=${{ contains(github.event.head_commit.message, 'online') }}; echo "ONLINE=$ONLINE" >> "$GITHUB_ENV"
+          python3 - <<'PY' > /tmp/get.txt
+          import json
+          m = json.load(open("${{ github.workspace }}/resources/llm/models.json"))["models"]
+          for x in m:
+              if x["id"] in ("quick", "search"): print(x["link"], x["file"], x["sha256"])
+          for x in json.load(open("${{ github.workspace }}/resources/llm/shelves.json"))["shelves"]:
+              if x["id"] in ("theory", "analyses", "solos", "songs"): print(x["link"], "library/" + x["file"], x["sha256"])
+          PY
+          while read -r link file sha; do echo "$file"; curl -fsSL --retry 5 -o "$file" "$link"; echo "$sha  $file" | sha256sum -c -; done < <(if ${{ contains(github.event.head_commit.message, 'searches only') }}; then true; elif [ "$ONLINE" = true ]; then grep -v library/ /tmp/get.txt; else cat /tmp/get.txt; fi)
+          if [ "$ONLINE" = true ]; then
+            sudo apt-get install -yq rclone fuse3 strace > /dev/null; mkdir -p /mnt/t/web
+            sudo rclone mount ":http:wikipedia/" /mnt/t/web --http-url https://download.kiwix.org/zim/ --read-only --allow-other \
+              --vfs-cache-mode full --cache-dir /mnt/t/cache --vfs-read-chunk-size 1M --vfs-read-chunk-size-limit 8M --vfs-read-ahead 0 --buffer-size 0 --daemon --daemon-timeout 2m --daemon-wait 60s
+            for s in wikipedia_en_all_nopic wikipedia_fr_all_nopic; do n=$(ls /mnt/t/web | grep -E "^${s}_[0-9]{4}-[0-9]{2}[a-z]?\.zim$" | sort | tail -1); touch "library/$n"; sudo mount --bind "/mnt/t/web/$n" "library/$n"; ls -la "library/$n"; done      # not a link: the reader refuses one that leads out of the folder
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json
+          rec = {}
+          for x in json.load(open("${{ github.workspace }}/resources/llm/shelves.json"))["shelves"]:
+              if x["id"] in ("theory", "analyses", "solos", "songs"): rec[x["id"]] = {"file": x["file"], "sha256": x["sha256"], "edition": x["edition"], "indexed": False}
+          json.dump(rec, open("/mnt/t/drive/library/library.json", "w"))
+          PY
+          get () { local n; n=$(curl -fsSL "$1" | grep -oE "$2_[0-9]{4}-[0-9]{2}[a-z]?\.zim" | sort -u | tail -1); echo "$n"; curl -fsSL --retry 5 -C - -o "library/$n" "$1$n"; ls -la "library/$n"; }
+          K=https://download.kiwix.org/zim
+          get $K/stack_exchange/ music.stackexchange.com_en_all; get $K/stack_exchange/ sound.stackexchange.com_en_all; get $K/stack_exchange/ movies.stackexchange.com_en_all
+          # "[ask] small": without the two encyclopedias, which take an hour and more to come
+          if ${{ contains(github.event.head_commit.message, 'small') }}; then ls -la $D $D/library; exit 0; fi
+          free=$(df --output=avail -BG /mnt | tail -1 | tr -dc 0-9); echo "free: $free GB"
+          [ "$free" -gt 20 ] && get $K/wikipedia/ wikipedia_fr_all_nopic
+          free=$(df --output=avail -BG /mnt | tail -1 | tr -dc 0-9); echo "free: $free GB"
+          [ "$free" -gt 60 ] && get $K/wikipedia/ wikipedia_en_all_nopic || echo "no room for the English one"
+          df -h /mnt; ls -la $D $D/library
+      - name: The searches alone, each as long as it takes over the web, and how often the reader went to the file for it
+        if: contains(github.event.head_commit.message, 'online')
+        run: python3 -u tests/llm/read_online.py "$PWD/library-helper/Tonkori Library" /mnt/t/drive/library tests/llm/online-searches.txt 2>&1 | tee searches.txt
+      - name: The questions
+        if: ${{ !contains(github.event.head_commit.message, 'searches only') }}
+        run: |
+          A=$(find build-ask -name TonkoriLlmAsk -type f -perm -u+x | head -1)
+          Q=tests/llm/real-questions.txt; if [ "$ONLINE" = true ]; then Q=tests/llm/real-questions-online.txt; fi
+          "$A" drive=/mnt/t/drive mac=/mnt/t/mac "engine=$PWD/llm-helper/Tonkori LLM" "reader=$PWD/library-helper/Tonkori Library" questions=$Q 2>&1 | tee answers.txt
+          printf 'How loud is the bass track?\nWhat is a stopped horn?\n' > /tmp/two.txt
+          "$A" drive=/mnt/t/drive mac=/mnt/t/mac session=yes "engine=$PWD/llm-helper/Tonkori LLM" "reader=$PWD/library-helper/Tonkori Library" questions=/tmp/two.txt 2>&1 | tee -a answers.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: answers
+          path: |
+            answers.txt
+            searches.txt
+
+  key:
+    name: the exam's answer key, against the pages it names
+    if: contains(github.event.head_commit.message, '[key]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/llm-exam/check_key.py
+
+  exam:
+    # the desk half of the exam with the real Quick, before the owner spends a night on it: the app's own self-test on a
+    # machine without a graphics processor, so it is slow, and what it says of speed says nothing about his Mac
+    name: the exam's desk, the real Quick, the real tools
+    if: contains(github.event.head_commit.message, '[exam]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: Room, and what is built with
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          sudo mkdir -p /mnt/t && sudo chown "$USER" /mnt/t; df -h / /mnt || true; nproc; free -g | head -2
+          sudo apt-get update -q; sudo apt-get install -yq --no-install-recommends ninja-build nasm pkg-config meson xvfb libsqlite3-dev libasound2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libgtk-3-dev libcurl4-openssl-dev libgl1-mesa-dev ladspa-sdk
+      - uses: actions/cache@v4
+        with: { path: libs, key: "linux-deps-${{ hashFiles('deps.lock') }}" }
+      - run: bash scripts/fetch-deps.sh > /tmp/d.txt 2>&1 || { tail -40 /tmp/d.txt; exit 1; }
+      - run: bash scripts/build-ffmpeg.sh > /tmp/f.txt 2>&1 || { tail -40 /tmp/f.txt; exit 1; }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            llm-helper/Tonkori LLM
+            llm-helper/.stamp
+          key: linux-llm-helper-${{ hashFiles('deps.lock', 'scripts/build-llm-helper.sh', 'src/llm/helper/*') }}
+      - run: bash scripts/build-llm-helper.sh > /tmp/h.txt 2>&1 || { tail -40 /tmp/h.txt; exit 1; }
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: { key: linux-selftest, max-size: 2G }
+      - name: The self-test
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > /tmp/c.txt 2>&1 || { tail -40 /tmp/c.txt; exit 1; }
+          cmake --build build --target TonkoriSelfTest > /tmp/b.txt 2>&1 || { grep -E "error|FAILED" /tmp/b.txt | head -40; exit 1; }
+      - name: The model
+        run: |
+          python3 - <<'PY' > /tmp/get.txt
+          import json
+          for x in json.load(open("resources/llm/models.json"))["models"]:
+              if x["id"] == "quick": print(x["link"], x["file"], x["sha256"])
+          PY
+          cd /mnt/t; while read -r link file sha; do curl -fsSL --retry 5 -o "$file" "$link"; echo "$sha  $file" | sha256sum -c -; echo "MODEL=/mnt/t/$file" >> "$GITHUB_ENV"; done < /tmp/get.txt
+      - name: The desk
+        run: |
+          export TONKORI_LLM_MODEL="$MODEL" TONKORI_EXAM=desk TONKORI_ONLY=218
+          xvfb-run -a "$(find build -name TonkoriSelfTest -type f -perm -u+x | head -1)" 2>&1 | grep -v "^  PASS" | tee answers.txt | tail -400
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: the-desk, path: answers.txt }

@@ -88,11 +88,12 @@ namespace tonkori::ai::voice
 
     enum class Route { nothing, box, send };
 
-    /** Where the words go: nowhere in Off (or when no words were heard); the box in Local; Claude in Advise and Act. */
-    inline Route routeFor (Mode m, const juce::String& words)
+    /** Where the words go: nowhere in Off (or when no words were heard); in Local to Tonkori LLM when it can answer
+        (`localAnswers`), else the box; Claude in Advise and Act. */
+    inline Route routeFor (Mode m, const juce::String& words, bool localAnswers = false)
     {
         if (words.trim().isEmpty() || m == Mode::off) return Route::nothing;
-        return m == Mode::local ? Route::box : Route::send;
+        return m == Mode::local && ! localAnswers ? Route::box : Route::send;
     }
 
     /** Whisper's marks for no words ([BLANK_AUDIO], (music), [Music]) are not words; the rest, trimmed. */

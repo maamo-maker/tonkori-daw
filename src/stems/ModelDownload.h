@@ -1,14 +1,15 @@
 #pragma once
 
 #include "stems/Separator.h"
+#include "net/Fetch.h"
 
 /*  Fetching the Demucs weights, once, on request (Separate Stems asks first; nothing is fetched otherwise).
 
     Each file comes from demucs.cpp's own copy on Hugging Face, or, if that cannot be reached, from this project's
     "models-v1" release (made by the Models workflow from Meta's original checkpoints, converted without PyTorch).
     Either way the file is kept only if its SHA-256 is the one written in Separator.cpp: a wrong, partial or
-    tampered file is thrown away. Files go to a ".part" name while they come in, so an interrupted fetch never
-    leaves a file that looks whole. */
+    tampered file is thrown away. The fetching itself is net::fetch: files come in under a ".part" name, an interrupted
+    fetch goes on from its last byte the next time, and with Unplugged on nothing is fetched. */
 
 namespace tonkori::stems
 {
@@ -38,39 +39,18 @@ namespace tonkori::stems
         return n;
     }
 
-    /** Copies one stream into `to`, checking it against the file's hash. Empty if it is good, else what was wrong. */
+    /** One file from one address: through the gate, gone on with after an interruption, checked. Empty if it is good, else what was wrong. */
     inline juce::String fetchOne (const ModelFile& m, const juce::String& url, const juce::File& to,
                                   const std::function<bool (juce::int64)>& onBytes)
     {
-        int status = 0;
-        auto in = juce::URL (url).createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inAddress)
-                                                        .withConnectionTimeoutMs (20000)
-                                                        .withNumRedirectsToFollow (8)
-                                                        .withStatusCode (&status));
-        if (in == nullptr || status >= 400) return "could not reach " + juce::URL (url).getDomain() + (status >= 400 ? " (" + juce::String (status) + ")" : juce::String());
-        auto part = to.withFileExtension (".part");
-        part.deleteFile();
-        {
-            juce::FileOutputStream out (part);
-            if (! out.openedOk()) return "could not write " + part.getFullPathName();
-            // 64 KB a read: a read waits until its bytes arrive, and a Cancel is heard only between reads
-            constexpr int chunk = 1 << 16;
-            juce::HeapBlock<char> buf (chunk);
-            juce::int64 got = 0;
-            for (;;)
-            {
-                const int n = in->read (buf.getData(), chunk);
-                if (n <= 0) break;
-                if (! out.write (buf.getData(), (size_t) n)) { out.flush(); part.deleteFile(); return "the disk is full"; }
-                got += n;
-                if (! onBytes (got)) { out.flush(); part.deleteFile(); return "cancelled"; }
-            }
-            out.flush();
-        }
-        if (part.getSize() != m.bytes) { const auto sz = part.getSize(); part.deleteFile(); return "incomplete (" + juce::String (sz) + " of " + juce::String (m.bytes) + " bytes)"; }
-        if (sha256Of (part) != m.sha256) { part.deleteFile(); return "its SHA-256 is not the expected one (thrown away)"; }
-        to.deleteFile();
-        return part.moveFileTo (to) ? juce::String() : "could not move it into place";
+        net::Wanted w;
+        w.what = net::What::stemModel;
+        w.addresses = { url };
+        w.to = to;
+        w.bytes = m.bytes;
+        w.sha256 = m.sha256;
+        const auto r = net::fetch (w, [&] (const net::Progress& p) { return onBytes (p.checking ? m.bytes : p.done); });
+        return r.startsWith (juce::URL (url).getDomain() + ": ") ? r.fromFirstOccurrenceOf (": ", false, false) : r;       // the caller names the source itself
     }
 
     /** Fetches what a quality is missing. `progress` gets 0..1 and a line of text, and returns false to cancel.
