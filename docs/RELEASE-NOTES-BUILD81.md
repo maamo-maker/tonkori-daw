@@ -1,8 +1,10 @@
-# Build 81: what the thread sanitizer found in Build 80, and the manual in the app
+# Build 81: Tonkori LLM, Claude in the Assistant, the manual in the app, and what the thread sanitizer found
 
 Build 81 is Build 80 with what was merged after Build 80's notes: the fixes for the two data races of Tonkori's own
 that the thread sanitizer found (pull request #98), and the user's manual in the Help menu with the 27 faults found
-while making it (#83, #89, #96). The owner named it, 25 Dec: "Build 81 do it".
+while making it (#83, #89, #96). The owner named it, 25 Dec: "Build 81 do it". The same day he
+merged Claude in the Assistant (phases 1 to 4), Tonkori LLM (stages 1 to 4) with its plan, the delay presets and the
+robots' fixes for main (#58, #60, #71, #84, #97).
 
 Build 80's sanitizer run (checks-macos, run 8) let the thread sanitizer finish on macOS 15 at its fifth try: 77
 reports, 12 distinct data races. Two are Tonkori's and are fixed here. The rest are scalar reads inside Tracktion
@@ -22,6 +24,12 @@ The other nine distinct reports come down to six places inside Tracktion Engine 
 read by a plug-in's play head, a plug-in's sample rate during its first preparation, the metronome switch, Ableton
 Link's speed figures, and a JUCE message helper while the app quits. Each is a whole value written in one go; none
 can free or corrupt anything. They stay on the list for the next engine update.
+
+## Branch immersive-cost-interleaved: the Immersive cost check measures the code, not the machine
+
+| Item | Status | Proof |
+| --- | --- | --- |
+| The check that an object with a size costs at most 16 point objects timed the point, the polar and the Cartesian object one after the other, so a pause in one object's turn counted against it alone: Build 81's first run measured polar 18.4 where the same code measured 14.3 the run before | Fixed | The three now take turns over nine rounds, each judged by its quickest. On the Linux check machine: 13.9 idle, 12.8 with a core kept busy. The code itself is unchanged |
 
 ## Pull requests #83, #89, #96: the manual in the app, and what its pictures found
 
@@ -48,11 +56,23 @@ Settings has no AI tab. Each part is described in full, with what is deferred, i
 | It changes the session, always with a plan first and one Undo; an exam for your own Mac; a newer model tried beside the old one (docs/RELEASE-NOTES-TONKORI-LLM-ACTS.md) | Built | Groups 217 and 218. What each model can be trusted with is said by the exam on your Mac, not yet sat |
 | Claude in the Assistant: more tools, answers as they are written, a daily cap, conversations kept with the session, and Talk (docs/RELEASE-NOTES-CLAUDE-REACH.md, -FOLLOW, -WHERE, -VOICE) | Built | Groups 210 to 213 |
 
+## Pull requests #58, #60, #84, merged 25 Dec
+
+Each is described in full, with its proof, deferrals and licences, in its own notes.
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Delay presets: Delay 35, Echo 33, Flanger 24, each measured as its description says; the Delay's all-pass mode no longer dulls the top (8.3 dB off flat at 18 kHz before) | Built, Fixed | docs/RELEASE-NOTES-DELAY-PRESETS.md (group 116) |
+| The robots on main: group 79's memory check and the chaos robot no longer fail or hide results by chance on the build Mac | Fixed | docs/RELEASE-NOTES-ROBOTS.md |
+| The Tonkori LLM's map and build prompt | Built (a plan, no code) | docs/PLAN-TONKORI-LLM.md |
+
 ## Deferred, as before
 
 - The manual is edition 3, written for Build 80: nothing it describes changed in Build 81, and #97
   brought its own sections and menu entries.
 - Pictures of the Mac's own file choosers and title bars (the manual's photographer runs on Linux).
+- Each of #58, #60, #71, #84 and #97 lists its own deferrals in its notes (for example: Chase LTC failing some runs;
+  Claude's answers read aloud).
 
 ## Sources and licences
 
@@ -60,6 +80,8 @@ Settings has no AI tab. Each part is described in full, with what is deferred, i
   JUCE as before.
 - New with the manual (#83), inside the manual's file only: marked 4.3.0 (MIT, with its licence in docs/manual/vendor).
   Instrument Sans and Geist Mono (SIL Open Font License) are the faces the app already bundles.
+- Talk uses Whisper (MIT) through whisper.cpp (MIT), already in the app for Speech-to-Text. #58, #60, #71 and #84
+  add no dependency and no engine patch.
 - New with Tonkori LLM (#97), in two helper programs of their own: llama.cpp b13642 (MIT); libzim 9.9.1
   (GPL-2.0-or-later), Xapian 1.4.33 (GPL-2.0-or-later), ICU 78.3 (Unicode-3.0), Zstandard 1.5.7 (BSD-3-Clause) and
   liblzma 5.8.4 (0BSD). The models and the library are not in the app: you download them, each named with its licence
