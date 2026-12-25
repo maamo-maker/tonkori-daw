@@ -1,0 +1,126 @@
+--- a/modules/tracktion_engine/playback/tracktion_LevelMeasurer.cpp
++++ b/modules/tracktion_engine/playback/tracktion_LevelMeasurer.cpp
+@@ -181,8 +181,7 @@
+ template<typename SampleType>
+ void LevelMeasurer::processBufferOf (juce::AudioBuffer<SampleType>& buffer, int start, int numSamples)
+ {
+-    if (auto* tap = audioTap.load())
+-        tap->tapAudio (buffer, start, numSamples);
++    audioTap.use ([&] (AudioTap& tap) { tap.tapAudio (buffer, start, numSamples); });
+ 
+     const std::scoped_lock sl (clientsMutex);
+ 
+--- a/modules/tracktion_engine/playback/tracktion_LevelMeasurer.h
++++ b/modules/tracktion_engine/playback/tracktion_LevelMeasurer.h
+@@ -43,8 +43,41 @@
+         /** Tonkori: the graph's 64-bit blocks (every meter in the graph is given these). */
+         virtual void tapAudio (const juce::AudioBuffer<double>&, int start, int numSamples) noexcept = 0;
+     };
+-    void setAudioTap (AudioTap* t) noexcept         { audioTap.store (t); }
+-    AudioTap* getAudioTap() const noexcept          { return audioTap.load(); }
++
++    /** Tonkori: where a tap is handed to the audio thread. A tap is set or cleared on the message thread while an audio
++        thread may be inside the old one; set() waits until no audio thread is inside it, so once set() returns the old
++        tap, and whatever it feeds, can be destroyed. The audio side counts itself in before it reads the tap and out
++        after the call, all sequentially consistent: a call either reads the new tap or is counted before set() looks.
++        The wait is one tap call's length. Never call set() from inside a tap. */
++    class AudioTapSlot
++    {
++    public:
++        void set (AudioTap* t) noexcept
++        {
++            tap.store (t, std::memory_order_seq_cst);
++            while (users.load (std::memory_order_seq_cst) != 0)
++                juce::Thread::yield();
++        }
++
++        AudioTap* get() const noexcept      { return tap.load (std::memory_order_seq_cst); }
++
++        template<typename Fn>
++        void use (Fn&& fn) noexcept
++        {
++            users.fetch_add (1, std::memory_order_seq_cst);
++            if (auto* t = tap.load (std::memory_order_seq_cst))
++                fn (*t);
++            users.fetch_sub (1, std::memory_order_seq_cst);
++        }
++
++    private:
++        std::atomic<AudioTap*> tap { nullptr };
++        std::atomic<int> users { 0 };
++    };
++
++    /** Clearing (or replacing) the tap waits until no audio thread is inside the old one. */
++    void setAudioTap (AudioTap* t) noexcept         { audioTap.set (t); }
++    AudioTap* getAudioTap() const noexcept          { return audioTap.get(); }
+     void processMidi (MidiMessageArray& midiBuffer, const float* gains);
+     void processMidiLevel (float level);
+ 
+@@ -120,7 +153,7 @@
+     void processBufferOf (juce::AudioBuffer<SampleType>&, int start, int numSamples);
+ 
+     Mode mode = peakMode;
+-    std::atomic<AudioTap*> audioTap { nullptr };
++    AudioTapSlot audioTap;
+     std::atomic<int> numActiveChannels { 1 };
+     bool showMidi = false;
+ 
+--- a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
++++ b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.cpp
+@@ -253,22 +253,20 @@
+ {
+     // the meters show what plays, never an offline render (an export or a freeze, which may run beside playback)
+     const bool tapped = fc.hasAudio() && ! fc.isRendering;
+-    auto tapIt = [&fc] (LevelMeasurer::AudioTap* tap)
++    auto tapIt = [&fc] (LevelMeasurer::AudioTap& tap)
+     {
+-        if (fc.destBufferDouble != nullptr) tap->tapAudio (*fc.destBufferDouble, fc.bufferStartSample, fc.bufferNumSamples);
+-        else                                tap->tapAudio (*fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples);
++        if (fc.destBufferDouble != nullptr) tap.tapAudio (*fc.destBufferDouble, fc.bufferStartSample, fc.bufferNumSamples);
++        else                                tap.tapAudio (*fc.destBuffer, fc.bufferStartSample, fc.bufferNumSamples);
+     };
+ 
+     if (tapped)
+-        if (auto* tap = preFaderTap.load (std::memory_order_acquire))
+-            tapIt (tap);
++        preFaderTap.use (tapIt);
+ 
+     if (fc.destBufferDouble != nullptr)  applyFaderAndPan (fc, fc.destBufferDouble);
+     else                                 applyFaderAndPan (fc, fc.destBuffer);
+ 
+     if (tapped)
+-        if (auto* tap = postFaderTap.load (std::memory_order_acquire))
+-            tapIt (tap);
++        postFaderTap.use (tapIt);
+ }
+ 
+ template<typename SampleType>
+--- a/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.h
++++ b/modules/tracktion_engine/plugins/internal/tracktion_VolumeAndPan.h
+@@ -52,10 +52,13 @@
+         mixer's meters: a track is metered before its fader, a bus and the master after theirs. Called on the
+         audio thread for every block that plays (not for an offline render), whether or not the plug-in is switched
+         on; the tap must outlive its registration (clear it, then wait for a block, before destroying it). */
+-    void setPreFaderTap (LevelMeasurer::AudioTap* t) noexcept   { preFaderTap.store (t, std::memory_order_release); }
+-    void setPostFaderTap (LevelMeasurer::AudioTap* t) noexcept  { postFaderTap.store (t, std::memory_order_release); }
+-    LevelMeasurer::AudioTap* getPreFaderTap() const noexcept    { return preFaderTap.load (std::memory_order_acquire); }
+-    LevelMeasurer::AudioTap* getPostFaderTap() const noexcept   { return postFaderTap.load (std::memory_order_acquire); }
++    /** Tonkori: clearing or replacing a tap waits until no audio thread is inside the old one (LevelMeasurer::AudioTapSlot). */
++    void setPreFaderTap (LevelMeasurer::AudioTap* t) noexcept   { preFaderTap.set (t); }
++    void setPostFaderTap (LevelMeasurer::AudioTap* t) noexcept  { postFaderTap.set (t); }
++    LevelMeasurer::AudioTap* getPreFaderTap() const noexcept    { return preFaderTap.get(); }
++    LevelMeasurer::AudioTap* getPostFaderTap() const noexcept   { return postFaderTap.get(); }
++    LevelMeasurer::AudioTapSlot& preFaderTapSlot() noexcept     { return preFaderTap; }
++    LevelMeasurer::AudioTapSlot& postFaderTapSlot() noexcept    { return postFaderTap; }
+ 
+     //==============================================================================
+     static const char* xmlTypeName;
+@@ -80,7 +83,7 @@
+     juce::CachedValue<int> panLaw;
+ 
+ private:
+-    std::atomic<LevelMeasurer::AudioTap*> preFaderTap { nullptr }, postFaderTap { nullptr };
++    LevelMeasurer::AudioTapSlot preFaderTap, postFaderTap;
+     template<typename SampleType>
+     void applyFaderAndPan (const PluginRenderContext&, juce::AudioBuffer<SampleType>*);
+ 

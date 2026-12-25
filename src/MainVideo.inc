@@ -191,9 +191,9 @@ void MainComponent::exportBroadcastMxf()
             auto wav = engine.getTemporaryFileManager().getTempFile ("mxf-mix.wav");
             p.audioWav = renderRange ({ te::TimePosition::fromSeconds (p.rangeStart), te::TimePosition::fromSeconds (p.rangeEnd) }, wav, 32, te::getAllTracks (*edit), true);
             if (! p.audioWav.existsAsFile()) { statusBar.flashMessage (tonkori::progressWasCancelled() ? "MXF export cancelled" : "Mix render failed"); return; }
-            struct Job : public juce::ThreadWithProgressWindow
+            struct Job : public tonkori::ProgressWindow
             {
-                Job (B::Params pp) : ThreadWithProgressWindow ("Exporting broadcast MXF...", true, true), params (pp) {}
+                Job (B::Params pp) : ProgressWindow ("Exporting broadcast MXF...", true, true), params (pp) {}
                 void run() override { ok = B::exportMxf (params, [this] (double x) { setProgress (x); return ! threadShouldExit(); }, error); }
                 B::Params params; bool ok = false; juce::String error;
             };

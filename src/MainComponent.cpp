@@ -2158,10 +2158,10 @@ bool MainComponent::importFile (const juce::File& source, std::optional<te::Time
     {
         auto dest = getSessionAudioFolder().getNonexistentChildFile (source.getFileNameWithoutExtension() + " (DXD)", ".wav", false);
 
-        struct Job : public juce::ThreadWithProgressWindow
+        struct Job : public tonkori::ProgressWindow
         {
             Job (juce::File s, juce::File d)
-                : ThreadWithProgressWindow ("Converting DSD to DXD (352.8 kHz, 32-bit float)...", true, true),
+                : ProgressWindow ("Converting DSD to DXD (352.8 kHz, 32-bit float)...", true, true),
                   src (std::move (s)), dst (std::move (d)) {}
 
             void run() override
@@ -3294,10 +3294,10 @@ void MainComponent::convertToMidi (int kindIndex)
         return;
     }
 
-    struct Job : public juce::ThreadWithProgressWindow
+    struct Job : public tonkori::ProgressWindow
     {
         Job (a2m::Kind k, std::vector<a2m::ClipAudio>& a, std::vector<std::vector<a2m::Event>>& r)
-            : ThreadWithProgressWindow ("Converting " + a2m::kindName (k).toLowerCase() + " to MIDI...", true, true), kind (k), audio (a), results (r) {}
+            : ProgressWindow ("Converting " + a2m::kindName (k).toLowerCase() + " to MIDI...", true, true), kind (k), audio (a), results (r) {}
         void run() override
         {
             for (size_t i = 0; i < audio.size() && ! threadShouldExit(); ++i)
@@ -3429,11 +3429,11 @@ int MainComponent::runSeparateStems (int qualityIndex, double purity, bool resid
     const auto folder = st::modelFolder();
     if (! st::missingFor (quality, folder).empty())
     {
-        struct Fetch : public juce::ThreadWithProgressWindow
+        struct Fetch : public tonkori::ProgressWindow
         {
             // a Cancel waits up to 30 s for the thread (a connection can take 20 s to time out): JUCE ends a
             // thread that outlasts that wait by force, and that ends the app
-            Fetch (st::Quality qq, juce::File f) : ThreadWithProgressWindow ("Fetching the stem models (once)...", true, true, 30000), q (qq), folder (f) {}
+            Fetch (st::Quality qq, juce::File f) : ProgressWindow ("Fetching the stem models (once)...", true, true, 30000), q (qq), folder (f) {}
             void run() override
             {
                 problem = st::fetchModels (q, folder, [this] (double p, const juce::String& what)
@@ -3464,10 +3464,10 @@ int MainComponent::runSeparateStems (int qualityIndex, double purity, bool resid
     audio.resize (ok.size());
     if (ok.empty()) { statusBar.flashMessage ("Separate Stems: could not read the clip's audio"); return 0; }
 
-    struct Work : public juce::ThreadWithProgressWindow
+    struct Work : public tonkori::ProgressWindow
     {
         Work (std::vector<st::ClipStereo>& a, const st::SeparateOptions& oo, juce::File f)
-            : ThreadWithProgressWindow ("Separating stems...", true, true, 30000), audio (a), o (oo), folder (f), results (a.size()) {}
+            : ProgressWindow ("Separating stems...", true, true, 30000), audio (a), o (oo), folder (f), results (a.size()) {}
         void run() override
         {
             for (size_t i = 0; i < audio.size() && ! threadShouldExit(); ++i)
@@ -6458,9 +6458,9 @@ void MainComponent::importVideoFile (const juce::File& f)
             for (size_t i = 0; i < info.audio.size(); ++i)
             {
                 auto dest = getSessionAudioFolder().getNonexistentChildFile (f.getFileNameWithoutExtension() + " audio " + juce::String ((int) i + 1), ".wav", false);
-                struct Job : public juce::ThreadWithProgressWindow
+                struct Job : public tonkori::ProgressWindow
                 {
-                    Job (juce::File s, juce::File d, int idx, double rt) : ThreadWithProgressWindow ("Extracting audio from video...", true, true), src (s), dst (d), index (idx), rate (rt) {}
+                    Job (juce::File s, juce::File d, int idx, double rt) : ProgressWindow ("Extracting audio from video...", true, true), src (s), dst (d), index (idx), rate (rt) {}
                     void run() override
                     {
                         juce::String e;
@@ -6716,9 +6716,9 @@ void MainComponent::exportVideo()
             if (! p.audioWav.existsAsFile()) { statusBar.flashMessage (tonkori::progressWasCancelled() ? "Video export cancelled" : "Mix render failed"); return; }
 
             // 2. picture + mix
-            struct Job : public juce::ThreadWithProgressWindow
+            struct Job : public tonkori::ProgressWindow
             {
-                Job (V::ExportParams pp) : ThreadWithProgressWindow ("Exporting video...", true, true), params (pp) {}
+                Job (V::ExportParams pp) : ProgressWindow ("Exporting video...", true, true), params (pp) {}
                 void run() override { ok = V::exportVideo (params, [this] (double x) { setProgress (x); return ! threadShouldExit(); }, error, &encoder); fallback = V::lastEncoderFallback(); }
                 V::ExportParams params; bool ok = false; juce::String error, encoder, fallback;
             };

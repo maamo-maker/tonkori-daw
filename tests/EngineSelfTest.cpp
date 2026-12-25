@@ -653,6 +653,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "PowerWindowTests.inc"          // Window > Power keeps a click while its tracks change places (group 209)
 #include "ResetTests.inc"                // a processor after the engine's reset plays as one just prepared (group 224)
 #include "ImportTempoTests.inc"          // an imported file follows the tempo only when it says it is a loop (group 225)
+#include "TapHandoverTests.inc"          // a meter tap is never freed while the audio thread is inside it (group 226)
+#include "ProgressRelayTests.inc"        // a job's progress reaches its window on the message thread only (group 227)
 #include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
 #include "BenchmarkTests.inc"             // and the one-click benchmark (group 204)
 #include "PlaySaveTests.inc"              // and what its robot found: playing a session is no edit (group 205)
@@ -1368,6 +1370,16 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[225] Import: a clip follows the session's tempo only when its file says it is a loop (an explicit bpm in its name, or its own loop data)" << std::endl;
                 importtempotest::tests (engine, dir);
+            }
+            if (all || only.contains ("226"))
+            {
+                std::cout << "[226] Meter taps: never freed while the audio thread is inside one" << std::endl;
+                taphandovertest::tests (engine);
+            }
+            if (all || only.contains ("227"))
+            {
+                std::cout << "[227] Progress windows: a job's progress reaches its window on the message thread only" << std::endl;
+                progressrelaytest::tests();
             }
             if (all || only.contains ("222"))
             {
