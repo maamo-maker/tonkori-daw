@@ -1,4 +1,4 @@
-# Build 81: what the thread sanitizer found in Build 80, and the manual in the app
+# Build 81: Tonkori LLM, Claude in the Assistant, the manual in the app, and what the thread sanitizer found
 
 Build 81 is Build 80 with what was merged after Build 80's notes: the fixes for the two data races of Tonkori's own
 that the thread sanitizer found (pull request #98), and the user's manual in the Help menu with the 27 faults found
