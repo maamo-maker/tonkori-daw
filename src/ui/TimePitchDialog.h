@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "Theme.h"
+#include "ProgressJob.h"
 #include "../model/TimePitch.h"
 
 namespace te = tracktion;
@@ -162,10 +163,10 @@ namespace tonkori::ui
             s.localisation = (int) loc.getValue();
             const double previous = timepitch::currentStretch (*ac);
 
-            struct Job : public juce::ThreadWithProgressWindow
+            struct Job : public tonkori::ProgressWindow
             {
                 Job (timepitch::Plan p, juce::AudioFormatManager& f, te::Clip* c, double prev, std::function<void()> d)
-                    : ThreadWithProgressWindow ("Time and pitch...", true, true), plan (std::move (p)), fm (f), clip (c), previous (prev), done (std::move (d)) {}
+                    : ProgressWindow ("Time and pitch...", true, true), plan (std::move (p)), fm (f), clip (c), previous (prev), done (std::move (d)) {}
                 void run() override
                 {
                     ok = timepitch::renderFile (plan, fm, [this] (double v) { setProgress (v); return ! threadShouldExit(); });

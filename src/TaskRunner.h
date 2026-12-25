@@ -35,10 +35,10 @@ namespace tonkori
         stop. False if the user cancelled; progressWasCancelled() says so afterwards too. */
     inline bool runJobWithProgressWindow (te::ThreadPoolJobWithProgress& job)
     {
-        struct Window : public juce::ThreadWithProgressWindow
+        struct Window : public ProgressWindow
         {
             Window (te::ThreadPoolJobWithProgress& j)
-                : ThreadWithProgressWindow (j.getJobName(), true, userCanCancel (j)), job (j) {}
+                : ProgressWindow (j.getJobName(), true, userCanCancel (j)), job (j) {}
 
             void run() override
             {
