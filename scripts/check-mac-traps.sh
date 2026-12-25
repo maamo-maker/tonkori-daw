@@ -23,4 +23,13 @@ if [ -n "$late" ]; then
   echo "$late"
   exit 1
 fi
+# A job behind a progress window derives from tonkori::ProgressWindow (src/ui/ProgressJob.h): JUCE's own setProgress,
+# called from the job's thread, races with the window's progress bar on the message thread.
+found=$(grep -rnE "public +juce::ThreadWithProgressWindow" src --include=*.h --include=*.cpp --include=*.inc \
+          | grep -v "^src/ui/ProgressJob.h:" | grep -v "^src/vendor/")
+if [ -n "$found" ]; then
+  echo "Progress-window jobs must derive from tonkori::ProgressWindow (its setProgress is safe from the job's thread):"
+  echo "$found"
+  exit 1
+fi
 echo "check-mac-traps: none found"

@@ -36,8 +36,8 @@ namespace tonkori::ui
         ~MeterHub() override
         {
             stopTimer();
+            // each waits until no audio thread is inside its tap (patch 0034); then the taps and cores can go
             for (auto& a : attached) if (a.measurer != nullptr) a.measurer->setAudioTap (nullptr);
-            juce::Thread::sleep (50);   // let a running audio callback leave the cores
         }
 
         tm::Scale scale;

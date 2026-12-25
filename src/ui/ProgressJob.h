@@ -33,6 +33,51 @@ namespace tonkori
         JobScope& operator= (const JobScope&) = delete;
     };
 
+    /** Hands a job's progress from its worker thread to the message thread: report() from any thread stores the value;
+        a timer on the message thread passes the latest one on (a value overtaken before the timer fires is skipped).
+        Made, used for delivery and destroyed on the message thread. */
+    class ProgressRelay : private juce::Timer
+    {
+    public:
+        explicit ProgressRelay (std::function<void (double)> toMessageThread, int intervalMs = 50)
+            : deliver (std::move (toMessageThread)) { startTimer (intervalMs); }
+        ~ProgressRelay() override { stopTimer(); }
+
+        /** Any thread. */
+        void report (double p) noexcept
+        {
+            latest.store (p, std::memory_order_relaxed);
+            pending.store (true, std::memory_order_release);
+        }
+
+    private:
+        void timerCallback() override
+        {
+            if (pending.exchange (false, std::memory_order_acquire) && deliver)
+                deliver (latest.load (std::memory_order_relaxed));
+        }
+
+        std::function<void (double)> deliver;
+        std::atomic<double> latest { 0.0 };
+        std::atomic<bool> pending { false };
+    };
+
+    /** JUCE's progress window, with a setProgress the job's own thread may call. JUCE's writes a plain double that the
+        window's bar reads on the message thread: a data race (the thread sanitizer, Build 80: 56 of its 77 reports).
+        This one goes through a ProgressRelay, so the window only ever changes on the message thread.
+        Every job behind a progress window derives from this, never from juce::ThreadWithProgressWindow itself. */
+    class ProgressWindow : public juce::ThreadWithProgressWindow
+    {
+    public:
+        using juce::ThreadWithProgressWindow::ThreadWithProgressWindow;
+
+        /** Any thread: reaches the window on the message thread. */
+        void setProgress (double p) noexcept { relay.report (p); }
+
+    private:
+        ProgressRelay relay { [this] (double p) { juce::ThreadWithProgressWindow::setProgress (p); } };
+    };
+
     /** Runs a ThreadWithProgressWindow job and records whether it was cancelled. True if it ran to its end.
         Not started once the app is quitting: after JUCE's quit message the message loop handles nothing, so the job's
         window could never close and its loop would spin for good (a quit, then an export whose file dialog finished
@@ -50,9 +95,9 @@ namespace tonkori
         The work gets a callback taking 0..1 that returns false once the user cancels. */
     inline bool runWithProgress (const juce::String& title, std::function<bool (std::function<bool (double)>)> work)
     {
-        struct Job : public juce::ThreadWithProgressWindow
+        struct Job : public ProgressWindow
         {
-            Job (const juce::String& t, std::function<bool (std::function<bool (double)>)> w) : ThreadWithProgressWindow (t, true, true), fn (std::move (w)) {}
+            Job (const juce::String& t, std::function<bool (std::function<bool (double)>)> w) : ProgressWindow (t, true, true), fn (std::move (w)) {}
             void run() override { ok = fn ([this] (double p) { setProgress (p); return ! threadShouldExit(); }); }
             std::function<bool (std::function<bool (double)>)> fn;
             bool ok = false;

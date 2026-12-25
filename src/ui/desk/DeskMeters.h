@@ -56,8 +56,8 @@ namespace tonkori::ui::desk
         ~MeterHub() override
         {
             stopTimer();
-            for (auto& a : attached) detach (a);
-            juce::Thread::sleep (30);         // a callback already inside a core leaves it
+            for (auto& a : attached) detach (a);   // each waits until no audio thread is inside its tap (patch 0034): then
+                                                    // the taps and cores can go (a 30 ms sleep used to stand in for that)
         }
 
         int overSamples = 3;                  // an over: this many full-scale samples in a row

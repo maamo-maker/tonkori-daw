@@ -175,10 +175,10 @@ namespace
 /** Renders a clip's warp in the background (progress window), then points the clip at it. */
 inline void runWarp (te::AudioClipBase& clip, std::function<void()> done = {})
 {
-    struct Job : public juce::ThreadWithProgressWindow
+    struct Job : public tonkori::ProgressWindow
     {
         Job (tonkori::tempo::WarpPlan pl, juce::AudioFormatManager& f, te::Clip* c, std::function<void()> d)
-            : ThreadWithProgressWindow ("Warping...", true, false), plan (std::move (pl)), fm (f), clip (c), done (std::move (d)) {}
+            : ProgressWindow ("Warping...", true, false), plan (std::move (pl)), fm (f), clip (c), done (std::move (d)) {}
         void run() override { ok = tonkori::tempo::renderWarpFile (plan, fm); }
         void threadComplete (bool) override
         {
