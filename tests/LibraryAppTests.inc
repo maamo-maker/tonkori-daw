@@ -140,7 +140,8 @@ namespace librarytest
             tonkori::ui::LlmSettings s (d.r.service, keeper, [] {}, [] (bool) {}, {}, tonkori::ui::LlmSettings::library);
             s.setSize (960, 640);
             auto* page = s.libraryShown();
-            until ([&] { page->refreshNow(); return page->allWords().contains ("CC0") && keeper->seen().connected; });
+            // the page as it stands: the drive may connect after the page was made and before the keeper is asked, and then the buttons are still dim
+            until ([&] { page->refreshNow(); auto* b = childOf<juce::Button> (*page, "library.get.encyclopedia-fr"); return b != nullptr && b->isEnabled(); });
             auto press = [&] (const char* id) { auto* b = childOf<juce::Button> (*page, id); if (b == nullptr || ! b->isEnabled()) return false; b->onClick(); return true; };
             check (llm::Awake::count() == 0, "Downloads: nothing keeps the Mac awake while nothing is done");
             const bool first = press ("library.get.encyclopedia-en"), second = press ("library.get.encyclopedia-fr");
