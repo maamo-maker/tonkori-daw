@@ -23,6 +23,12 @@ read by a plug-in's play head, a plug-in's sample rate during its first preparat
 Link's speed figures, and a JUCE message helper while the app quits. Each is a whole value written in one go; none
 can free or corrupt anything. They stay on the list for the next engine update.
 
+## Branch immersive-cost-interleaved: the Immersive cost check measures the code, not the machine
+
+| Item | Status | Proof |
+| --- | --- | --- |
+| The check that an object with a size costs at most 16 point objects timed the point, the polar and the Cartesian object one after the other, so a pause in one object's turn counted against it alone: Build 81's first run measured polar 18.4 where the same code measured 14.3 the run before | Fixed | The three now take turns over nine rounds, each judged by its quickest. On the Linux check machine: 13.9 idle, 12.8 with a core kept busy. The code itself is unchanged |
+
 ## Pull requests #83, #89, #96: the manual in the app, and what its pictures found
 
 Each is described in full, with its proof, in docs/RELEASE-NOTES-MANUAL.md (#83, #89) and docs/RELEASE-NOTES-MANUAL-3.md

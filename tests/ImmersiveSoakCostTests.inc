@@ -318,17 +318,20 @@ namespace immersivesoakcosttest
         // 8. the extents' maths (run 142: the sized objects over half the soak's instructions; pow, atan2, acos, asin):
         //    one update of a moving object with a size, against a moving point object's on the same machine
         {
-            auto cost = [] (int kind)                           // 0 a point, 1 a polar object 72 x 36 degrees, 2 a Cartesian one 0.2 a side
+            // The three are timed in turns, a round of each after the other, nine times, and each is judged by its quickest
+            // round. Timed one after the other (each the best of three in a row), whatever the machine did during one
+            // object's turn fell on that object alone: the Mac moving the test to a slower core, or the runner's other work,
+            // gave polar 18.4 (run 435) where the same build had measured 14.3 (run 432) and 12 is the code's own figure.
+            struct Kind
             {
-                const im::render::ObjectRenderer r (im::preset ("7.1.4"));
-                auto st = r.makeState();
-                std::vector<double> g ((size_t) r.channels());
-                im::ObjectMeta m;
-                m.position.cartesian = kind == 2;
-                if (kind == 1) { m.width = 72.0; m.height = 36.0; }
-                if (kind == 2) m.width = m.height = m.depth = 0.2;
-                double best = 1.0e9, sink = 0;
-                for (int round = 0; round < 3; ++round)         // the best of three: the machine's own interruptions left out
+                explicit Kind (int kind)                        // 0 a point, 1 a polar object 72 x 36 degrees, 2 a Cartesian one 0.2 a side
+                    : r (im::preset ("7.1.4")), st (r.makeState()), g ((size_t) r.channels())
+                {
+                    m.position.cartesian = kind == 2;
+                    if (kind == 1) { m.width = 72.0; m.height = 36.0; }
+                    if (kind == 2) m.width = m.height = m.depth = 0.2;
+                }
+                double round (double& sink)                     // microseconds for one update, over 2000 moving ones
                 {
                     const int calls = 2000;
                     const auto t0 = juce::Time::getHighResolutionTicks();
@@ -340,11 +343,23 @@ namespace immersivesoakcosttest
                         r.gains (m, *st, g.data());
                         sink += g[0];
                     }
-                    best = std::min (best, juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0) * 1.0e6 / calls);
+                    return juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0) * 1.0e6 / calls;
                 }
-                return sink > 1.0e300 ? 0.0 : best;
+                const im::render::ObjectRenderer r;
+                std::unique_ptr<im::render::ObjectRenderer::State> st;
+                std::vector<double> g;
+                im::ObjectMeta m;
             };
-            const double point = cost (0), polar = cost (1), cartesian = cost (2);
+            Kind kinds[3] { Kind (0), Kind (1), Kind (2) };
+            double best[3] = { 1.0e9, 1.0e9, 1.0e9 }, sink = 0;
+            for (int round = 0; round < 9; ++round)
+                for (int k = 0; k < 3; ++k)                     // the order turns each round, so none is always first
+                {
+                    const int kind = (round + k) % 3;
+                    best[kind] = std::min (best[kind], kinds[kind].round (sink));
+                }
+            if (sink > 1.0e300) best[0] = 0.0;                  // keeps the work from being optimised away
+            const double point = best[0], polar = best[1], cartesian = best[2];
             std::cout << "        one update of a moving object on 7.1.4: a point " << juce::String (point, 2) << " us, polar 72 x 36 degrees "
                       << juce::String (polar, 2) << " us (" << juce::String (polar / point, 1) << " points), Cartesian 0.2 a side "
                       << juce::String (cartesian, 2) << " us (" << juce::String (cartesian / point, 1) << " points)" << std::endl;
