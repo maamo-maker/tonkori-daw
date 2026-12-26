@@ -214,6 +214,7 @@ public:
         if (opt.mode == "ownprocess") buildOwnProcessScript();
         if (opt.mode == "midi") buildMidiScript();
         if (opt.mode == "speed") buildSpeedScript();
+        if (opt.mode == "tools") buildToolsScript();     // RobotTools.inc: no click when switching tools
         if (opt.mode == "manual") buildManualScript();
         started = now();
         startTimer (opt.stepMs);
@@ -248,7 +249,7 @@ private:
     bool scripted() const
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
-            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm";
+            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm" || opt.mode == "tools";
     }
 
     void log (const juce::String& s)
@@ -6097,6 +6098,7 @@ private:
     #include "RobotFreeze.inc"
     #include "RobotStability.inc"
     #include "RobotFadersKeep.inc"
+    #include "RobotTools.inc"
     #include "RobotImmersiveStems.inc"
 
     // build 49: the menus a right-click opens, on every surface, and an item chosen from each as a person would

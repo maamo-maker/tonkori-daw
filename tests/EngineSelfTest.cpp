@@ -683,6 +683,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "EveryControlTests.inc"           // Build 71: every control of every processor moved while playing (group 199)
 #include "../src/model/TakeAbsorber.h"
 #include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
+#include "EditingClickTests.inc"         // no click while editing: edits, jumps, stops, late audio (group 236)
 #include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
 #include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
 #include "ThumbHoldTests.inc"              // Build 71: a clip stays drawn while it is trimmed (group 222)
@@ -1406,6 +1407,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[227] Progress windows: a job's progress reaches its window on the message thread only" << std::endl;
                 progressrelaytest::tests();
+            }
+            if (all || only.contains ("236"))
+            {
+                std::cout << "[236] No click while editing: the clip being heard edited, the playhead moved, Stop, late audio" << std::endl;
+                editingclicktest::tests (engine, dir);
             }
             if (all || only.contains ("222"))
             {
