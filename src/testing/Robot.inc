@@ -214,6 +214,7 @@ public:
         if (opt.mode == "ownprocess") buildOwnProcessScript();
         if (opt.mode == "midi") buildMidiScript();
         if (opt.mode == "speed") buildSpeedScript();
+        if (opt.mode == "transport") buildTransportScript();     // RobotTransport.inc: where Play and Record start, one ruler, nothing ends a take
         if (opt.mode == "tools") buildToolsScript();     // RobotTools.inc: no click when switching tools
         if (opt.mode == "manual") buildManualScript();
         started = now();
@@ -249,7 +250,7 @@ private:
     bool scripted() const
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
-            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm" || opt.mode == "tools";
+            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm" || opt.mode == "tools" || opt.mode == "transport";
     }
 
     void log (const juce::String& s)
@@ -3834,17 +3835,17 @@ private:
                juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (11.45, 12.7); }, 700);
-        S ("Stopped, loop on: a click past the loop's end, then Play, plays from the loop's start", [this, clickEmptyAt]
+        S ("Stopped, loop on: a click past the loop's end, then Play, plays from there (the loop shapes the pass, it does not move the start)", [this, clickEmptyAt]
            {
                if (edit()) edit()->getTransport().stop (false, false);
                mc.view->timeSelection.reset();
                clickEmptyAt (15.0);
                juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
-           [this, playedFrom] { auto r = playedFrom (9.95, 11.2); if (edit()) edit()->getTransport().looping = false; return r; }, 700);
+           [this, playedFrom] { auto r = playedFrom (14.95, 16.2); if (edit()) edit()->getTransport().looping = false; return r; }, 700);
 
-        // Play starts at the loop's start while a loop is on, whatever is selected (1.4)
-        S ("Loop on: Play starts at the loop's start, not the selection or the insert marker", [this]
+        // Play starts at the selection with a loop on too (it was the loop's start, Build 36's 1.4, until the owner's rule of 23 Dec)
+        S ("Loop on: Play starts at the time selection, not at the loop's start or the insert marker", [this]
            {
                auto& tr = edit()->getTransport();
                if (tr.isPlaying()) tr.stop (false, false);
@@ -3854,7 +3855,7 @@ private:
                mc.view->timeSelection = te::TimeRange (te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (3.0));
                invoke (Cmd::playStop);
            },
-           [this] { const auto p = pos(); return isPlaying() && p >= 4.0 && p < 6.0 ? juce::String() : "at " + juce::String (p, 2) + (isPlaying() ? "" : ", stopped"); }, 500);
+           [this] { const auto p = pos(); return isPlaying() && p >= 1.0 && p < 2.6 ? juce::String() : "at " + juce::String (p, 2) + (isPlaying() ? "" : ", stopped"); }, 500);
         S ("Loop off: Play starts at the insert marker again", [this]
            {
                auto& tr = edit()->getTransport();
@@ -6099,6 +6100,7 @@ private:
     #include "RobotStability.inc"
     #include "RobotFadersKeep.inc"
     #include "RobotTools.inc"
+    #include "RobotTransport.inc"
     #include "RobotImmersiveStems.inc"
 
     // build 49: the menus a right-click opens, on every surface, and an item chosen from each as a person would

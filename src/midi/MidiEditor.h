@@ -451,12 +451,8 @@ namespace tonkori::midiedit
                     case '1': case '2': case '3': case '4': toolButtons[chr - '1']->triggerClick(); return true;
                     default: break;
                 }
-                if (code == juce::KeyPress::spaceKey)
-                {
-                    auto& t = state.edit.getTransport();
-                    if (t.isPlaying()) t.stop (false, false); else t.play (false);
-                    return true;
-                }
+                // (Space is the app's own Play and Stop, here as everywhere: it started from wherever the playhead was, and a
+                // take stopped by it was neither filed nor saved)
             }
             return false;
         }

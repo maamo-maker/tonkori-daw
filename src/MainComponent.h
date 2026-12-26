@@ -261,6 +261,9 @@ namespace Cmd
         deskPanLinear = 0x6110, deskPanMinus3, deskPanMinus4point5, deskPanMinus6,
         deskOvers1 = 0x6120                                   // to deskOvers1 + 9: an over from 1 to 10 samples
     };
+
+    // The transport's one rule (editing feel): numbered in 0x6200 to 0x621F
+    enum : juce::CommandID { loopOnOff = 0x6200, playSelection };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -405,6 +408,8 @@ private:
     // Live transport model: Space plays from the insert marker and returns to it on stop;
     // Shift+Space continues from where playback stopped.
     te::TimePosition stopPosition;
+    te::TimePosition lastPlayed;                            // where the playhead was at the timer's last look
+    bool wasPlayingAtLastTick = false, stoppedHere = false;
     std::optional<std::pair<double, double>> previousView;
 
     std::shared_ptr<juce::FileChooser> chooser;
@@ -744,6 +749,11 @@ private:
     std::map<juce::String, std::vector<double>> attackCache;   // a clip's attacks on the timeline, by what places them
     void setInsertMarker (te::TimePosition);
     void playStop();
+    void startPlaying (te::TimePosition from);              // everything that starts playing comes through here
+    void stopTransport (bool backToCursor = true);          // and everything that stops it, a recording too
+    te::TimePosition startPoint() const;                    // the time selection's start, else the cursor
+    void playSelectionOnce();
+    bool takeHoldsPlayhead();                               // recording: says so, and nothing may move the playhead
     void continuePlay();
     void toggleRecord();
     void toggleMetronome();
@@ -851,6 +861,7 @@ private:
     void locateLive (te::TimePosition);                     // insert marker and playhead; playback goes on
     void deactivateSelection();
     void loopSelection();
+    void switchLoop();
     void ensureLoopRange();
     void selectLoopContents();
     void insertTrack (bool midi);

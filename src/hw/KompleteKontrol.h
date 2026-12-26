@@ -152,8 +152,8 @@ namespace tonkori::kk
                 case restart:  if (press) host.run ("Play from Session Start"); break;
                 case record:   if (press) host.run ("Record"); break;
                 case countIn:  if (press) { host.run ("Count-In On/Off"); host.run ("Record"); } break;
-                case stop:     if (press) edit->getTransport().stop (false, false); break;
-                case loop:     if (press) host.run ("Loop Selection"); break;
+                case stop:     if (press) host.run ("Stop"); break;
+                case loop:     if (press) host.run ("Loop On/Off"); break;
                 case metro:    if (press) host.run ("Metronome"); break;
                 case tapTempo: if (press) tap (*edit); break;
                 case undo:     if (press) edit->getUndoManager().undo(); break;
@@ -387,7 +387,7 @@ namespace tonkori::kk
             auto& ts = e.tempoSequence;
             auto& t = e.getTransport();
             const double b = std::round (ts.toBeats (t.getPosition()).inBeats()) + steps;
-            t.setPosition (ts.toTime (te::BeatPosition::fromBeats (juce::jmax (0.0, b))));
+            if (! t.isRecording()) t.setPosition (ts.toTime (te::BeatPosition::fromBeats (juce::jmax (0.0, b))));      // (moving it would end the take)
         }
 
         void nudgeLoop (te::Edit& e, int steps)

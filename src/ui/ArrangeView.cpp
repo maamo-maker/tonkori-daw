@@ -1736,6 +1736,7 @@ public:
         if (inLoopStrip)
         {
             const auto loop = t.getLoopRange();
+            if (t.isRecording()) { if (vs.say) vs.say ("Recording: the loop stays as it is until Stop"); return; }        // (its passes are being counted)
             const float x1 = vs.timeToX (loop.getStart()), x2 = vs.timeToX (loop.getEnd());
             vs.edit.getUndoManager().beginNewTransaction ("Loop range");
             originalLoop = loop;
@@ -1748,13 +1749,29 @@ public:
 
         if (e.mods.isPopupMenu()) { rulerMenu (e); return; }
 
-        // Ableton-style: the drag decides. Vertical = zoom around this point, horizontal = time selection.
+        // One ruler (the owner, 26 Dec): a click puts the cursor there, and what plays plays on from there; a drag across moves
+        // the timeline, up and down zooms around this point, with Shift it selects time on every track.
         dragMode = DragMode::undecided;
         zoomAnchorTime = vs.xToTime (e.x).inSeconds();
         zoomStartPps = vs.pixelsPerSecond;
-        vs.insertMarker = time;
-        if (! t.isPlaying() || e.mods.isAltDown()) vs.locate (time);
-        else locateOnRelease = time;                 // playing: a click (not a drag) moves the playhead on release
+        if (e.mods.isShiftDown())
+        {
+            // from the far end of the selection there is, else from the cursor
+            dragMode = DragMode::select;
+            const auto was = vs.timeSelection.value_or (te::TimeRange (vs.insertMarker, vs.insertMarker));
+            downTime = time < was.getStart() ? was.getEnd() : was.getStart();
+            selectTo (time);
+            return;
+        }
+        if (e.mods.isAltDown()) { vs.insertMarker = time; vs.locate (time); vs.changed(); }          // Option: at once, playing too
+    }
+
+    void selectTo (te::TimePosition time)
+    {
+        if (time == downTime) return;
+        vs.timeSelection = te::TimeRange (juce::jmin (time, downTime), juce::jmax (time, downTime));
+        vs.rangeTracks.clear();
+        for (auto* tr : visibleTracks (vs.edit)) vs.rangeTracks.add (tr->itemID);
         vs.changed();
     }
 
@@ -1802,9 +1819,19 @@ public:
         {
             const int dx = std::abs (e.getDistanceFromDragStartX()), dy = std::abs (e.getDistanceFromDragStartY());
             if (dy > 3 && dy >= dx)      dragMode = DragMode::zoom;
-            else if (dx > 3)             dragMode = DragMode::select;
+            else if (dx > 3)             dragMode = DragMode::scroll;
             else return;
-            if (dragMode == DragMode::zoom) setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+            setMouseCursor (dragMode == DragMode::zoom ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::DraggingHandCursor);
+        }
+
+        if (dragMode == DragMode::scroll)
+        {
+            // the moment under the mouse stays under it, at any zoom; the timeline has no end to stop at
+            vs.viewStart = juce::jmax (0.0, zoomAnchorTime - e.position.x / vs.pixelsPerSecond);
+            if (vs.viewStart == 0.0) zoomAnchorTime = e.position.x / vs.pixelsPerSecond;       // (against the start: turning back moves at once)
+            vs.userMovedView();
+            vs.changed();
+            return;
         }
 
         if (dragMode == DragMode::zoom)
@@ -1818,31 +1845,45 @@ public:
             return;
         }
 
-        // Dragging sideways in the ruler selects time across all tracks.
-        if (std::abs (e.getDistanceFromDragStartX()) > 3)
-        {
-            vs.timeSelection = te::TimeRange (juce::jmin (time, downTime), juce::jmax (time, downTime));
-            vs.rangeTracks.clear();
-            for (auto* tr : visibleTracks (vs.edit)) vs.rangeTracks.add (tr->itemID);
-            vs.changed();
-        }
+        if (dragMode == DragMode::select) selectTo (time);
     }
 
     void mouseUp (const juce::MouseEvent& e) override
     {
         if (cdActive) { cdStrip.mouseUp(); cdActive = false; return; }
+        const bool tempo = tempoDrag.active;
         tempoDrag = {};
-        // a click while playing: playback carries on from there (a drag zoomed or selected instead)
-        if (locateOnRelease && dragMode == DragMode::undecided && ! e.mouseWasDraggedSinceMouseDown())
-        {
-            if (vs.edit.getTransport().isPlaying()) vs.locate (*locateOnRelease);
-        }
-        locateOnRelease.reset();
-        if (dragMode == DragMode::zoom) setMouseCursor (juce::MouseCursor::NormalCursor);
-        dragMode = DragMode::undecided;
-    }
+        setMouseCursor (juce::MouseCursor::NormalCursor);
+        const auto mode = std::exchange (dragMode, DragMode::undecided);
+        if (tempo || inMarkerStrip || e.mods.isPopupMenu() || (vs.showTempo && e.getMouseDownY() >= ArrangeView::rulerBaseHeight)) return;
 
-    std::optional<te::TimePosition> locateOnRelease;
+        if (inLoopStrip)
+        {
+            // a click on the loop, not a drag: what is in it is selected
+            const auto loop = vs.edit.getTransport().getLoopRange();
+            if (loopDrag == LoopDrag::move && ! e.mouseWasDraggedSinceMouseDown() && loop.getLength() > 0_td)
+            {
+                downTime = loop.getStart();
+                selectTo (loop.getEnd());
+                vs.cursorTo (loop.getStart());
+                vs.changed();
+            }
+            loopDrag = LoopDrag::none;
+            return;
+        }
+        if (mode == DragMode::select)
+        {
+            if (vs.timeSelection) vs.cursorTo (vs.timeSelection->getStart());
+            vs.changed();
+        }
+        else if (mode == DragMode::undecided && ! e.mods.isAltDown())
+        {
+            // a click: the cursor goes there, and what is playing plays on from there
+            vs.insertMarker = downTime;
+            vs.locate (downTime);
+            vs.changed();
+        }
+    }
 
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
@@ -1867,12 +1908,7 @@ public:
             else askTempo (ts.toBeats (vs.xToTime (e.x)).inBeats());
             return;
         }
-        if (e.y < 12)
-        {
-            auto& t = vs.edit.getTransport();
-            t.looping = ! t.looping.get();
-            vs.changed();
-        }
+        if (e.y < 12) switchLoop();
         else if (e.y < 12 + markerStrip)
         {
             if (auto* m = markerAt (e.x)) renameMarker (*m);
@@ -1883,6 +1919,19 @@ public:
                 vs.changed();
             }
         }
+        else if (vs.runCommand)
+        {
+            // the bars: what is selected fills the view; with nothing selected, the whole session
+            vs.runCommand (vs.timeSelection || vs.selection.getNumObjectsSelected() > 0 && vs.selection.containsType<te::Clip>() ? "Zoom to Selection" : "Optimize Arrangement Width");
+        }
+    }
+
+    /** Loop on or off, as the button does it: through the app, which refuses while recording. */
+    void switchLoop()
+    {
+        if (vs.runCommand) vs.runCommand ("Loop On/Off");
+        else if (! vs.edit.getTransport().isRecording()) vs.edit.getTransport().looping = ! vs.edit.getTransport().looping.get();
+        vs.changed();
     }
 
     static te::MarkerClip* addMarkerAt (te::Edit& edit, te::TimePosition t)
@@ -1925,7 +1974,7 @@ private:
     ViewState& vs;
     CdStrip cdStrip;
     bool cdActive = false;
-    enum class DragMode { undecided, zoom, select } dragMode = DragMode::undecided;
+    enum class DragMode { undecided, zoom, scroll, select } dragMode = DragMode::undecided;
     double zoomAnchorTime = 0, zoomStartPps = 60;
     enum class LoopDrag { none, create, start, end, move } loopDrag = LoopDrag::none;
 
@@ -2171,19 +2220,20 @@ private:
         auto& t = vs.edit.getTransport();
         juce::PopupMenu m, fmt, grid;
         m.addSectionHeader ("At " + vs.format (at));
-        m.addItem ("Play from here", [this, at] { auto& tr = vs.edit.getTransport(); tr.setPosition (at); vs.insertMarker = at; tr.play (false); vs.changed(); });
+        m.addItem ("Play from here", [this, at] { auto& tr = vs.edit.getTransport(); if (tr.isRecording()) return; tr.setPosition (at); vs.insertMarker = at; tr.play (false); vs.changed(); });
         m.addItem ("Place insert marker here", [this, at] { vs.insertMarker = at; if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (at); vs.changed(); });
         m.addItem ("Add marker here", [this, at] { vs.edit.getUndoManager().beginNewTransaction ("Add marker"); addMarkerAt (vs.edit, at); vs.changed(); });
         m.addSeparator();
-        m.addItem ("Loop on", true, t.looping.get(), [this] { auto& tr = vs.edit.getTransport(); tr.looping = ! tr.looping.get(); vs.changed(); });
+        m.addItem ("Loop on", true, t.looping.get(), [this] { switchLoop(); });
         const bool hasSel = vs.timeSelection.has_value() && vs.timeSelection->getLength() > 0_td;
         m.addItem ("Set loop to the time selection", hasSel, false, [this]
         {
-            if (! vs.timeSelection) return;
+            if (! vs.timeSelection || vs.edit.getTransport().isRecording()) return;
             vs.edit.getTransport().setLoopRange (*vs.timeSelection); vs.edit.getTransport().looping = true; vs.changed();
         });
         m.addItem ("Clear loop", t.getLoopRange().getLength() > 0_td, false, [this]
         {
+            if (vs.edit.getTransport().isRecording()) return;
             vs.edit.getTransport().setLoopRange ({}); vs.edit.getTransport().looping = false; vs.changed();
         });
         m.addItem ("Punch in/out on the loop range", true, vs.edit.recordingPunchInOut.get(), [this]
@@ -2832,9 +2882,31 @@ public:
             default:
                 drag.type = DragType::range;
                 drag.rangeAnchor = vs.snap (vs.xToTime (e.x));
+                if (e.mods.isShiftDown())
+                {
+                    // Shift: the selection reaches to here, from its far end, or from the cursor when there is none
+                    const auto was = vs.timeSelection.value_or (te::TimeRange (vs.insertMarker, vs.insertMarker));
+                    const auto here = drag.rangeAnchor;
+                    drag.rangeAnchor = here < was.getStart() ? was.getEnd() : was.getStart();
+                    if (here != drag.rangeAnchor) { drag.hasMoved = true; selectRangeTo (here, drag.downLane, vs.timeSelection.has_value()); }
+                }
                 break;
         }
         repaint();
+    }
+
+    /** Time selected from the drag's anchor to t, on the lanes from where it began to `lane` (and, added to, on those there were). */
+    void selectRangeTo (te::TimePosition t, int lane, bool keepTracks = false)
+    {
+        vs.timeSelection = te::TimeRange (juce::jmin (t, drag.rangeAnchor), juce::jmax (t, drag.rangeAnchor));
+        if (! keepTracks) vs.rangeTracks.clear();
+        auto ls = lanes();
+        if (ls.empty()) return;
+        const int a = juce::jlimit (0, (int) ls.size() - 1, drag.downLane), b = juce::jlimit (0, (int) ls.size() - 1, lane);
+        for (int i = juce::jmin (a, b); i <= juce::jmax (a, b); ++i)
+            vs.rangeTracks.addIfNotAlreadyThere (ls[(size_t) i].track->itemID);
+        vs.selection.deselectAll();
+        vs.changed();
     }
 
     bool dragClipGone() const { return drag.clip != nullptr && drag.clipRef.get() == nullptr; }
@@ -3026,15 +3098,7 @@ public:
             }
             case DragType::range:
             {
-                const auto t2 = vs.snap (time);
-                vs.timeSelection = te::TimeRange (juce::jmin (t2, drag.rangeAnchor), juce::jmax (t2, drag.rangeAnchor));
-                vs.rangeTracks.clear();
-                auto ls = lanes();
-                const int a = juce::jlimit (0, (int) ls.size() - 1, drag.downLane), b = juce::jlimit (0, (int) ls.size() - 1, laneIndexAt (e.y));
-                for (int i = juce::jmin (a, b); i <= juce::jmax (a, b) && i < (int) ls.size(); ++i)
-                    vs.rangeTracks.addIfNotAlreadyThere (ls[(size_t) i].track->itemID);
-                vs.selection.deselectAll();
-                vs.changed();
+                selectRangeTo (vs.snap (time), laneIndexAt (e.y), e.mods.isShiftDown());
                 break;
             }
             default: break;
@@ -3078,16 +3142,26 @@ public:
             }
             else
             {
-                vs.insertMarker = vs.snap (vs.xToTime (e.x));
-                if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (vs.insertMarker);
+                vs.cursorTo (vs.snap (vs.xToTime (e.x)));
             }
             drag = {};
             vs.changed();
             return;
         }
 
-        if (drag.type == DragType::move && drag.hasMoved)
+        // an edit made by hand while it plays: the view stays with it (Follow waits until Play or Stop)
+        if (drag.hasMoved && (drag.type == DragType::move || drag.type == DragType::trimStart || drag.type == DragType::trimEnd
+                               || drag.type == DragType::fade || drag.type == DragType::fadeShape)) vs.userMovedView();
+
+        if (drag.type == DragType::range && drag.hasMoved && vs.timeSelection)
+            vs.cursorTo (vs.timeSelection->getStart());                    // Play, Record, Paste and Split agree on where a selection starts
+        else if (drag.type == DragType::move && drag.hasMoved)
+        {
+            const auto grabbed = std::find_if (drag.moving.begin(), drag.moving.end(), [this] (auto& m) { return drag.clip != nullptr && m.id == drag.clip->itemID; });
+            const auto to = grabbed != drag.moving.end() ? std::optional<te::TimePosition> (grabbed->pos.getStart() + drag.moveDelta) : std::nullopt;
             commitMove (e.mods.isCommandDown());
+            if (to) vs.cursorTo (juce::jmax (0_tp, *to));                  // the clip is still the one selected: Play starts at it
+        }
         else if (! drag.hasMoved)
         {
             if (drag.type == DragType::range)
@@ -3110,8 +3184,13 @@ public:
             {
                 if (drag.clickedSelected && ! e.mods.isAnyModifierKeyDown()) vs.selection.selectOnly (drag.clip);
                 vs.timeSelection.reset();
-                vs.insertMarker = vs.snap (vs.xToTime (e.x));
-                if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (vs.insertMarker);
+                vs.rangeTracks.clear();
+                // a clip chosen by its bar: Play starts at the clip's own start, with Loop on or off (the owner, 23 Dec). A click in
+                // its upper half puts the cursor at the place clicked
+                auto start = drag.clip->getPosition().getStart();
+                if (e.mods.isShiftDown() || e.mods.isCommandDown())
+                    for (auto* c : vs.selection.getItemsOfType<te::Clip>()) start = juce::jmin (start, c->getPosition().getStart());
+                vs.cursorTo (start);
             }
         }
 
@@ -4977,7 +5056,7 @@ private:
                     break;
                 }
                 case 21: vs.insertMarker = clickTime; if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (clickTime); break;
-                case 22: vs.insertMarker = clickTime; vs.edit.getTransport().setPosition (clickTime); vs.edit.getTransport().play (false); break;
+                case 22: if (vs.edit.getTransport().isRecording()) break; vs.insertMarker = clickTime; vs.edit.getTransport().setPosition (clickTime); vs.edit.getTransport().play (false); break;
                 case 23: vs.edit.ensureMarkerTrack(); if (auto mk = vs.edit.getMarkerManager().createMarker (vs.edit.getMarkerManager().getNextUniqueID(), clickTime, {}, nullptr)) mk->setName ("Marker"); break;
                 default:
                     if (r >= 300 && ac != nullptr && vs.araEditors && vs.editWithARA)

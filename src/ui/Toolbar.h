@@ -74,8 +74,8 @@ namespace tonkori::ui
             {
                 if (auto t = vs.parse (counter.getText()))
                 {
-                    vs.insertMarker = *t;
-                    vs.edit.getTransport().setPosition (*t);
+                    if (! vs.edit.getTransport().isRecording()) vs.insertMarker = *t;
+                    vs.locate (*t);
                     vs.changed();
                 }
             };

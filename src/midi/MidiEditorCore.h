@@ -56,6 +56,7 @@ namespace tonkori::midiedit
         int lane = -1;              // -1 velocity, -2 chance, -3 release velocity, else MidiControllerEvent type (CC number or special)
         double lastLength = 0.25;   // length of the last note drawn or resized
         te::MPESourceID sourceID;
+        std::function<void (te::TimePosition)> locate;     // the app's: the cursor and the playhead go to a time (it refuses while recording)
         std::optional<juce::Range<double>> timeSel;   // edit beats: the marquee's span (Fit to Time Range, Split, the stretch markers)
         float viewWidth = 800.0f, viewHeight = 400.0f; // the note area, for fitting
         bool highlightScale = true;                    // K: scale rows shaded
@@ -309,6 +310,13 @@ namespace tonkori::midiedit
 
         // Build 63: the playhead as drawn this display frame (its glide, ui/Motion.h); below 0 when stopped
         double drawnPlayhead = -1.0;
+
+        /** The playhead sent to a time from this editor: the arrangement's cursor goes with it, so the next Play starts there. */
+        void goTo (te::TimePosition t)
+        {
+            if (locate) locate (t);
+            else if (! edit.getTransport().isRecording()) edit.getTransport().setPosition (t);      // (moving it would end the take)
+        }
 
         double playheadEditBeat() const
         {
@@ -828,7 +836,7 @@ namespace tonkori::midiedit
                 }
             }
             const auto t = s.edit.tempoSequence.toTime (te::BeatPosition::fromBeats (juce::jmax (0.0, s.snapEditBeat (anchor))));
-            if (! s.edit.getTransport().isRecording()) s.edit.getTransport().setPosition (t);    // (moving it would end the take)
+            s.goTo (t);
             s.changed();
         }
 
@@ -873,12 +881,13 @@ namespace tonkori::midiedit
             m.addSectionHeader ("Bar " + juce::String ((int) (barStart / bar) + 1));
             m.addItem ("Move the playhead here", [this, editBeat]
             {
-                s.edit.getTransport().setPosition (s.edit.tempoSequence.toTime (te::BeatPosition::fromBeats (juce::jmax (0.0, s.snapEditBeat (editBeat)))));
+                s.goTo (s.edit.tempoSequence.toTime (te::BeatPosition::fromBeats (juce::jmax (0.0, s.snapEditBeat (editBeat)))));
                 s.changed();
             });
             auto loop = [this, &ts] (double from, double to)
             {
                 auto& tc = s.edit.getTransport();
+                if (tc.isRecording()) return;                    // (a take keeps the loop it was started with)
                 tc.setLoopRange ({ ts.toTime (te::BeatPosition::fromBeats (from)), ts.toTime (te::BeatPosition::fromBeats (to)) });
                 tc.looping = true;
                 s.changed();

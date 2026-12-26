@@ -235,6 +235,14 @@ namespace tonkori::ui
             if (! transport.isRecording()) transport.setPosition (t);
         }
 
+        /** The cursor put where something chosen begins (a clip clicked on its bar, a time selection), so Play, Record, Paste
+            and Split start there. What is playing plays on. */
+        void cursorTo (te::TimePosition t)
+        {
+            insertMarker = t;
+            if (! edit.getTransport().isPlaying()) locate (t);
+        }
+
         te::TimePosition snap (te::TimePosition t, bool force = false) const
         {
             if (! (force || isSnapping())) return t;
