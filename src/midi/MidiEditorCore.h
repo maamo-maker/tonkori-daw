@@ -550,16 +550,16 @@ namespace tonkori::midiedit
         class Plates
         {
         public:
+            explicit Plates (float cornerRadius = 2.0f) : radius (cornerRadius) {}
             void add (juce::Rectangle<float> r, juce::Colour c, bool selected)
             {
-                constexpr float radius = 2.0f;
                 auto& k = kinds[{ c.getARGB(), selected }];
                 k.colour = c;
                 k.plates.addRoundedRectangle (r, radius);
                 if (! relief::on()) return;
                 if (selected) for (int i = 0; i < 2; ++i) glow[i].addRoundedRectangle (r.expanded (glowReach (i)), radius + glowReach (i));
                 shadow.addRoundedRectangle (r.translated (0.0f, shadowReach), radius);
-                const float inset = radius * 0.7f;
+                const float inset = juce::jmax (1.0f, radius * 0.7f);
                 (c.getPerceivedBrightness() > 0.5f ? brightEdges : edges).addWithoutMerging ({ r.getX() + inset, r.getY() + 0.5f, juce::jmax (0.0f, r.getWidth() - 2.0f * inset), 1.0f });
             }
             void draw (juce::Graphics& g)
@@ -594,6 +594,7 @@ namespace tonkori::midiedit
             struct Kind { juce::Colour colour; juce::Path plates; };
             static constexpr float shadowReach = 1.2f;
             static float glowReach (int layer) { return (float) (layer + 1) * 1.5f / 2.0f; }
+            const float radius;
             std::map<std::pair<juce::uint32, bool>, Kind> kinds;
             juce::Path shadow, glow[2];
             juce::RectangleList<float> edges, brightEdges;

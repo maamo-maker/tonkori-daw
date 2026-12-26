@@ -722,10 +722,10 @@ namespace tonkori::midiedit
         {
             const auto redraw = state.takeRedraw();
             auto show = [&] (auto& view) { if (view.isVisible()) { if (redraw.everything) view.refreshAll(); else view.refresh(); } };
-            show (ruler); show (chordStrip); show (keys); show (grid);
+            show (ruler); show (chordStrip); show (keys); show (grid); show (drums);
             if (lane.isVisible()) { if (redraw.everything) lane.refreshAll(); else lane.refresh (redraw.controllers); }
             if (redraw.everything && shapeButton.isVisible()) shapeButton.repaint();
-            for (auto* c : std::initializer_list<juce::Component*> { &drumLabels, &drums, &score }) if (c->isVisible()) c->repaint();
+            for (auto* c : std::initializer_list<juce::Component*> { &drumLabels, &score }) if (c->isVisible()) c->repaint();
             auto sel = state.selection();
             if (sel.size() == 1)
             {

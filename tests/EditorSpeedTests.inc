@@ -366,6 +366,52 @@ namespace editorspeedtest
         s.changed();
         right ("the lane showing velocities again");
 
+        // ---- the drum view, the same way
+        {
+            editor.showView (me::View::drums);
+            pump (30);
+            me::DrumGrid* drums = nullptr;
+            for (auto* c : editor.getChildren()) if (auto* d = dynamic_cast<me::DrumGrid*> (c)) drums = d;
+            s.fitTime();
+            pump();
+            screen->whole();                                  // (views moved about ask to be drawn only in a window that is open)
+            right ("the drum view is opened");
+            Times hits;
+            const float w = (float) drums->getWidth(), h = (float) drums->getHeight();
+            juce::Random r (3);
+            for (int i = 0; i < 60; ++i)
+            {
+                const juce::Point<float> at { r.nextFloat() * w, r.nextFloat() * h };
+                const double t = now();
+                drums->mouseDown (mouse (*drums, at, at, false));
+                screen->draw();
+                hits.ms.push_back (now() - t);
+                drums->mouseUp (mouse (*drums, at, at, false));
+                screen->draw();
+                pump();
+            }
+            check (hits.at (0.95) < frame, "MIDI editor, the drum view: from a press to the hit drawn, under one frame (" + hits.text() + ")");
+            right ("sixty hits added and taken away in the drum view");
+            const juce::Point<float> from { w * 0.3f, h * 0.4f };
+            drums->mouseDown (mouse (*drums, from, from, false));
+            for (int i = 1; i < 20; ++i) { drums->mouseDrag (mouse (*drums, from.translated ((float) i * 12.0f, 0.0f), from, true)); screen->draw(); }
+            drums->mouseUp (mouse (*drums, from.translated (228.0f, 0.0f), from, true));
+            right ("hits painted along a row");
+            s.selectAll();
+            right ("Select all in the drum view");
+            s.gridIndex = juce::jmax (0, s.gridIndex - 2);
+            s.changed();
+            right ("a coarser grid (hits lying on one another)");
+            um.undo();
+            right ("Undo in the drum view");
+            editor.showView (me::View::piano);
+            pump (30);
+            s.pxPerBeat = 80.0;
+            s.changed();
+            pump();
+            screen->whole();
+        }
+
         // ---- the engine builds its playback again when the mouse rests, not at every step
         {
             auto& tc = edit->getTransport();
