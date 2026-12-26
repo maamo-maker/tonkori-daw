@@ -1,0 +1,192 @@
+// Included by EngineSelfTest.cpp. No click while editing (group 236): the owner, 20 Dec, "When I switch tools while
+// editing there is an audible click. Fix this." The tools robot (--robot tools) found where it came from, on Build 81:
+// choosing a tool is silent, but an edit to the clip being heard dropped its sound for 5 to 20 ms (two edits in three,
+// -10 dB), and a jump of the playhead and a stop cut the sound in mid-wave (-31 to -44 dB).
+//
+//   A pure tone of 441.7 Hz plays from the engine's own device on a thread of its own, at the pace of a sound card. A
+//   pure tone obeys x[n] = 2 cos(w) x[n-1] - x[n-2]; what breaks that is a click, by the size of the step in it.
+
+namespace editingclicktest
+{
+    static constexpr double rate = 48000.0, hz = 441.7, level = 0.3;
+    static constexpr int block = 256;
+
+    /** Plays the session as a sound card would, on its own thread, and keeps what came out. */
+    struct Card : juce::Thread
+    {
+        Card (te::HostedAudioDeviceInterface& h) : Thread ("test sound card"), hosted (h), out (48000 * 90) { startThread (Priority::highest); }
+        ~Card() override { stopThread (2000); }
+        void run() override
+        {
+            juce::AudioBuffer<float> buf (2, block);
+            juce::MidiBuffer midi;
+            double next = juce::Time::getMillisecondCounterHiRes();
+            while (! threadShouldExit())
+            {
+                buf.clear();
+                hosted.processBlock (buf, midi);
+                int k = written.load();
+                for (int i = 0; i < block && k < (int) out.size(); ++i) out[(size_t) k++] = buf.getSample (0, i);
+                written.store (k);
+                next += block * 1000.0 / rate;
+                const double now = juce::Time::getMillisecondCounterHiRes();
+                if (next > now) std::this_thread::sleep_for (std::chrono::microseconds ((juce::int64) ((next - now) * 1000.0)));
+                else next = now;
+            }
+        }
+        te::HostedAudioDeviceInterface& hosted;
+        std::vector<float> out;
+        std::atomic<int> written { 0 };
+    };
+
+    /** The largest step out of the tone between two samples of what was kept. */
+    inline double worstStep (const std::vector<float>& x, int from, int to)
+    {
+        const double c = 2.0 * std::cos (2.0 * juce::MathConstants<double>::pi * hz / rate);
+        double w = 0.0;
+        for (int i = std::max (2, from); i < to; ++i) w = std::max (w, std::abs ((double) x[(size_t) i] - c * x[(size_t) i - 1] + x[(size_t) i - 2]));
+        return w;
+    }
+    inline juce::String db (double v) { return juce::String (juce::Decibels::gainToDecibels (v, -200.0), 1) + " dB"; }
+    inline void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
+
+    inline void tests (te::Engine& engine, const juce::File& dir)
+    {
+        const auto folder = dir.getChildFile ("editing-click");
+        folder.deleteRecursively();
+        folder.createDirectory();
+        // -56.5 dBFS, under a tone at -10 dBFS. The 2 ms fade of a jump, a raised cosine, bends this tone by -65 dB (-58
+        // through the live stretcher); the clicks measured -31 to -44 dB and the dropouts -10 to -29
+        const double limit = 0.0015;
+
+        auto edit = newEdit (engine, folder, "editing-click", 2);
+        auto tracks = te::getAudioTracks (*edit);
+        juce::AudioBuffer<float> tone (2, (int) (rate * 60.0));
+        for (int i = 0; i < tone.getNumSamples(); ++i)
+            for (int c = 0; c < 2; ++c) tone.setSample (c, i, (float) (level * std::sin (2.0 * juce::MathConstants<double>::pi * hz * i / rate)));
+        const auto file = folder.getChildFile ("steady.wav");
+        writeWav (file, tone, rate, 32);
+        auto clip = tracks[0]->insertWaveClip ("Steady", file, { { 0_tp, te::TimePosition::fromSeconds (60.0) }, {} }, false);
+        if (clip == nullptr) { check (false, "Editing clicks: the clip was made"); return; }
+        recordfromtest::prepareDevice (engine, *edit);
+        engine.getDeviceManager().getHostedAudioDeviceInterface().prepareToPlay (rate, block);
+        pump (100);
+        edit->getTransport().ensureContextAllocated (true);
+        recordfromtest::settle (*edit);
+
+        auto& transport = edit->getTransport();
+        transport.looping = false;
+        auto* um = &edit->getUndoManager();
+        juce::ignoreUnused (um);
+
+        for (const bool proxy : { true, false })
+        {
+            clip->setUsesProxy (proxy);
+            recordfromtest::settle (*edit);
+            const juce::String kind = proxy ? "a plain clip" : "a clip played through the live stretcher";
+            Card card (engine.getDeviceManager().getHostedAudioDeviceInterface());
+
+            auto play = [&] (double from)
+            {
+                transport.setPosition (te::TimePosition::fromSeconds (from));
+                transport.play (false);
+                pump (400);
+            };
+            /** Does something while it plays; the largest step in the third of a second from then. */
+            auto during = [&] (std::function<void()> act)
+            {
+                const int from = card.written.load();
+                act();
+                pump (330);
+                return worstStep (card.out, from, card.written.load());
+            };
+
+            play (5.0);
+            const double nothing = during ([] {});
+
+            // edits to the clip that is heard, far from the playhead
+            double edits = 0.0; int clicked = 0;
+            for (int round = 0; round < 8; ++round)
+            {
+                const double a = during ([&] { clip->setFadeOut (te::TimeDuration::fromSeconds (0.5 + 0.1 * round)); });
+                const double b = during ([&] { clip->setEnd (te::TimePosition::fromSeconds (58.0 - 0.25 * round), false); });
+                for (double v : { a, b }) { edits = std::max (edits, v); if (v > limit) ++clicked; }
+            }
+            check (nothing < limit && edits < limit,
+                   "No click: " + kind + " trimmed and faded at its end while it is heard: the sound carries on (16 edits, " + juce::String (clicked)
+                       + " clicked, the largest step " + db (edits) + "; nothing done " + db (nothing) + ")");
+
+            // jumps: inside the clip, out of it, and back
+            double jumps = 0.0;
+            for (double to : { 12.345, 21.237, 7.111, 33.931 })
+                jumps = std::max (jumps, during ([&] { transport.setPosition (te::TimePosition::fromSeconds (to)); }));
+            const double away = during ([&] { transport.setPosition (te::TimePosition::fromSeconds (70.0)); });
+            const int quietFrom = card.written.load() - 2048;
+            float still = 0.0f;
+            for (int i = quietFrom; i < quietFrom + 2048; ++i) still = std::max (still, std::abs (card.out[(size_t) i]));
+            const double back = during ([&] { transport.setPosition (te::TimePosition::fromSeconds (14.777)); });
+            check (jumps < limit && away < limit && back < limit && still == 0.0f,
+                   "No click: the playhead sent elsewhere while playing " + kind + " (within it " + db (jumps) + ", out of it " + db (away) + ", back into it " + db (back) + ")");
+
+            // after a jump the sound is the one at the new place, to the sample: the playhead and the tone agree
+            {
+                const int k = card.written.load() - 4096;
+                double sn = 0, cs = 0;
+                for (int i = 0; i < 2048; ++i)
+                {
+                    const double ph = 2.0 * juce::MathConstants<double>::pi * hz * i / rate;
+                    sn += card.out[(size_t) (k + i)] * std::sin (ph); cs += card.out[(size_t) (k + i)] * std::cos (ph);
+                }
+                const double amp = 2.0 * std::sqrt (sn * sn + cs * cs) / 2048.0;
+                check (std::abs (amp - level) < 0.01, "No click: after the jumps the tone is back at its level (" + juce::String (amp, 3) + ")");
+            }
+
+            // stop, and play from the middle
+            double stops = 0.0, plays = 0.0;
+            for (int i = 0; i < 4; ++i)
+            {
+                stops = std::max (stops, during ([&] { transport.stop (false, false); transport.setPosition (te::TimePosition::fromSeconds (i % 2 == 0 ? 70.0 : 3.0)); }));
+                const bool stopped = ! transport.isPlaying();
+                plays = std::max (plays, during ([&] { transport.setPosition (te::TimePosition::fromSeconds (9.731 + i)); transport.play (false); }));
+                if (! stopped) stops = 1.0;
+            }
+            check (stops < limit && plays < limit, "No click: Stop, with the playhead sent back as the app does, and Play from the middle of " + kind
+                       + " (stop " + db (stops) + ", play " + db (plays) + ")");
+
+            // audio that is late: the file let go of while it plays; a gap no code can fill, but it must come back faded in
+            const double late = during ([&] { engine.getAudioFileManager().releaseFile (te::AudioFile (engine, file)); });
+            check (late < 0.03, "No click: sound that was late from the disk comes back faded in, not all at once: " + kind + " (the largest step " + db (late) + ", at most -30.5 dB)");
+
+            transport.stop (false, false);
+            pump (100);
+        }
+
+        // played from its very start, a clip's first transient is whole
+        {
+            juce::AudioBuffer<float> hit (2, (int) rate);
+            for (int i = 0; i < hit.getNumSamples(); ++i) for (int c = 0; c < 2; ++c) hit.setSample (c, i, 0.5f * std::exp (-(float) i / 2000.0f));
+            const auto hitFile = folder.getChildFile ("hit.wav");
+            writeWav (hitFile, hit, rate, 32);
+            auto* second = tracks[1];
+            second->insertWaveClip ("Hit", hitFile, { { te::TimePosition::fromSeconds (80.0), te::TimePosition::fromSeconds (81.0) }, {} }, false);
+            recordfromtest::settle (*edit);
+            Card card (engine.getDeviceManager().getHostedAudioDeviceInterface());
+            pump (100);
+            float first = 0.0f;
+            for (int go = 0; go < 2; ++go)
+            {
+                transport.setPosition (te::TimePosition::fromSeconds (80.0));
+                pump (100);
+                const int from = card.written.load();
+                transport.play (false);
+                pump (200);
+                first = 0.0f;
+                for (int i = from; i < card.written.load(); ++i) if (card.out[(size_t) i] != 0.0f) { first = card.out[(size_t) i]; break; }
+                transport.stop (false, false);
+                pump (100);
+            }
+            check (std::abs (first - 0.5f) < 0.01f, "No click: played from a clip's very start, its first sample is whole (" + juce::String (first, 3) + " of 0.500)");
+        }
+        edit->getTransport().freePlaybackContext();
+    }
+}

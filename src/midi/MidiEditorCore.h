@@ -516,7 +516,7 @@ namespace tonkori::midiedit
                 }
             }
             const auto t = s.edit.tempoSequence.toTime (te::BeatPosition::fromBeats (juce::jmax (0.0, s.snapEditBeat (anchor))));
-            s.edit.getTransport().setPosition (t);
+            if (! s.edit.getTransport().isRecording()) s.edit.getTransport().setPosition (t);    // (moving it would end the take)
             s.changed();
         }
 

@@ -227,6 +227,14 @@ namespace tonkori::ui
             return te::BeatDuration::fromBeats (beats);
         }
 
+        /** The playhead sent to a time by a click of the mouse. Not during a recording: the engine stops a recording whose
+            playhead is moved, so a stray click on the ruler or on empty space ended the take. */
+        void locate (te::TimePosition t)
+        {
+            auto& transport = edit.getTransport();
+            if (! transport.isRecording()) transport.setPosition (t);
+        }
+
         te::TimePosition snap (te::TimePosition t, bool force = false) const
         {
             if (! (force || isSnapping())) return t;

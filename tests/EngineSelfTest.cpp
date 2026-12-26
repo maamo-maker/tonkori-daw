@@ -656,6 +656,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImportTempoTests.inc"          // an imported file follows the tempo only when it says it is a loop (group 225)
 #include "TapHandoverTests.inc"          // a meter tap is never freed while the audio thread is inside it (group 226)
 #include "ProgressRelayTests.inc"        // a job's progress reaches its window on the message thread only (group 227)
+#include "EditingClickTests.inc"         // no click while editing: edits, jumps, stops, late audio (group 236)
 #include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
 #include "BenchmarkTests.inc"             // and the one-click benchmark (group 204)
 #include "PlaySaveTests.inc"              // and what its robot found: playing a session is no edit (group 205)
@@ -1404,6 +1405,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[227] Progress windows: a job's progress reaches its window on the message thread only" << std::endl;
                 progressrelaytest::tests();
+            }
+            if (all || only.contains ("236"))
+            {
+                std::cout << "[236] No click while editing: the clip being heard edited, the playhead moved, Stop, late audio" << std::endl;
+                editingclicktest::tests (engine, dir);
             }
             if (all || only.contains ("222"))
             {
