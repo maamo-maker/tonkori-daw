@@ -425,6 +425,9 @@ jobs:
           # the smoothness pass: the 128-track stress session made, played and measured; Help > Benchmark, a short run
           mkdir -p "$RUNNER_TEMP/robot-speed"
           run_robot speed 600 --robot speed dir="$RUNNER_TEMP/robot-speed"; SPD=$?
+          # the app's own output watched while every tool is chosen, clicked and used on what is playing: no click (RobotTools.inc)
+          mkdir -p "$RUNNER_TEMP/robot-tools"
+          run_robot tools 300 --robot tools dir="$RUNNER_TEMP/robot-tools"; TLS=$?
           # Tonkori LLM: an answer in Local from the helper inside this app, Settings > AI, Check This Mac, Licences
           mkdir -p "$RUNNER_TEMP/robot-llm"
           run_robot llm 1100 --robot llm dir="$RUNNER_TEMP/robot-llm"; LLM=$?
@@ -471,6 +474,8 @@ jobs:
             tail -60 ~/Library/Logs/"Tonkori DAW"/"plug-in helpers.txt" 2>/dev/null || echo "(no log)"
             echo; echo "== The smoothness pass: the stress session and the benchmark (exit $SPD)"
             cat "$RUNNER_TEMP/robot-speed/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-speed/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-speed.log"; }
+            echo; echo "== No click: every tool chosen, clicked and used while playing (exit $TLS)"
+            cat "$RUNNER_TEMP/robot-tools/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-tools/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-tools.log"; }
             echo; echo "== Tonkori LLM in the app (exit $LLM)"
             cat "$RUNNER_TEMP/robot-llm/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-llm/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-llm.log"; }
             cat "$RUNNER_TEMP/robot-llm/after.txt" 2>/dev/null || true

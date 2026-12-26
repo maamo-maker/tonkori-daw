@@ -1,0 +1,457 @@
+--- a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
++++ b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
+@@ -2549,12 +2549,17 @@
+         }
+ 
+         // poll until the proxy is ready..
++        waitingForPlaybackFile = true;
+         startTimer (100);
+         return;
+     }
+ 
+     // Proxy file exists — restart playback to use it
+-    if (! proxyChanged)
++    // Tonkori (patch 0035): the cache lets go of the file only if it was waited for, when the cache may have found nothing
++    // there. This timer follows every change of a clip, and for a clip without a proxy the file is the recording itself,
++    // which is playing: letting go of it silenced the clip, and every clip of that file, until it was mapped again (5 to
++    // 20 ms, two edits in three).
++    if (std::exchange (waitingForPlaybackFile, false))
+         edit.engine.getAudioFileManager().releaseFile (newProxy);
+ 
+     Selectable::changed();
+--- a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h
++++ b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.h
+@@ -763,6 +763,7 @@
+ 
+     RenderManager::Job::Ptr renderJob;
+     AudioFile lastProxy;
++    bool waitingForPlaybackFile = false;        // Tonkori (patch 0035): the playback file did not exist yet, and is polled for
+ 
+     //==============================================================================
+     /** Triggers a source or proxy render after a timeout. Call this if something changes that
+--- a/modules/tracktion_engine/playback/graph/tracktion_SpeedRampWaveNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_SpeedRampWaveNode.cpp
+@@ -281,6 +281,10 @@
+                 }
+             }
+ 
++            // Tonkori (patch 0035): the last block before a jump or a stop
++            if (getPlayHeadState().isLastBlockBeforeJump() && ! isOfflineRender)
++                declick::fadeOutEnd (dest, numSamples, declick::length (outputSampleRate, numSamples));
++
+             state.lastSample = dest[numSamples - 1];
+         }
+         else
+--- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+@@ -1651,6 +1651,8 @@
+     // next block starts in the file if it follows on from this one
+     bool resamplerAtUnity = true;
+     int64_t nextFileStart = -1;
++
++    bool wasLate = false;           // Tonkori (patch 0035): the last block's audio was not ready, so it was silent
+ };
+ 
+ 
+@@ -1852,6 +1854,11 @@
+ 
+     uint32_t lastSampleFadeLength = 0;
+ 
++    // Tonkori (patch 0035): played live, the fades are declick's (above); a render keeps the engine's own
++    const auto declickLength = isOfflineRender ? std::min (numFrames, 40u) : (uint32_t) declick::length (outputSampleRate, numFrames);
++    const bool wasLate = ! channelState->isEmpty() && channelState->getUnchecked (0)->wasLate;
++    bool isLate = false;
++
+     if (numFileSamples > 0)
+     {
+         SCOPED_REALTIME_CHECK
+@@ -1861,12 +1868,21 @@
+                                  isOfflineRender ? 5000 : 3))
+         {
+             if (! getPlayHeadState().isContiguousWithPreviousBlock() && ! getPlayHeadState().isFirstBlockOfLoop())
+-                lastSampleFadeLength = std::min (numFrames, 40u);
++                lastSampleFadeLength = declickLength;
++
++            // Tonkori (patch 0035): audio that comes back after a gap comes back faded in, not all at once; and playing
++            // from a clip's very start needs no fade, so its first transient is whole
++            if (wasLate && ! isOfflineRender)
++                lastSampleFadeLength = declickLength;
++            else if (! isOfflineRender && ! channelState->isEmpty() && channelState->getUnchecked (0)->lastSample == 0
++                      && std::abs (fileStart - editTimeToFileSample (editPosition.getStart())) <= 1)
++                lastSampleFadeLength = 0;
+         }
+         else
+         {
+-            lastSampleFadeLength = std::min (numFrames, 40u);
++            lastSampleFadeLength = declickLength;
+             fileData.buffer.clear();
++            isLate = true;
+         }
+     }
+     else
+@@ -1971,16 +1987,28 @@
+             }
+ 
+             state.nextFileStart = fileStart + numFileSamples;
++            state.wasLate = isLate;
+ 
+             if (lastSampleFadeLength > 0)
+             {
+-                for (uint32_t i = 0; i < lastSampleFadeLength; ++i)
++                if (isOfflineRender)
+                 {
+-                    auto alpha = static_cast<float> (i) / static_cast<float> (lastSampleFadeLength);
+-                    dest[i] = alpha * dest[i] + state.lastSample * (1.0f - alpha);
++                    for (uint32_t i = 0; i < lastSampleFadeLength; ++i)
++                    {
++                        auto alpha = static_cast<float> (i) / static_cast<float> (lastSampleFadeLength);
++                        dest[i] = alpha * dest[i] + state.lastSample * (1.0f - alpha);
++                    }
++                }
++                else
++                {
++                    declick::fadeIn (dest, lastSampleFadeLength, state.lastSample);
+                 }
+             }
+ 
++            // Tonkori (patch 0035): the last block before a jump or a stop
++            if (getPlayHeadState().isLastBlockBeforeJump() && ! isOfflineRender)
++                declick::fadeOutEnd (dest, numFrames, declickLength);
++
+             state.lastSample = dest[numFrames - 1];
+         }
+         else
+@@ -2422,8 +2450,16 @@
+     channelState = other.channelState;
+ 
+     if (other.stateHash != stateHash)
++    {
++        // Tonkori (patch 0035): the readers that are sounding, for the first block's cross-fade. A node that was replaced
++        // before it played a block hands on the ones it was to take over from.
++        outgoing = other.hasPlayed.load (std::memory_order_acquire) ? Outgoing { other.editReader, other.fileTempoSequence, other.fileTempoPosition, other.dynamicOffsetBeats }
++                                                                   : other.outgoing;
+         return;
++    }
+ 
++    hasPlayed.store (other.hasPlayed.load (std::memory_order_acquire), std::memory_order_release);
++    outgoing = other.outgoing;
+     fileTempoSequence = other.fileTempoSequence;
+     fileTempoPosition = other.fileTempoPosition;
+     resamplerReader = other.resamplerReader;
+@@ -2528,8 +2564,25 @@
+     // Read through the audio stack
+     const auto isContiguous = getPlayHeadState().isContiguousWithPreviousBlock();
+     uint32_t lastSampleFadeLength = (isFirstBlock && ! sectionContainsStartOfClip) ? std::min (numFrames, 10u) : 0;
++
++    // Tonkori (patch 0035): the first block after a change of the clip: the outgoing readers play it too
++    AudioScratchBuffer64 outgoingBlock ((int) numChannels, isFirstBlock && isContiguous && ! isOfflineRender && outgoing.editReader ? (int) numFrames : 1);
++    bool outgoingPlayed = false;
++
++    if (isFirstBlock && isContiguous && ! isOfflineRender && outgoing.editReader && ! hasPlayed.load (std::memory_order_relaxed)
++         && outgoing.editReader->getNumChannels() >= numChannels)
++    {
++        outgoingBlock.buffer.clear();
++        auto outgoingView = toBufferView (outgoingBlock.buffer);
++        outgoingPlayed = outgoing.editReader->read (sectionEditBeats, sectionEditTime, outgoingView, true, getPlaybackSpeedRatio());
++    }
++
++    hasPlayed.store (true, std::memory_order_release);
+     isFirstBlock = false;
+ 
++    if (std::exchange (wasLate, false))             // Tonkori (patch 0035): back after a gap: faded in, not all at once
++        lastSampleFadeLength = std::min (numFrames, 40u);
++
+     if (editReader->read (sectionEditBeats, sectionEditTime, pc.buffers.audio, isContiguous, getPlaybackSpeedRatio()))
+     {
+         if (! isContiguous && (! getPlayHeadState().isFirstBlockOfLoop()) && (! sectionContainsStartOfClip))
+@@ -2539,6 +2592,7 @@
+     {
+         lastSampleFadeLength = std::min (numFrames, 40u);
+         isFirstBlock = true; // Fade in the next block to avoid clicks
++        wasLate = true;
+     }
+ 
+     // Crossfade if a fade needs to be applied
+@@ -2552,15 +2606,38 @@
+ 
+             auto& lastSample = (*channelState)[(size_t) channel];
+ 
+-            if (lastSampleFadeLength > 0)
++            if (outgoingPlayed && ! wasLate)
++            {
++                const auto from = outgoingBlock.buffer.getReadPointer ((int) channel);
++                const auto fade = declick::length (outputSampleRate, numFrames);
++
++                for (choc::buffer::FrameCount i = 0; i < fade; ++i)
++                {
++                    const auto a = declick::rise (i, fade);
++                    dest[i] = a * dest[i] + (1.0 - a) * from[i];
++                }
++            }
++            else if (lastSampleFadeLength > 0)
+             {
+-                for (uint32_t i = 0; i < lastSampleFadeLength; ++i)
++                // Tonkori (patch 0035): played live, over declick's 2 ms when it is a jump or a gap (a render keeps the engine's own)
++                if (! isOfflineRender && lastSampleFadeLength >= std::min (numFrames, 40u))
+                 {
+-                    auto alpha = static_cast<float> (i) / static_cast<float> (lastSampleFadeLength);
+-                    dest[i] = alpha * dest[i] + lastSample * (1.0f - alpha);
++                    declick::fadeIn (dest, declick::length (outputSampleRate, numFrames), lastSample);
++                }
++                else
++                {
++                    for (uint32_t i = 0; i < lastSampleFadeLength; ++i)
++                    {
++                        auto alpha = static_cast<float> (i) / static_cast<float> (lastSampleFadeLength);
++                        dest[i] = alpha * dest[i] + lastSample * (1.0f - alpha);
++                    }
+                 }
+             }
+ 
++            // Tonkori (patch 0035): the last block before a jump or a stop
++            if (getPlayHeadState().isLastBlockBeforeJump() && ! isOfflineRender)
++                declick::fadeOutEnd (dest, numFrames, declick::length (outputSampleRate, numFrames));
++
+             lastSample = dest[numFrames - 1];
+         }
+         else
+--- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.h
++++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.h
+@@ -30,6 +30,41 @@
+ 
+ //==============================================================================
+ //==============================================================================
++/** Tonkori (patch 0035): the short fades that keep a jump, a stop or a file that is late from being heard as a click.
++    Raised cosines: a straight ramp, however long, starts and ends in a corner, which on a sustained note is a tick. */
++namespace declick
++{
++    /** 2 ms, or the block if it is shorter. */
++    inline choc::buffer::FrameCount length (double sampleRate, choc::buffer::FrameCount numFrames) noexcept
++    {
++        return std::min (numFrames, (choc::buffer::FrameCount) juce::jlimit (16, 1024, juce::roundToInt (sampleRate * 0.002)));
++    }
++
++    inline double rise (choc::buffer::FrameCount i, choc::buffer::FrameCount n) noexcept
++    {
++        return 0.5 - 0.5 * std::cos (juce::MathConstants<double>::pi * (i + 0.5) / n);
++    }
++
++    /** From what was last heard to what is there now. */
++    template<typename Sample, typename Last>
++    inline void fadeIn (Sample* dest, choc::buffer::FrameCount n, Last last) noexcept
++    {
++        for (choc::buffer::FrameCount i = 0; i < n; ++i)
++        {
++            const auto a = rise (i, n);
++            dest[i] = (Sample) (a * dest[i] + (1.0 - a) * last);
++        }
++    }
++
++    /** The end of a block, down to silence. */
++    template<typename Sample>
++    inline void fadeOutEnd (Sample* dest, choc::buffer::FrameCount numFrames, choc::buffer::FrameCount n) noexcept
++    {
++        for (choc::buffer::FrameCount i = 0; i < n; ++i)
++            dest[numFrames - n + i] = (Sample) (dest[numFrames - n + i] * (1.0 - rise (i, n)));
++    }
++}
++
+ /** An Node that plays back a wave file. */
+ class WaveNode final    : public tracktion::graph::Node,
+                           public TracktionEngineNode
+@@ -237,7 +272,7 @@
+     float pitchChangeSemitones = 0.0;
+     double outputSampleRate = 44100.0;
+     int outputBlockSize = 0;
+-    bool isFirstBlock = false;
++    bool isFirstBlock = false, wasLate = false;     // (wasLate: Tonkori, patch 0035: the last block's audio was not ready)
+     const ReadAhead readAhead;
+ 
+     size_t stateHash = 0;
+@@ -254,6 +289,20 @@
+     std::shared_ptr<tempo::Sequence> chordPitchSequence;
+     std::shared_ptr<tempo::Sequence::Position> chordPitchPosition;
+ 
++    /** Tonkori (patch 0035): what played this clip before a change of it that needs new readers (a trim, a fade, a warp), with
++        what those readers refer to. It plays once more, under the first block of the new ones, which cross-fades from it.
++        Kept until this node goes, so nothing is freed on the audio thread. */
++    struct Outgoing
++    {
++        std::shared_ptr<SpeedFadeEditReader> editReader;
++        std::shared_ptr<tempo::Sequence> fileTempoSequence;
++        std::shared_ptr<tempo::Sequence::Position> fileTempoPosition;
++        std::shared_ptr<BeatDuration> dynamicOffsetBeats;
++    };
++
++    Outgoing outgoing;
++    std::atomic<bool> hasPlayed { false };
++
+     bool buildAudioReaderGraph();
+     void replaceStateIfPossible (NodeGraph*);
+     void replaceStateIfPossible (WaveNodeRealTime&);
+--- a/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
++++ b/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
+@@ -346,6 +346,7 @@
+         {
+             const double sampleRate = getSampleRate();
+             bool shouldPerformPositionChange = true;
++            const bool timedJump = pendingPositionJumpTimeValid;
+ 
+             if (pendingPositionJumpTimeValid)
+             {
+@@ -378,8 +379,23 @@
+                 }
+             }
+ 
++            // Tonkori (patch 0035): a jump while playing waits for one block, which fades out where the play head is (every clip
++            // its own sound, so what the plug-ins do to it is untouched); the next block starts at the new place, faded in.
++            // Not a jump set for an exact time, a scrub, a roll into a loop, or a block the loop's end falls in; and not the
++            // move to where playing or a recording starts, which has nothing to fade: a take would begin a block late.
++            if (shouldPerformPositionChange && ! timedJump && ! jumpFadedOut && canFadeOut (referenceSampleRange)
++                 && ! playHeadState.wasInterruptedSinceLastBlock()
++                 && ! pendingRollInToLoop.load (std::memory_order_acquire))
++            {
++                playHeadState.lastBlockBeforeJump = true;
++                jumpFadedOut = true;
++                shouldPerformPositionChange = false;
++            }
++
+             if (shouldPerformPositionChange)
+             {
++                jumpFadedOut = false;
++
+                 if (positionUpdatePending.exchange (false))
+                 {
+                     const auto samplePos = timeToSample (pendingPosition.load (std::memory_order_acquire), sampleRate);
+@@ -392,6 +408,12 @@
+             }
+         }
+ 
++        // Tonkori (patch 0035): a stop, the same: this block fades out, and the play head stops at its end
++        const bool stopping = stopRequested.load (std::memory_order_acquire);
++
++        if (stopping && canFadeOut (referenceSampleRange))
++            playHeadState.lastBlockBeforeJump = true;
++
+         scratchMidiBuffer.clear();
+ 
+         if (isUsingInterpolator || destNumSamples != (int) numSamplesToProcess)
+@@ -447,6 +469,56 @@
+ 
+         tempoState = { tempoSequence.getInternalSequence().hash(),
+                        processState.editBeatRange.getEnd() };
++
++        playHeadState.lastBlockBeforeJump = false;
++        lastProcessThread.store (juce::Thread::getCurrentThreadId(), std::memory_order_relaxed);
++        lastProcessMs.store (juce::Time::getMillisecondCounter(), std::memory_order_release);
++
++        if (stopping)
++        {
++            playHead.stop();
++            stopRequested.store (false, std::memory_order_release);
++        }
++    }
++
++    /** Tonkori (patch 0035): whether the block about to play can be a fade out: it carries on from the last one, and the
++        loop does not wrap inside it. */
++    bool canFadeOut (juce::Range<int64_t> referenceSampleRange) const
++    {
++        if (! playHeadState.isPlayHeadRunning || ! playHead.isPlaying() || playHead.isUserDragging())
++            return false;
++
++        const auto position = playHead.getPosition();
++        const auto loopEnd = playHead.getLoopRange().getEnd();
++        return ! playHead.isLooping() || position >= loopEnd || position + referenceSampleRange.getLength() < loopEnd;
++    }
++
++    /** Tonkori (patch 0035): stops the play head at the end of a block that fades out, and returns once it has stopped, as
++        a direct stop does: one block's wait, two at most. Where no other thread is playing the graph just now (no device,
++        a device that has stalled, or a caller that plays it itself), it stops directly. */
++    void fadeOutAndStop()
++    {
++        const bool playedElsewhere = playHead.isPlaying() && ! playHead.isUserDragging()
++                                      && lastProcessThread.load (std::memory_order_relaxed) != juce::Thread::getCurrentThreadId()
++                                      && juce::Time::getMillisecondCounter() - lastProcessMs.load (std::memory_order_acquire) < 100;
++
++        if (playedElsewhere)
++        {
++            stopRequested.store (true, std::memory_order_release);
++
++            for (const auto start = juce::Time::getMillisecondCounter(); stopRequested.load (std::memory_order_acquire);)
++            {
++                if (juce::Time::getMillisecondCounter() - start > 60)
++                    break;
++
++                juce::Thread::sleep (1);
++            }
++
++            if (! stopRequested.exchange (false, std::memory_order_acq_rel))
++                return;
++        }
++
++        playHead.stop();
+     }
+ 
+     double getSampleRate() const
+@@ -478,6 +550,12 @@
+     juce::Range<double> referenceStreamRange;
+     std::atomic<double> pendingPosition { 0.0 }, pendingPositionJumpTime { 0.0 };
+     std::atomic<bool> positionUpdatePending { false }, pendingRollInToLoop { false }, pendingPositionJumpTimeValid { false }, playPending { false };
++
++    // Tonkori (patch 0035)
++    bool jumpFadedOut = false;                                          // the audio thread's: the pending jump's fade has played
++    std::atomic<bool> stopRequested { false };
++    std::atomic<juce::Thread::ThreadID> lastProcessThread { nullptr };
++    std::atomic<juce::uint32> lastProcessMs { 0 };
+     double speedCompensation = 0.0, blockLengthScaleFactor = 1.0;
+     std::vector<std::unique_ptr<LagrangeInterpolator64>> interpolators;
+     bool isUsingInterpolator = false;
+@@ -1216,7 +1294,7 @@
+ void EditPlaybackContext::stop()
+ {
+     if (nodePlaybackContext)
+-        nodePlaybackContext->playHead.stop();
++        nodePlaybackContext->fadeOutAndStop();              // Tonkori (patch 0035)
+ }
+ 
+ std::optional<SyncPoint> EditPlaybackContext::getSyncPoint() const
+--- a/modules/tracktion_engine/playback/tracktion_TransportControl.cpp
++++ b/modules/tracktion_engine/playback/tracktion_TransportControl.cpp
+@@ -1699,7 +1699,8 @@
+             engine.getUIBehaviour().showWarningMessage (TRANS("Can only abort a recording when something's actually recording."));
+ 
+         clearPlayingFlags();
+-        playHeadWrapper->stop();
++        playbackContext->stop();            // Tonkori (patch 0035): through the context, which fades out first (a take is ended
++                                            // directly, above: its end is where the stop was)
+     }
+ 
+     if (transportState->clearDevices || ! edit.playInStopEnabled || transportState->clearDevicesOnStop)
+--- a/modules/tracktion_graph/tracktion_graph/tracktion_PlayHeadState.h
++++ b/modules/tracktion_graph/tracktion_graph/tracktion_PlayHeadState.h
+@@ -36,7 +36,7 @@
+     inline bool isContiguousWithPreviousBlock() noexcept    { return ! (didPlayheadJump() || isFirstBlockOfLoop()); }
+ 
+     /** Returns true if the play head jumped. */
+-    inline bool didPlayheadJump() noexcept                  { return playheadJumped; }
++    inline bool didPlayheadJump() noexcept                  { return playheadJumped && ! lastBlockBeforeJump; }
+ 
+     /** Returns true if this is the first block of a loop. */
+     inline bool isFirstBlockOfLoop() noexcept               { return firstBlockOfLoop; }
+@@ -44,7 +44,16 @@
+     /** Returns true if this is the last block of a loop. */
+     inline bool isLastBlockOfLoop() noexcept                { return lastBlockOfLoop; }
+ 
++    /** Tonkori (patch 0035): true for the one block played on from where the play head is before it jumps or stops.
++        What plays a file fades out over the end of it, so the jump or the stop never cuts a sound in mid-wave. */
++    inline bool isLastBlockBeforeJump() const noexcept       { return lastBlockBeforeJump; }
++
++    /** Tonkori (patch 0035): true if the play head was started, stopped or moved since the last block, so the next one does
++        not carry on from it. */
++    inline bool wasInterruptedSinceLastBlock() const         { return lastUserInteractionTime != playHead.getLastUserInteractionTime(); }
++
+     PlayHead& playHead;
++    bool lastBlockBeforeJump = false;           // (set by the playback context, around the block)
+ 
+     /** @internal */
+     bool isPlayHeadRunning = false, playheadJumped = false, lastBlockOfLoop = false, firstBlockOfLoop = false;

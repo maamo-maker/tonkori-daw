@@ -1725,7 +1725,7 @@ public:
                 markerDrag = m->itemID;
                 markerStart = m->getPosition().getStart();
                 vs.insertMarker = markerStart;
-                if (! t.isPlaying()) t.setPosition (markerStart); else t.setPosition (markerStart);
+                vs.locate (markerStart);
                 vs.changed();
             }
             inMarkerStrip = true;
@@ -1753,7 +1753,7 @@ public:
         zoomAnchorTime = vs.xToTime (e.x).inSeconds();
         zoomStartPps = vs.pixelsPerSecond;
         vs.insertMarker = time;
-        if (! t.isPlaying() || e.mods.isAltDown()) t.setPosition (time);
+        if (! t.isPlaying() || e.mods.isAltDown()) vs.locate (time);
         else locateOnRelease = time;                 // playing: a click (not a drag) moves the playhead on release
         vs.changed();
     }
@@ -1835,8 +1835,7 @@ public:
         // a click while playing: playback carries on from there (a drag zoomed or selected instead)
         if (locateOnRelease && dragMode == DragMode::undecided && ! e.mouseWasDraggedSinceMouseDown())
         {
-            auto& t = vs.edit.getTransport();
-            if (t.isPlaying()) t.setPosition (*locateOnRelease);
+            if (vs.edit.getTransport().isPlaying()) vs.locate (*locateOnRelease);
         }
         locateOnRelease.reset();
         if (dragMode == DragMode::zoom) setMouseCursor (juce::MouseCursor::NormalCursor);
@@ -2630,6 +2629,7 @@ public:
         }
         if (vs.tool == Tool::scrub && ! e.mods.isPopupMenu() && e.y >= videoHeight (vs))
         {
+            if (vs.edit.getTransport().isRecording()) return;         // an audition stops the transport: it would end the take
             drag.type = DragType::scrub;
             scrubAt (vs.xToTime (e.x));
             return;
@@ -2639,7 +2639,7 @@ public:
         {
             if (e.mods.isPopupMenu()) return;
             vs.insertMarker = vs.snap (vs.xToTime (e.x));
-            vs.edit.getTransport().setPosition (vs.insertMarker);      // also while playing: it carries on from here
+            vs.locate (vs.insertMarker);                               // also while playing: it carries on from here
             vs.changed();
             return;
         }
@@ -3097,7 +3097,10 @@ public:
                 vs.rangeTracks.clear();
                 const auto t = vs.snap (vs.xToTime (e.x));
                 vs.insertMarker = t;
-                vs.edit.getTransport().setPosition (t);                 // also while playing: it carries on from here
+                // Also while playing, on empty timeline: it carries on from here (Build 36, 2.3). A click on a clip, with the
+                // Range tool or the Smart tool on its upper half, places the marker and leaves what is playing alone, as a
+                // click on its lower half does: choosing a tool and clicking a clip to work on it threw the playhead there.
+                if (! vs.edit.getTransport().isPlaying() || hitTest (e.position).clip == nullptr) vs.locate (t);
                 auto ls = lanes();
                 const int li = laneIndexAt (e.y);
                 if (li >= 0 && li < (int) ls.size() && e.y < ls.back().y + ls.back().h) vs.selection.selectOnly (ls[(size_t) li].track);
