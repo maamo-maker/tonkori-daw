@@ -1,0 +1,117 @@
+--- a/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_AudioTrack.cpp
+@@ -1141,6 +1141,53 @@ void AudioTrack::freezeTrack()
+ 
+     const OutputAlone outputAlone (*this);
+ 
++    // Tonkori (patch 0036): a bus freezes with what feeds it. The host lists every track whose sound reaches this one
++    // (by a send to its return, or by its output, and so on back) in the track's "tkFreezeWith" property. They are
++    // part of the render, so their sends reach this track's return, but none of them is heard on its own: a feeder
++    // whose output isn't part of the render plays into nothing ("(none)") until the render is done. Never an undo step.
++    struct FeedersHeardOnlyThroughThisTrack
++    {
++        explicit FeedersHeardOnlyThroughThisTrack (AudioTrack& t)
++        {
++            for (auto& id : juce::StringArray::fromTokens (t.state.getProperty ("tkFreezeWith").toString(), " ", {}))
++                if (auto f = findAudioTrackForID (t.edit, EditItemID::fromString (id)); f != nullptr && f != &t)
++                    feeders.addIfNotAlreadyThere (f);
++
++            for (auto f : feeders)
++            {
++                auto dest = f->getOutput().getDestinationTrack();
++
++                if (dest != nullptr && (dest == &t || feeders.contains (dest)))
++                    continue;
++
++                auto setting = f->state.getChildWithName (IDs::OUTPUTDEVICES).getChildWithName (IDs::DEVICE);
++
++                if (! setting.isValid())
++                    continue;
++
++                kept.push_back ({ setting, setting.getProperty (IDs::name) });
++                setting.setProperty (IDs::name, "(none)", nullptr);
++            }
++        }
++
++        ~FeedersHeardOnlyThroughThisTrack()
++        {
++            for (auto k : kept)
++                k.first.setProperty (IDs::name, k.second, nullptr);
++        }
++
++        juce::Array<AudioTrack*> feeders;
++        std::vector<std::pair<juce::ValueTree, juce::var>> kept;
++    };
++
++    const FeedersHeardOnlyThroughThisTrack feedersAlone (*this);
++
++    for (auto f : feedersAlone.feeders)
++    {
++        trackNum.setBit (f->getIndexInEditTrackList());
++        trackIDs.addIfNotAlreadyThere (f->itemID);
++    }
++
+     Renderer::Parameters r (edit);
+     r.tracksToDo = trackNum;
+     r.destFile = freezeFile;
+--- a/modules/tracktion_engine/model/tracks/tracktion_ClipTrack.cpp
++++ b/modules/tracktion_engine/model/tracks/tracktion_ClipTrack.cpp
+@@ -301,6 +301,11 @@ TimeDuration ClipTrack::getLengthIncludingInputTracks() const
+         if (t != this && t->getOutput().getDestinationTrack() == this)
+             l = std::max (l, t->getLengthIncludingInputTracks());
+ 
++    // Tonkori (patch 0036): a bus frozen with what feeds it renders, and then plays, as long as the longest of them
++    for (auto& id : juce::StringArray::fromTokens (state.getProperty ("tkFreezeWith").toString(), " ", {}))
++        if (auto f = findAudioTrackForID (edit, EditItemID::fromString (id)); f != nullptr && f != this)
++            l = std::max (l, f->getLength());
++
+     return l;
+ }
+ 
+--- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
+@@ -2105,8 +2105,43 @@ std::unique_ptr<tracktion::graph::Node> createNodeForEdit (EditPlaybackContext&
+ 
+             if (auto output = getTrackOutput (*t))
+             {
+-                if (output->getOutputDevice (false) != nullptr || output->getDestinationTrack() != nullptr)
++                if (output->getOutputDevice (false) != nullptr)
+                     continue;
++
++                if (auto dest = output->getDestinationTrack())
++                {
++                    // Tonkori (patch 0036): a track that plays into a frozen track is held in that track's frozen
++                    // file, so it isn't heard through it again; but its sends to other buses, and a sidechain it
++                    // feeds, still play. Such a track runs into nothing here; one with no send or sidechain still
++                    // costs nothing.
++                    if (params.forRendering || ! dest->isFrozen (Track::individualFreeze))
++                        continue;
++
++                    std::function<bool (AudioTrack&, int)> feedsElsewhere = [&] (AudioTrack& at, int depth)
++                    {
++                        if (depth > 32)
++                            return false;
++
++                        if (isSidechainSource (at))
++                            return true;
++
++                        for (auto p : at.pluginList)
++                            if (auto send = dynamic_cast<AuxSendPlugin*> (p); send != nullptr && send->isEnabled())
++                                return true;
++
++                        for (auto in : getDirectInputTracks (at))
++                            if (auto inAudio = dynamic_cast<AudioTrack*> (in))
++                                if (feedsElsewhere (*inAudio, depth + 1))
++                                    return true;
++
++                        return false;
++                    };
++
++                    auto at = dynamic_cast<AudioTrack*> (t);
++
++                    if (at == nullptr || ! feedsElsewhere (*at, 0))
++                        continue;
++                }
+             }
+             else
+             {

@@ -1,0 +1,16 @@
+--- a/modules/tracktion_engine/plugins/internal/tracktion_FreezePoint.cpp
++++ b/modules/tracktion_engine/plugins/internal/tracktion_FreezePoint.cpp
+@@ -187,9 +187,12 @@ void FreezePointPlugin::updateTrackFreezeStatus()
+ 
+         if (lastFreezeIndex != newIndex)
+         {
++            // Tonkori (patch 0037): with autoFreeze off, the host re-freezes a track whose chain changed (it places the
++            // Freeze Point itself, in its own words), so the engine doesn't unfreeze and re-render it on its own.
+             if (lastFreezeIndex != -1
+                  && isTrackFrozen()
+-                 && ! at->pluginList.getEdit().isLoading())
++                 && ! at->pluginList.getEdit().isLoading()
++                 && (bool) at->edit.engine.getPropertyStorage().getProperty (SettingID::autoFreeze, 1))
+             {
+                 [[maybe_unused]] const auto unfrozen = freezeTrack (false);
+                 jassert (unfrozen.wasOk());
