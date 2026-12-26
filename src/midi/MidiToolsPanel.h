@@ -183,7 +183,7 @@ namespace tonkori::midiedit
             {
                 g.setColour (colours::textDim);
                 g.setFont (font (11.0f));
-                g.drawText (noteSummary, 10, 34, getWidth() - 20, 18, juce::Justification::left, true);
+                g.drawText (noteSummary, summaryArea(), juce::Justification::left, true);
             }
         }
 
@@ -414,6 +414,7 @@ namespace tonkori::midiedit
         void refreshNotes()
         {
             auto sel = s.selection();
+            const auto was = noteSummary;
             noteSummary = sel.empty() ? juce::String ("No notes selected (the buttons work on all)") : juce::String ((int) sel.size()) + (sel.size() == 1 ? " note selected" : " notes selected");
             for (auto& [sl, get] : sliderGetters)
             {
@@ -423,7 +424,8 @@ namespace tonkori::midiedit
                 for (auto* n : sel) sum += get (*n);
                 sl->setValue (sum / (double) sel.size(), juce::dontSendNotification);
             }
-            repaint();
+            if (noteSummary != was) repaint (summaryArea());
         }
+        juce::Rectangle<int> summaryArea() const { return { 10, 34, getWidth() - 20, 18 }; }
     };
 }
