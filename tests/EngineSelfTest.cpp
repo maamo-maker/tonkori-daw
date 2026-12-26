@@ -704,6 +704,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
 #include "RobotSettingsTests.inc"         // each robot starts from the settings the first robot found (group 168)
 #include "FreezeRoutingTests.inc"        // Build 64, 64.1: Freeze never refuses because of routing (group 165)
+#include "FreezeBusTests.inc"            // 64.3: a bus freezes with what feeds it; a changed chain frozen again by Tonkori (group 237)
 #include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
 #include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
 #include "AiWhereTests.inc"               // Claude, Phase 3: the conversation kept with the session, Ask Claude about this (group 212)
@@ -1570,6 +1571,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[165] Freeze never refuses because of routing: sends, headphone mixes, racks and bus outputs stay live; one undo step each way" << std::endl;
                 freezeroutingtest::tests (engine, dir);
+            }
+            if (all || only.contains ("237"))
+            {
+                std::cout << "[237] A bus freezes with what feeds it, and a frozen track whose chain changed is frozen again by Tonkori, in the same undo step" << std::endl;
+                freezebustest::tests (engine, dir);
             }
             if (all || only.contains ("210"))
             {

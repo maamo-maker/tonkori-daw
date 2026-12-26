@@ -86,6 +86,8 @@ Freezing takes a track's plug-ins off the processor. {{Track > Freeze Selected T
 - Cancel during the render leaves the track live.
 - A frozen track stays frozen across launches, and Undo unfreezes it.
 - Any track can be frozen, whatever its routing: one that feeds a headphone mix, one that plays to a bus. The headphone mix still hears it, and moving its fader does not change what the musician hears.
+- A bus freezes too. What plays into it, by a send or by its output, is rendered with it, and those tracks keep their other sends. Changing anything that feeds a frozen bus (a clip, a plug-in, a send, a fader that comes before the send, a mute) unfreezes it, and the status line names the track.
+- If the plug-ins in the frozen part change (one taken out, say), Tonkori freezes the track again at once, the frozen part ending before the first send. One Undo takes back the change and the new freeze together.
 
 ## Commit
 

@@ -148,3 +148,30 @@ cut rides in Build 65.
 
 **For the owner to try.** Plug-ins > Tonkori Built-in > Miniatures > Earthshine: turn Distance from 1 m to the Moon.
 The prompt lists the rest.
+
+### 64.3 What 64.1 deferred: a bus freezes, and a changed chain never brings the engine's refusal back
+
+**Raised by the owner on 26 December 2026**, about 64.1's two Deferred items: "fix". Both are built in this item.
+
+1. **A bus freezes with what feeds it.** Every track whose sound reaches the bus, by a send or by its output (and so on
+   back), is rendered with it: its sends reach the bus's return, and none of them is heard on its own in the render
+   (engine patch 0036). The bus then plays from its file. A track that plays into a frozen bus still sends to other
+   buses (patch 0036 runs it into nothing, and only if it sends somewhere). Changing anything that feeds a frozen bus
+   unfreezes it, and the status line names the track: a clip, a plug-in or its controls, a send, a fader that comes
+   before the send, a mute, where a track plays, a track added to or taken from what feeds it. Automation playing, a
+   plug-in window moved, a track that doesn't feed it and saving the session leave it frozen.
+2. **A changed chain is frozen again by Tonkori.** When the plug-ins in front of a frozen track's Freeze Point change
+   (a send moved in front of them, one added, taken out or moved), Tonkori freezes it again with the Freeze Point placed
+   anew. The engine no longer re-renders on its own (patch 0037, with autoFreeze off), so its refusal can't come back.
+   The re-freeze joins the change's undo step: one Undo takes both back, and puts every plug-in back where it was.
+
+**Tests (written first).** Group 237. Robot: five steps after 64.1's.
+
+**For the owner to try.**
+
+1. In the mixer, send two tracks to a reverb bus. Select the bus, then Track > Freeze Selected Tracks. It freezes, and
+   the status line says how many tracks it was frozen with.
+2. Move the fader of a track that sends to it after its fader: the bus unfreezes, and the status line names the track.
+3. Freeze a track with two plug-ins. Right-click the first one and choose Remove: the track is frozen again at once
+   with the other one, and the status line says so. Edit > Undo: the plug-in comes back, frozen as before. (The mixer
+   has no way to move a send in front of a plug-in; a chain or a script can, and the self-test does it.)
