@@ -2,7 +2,6 @@
 
 #include <JuceHeader.h>
 #include <algorithm>
-#include <set>
 #include <vector>
 
 /*  Chord names over the piano roll (Cubase's and Studio One's chord track, Logic's chord detection): what the notes
@@ -57,41 +56,41 @@ namespace tonkori::chords
     /** The chord a set of MIDI pitches makes ("Am7", "G/B", "C5"), or empty if it is not one. */
     inline juce::String name (const std::vector<int>& pitches, Spelling flats = Spelling::common)
     {
+        // pitch classes as twelve bits, C the lowest: a chord is a pattern of them, turned so that its root is bit 0
+        // (named again at every step of a drag, so nothing here may cost much)
+        static const auto patterns = []
+        {
+            std::vector<std::pair<int, int>> p;         // the whole chord, and with its fifth left out (0: it may not be)
+            for (auto& sh : shapes())
+            {
+                int full = 0;
+                for (int i : sh.intervals) full |= 1 << (i % 12);
+                p.push_back ({ full, sh.intervals.size() >= 4 && (full & (1 << 7)) != 0 ? full & ~(1 << 7) : 0 });
+            }
+            return p;
+        }();
         if (pitches.empty()) return {};
-        std::set<int> pcs;
-        for (int p : pitches) pcs.insert (((p % 12) + 12) % 12);
-        if (pcs.size() < 2) return {};
+        int pcs = 0;
+        for (int p : pitches) pcs |= 1 << (((p % 12) + 12) % 12);
+        if ((pcs & (pcs - 1)) == 0) return {};          // one pitch class
         const int bass = ((*std::min_element (pitches.begin(), pitches.end())) % 12 + 12) % 12;
 
-        int bestScore = -1;
-        juce::String best;
-        for (int root : pcs)
+        int bestScore = -1, bestRoot = 0;
+        size_t bestShape = 0;
+        for (int root = 0; root < 12; ++root)
         {
-            std::set<int> rel;
-            for (int pc : pcs) rel.insert ((pc - root + 12) % 12);
-            for (size_t k = 0; k < shapes().size(); ++k)
+            if ((pcs & (1 << root)) == 0) continue;
+            const int rel = ((pcs >> root) | (pcs << (12 - root))) & 0xfff;
+            for (size_t k = 0; k < patterns.size(); ++k)
             {
-                const auto& sh = shapes()[k];
-                const std::set<int> full (sh.intervals.begin(), sh.intervals.end());
-                bool match = rel == full;
-                if (! match && full.size() >= 4 && full.count (7) && ! rel.count (7))
-                {
-                    // the fifth left out of a seventh (or richer) chord
-                    auto no5 = full;
-                    no5.erase (7);
-                    match = rel == no5;
-                }
-                if (! match) continue;
+                if (rel != patterns[k].first && rel != patterns[k].second) continue;
                 // the root in the bass counts most; then the simpler shape
-                const int score = (root == bass ? 1000 : 0) + (int) (shapes().size() - k);
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    best = pitchClassName (root, flats) + sh.suffix + (root == bass ? juce::String() : "/" + pitchClassName (bass, flats));
-                }
+                const int score = (root == bass ? 1000 : 0) + (int) (patterns.size() - k);
+                if (score > bestScore) { bestScore = score; bestRoot = root; bestShape = k; }
             }
         }
-        return best;
+        if (bestScore < 0) return {};
+        return pitchClassName (bestRoot, flats) + shapes()[bestShape].suffix + (bestRoot == bass ? juce::String() : "/" + pitchClassName (bass, flats));
     }
 
     struct Note { double start, length; int pitch; };
@@ -105,23 +104,24 @@ namespace tonkori::chords
         std::vector<Span> out;
         if (notes.empty()) return out;
         std::sort (notes.begin(), notes.end(), [] (const Note& a, const Note& b) { return a.start < b.start; });
+        std::vector<size_t> held;                       // what may still sound: a note that ended is never looked at again
         size_t i = 0;
         while (i < notes.size())
         {
             const double t = notes[i].start;
             size_t j = i;
-            while (j < notes.size() && notes[j].start - t <= together) ++j;
+            while (j < notes.size() && notes[j].start - t <= together) held.push_back (j++);
+            held.erase (std::remove_if (held.begin(), held.end(), [&] (size_t k) { return notes[k].start + notes[k].length <= t + together; }), held.end());
             if (j - i >= 2)
             {
                 // the group, and what is still held under it
                 std::vector<int> sounding;
                 double end = 0.0;
-                for (size_t k = 0; k < j; ++k)
-                    if (notes[k].start + notes[k].length > t + together)
-                    {
-                        sounding.push_back (notes[k].pitch);
-                        if (k >= i) end = std::max (end, notes[k].start + notes[k].length);
-                    }
+                for (size_t k : held)
+                {
+                    sounding.push_back (notes[k].pitch);
+                    if (k >= i) end = std::max (end, notes[k].start + notes[k].length);
+                }
                 std::sort (sounding.begin(), sounding.end());
                 sounding.erase (std::unique (sounding.begin(), sounding.end()), sounding.end());
                 const auto n = name (sounding, flats);

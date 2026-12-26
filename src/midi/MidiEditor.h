@@ -720,7 +720,12 @@ namespace tonkori::midiedit
 
         void changeListenerCallback (juce::ChangeBroadcaster*) override
         {
-            for (auto* c : std::initializer_list<juce::Component*> { &ruler, &chordStrip, &keys, &grid, &lane, &shapeButton, &drumLabels, &drums, &score }) if (c->isVisible()) c->repaint();
+            const auto redraw = state.takeRedraw();
+            auto show = [&] (auto& view) { if (view.isVisible()) { if (redraw.everything) view.refreshAll(); else view.refresh(); } };
+            show (ruler); show (chordStrip); show (keys); show (grid); show (drums);
+            if (lane.isVisible()) { if (redraw.everything) lane.refreshAll(); else lane.refresh (redraw.controllers); }
+            if (redraw.everything && shapeButton.isVisible()) shapeButton.repaint();
+            for (auto* c : std::initializer_list<juce::Component*> { &drumLabels, &score }) if (c->isVisible()) c->repaint();
             auto sel = state.selection();
             if (sel.size() == 1)
             {
@@ -738,8 +743,11 @@ namespace tonkori::midiedit
         tonkori::ui::motion::ViewEase pageTurn;
         std::unique_ptr<juce::VBlankAttachment> vblank;
         double lastFrame = 0.0;
-        float lastPlayX = -1.0f;
+        static constexpr float notDrawn = -1.0e9f;
+        float lastPlayX = notDrawn;
 
+    public:
+        /** One frame of the display (public for the tests, which have no display). */
         void frame (double now)
         {
             const double dt = lastFrame > 0.0 ? juce::jlimit (0.0, 0.1, now - lastFrame) : 1.0 / 60.0;
@@ -755,21 +763,17 @@ namespace tonkori::midiedit
                 state.viewStart = start;
                 viewMoved = true;
             }
-            if (! playing)
-            {
-                const bool wasDrawn = state.drawnPlayhead >= 0.0;
-                state.drawnPlayhead = -1.0;
-                lastPlayX = -1.0f;
-                if (viewMoved || wasDrawn) state.changed();
-                return;
-            }
-            state.drawnPlayhead = playGlide.at (now);
-            // follow the playhead when it leaves the view: an eased page turn
+            state.drawnPlayhead = playing ? playGlide.at (now) : -1.0;
             const double ph = state.playheadEditBeat();
-            const double w = (double) juce::jmax (100, grid.getWidth()) / state.pxPerBeat;
-            if (! pageTurn.active() && (ph > state.viewStart + w * 0.95 || ph < state.viewStart))
-                pageTurn.scrollTo (state.viewStart, juce::jmax (0.0, ph - w * 0.05));
-            if (viewMoved) { state.changed(); lastPlayX = -1.0f; return; }
+            if (playing)
+            {
+                // follow the playhead when it leaves the view: an eased page turn
+                const double w = (double) juce::jmax (100, grid.getWidth()) / state.pxPerBeat;
+                if (! pageTurn.active() && (ph > state.viewStart + w * 0.95 || ph < state.viewStart))
+                    pageTurn.scrollTo (state.viewStart, juce::jmax (0.0, ph - w * 0.05));
+            }
+            if (viewMoved) { state.changed(); lastPlayX = notDrawn; return; }
+            // (stopped too: a click in the arrangement moves the playhead here as well)
             const float x = (float) ((ph - state.viewStart) * state.pxPerBeat);
             if (std::abs (x - lastPlayX) < 0.25f) return;
             auto strip = [] (juce::Component& c, float a, float b)
@@ -778,13 +782,14 @@ namespace tonkori::midiedit
                 const int l = (int) std::floor (juce::jmin (a, b)) - 3, r = (int) std::ceil (juce::jmax (a, b)) + 4;
                 c.repaint (l, 0, r - l, c.getHeight());
             };
-            if (lastPlayX >= 0.0f && ! score.isVisible())        // the score lays its bars out its own way: it is redrawn whole
+            if (lastPlayX > notDrawn && ! score.isVisible())        // the score lays its bars out its own way: it is redrawn whole
                 for (juce::Component* c : std::initializer_list<juce::Component*> { &ruler, &grid, &lane, &drums })
                     strip (*c, lastPlayX, x);
             else state.changed();
             lastPlayX = x;
         }
 
+    private:
         //==============================================================================
         void copy()
         {
