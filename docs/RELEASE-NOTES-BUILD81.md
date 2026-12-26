@@ -66,6 +66,15 @@ Each is described in full, with its proof, deferrals and licences, in its own no
 | The robots on main: group 79's memory check and the chaos robot no longer fail or hide results by chance on the build Mac | Fixed | docs/RELEASE-NOTES-ROBOTS.md |
 | The Tonkori LLM's map and build prompt | Built (a plan, no code) | docs/PLAN-TONKORI-LLM.md |
 
+## Pull requests #101 and #36, merged after 25 Dec
+
+In runs of Build 81 made before 26 Dec, neither is there. Each is described in full in its own notes.
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| No click while you edit (#101): the clip you are hearing no longer drops out when it is cut, trimmed or faded; a click on a clip with a new tool no longer moves the playhead; jumps and Stop fade over 2 ms; a stray click no longer ends a recording. Engine patch 0035 (Tracktion Engine, GPLv3) | Fixed | docs/RELEASE-NOTES-EDITING-CLICKS.md |
+| The immersive panner (#36): Undo of a move made from a controller puts the sound back too; a handle for each axis, Alt-drag for size, polar fields | Fixed, Built | docs/RELEASE-NOTES-PANNER-EXTRAS.md |
+
 ## Deferred, as before
 
 - The manual is edition 3, written for Build 80: nothing it describes changed in Build 81, and #97
