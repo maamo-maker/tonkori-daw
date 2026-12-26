@@ -110,6 +110,24 @@ namespace recordstarttest
             recordfromtest::settle (*edit);
         }
 
+        // the plan alone: where each case starts
+        {
+            const te::TimeRange range { secs (4.0), secs (8.0) };
+            auto from = [&] (double c, bool loop, bool punch, bool pre) { rs::Options o; o.loop = loop; o.punch = punch; o.preRollOn = pre; o.preRollSeconds = 1.5; return rs::plan (range, secs (c), o).from.inSeconds(); };
+            auto begins = [&] (double c, bool loop, bool punch, bool pre) { rs::Options o; o.loop = loop; o.punch = punch; o.preRollOn = pre; o.preRollSeconds = 1.5; return rs::plan (range, secs (c), o).takeBegins.inSeconds(); };
+            bool ok = true;
+            for (bool loop : { false, true })
+                for (double c : { 1.0, 5.0, 10.0 })
+                    ok = ok && from (c, loop, false, false) == c && begins (c, loop, false, false) == c && from (c, loop, false, true) == juce::jmax (0.0, c - 1.5);
+            check (ok, "Where Play and Record start: at the cursor, before, inside or after the loop, with Loop on or off; a pre-roll earlier with that on");
+            check (from (1.0, false, true, true) == 1.0 && from (5.0, false, true, false) == 4.0 && from (5.0, false, true, true) == 2.5 && from (10.0, true, true, false) == 4.0
+                     && begins (1.0, true, true, false) == 4.0,
+                   "Where Record starts with Punch on: at the cursor when that is before the range, else at the range less the pre-roll; the take is the range");
+            rs::Options loop; loop.loop = true;
+            check (rs::plan ({ secs (4.0), secs (5.0) }, secs (4.2), loop).loopTooShort && ! rs::plan ({ secs (4.0), secs (5.0) }, secs (6.0), loop).loopTooShort,
+                   "A loop under two seconds: the plan says a take cannot go round it (and is not asked when the take begins after it)");
+        }
+
         // Punch on, 2 to 3 s: the take begins at the punch range's start
         {
             transport.setLoopRange ({ secs (2.0), secs (3.0) });
@@ -121,16 +139,13 @@ namespace recordstarttest
             recordfromtest::settle (*edit);
         }
 
-        // Loop on, 0 to 3 s: the engine records the loop from its start, and the plan says so (the window tells the
-        // owner); a loop recording from the cursor is the transport study's (Build 72)
+        // Loop on, 0 to 3 s: the take begins at the cursor there too (group 228 has the passes that follow it)
         {
             transport.setLoopRange ({ secs (0.0), secs (3.0) });
             transport.looping = true;
             recordfromtest::settle (*edit);
             rs::Options o; o.loop = true;
-            const auto p = rs::plan (transport.getLoopRange(), secs (cursor), o);
-            check (p.loopMovesIt, "Record with Loop on: the plan knows the loop moves the take off the cursor, so the window can say so");
-            measure (o, 3.0, "with Loop on (0 to 3 s), as the engine records a loop", 0.0);
+            measure (o, 0.5, "with Loop on (0 to 3 s)", cursor);
             transport.looping = false;
             recordfromtest::settle (*edit);
         }

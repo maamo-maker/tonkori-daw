@@ -682,6 +682,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "EveryControlTests.inc"           // Build 71: every control of every processor moved while playing (group 199)
 #include "../src/model/TakeAbsorber.h"
 #include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
+#include "TransportRulesTests.inc"       // where Play and Record start, Loop, Punch and count-in (group 228)
 #include "EditorSpeedTests.inc"          // the MIDI editor answers at once: a press, a drag, the picture kept right (group 229)
 #include "EditingClickTests.inc"         // no click while editing: edits, jumps, stops, late audio (group 236)
 #include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
@@ -1406,6 +1407,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[227] Progress windows: a job's progress reaches its window on the message thread only" << std::endl;
                 progressrelaytest::tests();
+            }
+            if (all || only.contains ("228"))
+            {
+                std::cout << "[228] One rule for the transport: Play and Record start at the cursor, Loop shapes the pass, every pass is kept, a count-in is the click alone" << std::endl;
+                transportrulestest::tests (engine, dir);
             }
             if (all || only.contains ("229"))
             {

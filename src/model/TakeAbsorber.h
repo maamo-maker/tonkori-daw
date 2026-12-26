@@ -46,11 +46,21 @@ namespace tonkori::takes
                 auto* track = dynamic_cast<te::ClipTrack*> (c->getTrack());
                 if (track == nullptr) continue;
                 bool overlaps = numLanes (*track) > 0;
+                // (the passes of one loop recording overlap each other: the first, from the cursor, and those that are the loop)
                 for (auto* o : track->getClips())
-                    if (o != c && ! isFresh (o) && laneOf (*o) == 0 && o->getPosition().time.overlaps (c->getPosition().time)) overlaps = true;
+                    if (o != c && laneOf (*o) == 0 && o->getPosition().time.overlaps (c->getPosition().time)
+                         && (! isFresh (o) || dynamic_cast<te::WaveAudioClip*> (c) != nullptr)) overlaps = true;
                 auto* wc = dynamic_cast<te::WaveAudioClip*> (c);
                 const bool loopTakes = wc != nullptr && wc->getNumTakes (false) > 1;
-                if (overlaps || loopTakes) { absorbRecording (*c); ++filed; }
+                if (overlaps || loopTakes)
+                {
+                    // (those after it only: the last pass has the main lane, and those before it give way)
+                    juce::Array<te::Clip*> after;
+                    bool past = false;
+                    for (auto& r : fresh) { if (past) if (auto* o = dynamic_cast<te::Clip*> (r.get())) after.add (o); past = past || r.get() == c; }
+                    absorbRecording (*c, after);
+                    ++filed;
+                }
             }
             if (filed > 0 && onFiled) onFiled (filed);
             return filed;
