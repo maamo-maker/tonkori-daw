@@ -12,6 +12,7 @@ audio. What came next was not.
 | Item | Before (Build 81) | Now | Tested by |
 | --- | --- | --- | --- |
 | An edit to the clip you are hearing (a cut, a trim, a fade, their Undo), even far from the playhead, dropped its sound for 5 to 20 ms, about two edits in three. After every change of a clip the engine let go of the clip's file, to pick up a new proxy; a clip without one was playing that file | -10 to -29 dB, and silence | nothing: 30 edits of 30 | Tools robot; group 236 (a plain clip, and one played through the live stretcher) |
+| The same edits to a warped, stretched or tempo-following clip started its stretcher afresh, and the new one took over from the old within 0.2 ms. The old one now plays one more block under the new, cross-faded over 2 ms | -35 dB, every trim | nothing | Group 236 |
 | The first click with the Range tool on a clip, or the Smart tool on its upper half, threw the playhead to the click while playing. It now places the marker and leaves what is playing alone, as a click on the clip's lower half does | -31 to -41 dB, and a jump | nothing | Tools robot |
 | A click on the ruler or on empty timeline still moves the playhead while playing, as asked for in Build 36; the jump cut the sound in mid-wave. What plays now fades out over 2 ms where it is, and in over 2 ms where it goes | -31 to -44 dB | -58 to -65 dB, which is the fade | Tools robot; group 236 |
 | Stop cut the sound in mid-wave; it fades out over 2 ms | -35 to -43 dB | the fade | Tools robot; group 236 |

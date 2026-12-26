@@ -105,14 +105,15 @@ namespace editingclicktest
             const double nothing = during ([] {});
 
             // edits to the clip that is heard, far from the playhead
-            double edits = 0.0; int clicked = 0;
+            double edits = 0.0; int clicked = 0, trimmed = 0;
             for (int round = 0; round < 8; ++round)
             {
                 const double a = during ([&] { clip->setFadeOut (te::TimeDuration::fromSeconds (0.5 + 0.1 * round)); });
-                const double b = during ([&] { clip->setEnd (te::TimePosition::fromSeconds (58.0 - 0.25 * round), false); });
+                const double b = during ([&] { clip->setEnd (te::TimePosition::fromSeconds (58.0 - 0.25 * round), true); });     // (true: trimmed, not moved)
                 for (double v : { a, b }) { edits = std::max (edits, v); if (v > limit) ++clicked; }
+                if (std::abs (clip->getPosition().getEnd().inSeconds() - (58.0 - 0.25 * round)) < 1.0e-6 && clip->getPosition().getStart() == 0_tp) ++trimmed;
             }
-            check (nothing < limit && edits < limit,
+            check (nothing < limit && edits < limit && trimmed == 8,
                    "No click: " + kind + " trimmed and faded at its end while it is heard: the sound carries on (16 edits, " + juce::String (clicked)
                        + " clicked, the largest step " + db (edits) + "; nothing done " + db (nothing) + ")");
 

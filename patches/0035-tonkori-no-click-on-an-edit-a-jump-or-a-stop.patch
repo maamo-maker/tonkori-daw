@@ -99,7 +99,9 @@
              {
 -                for (uint32_t i = 0; i < lastSampleFadeLength; ++i)
 +                if (isOfflineRender)
-+                {
+                 {
+-                    auto alpha = static_cast<float> (i) / static_cast<float> (lastSampleFadeLength);
+-                    dest[i] = alpha * dest[i] + state.lastSample * (1.0f - alpha);
 +                    for (uint32_t i = 0; i < lastSampleFadeLength; ++i)
 +                    {
 +                        auto alpha = static_cast<float> (i) / static_cast<float> (lastSampleFadeLength);
@@ -107,9 +109,7 @@
 +                    }
 +                }
 +                else
-                 {
--                    auto alpha = static_cast<float> (i) / static_cast<float> (lastSampleFadeLength);
--                    dest[i] = alpha * dest[i] + state.lastSample * (1.0f - alpha);
++                {
 +                    declick::fadeIn (dest, lastSampleFadeLength, state.lastSample);
                  }
              }
@@ -121,8 +121,41 @@
              state.lastSample = dest[numFrames - 1];
          }
          else
-@@ -2530,6 +2558,9 @@
+@@ -2422,8 +2450,16 @@
+     channelState = other.channelState;
+ 
+     if (other.stateHash != stateHash)
++    {
++        // Tonkori (patch 0035): the readers that are sounding, for the first block's cross-fade. A node that was replaced
++        // before it played a block hands on the ones it was to take over from.
++        outgoing = other.hasPlayed.load (std::memory_order_acquire) ? Outgoing { other.editReader, other.fileTempoSequence, other.fileTempoPosition, other.dynamicOffsetBeats }
++                                                                   : other.outgoing;
+         return;
++    }
+ 
++    hasPlayed.store (other.hasPlayed.load (std::memory_order_acquire), std::memory_order_release);
++    outgoing = other.outgoing;
+     fileTempoSequence = other.fileTempoSequence;
+     fileTempoPosition = other.fileTempoPosition;
+     resamplerReader = other.resamplerReader;
+@@ -2528,8 +2564,25 @@
+     // Read through the audio stack
+     const auto isContiguous = getPlayHeadState().isContiguousWithPreviousBlock();
      uint32_t lastSampleFadeLength = (isFirstBlock && ! sectionContainsStartOfClip) ? std::min (numFrames, 10u) : 0;
++
++    // Tonkori (patch 0035): the first block after a change of the clip: the outgoing readers play it too
++    AudioScratchBuffer64 outgoingBlock ((int) numChannels, isFirstBlock && isContiguous && ! isOfflineRender && outgoing.editReader ? (int) numFrames : 1);
++    bool outgoingPlayed = false;
++
++    if (isFirstBlock && isContiguous && ! isOfflineRender && outgoing.editReader && ! hasPlayed.load (std::memory_order_relaxed)
++         && outgoing.editReader->getNumChannels() >= numChannels)
++    {
++        outgoingBlock.buffer.clear();
++        auto outgoingView = toBufferView (outgoingBlock.buffer);
++        outgoingPlayed = outgoing.editReader->read (sectionEditBeats, sectionEditTime, outgoingView, true, getPlaybackSpeedRatio());
++    }
++
++    hasPlayed.store (true, std::memory_order_release);
      isFirstBlock = false;
  
 +    if (std::exchange (wasLate, false))             // Tonkori (patch 0035): back after a gap: faded in, not all at once
@@ -131,7 +164,7 @@
      if (editReader->read (sectionEditBeats, sectionEditTime, pc.buffers.audio, isContiguous, getPlaybackSpeedRatio()))
      {
          if (! isContiguous && (! getPlayHeadState().isFirstBlockOfLoop()) && (! sectionContainsStartOfClip))
-@@ -2539,6 +2570,7 @@
+@@ -2539,6 +2592,7 @@
      {
          lastSampleFadeLength = std::min (numFrames, 40u);
          isFirstBlock = true; // Fade in the next block to avoid clicks
@@ -139,9 +172,23 @@
      }
  
      // Crossfade if a fade needs to be applied
-@@ -2554,13 +2586,25 @@
+@@ -2552,15 +2606,38 @@
  
-             if (lastSampleFadeLength > 0)
+             auto& lastSample = (*channelState)[(size_t) channel];
+ 
+-            if (lastSampleFadeLength > 0)
++            if (outgoingPlayed && ! wasLate)
++            {
++                const auto from = outgoingBlock.buffer.getReadPointer ((int) channel);
++                const auto fade = declick::length (outputSampleRate, numFrames);
++
++                for (choc::buffer::FrameCount i = 0; i < fade; ++i)
++                {
++                    const auto a = declick::rise (i, fade);
++                    dest[i] = a * dest[i] + (1.0 - a) * from[i];
++                }
++            }
++            else if (lastSampleFadeLength > 0)
              {
 -                for (uint32_t i = 0; i < lastSampleFadeLength; ++i)
 +                // Tonkori (patch 0035): played live, over declick's 2 ms when it is a jump or a gap (a render keeps the engine's own)
@@ -221,6 +268,27 @@
      const ReadAhead readAhead;
  
      size_t stateHash = 0;
+@@ -254,6 +289,20 @@
+     std::shared_ptr<tempo::Sequence> chordPitchSequence;
+     std::shared_ptr<tempo::Sequence::Position> chordPitchPosition;
+ 
++    /** Tonkori (patch 0035): what played this clip before a change of it that needs new readers (a trim, a fade, a warp), with
++        what those readers refer to. It plays once more, under the first block of the new ones, which cross-fades from it.
++        Kept until this node goes, so nothing is freed on the audio thread. */
++    struct Outgoing
++    {
++        std::shared_ptr<SpeedFadeEditReader> editReader;
++        std::shared_ptr<tempo::Sequence> fileTempoSequence;
++        std::shared_ptr<tempo::Sequence::Position> fileTempoPosition;
++        std::shared_ptr<BeatDuration> dynamicOffsetBeats;
++    };
++
++    Outgoing outgoing;
++    std::atomic<bool> hasPlayed { false };
++
+     bool buildAudioReaderGraph();
+     void replaceStateIfPossible (NodeGraph*);
+     void replaceStateIfPossible (WaveNodeRealTime&);
 --- a/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
 +++ b/modules/tracktion_engine/playback/tracktion_EditPlaybackContext.cpp
 @@ -346,6 +346,7 @@
