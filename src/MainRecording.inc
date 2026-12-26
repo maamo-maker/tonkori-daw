@@ -204,11 +204,12 @@ void MainComponent::exportDsd()
     aw->addComboBox ("format", { "DSF (.dsf)", "DSDIFF (.dff)" }, "Format");
     aw->addComboBox ("rate", { "DSD64 (2.8224 MHz)", "DSD128 (5.6448 MHz)", "DSD256 (11.2896 MHz)" }, "Rate");
     aw->addComboBox ("range", hasRange ? juce::StringArray { "Time selection", "Whole session" } : juce::StringArray { "Whole session" }, "Range");
-    aw->addTextEditor ("name", exportName(), "Name (in the Exports folder)");
+    aw->addTextEditor ("name", exportName(), "Name (in the session's folder)");
     aw->getComboBoxComponent ("format")->setSelectedItemIndex (juce::jlimit (0, 1, props().getIntValue ("tkDsdFormat", 0)), juce::dontSendNotification);
     aw->getComboBoxComponent ("rate")->setSelectedItemIndex (juce::jlimit (0, 2, props().getIntValue ("tkDsdRate", 0)), juce::dontSendNotification);
     aw->addButton ("Export", 1, KP (KP::returnKey));
     aw->addButton ("Cancel", 0, KP (KP::escapeKey));
+    tonkori::ui::roomForButtons (*aw);
     aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, hasRange] (int r)
     {
         if (r == 0 || edit == nullptr) return;
@@ -226,7 +227,7 @@ void MainComponent::exportDsd()
         while (name.startsWithChar ('.')) name = name.substring (1);
         if (name.isEmpty()) name = juce::File::createLegalFileName (exportName());
         const auto ext = dsd::Writer::extensionFor (o.container);
-        auto folder = getSessionsFolder().getParentDirectory().getChildFile ("Exports");
+        auto folder = dialogFolder (true);                             // Build 71: the session's folder
         folder.createDirectory();
         auto f = folder.getChildFile (name + ext);
         for (int n = 2; f.exists(); ++n) f = folder.getChildFile (name + " " + juce::String (n) + ext);

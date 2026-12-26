@@ -16,9 +16,7 @@ public:
         // Plug-in scan helper: scan one plug-in, write the result, quit (no window).
         if (commandLine.contains (tonkori::scan::flag))
         {
-           #if JUCE_MAC
-            juce::Process::setDockIconVisible (false);
-           #endif
+            tonkori::platform::runAsHelper (false);           // never in the Dock (before the run loop: see MacFiles.h)
             // the raw argument array keeps paths with spaces intact ("FabFilter Pro-Q 3.vst3")
             const int code = tonkori::scan::runChildScan (getCommandLineParameterArray());
             setApplicationReturnValue (code);
@@ -29,9 +27,7 @@ public:
         // A plug-in in a process of its own: host it, no window of our own, until the session lets it go.
         if (commandLine.contains ("--" + tonkori::sandbox::uid + ":"))
         {
-           #if JUCE_MAC
-            juce::Process::setDockIconVisible (false);
-           #endif
+            tonkori::platform::runAsHelper (true);            // never in the Dock; its plug-in's window can still come to the front
             tonkori::platform::keepAwakeForAudio();                    // no App Nap: a helper has no window most of the time, and its audio must keep time
            #if TONKORI_SANDBOX
             // its plug-in's window closes: Tonkori (this helper's parent) comes back to the front
@@ -43,7 +39,19 @@ public:
         }
 
         tonkori::testing::robotOptions().parse (getCommandLineParameterArray());
+        // the loading image (src/ui/Splash.h): up while the main window is built, then it fades
+        if (tonkori::ui::splash::shouldShow (tonkori::testing::robotActive()))
+        {
+            splashWindow = std::make_unique<tonkori::ui::splash::Window> (true, tonkori::ui::splash::versionLine (ProjectInfo::versionString, tonkori::build::number()));
+            tonkori::ui::splash::current() = splashWindow.get();
+        }
         mainWindow = std::make_unique<MainWindow> (*this);
+        if (splashWindow != nullptr)
+        {
+            splashWindow->onGone = [this] { juce::MessageManager::callAsync ([this] { tonkori::ui::splash::current() = nullptr; splashWindow = nullptr; }); };
+            splashWindow->toFront (false);
+            splashWindow->finish();
+        }
         if (! tonkori::testing::robotActive()) importFromCommandLine (commandLine);
     }
 
@@ -71,7 +79,7 @@ public:
         }
     }
 
-    void shutdown() override { mainWindow = nullptr; helper = nullptr; }
+    void shutdown() override { tonkori::ui::splash::current() = nullptr; splashWindow = nullptr; mainWindow = nullptr; helper = nullptr; }
 
     void systemRequestedQuit() override
     {
@@ -143,6 +151,7 @@ private:
     };
 
     std::unique_ptr<MainWindow> mainWindow;
+    std::unique_ptr<tonkori::ui::splash::Window> splashWindow;   // the loading image, until it has faded
     std::unique_ptr<tonkori::sandbox::Worker> helper;          // when this copy hosts a plug-in for another
 };
 

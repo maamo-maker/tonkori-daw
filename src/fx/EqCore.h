@@ -139,7 +139,8 @@ namespace tonkori::fx
 
         void reset() { for (auto& b : bands) b.runner.reset(); }
 
-        void process (juce::AudioBuffer<float>& io)
+        template<typename SampleType>   // the filters run in 64-bit; the block may be 64-bit (main line, 16 Dec) or 32-bit
+        void process (juce::AudioBuffer<SampleType>& io)
         {
             const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
             for (int start = 0; start < n; start += 32)
@@ -157,13 +158,13 @@ namespace tonkori::fx
                         double m = b.mix;
                         for (int i = 0; i < len; ++i)
                         {
-                            const double x = d[i];
+                            const double x = (double) d[i];
                             const double y = b.runner.process (c, x);
-                            if (m >= 1.0 && b.mixTarget >= 1.0) d[i] = (float) y;
+                            if (m >= 1.0 && b.mixTarget >= 1.0) d[i] = (SampleType) y;
                             else
                             {
                                 m = juce::jlimit (0.0, 1.0, m + (b.mixTarget > m ? fade : -fade));
-                                d[i] = (float) (x + m * (y - x));
+                                d[i] = (SampleType) (x + m * (y - x));
                             }
                         }
                         if (c == ch - 1) b.mix = m;
@@ -261,7 +262,7 @@ namespace tonkori::fx
                 g.setColour (col::line.withAlpha (0.6f));
                 g.drawVerticalLine (juce::roundToInt (x), r.getY(), r.getBottom());
                 g.setColour (col::textFaint);
-                g.drawText (f >= 1000 ? juce::String (f / 1000.0, 0) + "k" : juce::String (f, 0), juce::Rectangle<float> (x + 2, r.getBottom() - 13, 30, 12), juce::Justification::centredLeft);
+                g.drawText (f >= 1000 ? tonkori::numbers::upTo (f / 1000.0, 1) + "k" : tonkori::numbers::upTo (f, 1), juce::Rectangle<float> (x + 2, r.getBottom() - 13, 30, 12), juce::Justification::centredLeft);
             }
             const float step = dbRange > 12.0f ? 6.0f : 3.0f;
             for (float db = -dbRange; db <= dbRange + 0.01f; db += step)
@@ -270,7 +271,7 @@ namespace tonkori::fx
                 g.setColour (std::abs (db) < 0.01f ? col::lineStrong : col::line.withAlpha (0.5f));
                 g.drawHorizontalLine (juce::roundToInt (y), r.getX(), r.getRight());
                 g.setColour (col::textFaint);
-                g.drawText ((db > 0 ? "+" : "") + juce::String (db, 0), juce::Rectangle<float> (r.getRight() - 30, y - 7, 27, 12), juce::Justification::centredRight);
+                g.drawText ((db > 0 ? "+" : "") + tonkori::numbers::upTo (db, 1), juce::Rectangle<float> (r.getRight() - 30, y - 7, 27, 12), juce::Justification::centredRight);
             }
 
             // spectrum

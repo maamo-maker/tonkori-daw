@@ -73,7 +73,7 @@ def fmt(k):
     order = ['Ctrl', 'Opt', 'Shift', 'Cmd']
     return ' '.join([m for m in order if m in ms] + [key])
 
-ORDER = ["Tonkori", "File", "Edit", "Clip", "Track", "Plug-ins", "Record", "Transport", "Markers", "View", "Window", "Tools"]
+ORDER = ["Tonkori", "File", "Edit", "Clip", "Track", "Plug-ins", "Record", "Transport", "Markers", "View", "Window", "Help", "Tools"]
 TITLES = {"Tonkori": "Tonkori DAW menu (settings)", "Tools": "Tools"}
 
 # ---------------------------------------------------------------------------- layout

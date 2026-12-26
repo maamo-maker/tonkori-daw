@@ -74,7 +74,7 @@ namespace tonkori::fx
                 curL = curR = -1;
             }
 
-            void resetState() override { line.clear(); }
+            void resetState() override { line.clear(); curL = curR = -1; }        // as prepare(): the delays start on their targets
 
             double timeMs (bool right)
             {
@@ -82,7 +82,10 @@ namespace tonkori::fx
                 return (right && p.at ("link")->load() < 0.5f) ? p.at ("timeR")->load() : p.at ("time")->load();
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
                 const int mode = (int) p.at ("mode")->load();
@@ -101,7 +104,7 @@ namespace tonkori::fx
                     for (int c = 0; c < ch; ++c)
                     {
                         auto* d = io.getWritePointer (c);
-                        const double x = d[i];
+                        const double x = (double) d[i];
                         const double D = c == 1 ? curR : curL;
                         // integer delays read exactly (sample-accurate alignment); fractional ones interpolate
                         const double delayed = D < 1.0 ? (D <= 0.0 ? x : x * (1.0 - D) + line.read (c, 1.0) * D)
@@ -114,11 +117,20 @@ namespace tonkori::fx
                             case 0: wet = delayed; toLine = x + fb * damp.process (delayed, dampCoef); break;                    // pure delay (+ optional feedback)
                             case 1: wet = x + g * delayed; toLine = x + fb * damp.process (delayed, dampCoef); break;           // echo
                             case 2: { const double y = x + g * damp.process (delayed, dampCoef); wet = y; toLine = y; break; }  // feedback comb
-                            case 3: { const double v = x + g * delayed; wet = delayed - g * v; toLine = v; break; }             // all-pass
+                            case 3:                                                                                                // all-pass
+                            {
+                                // whole samples inside the loop: a read between samples filters each pass, and the
+                                // all-pass was no longer flat (8.3 dB off at 18 kHz for 7.3 ms at 48 kHz)
+                                const int k = std::max (1, (int) std::round (D));
+                                const double back = line.buf[(size_t) c][(size_t) ((line.pos - k) & (line.size - 1))];
+                                const double v = x + g * back;
+                                wet = back - g * v; toLine = v;
+                                break;
+                            }
                             default: break;
                         }
-                        line.buf[(size_t) c][(size_t) line.pos] = (float) toLine;
-                        d[i] = (float) (x + (wet - x) * mix);
+                        line.buf[(size_t) c][(size_t) line.pos] = toLine;
+                        d[i] = (T) (x + (wet - x) * mix);
                     }
                     line.advance();
                 }
@@ -126,18 +138,6 @@ namespace tonkori::fx
             }
 
             std::unique_ptr<juce::Component> createPanel() override;
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Align: 1 m further", { { "time", 1000.0f / 343.0f } } },
-                    { "Slap back", { { "mode", 1 }, { "time", 110 }, { "gain", 0.45f }, { "damp", 7000 } } },
-                    { "Quarter-note echo", { { "mode", 1 }, { "sync", 1 }, { "note", 9 }, { "gain", 0.5f }, { "fb", 0.35f }, { "damp", 5000 } } },
-                    { "Dotted eighth", { { "mode", 1 }, { "sync", 1 }, { "note", 7 }, { "gain", 0.5f }, { "fb", 0.4f }, { "damp", 4500 }, { "link", 0 } } },
-                    { "Comb resonator 220 Hz", { { "mode", 2 }, { "time", 1000.0f / 220.0f }, { "gain", 0.9f } } },
-                    { "All-pass diffuser", { { "mode", 3 }, { "time", 7.3f }, { "gain", 0.6f } } },
-                };
-            }
 
             std::map<juce::String, std::atomic<float>*> p;
             double lastL = 0, lastR = 0;
@@ -254,7 +254,7 @@ namespace tonkori::fx
                 phase = 0;
             }
 
-            void resetState() override { line.clear(); dry.clear(); fbState.fill (0.0); }
+            void resetState() override { line.clear(); dry.clear(); fbState.fill (0.0); phase = 0; }     // the LFO's phase too (group 224)
 
             int currentLatency() const override
             {
@@ -262,7 +262,10 @@ namespace tonkori::fx
                 return p.at ("tz")->load() > 0.5f ? (int) std::round ((p.at ("delay")->load() + p.at ("depth")->load()) * 0.001 * sampleRate) : 0;
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
                 const double r = sampleRate;
@@ -286,17 +289,17 @@ namespace tonkori::fx
                         const double ph = std::fmod (phase + (c % 2 == 1 ? stereo : 0.0), 1.0);
                         const double lfo = tri ? 1.0 - 4.0 * std::abs (ph - 0.5) : std::sin (2.0 * dsp::pi * ph);   // -1..1
                         auto* d = io.getWritePointer (c);
-                        const double x = d[i];
+                        const double x = (double) d[i];
                         double D, ref;
-                        if (tz) { D = dryDelay + depth * lfo; ref = dry.push (c, (float) x, dryDelay); }
+                        if (tz) { D = dryDelay + depth * lfo; ref = dry.push (c, x, dryDelay); }
                         else    { D = base + depth * 0.5 * (lfo + 1.0); ref = x; }
                         D = juce::jlimit (1.0, (double) line.size - 4.0, D);
                         const double wet = line.read (c, D);
-                        line.buf[(size_t) c][(size_t) line.pos] = (float) (x + fb * fbState[(size_t) c]);
+                        line.buf[(size_t) c][(size_t) line.pos] = x + fb * fbState[(size_t) c];
                         fbState[(size_t) c] = wet;
                         // classic: dry + swept copy (notches); through-zero: the swept copy is
                         // subtracted, so the sound cancels completely where the two delays cross
-                        d[i] = (float) (ref * (1.0 - mix * 0.5) + (tz ? -wet : wet) * mix * 0.5);
+                        d[i] = (T) (ref * (1.0 - mix * 0.5) + (tz ? -wet : wet) * mix * 0.5);
                     }
                     line.advance();
                     if (tz) dry.advance();
@@ -326,16 +329,6 @@ namespace tonkori::fx
                     std::vector<juce::Component*> g;
                 };
                 return std::make_unique<Panel> (*this);
-            }
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Classic jet", { { "rate", 0.15f }, { "depth", 4 }, { "delay", 0.5f }, { "fb", 0.75f }, { "mix", 50 } } },
-                    { "Subtle motion", { { "rate", 0.3f }, { "depth", 1.5f }, { "delay", 2 }, { "fb", 0.2f }, { "mix", 35 } } },
-                    { "Negative feedback", { { "rate", 0.2f }, { "depth", 3 }, { "delay", 1 }, { "fb", -0.7f }, { "mix", 50 } } },
-                    { "Through-zero tape", { { "tz", 1 }, { "rate", 0.1f }, { "depth", 2 }, { "delay", 2 }, { "fb", 0 }, { "mix", 100 } } },
-                };
             }
 
             std::map<juce::String, std::atomic<float>*> p;

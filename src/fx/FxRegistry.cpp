@@ -48,6 +48,22 @@ namespace tonkori::fx
             { reverbInfo(),         makeReverb },
             { spaceInfo(),          makeSpace },
             { haloInfo(),           makeHalo },
+            { kelvinInfo(),         makeKelvin },
+            { earthshineInfo(),     makeEarthshine },
+            { permeanceInfo(),      makePermeance },
+            { springtideInfo(),     makeSpringtide },
+            { escapementInfo(),     makeEscapement },
+            { noctilucaInfo(),      makeNoctiluca },
+            { palimpsestInfo(),     makePalimpsest },
+            { quintileInfo(),       makeQuintile },           // Miniatures stage 2: the instruments
+            { nodalineInfo(),       makeNodaline },
+            { drumlinInfo(),        makeDrumlin },
+            { levanterInfo(),       makeLevanter },
+            { cantoriaInfo(),       makeCantoria },
+            { voleryInfo(),         makeVolery },
+            { ephemerisInfo(),      makeEphemeris },
+            { lapidaryInfo(),       makeLapidary },
+            { preampsInfo(),        makePreamps },
             { immersive::binauralInfo(), immersive::makeBinaural },
         };
         return list;

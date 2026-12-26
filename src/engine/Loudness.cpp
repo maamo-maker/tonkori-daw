@@ -1,4 +1,5 @@
 #include "Loudness.h"
+#include "../immersive/LoudnessWeights.h"
 
 namespace tonkori::loudness
 {
@@ -35,15 +36,15 @@ namespace tonkori::loudness
             stage2.fill (b);
         }
 
-        // Channel weights for 5.1 (L R C LFE Ls Rs): surrounds +1.5 dB, LFE excluded.
-        for (int ch = 0; ch < maxChannels; ++ch)
-            weights[(size_t) ch] = (channels == 6 && ch == 3) ? 0.0 : ((channels == 6 && ch >= 4) ? 1.41 : 1.0);
+        // Channel weights (BS.1770-5) for the preset of this channel count: 5.1's surrounds +1.5 dB, LFE excluded;
+        // immersive layouts by each speaker's position (Tonkori Immersive, phase 8). Other counts: 1.0 throughout.
+        setWeights (tonkori::immersive::loudnessWeightsForChannels (channels));
 
         // True-peak interpolator: Kaiser-windowed sinc, polyphase.
         factor = fs < 88000.0 ? 4 : (fs < 176000.0 ? 2 : 1);
         tapsPerPhase = 24;
         const int N = factor * tapsPerPhase;
-        phases.assign ((size_t) N, 0.0f);
+        phases.assign ((size_t) N, 0.0);
         if (factor > 1)
         {
             const double centre = (N - 1) / 2.0, cutoff = 0.5 / factor * 0.96, beta = 8.0;
@@ -61,7 +62,7 @@ namespace tonkori::loudness
                 double s = 0;
                 for (int k = 0; k < tapsPerPhase; ++k) s += h[(size_t) (k * factor + p)];
                 for (int k = 0; k < tapsPerPhase; ++k)
-                    phases[(size_t) (p * tapsPerPhase + k)] = (float) (h[(size_t) (k * factor + p)] / s);
+                    phases[(size_t) (p * tapsPerPhase + k)] = h[(size_t) (k * factor + p)] / s;
             }
         }
         reset();
@@ -71,24 +72,24 @@ namespace tonkori::loudness
     {
         for (auto& b : stage1) b.reset();
         for (auto& b : stage2) b.reset();
-        for (auto& h : history) h.fill (0.0f);
+        for (auto& h : history) h.fill (0.0);
         histPos.fill (0);
         energy = 0; count = 0; peak = 0;
     }
 
-    float LoudnessCore::truePeakSample (int ch, float x) noexcept
+    float LoudnessCore::truePeakSample (int ch, double x) noexcept
     {
-        if (factor == 1) return std::abs (x);
+        if (factor == 1) return (float) std::abs (x);
 
         auto& h = history[(size_t) ch];
         auto& pos = histPos[(size_t) ch];
         h[(size_t) pos] = x;
-        float best = std::abs (x);
+        double best = std::abs (x);
 
         for (int p = 0; p < factor; ++p)
         {
-            const float* c = phases.data() + p * tapsPerPhase;
-            float acc = 0;
+            const double* c = phases.data() + p * tapsPerPhase;
+            double acc = 0;
             int idx = pos;
             for (int k = 0; k < tapsPerPhase; ++k)
             {
@@ -98,7 +99,7 @@ namespace tonkori::loudness
             best = juce::jmax (best, std::abs (acc));
         }
         pos = (pos + 1) & 63;
-        return best;
+        return (float) best;
     }
 
     //==============================================================================

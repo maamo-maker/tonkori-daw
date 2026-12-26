@@ -116,18 +116,6 @@ namespace tonkori::fx
                 return panel;
             }
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Drums: more snap", { { "attack", 60 }, { "focus", 6 } } },
-                    { "Drums: tighter room", { { "sustain", -55 }, { "length", 220 } } },
-                    { "Kick: punch, short tail", { { "attack", 45 }, { "focus", 12 }, { "sustain", -35 }, { "length", 160 } } },
-                    { "Acoustic guitar: softer picking", { { "attack", -40 }, { "focus", 4 } } },
-                    { "Piano: longer ring", { { "sustain", 40 }, { "length", 600 } } },
-                    { "Loop: flatten", { { "attack", -50 }, { "sustain", -25 } } },
-                };
-            }
-
             GainHistory history;
 
         private:
@@ -194,11 +182,20 @@ namespace tonkori::fx
                 const int n = io.getNumSamples(), chans = juce::jmin (numCh, io.getNumChannels());
                 const double freq = v ("freq"), thr = v ("thr"), range = v ("range");
                 const bool whole = v ("mode") > 0.5f, listen = v ("listen") > 0.5f;
-                if (freq != lastFreq) { for (int c = 0; c < chans; ++c) split[(size_t) c].set (freq, sampleRate); lastFreq = freq; }
+                // Build 71: the crossover glides to a new frequency (20 ms), its filters re-tuned every 16 samples; a jump
+                // retuned them at once while they rang, a 4.6 dB spike
+                if (lastFreq <= 0.0) { for (int c = 0; c < chans; ++c) split[(size_t) c].set (freq, sampleRate); lastFreq = freq; }
+                const double freqGlide = std::pow (coefFor (20.0, sampleRate), 16.0);
                 follower.set (0.3, 60.0, sampleRate);
                 const double glide = coefFor (0.5, sampleRate);
                 for (int i = 0; i < n; ++i)
                 {
+                    if ((i & 15) == 0 && lastFreq != freq)
+                    {
+                        lastFreq = std::exp (std::log (freq) + (std::log (lastFreq) - std::log (freq)) * freqGlide);
+                        if (std::abs (lastFreq - freq) < 1.0e-4 * freq) lastFreq = freq;
+                        for (int c = 0; c < chans; ++c) split[(size_t) c].set (lastFreq, sampleRate);
+                    }
                     double lo[maxChannels] {}, hi[maxChannels] {}, level = 1.0e-9;
                     for (int c = 0; c < chans; ++c)
                     {
@@ -228,17 +225,6 @@ namespace tonkori::fx
                     { "Mode", { { "mode", "#" } } } });
                 panel->setDisplay (std::make_unique<GainTrace> (history, 12.0f, "REDUCTION", true), SectionPanel::Display::top, 110);
                 return panel;
-            }
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Female voice", { { "freq", 7500 }, { "thr", -30 }, { "range", 8 } } },
-                    { "Male voice", { { "freq", 5500 }, { "thr", -30 }, { "range", 8 } } },
-                    { "Close, bright mic: firm", { { "freq", 6500 }, { "thr", -36 }, { "range", 14 } } },
-                    { "Dialogue: gentle, whole signal", { { "freq", 5000 }, { "thr", -28 }, { "range", 5 }, { "mode", 1 } } },
-                    { "Cymbals: tame the top", { { "freq", 9000 }, { "thr", -24 }, { "range", 6 } } },
-                };
             }
 
             GainHistory history;
@@ -451,17 +437,6 @@ namespace tonkori::fx
                 auto panel = std::make_unique<SectionPanel> (*this, specs, std::vector<int> { 2, 2, 1 });
                 panel->setDisplay (std::make_unique<ResponseView> ([this] (double hz) { return responseDb (hz); }, 18.0f), SectionPanel::Display::top, 130);
                 return panel;
-            }
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Vocal: harsh 3 kHz only when it shouts", { { "f3", 3200 }, { "q3", 2.0f }, { "t3", -32 }, { "d3", -6 } } },
-                    { "Bass: boom down on the loud notes", { { "type1", 0 }, { "f1", 90 }, { "q1", 1.4f }, { "t1", -24 }, { "d1", -6 } } },
-                    { "Mix: air that follows the cymbals", { { "f4", 10000 }, { "t4", -40 }, { "d4", 3 } } },
-                    { "Acoustic guitar: body, not boom", { { "type1", 0 }, { "f1", 180 }, { "q1", 1.2f }, { "t1", -28 }, { "d1", -5 }, { "g3", 1.5f } } },
-                    { "Master: tame 200 Hz build-ups", { { "type1", 0 }, { "f1", 220 }, { "q1", 1.0f }, { "t1", -22 }, { "d1", -3 } } },
-                };
             }
 
             struct Key

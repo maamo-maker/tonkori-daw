@@ -14,6 +14,7 @@
 #include "dsd/DsdDecoder.h"
 #include "model/ClipFades.h"
 #include "ui/Theme.h"
+#include "ui/Splash.h"
 #include "ui/MenuKeys.h"
 #include "ui/Themes.h"
 #include "ui/ViewState.h"
@@ -49,12 +50,19 @@
 #include "ui/ImmersiveMonitorSection.h"
 #include "ui/LoudnessMeter.h"
 #include "ui/VideoView.h"
+#include "ui/VideoTracksPanel.h"
+#include "video/BroadcastMxf.h"
 #include "ui/ImmersiveLoadTest.h"
+#include "ui/PerformancePanel.h"
+#include "ui/BenchmarkPanel.h"
 #include "PluginScanner.h"
 #include "model/GainLine.h"
 #include "model/Takes.h"
+#include "model/TakeAbsorber.h"
 #include "model/TrackOrder.h"
 #include "model/TrackOps.h"
+#include "model/Duplicate.h"
+#include "model/SavePoint.h"
 #include "model/TrackSafe.h"
 #include "model/SoloModes.h"
 #include "model/LinkGroups.h"
@@ -85,6 +93,7 @@
 #include "model/Routing.h"
 #include "model/Automation.h"
 #include "model/SessionFiles.h"
+#include "help/UserManual.h"
 #include "video/Video.h"
 #include "ui/CdWindow.h"
 #include "engine/CdImage.h"
@@ -100,6 +109,7 @@ using namespace tracktion::literals;
 class MainComponent;
 class Robot;
 namespace tonkori::testing { std::unique_ptr<RobotBase> makeRobot (MainComponent&); }
+namespace tonkori::ui { class LlmExamPanel; }
 
 namespace tonkori
 {
@@ -194,6 +204,8 @@ namespace Cmd
 
 namespace Cmd
 {
+    // The smoothness pass (Branch 1): numbered on their own, from 0x6000
+    enum : juce::CommandID { performanceWindow = 0x6000, usersManual = 0x6001 };
     // Recording and DSD (lane B): numbered on their own, so commands added to the list above never collide with them
     enum : juce::CommandID
     {
@@ -210,13 +222,45 @@ namespace Cmd
     enum : juce::CommandID { windowConfigRecall1 = 0x5b00, windowConfigStore1 = 0x5b10 };
     // Tonkori Immersive (Build 53; MainImmersive.inc): Make Bed in each of the eight presets from immMakeBed0
     enum : juce::CommandID { immMakeObject = 0x5c00, immRemove, immMonitor, immMakeBed0 = 0x5c10 };
+    // Tonkori Immersive, phase 9 in the session (Build 55; MainImmersiveAmbi.inc)
+    enum : juce::CommandID { immMakeAmbi = 0x5c20, importBFormat, exportBFormat };
+    // Tonkori Immersive stems (lane D, Build 55; 0x5c00 is Build 53's, 0x5d00 Build 56's control surfaces)
+    enum : juce::CommandID { exportImmersiveStems = 0x5e00 };
     // Tonkori Immersive, phase 4 (Build 54; MainImmersivePanner.inc): the panner
     enum : juce::CommandID { immPanner = 0x5c30 };
+    enum : juce::CommandID { convertToAmbi = 0x5c40, factoryChain };              // Build 57, main line: Convert to Ambisonics; Add Factory Chain                              // Build 57, main line: File > Convert to Ambisonics
 
     // MusicXML (Build 52, lane C): numbered in lane C's block
     enum : juce::CommandID { importMusicXml = 0x5980, exportMusicXml };
+    // Video (Build 57)
+    enum : juce::CommandID
+    {
+        videoTracksWindow = 0x5820, videoUniverse, videoMonitor, newVideoTrack, addVideoClip, splitVideoClip, exportBroadcastMxf
+    };
     // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
     enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
+
+    // ADM BW64 (Tonkori Immersive phase 7, lane C): numbered in lane C's block
+    enum : juce::CommandID { importAdm = 0x5990, exportAdm };
+    // The owner's fixes of 13 Dec (main line): Collapse All Tracks; the automation items in the right-click menus
+    enum : juce::CommandID { collapseAllTracks = 0x5f00, trackAutomationOnOff, clearTrackAutomation };
+
+    // Trademarks (main line): Tonkori DAW > About Tonkori DAW (0x5f00 is the owner's fixes of 13 December)
+    enum : juce::CommandID { aboutTonkori = 0x5f40 };
+
+    // Claude where you work (branch 1, item 9, Phase 3): Window > Ask Claude..., about what is selected
+    enum : juce::CommandID { askClaude = 0x6010, talkToClaude = 0x6011 };
+
+    // Tonkori LLM (MainLlm.inc): numbered in 0x6020 to 0x602F
+    enum : juce::CommandID { llmCheckThisMac = 0x6020, llmSettings = 0x6021, licences = 0x6022, llmWindow = 0x6023, llmLibrary = 0x6024, llmNotebook = 0x6025, llmExam = 0x6026, llmUpgrades = 0x6027 };
+
+    // The mixer (Build 67, branch 2; MainDesk.inc): numbered in 0x6100 to 0x61FF
+    enum : juce::CommandID
+    {
+        deskFoldTracks = 0x6100, deskFoldBuses, deskFoldOutputs, deskWideStrips, deskFoldInserts, deskFoldSends, deskRmsPlus3,
+        deskPanLinear = 0x6110, deskPanMinus3, deskPanMinus4point5, deskPanMinus6,
+        deskOvers1 = 0x6120                                   // to deskOvers1 + 9: an over from 1 to 10 samples
+    };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -322,8 +366,19 @@ private:
     void setMaterialStep (int) override;
     int getReliefStep() override;
     void setReliefStep (int) override;
+    int getMotionStep() override;                                                   // Build 63: Smooth or Reduced motion
+    void setMotionStep (int) override;
     juce::File getLibraryFolder() override;
     void chooseLibraryFolder (std::function<void()> then) override;
+    std::shared_ptr<tonkori::llm::Service> getLlm() override;  // Tonkori LLM, one for the whole app (MainLlm.inc)
+    std::shared_ptr<tonkori::llm::LibraryKeeper> getLibrary() override;     // its library (MainLlm.inc)
+    void showLlmCheck() override;
+    tonkori::ui::LlmUpgradesPage::Host getUpgradesHost() override;
+    std::shared_ptr<tonkori::llm::Upgrades> getUpgrades();     // newer models (MainLlm.inc)
+    tonkori::ui::LlmExamPanel* showExam();                     // Help > Tonkori LLM > Run the Exam
+    void setUnplugged (bool) override;                         // the switch, everywhere at once (MainLlm.inc)
+    /** Opens a web page in the browser, through the gate; Unplugged says why it does not. */
+    void browse (const juce::String& address);
     int getMpeMode (const juce::String& input) override;
     void setMpeMode (const juce::String& input, int) override;
     void applyMpeInputs();                                     // Build 52: Settings > MIDI on every MIDI input
@@ -337,7 +392,7 @@ private:
     std::unique_ptr<tonkori::BestResampling> bestResampling;      // every audio clip of the session on the best sinc
     std::unique_ptr<te::EditInsertPoint> insertPoint;
     juce::ApplicationCommandManager commandManager;
-    juce::TooltipWindow tooltips { this, 600 };
+    tonkori::ui::Tooltips tooltips;
 
     // The Edit window (rebuilt per session)
     std::unique_ptr<tonkori::ui::ViewState> view;
@@ -353,6 +408,7 @@ private:
     std::optional<std::pair<double, double>> previousView;
 
     std::shared_ptr<juce::FileChooser> chooser;
+    std::optional<juce::File> pendingOpen;                      // a session asked for while a job ran (loadEdit)
 
     // Shortcuts
     tonkori::keys::Profile keyProfile = tonkori::keys::Profile::ableton;
@@ -388,6 +444,11 @@ private:
     std::unique_ptr<ToolWindow> immersiveLoadTestWindow;
     tonkori::ui::ImmersiveLoadTest* immersiveLoadTest = nullptr;      // owned by immersiveLoadTestWindow
     void showImmersiveLoadTest();
+    void newStressSession();                                          // Help > New Stress Session (MainStress.inc)
+    std::unique_ptr<ToolWindow> performanceWindow;                    // Window > Performance (MainStress.inc)
+    void showPerformanceWindow();
+    std::unique_ptr<ToolWindow> benchmarkWindow;                      // Help > Benchmark (MainStress.inc)
+    void showBenchmark();
     void closeImmersiveLoadTest();
     std::unique_ptr<tonkori::power::FreezeGuard> freezeGuard;
     void freezeSelectedTracks();
@@ -395,6 +456,11 @@ private:
     void setBufferMode (bool mixing);
     void showPowerWindow();
     void showAssistantWindow();
+    /** Opens the Assistant, ready for a question about `about` (named as the tools number it), the cursor in its box. */
+    void talkToClaude (bool fromKey, bool keyDown);                 // Window > Talk to Claude (Option Space, held)
+    void askClaudeAbout (const juce::String& about);
+    /** What is selected, named for Claude: a clip, else the time selection, else a track; empty if nothing is. */
+    juce::String aboutSelection();
     /** Clip > Remove Silence: asks for the settings, then cuts the selected audio clips at their silences. */
     void removeSilence();
     void runRemoveSilence (const tonkori::silence::Options&);
@@ -417,6 +483,25 @@ private:
     juce::String applyMasterProposal();
     bool setProcessorSettings (te::Plugin&, const tonkori::master::Step&);
     std::unique_ptr<ToolWindow> assistantWindow;
+    struct LlmSession;
+    struct LlmTalker;
+    std::shared_ptr<tonkori::llm::Service> llmService;      // Tonkori LLM: made the first time it is asked for
+    std::unique_ptr<LlmSession> llmSession;
+    std::unique_ptr<LlmTalker> llmTalker;                   // answering beside the benchmark
+    std::unique_ptr<ToolWindow> llmCheckWindow, licencesWindow, llmMainWindow, libraryPageWindow, examWindow;
+    std::shared_ptr<tonkori::llm::Upgrades> upgrades;
+    std::shared_ptr<tonkori::llm::Service> searchService;   // its small search model, beside the one that answers
+    std::shared_ptr<tonkori::llm::LibraryKeeper> libraryKeeper;
+    void showLlmWindow();
+    void showLibraryPage (const tonkori::llm::Source&);     // a source of the Assistant's, beside it
+    void showAiSettings (int page);                         // Settings > AI, on Models, Library, Notebook or Upgrades
+    void showLicences();
+    void lookForNewerModels();
+    void showAiSettings();
+    void closeLlm();
+    void startLlmTalker();
+    void stopLlmTalker();
+    tonkori::ui::BenchmarkPanel::Host::Llm llmTalkerNow() const;
     tonkori::ai::Transport assistantTransport;             // a robot's scripted Claude; empty: HTTPS
     std::function<juce::String()> assistantKey;            // a robot's; empty: the keychain
     bool monitoringInInterface() const;
@@ -455,13 +540,16 @@ private:
     std::unique_ptr<tonkori::ui::MeterHub> meterHub;
     std::unique_ptr<ToolWindow> meterBridgeWindow;
 
-    // The mixer floats in its own window unless docked (View > Dock Mixer); the transport floats.
+    // The mixer floats in its own window unless docked (Window > Dock Mixer); the transport floats.
     std::unique_ptr<tonkori::ui::FloatingWindow> mixerWindow, transportWindow;
-    // RME TotalMix FX over Global OSC: for the app's whole run (View > RME TotalMix FX)
+    // RME TotalMix FX over Global OSC: for the app's whole run (Window > RME TotalMix FX)
     std::unique_ptr<tonkori::hw::TotalMixBridge> totalMix;
     std::unique_ptr<tonkori::ui::FloatingWindow> totalMixWindow;
     void showTotalMixWindow (bool show);
     std::unique_ptr<tonkori::ui::FloatingWindow> captureWindow;
+    std::unique_ptr<juce::DocumentWindow> aboutWindow;        // Tonkori DAW > About Tonkori DAW (ui/About.h)
+    void showAbout();
+    void openUsersManual();                                          // Help > User's Manual (MainStress.inc)
     void showCaptureWindow (bool show);
     void toggleListen();
     std::unique_ptr<tonkori::ui::ListenOverlay> listenOverlay;
@@ -474,7 +562,7 @@ private:
     bool transportWanted = false;                         // open: reopened with the next session
     bool mixerDocked() { return props().getBoolValue ("tkMixerDocked", false); }
     void placeMixer();
-    /** View > Classic Console: long strips; turning it on puts EQ and dynamics modules (switched out) on every channel. */
+    /** Window > Classic Console: long strips; turning it on puts EQ and dynamics modules (switched out) on every channel. */
     void setClassicConsole (bool on);
     void showTransportWindow (bool show);
     void showMeterBridge();
@@ -517,6 +605,7 @@ private:
     void midiControlSessionOpened();
     void showMidiLearn (bool startLearning);
     void showMidiClockOut();
+    void exportImmersiveStems();                      // MainImmersiveStems.inc
     std::vector<tonkori::rec::Spec> recorderSpecs();
     void saveRecorderSpecs (const std::vector<tonkori::rec::Spec>&);
     void startRecorders (bool withRecord);
@@ -527,6 +616,23 @@ private:
     void importLastRecorderPass();
     // DSD (File > Export > Mix as DSD)
     void exportDsd();
+    // Video tracks, the Video Universe, the video monitor, broadcast MXF (Build 57; MainVideo.inc)
+    std::unique_ptr<ToolWindow> videoTracksWindow, videoUniverseWindow, videoMonitorWindow;
+    tonkori::ui::VideoTracksPanel* videoTracksPanel = nullptr;     // owned by videoTracksWindow
+    double sessionFps();
+    void adoptVideoTracks();
+    void closeVideoTrackWindows();
+    void locateVideo (double seconds);
+    void videoTracksChanged();
+    void showVideoTracks();
+    void showVideoUniverse();
+    void showVideoMonitor();
+    void newVideoTrack();
+    void addVideoClip (const juce::String& trackId);
+    juce::String addVideoClipFile (const juce::String& trackId, const juce::File&);
+    void splitVideoAtPlayhead();
+    void exportBroadcastMxf();
+    juce::PopupMenu videoTracksMenu();
     // the field-recorder workflow (Clip > Field Recorder)
     tonkori::rec::field::Index fieldIndex;
     void fieldExpand (tonkori::rec::field::TrackBy);
@@ -614,6 +720,9 @@ private:
     /** The name exports start from: the session's name, else its file's name. */
     juce::String exportName() const;
     int titleTicks = 0;
+    tonkori::savepoint::Tracker savePoint;      // undoing back to the saved point makes the session clean again
+    std::unique_ptr<tonkori::savepoint::Watch> saveWatch;   // changes outside the undo history mark the session edited
+    std::unique_ptr<tonkori::takes::Absorber> takeAbsorber; // Build 71: new recordings filed on take lanes as the stop returns
     int lastMidiEditorView = 0;
     void buildEditWindow();
     void newSession();
@@ -622,12 +731,15 @@ private:
     void exportAudio();
     void importAudio();
     void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
+    void importAdm(); void importAdmFile (const juce::File&); void exportAdm(); void exportAdmTo (juce::File);   // MainAdm.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
     void showPluginList();
 
     // Transport (Live semantics)
     te::TimePosition insertMarker() const;
+    void installMiniatureHooks();          // Tonkori Miniatures: Recast in Edit > Undo, Lift to Timeline (MainMiniatures.inc)
+    void removeMiniatureHooks();
     void tabToTransient (bool forward);
     std::map<juce::String, std::vector<double>> attackCache;   // a clip's attacks on the timeline, by what places them
     void setInsertMarker (te::TimePosition);
@@ -663,7 +775,7 @@ private:
     std::unique_ptr<ToolWindow> clipListToolWindow;
     std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
     std::unique_ptr<ToolWindow> referenceWindow;               // Window > Reference Strip (Build 52)
-    std::unique_ptr<ToolWindow> immersiveWindow;               // Window > Tonkori Immersive Monitor (Build 53)
+    std::unique_ptr<ToolWindow> immersiveWindow;               // Track > Tonkori Immersive > Tonkori Immersive Monitor (Build 53)
     bool refWasPlaying = false; double refLastPos = 0, refLastTick = 0;
     void showClipList();
     void replaceSelectedClips();
@@ -684,6 +796,11 @@ private:
     void makeImmersiveObjects();                                                  // Build 53: MainImmersive.inc
     void makeImmersiveBed (int presetIndex);
     void removeFromImmersive();
+    void makeImmersiveAmbisonicBed();                                             // Build 55: MainImmersiveAmbi.inc
+    void importBFormat(); void importBFormatFile (const juce::File&);
+    void exportBFormat(); void exportBFormatTo (juce::File, bool scene, int order, bool fuma);
+    void convertToAmbisonics(); void convertToAmbisonicsFiles (juce::Array<juce::File>);  // Build 57: MainImmersiveAmbi.inc
+    void showFactoryChains();                                                     // Build 57: Track > Presets > Add Factory Chain
     void installImmersivePanner();                                                // Build 54: MainImmersivePanner.inc
     void showImmersivePanner();
     void showImmersiveMonitor();
@@ -694,6 +811,11 @@ private:
     void storeWindowConfig (int slot);
     void recallWindowConfig (int slot);
     void addWindowConfigMenu (juce::PopupMenu&);
+    // The mixer (Build 67; MainDesk.inc): Window > Mixer Layout and Track > Pan Law
+    bool performDeskCommand (juce::CommandID);
+    void deskCommandInfo (juce::CommandID, juce::ApplicationCommandInfo&);
+    void addDeskViewMenu (juce::PopupMenu&);
+    void addPanLawMenu (juce::PopupMenu&);
     void loadReference (const juce::File&, double offsetSeconds, bool matching);   // the session's reference (TKREFERENCE)
     void followReference();                                                        // the main timer: sync and loudness match
     void insertFromLibrary (const tonkori::content::Entry&);
@@ -758,6 +880,8 @@ private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
 
     // File dialogs: native normally, JUCE's own while the robot tester drives them
+    /** Where a save, open or export dialog starts: the open session's folder (Build 71, model/DialogFolders.h). */
+    juce::File dialogFolder (bool forExport);
     std::shared_ptr<juce::FileChooser> makeChooser (const juce::String& title, const juce::File& start = {}, const juce::String& pattern = {})
     {
         return std::make_shared<juce::FileChooser> (title, start, pattern, ! tonkori::testing::robotActive());

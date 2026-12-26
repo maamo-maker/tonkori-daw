@@ -28,7 +28,7 @@ namespace tonkori::fx
                 Info i { "dyn.dynamics", "Dynamics", "Dynamics", "Pyramix Dynamics",
                          "Gate, expander, two compressors, limiter and de-esser on one curve" };
                 i.sidechain = true;
-                i.width = 1060; i.height = 470;
+                i.width = 1180; i.height = 470;
                 return i;
             }
 
@@ -84,7 +84,8 @@ namespace tonkori::fx
             {
                 numCh = ch;
                 lookahead.prepare (ch, (int) std::ceil (0.010 * r) + maxBlock + 2);
-                for (int c = 0; c < maxChannels; ++c) { comp[(size_t) c] = {}; gate[(size_t) c] = {}; det[(size_t) c] = {}; dsBall[(size_t) c] = {}; }
+                for (int c = 0; c < maxChannels; ++c) { comp[(size_t) c] = {}; gate[(size_t) c] = {}; det[(size_t) c] = {}; gateLv[(size_t) c] = {}; dsBall[(size_t) c] = {}; }
+                for (auto& w : ahead) w.prepare ((int) std::ceil (0.010 * r) + 2);     // the look-ahead's longest window, 10 ms and a sample
                 keyF = {};
                 dsSplit.reset(); dsDetect.reset();
                 autoGain.prepare (r);
@@ -93,7 +94,17 @@ namespace tonkori::fx
                 keyBuf.setSize (ch, maxBlock);
             }
 
-            void resetState() override { lookahead.clear(); }
+            /** The running state prepare sets, nothing allocated (the engine's reset, group 224). */
+            void resetState() override
+            {
+                lookahead.clear();
+                for (int c = 0; c < maxChannels; ++c) { comp[(size_t) c] = {}; gate[(size_t) c] = {}; det[(size_t) c] = {}; gateLv[(size_t) c] = {}; dsBall[(size_t) c] = {}; }
+                for (auto& w : ahead) w.clear();
+                keyF.runner.reset();
+                dsSplit.reset(); dsDetect.reset();
+                autoGain.reset();
+                makeup = 1.0; lastDs = -1; dsLevel = 0; dsGain = 1.0; dsShelfDb = 0; dsCount = 0;
+            }
 
             int currentLatency() const override { return (int) std::round (p.at ("delay")->load() * 0.001 * sampleRate); }
 
@@ -118,7 +129,12 @@ namespace tonkori::fx
                 return y;
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>* key) override   { run (io, key); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>* key) override { run (io, key); }
+
+            template<typename T>
+            void run (juce::AudioBuffer<T>& io, const juce::AudioBuffer<T>* key)
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
                 const double r = sampleRate;
@@ -127,7 +143,11 @@ namespace tonkori::fx
 
                 // detector setup
                 const bool rms = p.at ("det")->load() > 0.5f;
-                for (int c = 0; c < ch; ++c) det[(size_t) c].set (rms, p.at ("rms")->load(), r);
+                for (int c = 0; c < ch; ++c) { det[(size_t) c].set (rms, p.at ("rms")->load(), r); gateLv[(size_t) c].set (r); }
+                // the expander reads the gate's level (in Peak mode a held peak: see dsp::GateLevel); the rest of the
+                // curve reads the detector as before
+                auto curveNoExp = curve;
+                curveNoExp.expOn = false;
                 for (int c = 0; c < ch; ++c)
                 {
                     comp[(size_t) c].set (p.at ("att")->load(), p.at ("rel")->load(), p.at ("hold")->load(), r);
@@ -145,9 +165,9 @@ namespace tonkori::fx
                 if (keyBuf.getNumSamples() < n) keyBuf.setSize (ch, n, false, false, true);
                 for (int c = 0; c < ch; ++c)
                 {
-                    const float* src = external ? key->getReadPointer (juce::jmin (c, key->getNumChannels() - 1)) : io.getReadPointer (c);
+                    const T* src = external ? key->getReadPointer (juce::jmin (c, key->getNumChannels() - 1)) : io.getReadPointer (c);
                     auto* dst = keyBuf.getWritePointer (c);
-                    for (int i = 0; i < n; ++i) dst[i] = keyEq ? (float) keyF.runner.process (c, src[i]) : src[i];
+                    for (int i = 0; i < n; ++i) dst[i] = keyEq ? keyF.runner.process (c, (double) src[i]) : (double) src[i];
                 }
 
                 // de-esser setup
@@ -167,15 +187,18 @@ namespace tonkori::fx
 
                 float inPk = 0, outPk = 0, maxKey = -120;
                 double minGr = 0, minDs = 0;
-                std::array<double, maxChannels> lv {};
+                std::array<double, maxChannels> lv {}, lvG {};
 
                 for (int i = 0; i < n; ++i)
                 {
-                    double maxLv = -600;
+                    double maxLv = -600, maxLvG = -600;
                     for (int c = 0; c < ch; ++c)
                     {
-                        lv[(size_t) c] = det[(size_t) c].processDb (keyBuf.getSample (c, i));
+                        const double k = keyBuf.getSample (c, i);
+                        lv[(size_t) c] = det[(size_t) c].processDb (k);
+                        lvG[(size_t) c] = rms ? lv[(size_t) c] : gateLv[(size_t) c].processDb (k);
                         maxLv = juce::jmax (maxLv, lv[(size_t) c]);
+                        maxLvG = juce::jmax (maxLvG, lvG[(size_t) c]);
                     }
                     maxKey = juce::jmax (maxKey, (float) maxLv);
 
@@ -183,14 +206,19 @@ namespace tonkori::fx
                     for (int c = 0; c < ch; ++c)
                     {
                         const double L = lv[(size_t) c] + (maxLv - lv[(size_t) c]) * link;
-                        double gdb = comp[(size_t) c].process (curve.gain (L));
+                        const double LG = lvG[(size_t) c] + (maxLvG - lvG[(size_t) c]) * link;
+                        // the lowest gain the curve asks for over the look-ahead window: the audio still in the delay
+                        // (with no look-ahead, this sample's own)
+                        auto& w = ahead[(size_t) c];
+                        w.window = juce::jlimit (1, w.cap - 2, la + 1);
+                        double gdb = comp[(size_t) c].process (w.push (curveNoExp.gain (L) + curve.expanderGain (LG)));
                         if (gateOn)
-                            gdb += gate[(size_t) c].process (L < gThr ? gRange : 0.0);
+                            gdb += gate[(size_t) c].process (LG >= gThr, gRange);
                         minGr = juce::jmin (minGr, gdb);
 
                         auto* d = io.getWritePointer (c);
-                        const float x = d[i];
-                        inPk = juce::jmax (inPk, std::abs (x));
+                        const double x = (double) d[i];
+                        inPk = juce::jmax (inPk, (float) std::abs (x));
                         double y = lookahead.push (c, x, la) * dsp::dbToGain (gdb);
 
                         if (dsOn)
@@ -201,9 +229,9 @@ namespace tonkori::fx
                         }
 
                         if (keyListen) y = keyBuf.getSample (c, i);
-                        inSq += (double) x * x;
+                        inSq += x * x;
                         outSq += y * y;
-                        d[i] = (float) y;
+                        d[i] = (T) y;
                     }
                     lookahead.advance();
 
@@ -227,9 +255,9 @@ namespace tonkori::fx
                     if (autoOn && ! keyListen && ! dsListen)
                     {
                         makeup = autoGain.step (inSq / ch, outSq / ch);
-                        for (int c = 0; c < ch; ++c) io.getWritePointer (c)[i] *= (float) makeup;
+                        for (int c = 0; c < ch; ++c) { auto& s = io.getWritePointer (c)[i]; s = (T) ((double) s * makeup); }
                     }
-                    for (int c = 0; c < ch; ++c) outPk = juce::jmax (outPk, std::abs (io.getSample (c, i)));
+                    for (int c = 0; c < ch; ++c) outPk = juce::jmax (outPk, (float) std::abs ((double) io.getSample (c, i)));
                 }
 
                 meters.autoGainDb = autoOn ? (float) autoGain.gainDb : 0.0f;
@@ -239,34 +267,22 @@ namespace tonkori::fx
 
             std::unique_ptr<juce::Component> createPanel() override;
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Gentle glue", { { "c1.thr", -18 }, { "c1.ratio", 1.8f }, { "att", 20 }, { "rel", 250 }, { "knee", 10 }, { "auto", 1 } } },
-                    { "Vocal leveller", { { "c1.thr", -24 }, { "c1.ratio", 3 }, { "c2.on", 1 }, { "c2.thr", -10 }, { "c2.ratio", 8 }, { "att", 3 }, { "rel", 90 },
-                                          { "det", 1 }, { "ds.on", 1 }, { "ds.freq", 7000 }, { "ds.thr", -30 } } },
-                    { "Drum gate", { { "g.on", 1 }, { "g.thr", -35 }, { "g.range", -60 }, { "g.hold", 40 }, { "g.rel", 80 }, { "c1.on", 0 },
-                                     { "sc.eq", 1 }, { "sc.type", 1 }, { "sc.freq", 120 } } },
-                    { "Dialogue (broadcast)", { { "e.on", 1 }, { "e.thr", -50 }, { "e.ratio", 2 }, { "c1.thr", -26 }, { "c1.ratio", 2.5f }, { "l.on", 1 },
-                                                { "l.thr", -3 }, { "att", 8 }, { "rel", 180 }, { "delay", 2 } } },
-                    { "Peak limiter", { { "c1.on", 0 }, { "l.on", 1 }, { "l.thr", -1 }, { "att", 0.05f }, { "rel", 60 }, { "delay", 1.5f }, { "knee", 0 } } },
-                    { "De-esser only", { { "c1.on", 0 }, { "ds.on", 1 }, { "ds.freq", 6500 }, { "ds.thr", -32 }, { "ds.range", 10 } } },
-                };
-            }
-
             std::map<juce::String, std::atomic<float>*> p;
 
         private:
             int numCh = 2;
             dsp::DelayLine lookahead;
-            std::array<dsp::Ballistics, maxChannels> comp, gate, dsBall;
+            std::array<dsp::Ballistics, maxChannels> comp, dsBall;
+            std::array<dsp::GateBallistics, maxChannels> gate;    // lane B, Build 57: opens at its attack, closes at its release
             std::array<dsp::Detector, maxChannels> det;
+            std::array<dsp::SlidingMin, maxChannels> ahead;        // lane B, Build 57: the curve's gain over the look-ahead window
+            std::array<dsp::GateLevel, maxChannels> gateLv;        // lane B, Build 57: the gate's and the expander's level in Peak mode
             dsp::BandRunner<maxChannels> dsSplit, dsDetect;
             KeyFilter keyF;
             AutoGain autoGain;
             double makeup = 1.0, lastDs = -1, dsLevel = 0, dsGain = 1.0, dsShelfDb = 0;
             int dsCount = 0;
-            juce::AudioBuffer<float> keyBuf;
+            juce::AudioBuffer<double> keyBuf;     // the key signal, in 64-bit
         };
 
         //==============================================================================

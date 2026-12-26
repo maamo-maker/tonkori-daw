@@ -66,6 +66,54 @@ namespace tonkori::fx
     juce::String matchEqStatus (Processor&);
     int matchEqFiltersTaken (Processor&);
 
+    // Kelvin (Tonkori original): one temperature from 0 K to 1,000,000 K (64-bit throughout; src/fx/KelvinDsp.h)
+    std::unique_ptr<Processor> makeKelvin();         Info kelvinInfo();
+    std::unique_ptr<Processor> makeLapidary();       Info lapidaryInfo();      // Build 65: the microphone simulator
+    std::unique_ptr<Processor> makePreamps();        Info preampsInfo();       // Build 70: the microphone preamps (src/fx/preamps)
+    /** Sets Kelvin's temperature exactly, as its window does; and reads it back (the double the DSP uses). */
+    void kelvinSetForTest (Processor&, double kelvin);
+    double kelvinExactForTest (Processor&);
+    /** The colour its temperature is written in, for the current scheme. */
+    juce::Colour kelvinWordColour (double kelvin);
+
+    // Tonkori Miniatures (Build 64, item 64.2; src/fx/Miniature.h): six effects, each one piece of the physical world to play
+    std::unique_ptr<Processor> makeEarthshine();     Info earthshineInfo();
+    std::unique_ptr<Processor> makePermeance();      Info permeanceInfo();
+    /** Permeance's picture: where its two reels stand (left, right), and where it writes (between them). */
+    std::vector<juce::Rectangle<float>> permeanceReels (juce::Rectangle<float> stage);
+    std::vector<juce::Rectangle<float>> permeanceWords (juce::Rectangle<float> stage);
+    /** Springtide's stage: the tank, the plates at its two ends, the height each coil runs at, and where a coil's length and
+        time are written, under its far end (group 207). length is in metres. */
+    juce::Rectangle<float> springtideTank (juce::Rectangle<float> stage);
+    std::array<juce::Rectangle<float>, 2> springtideEnds (juce::Rectangle<float> stage);
+    float springtideLine (juce::Rectangle<float> stage, int spring);
+    juce::Rectangle<float> springtideWords (juce::Rectangle<float> stage, int spring, double length);
+    std::unique_ptr<Processor> makeSpringtide();     Info springtideInfo();
+    /** The self-test listens to one of Springtide's springs (0 to 2), or to all again (-1). */
+    void springtideSoloForTest (Processor&, int spring);
+    std::unique_ptr<Processor> makeEscapement();     Info escapementInfo();
+    /** The self-test listens to one of Escapement's filters (0 upper, 1 lower), or to both again (-1). */
+    void escapementSoloForTest (Processor&, int filter);
+    std::unique_ptr<Processor> makeNoctiluca();      Info noctilucaInfo();
+    std::unique_ptr<Processor> makePalimpsest();     Info palimpsestInfo();
+    // Miniatures stage 2: the instruments (Instrument.h)
+    std::unique_ptr<Processor> makeQuintile();       Info quintileInfo();
+    /** How much one of Quintile's open strings (0 to 4) is ringing: its peak over the last block. */
+    double quintileOpenStringLevelForTest (Processor&, int openString);
+    std::unique_ptr<Processor> makeNodaline();       Info nodalineInfo();
+    std::unique_ptr<Processor> makeDrumlin();        Info drumlinInfo();
+    std::unique_ptr<Processor> makeLevanter();       Info levanterInfo();
+    std::unique_ptr<Processor> makeCantoria();       Info cantoriaInfo();
+    /** Cantoria, for the self-test: the note each voice (bass, baritone, tenor, countertenor, alto, soprano) sings,
+        -1 if silent; and one voice heard alone (-1: all). */
+    std::array<int, 6> cantoriaSingingForTest (Processor&);
+    void cantoriaSoloForTest (Processor&, int voice);
+    std::unique_ptr<Processor> makeVolery();         Info voleryInfo();
+    /** Volery, for the self-test: how far the farthest tone of any sounding flock is from its note, in cents. */
+    double voleryWidestForTest (Processor&);
+    int voleryTonesForTest (Processor&);      // the tones in the first sounding flock
+    std::unique_ptr<Processor> makeEphemeris();      Info ephemerisInfo();
+
     /** Space: opens the DAW's space capture (set by the app), and where captured spaces are kept. */
     std::function<void()>& spaceCaptureHook();
     juce::File spaceLibraryFolder();
@@ -76,6 +124,7 @@ namespace tonkori::fx
     bool spaceWaitForTest (Processor&, int ms);
     void spaceLoadForTest (Processor&, const juce::File&);
     int wordlengthBitsForTest (float);
+    int wordlengthBitsForTest64 (double);      // main line, 16 Dec: a 64-bit sample read at its own precision
     juce::String loudnessReportForTest (Processor&);
     void loudnessPumpForTest (Processor&);
 

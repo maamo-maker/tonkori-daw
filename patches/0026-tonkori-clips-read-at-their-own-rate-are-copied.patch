@@ -1,0 +1,88 @@
+--- a/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_WaveNode.cpp
+@@ -1603,6 +1603,11 @@
+     juce::LagrangeInterpolator resampler;
+     float lastSample = 0;
+     bool resamplerNeedsPriming = true;
++
++    // Tonkori (patch 0021): only ratio 1 since the resampler's reset (its position a whole sample), and where the
++    // next block starts in the file if it follows on from this one
++    bool resamplerAtUnity = true;
++    int64_t nextFileStart = -1;
+ };
+ 
+ 
+@@ -1848,6 +1853,7 @@
+         {
+             state->resampler.reset();
+             state->resamplerNeedsPriming = true;
++            state->resamplerAtUnity = true;
+             state->lastSample = 0.0;
+         }
+ 
+@@ -1873,6 +1879,9 @@
+         gains[1] *= 0.4f;
+     }
+ 
++    // Tonkori (patch 0021): whether a clip read at ratio 1 may be copied (the engine's behaviour; the self-test compares)
++    const bool copyAtUnity = audioFile.engine == nullptr || audioFile.engine->getEngineBehaviour().copyClipsReadAtUnity();
++
+     for (choc::buffer::ChannelCount channel = 0; channel < numChannels; ++channel)
+     {
+         if (channel < (choc::buffer::ChannelCount) channelState->size())
+@@ -1882,13 +1891,40 @@
+ 
+             auto& state = *channelState->getUnchecked ((int) channel);
+ 
+-            if (std::exchange (state.resamplerNeedsPriming, false))
++            const bool primed = std::exchange (state.resamplerNeedsPriming, false);
++
++            if (primed)
+             {
+                 float discarded[resamplerLatency];
+                 state.resampler.process (1.0, src, discarded, resamplerLatency);
+             }
+ 
+-            state.resampler.processAdding (ratio, src + resamplerLatency, dest, (int) numFrames, gains[channel & 1]);
++            // Tonkori (patch 0021): at ratio 1, with only ratio 1 since the reset, the resampler's position is a whole sample,
++            // so each output is the Lagrange value at offset 0: the middle of its five inputs exactly (the other four
++            // coefficients are 0), which is src[i] once primed or when this block follows on from the last. That is a
++            // copy, added with the gain; the resampler then takes the block's last five inputs, the history it would
++            // have, so a later change of speed carries on from it. Anything else takes the resampler as before.
++            const bool followsOn = primed || state.nextFileStart == fileStart;
++
++            if (ratio == 1.0 && state.resamplerAtUnity && followsOn && numFrames >= 5 && copyAtUnity)
++            {
++                const float gain = gains[channel & 1];
++
++                for (choc::buffer::FrameCount i = 0; i < numFrames; ++i)
++                    dest[i] = dest[i] + gain * src[i];
++
++                float discarded[5];
++                state.resampler.process (1.0, src + resamplerLatency + (int) numFrames - 5, discarded, 5);
++            }
++            else
++            {
++                if (ratio != 1.0)
++                    state.resamplerAtUnity = false;
++
++                state.resampler.processAdding (ratio, src + resamplerLatency, dest, (int) numFrames, gains[channel & 1]);
++            }
++
++            state.nextFileStart = fileStart + numFileSamples;
+ 
+             if (lastSampleFadeLength > 0)
+             {
+--- a/modules/tracktion_engine/utilities/tracktion_EngineBehaviour.h
++++ b/modules/tracktion_engine/utilities/tracktion_EngineBehaviour.h
+@@ -134,6 +134,10 @@
+     /// opening an input device later if you allow the user to do that)
+     virtual bool shouldOpenAudioInputByDefault()                                    { return true; }
+ 
++    /** Tonkori (patch 0021): a clip read at its own rate (ratio 1) is copied rather than interpolated; the samples are the
++        same. The self-test turns this off to compare with the interpolator. */
++    virtual bool copyClipsReadAtUnity()                                             { return true; }
++
+     /// If this returns true, you must implement describeWaveDevices to determine the wave devices for a given device.
+     /// If it's false, a standard, stereo pair layout will be automatically generated.
+     virtual bool isDescriptionOfWaveDevicesSupported()                              { return false; }

@@ -28,19 +28,21 @@ namespace tonkori::fx
 
         std::atomic<int> pairA { 0 }, pairB { 1 };
 
-        void process (const juce::AudioBuffer<float>& b)
+        template<typename SampleType>   // the engine's 64-bit block (main line, 16 Dec), or a 32-bit one
+        void process (const juce::AudioBuffer<SampleType>& b)
         {
             const int n = b.getNumSamples(), nc = juce::jmin (numCh, b.getNumChannels());
             channelCount.store (nc);
             const int a = juce::jlimit (0, nc - 1, pairA.load()), bb = juce::jlimit (0, nc - 1, pairB.load());
             for (int c = 0; c < nc; ++c)
             {
-                const float* d = b.getReadPointer (c);
+                const SampleType* d = b.getReadPointer (c);
                 float pk = 0, tpk = 0;
                 for (int i = 0; i < n; ++i)
                 {
-                    pk = juce::jmax (pk, ch[(size_t) c].tick (d[i]));
-                    tpk = juce::jmax (tpk, tp[(size_t) c].tick (d[i]));
+                    const float x = (float) d[i];      // the ballistics drive a display
+                    pk = juce::jmax (pk, ch[(size_t) c].tick (x));
+                    tpk = juce::jmax (tpk, tp[(size_t) c].tick (x));
                 }
                 atomicMax (peak[(size_t) c], pk);
                 atomicMax (truePk[(size_t) c], juce::jmax (pk, tpk));
@@ -49,15 +51,15 @@ namespace tonkori::fx
                 ppmII[(size_t) c].store ((float) ch[(size_t) c].ppmII());
                 rms[(size_t) c].store ((float) ch[(size_t) c].rms());
             }
-            const float* L = b.getReadPointer (a);
-            const float* R = b.getReadPointer (bb);
+            const SampleType* L = b.getReadPointer (a);
+            const SampleType* R = b.getReadPointer (bb);
             int w = scopeWrite.load (std::memory_order_relaxed);
             for (int i = 0; i < n; ++i)
             {
                 lr += ((double) L[i] * R[i] - lr) * kCorr;
                 ll += ((double) L[i] * L[i] - ll) * kCorr;
                 rr += ((double) R[i] * R[i] - rr) * kCorr;
-                scopeL[(size_t) w].store (L[i], std::memory_order_relaxed); scopeR[(size_t) w].store (R[i], std::memory_order_relaxed);
+                scopeL[(size_t) w].store ((float) L[i], std::memory_order_relaxed); scopeR[(size_t) w].store ((float) R[i], std::memory_order_relaxed);
                 w = (w + 1) & (scopeSize - 1);
             }
             scopeWrite.store (w, std::memory_order_release);
@@ -132,7 +134,7 @@ namespace tonkori::fx
             {
                 const float y = yFor (d);
                 g.setColour (col::textFaint);
-                if (showScale) g.drawText (juce::String (d, 0), juce::Rectangle<float> (scale.getX(), y - 6, 30, 12), juce::Justification::centredRight);
+                if (showScale) g.drawText (tonkori::numbers::upTo (d, 1), juce::Rectangle<float> (scale.getX(), y - 6, 30, 12), juce::Justification::centredRight);
                 g.setColour (col::line.withAlpha (0.35f));
                 g.drawHorizontalLine (juce::roundToInt (y), r.getX(), r.getRight());
             }

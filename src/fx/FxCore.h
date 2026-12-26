@@ -4,6 +4,7 @@
 #include <atomic>
 #include <functional>
 #include <map>
+#include "../util/NumberText.h"
 
 /*  Tonkori processors: the built-in mixing, mastering and metering set (the Pyramix "native"
     plug-ins, rebuilt). They are juce::AudioPluginInstances made by their own plug-in format
@@ -23,10 +24,27 @@ namespace tonkori::fx
 
     struct Info
     {
+        /** What it is to the host (Miniatures stage 2, the instrument path): an effect (audio in, audio out), an
+            instrument (notes in, audio out) or a note tool (notes in, notes out, before an instrument). */
+        enum class Kind { effect, instrument, noteTool };
+
         juce::String id, name, category, equivalent, blurb;
+        Kind kind = Kind::effect;
+        // An instrument's place in the plug-in library's Instruments menu ("Guitar & Strings" ...); empty for effects.
+        juce::String libraryCategory;
         bool sidechain = false;      // has a key input bus
         bool hasInOut = true;        // shows the input / output gain controls
         int width = 760, height = 420;
+        // A long name: the rest of it, shown under the name in the processor's own window only (menus, slots and
+        // lanes keep the short name). Empty for most.
+        juce::String titleTail;
+        // Names it had before: search finds it by them (sessions that saved one load by id regardless).
+        juce::StringArray formerly;
+        // A mark drawn before the name in the window's header and in insert slots; null for none.
+        void (*emblem) (juce::Graphics&, juce::Rectangle<float>, juce::Colour) = nullptr;
+
+        /** The name in full, for descriptions and search: the name, then the tail. */
+        juce::String fullName() const { return titleTail.isEmpty() ? name : name + " " + titleTail; }
     };
 
     using Layout = juce::AudioProcessorValueTreeState::ParameterLayout;
@@ -35,16 +53,33 @@ namespace tonkori::fx
     {
         juce::String name;
         std::map<juce::String, float> values;   // parameter id -> plain value (others reset to default)
+        // Build 57: what the browser shows (docs/PRESETS.md). Factory presets come from resources/presets/<id>.json.
+        juce::String category, description, basis;
+        juce::StringArray tags;
+        juce::StringArray formerly;               // names it had before (templates and saved work may use them)
+        bool answersTo (const juce::String& n) const { return name == n || formerly.contains (n); }
     };
+
+    /** The factory presets in resources/presets/<pluginId>.json, compiled into the app (src/fx/FxPresets.cpp). Empty
+        for a plug-in without a file. A file that does not parse gives nothing, and presetFileProblems() says why. */
+    std::vector<Preset> libraryPresets (const juce::String& pluginId);
+    /** Every factory preset file's problems, "<file>: <reason>" (the self-test's group 115 lists them). */
+    juce::StringArray presetFileProblems();
+    /** The plug-in ids that have a factory preset file. */
+    juce::StringArray presetFileIds();
+    /** The text of a file bundled with the presets (resources/presets or resources/chains), by its file name; empty if none. */
+    juce::String bundledFile (const juce::String& fileName);
+    /** The categories a preset may have, in the browser's order (docs/PRESETS.md). */
+    const juce::StringArray& presetCategories();
 
     //==============================================================================
     // Parameter helpers
     inline juce::String dbText (float v, int)            { return (v > 0 ? "+" : "") + juce::String (v, std::abs (v) < 10 ? 2 : 1) + " dB"; }
-    inline juce::String hzText (float v, int)            { return v >= 1000.0f ? juce::String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : juce::String (v, v < 100.0f ? 1 : 0) + " Hz"; }
-    inline juce::String msText (float v, int)            { return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : juce::String (v, v < 10.0f ? 2 : (v < 100.0f ? 1 : 0)) + " ms"; }
+    inline juce::String hzText (float v, int)            { return v >= 1000.0f ? juce::String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : tonkori::numbers::fixed (v, v < 100.0f ? 1 : 0) + " Hz"; }
+    inline juce::String msText (float v, int)            { return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " s" : tonkori::numbers::fixed (v, v < 10.0f ? 2 : (v < 100.0f ? 1 : 0)) + " ms"; }
     inline juce::String ratioText (float v, int)         { return v >= 99.5f ? juce::String ("inf : 1") : juce::String (v, 2) + " : 1"; }
     inline juce::String qText (float v, int)             { return juce::String (v, v < 10.0f ? 2 : 1); }
-    inline juce::String pctText (float v, int)           { return juce::String (v, 0) + " %"; }
+    inline juce::String pctText (float v, int)           { return tonkori::numbers::upTo (v, 1) + " %"; }
 
     inline juce::NormalisableRange<float> logRange (float lo, float hi, float centre)
     {
@@ -149,6 +184,19 @@ namespace tonkori::fx
         const Info info;
         juce::AudioProcessorValueTreeState apvts;
 
+        /** Set by Tonkori (tonkori::bypass::connect) when the effect's window opens: true while the host has the effect
+            resting off its graph (switched out at the console, costing nothing), so the window's Bypass shows on; and
+            the window's Bypass, clicked then, asks the host to bring it in. Empty outside Tonkori. Message thread. */
+        std::function<bool()> hostResting;
+        std::function<void()> bringIn;
+
+        /** What the window's Bypass shows: the effect's own Bypass, or the host's rest. */
+        bool bypassShown() const
+        {
+            const auto* b = apvts.getRawParameterValue ("bypass");
+            return (b != nullptr && b->load() >= 0.5f) || (hostResting != nullptr && hostResting());
+        }
+
         //==============================================================================
         // To implement
         virtual void prepare (double rate, int maxBlock, int numChannels) = 0;
@@ -161,7 +209,8 @@ namespace tonkori::fx
         virtual void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>* key) { juce::ignoreUnused (io, key); }
         virtual int currentLatency() const { return 0; }
         virtual std::unique_ptr<juce::Component> createPanel() = 0;
-        virtual std::vector<Preset> factoryPresets() const { return {}; }
+        /** Factory presets: by default this plug-in's file in resources/presets (Build 57). */
+        virtual std::vector<Preset> factoryPresets() const { return libraryPresets (info.id); }
         /** Extra non-parameter state written next to the parameters (maps, learnt values...). */
         virtual void writeExtraState (juce::ValueTree&) const {}
         virtual void readExtraState (const juce::ValueTree&) {}
@@ -243,16 +292,31 @@ namespace tonkori::fx
                    .getChildFile ("Tonkori DAW").getChildFile ("Presets").getChildFile (info.id);
         }
 
-        bool saveUserPreset (const juce::String& name)
+        juce::File userPresetFile (const juce::String& name) const
         {
-            auto f = userPresetFolder().getChildFile (juce::File::createLegalFileName (name) + ".tkpreset");
+            return userPresetFolder().getChildFile (juce::File::createLegalFileName (name) + ".tkpreset");
+        }
+
+        /** Your presets for this plug-in, by name. */
+        juce::Array<juce::File> userPresetFiles() const
+        {
+            auto files = userPresetFolder().findChildFiles (juce::File::findFiles, false, "*.tkpreset");
+            files.sort();
+            return files;
+        }
+
+        bool saveUserPreset (const juce::String& name, const juce::String& description = {})
+        {
+            auto f = userPresetFile (name);
             f.getParentDirectory().createDirectory();
             auto snap = parameterSnapshot();
             juce::ValueTree t ("TonkoriPreset");
             t.setProperty ("processor", info.id, nullptr);
             t.setProperty ("name", name, nullptr);
+            if (description.isNotEmpty()) t.setProperty ("description", description, nullptr);
             t.appendChild (snap, nullptr);
-            if (auto xml = t.createXml()) return xml->writeTo (f);
+            if (auto xml = t.createXml())
+                if (xml->writeTo (f)) { markPreset (name, "Yours"); return true; }
             return false;
         }
 
@@ -265,10 +329,91 @@ namespace tonkori::fx
                 {
                     resetToDefaults();
                     applySnapshot (t.getChildWithName ("Snapshot"));
+                    markPreset (t["name"].toString().isNotEmpty() ? t["name"].toString() : f.getFileNameWithoutExtension(), "Yours");
                     return true;
                 }
             }
             return false;
+        }
+
+        bool renameUserPreset (const juce::File& f, const juce::String& newName)
+        {
+            auto dest = userPresetFile (newName);
+            if (newName.trim().isEmpty() || dest.exists() || ! f.existsAsFile()) return false;
+            if (auto xml = juce::XmlDocument::parse (f))
+            {
+                xml->setAttribute ("name", newName);
+                if (! xml->writeTo (dest)) return false;
+                f.deleteFile();
+                if (currentPresetName() == f.getFileNameWithoutExtension()) markPreset (newName, "Yours");
+                return true;
+            }
+            return false;
+        }
+
+        bool deleteUserPreset (const juce::File& f) { return f.existsAsFile() && (f.moveToTrash() || f.deleteFile()); }
+
+        //==============================================================================
+        /** The preset last loaded, kept with the session; and whether any setting has moved since ("modified"). */
+        void applyFactoryPreset (const Preset& pr)
+        {
+            applyPreset (pr);
+            markPreset (pr.name, "Factory");
+        }
+        juce::String currentPresetName() const { return apvts.state.getProperty ("tkPresetName").toString(); }
+        bool currentPresetModified() const
+        {
+            auto base = apvts.state.getChildWithName ("tkPresetBase");
+            if (! base.isValid() || currentPresetName().isEmpty()) return false;
+            auto now = parameterSnapshot();
+            for (int i = 0; i < now.getNumProperties(); ++i)
+            {
+                const auto id = now.getPropertyName (i);
+                const double a = (double) now[id], b = (double) base.getProperty (id, a);
+                if (std::abs (a - b) > 1.0e-4 * std::max (1.0, std::abs (b))) return true;
+            }
+            return false;
+        }
+        void markPreset (const juce::String& name, const juce::String& source)
+        {
+            apvts.state.setProperty ("tkPresetName", name, nullptr);
+            apvts.state.setProperty ("tkPresetSource", source, nullptr);
+            apvts.state.removeChild (apvts.state.getChildWithName ("tkPresetBase"), nullptr);
+            auto base = parameterSnapshot();
+            juce::ValueTree t ("tkPresetBase");
+            t.copyPropertiesFrom (base, nullptr);
+            apvts.state.appendChild (t, nullptr);
+        }
+
+        /** Every preset in the order the browser steps through them: factory, then yours. */
+        struct PresetEntry { juce::String name, category, description, basis; bool factory = true; Preset preset; juce::File file; };
+        std::vector<PresetEntry> allPresetEntries() const
+        {
+            std::vector<PresetEntry> v;
+            for (auto& pr : factoryPresets()) v.push_back ({ pr.name, pr.category, pr.description, pr.basis, true, pr, {} });
+            for (auto& f : userPresetFiles())
+            {
+                juce::String desc;
+                if (auto xml = juce::XmlDocument::parse (f)) desc = xml->getStringAttribute ("description");
+                v.push_back ({ f.getFileNameWithoutExtension(), "Yours", desc, {}, false, {}, f });
+            }
+            return v;
+        }
+        void loadEntry (const PresetEntry& e)
+        {
+            if (e.factory) applyFactoryPreset (e.preset);
+            else loadUserPreset (e.file);
+        }
+        /** Steps to the next (or previous) preset after the current one, wrapping round. */
+        void stepPreset (int direction)
+        {
+            auto all = allPresetEntries();
+            if (all.empty()) return;
+            int at = -1;
+            for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].name == currentPresetName()) { at = i; break; }
+            const int n = (int) all.size();
+            const int next = at < 0 ? (direction > 0 ? 0 : n - 1) : ((at + direction) % n + n) % n;
+            loadEntry (all[(size_t) next]);
         }
 
         //==============================================================================
@@ -276,14 +421,16 @@ namespace tonkori::fx
         void fillInPluginDescription (juce::PluginDescription& d) const override
         {
             d.name = info.name;
-            d.descriptiveName = info.name + " (Tonkori)";
+            d.descriptiveName = info.fullName() + " (Tonkori" + (info.formerly.isEmpty() ? juce::String() : "; formerly " + info.formerly.joinIntoString (", ")) + ")";
             d.pluginFormatName = formatName;
             d.category = info.category;
             d.manufacturerName = "Tonkori";
             d.version = "1.0";
             d.fileOrIdentifier = idPrefix + info.id;
             d.uniqueId = d.deprecatedUid = (int) (juce::DefaultHashFunctions::generateHash (info.id, 0x7fffffff) | 0x10000000);
-            d.isInstrument = false;
+            d.isInstrument = info.kind == Info::Kind::instrument;
+            if (info.kind == Info::Kind::instrument && info.libraryCategory.isNotEmpty()) d.category = info.libraryCategory;
+            if (info.kind == Info::Kind::noteTool) d.category = "MIDI " + info.category;     // the library's MIDI effects
             d.numInputChannels = 2;
             d.numOutputChannels = 2;
             d.hasSharedContainer = false;
@@ -293,8 +440,12 @@ namespace tonkori::fx
         }
 
         const juce::String getName() const override        { return info.name; }
-        bool acceptsMidi() const override                   { return false; }
-        bool producesMidi() const override                  { return false; }
+        bool acceptsMidi() const override                   { return info.kind != Info::Kind::effect || handsAnswerMidi(); }
+        bool producesMidi() const override                  { return info.kind == Info::Kind::noteTool; }
+        /** A note tool's output is notes and its audio passes untouched: the host gives it no Dry/Wet (patch 0032). */
+        bool isMidiEffect() const override                  { return info.kind == Info::Kind::noteTool; }
+        /** Whether an effect's hands are held by MIDI notes (the Miniatures'). */
+        virtual bool handsAnswerMidi() const                { return false; }
         double getTailLengthSeconds() const override        { return 0.0; }
         int getNumPrograms() override                       { return 1; }
         int getCurrentProgram() override                    { return 0; }
@@ -329,7 +480,7 @@ namespace tonkori::fx
             inGain.setCurrentAndTargetValue (gainNow (inOnParam, inParam));
             outGain.setCurrentAndTargetValue (gainNow (outOnParam, outParam));
             bypassMix.reset (rate, 0.01);
-            bypassMix.setCurrentAndTargetValue (bypassParam->load() > 0.5f ? 1.0f : 0.0f);
+            bypassMix.setCurrentAndTargetValue (bypassParam->load() > 0.5f ? 1.0 : 0.0);
             channelMask = (juce::uint32) (juce::int64) apvts.state.getProperty ("channelMask", (juce::int64) 0xffffffff);
             prepare (rate, blockSize, mainChannels);
             resizeDryDelay();
@@ -338,10 +489,51 @@ namespace tonkori::fx
 
         void releaseResources() override {}
 
+        /** The host's reset: the processor plays as one just prepared (group 224). The engine calls it before every
+            render (Renderer::flushAllPlugins) and prepares again only if the rate or block changed, so without it an
+            export began with whatever the session's playback had left: envelopes, phases, filter and noise states.
+            It also calls it as an effect is switched in or out, holding the processing lock the audio thread waits on:
+            so the running state only, nothing allocated and nothing designed again (preparing again took up to 121 ms,
+            Binaural's). Each processor clears its own in resetState(). */
+        void reset() override
+        {
+            inGain.setCurrentAndTargetValue (gainNow (inOnParam, inParam));
+            outGain.setCurrentAndTargetValue (gainNow (outOnParam, outParam));
+            bypassMix.setCurrentAndTargetValue (bypassParam->load() > 0.5f ? 1.0 : 0.0);
+            for (auto& d : dryDelay) std::fill (d.begin(), d.end(), 0.0);
+            dryDelayPos = 0;
+            resetState();
+        }
+
         bool supportsDoublePrecisionProcessing() const override { return processesInDouble(); }
 
-        void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) override  { runBlock (buffer, dry); }
-        void processBlock (juce::AudioBuffer<double>& buffer, juce::MidiBuffer&) override { runBlock (buffer, dryD); }
+        void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override
+        {
+            blocks32.fetch_add (1, std::memory_order_relaxed);
+            midiNow = &midi;
+            runBlock (buffer, dry);
+            midiNow = nullptr;
+        }
+        void processBlock (juce::AudioBuffer<double>& buffer, juce::MidiBuffer& midi) override
+        {
+            blocks64.fetch_add (1, std::memory_order_relaxed);
+            midiNow = &midi;
+            runBlock (buffer, dryD);
+            midiNow = nullptr;
+        }
+
+        /** The block's MIDI, while process() runs (audio thread); null otherwise. Events are at their samples. A note
+            tool may change it: what it leaves goes on to the next plug-in. */
+        juce::MidiBuffer* blockMidi() const noexcept { return midiNow; }
+
+        /** Blocks run in each precision (main line, 16 Dec: the self-test's proof that the engine hands every Tonkori
+            processor the 64-bit block and none falls back to 32-bit). */
+        std::atomic<juce::int64> blocks32 { 0 }, blocks64 { 0 };
+
+    private:
+        juce::MidiBuffer* midiNow = nullptr;
+
+    public:
 
         /** The common strip around process(): dry copy, input gain, the processor, output gain,
             inactive channels, bypass crossfade. The same arithmetic in either precision. */
@@ -373,13 +565,14 @@ namespace tonkori::fx
             delayDry (dryBuf, ch, n);
 
             inGain.setTargetValue (gainNow (inOnParam, inParam));
-            if (inGain.isSmoothing() || std::abs (inGain.getTargetValue() - 1.0f) > 1e-6f)
+            // a trim within 1e-6 of unity is unity: the 0.01 dB snap reads 0 dB back as -5.36e-7 dB on the Mac
+            if (inGain.isSmoothing() || std::abs (inGain.getTargetValue() - 1.0) > 1e-6)
                 applyGain (inGain, io, n);
 
             process (io, keyPtr);
 
             outGain.setTargetValue (gainNow (outOnParam, outParam));
-            if (outGain.isSmoothing() || std::abs (outGain.getTargetValue() - 1.0f) > 1e-6f)
+            if (outGain.isSmoothing() || std::abs (outGain.getTargetValue() - 1.0) > 1e-6)
                 applyGain (outGain, io, n);
 
             // inactive channels pass through
@@ -389,16 +582,16 @@ namespace tonkori::fx
                     if ((mask & (1u << (unsigned) juce::jmin (c, 31))) == 0) io.copyFrom (c, 0, dryBuf, c, 0, n);
 
             // bypass: crossfade to the delayed dry signal
-            bypassMix.setTargetValue (bypassParam->load() > 0.5f ? 1.0f : 0.0f);
+            bypassMix.setTargetValue (bypassParam->load() > 0.5f ? 1.0 : 0.0);
             if (bypassMix.isSmoothing() || bypassMix.getTargetValue() > 0.5f)
             {
                 for (int i = 0; i < n; ++i)
                 {
-                    const T b = (T) bypassMix.getNextValue();
+                    const double b = bypassMix.getNextValue();
                     for (int c = 0; c < ch; ++c)
                     {
                         auto* d = io.getWritePointer (c);
-                        d[i] = d[i] * ((T) 1 - b) + dryBuf.getSample (c, i) * b;
+                        d[i] = (T) ((double) d[i] * (1.0 - b) + (double) dryBuf.getSample (c, i) * b);
                     }
                 }
             }
@@ -455,8 +648,9 @@ namespace tonkori::fx
 
     private:
         std::atomic<float>* bypassParam = nullptr, * inParam = nullptr, * outParam = nullptr, * inOnParam = nullptr, * outOnParam = nullptr;
-        juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inGain { 1.0f }, outGain { 1.0f };
-        juce::SmoothedValue<float> bypassMix;
+        // the trims and the bypass crossfade ramp in 64-bit (main line, 16 Dec)
+        juce::SmoothedValue<double, juce::ValueSmoothingTypes::Multiplicative> inGain { 1.0 }, outGain { 1.0 };
+        juce::SmoothedValue<double> bypassMix;
         juce::AudioBuffer<float> dry;
         juce::AudioBuffer<double> dryD;
         std::vector<std::vector<double>> dryDelay;           // double: holds either precision exactly
@@ -464,9 +658,9 @@ namespace tonkori::fx
         std::atomic<int> reportedLatency { 0 };              // written on the message thread, compared on the audio thread
         std::atomic<juce::uint32> channelMask { 0xffffffff };
 
-        static float gainNow (std::atomic<float>* on, std::atomic<float>* db)
+        static double gainNow (std::atomic<float>* on, std::atomic<float>* db)
         {
-            return on->load() > 0.5f ? juce::Decibels::decibelsToGain (db->load()) : 1.0f;
+            return on->load() > 0.5f ? juce::Decibels::decibelsToGain ((double) db->load()) : 1.0;
         }
 
         void resizeDryDelay()
@@ -476,18 +670,20 @@ namespace tonkori::fx
             dryDelayPos = 0;
         }
 
+        /** The ramp in 64-bit on samples of either precision. */
         template <typename T>
-        static void applyGain (juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative>& g, juce::AudioBuffer<T>& io, int n)
+        static void applyGain (juce::SmoothedValue<double, juce::ValueSmoothingTypes::Multiplicative>& g, juce::AudioBuffer<T>& io, int n)
         {
-            if constexpr (std::is_same_v<T, float>) g.applyGain (io, n);
-            else
+            if (! g.isSmoothing())
             {
-                if (! g.isSmoothing()) { io.applyGain (0, n, (T) g.getTargetValue()); return; }
-                for (int i = 0; i < n; ++i)
-                {
-                    const T v = (T) g.getNextValue();
-                    for (int c = 0; c < io.getNumChannels(); ++c) io.getWritePointer (c)[i] *= v;
-                }
+                const double v = g.getTargetValue();
+                for (int c = 0; c < io.getNumChannels(); ++c) { auto* d = io.getWritePointer (c); for (int i = 0; i < n; ++i) d[i] = (T) ((double) d[i] * v); }
+                return;
+            }
+            for (int i = 0; i < n; ++i)
+            {
+                const double v = g.getNextValue();
+                for (int c = 0; c < io.getNumChannels(); ++c) { auto& s = io.getWritePointer (c)[i]; s = (T) ((double) s * v); }
             }
         }
 
@@ -548,19 +744,30 @@ namespace tonkori::fx
     const std::vector<Entry>& catalogue();
     std::unique_ptr<Processor> create (const juce::String& idOrIdentifier);
 
-    /** Adds every processor's description to a known-plug-in list (idempotent). */
+    /** Adds every processor's description to a known-plug-in list (idempotent). A description the list kept from
+        an earlier build under another name (a renamed processor) is replaced, so menus and search show the new one. */
     inline void registerAll (juce::KnownPluginList& list)
     {
         for (auto& e : catalogue())
         {
-            if (list.getTypeForFile (idPrefix + e.info.id) != nullptr) continue;
+            const auto kept = list.getTypeForFile (idPrefix + e.info.id);
+            if (kept != nullptr && kept->name == e.info.name) continue;
             if (auto p = e.create())
             {
                 juce::PluginDescription d;
                 p->fillInPluginDescription (d);
+                if (kept != nullptr) list.removeType (*kept);
                 list.addType (d);
             }
         }
+    }
+
+    /** A built-in processor's info from its plug-in identifier ("tonkori:fx.eq"); null for anything else. */
+    inline const Info* builtInInfo (const juce::String& fileOrIdentifier)
+    {
+        if (! fileOrIdentifier.startsWith (idPrefix)) return nullptr;
+        for (auto& e : catalogue()) if (idPrefix + e.info.id == fileOrIdentifier) return &e.info;
+        return nullptr;
     }
 
     //==============================================================================

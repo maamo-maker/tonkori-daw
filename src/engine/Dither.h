@@ -47,6 +47,15 @@ namespace tonkori::dither
             if (s == Shape::strong) taps.assign (std::begin (f9), std::end (f9));
         }
 
+        /** As just prepared, nothing allocated (the engine's reset, group 224): the error held, the silence count and
+            each channel's noise stream from its seed again. */
+        void reset (juce::uint32 seed = 0x1234567u) noexcept
+        {
+            for (auto& e : err) e.fill (0.0);
+            std::fill (silentRun.begin(), silentRun.end(), blackAfter + 1);
+            for (size_t c = 0; c < rng.size(); ++c) rng[c] = seed + 0x9e3779b9u * (juce::uint32) (c + 1);
+        }
+
         void setBits (int bits)
         {
             wordBits = juce::jlimit (2, 32, bits);
@@ -56,14 +65,15 @@ namespace tonkori::dither
 
         int bits() const { return wordBits; }
 
-        /** Quantises in place. */
-        void process (juce::AudioBuffer<float>& b)
+        /** Quantises in place: the noise shaping in 64-bit, on a 64-bit block or a 32-bit one. */
+        template<typename SampleType>
+        void process (juce::AudioBuffer<SampleType>& b)
         {
             const int n = b.getNumSamples(), ch = juce::jmin (numCh, b.getNumChannels());
             for (int c = 0; c < ch; ++c)
             {
                 auto* d = b.getWritePointer (c);
-                for (int i = 0; i < n; ++i) d[i] = (float) quantise (c, d[i]);
+                for (int i = 0; i < n; ++i) d[i] = (SampleType) quantise (c, (double) d[i]);
             }
         }
 

@@ -27,6 +27,8 @@
 #include "model/FadeSpec.h"
 #include "model/GainLine.h"
 #include "model/Timecode.h"
+#include "model/Templates.h"
+#include "model/Chains.h"
 #include <array>
 #include <map>
 
@@ -600,9 +602,20 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "ImmersiveSceneTests.inc"
 #include "ImmersiveRendererTests.inc"
 #include "ImmersiveOutputTests.inc"
+#include "ImmersiveStemsTests.inc"         // lane D: Tonkori Immersive stems (group 80)
 #include "ImmersiveSoakTests.inc"
+#include "ImmersiveSoakCostTests.inc"
 #include "ImmersiveBinauralTests.inc"       // lane D: phase 5, the binaural monitor (group 74)
+#include "ImmersiveHeadphonesTests.inc"     // lane D: headphones beside the speakers (group 74)
+#include "PrecisionTests.inc"                // main line, 13 Dec: the precision policy, each choice null-tested (group 128)
 #include "ImmersiveFoldownTests.inc"
+#include "ImmersiveFoldownWideTests.inc"
+#include "AmbisonicsTests.inc"
+#include "AmbisonicsExtrasTests.inc"
+#include "ImmersiveAmbiTests.inc"           // Build 55, main line: the ambisonic bed and B-format in and out (group 81)
+#include "ImmersiveLoudnessTests.inc"       // lane D: phase 8, immersive loudness (group 77)
+#include "AdmTests.inc"                 // phase 7, ADM in BW64 (lane C, group 76)
+#include "AdmMotionTests.inc"           // lane D: ADM movement as automation (group 76)
 #include "ImmersivePannerTests.inc"         // phase 4, the panner and the position lanes (main line, group 73)
 #include "ImmersivePannerExtrasTests.inc"   // phase 4, lane C's follow-up: the Undo fix, the speakers bounced, the panner's extras (group 73)
 // lane B: recording and DSD (groups 90 to 92)
@@ -610,12 +623,109 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "RecordingDsdTests.inc"
 // lane D, Build 52 part: MIDI learn and MIDI clock out (group 103)
 #include "MidiControlTests.inc"
-#include "StabilityTests.inc"            // lane D: stability (groups 113 and 114)
+#include "StabilityTests.inc"
+#include "RenderJobTests.inc"            // lane D: a render job whose clip is gone (group 114)
+#include "PresetLibraryTests.inc"          // Build 57, main line: factory presets as data (group 115)            // lane D: stability (groups 113 and 114)
+#include "PresetMainTests.inc"             // Build 57, main line: mastering, delivery, meters and generators measured (group 119)
+#include "../src/immersive/AmbiConvert.h"
+#include "AmbiConvertTests.inc"              // Build 57, main line: File > Convert to Ambisonics (group 121)
+#include "../src/model/Duplicate.h"
+#include "../src/model/SavePoint.h"
+#include "../src/model/MultiEdit.h"
+#include "../src/ui/ViewState.h"
+#include "../src/ui/KeyProfiles.h"
+#include "../src/model/TrackAutomation.h"
+#include "../src/model/TrackHeights.h"
+#include "TrackAutoHeightsTests.inc"         // main line, 13 Dec: automation on/off from the right-click; track heights and Collapse All (groups 126, 129)
+#include "ToolsMultiTests.inc"                // main line, 13 Dec: tools on their first letters, a trim, fade or cut on all selected clips (group 130)
+#include "SavePointTests.inc"                // main line, 13 Dec: Save greyed when clean, Undo back to the saved point is clean (group 127)
+#include "DuplicateTests.inc"                // main line, 13 Dec: Cmd-D duplicates tracks, clips and time as Live does (group 125)
+#include "PresetsDynamicsTests.inc"         // Build 57, lane B: the dynamics presets do what they say (group 116)
+#include "PresetsDelayTests.inc"            // Branch 1: the delays' presets do what they say (group 116, the dynamics-and-delays family)
+#include "PresetsEqTests.inc"              // Build 57, lane C: EQ, strip and stereo presets measured (group 117)
+#include "PresetsSpaceTests.inc"           // Build 57, lane D: the rooms family's presets measured (group 118)            // lane D: stability (groups 113 and 114)
+#include "RoomSimTests.inc"               // Build 57, lane D: Space's room simulator and the Tonkori room library (group 120)
+#include "KelvinTests.inc"                // Kelvin, the temperature effect: 64-bit throughout, transparent at room temperature (group 140)
+#include "TriplePointTests.inc"           // Kelvin renamed Triple Point of specially prepared ocean water: names, emblem, 273.16 K (group 141)
+#include "TriplePointSessionTests.inc"    // and in a session: saved as Kelvin, the insert slot, search (group 141)
+#include "StressSessionTests.inc"         // Branch 1, the smoothness pass: the 128-track stress session (group 201)
+#include "SpeedTests.inc"                 // and the check that fails a slower release (group 202)
+#include "UndoDepthTests.inc"            // a session keeps 200 undo steps (group 223)
+#include "ManualTests.inc"               // Help > User's Manual: the packed manual and where the app finds it (group 208)
+#include "PowerWindowTests.inc"          // Window > Power keeps a click while its tracks change places (group 219)
+#include "ResetTests.inc"                // a processor after the engine's reset plays as one just prepared (group 224)
+#include "ImportTempoTests.inc"          // an imported file follows the tempo only when it says it is a loop (group 225)
+#include "TapHandoverTests.inc"          // a meter tap is never freed while the audio thread is inside it (group 226)
+#include "ProgressRelayTests.inc"        // a job's progress reaches its window on the message thread only (group 227)
+#include "PerfWatchTests.inc"             // and the performance display's measurements (group 203)
+#include "BenchmarkTests.inc"             // and the one-click benchmark (group 204)
+#include "PlaySaveTests.inc"              // and what its robot found: playing a session is no edit (group 205)
+#include "../src/ui/Motion.h"
+#include "FeelTests.inc"                     // Build 63, main line: motion on the display's refresh (group 122)
+#include "SplashTests.inc"                // main line, 13 Dec: the loading image (group 190)
+#include "LapidaryTests.inc"              // Build 65: Lapidary, the microphone simulator (group 191)
+#include "ParhelionTests.inc"              // Halo becomes Parhelion: names, a session saved with Halo, old preset names (group 142)
+#include "ui/About.h"
+#include "TrademarkTests.inc"              // the trademark notice: About Tonkori DAW, the bundle, where TM goes (group 143)
+#include "DryWetTests.inc"                 // Dry/Wet on every effect, lined up, ramped, automatable (group 144)
+#include "../src/model/RecordFrom.h"
+#include "RecordFromTests.inc"             // main line, 15 Dec: record one track into another, from Pre FX, Post FX or Post Mixer (group 192)
+#include "Engine64Tests.inc"              // main line, 16 Dec: 64-bit audio through the whole engine (group 193)
+#include "PreampsTests.inc"               // Build 70: Propylaea, the microphone preamps (group 194)
+#include "../src/model/RecordStart.h"
+#include "RecordStartTests.inc"            // Build 71: where Record starts, from the cursor (group 195)
+#include "../src/model/Bypass.h"
+#include "BypassTests.inc"                 // Build 71: one bypass per plug-in (group 196)
+#include "PreampsSolidTests.inc"           // Build 71: Propylaea held to what the hands do (group 197)
+#include "../src/model/DialogFolders.h"
+#include "DialogFoldersTests.inc"          // Build 71: dialogs start in the session's folder; exports take its name (group 200)
+#include "LapidaryDimTests.inc"            // Build 71: Lapidary dims what does nothing (group 198)
+#include "EveryControlTests.inc"           // Build 71: every control of every processor moved while playing (group 199)
+#include "../src/model/TakeAbsorber.h"
+#include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
+#include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
+#include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
+#include "ThumbHoldTests.inc"              // Build 71: a clip stays drawn while it is trimmed (group 222)
+#include "DeskReadTests.inc"             // Build 67, the mixer: meters, state colours, displays, crisp drawing, folding, pan law (groups 170 to 178)
+#include "MiniaturesTests.inc"            // Tonkori Miniatures: the family's rules on all six (group 150)
+#include "MiniaturesEffectsTests.inc"     // and each one's figures and presets measured (groups 151 to 156)
+#include "InstrumentPathTests.inc"        // Miniatures stage 2: the instrument path (group 157)
+#include "QuintileTests.inc"              // and Quintile, the first instrument (group 158)
+#include "NodalineTests.inc"              // Nodaline: bars, plates, bowls and bells (group 159)
+#include "DrumlinTests.inc"               // Drumlin: eight drums from one membrane (group 160)
+#include "LevanterTests.inc"              // Levanter: one breath in one pipe (group 161)
+#include "CantoriaTests.inc"              // Cantoria: six singers share out the chord (group 162)
+#include "VoleryTests.inc"                // Volery: a flock of small tones (group 163)
+#include "EphemerisTests.inc"             // Ephemeris: planets, the note tool (group 164)
+#include "DisplayTests.inc"               // what the manual's pictures found: names, contrast, numbers, tooltips (group 207)
+#include "SpringtideTensionTests.inc"     // Springtide's Tension turned while it rings: no click (group 169)
+#include "../src/model/AutoModes.h"
+#include "FaderKeepsTests.inc"             // a fader keeps what you set: Read until a mode is chosen (group 166)
+#include "JobWaitTests.inc"               // what must wait for a job behind its progress window does (group 167)
+#include "RobotSettingsTests.inc"         // each robot starts from the settings the first robot found (group 168)
+#include "FreezeRoutingTests.inc"        // Build 64, 64.1: Freeze never refuses because of routing (group 165)
+#include "AiReachTests.inc"               // Claude's reach, Phase 2: the new tools, a short overview at scale, Opus 5.5 (group 210)
+#include "AiFollowTests.inc"              // Claude, Phase 1: streaming, waiting when busy, caching, one Undo per plan, the cost and the cap (group 211)
+#include "AiWhereTests.inc"               // Claude, Phase 3: the conversation kept with the session, Ask Claude about this (group 212)
 // lane B: Speech-to-Text (group 93)
 #define TONKORI_SPEECH_ENGINE 1
 #include "SpeechTests.inc"
+#include "AiVoiceTests.inc"               // Claude, Phase 4: voice beside typing, heard on this Mac (group 213)
+#include "LlmHelperTests.inc"             // Tonkori LLM, stage 1: the helper program and the transport (group 214)
+#include "LlmLocalTests.inc"              // Tonkori LLM, stage 1: answers in Local, the models, the session first (group 215)
+#include "LlmActTests.inc"                // Tonkori LLM, stage 4: acting with a plan first, calls held to their schemas, a fast first answer (group 217)
+#include "LlmExamTests.inc"               // Tonkori LLM, stage 4: the exam (group 218)
+#include "LlmUpgradeTests.inc"            // and the upgrades (group 218)
+#include "GateTests.inc"                  // Tonkori LLM, stage 2: one gate, Unplugged, downloads that resume (group 216)
+#include "LibraryTests.inc"               // Tonkori LLM, stage 3: the library, and an answer that looks first (group 219)
+#include "LlmAppTests.inc"                // and in the app's own windows: the Assistant, Settings > AI, Licences, the benchmark (group 215)
+#include "LibraryAppTests.inc"            // and in the app's own windows: Window > Tonkori LLM, the Assistant, the Library and Notebook pages (group 219)
+#include "LlmExamAppTests.inc"            // the exam's desk with the Assistant's real tools, its window, the Upgrades page (group 218)
+#include "GateAppTests.inc"               // and in the app's own windows, with the callers that go through it (group 216)
 // Build 52: MusicXML (lane C, group 97)
 #include "MusicXmlTests.inc"
+// Build 57: video (groups 107 to 109)
+#include "VideoTracksTests.inc"
 #include "StemBench.inc"
 
 //==============================================================================
@@ -628,6 +738,7 @@ int main (int argc, char* argv[])
         juce::StringArray args;
         for (int i = 0; i < argc; ++i) args.add (argv[i]);
         if (args.contains (tonkori::scan::flag)) return tonkori::scan::runChildScan (args);
+        if (args.contains (llmstandin::flag)) return llmstandin::run (args);          // Tonkori LLM's scripted helper (groups 214, 215)
         // a plug-in in its own process: the self-test is its own helper, as the app is
         for (auto& a : args)
             if (a.startsWith ("--" + tonkori::sandbox::uid + ":"))
@@ -690,6 +801,11 @@ int main (int argc, char* argv[])
         te::Engine engine { "TonkoriSelfTest", std::make_unique<HeadlessUI>(), std::make_unique<tonkori::EngineBehaviour>() };
         tonkori::EngineProfile::applyToEngine (engine);           // 64-bit summing, as the app runs
         engine.getPluginManager().createBuiltInType<LatencyTestPlugin>();
+        engine.getPluginManager().createBuiltInType<recordfromtest::GainPlugin>();
+        engine.getPluginManager().createBuiltInType<engine64test::SourcePlugin>();
+        engine.getPluginManager().createBuiltInType<engine64test::GainPlugin>();
+        engine.getPluginManager().createBuiltInType<engine64test::NarrowPlugin>();
+        engine.getPluginManager().createBuiltInType<engine64test::ProbePlugin>();
         engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::fx::Format>());
         engine.getPluginManager().pluginFormatManager.addFormat (std::make_unique<tonkori::sandbox::Format>());
         tonkori::fx::registerAll (engine.getPluginManager().knownPluginList);
@@ -705,6 +821,12 @@ int main (int argc, char* argv[])
 
         // TONKORI_ONLY=27,28: run only those groups (quick iteration); the full run does everything.
         const auto only = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("TONKORI_ONLY", {}), ",", {});
+        auto llmHelperGroup = [&]
+        {
+            std::cout << "[214] Tonkori LLM, the helper and the transport: a private socket file and no network port, still loading, a crash, a silence, Stop, tool calls; the engine itself" << std::endl;
+            llmtest::helperTests (dir);
+            llmtest::engineTests (dir);
+        };
         auto fxGroups = [&] (bool all)
         {
             if (all || only.contains ("27"))
@@ -789,7 +911,7 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("40"))
             {
-                std::cout << "[40] 64-bit plug-ins; Reverb, Space (convolution), Halo (sympathetic strings)" << std::endl;
+                std::cout << "[40] 64-bit plug-ins; Reverb, Space (convolution), Parhelion (sympathetic strings)" << std::endl;
                 spacetest::convolverTests();
                 spacetest::precisionPathTests();
                 spacetest::reverbTests();
@@ -997,20 +1119,50 @@ int main (int argc, char* argv[])
                 std::cout << "[72] Tonkori Immersive, phase 3: beds, the speaker bus and the monitor" << std::endl;
                 immersiveoutputtest::tests (engine, dir);
             }
+            if (all || only.contains ("80"))
+            {
+                std::cout << "[80] Tonkori Immersive stems: every layout from 5.0.2 to 9.1.6, its speakers named in order (iXML and BWF)" << std::endl;
+                immersivestemstest::tests (engine, dir);
+            }
+            if (all || only.contains ("81"))
+            {
+                std::cout << "[81] Tonkori Immersive ambisonic bed and B-format in and out, through the session" << std::endl;
+                immersiveambitest::tests (engine, dir);
+            }
             if (all || only.contains ("79"))
             {
                 std::cout << "[79] Tonkori Immersive soak: 64 moving objects at 64 samples (TONKORI_SOAK_MINUTES), and the CPU of 128" << std::endl;
+                immersivesoakcosttest::tests (engine);            // lane-soak-ci: the object's cost, then the soak
                 immersivesoaktest::tests (engine, dir);
             }
             if (all || only.contains ("74"))
             {
-                std::cout << "[74] Tonkori Immersive, phase 5: the binaural monitor (SOFA through libmysofa, the shipped KU100 set, personal HRTFs, latency)" << std::endl;
+                std::cout << "[74] Tonkori Immersive, phase 5: the binaural monitor (SOFA through libmysofa, the shipped KU100 set, personal HRTFs, latency); headphones beside the speakers" << std::endl;
                 binauraltest::tests (engine, dir);
+                headphonestest::tests (engine, dir);
             }
             if (all || only.contains ("75"))
             {
                 std::cout << "[75] Tonkori Immersive, phase 6: fold-down, bass management, speaker solo and the speaker set monitored" << std::endl;
                 immersivefoldtest::tests (engine);
+                immersivefoldwidetest::tests (engine);          // after Build 55: 9.1.4, 9.1.6 and 22.2 down to 7.1.4
+            }
+            if (all || only.contains ("78"))
+            {
+                std::cout << "[78] Tonkori Immersive, phase 9: ambisonics (ambiX to third order, EAR's HOA decoders, B-format files)" << std::endl;
+                ambisonicstest::tests (dir);
+                ambisonicsextrastest::tests (engine, dir);         // after Build 55: maxRE, NFC, mixed-order FuMa, RF64
+            }
+            if (all || only.contains ("77"))
+            {
+                std::cout << "[77] Tonkori Immersive, phase 8: immersive loudness (BS.1770's weights on any layout, up to 24 channels)" << std::endl;
+                immersiveloudnesstest::tests();
+            }
+            if (all || only.contains ("76"))
+            {
+                std::cout << "[76] Tonkori Immersive, phase 7: ADM in BW64, written and read, against EAR; movement as automation" << std::endl;
+                admtest::tests (engine, dir);
+                admmotiontest::tests (engine, dir);
             }
             if (all || only.contains ("73"))
             {
@@ -1041,6 +1193,22 @@ int main (int argc, char* argv[])
                 recdsdtest::fieldTests (dir);
                 recdsdtest::fieldEngineTests (engine, dir);
             }
+            // Build 57: video
+            if (all || only.contains ("107"))
+            {
+                std::cout << "[107] Video tracks: three tracks with playlists play together in sync, several codecs on a track, satellite and offline tracks" << std::endl;
+                videotrackstest::group107 (engine, dir);
+            }
+            if (all || only.contains ("108"))
+            {
+                std::cout << "[108] Video: the timecode overlay is the session's timecode, the Video Universe, video editing" << std::endl;
+                videotrackstest::group108 (engine, dir);
+            }
+            if (all || only.contains ("109"))
+            {
+                std::cout << "[109] Broadcast MXF: IMX (D-10) and DNxHD 440 written and read back; AVC-Intra's encoder declined with the reason" << std::endl;
+                videotrackstest::group109 (dir);
+            }
             if (all || only.contains ("93"))
             {
                 std::cout << "[93] Speech-to-Text: SHA-1, transcripts kept and searched, cuts in the quiet between words; Whisper on the CPU and Core ML; Separate Clip by Word bit-exact, one undo" << std::endl;
@@ -1068,8 +1236,389 @@ int main (int argc, char* argv[])
             }
             if (all || only.contains ("114"))
             {
-                std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time" << std::endl;
+                std::cout << "[114] Stability: a fader drag is one undo step; MIDI timecode stamped at its own time; a render job outlives its clip" << std::endl;
                 stabilitytest::tests (engine, dir, 114);
+                renderjobtest::tests (engine, dir);
+            }
+            if (all || only.contains ("122"))
+            {
+                std::cout << "[122] Feel: the playhead's glide, keys down with the notes and the pedal, glows, eased views, reduced motion" << std::endl;
+                feeltest::tests();
+            }
+            if (all || only.contains ("115"))
+            {
+                std::cout << "[115] Factory presets: every file, every preset's name, fields, values and sound; the loaded preset, modified, next and previous; yours" << std::endl;
+                presetlibrarytest::tests (dir);
+            }
+            if (all || only.contains ("119"))
+            {
+                std::cout << "[119] Mastering, delivery, meter and generator presets: ceilings, targets, tones, timecode, word lengths" << std::endl;
+                presetmaintest::tests (engine, dir);
+            }
+            if (all || only.contains ("121"))
+            {
+                std::cout << "[121] Convert to Ambisonics: mono and stereo files placed, written as ambiX or FuMa, read back, into the session" << std::endl;
+                ambiconverttest::tests (engine, dir);
+            }
+            if (all || only.contains ("125"))
+            {
+                std::cout << "[125] Cmd-D: duplicate tracks (groups with their members), clips and time, as Ableton Live does" << std::endl;
+                duplicatetest::tests (engine, dir);
+            }
+            if (all || only.contains ("127"))
+            {
+                std::cout << "[127] Save and the menus as every Mac app has them: Save greyed when clean, Undo back to the saved point is clean, Undo named" << std::endl;
+                savepointtest::tests (engine, dir);
+            }
+            if (all || only.contains ("126"))
+            {
+                std::cout << "[126] A track's automation on and off from the right-click (the curves kept), Clear in one undo, a node deleted alone" << std::endl;
+                trackautotest::automation (engine, dir);
+            }
+            if (all || only.contains ("129"))
+            {
+                std::cout << "[129] Track heights as in Live: the selected tracks size together, Option sizes every track, Collapse All and back, saved" << std::endl;
+                trackautotest::heights (engine, dir);
+            }
+            if (all || only.contains ("130"))
+            {
+                std::cout << "[130] Tools on their first letters (S R G T F C A), no key shared in any set; a trim, fade or cut on one selected clip acts on all of them" << std::endl;
+                toolsmultitest::tests (engine, dir);
+            }
+            if (all || only.contains ("116"))
+            {
+                std::cout << "[116] Dynamics and delay presets: each one's intent measured on reference loops (gain reduction, attack and tail, gate, de-esser band, ceiling) and on impulses and tones (echo times and levels, combs, all-passes, flanger sweeps), no near-duplicates; the Dynamics gate and look-ahead; the delay's all-pass" << std::endl;
+                presetsdynamicstest::tests();
+                presetsdelaytest::tests();
+            }
+            if (all || only.contains ("117"))
+            {
+                std::cout << "[117] Lane C presets: every EQ curve, strip level, match, mid-side, width and spot delay its description states" << std::endl;
+                presetseqtest::tests (dir);
+            }
+            if (all || only.contains ("118"))
+            {
+                std::cout << "[118] Rooms family presets: Reverb, Space, Parhelion and Binaural measured as described; nothing clips on the reference loops" << std::endl;
+                presetspacetest::tests (engine, dir);
+            }
+            if (all || only.contains ("120"))
+            {
+                std::cout << "[120] Room simulator and the Tonkori room library: the physics it rests on, each room's decay measured, presets and IR files" << std::endl;
+                roomsimtest::tests (dir);
+            }
+            if (all || only.contains ("128"))
+            {
+                std::cout << "[128] Precision policy: float buffers; 64-bit filters, feedback, oscillators, counters, convolution and sums, each choice null-tested at -140 dBFS" << std::endl;
+                precisiontest::tests (engine);
+            }
+            if (all || only.contains ("190"))
+            {
+                std::cout << "[190] The loading image: the art, every word where the design puts it, the azure display's steps, ready and a click make it go, never for the robots" << std::endl;
+                splashtest::tests();
+            }
+            if (all || only.contains ("191"))
+            {
+                std::cout << "[191] Lapidary, the microphone simulator: each model within tolerance of its published curve, proximity and angle as the physics says, THD from the published maximum SPL, aliasing, latency, 64-bit, the null" << std::endl;
+                lapidarytest::tests();
+            }
+            if (all || only.contains ("192"))
+            {
+                std::cout << "[192] Record one track into another: the session's tracks in the input menu from Pre FX, Post FX and Post Mixer, each recorded sample for sample and in time; no loops" << std::endl;
+                recordfromtest::tests (engine, dir);
+            }
+            if (all || only.contains ("193"))
+            {
+                std::cout << "[193] 64-bit audio through the whole engine: clips, plug-ins, sends, buses and the mix bus; 32-bit only at the device and a 32-bit file" << std::endl;
+                engine64test::tests (engine, dir);
+            }
+            if (all || only.contains ("194"))
+            {
+                std::cout << "[194] Propylaea, the microphone preamps: each model held to its published figures (gain law, response, distortion, clip point, input noise), aliasing, latency, the Reference null, 64-bit, the audio thread" << std::endl;
+                preampstest::tests();
+            }
+            if (all || only.contains ("195"))
+            {
+                std::cout << "[195] Record starts at the cursor: stopped, the take begins where the cursor was put; with pre-roll, Loop, Punch and a count-in" << std::endl;
+                recordstarttest::tests (engine, dir);
+            }
+            if (all || only.contains ("196"))
+            {
+                std::cout << "[196] One bypass per plug-in: the console and the effect's window share one switch, one undo step, kept with the session, older sessions moved onto it" << std::endl;
+                bypasstest::tests (engine, dir);
+            }
+            if (all || only.contains ("198"))
+            {
+                std::cout << "[198] Lapidary: what the window dims changes nothing, what it leaves lit changes the sound" << std::endl;
+                lapidarydimtest::tests();
+            }
+            if (all || only.contains ("199"))
+            {
+                std::cout << "[199] Every control of every Tonkori processor, moved while the sound plays: finite, and no overshoot past the settled levels" << std::endl;
+                everycontroltest::tests();
+            }
+            if (all || only.contains ("200"))
+            {
+                std::cout << "[200] File dialogs start in the open session's folder; an export takes the session's name as it is now, and the name typed for it" << std::endl;
+                dialogfolderstest::tests (dir);
+            }
+            if (all || only.contains ("220"))
+            {
+                std::cout << "[220] Consolidate over a time selection: every clip under it on every track it covers, cut at its edges, sounding the same; one Undo" << std::endl;
+                consolidaterangetest::tests (engine, dir);
+            }
+            if (all || only.contains ("221"))
+            {
+                std::cout << "[221] Deleting a take lane always works: the lanes close up, the comp's take follows, 50 deletes land, each one Undo" << std::endl;
+                takelanedeletetest::tests (engine, dir);
+            }
+            if (all || only.contains ("209"))
+            {
+                std::cout << "[209] Window > Power: a click on Freeze is kept while the tracks change places" << std::endl;
+                powerwindowtest::tests (engine, dir);
+            }
+            if (all || only.contains ("208"))
+            {
+                std::cout << "[208] Help > User's Manual: one file, whole, that needs no connection; found in the app" << std::endl;
+                manualtest::tests (dir);
+            }
+            if (all || only.contains ("223"))
+            {
+                std::cout << "[223] Undo: a session keeps 200 steps (the engine's default is 30), the oldest kept whole" << std::endl;
+                undodepthtest::tests (engine, dir);
+            }
+            if (all || only.contains ("224"))
+            {
+                std::cout << "[224] Reset: every processor, after the engine's reset (as before every export), plays as one just prepared, bit for bit" << std::endl;
+                resettest::tests();
+                resettest::exportTests (engine, dir);
+            }
+            if (all || only.contains ("225"))
+            {
+                std::cout << "[225] Import: a clip follows the session's tempo only when its file says it is a loop (an explicit bpm in its name, or its own loop data)" << std::endl;
+                importtempotest::tests (engine, dir);
+            }
+            if (all || only.contains ("226"))
+            {
+                std::cout << "[226] Meter taps: never freed while the audio thread is inside one" << std::endl;
+                taphandovertest::tests (engine);
+            }
+            if (all || only.contains ("227"))
+            {
+                std::cout << "[227] Progress windows: a job's progress reaches its window on the message thread only" << std::endl;
+                progressrelaytest::tests();
+            }
+            if (all || only.contains ("222"))
+            {
+                std::cout << "[222] A clip stays drawn while it is trimmed: a stretched clip's new proxy is shown only when ready, the last ready waveform held until then" << std::endl;
+                thumbholdtest::tests (engine, dir);
+            }
+            if (all || only.contains ("207"))
+            {
+                std::cout << "[207] What the manual's pictures found: whole names, words that can be read in every scheme, buttons beside each other, whole numbers, tooltips in every window" << std::endl;
+                displaytest::tests (engine, dir);
+            }
+            if (all || only.contains ("206"))
+            {
+                std::cout << "[206] Recording over a clip replaces it on the main lane as the stop returns; the clip is kept whole on a take lane; saved; Undo" << std::endl;
+                recordovertest::tests (engine, dir);
+            }
+            if (all || only.contains ("197"))
+            {
+                std::cout << "[197] Propylaea held to what the hands do: Rupert's high-pass, no spike or click from any switch, step or knob, Saul's pad, dimmed means dead, noise heard, at random under the rails" << std::endl;
+                preampsolidtest::tests();
+            }
+            if (all || only.contains ("140"))
+            {
+                std::cout << "[140] Kelvin (now Triple Point): 64-bit throughout, transparent from 273.15 to 293.15 K, 0 K holds, echo at the speed of sound, noise with T, no allocation" << std::endl;
+                kelvintest::tests();
+            }
+            if (all || only.contains ("201"))
+            {
+                std::cout << "[201] The 128-track stress session: its shape (tracks, buses, groups, clips, inserts, sends, automation, markers), it plays, it saves and opens again the same" << std::endl;
+                stresstest::tests (engine, dir);
+                speedquiet::leavesTheMessageThreadFree ("201", engine);
+            }
+            if (all || only.contains ("202"))
+            {
+                std::cout << "[202] Speed: a release more than 15 % slower than the kept baseline fails (render and open the stress session, each the quickest of seven rounds, against a reference)" << std::endl;
+                speedtest::tests (engine, dir);
+                speedquiet::leavesTheMessageThreadFree ("202", engine);
+            }
+            if (all || only.contains ("203"))
+            {
+                std::cout << "[203] Performance display: the audio blocks against their deadline, the display's refreshes and stalls (made-up windows and clock)" << std::endl;
+                perfwatchtest::tests();
+                speedquiet::leavesTheMessageThreadFree ("203", engine);
+            }
+            if (all || only.contains ("204"))
+            {
+                std::cout << "[204] Benchmark: its paragraph names every figure, the runs are kept, the offline part makes, opens and renders the stress session" << std::endl;
+                benchtest::tests (engine, dir);
+                speedquiet::leavesTheMessageThreadFree ("204", engine);
+            }
+            if (all || only.contains ("205"))
+            {
+                std::cout << "[205] Playing is no edit: automated faders and pans following their curves leave Save greyed; a fader moved by hand does not" << std::endl;
+                playsavetest::tests (engine, dir);
+                speedquiet::leavesTheMessageThreadFree ("205", engine);
+            }
+            if (all || only.contains ("141"))
+            {
+                std::cout << "[141] Triple Point (was Kelvin): the names, the full title, the emblem, 273.16 K marked and transparent, a session saved as Kelvin, search" << std::endl;
+                triplepointtest::tests();
+                triplepointtest::sessionTests (engine, dir);
+            }
+            if (all || only.contains ("142"))
+            {
+                std::cout << "[142] Parhelion (was Halo): the name, a session saved with Halo, the plug-in list, search, the old preset and chain names" << std::endl;
+                parheliontest::tests (engine, dir);
+            }
+            if (all || only.contains ("143"))
+            {
+                std::cout << "[143] Trademarks: the owner constant, About Tonkori DAW, the bundle's copyright, TM only where it belongs, Tonkori Triple Point outside the app, docs/TRADEMARKS.md" << std::endl;
+                trademarktest::tests();
+            }
+            if (all || only.contains ("144"))
+            {
+                std::cout << "[144] Dry/Wet on every effect: 100% the effect bit for bit, 0% the input exactly past its latency, the blend in phase, automated and saved" << std::endl;
+                drywettest::tests (engine, dir);
+            }
+            // Build 67, the mixer that reads at a glance
+            for (int g = 170; g <= 178; ++g)
+                if (all || only.contains (juce::String (g)))
+                {
+                    std::cout << "[" << g << "] " << deskreadtest::title (g) << std::endl;
+                    deskreadtest::tests (engine, dir, g);
+                }
+            if (all || only.contains ("150"))
+            {
+                std::cout << "[150] Tonkori Miniatures, the family: the six effects and the instruments: 64-bit, the serial (kept, Recast and Undo, Exact), hands and their automation, safe, Mix at zero (effects), the face" << std::endl;
+                minitest::tests (engine, dir);
+            }
+            if (all || only.contains ("169"))
+            {
+                std::cout << "[169] Springtide's Tension turned (or Exact switched) while the tank rings: no click, no level of its own; at a steady tension what it was, to under -140 dBFS" << std::endl;
+                springtidetensiontest::tests();
+            }
+            for (int g = 151; g <= 156; ++g)
+                if (all || only.contains (juce::String (g)))
+                {
+                    static const char* names[] { "Earthshine", "Permeance", "Springtide", "Escapement", "Noctiluca", "Palimpsest" };
+                    std::cout << "[" << g << "] Miniature: " << names[g - 151] << ", its figures and its presets measured" << std::endl;
+                    minieffects::tests (g, engine, dir);
+                }
+            if (all || only.contains ("157"))
+            {
+                std::cout << "[157] The instrument path: notes at their samples, A4 at 440 Hz, sustain, bend, all notes and sound off, a stolen voice without a click, MIDI holding a Miniature's hand, the console after an instrument" << std::endl;
+                instrumentpathtest::tests (engine, dir);
+            }
+            if (all || only.contains ("158"))
+            {
+                std::cout << "[158] Quintile: an instrument of the family, in tune within 1 cent, a middle pluck without even harmonics, open strings in sympathy, Decay as stated, the presets, a note through the engine at its sample" << std::endl;
+                quintiletest::tests (engine, dir);
+            }
+            if (all || only.contains ("159"))
+            {
+                std::cout << "[159] Nodaline: every shape's modes at their ratios, a strike on a node, decay by Material, the presets, a strike at its sample, a bowed note" << std::endl;
+                nodalinetest::tests (engine, dir);
+            }
+            if (all || only.contains ("160"))
+            {
+                std::cout << "[160] Drumlin: the membrane's modes, a harder hit starting higher as stated, louder never quieter, the presets, the notes and the face" << std::endl;
+                drumlintest::tests (engine, dir);
+            }
+            if (all || only.contains ("161"))
+            {
+                std::cout << "[161] Levanter: a straight bore's odd harmonics, a cone's all, in tune over three octaves, silence under the threshold, legato, the Breath hand" << std::endl;
+                levantertest::tests (engine, dir);
+            }
+            if (all || only.contains ("162"))
+            {
+                std::cout << "[162] Cantoria: the bass's and soprano's formants, every singer in range, the least movement from chord to chord, the presets" << std::endl;
+                cantoriatest::tests (engine, dir);
+            }
+            if (all || only.contains ("163"))
+            {
+                std::cout << "[163] Volery: Pull at full gathers every tone within 2 cents in 2 s; one tone to 64 within 1 dB; the presets" << std::endl;
+                volerytest::tests (engine, dir);
+            }
+            if (all || only.contains ("164"))
+            {
+                std::cout << "[164] Ephemeris: every note within a sample of its crossing, Kepler's quarter-turns, the serial, Hold, the presets, in the engine before Quintile" << std::endl;
+                ephemeristest::tests (engine, dir);
+            }
+            if (all || only.contains ("166"))
+            {
+                std::cout << "[166] A fader keeps what you set: a session plays automation back and writes none until a mode is chosen" << std::endl;
+                faderkeepstest::tests (engine, dir);
+            }
+            if (all || only.contains ("167"))
+            {
+                std::cout << "[167] What must wait for a job behind its progress window does (a session opened during an export)" << std::endl;
+                jobwaittest::tests();
+            }
+            if (all || only.contains ("168"))
+            {
+                std::cout << "[168] Each robot starts from the settings the first robot found: the app's own put back, the engine's left alone" << std::endl;
+                robotsettingstest::tests (dir);
+            }
+            if (all || only.contains ("165"))
+            {
+                std::cout << "[165] Freeze never refuses because of routing: sends, headphone mixes, racks and bus outputs stay live; one undo step each way" << std::endl;
+                freezeroutingtest::tests (engine, dir);
+            }
+            if (all || only.contains ("210"))
+            {
+                std::cout << "[210] Claude's reach: presets, automation, routing, fades, freeze, tempo, markers, one track measured; a short overview at scale; Opus 5.5 by default" << std::endl;
+                aireach::tests (engine, dir);
+            }
+            if (all || only.contains ("211"))
+            {
+                std::cout << "[211] Claude, answers you can follow and trust: streaming, waiting when busy, prompt caching, one Undo per plan, the cost and the US$5 daily cap" << std::endl;
+                aifollow::tests (engine, dir);
+            }
+            if (all || only.contains ("212"))
+            {
+                std::cout << "[212] Claude where you work: the conversation kept beside the session, carried by Save As, never the key; Ask Claude about a track, a clip, a plug-in or the selection" << std::endl;
+                aiwhere::tests (engine, dir);
+            }
+            if (all || only.contains ("213"))
+            {
+                std::cout << "[213] Claude by voice: hold Talk, speak, let go; heard on this Mac by Whisper, only the words leave and only in Advise or Act" << std::endl;
+                aivoice::tests (dir);
+            }
+            if (only.contains ("214")) llmHelperGroup();             // (the full run does it first: see there)
+            if (all || only.contains ("215"))
+            {
+                std::cout << "[215] Tonkori LLM answers in Local: any subject, marked when from memory; the folder and the models, a slow drive, the copy, the memory; the session first; Check This Mac" << std::endl;
+                llmtest::localTests (dir);
+                llmtest::appTests (dir);
+            }
+            if (all || only.contains ("217"))
+            {
+                std::cout << "[217] Tonkori LLM acts: a plan first always, one Undo; a call that does not fit is handed back once; eight steps at most; its instructions read once" << std::endl;
+                llmtest::actTests (dir);
+                llmtest::actEngineTests (dir);
+                llmtest::actAppTests (engine, dir);
+            }
+            if (all || only.contains ("218"))
+            {
+                std::cout << "[218] The exam and the upgrades: the paper, the marking, a scripted model that passes and one that fails, two side by side; a newer model beside the old, Go Back" << std::endl;
+                llmtest::examTests (dir);
+                llmtest::upgradeTests (dir);
+                llmtest::examAppTests (engine, dir);
+            }
+            if (all || only.contains ("219"))
+            {
+                std::cout << "[219] Tonkori LLM's library: the reader, the shelves, the owner's own books, the manuals, the notebook, an answer that looks first, its window" << std::endl;
+                librarytest::tests (dir);
+                librarytest::appTests (dir);
+            }
+            if (all || only.contains ("216"))
+            {
+                std::cout << "[216] Unplugged: one gate for every connection that leaves the Mac, the switch, downloads that resume" << std::endl;
+                gatetest::tests (dir);
+                gatetest::appTests (dir);
             }
         };
         if (! only.isEmpty())
@@ -1085,6 +1634,10 @@ int main (int argc, char* argv[])
             std::cout << (failures == 0 ? "ALL PASS" : juce::String (failures) + " FAILURE(S)") << std::endl;
             return failures == 0 ? 0 : 1;
         }
+
+        // First, while this process is small. By the end the self-test holds nearly 7 GB of the build Mac's 8, and a language
+        // model beside that is a case the app itself declines: the engine took nine times as long there, and went silent.
+        llmHelperGroup();
 
         std::cout << "[1] Null tests (render through track + master at unity)" << std::endl;
         nullTest (engine, dir, 96000.0, 32);

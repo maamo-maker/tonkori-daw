@@ -64,7 +64,7 @@ namespace tonkori::fx::ui
             attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.apvts, paramId, slider);
             if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (param))
                 slider.setDoubleClickReturnValue (true, rp->convertFrom0to1 (rp->getDefaultValue()));
-            slider.onValueChange = [this] { refresh(); };
+            slider.onValueChange = [this] { clampToLimits(); refresh(); };
             addAndMakeVisible (slider);
 
             name.setText (label, juce::dontSendNotification);
@@ -72,8 +72,10 @@ namespace tonkori::fx::ui
             name.setFont (font (11.0f));
             name.setColour (juce::Label::textColourId, col::textDim);
             name.setInterceptsMouseClicks (false, false);
+            name.setBorderSize ({ 0, 1, 0, 1 });
             addAndMakeVisible (name);
 
+            value.setBorderSize ({ 0, 1, 0, 1 });
             value.setJustificationType (juce::Justification::centred);
             value.setFont (mono (11.0f));
             value.setColour (juce::Label::textColourId, col::text);
@@ -97,6 +99,24 @@ namespace tonkori::fx::ui
             if (param != nullptr) value.setText (param->getCurrentValueAsText(), juce::dontSendNotification);
         }
 
+        /** The width its name and its widest value take. */
+        float wordsWidth() const
+        {
+            float w = juce::GlyphArrangement::getStringWidth (name.getFont(), name.getText());
+            if (param != nullptr)
+                for (float v : { 0.0f, 0.25f, 0.5f, 0.75f, 1.0f, param->getDefaultValue() })
+                    w = juce::jmax (w, juce::GlyphArrangement::getStringWidth (value.getFont(), param->getText (v, 40)));
+            return w + 4.0f;
+        }
+
+        /** Build 71: the part of the parameter's range this knob may reach now (a preamp model's gain range, say).
+            A drag or a typed value past it stops at its end. An empty range lifts the limit. */
+        void setLimits (juce::Range<double> r)
+        {
+            limits = r;
+            clampToLimits();
+        }
+
         void resized() override
         {
             auto r = getLocalBounds();
@@ -108,9 +128,17 @@ namespace tonkori::fx::ui
         tonkori::ui::FineSlider slider;
 
     private:
+        void clampToLimits()
+        {
+            if (limits.isEmpty()) return;
+            const double v = slider.getValue(), k = limits.clipValue (v);
+            if (k != v) slider.setValue (k, juce::sendNotificationSync);
+        }
+
         juce::AudioProcessorParameter* param;
         juce::Colour colour;
         juce::Label name, value;
+        juce::Range<double> limits;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
         std::unique_ptr<ParamWatch> watch;
     };
@@ -234,6 +262,70 @@ namespace tonkori::fx::ui
 
     /** Lays out a section: a toggle labelled "On" goes to the title row (right), knobs and the
         other controls share the content width (choices get 1.6 cells). */
+    /** The width a control's words need. */
+    inline float cellNeeds (juce::Component* x)
+    {
+        if (auto* k = dynamic_cast<Knob*> (x)) return juce::jmax (44.0f, k->wordsWidth());
+        if (auto* b = dynamic_cast<juce::TextButton*> (x)) return 24.0f + juce::GlyphArrangement::getStringWidth (font (12.0f), b->getButtonText());
+        if (auto* m = dynamic_cast<juce::ComboBox*> (x))
+        {
+            float w = 0.0f;
+            for (int i = 0; i < m->getNumItems(); ++i) w = juce::jmax (w, juce::GlyphArrangement::getStringWidth (font (12.5f), m->getItemText (i)));
+            return juce::jlimit (60.0f, 150.0f, w + 42.0f);
+        }
+        return 50.0f;
+    }
+
+    /** How a row's controls are drawn: a list's and a button's share of the width beside a knob's 1, and their sizes. */
+    struct CellStyle
+    {
+        float list = 2.0f, button = 1.0f;
+        int knobW = 74, knobH = 84, height = 22, gap = 6, widestButton = 10000;
+    };
+
+    /** A row of controls: even widths (a list takes two). Where that would cut a control's words, two rows if there is
+        height for them, else each its width in proportion to its words. */
+    inline void layoutCells (juce::Rectangle<int> c, const std::vector<juce::Component*>& cells, const CellStyle& style = {})
+    {
+        const size_t n = cells.size();
+        std::vector<float> even, needs;
+        float totalEven = 0.0f, totalNeeds = 0.0f;
+        for (auto* x : cells)
+        {
+            even.push_back (dynamic_cast<juce::ComboBox*> (x) != nullptr ? style.list : dynamic_cast<juce::TextButton*> (x) != nullptr ? style.button : 1.0f); totalEven += even.back();
+            needs.push_back (cellNeeds (x)); totalNeeds += needs.back();
+        }
+        const float width = (float) c.getWidth();
+        bool tight = false;
+        for (size_t i = 0; i < n; ++i) tight = tight || even[i] * width / totalEven < needs[i] * 0.92f;
+        if (tight && totalNeeds * 0.92f > width && n > 1 && c.getHeight() >= 160)
+        {
+            // where the two rows come out most alike
+            size_t cut = 1; float best = 1.0e9f, first = 0.0f;
+            for (size_t i = 1; i < n; ++i) { first += needs[i - 1]; const float worst = juce::jmax (first, totalNeeds - first); if (worst < best) { best = worst; cut = i; } }
+            const int half = juce::jmin (c.getHeight() / 2, style.knobH + 12);
+            c = c.withSizeKeepingCentre (c.getWidth(), half * 2);
+            layoutCells (c.removeFromTop (half), { cells.begin(), cells.begin() + (std::ptrdiff_t) cut }, style);
+            layoutCells (c, { cells.begin() + (std::ptrdiff_t) cut, cells.end() }, style);
+            return;
+        }
+        const auto& share = tight ? needs : even;
+        const float total = tight ? totalNeeds : totalEven;
+        float at = (float) c.getX();
+        for (size_t i = 0; i < n; ++i)
+        {
+            const float next = at + width * share[i] / total;
+            const auto cell = juce::Rectangle<int>::leftTopRightBottom (juce::roundToInt (at), c.getY(), juce::roundToInt (next), c.getBottom());
+            at = next;
+            if (dynamic_cast<juce::ComboBox*> (cells[i]) != nullptr)
+                cells[i]->setBounds (cell.withSizeKeepingCentre (cell.getWidth() - style.gap, style.height));
+            else if (dynamic_cast<juce::TextButton*> (cells[i]) != nullptr)
+                cells[i]->setBounds (cell.withSizeKeepingCentre (juce::jmin (cell.getWidth() - style.gap, juce::jmax (style.widestButton, juce::roundToInt (needs[i]))), style.height));
+            else
+                cells[i]->setBounds (cell.withSizeKeepingCentre (juce::jmin (cell.getWidth(), juce::jmax (style.knobW, juce::roundToInt (needs[i]))), juce::jmin (cell.getHeight(), style.knobH)));
+        }
+    }
+
     inline void layoutSection (Section& s, juce::Rectangle<int> area, const std::vector<juce::Component*>& items)
     {
         s.setBounds (area);
@@ -249,19 +341,7 @@ namespace tonkori::fx::ui
             cells.push_back (x);
         }
         if (cells.empty()) return;
-        auto weight = [] (juce::Component* x) { return dynamic_cast<juce::ComboBox*> (x) != nullptr ? 2.0f : 1.0f; };
-        float total = 0;
-        for (auto* x : cells) total += weight (x);
-        const float unitW = (float) c.getWidth() / total;
-        for (auto* x : cells)
-        {
-            const int w = juce::roundToInt (unitW * weight (x));
-            auto cell = c.removeFromLeft (w);
-            if (dynamic_cast<juce::ComboBox*> (x) != nullptr || dynamic_cast<juce::TextButton*> (x) != nullptr)
-                x->setBounds (cell.reduced (3, 0).withSizeKeepingCentre (cell.getWidth() - 6, 22));
-            else
-                x->setBounds (cell.withSizeKeepingCentre (juce::jmin (w, 74), juce::jmin (cell.getHeight(), 84)));
-        }
+        layoutCells (c, cells);
     }
 
     /** Lays components out in a row of equal cells. */
@@ -336,10 +416,23 @@ namespace tonkori::fx::ui
             subtitle.setText (p.info.blurb, juce::dontSendNotification);
             subtitle.setFont (font (11.0f));
             subtitle.setColour (juce::Label::textColourId, col::textFaint);
+            subtitle.setMinimumHorizontalScale (0.92f);         // words that do not fit end in dots, never squeezed; the tooltip has them all
+            subtitle.setTooltip (p.info.blurb);
+            title.setTooltip (p.info.blurb);
+            if (p.info.titleTail.isNotEmpty())
+            {
+                // a long name: its tail under the name, one size down; the description moves to the tooltip
+                subtitle.setText (p.info.titleTail, juce::dontSendNotification);
+                subtitle.setFont (font (13.0f));
+                subtitle.setColour (juce::Label::textColourId, col::textDim);
+            }
             addAndMakeVisible (subtitle);
 
             addAndMakeVisible (bypass);
             bypass.setTooltip ("Bypass (stays in circuit, latency kept)");
+            // switched out at the console (resting off the graph): Bypass shows on, and a click brings the effect in
+            // through the console's own switch, one undo step (tonkori::bypass; Build 71)
+            bypass.onClick = [this] { if (restingShown && proc.bringIn != nullptr) proc.bringIn(); refreshBypass(); };
             if (p.info.hasInOut)
             {
                 for (auto* c : { (juce::Component*) &inOn, (juce::Component*) &outOn, (juce::Component*) &inKnob, (juce::Component*) &outKnob })
@@ -363,8 +456,18 @@ namespace tonkori::fx::ui
             }
 
             presets.setButtonText ("Presets");
+            presets.setComponentID ("fx.presets");
             presets.onClick = [this] { showPresetMenu(); };
             addAndMakeVisible (presets);
+            prevPreset.setTooltip ("The previous preset");
+            nextPreset.setTooltip ("The next preset");
+            prevPreset.setComponentID ("fx.presetPrev");
+            nextPreset.setComponentID ("fx.presetNext");
+            prevPreset.onClick = [this] { proc.stepPreset (-1); refreshPresetLabel(); };
+            nextPreset.onClick = [this] { proc.stepPreset (+1); refreshPresetLabel(); };
+            addAndMakeVisible (prevPreset);
+            addAndMakeVisible (nextPreset);
+            refreshPresetLabel();
             reset.setButtonText ("Reset");
             reset.setTooltip ("Every control back to its default");
             reset.onClick = [this] { proc.resetToDefaults(); };
@@ -400,7 +503,13 @@ namespace tonkori::fx::ui
             const auto mark = juce::Rectangle<float> (12.0f, 9.0f, markWidth - 8.0f, (float) headerHeight - 18.0f);
             tonkori::ui::drawPluginMark (g, mark.transformedBy (juce::AffineTransform::scale (scale)), col::text.withAlpha (0.82f),
                                          tonkori::ui::relief::on() ? tonkori::ui::relief::amount() : 0.0f);
+            // the processor's own emblem, if it has one, before its name
+            if (proc.info.emblem != nullptr && ! emblemBox.isEmpty())
+                proc.info.emblem (g, emblemBox.transformedBy (juce::AffineTransform::scale (scale)), col::text);
         }
+
+        /** Where the emblem is drawn, before the name (unscaled; empty for a processor without one). */
+        juce::Rectangle<float> emblemArea() const { return emblemBox; }
 
         static constexpr float markWidth = 48.0f;
 
@@ -414,16 +523,34 @@ namespace tonkori::fx::ui
             auto line1 = top.removeFromTop (26);
             auto line2 = top.withTrimmedTop (4);
 
-            // line 1: buttons from the right, the title takes what is left
+            // line 1: buttons from the right. The name keeps the width it needs: in a narrow window the five slots go down
+            // to line 2, then the preset button gives some of its width
+            const int nameNeeds = (proc.info.emblem != nullptr ? 23 : 0) + title.getBorderSize().getLeftAndRight() + 2
+                                      + (int) std::ceil (juce::GlyphArrangement::getStringWidth (title.getFont(), title.getText()));
+            const int slotsWide = 5 * 24 + 4 * 2, others = 52 + 4 + 54 + 4 + 20 + 20 + 8 + 72 + 6 + 64 + 8;
+            int presetWide = 132;
+            const bool slotsBelow = line1.getWidth() - others - presetWide - slotsWide - 8 < nameNeeds;
+            const bool channelsBelow = slotsBelow && line1.getWidth() - others - 92 < nameNeeds;      // the longest name: Channels goes down with them
+            if (slotsBelow) presetWide = juce::jlimit (92, 132, line1.getWidth() - (channelsBelow ? others - 78 : others) - nameNeeds);
             auto right = line1;
             layoutAt (scaleButton, right.removeFromRight (52)); right.removeFromRight (4);
             layoutAt (reset, right.removeFromRight (54)); right.removeFromRight (4);
-            layoutAt (presets, right.removeFromRight (70)); right.removeFromRight (8);
-            for (int i = 4; i >= 0; --i) { layoutAt (*slots[i], right.removeFromRight (24)); right.removeFromRight (2); }
-            right.removeFromRight (6);
-            layoutAt (channels, right.removeFromRight (72)); right.removeFromRight (6);
+            layoutAt (nextPreset, right.removeFromRight (20));
+            layoutAt (presets, right.removeFromRight (presetWide));
+            layoutAt (prevPreset, right.removeFromRight (20)); right.removeFromRight (8);
+            auto layoutSlots = [&] (juce::Rectangle<int> s) { for (int i = 4; i >= 0; --i) { layoutAt (*slots[i], s.removeFromRight (24)); s.removeFromRight (2); } };
+            if (! slotsBelow) { layoutSlots (right.removeFromRight (slotsWide)); right.removeFromRight (8); }
+            if (! channelsBelow) { layoutAt (channels, right.removeFromRight (72)); right.removeFromRight (6); }
             layoutAt (bypass, right.removeFromRight (64)); right.removeFromRight (8);
-            layoutAt (title, right);
+            // an emblem goes before the name, centred on its line; the name (and a tail beneath it) move right by its width
+            int nameIndent = 0;
+            emblemBox = {};
+            if (proc.info.emblem != nullptr)
+            {
+                emblemBox = juce::Rectangle<float> (18.0f, 18.0f).withCentre ({ (float) right.getX() + 4.0f + 9.0f, (float) line1.getCentreY() });
+                nameIndent = 23;
+            }
+            layoutAt (title, right.withTrimmedLeft (nameIndent));
 
             // line 2: input / output gain on the right, the description on the left
             auto r2 = line2;
@@ -435,7 +562,9 @@ namespace tonkori::fx::ui
                 layoutAt (inKnob, r2.removeFromRight (gw)); r2.removeFromRight (4);
                 layoutAt (inOn, r2.removeFromRight (42).reduced (0, 2)); r2.removeFromRight (10);
             }
-            layoutAt (subtitle, r2);
+            if (slotsBelow) { layoutSlots (r2.removeFromRight (slotsWide)); r2.removeFromRight (10); }
+            if (channelsBelow) { layoutAt (channels, r2.removeFromRight (72)); r2.removeFromRight (10); }
+            layoutAt (subtitle, r2.withTrimmedLeft (nameIndent));
 
             layoutAt (*panel, juce::Rectangle<int> (0, headerHeight, W, proc.info.height));
         }
@@ -443,6 +572,7 @@ namespace tonkori::fx::ui
     private:
         Processor& proc;
         juce::Label title, subtitle;
+        juce::Rectangle<float> emblemBox;
         Toggle bypass, inOn, outOn;
         struct InlineGain : public juce::Component
         {
@@ -467,6 +597,7 @@ namespace tonkori::fx::ui
         InlineGain inKnob, outKnob;
         juce::OwnedArray<juce::TextButton> slots;
         juce::TextButton presets, reset, channels, scaleButton;
+        juce::TextButton prevPreset { "<" }, nextPreset { ">" };
         std::unique_ptr<juce::Component> panel;
         float scale = 1.0f;
 
@@ -500,7 +631,30 @@ namespace tonkori::fx::ui
                 slots[i]->setColour (juce::TextButton::buttonColourId, proc.quickSlotUsed (i) ? col::accent.withAlpha (0.35f) : col::panelHi);
         }
 
-        void timerCallback() override { refreshSlots(); }
+        void timerCallback() override { refreshSlots(); refreshPresetLabel(); refreshBypass(); }
+
+        /** The host's rest shown on the Bypass button (its own parameter shows itself). */
+        void refreshBypass()
+        {
+            const bool resting = proc.hostResting != nullptr && proc.hostResting();
+            if (resting != restingShown || (resting && ! bypass.getToggleState()))
+            {
+                restingShown = resting;
+                if (! bypass.isMouseButtonDown()) bypass.setToggleState (proc.bypassShown(), juce::dontSendNotification);
+            }
+        }
+        bool restingShown = false;
+
+        /** The preset button names the preset loaded, with "*" once a setting has moved from it. */
+        void refreshPresetLabel()
+        {
+            const auto name = proc.currentPresetName();
+            const auto text = name.isEmpty() ? juce::String ("Presets") : name + (proc.currentPresetModified() ? " *" : "");
+            if (presets.getButtonText() != text) presets.setButtonText (text);
+            juce::String tip;
+            for (auto& pr : proc.factoryPresets()) if (pr.name == name) { tip = pr.description; break; }
+            presets.setTooltip (name.isEmpty() ? juce::String ("Factory presets and yours") : name + (tip.isNotEmpty() ? ": " + tip : juce::String()));
+        }
 
         void showScaleMenu()
         {
@@ -535,39 +689,183 @@ namespace tonkori::fx::ui
         void showPresetMenu()
         {
             juce::PopupMenu m;
+            const auto current = proc.currentPresetName();
+            m.addItem ("Find a Preset...", [this] { showPresetBrowser(); });
+            m.addSeparator();
             auto factory = proc.factoryPresets();
             if (! factory.empty())
             {
                 m.addSectionHeader ("Factory");
-                for (auto& pr : factory) m.addItem (pr.name, [this, pr] { proc.applyPreset (pr); });
+                juce::StringArray cats (presetCategories());
+                for (auto& pr : factory) if (! cats.contains (pr.category)) cats.add (pr.category);
+                for (auto& c : cats)
+                {
+                    juce::PopupMenu sub;
+                    for (auto& pr : factory)
+                        if (pr.category == c)
+                            sub.addItem (pr.name, true, pr.name == current, [this, pr] { proc.applyFactoryPreset (pr); refreshPresetLabel(); });
+                    if (sub.getNumItems() > 0) m.addSubMenu (c.isEmpty() ? juce::String ("Other") : c, sub);
+                }
             }
-            auto files = proc.userPresetFolder().findChildFiles (juce::File::findFiles, false, "*.tkpreset");
-            files.sort();
+            auto files = proc.userPresetFiles();
             if (! files.isEmpty())
             {
                 m.addSectionHeader ("Yours");
-                for (auto& f : files) m.addItem (f.getFileNameWithoutExtension(), [this, f] { proc.loadUserPreset (f); });
+                for (auto& f : files)
+                    m.addItem (f.getFileNameWithoutExtension(), true, f.getFileNameWithoutExtension() == current,
+                               [this, f] { proc.loadUserPreset (f); refreshPresetLabel(); });
             }
             m.addSeparator();
-            m.addItem ("Save preset...", [this]
+            m.addItem ("Save Preset As...", [this] { askToSave(); });
+            const auto mine = proc.userPresetFile (current);
+            const bool currentIsMine = current.isNotEmpty() && mine.existsAsFile();
+            m.addItem ("Rename This Preset...", currentIsMine, false, [this, mine] { askToRename (mine); });
+            m.addItem ("Delete This Preset", currentIsMine, false, [this, mine]
             {
-                auto* aw = new juce::AlertWindow ("Save preset", "Name for this setting of " + proc.info.name + ":", juce::MessageBoxIconType::NoIcon);
-                aw->addTextEditor ("name", "My preset");
-                aw->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
-                aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-                tonkori::ui::focusField (*aw, "name");
-                aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
-                {
-                    if (r == 1) proc.saveUserPreset (aw->getTextEditorContents ("name").trim());
-                }), true);
+                proc.deleteUserPreset (mine);
+                proc.apvts.state.removeProperty ("tkPresetName", nullptr);
+                refreshPresetLabel();
             });
-            m.addItem ("Show presets folder", [this]
+            m.addItem ("Show Presets Folder", [this]
             {
                 auto f = proc.userPresetFolder();
                 f.createDirectory();
                 f.revealToUser();
             });
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (presets));
+        }
+
+        void askToSave()
+        {
+            auto* aw = new juce::AlertWindow ("Save Preset As", "A name for this setting of " + proc.info.name + ", and a line about it:", juce::MessageBoxIconType::NoIcon);
+            aw->addTextEditor ("name", proc.currentPresetName().isNotEmpty() ? proc.currentPresetName() : juce::String ("My Preset"), "Name");
+            aw->addTextEditor ("description", {}, "What it does (optional)");
+            aw->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            tonkori::ui::focusField (*aw, "name");
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw] (int r)
+            {
+                if (r == 1) proc.saveUserPreset (aw->getTextEditorContents ("name").trim(), aw->getTextEditorContents ("description").trim());
+                refreshPresetLabel();
+            }), true);
+        }
+
+        void askToRename (juce::File f)
+        {
+            auto* aw = new juce::AlertWindow ("Rename Preset", "A new name for \"" + f.getFileNameWithoutExtension() + "\":", juce::MessageBoxIconType::NoIcon);
+            aw->addTextEditor ("name", f.getFileNameWithoutExtension());
+            aw->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            tonkori::ui::focusField (*aw, "name");
+            aw->enterModalState (true, juce::ModalCallbackFunction::create ([this, aw, f] (int r)
+            {
+                if (r == 1) proc.renameUserPreset (f, aw->getTextEditorContents ("name").trim());
+                refreshPresetLabel();
+            }), true);
+        }
+
+    public:
+        /** Find a Preset: every preset (factory and yours) by name, category, tag or description; choosing one loads it,
+            so the arrow keys audition them; Return or a double-click closes the list. */
+        class PresetBrowser : public juce::Component, private juce::ListBoxModel, private juce::TextEditor::Listener
+        {
+        public:
+            PresetBrowser (Processor& p, std::function<void()> changed) : proc (p), onChange (std::move (changed))
+            {
+                setComponentID ("fx.presetBrowser");
+                all = proc.allPresetEntries();
+                search.setTextToShowWhenEmpty ("Search " + juce::String ((int) all.size()) + " presets", juce::Colours::grey);
+                search.addListener (this);
+                addAndMakeVisible (search);
+                list.setModel (this);
+                list.setRowHeight (22);
+                addAndMakeVisible (list);
+                about.setJustificationType (juce::Justification::topLeft);
+                about.setMinimumHorizontalScale (1.0f);
+                addAndMakeVisible (about);
+                filter();
+                setSize (420, 420);
+            }
+            void resized() override
+            {
+                auto r = getLocalBounds().reduced (8);
+                search.setBounds (r.removeFromTop (26));
+                r.removeFromTop (6);
+                about.setBounds (r.removeFromBottom (54));
+                r.removeFromBottom (6);
+                list.setBounds (r);
+            }
+            void visibilityChanged() override { if (isShowing()) search.grabKeyboardFocus(); }
+            void setQuery (const juce::String& q) { search.setText (q, juce::dontSendNotification); filter(); }  // the editor's own change message is posted, not sent
+            int shownCount() const { return (int) shown.size(); }
+            void choose (int row) { list.selectRow (row); }
+
+        private:
+            Processor& proc;
+            std::function<void()> onChange;
+            std::vector<Processor::PresetEntry> all;
+            std::vector<int> shown;
+            juce::TextEditor search;
+            juce::ListBox list;
+            juce::Label about;
+
+            void filter()
+            {
+                shown.clear();
+                juce::StringArray words;
+                words.addTokens (search.getText().toLowerCase(), " ", "\"");
+                words.removeEmptyStrings();
+                for (int i = 0; i < (int) all.size(); ++i)
+                {
+                    const auto& e = all[(size_t) i];
+                    const auto hay = (e.name + " " + e.category + " " + e.description + " " + e.basis + " " + e.preset.tags.joinIntoString (" ")).toLowerCase();
+                    bool ok = true;
+                    for (auto& w : words) if (! hay.contains (w)) { ok = false; break; }
+                    if (ok) shown.push_back (i);
+                }
+                list.updateContent();
+                list.repaint();
+            }
+            void textEditorTextChanged (juce::TextEditor&) override { filter(); }
+            void textEditorReturnKeyPressed (juce::TextEditor&) override
+            {
+                if (! shown.empty()) { list.selectRow (juce::jmax (0, list.getSelectedRow())); close(); }
+            }
+            void textEditorEscapeKeyPressed (juce::TextEditor&) override { close(); }
+            int getNumRows() override { return (int) shown.size(); }
+            void paintListBoxItem (int row, juce::Graphics& g, int w, int h, bool selected) override
+            {
+                if (row < 0 || row >= (int) shown.size()) return;
+                const auto& e = all[(size_t) shown[(size_t) row]];
+                if (selected) g.fillAll (col::accent.withAlpha (0.35f));
+                g.setColour (col::text);
+                g.setFont (13.0f);
+                g.drawText (e.name, 6, 0, w - 140, h, juce::Justification::centredLeft, true);
+                g.setColour (col::text.withAlpha (0.55f));
+                g.setFont (11.0f);
+                g.drawText (e.factory ? e.category : juce::String ("Yours"), w - 134, 0, 128, h, juce::Justification::centredRight, true);
+            }
+            void selectedRowsChanged (int row) override
+            {
+                if (row < 0 || row >= (int) shown.size()) return;
+                const auto& e = all[(size_t) shown[(size_t) row]];
+                proc.loadEntry (e);
+                about.setText (e.description + (e.basis.isNotEmpty() && e.basis != "Tonkori's original set" ? "\nBasis: " + e.basis : juce::String()),
+                               juce::dontSendNotification);
+                if (onChange) onChange();
+            }
+            void listBoxItemDoubleClicked (int, const juce::MouseEvent&) override { close(); }
+            void close()
+            {
+                if (auto* box = findParentComponentOfClass<juce::CallOutBox>()) box->dismiss();
+            }
+        };
+
+        void showPresetBrowser()
+        {
+            juce::Component::SafePointer<Editor> safe (this);
+            auto b = std::make_unique<PresetBrowser> (proc, [safe] { if (safe != nullptr) safe->refreshPresetLabel(); });
+            juce::CallOutBox::launchAsynchronously (std::move (b), presets.getScreenBounds(), nullptr);
         }
     };
 
@@ -578,16 +876,17 @@ namespace tonkori::fx::ui
     public:
         static constexpr int order = 12, size = 1 << order;
 
-        void push (const juce::AudioBuffer<float>& b, int numChannels)
+        template<typename SampleType>   // a display: read from a 64-bit block or a 32-bit one
+        void push (const juce::AudioBuffer<SampleType>& b, int numChannels)
         {
             const int n = b.getNumSamples();
-            const float g = 1.0f / (float) juce::jmax (1, numChannels);
+            const double g = 1.0 / (double) juce::jmax (1, numChannels);
             int w = writePos.load (std::memory_order_relaxed);
             for (int i = 0; i < n; ++i)
             {
-                float s = 0;
-                for (int c = 0; c < numChannels; ++c) s += b.getSample (c, i);
-                ring[(size_t) w].store (s * g, std::memory_order_relaxed);
+                double s = 0;
+                for (int c = 0; c < numChannels; ++c) s += (double) b.getSample (c, i);
+                ring[(size_t) w].store ((float) (s * g), std::memory_order_relaxed);
                 w = (w + 1) & (size - 1);
             }
             writePos.store (w, std::memory_order_release);

@@ -1,0 +1,361 @@
+{
+  "plugin": "fx.flanger",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Jet Sweep",
+      "formerly": [
+        "Classic jet"
+      ],
+      "category": "Creative",
+      "description": "A slow, deep sweep with feedback: the classic jet.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 0.15,
+        "depth": 4,
+        "delay": 0.5,
+        "fb": 0.75,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Subtle Motion",
+      "formerly": [
+        "Subtle motion"
+      ],
+      "category": "Creative",
+      "description": "A slight, slow movement for width and life.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 0.3,
+        "depth": 1.5,
+        "delay": 2,
+        "fb": 0.2,
+        "mix": 35
+      }
+    },
+    {
+      "name": "Hollow Sweep",
+      "formerly": [
+        "Negative feedback"
+      ],
+      "category": "Creative",
+      "description": "Negative feedback for a hollow, nasal sweep.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 0.2,
+        "depth": 3,
+        "delay": 1,
+        "fb": -0.7,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Through Zero",
+      "formerly": [
+        "Through-zero tape"
+      ],
+      "category": "Creative",
+      "description": "Through-zero flanging, as two tape machines.",
+      "basis": "Through-zero tape flanging: the two copies cancel where they cross (Sound On Sound, 'Vintage Flanging').",
+      "tags": [],
+      "values": {
+        "tz": 1,
+        "rate": 0.1,
+        "depth": 2,
+        "delay": 2,
+        "fb": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Slow Jet 8 s",
+      "category": "Creative",
+      "description": "A very slow, deep jet: one sweep every eight seconds.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 0.125,
+        "depth": 5,
+        "delay": 0.7,
+        "fb": 0.8,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Bar Sweep Synced",
+      "category": "Creative",
+      "description": "One sweep a bar at the session tempo.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 13,
+        "depth": 3,
+        "fb": 0.6,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Half Note Sweep",
+      "category": "Creative",
+      "description": "One sweep each half note at the session tempo.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 11,
+        "depth": 2.5,
+        "fb": 0.5,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Quarter Note Wobble",
+      "category": "Creative",
+      "description": "A quick shallow sweep on each beat at the session tempo.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 9,
+        "depth": 1.0,
+        "fb": 0.3,
+        "mix": 45
+      }
+    },
+    {
+      "name": "Metallic Ring",
+      "category": "Creative",
+      "description": "A short delay with strong feedback: a ringing metallic sweep.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 0.4,
+        "depth": 0.8,
+        "delay": 0.3,
+        "fb": 0.9,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Nasal Hollow Fast",
+      "category": "Creative",
+      "description": "Negative feedback swept quickly: a nasal, vowel-like hollow.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 1.2,
+        "depth": 1.5,
+        "delay": 1,
+        "fb": -0.85,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Gentle Shimmer",
+      "category": "Guitars",
+      "description": "A light, slow shimmer on a clean guitar.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 0.5,
+        "depth": 0.6,
+        "delay": 3,
+        "fb": 0.1,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Guitar Classic Sweep",
+      "category": "Guitars",
+      "description": "A medium sweep with some feedback on an electric guitar.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 0.3,
+        "depth": 3,
+        "delay": 1.5,
+        "fb": 0.55,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Drum Bus Jet",
+      "category": "Drums",
+      "description": "A slow jet over the drums; set Mix lower to keep the punch.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 0.2,
+        "depth": 4,
+        "delay": 0.4,
+        "fb": 0.7,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Hi-Hat Swirl",
+      "category": "Drums",
+      "description": "A quicker, light swirl on hi-hats and overheads.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 0.8,
+        "depth": 1.2,
+        "delay": 0.5,
+        "fb": 0.4,
+        "mix": 45
+      }
+    },
+    {
+      "name": "Vocal Space Motion",
+      "category": "Vocals",
+      "description": "A slow, faint movement that keeps a held vocal note alive.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 0.25,
+        "depth": 0.8,
+        "delay": 2.5,
+        "fb": 0.15,
+        "mix": 25
+      }
+    },
+    {
+      "name": "Bass Flange Low Mix",
+      "category": "Bass",
+      "description": "A slow sweep mixed low so the bass keeps its weight.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 0.18,
+        "depth": 2,
+        "delay": 1.2,
+        "fb": 0.35,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Synth Pad Drift",
+      "category": "Keys & Synths",
+      "description": "A very slow triangle-shaped drift on a pad.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 0.1,
+        "depth": 3.5,
+        "delay": 2,
+        "fb": 0.4,
+        "mix": 45,
+        "wave": 1
+      }
+    },
+    {
+      "name": "Triangle Sweep",
+      "category": "Creative",
+      "description": "A triangle-shaped sweep: even speed up and down.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "wave": 1,
+        "rate": 0.35,
+        "depth": 3,
+        "delay": 0.8,
+        "fb": 0.6,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Wide Stereo Sweep",
+      "category": "Creative",
+      "description": "The two sides swept in opposite phase: the sweep moves across the stereo field.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "phase": 180,
+        "rate": 0.3,
+        "depth": 2.5,
+        "delay": 1,
+        "fb": 0.5,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Mono Sweep",
+      "category": "Creative",
+      "description": "Both sides swept together: the sweep stays in the middle and survives mono.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "phase": 0,
+        "rate": 0.3,
+        "depth": 2.5,
+        "delay": 1,
+        "fb": 0.5,
+        "mix": 50
+      }
+    },
+    {
+      "name": "Through Zero Fast",
+      "category": "Creative",
+      "description": "Through-zero flanging, quicker: the sweep cancels at the top of each pass.",
+      "basis": "Through-zero tape flanging: the two copies cancel where they cross (Sound On Sound, 'Vintage Flanging').",
+      "tags": [],
+      "values": {
+        "tz": 1,
+        "rate": 0.5,
+        "depth": 1.5,
+        "delay": 1.5,
+        "fb": 0,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Through Zero Feedback",
+      "category": "Creative",
+      "description": "Through-zero flanging with feedback: a sharper, ringing pass.",
+      "basis": "Through-zero tape flanging: the two copies cancel where they cross (Sound On Sound, 'Vintage Flanging').",
+      "tags": [],
+      "values": {
+        "tz": 1,
+        "rate": 0.15,
+        "depth": 3,
+        "delay": 3,
+        "fb": 0.5,
+        "mix": 100
+      }
+    },
+    {
+      "name": "Chorus-Like Flange",
+      "category": "Keys & Synths",
+      "description": "A longer delay with little feedback: closer to a chorus than a jet.",
+      "basis": "Toward the chorus range: a longer swept delay, little feedback (MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "delay": 8,
+        "depth": 3,
+        "rate": 0.6,
+        "fb": 0.1,
+        "mix": 40
+      }
+    },
+    {
+      "name": "Fast Warble",
+      "category": "Creative",
+      "description": "A quick, shallow warble at 3 Hz.",
+      "basis": "Flanging: a delay under about 10 ms swept against the dry signal (Premier Guitar, 'Get More Out of Your Flanger' (0.5-10 ms); MusicRadar, modulation effects guide (flanger up to 10 ms; chorus 20-50 ms)).",
+      "tags": [],
+      "values": {
+        "rate": 3,
+        "depth": 0.5,
+        "delay": 0.5,
+        "fb": 0.3,
+        "mix": 50
+      }
+    }
+  ]
+}

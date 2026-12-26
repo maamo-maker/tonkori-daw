@@ -1,0 +1,239 @@
+{
+  "plugin": "inst.levanter",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Clear Straight Reed",
+      "category": "Starting Points",
+      "description": "Speaks above 37 % Breath. A straight bore, a middling bite: the odd harmonics, hollow and clear.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "reed",
+        "straight"
+      ],
+      "values": {
+        "breath": 85,
+        "bite": 50,
+        "bore": 0,
+        "bell": 50,
+        "glide": 18,
+        "air": 25
+      }
+    },
+    {
+      "name": "Dark Wood Pipe",
+      "category": "Strings & Orchestral",
+      "description": "Speaks above 39 % Breath. A loose bite and a closed bell: low, soft, the upper harmonics gone.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "dark",
+        "soft"
+      ],
+      "values": {
+        "breath": 85,
+        "bite": 40,
+        "bore": 0,
+        "bell": 15,
+        "glide": 18,
+        "air": 20
+      }
+    },
+    {
+      "name": "Bright Cone",
+      "category": "Strings & Orchestral",
+      "description": "Speaks above 44 % Breath. A cone and an open bell: every harmonic, a reedy edge.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "cone",
+        "bright"
+      ],
+      "values": {
+        "breath": 88,
+        "bite": 50,
+        "bore": 100,
+        "bell": 85,
+        "glide": 18,
+        "air": 20
+      }
+    },
+    {
+      "name": "Soft Cone",
+      "category": "Strings & Orchestral",
+      "description": "Speaks above 45 % Breath. A cone with a darker bell, blown gently above where it speaks.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "cone",
+        "soft"
+      ],
+      "values": {
+        "breath": 72,
+        "bite": 45,
+        "bore": 100,
+        "bell": 25,
+        "glide": 25,
+        "air": 25
+      }
+    },
+    {
+      "name": "Halfway Bore",
+      "category": "Creative",
+      "description": "Speaks above 37 % Breath. Half straight, half cone: the even harmonics half back.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "bore",
+        "blend"
+      ],
+      "values": {
+        "breath": 85,
+        "bite": 50,
+        "bore": 50,
+        "bell": 50,
+        "glide": 18,
+        "air": 25
+      }
+    },
+    {
+      "name": "Tight Bite",
+      "category": "Creative",
+      "description": "Speaks above 30 % Breath. A firm lip on the reed: it speaks sooner and buzzes.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "tight",
+        "buzz"
+      ],
+      "values": {
+        "breath": 80,
+        "bite": 90,
+        "bore": 0,
+        "bell": 50,
+        "glide": 18,
+        "air": 20
+      }
+    },
+    {
+      "name": "Loose Bite",
+      "category": "Creative",
+      "description": "Speaks above 45 % Breath. A loose lip: it needs more breath before it speaks, then sings broadly.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "loose",
+        "wide"
+      ],
+      "values": {
+        "breath": 95,
+        "bite": 10,
+        "bore": 0,
+        "bell": 50,
+        "glide": 18,
+        "air": 25
+      }
+    },
+    {
+      "name": "Breathy Low Notes",
+      "category": "Creative",
+      "description": "Speaks above 37 % Breath. Blown only a little above where it speaks, with plenty of air.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "breathy",
+        "air"
+      ],
+      "values": {
+        "breath": 50,
+        "bite": 50,
+        "bore": 0,
+        "bell": 40,
+        "glide": 18,
+        "air": 80
+      }
+    },
+    {
+      "name": "Long Glides",
+      "category": "Creative",
+      "description": "Speaks above 36 % Breath. Notes held under each other slide a quarter second to the next.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "glide",
+        "legato"
+      ],
+      "values": {
+        "breath": 85,
+        "bite": 60,
+        "bore": 70,
+        "bell": 50,
+        "glide": 250,
+        "air": 25
+      }
+    },
+    {
+      "name": "No Glide",
+      "category": "Strings & Orchestral",
+      "description": "Speaks above 37 % Breath. Each new note at once, with no slide between held notes.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "legato"
+      ],
+      "values": {
+        "breath": 85,
+        "bite": 50,
+        "bore": 0,
+        "bell": 60,
+        "glide": 0,
+        "air": 20
+      }
+    },
+    {
+      "name": "Air Alone",
+      "category": "Creative",
+      "description": "Speaks above 38 % Breath. Breath under where the reed speaks: only the air through the pipe.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "air",
+        "noise"
+      ],
+      "values": {
+        "breath": 30,
+        "bite": 50,
+        "bore": 0,
+        "bell": 30,
+        "glide": 18,
+        "air": 100
+      }
+    },
+    {
+      "name": "Edge of the Reed",
+      "category": "Creative",
+      "description": "Speaks above 42 % Breath. Breath just over where it speaks: the tone grows in slowly.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "edge",
+        "slow"
+      ],
+      "values": {
+        "breath": 47,
+        "bite": 55,
+        "bore": 100,
+        "bell": 50,
+        "glide": 18,
+        "air": 40
+      }
+    },
+    {
+      "name": "Reed Bass",
+      "category": "Bass",
+      "description": "Speaks above 40 % Breath. A darker, mostly straight bore for the low notes.",
+      "basis": "A reed against a bore (after J. O. Smith's reed-bore model, ICMC 1986): a straight bore's odd harmonics, a cone's all; Tonkori's original set",
+      "tags": [
+        "bass",
+        "low"
+      ],
+      "values": {
+        "breath": 85,
+        "bite": 35,
+        "bore": 30,
+        "bell": 20,
+        "glide": 30,
+        "air": 20
+      }
+    }
+  ]
+}

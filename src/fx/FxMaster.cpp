@@ -52,6 +52,8 @@ namespace tonkori::fx
                 attCoef = dsp::coefFor (12.0, r);
             }
 
+            void resetState() override { env = 0; gr = 0; grAvg = 0; }      // the engine's reset (group 224)
+
             /** Static gain (dB) for a detector level (dB). */
             static double staticGain (double x, double amount)
             {
@@ -63,7 +65,10 @@ namespace tonkori::fx
                 return g;
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit end to end
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 const int n = io.getNumSamples(), ch = juce::jmin (numCh, io.getNumChannels());
                 const double drive = dsp::dbToGain (p.at ("drive")->load());
@@ -89,7 +94,7 @@ namespace tonkori::fx
                     for (int c = 0; c < ch; ++c)
                     {
                         if (c == lfe && ! sub) continue;
-                        const double x = io.getSample (c, i) * drive;
+                        const double x = (double) io.getSample (c, i) * drive;
                         sq += x * x; ++cnt;
                     }
                     env = sq / juce::jmax (1, cnt) + (env - sq / juce::jmax (1, cnt)) * rmsCoef;
@@ -107,9 +112,9 @@ namespace tonkori::fx
                     for (int c = 0; c < ch; ++c)
                     {
                         auto* d = io.getWritePointer (c);
-                        inPk = juce::jmax (inPk, std::abs (d[i]));
-                        if (c == lfe && ! sub) { d[i] = (float) (d[i] * drive * trim); continue; }
-                        d[i] = (float) (d[i] * g);
+                        inPk = juce::jmax (inPk, (float) std::abs ((double) d[i]));
+                        if (c == lfe && ! sub) { d[i] = (T) ((double) d[i] * drive * trim); continue; }
+                        d[i] = (T) ((double) d[i] * g);
                     }
                 }
 
@@ -122,28 +127,18 @@ namespace tonkori::fx
                         auto* a = io.getWritePointer (l); auto* b = io.getWritePointer (r);
                         for (int i = 0; i < n; ++i)
                         {
-                            const double M = 0.5 * (a[i] + b[i]), S = 0.5 * (a[i] - b[i]) * s;
-                            a[i] = (float) (M + S); b[i] = (float) (M - S);
+                            const double M = 0.5 * ((double) a[i] + (double) b[i]), S = 0.5 * ((double) a[i] - (double) b[i]) * s;
+                            a[i] = (T) (M + S); b[i] = (T) (M - S);
                         }
                     };
                     widen (0, 1);
                     if (ch == 6) widen (4, 5);
                 }
-                for (int c = 0; c < ch; ++c) outPk = juce::jmax (outPk, io.getMagnitude (c, 0, n));
+                for (int c = 0; c < ch; ++c) outPk = juce::jmax (outPk, (float) io.getMagnitude (c, 0, n));
                 meters.publish (juce::Decibels::gainToDecibels (inPk, -120.0f), juce::Decibels::gainToDecibels (outPk, -120.0f), (float) minGr, 0.0f, (float) (10.0 * std::log10 (juce::jmax (1e-12, env))));
             }
 
             std::unique_ptr<juce::Component> createPanel() override;
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Gentle finish", { { "amount", 20 }, { "velocity", 40 } } },
-                    { "Punch", { { "amount", 45 }, { "velocity", 70 }, { "mode", 1 } } },
-                    { "Dense and smooth", { { "amount", 60 }, { "velocity", 30 }, { "mode", 0 }, { "drive", 3 } } },
-                    { "Wider", { { "amount", 25 }, { "wideOn", 1 }, { "wide", 25 } } },
-                };
-            }
 
             DynMeters meters;
             std::map<juce::String, std::atomic<float>*> p;
@@ -189,7 +184,7 @@ namespace tonkori::fx
                 g.setColour (col::text);
                 g.drawText (juce::String (grShown, 1) + " dB", inner.removeFromBottom (18), juce::Justification::centred);
                 g.setColour (col::textFaint);
-                g.drawText ("scale " + juce::String (scale, 0) + " dB", r.reduced (10, 4).removeFromTop (14), juce::Justification::centred);
+                g.drawText ("scale " + tonkori::numbers::whole (scale) + " dB", r.reduced (10, 4).removeFromTop (14), juce::Justification::centred);
             }
 
             void mouseDoubleClick (const juce::MouseEvent&) override { scale = scale < 9.0f ? 12.0f : 6.0f; repaint(); }

@@ -1,4 +1,5 @@
 #include "AiCore.h"
+#include "../net/Gate.h"
 
 #if JUCE_MAC
 namespace tonkori::platform
@@ -19,18 +20,22 @@ namespace tonkori::ai
             juce::String headers;
             for (auto& k : rq.headers.getAllKeys()) headers << k << ": " << rq.headers[k] << "\r\n";
             int status = 0;
-            auto stream = juce::URL (rq.url).withPOSTData (rq.body)
-                              .createInputStream (juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
-                                                      .withExtraHeaders (headers).withConnectionTimeoutMs (30000).withStatusCode (&status).withHttpRequestCmd ("POST"));
-            if (stream == nullptr) { rs.networkError = "no connection"; return rs; }
+            juce::String refused;
+            auto stream = net::open (net::What::claude, juce::URL (rq.url).withPOSTData (rq.body),
+                                     juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
+                                         .withExtraHeaders (headers).withConnectionTimeoutMs (30000).withStatusCode (&status).withHttpRequestCmd ("POST")
+                                         .withResponseHeaders (&rs.headers), refused);
+            if (stream == nullptr) { rs.networkError = refused.isNotEmpty() ? refused : juce::String ("no connection"); return rs; }
             juce::MemoryOutputStream out;
             char buffer[8192];
             while (! stream->isExhausted())
             {
                 if (cancelled && cancelled()) { rs.networkError = "stopped"; return rs; }
-                const auto n = stream->read (buffer, (int) sizeof (buffer));
+                // a streamed answer is read in small pieces: a read may wait until its whole size has come
+                const auto n = stream->read (buffer, rq.onChunk ? 256 : (int) sizeof (buffer));
                 if (n <= 0) break;
                 out.write (buffer, (size_t) n);
+                if (rq.onChunk && status == 200) rq.onChunk (buffer, n);       // a streamed answer, as it comes
             }
             rs.status = status;
             rs.body = out.toUTF8();

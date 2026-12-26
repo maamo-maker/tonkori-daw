@@ -19,6 +19,13 @@ add_subdirectory(${TE_DIR}/modules        ${CMAKE_BINARY_DIR}/tracktion)
 # ARA SDK (Celemony, Apache 2.0), pinned in deps.lock: hosting Melodyne & co. on audio clips.
 juce_set_ara_sdk_path(${CMAKE_CURRENT_SOURCE_DIR}/libs/ara_sdk)
 
+# The trademark owner (docs/TRADEMARKS.md): one constant. The About window shows it in the trademark notice and the
+# macOS bundle's copyright carries it. A placeholder until the applicant for the trademark filings is confirmed.
+set(TONKORI_TRADEMARK_OWNER "Tonkori Recording Studio")
+string(TIMESTAMP TONKORI_COPYRIGHT_YEAR "%Y")
+set(TONKORI_BUNDLE_COPYRIGHT "© ${TONKORI_COPYRIGHT_YEAR} ${TONKORI_TRADEMARK_OWNER}. TONKORI is a trademark of ${TONKORI_TRADEMARK_OWNER}.")
+configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/ui/Brand.h.in ${CMAKE_BINARY_DIR}/generated/TonkoriBrand.h @ONLY)
+
 juce_add_gui_app(TonkoriDAW
     PRODUCT_NAME                   "Tonkori DAW"
     COMPANY_NAME                   "Tonkori Recording Studio"
@@ -30,7 +37,8 @@ juce_add_gui_app(TonkoriDAW
     NEEDS_CURL                     FALSE
     NEEDS_WEB_BROWSER              FALSE
     PLUGINHOST_AU                  TRUE
-    DOCUMENT_EXTENSIONS            tki)
+    DOCUMENT_EXTENSIONS            tki
+    PLIST_TO_MERGE                 "<plist><dict><key>NSHumanReadableCopyright</key><string>${TONKORI_BUNDLE_COPYRIGHT}</string></dict></plist>")
 
 juce_generate_juce_header(TonkoriDAW)
 
@@ -58,7 +66,9 @@ set(TONKORI_ENGINE_SOURCES
     src/speech/Recognizer.cpp
     src/hw/TotalMix.cpp
     src/video/Video.cpp
+    src/video/BroadcastMxf.cpp
     src/fx/FxRegistry.cpp
+    src/fx/FxPresets.cpp
     src/fx/FxEq.cpp
     src/fx/FxDynamics.cpp
     src/fx/FxStrip.cpp
@@ -75,10 +85,50 @@ set(TONKORI_ENGINE_SOURCES
     src/fx/FxSuite.cpp
     src/fx/FxSuite2.cpp
     src/fx/FxMatch.cpp
+    src/fx/FxKelvin.cpp
+    src/fx/FxLapidary.cpp
+    src/fx/FxPreamps.cpp
+    src/fx/FxEarthshine.cpp
+    src/fx/FxPermeance.cpp
+    src/fx/FxSpringtide.cpp
+    src/fx/FxEscapement.cpp
+    src/fx/FxNoctiluca.cpp
+    src/fx/FxPalimpsest.cpp
+    src/fx/FxQuintile.cpp
+    src/fx/FxNodaline.cpp
+    src/fx/FxDrumlin.cpp
+    src/fx/FxLevanter.cpp
+    src/fx/FxCantoria.cpp
+    src/fx/FxVolery.cpp
+    src/fx/FxEphemeris.cpp
     src/ai/AiPlatform.cpp
+    src/llm/Awake.cpp
+    src/llm/DriveUnder.cpp
+    src/llm/LlmMachine.cpp
+    src/llm/LlmSocket.cpp
+    src/llm/LlmHelper.cpp
+    src/llm/LlmService.cpp
+    src/llm/LlmLocal.cpp
+    src/llm/LlmCheck.cpp
+    src/llm/LlmBeginning.cpp
+    src/llm/Upgrades.cpp
+    src/llm/exam/Exam.cpp
+    src/llm/exam/Sitting.cpp
+    src/llm/library/Reader.cpp
+    src/llm/library/Reading.cpp
+    src/llm/library/Shelves.cpp
+    src/llm/library/Books.cpp
+    src/llm/library/Notebook.cpp
+    src/llm/library/Meaning.cpp
+    src/llm/library/Librarian.cpp
+    src/llm/library/Conversations.cpp
+    src/net/Gate.cpp
+    src/net/Fetch.cpp
     src/engine/AudioCodec.cpp)
 if (APPLE)
     list(APPEND TONKORI_ENGINE_SOURCES src/platform/Keychain.cpp)      # the AI key's one home (no JUCE in that file)
+    list(APPEND TONKORI_ENGINE_SOURCES src/llm/library/ReadPdf.mm)     # a book's pages: the system's PDF reader and text recognition
+    set_source_files_properties(src/llm/library/ReadPdf.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
 
 # LibAAF (GPL-2.0-or-later, pinned in deps.lock): AAF reading for File > Import > AAF.
@@ -133,6 +183,19 @@ target_compile_options(tonkori_mysofa PRIVATE -w)
 juce_add_binary_data(TonkoriHrtf NAMESPACE TonkoriHrtf HEADER_NAME TonkoriHrtf.h
     SOURCES resources/hrtf/TH-Koeln-KU100-L2354.sofa)
 set_target_properties(TonkoriHrtf PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# Build 57: every built-in plug-in's factory presets, one file each (docs/PRESETS.md)
+file(GLOB TONKORI_PRESET_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/*.json ${CMAKE_CURRENT_SOURCE_DIR}/resources/chains/*.json)
+juce_add_binary_data(TonkoriPresets NAMESPACE TonkoriPresets HEADER_NAME TonkoriPresets.h SOURCES ${TONKORI_PRESET_FILES})
+set_target_properties(TonkoriPresets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Tonkori LLM (docs/PLAN-TONKORI-LLM.md): the list of models and their licence. The engine is not here: it is a program
+# of its own (src/llm/helper, built by scripts/build-llm-helper.sh), because its tensor library and the speech library's
+# are two copies of the same one and cannot share a program.
+juce_add_binary_data(TonkoriLlmFiles NAMESPACE TonkoriLlmData HEADER_NAME TonkoriLlmData.h
+    SOURCES resources/llm/models.json resources/llm/shelves.json resources/llm/manuals.json resources/llm/names.json
+            resources/llm/Apache-2.0.txt
+            tests/llm-exam/world.json tests/llm-exam/software.json tests/llm-exam/desk.json tests/llm-exam/ear.json)
+set_target_properties(TonkoriLlmFiles PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # Stem separation: demucs.cpp (MIT) on Eigen (MPL-2.0), pinned in deps.lock. Built optimised even in
 # debug builds (the network is unusably slow otherwise). On the Mac, Eigen's matrix products go to
@@ -242,6 +305,8 @@ function(tonkori_configure target)
         tonkori_demucs
         tonkori_mysofa
         TonkoriHrtf
+        TonkoriPresets
+        TonkoriLlmFiles
         whisper
         z)
     if (APPLE)
@@ -249,7 +314,7 @@ function(tonkori_configure target)
         target_link_libraries(${target} PRIVATE
             "-framework VideoToolbox" "-framework CoreMedia" "-framework CoreVideo"
             "-framework CoreFoundation" "-framework CoreServices" "-framework AudioToolbox"
-            "-framework Security" "-framework Accelerate")
+            "-framework Security" "-framework Accelerate" "-framework IOKit" "-framework PDFKit" "-framework Vision" "-framework CoreGraphics")
     endif()
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_libraries(${target} PRIVATE "-latomic" m pthread)
@@ -257,6 +322,10 @@ function(tonkori_configure target)
     if (CMAKE_CXX_COMPILER_ID MATCHES "GNU")
         target_compile_options(${target} PRIVATE -Wno-unknown-pragmas)
     endif()
+    # the jazz solos of Tonkori LLM's library are a SQLite database: the system's own library reads it
+    find_package(SQLite3 REQUIRED)
+    target_link_libraries(${target} PRIVATE SQLite::SQLite3)
+    target_compile_definitions(${target} PRIVATE TONKORI_SQLITE=1)
 endfunction()
 
 target_sources(TonkoriDAW PRIVATE
@@ -279,9 +348,41 @@ juce_add_binary_data(TonkoriFonts SOURCES resources/fonts/Bravura.otf
     resources/fonts/InstrumentSans-Regular.ttf resources/fonts/InstrumentSans-Medium.ttf resources/fonts/InstrumentSans-SemiBold.ttf
     resources/fonts/InstrumentSansSemiCondensed-Medium.ttf resources/fonts/GeistMono-Regular.ttf resources/fonts/GeistMono-Medium.ttf)
 set_target_properties(TonkoriFonts PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# the loading image's art (src/ui/Splash.h; made by tools/splash/gen_splash.py)
+juce_add_binary_data(TonkoriSplash NAMESPACE TonkoriSplash HEADER_NAME TonkoriSplash.h SOURCES resources/splash.svg)
+# Lapidary (Build 65): each microphone's portrait, rendered from its original Tonkori body (tools/mics/render/portraits.py)
+file(GLOB TONKORI_MIC_PORTRAITS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/resources/mics/portraits/*.jpg)
+juce_add_binary_data(TonkoriMics NAMESPACE TonkoriMics HEADER_NAME TonkoriMics.h SOURCES ${TONKORI_MIC_PORTRAITS})
+set_target_properties(TonkoriSplash PROPERTIES POSITION_INDEPENDENT_CODE ON)
+set_target_properties(TonkoriMics PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Help > User's Manual (src/help/UserManual.h): docs/manual packed into one HTML file that needs no connection, made again
+# when a chapter or a picture changes, and put in the Mac app's Resources (beside the program elsewhere). Python's own
+# library is enough; without Python the app is built without it, and the menu item opens the chapters on GitHub.
+find_package(Python3 COMPONENTS Interpreter)
+set(TONKORI_MANUAL_FILE "${CMAKE_BINARY_DIR}/manual/Tonkori DAW Users Manual.html")
+if (Python3_FOUND)
+    file(GLOB_RECURSE TONKORI_MANUAL_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/docs/manual/*)
+    add_custom_command(OUTPUT "${TONKORI_MANUAL_FILE}"
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/docs/manual/tools/pack.py
+                ${CMAKE_CURRENT_SOURCE_DIR}/docs/manual ${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts "${TONKORI_MANUAL_FILE}"
+        DEPENDS ${TONKORI_MANUAL_SOURCES}
+        COMMENT "Packing the user's manual into one file" VERBATIM)
+    add_custom_target(TonkoriManual DEPENDS "${TONKORI_MANUAL_FILE}")
+    add_dependencies(TonkoriDAW TonkoriManual)
+    set_property(TARGET TonkoriDAW APPEND PROPERTY LINK_DEPENDS "${TONKORI_MANUAL_FILE}")
+    if (APPLE)
+        set(TONKORI_MANUAL_PLACE "$<TARGET_BUNDLE_CONTENT_DIR:TonkoriDAW>/Resources")
+    else()
+        set(TONKORI_MANUAL_PLACE "$<TARGET_FILE_DIR:TonkoriDAW>")
+    endif()
+    add_custom_command(TARGET TonkoriDAW POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${TONKORI_MANUAL_PLACE}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${TONKORI_MANUAL_FILE}" "${TONKORI_MANUAL_PLACE}" VERBATIM)
+endif()
 
 tonkori_configure(TonkoriDAW)
-target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts)
+target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts TonkoriSplash TonkoriMics)
 target_include_directories(TonkoriDAW PRIVATE src/vendor/tracktion_examples)
 target_compile_definitions(TonkoriDAW PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
     TONKORI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")   # the test robot reads fixtures from the source tree
@@ -302,7 +403,7 @@ if (TONKORI_BUILD_TESTS)
     juce_generate_juce_header(TonkoriSelfTest)
     target_sources(TonkoriSelfTest PRIVATE tests/EngineSelfTest.cpp ${TONKORI_ENGINE_SOURCES})
     tonkori_configure(TonkoriSelfTest)
-    target_link_libraries(TonkoriSelfTest PRIVATE TonkoriFonts)
+    target_link_libraries(TonkoriSelfTest PRIVATE TonkoriFonts TonkoriSplash TonkoriMics)
     # On the Mac the test also scans Apple's Audio Units through the plug-in scan helper code.
     # It also hosts the Tonkori Notes VST3 (live mode, and ARA through the engine, as the app does).
     if (APPLE)
@@ -314,6 +415,11 @@ if (TONKORI_BUILD_TESTS)
     target_compile_definitions(TonkoriSelfTest PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
         TONKORI_NOTES_VST3_PATH="${CMAKE_BINARY_DIR}/TonkoriNotes_artefacts/$<CONFIG>/VST3/Tonkori Notes.vst3"
         TONKORI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    # the packed manual (group 208); given to the one file that reads it, so nothing else is compiled again for it
+    set_property(SOURCE ${CMAKE_CURRENT_SOURCE_DIR}/tests/EngineSelfTest.cpp APPEND PROPERTY COMPILE_DEFINITIONS "TONKORI_MANUAL_FILE=\"${TONKORI_MANUAL_FILE}\"")
+    if (TARGET TonkoriManual)
+        add_dependencies(TonkoriSelfTest TonkoriManual)
+    endif()
     target_include_directories(TonkoriSelfTest PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/libs/ara_sdk
         ${TE_DIR}/modules/juce/modules/juce_audio_processors_headless/format_types/VST3_SDK)

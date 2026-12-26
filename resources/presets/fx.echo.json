@@ -1,0 +1,494 @@
+{
+  "plugin": "fx.echo",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Slap",
+      "category": "Vocals",
+      "description": "A single short slap echo.",
+      "basis": "Slapback: one short repeat (Sound On Sound, 'Six Practical Uses For Delay'; Sweetwater, 'Supercharge Your Vocals with Delay Processing' (slapback 60-140 ms); PreSonus, 'Delay Time' (slap-back 30-100 ms)).",
+      "tags": [],
+      "values": {
+        "time": 115,
+        "fb": 8,
+        "highCut": 7000,
+        "mix": 25
+      }
+    },
+    {
+      "name": "Quarter Notes",
+      "formerly": [
+        "Quarter notes"
+      ],
+      "category": "Creative",
+      "description": "Repeats on the quarter note at the session tempo.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 8,
+        "fb": 35,
+        "mix": 25
+      }
+    },
+    {
+      "name": "Dotted Ping-Pong",
+      "formerly": [
+        "Dotted eighth, ping-pong"
+      ],
+      "category": "Guitars",
+      "description": "Dotted-eighth repeats bouncing left and right.",
+      "basis": "Ping-pong delay: repeats alternate left and right (Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 6,
+        "fb": 42,
+        "ping": 1,
+        "mix": 28
+      }
+    },
+    {
+      "name": "Worn Warm Tape",
+      "formerly": [
+        "Tape: worn and warm"
+      ],
+      "category": "Creative",
+      "description": "Tape echo with wow, flutter and dark repeats.",
+      "basis": "Tape echo: each repeat loses top and wavers in pitch (Sound On Sound, 'Vintage FX: Faking Tape Loop Echo'; Apple, Logic Tape Delay (filters in the feedback loop act more on each repeat)).",
+      "tags": [],
+      "values": {
+        "char": 1,
+        "time": 380,
+        "fb": 45,
+        "drive": 55,
+        "flutter": 45,
+        "highCut": 3800,
+        "lowCut": 180,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Tape on the Edge",
+      "formerly": [
+        "Tape: on the edge"
+      ],
+      "category": "Creative",
+      "description": "Feedback near self-oscillation: the echoes build.",
+      "basis": "Tape echo: each repeat loses top and wavers in pitch (Sound On Sound, 'Vintage FX: Faking Tape Loop Echo'; Apple, Logic Tape Delay (filters in the feedback loop act more on each repeat)).",
+      "tags": [],
+      "values": {
+        "char": 1,
+        "time": 260,
+        "fb": 88,
+        "drive": 70,
+        "flutter": 30,
+        "highCut": 3200,
+        "mix": 35
+      }
+    },
+    {
+      "name": "Wide and Dark",
+      "formerly": [
+        "Wide and dark"
+      ],
+      "category": "Creative",
+      "description": "Wide stereo repeats with the highs rolled off.",
+      "basis": "Ping-pong delay: repeats alternate left and right (Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "time": 520,
+        "fb": 50,
+        "ping": 1,
+        "highCut": 2500,
+        "lowCut": 250,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Vocal Eighth Echo",
+      "category": "Vocals",
+      "description": "Light eighth-note repeats under a vocal at the session tempo. Set Mix for how much you hear.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 5,
+        "fb": 28,
+        "mix": 20,
+        "highCut": 5000
+      }
+    },
+    {
+      "name": "Vocal Quarter Throw",
+      "category": "Vocals",
+      "description": "Quarter-note repeats with the lows and highs cut: a throw that clears the vocal's body.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 8,
+        "fb": 30,
+        "mix": 22,
+        "lowCut": 300,
+        "highCut": 4500
+      }
+    },
+    {
+      "name": "Vocal Half Note Tail",
+      "category": "Vocals",
+      "description": "A long half-note tail behind a ballad vocal. Lower Feedback for fewer repeats.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 10,
+        "fb": 60,
+        "mix": 18,
+        "highCut": 4000
+      }
+    },
+    {
+      "name": "Slap 140 ms Warm",
+      "category": "Vocals",
+      "description": "A warm tape slap at 140 ms with one faint repeat.",
+      "basis": "Slapback: one short repeat (Sound On Sound, 'Six Practical Uses For Delay'; Sweetwater, 'Supercharge Your Vocals with Delay Processing' (slapback 60-140 ms); PreSonus, 'Delay Time' (slap-back 30-100 ms)).",
+      "tags": [],
+      "values": {
+        "time": 140,
+        "fb": 10,
+        "highCut": 4000,
+        "char": 1,
+        "drive": 40,
+        "flutter": 15,
+        "mix": 22
+      }
+    },
+    {
+      "name": "Dialogue Distant PA",
+      "category": "Post & Dialogue",
+      "description": "A narrow, bouncing slap: a voice over a distant public-address system.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "time": 160,
+        "fb": 30,
+        "lowCut": 300,
+        "highCut": 3500,
+        "mix": 25
+      }
+    },
+    {
+      "name": "Dotted Quarter Echo",
+      "category": "Creative",
+      "description": "Repeats on the dotted quarter at the session tempo: across the beat.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 9,
+        "fb": 35,
+        "mix": 25,
+        "highCut": 5500
+      }
+    },
+    {
+      "name": "Triplet Quarter Echo",
+      "category": "Creative",
+      "description": "Repeats on the quarter-note triplet: a lilt against a straight beat.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 7,
+        "fb": 35,
+        "mix": 25,
+        "highCut": 6500
+      }
+    },
+    {
+      "name": "Sixteenth Ripple",
+      "category": "Creative",
+      "description": "Fast sixteenth repeats that ripple and fade.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 2,
+        "fb": 45,
+        "mix": 25,
+        "highCut": 8000
+      }
+    },
+    {
+      "name": "Thirty-Second Buzz",
+      "category": "Creative",
+      "description": "Repeats on the thirty-second note with high feedback: a metallic buzz.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 0,
+        "fb": 70,
+        "mix": 30,
+        "highCut": 9000
+      }
+    },
+    {
+      "name": "One Bar Repeat",
+      "category": "Creative",
+      "description": "One repeat a bar later, then a few: a phrase answers itself.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 11,
+        "fb": 30,
+        "mix": 30,
+        "highCut": 5000
+      }
+    },
+    {
+      "name": "Slap 90 ms Bright",
+      "category": "Guitars",
+      "description": "A bright single slap at 90 ms for a twangy guitar.",
+      "basis": "Slapback: one short repeat (Sound On Sound, 'Six Practical Uses For Delay'; Sweetwater, 'Supercharge Your Vocals with Delay Processing' (slapback 60-140 ms); PreSonus, 'Delay Time' (slap-back 30-100 ms)).",
+      "tags": [],
+      "values": {
+        "time": 90,
+        "fb": 5,
+        "highCut": 12000,
+        "lowCut": 80,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Tape Slap",
+      "category": "Guitars",
+      "description": "A tape slap at 120 ms with a little wow.",
+      "basis": "Slapback: one short repeat (Sound On Sound, 'Six Practical Uses For Delay'; Sweetwater, 'Supercharge Your Vocals with Delay Processing' (slapback 60-140 ms); PreSonus, 'Delay Time' (slap-back 30-100 ms)).",
+      "tags": [],
+      "values": {
+        "char": 1,
+        "time": 120,
+        "fb": 8,
+        "flutter": 35,
+        "mix": 28
+      }
+    },
+    {
+      "name": "Clean Repeats 250 ms",
+      "category": "Starting Points",
+      "description": "Full-range digital repeats every 250 ms: a neutral start. Set Time, then Feedback.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "time": 250,
+        "fb": 35,
+        "lowCut": 20,
+        "highCut": 20000,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Clean Repeats 500 ms",
+      "category": "Starting Points",
+      "description": "Full-range digital repeats every 500 ms.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "time": 500,
+        "fb": 45,
+        "lowCut": 20,
+        "highCut": 20000,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Tape Echo Quarter",
+      "category": "Creative",
+      "description": "Tape repeats on the quarter note, wobbling a little.",
+      "basis": "Tape echo: each repeat loses top and wavers in pitch (Sound On Sound, 'Vintage FX: Faking Tape Loop Echo'; Apple, Logic Tape Delay (filters in the feedback loop act more on each repeat)).",
+      "tags": [],
+      "values": {
+        "char": 1,
+        "sync": 1,
+        "note": 8,
+        "fb": 40,
+        "flutter": 30,
+        "mix": 28
+      }
+    },
+    {
+      "name": "Tape Space Long",
+      "category": "Creative",
+      "description": "Long, dark, driven tape repeats at 650 ms that drift.",
+      "basis": "Tape echo: each repeat loses top and wavers in pitch (Sound On Sound, 'Vintage FX: Faking Tape Loop Echo'; Apple, Logic Tape Delay (filters in the feedback loop act more on each repeat)).",
+      "tags": [],
+      "values": {
+        "char": 1,
+        "time": 650,
+        "fb": 60,
+        "flutter": 50,
+        "drive": 50,
+        "highCut": 3000,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Lo-Fi Radio Echo",
+      "category": "Creative",
+      "description": "Narrow, driven tape repeats: an old radio's echo.",
+      "basis": "Tape echo: each repeat loses top and wavers in pitch (Sound On Sound, 'Vintage FX: Faking Tape Loop Echo'; Apple, Logic Tape Delay (filters in the feedback loop act more on each repeat)).",
+      "tags": [],
+      "values": {
+        "char": 1,
+        "time": 220,
+        "fb": 50,
+        "drive": 70,
+        "lowCut": 400,
+        "highCut": 3000,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Telephone Echo",
+      "category": "Creative",
+      "description": "Repeats squeezed into the telephone band, 600 Hz to 2.5 kHz.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "time": 300,
+        "fb": 40,
+        "lowCut": 600,
+        "highCut": 2500,
+        "mix": 30
+      }
+    },
+    {
+      "name": "Ping-Pong Eighths",
+      "category": "Creative",
+      "description": "Eighth-note repeats bouncing left and right at the session tempo.",
+      "basis": "Ping-pong delay: repeats alternate left and right (Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 5,
+        "fb": 45,
+        "ping": 1,
+        "mix": 28
+      }
+    },
+    {
+      "name": "Ping-Pong Quarters",
+      "category": "Keys & Synths",
+      "description": "Quarter-note repeats bouncing left and right, a little dark.",
+      "basis": "Ping-pong delay: repeats alternate left and right (Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 8,
+        "fb": 40,
+        "ping": 1,
+        "mix": 28,
+        "highCut": 4000
+      }
+    },
+    {
+      "name": "Ping-Pong Triplets",
+      "category": "Creative",
+      "description": "Eighth-note triplet repeats bouncing left and right.",
+      "basis": "Ping-pong delay: repeats alternate left and right (Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 4,
+        "fb": 50,
+        "ping": 1,
+        "mix": 28
+      }
+    },
+    {
+      "name": "Synth Echo Wide",
+      "category": "Keys & Synths",
+      "description": "Wide repeats at 333 ms for a synth lead or pad.",
+      "basis": "Ping-pong delay: repeats alternate left and right (Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "time": 333,
+        "fb": 55,
+        "ping": 1,
+        "mix": 35,
+        "highCut": 7000
+      }
+    },
+    {
+      "name": "Snare Echo Dotted 16th",
+      "category": "Drums",
+      "description": "A dotted-sixteenth repeat behind the snare at the session tempo.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 3,
+        "fb": 20,
+        "mix": 20,
+        "highCut": 7000
+      }
+    },
+    {
+      "name": "Drum Room Slap",
+      "category": "Drums",
+      "description": "A quick quiet slap at 70 ms: a small room around the kit.",
+      "basis": "Slapback: one short repeat (Sound On Sound, 'Six Practical Uses For Delay'; Sweetwater, 'Supercharge Your Vocals with Delay Processing' (slapback 60-140 ms); PreSonus, 'Delay Time' (slap-back 30-100 ms)).",
+      "tags": [],
+      "values": {
+        "time": 70,
+        "fb": 9,
+        "mix": 15,
+        "highCut": 8000
+      }
+    },
+    {
+      "name": "Bass Echo Low Cut",
+      "category": "Bass",
+      "description": "Eighth-note repeats with the lows cut, so the bass stays solid underneath.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 5,
+        "fb": 25,
+        "mix": 15,
+        "lowCut": 400
+      }
+    },
+    {
+      "name": "Lead Synth Dotted",
+      "category": "Keys & Synths",
+      "description": "Dotted-eighth repeats for a synth lead, bright and long.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "sync": 1,
+        "note": 6,
+        "fb": 60,
+        "mix": 30,
+        "highCut": 9000
+      }
+    },
+    {
+      "name": "Ambient Wash 1 s",
+      "category": "Creative",
+      "description": "Dark repeats a second apart that blur into a wash.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "time": 1000,
+        "fb": 75,
+        "highCut": 2500,
+        "mix": 40
+      }
+    }
+  ]
+}

@@ -1,0 +1,481 @@
+{
+  "plugin": "fx.delay",
+  "format": 1,
+  "presets": [
+    {
+      "name": "Align 1 m Further",
+      "formerly": [
+        "Align: 1 m further"
+      ],
+      "category": "Utility",
+      "description": "Delays by the time sound takes to travel one metre (2.92 ms).",
+      "basis": "Delay = distance / speed of sound (speed of sound, 343 m/s at 20 C).",
+      "tags": [],
+      "values": {
+        "time": 2.915452,
+        "unit": 1
+      }
+    },
+    {
+      "name": "Slap Back",
+      "formerly": [
+        "Slap back"
+      ],
+      "category": "Vocals",
+      "description": "A single short echo around 110 ms.",
+      "basis": "Slapback: one short repeat (Sound On Sound, 'Six Practical Uses For Delay'; Sweetwater, 'Supercharge Your Vocals with Delay Processing' (slapback 60-140 ms); PreSonus, 'Delay Time' (slap-back 30-100 ms)).",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "time": 110,
+        "gain": 0.45,
+        "damp": 7000
+      }
+    },
+    {
+      "name": "Quarter Note Echo",
+      "formerly": [
+        "Quarter-note echo"
+      ],
+      "category": "Creative",
+      "description": "Echoes on the quarter note at the session tempo.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "sync": 1,
+        "note": 9,
+        "gain": 0.5,
+        "fb": 0.35,
+        "damp": 5000
+      }
+    },
+    {
+      "name": "Dotted Eighth",
+      "formerly": [
+        "Dotted eighth"
+      ],
+      "category": "Guitars",
+      "description": "Dotted-eighth echoes at the session tempo.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "sync": 1,
+        "note": 7,
+        "gain": 0.5,
+        "fb": 0.4,
+        "damp": 4500,
+        "link": 0
+      }
+    },
+    {
+      "name": "Comb 220 Hz",
+      "formerly": [
+        "Comb resonator 220 Hz"
+      ],
+      "category": "Creative",
+      "description": "A comb filter tuned to 220 Hz: metallic resonance.",
+      "basis": "Feedback comb filter: resonance at 1 / delay (Smith, 'Physical Audio Signal Processing' (feedback comb and all-pass filters)).",
+      "tags": [],
+      "values": {
+        "mode": 2,
+        "time": 4.545455,
+        "gain": 0.9
+      }
+    },
+    {
+      "name": "All-Pass Diffuser",
+      "formerly": [
+        "All-pass diffuser"
+      ],
+      "category": "Creative",
+      "description": "An all-pass that smears transients without colouring the tone.",
+      "basis": "Schroeder all-pass diffuser (Schroeder and Logan, 'Colorless Artificial Reverberation', JAES 1961; Smith, 'Physical Audio Signal Processing' (feedback comb and all-pass filters)).",
+      "tags": [],
+      "values": {
+        "mode": 3,
+        "time": 7.3,
+        "gain": 0.6
+      }
+    },
+    {
+      "name": "Nudge 1 ms Later",
+      "category": "Utility",
+      "description": "Moves a track 1 ms later: 48 samples at 48 kHz, shown in samples. Use Time for finer steps.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "time": 1.0,
+        "unit": 2
+      }
+    },
+    {
+      "name": "Align 3 m Further",
+      "category": "Utility",
+      "description": "Delays by the time sound takes to travel three metres (8.75 ms): a spot mic to the main pair.",
+      "basis": "Delay = distance / speed of sound (speed of sound, 343 m/s at 20 C).",
+      "tags": [],
+      "values": {
+        "time": 8.746356,
+        "unit": 1
+      }
+    },
+    {
+      "name": "Align 10 m Further",
+      "category": "Utility",
+      "description": "Delays by ten metres of air (29.15 ms): a delay tower or a distant mic to the main pair.",
+      "basis": "Delay = distance / speed of sound (speed of sound, 343 m/s at 20 C).",
+      "tags": [],
+      "values": {
+        "time": 29.154519,
+        "unit": 1
+      }
+    },
+    {
+      "name": "One Frame 25 fps",
+      "category": "Post & Dialogue",
+      "description": "Delays sound by one frame at 25 fps (40 ms) to match a late picture.",
+      "basis": "Picture sync: whole frames at 25 fps (25 fps video, 40 ms a frame).",
+      "tags": [],
+      "values": {
+        "time": 40.0
+      }
+    },
+    {
+      "name": "Two Frames 25 fps",
+      "category": "Post & Dialogue",
+      "description": "Delays sound by two frames at 25 fps (80 ms) to match a late picture.",
+      "basis": "Picture sync: whole frames at 25 fps (25 fps video, 40 ms a frame).",
+      "tags": [],
+      "values": {
+        "time": 80.0
+      }
+    },
+    {
+      "name": "Mono Widener 12 ms",
+      "category": "Keys & Synths",
+      "description": "The right side 12 ms late: a mono part spreads wide. Check it in mono for combing.",
+      "basis": "The precedence effect: a copy within about 30 ms is heard as one sound (Wallach, Newman and Rosenzweig, 'The Precedence Effect in Sound Localization', 1949; encyclopaedia entry 'Precedence effect' (Haas: one sound up to about 30-40 ms)).",
+      "tags": [],
+      "values": {
+        "time": 0.0,
+        "timeR": 12.0,
+        "link": 0
+      }
+    },
+    {
+      "name": "Mono Widener 25 ms",
+      "category": "Guitars",
+      "description": "The right side 25 ms late: a wider spread, still heard as one sound. Check it in mono.",
+      "basis": "The precedence effect: a copy within about 30 ms is heard as one sound (Wallach, Newman and Rosenzweig, 'The Precedence Effect in Sound Localization', 1949; encyclopaedia entry 'Precedence effect' (Haas: one sound up to about 30-40 ms)).",
+      "tags": [],
+      "values": {
+        "time": 0.0,
+        "timeR": 25.0,
+        "link": 0
+      }
+    },
+    {
+      "name": "Double Track 30 ms",
+      "category": "Vocals",
+      "description": "A second copy 30 ms behind, a little quieter: a quick double. Lower Delay gain to taste.",
+      "basis": "The precedence effect: a copy within about 30 ms is heard as one sound (Wallach, Newman and Rosenzweig, 'The Precedence Effect in Sound Localization', 1949; encyclopaedia entry 'Precedence effect' (Haas: one sound up to about 30-40 ms)).",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "time": 30.0,
+        "gain": 0.7
+      }
+    },
+    {
+      "name": "Snare Slap 90 ms",
+      "category": "Drums",
+      "description": "One short slap behind the snare, a little dull. Raise Delay gain for more.",
+      "basis": "Slapback: one short repeat (Sound On Sound, 'Six Practical Uses For Delay'; Sweetwater, 'Supercharge Your Vocals with Delay Processing' (slapback 60-140 ms); PreSonus, 'Delay Time' (slap-back 30-100 ms)).",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "time": 90,
+        "gain": 0.35,
+        "damp": 9000
+      }
+    },
+    {
+      "name": "Rockabilly Slap 130 ms",
+      "category": "Guitars",
+      "description": "A loud single slap at 130 ms for a twangy guitar or a vocal.",
+      "basis": "Slapback: one short repeat (Sound On Sound, 'Six Practical Uses For Delay'; Sweetwater, 'Supercharge Your Vocals with Delay Processing' (slapback 60-140 ms); PreSonus, 'Delay Time' (slap-back 30-100 ms)).",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "time": 130,
+        "gain": 0.6,
+        "damp": 6000
+      }
+    },
+    {
+      "name": "Vocal Slap Dark",
+      "category": "Vocals",
+      "description": "A quiet, dark single echo at 160 ms that thickens a vocal without a tail.",
+      "basis": "Slapback: one short repeat (Sound On Sound, 'Six Practical Uses For Delay'; Sweetwater, 'Supercharge Your Vocals with Delay Processing' (slapback 60-140 ms); PreSonus, 'Delay Time' (slap-back 30-100 ms)).",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "time": 160,
+        "gain": 0.3,
+        "damp": 3500
+      }
+    },
+    {
+      "name": "Eighth Note Echo",
+      "category": "Creative",
+      "description": "Echoes on the eighth note at the session tempo, a few repeats.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "sync": 1,
+        "note": 6,
+        "gain": 0.45,
+        "fb": 0.3,
+        "damp": 6000
+      }
+    },
+    {
+      "name": "Half Note Throw",
+      "category": "Vocals",
+      "description": "One or two long echoes on the half note: a throw at the end of a line.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "sync": 1,
+        "note": 11,
+        "gain": 0.4,
+        "fb": 0.25,
+        "damp": 4000
+      }
+    },
+    {
+      "name": "Triplet Eighth Echo",
+      "category": "Creative",
+      "description": "Echoes on the eighth-note triplet at the session tempo: a shuffle.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "sync": 1,
+        "note": 5,
+        "gain": 0.45,
+        "fb": 0.3,
+        "damp": 7000
+      }
+    },
+    {
+      "name": "Sixteenth Stutter",
+      "category": "Creative",
+      "description": "Fast sixteenth-note repeats with high feedback: a stutter. Lower Feedback to shorten it.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "sync": 1,
+        "note": 3,
+        "gain": 0.5,
+        "fb": 0.6,
+        "damp": 9000
+      }
+    },
+    {
+      "name": "One Bar Echo",
+      "category": "Creative",
+      "description": "One echo a bar later at the session tempo, then a few more.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "sync": 1,
+        "note": 13,
+        "gain": 0.4,
+        "fb": 0.3,
+        "damp": 5000
+      }
+    },
+    {
+      "name": "Quarter Feedback Wash",
+      "category": "Creative",
+      "description": "Quarter-note echoes that pile up dark and long. Lower Feedback before it builds too far.",
+      "basis": "Tempo delay: 60000 / BPM ms a beat, at the session tempo (Sweetwater, 'Musical Formulas for Delay Times' (60000 / BPM ms a beat); Sound On Sound, 'Using Your Plug-in Delay Effects').",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "sync": 1,
+        "note": 9,
+        "gain": 0.45,
+        "fb": 0.8,
+        "damp": 2500
+      }
+    },
+    {
+      "name": "Room Echo 60 ms",
+      "category": "Drums",
+      "description": "Quick repeats at 60 ms: a small hard room behind a drum.",
+      "basis": "Slapback: one short repeat (Sound On Sound, 'Six Practical Uses For Delay'; Sweetwater, 'Supercharge Your Vocals with Delay Processing' (slapback 60-140 ms); PreSonus, 'Delay Time' (slap-back 30-100 ms)).",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "time": 60,
+        "gain": 0.35,
+        "fb": 0.4,
+        "damp": 6000
+      }
+    },
+    {
+      "name": "Canyon 800 ms",
+      "category": "Creative",
+      "description": "Long, darkening echoes 800 ms apart: a canyon. Shorten Time for a smaller place.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "time": 800,
+        "gain": 0.5,
+        "fb": 0.6,
+        "damp": 3000
+      }
+    },
+    {
+      "name": "Dub Delay Dark",
+      "category": "Creative",
+      "description": "Dark repeats at 430 ms that fade slowly: a dub echo send.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "time": 430,
+        "gain": 0.6,
+        "fb": 0.65,
+        "damp": 2200
+      }
+    },
+    {
+      "name": "Stereo Offset Echo",
+      "category": "Keys & Synths",
+      "description": "Left echoes at 250 ms and right at 333 ms: repeats that never line up.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "time": 250,
+        "timeR": 333,
+        "link": 0,
+        "gain": 0.45,
+        "fb": 0.3,
+        "damp": 6000
+      }
+    },
+    {
+      "name": "Wide Guitar Echo",
+      "category": "Guitars",
+      "description": "Left echoes at 300 ms and right at 450 ms with feedback: a wide guitar.",
+      "basis": "Tonkori's original set",
+      "tags": [],
+      "values": {
+        "mode": 1,
+        "time": 300,
+        "timeR": 450,
+        "link": 0,
+        "gain": 0.5,
+        "fb": 0.35,
+        "damp": 5000
+      }
+    },
+    {
+      "name": "Comb 110 Hz",
+      "category": "Creative",
+      "description": "A comb filter tuned to 110 Hz (A2): a deep metallic drone.",
+      "basis": "Feedback comb filter: resonance at 1 / delay (Smith, 'Physical Audio Signal Processing' (feedback comb and all-pass filters)).",
+      "tags": [],
+      "values": {
+        "mode": 2,
+        "time": 9.090909,
+        "gain": 0.85
+      }
+    },
+    {
+      "name": "Comb 440 Hz",
+      "category": "Creative",
+      "description": "A comb filter tuned to 440 Hz (A4): a bright ring.",
+      "basis": "Feedback comb filter: resonance at 1 / delay (Smith, 'Physical Audio Signal Processing' (feedback comb and all-pass filters)).",
+      "tags": [],
+      "values": {
+        "mode": 2,
+        "time": 2.272727,
+        "gain": 0.8
+      }
+    },
+    {
+      "name": "Metallic Comb 1 kHz",
+      "category": "Creative",
+      "description": "A comb at 1 kHz with its highs softened: a tin can.",
+      "basis": "Feedback comb filter: resonance at 1 / delay (Smith, 'Physical Audio Signal Processing' (feedback comb and all-pass filters)).",
+      "tags": [],
+      "values": {
+        "mode": 2,
+        "time": 1.0,
+        "gain": 0.8,
+        "damp": 12000
+      }
+    },
+    {
+      "name": "Hollow Tube 330 Hz",
+      "category": "Creative",
+      "description": "A gentle comb at 330 Hz, darker: a voice down a tube.",
+      "basis": "Feedback comb filter: resonance at 1 / delay (Smith, 'Physical Audio Signal Processing' (feedback comb and all-pass filters)).",
+      "tags": [],
+      "values": {
+        "mode": 2,
+        "time": 3.030303,
+        "gain": 0.7,
+        "damp": 8000
+      }
+    },
+    {
+      "name": "Diffuser Short 3.7 ms",
+      "category": "Creative",
+      "description": "A short all-pass (100 ms / 27): softens a transient's click without changing the tone.",
+      "basis": "Schroeder all-pass diffuser (Schroeder and Logan, 'Colorless Artificial Reverberation', JAES 1961; Smith, 'Physical Audio Signal Processing' (feedback comb and all-pass filters)).",
+      "tags": [],
+      "values": {
+        "mode": 3,
+        "time": 3.7,
+        "gain": 0.5
+      }
+    },
+    {
+      "name": "Diffuser Long 11 ms",
+      "category": "Creative",
+      "description": "A longer all-pass (100 ms / 9): a hit becomes a quick flutter; steady tones keep their level.",
+      "basis": "Schroeder all-pass diffuser (Schroeder and Logan, 'Colorless Artificial Reverberation', JAES 1961; Smith, 'Physical Audio Signal Processing' (feedback comb and all-pass filters)).",
+      "tags": [],
+      "values": {
+        "mode": 3,
+        "time": 11.1,
+        "gain": 0.7
+      }
+    },
+    {
+      "name": "Phase Smear 1.3 ms",
+      "category": "Utility",
+      "description": "A very short all-pass that turns phase without touching level: test phase alignment.",
+      "basis": "Schroeder all-pass diffuser (Schroeder and Logan, 'Colorless Artificial Reverberation', JAES 1961; Smith, 'Physical Audio Signal Processing' (feedback comb and all-pass filters)).",
+      "tags": [],
+      "values": {
+        "mode": 3,
+        "time": 1.3,
+        "gain": 0.4
+      }
+    }
+  ]
+}

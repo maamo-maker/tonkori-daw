@@ -43,7 +43,12 @@ namespace tonkori::fx
                 configured = -1;
             }
 
-            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override
+            void resetState() override { q.reset(); }      // the engine's reset: the noise from its seed again (group 224)
+
+            bool processesInDouble() const override { return true; }      // main line, 16 Dec: 64-bit
+            void process (juce::AudioBuffer<float>& io, const juce::AudioBuffer<float>*) override   { run (io); }
+            void process (juce::AudioBuffer<double>& io, const juce::AudioBuffer<double>*) override { run (io); }
+            template<typename T> void run (juce::AudioBuffer<T>& io)
             {
                 const int bits = bitChoices[juce::jlimit (0, 6, (int) raw ("bits"))];
                 const int shape = (int) raw ("shape");
@@ -54,16 +59,6 @@ namespace tonkori::fx
             }
 
             std::unique_ptr<juce::Component> createPanel() override;
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "CD master (16 bit, moderate shaping)", { { "bits", 3 }, { "shape", 3 } } },
-                    { "CD master (16 bit, strong shaping)", { { "bits", 3 }, { "shape", 4 } } },
-                    { "16 bit, flat TPDF (for further processing)", { { "bits", 3 }, { "shape", 1 } } },
-                    { "24 bit delivery (flat TPDF)", { { "bits", 0 }, { "shape", 1 } } },
-                };
-            }
 
         private:
             int numCh = 2, configured = -1;
@@ -99,7 +94,7 @@ namespace tonkori::fx
                 {
                     g.setColour (col::line.withAlpha (0.4f));
                     g.drawVerticalLine (juce::roundToInt (xFor (f)), r.getY(), r.getBottom() - 14);
-                    if ((int) f % 4000 == 0) { g.setColour (col::textFaint); g.drawText (juce::String (f / 1000.0, 0) + "k", juce::Rectangle<float> (xFor (f) - 12, r.getBottom() - 13, 24, 11), juce::Justification::centred); }
+                    if ((int) f % 4000 == 0) { g.setColour (col::textFaint); g.drawText (tonkori::numbers::upTo (f / 1000.0, 1) + "k", juce::Rectangle<float> (xFor (f) - 12, r.getBottom() - 13, 24, 11), juce::Justification::centred); }
                 }
                 g.setColour (col::textFaint);
                 g.drawText ("flat TPDF", juce::Rectangle<float> (r.getX() + 6, yFor (flatDb) - 13, 80, 11), juce::Justification::left);

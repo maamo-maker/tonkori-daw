@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include <BinaryData.h>
+#include "../util/NumberText.h"
 
 /*  Tonkori visual language: "The Fourth Pavilion" (Le Corbusier, Toyo Ito, Peter Zumthor).
     Eight schemes in four track claviers; every size from the Modulor ladders; colour only where it
@@ -289,8 +290,24 @@ namespace tonkori::ui
         });
     }
 
+    /** Room between a dialog's last field and its buttons. (JUCE stands the buttons at 95 % of the height, so in a tall
+        dialog they climbed onto the last field.) Call before the dialog is shown. */
+    inline void roomForButtons (juce::AlertWindow& aw, int gap = 16)
+    {
+        int fields = 0, buttons = std::numeric_limits<int>::max();
+        for (auto* c : aw.getChildren())
+        {
+            if (dynamic_cast<juce::TextButton*> (c) != nullptr) buttons = juce::jmin (buttons, c->getY());
+            else if (dynamic_cast<juce::ComboBox*> (c) != nullptr || dynamic_cast<juce::TextEditor*> (c) != nullptr) fields = juce::jmax (fields, c->getBottom());
+        }
+        const int lower = fields + gap - buttons;
+        if (buttons == std::numeric_limits<int>::max() || lower <= 0) return;
+        for (auto* c : aw.getChildren()) if (dynamic_cast<juce::TextButton*> (c) != nullptr) c->setTopLeftPosition (c->getX(), c->getY() + lower);
+        aw.setBounds (aw.getBounds().withHeight (aw.getHeight() + lower).translated (0, -lower / 2));
+    }
+
     //==============================================================================
-    /** Text size (Settings > Appearance, View > Text Size): every size below is multiplied by
+    /** Text size (Settings > Appearance, Window > Text Size): every size below is multiplied by
         it. Standard 1.0, Large 1.12 (the default), Larger 1.25, Largest 1.4. */
     inline float textScale = 1.12f;
     inline const std::array<float, 4>& textScaleSteps() { static const std::array<float, 4> s { 1.0f, 1.12f, 1.25f, 1.4f }; return s; }
@@ -356,11 +373,16 @@ namespace tonkori::ui
         /** Right-click: this instead of the slider's own handling (which would move it to the click). */
         std::function<void (const juce::MouseEvent&)> onRightClick;
 
+        /** When set, a Shift-drag moves the value this much for each point of travel (the mixer's faders: 0.05 dB). */
+        double shiftFineStep = 0.0;
+
         void mouseDown (const juce::MouseEvent& e) override
         {
             rightClicked = e.mods.isPopupMenu() && onRightClick != nullptr;
             if (rightClicked) { onRightClick (e); return; }
             fineStep = isEnabled() && e.mods.isLeftButtonDown() ? stepFor (e.mods) : 0.0;
+            shiftFine = fineStep <= 0.0 && shiftFineStep > 0.0 && isEnabled() && e.mods.isLeftButtonDown() && e.mods.isShiftDown();
+            if (shiftFine) fineStep = shiftFineStep;
             if (fineStep <= 0.0) { juce::Slider::mouseDown (e); return; }
             startValue = getValue();
             startPos = e.position;
@@ -373,13 +395,13 @@ namespace tonkori::ui
             if (rightClicked) return;
             if (fineStep <= 0.0) { juce::Slider::mouseDrag (e); return; }
             // the step can change mid-drag (press or let go of Command); the value carries on from where it is
-            const double now = stepFor (e.mods);
+            const double now = shiftFine ? shiftFineStep : stepFor (e.mods);
             if (now > 0.0 && now != fineStep) { startValue = getValue(); startPos = e.position; fineStep = now; }
             const auto d = e.position - startPos;
             const bool horizontal = getSliderStyle() == LinearHorizontal || getSliderStyle() == LinearBar;
             const bool vertical = getSliderStyle() == LinearVertical || getSliderStyle() == LinearBarVertical;
             const float travel = horizontal ? d.x : vertical ? -d.y : d.x - d.y;
-            const double steps = std::trunc (travel / pixelsPerStep);
+            const double steps = std::trunc (travel / (shiftFine ? 1.0f : pixelsPerStep));
             setValue (startValue + steps * fineStep, juce::sendNotificationSync);
             showReadout();
         }
@@ -389,6 +411,7 @@ namespace tonkori::ui
             if (rightClicked) { rightClicked = false; return; }
             if (fineStep <= 0.0) { juce::Slider::mouseUp (e); return; }
             fineStep = 0.0;
+            shiftFine = false;
             notification = nullptr;
             readout = nullptr;
         }
@@ -403,7 +426,7 @@ namespace tonkori::ui
 
     private:
         double fineStep = 0.0, startValue = 0.0;
-        bool rightClicked = false;
+        bool rightClicked = false, shiftFine = false;
         juce::Point<float> startPos;
         std::unique_ptr<juce::Slider::ScopedDragNotification> notification;
 
@@ -434,15 +457,23 @@ namespace tonkori::ui
                 top->addAndMakeVisible (*readout);
             }
             const double v = getValue();
-            const int decimals = fineStep < 0.05 ? 2 : 1;
+            const int decimals = fineStep < 0.1 ? 2 : 1;
             readout->text = getTextFromValue (v);
-            if (readout->text.isEmpty() || readout->text == juce::String (v)) readout->text = juce::String (v, decimals);
-            readout->text << (fineStep < 0.05 ? "   0.01" : "   0.1");
+            if (readout->text.isEmpty() || readout->text == juce::String (v)) readout->text = tonkori::numbers::fixed (v, decimals);
+            readout->text << "   " << juce::String (fineStep, fineStep < 0.1 ? 2 : 1);
             const auto at = top->getLocalArea (this, getLocalBounds());
             const int w = juce::jmax (90, readout->text.length() * 7 + 12);
             readout->setBounds (juce::Rectangle<int> (w, 18).withCentre ({ at.getCentreX(), at.getY() - 12 }).constrainedWithin (top->getLocalBounds()));
             readout->repaint();
         }
+    };
+
+    //==============================================================================
+    /** The app's tooltips: one window of its own on the desktop, for every window. (As a child of the main window it
+        answered only there: the plug-in windows, the floating mixer and Settings had tooltips that never showed.) */
+    struct Tooltips : public juce::TooltipWindow
+    {
+        Tooltips() : juce::TooltipWindow (nullptr, 600) {}
     };
 
     //==============================================================================
@@ -470,6 +501,9 @@ namespace tonkori::ui
         void refreshColours()
         {
             using namespace colours;
+            // whatever is not named below takes the scheme's colours too (JUCE's own are a dark blue-grey: it showed in the
+            // plug-in windows' title bars, in the lists of Settings > Audio and Shortcuts, in every scheme)
+            setColourScheme ({ bg, panel, panel, line, text, panelHi, text, text.withAlpha (0.16f), text });
             setColour (juce::ResizableWindow::backgroundColourId, bg);
             setColour (juce::DocumentWindow::backgroundColourId, bg);
             setColour (juce::TextButton::buttonColourId, panelHi);
@@ -512,6 +546,8 @@ namespace tonkori::ui
             setColour (juce::AlertWindow::textColourId, text);
             setColour (juce::AlertWindow::outlineColourId, line);
             setColour (juce::ListBox::backgroundColourId, bg);
+            setColour (juce::ListBox::textColourId, text);
+            setColour (juce::ListBox::outlineColourId, line);
             setColour (juce::TreeView::backgroundColourId, bg);
             setColour (juce::BubbleComponent::backgroundColourId, panelHi);
             setColour (juce::BubbleComponent::outlineColourId, line);
@@ -524,6 +560,8 @@ namespace tonkori::ui
             setColour (juce::ScrollBar::trackColourId, juce::Colours::transparentBlack);
             setColour (juce::ProgressBar::foregroundColourId, text);
             setColour (juce::ProgressBar::backgroundColourId, panelHi);
+            setColour (0x100ad00, bg);       // juce::KeyMappingEditorComponent::backgroundColourId and textColourId
+            setColour (0x100ad01, text);     // (juce_gui_extra: Settings > Shortcuts)
         }
 
         /** Buttons are plates: a matte fill and a hairline, rounded on the 6 px gutter; lit (toggled)
@@ -531,7 +569,7 @@ namespace tonkori::ui
         static juce::Colour buttonFill (juce::Button& b, juce::Colour bgColour, bool highlighted, bool down)
         {
             auto base = b.getToggleState() ? b.findColour (juce::TextButton::buttonOnColourId) : bgColour;
-            if (! b.isEnabled()) base = base.withMultipliedAlpha (0.4f);
+            if (! b.isEnabled()) base = colours::panel.overlaidWith (base.withMultipliedAlpha (0.4f));      // its plate shows through (as one tone, so its words are inked for what is seen)
             const auto towards = colours::lightTheme ? juce::Colours::black : juce::Colours::white;
             if (down) base = base.interpolatedWith (towards, 0.12f);
             else if (highlighted) base = base.interpolatedWith (towards, 0.06f);
@@ -577,10 +615,18 @@ namespace tonkori::ui
         void drawButtonText (juce::Graphics& g, juce::TextButton& b, bool highlighted, bool down) override
         {
             const auto fill = buttonFill (b, b.findColour (juce::TextButton::buttonColourId), highlighted, down);
-            auto col = b.getToggleState() ? colours::onFill (fill) : b.findColour (juce::TextButton::textColourOffId);
-            if (! b.getToggleState() && contrastRatio (col, fill) < 3.0) col = colours::onFill (fill);
+            const auto seen = colours::panel.overlaidWith (fill);
+            auto col = b.getToggleState() ? colours::onFill (seen) : b.findColour (juce::TextButton::textColourOffId);
+            if (! b.getToggleState() && contrastRatio (col, seen) < 3.0) col = colours::onFill (seen);
+            if (! b.isEnabled())
+            {
+                // faint, and never too faint to read
+                float strength = 0.5f;
+                while (strength < 1.0f && contrastRatio (seen.overlaidWith (col.withMultipliedAlpha (strength)), seen) < 2.4) strength += 0.05f;
+                col = col.withMultipliedAlpha (juce::jmin (1.0f, strength));
+            }
             g.setFont (getTextButtonFont (b, b.getHeight()));
-            g.setColour (col.withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.5f));
+            g.setColour (col);
             const int yIndent = juce::jmin (4, b.proportionOfHeight (0.3f));
             const int cornerSize = juce::jmin (b.getHeight(), b.getWidth()) / 2;
             const int fontHeight = juce::roundToInt (getTextButtonFont (b, b.getHeight()).getHeight() * 0.6f);
@@ -589,6 +635,70 @@ namespace tonkori::ui
             const int textWidth = b.getWidth() - leftIndent - rightIndent;
             if (textWidth > 0)
                 g.drawFittedText (b.getButtonText(), leftIndent, yIndent, textWidth, b.getHeight() - yIndent * 2, juce::Justification::centred, 2);
+        }
+
+        /** The buttons of a title bar the app draws itself (the plug-in windows): thin strokes in the scheme's ink. */
+        juce::Button* createDocumentWindowButton (int type) override
+        {
+            struct Stroke : public juce::Button
+            {
+                Stroke (const juce::String& n, juce::Path p) : juce::Button (n), shape (std::move (p)) {}
+                void paintButton (juce::Graphics& g, bool over, bool down) override
+                {
+                    const auto r = getLocalBounds().toFloat();
+                    if (over || down) { g.setColour (colours::text.withAlpha (down ? 0.18f : 0.10f)); g.fillRect (r); }
+                    const float s = juce::jmin (r.getWidth(), r.getHeight()) * 0.36f;
+                    g.setColour (over ? colours::text : colours::textDim);
+                    g.strokePath (shape, juce::PathStrokeType (1.5f), juce::AffineTransform::scale (s).translated (r.getCentreX() - s * 0.5f, r.getCentreY() - s * 0.5f));
+                }
+                juce::Path shape;
+            };
+            juce::Path p;
+            if (type == juce::DocumentWindow::closeButton) { p.startNewSubPath (0, 0); p.lineTo (1, 1); p.startNewSubPath (1, 0); p.lineTo (0, 1); return new Stroke ("close", p); }
+            p.startNewSubPath (0, 0.5f); p.lineTo (1, 0.5f);
+            if (type == juce::DocumentWindow::minimiseButton) return new Stroke ("minimise", p);
+            p.startNewSubPath (0.5f, 0); p.lineTo (0.5f, 1);
+            return new Stroke ("maximise", p);
+        }
+
+        void drawDocumentWindowTitleBar (juce::DocumentWindow& window, juce::Graphics& g, int w, int h, int spaceX, int spaceW, const juce::Image*, bool) override
+        {
+            if (w * h == 0) return;
+            g.fillAll (colours::panel);
+            g.setColour (colours::line);
+            g.fillRect (0, h - 1, w, 1);
+            g.setFont (font (12.5f, true));
+            g.setColour (window.isActiveWindow() ? colours::text : colours::textDim);
+            const int textW = juce::jmin (spaceW, 2 + (int) std::ceil (juce::GlyphArrangement::getStringWidth (font (12.5f, true), window.getName())));
+            g.drawText (window.getName(), juce::jlimit (spaceX, spaceX + spaceW - textW, (w - textW) / 2), 0, textW, h - 1, juce::Justification::centred, true);
+        }
+
+        /** Progress: a sunk track, the part done in ink, and the words in whichever ink reads on each of the two. */
+        void drawProgressBar (juce::Graphics& g, juce::ProgressBar& bar, int w, int h, double progress, const juce::String& words) override
+        {
+            if (progress < 0.0 || progress > 1.0 || bar.getResolvedStyle() != juce::ProgressBar::Style::linear)
+            {
+                LookAndFeel_V4::drawProgressBar (g, bar, w, h, progress, words);
+                return;
+            }
+            const auto ground = bar.findColour (juce::ProgressBar::backgroundColourId), ink = bar.findColour (juce::ProgressBar::foregroundColourId);
+            const auto r = juce::Rectangle<float> ((float) w, (float) h);
+            const float radius = (float) h * 0.5f;
+            g.setColour (ground);
+            g.fillRoundedRectangle (r, radius);
+            const int done = juce::roundToInt ((double) w * progress);
+            const auto wordsFont = font (juce::jmin (13.0f, (float) h * 0.62f / textScale), true);
+            auto part = [&] (juce::Rectangle<int> clip, juce::Colour wordsColour, bool filled)
+            {
+                juce::Graphics::ScopedSaveState ss (g);
+                if (! g.reduceClipRegion (clip)) return;
+                if (filled) { g.setColour (ink); g.fillRoundedRectangle (r, radius); }
+                g.setColour (wordsColour);
+                g.setFont (wordsFont);
+                g.drawText (words, r, juce::Justification::centred, false);
+            };
+            part ({ 0, 0, done, h }, colours::onFill (ink), true);
+            part ({ done, 0, w - done, h }, contrastRatio (colours::text, ground) >= 4.5 ? colours::text : colours::onFill (ground), false);
         }
 
         /** A tab as wide as its name in the tab font, with room either side (the default measured a smaller font, so
@@ -641,6 +751,38 @@ namespace tonkori::ui
             g.setColour (findColour (juce::TooltipWindow::outlineColourId));
             g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
             tooltipLayout (text, findColour (juce::TooltipWindow::textColourId)).draw (g, r.reduced (8.0f, 4.0f));
+        }
+
+        //==============================================================================
+        /** Where an alert's icon stands, and where its words begin: beside each other. (JUCE draws an icon of 130 points
+            and starts the words after 80, so the one lay over the other.) */
+        static juce::Rectangle<int> alertIcon (const juce::AlertWindow&)  { return { 21, 26, 42, 42 }; }
+        static int alertWordsLeft (const juce::AlertWindow& aw)           { return aw.getAlertType() == juce::MessageBoxIconType::NoIcon ? 1 : 81; }
+
+        void drawAlertBox (juce::Graphics& g, juce::AlertWindow& aw, const juce::Rectangle<int>&, juce::TextLayout& words) override
+        {
+            const auto bounds = aw.getLocalBounds();
+            g.fillAll (aw.findColour (juce::AlertWindow::backgroundColourId));
+            g.setColour (aw.findColour (juce::AlertWindow::outlineColourId));
+            g.drawRect (bounds, 1);
+            if (aw.getAlertType() != juce::MessageBoxIconType::NoIcon)
+            {
+                const bool warning = aw.getAlertType() == juce::MessageBoxIconType::WarningIcon;
+                const auto r = alertIcon (aw).toFloat().reduced (1.5f);
+                juce::Path sign;
+                if (warning) { sign.addTriangle (r.getCentreX(), r.getY(), r.getRight(), r.getBottom(), r.getX(), r.getBottom()); sign = sign.createPathWithRoundedCorners (4.0f); }
+                else sign.addEllipse (r);
+                const auto ink = warning ? colours::inkOn (colours::warn, colours::panel, 3.0f) : colours::textDim;
+                g.setColour (ink.withAlpha (0.10f));
+                g.fillPath (sign);
+                g.setColour (ink);
+                g.strokePath (sign, juce::PathStrokeType (1.6f));
+                g.setFont (font (22.0f, true));
+                g.drawText (warning ? "!" : aw.getAlertType() == juce::MessageBoxIconType::QuestionIcon ? "?" : "i",
+                            warning ? r.withTrimmedTop (9.0f) : r, juce::Justification::centred, false);
+            }
+            g.setColour (aw.findColour (juce::AlertWindow::textColourId));
+            words.draw (g, juce::Rectangle<int> (alertWordsLeft (aw), 30, bounds.getWidth() - 2, bounds.getHeight() - getAlertWindowButtonHeight() - 22).toFloat());
         }
 
         juce::Font getAlertWindowTitleFont() override   { return font (15.0f, true); }

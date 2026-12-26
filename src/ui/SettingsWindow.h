@@ -3,9 +3,11 @@
 #include "../midi/Mpe.h"
 #include <JuceHeader.h>
 #include "Theme.h"
+#include "SettingsFit.h"
 #include "Material.h"
 #include "KeyProfiles.h"
 #include "../engine/LatencyProbe.h"
+#include "LlmSettings.h"
 
 namespace te = tracktion;
 
@@ -30,7 +32,13 @@ namespace tonkori::ui
         virtual int getZoomStep() = 0;         virtual void setZoomStep (int) = 0;            // 0..3: 100, 110, 125, 150 %
         virtual int getMaterialStep() = 0;     virtual void setMaterialStep (int) = 0;        // 0..2: Off, Subtle, Present
         virtual int getReliefStep() = 0;       virtual void setReliefStep (int) = 0;          // 0..2: Flat, Soft, Full
+        virtual int getMotionStep() = 0;       virtual void setMotionStep (int) = 0;          // 0..1: Smooth, Reduced (Build 63)
         virtual juce::File getLibraryFolder() = 0; virtual void chooseLibraryFolder (std::function<void()> then) = 0;   // Build 52: the global library
+        virtual std::shared_ptr<tonkori::llm::Service> getLlm() { return {}; }                                                   // Tonkori LLM (Settings > AI)
+        virtual std::shared_ptr<tonkori::llm::LibraryKeeper> getLibrary() { return {}; }                                          // its library
+        virtual void showLlmCheck() {}
+        virtual LlmUpgradesPage::Host getUpgradesHost() { return {}; }                                                                // newer models, and the exam (MainLlm.inc)
+        virtual void setUnplugged (bool on) { tonkori::net::setUnplugged (on); }
         virtual int getMpeMode (const juce::String& input) = 0; virtual void setMpeMode (const juce::String& input, int) = 0;   // 0..2: Auto, On, Off
     };
 
@@ -643,6 +651,7 @@ namespace tonkori::ui
                     if (o.group == 1) host.setZoomStep (o.step);
                     if (o.group == 2) host.setMaterialStep (o.step);
                     if (o.group == 3) host.setReliefStep (o.step);
+                    if (o.group == 4) host.setMotionStep (o.step);
                     repaint();
                     return;
                 }
@@ -663,6 +672,7 @@ namespace tonkori::ui
             if (group == 1) host.setZoomStep (step);
             if (group == 2) host.setMaterialStep (step);
             if (group == 3) host.setReliefStep (step);
+            if (group == 4) host.setMotionStep (step);
             repaint();
         }
 
@@ -678,17 +688,20 @@ namespace tonkori::ui
         void paintOptions (juce::Graphics& g, juce::Rectangle<int> r)
         {
             options.clear();
+            // every group keeps rows that can be read and clicked, however low the window (three lines are kept for the note)
+            const auto sizes = fit::rows ({ { 4, textRoom (31) }, { 4, textRoom (27) }, { 3, textRoom (33) }, { 3, textRoom (31) }, { 2, textRoom (27) } }, r.getHeight() - 46);
             auto group = [&] (const juce::String& title, int index, int count, int chosen, std::function<juce::String (int)> label,
-                              std::function<void (juce::Graphics&, juce::Rectangle<int>, int)> extra, int rowH)
+                              std::function<void (juce::Graphics&, juce::Rectangle<int>, int)> extra)
             {
+                const int rowH = sizes.rowHeight[(size_t) index];
                 g.setFont (font (10.5f, true));
                 g.setColour (colours::textDim);
-                g.drawText (title, r.removeFromTop (22), juce::Justification::centredLeft);
-                r.removeFromTop (4);
+                g.drawText (title, r.removeFromTop (sizes.title), juce::Justification::centredLeft);
+                r.removeFromTop (sizes.under);
                 for (int i = 0; i < count; ++i)
                 {
                     auto b = r.removeFromTop (rowH);
-                    r.removeFromTop (4);
+                    r.removeFromTop (sizes.between);
                     const bool on = i == chosen;
                     g.setColour (colours::panelHi);
                     g.fillRoundedRectangle (b.toFloat(), (float) measure::gutter);
@@ -701,7 +714,7 @@ namespace tonkori::ui
                     g.drawText (label (i), text, juce::Justification::centredLeft, true);
                     options.push_back ({ index, i, b });
                 }
-                r.removeFromTop (14);
+                r.removeFromTop (sizes.after);
             };
 
             group ("TEXT SIZE", 0, 4, host.getTextSizeStep(),
@@ -710,11 +723,11 @@ namespace tonkori::ui
                    {
                        // each choice at its own size: the size is the label
                        gg.setFont (juce::Font (juce::FontOptions (13.0f * textScaleSteps()[(size_t) i])));
-                   }, textRoom (31));
+                   });
 
             group ("INTERFACE ZOOM", 1, 4, host.getZoomStep(),
                    [] (int i) { static const char* z[] { "100 %", "110 %", "125 %", "150 %" }; return juce::String (z[i]) + (i == 0 ? "  (actual size)" : ""); },
-                   [] (juce::Graphics& gg, juce::Rectangle<int>, int) { gg.setFont (font (12.5f)); }, textRoom (27));
+                   [] (juce::Graphics& gg, juce::Rectangle<int>, int) { gg.setFont (font (12.5f)); });
 
             group ("MATERIAL", 2, 3, host.getMaterialStep(),
                    [] (int i) { static const char* m[] { "Off", "Subtle", "Present" }; return juce::String (m[i]); },
@@ -729,7 +742,7 @@ namespace tonkori::ui
                        material::fill (gg, *this, sw, colours::panel, colours::schemeName);
                        material::strength() = keep;
                        gg.setFont (font (12.5f));
-                   }, textRoom (33));
+                   });
 
             group ("RELIEF", 3, 3, host.getReliefStep(),
                    [] (int i) { return juce::String (relief::stepName (i)); },
@@ -745,7 +758,11 @@ namespace tonkori::ui
                        relief::knob (gg, sw.getCentre().translated (4.0f, -1.0f), juce::jmin (9.0f, sw.getHeight() * 0.5f - 1.0f), 0.6f);
                        relief::amount() = keep;
                        gg.setFont (font (12.5f));
-                   }, textRoom (31));
+                   });
+
+            group ("MOTION", 4, 2, host.getMotionStep(),
+                   [] (int i) { return juce::String (i == 0 ? "Smooth" : "Reduced"); },
+                   [] (juce::Graphics& gg, juce::Rectangle<int>, int) { gg.setFont (font (12.5f)); });
 
             g.setFont (font (11.0f));
             g.setColour (colours::textFaint);
@@ -830,6 +847,7 @@ namespace tonkori::ui
     class SettingsComponent : public juce::TabbedComponent
     {
     public:
+        static constexpr int aiTab = 7;
         SettingsComponent (SettingsHost& h, int initialTab) : juce::TabbedComponent (juce::TabbedButtonBar::TabsAtTop)
         {
             const auto bg = colours::panel;
@@ -840,6 +858,7 @@ namespace tonkori::ui
             addTab ("Appearance", bg, new AppearancePage (h), true);
             addTab ("MIDI", bg, new MidiPage (h), true);
             addTab ("Library", bg, new LibraryPage (h), true);
+            addTab ("AI", bg, new LlmSettings (h.getLlm(), h.getLibrary(), [&h] { h.showLlmCheck(); }, [&h] (bool on) { h.setUnplugged (on); }, h.getUpgradesHost()), true);
             setTabBarDepth (34);
             // tabs keep their width: a window too narrow for all of them lists the rest under the bar's » button
             getTabbedButtonBar().setMinimumTabScaleFactor (1.0);

@@ -84,6 +84,7 @@ namespace tonkori::fx
                 for (auto& f : keyFilter) f.reset();
                 ms.fill (0.0);
                 for (auto& e : env) e.reset();
+                makeupPrimed = false;
             }
 
             bool processesInDouble() const override { return true; }
@@ -113,6 +114,10 @@ namespace tonkori::fx
                 const bool ext = p.at ("keyExt")->load() > 0.5f && key != nullptr && key->getNumChannels() > 0;
                 const bool listen = p.at ("keyListen")->load() > 0.5f;
                 const double makeup = dsp::dbToGain (p.at ("makeup")->load() + (p.at ("autoMakeup")->load() > 0.5f ? autoMakeupDb (thr, ratio, knee) : 0.0));
+                // Build 71: the make-up glides at the attack's pace at least, so a threshold pulled down cannot raise the
+                // make-up before the compression it makes up for has arrived (an 11.9 dB overshoot otherwise)
+                const double makeupC = dsp::coefFor (juce::jmax (20.0, (double) p.at ("attack")->load()), sampleRate);
+                if (! makeupPrimed) { makeupNow = makeup; makeupPrimed = true; }
                 const int look = juce::jmin (currentLatency(), delay.size - 2);
                 const double msC = dsp::coefFor (8.0, sampleRate);
                 float inPk = 0, outPk = 0, grMin = 0;
@@ -142,6 +147,7 @@ namespace tonkori::fx
                         deepest = juce::jmin (deepest, gr[(size_t) c]);
                     }
 
+                    makeupNow = makeup + (makeupNow - makeup) * makeupC;
                     for (int c = 0; c < ch; ++c)
                     {
                         auto* d = io.getWritePointer (c);
@@ -149,7 +155,7 @@ namespace tonkori::fx
                         inPk = juce::jmax (inPk, (float) std::abs (x));
                         delay.write (c, x);
                         const double dry = look > 0 ? delay.tap (c, look) : x;
-                        const double wet = dry * dsp::dbToGain (gr[(size_t) c]) * makeup;
+                        const double wet = dry * dsp::dbToGain (gr[(size_t) c]) * makeupNow;
                         const double y = listen ? keyOut[c] : dry + (wet - dry) * mix;
                         d[i] = y;
                         outPk = juce::jmax (outPk, (float) std::abs (y));
@@ -163,18 +169,6 @@ namespace tonkori::fx
 
             std::unique_ptr<juce::Component> createPanel() override;
 
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Vocal: even and clear", { { "thr", -22 }, { "ratio", 3 }, { "knee", 10 }, { "attack", 8 }, { "release", 140 }, { "autoRel", 1 }, { "keyHp", 90 } } },
-                    { "Bass: steady", { { "thr", -20 }, { "ratio", 4 }, { "knee", 6 }, { "attack", 25 }, { "release", 180 }, { "det", 0 } } },
-                    { "Drum bus: parallel", { { "thr", -30 }, { "ratio", 8 }, { "knee", 4 }, { "attack", 3 }, { "release", 90 }, { "mix", 40 }, { "keyHp", 120 } } },
-                    { "Mix bus: 2 dB of glue", { { "thr", -16 }, { "ratio", 1.8f }, { "knee", 12 }, { "attack", 30 }, { "release", 250 }, { "autoRel", 1 }, { "keyHp", 60 } } },
-                    { "Peaks only, with look-ahead", { { "thr", -10 }, { "ratio", 10 }, { "knee", 2 }, { "attack", 0.5f }, { "release", 60 }, { "look", 2 }, { "det", 1 }, { "autoMakeup", 0 } } },
-                    { "Ducking from the key", { { "thr", -30 }, { "ratio", 6 }, { "attack", 15 }, { "release", 300 }, { "keyExt", 1 }, { "autoMakeup", 0 } } },
-                };
-            }
-
             std::map<juce::String, std::atomic<float>*> p;
             DynMeters meters;
             std::atomic<float> lastIn { -120.0f };
@@ -186,6 +180,8 @@ namespace tonkori::fx
             std::array<OnePole, maxChannels> keyFilter;
             std::array<double, maxChannels> ms {}, gr {};
             std::array<Recovery, maxChannels> env;
+            double makeupNow = 1.0;
+            bool makeupPrimed = false;
         };
 
         std::unique_ptr<juce::Component> Compressor::createPanel()
@@ -345,17 +341,6 @@ namespace tonkori::fx
             void resetLoudness() { resetAsked = true; }
 
             std::unique_ptr<juce::Component> createPanel() override;
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Streaming master: -1 dBTP", { { "ceiling", -1.0f }, { "look", 5 }, { "release", 200 }, { "tp", 1 } } },
-                    { "CD master: -0.3 dBTP", { { "ceiling", -0.3f }, { "look", 4 }, { "release", 150 }, { "tp", 1 } } },
-                    { "Broadcast: -2 dBTP", { { "ceiling", -2.0f }, { "look", 6 }, { "release", 300 }, { "tp", 1 } } },
-                    { "Safety on a bus", { { "ceiling", -0.5f }, { "look", 2 }, { "release", 80 }, { "tp", 0 } } },
-                    { "Loud: 6 dB in", { { "gain", 6 }, { "ceiling", -1.0f }, { "look", 5 }, { "release", 250 }, { "tp", 1 } } },
-                };
-            }
 
             static constexpr double truePeakMarginDb = 0.1;
             static constexpr double quietFloor = 0.24;       // under the lowest ceiling (-12 dBTP, less the margin): nothing that quiet needs the detector
@@ -576,18 +561,6 @@ namespace tonkori::fx
             }
 
             std::unique_ptr<juce::Component> createPanel() override;
-
-            std::vector<Preset> factoryPresets() const override
-            {
-                return {
-                    { "Slap", { { "time", 115 }, { "fb", 8 }, { "highCut", 7000 }, { "mix", 25 } } },
-                    { "Quarter notes", { { "sync", 1 }, { "note", 8 }, { "fb", 35 }, { "mix", 25 } } },
-                    { "Dotted eighth, ping-pong", { { "sync", 1 }, { "note", 6 }, { "fb", 42 }, { "ping", 1 }, { "mix", 28 } } },
-                    { "Tape: worn and warm", { { "char", 1 }, { "time", 380 }, { "fb", 45 }, { "drive", 55 }, { "flutter", 45 }, { "highCut", 3800 }, { "lowCut", 180 }, { "mix", 30 } } },
-                    { "Tape: on the edge", { { "char", 1 }, { "time", 260 }, { "fb", 88 }, { "drive", 70 }, { "flutter", 30 }, { "highCut", 3200 }, { "mix", 35 } } },
-                    { "Wide and dark", { { "time", 520 }, { "fb", 50 }, { "ping", 1 }, { "highCut", 2500 }, { "lowCut", 250 }, { "mix", 30 } } },
-                };
-            }
 
             std::map<juce::String, std::atomic<float>*> p;
 

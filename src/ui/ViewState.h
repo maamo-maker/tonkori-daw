@@ -1,9 +1,11 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "Motion.h"
 #include "../model/Timecode.h"
 #include "SpectralColour.h"
 #include "../model/SourceDest.h"
+#include "../model/TrackHeights.h"
 #include <optional>
 
 namespace te = tracktion;
@@ -17,7 +19,10 @@ namespace tonkori::ui
     enum class Tool       { smart, range, grab, trim, fade, split, scrub };      // keys 1–7 (Cubase-style; 7 Pro Tools' Scrubber)
     enum class EditMode   { slip, grid, shuffle, spot };                  // Pro Tools edit modes
 
-    inline juce::StringArray toolNames()     { return { "Smart", "Range", "Grab", "Trim", "Fade", "Split", "Scrub" }; }
+    // Each tool on its first letter as well as 1-7 (the owner, 13 Dec): S R G T F C A. The split tool is Cut and the scrub
+    // tool Audition, so no two share a letter; the enum keeps its old names so saved settings still load.
+    inline juce::StringArray toolNames()     { return { "Smart", "Range", "Grab", "Trim", "Fade", "Cut", "Audition" }; }
+    inline juce::String toolLetters()        { return "SRGTFCA"; }
     inline juce::StringArray editModeNames() { return { "Slip", "Grid", "Shuffle", "Spot" }; }
 
     struct GridDivision { const char* name; double beats; };
@@ -47,6 +52,15 @@ namespace tonkori::ui
             the session it shows, are gone. */
         std::weak_ptr<int> alive() const { return lifetime; }
 
+        // Build 63: the playhead as drawn this display frame (the glide of the transport's position, ui/Motion.h);
+        // below 0 when the transport is stopped
+        double drawnPlayhead = -1.0;
+        te::TimePosition playheadForDrawing() const
+        {
+            auto& t = edit.getTransport();
+            return (t.isPlaying() || t.isRecording()) && drawnPlayhead >= 0.0 ? te::TimePosition::fromSeconds (drawnPlayhead) : t.getPosition();
+        }
+
         // Horizontal view
         double viewStart = 0.0;            // seconds at the left edge of the arrangement
         double pixelsPerSecond = 60.0;
@@ -69,11 +83,17 @@ namespace tonkori::ui
         std::optional<te::TimeRange> timeSelection;
         juce::Array<te::EditItemID> rangeTracks;
         te::TimePosition insertMarker;
+        bool trackFocus = false;           // a track header or mixer strip was clicked last: Cmd-D duplicates tracks (as in Live)
 
         // Panels
         bool showInspector = true;
         bool showMixer = false;
-        bool consoleView = false;   // View > Classic Console: long strips with EQ and dynamics modules
+        bool consoleView = false;   // Window > Classic Console: long strips with EQ and dynamics modules
+        /** The tracks the session had when it was opened. The console gives its modules to a track the mixer shows for
+            the first time only if it was added after that: opening a session never changes it (run 177: a session
+            reopened with modules added at the head of tracks that had none when it was saved). Switching the console
+            on still gives every track its modules. */
+        juce::Array<te::EditItemID> tracksAsOpened;
         bool showTempo = true;      // tempo / metre strip under the ruler
         bool showCd = false;        // CD strip (PQ code) under it
 
@@ -101,6 +121,9 @@ namespace tonkori::ui
         std::function<void (te::AudioClipBase&, te::AudioClipBase&)> onOpenCrossfade;
         /** Runs a menu command by its name (the names in the menu bar), e.g. "Crossfade Editor...". */
         std::function<void (const juce::String& commandName)> runCommand;
+        /** Ask Claude about this: a track, a clip or a plug-in (whichever is given), from its right-click menu. */
+        std::function<void (te::Track*, te::Clip*, te::Plugin*)> askClaude;
+        std::function<void (const juce::String& message)> say;             // a line on the status bar
 
         /** Warp actions on an audio clip (the clip menu's): 61 follow session tempo, 62 markers at transients,
             63 quantize to grid, 65 clear, 66 quantize halfway. Set by the arrange view. */
@@ -143,6 +166,34 @@ namespace tonkori::ui
         float durationToWidth (te::TimeDuration d) const { return (float) (d.inSeconds() * pixelsPerSecond); }
         te::TimePosition xToTime (double x) const        { return te::TimePosition::fromSeconds (juce::jmax (0.0, viewStart + x / pixelsPerSecond)); }
 
+        /** Build 63: a zoom from a command or a menu, eased (the moment under the anchor stays put); the arrangement
+            steps it each display frame. Wheel and pinch zooms stay immediate, under your hand. */
+        void easeZoom (double newPps, double anchorX)
+        {
+            newPps = juce::jlimit (0.5, 20000.0, newPps);
+            userMovedView();
+            ease.zoom (pixelsPerSecond, newPps, anchorX, viewStart);
+            stepEase (0.0);
+        }
+
+        /** Build 63: Follow's page turn, eased. */
+        void easeScrollTo (double start)
+        {
+            ease.scrollTo (viewStart, juce::jmax (0.0, start));
+            stepEase (0.0);
+        }
+
+        /** One frame of an eased zoom or page turn; true while it moves. */
+        bool stepEase (double dt)
+        {
+            if (! ease.active()) return false;
+            ease.step (dt, pixelsPerSecond, viewStart);
+            changed();
+            return true;
+        }
+
+        motion::ViewEase ease;
+
         void setZoom (double newPps, double anchorX)
         {
             newPps = juce::jlimit (0.5, 20000.0, newPps);
@@ -157,6 +208,7 @@ namespace tonkori::ui
             was put (follow pauses) until Play is pressed again or Follow is clicked. */
         void userMovedView()
         {
+            ease = motion::ViewEase();          // a hand on the view stops any easing
             auto& t = edit.getTransport();
             if (follow && (t.isPlaying() || t.isRecording())) followPaused = true;
         }
@@ -323,12 +375,12 @@ namespace tonkori::ui
         //==============================================================================
         int getTrackHeight (const te::Track& t) const
         {
-            return juce::jlimit (33, 366, (int) t.state.getProperty ("tkHeight", 86));   // blue ladder: 33 compact, 86 default
+            return tonkori::heights::get (t);       // blue ladder: 22 collapsed, 33 compact, 86 default
         }
 
         void setTrackHeight (te::Track& t, int h)
         {
-            t.state.setProperty ("tkHeight", juce::jlimit (33, 366, h), nullptr);
+            tonkori::heights::set (t, h);
             changed();
         }
     };

@@ -4,6 +4,7 @@
 #include "Scene.h"
 #include "FoldDown.h"
 #include "BassManagement.h"
+#include "../util/NumberText.h"
 
 namespace te = tracktion;
 
@@ -103,7 +104,7 @@ namespace tonkori::immersive::engine
             juce::String s = speakerSet.get().isEmpty() ? "Monitoring " + layout.name + " on all its speakers"
                                                         : "Monitoring " + speakerSet.get() + ", folded down from " + layout.name;
             if (bassOn.get())
-                s << (hasLfe (layout) ? "; bass managed at " + juce::String (crossoverHz.get(), 0) + " Hz to the sub" + (lfeGainDb.get() != 0.0 ? ", LFE " + juce::String (lfeGainDb.get(), 1) + " dB" : juce::String())
+                s << (hasLfe (layout) ? "; bass managed at " + tonkori::numbers::whole (crossoverHz.get()) + " Hz to the sub" + (lfeGainDb.get() != 0.0 ? ", LFE " + juce::String (lfeGainDb.get(), 1) + " dB" : juce::String())
                                       : juce::String ("; bass management needs an LFE speaker, and ") + layout.name + " has none");
             return s;
         }
@@ -129,7 +130,7 @@ namespace tonkori::immersive::engine
             {
                 const auto& sp = layout.speakers[i];
                 const bool soloed = solo.isEmpty() || solo.contains (juce::String ((int) i));
-                s.gain.push_back (sp.muted || ! soloed ? 0.0f : juce::Decibels::decibelsToGain (sp.trimDb));
+                s.gain.push_back (sp.muted || ! soloed ? 0.0 : juce::Decibels::decibelsToGain ((double) sp.trimDb));
                 s.delay.push_back (juce::jlimit (0, maxDelaySamples - 1, (int) std::llround (sp.delayMs * 0.001 * rate)));
             }
 
@@ -137,9 +138,10 @@ namespace tonkori::immersive::engine
             fold::Matrix m;
             if (speakerSet.get().isNotEmpty() && fold::monitorMatrix (tables(), layout, speakerSet.get(), m))
             {
-                s.matrix.assign ((size_t) (n * n), 0.0f);
-                for (int o = 0; o < n; ++o) for (int i = 0; i < n; ++i) s.matrix[(size_t) (o * n + i)] = (float) m[(size_t) o][(size_t) i];
-                s.scratch.assign ((size_t) (n * chunk), 0.0f);
+                s.matrix.assign ((size_t) (n * n), 0.0);
+                for (int o = 0; o < n; ++o) for (int i = 0; i < n; ++i) s.matrix[(size_t) (o * n + i)] = m[(size_t) o][(size_t) i];
+                s.scratch.assign ((size_t) (n * chunk), 0.0);
+                s.sum.assign ((size_t) chunk, 0.0);
             }
 
             // bass management: every speaker's lows to the sub on its side (the centre's half to each of two)
@@ -167,19 +169,30 @@ namespace tonkori::immersive::engine
                 s.bass.configure (n, lfe, route, crossoverHz.get(), rate, juce::Decibels::decibelsToGain (lfeGainDb.get()));
             }
             s.channels.assign ((size_t) std::max (1, n), nullptr);
+            s.channels64.assign ((size_t) std::max (1, n), nullptr);
 
-            std::vector<std::vector<float>> lines (layout.speakers.size(), std::vector<float> ((size_t) maxDelaySamples, 0.0f));
+            std::vector<std::vector<double>> lines (layout.speakers.size(), std::vector<double> ((size_t) maxDelaySamples, 0.0));
             const juce::SpinLock::ScopedLockType sl (lock);
             std::swap (settings, s);
             if (delayLines.size() != lines.size()) { delayLines = std::move (lines); writePos.assign (delayLines.size(), 0); }
         }
 
+        /** Main line, 16 Dec: the monitor works on the graph's 64-bit block, its fold-down, bass management,
+            delays and trims in 64-bit. */
+        bool takesDoubleBuffers() const override { return true; }
+
         void applyToBuffer (const te::PluginRenderContext& rc) override
         {
-            if (rc.destBuffer == nullptr || rc.bufferNumSamples <= 0) return;
+            if (rc.bufferNumSamples <= 0) return;
+            if (rc.destBufferDouble != nullptr) monitor (rc, *rc.destBufferDouble, settings.channels64);
+            else if (rc.destBuffer != nullptr)  monitor (rc, *rc.destBuffer, settings.channels);
+        }
+
+        template<typename T>
+        void monitor (const te::PluginRenderContext& rc, juce::AudioBuffer<T>& buf, std::vector<T*>& channelPtrs)
+        {
             const juce::SpinLock::ScopedTryLockType sl (lock);
             if (! sl.isLocked()) return;
-            auto& buf = *rc.destBuffer;
             const int start = rc.bufferStartSample, num = rc.bufferNumSamples;
             const int n = (int) settings.gain.size();
             const int chans = std::min (buf.getNumChannels(), n);
@@ -190,14 +203,26 @@ namespace tonkori::immersive::engine
                 for (int off = 0; off < num; off += chunk)
                 {
                     const int len = std::min (chunk, num - off);
-                    for (int c = 0; c < n; ++c) std::copy (buf.getReadPointer (c, start + off), buf.getReadPointer (c, start + off) + len, settings.scratch.data() + (size_t) (c * chunk));
+                    for (int c = 0; c < n; ++c)
+                    {
+                        const T* src = buf.getReadPointer (c, start + off);
+                        double* dst = settings.scratch.data() + (size_t) (c * chunk);
+                        for (int i = 0; i < len; ++i) dst[i] = (double) src[i];
+                    }
                     for (int o = 0; o < n; ++o)
                     {
-                        float* d = buf.getWritePointer (o, start + off);
-                        std::fill (d, d + len, 0.0f);
-                        const float* row = settings.matrix.data() + (size_t) (o * n);
+                        // summed in 64-bit (a fold-down is a mix bus)
+                        T* d = buf.getWritePointer (o, start + off);
+                        double* sum = settings.sum.data();
+                        std::fill (sum, sum + len, 0.0);
+                        const double* row = settings.matrix.data() + (size_t) (o * n);
                         for (int c = 0; c < n; ++c)
-                            if (row[c] != 0.0f) juce::FloatVectorOperations::addWithMultiply (d, settings.scratch.data() + (size_t) (c * chunk), row[c], len);
+                            if (row[c] != 0.0)
+                            {
+                                const double* x = settings.scratch.data() + (size_t) (c * chunk);
+                                for (int i = 0; i < len; ++i) sum[i] += row[c] * x[i];
+                            }
+                        for (int i = 0; i < len; ++i) d[i] = (T) sum[i];
                     }
                 }
             }
@@ -205,14 +230,14 @@ namespace tonkori::immersive::engine
             // bass management
             if (settings.bass.isActive() && chans == n)
             {
-                for (int c = 0; c < n; ++c) settings.channels[(size_t) c] = buf.getWritePointer (c, start);
-                settings.bass.process (settings.channels.data(), num);
+                for (int c = 0; c < n; ++c) channelPtrs[(size_t) c] = buf.getWritePointer (c, start);
+                settings.bass.process (channelPtrs.data(), num);
             }
 
             // each speaker's delay, trim, mute and solo
             for (int c = 0; c < chans; ++c)
             {
-                float* d = buf.getWritePointer (c, start);
+                T* d = buf.getWritePointer (c, start);
                 const int delay = settings.delay[(size_t) c];
                 if (delay > 0 && (size_t) c < delayLines.size())
                 {
@@ -220,26 +245,28 @@ namespace tonkori::immersive::engine
                     int w = writePos[(size_t) c];
                     for (int i = 0; i < num; ++i)
                     {
-                        line[(size_t) w] = d[i];
+                        line[(size_t) w] = (double) d[i];
                         int r = w - delay; if (r < 0) r += maxDelaySamples;
-                        d[i] = line[(size_t) r];
+                        d[i] = (T) line[(size_t) r];
                         if (++w >= maxDelaySamples) w = 0;
                     }
                     writePos[(size_t) c] = w;
                 }
-                const float g = settings.gain[(size_t) c];
-                if (g != 1.0f) juce::FloatVectorOperations::multiply (d, g, num);
+                const double g = settings.gain[(size_t) c];
+                if (g != 1.0) for (int i = 0; i < num; ++i) d[i] = (T) ((double) d[i] * g);
             }
         }
 
     private:
         struct Settings
         {
-            std::vector<float> gain;
+            std::vector<double> gain;                     // trims, in 64-bit
             std::vector<int> delay;
-            std::vector<float> matrix, scratch;           // the fold-down (empty: none) and its working copy
+            std::vector<double> matrix, sum;              // the fold-down (empty: none) and its 64-bit sum
+            std::vector<double> scratch;                  // the input's copy, in 64-bit
             bass::BassManager bass;
-            std::vector<float*> channels;
+            std::vector<float*> channels;                 // the block's channels: a 32-bit block,
+            std::vector<double*> channels64;              // or the engine's 64-bit one
         };
 
         static bool hasLfe (const Layout& l) { for (auto& s : l.speakers) if (s.lfe) return true; return false; }
@@ -256,7 +283,7 @@ namespace tonkori::immersive::engine
 
         juce::SpinLock lock;
         Settings settings;
-        std::vector<std::vector<float>> delayLines;
+        std::vector<std::vector<double>> delayLines;     // speaker delays, in 64-bit
         std::vector<int> writePos;
         double rate = 48000.0;
     };

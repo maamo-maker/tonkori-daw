@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "../fx/FxCore.h"
+#include "../model/Bypass.h"
 
 namespace te = tracktion;
 
@@ -47,11 +48,17 @@ namespace tonkori::console
         return e.getPluginCache().createNewPlugin (te::ExternalPlugin::xmlTypeName, d);
     }
 
-    /** Where a slot sits: the EQ at the head of the chain, the dynamics after it, both before every other insert. */
+    /** Where a slot sits: the EQ at the head of the chain, the dynamics after it, both before every other insert.
+        On a track with an instrument, the head of the chain is after the instrument (and any note tool before it):
+        before it, the modules would process silence and never reach its sound (found by the instrument path's
+        audit, 17 Dec; group 157). */
     inline int indexFor (te::AudioTrack& t, Slot s)
     {
         if (s == Slot::dyn) if (auto* eq = moduleOf (t, Slot::eq)) return t.pluginList.indexOf (eq) + 1;
-        return 0;
+        int head = 0;
+        const auto list = t.pluginList.getPlugins();
+        for (int i = 0; i < list.size(); ++i) if (list[i]->isSynth()) head = i + 1;
+        return head;
     }
 
     /** Fills a slot with a processor, switched in or out. Null when the chain is full or the id is unknown. */
@@ -63,6 +70,7 @@ namespace tonkori::console
         p->state.setProperty (slotProp, slotName (s), nullptr);
         p->state.setProperty (te::IDs::enabled, on, nullptr);
         t.pluginList.insertPlugin (p, indexFor (t, s), nullptr);
+        if (! on) tonkori::bypass::rest (*p);         // off the graph, its window saying Bypass (Bypass.h)
         return t.pluginList.indexOf (p.get()) >= 0 ? p.get() : nullptr;
     }
 
@@ -85,9 +93,13 @@ namespace tonkori::console
         auto p = makeProcessor (t.edit, id);
         if (p == nullptr || at < 0) return nullptr;
         p->state.setProperty (slotProp, slotName (s), nullptr);
-        p->state.setProperty (te::IDs::enabled, old->isEnabled(), nullptr);
+        // switched as the old one was: resting stays resting (off the graph), bypassed stays bypassed (Bypass.h)
+        const bool wasResting = ! old->isEnabled();
+        const bool wasBypassed = tonkori::bypass::isBypassed (*old);
         old->deleteFromParent();
         t.pluginList.insertPlugin (p, at, nullptr);
+        if (wasResting) tonkori::bypass::rest (*p);
+        else if (wasBypassed) tonkori::bypass::apply (*p, true);
         return t.pluginList.indexOf (p.get()) >= 0 ? p.get() : nullptr;
     }
 
@@ -99,6 +111,7 @@ namespace tonkori::console
         std::vector<Choice> a, b, rest;
         for (auto& e : fx::catalogue())
         {
+            if (e.info.kind != fx::Info::Kind::effect) continue;    // an instrument or a note tool has no place after one
             Choice c { e.info.id, e.info.name, e.info.category };
             (e.info.category == first ? a : e.info.category == second ? b : rest).push_back (c);
         }
