@@ -299,14 +299,16 @@
  
              if (pendingPositionJumpTimeValid)
              {
-@@ -378,8 +379,21 @@
+@@ -378,8 +379,23 @@
                  }
              }
  
 +            // Tonkori (patch 0035): a jump while playing waits for one block, which fades out where the play head is (every clip
 +            // its own sound, so what the plug-ins do to it is untouched); the next block starts at the new place, faded in.
-+            // Not a jump set for an exact time, a scrub, a roll into a loop, or a block the loop's end falls in.
++            // Not a jump set for an exact time, a scrub, a roll into a loop, or a block the loop's end falls in; and not the
++            // move to where playing or a recording starts, which has nothing to fade: a take would begin a block late.
 +            if (shouldPerformPositionChange && ! timedJump && ! jumpFadedOut && canFadeOut (referenceSampleRange)
++                 && ! playHeadState.wasInterruptedSinceLastBlock()
 +                 && ! pendingRollInToLoop.load (std::memory_order_acquire))
 +            {
 +                playHeadState.lastBlockBeforeJump = true;
@@ -321,7 +323,7 @@
                  if (positionUpdatePending.exchange (false))
                  {
                      const auto samplePos = timeToSample (pendingPosition.load (std::memory_order_acquire), sampleRate);
-@@ -392,6 +406,12 @@
+@@ -392,6 +408,12 @@
              }
          }
  
@@ -334,7 +336,7 @@
          scratchMidiBuffer.clear();
  
          if (isUsingInterpolator || destNumSamples != (int) numSamplesToProcess)
-@@ -447,6 +467,56 @@
+@@ -447,6 +469,56 @@
  
          tempoState = { tempoSequence.getInternalSequence().hash(),
                         processState.editBeatRange.getEnd() };
@@ -391,7 +393,7 @@
      }
  
      double getSampleRate() const
-@@ -478,6 +548,12 @@
+@@ -478,6 +550,12 @@
      juce::Range<double> referenceStreamRange;
      std::atomic<double> pendingPosition { 0.0 }, pendingPositionJumpTime { 0.0 };
      std::atomic<bool> positionUpdatePending { false }, pendingRollInToLoop { false }, pendingPositionJumpTimeValid { false }, playPending { false };
@@ -404,7 +406,7 @@
      double speedCompensation = 0.0, blockLengthScaleFactor = 1.0;
      std::vector<std::unique_ptr<LagrangeInterpolator64>> interpolators;
      bool isUsingInterpolator = false;
-@@ -1216,7 +1292,7 @@
+@@ -1216,7 +1294,7 @@
  void EditPlaybackContext::stop()
  {
      if (nodePlaybackContext)
@@ -436,13 +438,17 @@
  
      /** Returns true if this is the first block of a loop. */
      inline bool isFirstBlockOfLoop() noexcept               { return firstBlockOfLoop; }
-@@ -44,7 +44,12 @@
+@@ -44,7 +44,16 @@
      /** Returns true if this is the last block of a loop. */
      inline bool isLastBlockOfLoop() noexcept                { return lastBlockOfLoop; }
  
 +    /** Tonkori (patch 0035): true for the one block played on from where the play head is before it jumps or stops.
 +        What plays a file fades out over the end of it, so the jump or the stop never cuts a sound in mid-wave. */
 +    inline bool isLastBlockBeforeJump() const noexcept       { return lastBlockBeforeJump; }
++
++    /** Tonkori (patch 0035): true if the play head was started, stopped or moved since the last block, so the next one does
++        not carry on from it. */
++    inline bool wasInterruptedSinceLastBlock() const         { return lastUserInteractionTime != playHead.getLastUserInteractionTime(); }
 +
      PlayHead& playHead;
 +    bool lastBlockBeforeJump = false;           // (set by the playback context, around the block)
