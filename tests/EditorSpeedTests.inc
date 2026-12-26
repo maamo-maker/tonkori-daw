@@ -366,6 +366,19 @@ namespace editorspeedtest
         s.changed();
         right ("the lane showing velocities again");
 
+        // ---- stopped, the cursor moved somewhere else (a click in the arrangement): the editor's playhead goes with it
+        {
+            auto& tc = edit->getTransport();
+            auto atBeat = [&] (double b) { tc.setPosition (edit->tempoSequence.toTime (te::BeatPosition::fromBeats (b))); };
+            atBeat (s.viewStart + 1.0);
+            editor.frame (now() * 0.001);
+            screen->draw();
+            atBeat (s.viewStart + 3.0);
+            editor.frame (now() * 0.001);
+            check (! screen->dirty.isEmpty(), "MIDI editor: the cursor moved while stopped, its line is drawn again");
+            right ("the cursor moved while stopped");
+        }
+
         // ---- the drum view, the same way
         {
             editor.showView (me::View::drums);

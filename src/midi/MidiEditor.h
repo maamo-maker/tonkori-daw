@@ -746,6 +746,8 @@ namespace tonkori::midiedit
         static constexpr float notDrawn = -1.0e9f;
         float lastPlayX = notDrawn;
 
+    public:
+        /** One frame of the display (public for the tests, which have no display). */
         void frame (double now)
         {
             const double dt = lastFrame > 0.0 ? juce::jlimit (0.0, 0.1, now - lastFrame) : 1.0 / 60.0;
@@ -787,6 +789,7 @@ namespace tonkori::midiedit
             lastPlayX = x;
         }
 
+    private:
         //==============================================================================
         void copy()
         {
