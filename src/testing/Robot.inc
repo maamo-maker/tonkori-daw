@@ -7349,6 +7349,7 @@ private:
                return why;
            }, 1200);
         #include "RobotImmersivePanner.inc"
+        #include "RobotImmersivePannerExtras.inc"   // lane C's follow-up: the panner's handles, Alt-drag size, polar fields
         #include "RobotPresets.inc"
         #include "RobotMiniatures.inc"
         S ("Track > Tonkori Immersive > Tonkori Immersive Monitor: 5.1.4 chosen, speaker 1 trimmed -3 dB; Undo puts the trim back", [this]

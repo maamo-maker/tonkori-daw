@@ -466,6 +466,11 @@ namespace immersivesoakcosttest
             // the same audio, bit for bit, with the copy and with the interpolator: two loops' worth of each (the loop is 2 s
             // and 37 samples), lined up where the copy's samples from 1,000 on recur in the interpolator's (each starts at its
             // first sounding block, which the graph's building moves), and compared over the whole overlap
+            // The engine goes silent, and its playhead waits, while the processor load it measures is above a limit. This
+            // unpaced playback has no real load, but one 3 ms wait for the file cache in a 1.3 ms block could pass the limit
+            // for a few blocks: all that followed was then late against the other capture (main's run 452, by 192 samples; run
+            // 50830536237 and PR #80's run 339 the same way). So the limit is lifted while the two captures are made.
+            dm.setCpuLimitBeforeMuting (1.0e9);
             std::vector<float> copied, interpolated;
             {
                 auto e = session (at48, 1, "clips-same");
@@ -477,6 +482,7 @@ namespace immersivesoakcosttest
                 playBlocks (*e, 3200, &interpolated);
             }
             tonkori::EngineBehaviour::clipsCopiedAtUnity = true;
+            dm.setCpuLimitBeforeMuting (0.98);                 // the engine's own
             long shift = -1;
             if (copied.size() > 1064 && interpolated.size() > 64)
                 for (size_t j = 0; j + 64 <= interpolated.size() && shift < 0; ++j)
@@ -484,9 +490,10 @@ namespace immersivesoakcosttest
                         shift = (long) j - 1000;
             // A block whose read from the file cache missed its 3 ms timeout (the playback here is unpaced, far faster
             // than real time, and on the 3-core runner the cache's thread can fall behind: run 151, one block of 6,400)
-            // plays the clip as silence after a 40-sample fade. That is the file cache, not the copy or the interpolator,
-            // so such a block (a run of 16 or more exact zeros, which the noise never has) is left out in both captures,
-            // with the block after it (whose interpolation starts from that silence) and the block before it (the
+            // plays the clip as a fade to silence: over 2 ms since patch 0035, which is the whole of a 64-sample block. That
+            // is the file cache, not the copy or the interpolator, so such a block (a run of 16 or more samples each within
+            // 0.01 of the one before: a fade or a silence, which the noise never has) is left out in both captures,
+            // with the block after it (faded in from that silence) and the block before it (the
             // interpolator reads ahead of what it plays, and the fade into the silence can begin there: #55's run 313
             // missed at copy block 1 and differed only at copy block 0), and counted.
             auto missed = [] (const std::vector<float>& v)
@@ -495,11 +502,22 @@ namespace immersivesoakcosttest
                 for (size_t b = 0; b * 64 + 64 <= v.size(); ++b)
                 {
                     int run = 0, longest = 0;
-                    for (size_t i = b * 64; i < b * 64 + 64; ++i) { run = v[i] == 0.0f ? run + 1 : 0; longest = std::max (longest, run); }
+                    for (size_t i = b * 64 + 1; i < b * 64 + 64; ++i) { run = std::abs (v[i] - v[i - 1]) < 0.01f ? run + 1 : 0; longest = std::max (longest, run); }
                     if (longest >= 16) { m[b] = true; m[b + 1] = true; if (b > 0) m[b - 1] = true; }
                 }
                 return m;
             };
+            {
+                // the search itself: a block that fades out and the one after it are found in noise of this level, and nothing else is
+                juce::Random r (7);
+                std::vector<float> noise (64 * 40);
+                for (auto& s : noise) s = 0.5f * (r.nextFloat() - 0.5f);
+                const auto clean = missed (noise);
+                for (size_t i = 0; i < 64; ++i) noise[64 * 20 + i] = noise[64 * 20 - 1] * (float) (0.5 + 0.5 * std::cos (juce::MathConstants<double>::pi * ((double) i + 0.5) / 64.0));
+                const auto found = missed (noise);
+                check (std::count (clean.begin(), clean.end(), true) == 0 && std::count (found.begin(), found.end(), true) == 3 && found[19] && found[20] && found[21],
+                       "Immersive object cost: a block the file cache missed is found by its fade, and noise is never taken for one");
+            }
             const auto missedCopy = missed (copied), missedLagrange = missed (interpolated);
             int misses = 0;
             juce::StringArray missedAt;

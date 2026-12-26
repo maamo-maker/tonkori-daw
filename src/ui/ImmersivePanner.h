@@ -1,7 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include "../immersive/Panner.h"
+#include "../immersive/PannerExtras.h"
 #include "../model/AutoModes.h"
 
 namespace te = tracktion;
@@ -14,7 +14,12 @@ namespace te = tracktion;
     view's two axes: one Undo step a drag, and a touch of those lanes for the automation mode (Touch, Latch, Write and
     Trim record it while playing; Read plays the lanes). Snap to Speakers puts it on the nearest speaker within reach.
     Size is a slider. Orbit... and Spin... write movement into the lanes over the time selection (or eight seconds
-    from the cursor), one Undo step each. The readout gives X, Y, Z, the direction and distance, and the speaker nearest. */
+    from the cursor), one Undo step each. The readout gives X, Y, Z, the direction and distance, and the speaker nearest.
+
+    Lane C's follow-up: under each view and at its right, a handle for the view's horizontal and vertical axis (X, Y or
+    Z) moves the object along that axis alone; Alt-drag from the object sizes it (the ring follows the mouse); a polar
+    object (an imported one) also shows Azimuth, Elevation and Distance, to drag or type. Each is one Undo step and a
+    touch of the lanes it moves, as a drag in a view is. */
 
 namespace tonkori::ui
 {
@@ -39,27 +44,14 @@ namespace tonkori::ui
             size.setRange (0.0, 1.0, 0.001);
             size.setSliderStyle (juce::Slider::LinearHorizontal);
             size.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
-            size.onDragStart = [this]
-            {
-                if (object == nullptr) return;
-                object->edit.getUndoManager().beginNewTransaction ("Panner: size");
-                object->sizeParam->parameterChangeGestureBegin();
-                sizeGesture.begin (*object->sizeParam);
-                sizeDragging = true;
-            };
+            size.onDragStart = [this] { beginSize(); };
             size.onValueChange = [this]
             {
                 if (object == nullptr || updating) return;
                 if (! sizeDragging) object->edit.getUndoManager().beginNewTransaction ("Panner: size");
                 tonkori::immersive::panner::setSize (*object, size.getValue(), sizeDragging ? nullptr : &object->edit.getUndoManager());
             };
-            size.onDragEnd = [this]
-            {
-                if (object == nullptr) return;
-                sizeDragging = false;
-                object->sizeParam->parameterChangeGestureEnd();
-                sizeGesture.end (object->edit.getUndoManager());
-            };
+            size.onDragEnd = [this] { endSize(); };
             addAndMakeVisible (snapToSpeakers);
             snapToSpeakers.setButtonText ("Snap to Speakers");
             addAndMakeVisible (modeLabel);
@@ -67,6 +59,22 @@ namespace tonkori::ui
             addAndMakeVisible (mode);
             for (int m = 0; m < 5; ++m) mode.addItem (tonkori::automodes::modeName ((tonkori::automodes::Mode) m), m + 1);
             mode.onChange = [this] { if (object && ! updating) tonkori::automodes::setMode (object->edit, (tonkori::automodes::Mode) (mode.getSelectedId() - 1)); };
+            const char* polarNames[] { "Azimuth", "Elevation", "Distance" };
+            const double polarLo[] { -180.0, -90.0, 0.0 }, polarHi[] { 180.0, 90.0, 1.0 };
+            for (int i = 0; i < 3; ++i)
+            {
+                auto& sl = polar[(size_t) i];
+                sl.setRange (polarLo[i], polarHi[i], i == 2 ? 0.001 : 0.1);
+                sl.setSliderStyle (juce::Slider::LinearHorizontal);
+                sl.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 20);
+                sl.onDragStart = [this] { begin (3); polarDragging = true; };
+                sl.onValueChange = [this] { polarMoved(); };
+                sl.onDragEnd = [this] { polarDragging = false; end (3); };
+                addChildComponent (sl);
+                polarLabels[(size_t) i].setText (polarNames[i], juce::dontSendNotification);
+                polarLabels[(size_t) i].setJustificationType (juce::Justification::centredRight);
+                addChildComponent (polarLabels[(size_t) i]);
+            }
             addAndMakeVisible (orbit);
             orbit.setButtonText ("Orbit...");
             orbit.onClick = [this] { askHelper (false); };
@@ -101,6 +109,33 @@ namespace tonkori::ui
 
         void setSnap (bool on) { snapToSpeakers.setToggleState (on, juce::dontSendNotification); }
 
+        /** A drag of a view's handle, as the mouse does it: the object moved along `axis` (0 X, 1 Y, 2 Z) alone. */
+        void placeAlong (int view, int axis, double value)
+        {
+            const auto now = position();
+            V3 to = now;
+            (axis == 0 ? to.x : axis == 1 ? to.y : to.z) = value;
+            begin (view);
+            moveTo (view, tonkori::immersive::panner::alongAxis (now, to, axis));
+            end (view);
+        }
+
+        /** An Alt-drag from the object, as the mouse does it: the size, one Undo step. */
+        void sizeBy (double v) { beginSize(); sizeTo (v); endSize(); }
+
+        /** Azimuth, elevation and distance typed in (a polar object's fields): one Undo step. */
+        void setPolarFields (double azimuth, double elevation, double distance)
+        {
+            if (object == nullptr) return;
+            object->edit.getUndoManager().beginNewTransaction ("Panner: move");
+            tonkori::immersive::panner::setPolar (*object, azimuth, elevation, distance, &object->edit.getUndoManager());
+            refresh();
+        }
+
+        /** True when the object is polar (the scene keeps it so) and the window shows its azimuth, elevation and distance. */
+        bool polarShown() const { return polar[0].isVisible(); }
+        void refreshNow() { refresh(); }
+
         /** Writes an orbit or a spin with the helpers' defaults (the robot's and the dialog's last values). */
         void writeHelper (bool isSpin, const tonkori::immersive::panner::Orbit& o)
         {
@@ -119,6 +154,17 @@ namespace tonkori::ui
             auto r = getLocalBounds().reduced (8);
             auto bottom = r.removeFromBottom (28);
             auto controls = r.removeFromBottom (32);
+            if (polar[0].isVisible())
+            {
+                auto row = r.removeFromBottom (30);
+                const int w3 = row.getWidth() / 3;
+                for (int i = 0; i < 3; ++i)
+                {
+                    auto cell = row.removeFromLeft (w3);
+                    polarLabels[(size_t) i].setBounds (cell.removeFromLeft (70));
+                    polar[(size_t) i].setBounds (cell.reduced (4, 3));
+                }
+            }
             readout.setBounds (bottom);
             controls.removeFromTop (4);
             sizeLabel.setBounds (controls.removeFromLeft (36));
@@ -146,7 +192,9 @@ namespace tonkori::ui
         juce::ComboBox mode;
         juce::TextButton orbit, spin;
         juce::ComponentBoundsConstrainer constrainer;
-        bool updating = false, sizeDragging = false;
+        bool updating = false, sizeDragging = false, polarDragging = false;
+        std::array<juce::Slider, 3> polar;               // a polar object's azimuth, elevation and distance
+        std::array<juce::Label, 3> polarLabels;
         tonkori::immersive::panner::Orbit lastOrbit;
         tonkori::paramundo::Gesture moveGestures[3], sizeGesture;     // a drag: one undoable step from where it began
 
@@ -155,6 +203,17 @@ namespace tonkori::ui
         {
             ImmersivePanner* owner = nullptr;
             int kind = 0;           // 0 top (x, y), 1 front (x, z), 2 side (y, z)
+            int axisDrag = -1;      // a handle's drag: the one axis it moves
+            bool sizing = false;    // an Alt-drag: the size
+
+            int horizontalAxis() const { return kind == 2 ? 1 : 0; }
+            int verticalAxis() const   { return kind == 0 ? 1 : 2; }
+            /** A point on screen in the view's two room axes, unclamped. */
+            juce::Point<double> toRoom (juce::Point<float> s) const
+            {
+                const auto r = room();
+                return { (double) ((s.x - r.getX()) / r.getWidth()) * 2.0 - 1.0, (double) ((r.getBottom() - s.y) / r.getHeight()) * 2.0 - 1.0 };
+            }
 
             juce::Rectangle<float> room() const
             {
@@ -240,11 +299,55 @@ namespace tonkori::ui
                 g.fillEllipse (juce::Rectangle<float> (16.0f, 16.0f).withCentre (c));
                 g.setColour (juce::Colours::white);
                 g.drawEllipse (juce::Rectangle<float> (16.0f, 16.0f).withCentre (c), 2.0f);
+                // the handles: under the room for its horizontal axis, at its right for its vertical one
+                static const char* axisName[] { "X", "Y", "Z" };
+                g.setColour (text.withAlpha (axisDrag >= 0 ? 0.95f : 0.6f));
+                juce::Path h, v;
+                h.addTriangle (c.x - 6.0f, r.getBottom() + 9.0f, c.x + 6.0f, r.getBottom() + 9.0f, c.x, r.getBottom() + 1.5f);
+                v.addTriangle (r.getRight() + 9.0f, c.y - 6.0f, r.getRight() + 9.0f, c.y + 6.0f, r.getRight() + 1.5f, c.y);
+                g.fillPath (h);
+                g.fillPath (v);
+                g.setFont (juce::FontOptions (9.5f));
+                // each letter beside its handle, on the side away from the view's edge so it is never cut off
+                const float hx = c.x + 16.0f > (float) getWidth() ? c.x - 11.0f : c.x + 11.0f;
+                const float vy = c.y - 16.0f < 0.0f ? c.y + 11.0f : c.y - 11.0f;
+                g.drawText (axisName[horizontalAxis()], juce::Rectangle<float> (10.0f, 9.0f).withCentre ({ hx, r.getBottom() + 5.0f }), juce::Justification::centred);
+                g.drawText (axisName[verticalAxis()], juce::Rectangle<float> (10.0f, 9.0f).withCentre ({ r.getRight() + 5.0f, vy }), juce::Justification::centred);
             }
 
-            void mouseDown (const juce::MouseEvent& e) override { if (owner) { owner->begin (kind); owner->moveTo (kind, fromScreen (e.position, owner->position())); } }
-            void mouseDrag (const juce::MouseEvent& e) override { if (owner) owner->moveTo (kind, fromScreen (e.position, owner->position())); }
-            void mouseUp (const juce::MouseEvent&) override     { if (owner) owner->end (kind); }
+            V3 target (const juce::MouseEvent& e) const
+            {
+                const auto keep = owner->position();
+                const auto p = fromScreen (e.position, keep);
+                return axisDrag >= 0 ? tonkori::immersive::panner::alongAxis (keep, p, axisDrag) : p;
+            }
+
+            void mouseDown (const juce::MouseEvent& e) override
+            {
+                if (owner == nullptr || owner->object == nullptr) return;
+                const auto r = room();
+                axisDrag = -1;
+                sizing = false;
+                if (e.position.y > r.getBottom() + 1.0f && e.position.x >= r.getX() - 8.0f && e.position.x <= r.getRight() + 8.0f) axisDrag = horizontalAxis();
+                else if (e.position.x > r.getRight() + 1.0f && e.position.y >= r.getY() - 8.0f && e.position.y <= r.getBottom() + 8.0f) axisDrag = verticalAxis();
+                else if (e.mods.isAltDown()) { sizing = true; owner->beginSize(); mouseDrag (e); return; }
+                owner->begin (kind);
+                owner->moveTo (kind, target (e));
+            }
+            void mouseDrag (const juce::MouseEvent& e) override
+            {
+                if (owner == nullptr || owner->object == nullptr) return;
+                if (sizing) { owner->sizeTo (tonkori::immersive::panner::sizeFromDrag (axes (owner->position()), toRoom (e.position))); return; }
+                owner->moveTo (kind, target (e));
+            }
+            void mouseUp (const juce::MouseEvent&) override
+            {
+                if (owner == nullptr) return;
+                if (sizing) owner->endSize(); else owner->end (kind);
+                sizing = false;
+                axisDrag = -1;
+                repaint();
+            }
         };
         View views[3];
 
@@ -253,7 +356,45 @@ namespace tonkori::ui
             if (object == nullptr) return {};
             if (view == 0) return { object->xParam.get(), object->yParam.get() };
             if (view == 1) return { object->xParam.get(), object->zParam.get() };
+            if (view == 3) return { object->xParam.get(), object->yParam.get(), object->zParam.get() };   // the polar fields
             return { object->yParam.get(), object->zParam.get() };
+        }
+
+        // the size: a drag of the slider or an Alt-drag in a view, one Undo step and a touch of the Size lane
+        void beginSize()
+        {
+            if (object == nullptr || sizeDragging) return;
+            object->edit.getUndoManager().beginNewTransaction ("Panner: size");
+            object->sizeParam->parameterChangeGestureBegin();
+            sizeGesture.begin (*object->sizeParam);
+            sizeDragging = true;
+        }
+        void sizeTo (double v)
+        {
+            if (object == nullptr) return;
+            tonkori::immersive::panner::setSize (*object, v, sizeDragging ? nullptr : &object->edit.getUndoManager());
+            refresh();
+        }
+        void endSize()
+        {
+            if (object == nullptr || ! sizeDragging) return;
+            sizeDragging = false;
+            object->sizeParam->parameterChangeGestureEnd();
+            sizeGesture.end (object->edit.getUndoManager());
+        }
+
+        bool isPolar() const
+        {
+            auto* t = object != nullptr ? object->getOwnerTrack() : nullptr;
+            return t != nullptr && ! tonkori::immersive::scene::objectMeta (object->edit, t->itemID).position.cartesian;
+        }
+
+        void polarMoved()
+        {
+            if (object == nullptr || updating) return;
+            const double az = polar[0].getValue(), el = polar[1].getValue(), d = polar[2].getValue();
+            if (polarDragging) { tonkori::immersive::panner::setPolar (*object, az, el, d, nullptr); refresh(); }
+            else setPolarFields (az, el, d);
         }
         void begin (int view)
         {
@@ -329,6 +470,19 @@ namespace tonkori::ui
             readout.setText ("X " + juce::String (p.x, 3) + "   Y " + juce::String (p.y, 3) + "   Z " + juce::String (p.z, 3) + "      azimuth "
                                  + juce::String (az, 1) + " deg, elevation " + juce::String (el, 1) + " deg, distance " + juce::String (dist, 2)
                                  + (near ? "      nearest speaker " + label : juce::String()), juce::dontSendNotification);
+            const bool showPolar = isPolar();
+            if (showPolar != polar[0].isVisible())
+            {
+                for (auto& sl : polar) sl.setVisible (showPolar);
+                for (auto& l : polarLabels) l.setVisible (showPolar);
+                resized();
+            }
+            if (showPolar)
+            {
+                const auto pp = tonkori::immersive::panner::toPolar (p);
+                const double vals[] { pp.azimuth, pp.elevation, pp.distance };
+                for (int i = 0; i < 3; ++i) if (! polar[(size_t) i].isMouseButtonDown()) polar[(size_t) i].setValue (vals[i], juce::dontSendNotification);
+            }
             for (auto& v : views) v.repaint();
         }
 

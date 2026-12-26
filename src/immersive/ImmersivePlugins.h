@@ -335,15 +335,36 @@ namespace tonkori::immersive::engine
             if (! positionWriteBack) triggerAsyncUpdate();   // a lane's points moved: copy them again
         }
 
-        /** While the lanes play, the engine writes each parameter's value back to X, Y, Z and Size on this plug-in's
-            state (message thread). That is not a lane edit: no copy (run 119: 64 objects copied their 4 lanes at every
-            write-back, a core busy beside the audio). Lane edits are on the AUTOMATIONCURVE children, and still copy. */
+        /** X, Y, Z or Size changed on this plug-in's state (message thread). Two things write there:
+
+            - The engine, while the lanes play: each parameter's value written back. That is not a lane edit: no copy (run
+              119: 64 objects copied their 4 lanes at every write-back, a core busy beside the audio). Lane edits are on the
+              AUTOMATIONCURVE children, and still copy.
+            - Undo and Redo, which put the stored value back, and the engine leaves the parameter for its owner to update:
+              after an Undo of a change made outside the panner (a controller, MIDI learn, a script) the object kept playing
+              the undone value while the session held the other. A parameter with a lane plays its lane and is left alone. */
         void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& i) override
         {
-            const bool writeBack = v == state && (i == xValue.getPropertyID() || i == yValue.getPropertyID()
-                                                  || i == zValue.getPropertyID() || i == sizeValue.getPropertyID());
-            const juce::ScopedValueSetter<bool> during (positionWriteBack, writeBack);
-            te::Plugin::valueTreePropertyChanged (v, i);
+            const std::pair<te::AutomatableParameter*, juce::CachedValue<float>*> pairs[] { { xParam.get(), &xValue }, { yParam.get(), &yValue },
+                                                                                          { zParam.get(), &zValue }, { sizeParam.get(), &sizeValue } };
+            const bool ours = v == state && std::any_of (std::begin (pairs), std::end (pairs), [&i] (auto& pv) { return i == pv.second->getPropertyID(); });
+            {
+                const juce::ScopedValueSetter<bool> during (positionWriteBack, ours);
+                te::Plugin::valueTreePropertyChanged (v, i);
+            }
+            if (! ours || refreshingFromState) return;
+
+            for (auto& [p, cv] : pairs)
+                if (p != nullptr && i == cv->getPropertyID() && ! p->hasAutomationPoints())
+                {
+                    cv->forceUpdateOfCachedValue();          // (this may be heard before the value's own listener)
+                    const float stored = cv->get();
+                    // a value the parameter already has (its own change, written back) or not a number: nothing to do,
+                    // and nothing to loop on (NaN is never equal to itself)
+                    if (! std::isfinite (stored) || stored == p->getCurrentBaseValue()) continue;
+                    const juce::ScopedValueSetter<bool> svs (refreshingFromState, true);
+                    p->updateFromAttachedValue();
+                }
         }
 
     private:
@@ -358,6 +379,7 @@ namespace tonkori::immersive::engine
         struct Curves { CurveCopy x, y, z, size; bool any = false; };
         Curves curves, pendingCurves;
         bool curvesChanged = false;
+        bool refreshingFromState = false;                    // valueTreePropertyChanged, while it updates a parameter
         std::vector<double> prev, next;
         std::vector<double> mono = std::vector<double> (8192, 0.0);     // the object's signal, in 64-bit
         std::vector<double> rampTimesSignal = std::vector<double> (8192, 0.0);   // k x[k] for a moving gain's ramp
