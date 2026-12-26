@@ -52,11 +52,19 @@ Nothing from 64.1 is left Deferred.
   its other settings that isn't a control (a filter's mode, say) isn't seen. That plug-in's controls still are.
 - **Re-freezing belongs to Tonkori.** The engine's autoFreeze is off (`EngineProfile::applyToEngine`). With it off,
   engine patch 0037 stops the engine unfreezing and re-rendering a track whose Freeze Point moved.
+- **Renders build their graph separately from playback.** The engine builds a render's graph (an export, a freeze, the
+  self-test's "as heard") with its own function, which ignores where a track plays. Patch 0036 changes both. A track
+  that plays into nothing runs for its sends but isn't heard. A track that plays into a frozen track still runs for its
+  sends to other buses.
+- **A plug-in's freeze bookkeeping is never a step of the undo history (patch 0038).** The engine recorded each plug-in's
+  frozen flag there, and a new plug-in's "enabled" default too (a Freeze Point is a new plug-in). So any freeze outside
+  a step left entries behind, and one left after an Undo cleared every Redo. The first Mac run found this.
 - **Tonkori re-freezes only when the freeze needs it.** FreezeGuard re-freezes a track when the plug-ins in front of its
   Freeze Point aren't the ones it froze with (`tkFrozenChain`). A plug-in or send added behind the Freeze Point
   re-renders nothing.
 - **The re-freeze is a step of the undo history (`RefreezeStep`).** It joins the change's own step. The engine starts a
-  new step only 350 ms after a change, and not while the render holds an `UndoTransactionInhibitor`.
+  new step 350 ms after a change, from a timer that may already be due from earlier work. So FreezeGuard holds an
+  `UndoTransactionInhibitor` from the moment the chain changes until the re-freeze is done.
   - A plug-in's place is undone by its position among the track's children. So undoing the re-freeze puts the Freeze
     Point back at exactly its old position before the change is undone.
   - Once the change is undone, FreezeGuard freezes the track again, but only if that leaves the Freeze Point where it is.
@@ -64,7 +72,8 @@ Nothing from 64.1 is left Deferred.
 - **Group 165's bus check changed with the behaviour.** A bus used to answer "freeze those tracks instead". Now one
   with nothing playing into it answers "nothing to freeze: nothing plays into it".
 - **Self-test group 237** is the next free number after 236.
-- **Engine patches 0036 and 0037** are the next free numbers. No open pull request adds an engine patch above 0019.
+- **Engine patches 0036, 0037 and 0038** are the next free numbers. No open pull request adds an engine patch above
+  0019.
 
 ## Tested by
 
@@ -75,6 +84,7 @@ Nothing from 64.1 is left Deferred.
     - The mix nulls against the live sound over 10 s, below −120 dBFS.
     - The frozen bus played alone equals what its tracks sent it, below −120 dBFS: it plays from its file.
     - Undo and Redo each take one step.
+    - A freeze made outside a step after an Undo leaves Redo there. Without patch 0038, Redo was gone.
   - **The drum bus.** A kick and a snare play into a drum bus, and the kick also sends to a room bus.
     - With the drum bus frozen, the mix nulls: the kick's send still plays.
     - Without the room, nothing is heard twice.
@@ -99,6 +109,19 @@ Nothing from 64.1 is left Deferred.
   - Moving the feeding track's fader unfreezes it, and the status line names the track.
   - A send is moved in front of a frozen track's insert: it is frozen again, with no dialog.
   - Edit > Undo puts the send back, frozen as before.
+- **The first Mac run (run 52009381977) failed 12 checks of group 237.**
+  - The bus nulls parted by −5.6 dBFS: the tracks feeding the bus were heard in its frozen file.
+  - The drum-bus nulls parted by −24.7 dBFS: the kick's send was lost while the drum bus was frozen.
+  - The send-move undo checks were skipped, and every chain check after them failed in a cascade: a freeze outside a
+    step had recorded an undo entry.
+
+  The causes, all fixed:
+  - Renders built their graph through a function patch 0036 hadn't reached.
+  - The engine recorded freeze bookkeeping in the undo history (patch 0038).
+  - The engine's new-step timer could already be due when a chain changed. That last one was reproduced by the Linux
+    run below.
+- **Groups 165 and 237 run on Linux** against the pinned engine and JUCE with every patch applied, on the self-test's own
+  virtual 96 kHz output: 101 checks, all pass. Without patch 0038, 7 checks of group 237 fail, the Redo check among them.
 - **Before the push.** All of these were run here:
   - `scripts/check-mac-traps.sh` found nothing.
   - Clang syntax checks against the pinned JUCE and engine, with every patch applied, came back clean for:

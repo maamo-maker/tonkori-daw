@@ -70,48 +70,85 @@
  
 --- a/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
 +++ b/modules/tracktion_engine/playback/graph/tracktion_EditNodeBuilder.cpp
-@@ -2105,8 +2105,43 @@ std::unique_ptr<tracktion::graph::Node> createNodeForEdit (EditPlaybackContext&
+@@ -112,6 +112,44 @@ namespace
+         return false;
+     }
+ 
++    // Tonkori (patch 0036): a track that plays into a frozen track is held in that track's frozen file, so it isn't heard
++    // through it again; but its sends to other buses, and a sidechain it feeds, still play (or those of a track playing
++    // into it). Such a track runs into nothing (a SinkNode); one with no send or sidechain isn't run at all.
++    bool feedsElsewhere (AudioTrack& at, int depth = 0)
++    {
++        if (depth > 32)
++            return false;
++
++        if (isSidechainSource (at))
++            return true;
++
++        for (auto p : at.pluginList)
++            if (auto send = dynamic_cast<AuxSendPlugin*> (p); send != nullptr && send->isEnabled())
++                return true;
++
++        for (auto in : at.getInputTracks())
++            if (auto inAudio = dynamic_cast<AudioTrack*> (in))
++                if (feedsElsewhere (*inAudio, depth + 1))
++                    return true;
++
++        return false;
++    }
++
++    bool runsIntoAFrozenTrack (Track& t, const CreateNodeParams& params)
++    {
++        if (params.forRendering)
++            return false;                           // a render plays frozen tracks live, with their inputs
++
++        auto output = getTrackOutput (t);
++        auto dest = output != nullptr ? output->getDestinationTrack() : nullptr;
++
++        if (dest == nullptr || ! dest->isFrozen (Track::individualFreeze))
++            return false;
++
++        auto at = dynamic_cast<AudioTrack*> (&t);
++        return at != nullptr && feedsElsewhere (*at);
++    }
++
+     AudioTrack* getTrackContainingTrackDevice (Edit& edit, WaveInputDevice& device)
+     {
+         for (auto t : getAudioTracks (edit))
+@@ -2105,7 +2143,10 @@ std::unique_ptr<tracktion::graph::Node> createNodeForEdit (EditPlaybackContext&
  
              if (auto output = getTrackOutput (*t))
              {
 -                if (output->getOutputDevice (false) != nullptr || output->getDestinationTrack() != nullptr)
 +                if (output->getOutputDevice (false) != nullptr)
++                    continue;
++
++                if (output->getDestinationTrack() != nullptr && ! runsIntoAFrozenTrack (*t, params))      // Tonkori (patch 0036)
                      continue;
-+
-+                if (auto dest = output->getDestinationTrack())
-+                {
-+                    // Tonkori (patch 0036): a track that plays into a frozen track is held in that track's frozen
-+                    // file, so it isn't heard through it again; but its sends to other buses, and a sidechain it
-+                    // feeds, still play. Such a track runs into nothing here; one with no send or sidechain still
-+                    // costs nothing.
-+                    if (params.forRendering || ! dest->isFrozen (Track::individualFreeze))
-+                        continue;
-+
-+                    std::function<bool (AudioTrack&, int)> feedsElsewhere = [&] (AudioTrack& at, int depth)
-+                    {
-+                        if (depth > 32)
-+                            return false;
-+
-+                        if (isSidechainSource (at))
-+                            return true;
-+
-+                        for (auto p : at.pluginList)
-+                            if (auto send = dynamic_cast<AuxSendPlugin*> (p); send != nullptr && send->isEnabled())
-+                                return true;
-+
-+                        for (auto in : getDirectInputTracks (at))
-+                            if (auto inAudio = dynamic_cast<AudioTrack*> (in))
-+                                if (feedsElsewhere (*inAudio, depth + 1))
-+                                    return true;
-+
-+                        return false;
-+                    };
-+
-+                    auto at = dynamic_cast<AudioTrack*> (t);
-+
-+                    if (at == nullptr || ! feedsElsewhere (*at, 0))
-+                        continue;
-+                }
              }
              else
-             {
+@@ -2274,7 +2315,24 @@ std::unique_ptr<tracktion::graph::Node> createNodeForEdit (Edit& edit, const Cre
+         if (auto output = getTrackOutput (*t))
+         {
+             if (output->getDestinationTrack() != nullptr)
++            {
++                // Tonkori (patch 0036): one that plays into a frozen track still runs for its sends, unheard
++                if (runsIntoAFrozenTrack (*t, params))
++                    if (auto node = createNodeForTrack (*t, params))
++                        trackNodes.push_back (makeNode<SinkNode> (std::move (node)));
++
+                 continue;
++            }
++
++            // Tonkori (patch 0036): a track that plays into nothing runs (for its sends) but isn't heard, as in playback.
++            // A bus frozen with what feeds it is rendered this way.
++            if (output->outputsToNone())
++            {
++                if (auto node = createNodeForTrack (*t, params))
++                    trackNodes.push_back (makeNode<SinkNode> (std::move (node)));
++
++                continue;
++            }
+         }
+         else
+         {

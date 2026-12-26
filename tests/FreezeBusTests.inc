@@ -74,6 +74,12 @@ namespace freezebustest
                 um.undo();
                 check (! pw::isFrozen (*rev) && fr::indexOfFreezePoint (*rev) < 0 && ! rev->state.hasProperty (pw::freezeWithProp) && ! ret->isFrozen() && ! busFilter->isFrozen(),
                        "Freeze 237: Edit > Undo unfreezes the bus in one step, its return and filter live, nothing left behind");
+                // a freeze made outside a step (as FreezeGuard makes them) writes nothing into the undo history: anything it
+                // wrote there after an Undo would clear every Redo (engine patch 0038)
+                const auto v = pw::applyFreeze (*vox, true);
+                pw::applyFreeze (*vox, false);
+                check (v.error.isEmpty() && um.canRedo() && um.getRedoDescription() == "Freeze Reverb",
+                       "Freeze 237: a freeze outside a step writes nothing into the undo history: Redo is still there (\"" + um.getRedoDescription() + "\")");
                 um.redo();
                 check (pw::isFrozen (*rev) && ret->isFrozen() && busFilter->isFrozen(), "Freeze 237: Edit > Redo freezes it again");
                 const auto redone = fr::asHeard (*edit, all, dir.getChildFile ("f237-all-redone.wav"));

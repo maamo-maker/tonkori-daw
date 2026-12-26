@@ -163,6 +163,7 @@ The prompt lists the rest.
 2. **A changed chain is frozen again by Tonkori.** When the plug-ins in front of a frozen track's Freeze Point change
    (a send moved in front of them, one added, taken out or moved), Tonkori freezes it again with the Freeze Point placed
    anew. The engine no longer re-renders on its own (patch 0037, with autoFreeze off), so its refusal can't come back.
+   Freeze bookkeeping never enters the undo history (patch 0038), so a re-freeze after an Undo keeps every Redo.
    The re-freeze joins the change's undo step: one Undo takes both back, and puts every plug-in back where it was.
 
 **Tests (written first).** Group 237. Robot: five steps after 64.1's.

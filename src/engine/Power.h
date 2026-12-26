@@ -578,6 +578,7 @@ namespace tonkori::power
             state.removeListener (this);
             cancelPendingUpdate();
             stopTimer();
+            sameStep.reset();
             auto forget = [this] (auto& m) { for (auto i = m.begin(); i != m.end();) i = i->first.first == &edit ? m.erase (i) : std::next (i); };
             forget (detail::revisions());
             forget (detail::busBaselines());
@@ -616,6 +617,7 @@ namespace tonkori::power
         juce::ValueTree state;
         juce::Array<te::EditItemID> pending, pendingChains, known, changedByUndo;
         std::shared_ptr<int> life = std::make_shared<int> (0);
+        std::unique_ptr<te::Edit::UndoTransactionInhibitor> sameStep;    // held from a chain change until its re-freeze
 
         /** The name of the feeder whose line differs (or that came or went), for the status line. */
         juce::String changedFeeder (const juce::StringArray& before, const juce::StringArray& now)
@@ -678,6 +680,9 @@ namespace tonkori::power
             {
                 pendingChains.addIfNotAlreadyThere (t->itemID);
                 if (edit.getUndoManager().isPerformingUndoRedo()) changedByUndo.addIfNotAlreadyThere (t->itemID);
+                // from this moment until the re-freeze is done, the engine starts no new undo step (its timer may already
+                // be due from earlier work), so the re-freeze joins the change's own step
+                else if (sameStep == nullptr) sameStep = std::make_unique<te::Edit::UndoTransactionInhibitor> (edit);
                 triggerAsyncUpdate();
             }
         }
@@ -760,11 +765,10 @@ namespace tonkori::power
                     continue;
                 }
 
-                // the change just made: the re-freeze joins its undo step (the engine starts a new step only 350 ms after a
-                // change, and not while this is held, even if the render takes longer)
-                const te::Edit::UndoTransactionInhibitor sameStep (edit);
+                // the change just made: the re-freeze joins its undo step (no new step has begun since: sameStep is held)
                 edit.getUndoManager().perform (new RefreezeStep (edit, id, say));
             }
+            sameStep.reset();
         }
     };
 }
