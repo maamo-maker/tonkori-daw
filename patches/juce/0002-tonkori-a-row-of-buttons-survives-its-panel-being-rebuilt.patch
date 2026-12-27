@@ -1,7 +1,8 @@
 diff --git a/modules/juce_gui_basics/buttons/juce_Button.cpp b/modules/juce_gui_basics/buttons/juce_Button.cpp
+index bd63c29..5efba09 100644
 --- a/modules/juce_gui_basics/buttons/juce_Button.cpp
 +++ b/modules/juce_gui_basics/buttons/juce_Button.cpp
-@@ -258,20 +258,25 @@
+@@ -258,20 +258,25 @@ void Button::turnOffOtherButtonsInGroup (NotificationType clickNotification, Not
          {
              WeakReference<Component> deletionWatcher (this);
  
