@@ -193,7 +193,9 @@
        {
            int h = -1;
            for (auto* t : tracks()) if (tonkori::routing::isBus (*t)) if (auto* s = stripFor (t)) h = s->getHeight();
-           if (auto* b = buttonIn (deskOf(), "mixer.band.buses")) b->triggerClick();
+           // (at once, not triggerClick(): that is a message for later, and the next step may begin before it: run 455 found the
+           // band still folded by hand, and every click after it did the opposite of what was asked)
+           if (auto* b = dynamic_cast<juce::Button*> (buttonIn (deskOf(), "mixer.band.buses")); b != nullptr && b->onClick) b->onClick();
            return h > 0 && h <= dk::sizes::foldedBandHeight && st->height > h ? juce::String() : "the bus strip was " + juce::String (st->height) + " high, folded " + juce::String (h);
        }, 700);
 

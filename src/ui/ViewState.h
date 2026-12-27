@@ -83,6 +83,7 @@ namespace tonkori::ui
         std::optional<te::TimeRange> timeSelection;
         juce::Array<te::EditItemID> rangeTracks;
         te::TimePosition insertMarker;
+        bool loopPicked = false;           // the loop was clicked (loopChosen: and is still what is selected)
         bool trackFocus = false;           // a track header or mixer strip was clicked last: Cmd-D duplicates tracks (as in Live)
 
         // Panels
@@ -233,6 +234,14 @@ namespace tonkori::ui
         {
             auto& transport = edit.getTransport();
             if (! transport.isRecording()) transport.setPosition (t);
+        }
+
+        /** The loop was clicked, and what is in it is still what is selected: the arrow keys move it. */
+        bool loopChosen() const
+        {
+            if (! loopPicked || ! timeSelection) return false;
+            const auto l = edit.getTransport().getLoopRange();
+            return std::abs ((l.getStart() - timeSelection->getStart()).inSeconds()) < 1.0e-6 && std::abs ((l.getEnd() - timeSelection->getEnd()).inSeconds()) < 1.0e-6;
         }
 
         /** The cursor put where something chosen begins (a clip clicked on its bar, a time selection), so Play, Record, Paste

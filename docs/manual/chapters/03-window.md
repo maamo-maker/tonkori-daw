@@ -25,10 +25,10 @@ The Edit window is where a session is laid out in time. Everything in it works w
 | To the start | Puts the insert marker at the start. [[Home]] |
 | Play | Plays from the insert marker, and stops. [[Space]] |
 | Record | Records on the armed tracks. [[F9]] |
-| Loop | Repeats the range you drag in the ruler's top strip. [[Cmd L]] |
+| Loop | Turns the loop on or off. The loop is the range you drag in the strip above the ruler. [[Shift L]] |
 | Punch | Records only inside that range. [[Shift Cmd P]] |
 | Metronome | The click. [[O]] |
-| Follow | Keeps the playhead in view. [[Shift Cmd F]] |
+| Follow | Keeps the playhead in view. [[Opt Shift F]] |
 | The counter | Two readings of the position. Click for the next format, double-click to type a place to go to |
 | bpm | The tempo. Double-click to type it |
 | 4/4 | The meter. Change it in the Inspector with nothing selected |
@@ -84,15 +84,39 @@ With several clips selected, Trim, Fade and Cut act on all of them.
 | Play from the session's start | [[Shift Return]] |
 | Put the insert marker at the start or the end | [[Home]] or [[End]] |
 | Put the insert marker where the playhead is | [[Shift Cmd Space]] |
-| Follow the playhead | [[Shift Cmd F]] |
+| Play the selection once | [[Opt Shift Space]] |
+| Put the loop on the selection | [[Cmd L]] |
+| Follow the playhead | [[Opt Shift F]] |
 
-Clicking on an empty part of a track, or on a clip, sets the insert marker. A click also relocates while playing. With the loop on, Play starts at a click inside the loop.
+What a click does to the insert marker:
 
-A zoom or a scroll while playing pauses Follow. Play, or [[Shift Cmd F]], resumes it.
+| You click | The marker goes |
+|---|---|
+| An empty part of a track | There. If the session is playing, it plays on from there |
+| The ruler | There, and it plays on from there |
+| A clip's bar | To the clip's start. What is playing plays on |
+| The upper half of a clip | To the place you clicked. What is playing plays on |
+
+Drag to select time, and the marker goes to the start of what you selected. [[Shift]] and a click makes the selection reach to there.
+
+Play starts at the marker, with the loop on or off. While you record, no click moves the playhead.
+
+A zoom, a scroll or an edit by hand while playing pauses Follow. Stop, or [[Opt Shift F]], brings it back.
+
+## With the arrow keys
+
+| To | Keys |
+|---|---|
+| Move the selected clips, else the selected time, else the marker | [[←]] and [[→]] |
+| Go to the track above or below, at the same time | [[↑]] and [[↓]] |
+| Select time from the marker on, a line of the grid at a time | [[Shift ←]] and [[Shift →]] |
+| Select the track above or below too | [[Shift ↑]] and [[Shift ↓]] |
+| Move the loop, after a click on it | [[←]] and [[→]]; by its own length, [[↑]] and [[↓]] |
+| Make the loop longer or shorter; double or halve it | [[Cmd →]], [[Cmd ←]]; [[Cmd ↑]], [[Cmd ↓]] |
 
 ## Zoom
 
-Zoom works the way Ableton Live's does. Press in the ruler and drag down to zoom in, or up to zoom out. The moment you pressed stays under the mouse, so drag sideways at the same time to steer. A sideways drag on its own still selects time. The mouse wheel or a pinch over the ruler also zooms.
+Press in the ruler and drag. Down zooms in, up zooms out, and the moment you pressed stays under the mouse. Across moves the timeline, at any zoom. With [[Shift]], a drag across selects time on every track. Double-click the ruler to see the whole of the time selection, or the whole session when there is none. The mouse wheel or a pinch over the ruler also zooms.
 
 | To | Keys |
 |---|---|

@@ -238,6 +238,12 @@ namespace
             { Cmd::reverseClip,  "Reverse Audio Clip",       "Clip", { KP ('r', shiftKey, 0) } },   // R is the Range tool now
             { Cmd::nudgeLeft,    "Nudge Left",               "Edit", { KP (KP::leftKey, 0, 0) } },
             { Cmd::nudgeRight,   "Nudge Right",              "Edit", { KP (KP::rightKey, 0, 0) } },
+            { Cmd::trackAbove,   "Track Above",              "Edit", { KP (KP::upKey, 0, 0) } },
+            { Cmd::trackBelow,   "Track Below",              "Edit", { KP (KP::downKey, 0, 0) } },
+            { Cmd::extendLeft,   "Extend Selection Left",    "Edit", { KP (KP::leftKey, shiftKey, 0) } },
+            { Cmd::extendRight,  "Extend Selection Right",   "Edit", { KP (KP::rightKey, shiftKey, 0) } },
+            { Cmd::extendUp,     "Extend Selection Up",      "Edit", { KP (KP::upKey, shiftKey, 0) } },
+            { Cmd::extendDown,   "Extend Selection Down",    "Edit", { KP (KP::downKey, shiftKey, 0) } },
             { Cmd::nudgeByGrid,   "Nudge by the Grid",       "Edit", {} },
             { Cmd::nudgeBySample, "Nudge by 1 Sample",       "Edit", {} },
             { Cmd::nudgeBy1ms,    "Nudge by 1 ms",           "Edit", {} },
@@ -302,6 +308,10 @@ namespace
             { Cmd::selectLoopContents, "Select Loop Range",       "Transport", { KP ('l', cmdKey | shiftKey, 0) } },
             { Cmd::setLoopStart,       "Set Loop Start",          "Transport", { KP (KP::F10Key, cmdKey, 0) } },
             { Cmd::setLoopEnd,         "Set Loop End",            "Transport", { KP (KP::F11Key, cmdKey, 0) } },
+            { Cmd::loopLonger,         "Longer Loop",             "Transport", { KP (KP::rightKey, cmdKey, 0) } },
+            { Cmd::loopShorter,        "Shorter Loop",            "Transport", { KP (KP::leftKey, cmdKey, 0) } },
+            { Cmd::loopDouble,         "Double Loop",             "Transport", { KP (KP::upKey, cmdKey, 0) } },
+            { Cmd::loopHalve,          "Halve Loop",              "Transport", { KP (KP::downKey, cmdKey, 0) } },
             { Cmd::punch,              "Punch In/Out",            "Record", { KP ('p', cmdKey | shiftKey, 0) } },
             { Cmd::zoomIn,             "Zoom In",                 "View", { KP ('+', 0, 0), KP ('=', 0, 0), KP ('+', shiftKey, 0), KP ('=', shiftKey, 0) } },
             { Cmd::zoomOut,            "Zoom Out",                "View", { KP ('-', 0, 0) } },
@@ -5114,6 +5124,7 @@ te::TimeDuration MainComponent::nudgeStep (te::TimePosition at) const
 void MainComponent::nudge (int direction)
 {
     if (edit == nullptr) return;
+    if (view && view->loopChosen()) { moveLoop (direction, 0); return; }           // the loop was clicked: it is what moves
     auto clips = getSelectedClips();
     if (! clips.isEmpty())
     {
@@ -5142,6 +5153,7 @@ void MainComponent::nudge (int direction)
     const auto at = t.isPlaying() ? t.getPosition() : insertMarker();
     const auto step = nudgeStep (at);
     locateLive (direction > 0 ? at + step : (at - step < 0_tp ? 0_tp : at - step));
+    if (arrange) arrange->showTime (insertMarker());
 }
 
 void MainComponent::locateLive (te::TimePosition t)
@@ -7432,6 +7444,7 @@ bool MainComponent::perform (const InvocationInfo& info)
 
     auto& vs = *view;
     if (performDeskCommand (info.commandID)) return true;          // the mixer (Build 67)
+    if (performArrowCommand (info.commandID)) return true;         // the arrow keys in the arrangement
 
     switch (info.commandID)
     {
@@ -8224,6 +8237,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::selectAll, Cmd::clearSelection }); m.addSeparator();
             add (m, { Cmd::splitClip, Cmd::heal, Cmd::consolidate });
             sub (m, "Trim", { Cmd::trimStartToCursor, Cmd::trimEndToCursor, Cmd::trimToSelection });
+            sub (m, "Cursor and Selection", { Cmd::trackAbove, Cmd::trackBelow, Cmd::extendLeft, Cmd::extendRight, Cmd::extendUp, Cmd::extendDown });
             sub (m, "Nudge", { Cmd::nudgeLeft, Cmd::nudgeRight, Cmd::nudgeByGrid, Cmd::nudgeBySample, Cmd::nudgeBy1ms,
                                Cmd::nudgeBy10ms, Cmd::nudgeBy100ms, Cmd::nudgeByFrame, Cmd::nudgeByBar });
             add (m, { Cmd::insertSilence, Cmd::deleteTime, Cmd::spotClip }); m.addSeparator();
@@ -8350,7 +8364,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             break;
         case 6:   // Transport
             add (m, { Cmd::playStop, Cmd::continuePlay, Cmd::playSelection, Cmd::stopOnly }); m.addSeparator();
-            add (m, { Cmd::loopOnOff, Cmd::loopSelection, Cmd::selectLoopContents, Cmd::setLoopStart, Cmd::setLoopEnd }); m.addSeparator();
+            add (m, { Cmd::loopOnOff, Cmd::loopSelection, Cmd::selectLoopContents, Cmd::setLoopStart, Cmd::setLoopEnd });
+            sub (m, "Loop Length", { Cmd::loopLonger, Cmd::loopShorter, Cmd::loopDouble, Cmd::loopHalve }); m.addSeparator();
             sub (m, "Go To", { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead, Cmd::prevMarker, Cmd::nextMarker, Cmd::prevTransient, Cmd::nextTransient });
             sub (m, "Shuttle", { Cmd::shuttleBack4, Cmd::shuttleBack1, Cmd::shuttleBackQuarter, Cmd::shuttleStop, Cmd::shuttleFwdQuarter, Cmd::shuttleFwd1, Cmd::shuttleFwd4, Cmd::backAndPlay });
             add (m, { Cmd::playFromStart });
@@ -8503,6 +8518,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainLlm.inc"
 #include "MainWindowConfigs.inc"
 #include "MainDesk.inc"
+#include "MainArrows.inc"
 #include "MainImmersive.inc"
 #include "MainImmersiveAmbi.inc"
 #include "MainChains.inc"

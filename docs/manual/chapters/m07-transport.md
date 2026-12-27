@@ -10,14 +10,23 @@ The Transport menu plays, loops and moves through the session, says how automati
 
 ### {{Transport > Play from Insert Marker / Stop}}
 
-Plays from where you last clicked. Press it again to stop; the playhead goes back to where it started, so you can hear the same place again.
+Plays from the insert marker: where you last clicked. Press it again to stop. The playhead goes back to the marker, so you can hear the same place again.
+
+Where Play starts:
 
 | There is | It plays |
 |---|---|
-| Loop on, and the marker inside the loop | From the marker, round the loop |
-| Loop on, and the marker outside | From the loop's start |
 | A time selection | From its start. With pre-roll or post-roll on, it stops at the end of the selection plus the post-roll |
+| A clip you clicked on its bar | From the clip's start, because the click put the marker there |
 | None of these | From the insert marker on |
+
+Loop does not change where Play starts. It changes what happens after:
+
+| Loop is on, and Play starts | It plays |
+|---|---|
+| Inside the loop | To the loop's end, then round |
+| Before it | Into the loop, then round |
+| After it | Straight on |
 
 Pre-roll, when on, starts it earlier. Stopping a recording keeps the take and saves the session.
 
@@ -25,9 +34,13 @@ Pre-roll, when on, starts it earlier. Stopping a recording keeps the take and sa
 
 Plays on from where you stopped, not from the marker. Pressed while playing, it stops and leaves the playhead where it is.
 
+### {{Transport > Play Selection}}
+
+Plays the time selection, or the selected clips, from the start to the end, and stops there.
+
 ### {{Transport > Stop}}
 
-Stops. When the transport is already stopped it does nothing, so it is safe to press twice.
+Stops. Press it again when stopped and the marker goes to the start of the session. Your selection and the loop stay as they are.
 
 ### {{Transport > Play from Session Start}}
 
@@ -35,9 +48,19 @@ Goes to the beginning and plays.
 
 ## Loop
 
+The loop is the bar in the strip above the ruler. Drag its ends to size it, drag it to move it, or drag in an empty part of the strip to draw a new one. Double-click the strip to turn Loop on or off.
+
+Click the loop to select what is in it. The loop is then outlined, and the arrow keys move it: [[←]] and [[→]] by one nudge step, [[↑]] and [[↓]] by its own length.
+
+While you record, the loop stays as it is.
+
+### {{Transport > Loop On/Off}}
+
+A switch. It never moves the loop, whatever is selected.
+
 ### {{Transport > Loop Selection}}
 
-Loops the time selection, or the span of the selected clips, and turns Loop on. With nothing selected, it turns Loop on or off.
+Puts the loop on the time selection, or on the span of the selected clips, and turns Loop on. When the loop is there already, or nothing is selected, it turns Loop on or off.
 
 ### {{Transport > Select Loop Range}}
 
@@ -50,6 +73,24 @@ Puts the start of the loop at the cursor. Works while playing, so you can mark a
 ### {{Transport > Set Loop End}}
 
 Puts its end at the cursor, if that is after the start.
+
+<figure data-shot="win-menu-transport--loop-length"><figcaption>Transport › Loop Length.</figcaption></figure>
+
+### {{Transport > Loop Length > Longer Loop}}
+
+Moves the loop's end to the next line of the grid.
+
+### {{Transport > Loop Length > Shorter Loop}}
+
+Moves it to the line before. The loop never gets shorter than one step of the grid.
+
+### {{Transport > Loop Length > Double Loop}}
+
+Twice as many beats, from the same start.
+
+### {{Transport > Loop Length > Halve Loop}}
+
+Half as many.
 
 ## Go To
 

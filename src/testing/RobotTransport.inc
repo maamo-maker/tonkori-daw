@@ -238,6 +238,62 @@ void buildTransportScript()
            if (! mc.view->timeSelection || ! trNear (mc.view->timeSelection->getStart().inSeconds(), 4.0) || ! trNear (mc.view->timeSelection->getEnd().inSeconds(), 8.0)) trNotes.add ("not selected");
        }, [this] { return trNotes.joinIntoString ("; "); }, 100);
 
+    S ("The loop clicked, the arrow keys are its: moved by the grid and by its length, longer and shorter, doubled and halved", [this]
+       {
+           trNotes.clear();
+           trFresh (4.0, 8.0, true);
+           mc.view->gridIndex = 4; mc.view->triplet = false;           // 1/16: 0.125 s at 120 a minute
+           mc.selectionManager.selectOnly (trClip (trClipA));
+           trMouse (*trRuler(), { trX (6.0), 6.0f });
+           auto isAt = [&] (const char* what, double a, double b)
+           {
+               const auto l = edit()->getTransport().getLoopRange();
+               if (! trNear (l.getStart().inSeconds(), a) || ! trNear (l.getEnd().inSeconds(), b)) trNotes.add (String (what) + ": " + trS (l.getStart().inSeconds()) + " to " + trS (l.getEnd().inSeconds()));
+               if (! mc.view->loopChosen() || ! trNear (trCursor(), a)) trNotes.add (String (what) + ": what is selected did not go with it");
+           };
+           invoke (Cmd::nudgeRight);  isAt ("Right", 4.125, 8.125);
+           invoke (Cmd::nudgeLeft);   isAt ("Left", 4.0, 8.0);
+           invoke (Cmd::trackAbove);  isAt ("Up", 8.0, 12.0);
+           invoke (Cmd::trackBelow);  isAt ("Down", 4.0, 8.0);
+           invoke (Cmd::loopLonger);  isAt ("Longer", 4.0, 8.125);
+           invoke (Cmd::loopShorter); isAt ("Shorter", 4.0, 8.0);
+           invoke (Cmd::loopDouble);  isAt ("Double", 4.0, 12.0);
+           invoke (Cmd::loopHalve);   isAt ("Halve", 4.0, 8.0);
+           for (int i = 0; i < 8; ++i) invoke (Cmd::loopHalve);
+           isAt ("Halved to the grid and no further", 4.0, 4.125);
+           if (! trNear (trClip (trClipA)->getPosition().getStart().inSeconds(), 5.0)) trNotes.add ("the clip moved");
+       }, [this] { return trNotes.joinIntoString ("; "); }, 100);
+
+    S ("Up and Down step from track to track, the cursor's time kept; Shift with the arrows selects from the cursor, and lets go the same way", [this]
+       {
+           trNotes.clear();
+           trFresh (4.0, 8.0, false);
+           mc.view->gridIndex = 4; mc.view->triplet = false;
+           auto ts = tracks();
+           mc.selectionManager.selectOnly (ts[0]);
+           mc.setInsertMarker (trSecs (2.0));
+           auto chosen = [&] { juce::String s; for (int i = 0; i < ts.size(); ++i) if (mc.selectionManager.isSelected (ts[i])) s << String (i + 1); return s; };
+           auto ranged = [&] { juce::String s; for (int i = 0; i < ts.size(); ++i) if (mc.view->rangeTracks.contains (ts[i]->itemID)) s << String (i + 1); return s; };
+           auto want = [&] (const char* what, bool ok) { if (! ok) trNotes.add (String (what) + ": tracks " + chosen() + ", time on " + ranged()
+                                                                                + (mc.view->timeSelection ? " " + trS (mc.view->timeSelection->getStart().inSeconds()) + " to " + trS (mc.view->timeSelection->getEnd().inSeconds()) : String())); };
+           auto time = [&] (double a, double b) { return mc.view->timeSelection && trNear (mc.view->timeSelection->getStart().inSeconds(), a) && trNear (mc.view->timeSelection->getEnd().inSeconds(), b); };
+           invoke (Cmd::trackBelow);  want ("Down", chosen() == "2" && trNear (trCursor(), 2.0));
+           invoke (Cmd::trackAbove);  want ("Up", chosen() == "1");
+           invoke (Cmd::trackAbove);  want ("Up at the top", chosen() == "1");
+           invoke (Cmd::extendDown);  want ("Shift Down", chosen() == "12");
+           invoke (Cmd::extendUp);    want ("Shift Up", chosen() == "1");
+           invoke (Cmd::trackBelow);
+           invoke (Cmd::extendRight); want ("Shift Right", time (2.0, 2.125) && ranged() == "2" && trNear (trCursor(), 2.0));
+           invoke (Cmd::extendRight); want ("Shift Right again", time (2.0, 2.25));
+           invoke (Cmd::extendDown);  want ("then Shift Down", time (2.0, 2.25) && ranged() == "23");
+           invoke (Cmd::extendUp);    want ("then Shift Up", ranged() == "2");
+           invoke (Cmd::trackAbove);  want ("then Up", time (2.0, 2.25) && ranged() == "1");
+           invoke (Cmd::extendLeft);
+           invoke (Cmd::extendLeft);  want ("Shift Left twice", ! mc.view->timeSelection && trNear (trCursor(), 2.0) && chosen() == "1");
+           invoke (Cmd::extendLeft);  want ("Shift Left past it", time (1.875, 2.0) && trNear (trCursor(), 1.875));
+           invoke (Cmd::nudgeRight);  want ("Right moves what is selected", time (2.0, 2.125));
+       }, [this] { mc.view->timeSelection.reset(); mc.view->rangeTracks.clear(); return trNotes.joinIntoString ("; "); }, 100);
+
     S ("Playing: a click on the ruler or on an empty lane goes on from there, with Loop on too", [this]
        {
            trNotes.clear();

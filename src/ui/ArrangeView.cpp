@@ -1652,6 +1652,7 @@ public:
             const auto c = punch ? colours::record : colours::accent;
             g.setColour (c.withAlpha (t.looping.get() || punch ? 0.85f : 0.3f));
             g.fillRoundedRectangle (x1, 2.0f, x2 - x1, 8.0f, 2.0f);
+            if (vs.loopChosen()) { g.setColour (colours::text); g.drawRoundedRectangle (x1, 2.0f, x2 - x1, 8.0f, 2.0f, 1.3f); }       // the arrow keys are its
         }
 
         // source-destination points: green S (source), red D (destination)
@@ -1864,6 +1865,8 @@ public:
             if (loopDrag == LoopDrag::move && ! e.mouseWasDraggedSinceMouseDown() && loop.getLength() > 0_td)
             {
                 downTime = loop.getStart();
+                vs.selection.deselectAll();
+                vs.loopPicked = true;
                 selectTo (loop.getEnd());
                 vs.cursorTo (loop.getStart());
                 vs.changed();
@@ -5194,6 +5197,26 @@ void ArrangeView::resized()
     canvas->setBounds (r);
     hScroll.setBounds (bottom.withTrimmedLeft (headerWidth).withTrimmedRight (10));
     updateScrollBars();
+}
+
+void ArrangeView::showTrack (te::Track& t)
+{
+    for (auto& row : layoutRows (vs))
+        if (row.track == &t && row.lane == 0 && ! tonkori::groups::isPinned (*row.track))
+        {
+            const int top = juce::jmax (videoHeight (vs), pinnedBottom (vs)), bottom = canvas->getHeight();
+            if (row.y + row.h > bottom) vs.scrollY += juce::jmin (row.y + row.h - bottom, row.y - top);
+            else if (row.y < top) vs.scrollY = juce::jmax (0, vs.scrollY - (top - row.y));
+            break;
+        }
+}
+
+void ArrangeView::showTime (te::TimePosition t)
+{
+    if (vs.isFollowing() && vs.edit.getTransport().isPlaying()) return;          // the view is the playhead's
+    const double shown = canvas->getWidth() / vs.pixelsPerSecond, at = t.inSeconds();
+    if (at < vs.viewStart) vs.viewStart = juce::jmax (0.0, at - shown * 0.25);
+    else if (at > vs.viewStart + shown) vs.viewStart = at - shown * 0.75;
 }
 
 void ArrangeView::fitToSession()

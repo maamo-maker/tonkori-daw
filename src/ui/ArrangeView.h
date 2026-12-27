@@ -38,6 +38,9 @@ namespace tonkori::ui
         void filesDropped (const juce::StringArray&, int x, int y) override;
 
         void fitToSession();
+        /** The view moved, if it must, so that a track (a time) chosen with a key can be seen. */
+        void showTrack (te::Track&);
+        void showTime (te::TimePosition);
         juce::Rectangle<int> getScreenBoundsOfClip (te::Clip&) const;
         std::optional<juce::Point<int>> getScreenPointOfAutomation (te::AutomatableParameter&, te::TimePosition, float value) const;
         std::optional<juce::Point<int>> getScreenPointOfClipEnvelope (te::Clip&, te::TimePosition, float value) const;

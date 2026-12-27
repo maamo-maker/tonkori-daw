@@ -16,6 +16,8 @@ Live 12's default Mac shortcuts (Live manual, ch. 42 "Live Keyboard Shortcuts").
 |---|---|---|
 | Play from insert marker / Stop (playhead returns to the insert marker) | Space | ✓ |
 | Continue play from stop point | Shift Space | ✓ |
+| Play the selection once, from its start to its end | Opt Shift Space | Tonkori (Live: Opt Space) |
+| Stop; pressed again, back to the start | Keypad 0 | Tonkori |
 | Record | F9 | ✓ |
 | Move insert marker to beginning | Home | ✓ |
 | Move insert marker to playhead | Cmd Shift Space | ✓ |
@@ -25,7 +27,9 @@ Live 12's default Mac shortcuts (Live manual, ch. 42 "Live Keyboard Shortcuts").
 | Shuttle back 4x / 1x / 1/4x, stop, forward 1/4x / 1x / 4x | Ctrl keypad 1 / 4 / 7, 5, 9 / 6 / 3 | Tonkori (Pro Tools' shuttle) |
 | Back and Play (2 s) | Ctrl keypad 0 | Tonkori |
 
-Clicking on an empty part of a track, or on a clip, sets the insert marker while stopped.
+Play and Record start at the insert marker, with the loop on or off. A click on an empty part of a track puts it there (playing, it plays on from there); a click on a clip's bar puts it at the clip's start; a time selection puts it at its start. While recording, no click moves the playhead.
+
+The ruler: a click puts the marker there, a drag across moves the timeline, down and up zoom in and out, Shift-drag selects time on every track, a double-click shows the whole selection or the whole session.
 
 ## Tools and edit modes
 
@@ -73,7 +77,10 @@ Automation and nodes: a double-click on a node of a fader, pan or plug-in curve 
 | Delete time (loop range, closes the gap) | Cmd Shift Delete | ✓ |
 | Create fades (10 ms in/out) / Delete fades | Cmd Opt F / Cmd Opt Delete | ✓ |
 | Reverse audio clip | Shift R (R is the Range tool) | ✓ |
-| Nudge selected clips (1/16 note) | ← / → | ✓ |
+| Nudge the selected clips, else the selected time, else the insert marker; after a click on the loop, the loop | ← / → | ✓ |
+| Track above / below, the insert marker's time kept; after a click on the loop, the loop by its own length | ↑ / ↓ | ✓ |
+| Select time from the insert marker, a grid line at a time | Shift ← / Shift → | ✓ |
+| Select the track above / below too | Shift ↑ / Shift ↓ | ✓ |
 | Deactivate selection (clip or track mute) | 0 | ✓ |
 | Cmd-click / Shift-click a clip to add it to the selection | | ✓ |
 
@@ -81,9 +88,12 @@ Automation and nodes: a double-click on a node of a fader, pan or plug-in curve 
 
 | Action | Keys | Live |
 |---|---|---|
-| Loop selection / toggle loop (time selection, clips, or a 4-bar default) | Cmd L | ✓ |
+| Loop on / off (it never moves the loop) | Shift L | Tonkori |
+| Loop selection: the loop goes to the time selection or the clips; there already, on / off | Cmd L | ✓ |
+| Longer / shorter loop, by the grid | Cmd → / Cmd ← | ✓ |
+| Double / halve the loop | Cmd ↑ / Cmd ↓ | ✓ |
 | Punch in/out on the loop range | Cmd Shift P | Tonkori |
-| Follow playhead (a zoom or scroll while playing pauses it; Play or this key resumes it) | Cmd Shift F | ✓ |
+| Follow playhead (a zoom, a scroll or an edit by hand while playing pauses it; Stop or this key brings it back) | Opt Shift F (✓) or Cmd Shift F | ✓ |
 | Show/hide Inspector, Mixer | Cmd Opt I, Cmd Opt M | ✓ |
 | Select loop range as a time selection | Cmd Shift L | ✓ |
 | Set loop start / end at insert marker | Cmd F10 / Cmd F11 | ✓ |
@@ -245,7 +255,7 @@ Pro Tools' own keys for these commands. Everything else keeps its Live key.
 | Slip Mode | F2 |
 | Spot Mode | F3 |
 | Grid Mode | F4 |
-| Loop Selection | Shift Cmd L |
+| Loop On/Off | Shift Cmd L |
 | Punch In/Out | Shift Cmd P |
 | Zoom In | Cmd ] |
 | Zoom Out | Cmd [ |
@@ -286,7 +296,9 @@ Pro Tools' own keys for these commands. Everything else keeps its Live key.
 | Add Marker | Opt ' |
 | Previous Marker | Opt , |
 | Next Marker | Opt . |
-| Loop Selection | C |
+| Loop On/Off | C |
+| Longer Loop | Opt Cmd → |
+| Shorter Loop | Opt Cmd ← |
 | Select Loop Range | Cmd U |
 | Punch In/Out | Ctrl Opt Cmd P |
 | Zoom In | Cmd → |

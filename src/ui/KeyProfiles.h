@@ -108,6 +108,8 @@ namespace tonkori::keys
             { "Punch In/Out",            { KP ('p', ctrl | opt | cmd, 0) } },
             { "Zoom In",                 { KP (KP::rightKey, cmd, 0) } },
             { "Zoom Out",                { KP (KP::leftKey, cmd, 0) } },
+            { "Longer Loop",             { KP (KP::rightKey, cmd | opt, 0) } },
+            { "Shorter Loop",            { KP (KP::leftKey, cmd | opt, 0) } },
             { "Zoom to Selection",       { KP ('z', 0, 0) } },
             { "Zoom Back",               { KP ('z', shift, 0) } },
             { "Show/Hide Mixer",         { KP ('x', 0, 0) } },

@@ -263,7 +263,8 @@ namespace Cmd
     };
 
     // The transport's one rule (editing feel): numbered in 0x6200 to 0x621F
-    enum : juce::CommandID { loopOnOff = 0x6200, playSelection };
+    enum : juce::CommandID { loopOnOff = 0x6200, playSelection, trackAbove, trackBelow, extendLeft, extendRight, extendUp, extendDown,
+                             loopLonger, loopShorter, loopDouble, loopHalve };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -823,6 +824,16 @@ private:
     void addWindowConfigMenu (juce::PopupMenu&);
     // The mixer (Build 67; MainDesk.inc): Window > Mixer Layout and Track > Pan Law
     bool performDeskCommand (juce::CommandID);
+    // The arrow keys in the arrangement (MainArrows.inc)
+    bool performArrowCommand (juce::CommandID);
+    te::TimePosition nextGridLine (te::TimePosition, int direction) const;
+    void stepTrack (int by, bool extend);
+    void extendTime (int direction);
+    void putLoop (te::TimeRange);
+    void moveLoop (int steps, int lengths);
+    void sizeLoop (int lines, double times);
+    te::EditItemID stepFrom;                                // the track Shift with Up and Down began on
+    te::TimePosition extendFrom;                            // where Shift with Left and Right began
     void deskCommandInfo (juce::CommandID, juce::ApplicationCommandInfo&);
     void addDeskViewMenu (juce::PopupMenu&);
     void addPanLawMenu (juce::PopupMenu&);
