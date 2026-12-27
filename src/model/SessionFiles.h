@@ -12,7 +12,9 @@ namespace te = tracktion;
 
 namespace tonkori::session
 {
-    inline juce::File editFile (te::Edit& e) { return te::EditFileOperations (e).getEditFile(); }
+    // (asked of the session itself: an EditFileOperations made only to ask owns a writing thread, and letting go of the last one
+    // waits for it to end, up to a second. The menus ask this many times over, each time they are made)
+    inline juce::File editFile (te::Edit& e) { return e.editFileRetriever ? e.editFileRetriever() : juce::File(); }
 
     /** An audio file as it is on disk now. The engine remembers what it found at each path: a file that was
         missing when a session pointed at it (an old session reopened, a drive not yet mounted) stays "unreadable"
