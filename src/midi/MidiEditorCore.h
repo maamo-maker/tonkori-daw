@@ -13,6 +13,7 @@
 #include "ui/Material.h"
 #include "ui/GridCue.h"
 #include "ui/GridPull.h"
+#include "ui/Wheel.h"
 #include "ui/ContextMenu.h"
 
 namespace te = tracktion;
@@ -1580,6 +1581,7 @@ namespace tonkori::midiedit
         }
         GridCue cue { *this };
         GridPull pull;
+        ui::WheelSteps wheelRows;
 
         void mouseDown (const juce::MouseEvent& e) override { press (e); showNow(); }
 
@@ -1801,9 +1803,10 @@ namespace tonkori::midiedit
             else if (e.mods.isAltDown())
                 s.rowH = juce::jlimit (6.0f, 40.0f, s.rowH * std::exp (w.deltaY * 1.2f));
             else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
-                s.viewStart -= (w.deltaX != 0 ? w.deltaX : w.deltaY) * getWidth() / s.pxPerBeat * 0.5;
-            else
-                s.topPitch = juce::jlimit (8, 127, s.topPitch + (int) std::lround (w.deltaY * 24));
+                s.viewStart -= ui::wheelPixels (w.deltaX != 0 ? w.deltaX : w.deltaY, w, getWidth() * 0.5) / s.pxPerBeat;
+            else if (const int by = wheelRows.take (ui::wheelPixels (w.deltaY, w, 24.0 * s.rowH) / s.rowH); by != 0)
+                s.topPitch = juce::jlimit (8, 127, s.topPitch + by);
+            else return;                                      // (less than a row: it waits for the next step)
             s.changed();
             showNow();
         }

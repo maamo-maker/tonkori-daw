@@ -256,6 +256,52 @@ void buildFeelScript()
            mc.view->tool = tui::Tool::smart; mc.view->changed();
        }, [this] { return trNotes.joinIntoString ("; "); }, 200);
 
+    S ("Over every part of the track headers, the wheel and a slow trackpad scroll the tracks as they do over the lanes, pixel for pixel; nothing there takes it", [this]
+       {
+           trNotes.clear();
+           feFresh (tui::EditMode::grid);
+           tonkori::automation::show (*tracks()[0], *tracks()[0]->getVolumePlugin()->volParam, true);
+           mc.view->changed(); toolsPump (300);
+           auto* canvas = autoCanvas();
+           auto* list = allById ("arrange.header").isEmpty() ? nullptr : allById ("arrange.header").getFirst()->getParentComponent();
+           if (list == nullptr) { trNotes.add ("no headers"); return; }
+           auto source = juce::Desktop::getInstance().getMainMouseSource();
+           auto wheel = [&] (juce::Component& c, juce::Point<int> at, float dx, float dy, bool smooth)
+           {
+               const juce::MouseEvent e (source, at.toFloat(), {}, juce::MouseInputSource::defaultPressure, 0.0f, 0.0f, 0.0f, 0.0f, &c, &c, juce::Time::getCurrentTime(), at.toFloat(), juce::Time::getCurrentTime(), 0, false);
+               c.mouseWheelMove (e, { dx, dy, false, smooth, false });
+           };
+           // what a trackpad gives for one pixel is a 512th: a hundred of them, slowly
+           auto moved = [&] (juce::Component& c, juce::Point<int> at, bool smooth)
+           {
+               mc.view->scrollY = 200; mc.view->viewStart = 10.0; mc.view->changed();
+               for (int i = 0; i < (smooth ? 100 : 1); ++i) wheel (c, at, 0.0f, smooth ? -1.0f / 512.0f : -0.25f, smooth);
+               const int down = mc.view->scrollY - 200;
+               for (int i = 0; i < (smooth ? 100 : 1); ++i) wheel (c, at, smooth ? -1.0f / 512.0f : -0.25f, 0.0f, smooth);
+               return std::pair (down, juce::roundToInt ((mc.view->viewStart - 10.0) * mc.view->pixelsPerSecond));
+           };
+           const auto lanes = moved (*canvas, { 200, 300 }, true), lanesNotch = moved (*canvas, { 200, 300 }, false);
+           if (lanes != std::pair (100, 100)) trNotes.add ("over the lanes a hundred pixels of the hand move " + String (lanes.first) + " down and " + String (lanes.second) + " across");
+           int places = 0;
+           std::set<String> bad;
+           for (int y = 2; y < juce::jmin (list->getHeight(), 420); y += 9)
+               for (int x = 3; x < list->getWidth(); x += 14)
+               {
+                   mc.view->scrollY = 200; mc.view->changed(); toolsPump (0);
+                   auto* c = list->getComponentAt (juce::Point<int> (x, y));
+                   if (c == nullptr) continue;
+                   ++places;
+                   const auto at = c->getLocalPoint (list, juce::Point<int> (x, y));
+                   if (moved (*c, at, true) != lanes || moved (*c, at, false) != lanesNotch) bad.insert (juce::String (typeid (*c).name()) + " " + c->getComponentID() + c->getName());
+               }
+           log ("  " + String (places) + " places tried");
+           for (auto& b : bad) trNotes.add ("it is taken by " + b);
+           if (places < 200) trNotes.add ("only " + String (places) + " places");
+           mc.view->scrollY = 0; mc.view->viewStart = 0.0;
+           tonkori::automation::show (*tracks()[0], *tracks()[0]->getVolumePlugin()->volParam, false);
+           mc.view->changed();
+       }, [this] { return trNotes.joinIntoString ("; "); }, 200);
+
     S ("The MIDI editor: a note moved lands on the line; with Cmd, or Free in its grid menu, where it is let go", [this, cmd]
        {
            trNotes.clear();

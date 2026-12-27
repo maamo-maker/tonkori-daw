@@ -249,16 +249,19 @@ namespace tonkori::midiedit
                 s.viewStart = anchor - e.position.x / s.pxPerBeat;
             }
             else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
-                s.viewStart -= (w.deltaX != 0 ? w.deltaX : w.deltaY) * getWidth() / s.pxPerBeat * 0.5;
+                s.viewStart -= ui::wheelPixels (w.deltaX != 0 ? w.deltaX : w.deltaY, w, getWidth() * 0.5) / s.pxPerBeat;
             else
             {
-                scrollRows = juce::jlimit (0, juce::jmax (0, (int) drumRows (s).size() - 4), scrollRows - (int) std::lround (w.deltaY * 8));
+                const int by = wheelRows.take (ui::wheelPixels (w.deltaY, w, 8.0 * drumRowH) / drumRowH);
+                if (by == 0) return;                          // (less than a row: it waits for the next step)
+                scrollRows = juce::jlimit (0, juce::jmax (0, (int) drumRows (s).size() - 4), scrollRows - by);
                 if (onScroll) onScroll (scrollRows);
             }
             s.changed();
             showNow();
         }
         std::function<void (int)> onScroll;
+        ui::WheelSteps wheelRows;
 
     private:
         EditorState& s;
@@ -489,11 +492,12 @@ namespace tonkori::midiedit
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
         {
             if (e.mods.isCommandDown() || e.mods.isCtrlDown()) space = juce::jlimit (4.0f, 20.0f, space * std::exp (w.deltaY * 0.8f));
-            else scrollY = juce::jlimit (0, juce::jmax (0, totalHeight - getHeight()), scrollY - (int) (w.deltaY * 200));
+            else scrollY = juce::jlimit (0, juce::jmax (0, totalHeight - getHeight()), scrollY - wheelRows.take (ui::wheelPixels (w.deltaY, w, 200.0)));
             repaint();
         }
 
     private:
+        ui::WheelSteps wheelRows;
         EditorState& s;
         juce::Typeface::Ptr music;
         score::Layout L;

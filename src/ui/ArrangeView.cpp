@@ -8,6 +8,7 @@
 #include "ArrangeView.h"
 #include "Magnet.h"
 #include "GridCue.h"
+#include "Wheel.h"
 #include "model/SessionFiles.h"
 #include "ui/ContextMenu.h"
 #include "../model/Automation.h"
@@ -3278,6 +3279,7 @@ public:
         vs.changed();
     }
 
+    WheelSteps wheelRows;
     bool swallowDoubleClick = false;      // the second click of a double-click already deleted a node
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
@@ -3376,15 +3378,16 @@ public:
 
         if (dx != 0.0f)
         {
-            vs.viewStart = juce::jmax (0.0, vs.viewStart - dx * 400.0 / vs.pixelsPerSecond);
+            vs.viewStart = juce::jmax (0.0, vs.viewStart - wheelPixels (dx, w, 400.0) / vs.pixelsPerSecond);
             vs.userMovedView();
             vs.changed();
         }
         if (dy != 0.0f)
-        {
-            vs.scrollY = juce::jlimit (0, juce::jmax (0, totalHeight() - getHeight() + 60), vs.scrollY - (int) (dy * 300.0f));
-            vs.changed();
-        }
+            if (const int by = wheelRows.take (wheelPixels (dy, w, 300.0)); by != 0)
+            {
+                vs.scrollY = juce::jlimit (0, juce::jmax (0, totalHeight() - getHeight() + 60), vs.scrollY - by);
+                vs.changed();
+            }
     }
 
     void mouseMagnify (const juce::MouseEvent& e, float scale) override { vs.setZoom (vs.pixelsPerSecond * scale, e.x); }
