@@ -124,7 +124,7 @@ namespace tonkori::ui
                 b->setWantsKeyboardFocus (false);
                 b->setTooltip (toolTips[i]);
                 b->setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < names.size() - 1 ? juce::Button::ConnectedOnRight : 0));
-                b->onClick = [this, i] { vs.tool = (Tool) i; vs.changed(); };
+                b->onClick = [this, i] { if (tools[i]->getToggleState()) { vs.tool = (Tool) i; vs.changed(); } };
                 addAndMakeVisible (b);
             }
 
@@ -139,7 +139,7 @@ namespace tonkori::ui
                 b->setWantsKeyboardFocus (false);
                 b->setTooltip (modeTips[i]);
                 b->setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < modes.size() - 1 ? juce::Button::ConnectedOnRight : 0));
-                b->onClick = [this, i] { vs.mode = (EditMode) i; vs.changed(); };
+                b->onClick = [this, i] { if (modeButtons[i]->getToggleState()) { vs.mode = (EditMode) i; vs.changed(); } };
                 addAndMakeVisible (b);
             }
 

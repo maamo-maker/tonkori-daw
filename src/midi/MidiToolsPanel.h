@@ -154,7 +154,7 @@ namespace tonkori::midiedit
                 b->setClickingTogglesState (true);
                 b->setRadioGroupId (31);
                 b->setWantsKeyboardFocus (false);
-                b->onClick = [this, i = i] { tab = i; rebuild(); };
+                b->onClick = [this, i = i] { if (tabs[i]->getToggleState()) { tab = i; rebuild(); } };         // (the one switched off is told of the click too)
                 addAndMakeVisible (b);
             }
             tabs[0]->setToggleState (true, juce::dontSendNotification);
@@ -173,6 +173,9 @@ namespace tonkori::midiedit
             rebuild();
         }
         ~ToolsPanel() override { s.removeChangeListener (this); }
+
+        int getTab() const { return tab; }
+        int timesBuilt = 0;                             // (for the tests: once for each click on a tab)
 
         void paint (juce::Graphics& g) override
         {
@@ -242,6 +245,8 @@ namespace tonkori::midiedit
 
         void rebuild()
         {
+            ++timesBuilt;
+            sliderGetters.clear();
             noteControls.clear();
             toolBox.setVisible (tab != 0);
             apply.setVisible (tab != 0);
