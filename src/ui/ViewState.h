@@ -71,6 +71,8 @@ namespace tonkori::ui
         EditMode mode = EditMode::slip;
         int gridIndex = 4;                 // 1/16
         bool triplet = false;
+        bool whole = true;
+        bool freeHeld = false;             // Cmd held while dragging: free of the grid until it is let go
         bool follow = true;
         bool followPaused = false;         // a manual zoom or scroll while playing: until Play or Follow again
 
@@ -160,7 +162,11 @@ namespace tonkori::ui
         /** Opens the plug-in search and inserts the choice on this track. */
         std::function<void (te::Track&)> insertPluginOn;
 
-        void changed() { sendChangeMessage(); }
+        void changed() { whole = true; sendChangeMessage(); }
+        /** Something about the clips being dragged changed, which the arrangement has redrawn itself: the rest (the Inspector's
+            numbers, the menus) follows. */
+        void clipsChanged() { sendChangeMessage(); }
+        bool takeWhole() { return std::exchange (whole, false); }          // the arrangement's: is all of it to be drawn again?
 
         //==============================================================================
         float timeToX (te::TimePosition t) const        { return (float) ((t.inSeconds() - viewStart) * pixelsPerSecond); }
@@ -217,7 +223,7 @@ namespace tonkori::ui
         bool isFollowing() const { return follow && ! followPaused; }
 
         //==============================================================================
-        bool isSnapping() const     { return mode == EditMode::grid; }
+        bool isSnapping() const     { return mode == EditMode::grid && ! freeHeld; }
 
         te::BeatDuration gridBeats (te::TimePosition at) const
         {

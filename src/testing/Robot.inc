@@ -214,6 +214,7 @@ public:
         if (opt.mode == "ownprocess") buildOwnProcessScript();
         if (opt.mode == "midi") buildMidiScript();
         if (opt.mode == "speed") buildSpeedScript();
+        if (opt.mode == "feel") buildFeelScript();               // RobotFeel.inc: dragging on the grid and free of it, the whole clip shown as it goes
         if (opt.mode == "transport") buildTransportScript();     // RobotTransport.inc: where Play and Record start, one ruler, nothing ends a take
         if (opt.mode == "tools") buildToolsScript();     // RobotTools.inc: no click when switching tools
         if (opt.mode == "manual") buildManualScript();
@@ -250,7 +251,7 @@ private:
     bool scripted() const
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
-            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm" || opt.mode == "tools" || opt.mode == "transport";
+            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm" || opt.mode == "tools" || opt.mode == "transport" || opt.mode == "feel";
     }
 
     void log (const juce::String& s)
@@ -3685,7 +3686,7 @@ private:
         const auto from = canvas->getLocalPoint (nullptr, screen.getCentre()).toFloat();
         const float dx = (float) ((seconds - x->getPosition().getStart().inSeconds()) * mc.view->pixelsPerSecond);
         pointer (*canvas, from, { from.translated (dx * 0.25f, 0.0f), from.translated (dx * 0.75f, 0.0f), from.translated (dx, 0.0f) },
-                 command ? juce::ModifierKeys (juce::ModifierKeys::commandModifier) : juce::ModifierKeys());
+                 command ? juce::ModifierKeys (juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier) : juce::ModifierKeys());
         return true;
     }
 
@@ -3728,7 +3729,7 @@ private:
                return clipsOnDropTrack (0) == 2 && x != nullptr && std::abs (x->getPosition().getStart().inSeconds() - 10.0) < 1.0e-3
                         ? juce::String() : juce::String ("clips ") + juce::String (clipsOnDropTrack (0));
            }, 500);
-        S ("Overwrite on drop: Command at the release layers X onto a take lane instead", [this] { dragXTo (2.0, true); },
+        S ("Overwrite on drop: Shift and Command at the release layer X onto a take lane instead", [this] { dragXTo (2.0, true); },
            [this]
            {
                return clipsOnDropTrack (0) == 1 && clipsOnDropTrack (1) == 1 ? juce::String()
@@ -6101,6 +6102,7 @@ private:
     #include "RobotFadersKeep.inc"
     #include "RobotTools.inc"
     #include "RobotTransport.inc"
+    #include "RobotFeel.inc"
     #include "RobotImmersiveStems.inc"
 
     // build 49: the menus a right-click opens, on every surface, and an item chosen from each as a person would

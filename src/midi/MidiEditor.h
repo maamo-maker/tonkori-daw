@@ -43,12 +43,21 @@ namespace tonkori::midiedit
             toolButtons[0]->setToggleState (true, juce::dontSendNotification);
 
             for (auto& gd : mt::grids()) gridBox.addItem (gd.name, gridBox.getNumItems() + 1);
-            gridBox.setSelectedItemIndex (state.gridIndex, juce::dontSendNotification);
-            gridBox.onChange = [this] { state.gridIndex = gridBox.getSelectedItemIndex(); state.changed(); };
-            gridBox.setTooltip ("Grid: for drawing, moving, quantising and the drum steps");
+            gridBox.setComponentID ("midi.grid");
+            gridBox.addSeparator();
+            gridBox.addItem ("Free", freeId);
+            showGridValue();
+            gridBox.onChange = [this]
+            {
+                state.snap = gridBox.getSelectedId() != freeId;
+                if (state.snap) state.gridIndex = gridBox.getSelectedId() - 1;
+                snapButton.setToggleState (state.snap, juce::dontSendNotification);
+                state.changed();
+            };
+            gridBox.setTooltip ("Grid: for drawing, moving, quantising and the drum steps; or Free: nothing snaps (Cmd+4)");
             snapButton.setClickingTogglesState (true);
             snapButton.setToggleState (true, juce::dontSendNotification);
-            snapButton.onClick = [this] { state.snap = snapButton.getToggleState(); };
+            snapButton.onClick = [this] { state.snap = snapButton.getToggleState(); showGridValue(); };
             snapButton.setTooltip ("Snap to the grid (hold Cmd while dragging for free movement)");
             keyBox.addItemList ({ "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" }, 1);
             keyBox.setSelectedItemIndex (0, juce::dontSendNotification);
@@ -422,9 +431,9 @@ namespace tonkori::midiedit
                             state.variationChanged();
                         });
                     case 'F': showFindAndSelect(); return true;
-                    case '1': state.gridIndex = narrowerGrid (state.gridIndex); gridBox.setSelectedItemIndex (state.gridIndex, juce::dontSendNotification); state.changed(); return true;
-                    case '2': state.gridIndex = widerGrid (state.gridIndex); gridBox.setSelectedItemIndex (state.gridIndex, juce::dontSendNotification); state.changed(); return true;
-                    case '3': state.gridIndex = tripletOf (state.gridIndex); gridBox.setSelectedItemIndex (state.gridIndex, juce::dontSendNotification); state.changed(); return true;
+                    case '1': state.gridIndex = narrowerGrid (state.gridIndex); showGridValue(); state.changed(); return true;
+                    case '2': state.gridIndex = widerGrid (state.gridIndex); showGridValue(); state.changed(); return true;
+                    case '3': state.gridIndex = tripletOf (state.gridIndex); showGridValue(); state.changed(); return true;
                     case '4': snapButton.triggerClick(); return true;
                     default: break;
                 }
@@ -606,6 +615,8 @@ namespace tonkori::midiedit
         ScoreView score;
         juce::OwnedArray<juce::TextButton> viewButtons, toolButtons;
         juce::ComboBox gridBox, keyBox, scaleBox, laneBox;
+        static constexpr int freeId = 100;           // the grid menu's Free: Snap off
+        void showGridValue() { gridBox.setSelectedId (state.snap ? state.gridIndex + 1 : freeId, juce::dontSendNotification); }
         juce::TextButton snapButton { "Snap" }, foldButton { "Fold" }, ghostButton { "Ghosts" }, toolsButton { "MIDI Tools" };
         juce::TextButton panelButton { "Notes" }, popButton { "Window" }, scaleKeyButton { "K" }, stepButton { "Step" };
         juce::SharedResourcePointer<te::MidiInputDevice::MidiKeyChangeDispatcher> keyDispatcher;
@@ -748,6 +759,7 @@ namespace tonkori::midiedit
         {
             const double dt = lastFrame > 0.0 ? juce::jlimit (0.0, 0.1, now - lastFrame) : 1.0 / 60.0;
             lastFrame = now;
+            grid.cue.frame (dt);
             auto& t = state.edit.getTransport();
             const bool playing = t.isPlaying();
             playGlide.update (t.getPosition().inSeconds(), now, playing, 1.0);

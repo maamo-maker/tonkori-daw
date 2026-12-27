@@ -3,6 +3,19 @@
 #import <Foundation/Foundation.h>
 #import <AppKit/AppKit.h>
 #include "MacFiles.h"
+#include "Haptics.h"
+
+namespace tonkori::haptics
+{
+    void alignmentTick()
+    {
+        @autoreleasepool
+        {
+            [[NSHapticFeedbackManager defaultPerformer] performFeedbackPattern:NSHapticFeedbackPatternAlignment
+                                                               performanceTime:NSHapticFeedbackPerformanceTimeNow];
+        }
+    }
+}
 
 namespace tonkori::platform
 {

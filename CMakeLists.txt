@@ -384,7 +384,7 @@ endif()
 tonkori_configure(TonkoriDAW)
 target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts TonkoriSplash TonkoriMics)
 target_include_directories(TonkoriDAW PRIVATE src/vendor/tracktion_examples)
-target_compile_definitions(TonkoriDAW PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
+target_compile_definitions(TonkoriDAW PRIVATE TONKORI_APP=1 JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
     TONKORI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")   # the test robot reads fixtures from the source tree
 target_include_directories(TonkoriDAW PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/ara_sdk

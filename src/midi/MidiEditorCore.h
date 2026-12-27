@@ -11,6 +11,8 @@
 #include "midi/Mpe.h"
 #include "ui/Theme.h"
 #include "ui/Material.h"
+#include "ui/GridCue.h"
+#include "ui/GridPull.h"
 #include "ui/ContextMenu.h"
 
 namespace te = tracktion;
@@ -1433,6 +1435,7 @@ namespace tonkori::midiedit
             }
             // playhead
             look::playhead (g, geo.xOf (s.playheadEditBeat()), (float) getHeight());
+            cue.draw (g);
         }
 
         /** The clip's notes: those that lie alone all at once, then those that lie on another one by one, in their order. */
@@ -1565,6 +1568,18 @@ namespace tonkori::midiedit
             else setTooltip ("Double-click or Cmd-click to draw a note. Drag to select. Right-click for MIDI tools.");
         }
 
+        /** The grid shown while a note is dragged: the line it is on, and its value by the pointer (ui/GridCue.h). */
+        void showGrid (double editBeat, bool free, juce::Point<float> pointer)
+        {
+            const auto bb = s.edit.tempoSequence.toBarsAndBeats (s.edit.tempoSequence.toTime (te::BeatPosition::fromBeats (juce::jmax (0.0, editBeat))));
+            const int tick = juce::roundToInt (bb.getFractionalBeats().inBeats() * 960.0) % 960;
+            cue.show (free ? -1.0f : Geometry { s }.xOf (editBeat),
+                      juce::String (bb.bars + 1) + "." + juce::String (bb.getWholeBeats() + 1) + "." + juce::String (tick).paddedLeft ('0', 3)
+                          + "   " + (free ? juce::String ("Free") : juce::String (mt::grids()[(size_t) juce::jlimit (0, (int) mt::grids().size() - 1, s.gridIndex)].name)), pointer);
+        }
+        GridCue cue { *this };
+        GridPull pull;
+
         void mouseDown (const juce::MouseEvent& e) override { press (e); showNow(); }
 
         void press (const juce::MouseEvent& e)
@@ -1639,6 +1654,7 @@ namespace tonkori::midiedit
                 for (auto* c : copies) if (c->getNoteNumber() == n->getNoteNumber() && std::abs (mt::start (c) - mt::start (n)) < 1e-9) drag.anchor = c;
             }
             else s.begin (drag.mode == Mode::move ? "Move notes" : "Resize notes");
+            if (drag.mode == Mode::move) pull.begin (s.editBeatOf (drag.anchorStart), s.grid()); else pull.begin (0.0, s.grid());
             for (auto* x : s.selection()) drag.original[x] = { mt::start (x), mt::length (x), x->getNoteNumber() };
             s.audition (n->getNoteNumber(), n->getVelocity());
         }
@@ -1705,15 +1721,14 @@ namespace tonkori::midiedit
                 case Mode::move:
                 {
                     double dBeat = beat - drag.downBeat;
-                    if (s.snap && ! e.mods.isCommandDown())
-                    {
-                        // keep the anchor note on the grid
-                        const double target = s.snapEditBeat (s.editBeatOf (drag.anchorStart) + dBeat);
-                        dBeat = target - s.editBeatOf (drag.anchorStart);
-                    }
+                    const double from = s.editBeatOf (drag.anchorStart);
+                    const bool free = ! s.snap || e.mods.isCommandDown();
+                    if (free) pull.end();
+                    else dBeat = pull.to (from + dBeat, s.grid(), s.grid() * s.pxPerBeat).lands - from;          // the note under the mouse stays on the grid
                     const int dPitch = e.mods.isShiftDown() && std::abs (e.getDistanceFromDragStartX()) > std::abs (e.getDistanceFromDragStartY())
                                          ? 0 : pitchAt (e.position.y) - drag.downPitch;
                     const bool lockTime = e.mods.isShiftDown() && std::abs (e.getDistanceFromDragStartY()) > std::abs (e.getDistanceFromDragStartX());
+                    if (e.getDistanceFromDragStart() > 2) showGrid (from + (lockTime ? 0.0 : dBeat), free, e.position);
                     if (drag.sameAsLast (lockTime ? 0.0 : dBeat, dPitch)) break;             // on the grid, most steps move nothing
                     s.dragStep();
                     for (auto& [n, o] : drag.original)
@@ -1729,7 +1744,11 @@ namespace tonkori::midiedit
                 case Mode::resizeStart:
                 {
                     double d = beat - drag.downBeat;
-                    if (s.snap && ! e.mods.isCommandDown()) d = std::round (d / s.grid()) * s.grid();
+                    const bool free = ! s.snap || e.mods.isCommandDown();
+                    if (free) pull.end(); else d = pull.to (d, s.grid(), s.grid() * s.pxPerBeat).lands;
+                    if (drag.anchor != nullptr && e.getDistanceFromDragStart() > 2)
+                        if (const auto o = drag.original.find (drag.anchor); o != drag.original.end())
+                            showGrid (s.editBeatOf (o->second.start + (drag.mode == Mode::resizeEnd ? o->second.length : 0.0) + d), free, e.position);
                     if (drag.sameAsLast (d, 0)) break;
                     s.dragStep();
                     for (auto& [n, o] : drag.original)
@@ -1753,6 +1772,8 @@ namespace tonkori::midiedit
         {
             marquee = {};
             drag = {};
+            pull.end();
+            cue.end();
             s.dragEnd();
             showNow();
         }
