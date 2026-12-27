@@ -1,8 +1,40 @@
+diff --git a/modules/tracktion_engine/audio_files/tracktion_AudioFile.cpp b/modules/tracktion_engine/audio_files/tracktion_AudioFile.cpp
+index 75b1dc3..cec3cea 100644
+--- a/modules/tracktion_engine/audio_files/tracktion_AudioFile.cpp
++++ b/modules/tracktion_engine/audio_files/tracktion_AudioFile.cpp
+@@ -1068,16 +1068,21 @@ void AudioFileManager::forceFileUpdate (const AudioFile& file)
+     TRACKTION_ASSERT_MESSAGE_THREAD
+ 
+     // this doesn't check for file time and is used when files are changed rapidly such as when recording
+-    const juce::ScopedLock sl (knownFilesLock);
++    {
++        const juce::ScopedLock sl (knownFilesLock);
+ 
+-    auto f = knownFiles.find (file.getHash());
++        auto f = knownFiles.find (file.getHash());
++
++        if (f == knownFiles.end())
++            return;
+ 
+-    if (f != knownFiles.end())
+-    {
+         f->second->info = AudioFileInfo::parse (f->second->file);
+-        releaseFile (file);
+-        callListeners (file);
+     }
++
++    // Tonkori (patch 0043): with the lock let go of. The cache asks for a file's facts while it holds its own list, so a
++    // clip built on a render's thread at this moment and this thread could each wait for the other's lock
++    releaseFile (file);
++    callListeners (file);
+ }
+ 
+ void AudioFileManager::validateFile (const AudioFile& file, bool updateInfo)
 diff --git a/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp b/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp
-index bbd56a6..c59cf9d 100644
+index bbd56a6..060805e 100644
 --- a/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp
 +++ b/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp
-@@ -316,6 +316,11 @@ public:
+@@ -316,6 +316,34 @@ public:
          const juce::ScopedWriteLock sl (readerLock);
          readers.clear();
          currentBlocks.clear();
@@ -11,11 +43,48 @@ index bbd56a6..c59cf9d 100644
 +        // reversed or rendered while the session played was tried before its new file was there, and then stayed silent
 +        // for the four to seven seconds kept between two tries
 +        failedToOpenFile = false;
++    }
++
++    // Tonkori (patch 0043): what this knows of its file is what was known when a clip first asked for it. Asked for before
++    // the file was made, that is nothing, until the background thread has opened it; and a clip built in between found a
++    // file of 0 Hz, took no reader, and stayed silent. So a file nothing is known of is looked up again
++    void readInfoIfUnknown()
++    {
++        {
++            const juce::ScopedReadLock sl (readerLock);
++
++            if (info.sampleRate > 0.0)
++                return;
++        }
++
++        auto known = file.getInfo();
++
++        if (known.sampleRate <= 0.0)
++            return;
++
++        const juce::ScopedWriteLock sl (readerLock);
++
++        if (info.sampleRate <= 0.0)
++            info = std::move (known);
      }
  
      void validateFile()
+@@ -652,8 +680,13 @@ void AudioFileCache::setCacheSizeSamples (SampleCount samples)
+ AudioFileCache::CachedFile* AudioFileCache::getOrCreateCachedFile (const AudioFile& f)
+ {
+     for (auto s : activeFiles)
++    {
+         if (s->info.hashCode == f.getHash())
++        {
++            s->readInfoIfUnknown();
+             return s;
++        }
++    }
+ 
+     auto& manager = engine.getAudioFileFormatManager().memoryMappedFormatManager;
+ 
 diff --git a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
-index 304b88d..04e10d3 100644
+index 304b88d..b7e289b 100644
 --- a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
 +++ b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
 @@ -1883,6 +1883,11 @@ void AudioClipBase::updateSourceFile()
@@ -30,7 +99,7 @@ index 304b88d..04e10d3 100644
      if (! (audioFile.getFile().existsAsFile() || audioFile.isValid()))
      {
          renderSource();
-@@ -2481,6 +2486,10 @@ void AudioClipBase::jobFinished (RenderManager::Job& job, bool completedOk)
+@@ -2481,7 +2486,16 @@ void AudioClipBase::jobFinished (RenderManager::Job& job, bool completedOk)
          renderJob->removeListener (this);
          renderJob = nullptr;
  
@@ -39,5 +108,11 @@ index 304b88d..04e10d3 100644
 +            edit.engine.getAudioFileManager().checkFileForChanges (job.proxy);
 +
          renderComplete();
++
++        // and the session is built again with it. What plays the clip took the file's rate, length and tempo when it was
++        // built; built before the file was there, it stayed silent until something else in the session was changed
++        if (completedOk)
++            edit.restartPlayback();
      }
  }
+ 

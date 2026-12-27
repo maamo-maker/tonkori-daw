@@ -103,13 +103,23 @@ namespace musictoolstest
             return {};
         }
 
+        /** Whether a played block holds session time t. (While the session is built again the device hands back a silent block
+            that is part of no session time; what was played before and after it is what counts.) */
+        bool holds (double t)
+        {
+            const std::lock_guard<std::mutex> g (lock);
+            for (size_t k = 0; k < blockStart.size(); ++k)
+                if (played (k) && t >= blockStart[k] - 0.5 / rate && t < blockStart[k] + (block - 0.5) / rate) return true;
+            return false;
+        }
+
         /** The level played at session time t (0 when no played block holds it). */
         float valueAt (double t)
         {
             const std::lock_guard<std::mutex> g (lock);
             for (size_t k = 0; k < blockStart.size(); ++k)
-                if (played (k) && t >= blockStart[k] && t < blockStart[k] + block / rate)
-                    return out[k * (size_t) block + (size_t) std::min (block - 1, (int) ((t - blockStart[k]) * rate))];
+                if (played (k) && t >= blockStart[k] - 0.5 / rate && t < blockStart[k] + (block - 0.5) / rate)
+                    return out[k * (size_t) block + (size_t) juce::jlimit (0, block - 1, juce::roundToInt ((t - blockStart[k]) * rate))];
             return 0.0f;
         }
 
@@ -494,13 +504,43 @@ namespace musictoolstest
         b->setIsReversed (true);
         const double there = p.now();
         p.runTo (there + 2.0);
-        // when each is heard again: the sum of both, for good
+        // when each is heard again: the sum of both, for good; and what was heard instead, for the report
         double back = -1.0;
-        for (double x = there; x < there + 1.9; x += 0.02) { if (std::abs (p.valueAt (x) - before) > 0.01f) back = -1.0; else if (back < 0.0) back = x - there; }
+        juce::StringArray gaps;
+        for (double x = there; x < there + 1.9; x += 0.02)
+        {
+            if (! p.holds (x)) continue;
+            const float v = p.valueAt (x);
+            if (std::abs (v - before) > 0.01f) { back = -1.0; gaps.add (juce::String (x - there, 2) + ": " + juce::String (v, 2)); }
+            else if (back < 0.0) back = x - there;
+        }
         t.stop (false, false);
         pumpFor (50);
         check (before > 0.3f && ! early && made.existsAsFile() && back >= 0.0 && back < 1.0, "Two clips of one recording reversed while it plays are heard again as soon as the new file is there ("
-               + (back < 0.0 ? juce::String ("not within two seconds") : juce::String (back, 2) + " s") + " after it; level " + juce::String (before, 2) + " before, " + juce::String (p.valueAt (there + 1.8), 2) + " after)");
+               + (back < 0.0 ? juce::String ("not within two seconds") : juce::String (back, 2) + " s") + " after it; level " + juce::String (before, 2) + " before, " + juce::String (p.valueAt (there + 1.8), 2) + " after" + (gaps.isEmpty() ? juce::String() : "; " + juce::String (gaps.size()) + " readings in between, " + gaps[0] + " to " + gaps[gaps.size() - 1]) + ")");
+    }
+
+    /** A file asked for before it was made (a clip was built while its reversed file was being written) is read, with its rate and
+        length, by the next clip that asks once it is there: engine patch 0043. (Only the thread that maps files knew before,
+        and a clip built before it came round found a file of 0 Hz and stayed silent for good.) */
+    inline void askedForBeforeItWasThereTests (te::Engine& engine, const juce::File& dir)
+    {
+        auto& manager = engine.getAudioFileManager();
+        int unread = 0, early = 0;
+        for (int i = 0; i < 40; ++i)
+        {
+            const te::AudioFile af (engine, dir.getChildFile ("not yet there " + juce::String (i) + ".wav"));
+            af.getFile().deleteFile();
+            auto before = manager.cache.createReader (af);
+            if (before != nullptr && before->getSampleRate() > 0.0) ++early;
+            juce::AudioBuffer<float> b (1, 4800);
+            b.clear();
+            writeWav (af.getFile(), b, 48000.0, 16);
+            manager.checkFileForChanges (af);
+            auto after = manager.cache.createReader (af);
+            if (after == nullptr || after->getSampleRate() != 48000.0) ++unread;
+        }
+        check (early == 0 && unread == 0, "A file asked for before it was made is read by the clip that asks once it is there (" + juce::String (unread) + " of 40 found no rate)");
     }
 
     //==============================================================================
@@ -787,7 +827,7 @@ namespace musictoolstest
         const auto d = dir.getChildFile ("music tools");
         d.deleteRecursively();
         d.createDirectory();
-        if (all || only.contains ("110")) { std::cout << "[110] Clip launcher: scenes and slots, a launched scene starts on the next bar" << std::endl; launcherTests (engine, d); sameClipTests (engine, d); reversedWhilePlayingTests (engine, d); }
+        if (all || only.contains ("110")) { std::cout << "[110] Clip launcher: scenes and slots, a launched scene starts on the next bar" << std::endl; launcherTests (engine, d); sameClipTests (engine, d); reversedWhilePlayingTests (engine, d); askedForBeforeItWasThereTests (engine, d); }
         if (all || only.contains ("111")) { std::cout << "[111] Sketch window: MIDI and audio ideas, kept, sent and played" << std::endl; sketchTests (engine, d); }
         if (all || only.contains ("112")) { std::cout << "[112] Score editing and printing to PDF" << std::endl; scoreTests (engine, d); }
     }

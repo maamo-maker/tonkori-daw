@@ -27,6 +27,7 @@
 | A change of tempo left a hole | A clip that follows the tempo fell silent for about 18 ms where the tempo changed. The two sides now run into each other | Self-test 233 |
 | Clips that follow the tempo were never the file itself | At their own tempo they went through the stretcher all the same. They are now the file's own samples until the tempo changes | Self-tests 110, 233 |
 | Loops that follow the tempo restarted the stretcher each time round | They come round without a seam | Self-test 233 |
+| A clip reversed while the session plays could stay silent | It was silent for four to seven seconds, and now and then until something else in the session was changed. It is heard as soon as its reversed file is made | Self-test 110 |
 
 ## Deferred
 
