@@ -38,8 +38,9 @@ The fourth part of the editing feel. Each line below has at least one check of i
 
 | Item | Why |
 | --- | --- |
-| Expression lanes for each note's bend, slide and pressure, with their two tools | The largest piece; it stands alone and comes next |
-| Clip envelopes in the MIDI editor | With the expression lanes |
+| Clip envelopes in the MIDI editor | They are drawn on the clip in the arrangement, as before |
+
+Each note's own bend, slide and pressure have notes of their own: `RELEASE-NOTES-NOTE-EXPRESSION.md`.
 
 ## Licences
 
