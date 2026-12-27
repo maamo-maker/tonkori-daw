@@ -2455,7 +2455,8 @@ public:
     //==============================================================================
     void paint (juce::Graphics& g) override
     {
-        ++timesDrawn;
+        // (a frame may be several areas painted one after the other)
+        if (const double now = juce::Time::getMillisecondCounterHiRes(); now - lastDrawn > 3.0) { ++timesDrawn; lastDrawn = now; }
         // pinned tracks (Track Pin) stay at the top: the rows scrolled under them are drawn clipped below them,
         // then the pinned rows on top
         const int pb = pinnedBottom (vs);
@@ -2479,6 +2480,7 @@ public:
     }
 
     //==============================================================================
+    double lastDrawn = 0.0;
     int timesDrawn = 0;                          // (for the robot: frames that reached the screen)
     GridCue cue { *this };                       // the line of the grid that what is dragged is on, and where it lands (GridCue.h)
 
