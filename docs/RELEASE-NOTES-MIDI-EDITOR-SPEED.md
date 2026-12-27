@@ -18,6 +18,7 @@ holds it to one frame of a 60 Hz screen.
 | The drum view: a press on a step | the whole view | the hit | Group 229 |
 | With Snap on, a step of a drag that moves nothing | wrote every note again | does nothing | Group 229 |
 | Dragging notes, lengths, velocities or a controller while playing: the engine built its playback again at every step | every step | once the mouse rests for 150 ms, or lets go | Group 229 |
+| The menus were made again at every step of a drag, a scroll or a zoom, in the arrangement too | about 12 ms each time on the build Mac | once things have been still for 150 ms | Robot `speed` |
 | The playhead in the MIDI editor stayed where it was when the cursor was moved elsewhere while stopped | until something else changed | it follows | Group 229 |
 
 What made it so: the rows were worked out again for every note looked at, in the search under the mouse and in every
