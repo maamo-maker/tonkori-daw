@@ -46,7 +46,7 @@ the transport robot (`--robot transport`) tries them in the app as a hand would.
 
 | Item | Why |
 | --- | --- |
-| Tonkori's own choice of "start at the loop" as a setting | Nobody has asked for it; Set the cursor at the loop's start with a click on the loop |
+| A setting that has Play start at the loop | A click on the loop puts the cursor at its start, so Play starts there |
 
 ## Licences
 

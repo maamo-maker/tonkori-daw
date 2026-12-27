@@ -310,6 +310,26 @@ void buildTransportScript()
            }
        }, [this] { return trNotes.joinIntoString ("; "); }, 100);
 
+    S ("Follow: an edit by hand while playing pauses it; Stop brings it back", [this]
+       {
+           trNotes.clear();
+           trFresh (4.0, 8.0, false);
+           mc.view->follow = true;
+           mc.setInsertMarker (trSecs (1.0));
+           invoke (Cmd::playStop); toolsPump (300);
+           if (! mc.view->isFollowing()) trNotes.add ("not following at first");
+           auto* c = trClip (trClipA);
+           const auto from = trOn (*c, 6.0, 0.8f);
+           trMouse (*autoCanvas(), from, { from.translated (10.0f, 0.0f), from.translated (30.0f, 0.0f) });
+           if (mc.view->isFollowing()) trNotes.add ("still following after a clip was moved");
+           edit()->getUndoManager().undo();
+           trStop();
+           invoke (Cmd::playStop); toolsPump (150);
+           if (! mc.view->isFollowing()) trNotes.add ("not following again after Stop");
+           trStop();
+           mc.view->follow = false;
+       }, [this] { return trNotes.joinIntoString ("; "); }, 100);
+
     S ("Recording: nothing on the timeline ends the take: lane, ruler, marker keys, Home, the counter, Loop, a drag of the loop", [this]
        {
            trNotes.clear();
