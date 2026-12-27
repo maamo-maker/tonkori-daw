@@ -190,7 +190,7 @@ namespace tonkori::midiedit
             std::sort (there.begin(), there.end(), drawnBefore);
             std::array<float, 128> rowEnd;
             rowEnd.fill (-1.0e9f);
-            look::Plates plates (3.0f);
+            plates.begin (g);
             std::vector<std::pair<juce::Rectangle<float>, te::MidiNote*>> over;
             // a hit is a plate on the floor; its velocity is how much of it is lit
             auto fill = [&] (te::MidiNote& n)
@@ -204,8 +204,8 @@ namespace tonkori::midiedit
                 if (r.getX() < end - 0.01f) over.push_back ({ r, n }); else plates.add (r, fill (*n), s.isSelected (n));
                 end = juce::jmax (end, r.getRight());
             }
-            plates.draw (g);
-            for (auto& [r, n] : over) look::note (g, r, fill (*n), s.isSelected (n), 3.0f);
+            plates.end (g);
+            for (auto& [r, n] : over) look::note (g, plates.snapped (g, r), fill (*n), s.isSelected (n), 3.0f);
             look::playhead (g, geo.xOf (s.playheadEditBeat()), (float) getHeight());
         }
 
@@ -304,6 +304,7 @@ namespace tonkori::midiedit
         void showNow() { refresh(); s.showNow(); }
 
         Shown shown;
+        look::Plates plates { 3.0f };
         std::vector<int> shownRows;
 
         te::MidiNote* noteAt (juce::Point<float> p)

@@ -13,7 +13,11 @@ namespace editorspeedtest
 {
     namespace me = tonkori::midiedit;
 
-    /** The editor as a window shows it: keeps the picture, redraws only what was asked for. */
+    inline double now() { return juce::Time::getMillisecondCounterHiRes(); }
+
+    /** The editor as a window shows it: keeps the picture, redraws only what was asked for. What is timed is drawn as a
+        window on a Mac has it drawn: everything asked for since the last time as one rectangle around it all. The picture
+        that is checked is kept from the pieces alone, so that nothing left out can hide in that rectangle. */
     struct Screen : juce::CachedComponentImage
     {
         explicit Screen (juce::Component& c, int s = 2) : comp (c), scale (s), picture (juce::Image::ARGB, c.getWidth() * s, c.getHeight() * s, true)
@@ -28,12 +32,21 @@ namespace editorspeedtest
 
         void whole() { invalidateAll(); draw(); }
 
+        void start()   { began = now(); }
+        double since() { return now() - began; }                  // since start(), less what draw() did that a window does not
+
         /** Draws what was asked for; gives its area as a share of the editor's. */
         double draw()
         {
             double area = 0.0;
             for (auto& r : dirty) area += (double) r.getWidth() * r.getHeight();
-            if (! dirty.isEmpty()) drawInto (picture, dirty);
+            if (! dirty.isEmpty())
+            {
+                drawInto (joined, juce::RectangleList<int> (dirty.getBounds()));
+                const double t = now();
+                drawInto (picture, dirty);
+                began += now() - t;
+            }
             dirty.clear();
             return area / ((double) comp.getWidth() * comp.getHeight());
         }
@@ -66,8 +79,9 @@ namespace editorspeedtest
 
         juce::Component& comp;
         int scale;
-        juce::Image picture;
+        juce::Image picture, joined { juce::Image::ARGB, picture.getWidth(), picture.getHeight(), true };
         juce::RectangleList<int> dirty;
+        double began = 0.0;
     };
 
     inline juce::MouseEvent mouse (juce::Component& c, juce::Point<float> at, juce::Point<float> from, bool moved, int mods = 0, int clicks = 1)
@@ -88,7 +102,6 @@ namespace editorspeedtest
         }
         juce::String text() const { return "half within " + juce::String (at (0.5), 1) + " ms, 95 in 100 within " + juce::String (at (0.95), 1) + " ms, worst " + juce::String (at (1.0), 1) + " ms"; }
     };
-    inline double now() { return juce::Time::getMillisecondCounterHiRes(); }
 
     // One frame of a 60 Hz screen, on the Mac, whose drawing is the one that counts. The Linux box the tests are written
     // on fills shapes in software, some five times slower: there the limit only catches a return to drawing everything.
@@ -166,9 +179,9 @@ namespace editorspeedtest
         auto* screen = new Screen (editor);
         auto notes = [&] { return clip->getSequence().getNotes(); };
         {
-            const double t = now();
+            screen->start();
             screen->whole();
-            std::cout << "        (the whole editor, 2,000 notes in view, drawn afresh: " << juce::String (now() - t, 1) << " ms)" << std::endl;
+            std::cout << "        (the whole editor, 2,000 notes in view, drawn afresh: " << juce::String (screen->since(), 1) << " ms)" << std::endl;
         }
 
         // 200 presses, each on another note
@@ -179,17 +192,17 @@ namespace editorspeedtest
         {
             auto* n = notes()[(i * 37) % notes().size()];
             const auto at = grid.noteRect (n).getCentre();
-            double t = now();
+            screen->start();
             grid.mouseDown (mouse (grid, at, at, false));
             const auto r = editor.getLocalArea (&grid, grid.noteRect (n).getSmallestIntegerContainer());
             shown += screen->dirty.intersectsRectangle (r) ? 1 : 0;
             share = juce::jmax (share, screen->draw());
-            presses.ms.push_back (now() - t);
+            presses.ms.push_back (screen->since());
             grid.mouseUp (mouse (grid, at, at, false));
-            t = now();
+            screen->start();
             pump();
             screen->draw();
-            later.ms.push_back (now() - t);
+            later.ms.push_back (screen->since());
         }
         check (shown == 200, "MIDI editor: the note pressed is redrawn by the press itself, not by a message later (" + juce::String (shown) + " of 200)");
         check (presses.at (0.95) < frame, "MIDI editor, 2,000 notes in view: from a press to the note lit, under one frame of a 60 Hz screen (" + presses.text() + ")");
@@ -208,12 +221,12 @@ namespace editorspeedtest
             for (int i = 1; i <= steps; ++i)
             {
                 to = at.translated ((float) i * 1.5f, 20.0f * std::sin ((float) i * 0.1f));
-                const double t = now();
+                screen->start();
                 grid.mouseDrag (mouse (grid, to, at, true));
                 screen->draw();
                 pump();
                 screen->draw();
-                steps_.ms.push_back (now() - t);
+                steps_.ms.push_back (screen->since());
             }
             grid.mouseUp (mouse (grid, to, at, true));
             pump();
@@ -241,10 +254,10 @@ namespace editorspeedtest
             Times whole;
             for (int i = 0; i < 12; ++i)
             {
-                const double t = now();
+                screen->start();
                 grid.mouseWheelMove (mouse (grid, { 200.0f, 200.0f }, { 200.0f, 200.0f }, false), { i % 2 == 0 ? 0.02f : -0.02f, 0.0f, false, false, false });
                 screen->draw();
-                whole.ms.push_back (now() - t);
+                whole.ms.push_back (screen->since());
             }
             check (whole.at (0.5) < frame * 1.25, "MIDI editor: a step of a scroll, " + what + ", is drawn within a frame (" + whole.text() + ")");
         };
@@ -395,10 +408,10 @@ namespace editorspeedtest
             for (int i = 0; i < 60; ++i)
             {
                 const juce::Point<float> at { r.nextFloat() * w, r.nextFloat() * h };
-                const double t = now();
+                screen->start();
                 drums->mouseDown (mouse (*drums, at, at, false));
                 screen->draw();
-                hits.ms.push_back (now() - t);
+                hits.ms.push_back (screen->since());
                 drums->mouseUp (mouse (*drums, at, at, false));
                 screen->draw();
                 pump();

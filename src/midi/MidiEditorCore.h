@@ -553,93 +553,161 @@ namespace tonkori::midiedit
             g.drawRoundedRectangle (r, radius, selected ? 1.3f : 0.8f);
         }
 
-        /** Many notes that do not lie over one another, drawn as note() draws one: all their shadows as one shape, then
-            the plates of each colour as one. (One by one, two thousand notes took most of a frame's time on their own.) */
+        /** Many notes, drum hits or velocity stems, put together as pixels in one picture and laid on the screen at once.
+            Each kind of note (its colour, its height, selected or not) is drawn once by note() and stamped from then on: its
+            two ends as they were drawn, its middle as long as the note. Edges fall on whole pixels.
+            (On a Mac the screen's own drawing takes a call for each shape: two thousand notes took 40 ms one by one, and
+            200 as one path of each colour. As stamps in one picture they take two or three.) */
         class Plates
         {
         public:
             explicit Plates (float cornerRadius = 2.0f) : radius (cornerRadius) {}
+
+            /** Starts a picture of what is to be drawn again; end() lays it down. */
+            void begin (juce::Graphics& g)
+            {
+                const Look now { juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor()), relief::amount(), colours::text.getARGB(),
+                                 relief::capColour().getARGB(), relief::capMark().getARGB(), relief::on(), colours::lightTheme };
+                if (! (now == drawnFor) || stamps.size() > 4000) { stamps.clear(); drawnFor = now; }
+                scale = now.scale;
+                const auto c = g.getClipBounds().toFloat() * scale;
+                area = c.getSmallestIntegerContainer();
+                if (area.isEmpty()) return;
+                if (layer.getWidth() == area.getWidth() && layer.getHeight() == area.getHeight()) layer.clear (layer.getBounds());
+                else layer = juce::Image (juce::Image::ARGB, area.getWidth(), area.getHeight(), true, juce::SoftwareImageType());
+                pixels = std::make_unique<juce::Image::BitmapData> (layer, juce::Image::BitmapData::readWrite);
+            }
+
             void add (juce::Rectangle<float> r, juce::Colour c, bool selected)
             {
-                auto& k = kinds[{ c.getARGB(), selected }];
-                k.colour = c;
-                k.plates.addRoundedRectangle (r, radius);
-                if (! relief::on()) return;
-                if (selected) for (int i = 0; i < 2; ++i) glow[i].addRoundedRectangle (r.expanded (glowReach (i)), radius + glowReach (i));
-                shadow.addRoundedRectangle (r.translated (0.0f, shadowReach), radius);
-                const float inset = juce::jmax (1.0f, radius * 0.7f);
-                (c.getPerceivedBrightness() > 0.5f ? brightEdges : edges).addWithoutMerging ({ r.getX() + inset, r.getY() + 0.5f, juce::jmax (0.0f, r.getWidth() - 2.0f * inset), 1.0f });
+                if (pixels == nullptr) return;
+                const int x0 = px (r.getX()), x1 = juce::jmax (x0 + 1, px (r.getRight())), y0 = px (r.getY()), h = juce::jmax (1, px (r.getBottom()) - y0), w = x1 - x0;
+                const int margin = px (3.0f), end = margin + px (radius + 2.0f);               // a glow or a shadow reaches past the note; a corner into it
+                const bool whole = w <= 2 * (end - margin) + 1;                                // too short for two ends and a middle: its own stamp
+                const Key key { c.getARGB(), h, whole ? w : 0, selected ? 1 : 0 };
+                auto& s = stamps[key];
+                if (s.isNull()) s = stamp (whole ? w : 2 * (end - margin) + 1, h, margin, [&] (juce::Graphics& g, juce::Rectangle<float> at) { note (g, at, c, selected, radius); });
+                const juce::Image::BitmapData from (s, juce::Image::BitmapData::readOnly);
+                const int left = x0 - margin - area.getX(), top = y0 - margin - area.getY();
+                if (whole) { copy (from, 0, from.width, left, top); return; }
+                copy (from, 0, end, left, top);
+                stretch (from, end, left + end, x1 + margin - end - area.getX(), top);
+                copy (from, from.width - end, end, x1 + margin - end - area.getX(), top);
             }
-            void draw (juce::Graphics& g)
+
+            /** A plain bar: a velocity under a note, a stem. */
+            void bar (juce::Rectangle<float> r, juce::Colour c)
             {
+                if (pixels == nullptr) return;
+                // (as wide as its size says wherever it stands, so that one stem is as thick as the next)
+                const int x = px (r.getX()), y0 = px (r.getY());
+                const auto at = juce::Rectangle<int> (x, y0, px (r.getWidth()), r.getHeight() < 4.0f ? px (r.getHeight()) : px (r.getBottom()) - y0)
+                                    .getIntersection (area).translated (-area.getX(), -area.getY());
+                const juce::uint32 colour = c.getPixelARGB().getNativeARGB();
+                for (int y = at.getY(); y < at.getBottom(); ++y) run (line (*pixels, y) + at.getX(), at.getWidth(), colour);
+            }
+
+            /** The end of a stem: a small cap, or with the relief off a disc of the stem's colour. */
+            void cap (juce::Point<float> centre, float size, juce::Colour c)
+            {
+                if (pixels == nullptr) return;
                 const bool rel = relief::on();
-                if (rel)
-                {
-                    for (int i = 1; i >= 0; --i)
-                        if (! glow[i].isEmpty())
-                        {
-                            g.setColour (colours::text.withAlpha (0.20f * relief::amount() * (float) (2 - i) / 2.0f));
-                            g.fillPath (glow[i]);
-                        }
-                    g.setColour (relief::shade (0.34f));
-                    g.fillPath (shadow);
-                }
-                for (auto& [key, k] : kinds) { g.setColour (k.colour); g.fillPath (k.plates); }
-                if (rel)
-                {
-                    g.setColour (juce::Colours::white.withAlpha (0.35f * relief::amount())); g.fillRectList (brightEdges);
-                    g.setColour (juce::Colours::white.withAlpha (0.22f * relief::amount())); g.fillRectList (edges);
-                }
-                for (auto& [key, k] : kinds)
-                {
-                    const bool selected = key.second;
-                    g.setColour (selected ? colours::text : rel ? k.colour.darker (0.55f).withAlpha (0.7f) : k.colour.darker (0.5f));
-                    g.strokePath (k.plates, juce::PathStrokeType (rel ? (selected ? 1.3f : 0.8f) : (selected ? 1.4f : 1.0f)));
-                }
+                const int margin = px (std::ceil (size) + 4.0f);
+                auto& s = stamps[{ rel ? 0u : c.getARGB(), margin, px (size * 16.0f), 2 }];
+                if (s.isNull())
+                    s = stamp (0, 0, margin, [&] (juce::Graphics& g, juce::Rectangle<float> at)
+                    {
+                        if (rel) relief::knob (g, at.getCentre(), size, 0.0f);
+                        else { g.setColour (c); g.fillEllipse (juce::Rectangle<float> (size * 2.0f, size * 2.0f).withCentre (at.getCentre())); }
+                    });
+                const juce::Image::BitmapData from (s, juce::Image::BitmapData::readOnly);
+                copy (from, 0, from.width, px (centre.x) - margin - area.getX(), px (centre.y) - margin - area.getY());
             }
 
-        private:
-            struct Kind { juce::Colour colour; juce::Path plates; };
-            static constexpr float shadowReach = 1.2f;
-            static float glowReach (int layer) { return (float) (layer + 1) * 1.5f / 2.0f; }
-            const float radius;
-            std::map<std::pair<juce::uint32, bool>, Kind> kinds;
-            juce::Path shadow, glow[2];
-            juce::RectangleList<float> edges, brightEdges;
-        };
-
-        /** A small cap (the end of a velocity stem), drawn once for the scheme and the screen's scale and then stamped. */
-        class CapStamp
-        {
-        public:
-            void draw (juce::Graphics& g, juce::Point<float> centre, float radius)
+            /** Where a note drawn by itself goes, so that it lies as a stamped one does. */
+            static juce::Rectangle<float> snapped (juce::Graphics& g, juce::Rectangle<float> r)
             {
-                const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
-                const Key now { scale, radius, relief::amount(), relief::capColour().getARGB(), relief::capMark().getARGB(), relief::on() };
-                const float half = std::ceil (radius) + 4.0f;
-                if (image.isNull() || ! (now == key))
-                {
-                    key = now;
-                    const int px = juce::roundToInt (half * 2.0f * scale);
-                    image = juce::Image (juce::Image::ARGB, px, px, true);
-                    juce::Graphics ig (image);
-                    ig.addTransform (juce::AffineTransform::scale (scale));
-                    relief::knob (ig, { half, half }, radius, 0.0f);
-                }
-                const float x = std::round ((centre.x - half) * scale) / scale, y = std::round ((centre.y - half) * scale) / scale;
+                const float k = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+                auto at = [k] (float v) { return std::floor (v * k + 0.5f) / k; };
+                return juce::Rectangle<float>::leftTopRightBottom (at (r.getX()), at (r.getY()), juce::jmax (at (r.getX()) + 1.0f / k, at (r.getRight())), at (r.getBottom()));
+            }
+
+            void end (juce::Graphics& g)
+            {
+                if (pixels == nullptr) return;
+                pixels.reset();
                 g.setOpacity (1.0f);
-                g.drawImageTransformed (image, juce::AffineTransform::scale (1.0f / scale).translated (x, y));
+                g.drawImageTransformed (layer, juce::AffineTransform::translation ((float) area.getX(), (float) area.getY()).scaled (1.0f / scale));
             }
 
         private:
+            struct Look
+            {
+                float scale = 0, amount = 0;
+                juce::uint32 text = 0, cap = 0, mark = 0;
+                bool on = false, light = false;
+                bool operator== (const Look& o) const { return scale == o.scale && amount == o.amount && text == o.text && cap == o.cap && mark == o.mark && on == o.on && light == o.light; }
+            };
             struct Key
             {
-                float scale = 0, radius = 0, amount = 0;
-                juce::uint32 cap = 0, mark = 0;
-                bool on = false;
-                bool operator== (const Key& o) const { return scale == o.scale && radius == o.radius && amount == o.amount && cap == o.cap && mark == o.mark && on == o.on; }
-            } key;
-            juce::Image image;
+                juce::uint32 colour; int height, width, kind;
+                bool operator== (const Key& o) const { return colour == o.colour && height == o.height && width == o.width && kind == o.kind; }
+            };
+            struct Hash { size_t operator() (const Key& k) const { return ((((size_t) k.colour * 31u) + (size_t) k.height) * 31u + (size_t) k.width) * 3u + (size_t) k.kind; } };
+
+            int px (float points) const { return (int) std::floor (points * scale + 0.5f); }
+
+            /** Something w by h pixels, drawn with room around it. */
+            template <typename Draw>
+            juce::Image stamp (int w, int h, int margin, Draw&& draw) const
+            {
+                juce::Image im (juce::Image::ARGB, w + 2 * margin, h + 2 * margin, true, juce::SoftwareImageType());
+                juce::Graphics g (im);
+                g.addTransform (juce::AffineTransform::scale (scale));
+                draw (g, juce::Rectangle<float> ((float) margin, (float) margin, (float) w, (float) h) / scale);
+                return im;
+            }
+
+            static juce::uint32* line (const juce::Image::BitmapData& d, int y) { return reinterpret_cast<juce::uint32*> (d.getLinePointer (y)); }
+            /** One pixel laid over another (both with their colour already multiplied by their opacity). */
+            static juce::uint32 over (juce::uint32 under, juce::uint32 c)
+            {
+                const juce::uint32 through = 256u - (c >> 24);
+                return c + ((((under & 0x00ff00ffu) * through) >> 8) & 0x00ff00ffu) + ((((under >> 8) & 0x00ff00ffu) * through) & 0xff00ff00u);
+            }
+            static void run (juce::uint32* to, int n, juce::uint32 c)
+            {
+                if ((c >> 24) == 0) return;
+                if ((c >> 24) == 255) { std::fill_n (to, juce::jmax (0, n), c); return; }
+                for (int i = 0; i < n; ++i) to[i] = over (to[i], c);
+            }
+            /** Columns of a stamp, from \a first on, at x, y in the picture. */
+            void copy (const juce::Image::BitmapData& from, int first, int columns, int x, int y) const
+            {
+                const int a = juce::jmax (0, -x), b = juce::jmin (columns, pixels->width - x);
+                for (int row = juce::jmax (0, -y), last = juce::jmin (from.height, pixels->height - y); row < last; ++row)
+                {
+                    const auto* source = line (from, row) + first;
+                    auto* to = line (*pixels, y + row) + x;
+                    for (int i = a; i < b; ++i) if (const auto c = source[i]; c != 0) to[i] = (c >> 24) == 255 ? c : over (to[i], c);
+                }
+            }
+            /** One column of a stamp, from x0 to x1. */
+            void stretch (const juce::Image::BitmapData& from, int column, int x0, int x1, int y) const
+            {
+                x0 = juce::jmax (0, x0); x1 = juce::jmin (pixels->width, x1);
+                if (x1 <= x0) return;
+                for (int row = juce::jmax (0, -y), last = juce::jmin (from.height, pixels->height - y); row < last; ++row)
+                    run (line (*pixels, y + row) + x0, x1 - x0, line (from, row)[column]);
+            }
+
+            const float radius;
+            float scale = 1.0f;
+            Look drawnFor;
+            std::unordered_map<Key, juce::Image, Hash> stamps;
+            juce::Rectangle<int> area;                                                         // what the picture shows, in the view's pixels
+            juce::Image layer;
+            std::unique_ptr<juce::Image::BitmapData> pixels;
         };
 
         /** Note names, laid out once for a size of type. */
@@ -1395,18 +1463,15 @@ namespace tonkori::midiedit
                 (r.getX() < end - 0.01f || n->isMute() ? over : alone).push_back ({ n, r, noteFill (*n, base, selected), selected });
                 end = juce::jmax (end, r.getRight());
             }
-            look::Plates plates;
-            juce::RectangleList<float> velocities;
+            const auto shade = juce::Colours::black.withAlpha (0.25f);
+            plates.begin (g);
             for (auto& i : alone)
             {
                 plates.add (i.r.reduced (0.5f, 1.0f), i.c, i.selected);
-                velocities.addWithoutMerging (velocityBar (*i.n, i.r));
+                plates.bar (velocityBar (*i.n, i.r), shade);
             }
-            plates.draw (g);
-            for (auto& i : alone) paintChance (g, *i.n, i.r, i.c);
-            g.setColour (juce::Colours::black.withAlpha (0.25f));
-            g.fillRectList (velocities);
-            for (auto& i : alone) paintBendsAndName (g, *i.n, i.r, i.c);
+            plates.end (g);
+            for (auto& i : alone) { paintChance (g, *i.n, i.r, i.c); paintBendsAndName (g, *i.n, i.r, i.c); }
             for (auto& i : over)
             {
                 if (i.n->isMute())
@@ -1416,9 +1481,9 @@ namespace tonkori::midiedit
                     g.drawRoundedRectangle (i.r.reduced (1.0f, 1.5f), 2.0f, i.selected ? 1.4f : 1.0f);
                     continue;
                 }
-                look::note (g, i.r.reduced (0.5f, 1.0f), i.c, i.selected);
+                look::note (g, plates.snapped (g, i.r.reduced (0.5f, 1.0f)), i.c, i.selected);
                 paintChance (g, *i.n, i.r, i.c);
-                g.setColour (juce::Colours::black.withAlpha (0.25f));
+                g.setColour (shade);
                 g.fillRect (velocityBar (*i.n, i.r));
                 paintBendsAndName (g, *i.n, i.r, i.c);
             }
@@ -1757,6 +1822,7 @@ namespace tonkori::midiedit
         static constexpr float margin = 3.0f;       // a note's lit edge and shadow reach this far past it
         Shown shown;
         look::Names names;
+        look::Plates plates;
         int shownRows = -1;
         juce::Rectangle<float> shownMarquee;
         std::optional<juce::Range<double>> shownTime;
@@ -2091,6 +2157,8 @@ namespace tonkori::midiedit
                     if (const bool sa = s.isSelected (a.n), sb = s.isSelected (b.n); sa != sb) return sb;
                     return drawnBefore (a.n, b.n);
                 });
+                plates.begin (g);
+                std::vector<std::pair<juce::Point<float>, int>> groups;
                 for (size_t i = 0; i < stems.size(); ++i)
                 {
                     const auto [n, x, v] = stems[i];
@@ -2104,19 +2172,16 @@ namespace tonkori::midiedit
                     {
                         // the velocity range: a lighter bar from the velocity to the far end of its range
                         const float y2 = yOf (juce::jlimit (1, 127, v + range) << 7);
-                        g.setColour (c.withAlpha (0.35f));
-                        g.fillRect (juce::Rectangle<float> (x - 3.0f, juce::jmin (y, y2), 6.0f, std::abs (y2 - y)));
+                        plates.bar ({ x - 3.0f, juce::jmin (y, y2), 6.0f, std::abs (y2 - y) }, c.withAlpha (0.35f));
                     }
-                    g.setColour (c);
-                    g.fillRect (x - 1.0f, y, 2.5f, (float) getHeight() - 4 - y);
-                    if (relief::on()) cap.draw (g, { x + 0.25f, y }, 3.6f);                 // each value a small cap on its stem
-                    else g.fillEllipse (x - 3.5f, y - 3.5f, 7.0f, 7.0f);
-                    if (group > 0)
-                    {
-                        g.setColour (colours::warn);
-                        g.drawText (juce::String (group), juce::Rectangle<float> (x - 8.0f, y - 18.0f, 16.0f, 12.0f), juce::Justification::centred);
-                    }
+                    plates.bar ({ x - 1.0f, y, 2.5f, juce::jmax (0.0f, (float) getHeight() - 4 - y) }, c);
+                    plates.cap ({ x + 0.25f, y }, relief::on() ? 3.6f : 3.5f, c);              // each value a small cap on its stem
+                    if (group > 0) groups.push_back ({ { x, y }, group });
                 }
+                plates.end (g);
+                g.setColour (colours::warn);
+                for (auto& [at, group] : groups)
+                    g.drawText (juce::String (group), juce::Rectangle<float> (at.x - 8.0f, at.y - 18.0f, 16.0f, 12.0f), juce::Justification::centred);
             }
             else if (s.lane == te::MidiControllerEvent::aftertouchType)
             {
@@ -2299,7 +2364,7 @@ namespace tonkori::midiedit
         EditorState& s;
         static constexpr float reach = 9.0f;        // a stem's cap, and the group number over it, reach this far to its sides
         Shown shown;
-        look::CapStamp cap;
+        look::Plates plates;
         juce::Rectangle<float> shownFrame;
 
         /** What the mouse just wrote, shown by every view in the same event; the engine takes it up once the mouse rests. */
