@@ -858,6 +858,7 @@ MainComponent::~MainComponent()
     assistantWindow = nullptr;              // its tools reach into the session
     closeLlm();                             // and Tonkori LLM's helper with it
     saveWatch = nullptr;                    // it listens to the session too
+    sameClips = nullptr;                    // and so do the clips in two places
     takeAbsorber = nullptr;                 // it listens to the session's transport
     edit = nullptr;
     {
@@ -999,6 +1000,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     if (sync) sync->setEdit (nullptr);
     midiControlSessionClosing();
     if (surfaceManager != nullptr) surfaceManager->setEdit (nullptr);
+    sameClips = nullptr;
     statusBar.setEdit (nullptr);
     statusBar.setInsertMarkerSource (nullptr);
 
@@ -1152,6 +1154,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     if (sync) sync->setEdit (edit.get());
     midiControlSessionOpened();
     if (surfaceManager != nullptr) surfaceManager->setEdit (edit.get());
+    sameClips = std::make_unique<tonkori::same::Mirror> (*edit);
     statusBar.setEdit (edit.get());
     statusBar.setInsertMarkerSource (&view->insertMarker);
     resized();

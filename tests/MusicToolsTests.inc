@@ -217,6 +217,238 @@ namespace musictoolstest
     }
 
     //==============================================================================
+    // 110, second part: one clip in two places (SameClip.h). Written before the code it tests was finished: the launcher held copies.
+    inline juce::String contentOf (te::Clip& c)
+    {
+        // everything the two places share, as text
+        juce::StringArray lines;
+        for (int i = 0; i < c.state.getNumProperties(); ++i)
+            if (const auto p = c.state.getPropertyName (i); tonkori::same::isContentProperty (p)) lines.add (p.toString() + "=" + c.state[p].toString());
+        lines.sort (false);
+        juce::StringArray parts;
+        for (auto child : c.state) if (tonkori::same::isContentChild (child) && (child.getNumChildren() > 0 || child.getNumProperties() > 0)) parts.add (child.toXmlString());
+        parts.sort (false);
+        return lines.joinIntoString ("\n") + parts.joinIntoString ("\n");
+    }
+
+    inline void sameClipTests (te::Engine& engine, const juce::File& dir)
+    {
+        const double rate = 96000.0;
+        auto edit = aaftest::freshEdit (engine, dir.getChildFile ("same clip.tracktionedit"));
+        edit->tempoSequence.getTempo (0)->setBpm (120.0);
+        edit->ensureNumberOfAudioTracks (2);
+        auto tr = te::getAudioTracks (*edit);
+        auto& um = edit->getUndoManager();
+        auto mirror = std::make_unique<tonkori::same::Mirror> (*edit);
+        auto sec = [] (double s) { return te::TimePosition::fromSeconds (s); };
+        auto beat = [] (double b) { return te::BeatPosition::fromBeats (b); };
+        auto beats = [] (double b) { return te::BeatDuration::fromBeats (b); };
+
+        // a clip of two bars at bar 5, that begins a bar into its content: 8 notes from beat 0 to 8, those at 4 to 8 heard (and up to 12)
+        auto a = tr[0]->insertMIDIClip ("Riff", { sec (8), sec (12) }, nullptr);
+        a->setOffset (te::TimeDuration::fromSeconds (2.0));
+        for (int i = 0; i < 12; ++i) a->getSequence().addNote (60 + i, beat (i), beats (0.5), 100, 0, nullptr);
+        a->state.setProperty ("tkKey", 2, nullptr);
+        um.beginNewTransaction ("Put Clip in Slot");
+        auto* s = dynamic_cast<te::MidiClip*> (la::putInSlot (*a, *tr[1], 0));
+        const auto window = s != nullptr ? tonkori::midi::loopOf (*s) : std::nullopt;
+        check (s != nullptr && s->getSequence().getNumNotes() == 12 && contentOf (*a) == contentOf (*s) && window && std::abs (window->getStart() - 4.0) < 1e-9
+               && std::abs (window->getLength() - 8.0) < 1e-9 && tonkori::same::others (*a).size() == 1 && tonkori::same::others (*a)[0] == s && tonkori::same::others (*s)[0] == a.get(),
+               "A clip put in a slot is the same clip: all 12 of its notes and its key, of which the slot repeats the 8 beats the arrangement plays (from "
+               + juce::String (window ? window->getStart() : -1.0, 2) + ")");
+        if (s == nullptr) return;
+
+        // what is done in one place is done in the other
+        auto oneContent = [&] { return contentOf (*a) == contentOf (*s); };
+        auto noteAt = [] (te::MidiClip& c, int i) { return c.getSequence().getNote (i); };
+        auto step = [&] (const juce::String& name, std::function<void()> change)
+        {
+            const auto before = contentOf (*a);
+            um.beginNewTransaction (name);
+            change();
+            const auto after = contentOf (*a);
+            const bool did = oneContent() && after != before;
+            um.undo();
+            const bool undone = oneContent() && contentOf (*a) == before;
+            um.redo();
+            const bool redone = oneContent() && contentOf (*a) == after;
+            if (! (did && undone && redone)) std::cout << "    " << name << ": done " << did << ", undone " << undone << ", redone " << redone << std::endl;
+            return did && undone && redone;
+        };
+        bool all = true;
+        all = step ("a note added in the arrangement", [&] { a->getSequence().addNote (90, beat (6.25), beats (0.25), 80, 0, &um); }) && all;
+        all = step ("a note added in the slot", [&] { s->getSequence().addNote (91, beat (7.25), beats (0.25), 81, 0, &um); }) && all;
+        all = step ("a note moved in the slot", [&] { noteAt (*s, 5)->setStartAndLength (beat (5.5), beats (1.0), &um); }) && all;
+        all = step ("a velocity in the arrangement", [&] { noteAt (*a, 6)->setVelocity (33, &um); }) && all;
+        all = step ("a note taken away in the slot", [&] { s->getSequence().removeNote (*noteAt (*s, 0), &um); }) && all;
+        all = step ("every note moved up in the arrangement", [&] { for (auto* n : a->getSequence().getNotes()) n->setNoteNumber (n->getNoteNumber() + 1, &um); }) && all;
+        all = step ("a controller in the slot", [&] { s->getSequence().addControllerEvent (beat (4.0), te::MidiControllerEvent::pitchWheelType, 9000, &um); }) && all;
+        all = step ("the name in the arrangement", [&] { a->state.setProperty (te::IDs::name, "Hook", &um); }) && all;
+        all = step ("the key in the slot", [&] { s->state.setProperty ("tkKey", 7, &um); }) && all;
+        all = step ("the scale taken off again", [&] { a->state.setProperty ("tkScale", 3, &um); }) && all;
+        all = step ("every note taken away", [&] { a->getSequence().clear (&um); }) && all;
+        um.undo();
+        check (all && oneContent() && a->getSequence().getNumNotes() == 13, "Eleven kinds of edit, in either place, are in both at once, and Undo and Redo take them back and forth in both");
+
+        // the engine's own objects follow, not only the session's text
+        std::vector<int> pa, ps;
+        for (auto* n : a->getSequence().getNotes()) pa.push_back (n->getNoteNumber());
+        for (auto* n : s->getSequence().getNotes()) ps.push_back (n->getNoteNumber());
+        check (pa == ps && pa.size() == 13 && s->getName() == "Hook", "Both clips hold the same notes, as they are played");
+
+        // the place is its own
+        a->setEnd (sec (10), true);
+        tonkori::midi::setLoop (*s, { 4.0, 6.0 });
+        const bool own = std::abs (a->getPosition().getLength().inSeconds() - 2.0) < 1e-9 && ! a->isLooping() && std::abs (tonkori::midi::loopOf (*s)->getLength() - 2.0) < 1e-9
+                         && std::abs (s->getPosition().getStart().inSeconds()) < 1e-9;
+        a->setMuted (true);
+        check (own && ! s->isMuted(), "Where it lies, how long, its loop and its mute are each place's own");
+        a->setMuted (false);
+
+        // a split, a copy and a copied track are clips of their own; the first keeps the slot
+        a->setEnd (sec (12), true);
+        um.beginNewTransaction ("Split");
+        auto* right = dynamic_cast<te::MidiClip*> (te::split (*a, sec (10)));
+        const auto held = contentOf (*s);
+        if (right != nullptr) right->getSequence().addNote (20, beat (0), beats (1), 100, 0, &um);
+        const bool splitOwn = right != nullptr && ! tonkori::same::isShared (*right) && contentOf (*s) == held && oneContent();
+        if (right != nullptr) { a->getSequence().addNote (21, beat (0), beats (1), 100, 0, &um); }
+        const bool leftKeeps = oneContent() && contentOf (*s) != held;
+        auto pasted = te::insertClipWithState (*tr[0], [&] { auto t = a->state.createCopy(); edit->createNewItemID().writeID (t, nullptr); return t; }());
+        const bool pasteOwn = pasted != nullptr && ! tonkori::same::isShared (*pasted) && tonkori::same::isShared (*a);
+        auto twoAgain = la::putInSlot (*a, *tr[0], 0);           // two slots, one clip: three places
+        a->getSequence().addNote (22, beat (1), beats (1), 100, 0, &um);
+        const bool three = twoAgain != nullptr && contentOf (*twoAgain) == contentOf (*a) && oneContent() && tonkori::same::others (*a).size() == 2;
+        auto copied = edit->copyTrack (tr[0], te::TrackInsertPoint (*tr[0], false));
+        auto* ct = dynamic_cast<te::AudioTrack*> (copied.get());
+        te::Clip* ca = nullptr;
+        if (ct != nullptr) for (auto* c : ct->getClips()) if (tonkori::same::isShared (*c)) ca = c;
+        auto* cs = ct != nullptr && la::slot (*ct, 0) != nullptr ? la::slot (*ct, 0)->getClip() : nullptr;
+        const bool trackOwn = ca != nullptr && cs != nullptr && ca->state[tonkori::same::prop] == cs->state[tonkori::same::prop] && ca->state[tonkori::same::prop] != a->state[tonkori::same::prop];
+        check (splitOwn && leftKeeps && pasteOwn && three && trackOwn,
+               juce::String ("The right part of a split and a pasted copy are clips of their own, the first keeps its slots (three places at once); on a copied track the copy and its slot are one with each other")
+               + (splitOwn ? "" : " [split]") + (leftKeeps ? "" : " [left]") + (pasteOwn ? "" : " [paste]") + (three ? "" : " [three]") + (trackOwn ? "" : " [track]"));
+
+        // separated: from then on each is its own
+        um.beginNewTransaction ("Make Clip Its Own");
+        tonkori::same::separate (*s, &um);
+        const auto alone = contentOf (*s);
+        a->getSequence().addNote (23, beat (2), beats (1), 100, 0, &um);
+        check (! tonkori::same::isShared (*s) && contentOf (*s) == alone && ! oneContent() && tonkori::same::isShared (*a), "Made a clip of its own, the slot's clip no longer follows");
+
+        // a copy, asked for, was never one with it
+        auto* copy = la::putInSlot (*a, *tr[1], 1, true);
+        check (copy != nullptr && ! tonkori::same::isShared (*copy) && contentOf (*copy) == contentOf (*a), "A copy put in a slot is the same to begin with, and its own");
+
+        // saved and opened again they are still one
+        te::EditFileOperations (*edit).save (true, true, false);
+        {
+            auto back = te::loadEditFromFile (engine, edit->editFileRetriever(), te::Edit::forEditing);
+            tonkori::same::Mirror m2 (*back);
+            auto bt = te::getAudioTracks (*back);
+            te::MidiClip* ba = nullptr;
+            for (auto* c : bt[0]->getClips()) if (tonkori::same::isShared (*c)) ba = dynamic_cast<te::MidiClip*> (c);
+            auto* bs = la::slot (*bt[0], 0) != nullptr ? la::slot (*bt[0], 0)->getClip() : nullptr;
+            const bool before = ba != nullptr && bs != nullptr && contentOf (*ba) == contentOf (*bs);
+            if (ba != nullptr) ba->getSequence().addNote (24, beat (3), beats (1), 100, 0, &back->getUndoManager());
+            check (before && contentOf (*ba) == contentOf (*bs) && m2.written == 1, "Saved and opened again they are still one clip: an edit in one place is one change in the other");
+        }
+
+        // what it costs: 4,000 notes moved, in a clip of one place and in one of two
+        {
+            auto big = tr[0]->insertMIDIClip ("Long", { sec (100), sec (400) }, nullptr);
+            for (int i = 0; i < 4000; ++i) big->getSequence().addNote (40 + i % 40, beat (i * 0.125), beats (0.1), 90, 0, nullptr);
+            auto turn = [&] { const double t0 = juce::Time::getMillisecondCounterHiRes(); for (auto* n : big->getSequence().getNotes()) n->setVelocity (juce::jlimit (1, 127, n->getVelocity() ^ 1), nullptr);
+                              return juce::Time::getMillisecondCounterHiRes() - t0; };
+            double one = 1.0e9, two = 1.0e9;
+            for (int i = 0; i < 5; ++i) one = juce::jmin (one, turn());
+            la::ensureGrid (*edit, 3);
+            la::putInSlot (*big, *tr[1], 2);
+            for (int i = 0; i < 5; ++i) two = juce::jmin (two, turn());
+            check (two < one + 40.0, "4,000 notes changed one by one: " + juce::String (one, 1) + " ms in one place, " + juce::String (two, 1) + " ms in two (each note under 10 us more)");
+        }
+
+        // audio: the slot plays the part of the file the arrangement plays, at its speed, and repeats it
+        {
+            // a file of 4 s with a click at 1.5 s and a softer one at 2.25 s
+            const auto f = dir.getChildFile ("clicks.wav");
+            juce::AudioBuffer<float> b (1, (int) (4.0 * rate));
+            b.clear();
+            for (int i = 0; i < 480; ++i) { b.setSample (0, (int) (1.5 * rate) + i, 0.8f); b.setSample (0, (int) (2.25 * rate) + i, 0.4f); }
+            writeWav (f, b, rate, 32);
+            auto w = tr[0]->insertWaveClip ("Clicks", f, { { sec (500), sec (502) }, te::TimeDuration::fromSeconds (1.0) }, false);        // 1.0 to 3.0 s of it
+            auto* slot = dynamic_cast<te::AudioClipBase*> (la::putInSlot (*w, *tr[1], 0));
+            auto heardAt = [&]
+            {
+                // launched on bar 2 (2.0 s): the time of each click in the four seconds after it, and its level
+                std::vector<std::pair<double, float>> v;
+                la::setQuantisation (*edit, te::LaunchQType::bar);
+                Player p (*edit, rate, 512);
+                auto& t = edit->getTransport();
+                t.ensureContextAllocated();
+                t.setPosition (te::TimePosition());
+                t.play (false);
+                pumpFor (50);
+                p.runTo (0.5);
+                la::launchSlot (*tr[1], 0);
+                p.runTo (6.2);
+                double from = 2.0 - 0.01;
+                while (auto x = p.firstWhere (from, [] (float y) { return std::abs (y) > 0.2f; }))
+                {
+                    if (*x > 6.0) break;
+                    float top = 0.0f;
+                    for (double q = 0.001; q < 0.004; q += 0.0005) top = juce::jmax (top, std::abs (p.valueAt (*x + q)));
+                    v.push_back ({ *x - 2.0, top });
+                    from = *x + 0.02;
+                }
+                la::stopAll (*edit);
+                t.stop (false, false);
+                la::backToArrangement (*edit);
+                pumpFor (100);
+                return v;
+            };
+            auto matches = [] (const std::vector<std::pair<double, float>>& v, std::vector<double> times, double tolerance)
+            {
+                if (v.size() != times.size()) return false;
+                for (size_t i = 0; i < v.size(); ++i) if (std::abs (v[i].first - times[i]) > tolerance) return false;
+                return true;
+            };
+            auto said = [] (const std::vector<std::pair<double, float>>& v) { juce::StringArray t; for (auto& x : v) t.add (juce::String (x.first, 3) + " s (" + juce::String (x.second, 2) + ")"); return t.joinIntoString (", "); };
+            const auto first = slot != nullptr ? heardAt() : std::vector<std::pair<double, float>>();
+            check (matches (first, { 0.5, 1.25, 2.5, 3.25 }, 0.003), "Audio in a slot plays the part of its file the arrangement plays (1.0 to 3.0 s of it), over and over: clicks at " + said (first)
+                   + " after the launch (0.5, 1.25, 2.5, 3.25)");
+
+            // stretched to half speed in the arrangement: its two seconds now show one second of the file
+            um.beginNewTransaction ("Stretch");
+            w->setSpeedRatio (0.5);
+            w->setOffset (te::TimeDuration::fromSeconds (2.0));
+            mirror->now();
+            const auto slow = heardAt();
+            check (matches (slow, { 1.0, 3.0 }, 0.02), "Stretched to half speed in the arrangement, it is heard so in the slot: clicks at " + said (slow) + " (1.0, 3.0)");
+            um.undo();
+            mirror->now();
+
+            // reversed: the second click comes first
+            um.beginNewTransaction ("Reverse");
+            w->setIsReversed (true);
+            for (int i = 0; i < 300 && ! w->getPlaybackFile().getFile().existsAsFile(); ++i) pumpFor (20);
+            mirror->now();
+            pumpFor (300);
+            const auto back = heardAt();
+            check (slot->getIsReversed() && matches (back, { 0.745, 1.495, 2.745, 3.495 }, 0.02) && back[0].second < back[1].second,
+                   "Reversed in the arrangement, it is reversed in the slot: clicks at " + said (back) + " (0.745, 1.495, 2.745, 3.495, the softer first)");
+            um.undo();
+            mirror->now();
+
+            // its gain and gain line are one
+            um.beginNewTransaction ("Gain");
+            w->setGainDB (-6.0f);
+            check (std::abs (slot->getGainDB() + 6.0f) < 0.01f && ! slot->getIsReversed(), "Its gain is the same in both places");
+        }
+        mirror = nullptr;
+    }
+
+    //==============================================================================
     // 111: the Sketch window
     inline void sketchTests (te::Engine& engine, const juce::File& dir)
     {
@@ -477,7 +709,7 @@ namespace musictoolstest
         const auto d = dir.getChildFile ("music tools");
         d.deleteRecursively();
         d.createDirectory();
-        if (all || only.contains ("110")) { std::cout << "[110] Clip launcher: scenes and slots, a launched scene starts on the next bar" << std::endl; launcherTests (engine, d); }
+        if (all || only.contains ("110")) { std::cout << "[110] Clip launcher: scenes and slots, a launched scene starts on the next bar" << std::endl; launcherTests (engine, d); sameClipTests (engine, d); }
         if (all || only.contains ("111")) { std::cout << "[111] Sketch window: MIDI and audio ideas, kept, sent and played" << std::endl; sketchTests (engine, d); }
         if (all || only.contains ("112")) { std::cout << "[112] Score editing and printing to PDF" << std::endl; scoreTests (engine, d); }
     }

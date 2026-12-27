@@ -17,6 +17,8 @@ namespace tonkori::ui
         {
             std::function<te::Edit*()> edit;                  // the session now open
             std::function<te::Clip*()> selectedClip;           // the arrangement clip selected, if any
+            std::function<void (te::Clip&)> openClip;          // its editor
+            std::function<void (te::Clip&)> showClip;          // selected in the arrangement, and in view
         };
 
         explicit ClipLauncherPanel (Hooks h) : hooks (std::move (h))
@@ -32,28 +34,29 @@ namespace tonkori::ui
             backToArrangement.onClick = [this] { if (auto* e = hooks.edit()) { launcher::backToArrangement (*e); repaint(); } };
             backToArrangement.setTooltip ("The launcher's clips stop now and every track plays its arrangement again");
             putSelected.onClick = [this] { putSelectedClipInChosenSlot(); };
-            putSelected.setTooltip ("Copies the clip selected in the arrangement into the chosen slot (click an empty slot to choose it)");
+            putSelected.setTooltip ("The clip selected in the arrangement is in the chosen slot too (click an empty slot to choose it). It is one clip in two places: edit it in either");
             setSize (720, 360);
             startTimerHz (15);
         }
 
         /** The arrangement's selected clip into the chosen slot (or the first free slot of its track). */
-        bool putSelectedClipInChosenSlot()
+        bool putSelectedClipInChosenSlot (bool asCopy = false)
         {
             auto* e = hooks.edit();
             auto* clip = hooks.selectedClip ? hooks.selectedClip() : nullptr;
             if (e == nullptr || clip == nullptr) return false;
-            auto* track = chosenTrack != nullptr ? chosenTrack : dynamic_cast<te::AudioTrack*> (clip->getTrack());
+            auto* chosen = chosenTrack.isValid() ? te::findAudioTrackForID (*e, chosenTrack) : nullptr;
+            auto* track = chosen != nullptr ? chosen : dynamic_cast<te::AudioTrack*> (clip->getTrack());
             if (track == nullptr || launcher::isSketchTrack (*track)) return false;
             int scene = chosenScene;
-            if (chosenTrack == nullptr)
+            if (chosen == nullptr)
             {
                 launcher::ensureGrid (*e, 1);
                 scene = 0;
                 while (launcher::slot (*track, scene) != nullptr && launcher::slot (*track, scene)->getClip() != nullptr) ++scene;
             }
             e->getUndoManager().beginNewTransaction ("Put Clip in Slot");
-            const bool ok = launcher::putInSlot (*clip, *track, std::max (0, scene)) != nullptr;
+            const bool ok = launcher::putInSlot (*clip, *track, std::max (0, scene), asCopy) != nullptr;
             repaint();
             return ok;
         }
@@ -81,6 +84,8 @@ namespace tonkori::ui
             const auto tracks = launcher::gridTracks (*e);
             const int scenes = launcher::numScenes (*e);
             const auto area = gridArea();
+            std::set<juce::String> arranged;                 // the clips of the arrangement that are in the launcher too
+            for (auto* t : tracks) for (auto* cl : t->getClips()) if (same::isShared (*cl)) arranged.insert (cl->state[same::prop].toString());
             g.setFont (juce::FontOptions (12.0f));
             for (int c = 0; c < tracks.size(); ++c)
             {
@@ -103,11 +108,19 @@ namespace tonkori::ui
                               : colours::panel.brighter (0.3f);
                     g.setColour (fill);
                     g.fillRoundedRectangle (r.toFloat(), 3.0f);
-                    if (chosenTrack == tracks[c] && chosenScene == s) { g.setColour (colours::text); g.drawRoundedRectangle (r.toFloat(), 3.0f, 1.5f); }
+                    if (chosenTrack == tracks[c]->itemID && chosenScene == s) { g.setColour (colours::text); g.drawRoundedRectangle (r.toFloat(), 3.0f, 1.5f); }
                     if (auto* sl = launcher::slot (*tracks[c], s); sl != nullptr && sl->getClip() != nullptr)
                     {
                         g.setColour (juce::Colours::black.withAlpha (0.85f));
-                        g.drawText (sl->getClip()->getName(), r.reduced (4), juce::Justification::centredLeft);
+                        auto text = r.reduced (4);
+                        // one clip in two places: two linked dots at its right end
+                        if (const auto id = sl->getClip()->state[same::prop].toString(); id.isNotEmpty() && arranged.count (id) > 0)
+                        {
+                            const auto m2 = text.removeFromRight (12).toFloat().withSizeKeepingCentre (10.0f, 4.0f);
+                            g.fillEllipse (m2.withWidth (4.0f)); g.fillEllipse (m2.withLeft (m2.getRight() - 4.0f));
+                            g.fillRect (m2.withSizeKeepingCentre (4.0f, 1.0f));
+                        }
+                        g.drawText (sl->getClip()->getName(), text, juce::Justification::centredLeft);
                     }
                 }
             }
@@ -129,24 +142,41 @@ namespace tonkori::ui
                         const bool filled = sl != nullptr && sl->getClip() != nullptr;
                         if (m.mods.isPopupMenu())
                         {
+                            // (the menu stays open while anything may happen to the session: it keeps numbers, not pointers)
                             juce::PopupMenu menu;
-                            menu.addItem ("Put Selected Clip Here", hooks.selectedClip && hooks.selectedClip() != nullptr, false, [this, t = tracks[c], s]
-                                          { chosenTrack = t; chosenScene = s; putSelectedClipInChosenSlot(); });
-                            menu.addItem ("Launch", filled, false, [t = tracks[c], s] { launcher::launchSlot (*t, s); });
-                            menu.addItem ("Clear Slot", filled, false, [this, sl, e]
-                                          { e->getUndoManager().beginNewTransaction ("Clear Slot"); if (auto* cl = sl->getClip()) cl->removeFromParent(); repaint(); });
+                            const auto id = tracks[c]->itemID;
+                            const bool chosen = hooks.selectedClip && hooks.selectedClip() != nullptr;
+                            auto* there = filled ? sl->getClip() : nullptr;
+                            auto at = [this, id, s]() -> te::ClipSlot*
+                            {
+                                auto* ed = hooks.edit();
+                                auto* t = ed != nullptr ? te::findAudioTrackForID (*ed, id) : nullptr;
+                                return t != nullptr ? launcher::slot (*t, s) : nullptr;
+                            };
+                            menu.addItem ("Put Selected Clip Here", chosen, false, [this, id, s] { chosenTrack = id; chosenScene = s; putSelectedClipInChosenSlot(); });
+                            menu.addItem ("Put a Copy Here", chosen, false, [this, id, s] { chosenTrack = id; chosenScene = s; putSelectedClipInChosenSlot (true); });
+                            menu.addSeparator();
+                            menu.addItem ("Launch", filled, false, [this, id, s] { if (auto* ed = hooks.edit()) if (auto* t = te::findAudioTrackForID (*ed, id)) launcher::launchSlot (*t, s); });
+                            menu.addItem ("Edit...", filled && hooks.openClip != nullptr, false, [this, at] { if (auto* sl2 = at()) if (auto* cl = sl2->getClip()) hooks.openClip (*cl); });
+                            menu.addItem ("Show in the Arrangement", there != nullptr && inArrangement (*there) != nullptr && hooks.showClip != nullptr, false,
+                                          [this, at] { if (auto* sl2 = at()) if (auto* cl = sl2->getClip()) if (auto* a2 = inArrangement (*cl)) hooks.showClip (*a2); });
+                            menu.addItem ("Make It a Clip of Its Own", there != nullptr && ! same::others (*there).empty(), false, [this, at]
+                                          { if (auto* sl2 = at()) if (auto* cl = sl2->getClip()) { auto& um = cl->edit.getUndoManager(); um.beginNewTransaction ("Make Clip Its Own"); same::separate (*cl, &um); repaint(); } });
+                            menu.addSeparator();
+                            menu.addItem ("Clear Slot", filled, false, [this, at]
+                                          { if (auto* sl2 = at()) if (auto* cl = sl2->getClip()) { cl->edit.getUndoManager().beginNewTransaction ("Clear Slot"); cl->removeFromParent(); repaint(); } });
                             menu.showMenuAsync (juce::PopupMenu::Options());
                             return;
                         }
                         if (filled) launcher::launchSlot (*tracks[c], s);
-                        else { chosenTrack = tracks[c]; chosenScene = s; }
+                        else { chosenTrack = tracks[c]->itemID; chosenScene = s; }
                         repaint();
                         return;
                     }
             }
         }
 
-        te::AudioTrack* chosenTrack = nullptr;
+        te::EditItemID chosenTrack;
         int chosenScene = 0;
 
         /** Presses Back to Arrangement (as the robot does), at once. */
@@ -169,9 +199,16 @@ namespace tonkori::ui
 
         te::Edit* lastEdit = nullptr;
 
+        /** The place in the arrangement of a slot's clip, when it has one. */
+        static te::Clip* inArrangement (te::Clip& c)
+        {
+            for (auto* o : same::others (c)) if (o->getClipSlot() == nullptr) return o;
+            return nullptr;
+        }
+
         void timerCallback() override
         {
-            if (auto* e = hooks.edit(); e != lastEdit) { lastEdit = e; chosenTrack = nullptr; chosenScene = 0; }     // another session: its tracks
+            if (auto* e = hooks.edit(); e != lastEdit) { lastEdit = e; chosenTrack = {}; chosenScene = 0; }     // another session: its tracks
             repaint();
         }
     };

@@ -59,6 +59,7 @@
 #include "PluginScanner.h"
 #include "exchange/Mxf.h"
 #include "model/GainLine.h"
+#include "music/SameClip.h"
 #include "model/Takes.h"
 #include "model/TakeAbsorber.h"
 #include "model/TrackOrder.h"
@@ -646,6 +647,7 @@ private:
     void showMidiClockOut();
     // Build 56: control surfaces (MainSurfaces.inc)
     std::unique_ptr<tonkori::surfaces::Manager> surfaceManager;
+    std::unique_ptr<tonkori::same::Mirror> sameClips;        // clips in the launcher and the arrangement are one (music/SameClip.h)
     std::unique_ptr<ToolWindow> surfacesWindow;
     void setUpSurfaces();
     juce::StringArray applySurfaces (const std::vector<tonkori::surfaces::Config>&);

@@ -20,6 +20,24 @@ void MainComponent::showClipLauncher()
         tonkori::ui::ClipLauncherPanel::Hooks h;
         h.edit = [this] { return edit.get(); };
         h.selectedClip = [this] { return selectedClipForTools(); };
+        h.openClip = [this] (te::Clip& c)
+        {
+            if (auto* mc = dynamic_cast<te::MidiClip*> (&c)) openMidiEditor (*mc, 0);
+            else statusBar.flashMessage ("Audio is edited where it lies in the arrangement");
+        };
+        h.showClip = [this] (te::Clip& c)
+        {
+            selectionManager.selectOnly (&c);
+            if (view == nullptr || arrange == nullptr) return;
+            const auto at = c.getPosition();
+            const double shown = (arrange->getWidth() - tonkori::ui::ArrangeView::headerWidth) / view->pixelsPerSecond;
+            if (at.getStart().inSeconds() < view->viewStart || at.getStart().inSeconds() > view->viewStart + shown * 0.9)
+            {
+                view->viewStart = juce::jmax (0.0, at.getStart().inSeconds() - shown * 0.1);
+                view->userMovedView();
+            }
+            view->changed();
+        };
         clipLauncherWindow = std::make_unique<ToolWindow> ("Clip Launcher", new tonkori::ui::ClipLauncherPanel (h), true, commandManager.getKeyMappings());
     }
     if (edit != nullptr) tonkori::launcher::ensureGrid (*edit, std::max (1, tonkori::launcher::numScenes (*edit)));

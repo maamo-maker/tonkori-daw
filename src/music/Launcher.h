@@ -7,6 +7,8 @@
 // its own, which the launcher's grid and scenes leave out.
 
 #include <JuceHeader.h>
+#include "SameClip.h"
+#include "../midi/ClipTime.h"
 
 namespace te = tracktion;
 
@@ -48,20 +50,9 @@ namespace tonkori::launcher
         return n.isNotEmpty() ? n : "Scene " + juce::String (scene + 1);
     }
 
-    /** A copy of an arrangement clip (what its window plays: its audio region or its notes) in a track's slot, looping
-        over its length. Returns the slot's clip. */
-    /** Launched audio starts on time. The engine time-stretches every audio clip it launches (it plays a slot clip at
-        the session's tempo); with RubberBand, its default, the sound starts 1024 samples late at 96 kHz (the stretcher's
-        start delay is not reported to the engine), with Signalsmith 14,400 late, with SoundTouch on the sample. So a
-        launcher clip stretches with SoundTouch (better quality); its stretch mode can still be changed like any clip's. */
-    inline void onTime (te::Clip& c)
-    {
-        if (auto* acb = dynamic_cast<te::AudioClipBase*> (&c))
-            if (acb->getTimeStretchMode() == te::TimeStretcher::disabled || acb->getTimeStretchMode() == te::TimeStretcher::defaultMode)
-                acb->setTimeStretchMode (te::TimeStretcher::soundtouchBetter);
-    }
-
-    inline te::Clip* putInSlot (te::Clip& source, te::AudioTrack& track, int scene)
+    /** An arrangement clip in a track's slot, looping over what it plays there: its audio region or its notes. It is the same
+        clip in both places (SameClip.h), or, when asked for, a copy. Returns the slot's clip. */
+    inline te::Clip* putInSlot (te::Clip& source, te::AudioTrack& track, int scene, bool asCopy = false)
     {
         auto& edit = track.edit;
         ensureGrid (edit, scene + 1);
@@ -75,25 +66,23 @@ namespace tonkori::launcher
         {
             auto c = te::insertWaveClip (*s, wave->getName(), wave->getAudioFile().getFile(), { { te::TimePosition(), te::TimePosition() + length }, pos.getOffset() },
                                          te::DeleteExistingClips::yes);
-            if (c != nullptr) c->setGainDB (wave->getGainDB());
-            if (c != nullptr) onTime (*c);
+            if (c == nullptr) return nullptr;
+            if (asCopy) same::copyContent (source.state, c->state, &edit.getUndoManager());
+            else same::join (source, *c, &edit.getUndoManager());
+            same::placeAudio (*c, *wave);
             return c.get();
         }
         if (auto* midi = dynamic_cast<te::MidiClip*> (&source))
         {
             auto c = te::insertMIDIClip (*s, midi->getName(), { te::TimePosition(), te::TimePosition() + length });
             if (c == nullptr) return nullptr;
+            // the whole content, of which the slot repeats what the arrangement's clip plays: its notes outside that are there
+            // too, and come into play as soon as either place is made longer
             c->setMidiChannel (midi->getMidiChannel());
-            const auto range = midi->getEditTimeRange();
-            for (auto* n : midi->getSequence().getNotes())
-            {
-                if (n->isMute()) continue;
-                auto a = n->getEditStartTime (*midi), b = n->getEditEndTime (*midi);
-                if (b <= range.getStart() || a >= range.getEnd()) continue;
-                a = std::max (a, range.getStart()); b = std::min (b, range.getEnd());
-                const double sb = ts.toBeats (a).inBeats() - startBeat, eb = ts.toBeats (b).inBeats() - startBeat;
-                c->getSequence().addNote (n->getNoteNumber(), te::BeatPosition::fromBeats (sb), te::BeatDuration::fromBeats (eb - sb), n->getVelocity(), 0, nullptr);
-            }
+            const auto heard = midi::heard (*midi);
+            if (asCopy) same::copyContent (source.state, c->state, &edit.getUndoManager());
+            else same::join (source, *c, &edit.getUndoManager());
+            midi::setLoop (*c, heard);
             return c.get();
         }
         return nullptr;

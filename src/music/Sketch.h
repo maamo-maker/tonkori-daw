@@ -110,7 +110,9 @@ namespace tonkori::sketch
         const double beats = std::max (1.0, std::ceil (fileBeats / beatsPerBar (edit) - 1e-9)) * beatsPerBar (edit);
         auto c = te::insertWaveClip (*s, name, file, { { te::TimePosition(), te::TimePosition() + durationOfBeats (edit, beats) } }, te::DeleteExistingClips::yes);
         if (c == nullptr) return -1;
-        launcher::onTime (*c);                       // (the engine plays a slot's audio at the session's tempo)
+        // at its own speed at the session's tempo now, and following it from then on
+        same::placeAudio (*c, file, 0.0, edit.tempoSequence.toTime (te::BeatPosition::fromBeats (beats)).inSeconds(), 1.0, te::TimePosition());
+        c->setTimeStretchMode (te::TimeStretcher::rubberbandMelodic);
         return (int) ideaSlots (edit).size() - 1;
     }
 
@@ -206,8 +208,7 @@ namespace tonkori::sketch
             auto made = te::insertWaveClip (*s, c->getName(), wave->getAudioFile().getFile(), { { te::TimePosition(), te::TimePosition() + c->getPosition().getLength() } },
                                             te::DeleteExistingClips::yes);
             if (made == nullptr) return nullptr;
-            made->setAutoTempo (false);
-            made->setLoopRange (wave->getLoopRange());
+            same::placeAudio (*made, *wave);
             return made.get();
         }
         return nullptr;
