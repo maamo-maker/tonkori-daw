@@ -21,8 +21,14 @@ holds it to one frame of a 60 Hz screen.
 | The playhead in the MIDI editor stayed where it was when the cursor was moved elsewhere while stopped | until something else changed | it follows | Group 229 |
 
 What made it so: the rows were worked out again for every note looked at, in the search under the mouse and in every
-drawing; each view now keeps what it shows and draws only what differs; notes are drawn in batches; the velocity caps are
-drawn once and stamped; chord names are found with bit patterns.
+drawing; each view now keeps what it shows and draws only what differs; notes, drum hits, stems and their caps are put
+together in one picture (each kind drawn once, then stamped, its edges on whole pixels) and laid on the screen at once; chord
+names are found with bit patterns.
+
+The build Mac's first run showed why the last part matters there. A Mac's window joins everything that changed since the
+last time into one rectangle, so a click, a meter and the playhead together can have most of the editor drawn again; and
+its own drawing took 40 ms for two thousand notes one by one, and 200 ms as one shape for each colour. As stamps in one
+picture they take a few. The test now times the joined rectangle, as the window has it.
 
 The picture kept up to date piece by piece is compared with one drawn afresh, pixel for pixel, after each of thirty-two
 kinds of edit (moves, lengths, velocities, a marquee drawn and drawn back, Undo and Redo, mutes, chances, bends, Fold,
