@@ -375,9 +375,17 @@ namespace preampstest
                 auto ch = r.make (block);
                 std::vector<double> x (48000 * 2);
                 for (size_t i = 0; i < x.size(); ++i) x[i] = 0.3 * std::sin (2 * pa::pi * 440.0 * (double) i / 48000.0);
-                const auto t0 = juce::Time::getMillisecondCounterHiRes();
-                pc::run (*ch, x, block);
-                const double pct = (juce::Time::getMillisecondCounterHiRes() - t0) / 2000.0 * 100.0;
+                // the quickest of five turns: whatever else the machine does only ever adds time (run 473: one pass each, the
+                // build Mac stood still in two of them, and they read five times their usual cost)
+                double quickest = 1.0e9;
+                for (int turn = 0; turn < 5; ++turn)
+                {
+                    auto audio = x;
+                    const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                    pc::run (*ch, audio, block);
+                    quickest = std::min (quickest, juce::Time::getMillisecondCounterHiRes() - t0);
+                }
+                const double pct = quickest / 2000.0 * 100.0;
                 worst = std::max (worst, pct);
                 got.add (juce::String (pa::models()[(size_t) m].name) + " " + fmt (pct, 1) + " %");
             }
