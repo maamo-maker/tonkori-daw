@@ -1,0 +1,25 @@
+--- a/modules/tracktion_engine/plugins/tracktion_Plugin.cpp
++++ b/modules/tracktion_engine/plugins/tracktion_Plugin.cpp
+@@ -97,8 +97,10 @@ Plugin::Plugin (PluginCreationInfo info)
+ 
+     enabled.referTo (state, IDs::enabled, um, true);
+ 
++    // Tonkori (patch 0038): giving a new plug-in its default is no edit, so never a step of the undo history (a Freeze
++    // Point made while freezing would otherwise leave one behind, and one recorded after an Undo clears every Redo)
+     if (enabled.isUsingDefault())
+-        enabled = enabled.getDefault();
++        enabled.setValue (enabled.getDefault(), nullptr);
+ 
+     processing.referTo (state, IDs::process, um, true);
+     frozen.referTo (state, IDs::frozen, um);
+@@ -457,7 +459,9 @@ void Plugin::setEnabled (bool b)
+ 
+ void Plugin::setFrozen (bool shouldBeFrozen)
+ {
+-    frozen = shouldBeFrozen;
++    // Tonkori (patch 0038): a plug-in frozen or unfrozen with its track is bookkeeping, like the Freeze Point: never a step
++    // of the undo history (the host records Freeze, Unfreeze and a re-freeze as steps of its own)
++    frozen.setValue (shouldBeFrozen, nullptr);
+ 
+     if (frozen)
+         cpuUsageMs = 0.0;

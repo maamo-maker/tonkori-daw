@@ -1,4 +1,5 @@
-// Included in Robot's class body (Build 64, item 64.1: Freeze never refuses because of routing).
+// Included in Robot's class body (Build 64, item 64.1: Freeze never refuses because of routing; 64.3: a bus freezes, and
+// a frozen track whose chain changed is frozen again by Tonkori).
 // Run by the menus robot after the power steps. A track sits in a headphone mix (a pre-fader send to a cue bus,
 // made as View > RME TotalMix FX > Headphone Mixes makes it) and sends post-fader to a reverb bus. Freeze from the
 // Track menu, the track header's menu and the mixer strip's menu: it freezes every time, with no dialog and none
@@ -10,6 +11,13 @@
     int freeze641Toggles = 0;
 
     te::AudioTrack* freeze641() { return edit() ? dynamic_cast<te::AudioTrack*> (te::findTrackForID (*edit(), freeze641Track)) : nullptr; }
+
+    te::AudioTrack* freeze642Bus()
+    {
+        if (freeze641Buses.isEmpty()) return nullptr;
+        for (auto* t : tracks()) if (t->getName() == freeze641Buses[0]) return dynamic_cast<te::AudioTrack*> (t);    // the reverb bus
+        return nullptr;
+    }
 
     static bool freeze641EngineWords (const juce::String& s)
     {
@@ -105,6 +113,79 @@
                 if (freeze641Toggles < 200) return "stopped after " + juce::String (freeze641Toggles) + " (a dialog opened)";
                 return freeze641Check (false);                     // 200 toggles from unfrozen end unfrozen
             }, 4000, 120000);
+
+        //======================================================================
+        // 64.3: the reverb bus freezes with what feeds it; a feeder's fader unfreezes it; a send moved in front of a frozen
+        // track's plug-in is frozen again by Tonkori, and one Undo puts it back.
+        S ("Freeze 64.3: Track > Freeze Selected Tracks on the reverb bus freezes it with what feeds it: no dialog", [this]
+           {
+               edit()->getTransport().stop (false, false);
+               if (auto* b = freeze642Bus()) mc.selectionManager.selectOnly (b);
+               invoke (Cmd::freezeTrack);
+           },
+           [this]
+           {
+               auto* b = freeze642Bus();
+               if (b == nullptr) return juce::String ("no reverb bus");
+               if (juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0) return juce::String ("a dialog opened");
+               const auto line = mc.statusBar.lastMessage();
+               if (freeze641EngineWords (line)) return "the engine's words: " + line;
+               if (! tonkori::power::isFrozen (*b)) return "not frozen (" + line + ")";
+               return line.contains ("with what feeds it") ? juce::String() : "the status line: " + line;
+           }, 2000);
+
+        SP ("Freeze 64.3: moving Robot Bass's fader (it sends post-fader) unfreezes the bus, said in the status line", [this]
+            {
+                if (auto* t = freeze641()) if (auto* vp = t->getVolumePlugin()) vp->setVolumeDb (-3.0f);
+            },
+            [this]
+            {
+                auto* b = freeze642Bus();
+                if (b == nullptr) return juce::String ("no reverb bus");
+                const auto line = mc.statusBar.lastMessage();
+                if (tonkori::power::isFrozen (*b)) return "still frozen (" + line + ")";
+                return line.contains ("unfrozen") && line.contains ("Robot Bass") ? juce::String() : "the status line: " + line;
+            }, 600, 4000);
+
+        SP ("Freeze 64.3: a send moved in front of a frozen track's plug-in: frozen again by Tonkori, no dialog", [this]
+            {
+                auto* t = freeze641();
+                if (t == nullptr || freeze641Insert == nullptr) return;
+                if (auto* vp = t->getVolumePlugin()) vp->setVolumeDb (0.0f);
+                mc.selectionManager.selectOnly (t);
+                if (! tonkori::power::isFrozen (*t)) invoke (Cmd::freezeTrack);
+                auto sends = tonkori::routing::sendsOf (*t);
+                if (sends.empty()) return;
+                transaction ("move a send in front of the insert");
+                t->state.moveChild (t->state.indexOf (sends.front().plugin->state), t->state.indexOf (freeze641Insert->state), &edit()->getUndoManager());
+            },
+            [this]
+            {
+                auto* t = freeze641();
+                if (t == nullptr || freeze641Insert == nullptr) return juce::String ("no track");
+                if (juce::ModalComponentManager::getInstance()->getNumModalComponents() > 0) return juce::String ("a dialog opened");
+                const auto line = mc.statusBar.lastMessage();
+                if (freeze641EngineWords (line)) return "the engine's words: " + line;
+                if (! tonkori::power::isFrozen (*t)) return "not frozen (" + line + ")";
+                if (freeze641Insert->isFrozen()) return juce::String ("the insert, now after a send, is still frozen");
+                return line.contains ("frozen again") ? juce::String() : "the status line: " + line;
+            }, 800, 6000);
+
+        SP ("Freeze 64.3: Edit > Undo puts the send back behind the insert, frozen as before", [this] { invoke (Cmd::undo); },
+            [this]
+            {
+                auto* t = freeze641();
+                if (t == nullptr || freeze641Insert == nullptr) return juce::String ("no track");
+                if (! tonkori::power::isFrozen (*t)) return juce::String ("not frozen");
+                if (! freeze641Insert->isFrozen()) return juce::String ("the insert is not frozen");
+                const int insertAt = t->pluginList.indexOf (freeze641Insert.get());
+                for (auto& s : tonkori::routing::sendsOf (*t))
+                    if (t->pluginList.indexOf (s.plugin) < insertAt) return juce::String ("a send is still in front of the insert");
+                return juce::String();
+            }, 800, 6000);
+
+        S ("Freeze 64.3: the robot's track is unfrozen again", [this] { if (auto* t = freeze641()) tonkori::power::applyFreeze (*t, false); },
+           [this] { auto* t = freeze641(); return t != nullptr && ! tonkori::power::isFrozen (*t) ? juce::String() : juce::String ("still frozen"); }, 600);
 
         S ("Freeze 64.1: the robot's track and buses go", [this]
            {

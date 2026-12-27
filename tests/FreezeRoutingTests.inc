@@ -420,7 +420,8 @@ namespace freezeroutingtest
         }
 
         //======================================================================
-        // Nothing to freeze: Tonkori's own words. A bus is fed live, so freeze what feeds it.
+        // Nothing to freeze: Tonkori's own words. (A bus freezes with what feeds it since 64.3, group 237: one with nothing
+        // playing into it has nothing to freeze.)
         {
             auto edit = newEdit (engine, dir, "freeze165-nothing");
             auto* empty = edit->insertNewAudioTrack (te::TrackInsertPoint (nullptr, nullptr), nullptr).get();
@@ -433,8 +434,8 @@ namespace freezeroutingtest
                    "Freeze 165: a track with only a send and no clips gets Tonkori's message, not the engine's: \"" + out.error + "\"");
             check (indexOfFreezePoint (*empty) < 0, "Freeze 165: and no Freeze Point is left behind");
             const auto busOut = pw::freezeAsStep (*cue, true);
-            check (busOut.error.isNotEmpty() && ! pw::isFrozen (*cue) && busOut.error.containsIgnoreCase ("bus") && ! mentionsTheEngine (busOut.error),
-                   "Freeze 165: a bus says it is fed live and to freeze what feeds it: \"" + busOut.error + "\"");
+            check (busOut.error.isNotEmpty() && ! pw::isFrozen (*cue) && busOut.error.containsIgnoreCase ("nothing plays into it") && ! mentionsTheEngine (busOut.error),
+                   "Freeze 165: a bus with nothing playing into it says there is nothing to freeze: \"" + busOut.error + "\"");
         }
 
         //======================================================================
