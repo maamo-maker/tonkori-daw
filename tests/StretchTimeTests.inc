@@ -71,9 +71,8 @@ namespace stretchtimetest
 
     struct Said { double mean = 0, worst = 0, where = 0; int count = 0, asked = 0; };
 
-    /** The strikes heard of a clip of this file: how far from where they belong (ms; late is positive). */
-    inline Said measure (te::Edit& edit, te::AudioClipBase& clip, double length, double fileFrom, double speed, const juce::File& out,
-                         std::function<double (double)> placed = nullptr)
+    /** What is heard from the clip's start on. */
+    inline juce::AudioBuffer<float> rendered (te::Edit& edit, te::AudioClipBase& clip, double length, const juce::File& out)
     {
         te::Renderer::Parameters p (edit);
         p.tracksToDo = te::toBitSet (te::getAllTracks (edit));
@@ -94,10 +93,19 @@ namespace stretchtimetest
         juce::AudioFormatManager fm;
         fm.registerBasicFormats();
         std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
-        Said s;
-        if (r == nullptr) return s;
+        if (r == nullptr) return {};
         juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
         r->read (&b, 0, b.getNumSamples(), 0, true, true);
+        return b;
+    }
+
+    /** The strikes heard of a clip of this file: how far from where they belong (ms; late is positive). */
+    inline Said measure (te::Edit& edit, te::AudioClipBase& clip, double length, double fileFrom, double speed, const juce::File& out,
+                         std::function<double (double)> placed = nullptr)
+    {
+        const auto b = rendered (edit, clip, length, out);
+        Said s;
+        if (b.getNumSamples() == 0) return s;
         static const auto strike = [&] { juce::AudioBuffer<float> one (1, (int) (0.5 * rate)); one.clear(); addStrike (one, 0.1); return energy (one); }();
         const auto e = energy (b);
         for (double source = std::ceil (fileFrom * 2.0 + 0.2) / 2.0; (placed ? placed (source) : (source - fileFrom) / speed) < length - 0.06; source += 0.5)
@@ -118,27 +126,6 @@ namespace stretchtimetest
     inline void tests (te::Engine& engine, const juce::File& dir)
     {
         const auto file = strikes (dir);
-        if (juce::SystemStats::getEnvironmentVariable ("TONKORI_RAMP", {}).isNotEmpty())   // TEMPORARY
-        {
-            const auto f = dir.getChildFile ("ramp.wav");
-            juce::AudioBuffer<float> b (1, (int) (20 * rate));
-            for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, (float) (i / rate / 20.0));
-            writeWav (f, b, rate, 32);
-            auto edit = aaftest::freshEdit (engine, dir.getChildFile ("ramp.tracktionedit"));
-            edit->tempoSequence.getTempo (0)->setBpm (120.0);
-            edit->tempoSequence.insertTempo (te::BeatPosition::fromBeats (8.0), 132.0, 1.0f);
-            for (double t : { 3.99, 4.0, 4.001, 4.0053333, 4.010, 4.02, 4.1, 4.5, 5.0 })
-                std::cout << "    t " << t << " beat " << edit->tempoSequence.toBeats (te::TimePosition::fromSeconds (t)).inBeats() << std::endl;
-            edit->ensureNumberOfAudioTracks (1);
-            auto w = te::getAudioTracks (*edit)[0]->insertWaveClip ("ramp", f, { { te::TimePosition(), te::TimePosition::fromSeconds (4.0) }, {} }, false);
-            w->setUsesProxy (false);
-            w->setTimeStretchMode (te::TimeStretcher::disabled);
-            w->getLoopInfo().setNumBeats (w->getWaveInfo().getLengthInSeconds() * 2.0);
-            w->setAutoTempo (true);
-            w->setLength (te::TimeDuration::fromSeconds (12.0), true);
-            measure (*edit, *w, 8.0, 0.0, 1.0, dir.getChildFile ("ramp out.wav"));
-            return;
-        }
         bool allOk = true;
         juce::StringArray lines;
         auto modes = tonkori::stretch::algorithms();
@@ -200,8 +187,83 @@ namespace stretchtimetest
             follows = follows && std::abs (s.worst) < (a.mode == te::TimeStretcher::soundtouchBetter ? 32.0 : 6.0) && s.count == s.asked && s.count > 20;
             lines.add (juce::String (a.name).paddedRight (' ', 32) + "  120 to 132 bpm: " + juce::String (s.mean, 1) + " (" + juce::String (s.worst, 1) + " at " + juce::String (s.where, 2) + " s, " + juce::String (s.count) + "/" + juce::String (s.asked) + ")");
         }
+        // a loop that follows the tempo comes round without a seam: a steady tone, two bars of it at another tempo than its own, over
+        // and over. The level never dips, and no sample is far from the one before it
+        juce::StringArray loops;
+        bool seamless = true, clean = true;
+        {
+            const auto tone = dir.getChildFile ("tone.wav");
+            juce::AudioBuffer<float> t (1, (int) (8.0 * rate));
+            for (int i = 0; i < t.getNumSamples(); ++i) t.setSample (0, i, (float) (0.5 * std::sin (juce::MathConstants<double>::twoPi * 375.0 * i / rate)));      // whole cycles to a beat
+            writeWav (tone, t, rate, 32);
+            for (auto& a : modes)
+            {
+                if (a.mode == te::TimeStretcher::soundtouchBetter) continue;           // (it joins pieces everywhere: that is how it works)
+                auto edit = aaftest::freshEdit (engine, dir.getChildFile ("stretch time.tracktionedit"));
+                edit->tempoSequence.getTempo (0)->setBpm (133.0);
+                edit->ensureNumberOfAudioTracks (1);
+                auto w = te::getAudioTracks (*edit)[0]->insertWaveClip ("tone", tone, { { te::TimePosition(), te::TimePosition::fromSeconds (4.0) }, {} }, false);
+                w->setUsesProxy (false);
+                w->getLoopInfo().setNumBeats (w->getWaveInfo().getLengthInSeconds() * 2.0);          // 120 bpm
+                w->setAutoTempo (true);
+                w->setTimeStretchMode (a.mode);
+                w->setLoopRangeBeats ({ te::BeatPosition::fromBeats (4.0), te::BeatPosition::fromBeats (8.0) });
+                w->setLength (te::TimeDuration::fromSeconds (20.0), true);
+                const auto b = rendered (*edit, *w, 20.0, dir.getChildFile ("stretch out.wav"));
+                float low = 1.0f, step = 0.0f;
+                for (int i = (int) (0.2 * rate); i + 960 < b.getNumSamples(); i += 480) low = juce::jmin (low, b.getMagnitude (0, i, 480));
+                for (int i = (int) (0.2 * rate); i + 1 < b.getNumSamples(); ++i) step = juce::jmax (step, std::abs (b.getSample (0, i + 1) - b.getSample (0, i)));
+                const double usual = 0.5 * juce::MathConstants<double>::twoPi * 375.0 / rate * (a.mode == te::TimeStretcher::disabled ? 1.2 : 1.0);
+                const bool ok = low > 0.42f && step < usual * 1.6;
+                seamless = seamless && ok;
+                loops.add (juce::String (a.name).paddedRight (' ', 32) + "  lowest level " + juce::String (low, 3) + " of 0.5, steepest step " + juce::String (step / usual, 2) + " of a tone's own");
+            }
+            // tape speed: the tone at four fifths of its speed is a tone, and nothing else; and so is a file at another rate than the session's
+            struct Case { const char* name; te::ResamplingQuality quality; double fileRate, speed; };
+            // (every clip of a session has the best conversion: BestResampling. The engine's plain one is not used)
+            for (auto& k : { Case { "Tape speed, sinc fast", te::ResamplingQuality::sincFast, rate, 0.8 }, Case { "Tape speed, sinc best", te::ResamplingQuality::sincBest, rate, 0.8 },
+                             Case { "A 44.1 kHz file, sinc best", te::ResamplingQuality::sincBest, 44100.0, 1.0 }, Case { "44.1 kHz at 1.13, sinc best", te::ResamplingQuality::sincBest, 44100.0, 1.13 } })
+            {
+                const auto f = dir.getChildFile ("tone at " + juce::String ((int) k.fileRate) + ".wav");
+                juce::AudioBuffer<float> t2 (1, (int) (8.0 * k.fileRate));
+                for (int i = 0; i < t2.getNumSamples(); ++i) t2.setSample (0, i, (float) (0.5 * std::sin (juce::MathConstants<double>::twoPi * 375.0 * i / k.fileRate)));
+                writeWav (f, t2, k.fileRate, 32);
+                auto edit = aaftest::freshEdit (engine, dir.getChildFile ("stretch time.tracktionedit"));
+                edit->ensureNumberOfAudioTracks (1);
+                auto w = te::getAudioTracks (*edit)[0]->insertWaveClip ("tone", f, { { te::TimePosition(), te::TimePosition::fromSeconds (4.0) }, {} }, false);
+                w->setUsesProxy (false);
+                w->setTimeStretchMode (te::TimeStretcher::disabled);
+                w->setResamplingQuality (k.quality);
+                w->setSpeedRatio (k.speed);
+                w->setLength (te::TimeDuration::fromSeconds (4.0), true);
+                const auto b = rendered (*edit, *w, 4.0, dir.getChildFile ("stretch out.wav"));
+                // what is left of two seconds when the tone is taken away, and where the tone is (its phase says so, to a fraction of a sample)
+                const double hz = 375.0 * k.speed;
+                double s1 = 0, c1 = 0, ss = 0, cc = 0, sc = 0;
+                const int from = (int) rate, n = juce::jmin ((int) (2.0 * rate), b.getNumSamples() - from);
+                for (int i = 0; i < n; ++i)
+                {
+                    const double x = b.getSample (0, from + i), ph = juce::MathConstants<double>::twoPi * hz * (from + i) / rate;
+                    const double sn = std::sin (ph), cs = std::cos (ph);
+                    s1 += x * sn; c1 += x * cs; ss += sn * sn; cc += cs * cs; sc += sn * cs;
+                }
+                const double det = ss * cc - sc * sc, A = (s1 * cc - c1 * sc) / det, B = (c1 * ss - s1 * sc) / det;
+                double rest = 0, level = 0;
+                for (int i = 0; i < n; ++i)
+                {
+                    const double ph = juce::MathConstants<double>::twoPi * hz * (from + i) / rate, y = A * std::sin (ph) + B * std::cos (ph);
+                    rest += juce::square (b.getSample (0, from + i) - y); level += y * y;
+                }
+                const double dB = 10.0 * std::log10 (juce::jmax (1.0e-20, rest) / juce::jmax (1.0e-20, level)), out = std::atan2 (B, A) / (juce::MathConstants<double>::twoPi * hz) * rate;
+                clean = clean && n > 0 && dB < -100.0 && level > 1000.0 && std::abs (out) < 1.0;
+                loops.add (juce::String (k.name).paddedRight (' ', 32) + "  everything but the tone " + juce::String (dB, 1) + " dB; the tone " + juce::String (out, 2) + " samples from its place");
+            }
+        }
+        lines.addArray (loops);
         for (auto& l : lines) std::cout << "    " << l << std::endl;
         check (allOk, "Stretched audio keeps its time: every strike within 6 ms of where it belongs (12 at half speed; 50 with the oldest method), with every method, at five speeds, from the file's start and from its middle");
+        check (seamless, "A loop that follows the tempo comes round without a seam (a steady tone, 120 bpm played at 133)");
+        check (clean, "At tape speed a tone is a tone: everything else in it is 100 dB under it, and it is in its place to a sample; so is a file at another rate");
         check (follows, "A clip that follows the tempo is on every beat through a change from 120 to 132 bpm");
         check (stays, "And it stays there: 70 s at four fifths of the speed, every strike as close at the end as at the start");
     }
