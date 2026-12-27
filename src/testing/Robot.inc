@@ -3784,7 +3784,8 @@ private:
 
         // stopped (the case that didn't start where it was clicked): a click, then Play, starts there; with the
         // loop on as well; a click past the loop's end starts at the loop's start
-        auto clickEmptyAt = [this] (double sec)
+        // (part: how far down the track. On a clip its upper part puts the cursor at the click; its lower part chooses the clip)
+        auto clickEmptyAt = [this] (double sec, float part = 0.5f)
         {
             auto canvases = allById ("arrange.canvas");
             auto* t = dropTrack();
@@ -3792,7 +3793,8 @@ private:
             juce::Component* h = nullptr;
             for (auto* c : allById ("arrange.header")) if (trackIdOf (c) == t->itemID.toString()) h = c;
             if (h == nullptr) return;
-            const float y = (float) canvases.getFirst()->getLocalPoint (nullptr, h->getScreenBounds().getCentre()).y;
+            const auto row = h->getScreenBounds();
+            const float y = (float) canvases.getFirst()->getLocalPoint (nullptr, juce::Point<int> (row.getCentreX(), row.getY() + juce::roundToInt ((float) row.getHeight() * part))).y;
             pointer (*canvases.getFirst(), { mc.view->timeToX (te::TimePosition::fromSeconds (sec)), y });
         };
         // Where Play started, judged two ways, so neither a late check nor a slow start fails a right start:
@@ -3825,14 +3827,23 @@ private:
                juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (7.95, 9.2); }, 700);
-        S ("Stopped: a click on a clip, then Play, plays from there", [this, clickEmptyAt]
+        S ("Stopped: a click in a clip's upper half, then Play, plays from there", [this, clickEmptyAt]
            {
                if (edit()) edit()->getTransport().stop (false, false);
                mc.view->timeSelection.reset();
-               clickEmptyAt (3.0);                                        // inside the clip A (0 to 6 s)
+               clickEmptyAt (3.0, 0.3f);                                  // inside the clip A (0 to 6 s)
                juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (2.95, 4.2); }, 700);
+        // (the owner's rule of 23 Dec: a clip chosen by a click on its body plays from its own start, wherever it was clicked)
+        S ("Stopped: a click on a clip's lower half chooses it; Play starts at the clip's own start", [this, clickEmptyAt]
+           {
+               if (edit()) edit()->getTransport().stop (false, false);
+               mc.view->timeSelection.reset();
+               clickEmptyAt (3.0, 0.8f);
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
+           },
+           [playedFrom] { return playedFrom (0.0, 1.2); }, 700);
         S ("Stopped, pre-roll on: a click, then Play, starts the pre-roll's length before the click", [this, clickEmptyAt]
            {
                if (edit()) edit()->getTransport().stop (false, false);
@@ -3851,7 +3862,7 @@ private:
            {
                if (edit()) { auto& t = edit()->getTransport(); t.stop (false, false); t.setLoopRange ({ te::TimePosition::fromSeconds (10.0), te::TimePosition::fromSeconds (14.0) }); t.looping = true; }
                mc.view->timeSelection.reset();
-               clickEmptyAt (11.5);
+               clickEmptyAt (11.5, 0.3f);                                 // (upper half: a clip can lie there)
                juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (11.45, 12.7); }, 700);
