@@ -59,6 +59,16 @@ namespace midifunctionstest
             c.mouseUp (event (c, path.back(), path.front(), path.size() > 1, modsOnTheWay < 0 ? mods : modsOnTheWay));
             pump();
         }
+        /** With TONKORI_SHOTS set to a folder: a picture of the editor, for the eye. */
+        void shot (const juce::String& name)
+        {
+            const auto dir = juce::SystemStats::getEnvironmentVariable ("TONKORI_SHOTS", {});
+            if (dir.isEmpty()) return;
+            pump (150);
+            const auto f = juce::File (dir).getChildFile (name + ".png");
+            f.getParentDirectory().createDirectory(); f.deleteFile();
+            if (auto o = f.createOutputStream()) juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f), *o);
+        }
         void click (double b, int pitch, int mods = 0) { drag (ed->getGrid(), { place (b, pitch) }, mods); }
 
         std::unique_ptr<te::Edit> edit;
@@ -213,7 +223,7 @@ namespace midifunctionstest
             };
             return in (*b.ed);
         };
-        auto press = [&] (const juce::String& id) { if (auto* k = dynamic_cast<juce::Button*> (find (id)); k != nullptr && k->isEnabled()) { k->onClick(); b.pump(); return true; } return false; };
+        auto press = [&] (const juce::String& id) { if (auto* k = dynamic_cast<juce::Button*> (find (id)); k != nullptr && k->isEnabled()) { if (k->getClickingTogglesState()) k->setToggleState (! k->getToggleState(), juce::dontSendNotification); k->onClick(); b.pump(); return true; } return false; };
         auto type = [&] (const juce::String& id, double v) { if (auto* k = dynamic_cast<me::NumberBox*> (find (id))) { k->type (juce::String (v)); b.pump(); return true; } return false; };
         b.ed->setLaneHeight (110);
         b.notes ({ { 60, 1.0, 0.5 }, { 64, 2.0, 0.5 }, { 67, 3.0, 0.5 } });
@@ -239,6 +249,7 @@ namespace midifunctionstest
         is ("and the first lane still has the velocities", velocities(), "100 80 80");
         const int tall = lane.getHeight();
         lane.mouseWheelMove (b.event (lane, { 50.0f, 20.0f }, { 50.0f, 20.0f }, false, opt), { 0.0f, 0.25f, false, false, false }); b.pump(); check (lane.getHeight() != tall && two.getHeight() == lane.getHeight(), "MIDI editor: Opt and the wheel over a lane changes the lanes' height (" + juce::String (tall) + " to " + juce::String (lane.getHeight()) + ")");
+        b.shot ("two-lanes");
         b.ed->showSecondLane (false); b.ed->setLaneHeight (110);
 
         // ---- the panel: velocity and chance by number (9.7, 9.8, 10.4, 10.6, 10.7)
@@ -305,10 +316,303 @@ namespace midifunctionstest
         type ("notes.humaniseBy", 40); press ("notes.humanise");
         { const double a = std::abs (mt::start (b.at (0)) - 1.0), c = std::abs (mt::start (b.at (1)) - 2.5); check (a <= 0.1 && c <= 0.1 && a + c > 0.0, "MIDI editor, Humanise: within that much of a grid step (" + b.text() + ")"); }
 
+        // ---- the clip from inside it (13.4, 13.7, 14.1 to 14.5, 14.7)
+        auto clipText = [&] { return b.num (mt::clipStartBeat (*b.clip)) + " to " + b.num (mt::clipEndBeat (*b.clip)); };
+        auto undo = [&] { b.edit->getUndoManager().undo(); b.pump(); };
+        /** What the engine will play, in beats from the session's start. */
+        auto played = [&]
+        {
+            juce::StringArray v;
+            const auto r = b.clip->getEditTimeRange();
+            for (auto* n : (b.clip->isLooping() ? b.clip->getSequenceLooped() : b.clip->getSequence()).getNotes())
+                if (const auto at = n->getEditStartTime (*b.clip); at >= r.getStart() - te::TimeDuration::fromSeconds (1.0e-6) && at < r.getEnd())
+                    v.add (juce::String (n->getNoteNumber()) + " " + b.num (b.edit->tempoSequence.toBeats (at).inBeats()));
+            return v.joinIntoString (", ");
+        };
+        auto fresh = [&] (double from, double to)
+        {
+            if (b.clip->isLooping()) mt::loopOff (*b.clip);
+            b.clip->setPosition ({ { te::TimePosition::fromSeconds (from * 0.5), te::TimePosition::fromSeconds (to * 0.5) }, {} });
+            b.notes ({ { 60, 0.0, 1.0 }, { 62, 1.0, 1.0 }, { 64, 2.5, 1.0 }, { 65, 5.0, 1.0 } });
+            s.picked = me::EditorState::Held::none;
+        };
+        auto rulerAt = [&] (double editBeat, float y) { return juce::Point<float> ((float) ((editBeat - s.viewStart) * s.pxPerBeat), y); };
+        fresh (4.0, 16.0);
+        s.timeSel = juce::Range<double> (5.0, 6.0); b.key ('D', cmd | shift);
+        is ("Shift Cmd D: the time selected again after itself", b.text(), "60 0+1, 62 1+1, 62 2+1, 64 3.5+1, 65 6+1"); is ("the clip is that much longer", clipText(), "4 to 17");
+        undo(); is ("one step of Undo", b.text() + " | " + clipText(), "60 0+1, 62 1+1, 64 2.5+1, 65 5+1 | 4 to 16");
+        s.timeSel = juce::Range<double> (5.5, 7.0); b.key (KP::deleteKey, cmd | shift);
+        is ("Shift Cmd Delete: the time goes, what follows moves up", b.text(), "60 0+1, 62 1+0.5, 64 1.5+0.5, 65 3.5+1"); is ("and the clip is shorter", clipText() + (s.timeSel ? " selected" : ""), "4 to 14.5");
+        undo();
+        s.timeSel = juce::Range<double> (5.5, 6.0); b.key ('I', cmd);
+        is ("Cmd I: empty time, a note over the place cut there", b.text(), "60 0+1, 62 1+0.5, 62 2+0.5, 64 3+1, 65 5.5+1");
+        undo(); s.timeSel.reset();
+        s.timeSel = juce::Range<double> (5.5, 7.0); b.key ('J', cmd | shift);
+        is ("Shift Cmd J: only the time selected is kept", b.text() + " | " + clipText() + " | " + played(), "62 1.5+0.5, 64 2.5+0.5 | 5.5 to 7 | 62 5.5, 64 6.5");
+        undo(); is ("and Undo gives the rest back", b.text() + " | " + clipText(), "60 0+1, 62 1+1, 64 2.5+1, 65 5+1 | 4 to 16");
+
+        // the part that repeats
+        s.timeSel.reset(); s.toggleLoop(); b.pump(); is ("Repeat: the whole clip, sounding as it did", played(), "60 4, 62 5, 64 6.5, 65 9");
+        s.placeLoop ({ 0.0, 4.0 }); b.pump(); is ("its loop four beats: heard three times", played(), "60 4, 62 5, 64 6.5, 60 8, 62 9, 64 10.5, 60 12, 62 13, 64 14.5");
+        {
+            s.viewStart = 2.0; s.changed(); b.pump();
+            const float was = b.ed->getGrid().noteRect (b.at (1)).getX();
+            b.drag (b.ed->getRuler(), { rulerAt (4.0, 13.0f), rulerAt (5.0, 13.0f) });
+            const auto l = mt::loopOf (*b.clip); is ("the loop's start dragged in the ruler", l ? b.num (l->getStart()) + "+" + b.num (l->getLength()) : juce::String ("no loop"), "1+3");
+            is ("it repeats from there", played(), "62 4, 64 5.5, 62 7, 64 8.5, 62 10, 64 11.5, 62 13, 64 14.5");
+            check (std::abs (b.ed->getGrid().noteRect (b.at (1)).getX() - was) < 0.6f, "MIDI editor: and the notes stay where they were on the screen");
+            check (s.picked == me::EditorState::Held::loop, "MIDI editor: the loop let go, the arrow keys have it");
+            b.shot ("clip-loop");
+        }
+        auto loopText = [&] { const auto l = mt::loopOf (*b.clip); return l ? b.num (l->getStart()) + "+" + b.num (l->getLength()) : juce::String ("none"); };
+        b.key (KP::rightKey); is ("Right: later by the grid", loopText(), "1.25+3");
+        b.key (KP::leftKey); b.key (KP::upKey); is ("Up: on by its length", loopText(), "4+3");
+        b.key (KP::downKey); b.key (KP::upKey, cmd); is ("Cmd Up: twice as long", loopText(), "1+6");
+        b.key (KP::downKey, cmd); b.key (KP::rightKey, cmd); is ("Cmd Right: longer by the grid", loopText(), "1+3.25");
+        b.key (KP::leftKey, cmd); s.placeLoop ({ 0.0, 4.0 });
+        b.key ('D', cmd); is ("Cmd D: its loop doubled, with the notes, and what followed moved on", b.text() + " | " + loopText(), "60 0+1, 62 1+1, 64 2.5+1, 60 4+1, 62 5+1, 64 6.5+1, 65 9+1 | 0+8");
+        undo(); b.key (KP::escapeKey); check (s.picked == me::EditorState::Held::none, "MIDI editor, Escape lets the loop go");
+        s.timeSel = juce::Range<double> (s.editBeatOf (1.0), s.editBeatOf (2.0)); s.deleteTime(); b.pump(); is ("time deleted in the loop: the loop is shorter, the clip as long", loopText() + " | " + clipText(), "0+3 | 4 to 16");
+        undo();
+        b.edit->getTransport().setPosition (te::TimePosition::fromSeconds (4.75)); check (std::abs (s.shownBeat (9.5) - 5.5) < 1.0e-9, "MIDI editor: the playhead is shown in the first time round (" + b.num (s.shownBeat (9.5)) + ")");
+        s.toggleLoop(); b.pump(); is ("Repeat off: as long as it was, once", loopText() + " | " + clipText() + " | " + played(), "none | 4 to 16 | 60 4, 62 5, 64 6.5, 65 9");
+        {
+            // chances and groups in a clip that repeats: each time round has its own roll
+            fresh (0.0, 16.0); mt::setLoop (*b.clip, { 0.0, 4.0 });
+            nv::setGroup (*b.at (0), 1, nullptr); nv::setGroup (*b.at (1), 1, nullptr);
+            juce::Random r (3);
+            int wrong = 0, firsts = 0;
+            for (int k = 0; k < 50; ++k)
+            {
+                std::map<int, int> perRound;
+                for (auto* m : nv::rolled (b.clip->getSequenceLooped(), *b.clip, te::MidiList::TimeBase::beatsRaw, false, r))
+                    if (m->message.isNoteOn() && m->message.getNoteNumber() < 64) { ++perRound[(int) (m->message.getTimeStamp() / 4.0)]; if (m->message.getNoteNumber() == 60) ++firsts; }
+                for (int round = 0; round < 4; ++round) if (perRound[round] != 1) ++wrong;
+            }
+            check (wrong == 0 && firsts > 60 && firsts < 140, "MIDI editor: in a clip that repeats, one note of a group each time round (" + juce::String (wrong) + " rounds wrong of 200; the first note in " + juce::String (firsts) + ")");
+            mt::setLoop (*b.clip, { 0.5, 4.5 });          // (the engine can also take the notes as written, and repeat them itself)
+            wrong = 0;
+            for (int k = 0; k < 50; ++k)
+            {
+                int n = 0;
+                for (auto* m : nv::rolled (b.clip->getSequence(), *b.clip, te::MidiList::TimeBase::beatsRaw, false, r)) if (m->message.isNoteOn() && m->message.getNoteNumber() < 64) ++n;
+                if (n != 1) ++wrong;
+            }
+            check (wrong == 0, "MIDI editor: and one of it in the notes as written");
+            b.notes ({}); mt::loopOff (*b.clip);
+        }
+        {
+            // heard, through the engine: a clip that repeats, rendered
+            fresh (0.0, 16.0); b.notes ({ { 60, 0.0, 0.25 }, { 64, 1.0, 0.25 } }); mt::setLoop (*b.clip, { 0.0, 4.0 });
+            juce::StringArray at;
+            for (auto* n : b.clip->getSequenceLooped().getNotes()) at.add (b.num (n->getStartBeat().inBeats()));
+            is ("the engine's list of a clip that repeats", at.joinIntoString (" "), "0 1 4 5 8 9 12 13");
+            b.notes ({}); mt::loopOff (*b.clip);
+        }
+        {
+            // a repeating clip that was trimmed: joined into one, every time round is written out
+            fresh (4.0, 14.0); mt::setLoop (*b.clip, { 0.0, 4.0 });
+            s.placeEdge (true, 5.0); b.pump(); is ("its start trimmed: what sounds stays in time", played(), "62 5, 64 6.5, 60 8, 62 9, 64 10.5, 60 12, 62 13");
+            {
+                // joined into one clip, or written as a score: every time round
+                auto two = te::createEmptyEdit (engine, dir.getChildFile ("joined.tki"));
+                two->ensureNumberOfAudioTracks (1);
+                auto* t2 = te::getAudioTracks (*two).getFirst();
+                auto c2 = t2->insertMIDIClip ({ te::TimePosition(), te::TimePosition::fromSeconds (4.0) }, nullptr);
+                c2->getSequence().addNote (60, te::BeatPosition::fromBeats (0.0), te::BeatDuration::fromBeats (1.0), 90, 0, nullptr);
+                mt::setLoop (*c2, { 0.0, 2.0 });
+                if (auto made = tonkori::consolidate::mergeMidi (*t2, juce::Array<te::Clip*> { c2.get() }, c2->getPosition().time)) check (made->getSequence().getNumNotes() == 4 && ! made->isLooping(), "MIDI editor: a clip that repeats, joined: every time round is written out (" + juce::String (made->getSequence().getNumNotes()) + " notes)");
+                else check (false, "MIDI editor: a clip that repeats, joined");
+            }
+            s.toggleLoop(); b.pump(); is ("and Repeat off begins with what it began with", played().upToFirstOccurrenceOf (",", false, false), "62 5");
+            undo();
+        }
+
+        // the clip's edges
+        fresh (4.0, 16.0); b.view(); s.viewStart = 2.0; s.changed(); b.pump();
+        b.drag (b.ed->getRuler(), { rulerAt (16.0, 18.0f).translated (-3.0f, 0.0f), rulerAt (12.0, 18.0f).translated (-3.0f, 0.0f) }); is ("the clip's end dragged in the ruler", clipText() + " | " + b.text(), "4 to 12 | 60 0+1, 62 1+1, 64 2.5+1, 65 5+1");
+        b.key (KP::rightKey); is ("Right: later by the grid", clipText(), "4 to 12.25");
+        b.drag (b.ed->getRuler(), { rulerAt (4.0, 18.0f).translated (3.0f, 0.0f), rulerAt (5.0, 18.0f).translated (3.0f, 0.0f) }); is ("its start: the notes stay in time", clipText() + " | " + played(), "5 to 12.25 | 62 5, 64 6.5, 65 9");
+        fresh (4.0, 16.0);
+        s.timeSel = juce::Range<double> (6.0, 8.0); b.key ('E', cmd | shift);
+        { auto* t = te::getAudioTracks (*b.edit).getFirst(); is ("Shift Cmd E: the clip split in the arrangement at both ends of the time selected", juce::String (t->getClips().size()) + ", this one " + clipText(), "3, this one 4 to 6"); }
+        undo(); check (te::getAudioTracks (*b.edit).getFirst()->getClips().size() == 1, "MIDI editor, one step of Undo joins it again");
+        s.timeSel.reset();
+
+        // the key and the scale belong to the clip
+        s.setScale (5, 1); b.pump();
+        check ((int) b.clip->state["tkKey"] == 5 && (int) b.clip->state["tkScale"] == 1, "MIDI editor: the key and the scale are kept in the clip");
+        {
+            auto other = te::getAudioTracks (*b.edit).getFirst()->insertMIDIClip ({ te::TimePosition::fromSeconds (20.0), te::TimePosition::fromSeconds (22.0) }, nullptr);
+            me::EditorState newer (*other), again (*b.clip);
+            check (newer.scale.root == 5 && newer.scale.type == 1, "MIDI editor: a new clip begins with the last ones chosen");
+            newer.setScale (2, 2); check (again.scale.root == 5 && me::EditorState (*b.clip).scale.root == 5, "MIDI editor: and has its own from then on");
+            other->removeFromParent();
+        }
+        { auto& e = *b.edit; e.getUndoManager().undo(); e.getUndoManager().undo(); b.pump(); }
+        using N = me::EditorState::Names;
+        auto called = [&] (N how, int pitch) { me::EditorState::names = how; const auto n = s.nameOf (pitch); me::EditorState::names = N::sharps; return n; };
+        s.scale = { 5, 1 };
+        is ("the rows' names", called (N::sharps, 70) + " " + called (N::flats, 70) + " " + called (N::asKey, 70) + " " + called (N::both, 70) + " " + called (N::numbers, 70), "A#4 Bb4 Bb4 A#/Bb4 70");
+        s.scale = noScale;
+        fresh (0.0, 32.0);
+
+        // ---- the tools (17.2 to 17.6, 18.x, 19.x)
+        auto& panel = b.ed->getPanel();
+        auto starts = [&] { juce::StringArray v; for (auto* n : b.sorted()) v.add (b.num (std::round (mt::start (n) * 1000.0) / 1000.0)); return v.joinIntoString (" "); };
+        auto lengthsOf = [&] { juce::StringArray v; for (auto* n : b.sorted()) v.add (b.num (std::round (mt::length (n) * 1000.0) / 1000.0)); return v.joinIntoString (" "); };
+        fresh (0.0, 8.0);
+        b.notes ({ { 60, 0.0, 1.0 }, { 64, 0.0, 1.0 }, { 67, 0.0, 1.0 } }); b.clip->setEnd (te::TimePosition::fromSeconds (4.0), true);
+        panel.showTool ("Arpeggiate");
+        panel.setParam (3, 12); is ("a tool applied as its numbers move: Arpeggiate, up", pitches() + " | " + starts(), "60 64 67 60 | 0 0.25 0.5 0.75");
+        panel.setParam (0, 1); is ("each change in place of the last: down", pitches(), "67 64 60 67");
+        panel.setParam (0, 6); is ("converge", pitches(), "60 67 64 60");
+        panel.setParam (0, 0); panel.setParam (4, 1); is ("twice, an octave on", pitches(), "60 64 67 72");
+        panel.setParam (1, 4); panel.setParam (2, 50); is ("a gate of half", lengthsOf(), "0.063 0.063 0.063 0.063 0.063 0.063 0.063 0.063");
+        press ("tool.reset"); is ("Reset: as it was at first", pitches(), "60 64 67 60");
+        press ("tool.auto"); is ("Auto off: the notes as they were", b.text(), "60 0+1, 64 0+1, 67 0+1");
+        panel.setParam (0, 1); is ("and nothing until it is applied", b.text(), "60 0+1, 64 0+1, 67 0+1");
+        b.key (KP::returnKey, cmd); is ("Cmd Return applies it", pitches(), "67 64 60 67");
+        press ("tool.auto"); undo();
+        panel.showTool ("Chop"); s.selectOnly (b.at (0)); panel.setParam (0, 8); is ("Chop: eight parts of the one selected", juce::String (b.sorted().size()) + " " + b.num (mt::length (b.at (0))), "10 0.125");
+        panel.setParam (1, 0x55); is ("every other one", juce::String (b.sorted().size()), "6");
+        undo(); s.clearSelection();
+        b.notes ({ { 60, 0.0, 0.5 }, { 62, 1.0, 0.5 }, { 64, 2.0, 0.5 }, { 65, 3.0, 0.5 } });
+        panel.showTool ("Recombine"); panel.setParam (0, 3); is ("Recombine, positions: each note to the next one's place", b.text(), "65 0+0.5, 60 1+0.5, 62 2+0.5, 64 3+0.5");
+        undo(); panel.setParam (3, 1); is ("or by a grid step", starts(), "0.25 1.25 2.25 3.25");
+        undo();
+        s.timeSel = juce::Range<double> (1.0, 2.5); panel.showTool ("Velocity Shaper"); panel.setParam (0, 0); is ("a tool works on the notes in the time selected", velocities(), "80 50 115 80");
+        undo(); s.timeSel.reset(); panel.setParam (0, 1); is ("else on all: down a line", velocities(), "115 93 72 50");
+        b.shot ("shaper");
+        panel.setParam (5, 2); is ("round and round by two beats", velocities(), "115 83 115 83");
+        undo();
+        b.notes ({ { 60, 0.0, 1.0 }, { 64, 0.0, 1.0 }, { 67, 0.0, 1.0 } });
+        panel.showTool ("Strum"); panel.setParam (1, 100); is ("Strum: the high end a tenth of a second late", b.text(), "60 0+1, 64 0.1+0.9, 67 0.2+0.8");
+        panel.setParam (2, 50); is ("with tension the middle is nearer the low end", starts(), "0 0.05 0.2");
+        undo();
+        b.notes ({ { 60, 0.0, 0.5 }, { 60, 1.0, 0.5 }, { 60, 2.0, 0.5 }, { 60, 3.0, 1.0 } });
+        panel.showTool ("Time Warp"); panel.applyNow();
+        { const double a = mt::start (b.at (1)) - mt::start (b.at (0)), z = mt::start (b.at (3)) - mt::start (b.at (2)); check (a > 1.05 && z < 0.95 && std::abs (mt::start (b.at (3)) + mt::length (b.at (3)) - 4.0) < 1.0e-6, "MIDI editor, Time Warp: slower at first, faster at the end, as long in all (" + starts() + ")"); }
+        undo();
+        panel.showTool ("Ornament"); panel.setParam (0, 3); { const auto n = b.sorted(); check (n.size() == 7 && n[1]->getNoteNumber() == 60, "MIDI editor, Ornament: grace notes at the pitch (" + b.text() + ")"); }
+        undo();
+
+        b.notes ({}); s.timeSel = juce::Range<double> (0.0, 4.0);
+        panel.showTool ("Rhythm"); panel.setParam (5, 2); is ("Rhythm: four hits of eight steps", starts() + " | " + velocities(), "0 1 2 3 | 112 80 112 80");
+        check (s.selected.size() == 4, "MIDI editor: what a tool made is selected");
+        panel.setParam (4, 1); is ("one step later", starts(), "0.5 1.5 2.5 3.5");
+        panel.setParam (3, 8); panel.setParam (6, 100); is ("eight hits, each split in two", juce::String (b.sorted().size()), "16");
+        panel.setParam (6, 0); panel.setParam (3, 3); panel.setParam (2, 7); { const auto one = starts(); panel.setParam (2, 9); check (one != starts() && b.sorted().size() == 3, "MIDI editor, Rhythm: another pattern of three (" + one + ", then " + starts() + ")"); }
+        undo(); s.clearSelection();
+        panel.showTool ("Seed"); panel.setParam (7, 100); panel.setParam (6, 2);
+        {
+            int most = 0; for (double at = 0.01; at < 4.0; at += 0.0625) { int n = 0; for (auto* x : b.sorted()) if (mt::start (x) <= at && at < mt::start (x) + mt::length (x)) ++n; most = juce::jmax (most, n); }
+            check (most == 2 && b.sorted().size() > 6, "MIDI editor, Seed: never more at once than there are voices (" + juce::String (b.sorted().size()) + " notes, " + juce::String (most) + " at once)");
+        }
+        undo(); s.clearSelection();
+        panel.showTool ("Shape"); panel.setParam (0, 0); is ("Shape: a line up", pitches().upToFirstOccurrenceOf (" ", false, false) + " " + juce::String (b.sorted().size()), "60 8");
+        panel.setParam (5, 100); { double end = 0; bool gapless = true; for (auto* n : b.sorted()) { gapless = gapless && std::abs (mt::start (n) - end) < 1.0e-6; end = mt::start (n) + mt::length (n); } check (gapless && std::abs (end - 4.0) < 1.0e-6, "MIDI editor, Shape, tied: each lasts until the next"); }
+        undo(); s.clearSelection(); s.timeSel = juce::Range<double> (0.0, 8.0);
+        panel.showTool ("Stacks"); panel.tool().cells = { { 1, 0, 0, 4.0, 0.0 }, { 4, 1, 1, 4.0, 0.5 } }; panel.applyNow();
+        is ("Stacks: a triad, then a seventh on the fourth, inverted and late", b.text(), "60 0+3.92, 64 0+3.92, 67 0+3.92, 69 4.5+3.43, 72 4.5+3.43, 76 4.5+3.43, 77 4.5+3.43");
+        b.shot ("stacks");
+        undo(); s.clearSelection(); s.timeSel = juce::Range<double> (0.0, 4.0);
+        panel.showTool ("Euclidean"); for (size_t k : { 4u, 7u }) panel.setParam (k, 0); panel.setParam (10, 1); panel.setParam (11, 3);
+        { juce::StringArray v; for (auto* n : b.sorted()) if (n->getNoteNumber() == 46) v.add (b.num (mt::start (n))); check (b.sorted().size() == 5 && v.size() == 1 && v[0] != "0", "MIDI editor, Euclidean: a fourth voice, turned by itself (" + b.text() + ")"); }
+        { bool seen = false; for (auto* n : b.sorted()) seen = seen || juce::Rectangle<float> (0.0f, 0.0f, s.viewWidth, s.viewHeight).intersects (grid.noteRect (n)); check (seen, "MIDI editor: notes a tool made out of sight are brought into view"); }
+        b.shot ("euclidean");
+        undo(); s.clearSelection(); s.timeSel.reset();
+        panel.showTab (0);
+        fresh (0.0, 32.0);
+
+        // ---- find and select (5.16 to 5.24)
+        fresh (0.0, 16.0);
+        b.notes ({ { 60, 0.0, 0.5 }, { 64, 0.0, 1.0 }, { 72, 1.25, 0.25 }, { 61, 4.0, 2.0 }, { 60, 5.0, 0.5 } });
+        b.at (0)->setVelocity (30, nullptr); nv::setChance (*b.at (2), 0.5, nullptr);
+        b.key ('F', cmd); check (b.ed->getFilters().isVisible(), "MIDI editor, Cmd F: the filters");
+        auto& find1 = b.ed->getFilters();
+        using NF = me::NoteFilter;
+        auto only = [&] (int kind, std::function<void (NF::One&)> set) { for (auto& o : find1.filter.f) o.on = false; set (find1.filter.f[(size_t) kind]); find1.switchOn (kind, true); b.pump(); };
+        only (NF::pitch, [] (auto& o) { o.set = 1u; }); is ("Pitch: every C", b.chosen(), "60 0, 72 1.25, 60 5");
+        find1.filter.f[NF::velocity].b = 50; find1.switchOn (NF::velocity, true); is ("and soft", b.chosen(), "60 0");
+        find1.filter.f[NF::velocity].invert = true; find1.apply(); is ("and not soft", b.chosen(), "72 1.25, 60 5");
+        find1.filter.f[NF::velocity] = NF().f[NF::velocity];
+        only (NF::length, [] (auto& o) { o.a = 1.0; o.b = 4.0; }); is ("Length: a beat or more", b.chosen(), "64 0, 61 4");
+        only (NF::chance, [] (auto& o) { o.a = 0.0; o.b = 99.0; }); is ("Chance: below 100 %", b.chosen(), "72 1.25");
+        only (NF::time, [] (auto& o) { o.a = 1.0; o.b = 1.0; o.c = 4.0; }); is ("Time: in the second beat of each bar", b.chosen(), "72 1.25, 60 5");
+        only (NF::condition, [] (auto& o) { o.choice = 6; }); is ("Condition: the top note of each chord", b.chosen(), "64 0, 72 1.25, 61 4, 60 5");
+        only (NF::every, [] (auto& o) { o.a = 2; o.b = 0; o.choice = 1; }); is ("Every second chord", b.chosen(), "60 0, 64 0, 61 4");
+        find1.switchOn (NF::pitch, true); find1.switchOn (NF::time, true); find1.switchOn (NF::condition, true); b.shot ("filters");
+        s.scale = { 0, 1 }; only (NF::scale, [] (auto& o) { o.invert = true; }); is ("not in the scale", b.chosen(), "61 4"); s.scale = noScale;
+        b.key ('F', cmd); check (! b.ed->getFilters().isVisible() && b.chosen() == "61 4", "MIDI editor, Cmd F again: they go, what they found stays selected");
+
+        // ---- the stretch markers (7.5 to 7.7) and the strip of the whole clip (2.8)
+        b.notes ({ { 60, 1.0, 1.0 }, { 62, 2.0, 1.0 }, { 64, 3.0, 1.0 } });
+        b.key ('A', cmd);
+        b.drag (b.ed->getRuler(), { rulerAt (4.0, 5.0f), rulerAt (7.0, 5.0f) }); is ("the end marker: twice as long", b.text(), "60 1+2, 62 3+2, 64 5+2"); undo();
+        b.key ('A', cmd); b.drag (b.ed->getRuler(), { rulerAt (1.0, 5.0f), rulerAt (7.0, 5.0f) }); is ("the start marker past the end: back to front", b.text(), "64 4+1, 62 5+1, 60 6+1"); undo();
+        b.key ('A', cmd); b.drag (b.ed->getRuler(), { rulerAt (2.5, 5.0f), rulerAt (3.25, 5.0f) }, opt); is ("Opt between them: one side longer, the other shorter", b.text(), "60 1+1.5, 62 2.5+1, 64 3.5+0.5"); undo();
+        s.clearSelection(); s.timeSel = juce::Range<double> (1.0, 3.0); s.changed(); b.pump();
+        b.drag (b.ed->getRuler(), { rulerAt (3.0, 5.0f), rulerAt (2.0, 5.0f) }); is ("time selected has markers as well", b.text() + " | " + b.num (s.timeSel ? s.timeSel->getEnd() : -1.0) + " " + juce::String (s.selected.size()), "60 1+0.5, 62 1.5+0.5, 64 3+1 | 2 0"); undo();
+        s.timeSel.reset();
+        {
+            auto& o = b.ed->getOverview();
+            check (o.isVisible(), "MIDI editor: the whole clip in a strip");
+            s.pxPerBeat = 240.0; s.viewStart = 0.0; s.changed(); b.pump();
+            const float x = (o.xOf (o.inView().getStart()) + o.xOf (o.inView().getEnd())) * 0.5f, each = o.xOf (1.0) - o.xOf (0.0);
+            b.drag (o, { { x, 9.0f }, { x + each * 4.0f, 9.0f } }); check (std::abs (s.viewStart - 4.0) < 0.05 && std::abs (s.pxPerBeat - 240.0) < 1.0, "MIDI editor: its window dragged scrolls (" + b.num (s.viewStart) + ")");
+            const float end = o.xOf (o.inView().getEnd()); const double was = s.viewWidth / s.pxPerBeat;
+            b.drag (o, { { end, 9.0f }, { end + each * 2.0f, 9.0f } }); check (std::abs (s.viewStart - 4.0) < 0.1 && std::abs (s.viewWidth / s.pxPerBeat - was - 2.0) < 0.1, "MIDI editor: its edge shows more");
+        }
+        fresh (0.0, 32.0); b.view();
+
         // ---- Preview (1.6)
         me::EditorState::preview = false;
         s.auditionUntil.fill (0.0); s.audition (60);
         check (s.auditionUntil[60] > 0.0, "MIDI editor, with Preview off a key still goes down");
         me::EditorState::preview = true;
+
+        // ---- several clips open together (21.2, 21.4 to 21.9)
+        {
+            fresh (0.0, 8.0);
+            auto* track = te::getAudioTracks (*b.edit).getFirst();
+            auto two = track->insertMIDIClip ("Second", { te::TimePosition::fromSeconds (4.0), te::TimePosition::fromSeconds (8.0) }, nullptr);
+            auto& seq2 = two->getSequence();
+            auto put2 = [&] (int p, double at, double len) { return seq2.addNote (p, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (len), 80, 0, nullptr); };
+            auto text2 = [&] { juce::StringArray v; for (auto* n : mt::allNotes (*two)) v.add (juce::String (n->getNoteNumber()) + " " + b.num (mt::start (n)) + "+" + b.num (mt::length (n))); return v.joinIntoString (", "); };
+            b.notes ({ { 60, 1.0, 0.5 } });
+            put2 (72, 1.0, 0.5); put2 (74, 2.0, 0.5);
+            b.ed->addClips ({ two.get() }); b.ed->setSize (1240, 680); b.view(); s.topPitch = 80; s.changed(); b.pump();
+            check (b.ed->getClipBars().isVisible() && b.ed->getClipBars().getHeight() == me::ClipBars::rowHeight + 2, "MIDI editor, two clips open: a row of bars over the ruler");
+            b.key ('A', cmd); check (s.selected.size() == 3, "MIDI editor, Cmd A: the notes of both");
+            b.key (KP::rightKey); is ("Right moves them all", b.text() + " | " + text2(), "60 1.25+0.5 | 72 1.25+0.5, 74 2.25+0.5");
+            b.key (KP::upKey); is ("Up too", b.text() + " | " + text2(), "61 1.25+0.5 | 73 1.25+0.5, 75 2.25+0.5");
+            undo(); undo(); is ("each a step of Undo", b.text() + " | " + text2(), "60 1+0.5 | 72 1+0.5, 74 2+0.5");
+            check (s.selected.size() == 3 && s.clip.get() == b.clip.get(), "MIDI editor: the same notes selected, the same clip in front");
+            b.drag (grid, { b.place (1.2, 60), b.place (1.7, 62) }); is ("a drag of one takes those of the other clip along", b.text() + " | " + text2(), "62 1.5+0.5 | 74 1.5+0.5, 76 2.5+0.5");
+            undo();
+            b.key ('A', cmd); b.shot ("two-clips");
+            b.drag (grid, { b.place (0.5, 78), b.place (10.5, 71) }); is ("a marquee over both", juce::String (s.selected.size()), "2");
+            s.clearSelection(); b.key ('Q'); 
+            press ("notes.half"); is ("a button of the panel, none selected: both clips", b.text() + " | " + text2(), "60 1+0.25 | 72 1+0.25, 74 1.5+0.25");
+            undo();
+            b.click (9.2, 72); check (s.clip.get() == two.get() && s.selected.size() == 1, "MIDI editor: a click on a note of the other clip brings it to the front");
+            is ("its scale and name with it", s.clip->getName(), "Second");
+            auto& bars = b.ed->getClipBars();
+            { const auto at = bars.barOf (*b.clip).getCentre(); b.drag (bars, { at }); check (s.clip.get() == b.clip.get(), "MIDI editor: a click on its bar brings a clip to the front"); }
+            // copied across: each note to the clip it falls in
+            s.selected = { b.at (0) }; s.changed(); b.key ('C', cmd);
+            b.cursor = 5.5; b.key ('V', cmd); is ("pasted at a place in the other clip, it goes into that one", b.text() + " | " + text2(), "60 1+0.5 | 72 1+0.5, 74 2+0.5, 60 3+0.5");
+            undo();
+            b.key ('B'); b.drag (grid, { b.place (7.6, 65), b.place (8.4, 65) }); b.key ('B'); is ("drawn over the end of one into the other", b.text() + " | " + text2(), "60 1+0.5, 65 7.5+0.25, 65 7.75+0.25 | 65 0+0.25, 65 0.25+0.25, 72 1+0.5, 74 2+0.5");
+            undo();
+            s.fold = true; s.changed(); check (s.rows().size() == 3, "MIDI editor, Fold: the pitches of both"); s.fold = false; s.changed(); b.pump();
+            b.key ('N'); check (s.focus, "MIDI editor, N: Focus");
+            b.key ('A', cmd); is ("with Focus on, only the clip in front", juce::String (s.selected.size()), "1");
+            b.key (KP::upKey); is ("and only it changes", b.text() + " | " + text2(), "61 1+0.5 | 72 1+0.5, 74 2+0.5");
+            undo(); b.key ('N');
+            // a note of the other clip taken away while selected: nothing is left holding it
+            b.key ('A', cmd); seq2.removeNote (*seq2.getNotes()[0], nullptr); b.pump(); check (s.selected.size() == 2, "MIDI editor: a note gone from the other clip is gone from the selection");
+        }
     }
 }

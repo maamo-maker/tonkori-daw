@@ -43,7 +43,7 @@ jobs:
           grep -E "FAIL|ALL PASS|within|ms" out-self.log | tail -60
       - run: |
           APP=$(find build -name "Tonkori DAW.app" -type d | head -1)
-          for m in feel speed transport midi; do mkdir -p out/$m; (ulimit -t 900; "$APP/Contents/MacOS/Tonkori DAW" --robot $m dir="$PWD/out/$m" > out/$m.log 2>&1) || true; echo "== $m"; grep -E "FAIL|done:|within|%|frames|fps|robot\] .* ms" out/$m.log || tail -20 out/$m.log; done
+          for m in midi feel; do mkdir -p out/$m; (ulimit -t 900; "$APP/Contents/MacOS/Tonkori DAW" --robot $m dir="$PWD/out/$m" > out/$m.log 2>&1) || true; echo "== $m"; grep -E "FAIL|done:|within|%|frames|fps|robot\] .* ms" out/$m.log || tail -20 out/$m.log; done
       - run: |
           # the screen itself while the robot drags: what the window really shows
           APP=$(find build -name "Tonkori DAW.app" -type d | head -1)

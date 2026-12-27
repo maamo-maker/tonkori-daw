@@ -214,7 +214,7 @@
      "id": "midi",
      "file": "12-midi.md",
      "title": "The MIDI editor",
-     "lead": "Piano roll, drums and score, docked under the arrangement, with Live 12's keys and tools.",
+     "lead": "Piano roll, drums and score, docked under the arrangement, with tools that change notes and make them.",
      "art": "img/plate-piano.svg",
      "artAlt": "A piano roll with its keyboard and notes in the track colours",
      "from": [

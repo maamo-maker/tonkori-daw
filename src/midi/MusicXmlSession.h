@@ -82,7 +82,6 @@ namespace tonkori::musicxml
             if (score.keys.empty() || score.keys.back().fifths != fifths || score.keys.back().minor != minor) score.keys.push_back ({ at, fifths, minor });
         }
 
-        int looped = 0;
         for (auto* t : tracks)
         {
             if (t == nullptr) continue;
@@ -97,9 +96,8 @@ namespace tonkori::musicxml
                 if (ch == 10) part.drums = true;
                 if (first && ch >= 1 && ch <= 16) part.channel = ch;
                 first = false;
-                if (mc->isLooping()) ++looped;
                 const auto range = mc->getEditTimeRange();
-                for (auto* n : mc->getSequence().getNotes())
+                for (auto* n : (mc->isLooping() ? mc->getSequenceLooped() : mc->getSequence()).getNotes())
                 {
                     if (n->isMute()) continue;
                     auto s = n->getEditStartTime (*mc), e = n->getEditEndTime (*mc);
@@ -114,7 +112,6 @@ namespace tonkori::musicxml
             std::stable_sort (part.notes.begin(), part.notes.end(), [] (const Note& a, const Note& b) { return a.start < b.start; });
             score.parts.push_back (part);
         }
-        if (looped > 0) report.remarks.add (juce::String (looped) + " looped " + (looped == 1 ? "clip" : "clips") + " written as one pass");
         report.parts = (int) score.parts.size();
         report.notes = score.numNotes();
         report.tempos = (int) score.tempos.size();

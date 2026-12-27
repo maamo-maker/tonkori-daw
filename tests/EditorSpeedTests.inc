@@ -15,9 +15,9 @@ namespace editorspeedtest
 
     inline double now() { return juce::Time::getMillisecondCounterHiRes(); }
 
-    /** The editor as a window shows it: keeps the picture, redraws only what was asked for. What is timed is drawn as a
-        window on a Mac has it drawn: everything asked for since the last time as one rectangle around it all. The picture
-        that is checked is kept from the pieces alone, so that nothing left out can hide in that rectangle. */
+    /** The editor as a window shows it: keeps the picture, redraws only what was asked for. What is timed is drawn as the
+        app's window on a Mac has it drawn (TONKORI_SEPARATE_PAINTS): each area asked for since the last time by itself. The
+        picture that is checked is kept from the same pieces. */
     struct Screen : juce::CachedComponentImage
     {
         explicit Screen (juce::Component& c, int s = 2) : comp (c), scale (s), picture (juce::Image::ARGB, c.getWidth() * s, c.getHeight() * s, true)
@@ -42,7 +42,7 @@ namespace editorspeedtest
             for (auto& r : dirty) area += (double) r.getWidth() * r.getHeight();
             if (! dirty.isEmpty())
             {
-                drawInto (joined, juce::RectangleList<int> (dirty.getBounds()));
+                for (auto& r : dirty) drawInto (joined, juce::RectangleList<int> (r));
                 const double t = now();
                 drawInto (picture, dirty);
                 began += now() - t;
@@ -245,6 +245,8 @@ namespace editorspeedtest
             }
             grid.mouseUp (mouse (grid, to, at, true));
             pump();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (150);          // (the strip of the whole clip follows once the notes rest)
+            screen->draw();
             juce::String where;
             const int wrong = screen->stale (where);
             check (wrong == 0, "MIDI editor: after the drag of " + what + ", the picture is what a fresh drawing shows (" + juce::String (wrong) + " pixels differ"
@@ -289,6 +291,7 @@ namespace editorspeedtest
             screen->draw();                                   // what the event itself asked for
             pump();
             editor.frame (now() * 0.001);                     // (and the display's next frame, which the playhead and the cursor wait for)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (150);          // (the strip of the whole clip follows once the notes rest)
             juce::String where;
             const int wrong = screen->stale (where);
             check (wrong == 0, "MIDI editor, the picture after " + what + " is what a fresh drawing shows"

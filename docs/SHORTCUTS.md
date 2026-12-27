@@ -215,6 +215,48 @@ Ruler (mouse): double-click the marker strip to add or rename a marker, drag to 
 | Export video | Cmd Opt Shift R | Tonkori |
 | Move insert marker to end | End | |
 
+## In the MIDI editor
+
+These work while the editor has the keyboard, in every set. In the table, "notes" are the selected ones.
+
+| Action | Keys |
+|---|---|
+| Open the clip in the piano roll | Cmd Opt E, Cmd Opt 3 |
+| Notes by the grid; none selected: the cursor | ← / → |
+| Notes up or down a semitone, or a step of the scale; an octave | ↑ / ↓; Shift ↑ / ↓ |
+| Notes longer or shorter; none selected: select time from the cursor | Shift → / Shift ← |
+| The same moves by a sixteenth of the grid | Cmd ← / → |
+| Next or previous note; in its own row; add it to the selection | Opt ↑ / ↓; Opt ← / →; with Shift |
+| Velocity; velocity range; chance | Cmd ↑ / ↓; Cmd Shift ↑ / ↓; Cmd Opt ↑ / ↓ |
+| That velocity | a number, then Return |
+| The time selected, or the notes in it | Return |
+| Cursor to the clip's start / end | Home / End |
+| Draw; Split (held: only while held) | B; E |
+| Select, Draw, Erase, Split, with no note selected | 1, 2, 3, 4 |
+| Chop the notes on the grid, then more or fewer parts; none selected: split at the cursor | Cmd E, then Cmd ↑ / ↓ |
+| Select all; the opposite | Cmd A; Cmd Shift A |
+| Find and select | Cmd F |
+| Deactivate | 0 |
+| Fold to the pitches in use; to the scale; shade the scale | F; G; K |
+| Probability group; ungroup | Cmd G; Cmd Shift G |
+| Focus on the clip in front (held: while held) | N |
+| Zoom to the selection; back; the clip's length; its notes' height | Z; X; W; H |
+| Zoom; the rows' height | + / -; Opt + / - |
+| An octave up or down; a row; across | Page Up / Page Down; with Shift; with Cmd |
+| Join; fit to the time selection | Cmd J; Cmd Opt J |
+| Finer grid; wider; triplets; snap; a grid that follows the zoom | Cmd 1; Cmd 2; Cmd 3; Cmd 4; Cmd 5 |
+| Quantise; its settings | Q or Cmd U; Cmd Shift U |
+| Legato | L |
+| Apply the open tool | Cmd Return |
+| The time selected again, after itself | Cmd Shift D |
+| Take the time selected out | Cmd Shift Delete |
+| Put empty time in | Cmd I |
+| Keep only the time selected | Cmd Shift J |
+| Split the clip in the arrangement | Cmd Shift E |
+| With the clip's loop clicked in the ruler: move it; by its length; longer, shorter; double, half; doubled with its notes | ← / →; ↑ / ↓; Cmd ← / →; Cmd ↑ / ↓; Cmd D |
+| With the clip's start or end clicked: move it | ← / → |
+| Let go of all of it | Esc |
+
 ## Not mapped yet in the Live set (arrive with their features)
 
 - Tab: Session/Arrangement toggle (M3, clip launcher)

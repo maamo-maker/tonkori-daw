@@ -223,7 +223,8 @@ namespace tonkori::ui
         bool isFollowing() const { return follow && ! followPaused; }
 
         //==============================================================================
-        bool isSnapping() const     { return mode == EditMode::grid && ! freeHeld; }
+        /** On the grid, or with Cmd held the other way round: free of it in Grid, on it in Slip. */
+        bool isSnapping() const     { return mode == EditMode::grid ? ! freeHeld : mode == EditMode::slip && freeHeld; }
 
         te::BeatDuration gridBeats (te::TimePosition at) const
         {

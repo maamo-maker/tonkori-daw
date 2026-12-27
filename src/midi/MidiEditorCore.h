@@ -8,6 +8,7 @@
 #include "midi/NoteVariation.h"
 #include "midi/MidiTools12.h"
 #include "midi/MidiEdits.h"
+#include "midi/ClipTime.h"
 #include "midi/Chords.h"
 #include "midi/Mpe.h"
 #include "ui/Theme.h"
@@ -36,15 +37,18 @@ namespace tonkori::midiedit
             clipState.addListener (this);
             sourceID = te::createUniqueMPESourceID();
             // start the view on the clip
-            viewStart = juce::jmax (0.0, editBeatOf (0.0) - 0.5);
+            viewStart = juce::jmax (0.0, heardBeats().getStart() - 0.5);
             int lo = 127, hi = 0;
             for (auto* n : c.getSequence().getNotes()) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }
             topPitch = hi >= lo ? juce::jmin (127, hi + 6) : 84;
+            readScale();
         }
-        ~EditorState() override { clipState.removeListener (this); }
+        ~EditorState() override { clipState.removeListener (this); for (auto& o : others) if (o != nullptr) o->state.removeListener (this); }
 
         te::MidiClip::Ptr clip;                       // the clip in front: the one being edited
         std::vector<te::MidiClip::Ptr> others;        // Live 11/12 multi-clip editing: the other clips opened with it
+        int together = 0;                             // (inside inEach: 1 before its step of Undo began, 2 after)
+        te::MidiClip* hoverClip = nullptr;            // with Focus on, the other clip under the mouse (compared, never read)
         bool focus = false;                           // N: only the front clip's notes can be touched
         te::Edit& edit;
         juce::ValueTree clipState;
@@ -52,12 +56,15 @@ namespace tonkori::midiedit
         Tool tool = Tool::select;
         View view = View::piano;
         int gridIndex = 4;          // 1/16
-        bool snap = true, ghosts = true, fold = false;
+        bool snap = true, ghosts = true;
+        static inline bool fold = false, foldToScale = false;     // only the pitches in use, or the scale's rows: for every clip opened
         notes::Scale scale;         // key and scale: row shading, snapping, chords, score key
         double pxPerBeat = 90.0, viewStart = 0.0;    // edit beats at the left edge
         int topPitch = 84;
         float rowH = 14.0f;
         te::MidiNote* hovered = nullptr;                // the note whose cap in the lane is under the mouse (compared, never read)
+        enum class Held { none, start, end, loop };
+        Held picked = Held::none;                        // the clip's edge, or its loop, picked in the ruler: the arrows move it
         int hoverGroup = 0;                             // the probability group of the note under the mouse
         int lane2 = -2;             // the second lane, when it is shown: chance to begin with
         int lane = -1;              // -1 velocity, -2 chance, -3 release velocity, else MidiControllerEvent type (CC number or special)
@@ -82,7 +89,6 @@ namespace tonkori::midiedit
         // view preferences, kept for every editor this session: note colours (0 track, 1 velocity, 2 pitch), chord names
         static inline int colourMode = 0;
         static inline bool showChords = true;
-        bool foldToScale = false;                      // only the scale's rows (Live 12's Fold to Scale)
 
         // Quantise settings (Cmd-Shift-U), applied by Cmd-U
         struct Quantise { int gridIndex = -1; bool starts = true, ends = false; double amount = 1.0; double swing = 0.0; } quantise;
@@ -99,7 +105,7 @@ namespace tonkori::midiedit
         /** Shows the whole clip across the note area's width. */
         void fitTime()
         {
-            const auto cb = clipBeats();
+            const auto cb = heardBeats();
             const double len = juce::jmax (1.0, cb.getLength());
             pxPerBeat = juce::jlimit (4.0, 2000.0, (double) viewWidth / (len * 1.04));
             viewStart = cb.getStart() - len * 0.02;
@@ -174,7 +180,7 @@ namespace tonkori::midiedit
         }
 
         /** The cursor, in edit beats: where Play, Paste and Split begin. */
-        double cursorBeat() const { return edit.tempoSequence.toBeats (cursorTime ? cursorTime() : edit.getTransport().getPosition()).inBeats(); }
+        double cursorBeat() const { return shownBeat (edit.tempoSequence.toBeats (cursorTime ? cursorTime() : edit.getTransport().getPosition()).inBeats()); }
         void cursorTo (double editBeat)
         {
             const auto t = edit.tempoSequence.toTime (te::BeatPosition::fromBeats (juce::jmax (0.0, editBeat)));
@@ -196,7 +202,7 @@ namespace tonkori::midiedit
             pxPerBeat = z.pxPerBeat; viewStart = z.viewStart; topPitch = z.topPitch; rowH = z.rowH;
             changed();
         }
-        double contentStart() const { return edit.tempoSequence.toBeats (clip->getPosition().getStartOfSource()).inBeats(); }
+        double contentStart() const { return mt::contentStart (*clip); }
         double editBeatOf (double contentBeat) const { return contentBeat + contentStart(); }
         double contentBeatOf (double editBeat) const { return editBeat - contentStart(); }
         double barBeats() const { return (double) edit.tempoSequence.getTimeSigAt (clip->getPosition().getStart()).numerator; }
@@ -221,13 +227,79 @@ namespace tonkori::midiedit
         }
         bool isSelected (te::MidiNote* n) const { return selected.count (n) > 0; }
         void selectOnly (te::MidiNote* n) { selected.clear(); if (n) selected.insert (n); notesChanged(); }
-        void selectAll() { selected.clear(); for (auto* n : seq().getNotes()) selected.insert (n); notesChanged(); }
+        void selectAll() { selected.clear(); for (auto* c : edited()) for (auto* n : c->getSequence().getNotes()) selected.insert (n); notesChanged(); }
+
+        //==============================================================================
+        // Several clips open together. Unless Focus is on, what is done to the selected notes is done in every clip that has some.
+
+        /** The clips whose notes can be touched: the one in front, and the others unless Focus is on. */
+        std::vector<te::MidiClip*> edited() const
+        {
+            std::vector<te::MidiClip*> v { clip.get() };
+            if (! focus) for (auto& o : others) if (o != nullptr) v.push_back (o.get());
+            return v;
+        }
+        te::MidiClip& clipOf (te::MidiNote& n) const
+        {
+            const auto list = n.state.getParent();
+            for (auto& o : others) if (o != nullptr && o->getSequence().state == list) return *o;
+            return *clip;
+        }
+        /** Where a note begins in the session, in beats, whichever clip it is in. */
+        double beatOf (te::MidiNote& n) const { return mt::start (&n) + mt::contentStart (clipOf (n)); }
+        /** The selected notes of every clip that can be touched. */
+        mt::Notes selectionAll() const
+        {
+            mt::Notes out;
+            if (! selected.empty()) for (auto* c : edited()) for (auto* n : c->getSequence().getNotes()) if (selected.count (n)) out.push_back (n);
+            return out;
+        }
+        /** The clip a new note at this beat belongs to: the one in front if it reaches there, else another that does. */
+        te::MidiClip& clipAt (double editBeat) const
+        {
+            auto has = [&] (te::MidiClip& c) { const auto h = mt::heard (c); const double b = editBeat - mt::contentStart (c); return b >= h.getStart() - 1.0e-9 && b < h.getEnd() - 1.0e-9; };
+            if (! has (*clip)) for (auto* c : edited()) if (has (*c)) return *c;
+            return *clip;
+        }
+        void removeNote (te::MidiNote& n) { clipOf (n).getSequence().removeNote (n, um()); }
+
+        /** Does something once for each clip that has selected notes (all of them when no note is selected anywhere), that clip
+            in front meanwhile and its own notes the selection. One step of Undo. */
+        template <typename Do> void inEach (Do&& act)
+        {
+            const auto all = edited();
+            if (all.size() < 2) { act(); return; }
+            std::vector<std::pair<te::MidiClip*, std::set<te::MidiNote*>>> work;
+            for (auto* c : all)
+            {
+                std::set<te::MidiNote*> own;
+                for (auto* n : c->getSequence().getNotes()) if (selected.count (n)) own.insert (n);
+                if (! own.empty() || selected.empty()) work.push_back ({ c, own });
+            }
+            const auto front = clip;
+            const auto key = scale;
+            std::set<te::MidiNote*> after;
+            together = 1;
+            for (auto& [c, own] : work)
+            {
+                clip = c;
+                selected = own;
+                act();
+                after.insert (selected.begin(), selected.end());
+            }
+            together = 0;
+            clip = front;
+            scale = key;
+            selected = after;
+            dropVanishedFromSelection();
+            changed();
+        }
         void clearSelection() { if (selected.empty()) return; selected.clear(); notesChanged(); }
 
         /** Anything may have changed (the zoom, the scroll, a setting, a tool's work): every view is drawn again. */
         void changed() { redraw.everything = true; sendChangeMessage(); }
         /** Notes or their selection changed, and nothing else: each view redraws only what differs from what it shows. */
-        void notesChanged() { sendChangeMessage(); }
+        void notesChanged() { if (! others.empty()) redraw.everything = true; sendChangeMessage(); }
         /** The mouse's: every view shows what this event changed now, not a message or two later. */
         void showNow()
         {
@@ -250,17 +322,24 @@ namespace tonkori::midiedit
         static constexpr int restMs = 150;
 
         /** Brings another of the open clips to the front (clicking one of its notes does). */
+        void open (te::MidiClip& c)
+        {
+            if (&c == clip.get() || others.size() >= 7 || std::any_of (others.begin(), others.end(), [&c] (auto& o) { return o.get() == &c; })) return;
+            others.push_back (&c);
+            c.state.addListener (this);
+            changed();
+        }
         void setForeground (te::MidiClip& c)
         {
             if (&c == clip.get()) return;
             auto it = std::find_if (others.begin(), others.end(), [&c] (const te::MidiClip::Ptr& p) { return p.get() == &c; });
             if (it == others.end()) return;
-            clipState.removeListener (this);
             *it = clip;
             clip = &c;
-            clipState = c.state;
-            clipState.addListener (this);
+            clipState = c.state;                                // (every open clip is listened to, whichever is in front)
+            readScale();
             selected.clear();
+            picked = Held::none;
             ++notesVersion;
             changed();
         }
@@ -284,7 +363,12 @@ namespace tonkori::midiedit
             return v;
         }
 
-        void begin (const juce::String& what) { edit.getUndoManager().beginNewTransaction (what); }
+        void begin (const juce::String& what)
+        {
+            if (together > 1) return;                       // (one step for all the clips)
+            edit.getUndoManager().beginNewTransaction (what);
+            if (together == 1) together = 2;
+        }
 
         /** Plays a note on the clip's track (instrument) briefly. */
         void audition (int pitch, int velocity = 100, int ms = 260)
@@ -329,6 +413,7 @@ namespace tonkori::midiedit
             {
                 std::array<bool, 128> used {};
                 for (auto* n : seq().getNotes()) used[(size_t) juce::jlimit (0, 127, n->getNoteNumber())] = true;
+                for (auto& o : others) if (o != nullptr) for (auto* n : o->getSequence().getNotes()) used[(size_t) juce::jlimit (0, 127, n->getNoteNumber())] = true;
                 for (int p = 127; p >= 0; --p) if (used[(size_t) p]) keptRows.push_back (p);
                 if (keptRows.empty()) keptRows.push_back (60);
             }
@@ -378,8 +463,155 @@ namespace tonkori::midiedit
         {
             auto& t = edit.getTransport();
             const auto pos = t.isPlaying() && drawnPlayhead >= 0.0 ? te::TimePosition::fromSeconds (drawnPlayhead) : t.getPosition();
-            return edit.tempoSequence.toBeats (pos).inBeats();
+            return shownBeat (edit.tempoSequence.toBeats (pos).inBeats());
         }
+        /** A beat of the session as the editor shows it: in a clip that repeats, in its first time round. */
+        double shownBeat (double beat) const
+        {
+            if (auto l = mt::loopOf (*clip))
+                if (const double base = editBeatOf (l->getStart()); beat >= base + l->getLength() && clipBeats().contains (beat)) return base + std::fmod (beat - base, l->getLength());
+            return beat;
+        }
+        /** The clip's own key and scale; a clip that has none yet begins with the last one chosen in the session. */
+        void readScale()
+        {
+            const auto& from = clipState.hasProperty (scaleProp) ? clipState : edit.state;
+            scale.root = juce::jlimit (0, 11, (int) from.getProperty (keyProp, 0));
+            scale.type = juce::jlimit (0, notes::Scale::types().size() - 1, (int) from.getProperty (scaleProp, 0));
+        }
+        void setScale (int root, int type)
+        {
+            if (root == scale.root && type == scale.type && clipState.hasProperty (scaleProp)) return;
+            begin ("Scale");
+            for (auto v : { clipState, edit.state }) { v.setProperty (keyProp, root, um()); v.setProperty (scaleProp, type, um()); }
+            readScale();
+            changed();
+        }
+        static inline const juce::Identifier keyProp { "tkKey" }, scaleProp { "tkScale" };
+
+        /** How the rows are named: C# and the rest as they are, by the key, all sharps, all flats, both, or MIDI numbers. */
+        enum class Names { asKey, sharps, flats, both, numbers };
+        static inline Names names = Names::sharps;
+        juce::String nameOf (int pitch) const
+        {
+            if (names == Names::numbers) return juce::String (pitch);
+            const int pc = pitch % 12;
+            using Sp = chords::Spelling;
+            const bool minor = scale.type == 2 || scale.type == 3 || scale.type == 4 || scale.type == 5 || scale.type == 6 || scale.type == 9 || scale.type == 11 || scale.type == 12;
+            const auto sharp = chords::pitchClassName (pc, Sp::sharps), flat = chords::pitchClassName (pc, Sp::flats);
+            const auto octave = juce::String (pitch / 12 - 1);
+            if (names == Names::both && sharp != flat) return sharp + "/" + flat + octave;
+            const auto how = names == Names::flats ? Sp::flats : names == Names::asKey ? (scale.type == 0 ? Sp::common : chords::spellingForKey (scale.root, minor)) : Sp::sharps;
+            return chords::pitchClassName (pc, how) + octave;
+        }
+
+        //==============================================================================
+        // the clip itself: its edges, the part that repeats, its time
+
+        /** The loop set (content beats). The notes stay where they are seen: the view moves with the content. */
+        void placeLoop (juce::Range<double> content)
+        {
+            const double was = contentStart();
+            mt::setLoop (*clip, content);
+            viewStart += contentStart() - was;
+            changed();
+        }
+        void toggleLoop()
+        {
+            begin (clip->isLooping() ? "Clip loop off" : "Clip loop on");
+            const double was = contentStart();
+            if (clip->isLooping()) mt::loopOff (*clip); else mt::setLoop (*clip, mt::heard (*clip));
+            viewStart += contentStart() - was;
+            changed();
+        }
+        void doubleLoop()
+        {
+            const auto l = mt::loopOf (*clip);
+            if (! l) return;
+            begin ("Double the loop");
+            mt::duplicateTime (*clip, *l);
+            changed();
+        }
+        /** The clip's start or end put at an edit beat; its notes stay where they sound. */
+        void placeEdge (bool start, double editBeat)
+        {
+            const auto cb = clipBeats();
+            auto time = [this] (double b) { return edit.tempoSequence.toTime (te::BeatPosition::fromBeats (b)); };
+            if (start) clip->setStart (time (juce::jlimit (juce::jmax (0.0, clip->isLooping() ? 0.0 : contentStart()), cb.getEnd() - 1.0 / 16.0, editBeat)), true, false);
+            else clip->setEnd (time (juce::jmax (cb.getStart() + 1.0 / 16.0, editBeat)), true);
+            changed();
+        }
+        std::optional<juce::Range<double>> chosenTime() const
+        {
+            if (timeSel) return juce::Range<double> (contentBeatOf (timeSel->getStart()), contentBeatOf (timeSel->getEnd()));
+            return {};
+        }
+        void duplicateTime()
+        {
+            const auto r = chosenTime();
+            if (! r) return;
+            begin ("Duplicate time");
+            mt::duplicateTime (*clip, *r);
+            timeSel = timeSel->movedToStartAt (timeSel->getEnd());          // the copy, to do it again
+            changed();
+        }
+        void deleteTime()
+        {
+            const auto r = chosenTime();
+            if (! r) return;
+            begin ("Delete time");
+            const double at = timeSel->getStart();
+            mt::deleteTime (*clip, *r);
+            timeSel.reset();
+            cursorTo (at);
+            changed();
+        }
+        /** Empty time: as long as the time selected, at its start; else a bar at the cursor. */
+        void insertTime()
+        {
+            const auto r = chosenTime();
+            begin ("Insert time");
+            if (r) mt::insertTime (*clip, r->getStart(), r->getLength());
+            else mt::insertTime (*clip, contentBeatOf (snapEditBeat (cursorBeat())), barBeats());
+            changed();
+        }
+        /** Only the time selected is kept, or, with none, what is heard. */
+        void crop()
+        {
+            begin ("Crop clip");
+            const double was = contentStart();
+            mt::crop (*clip, chosenTime().value_or (mt::heard (*clip)));
+            viewStart += contentStart() - was;
+            timeSel.reset();
+            changed();
+        }
+
+        /** When none of the selected notes is in view, the view goes to them. */
+        void showSelection()
+        {
+            const auto sel = selectionAll();
+            if (sel.empty() || viewHeight < rowH || viewWidth < 1.0f) return;
+            const int top = topIndex(), high = (int) (viewHeight / rowH);
+            const double to = viewStart + viewWidth / pxPerBeat;
+            bool rowsIn = false, timeIn = false;
+            int highest = 0;
+            double first = 1.0e12;
+            for (auto* n : sel)
+            {
+                const int i = rowIndexOf (n->getNoteNumber());
+                const double b = beatOf (*n);
+                rowsIn = rowsIn || (i >= top && i < top + high);
+                timeIn = timeIn || (b < to && b + mt::length (n) > viewStart);
+                highest = juce::jmax (highest, n->getNoteNumber()); first = juce::jmin (first, b);
+            }
+            if (rowsIn && timeIn) return;
+            if (! rowsIn) topPitch = juce::jlimit (0, 127, highest + 3);
+            if (! timeIn) viewStart = first - 0.5;
+            changed();
+        }
+
+        /** What is heard of the content, in edit beats: the clip from its start to its end, or the part that repeats. */
+        juce::Range<double> heardBeats() const { const auto h = mt::heard (*clip); return { editBeatOf (h.getStart()), editBeatOf (h.getEnd()) }; }
 
     private:
         struct RowsKey
@@ -411,7 +643,9 @@ namespace tonkori::midiedit
         void valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier& i) override
         {
             if (v.hasType (te::IDs::CONTROL)) redraw.controllers = true;
+            else if (v == clipState && (i == keyProp || i == scaleProp)) { readScale(); redraw.everything = true; }         // (Undo, or another editor)
             else { ++notesVersion; if (! isNoteBasics (v, i)) redraw.everything = true; }
+            if (! others.empty()) redraw.everything = true;             // (the other clips' notes are not compared one by one)
             triggerAsyncUpdate();
         }
         void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree& c) override
@@ -421,6 +655,7 @@ namespace tonkori::midiedit
         }
         void childChanged (const juce::ValueTree& c)
         {
+            if (! others.empty()) redraw.everything = true;
             if (c.hasType (te::IDs::CONTROL)) { redraw.controllers = true; return; }
             ++notesVersion;
             if (! c.hasType (te::IDs::NOTE)) redraw.everything = true;
@@ -451,7 +686,7 @@ namespace tonkori::midiedit
         {
             if (selected.empty() || clip == nullptr) return;
             std::set<te::MidiNote*> keep;
-            for (auto* n : seq().getNotes()) if (selected.count (n)) keep.insert (n);
+            for (auto* c : edited()) for (auto* n : c->getSequence().getNotes()) if (selected.count (n)) keep.insert (n);
             selected.swap (keep);
         }
     };
@@ -469,7 +704,7 @@ namespace tonkori::midiedit
     struct Place
     {
         Place (EditorState& st, te::MidiClip& c)
-            : s (st), left (s.edit.tempoSequence.toBeats (c.getPosition().getStartOfSource()).inBeats() - s.viewStart), top (s.topIndex()) {}
+            : s (st), left (mt::contentStart (c) - s.viewStart), top (s.topIndex()) {}
         explicit Place (EditorState& st) : Place (st, *st.clip) {}
 
         float x (double contentBeat) const { return (float) ((contentBeat + left) * s.pxPerBeat); }
@@ -784,13 +1019,14 @@ namespace tonkori::midiedit
         class Names
         {
         public:
-            void draw (juce::Graphics& g, int pitch, juce::Rectangle<float> area, float height)
+            void draw (juce::Graphics& g, const EditorState& s, int pitch, juce::Rectangle<float> area, float height)
             {
-                if (height != size) { size = height; type = font (height); for (auto& n : names) n = {}; }
+                const int how = (int) EditorState::names * 1000 + s.scale.root * 50 + s.scale.type;
+                if (height != size || how != spelt) { size = height; spelt = how; type = font (height); for (auto& n : names) n = {}; }
                 auto& n = names[(size_t) juce::jlimit (0, 127, pitch)];
                 if (n.width < 0.0f)
                 {
-                    n.glyphs.addLineOfText (type, notes::noteName (pitch), 0.0f, 0.0f);
+                    n.glyphs.addLineOfText (type, s.nameOf (pitch), 0.0f, 0.0f);
                     const auto box = n.glyphs.getBoundingBox (0, -1, true);
                     n.width = box.getRight();
                     n.middle = box.getCentreY();
@@ -803,6 +1039,7 @@ namespace tonkori::midiedit
             struct Name { juce::GlyphArrangement glyphs; float width = -1.0f, middle = 0.0f; };
             std::array<Name, 128> names;
             float size = 0.0f;
+            int spelt = -1;
             juce::Font type { juce::FontOptions() };
         };
     }
@@ -866,6 +1103,7 @@ namespace tonkori::midiedit
                         g.drawVerticalLine ((int) geo.xOf (b + k), (float) getHeight() - 7, (float) getHeight());
                     }
             }
+            paintClip (g);
             const float ph = geo.xOf (s.playheadEditBeat());
             g.setColour (colours::playhead);
             g.fillRect (ph - 0.5f, 0.0f, 1.5f, (float) getHeight());
@@ -913,12 +1151,61 @@ namespace tonkori::midiedit
                         g.fillRect (std::floor (geo.xOf (b + k)), H - 6.0f, 1.0f, 5.0f);
                     }
             }
+            paintClip (g);
             const float ph = geo.xOf (s.playheadEditBeat());
             relief::glow (g, { ph - 0.5f, 0.0f, 1.5f, H }, 0.0f, colours::playhead, 1.5f);
             g.setColour (colours::playhead);
             g.fillRect (ph - 0.5f, 0.0f, 1.5f, H);
             g.setColour (relief::shade (0.95f));
             g.fillRect (0.0f, H - 1.0f, W, 1.0f);
+        }
+
+        /** The clip's start and end, and the part that repeats: along the ruler's foot. */
+        void paintClip (juce::Graphics& g)
+        {
+            Geometry geo { s };
+            const float H = (float) getHeight();
+            const auto cb = s.clipBeats();
+            auto edge = [&] (double beat, bool start, bool lit)
+            {
+                const float x = geo.xOf (beat);
+                juce::Path p;                                               // a small flag that opens into the clip
+                p.addTriangle (x, H - 9.0f, x + (start ? 7.0f : -7.0f), H - 5.0f, x, H - 1.0f);
+                g.setColour (lit ? colours::text : colours::textDim);
+                g.fillPath (p);
+                g.fillRect (x - 0.75f, H - 11.0f, 1.5f, 10.0f);
+            };
+            const auto loop = mt::loopOf (*s.clip);
+            edge (cb.getStart(), true, s.picked == EditorState::Held::start);
+            if (! loop || cb.getEnd() > s.editBeatOf (loop->getEnd()) + 1.0e-6 || cb.getEnd() < s.editBeatOf (loop->getEnd()) - 1.0e-6) edge (cb.getEnd(), false, s.picked == EditorState::Held::end);
+            if (loop)
+            {
+                const float x0 = geo.xOf (s.editBeatOf (loop->getStart())), x1 = geo.xOf (s.editBeatOf (loop->getEnd()));
+                g.setColour (s.picked == EditorState::Held::loop ? colours::text : colours::accent);
+                g.fillRoundedRectangle (x0, braceTop, x1 - x0, 4.0f, 1.5f);
+                g.fillRect (x0, braceTop, 2.0f, H - braceTop - 1.0f);
+                g.fillRect (x1 - 2.0f, braceTop, 2.0f, H - braceTop - 1.0f);
+            }
+        }
+        static constexpr float braceTop = 11.0f;
+
+        /** What of the clip is under the mouse: an edge of it, or its loop (whole, or one end of it). */
+        struct Part { EditorState::Held what = EditorState::Held::none; int side = 0; };
+        Part partAt (juce::Point<float> p)
+        {
+            if (p.y < braceTop - 1.0f) return {};
+            Geometry geo { s };
+            if (auto loop = mt::loopOf (*s.clip))
+            {
+                const float x0 = geo.xOf (s.editBeatOf (loop->getStart())), x1 = geo.xOf (s.editBeatOf (loop->getEnd()));
+                if (std::abs (p.x - x0) < 5.0f) return { EditorState::Held::loop, -1 };
+                if (std::abs (p.x - x1) < 5.0f) return { EditorState::Held::loop, 1 };
+                if (p.x > x0 && p.x < x1 && p.y < braceTop + 6.0f) return { EditorState::Held::loop, 0 };
+            }
+            const auto cb = s.clipBeats();
+            if (std::abs (p.x - geo.xOf (cb.getStart()) - 2.0f) < 6.0f) return { EditorState::Held::start, -1 };
+            if (std::abs (p.x - geo.xOf (cb.getEnd()) + 2.0f) < 6.0f) return { EditorState::Held::end, 1 };
+            return {};
         }
 
         void refresh()    { if (differs (shownSpan, stretchSpan())) repaint(); }
@@ -929,6 +1216,8 @@ namespace tonkori::midiedit
         std::optional<juce::Range<double>> stretchSpan()
         {
             auto sel = s.selection();
+            // (time selected, with notes in it and none chosen: the markers stand at its ends)
+            if (sel.empty() && s.timeSel) for (auto* n : s.seq().getNotes()) if (const double b = s.beatOf (*n); b >= s.timeSel->getStart() - 1.0e-9 && b < s.timeSel->getEnd() - 1.0e-9) return s.timeSel;
             if (sel.size() < 2) return {};
             const auto sp = mt::span (sel);
             if (sp.getLength() <= 1.0e-6) return {};
@@ -964,15 +1253,35 @@ namespace tonkori::midiedit
             {
                 if (std::abs (geo.xOf (sp->getStart()) - (float) e.x) < 7.0f) stretching = -1;
                 else if (std::abs (geo.xOf (sp->getEnd()) - (float) e.x) < 7.0f) stretching = 1;
+                else if (e.mods.isAltDown() && geo.beatAt ((float) e.x) > sp->getStart() && geo.beatAt ((float) e.x) < sp->getEnd()) { stretching = 2; stretchAt = geo.beatAt ((float) e.x); }
                 if (stretching != 0)
                 {
                     s.begin ("Stretch notes");
                     stretchFrom = *sp;
                     original.clear();
-                    for (auto* n : s.selection()) original[n] = { mt::start (n), mt::length (n) };
+                    auto sel = s.selection();
+                    timeStretched = sel.empty();
+                    if (timeStretched)
+                        for (auto* n : s.seq().getNotes()) if (const double b = s.beatOf (*n); b >= sp->getStart() - 1.0e-9 && b < sp->getEnd() - 1.0e-9) sel.push_back (n);
+                    for (auto* n : sel) { original[n] = { mt::start (n), mt::length (n) }; s.selected.insert (n); }
                     return;
                 }
             }
+            part = partAt (e.position);
+            if (part.what != EditorState::Held::none)
+            {
+                // the clip's edge, or its loop, in the hand; let go, the arrow keys have it
+                s.picked = part.what;
+                s.clearSelection();
+                s.begin (part.what == EditorState::Held::loop ? "Clip loop" : part.what == EditorState::Held::start ? "Clip start" : "Clip end");
+                partLoop = mt::loopOf (*s.clip).value_or (juce::Range<double>());
+                partFrom = geo.beatAt ((float) e.x);
+                partEdges = s.clipBeats();
+                viewFrom = s.viewStart;
+                s.changed();
+                return;
+            }
+            if (s.picked != EditorState::Held::none) { s.picked = EditorState::Held::none; repaint(); }
             // as the arrangement's ruler: a click puts the cursor there (playing, it plays on from there) as the button goes up;
             // across moves the view, up and down zooms, with Shift it selects time
             pressed = true;
@@ -996,22 +1305,39 @@ namespace tonkori::midiedit
                 // the dragged marker follows the mouse (on the grid unless Cmd is held); the other stays
                 double to = Geometry { s }.beatAt ((float) e.x);
                 if (s.snap && ! e.mods.isCommandDown()) to = s.snapEditBeat (to);
+                if (stretching == 2)
+                {
+                    // between the ends: what is before the hand is stretched as what is after it is pressed together, or the other way
+                    const double a = stretchFrom.getStart(), b = stretchFrom.getEnd(), least = s.grid() * 0.25;
+                    to = juce::jlimit (a + least, b - least, to);
+                    auto place = [&] (double x) { return x <= stretchAt ? a + (x - a) * (to - a) / (stretchAt - a) : b - (b - x) * (b - to) / (b - stretchAt); };
+                    for (auto& [n, o] : original)
+                    {
+                        if (! s.isSelected (n)) continue;
+                        const double from = place (s.editBeatOf (o.first)), end = place (juce::jmin (b, s.editBeatOf (o.first + o.second)));
+                        mt::set (*s.clip, n, s.contentBeatOf (from), juce::jmax (1.0e-3, end - from));
+                    }
+                    s.dragStep(); s.notesChanged(); s.showNow();
+                    return;
+                }
                 const double fixed = stretching < 0 ? stretchFrom.getEnd() : stretchFrom.getStart();
                 const double moved = stretching < 0 ? stretchFrom.getStart() : stretchFrom.getEnd();
                 if (std::abs (to - fixed) < s.grid() * 0.25) return;
                 const double k = (to - fixed) / (moved - fixed);
-                if (k <= 0) return;
+                // past the other end the notes lie the other way round: back to front
                 for (auto& [n, o] : original)
                 {
                     if (! s.isSelected (n)) continue;
-                    const double eb = s.editBeatOf (o.first);
-                    mt::set (*s.clip, n, s.contentBeatOf (fixed + (eb - fixed) * k), juce::jmax (1.0e-3, o.second * k));
+                    const double eb = s.editBeatOf (k < 0 ? o.first + o.second : o.first);
+                    mt::set (*s.clip, n, juce::jmax (mt::earliest (*s.clip), s.contentBeatOf (fixed + (eb - fixed) * k)), juce::jmax (1.0e-3, o.second * std::abs (k)));
                 }
+                if (timeStretched) s.timeSel = juce::Range<double>::between (fixed, to);
                 s.dragStep();
                 s.notesChanged();
                 s.showNow();
                 return;
             }
+            if (part.what != EditorState::Held::none) { dragPart (e); return; }
             if (selecting) { selectTo (Geometry { s }.beatAt ((float) e.x)); return; }
             const int dx = std::abs (e.getDistanceFromDragStartX()), dy = std::abs (e.getDistanceFromDragStartY());
             if (! zooming && ! scrolling) { if (dy > 3 && dy >= dx) zooming = true; else if (dx > 3) scrolling = true; else return; }
@@ -1028,8 +1354,27 @@ namespace tonkori::midiedit
             s.changed();
         }
 
+        void dragPart (const juce::MouseEvent& e)
+        {
+            // measured against the view as it was: a loop's start moves the content under the lines, and the view goes with it
+            const double by = viewFrom + e.x / s.pxPerBeat - partFrom;
+            const bool free = ! s.snap || e.mods.isCommandDown();
+            auto on = [&] (double contentOrEdit) { return free ? contentOrEdit : std::round (contentOrEdit / s.grid()) * s.grid(); };
+            if (part.what == EditorState::Held::loop)
+            {
+                double a = partLoop.getStart(), b = partLoop.getEnd();
+                if (part.side == 0) { const double to = juce::jmax (0.0, on (a + by)); b += to - a; a = to; }
+                else if (part.side < 0) a = juce::jlimit (0.0, b - 1.0 / 16.0, on (a + by));
+                else b = juce::jmax (a + 1.0 / 16.0, on (b + by));
+                s.placeLoop ({ a, b });
+            }
+            else s.placeEdge (part.what == EditorState::Held::start, on ((part.what == EditorState::Held::start ? partEdges.getStart() : partEdges.getEnd()) + by));
+            s.dragStep();
+        }
+
         void mouseUp (const juce::MouseEvent&) override
         {
+            if (std::exchange (part, {}).what != EditorState::Held::none) { s.dragEnd(); s.changed(); return; }
             if (std::exchange (pressed, false) && stretching == 0 && ! selecting)
             {
                 s.goTo (s.edit.tempoSequence.toTime (te::BeatPosition::fromBeats (juce::jmax (0.0, s.snapEditBeat (anchor)))));
@@ -1037,6 +1382,7 @@ namespace tonkori::midiedit
             }
             else if (selecting && s.timeSel) s.cursorTo (s.timeSel->getStart());
             selecting = scrolling = false;
+            if (stretching != 0 && std::exchange (timeStretched, false)) { s.selected.clear(); s.changed(); }          // (the time is what was selected)
             stretching = 0; original.clear(); s.dragEnd();
         }
 
@@ -1060,6 +1406,20 @@ namespace tonkori::midiedit
                 tc.looping = true;
                 s.changed();
             };
+            const auto clipLoop = mt::loopOf (*s.clip);
+            m.addItem ("Repeat this clip", true, clipLoop.has_value(), [this] { s.toggleLoop(); });
+            m.addItem ("Repeat the time selection of it", s.timeSel.has_value(), false, [this]
+            {
+                if (s.timeSel) { s.begin ("Clip loop"); s.placeLoop ({ s.contentBeatOf (s.timeSel->getStart()), s.contentBeatOf (s.timeSel->getEnd()) }); s.timeSel.reset(); s.changed(); }
+            });
+            m.addItem ("Double its loop, with the notes", clipLoop.has_value(), false, [this] { s.doubleLoop(); });
+            m.addSeparator();
+            m.addItem ("Duplicate the time  (Shift+Cmd+D)", s.timeSel.has_value(), false, [this] { s.duplicateTime(); });
+            m.addItem ("Delete the time  (Shift+Cmd+Delete)", s.timeSel.has_value(), false, [this] { s.deleteTime(); });
+            m.addItem ("Insert empty time  (Cmd+I)", [this] { s.insertTime(); });
+            m.addItem ("Crop the clip  (Shift+Cmd+J)", [this] { s.crop(); });
+            m.addSeparator();
+            m.addSectionHeader ("The session's loop");
             m.addItem ("Loop this bar", [loop, barStart, bar] { loop (barStart, barStart + bar); });
             m.addItem ("Loop the clip", [this, loop] { loop (s.clipBeats().getStart(), s.clipBeats().getEnd()); });
             m.addItem ("Loop the time selection", s.timeSel.has_value(), false, [this, loop] { if (s.timeSel) loop (s.timeSel->getStart(), s.timeSel->getEnd()); });
@@ -1078,19 +1438,32 @@ namespace tonkori::midiedit
                 Geometry geo { s };
                 onMarker = std::abs (geo.xOf (sp->getStart()) - (float) e.x) < 7.0f || std::abs (geo.xOf (sp->getEnd()) - (float) e.x) < 7.0f;
             }
+            const auto over = onMarker ? Part() : partAt (e.position);
+            if (over.what != EditorState::Held::none)
+            {
+                setMouseCursor (over.what == EditorState::Held::loop && over.side == 0 ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::LeftRightResizeCursor);
+                setTooltip (over.what == EditorState::Held::loop ? "The part of the clip that repeats. Drag it, or one end of it. Clicked, the arrows move it: left and right by the grid, up and down by its length; with Cmd, longer, shorter, double, half"
+                                                                 : juce::String ("The clip's ") + (over.what == EditorState::Held::start ? "start" : "end") + " in the arrangement. Drag it; clicked, the left and right arrows move it by the grid");
+                return;
+            }
             setMouseCursor (onMarker ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
-            setTooltip (onMarker ? "Drag to stretch the selected notes in time" : "Click: put the cursor here. Drag across: move the view; up / down: zoom. Shift-drag: select time. Double-click: the selection, or the whole clip.");
+            setTooltip (onMarker ? "Drag to stretch the selected notes in time; past the other marker they play back to front. Between the two, with Opt: one side longer, the other shorter" : "Click: put the cursor here. Drag across: move the view; up / down: zoom. Shift-drag: select time. Double-click: the selection, or the whole clip.");
         }
 
         void mouseDoubleClick (const juce::MouseEvent&) override { pressed = false; s.keepZoom(); if (s.selected.empty() && ! s.timeSel) s.fitTime(); else s.zoomToSelection(); }
 
     private:
+        Part part;
+        juce::Range<double> partLoop, partEdges;
+        double partFrom = 0, viewFrom = 0;
         bool pressed = false, scrolling = false, selecting = false;
         std::optional<juce::Range<double>> shownSpan;
         EditorState& s;
         double anchor = 0, startPx = 90;
         bool zooming = false;
-        int stretching = 0;
+        int stretching = 0;                             // -1 its start, 1 its end, 2 a place between them
+        double stretchAt = 0;
+        bool timeStretched = false;
         juce::Range<double> stretchFrom;
         std::map<te::MidiNote*, std::pair<double, double>> original;
     };
@@ -1125,12 +1498,7 @@ namespace tonkori::midiedit
                 {
                     const double editBeat = s.edit.tempoSequence.toBeats (te::TimePosition::fromSeconds (t)).inBeats();
                     double beat = editBeat - s.contentStart();
-                    if (s.clip->isLooping())
-                    {
-                        const double loopStart = s.clip->getLoopStartBeats().inBeats(), loopLen = s.clip->getLoopLengthBeats().inBeats();
-                        const double fromClipStart = editBeat - s.edit.tempoSequence.toBeats (pos.getStart()).inBeats() + s.clip->getOffsetInBeats().inBeats();
-                        if (loopLen > 0.0) beat = loopStart + std::fmod (juce::jmax (0.0, fromClipStart), loopLen);
-                    }
+                    if (auto l = mt::loopOf (*s.clip); l && l->getLength() > 0.0) beat = l->getStart() + std::fmod (juce::jmax (0.0, beat - l->getStart()), l->getLength());
                     snd = tonkori::ui::motion::soundingAt (s.seq(), beat);
                 }
             }
@@ -1167,7 +1535,7 @@ namespace tonkori::midiedit
                 if (rh < 9.0f) return;
                 g.setColour (ink);
                 g.setFont (font (juce::jmin (11.0f, rh - 1.0f)));
-                g.drawText (notes::noteName (p), juce::Rectangle<float> (2.0f, y, W - 10.0f, rh), juce::Justification::centredRight);
+                g.drawText (s.nameOf (p), juce::Rectangle<float> (2.0f, y, W - 10.0f, rh), juce::Justification::centredRight);
             };
             for (int i = first; i < (int) rows.size(); ++i)
             {
@@ -1240,7 +1608,7 @@ namespace tonkori::midiedit
                 {
                     g.setColour (black ? juce::Colours::white : juce::Colour (0xff22252b));
                     g.setFont (font (juce::jmin (11.0f, s.rowH - 1.0f)));
-                    g.drawText (notes::noteName (p), juce::Rectangle<float> (2, y, (float) getWidth() - 8, s.rowH), juce::Justification::centredRight);
+                    g.drawText (s.nameOf (p), juce::Rectangle<float> (2, y, (float) getWidth() - 8, s.rowH), juce::Justification::centredRight);
                 }
             }
             paintPressedKeys (g, rows, first, (float) getWidth() - 1.0f, (float) getHeight(), s.rowH, std::round (((float) getWidth() - 1.0f) * 0.60f));
@@ -1283,8 +1651,8 @@ namespace tonkori::midiedit
         /** Right-click a key: its notes selected (this octave, or every octave), heard, the rows fitted. */
         void showMenu (int pitch)
         {
-            const auto name = notes::noteName (pitch);
-            const auto pc = notes::noteName (pitch).trimCharactersAtEnd ("-0123456789");
+            const auto name = s.nameOf (pitch);
+            const auto pc = EditorState::names == EditorState::Names::numbers ? notes::noteName (pitch).trimCharactersAtEnd ("-0123456789") : name.trimCharactersAtEnd ("-0123456789");
             juce::PopupMenu m;
             m.addSectionHeader (name);
             m.addItem ("Select every " + name, [this, pitch]
@@ -1304,6 +1672,11 @@ namespace tonkori::midiedit
             m.addItem ("Fit the rows to the notes  (double-click)", [this] { s.fitPitches(); s.changed(); });
             m.addItem ("Shade the scale's rows  (K)", true, s.highlightScale, [this] { s.highlightScale = ! s.highlightScale; s.changed(); });
             m.addItem ("Only the scale's rows (Fold to Scale)", s.scale.type != 0, s.foldToScale, [this] { s.foldToScale = ! s.foldToScale; s.changed(); });
+            juce::PopupMenu spelt;
+            using N = EditorState::Names;
+            for (auto [n, text] : std::vector<std::pair<N, const char*>> { { N::sharps, "Sharps" }, { N::flats, "Flats" }, { N::asKey, "By the key" }, { N::both, "Both" }, { N::numbers, "MIDI note numbers" } })
+                spelt.addItem (text, true, EditorState::names == n, [this, n = n] { EditorState::names = n; s.changed(); });
+            m.addSubMenu ("Note names", spelt);
             tonkori::ui::showMenu ("midi.keys", m, juce::PopupMenu::Options().withTargetComponent (this).withMousePosition());
         }
 
@@ -1427,7 +1800,7 @@ namespace tonkori::midiedit
             return r[(size_t) juce::jlimit (0, (int) r.size() - 1, i)];
         }
 
-        juce::Rectangle<float> noteRect (te::MidiNote* n) { return Place (s).rect (*n); }
+        juce::Rectangle<float> noteRect (te::MidiNote* n) { return Place (s, s.clipOf (*n)).rect (*n); }
 
         /** Redraws what differs from what is shown: notes, the marquee, the time selection. */
         void refresh()
@@ -1473,8 +1846,8 @@ namespace tonkori::midiedit
                 g.setColour (k == 0 ? colours::lineStrong : colours::line.withAlpha (0.5f));
                 g.drawHorizontalLine ((int) (y + s.rowH), 0.0f, (float) getWidth());
             }
-            // outside the clip: dimmed
-            const auto cb = s.clipBeats();
+            // what is not heard (outside the clip, or outside the part that repeats): dimmed
+            const auto cb = s.heardBeats();
             g.setColour (juce::Colours::black.withAlpha (colours::lightTheme ? 0.08f : 0.25f));
             g.fillRect (juce::Rectangle<float> (0, 0, juce::jmax (0.0f, geo.xOf (cb.getStart())), (float) getHeight()));
             g.fillRect (juce::Rectangle<float> (geo.xOf (cb.getEnd()), 0, (float) getWidth(), (float) getHeight()));
@@ -1530,9 +1903,12 @@ namespace tonkori::midiedit
                     const auto r = place.rect (*n);
                     if (r.getX() > near.getRight()) break;
                     if (! r.intersects (near)) continue;
-                    const auto c = noteColour (n->getVelocity(), co.colour, false).withMultipliedAlpha (s.focus ? 0.25f : 0.8f);
+                    const bool chosen = ! s.focus && s.isSelected (n);
+                    // with Focus on they are grey; under the mouse they show whose they are
+                    const auto c = s.focus && s.hoverClip != o.get() ? colours::textFaint.withAlpha (0.4f) : noteColour (n->getVelocity(), co.colour, chosen).withMultipliedAlpha (chosen ? 1.0f : 0.8f);
                     g.setColour (c);
                     g.fillRoundedRectangle (r.reduced (0.5f, 1.0f), 2.0f);
+                    if (chosen) { g.setColour (colours::text); g.drawRoundedRectangle (r.reduced (1.0f, 1.5f), 2.0f, 1.2f); }
                 }
             }
             // notes
@@ -1657,7 +2033,7 @@ namespace tonkori::midiedit
                     g.reduceClipRegion (juce::Rectangle<float>::leftTopRightBottom (r.getX() - 1.0f, r.getY(), free, r.getBottom()).toNearestInt());
                 }
                 g.setColour (colours::onFill (c));
-                names.draw (g, n.getNoteNumber(), r.reduced (3, 0), juce::jmin (10.5f, s.rowH - 3.0f));
+                names.draw (g, s, n.getNoteNumber(), r.reduced (3, 0), juce::jmin (10.5f, s.rowH - 3.0f));
             }
         }
 
@@ -1665,6 +2041,7 @@ namespace tonkori::midiedit
         void mouseMove (const juce::MouseEvent& e) override
         {
             auto* n = noteAt (e.position);
+            if (s.focus && ! s.others.empty()) if (auto* o = n == nullptr ? otherClipAt (e.position) : nullptr; o != s.hoverClip) { s.hoverClip = o; repaint(); }
             if (const int g = n != nullptr ? notevar::groupOf (*n) : 0; g != s.hoverGroup) { s.hoverGroup = g; repaint(); }      // the whole group is lit
             if (s.tool == Tool::draw)       setMouseCursor (juce::MouseCursor::CrosshairCursor);
             else if (s.tool == Tool::erase) setMouseCursor (juce::MouseCursor::PointingHandCursor);
@@ -1723,11 +2100,13 @@ namespace tonkori::midiedit
             if (n == nullptr && ! s.focus)
                 if (auto* other = otherClipAt (e.position))
                 {
-                    s.setForeground (*other);          // its notes are now the ones edited
-                    n = noteAt (e.position);
+                    // a note of another clip: one of those selected is taken with the rest, Shift adds it; else its clip comes to
+                    // the front
+                    n = otherNoteAt (e.position);
+                    if (n == nullptr || (! s.isSelected (n) && ! e.mods.isShiftDown())) { s.setForeground (*other); n = noteAt (e.position); }
                 }
 
-            if (s.tool == Tool::erase) { if (n) { s.begin ("Erase note"); s.seq().removeNote (*n, s.um()); } drag.mode = Mode::erase; return; }
+            if (s.tool == Tool::erase) { if (n) { s.begin ("Erase note"); s.removeNote (*n); } drag.mode = Mode::erase; return; }
             if (s.tool == Tool::split)
             {
                 // a click splits the note there; a drag inside a note moves the place; a line drawn across splits every note it
@@ -1742,7 +2121,7 @@ namespace tonkori::midiedit
             if (s.tool == Tool::draw)
             {
                 // a press on a note takes it away, and the drag goes on taking; on nothing it draws, a note for each step of the grid
-                if (n != nullptr) { s.begin ("Erase note"); s.seq().removeNote (*n, s.um()); drag.mode = Mode::erase; return; }
+                if (n != nullptr) { s.begin ("Erase note"); s.removeNote (*n); drag.mode = Mode::erase; return; }
                 s.begin ("Draw notes");
                 drag.mode = Mode::run;
                 drawRun (drag.downBeat, drag.downPitch, EditorState::pitchLock != e.mods.isAltDown());
@@ -1766,7 +2145,7 @@ namespace tonkori::midiedit
                 s.begin ("Velocity");
                 drag.mode = Mode::velocity;
                 drag.anchor = n;
-                for (auto* x : s.selection()) drag.velocities[x] = x->getVelocity();
+                for (auto* x : s.selectionAll()) drag.velocities[x] = x->getVelocity();
                 return;
             }
             // a note: select, then move / resize / duplicate
@@ -1783,17 +2162,20 @@ namespace tonkori::midiedit
                 // Opt-drag: duplicate, then move the copies
                 s.begin ("Duplicate notes");
                 std::set<te::MidiNote*> copies;
-                for (auto* x : s.selection())
-                    if (auto* c = tonkori::mpe::copyNote (s.seq(), *x, x->getStartBeat(), s.um()))
+                for (auto* x : s.selectionAll())
+                    if (auto* c = tonkori::mpe::copyNote (s.clipOf (*x).getSequence(), *x, x->getStartBeat(), s.um()))
+                    {
                         copies.insert (c);
+                        if (x == n) drag.anchor = c;
+                    }
                 // keep moving the originals' positions via the copies: swap roles
                 s.selected = copies;
-                for (auto* c : copies) if (c->getNoteNumber() == n->getNoteNumber() && std::abs (mt::start (c) - mt::start (n)) < 1e-9) drag.anchor = c;
                 drag.copiedAtPress = true;
             }
             else s.begin (drag.mode == Mode::move ? "Move notes" : "Resize notes");
-            if (drag.mode == Mode::move) pull.begin (s.editBeatOf (drag.anchorStart), s.grid()); else pull.begin (0.0, s.grid());
-            for (auto* x : s.selection()) drag.original[x] = { mt::start (x), mt::length (x), x->getNoteNumber() };
+            if (drag.mode == Mode::move) pull.begin (s.beatOf (*n), s.grid()); else pull.begin (0.0, s.grid());
+            drag.anchorBeat = s.beatOf (*n);
+            for (auto* x : s.selectionAll()) drag.original[x] = { mt::start (x), mt::length (x), x->getNoteNumber(), mt::earliest (s.clipOf (*x)) };
             s.audition (n->getNoteNumber(), n->getVelocity());
         }
 
@@ -1837,14 +2219,17 @@ namespace tonkori::midiedit
                     }
                     std::set<te::MidiNote*> sel;
                     if (e.mods.isShiftDown()) sel = s.selected;
-                    const Place place (s);
-                    for (auto* n : s.seq().getNotes()) if (place.rect (*n).intersects (marquee)) sel.insert (n);
+                    for (auto* c : s.edited())
+                    {
+                        const Place place (s, *c);
+                        for (auto* n : c->getSequence().getNotes()) if (place.rect (*n).intersects (marquee)) sel.insert (n);
+                    }
                     s.selected.swap (sel);
                     s.notesChanged();
                     break;
                 }
                 case Mode::erase:
-                    if (auto* n = noteAt (e.position)) { s.dragStep(); s.seq().removeNote (*n, s.um()); }
+                    { auto* n = noteAt (e.position); if (n == nullptr && ! s.focus) n = otherNoteAt (e.position); if (n != nullptr) { s.dragStep(); s.removeNote (*n); } }
                     break;
                 case Mode::run:
                     drawRun (beat, pitchAt (e.position.y), EditorState::pitchLock != e.mods.isAltDown());
@@ -1872,7 +2257,7 @@ namespace tonkori::midiedit
                 case Mode::move:
                 {
                     double dBeat = beat - drag.downBeat;
-                    const double from = s.editBeatOf (drag.anchorStart);
+                    const double from = drag.anchorBeat;
                     // Cmd: free of the grid, or with Snap off, on it. A note that lies off the grid is free as far as the first
                     // line on its way, and on the lines from there
                     const bool free = s.snap == e.mods.isCommandDown();
@@ -1894,7 +2279,7 @@ namespace tonkori::midiedit
                     for (auto& [n, o] : drag.original)
                     {
                         if (! s.isSelected (n)) continue;
-                        mt::set (*s.clip, n, juce::jmax (-s.contentStart(), o.start + (lockTime ? 0.0 : dBeat)), o.length);
+                        mt::set (*s.clip, n, juce::jmax (o.least, o.start + (lockTime ? 0.0 : dBeat)), o.length);
                         n->setNoteNumber (juce::jlimit (0, 127, o.pitch + dPitch), s.um());
                     }
                     if (dPitch != drag.lastPitchShift && drag.anchor) { s.audition (drag.anchor->getNoteNumber(), drag.anchor->getVelocity(), 180); drag.lastPitchShift = dPitch; }
@@ -1908,7 +2293,7 @@ namespace tonkori::midiedit
                     if (free) pull.end(); else d = pull.to (d, s.grid(), s.grid() * s.pxPerBeat).lands;
                     if (drag.anchor != nullptr && e.getDistanceFromDragStart() > 2)
                         if (const auto o = drag.original.find (drag.anchor); o != drag.original.end())
-                            showGrid (s.editBeatOf (o->second.start + (drag.mode == Mode::resizeEnd ? o->second.length : 0.0) + d), free, e.position);
+                            showGrid (drag.anchorBeat + (drag.mode == Mode::resizeEnd ? o->second.length : 0.0) + d, free, e.position);
                     if (drag.sameAsLast (d, 0)) break;
                     s.dragStep();
                     for (auto& [n, o] : drag.original)
@@ -1933,13 +2318,13 @@ namespace tonkori::midiedit
             if (drag.mode == Mode::split) { repaint (splitArea()); splitThem(); }
             // what was put down wins over what lay there at its pitch
             if ((drag.mode == Mode::move || drag.mode == Mode::resizeStart || drag.mode == Mode::resizeEnd) && drag.moved && ! dragLostItsNotes())
-                mt::settleOverlaps (*s.clip, s.selected);
-            else if (drag.mode == Mode::draw && drag.anchor != nullptr && ! dragLostItsNotes()) mt::settleOverlaps (*s.clip, { drag.anchor });
+                settle (s.selected);
+            else if (drag.mode == Mode::draw && drag.anchor != nullptr && ! dragLostItsNotes()) settle ({ drag.anchor });
             else if (drag.mode == Mode::run && ! dragLostItsNotes())
             {
                 std::set<te::MidiNote*> drawn;
                 for (auto& [step, n] : drag.drawn) drawn.insert (n);
-                mt::settleOverlaps (*s.clip, drawn);
+                settle (drawn);
                 s.selected = drawn;
             }
             // a click on nothing puts the cursor there: Play, Paste and Split begin at it
@@ -1958,7 +2343,9 @@ namespace tonkori::midiedit
         void doubleClick (const juce::MouseEvent& e)
         {
             if (s.tool != Tool::select) return;
-            if (auto* n = noteAt (e.position)) { s.begin ("Delete note"); s.seq().removeNote (*n, s.um()); return; }
+            auto* n = noteAt (e.position);
+            if (n == nullptr && ! s.focus) n = otherNoteAt (e.position);
+            if (n != nullptr) { s.begin ("Delete note"); s.removeNote (*n); return; }
             Geometry geo { s };
             drawNote (geo.beatAt (e.position.x), pitchAt (e.position.y));
             drag = {};
@@ -2004,6 +2391,26 @@ namespace tonkori::midiedit
             return nullptr;
         }
 
+        te::MidiNote* otherNoteAt (juce::Point<float> p)
+        {
+            if (auto* o = otherClipAt (p))
+            {
+                const Place place (s, *o);
+                for (auto* n : o->getSequence().getNotes()) if (place.rect (*n).contains (p)) return n;
+            }
+            return nullptr;
+        }
+        /** What was put down wins over what lay there at its pitch, each in its own clip. */
+        void settle (const std::set<te::MidiNote*>& placed)
+        {
+            for (auto* c : s.edited())
+            {
+                std::set<te::MidiNote*> own;
+                for (auto* n : c->getSequence().getNotes()) if (placed.count (n)) own.insert (n);
+                if (! own.empty()) mt::settleOverlaps (*c, own);
+            }
+        }
+
         te::MidiNote* noteAt (juce::Point<float> p)
         {
             auto& ns = s.seq().getNotes();
@@ -2040,11 +2447,11 @@ namespace tonkori::midiedit
         }
 
         enum class Mode { none, marquee, move, resizeStart, resizeEnd, draw, erase, velocity, run, split };
-        struct Orig { double start, length; int pitch; };
+        struct Orig { double start, length; int pitch; double least; };
         struct Drag
         {
             Mode mode = Mode::none;
-            double downBeat = 0, anchorStart = 0;
+            double downBeat = 0, anchorStart = 0, anchorBeat = 0;
             int downPitch = 60, lastPitchShift = 0, removals = 0;
             te::MidiNote* anchor = nullptr;
             std::map<te::MidiNote*, Orig> original;
@@ -2077,7 +2484,7 @@ namespace tonkori::midiedit
                 for (auto& [n, o] : drag.original)
                 {
                     if (! s.isSelected (n)) continue;
-                    if (auto* c = tonkori::mpe::copyNote (s.seq(), *n, te::BeatPosition::fromBeats (o.start), s.um()))
+                    if (auto* c = tonkori::mpe::copyNote (s.clipOf (*n).getSequence(), *n, te::BeatPosition::fromBeats (o.start), s.um()))
                     {
                         mt::set (*s.clip, c, o.start, o.length);
                         c->setNoteNumber (o.pitch, s.um());
@@ -2086,7 +2493,7 @@ namespace tonkori::midiedit
                 }
             else
             {
-                for (auto* n : std::exchange (drag.left, {})) s.seq().removeNote (*n, s.um());
+                for (auto* n : std::exchange (drag.left, {})) s.removeNote (*n);
                 drag.removals = s.removals;
             }
         }
@@ -2105,23 +2512,24 @@ namespace tonkori::midiedit
             for (auto q = from;; q += here > from ? 1 : -1)
             {
                 const int p = locked ? drag.downPitch : here == from ? pitch : juce::roundToInt (juce::jmap ((double) q, (double) from, (double) here, (double) fromPitch, (double) pitch));
-                const double at = s.contentBeatOf ((double) q * g);
+                auto& in = s.clipAt ((double) q * g);                      // (another open clip, where the one in front does not reach)
+                const double at = (double) q * g - mt::contentStart (in);
                 if (auto it = drag.drawn.find (q); it != drag.drawn.end())
                 {
                     if (it->second->getNoteNumber() != p) { it->second->setNoteNumber (p, s.um()); s.audition (p, 100, 160); any = true; }
                 }
-                else if (at >= -s.contentStart())
+                else if (at >= mt::earliest (in))
                 {
                     if (! locked)
-                        for (auto* n : mt::allNotes (*s.clip))
-                            if (n->getNoteNumber() == p && mt::start (n) > at - 1.0e-6 && mt::start (n) < at + g - 1.0e-6) s.seq().removeNote (*n, s.um());
-                    if (auto* n = s.seq().addNote (p, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (g), 100, 0, s.um())) { drag.drawn[q] = n; s.audition (p, 100, 160); any = true; }
+                        for (auto* n : mt::allNotes (in))
+                            if (n->getNoteNumber() == p && mt::start (n) > at - 1.0e-6 && mt::start (n) < at + g - 1.0e-6) in.getSequence().removeNote (*n, s.um());
+                    if (auto* n = in.getSequence().addNote (p, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (g), 100, 0, s.um())) { drag.drawn[q] = n; s.audition (p, 100, 160); any = true; }
                 }
                 if (q == here) break;
             }
             if (locked)
                 for (auto it = drag.drawn.begin(); it != drag.drawn.end();)
-                    if (here >= down ? it->first > here || it->first < down : it->first < here || it->first > down) { s.seq().removeNote (*it->second, s.um()); it = drag.drawn.erase (it); any = true; }
+                    if (here >= down ? it->first > here || it->first < down : it->first < here || it->first > down) { s.removeNote (*it->second); it = drag.drawn.erase (it); any = true; }
                     else ++it;
             drag.lastStep = here; drag.lastPitch = pitch;
             drag.removals = s.removals;                                  // (its own; anyone else's ends the gesture)
@@ -2194,7 +2602,9 @@ namespace tonkori::midiedit
         void drawNote (double editBeat, int pitch)
         {
             s.begin ("Draw note");
-            const double start = s.contentBeatOf (s.snap ? std::floor (editBeat / s.grid() + 1e-9) * s.grid() : editBeat);
+            const double from = s.snap ? std::floor (editBeat / s.grid() + 1e-9) * s.grid() : editBeat;
+            if (auto& in = s.clipAt (from); &in != s.clip.get()) s.setForeground (in);           // (over another open clip it is drawn in that one)
+            const double start = s.contentBeatOf (from);
             const double len = s.tool == Tool::draw ? s.grid() : juce::jmax (s.grid(), s.lastLength);
             if (auto* n = s.seq().addNote (pitch, te::BeatPosition::fromBeats (start), te::BeatDuration::fromBeats (len), 100, 0, s.um()))
             {
@@ -2205,6 +2615,203 @@ namespace tonkori::midiedit
                 s.audition (pitch, 100);
             }
         }
+    };
+
+    //==============================================================================
+    /** The whole clip in a strip, and the part of it in view as a window over it: drag the window to scroll, one of its edges for
+        a wider or narrower view, up and down to zoom. A press outside it brings the view there. */
+    class Overview : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+    {
+    public:
+        explicit Overview (EditorState& st) : s (st) { setTooltip ("The whole clip. Drag the window to scroll, its edges to show more or less, up or down to zoom; double-click for all of it"); }
+        static constexpr int height = 18;
+
+        /** What the strip spans. */
+        juce::Range<double> all() const
+        {
+            auto r = s.heardBeats().getUnionWith (s.clipBeats());
+            for (auto& o : s.others) if (o != nullptr) r = r.getUnionWith ({ mt::clipStartBeat (*o), mt::clipEndBeat (*o) });
+            return r.expanded (0.25);
+        }
+        float xOf (double beat) const { const auto r = all(); return (float) ((beat - r.getStart()) / r.getLength() * getWidth()); }
+        double beatAt (float x) const { const auto r = all(); return r.getStart() + x / (double) juce::jmax (1, getWidth()) * r.getLength(); }
+        juce::Range<double> inView() const { return { s.viewStart, s.viewStart + s.viewWidth / s.pxPerBeat }; }
+
+        void paint (juce::Graphics& g) override
+        {
+            // the notes are drawn once for each change of them, not for each step of the view
+            const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+            if (! picture.isValid() || drawn != wanted() || pictureScale != scale)
+            {
+                if (! picture.isValid() || pictureScale != scale || g.getClipBounds().contains (getLocalBounds())) { draw (scale); drawn = wanted(); pictureScale = scale; }
+                else if (! isTimerRunning()) startTimer (120);              // (only a part is asked for: the rest would keep the old one)
+            }
+            g.drawImage (picture, getLocalBounds().toFloat());
+            const auto v = inView();
+            const float x0 = juce::jlimit (0.0f, (float) getWidth(), xOf (v.getStart())), x1 = juce::jlimit (0.0f, (float) getWidth(), xOf (v.getEnd()));
+            g.setColour (colours::bg.withAlpha (0.55f));
+            g.fillRect (0.0f, 0.0f, x0, (float) getHeight());
+            g.fillRect (x1, 0.0f, (float) getWidth() - x1, (float) getHeight());
+            g.setColour (colours::textDim);
+            g.drawRect (juce::Rectangle<float>::leftTopRightBottom (x0, 0.0f, x1, (float) getHeight()), 1.0f);
+        }
+        /** The view moved: at once. The notes changed: when they have been still for a moment. */
+        void refresh()
+        {
+            if (! isVisible()) return;
+            if (const auto v = inView(); v != shownView) { shownView = v; repaint(); }
+            if (drawn != wanted() && ! isTimerRunning()) startTimer (120);
+        }
+        void refreshAll() { refresh(); }
+
+        void mouseMove (const juce::MouseEvent& e) override { setMouseCursor (edgeAt (e.position.x) != 0 ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::DraggingHandCursor); }
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            s.hand();
+            edge = edgeAt (e.position.x);
+            from = inView();
+            if (edge == 0 && ! from.contains (beatAt (e.position.x))) { s.viewStart = beatAt (e.position.x) - from.getLength() * 0.5; from = inView(); s.changed(); }
+            strip = all();
+        }
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            const double by = e.getDistanceFromDragStartX() / (double) juce::jmax (1, getWidth()) * strip.getLength();
+            auto to = from;
+            if (edge < 0) to.setStart (juce::jmin (from.getEnd() - 0.25, from.getStart() + by));
+            else if (edge > 0) to.setEnd (juce::jmax (from.getStart() + 0.25, from.getEnd() + by));
+            else
+            {
+                const double wide = from.getLength() * std::exp (-e.getDistanceFromDragStartY() * 0.01), mid = (from.getStart() + from.getEnd()) * 0.5 + by;
+                to = { mid - wide * 0.5, mid + wide * 0.5 };
+            }
+            s.pxPerBeat = juce::jlimit (4.0, 2000.0, s.viewWidth / to.getLength());
+            s.viewStart = to.getStart();
+            s.changed();
+        }
+        void mouseDoubleClick (const juce::MouseEvent&) override { s.keepZoom(); s.fitTime(); }
+
+    private:
+        void timerCallback() override { stopTimer(); repaint(); }
+        /** What the picture was made of. */
+        struct Made
+        {
+            int notes = -1, width = 0;
+            juce::Range<double> span;
+            double start = 0;
+            juce::uint32 colour = 0, floor = 0;
+            bool operator!= (const Made& o) const { return notes != o.notes || width != o.width || span != o.span || start != o.start || colour != o.colour || floor != o.floor; }
+        };
+        Made wanted() const { return { s.notesVersion, getWidth(), all(), s.contentStart(), clipColour (s).getARGB(), colours::bg.getARGB() }; }
+        void draw (float scale)
+        {
+            picture = juce::Image (juce::Image::ARGB, juce::jmax (1, juce::roundToInt ((float) getWidth() * scale)), juce::jmax (1, juce::roundToInt ((float) getHeight() * scale)), true, juce::SoftwareImageType());
+            juce::Graphics g (picture);
+            g.addTransform (juce::AffineTransform::scale (scale));
+            g.fillAll (colours::bg);
+            std::vector<te::MidiClip*> clips;                       // (every open one, the one in front last, over the rest)
+            for (auto& o : s.others) if (o != nullptr) clips.push_back (o.get());
+            clips.push_back (s.clip.get());
+            int lo = 127, hi = 0;
+            for (auto* k : clips) for (auto* n : k->getSequence().getNotes()) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }
+            const float each = ((float) getHeight() - 5.0f) / (float) juce::jmax (6, hi - lo + 1);
+            const auto r = all();
+            const double per = getWidth() / r.getLength();
+            for (auto* k : clips)
+            {
+            const double at = mt::contentStart (*k);
+            g.setColour (EditorState::ColourOf (*k, s.edit).colour.withAlpha (k == s.clip.get() ? 0.85f : 0.45f));
+            for (auto* n : k->getSequence().getNotes())
+                g.fillRect ((float) ((at + mt::start (n) - r.getStart()) * per), 2.0f + (float) (hi - n->getNoteNumber()) * each, juce::jmax (1.0f, (float) (mt::length (n) * per)), juce::jmax (1.0f, each));
+            }
+        }
+        juce::Image picture;
+        float pictureScale = 0;
+        Made drawn;
+        juce::Range<double> shownView;
+        int edgeAt (float x) const { const auto v = inView(); return std::abs (x - xOf (v.getStart())) < 5.0f ? -1 : std::abs (x - xOf (v.getEnd())) < 5.0f ? 1 : 0; }
+        EditorState& s;
+        int edge = 0;
+        juce::Range<double> from, strip;
+    };
+
+    //==============================================================================
+    /** With several clips open: a bar for each over the ruler, in its colour, a row for each track. Click one to bring its clip to
+        the front; drag its right end to make it longer or shorter. */
+    class ClipBars : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        explicit ClipBars (EditorState& st) : s (st) {}
+        static constexpr int rowHeight = 13;
+
+        /** The open clips' tracks, top to bottom. */
+        std::vector<te::Track*> tracks() const
+        {
+            std::vector<te::Track*> t;
+            for (auto* c : clips()) if (auto* k = c->getTrack(); k != nullptr && std::find (t.begin(), t.end(), k) == t.end()) t.push_back (k);
+            const auto all = te::getAudioTracks (s.edit);
+            std::sort (t.begin(), t.end(), [&all] (auto* a, auto* b) { return all.indexOf (dynamic_cast<te::AudioTrack*> (a)) < all.indexOf (dynamic_cast<te::AudioTrack*> (b)); });
+            return t;
+        }
+        int wantedHeight() const { return s.others.empty() ? 0 : (int) tracks().size() * rowHeight + 2; }
+        juce::Rectangle<float> barOf (te::MidiClip& c) const
+        {
+            const auto t = tracks();
+            const auto row = (float) std::distance (t.begin(), std::find (t.begin(), t.end(), c.getTrack()));
+            const float x0 = (float) ((mt::clipStartBeat (c) - s.viewStart) * s.pxPerBeat), x1 = (float) ((mt::clipEndBeat (c) - s.viewStart) * s.pxPerBeat);
+            return { x0, row * (float) rowHeight + 1.0f, juce::jmax (4.0f, x1 - x0), (float) rowHeight - 1.0f };
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (colours::bg);
+            for (auto* c : clips())
+            {
+                const bool front = c == s.clip.get();
+                const auto r = barOf (*c).reduced (0.5f, 0.5f);
+                const auto colour = EditorState::ColourOf (*c, s.edit).colour;
+                g.setColour (colour.withAlpha (front ? 0.95f : s.focus ? 0.25f : 0.45f));
+                g.fillRoundedRectangle (r, 2.5f);
+                if (front) { g.setColour (colours::text); g.drawRoundedRectangle (r, 2.5f, 1.0f); }
+                g.setColour (front ? colour.contrasting (0.85f) : colours::textDim);
+                g.setFont (font (10.0f, front));
+                g.drawText (c->getName(), r.withLeft (juce::jmax (0.0f, r.getX())).reduced (5.0f, 0.0f), juce::Justification::centredLeft, true);
+            }
+        }
+        void refresh() { if (isVisible()) repaint(); }
+        void refreshAll() { refresh(); }
+
+        void mouseMove (const juce::MouseEvent& e) override
+        {
+            auto* c = clipUnder (e.position);
+            const bool end = c != nullptr && e.position.x > barOf (*c).getRight() - 6.0f;
+            setMouseCursor (end ? juce::MouseCursor::LeftRightResizeCursor : c != nullptr ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+            setTooltip (c == nullptr ? juce::String() : end ? "Drag: " + c->getName() + " longer or shorter" : c->getName() + ". Click to edit it" + (c == s.clip.get() ? " (it is in front)" : ""));
+        }
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            held = false;
+            auto* c = clipUnder (e.position);
+            if (c == nullptr) return;
+            const auto r = barOf (*c);
+            s.setForeground (*c);
+            held = e.position.x > r.getRight() - 6.0f;
+            if (held) { s.begin ("Clip end"); grip = r.getRight() - e.position.x; }
+        }
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (! held) return;
+            const double to = s.viewStart + (e.position.x + grip) / s.pxPerBeat;
+            s.placeEdge (false, s.snap != e.mods.isCommandDown() ? s.snapEditBeat (to, true) : to);
+            s.dragStep();
+        }
+        void mouseUp (const juce::MouseEvent&) override { if (std::exchange (held, false)) s.dragEnd(); }
+
+    private:
+        std::vector<te::MidiClip*> clips() const { std::vector<te::MidiClip*> v; for (auto& o : s.others) if (o != nullptr) v.push_back (o.get()); if (s.clip != nullptr) v.push_back (s.clip.get()); return v; }
+        te::MidiClip* clipUnder (juce::Point<float> p) const { te::MidiClip* c = nullptr; for (auto* k : clips()) if (barOf (*k).contains (p)) c = k; return c; }
+        EditorState& s;
+        bool held = false;
+        float grip = 0;
     };
 
     //==============================================================================
@@ -2433,7 +3040,7 @@ namespace tonkori::midiedit
             setOpaque (true);
             setTooltip ("Drag a stem's cap for that note (or all that are selected; Shift-click selects it, a double-click clears its range). Elsewhere a drag draws "
                         "(the shape button on the left: freehand, line, curve or a wave; Shift: a straight line). "
-                        "Opt-drag erases controller points. Velocity: Cmd-drag sets each note's velocity range (Live's deviation); "
+                        "Opt-drag erases controller points. Velocity: Cmd-drag sets each note's velocity range; "
                         "with notes selected, the frame's handles scale (top), lift (bottom) or tilt (corners) their velocities.");
         }
 

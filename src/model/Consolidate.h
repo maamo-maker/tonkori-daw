@@ -168,7 +168,8 @@ namespace tonkori::consolidate
             if (mc == nullptr) continue;
             anyMpe = anyMpe || mc->getMPEMode();
             const auto clipRange = mc->getEditTimeRange();
-            for (auto* n : mc->getSequence().getNotes())
+            auto& played = mc->isLooping() ? mc->getSequenceLooped() : mc->getSequence();        // a clip that repeats is written out
+            for (auto* n : played.getNotes())
             {
                 const auto s = n->getEditStartTime (*mc), e = n->getEditEndTime (*mc);
                 if (e <= clipRange.getStart() || s >= clipRange.getEnd()) continue;      // outside the clip's window: not heard, not kept
@@ -177,7 +178,7 @@ namespace tonkori::consolidate
                 notes.push_back ({ n->getNoteNumber(), n->getVelocity(), sb, juce::jmax (0.001, eb - sb),
                                    mpe::hasExpression (*n) ? n->state.createCopy() : juce::ValueTree(), sb - tempo.toBeats (s).inBeats() });
             }
-            for (auto* ev : mc->getSequence().getControllerEvents())
+            for (auto* ev : played.getControllerEvents())
             {
                 const auto at = tempo.toTime (tempo.toBeats (mc->getPosition().getStartOfSource()) + te::toDuration (ev->getBeatPosition()));
                 if (at < clipRange.getStart() || at >= clipRange.getEnd()) continue;
