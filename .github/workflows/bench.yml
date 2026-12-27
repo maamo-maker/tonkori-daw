@@ -1,0 +1,41 @@
+name: Drawing bench
+# temporary: the build Mac's times for the drawing and the dragging, without the whole test run
+on:
+  push:
+    branches: [bench-cg]
+concurrency: { group: bench-cg, cancel-in-progress: true }
+jobs:
+  bench:
+    strategy: { fail-fast: false, matrix: { separate: [ON, OFF] } }
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: libs, key: "deps-${{ hashFiles('deps.lock') }}" }
+      - run: bash scripts/fetch-deps.sh
+      - run: bash scripts/build-ffmpeg.sh
+      - uses: hendrikmuhs/ccache-action@v1.2
+        with: { key: macos-arm64-release, max-size: 2G, save: false }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            llm-helper/Tonkori LLM
+            llm-helper/licences
+            llm-helper/.stamp
+          key: llm-helper-${{ hashFiles('deps.lock', 'scripts/build-llm-helper.sh', 'src/llm/helper/*') }}
+      - run: bash scripts/build-llm-helper.sh
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            library-helper/Tonkori Library
+            library-helper/licences
+            library-helper/.stamp
+          key: library-helper-${{ hashFiles('deps.lock', 'scripts/build-library-helper.sh', 'src/llm/library/helper/*', 'src/llm/library/PlainText.h') }}
+      - run: bash scripts/build-library-helper.sh
+      - run: |
+          cmake -S . -B build -DTONKORI_SEPARATE_PAINTS=${{ matrix.separate }} -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache "-DCMAKE_C_FLAGS=-g" "-DCMAKE_CXX_FLAGS=-g"
+          cmake --build build --config Release --target TonkoriDAW -j 4
+      - run: |
+          APP=$(find build -name "Tonkori DAW.app" -type d | head -1)
+          for m in feel speed transport; do mkdir -p out/$m; (ulimit -t 900; "$APP/Contents/MacOS/Tonkori DAW" --robot $m dir="$PWD/out/$m" > out/$m.log 2>&1) || true; echo "== $m"; grep -E "FAIL|done:|within|%|frames|fps|robot\] .* ms" out/$m.log || tail -20 out/$m.log; done
