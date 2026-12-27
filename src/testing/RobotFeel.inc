@@ -3,6 +3,7 @@
 // each step is drawn within a frame.
 
 te::EditItemID feA, feB, feC;
+std::vector<double> feFrames;                  // frames a second of each timed drag
 
 /** Where a clip is pressed to be moved: its bar. */
 juce::Point<float> feBar (te::Clip& c, double seconds) { return trOn (c, seconds, 0.8f); }
@@ -217,6 +218,7 @@ void buildFeelScript()
            feFresh (tui::EditMode::grid);
            toolsPump (2500);
            auto* canvas = autoCanvas();
+           feFrames.clear();
            auto time = [&] (const char* what, tui::Tool tool, juce::Point<float> from)
            {
                mc.view->tool = tool; mc.view->changed(); toolsPump (200);
@@ -245,10 +247,11 @@ void buildFeelScript()
                log ("  " + String (what) + (edit()->getTransport().isPlaying() ? ", playing" : "") + ": " + String (fps, 0) + " frames a second, 95 in 100 within " + String (longest, 1) + " ms; the hand's events "
                     + String (events / 1.5, 0) + " a second, " + String (handler / juce::jmax (1, events), 2) + " ms each");
               #if JUCE_MAC
-               const double least = 50.0;
+               const double least = 35.0;             // (the build Mac is shared: one of the six can be slow; the middle one may not be)
               #else
                const double least = 20.0;             // (drawn in software here)
               #endif
+               feFrames.push_back (fps);
                if (fps < least) trNotes.add (String (what) + ": " + String (fps, 0) + " frames a second");
                feUndo();
            };
@@ -262,6 +265,10 @@ void buildFeelScript()
            if (playing) trStop();
            }
            mc.view->tool = tui::Tool::smart; mc.view->changed();
+           std::sort (feFrames.begin(), feFrames.end());
+          #if JUCE_MAC
+           if (const double middle = (feFrames[2] + feFrames[3]) * 0.5; middle < 50.0) trNotes.add ("the middle of the six: " + String (middle, 0) + " frames a second");
+          #endif
        }, [this] { return trNotes.joinIntoString ("; "); }, 200);
 
     S ("Over every part of the track headers, the wheel and a slow trackpad scroll the tracks as they do over the lanes, pixel for pixel; nothing there takes it", [this]
