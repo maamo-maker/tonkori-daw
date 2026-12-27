@@ -404,6 +404,81 @@
     te::EditItemID manualMidi, manualDrums;
     juce::Array<te::EditItemID> manualTracks;
 
+    /** The room microphones play into the overheads, and the backing voices are sent to the lead. */
+    void routesForTheManual()
+    {
+        auto t = tracks();
+        for (auto& d : tonkori::routing::destinationsFor (*t[9])) if (d.track == t[2]) { tonkori::routing::setDestination (*t[9], d); break; }
+        tonkori::routing::sendTo (*t[8], *t[7], true, -12.0f);
+    }
+
+    /** The spectral editor on the vocal, with a squeak healed and a tone turned down. */
+    void spectralForTheManual()
+    {
+        auto* c = dynamic_cast<te::AudioClipBase*> (tracks()[7]->getClips().getFirst());
+        if (c == nullptr) return;
+        edit()->getTransport().stop (false, false);
+        edit()->getTransport().setPosition (te::TimePosition::fromSeconds (5.2));
+        if (tonkori::spectral::regions (*c).empty())
+        {
+            tonkori::spectral::Region squeak, tone;
+            squeak.t0 = 6.9; squeak.t1 = 7.5; squeak.f0 = 2300.0; squeak.f1 = 4200.0; squeak.heal = true;
+            tone.t0 = 9.2; tone.t1 = 11.6; tone.f0 = 900.0; tone.f1 = 1150.0; tone.gainDb = -24.0;
+            tonkori::spectral::add (*c, squeak, nullptr);
+            tonkori::spectral::add (*c, tone, nullptr);
+            mc.spectralKeeper->finish (20000);
+        }
+        mc.selectionManager.selectOnly (c);
+        if (mc.spectralWindow == nullptr || ! mc.spectralWindow->isVisible()) mc.showSpectralEditor();
+    }
+
+    /** A project of three people, on the robot's own stand-in for GitHub. */
+    void sharedForTheManual()
+    {
+        if (sharedHub == nullptr)
+        {
+            sharedHub = std::make_unique<sharedtest::Hub>();
+            tonkori::net::setStandIns ({ [this] (const juce::URL& u, const juce::URL::InputStreamOptions& o) { return sharedHub->open (u, o); }, nullptr });
+            tonkori::shared::holdTokens (true);
+            const juce::File audio (juce::SystemStats::getEnvironmentVariable ("TONKORI_MANUAL_AUDIO", {}));
+            struct D { const char *token, *part, *role, *note; };
+            for (auto& d : { D { "own", "Lead Vocal", "sang it", "" }, D { "ben", "Rhodes", "played it", "The left hand is simpler in the verse" }, D { "ben", "Bass", "played it", "" },
+                             D { "own", "Lead Vocal", "sang it", "New second verse" } })
+            {
+                sharedtest::sh::Store store ("anna/song", d.token, opt.dir.getChildFile (juce::String ("cache-") + d.token));
+                store.connect();
+                if (! store.hasProject()) store.start ("Night Boat");
+                sharedtest::sh::Outgoing o;
+                o.audio = audio.getChildFile (juce::String (d.part) + ".wav"); o.about.part = d.part; o.about.role = d.role; o.about.tempo = tonkori::shared::tempoMark (*edit());
+                std::vector<sharedtest::sh::Outgoing> out { o };
+                if (const auto wrong = store.deliver (out, d.note, nullptr); wrong.isNotEmpty()) log ("    " + wrong);
+            }
+        }
+        if (mc.sharedProjectWindow == nullptr || ! mc.sharedProjectWindow->isVisible()) mc.showSharedProject();
+        if (auto* p = dynamic_cast<tonkori::ui::SharedProjectPanel*> (mc.sharedProjectWindow->getContentComponent()))
+        {
+            if (! p->isJoined()) { p->type ("anna/song", "own"); p->connectNow(); }
+            for (int i = 0; i < 60 && (p->isBusy() || ! p->isJoined()); ++i) pump (50);
+            p->select ("Rhodes");
+        }
+    }
+
+    /** For a few new pictures without the whole run: TONKORI_MANUAL_ONLY holds words, and of the steps after the session is
+        made only those whose name has one of them are kept. */
+    void onlyWhatWasAsked (size_t made)
+    {
+        const auto words = juce::StringArray::fromTokens (juce::SystemStats::getEnvironmentVariable ("TONKORI_MANUAL_ONLY", {}), ",", {});
+        if (words.isEmpty() || words[0].isEmpty()) return;
+        std::vector<Step> kept;
+        for (size_t i = 0; i < script.size(); ++i)
+        {
+            bool in = i < made;
+            for (auto& w : words) in = in || script[i].name.containsIgnoreCase (w.trim());
+            if (in) kept.push_back (script[i]);
+        }
+        script = std::move (kept);
+    }
+
     void buildManualScript()
     {
         S ("New Session", [this] { answer (sessions().getChildFile ("Night Boat")); invoke (Cmd::newSet); },
@@ -495,6 +570,7 @@
                invoke (commandNamed ("New Mix/Edit Group from Selected Tracks..."));
            }, [this] { mc.selectionManager.selectOnly (tracks()[7]); return juce::String(); }, 1200);
         S ("The menus, as the app builds them", [this] { dumpMenus(); }, [] { return juce::String(); }, 300);
+        const auto made = script.size();
 
         for (auto* scheme : { "Paper", "Ink" })
         {
@@ -556,6 +632,9 @@
                 { "clip-list", [this] { mc.showClipList(); } },
                 { "groups", [this] { mc.showGroupsWindow(); } },
                 { "content-browser", [this] { mc.showContentBrowser(); } },
+                { "routing", [this] { routesForTheManual(); mc.selectionManager.deselectAll(); mc.showRouting(); if (mc.routingWindow != nullptr) mc.routingWindow->setSize (640, 560); } },
+                { "spectral", [this] { spectralForTheManual(); } },
+                { "shared", [this] { sharedForTheManual(); } },
                 { "reference-strip", [this] { mc.showReferenceStrip(); } },
                 { "recorders", [this] { mc.showRecorders(); } },
                 { "capture", [this] { mc.showCaptureWindow (true); } },
@@ -576,7 +655,7 @@
                 { "cd", [this] { mc.showCdWindow(); } },
             };
             for (auto& w : windows)
-                S ("Window: " + juce::String (w.name) + ", " + tag, [this, w] { songFrom (24.2); w.open(); }, [this, w, tag] { const int n = shootWindows (juce::String (w.name) + "-" + tag); if (n == 0) log ("    nothing opened for " + juce::String (w.name)); return juce::String(); }, 1300);
+                S ("Window: " + juce::String (w.name) + ", " + tag, [this, w, scheme] { if (juce::SystemStats::getEnvironmentVariable ("TONKORI_MANUAL_ONLY", {}).isNotEmpty()) mc.setTheme (scheme); songFrom (24.2); w.open(); }, [this, w, tag] { const int n = shootWindows (juce::String (w.name) + "-" + tag); if (n == 0) log ("    nothing opened for " + juce::String (w.name)); return juce::String(); }, 1300);
             S ("The CD strip, " + tag, [this] { wholeSong(); songFrom (8.0); mc.showCdStrip (true); }, [this, main] { return main ("cd-strip"); }, 900);
             S ("Automation lanes, " + tag, [this]
                {
@@ -630,4 +709,5 @@
                }, [this, scheme] { shoot (mc.mixerWindow.get(), "win-classic-console-" + juce::String (scheme).toLowerCase()); return juce::String(); }, 3200);
         S ("Every plug-in: its controls, its presets, its window", [this] { dumpPlugins(); }, [this] { return expectFile (opt.dir.getChildFile ("plugins.json")); }, 1500);
         S ("Saved", [this] { mc.setTheme ("Paper"); invoke (Cmd::save); }, [] { return juce::String(); }, 800);
+        onlyWhatWasAsked (made);
     }

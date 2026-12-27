@@ -495,6 +495,7 @@ class ChannelStrip : public juce::Component
 public:
     ChannelStrip (ViewState& v, te::AudioTrack* t, int idx, bool onDesk = false) : vs (v), deskMode (onDesk), track (t), index (idx)
     {
+        madeAsBus = t != nullptr && tonkori::routing::isBus (*t);
         // Build 63: the fader follows the volume on the display's own refresh, with a little weight when automation or
         // a remote moves it (about 60 ms, no overshoot); under your hand it is exact
         faderFrame = std::make_unique<juce::VBlankAttachment> (this, [this] (double now) { stepFader (now); });
@@ -605,7 +606,7 @@ public:
             if (tonkori::routing::isBus (*track)) arm.setVisible (false);
 
             addSend.setButtonText ("+ send");
-            addSend.setTooltip ("Send to a bus (pre- or post-fader)");
+            addSend.setTooltip ("Send to a bus or to another track (pre- or post-fader)");
             addSend.setWantsKeyboardFocus (false);
             addSend.onClick = [this] { showAddSendMenu(); };
             addAndMakeVisible (addSend);
@@ -668,6 +669,8 @@ public:
     }
 
     te::AudioTrack* getTrack() const { return track; }
+    /** Its track was a bus when the strip was made and is shown as a track now, or the other way round. */
+    bool isOfTheOtherKind() const { return ! gone() && track && tonkori::routing::isBus (*track) != madeAsBus; }
     bool isConsole() const { return console; }
     ConsoleModule* module (console::Slot s) const { return s == console::Slot::eq ? eqModule.get() : dynModule.get(); }
     juce::Rectangle<int> faderBounds() const { return fader.getBounds(); }
@@ -1072,6 +1075,7 @@ private:
     juce::Array<int> joints;
 
     bool gone() const { return ! track.master && track.get() == nullptr; }
+    bool madeAsBus = false;
 
 public:
     /** Hidden, a strip lets go of the inserts and sends that have left its track. It holds them otherwise (a slot
@@ -1468,7 +1472,7 @@ void showSendMenu (int i)
             safe->vs.edit.getUndoManager().beginNewTransaction ("Send");
             if (r == 1) tonkori::routing::setPreFader (*safe->track, *s2, ! pre);
             if (r == 2) s2->setMute (! s2->isMute());
-            if (r == 3) s2->deleteFromParent();
+            if (r == 3) { s2->deleteFromParent(); tonkori::routing::tidy (safe->vs.edit); }
             if (safe != nullptr) safe->rebuildSends();
         });
     }
@@ -1478,19 +1482,32 @@ void showSendMenu (int i)
         if (! track) return;
         juce::PopupMenu m;
         auto buses = tonkori::routing::buses (vs.edit);
+        const auto loops = tonkori::routing::Graph (vs.edit).reaching (*track);
         int id = 1;
         for (auto* b : buses)
             if (b != track)
             {
                 // greyed when the bus's sound already reaches this track (it records the bus, say): a send would be a loop
-                const bool loop = tonkori::routing::feeds (*b, *track);
+                const bool loop = loops.count (b) > 0;
                 m.addItem (id + tonkori::routing::busNumberOf (*b), b->getName() + (loop ? " (it already reaches " + track->getName() + ")" : juce::String()),
                            ! loop && tonkori::routing::findSend (*track, tonkori::routing::busNumberOf (*b)) == nullptr);
             }
         if (! buses.isEmpty()) m.addSeparator();
         m.addItem (1000, "New bus + post-fader send");
         m.addItem (1001, "New bus + pre-fader send");
-        tonkori::ui::showMenu ("mixer.addSend", m, juce::PopupMenu::Options().withTargetComponent (&addSend), [safe = Safe (this)] (int r)
+        // any other track takes sends too, beside what is on it
+        juce::PopupMenu others;
+        std::vector<te::EditItemID> tracks;
+        for (auto* t : te::getAudioTracks (vs.edit))
+            if (t != track && ! tonkori::routing::isBus (*t) && tonkori::routing::canTakeOutputs (*t))
+            {
+                const bool loop = loops.count (t) > 0;
+                tracks.push_back (t->itemID);
+                others.addItem (2000 + (int) tracks.size(), t->getName() + (loop ? " (it already reaches " + track->getName() + ")" : juce::String()),
+                                ! loop && (! tonkori::routing::receives (*t) || tonkori::routing::findSend (*track, tonkori::routing::busNumberOf (*t)) == nullptr));
+            }
+        if (! tracks.empty()) { m.addSeparator(); m.addSubMenu ("Another track", others); }
+        tonkori::ui::showMenu ("mixer.addSend", m, juce::PopupMenu::Options().withTargetComponent (&addSend), [safe = Safe (this), tracks] (int r)
         {
             if (r == 0 || safe == nullptr || safe->track == nullptr) return;
             const te::Selectable::WeakRef weakTrack (safe->track.get());
@@ -1504,7 +1521,12 @@ void showSendMenu (int i)
                     "No room for a send on " + t->getName() + ": it already holds as many plug-ins as a track can. Take one off first.");
                 return;
             }
-            if (r >= 1000)
+            if (r > 2000)
+            {
+                if (auto* to = r - 2001 < (int) tracks.size() ? te::findAudioTrackForID (edit, tracks[(size_t) (r - 2001)]) : nullptr; t != nullptr && to != nullptr)
+                    tonkori::routing::sendTo (*t, *to);
+            }
+            else if (r >= 1000)
             {
                 // creating the bus adds a track: the mixer may replace this strip
                 if (auto* b = tonkori::routing::createBus (edit))
@@ -1521,13 +1543,21 @@ void showSendMenu (int i)
         if (! track) return;
         auto dests = tonkori::routing::destinationsFor (*track);
         const auto current = tonkori::routing::currentDestination (*track);
-        juce::PopupMenu m, hw;
+        juce::PopupMenu m, hw, others;
+        bool amongOthers = false;
         for (int i = 0; i < (int) dests.size(); ++i)
         {
             auto& d = dests[(size_t) i];
-            if (d.device.isNotEmpty()) hw.addItem (i + 1, d.label.fromFirstOccurrenceOf ("Out: ", false, false), true, current == d.label);
+            if (d.track != nullptr && ! tonkori::routing::isBus (*d.track))
+            {
+                const bool here = track->getOutput().getDestinationTrack() == d.track;
+                amongOthers = amongOthers || here;
+                others.addItem (i + 1, d.label, true, here);
+            }
+            else if (d.device.isNotEmpty()) hw.addItem (i + 1, d.label.fromFirstOccurrenceOf ("Out: ", false, false), true, current == d.label);
             else m.addItem (i + 1, d.label, true, current == d.label);
         }
+        if (others.getNumItems() > 0) m.addSubMenu ("Another track", others, true, nullptr, amongOthers);
         if (hw.getNumItems() > 0) m.addSubMenu ("Hardware outputs", hw);
         tonkori::ui::showMenu ("mixer.output", m, juce::PopupMenu::Options().withTargetComponent (&output), [safe = Safe (this), dests] (int r)
         {
@@ -1645,6 +1675,11 @@ void showSendMenu (int i)
             m.addItem ("Insert plug-in...", with ([] (ChannelStrip& s) { if (s.vs.insertPluginOn && s.track) s.vs.insertPluginOn (*s.track); }));
             m.addItem ("Add send...", with ([] (ChannelStrip& s) { s.showAddSendMenu(); }));
             m.addItem ("Output...", with ([] (ChannelStrip& s) { s.showOutputMenu(); }));
+            if (tonkori::routing::canTakeOutputs (*track))
+            {
+                const bool bus = tonkori::routing::isBus (*track);
+                m.addItem (bus ? "Show as a Track" : "Show as a Bus", with ([bus] (ChannelStrip& s) { showAs (s.vs, *s.track, ! bus); }));
+            }
             m.addSeparator();
             addAutomationMenu (m, vs, *track);
             m.addSeparator();
@@ -2400,7 +2435,10 @@ void Mixer::timerCallback()
         }
         return;
     }
-    if (tonkori::groups::mixerTracks (vs.edit) != shown || vs.consoleView != shownConsole) rebuild();
+    // (a track now shown as a bus belongs in the other row, with a strip of the other kind)
+    auto ofTheOtherKind = [] (auto& all) { for (auto* s : all) if (s->isOfTheOtherKind()) return true; return false; };
+    if (tonkori::groups::mixerTracks (vs.edit) != shown || vs.consoleView != shownConsole
+        || ofTheOtherKind (channelStrips) || (deskView != nullptr && ofTheOtherKind (deskView->allStrips()))) rebuild();
     else if (deskView != nullptr && tonkori::ui::desk::growth() != shownGrowth) resized();
     if (deskView != nullptr) { deskView->tick(); return; }
     for (auto* s : channelStrips) s->update();

@@ -143,6 +143,7 @@ namespace
             { Cmd::contentBrowser, "Content Browser",            "Window", {} },
             { Cmd::launcherWindow, "Clip Launcher",              "Window", {} },
             { Cmd::sharedProject,  "Shared Project",             "Window", {} },
+            { Cmd::routingSheet,   "Routing",                    "Window", {} },
             { Cmd::sketchPad,      "Sketch",                     "Window", {} },
             { Cmd::printScorePdf,  "Print Score to PDF...",      "File", {} },
             { Cmd::referenceStrip, "Reference Strip",            "Window", {} },
@@ -781,6 +782,7 @@ MainComponent::~MainComponent()
     contentBrowserWindow = nullptr;
     clipLauncherWindow = nullptr; sketchWindow = nullptr;
     sharedProjectWindow = nullptr; sharedAudition = nullptr;
+    routingWindow = nullptr;
     referenceWindow = nullptr;
     immersiveWindow = nullptr;
     linkFollower = nullptr;
@@ -862,6 +864,7 @@ MainComponent::~MainComponent()
     closeLlm();                             // and Tonkori LLM's helper with it
     saveWatch = nullptr;                    // it listens to the session too
     sameClips = nullptr;                    // and so do the clips in two places
+    busNames = nullptr;
     spectralWindow = nullptr; spectralKeeper = nullptr;
     takeAbsorber = nullptr;                 // it listens to the session's transport
     edit = nullptr;
@@ -1005,6 +1008,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     midiControlSessionClosing();
     if (surfaceManager != nullptr) surfaceManager->setEdit (nullptr);
     sameClips = nullptr;
+    busNames = nullptr;
     spectralWindow = nullptr; spectralKeeper = nullptr;
     statusBar.setEdit (nullptr);
     statusBar.setInsertMarkerSource (nullptr);
@@ -1057,6 +1061,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     contentBrowserWindow = nullptr;                                // it inserts into the old session
     clipLauncherWindow = nullptr; sketchWindow = nullptr;          // they play the old session's slots
     sharedProjectWindow = nullptr;                                 // and this one is about the project it belonged to
+    routingWindow = nullptr;                                       // it shows the old session's tracks
     referenceWindow = nullptr;
     immersiveWindow = nullptr;                                     // it edits the old session's layout
     if (outputTap != nullptr) { outputTap->reference.listenB = false; outputTap->reference.setTrack (nullptr); }
@@ -1168,6 +1173,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     midiControlSessionOpened();
     if (surfaceManager != nullptr) surfaceManager->setEdit (edit.get());
     sameClips = std::make_unique<tonkori::same::Mirror> (*edit);
+    busNames = std::make_unique<tonkori::routing::BusNames> (*edit);
     spectralSessionOpened();
     statusBar.setEdit (edit.get());
     statusBar.setInsertMarkerSource (&view->insertMarker);
@@ -1839,6 +1845,7 @@ void MainComponent::runFileCommand (int cmd)
                     te::Renderer::Parameters p (*edit);
                     p.tracksToDo = te::toBitSet (juce::Array<te::Track*> { c->getTrack() });
                     p.allowedClips.add (c);
+                    p.tracksByThemselves.add (c->getTrack()->itemID);         // the clip, though its track is muted
                     p.destFile = dir.getNonexistentChildFile (juce::File::createLegalFileName (c->getName()), ".wav", false);
                     p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
                     p.bitDepth = 24;
@@ -2096,7 +2103,7 @@ void MainComponent::captureMidi()
     // the track: the selected one, else the first armed MIDI track, else a new MIDI track with Tonkori's synth
     te::AudioTrack* track = nullptr;
     for (auto* t : selectedOrClipTracks())
-        if (! tonkori::groups::isGroup (*t) && ! tonkori::routing::isBus (*t)) { track = t; break; }
+        if (! tonkori::groups::isGroup (*t)) { track = t; break; }
     if (track == nullptr)
         for (auto* t : te::getAudioTracks (*edit))
             if (EngineHelpers::isTrackArmed (*t) && tonkori::session::isMidiTrack (*t)) { track = t; break; }
@@ -2254,7 +2261,7 @@ void MainComponent::insertMidiClipAtCursor()
     if (edit == nullptr) return;
     te::AudioTrack* track = nullptr;
     for (auto* t : selectedOrClipTracks())
-        if (! tonkori::groups::isGroup (*t) && ! tonkori::routing::isBus (*t)) { track = t; break; }
+        if (! tonkori::groups::isGroup (*t)) { track = t; break; }
     if (track == nullptr) { statusBar.flashMessage ("Select a track for the MIDI clip"); return; }
     edit->getUndoManager().beginNewTransaction ("Insert MIDI clip");
     // over the time selection, else one bar from the insert marker's bar
@@ -2433,7 +2440,7 @@ bool MainComponent::importFile (const juce::File& source, std::optional<te::Time
 
 bool MainComponent::isUntouched (te::AudioTrack& t)
 {
-    if (! t.getClips().isEmpty() || tonkori::routing::isBus (t) || tonkori::groups::isGroup (t)) return false;
+    if (! t.getClips().isEmpty() || tonkori::routing::receives (t) || tonkori::groups::isGroup (t)) return false;
     // the Classic Console's modules, as preloaded (switched out), are the strip's furniture, not something put on the track
     for (auto* p : t.pluginList.getPlugins())
         if (tonkori::power::isUserPlugin (p) && ! (p->state.hasProperty (tonkori::console::slotProp) && ! p->isEnabled())) return false;
@@ -4131,7 +4138,7 @@ std::vector<tonkori::ai::Tool> MainComponent::assistantTools()
 {
     // measure_track renders and measures as measure_mix does: through the app's render (sources ready, progress, Cancel)
     auto tools = tonkori::ai::dawTools ([this] { return edit.get(); },
-        [this] (te::Edit&, te::TimeRange range, juce::Array<te::Track*> tracks, const juce::File& dest) { return renderRange (range, dest, 32, tracks, false); },
+        [this] (te::Edit&, te::TimeRange range, juce::Array<te::Track*> tracks, const juce::File& dest) { return renderRange (range, dest, 32, tracks, false, tonkori::dither::Shape::none, 0, true); },
         [this] (te::Edit&, const juce::File& f, tonkori::mix::Figures& out)
         {
             auto& fm = engine.getAudioFileFormatManager().readFormatManager;
@@ -4990,7 +4997,7 @@ int MainComponent::runCommit (bool muteSource)
         // the tails of reverbs and delays: two seconds past the last clip
         const te::TimeRange range (s0, s1 + te::TimeDuration::fromSeconds (2.0));
         const auto dest = folder.getNonexistentChildFile (juce::File::createLegalFileName (t->getName()) + " commit", ".wav", false);
-        auto f = renderRange (range, dest, 32, { t }, false);
+        auto f = renderRange (range, dest, 32, { t }, false, tonkori::dither::Shape::none, 0, true);
         if (tonkori::progressWasCancelled()) { for (auto& d : done) d.file.deleteFile(); statusBar.flashMessage ("Commit cancelled: nothing changed"); return 0; }
         if (f.existsAsFile()) done.push_back ({ t, f, range });
     }
@@ -6835,14 +6842,17 @@ bool MainComponent::renderSourcesReady (const juce::String& what)
 }
 
 juce::File MainComponent::renderRange (te::TimeRange range, const juce::File& dest, int bits, juce::Array<te::Track*> tracks, bool masterPlugins,
-                                      tonkori::dither::Shape shape, int targetRate)
+                                      tonkori::dither::Shape shape, int targetRate, bool byThemselves)
 {
     if (! renderSourcesReady ("Render")) return {};
     // Rendered in 32-bit float; a shorter word length is made by Tonkori's redither (TPDF, with
     // optional noise shaping), so the export matches the Redither processor exactly.
     const auto floatFile = bits < 32 ? dest.getSiblingFile (dest.getFileNameWithoutExtension() + ".float-render.wav") : dest;
+    tracks = tonkori::solo::withoutListenBus (tracks);
     te::Renderer::Parameters p (*edit);
-    p.tracksToDo = te::toBitSet (tonkori::solo::withoutListenBus (tracks));
+    if (byThemselves) for (auto* t : tracks) p.tracksByThemselves.add (t->itemID);
+    const tonkori::power::WithFeeders through (tracks);              // what goes into them is heard through them
+    p.tracksToDo = te::toBitSet (tracks);
     p.destFile = floatFile;
     p.audioFormat = engine.getAudioFileFormatManager().getWavFormat();
     p.bitDepth = 32;
@@ -6984,8 +6994,9 @@ void MainComponent::exportStems()
 
     const bool hasRange = view->timeSelection.has_value();
     auto* aw = new juce::AlertWindow ("Export Stems", "One file per track, post-fader and post-insert, time-aligned from the same start.\n"
-                                      "Without master processing, the stems sum exactly to the mix (null-tested).", juce::MessageBoxIconType::NoIcon);
-    aw->addComboBox ("which", { "All audio tracks", "All tracks and buses", "Selected tracks" }, "Tracks");
+                                      "A stem is what comes out of its track, with whatever plays or sends into it.\n"
+                                      "Without master processing, the stems of what plays to the master sum exactly to the mix (null-tested).", juce::MessageBoxIconType::NoIcon);
+    aw->addComboBox ("which", { "All audio tracks", "All tracks and buses", "Selected tracks", "What plays to the master" }, "Tracks");
     aw->addComboBox ("format", { "WAV 32-bit float", "WAV 24-bit", "WAV 16-bit" }, "Format");
     aw->addComboBox ("dither", tonkori::dither::shapeNames(), "Dither (24 / 16-bit)");
     aw->getComboBoxComponent ("dither")->setSelectedItemIndex (props().getIntValue ("tkExportDither", 1), juce::dontSendNotification);
@@ -7016,9 +7027,11 @@ void MainComponent::exportStems()
         for (auto* t : te::getAudioTracks (*edit))
         {
             if (t == tonkori::solo::listenBus (*edit)) continue;          // the Solo Listen bus is never a stem
-            const bool bus = tonkori::routing::isBus (*t);
+            if (tonkori::links::isVca (*t) || tonkori::groups::isBasic (*t)) continue;     // nothing plays through these
+            const bool bus = tonkori::routing::isBus (*t) || tonkori::groups::isGroup (*t);
             if (which == 0 && ! bus) tracks.add (t);
             if (which == 1) tracks.add (t);
+            if (which == 3 && tonkori::routing::playingToTheMaster (*edit).contains (t)) tracks.add (t);
             if (which == 2 && getSelectedTracks().contains (t)) tracks.add (t);
         }
         if (tracks.isEmpty()) { statusBar.flashMessage ("No tracks to export"); return; }
@@ -8166,6 +8179,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::contentBrowser:    showContentBrowser(); break;
         case Cmd::launcherWindow:    showClipLauncher(); break;
         case Cmd::sharedProject:     showSharedProject(); break;
+        case Cmd::routingSheet:      showRouting(); break;
         case Cmd::sketchPad:         showSketch(); break;
         case Cmd::printScorePdf:     printScore(); break;
         case Cmd::referenceStrip:    showReferenceStrip(); break;
@@ -8707,7 +8721,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::contentBrowser, Cmd::sharedProject, Cmd::launcherWindow, Cmd::sketchPad, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::sessionNotes, Cmd::pluginList });
+            add (m, { Cmd::contentBrowser, Cmd::routingSheet, Cmd::sharedProject, Cmd::launcherWindow, Cmd::sketchPad, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::sessionNotes, Cmd::pluginList });
             m.addSubMenu ("Video Tracks", videoTracksMenu());
             add (m, { Cmd::immersiveMonitorSection });
             m.addSeparator();
@@ -8784,6 +8798,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
 #include "MainVideo.inc"
 #include "MainMusicTools.inc"
 #include "MainShared.inc"
+#include "MainRouting.inc"
 #include "MainSpectral.inc"
 #include "MainFoldown.inc"
 #include "MainAdm.inc"

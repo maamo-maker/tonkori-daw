@@ -264,7 +264,7 @@ namespace Cmd
     // Music tools (Build 61, lane C)
     enum : juce::CommandID { launcherWindow = 0x59A0, sketchPad, printScorePdf };
     // Shared projects, spectral editing, one kind of track: numbered from 0x6300
-    enum : juce::CommandID { sharedProject = 0x6300, spectralEditor };
+    enum : juce::CommandID { sharedProject = 0x6300, spectralEditor, routingSheet };
     // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
     enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
 
@@ -652,6 +652,7 @@ private:
     void showMidiClockOut();
     // Build 56: control surfaces (MainSurfaces.inc)
     std::unique_ptr<tonkori::surfaces::Manager> surfaceManager;
+    std::unique_ptr<tonkori::routing::BusNames> busNames;    // a send goes by the name its bus has now (model/Routing.h)
     std::unique_ptr<tonkori::same::Mirror> sameClips;        // clips in the launcher and the arrangement are one (music/SameClip.h)
     std::unique_ptr<ToolWindow> surfacesWindow;
     void setUpSurfaces();
@@ -758,8 +759,10 @@ private:
     void exportStems();
     /** Renders through the session (float), converts the sample rate when targetRate is given and
         differs (140 dB SRC), then redithers to the word length. */
+    /*  A stem holds what plays, sends or keys into its track too. byThemselves: for what is on the tracks (a commit, a
+        measurement), muted or not; otherwise as the mix has them. */
     juce::File renderRange (te::TimeRange, const juce::File& dest, int bits, juce::Array<te::Track*> tracks, bool masterPlugins,
-                            tonkori::dither::Shape shape = tonkori::dither::Shape::flat, int targetRate = 0);
+                            tonkori::dither::Shape shape = tonkori::dither::Shape::flat, int targetRate = 0, bool byThemselves = false);
 
     // Inputs (MADI): mono channels by default, every input enabled, 32-bit float takes
     void configureInputs (bool applyLayout);
@@ -844,6 +847,8 @@ private:
     void showSpectralEditor();
     // Window > Shared Project (MainShared.inc)
     std::unique_ptr<ToolWindow> sharedProjectWindow;
+    std::unique_ptr<ToolWindow> routingWindow;                    // Window > Routing (MainRouting.inc)
+    void showRouting();
     std::unique_ptr<tonkori::Audition> sharedAudition;
     void showSharedProject();
     void chooseSharedStems (std::function<void (std::vector<tonkori::shared::Outgoing>, juce::String)>);

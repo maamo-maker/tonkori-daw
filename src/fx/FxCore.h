@@ -431,7 +431,7 @@ namespace tonkori::fx
             d.isInstrument = info.kind == Info::Kind::instrument;
             if (info.kind == Info::Kind::instrument && info.libraryCategory.isNotEmpty()) d.category = info.libraryCategory;
             if (info.kind == Info::Kind::noteTool) d.category = "MIDI " + info.category;     // the library's MIDI effects
-            d.numInputChannels = 2;
+            d.numInputChannels = info.kind == Info::Kind::instrument ? 0 : 2;     // an instrument leaves the audio on its track alone (engine patch 0042)
             d.numOutputChannels = 2;
             d.hasSharedContainer = false;
             d.hasARAExtension = false;

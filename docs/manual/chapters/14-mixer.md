@@ -44,14 +44,14 @@ A fader moved by automation has a little weight. Under your hand it stays exact.
 
 Click **+** in an insert slot to add a plug-in. See [Plug-ins](#plugins). A slot shows the effect's name, its Dry/Wet when below 100 percent, and a line for its share of the audio time. Right-click a slot for bypass, **Run in its own process**, and removal.
 
-Sends are balanced like faders. A send is pre-fader or post-fader. {{Track > Insert Bus}} [[Opt Cmd T]] makes a bus to send to.
+Sends are balanced like faders. A send is pre-fader or post-fader. {{Track > Insert Bus}} [[Opt Cmd T]] makes a bus to send to, and any other track can be sent to as well. {{Window > Routing}} shows every output and send on one sheet. See [Any track into any other](#tracks).
 
 ### Every control of a strip
 
 | Control | What it does |
 |---|---|
 | The name | Double-click to rename. Right-click for the channel menu |
-| > Master | Where the strip goes: click to choose the master, a bus or a pair of outputs |
+| > Master | Where the strip goes: click to choose the master, a bus, another track or a pair of outputs |
 | An insert slot | Click opens or closes the plug-in's window. The dot, or a [[Cmd]]-click, bypasses it. Right-click for the rest |
 | + | Adds an insert |
 | A send | Drag for its level. Double-click for 0 dB. Right-click for pre- or post-fader, mute and removal |
@@ -84,7 +84,7 @@ Sends are balanced like faders. A send is pre-fader or post-fader. {{Track > Ins
 | Desk EQ, Desk Dynamics | Click for the module's window, or to put another processor in its place |
 | The EQ's knobs | From the top: high gain and frequency, high-mid, low-mid, low, then the two filters |
 | The dynamics' knobs | Compressor threshold, ratio and release, then gate threshold, range and release |
-| + send | A send to a bus, before or after the fader |
+| + send | A send to a bus or to another track, before or after the fader |
 | + Bus | Makes a new bus |
 
 ## What the colours mean

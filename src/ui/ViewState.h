@@ -6,6 +6,7 @@
 #include "SpectralColour.h"
 #include "../model/SourceDest.h"
 #include "../model/TrackHeights.h"
+#include "../model/Routing.h"
 #include <optional>
 
 namespace te = tracktion;
@@ -416,4 +417,15 @@ namespace tonkori::ui
             changed();
         }
     };
+
+    /** A track shown as a bus, or as the track it is (model/Routing.h), in one step of Undo. A bus has no record button, so
+        it is disarmed as it becomes one. */
+    inline void showAs (ViewState& vs, te::AudioTrack& t, bool asBus)
+    {
+        t.edit.getUndoManager().beginNewTransaction (asBus ? "Show as a Bus" : "Show as a Track");
+        if (asBus)
+            for (auto* in : t.edit.getEditInputDevices().getDevicesForTargetTrack (t)) in->setRecordingEnabled (t.itemID, false);
+        routing::showAsBus (t, asBus);
+        vs.changed();
+    }
 }

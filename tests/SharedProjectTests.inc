@@ -119,7 +119,7 @@ namespace sharedtest
         {
             auto forged = hub.files;
             for (auto& [p, f] : forged)
-                if (p.startsWith ("tonkori/people/anna/"))
+                if (p.startsWith ("tonkori/people/anna/") && f.text.contains (anna.get().versions ("Lead Vocal")[0]->id))
                 {
                     const auto t = f.text.replace (anna.get().versions ("Lead Vocal")[0]->id, juce::String::repeatedString ("ab", 32)).replace ("Lead Vocal", "Lead Vocal 2").replace ("sang it", "../../../etc");
                     hub.files["tonkori/people/anna/forged.json"] = { t, Hub::blobOf (t), "eve" };

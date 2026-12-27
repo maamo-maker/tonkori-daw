@@ -389,7 +389,11 @@ namespace tonkori::ui
             const auto* s = project.find (rows[(size_t) i].id);
             if (s == nullptr) return;
             const bool older = rows[(size_t) i].older;
-            if (selected) { g.setColour (colours::selection); g.fillRect (0, 0, w, h); }
+            if (selected)
+            {
+                g.setColour (colours::selection); g.fillRect (0, 0, w, h);
+                g.setColour (colours::text); g.fillRect (0.0f, 4.0f, 2.0f, (float) h - 9.0f);
+            }
             g.setColour (colours::line); g.fillRect (0, h - 1, w, 1);
             auto r = juce::Rectangle<int> (w, h).reduced (8, 0);
             auto state = r.removeFromRight (120), length = r.removeFromRight (56), loud = r.removeFromRight (84), at = r.removeFromRight (78), who = r.removeFromRight (170), version = r.removeFromRight (34);

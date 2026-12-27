@@ -1089,6 +1089,7 @@ private:
     void answer (const juce::File& f) { answers.push_back ({ f }); }
     std::unique_ptr<sharedtest::Hub> sharedHub;      // RobotShared.inc: a GitHub of the robot's own
     juce::String sharedSaid;
+    juce::String routed;                             // RobotRouting.inc: what went wrong in a step
     juce::File spectralBefore;                       // RobotShared.inc: what the clip played before its spectrum was edited
     double spectralAt = 0.0;
     juce::File current() { return edit() ? tonkori::session::editFile (*edit()) : juce::File(); }
@@ -1235,6 +1236,7 @@ private:
 #include "RobotMusicXml.inc"
 #include "RobotMusicTools.inc"
 #include "RobotShared.inc"
+#include "RobotRouting.inc"
 #include "RobotAdm.inc"
 #include "RobotOwnerFixes.inc"
         S ("Export Selected Clips as Files", [this, clipsDir]

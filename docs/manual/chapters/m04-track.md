@@ -26,7 +26,7 @@ Adds a track for MIDI clips, with no instrument yet. Use it for MIDI that drives
 
 ### {{Track > Insert Bus}}
 
-Adds a bus: a track that sums what is sent or routed to it. Use one for a reverb return, a drum group or a headphone mix. Any track's sends and output can then point to it.
+Adds a bus: a track shown in the mixer's row of buses, that sums what is sent or routed to it. Use one for a reverb return, a drum group or a headphone mix. Any track's sends and output can then point to it. Any other track can take them too: see [Any track into any other](#tracks).
 
 ## Arm, solo, automation
 

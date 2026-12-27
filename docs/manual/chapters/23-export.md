@@ -25,6 +25,8 @@ An export takes the session's name as it is now. The title written into the file
 | Put all the stems in one multichannel file | In that window, **Files: One multichannel file** |
 | Export the selected clips as files | {{File > Export > Export Selected Clips as Files...}} |
 
+A stem is what comes out of its track, with whatever plays or sends into it. A kick that plays into a drum bus is therefore in its own stem and in the bus's. For stems that must add up to the mix, choose **Tracks: What plays to the master**: each bus, group or track that reaches the master directly, and nothing twice.
+
 In one multichannel file, the stems sit side by side in track order, and the order is written into the file's metadata. Selected clips are exported as they play, with gain and fades, without the track's processing.
 
 ## DSD

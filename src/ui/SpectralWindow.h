@@ -627,8 +627,8 @@ namespace tonkori::ui
                 const float x = xOf (fileTime (*c, t));
                 g.setColour (colours::lineStrong); g.fillRect (x - 0.5f, area.getY() - 5, 1.0f, 5.0f);
                 g.setColour (colours::textFaint);
-                const int m = (int) (t / 60.0);
-                g.drawText (juce::String (m) + ":" + juce::String (t - m * 60, step < 0.1 ? 2 : step < 1.0 ? 1 : 0).paddedLeft ('0', step < 0.1 ? 5 : step < 1.0 ? 4 : 2), juce::Rectangle<float> (x + 3, area.getY() - (float) rulerHeight, 70, (float) rulerHeight - 4), juce::Justification::centredLeft);
+                const int m = (int) ((t + 1.0e-6) / 60.0);
+                g.drawText (juce::String (m) + ":" + (step < 1.0 ? juce::String (t - m * 60, step < 0.1 ? 2 : 1) : juce::String (juce::roundToInt (t - m * 60))).paddedLeft ('0', step < 0.1 ? 5 : step < 1.0 ? 4 : 2), juce::Rectangle<float> (x + 3, area.getY() - (float) rulerHeight, 70, (float) rulerHeight - 4), juce::Justification::centredLeft);
             }
         }
 

@@ -394,8 +394,14 @@ namespace
             {
                 if (! track) return;
                 auto dests = tonkori::routing::destinationsFor (*track);
-                juce::PopupMenu m;
-                for (int i = 0; i < (int) dests.size(); ++i) m.addItem (i + 1, dests[(size_t) i].label, true, tonkori::routing::currentDestination (*track) == dests[(size_t) i].label);
+                juce::PopupMenu m, others;
+                for (int i = 0; i < (int) dests.size(); ++i)
+                {
+                    const auto& d = dests[(size_t) i];
+                    auto& into = d.track != nullptr && ! tonkori::routing::isBus (*d.track) ? others : m;
+                    into.addItem (i + 1, d.label, true, d.track != nullptr ? track->getOutput().getDestinationTrack() == d.track : tonkori::routing::currentDestination (*track) == d.label);
+                }
+                if (others.getNumItems() > 0) m.addSubMenu ("Another track", others);
                 tonkori::ui::showMenu ("inspector.output", m, juce::PopupMenu::Options().withTargetComponent (output), [this, dests] (int r)
                 {
                     if (r <= 0 || ! track) return;

@@ -88,6 +88,10 @@ The whole source is processed once in the background into the session's "Process
 
 {{Clip > Process with Plug-in...}} renders a clip through any plug-in. The plug-in's latency is compensated and the original is kept. {{Clip > Revert to Unprocessed}} goes back.
 
+## Remove one sound
+
+{{Clip > Spectral Editor...}} takes hold of a cough, a squeak or a hum by its pitch and its place in time. The recording is kept. See [Spectral editing](#spectral).
+
 ## Beat Detective
 
 <figure data-shot="dialog-beat-detective-7"><figcaption>Beat Detective.</figcaption></figure>

@@ -1,6 +1,6 @@
 # Tracks, groups and folders
 
-There is one kind of track, as in Reaper. What it holds and where it sends its sound decide what it is: an audio track, an instrument, a bus, a group. A session holds up to 4,096 tracks.
+There is one kind of track. What it holds and where it sends its sound decide what it is: an audio track, an instrument, a bus, a group. A session holds up to 4,096 tracks.
 
 ## Make tracks
 
@@ -20,6 +20,44 @@ An instrument track routes your MIDI inputs to its instrument. Drag a header to 
 | Activate or deactivate tracks 1 to 8 | [[F1]] to [[F8]] |
 | Delete a track | select its header, then [[Delete]] |
 | Duplicate a track | click its header, then [[Cmd D]] |
+
+## Any track into any other
+
+Every track can hold audio and MIDI together, play into any other track, and take sends from any other track. Nothing has to be made a bus first.
+
+| To | Do this |
+|---|---|
+| Play a track into another | The strip's output menu, **Another track** |
+| Send a track to another | **+ send**, then **Another track** |
+| See and change it all at once | {{Window > Routing}} |
+| Put a track among the buses in the mixer | Right-click its header or its strip, **Show as a Bus** |
+| Put it back | **Show as a Track** |
+
+What comes into a track is added to what is on it, at the top of its chain: its inserts, its fader and its sends then act on all of it. So a guide vocal can be recorded on the track the doubles play into, and a drum loop can lie on the drum bus.
+
+- **Notes travel too.** A MIDI track with no instrument of its own plays the instrument on the track it plays into. Several such tracks can share one instrument.
+- **An instrument leaves audio alone.** An audio clip on an instrument's track, or a track that plays into it, is heard beside the instrument. An instrument that takes audio, such as a vocoder, gets it instead.
+- **A loop is refused.** A track that would hear itself, directly or the long way round, is not offered, or is grey with the reason beside it.
+- **Show as a Bus** changes where the strip stands and takes away the record button. The sound does not change.
+- A track that nobody sends to any more goes back to being as it was.
+
+### The Routing window
+
+<figure class="wide" data-shot="win-routing"><figcaption>Every track's sound on a row, every place it can go in a column.</figcaption></figure>
+
+A row is where the sound comes from. A column is where it goes: the main output first, then the buses, then the other tracks. A **square** is the track's output. A **disc** is a send, filled as high as its level. A small bar in front of it means before the fader.
+
+| To | Do this |
+|---|---|
+| Make a send, or take it off | Click |
+| Set its level | Drag it up or down. [[Shift]] for fine steps |
+| Set the output | Option-click, or click in the Main Output column |
+| Before the fader, mute, a level by its number | Right-click |
+| Select a track | Click its name |
+
+The line at the bottom says what is under the mouse. A place struck through would make a loop. Everything here is one step of Undo.
+
+## Copy a track
 
 Right-click a track and choose **Duplicate track...** to decide whether the copy takes the comment, the warp settings and the ARA editors with it. **Comment...** keeps a note with the track.
 
