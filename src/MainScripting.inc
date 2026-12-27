@@ -79,7 +79,8 @@ bool MainComponent::fillDynamicCommandInfo (juce::CommandID id, juce::Applicatio
     for (auto& a : scripting->dynamicActions())
         if (a.command == id)
         {
-            info.setInfo (a.name, a.description.isNotEmpty() ? a.description : a.name, a.category, 0);
+            // (filed under the menu it is in, as every command is: the Keys window and the Shortcut Booklet go by it)
+            info.setInfo (a.name, a.description.isNotEmpty() ? a.description : a.name, a.kind == tonkori::script::Kind::macro || a.kind == tonkori::script::Kind::script ? "Actions" : "Extensions", 0);
             info.setActive (a.available);
             return true;
         }
