@@ -15,7 +15,7 @@ The arrangement is one way to look at your clips: laid out in time. The clip lau
 | Go back to the arrangement | **Back to Arrangement**. The slots stop at once and every track plays its arrangement again |
 | Add a row | **Add Scene** |
 
-The menu at the top left says where a launch lands: on the next bar, to begin with. It can also be 2, 4 or 8 bars, a beat or a part of one, or at once. A slot is grey when it is stopped, amber while it waits, and green while it plays.
+The menu at the top left says where a launch lands: on the next bar, to begin with. It can also be 2, 4 or 8 bars, a beat or a part of one, or at once. A slot is an outline when it is empty. It blinks while it waits for its bar, and is lit while it plays.
 
 ### One clip in two places
 

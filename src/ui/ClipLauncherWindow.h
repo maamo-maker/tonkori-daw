@@ -2,7 +2,7 @@
 // Build 61, music tools (lane C): Window > Clip Launcher. Scenes are rows, tracks are columns. Click a scene's button to
 // launch the scene, a filled slot to launch its clip, an empty slot to choose it; right-click a slot for its menu (put
 // the selected arrangement clip there, launch, clear). Launches land at the quantisation chosen at the top (a bar by
-// default). Colours: grey stopped, amber queued, green playing.
+// default). A slot: an outline when it is empty, the plate when it is stopped, ochre on and off while it waits, lit while it plays.
 
 #include <JuceHeader.h>
 #include "../music/Launcher.h"
@@ -86,46 +86,83 @@ namespace tonkori::ui
             const auto area = gridArea();
             std::set<juce::String> arranged;                 // the clips of the arrangement that are in the launcher too
             for (auto* t : tracks) for (auto* cl : t->getClips()) if (same::isShared (*cl)) arranged.insert (cl->state[same::prop].toString());
-            g.setFont (juce::FontOptions (12.0f));
+            g.setFont (font (12.0f));
             for (int c = 0; c < tracks.size(); ++c)
             {
+                // the track's name over its colour, as in the arrangement
+                const auto head = cell (c, -1);
+                g.setColour (tracks[c]->getColour().withAlpha (0.9f));
+                g.fillRect (head.toFloat().removeFromBottom (1.5f).reduced (2.0f, 0.0f));
                 g.setColour (colours::text);
-                g.drawText (tracks[c]->getName(), cell (c, -1).reduced (3), juce::Justification::centredLeft);
+                g.drawText (tracks[c]->getName(), head.reduced (4, 2), juce::Justification::centredLeft);
             }
             for (int s = 0; s < scenes; ++s)
             {
-                auto b = sceneButton (s);
-                g.setColour (colours::panel.brighter (0.15f));
-                g.fillRoundedRectangle (b.toFloat(), 4.0f);
+                const auto b = sceneButton (s);
+                g.setColour (over == std::make_pair (-1, s) ? colours::panelHi.interpolatedWith (colours::text, 0.08f) : colours::panelHi);
+                g.fillRoundedRectangle (b.toFloat(), 3.0f);
+                g.setColour (colours::textDim);
+                triangle (g, b.toFloat().removeFromLeft (20.0f).withSizeKeepingCentre (7.0f, 8.0f));
                 g.setColour (colours::text);
-                g.drawText (juce::String::fromUTF8 ("\xe2\x96\xb6 ") + launcher::sceneName (*e, s), b.reduced (4), juce::Justification::centredLeft);
+                g.drawText (launcher::sceneName (*e, s), b.withTrimmedLeft (20).reduced (2), juce::Justification::centredLeft);
                 for (int c = 0; c < tracks.size(); ++c)
                 {
-                    const auto r = cell (c, s).reduced (2);
+                    const auto r = cell (c, s).reduced (2).toFloat();
                     const int state = launcher::slotState (*tracks[c], s);
-                    auto fill = state == 0 ? colours::panel.darker (0.2f) : state == 3 ? juce::Colour (0xff3fa35b)
-                              : (state == 2 || state == 4) ? (((juce::Time::getMillisecondCounter() / 250) % 2) ? juce::Colour (0xffd99a2b) : juce::Colour (0xff8a6420))
-                              : colours::panel.brighter (0.3f);
-                    g.setColour (fill);
-                    g.fillRoundedRectangle (r.toFloat(), 3.0f);
-                    if (chosenTrack == tracks[c]->itemID && chosenScene == s) { g.setColour (colours::text); g.drawRoundedRectangle (r.toFloat(), 3.0f, 1.5f); }
-                    if (auto* sl = launcher::slot (*tracks[c], s); sl != nullptr && sl->getClip() != nullptr)
+                    const bool waiting = state == 2 || state == 4, lit = waiting && (juce::Time::getMillisecondCounter() / 250) % 2 == 0;
+                    const bool pointed = over == std::make_pair (c, s);
+                    auto* sl = launcher::slot (*tracks[c], s);
+                    auto* cl = sl != nullptr ? sl->getClip() : nullptr;
+                    // empty: an outline; stopped: the plate; waiting: ochre, on and off; playing: the light of something that runs
+                    if (cl == nullptr)
                     {
-                        g.setColour (juce::Colours::black.withAlpha (0.85f));
-                        auto text = r.reduced (4);
+                        g.setColour (pointed ? colours::lineStrong : colours::line);
+                        g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
+                    }
+                    else
+                    {
+                        g.setColour (state == 3 ? colours::play : lit ? colours::warn : pointed ? colours::panelHi.interpolatedWith (colours::text, 0.08f) : colours::panelHi);
+                        g.fillRoundedRectangle (r, 3.0f);
+                        g.setColour (cl->getColour());
+                        g.fillRect (r.withWidth (2.5f).reduced (0.0f, 3.0f));
+                        const auto ink = state == 3 || lit ? colours::bg : colours::text;
+                        auto text = r.reduced (7.0f, 2.0f);
                         // one clip in two places: two linked dots at its right end
-                        if (const auto id = sl->getClip()->state[same::prop].toString(); id.isNotEmpty() && arranged.count (id) > 0)
+                        if (const auto id = cl->state[same::prop].toString(); id.isNotEmpty() && arranged.count (id) > 0)
                         {
-                            const auto m2 = text.removeFromRight (12).toFloat().withSizeKeepingCentre (10.0f, 4.0f);
+                            const auto m2 = text.removeFromRight (12.0f).withSizeKeepingCentre (10.0f, 4.0f);
+                            g.setColour (ink.withMultipliedAlpha (0.75f));
                             g.fillEllipse (m2.withWidth (4.0f)); g.fillEllipse (m2.withLeft (m2.getRight() - 4.0f));
                             g.fillRect (m2.withSizeKeepingCentre (4.0f, 1.0f));
                         }
-                        g.drawText (sl->getClip()->getName(), text, juce::Justification::centredLeft);
+                        g.setColour (ink);
+                        g.drawText (cl->getName(), text, juce::Justification::centredLeft);
                     }
+                    if (chosenTrack == tracks[c]->itemID && chosenScene == s) { g.setColour (colours::text); g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.5f); }
                 }
             }
-            juce::ignoreUnused (area);
+            if (scenes == 0 || tracks.isEmpty())
+            {
+                g.setColour (colours::textFaint);
+                g.drawText (tracks.isEmpty() ? "The session has no tracks yet" : "Add Scene makes the first row", area, juce::Justification::centred);
+            }
         }
+
+        void mouseMove (const juce::MouseEvent& m) override
+        {
+            auto now = std::make_pair (-2, -2);
+            if (auto* e = hooks.edit())
+            {
+                const int tracks = launcher::gridTracks (*e).size();
+                for (int s = 0; s < launcher::numScenes (*e); ++s)
+                {
+                    if (sceneButton (s).contains (m.getPosition())) now = { -1, s };
+                    for (int c = 0; c < tracks; ++c) if (cell (c, s).contains (m.getPosition())) now = { c, s };
+                }
+            }
+            if (now != over) { over = now; repaint(); }
+        }
+        void mouseExit (const juce::MouseEvent&) override { over = { -2, -2 }; repaint(); }
 
         void mouseDown (const juce::MouseEvent& m) override
         {
@@ -198,6 +235,14 @@ namespace tonkori::ui
         }
 
         te::Edit* lastEdit = nullptr;
+        std::pair<int, int> over { -2, -2 };                   // the column and scene under the mouse (-1: the scene's name)
+
+        static void triangle (juce::Graphics& g, juce::Rectangle<float> r)
+        {
+            juce::Path p;
+            p.addTriangle (r.getX(), r.getY(), r.getRight(), r.getCentreY(), r.getX(), r.getBottom());
+            g.fillPath (p);
+        }
 
         /** The place in the arrangement of a slot's clip, when it has one. */
         static te::Clip* inArrangement (te::Clip& c)

@@ -50,42 +50,46 @@ namespace tonkori::launcher
         return n.isNotEmpty() ? n : "Scene " + juce::String (scene + 1);
     }
 
-    /** An arrangement clip in a track's slot, looping over what it plays there: its audio region or its notes. It is the same
-        clip in both places (SameClip.h), or, when asked for, a copy. Returns the slot's clip. */
-    inline te::Clip* putInSlot (te::Clip& source, te::AudioTrack& track, int scene, bool asCopy = false)
+    /** An arrangement clip in a slot, looping over what it plays there: its audio region or its notes. It is the same clip in
+        both places (SameClip.h), or, when asked for, a copy. Returns the slot's clip. */
+    inline te::Clip* putInSlot (te::Clip& source, te::ClipSlot& s, bool asCopy = false)
     {
-        auto& edit = track.edit;
-        ensureGrid (edit, scene + 1);
-        auto* s = slot (track, scene);
-        if (s == nullptr) return nullptr;
+        auto& edit = source.edit;
+        auto* um = &edit.getUndoManager();
         auto& ts = edit.tempoSequence;
         const auto pos = source.getPosition();
         const double startBeat = ts.toBeats (pos.getStart()).inBeats(), endBeat = ts.toBeats (pos.getEnd()).inBeats();
         const auto length = ts.toTime (te::BeatPosition::fromBeats (endBeat - startBeat)) - ts.toTime (te::BeatPosition());
+        auto share = [&] (te::Clip& c) { if (asCopy) same::copyContent (source.state, c.state, um); else same::join (source, c, um); };
         if (auto* wave = dynamic_cast<te::WaveAudioClip*> (&source))
         {
-            auto c = te::insertWaveClip (*s, wave->getName(), wave->getAudioFile().getFile(), { { te::TimePosition(), te::TimePosition() + length }, pos.getOffset() },
+            auto c = te::insertWaveClip (s, wave->getName(), wave->getAudioFile().getFile(), { { te::TimePosition(), te::TimePosition() + length }, pos.getOffset() },
                                          te::DeleteExistingClips::yes);
             if (c == nullptr) return nullptr;
-            if (asCopy) same::copyContent (source.state, c->state, &edit.getUndoManager());
-            else same::join (source, *c, &edit.getUndoManager());
+            share (*c);
             same::placeAudio (*c, *wave);
             return c.get();
         }
         if (auto* midi = dynamic_cast<te::MidiClip*> (&source))
         {
-            auto c = te::insertMIDIClip (*s, midi->getName(), { te::TimePosition(), te::TimePosition() + length });
+            auto c = te::insertMIDIClip (s, midi->getName(), { te::TimePosition(), te::TimePosition() + length });
             if (c == nullptr) return nullptr;
             // the whole content, of which the slot repeats what the arrangement's clip plays: its notes outside that are there
             // too, and come into play as soon as either place is made longer
             c->setMidiChannel (midi->getMidiChannel());
             const auto heard = midi::heard (*midi);
-            if (asCopy) same::copyContent (source.state, c->state, &edit.getUndoManager());
-            else same::join (source, *c, &edit.getUndoManager());
+            share (*c);
             midi::setLoop (*c, heard);
             return c.get();
         }
         return nullptr;
+    }
+
+    inline te::Clip* putInSlot (te::Clip& source, te::AudioTrack& track, int scene, bool asCopy = false)
+    {
+        ensureGrid (track.edit, scene + 1);
+        auto* s = slot (track, scene);
+        return s != nullptr ? putInSlot (source, *s, asCopy) : nullptr;
     }
 
     inline void setQuantisation (te::Edit& edit, te::LaunchQType q) { edit.getLaunchQuantisation().type = q; }

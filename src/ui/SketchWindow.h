@@ -1,6 +1,6 @@
 #pragma once
 // Build 61, music tools (lane C): Window > Sketch, a pad for loose ideas: MIDI and audio loops of whole bars kept with
-// the session. Make an idea from the MIDI clip selected in the arrangement, or from an audio file; play it (it starts
+// the session. Make an idea from the clip selected in the arrangement, or from an audio file; play it (it starts
 // on the next bar, in time with the session); send it to the arrangement at the insertion point (looped for the
 // passes chosen, on the selected track or a new one) or into the clip launcher; rename or delete it (Undo brings it
 // back).
@@ -28,7 +28,7 @@ namespace tonkori::ui
             addAndMakeVisible (list);
             list.setModel (this);
             list.setRowHeight (24);
-            list.setColour (juce::ListBox::backgroundColourId, colours::panel.darker (0.2f));
+            list.setColour (juce::ListBox::backgroundColourId, colours::lane);
             for (auto* b : { &fromClip, &fromFile, &playButton, &stopButton, &toArrangement, &toLauncher, &renameButton, &deleteButton }) addAndMakeVisible (b);
             addAndMakeVisible (passes);
             for (int p : { 1, 2, 4, 8 }) passes.addItem (juce::String (p) + (p == 1 ? " pass" : " passes"), p);
@@ -47,25 +47,14 @@ namespace tonkori::ui
 
         ~SketchPanel() override { list.setModel (nullptr); }
 
-        /** The arrangement's selected MIDI clip, from its start, as an idea of whole bars. */
+        /** The arrangement's selected clip, audio or MIDI, as an idea of whole bars. */
         int newIdeaFromSelectedClip()
         {
             auto* e = hooks.edit();
-            auto* mc = dynamic_cast<te::MidiClip*> (hooks.selectedClip ? hooks.selectedClip() : nullptr);
-            if (e == nullptr || mc == nullptr) return -1;
-            auto& ts = e->tempoSequence;
-            const auto range = mc->getEditTimeRange();
-            const double start = ts.toBeats (range.getStart()).inBeats(), end = ts.toBeats (range.getEnd()).inBeats();
-            te::MidiList notes;
-            for (auto* n : mc->getSequence().getNotes())
-            {
-                if (n->isMute()) continue;
-                const double s = ts.toBeats (n->getEditStartTime (*mc)).inBeats() - start;
-                if (s < 0 || s >= end - start) continue;
-                notes.addNote (n->getNoteNumber(), te::BeatPosition::fromBeats (s), n->getLengthBeats(), n->getVelocity(), 0, nullptr);
-            }
+            auto* c = hooks.selectedClip ? hooks.selectedClip() : nullptr;
+            if (e == nullptr || c == nullptr) return -1;
             e->getUndoManager().beginNewTransaction ("New Sketch Idea");
-            const int i = sketch::addMidiIdea (*e, mc->getName(), notes, std::ceil ((end - start) / sketch::beatsPerBar (*e) - 1e-9));
+            const int i = sketch::addIdea (*e, *c);
             refresh (i);
             return i;
         }
@@ -184,9 +173,9 @@ namespace tonkori::ui
             if (e == nullptr) return;
             const auto all = sketch::ideas (*e);
             if (row < 0 || row >= (int) all.size()) return;
-            if (selected) g.fillAll (colours::panel.brighter (0.25f));
+            if (selected) g.fillAll (colours::selection);
             const bool playing = sketch::playingIdea (*e) == row;
-            g.setColour (playing ? juce::Colour (0xff3fa35b) : colours::text);
+            g.setColour (playing ? colours::play : colours::text);
             g.setFont (juce::FontOptions (13.0f));
             const auto& i = all[(size_t) row];
             g.drawText ((playing ? juce::String::fromUTF8 ("\xe2\x96\xb6 ") : juce::String ("   ")) + i.name, 6, 0, w - 140, h, juce::Justification::centredLeft);

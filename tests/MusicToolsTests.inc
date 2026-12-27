@@ -524,6 +524,29 @@ namespace musictoolstest
                "An idea sent to the clip launcher lands in its slot; played from the Sketch window it starts on the next bar ("
                + (heard ? juce::String (*heard, 6) : juce::String ("never")) + " s)");
 
+        // an idea from a clip keeps all that belongs to its notes, takes only what the clip plays, and gives it all back
+        {
+            auto src = first->insertMIDIClip ("Phrase", { te::TimePosition::fromSeconds (60), te::TimePosition::fromSeconds (63) }, nullptr);      // 6 beats, from beat 2 of its content
+            src->setOffset (te::TimeDuration::fromSeconds (1.0));
+            src->getSequence().addNote (50, te::BeatPosition::fromBeats (0), te::BeatDuration::fromBeats (1), 90, 0, nullptr);                         // before what is heard
+            auto* n1 = src->getSequence().addNote (51, te::BeatPosition::fromBeats (3), te::BeatDuration::fromBeats (1), 90, 0, nullptr);
+            n1->state.setProperty ("tkChance", 0.5, nullptr);
+            um->beginNewTransaction ("Idea");
+            const int k = sk::addIdea (*edit, *src);
+            const auto all = sk::ideas (*edit);
+            auto* back2 = dynamic_cast<te::MidiClip*> (sk::sendToArrangement (*edit, k, first, te::TimePosition::fromSeconds (80), 2));
+            const bool kept = k == (int) all.size() - 1 && std::abs (all[(size_t) k].bars - 2) < 1e-9 && back2 != nullptr && back2->getSequence().getNumNotes() == 2
+                              && std::abs (back2->getSequence().getNote (0)->getStartBeat().inBeats() - 1.0) < 1e-9 && std::abs (back2->getSequence().getNote (1)->getStartBeat().inBeats() - 9.0) < 1e-9
+                              && std::abs ((double) back2->getSequence().getNote (1)->state.getProperty ("tkChance", 1.0) - 0.5) < 1e-9 && ! tonkori::same::isShared (*src);
+            auto audio = first->insertWaveClip ("Part", dir.getChildFile ("loop.wav"), { { te::TimePosition::fromSeconds (100), te::TimePosition::fromSeconds (102) }, te::TimeDuration::fromSeconds (1.0) }, false);
+            const int q = sk::addIdea (*edit, *audio);
+            auto* made = dynamic_cast<te::WaveAudioClip*> (sk::sendToArrangement (*edit, q, first, te::TimePosition::fromSeconds (120), 1));
+            const bool part = q == k + 1 && made != nullptr && std::abs (made->getLoopRange().getStart().inSeconds() - 1.0) < 1e-6 && std::abs (made->getPosition().getLength().inSeconds() - 2.0) < 1e-6;
+            check (kept && part, "An idea from a clip is what the clip plays, whole bars of it, each note with its chance and its bends; back in the arrangement it is the same");
+            sk::remove (*edit, q, nullptr);
+            sk::remove (*edit, k, nullptr);
+        }
+
         // deleting an idea is undoable
         um->beginNewTransaction ("Delete idea");
         sk::remove (*edit, 0, um);

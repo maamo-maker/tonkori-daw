@@ -99,6 +99,20 @@ namespace tonkori::sketch
         return (int) ideaSlots (edit).size() - 1;
     }
 
+    /** An idea from a clip, audio or MIDI: a copy of what it plays, with all that belongs to its notes, rounded up to whole bars.
+        Returns its index. */
+    inline int addIdea (te::Edit& edit, te::Clip& clip)
+    {
+        auto* s = nextFreeSlot (edit);
+        auto* c = s != nullptr ? launcher::putInSlot (clip, *s, true) : nullptr;
+        if (c == nullptr) return -1;
+        const auto loop = c->getLoopRangeBeats();
+        const double bar = beatsPerBar (edit), beats = std::max (1.0, std::ceil (loop.getLength().inBeats() / bar - 1e-6)) * bar;
+        c->setLoopRangeBeats ({ loop.getStart(), te::BeatDuration::fromBeats (beats) });
+        c->setLength (durationOfBeats (edit, beats), true);
+        return (int) ideaSlots (edit).size() - 1;
+    }
+
     /** An audio loop: the file from its start, the loop rounded up to whole bars at the session's tempo. Returns its index. */
     inline int addAudioIdea (te::Edit& edit, const juce::File& file, const juce::String& name)
     {
@@ -169,10 +183,16 @@ namespace tonkori::sketch
             auto made = target->insertMIDIClip (c->getName(), { at, end }, nullptr);
             if (made == nullptr) return nullptr;
             made->setMidiChannel (midi->getMidiChannel());
+            // (each note whole: its own bend, slide, pressure and chance come with it)
+            const auto loop = midi->getLoopRangeBeats();
             for (int p = 0; p < passes; ++p)
                 for (auto* n : midi->getSequence().getNotes())
-                    made->getSequence().addNote (n->getNoteNumber(), te::BeatPosition::fromBeats (n->getStartBeat().inBeats() + p * loopBeats), n->getLengthBeats(),
-                                                 n->getVelocity(), 0, &edit.getUndoManager());
+                    if (loop.contains (n->getStartBeat()))
+                    {
+                        auto t = n->state.createCopy();
+                        t.setProperty (te::IDs::b, (n->getStartBeat() - loop.getStart()).inBeats() + p * loopBeats, nullptr);
+                        made->getSequence().state.appendChild (t, &edit.getUndoManager());
+                    }
             return made.get();
         }
         if (auto* wave = dynamic_cast<te::WaveAudioClip*> (c))
@@ -181,7 +201,9 @@ namespace tonkori::sketch
             if (made == nullptr) return nullptr;
             const auto loop = durationOfBeats (edit, loopBeats);
             made->setAutoTempo (false);
-            made->setLoopRange ({ te::TimePosition(), te::TimePosition() + loop });
+            const double from = wave->getLoopRangeBeats().getStart().inBeats() / juce::jmax (1.0e-6, wave->getLoopInfo().getBeatsPerSecond (wave->getWaveInfo()));
+            made->setLoopRange ({ te::TimePosition::fromSeconds (from), te::TimePosition::fromSeconds (from) + loop });
+            same::copyContent (wave->state, made->state, &edit.getUndoManager());
             return made.get();
         }
         return nullptr;
@@ -199,7 +221,7 @@ namespace tonkori::sketch
         {
             auto made = te::insertMIDIClip (*s, c->getName(), { te::TimePosition(), te::TimePosition() + c->getPosition().getLength() });
             if (made == nullptr) return nullptr;
-            made->getSequence().copyFrom (midi->getSequence(), nullptr);
+            same::copyContent (midi->state, made->state, nullptr);
             made->setLoopRangeBeats (midi->getLoopRangeBeats());
             return made.get();
         }
