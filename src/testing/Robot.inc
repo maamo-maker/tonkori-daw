@@ -6207,6 +6207,7 @@ private:
         #include "RobotSoak.inc"
         buildRightClickSteps();
         buildMidiControlSteps();                        // lane D: MIDI learn and MIDI clock out (RobotMidiControl.inc)
+        buildSurfaceSteps();                            // Build 56: control surfaces (RobotSurfaces.inc)
         buildStabilitySteps();                          // lane D: a fader drag undone and redone (RobotStability.inc)
         buildFaderKeepsSteps();                         // a fader dragged while playing stays, and is saved (RobotFadersKeep.inc)
         #include "RobotSpeech.inc"
@@ -6219,6 +6220,7 @@ private:
     #include "RobotMidiControl.inc"
     #include "RobotManual.inc"
     #include "RobotFreeze.inc"
+    #include "RobotSurfaces.inc"
     #include "RobotStability.inc"
     #include "RobotFadersKeep.inc"
     #include "RobotTools.inc"
