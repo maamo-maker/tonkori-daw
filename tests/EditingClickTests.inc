@@ -20,9 +20,12 @@ namespace editingclicktest
         {
             juce::AudioBuffer<float> buf (2, block);
             juce::MidiBuffer midi;
-            double next = juce::Time::getMillisecondCounterHiRes();
+            double next = juce::Time::getMillisecondCounterHiRes(), last = next;
             while (! threadShouldExit())
             {
+                const double began = juce::Time::getMillisecondCounterHiRes();
+                if (began - last > gap.load()) gap.store (began - last);
+                last = began;
                 buf.clear();
                 hosted.processBlock (buf, midi);
                 int k = written.load();
@@ -37,6 +40,7 @@ namespace editingclicktest
         te::HostedAudioDeviceInterface& hosted;
         std::vector<float> out;
         std::atomic<int> written { 0 };
+        std::atomic<double> gap { 0.0 };        // the longest wait between two of its blocks since this was last cleared, in ms
     };
 
     /** The largest step out of the tone between two samples of what was kept. */
@@ -143,16 +147,22 @@ namespace editingclicktest
             }
 
             // stop, and play from the middle
+            // (a stop waits 60 ms at most for the block that fades out: a card that has stalled for as long has dropped out
+            // already, so a stop during such a stall says nothing and is done again. Run 456: the build Mac stood still)
             double stops = 0.0, plays = 0.0;
+            int stalled = 0;
             for (int i = 0; i < 4; ++i)
             {
-                stops = std::max (stops, during ([&] { transport.stop (false, false); transport.setPosition (te::TimePosition::fromSeconds (i % 2 == 0 ? 70.0 : 3.0)); }));
+                card.gap = 0.0;
+                const double stop = during ([&] { transport.stop (false, false); transport.setPosition (te::TimePosition::fromSeconds (i % 2 == 0 ? 70.0 : 3.0)); });
                 const bool stopped = ! transport.isPlaying();
+                if (card.gap.load() > 45.0 && stalled < 12) { ++stalled; --i; play (9.0); continue; }
+                stops = std::max (stops, stop);
                 plays = std::max (plays, during ([&] { transport.setPosition (te::TimePosition::fromSeconds (9.731 + i)); transport.play (false); }));
                 if (! stopped) stops = 1.0;
             }
             check (stops < limit && plays < limit, "No click: Stop, with the playhead sent back as the app does, and Play from the middle of " + kind
-                       + " (stop " + db (stops) + ", play " + db (plays) + ")");
+                       + " (stop " + db (stops) + ", play " + db (plays) + (stalled > 0 ? "; " + juce::String (stalled) + " done again, the card having stalled" : juce::String()) + ")");
 
             // audio that is late: the file let go of while it plays; a gap no code can fill, but it must come back faded in
             const double late = during ([&] { engine.getAudioFileManager().releaseFile (te::AudioFile (engine, file)); });
