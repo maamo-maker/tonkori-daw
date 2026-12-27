@@ -75,6 +75,14 @@ In runs of Build 81 made before 26 Dec, neither is there. Each is described in f
 | No click while you edit (#101): the clip you are hearing no longer drops out when it is cut, trimmed or faded; a click on a clip with a new tool no longer moves the playhead; jumps and Stop fade over 2 ms; a stray click no longer ends a recording. Engine patch 0035 (Tracktion Engine, GPLv3) | Fixed | docs/RELEASE-NOTES-EDITING-CLICKS.md |
 | The immersive panner (#36): Undo of a move made from a controller puts the sound back too; a handle for each axis, Alt-drag for size, polar fields | Fixed, Built | docs/RELEASE-NOTES-PANNER-EXTRAS.md |
 
+## Pull request #102, merged 27 Dec
+
+In runs of Build 81 made before 27 Dec, it isn't there. It is described in full in its own notes.
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Freeze, what 64.1 deferred (#102): a bus freezes with what feeds it, and changing a track that feeds it unfreezes it, naming the track; a frozen track whose plug-ins changed is frozen again by Tonkori, never refused by the engine, and one Undo takes both back; a freeze never clears Redo. Engine patches 0036, 0037 and 0038 (Tracktion Engine, GPLv3) | Built, Fixed | docs/RELEASE-NOTES-64.3-FREEZE.md |
+
 ## Deferred, as before
 
 - The manual is edition 3, written for Build 80: nothing it describes changed in Build 81, and #97
