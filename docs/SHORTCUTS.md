@@ -180,6 +180,7 @@ Gain line (mouse): click to add a point, drag to move, Opt-click to delete, Cmd-
 | Capture the last 30 s from background recording | Cmd Opt Shift C | Tonkori |
 | Add take note (marker with text) | Cmd Opt N | Pyramix take logger |
 | Take Log window | Cmd Opt Shift L | Pyramix |
+| Session Notes (in the pad: Cmd Opt 1 title, Cmd Opt 2 heading, Cmd B bold, Cmd Z its own Undo) | Cmd Opt Shift N | Tonkori |
 | Background recording, capture 10 s / 1 min / 5 min, keyboard lock | Record menu | Pyramix |
 
 ## Colour waveforms and similar sounds

@@ -355,6 +355,53 @@ void buildFeelScript()
            }
            else trNotes.add ("no grid menu in the MIDI editor");
        }, [this] { return trNotes.joinIntoString ("; "); }, 200);
+
+    S ("Session Notes: opened from the menu, over the arrangement; what is typed is a change of the session, and Save keeps it with the window's place", [this]
+       {
+           trNotes.clear();
+           mc.saveCurrentEdit(); toolsPump (200);
+           invoke (Cmd::sessionNotes); toolsPump (400);
+           auto* page = fePage();
+           if (page == nullptr) { trNotes.add ("no window"); return; }
+           if (edit()->hasChangedSinceSaved()) trNotes.add ("opening it changed the session");
+           auto* window = page->getTopLevelComponent();
+           window->setBounds (333, 222, 444, 555); toolsPump (50);
+           page->lines (tonkori::sessionnotes::Style::title);
+           for (auto c : { 'L', 'a', 'k', 'e' }) page->keyPressed (juce::KeyPress (c, 0, (juce::juce_wchar) c));
+           page->keyPressed (juce::KeyPress (juce::KeyPress::returnKey, 0, '\r'));
+           page->insertTextAtCaret ("the engine cold");
+           toolsPump (700);
+           if (! edit()->hasChangedSinceSaved()) trNotes.add ("the words did not mark the session as changed");
+           if (edit()->getUndoManager().canUndo() && edit()->getUndoManager().getUndoDescription().containsIgnoreCase ("note")) trNotes.add ("the words are in the session's Undo");
+           mc.saveCurrentEdit(); toolsPump (200);
+           const auto saved = tonkori::session::editFile (*edit()).loadFileAsString();
+           if (! saved.contains ("TKNOTES") || ! saved.contains ("the engine cold")) trNotes.add ("not in the file");
+       }, [this] { return trNotes.joinIntoString ("; "); }, 200);
+
+    S ("The session opened again: its notes are open where they were, with their words; closed, they stay closed", [this]
+       {
+           trNotes.clear();
+           const auto f = tonkori::session::editFile (*edit());
+           mc.loadEdit (f); toolsPump (1200);
+           auto* page = fePage();
+           if (page == nullptr) { trNotes.add ("the window did not come back"); return; }
+           if (page->get().toMarks() != "# Lake\nthe engine cold") trNotes.add ("the words: " + page->get().toMarks());
+           const auto b = page->getTopLevelComponent()->getBounds();
+           if (std::abs (b.getX() - 333) > 40 || std::abs (b.getWidth() - 444) > 4 || std::abs (b.getHeight() - 555) > 4) trNotes.add ("its place: " + b.toString());
+           invoke (Cmd::sessionNotes); toolsPump (200);
+           if (fePage() != nullptr) trNotes.add ("the command did not close it");
+           mc.saveCurrentEdit(); mc.loadEdit (f); toolsPump (1200);
+           if (fePage() != nullptr) trNotes.add ("closed, it came back open");
+       }, [this] { return trNotes.joinIntoString ("; "); }, 200);
+}
+
+/** The page of the Session Notes window, while it is open. */
+tui::NotesPage* fePage()
+{
+    for (int i = juce::TopLevelWindow::getNumTopLevelWindows(); --i >= 0;)
+        if (auto* w = juce::TopLevelWindow::getTopLevelWindow (i); w->getName() == "Session Notes" && w->isVisible())
+            if (auto* d = dynamic_cast<juce::DocumentWindow*> (w)) if (auto* p = dynamic_cast<tui::SessionNotesPad*> (d->getContentComponent())) return &p->getPage();
+    return nullptr;
 }
 
 /** One more event of a drag that began at `from`: a move (0), its press (1) or its release (2). */

@@ -294,6 +294,19 @@ Every take, with its track, place, length and time of recording, and your notes.
 
 <figure class="wide" data-shot="win-take-log"><figcaption>The Take Log.</figcaption></figure>
 
+### {{Window > Session Notes}}
+
+A pad for lyrics, directions and what to do next. It stays over the arrangement, and its words are kept in the session.
+
+| To | Do this |
+|---|---|
+| Make a line a title or a heading | **Title** [[Opt Cmd 1]], **Heading** [[Opt Cmd 2]]. Press it again for plain text, or [[Opt Cmd 0]] |
+| Make words bold | Select them and press **Bold** [[Cmd B]]. With nothing selected, what you type next is bold |
+| Change the size of the type | **A-** and **A+** |
+| Take a change back | [[Cmd Z]] while you are in the pad. The session's own Undo is not touched |
+
+The window opens where this session last had it, at the size it had, and comes back by itself if it was open when you saved.
+
 ### {{Window > Plug-in Manager...}}
 
 The same window as in the Plug-ins menu. See [The Plug-ins menu](#menu-plugins--the-library).

@@ -212,6 +212,7 @@ namespace
             { Cmd::soloListenOutput, "Solo Listen Output...", "Track", {} },
             { Cmd::takeNote,     "Add Take Note...",         "Record", { KP ('n', cmdKey | altKey, 0) } },
             { Cmd::takeLog,      "Take Log",                 "Window", { KP ('l', cmdKey | altKey | shiftKey, 0) } },
+            { Cmd::sessionNotes, "Session Notes",            "Window", { KP ('n', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::removeVideo,  "Remove Video",             "Track", {} },
             { Cmd::fullScreen,   "Toggle Full Screen",       "View", { KP ('f', cmdKey | ctrlKey, 0) } },
 
@@ -736,6 +737,7 @@ MainComponent::~MainComponent()
     mixer = nullptr;
     meterHub = nullptr;
     takeLogWindow = nullptr;
+    notesPad = nullptr; notesWindow = nullptr;
     midiEditorWindow = nullptr;
     clipDock = nullptr;
     engine.getDeviceManager().deviceManager.removeAudioCallback (&bgRecorder);
@@ -830,6 +832,7 @@ juce::File MainComponent::getSessionAudioFolder() const
 void MainComponent::saveCurrentEdit()
 {
     if (edit == nullptr) return;
+    keepSessionNotes();
     te::EditFileOperations ops (*edit);
     {
         tonkori::savepoint::Watch::Quiet quiet (saveWatch.get());  // what the save writes is not an edit
@@ -943,6 +946,8 @@ void MainComponent::loadEdit (const juce::File& requested)
     midiEditorWindow = nullptr;
     if (clipDock != nullptr) { clipDock->setVisible (false); clipDock->setEditor (nullptr); }
     loudnessWindow = nullptr;
+    keepSessionNotes();
+    notesPad = nullptr; notesWindow = nullptr;                                     // the notes are the session's
     const bool takeLogWasOpen = takeLogWindow != nullptr && takeLogWindow->isVisible();
     takeLogWindow = nullptr;                    // it reads the session it was opened on: never outlive it
     tonkori::plugins::ui::searchWindow() = nullptr;   // the Insert Plug-in palette chose for this session's tracks
@@ -1071,6 +1076,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     statusBar.setInsertMarkerSource (&view->insertMarker);
     resized();
     if (takeLogWasOpen) showTakeLog();
+    if ((bool) tonkori::sessionnotes::find (edit->state).getProperty (tonkori::sessionnotes::openId, false)) showSessionNotes (false);
     if (note.isNotEmpty()) statusBar.flashMessage (note);
 }
 
@@ -1470,6 +1476,7 @@ bool MainComponent::saveSessionAsFile (const juce::File& f)
     if (f.getParentDirectory() != current.getParentDirectory())
         tonkori::session::makeSourcesAbsolute (*edit);
 
+    keepSessionNotes();
     const auto previousRetriever = edit->editFileRetriever;
     edit->editFileRetriever = [f] { return f; };
     bool ok = false;
@@ -7428,6 +7435,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::exportVideo:     info.setActive (view->video.present); break;
         case Cmd::loudnessWindow:  info.setTicked (loudnessWindow && loudnessWindow->isVisible()); break;
         case Cmd::meterBridge:     info.setTicked (meterBridgeWindow && meterBridgeWindow->isVisible()); break;
+        case Cmd::sessionNotes:    info.setTicked (notesWindow && notesWindow->isVisible()); break;
         case Cmd::takeLog:         info.setTicked (takeLogWindow && takeLogWindow->isVisible()); break;
         case Cmd::pluginList:      info.setTicked (tonkori::plugins::ui::managerWindow() && tonkori::plugins::ui::managerWindow()->isVisible()); break;
         case Cmd::settings:        info.setTicked (settingsWindow && settingsWindow->isVisible()); break;
@@ -7610,6 +7618,10 @@ bool MainComponent::perform (const InvocationInfo& info)
             break;
         case Cmd::takeNote:      addTakeNote(); break;
         case Cmd::takeLog:       showTakeLog(); break;
+        case Cmd::sessionNotes:
+            if (notesWindow != nullptr && notesWindow->isVisible() && ! notesWindow->isMinimised()) notesWindow->closeButtonPressed();
+            else showSessionNotes();
+            break;
         case Cmd::freezeTrack:     freezeSelectedTracks(); break;
         case Cmd::commitTrack:     commitTracks(); break;
         case Cmd::bufferTracking:  setBufferMode (false); break;
@@ -8485,7 +8497,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::contentBrowser, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::contentBrowser, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::sessionNotes, Cmd::pluginList });
             m.addSubMenu ("Video Tracks", videoTracksMenu());
             add (m, { Cmd::immersiveMonitorSection });
             break;
@@ -8545,6 +8557,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainLlm.inc"
 #include "MainWindowConfigs.inc"
 #include "MainDesk.inc"
+#include "MainNotes.inc"
 #include "MainArrows.inc"
 #include "MainImmersive.inc"
 #include "MainImmersiveAmbi.inc"

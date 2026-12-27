@@ -19,6 +19,7 @@
 #include "ui/Themes.h"
 #include "ui/ViewState.h"
 #include "ui/FloatingWindow.h"
+#include "ui/SessionNotesPad.h"
 #include "ui/TransportPanel.h"
 #include "ui/TotalMixPanel.h"
 #include "ui/ListenMode.h"
@@ -264,7 +265,7 @@ namespace Cmd
 
     // The transport's one rule (editing feel): numbered in 0x6200 to 0x621F
     enum : juce::CommandID { loopOnOff = 0x6200, playSelection, trackAbove, trackBelow, extendLeft, extendRight, extendUp, extendDown,
-                             loopLonger, loopShorter, loopDouble, loopHalve };
+                             loopLonger, loopShorter, loopDouble, loopHalve, sessionNotes };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -673,6 +674,10 @@ private:
     void showTakeLog();
     void mirrorNewTakes (const juce::Array<juce::File>&);
     std::unique_ptr<ToolWindow> takeLogWindow;
+    std::unique_ptr<tonkori::ui::FloatingWindow> notesWindow;         // Window > Session Notes (MainNotes.inc)
+    tonkori::ui::SessionNotesPad* notesPad = nullptr;                 // owned by notesWindow
+    void showSessionNotes (bool takeKeyboard = true);
+    void keepSessionNotes();                                          // into the session: before a save, and when it closes
     void performSourceDest (bool insert);
     void jumpSimilar (int delta);
     void setWaveMode (tonkori::ui::spectral::Mode);
