@@ -201,6 +201,110 @@ namespace midifunctionstest
         b.view();
         { const int was = s.topPitch; b.ed->getKeys().mouseWheelMove (b.event (b.ed->getKeys(), { 20.0f, 50.0f }, { 20.0f, 50.0f }, false, 0), { 0.0f, 0.25f, false, false, false }); check (s.topPitch != was, "MIDI editor, the wheel over the keys scrolls the rows"); }
 
+        // ---- the lanes: caps, two lanes, their height (1.4, 9.1 to 9.3, 9.12, 10.8)
+        namespace nv = tonkori::notevar;
+        auto find = [&b] (const juce::String& id)
+        {
+            std::function<juce::Component* (juce::Component&)> in = [&] (juce::Component& c) -> juce::Component*
+            {
+                if (c.getComponentID() == id) return &c;
+                for (auto* k : c.getChildren()) if (auto* f = in (*k)) return f;
+                return nullptr;
+            };
+            return in (*b.ed);
+        };
+        auto press = [&] (const juce::String& id) { if (auto* k = dynamic_cast<juce::Button*> (find (id)); k != nullptr && k->isEnabled()) { k->onClick(); b.pump(); return true; } return false; };
+        auto type = [&] (const juce::String& id, double v) { if (auto* k = dynamic_cast<me::NumberBox*> (find (id))) { k->type (juce::String (v)); b.pump(); return true; } return false; };
+        b.ed->setLaneHeight (110);
+        b.notes ({ { 60, 1.0, 0.5 }, { 64, 2.0, 0.5 }, { 67, 3.0, 0.5 } });
+        auto& lane = b.ed->getLane();
+        auto cap = [&] (me::ControllerLane& l, int i) { return juce::Point<float> ((float) (mt::start (b.at (i)) * s.pxPerBeat), l.yOf (l.noteValue (*b.at (i)) << 7)); };
+        auto velocities = [&] { juce::StringArray v; for (auto* n : b.sorted()) v.add (juce::String (n->getVelocity())); return v.joinIntoString (" "); };
+        auto chances = [&] { juce::StringArray v; for (auto* n : b.sorted()) v.add (juce::String (juce::roundToInt (nv::chanceOf (*n) * 100.0))); return v.joinIntoString (" "); };
+        const float perStep = ((float) lane.getHeight() - 8.0f) / 127.0f;
+        b.drag (lane, { cap (lane, 0), cap (lane, 0).translated (0.0f, -20.0f * perStep) }); is ("a cap dragged up: that note's velocity, and no other's", velocities(), "100 80 80");
+        lane.mouseMove (b.event (lane, cap (lane, 1), cap (lane, 1), false, 0)); is ("the note under the mouse: its value beside the lane", b.ed->getLaneHead().says(), "80");
+        check (s.hovered == b.at (1), "MIDI editor, and it is the one lit");
+        s.selectOnly (b.at (0));
+        b.drag (lane, { cap (lane, 1) }, shift); is ("Shift-click on a cap selects it too", b.chosen(), "60 1, 64 2");
+        b.drag (lane, { cap (lane, 1), cap (lane, 1).translated (0.0f, 10.0f * perStep) }); is ("a cap of a selected note moves them all, each from its own", velocities(), "90 70 80");
+        b.edit->getUndoManager().undo(); b.pump(); is ("in one step of Undo", velocities(), "100 80 80");
+        nv::setVelRange (*b.at (2), 30, nullptr);
+        lane.mouseDoubleClick (b.event (lane, cap (lane, 2), cap (lane, 2), false, 0, 2)); is ("a double-click on a cap clears its range", juce::String (nv::velRangeOf (*b.at (2))), "0");
+        b.ed->showSecondLane (true); b.pump();
+        auto& two = b.ed->getSecondLane();
+        check (two.isVisible() && two.getY() >= lane.getBottom() && two.getHeight() == lane.getHeight(), "MIDI editor: a second lane under the first");
+        s.clearSelection();
+        b.drag (two, { cap (two, 1), cap (two, 1).translated (0.0f, ((float) two.getHeight() - 8.0f) * 0.5f) }); is ("it shows the chances, to begin with, and takes them", chances(), "100 50 100");
+        is ("and the first lane still has the velocities", velocities(), "100 80 80");
+        const int tall = lane.getHeight();
+        lane.mouseWheelMove (b.event (lane, { 50.0f, 20.0f }, { 50.0f, 20.0f }, false, opt), { 0.0f, 0.25f, false, false, false }); b.pump(); check (lane.getHeight() != tall && two.getHeight() == lane.getHeight(), "MIDI editor: Opt and the wheel over a lane changes the lanes' height (" + juce::String (tall) + " to " + juce::String (lane.getHeight()) + ")");
+        b.ed->showSecondLane (false); b.ed->setLaneHeight (110);
+
+        // ---- the panel: velocity and chance by number (9.7, 9.8, 10.4, 10.6, 10.7)
+        b.notes ({ { 60, 1.0, 0.5 }, { 64, 2.0, 0.5 }, { 67, 3.0, 0.5 } });
+        type ("notes.rampFrom", 20); type ("notes.rampTo", 120); check (press ("notes.ramp"), "MIDI editor, the panel's Ramp is there"); is ("Ramp: evenly from the one number to the other", velocities(), "20 70 120");
+        b.edit->getUndoManager().undo(); b.pump();
+        type ("notes.randomiseBy", 10); press ("notes.randomise");
+        { bool near = true, same = true; for (auto* n : b.sorted()) { near = near && std::abs (n->getVelocity() - 80) <= 10; same = same && n->getVelocity() == 80; } check (near && ! same, "MIDI editor, Randomise: each velocity within the number of what it was (" + velocities() + ")"); }
+        type ("notes.randomiseChanceBy", 40); press ("notes.randomiseChance");
+        { bool near = true, same = true; for (auto* n : b.sorted()) { near = near && nv::chanceOf (*n) >= 0.599; same = same && nv::chanceOf (*n) == 1.0; } check (near && ! same, "MIDI editor, Randomise: each chance lowered by the number at most (" + chances() + ")"); }
+        s.selected = { b.at (0), b.at (1) }; s.changed(); b.pump();
+        press ("notes.groupAll"); check (nv::groupPlaysAll (*b.at (0)) && nv::groupOf (*b.at (0)) == nv::groupOf (*b.at (1)) && nv::groupOf (*b.at (2)) == 0, "MIDI editor, Group: all makes a group that plays all or none");
+        s.selectOnly (b.at (0)); b.key (KP::downKey, cmd | opt); check (nv::chanceOf (*b.at (0)) == nv::chanceOf (*b.at (1)), "MIDI editor, such a group has one chance (" + chances() + ")");
+        {
+            mt::setChanceWithGroup (*b.clip, *b.at (0), 0.5);
+            int none = 0, both = 0, one = 0;
+            juce::Random r (7);
+            for (int k = 0; k < 400; ++k)
+            {
+                const auto played = nv::rolled (b.clip->getSequence(), *b.clip, te::MidiList::TimeBase::beatsRaw, false, r);
+                int n = 0; for (auto* m : played) if (m->message.isNoteOn() && m->message.getNoteNumber() != 67) ++n;
+                if (n == 0) ++none; else if (n == 2) ++both; else ++one;
+            }
+            check (one == 0 && std::abs (both - 200) < 50, "MIDI editor, and each time both of its notes play or neither (" + juce::String (both) + " both, " + juce::String (none) + " neither, " + juce::String (one) + " one, of 400)");
+        }
+        s.selected = { b.at (0), b.at (1), b.at (2) }; b.key ('G', cmd | shift); check (nv::groupOf (*b.at (0)) == 0 && ! nv::groupPlaysAll (*b.at (0)), "MIDI editor, Shift Cmd G ungroups");
+        b.key ('G', cmd); check (nv::groupPlaysAll (*b.at (0)), "MIDI editor, Cmd G makes the kind made last");
+        press ("notes.groupOne"); b.key ('G', cmd); check (nv::groupOf (*b.at (0)) > 0 && ! nv::groupPlaysAll (*b.at (0)), "MIDI editor, and one of them after Group: one");
+
+        // ---- the panel: pitch and time (11.1, 11.3 to 11.7)
+        b.notes ({ { 60, 1.0, 0.5 }, { 64, 2.0, 0.5 }, { 67, 3.0, 0.5 } });
+        auto pitches = [&] { juce::StringArray v; for (auto* n : b.sorted()) v.add (juce::String (n->getNoteNumber())); return v.joinIntoString (" "); };
+        s.selected = { b.at (0), b.at (1), b.at (2) }; s.changed(); b.pump();
+        type ("notes.transpose", 5); is ("Transpose: a number typed", pitches(), "65 69 72");
+        type ("notes.transpose", 2); is ("another counts from where they were when selected", pitches(), "62 66 69");
+        b.edit->getUndoManager().undo(); b.edit->getUndoManager().undo(); b.pump(); is ("each a step of Undo", pitches(), "60 64 67");
+        press ("notes.invert"); is ("Invert", pitches(), "67 63 60");
+        b.edit->getUndoManager().undo(); b.pump();
+        check (! press ("notes.fitToScale"), "MIDI editor, Fit to Scale waits for a scale");
+        const auto noScale = s.scale;
+        s.scale = { 0, 1 }; s.highlightScale = true; s.changed(); b.pump();
+        press ("notes.invert"); is ("Invert, in steps of the scale", pitches(), "67 64 60");
+        b.edit->getUndoManager().undo(); b.pump();
+        s.selected = { b.at (0), b.at (1), b.at (2) }; s.changed(); b.pump();
+        type ("notes.interval", 2); press ("notes.addInterval"); is ("Add Interval: a third above each, in the scale", pitches(), "60 64 64 67 67 71");
+        is ("the new ones are selected", b.chosen(), "64 1, 67 2, 71 3");
+        press ("notes.addInterval"); is ("again: a third voice", pitches(), "60 64 67 64 67 71 67 71 74");
+        b.edit->getUndoManager().undo(); b.edit->getUndoManager().undo(); b.pump();
+        mt::set (*b.clip, b.at (1), 2.0, 0.5); b.at (1)->setNoteNumber (66, nullptr);
+        s.clearSelection(); check (press ("notes.fitToScale") && pitches() == "60 65 67", "MIDI editor, Fit to Scale (" + pitches() + ")");
+        s.scale = noScale; s.changed(); b.pump();
+        b.notes ({ { 60, 1.0, 0.5 }, { 64, 2.0, 0.5 } });
+        type ("notes.stretchBy", 1.5); press ("notes.stretch"); is ("Stretch by the number, from the first note", b.text(), "60 1+0.75, 64 2.5+0.75");
+        press ("notes.half"); is ("/2", b.text(), "60 1+0.375, 64 1.75+0.375");
+        press ("notes.double"); is ("x2", b.text(), "60 1+0.75, 64 2.5+0.75");
+        if (auto* c = dynamic_cast<juce::ComboBox*> (find ("notes.length")))
+        {
+            c->setSelectedId (1, juce::sendNotificationSync); press ("notes.setLength"); is ("Set Length: the grid", b.text(), "60 1+0.25, 64 2.5+0.25");
+            s.timeSel = juce::Range<double> (4.0, 6.0); c->setSelectedId (2, juce::sendNotificationSync); press ("notes.setLength"); is ("Set Length: the time selected", b.text(), "60 1+2, 64 2.5+2");
+            c->setSelectedId (1, juce::sendNotificationSync);
+            s.timeSel.reset();
+        }
+        else check (false, "MIDI editor, the panel's length chooser");
+        type ("notes.humaniseBy", 40); press ("notes.humanise");
+        { const double a = std::abs (mt::start (b.at (0)) - 1.0), c = std::abs (mt::start (b.at (1)) - 2.5); check (a <= 0.1 && c <= 0.1 && a + c > 0.0, "MIDI editor, Humanise: within that much of a grid step (" + b.text() + ")"); }
+
         // ---- Preview (1.6)
         me::EditorState::preview = false;
         s.auditionUntil.fill (0.0); s.audition (60);

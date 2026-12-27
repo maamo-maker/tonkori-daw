@@ -4,6 +4,7 @@
 
 #include "midi/MidiEditorCore.h"
 #include "midi/MidiTools12.h"
+#include "midi/NotesPanel.h"
 
 namespace tonkori::midiedit
 {
@@ -161,6 +162,7 @@ namespace tonkori::midiedit
             toolBox.onChange = [this] { toolIndex = toolBox.getSelectedItemIndex(); rebuildParams(); };
             toolBox.setWantsKeyboardFocus (false);
             addChildComponent (toolBox);
+            addChildComponent (notes);
             apply.setButtonText ("Apply");
             apply.onClick = [this] { runTool (false); };
             addChildComponent (apply);
@@ -179,12 +181,6 @@ namespace tonkori::midiedit
             g.fillAll (colours::panel);
             g.setColour (colours::lineStrong);
             g.drawVerticalLine (getWidth() - 1, 0.0f, (float) getHeight());
-            if (tab == 0)
-            {
-                g.setColour (colours::textDim);
-                g.setFont (font (11.0f));
-                g.drawText (noteSummary, summaryArea(), juce::Justification::left, true);
-            }
         }
 
         void resized() override
@@ -194,12 +190,7 @@ namespace tonkori::midiedit
             const int w = top.getWidth() / 3;
             for (auto* b : tabs) b->setBounds (top.removeFromLeft (w).reduced (1, 0));
             r.removeFromTop (6);
-            if (tab == 0)
-            {
-                r.removeFromTop (22);
-                for (auto* c : noteControls) { c->setBounds (r.removeFromTop (c->getProperties()["h"].isVoid() ? 24 : (int) c->getProperties()["h"])); r.removeFromTop (3); }
-                return;
-            }
+            if (tab == 0) { notes.setBounds (r); return; }
             toolBox.setBounds (r.removeFromTop (24));
             r.removeFromTop (8);
             for (int i = 0; i < labels.size(); ++i)
@@ -226,8 +217,7 @@ namespace tonkori::midiedit
         juce::TextButton apply, autoApply;
         juce::OwnedArray<juce::Label> labels;
         juce::OwnedArray<juce::Component> editors;
-        juce::OwnedArray<juce::Component> noteControls;
-        juce::String noteSummary;
+        NotesPanel notes { s };
         juce::String previewName;
 
         struct Snap { int p; double st, len; int v; };
@@ -235,18 +225,18 @@ namespace tonkori::midiedit
 
         void changeListenerCallback (juce::ChangeBroadcaster*) override
         {
-            if (tab == 0) refreshNotes();
+            if (tab == 0) notes.refresh();
         }
 
         std::vector<ToolSpec>& current() { return tab == 1 ? transforms : generators; }
 
         void rebuild()
         {
-            noteControls.clear();
+            notes.setVisible (tab == 0);
             toolBox.setVisible (tab != 0);
             apply.setVisible (tab != 0);
             autoApply.setVisible (tab == 1);
-            if (tab == 0) { buildNotes(); resized(); repaint(); return; }
+            if (tab == 0) { notes.refresh(); resized(); repaint(); return; }
             toolBox.clear (juce::dontSendNotification);
             for (auto& t : current()) toolBox.addItem (t.name, toolBox.getNumItems() + 1);
             toolIndex = juce::jlimit (0, (int) current().size() - 1, toolIndex);
@@ -333,99 +323,5 @@ namespace tonkori::midiedit
             s.changed();
             if (onApplied) onApplied();
         }
-
-        //==============================================================================
-        // Notes: the selection's velocity, range and chance, as numbers; and Live's note buttons
-        void buildNotes()
-        {
-            struct NoteRow : public juce::Component
-            {
-                juce::Label label;
-                juce::Slider slider { juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight };
-                NoteRow() { addAndMakeVisible (label); addAndMakeVisible (slider); }
-                void resized() override { label.setBounds (0, 0, getWidth(), 14); slider.setBounds (0, 16, getWidth(), 22); }
-            };
-            auto slider = [this] (const juce::String& name, double lo, double hi, std::function<double (te::MidiNote&)> get,
-                                  std::function<void (te::MidiNote&, double)> set, const juce::String& suffix)
-            {
-                auto* row = new NoteRow();
-                row->label.setText (name, juce::dontSendNotification);
-                row->label.setFont (font (11.0f));
-                row->label.setColour (juce::Label::textColourId, colours::textDim);
-                auto* sl = &row->slider;
-                sl->setRange (lo, hi, 1);
-                sl->setTextValueSuffix (suffix);
-                sl->setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 20);
-                sl->setWantsKeyboardFocus (false);
-                sl->onDragStart = [this, name] { s.begin ("Notes: " + name); };
-                sl->onValueChange = [this, sl, set, name]
-                {
-                    if (! sl->isMouseButtonDown()) s.begin ("Notes: " + name);      // typed in: a step of its own
-                    for (auto* n : s.selection()) set (*n, sl->getValue());
-                    s.variationChanged();
-                    s.changed();
-                };
-                row->getProperties().set ("h", 42);
-                sliderGetters.push_back ({ sl, get });
-                addAndMakeVisible (noteControls.add (row));
-            };
-            sliderGetters.clear();
-            slider ("Velocity", 1, 127, [] (te::MidiNote& n) { return (double) n.getVelocity(); },
-                    [this] (te::MidiNote& n, double v) { n.setVelocity ((int) v, s.um()); }, {});
-            slider ("Velocity range (deviation)", -127, 127, [] (te::MidiNote& n) { return (double) notevar::velRangeOf (n); },
-                    [this] (te::MidiNote& n, double v) { notevar::setVelRange (n, (int) v, s.um()); }, {});
-            slider ("Chance", 0, 100, [] (te::MidiNote& n) { return notevar::chanceOf (n) * 100.0; },
-                    [this] (te::MidiNote& n, double v) { notevar::setChance (n, v / 100.0, s.um()); }, " %");
-            slider ("Release velocity", 0, 127, [] (te::MidiNote& n) { return (double) n.getNoteOffVelocity(); },
-                    [this] (te::MidiNote& n, double v) { n.setNoteOffVelocity ((int) v, s.um()); }, {});
-
-            // Live's note buttons: x2 / /2 (time), reverse, invert, legato, and the probability group
-            auto button = [this] (const juce::String& text, const juce::String& tip, std::function<void()> f)
-            {
-                auto* b = new juce::TextButton (text);
-                b->setTooltip (tip);
-                b->setWantsKeyboardFocus (false);
-                b->onClick = [this, text, f] { s.begin ("Notes: " + text); f(); s.changed(); };
-                b->getProperties().set ("h", 24);
-                addAndMakeVisible (noteControls.add (b));
-            };
-            namespace mt = tonkori::midi;
-            button ("x2  (twice as long)", "Live's x2: the notes at half speed", [this] { mt::stretch (*s.clip, mt::orAll (*s.clip, s.selection()), 2.0); });
-            button ("/2  (twice as fast)", "Live's /2", [this] { mt::stretch (*s.clip, mt::orAll (*s.clip, s.selection()), 0.5); });
-            button ("Reverse", "Back to front", [this] { mt::reverse (*s.clip, mt::orAll (*s.clip, s.selection())); });
-            button ("Invert", "Pitches mirrored", [this] { mt::invert (*s.clip, mt::orAll (*s.clip, s.selection())); });
-            button ("Legato", "Each note to the next (L)", [this] { mt::legato (*s.clip, mt::orAll (*s.clip, s.selection())); });
-            button ("Group  (Cmd-G)", "A probability group: of these notes, one plays each pass, by their chances", [this]
-            {
-                const int g = notevar::nextGroup (s.seq());
-                for (auto* n : s.selection()) notevar::setGroup (*n, g, s.um());
-                s.variationChanged();
-            });
-            button ("Ungroup  (Cmd-Shift-G)", "The notes play by their own chances again", [this]
-            {
-                for (auto* n : s.selection()) notevar::setGroup (*n, 0, s.um());
-                s.variationChanged();
-            });
-            refreshNotes();
-        }
-
-        std::vector<std::pair<juce::Slider*, std::function<double (te::MidiNote&)>>> sliderGetters;
-
-        void refreshNotes()
-        {
-            auto sel = s.selection();
-            const auto was = noteSummary;
-            noteSummary = sel.empty() ? juce::String ("No notes selected (the buttons work on all)") : juce::String ((int) sel.size()) + (sel.size() == 1 ? " note selected" : " notes selected");
-            for (auto& [sl, get] : sliderGetters)
-            {
-                sl->setEnabled (! sel.empty());
-                if (sl->isMouseButtonDown() || sel.empty()) continue;
-                double sum = 0;
-                for (auto* n : sel) sum += get (*n);
-                sl->setValue (sum / (double) sel.size(), juce::dontSendNotification);
-            }
-            if (noteSummary != was) repaint (summaryArea());
-        }
-        juce::Rectangle<int> summaryArea() const { return { 10, 34, getWidth() - 20, 18 }; }
     };
 }

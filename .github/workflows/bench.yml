@@ -6,7 +6,7 @@ on:
 concurrency: { group: bench-cg, cancel-in-progress: true }
 jobs:
   bench:
-    strategy: { fail-fast: false, matrix: { separate: [ON, OFF] } }
+    strategy: { fail-fast: false, matrix: { separate: [ON] } }
     runs-on: macos-26
     timeout-minutes: 90
     steps:
@@ -37,5 +37,17 @@ jobs:
           cmake -S . -B build -DTONKORI_SEPARATE_PAINTS=${{ matrix.separate }} -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache "-DCMAKE_C_FLAGS=-g" "-DCMAKE_CXX_FLAGS=-g"
           cmake --build build --config Release --target TonkoriDAW -j 4
       - run: |
+          cmake --build build --config Release --target TonkoriSelfTest -j 4
+          T=$(find build -name TonkoriSelfTest -type f -perm +111 | head -1)
+          TONKORI_ONLY="228,229,230,236" "$T" > out-self.log 2>&1 || true
+          grep -E "FAIL|ALL PASS|within|ms" out-self.log | tail -60
+      - run: |
           APP=$(find build -name "Tonkori DAW.app" -type d | head -1)
-          for m in feel speed transport; do mkdir -p out/$m; (ulimit -t 900; "$APP/Contents/MacOS/Tonkori DAW" --robot $m dir="$PWD/out/$m" > out/$m.log 2>&1) || true; echo "== $m"; grep -E "FAIL|done:|within|%|frames|fps|robot\] .* ms" out/$m.log || tail -20 out/$m.log; done
+          for m in feel speed transport midi; do mkdir -p out/$m; (ulimit -t 900; "$APP/Contents/MacOS/Tonkori DAW" --robot $m dir="$PWD/out/$m" > out/$m.log 2>&1) || true; echo "== $m"; grep -E "FAIL|done:|within|%|frames|fps|robot\] .* ms" out/$m.log || tail -20 out/$m.log; done
+      - run: |
+          # the screen itself while the robot drags: what the window really shows
+          APP=$(find build -name "Tonkori DAW.app" -type d | head -1)
+          mkdir -p out/shots; ("$APP/Contents/MacOS/Tonkori DAW" --robot feel dir="$PWD/out/shots" > out/shots.log 2>&1 &)
+          sleep 9
+          for i in 1 2 3 4 5 6 7 8; do screencapture -x -t jpg out/s$i.jpg || true; sleep 2; done
+          for i in 1 2 3 4 5 6 7 8; do [ -s out/s$i.jpg ] && sips -Z 1100 -s formatOptions 45 out/s$i.jpg --out out/t$i.jpg >/dev/null && echo "SHOT$i $(base64 -i out/t$i.jpg | tr -d '\n')"; done

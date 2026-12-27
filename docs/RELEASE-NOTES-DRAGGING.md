@@ -19,6 +19,7 @@ each step from the hand to the pixels.
 | --- | --- | --- | --- |
 | Several clips dragged by one that was not selected first | The first one selected stayed behind | All go, by the same amount | Robot |
 | A trim or a fade under the hand | The whole arrangement and every track header were drawn again at each step, twice | That clip's row | Robot, times |
+| Two places changing at once (a clip under the hand, and the meters) | The window drew everything between them as well: 29 to 46 frames a second on the build Mac, forty tracks in view | Each place by itself: 59 to 84 | Robot, at least 50 frames a second |
 | Playing | The whole arrangement was drawn again 30 times a second for the playhead | Only the playhead's strip, and what is being recorded | Robot, times |
 | A slow scroll with a trackpad | Steps of less than a pixel (a row, in the MIDI editor) were cut off: the view stood still | Every pixel of the hand moves the view one pixel | Robot, over every part of the headers and over the lanes |
 | A trim pressed beside the edge | The edge jumped to the pointer | It moves with the hand from where it was | Robot |

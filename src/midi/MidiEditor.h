@@ -11,7 +11,7 @@ namespace tonkori::midiedit
                        private te::MidiInputDevice::MidiKeyChangeDispatcher::Listener
     {
     public:
-        MidiEditor (te::MidiClip& clip, View startView) : state (clip), ruler (state), keys (state), grid (state), lane (state), chordStrip (state), shapeButton (state),
+        MidiEditor (te::MidiClip& clip, View startView) : state (clip), ruler (state), keys (state), grid (state), chordStrip (state), shapeButton (state),
                                                           drumLabels (state), drums (state), score (state), panel (state)
         {
             state.view = startView;
@@ -110,6 +110,25 @@ namespace tonkori::midiedit
             previewButton.setWantsKeyboardFocus (false);
             previewButton.onClick = [this] { EditorState::preview = previewButton.getToggleState(); };
             addAndMakeVisible (previewButton);
+            for (auto* l : { &lane, &laneTwo })
+            {
+                auto* head = l == &lane ? &laneHead : &laneTwoHead;
+                l->onReadout = [head] (const juce::String& v) { head->say (v); };
+                l->onResize = [this] (double by) { setLaneHeight (laneH + juce::roundToInt (by)); };
+                l->onWheel = [this] (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) { grid.mouseWheelMove (e.getEventRelativeTo (&grid), w); };
+                l->onHover = [this] (te::MidiNote* n)
+                {
+                    if (! hoverRect.isEmpty()) grid.repaint (hoverRect);
+                    hoverRect = n != nullptr ? grid.noteRect (n).expanded (4.0f).getSmallestIntegerContainer() : juce::Rectangle<int>();
+                    if (! hoverRect.isEmpty()) grid.repaint (hoverRect);
+                };
+                head->name = [this, l] { return ControllerLane::laneName (l == &lane ? state.lane : state.lane2); };
+                head->onClick = [this, l] { chooseLane (l == &lane); };
+            }
+            addAndMakeVisible (laneHead);
+            addChildComponent (laneTwo);
+            addChildComponent (laneTwoHead);
+            addAndMakeVisible (divider);
             keys.onWheel = [this] (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) { grid.mouseWheelMove (e.getEventRelativeTo (&grid), w); };
             stepButton.setWantsKeyboardFocus (false);
             keyDispatcher->listeners.add (this);
@@ -129,7 +148,8 @@ namespace tonkori::midiedit
             info.setJustificationType (juce::Justification::centredRight);
 
             grid.onContextMenu = drums.onContextMenu = [this] (const juce::MouseEvent&) { showToolsMenu (true); };
-            lane.onContextMenu = [this] (const juce::MouseEvent&) { showLaneMenu(); };
+            lane.onContextMenu = [this] (const juce::MouseEvent&) { showLaneMenu (true); };
+            laneTwo.onContextMenu = [this] (const juce::MouseEvent&) { showLaneMenu (false); };
             chordStrip.onHide = [this] { showChordNames (false); };
             drums.onScroll = [this] (int r) { drumLabels.scrollRows = r; drumLabels.repaint(); };
             for (auto* c : std::initializer_list<juce::Component*> { &ruler, &chordStrip, &keys, &grid, &lane, &shapeButton, &drumLabels, &drums, &score }) addChildComponent (c);
@@ -192,13 +212,16 @@ namespace tonkori::midiedit
             state.changed();
         }
         /** Right-click in the lane: what it shows, what a drag draws, and what can be done to its values. */
-        void showLaneMenu()
+        void showLaneMenu (bool first = true)
         {
+            const int shows = first ? state.lane : state.lane2;
             juce::PopupMenu m, show, draw;
-            m.addSectionHeader (ControllerLane::laneName (state.lane));
+            m.addSectionHeader (ControllerLane::laneName (shows));
             const auto types = laneTypes();
             for (size_t i = 0; i < types.size(); ++i)
-                show.addItem (ControllerLane::laneName (types[i]), true, types[i] == state.lane, [this, i] { laneBox.setSelectedItemIndex ((int) i, juce::sendNotificationSync); });
+                show.addItem (ControllerLane::laneName (types[i]), true, types[i] == shows, [this, first, t = types[i]] { showInLane (first, t); });
+            show.addSeparator();
+            show.addItem ("A second lane", true, twoLanes, [this] { showSecondLane (! twoLanes); });
             m.addSubMenu ("Show in the lane", show);
             for (auto k : { mt::DrawShape::free, mt::DrawShape::line, mt::DrawShape::curve, mt::DrawShape::sine,
                             mt::DrawShape::triangle, mt::DrawShape::square, mt::DrawShape::saw })
@@ -218,7 +241,7 @@ namespace tonkori::midiedit
                 };
             };
             const juce::String which = sel.empty() ? "all notes" : juce::String ((int) sel.size()) + " selected";
-            if (state.lane == EditorState::laneVelocity)
+            if (shows == EditorState::laneVelocity)
             {
                 m.addItem ("Compress the velocities (" + which + ")", run ("Compress velocity", [] (auto& c, auto& n) { mt::scaleVelocity (c, n, 0.5); }));
                 m.addItem ("Expand the velocities (" + which + ")", run ("Expand velocity", [] (auto& c, auto& n) { mt::scaleVelocity (c, n, 1.5); }));
@@ -226,22 +249,22 @@ namespace tonkori::midiedit
                            run ("Humanise velocity", [] (auto& c, auto& n) { mt::humanise (c, n, 0.0, 8, juce::Random::getSystemRandom().nextInt()); }));
                 m.addItem ("All to 100 (" + which + ")", run ("Velocity 100", [] (auto& c, auto& n) { mt::setVelocity (c, n, 100); }));
             }
-            else if (state.lane == EditorState::laneChance)
+            else if (shows == EditorState::laneChance)
             {
                 m.addItem ("Chance back to 100 % (" + which + ")", run ("Chance 100 %", [this] (auto&, auto& n)
                 {
-                    for (auto* x : n) notevar::setChance (*x, 1.0, state.um());
+                    for (auto* x : n) mt::setChanceWithGroup (*state.clip, *x, 1.0);
                     state.variationChanged();
                 }));
             }
-            else if (state.lane >= 0)
+            else if (shows >= 0)
             {
-                auto clearIn = [this] (std::optional<juce::Range<double>> span)
+                auto clearIn = [this, shows] (std::optional<juce::Range<double>> span)
                 {
-                    state.begin ("Clear " + ControllerLane::laneName (state.lane));
+                    state.begin ("Clear " + ControllerLane::laneName (shows));
                     std::vector<te::MidiControllerEvent*> kill;
                     for (auto* c : state.seq().getControllerEvents())
-                        if (c->getType() == state.lane
+                        if (c->getType() == shows
                              && (! span || span->contains (state.editBeatOf (c->getBeatPosition().inBeats())))) kill.push_back (c);
                     for (auto* c : kill) state.seq().removeControllerEvent (*c, state.um());
                     state.changed();
@@ -249,7 +272,7 @@ namespace tonkori::midiedit
                 m.addItem ("Clear it in the time selection", state.timeSel.has_value(), false, [clearIn, this] { clearIn (state.timeSel); });
                 m.addItem ("Clear it in the whole clip", [clearIn] { clearIn (std::nullopt); });
             }
-            tonkori::ui::showMenu ("midi.lane", m, juce::PopupMenu::Options().withTargetComponent (&lane).withMousePosition());
+            tonkori::ui::showMenu ("midi.lane", m, juce::PopupMenu::Options().withTargetComponent (first ? &lane : &laneTwo).withMousePosition());
         }
 
         /** Note colours: 0 the track's colour by velocity, 1 a velocity heat scale, 2 a hue per pitch class. */
@@ -276,6 +299,11 @@ namespace tonkori::midiedit
         void showView (View v) { viewButtons[(int) v]->triggerClick(); }
         EditorState& getState() { return state; }
         ControllerLane& getLane() { return lane; }
+        ControllerLane& getSecondLane() { return laneTwo; }
+        LaneHead& getLaneHead() { return laneHead; }
+        void showSecondLane (bool show) { twoLanes = show; layoutViews(); state.changed(); }
+        int getLaneHeight() const { return laneH; }
+        void setLaneHeight (int h) { laneH = juce::jlimit (36, 320, h); layoutViews(); }
 
         /** Live's multi-clip editing: more clips shown (and edited) with this one, up to eight. */
         void addClips (const std::vector<te::MidiClip*>& more)
@@ -386,7 +414,7 @@ namespace tonkori::midiedit
                 const int dir = up ? 1 : -1;
                 if (cmd && afterChop.parts > 0 && ! opt) { chopAgain (afterChop, dir, shift); return true; }
                 // Cmd: velocity; with Shift, how far it may differ each time; with Opt, the chance to be played
-                if (cmd && opt)   return act ("Chance", [this, sel, dir] { for (auto* n : mt::orAll (*state.clip, sel)) notevar::setChance (*n, juce::jlimit (0.0, 1.0, notevar::chanceOf (*n) + 0.1 * dir), state.um()); state.variationChanged(); });
+                if (cmd && opt)   return act ("Chance", [this, sel, dir] { for (auto* n : mt::orAll (*state.clip, sel)) mt::setChanceWithGroup (*state.clip, *n, juce::jlimit (0.0, 1.0, notevar::chanceOf (*n) + 0.1 * dir)); state.variationChanged(); });
                 if (cmd && shift) return act ("Velocity range", [this, sel, dir] { for (auto* n : mt::orAll (*state.clip, sel)) notevar::setVelRange (*n, notevar::velRangeOf (*n) + 5 * dir, state.um()); state.variationChanged(); });
                 if (cmd)          return act ("Velocity", [this, sel, dir] { mt::offsetVelocity (*state.clip, sel, dir * 5); });
                 // by themselves they transpose (a scale degree when a scale is set and shown); with Shift, an octave
@@ -486,7 +514,7 @@ namespace tonkori::midiedit
                         return act (shift ? "Ungroup notes" : "Group notes", [this, sel, shift]
                         {
                             const int g = shift ? 0 : notevar::nextGroup (state.seq());
-                            for (auto* n : sel) notevar::setGroup (*n, g, state.um());
+                            for (auto* n : sel) notevar::setGroup (*n, g, state.um(), EditorState::groupsPlayAll);
                             state.variationChanged();
                         });
                     case 'F': showFindAndSelect(); return true;
@@ -796,7 +824,20 @@ namespace tonkori::midiedit
         Ruler ruler;
         Keyboard keys;
         NoteGrid grid;
-        ControllerLane lane;
+        ControllerLane lane { state, state.lane };
+        ControllerLane laneTwo { state, state.lane2 };
+        LaneHead laneHead, laneTwoHead;
+        juce::Rectangle<int> hoverRect;                      // the note lit in the rows because its cap is under the mouse
+        /** The line between the rows and the lanes: drag it for taller or shorter lanes. */
+        struct Divider : juce::Component
+        {
+            explicit Divider (MidiEditor& e) : editor (e) { setMouseCursor (juce::MouseCursor::UpDownResizeCursor); }
+            void mouseDown (const juce::MouseEvent&) override { from = editor.laneH; }
+            void mouseDrag (const juce::MouseEvent& e) override { editor.setLaneHeight (from - e.getDistanceFromDragStartY()); }
+            MidiEditor& editor;
+            int from = 0;
+        } divider { *this };
+        static inline bool twoLanes = false;                 // kept for every editor this session, as the lanes' height is
         ChordStrip chordStrip;
         ShapeButton shapeButton;
         DrumLabels drumLabels;
@@ -806,6 +847,24 @@ namespace tonkori::midiedit
         juce::ComboBox gridBox, keyBox, scaleBox, laneBox;
         static constexpr int freeId = 100;           // the grid menu's Free: Snap off
         static constexpr int adaptiveId = 101;       // and its Adaptive: the grid follows the zoom
+        void showInLane (bool first, int what)
+        {
+            const auto types = laneTypes();
+            if (first) laneBox.setSelectedItemIndex ((int) std::distance (types.begin(), std::find (types.begin(), types.end(), what)), juce::sendNotificationSync);
+            else { state.lane2 = what; state.changed(); }
+        }
+
+        /** From a lane's own head: what it shows, and whether there is a second. */
+        void chooseLane (bool first)
+        {
+            juce::PopupMenu m;
+            for (int t : laneTypes())
+                m.addItem (ControllerLane::laneName (t), true, t == (first ? state.lane : state.lane2), [this, t, first] { showInLane (first, t); });
+            m.addSeparator();
+            m.addItem ("A second lane", true, twoLanes, [this] { showSecondLane (! twoLanes); });
+            tonkori::ui::showMenu ("midi.lane.shows", m, juce::PopupMenu::Options().withTargetComponent (first ? laneHead : laneTwoHead));
+        }
+
         void showGridValue() { gridBox.setSelectedId (! state.snap ? freeId : state.adaptive ? adaptiveId : state.gridIndex + 1, juce::dontSendNotification); }
         juce::TextButton previewButton { "Hear" };
         juce::TextButton snapButton { "Snap" }, foldButton { "Fold" }, ghostButton { "Ghosts" }, toolsButton { "MIDI Tools" };
@@ -890,7 +949,8 @@ namespace tonkori::midiedit
         }
         juce::Label info;
         juce::Rectangle<int> content;
-        static constexpr int toolbarH = 36, laneH = 110, rulerH = 22, chordH = 20;
+        static constexpr int toolbarH = 36, rulerH = 22, chordH = 20;
+        static inline int laneH = 110;
         struct Clip { int pitch; double start, length; int velocity; juce::ValueTree note; };   // the note itself: MPE expression goes with it
         static std::vector<Clip>& clipboard() { static std::vector<Clip> c; return c; }
 
@@ -901,6 +961,7 @@ namespace tonkori::midiedit
             const int leftW = drumView ? 150 : 58;
             ruler.setVisible (! scoreView); keys.setVisible (piano); grid.setVisible (piano);
             drumLabels.setVisible (drumView); drums.setVisible (drumView); lane.setVisible (! scoreView); laneBox.setVisible (! scoreView);
+            laneHead.setVisible (! scoreView); divider.setVisible (! scoreView); laneTwo.setVisible (! scoreView && twoLanes); laneTwoHead.setVisible (! scoreView && twoLanes);
             shapeButton.setVisible (! scoreView);
             chordStrip.setVisible (piano && EditorState::showChords);
             previewButton.setVisible (! scoreView);
@@ -912,9 +973,18 @@ namespace tonkori::midiedit
             ruler.setBounds (top.withTrimmedLeft (leftW));
             previewButton.setBounds (top.withWidth (leftW).reduced (3, 2));
             if (chordStrip.isVisible()) chordStrip.setBounds (r.removeFromTop (chordH).withTrimmedLeft (leftW));
-            auto bottom = r.removeFromBottom (laneH);
+            // the lanes: one or two, never so tall that fewer than four rows are left
+            const int each = juce::jlimit (36, juce::jmax (36, (r.getHeight() - 64) / (twoLanes ? 2 : 1)), laneH);
+            auto second = twoLanes ? r.removeFromBottom (each) : juce::Rectangle<int>();
+            auto bottom = r.removeFromBottom (each);
+            divider.setBounds (bottom.withHeight (5).translated (0, -3));
+            divider.toFront (false);
             lane.setBounds (bottom.withTrimmedLeft (leftW));
-            shapeButton.setBounds (bottom.removeFromLeft (leftW).reduced (8, 0).removeFromTop (34).withTrimmedTop (8));
+            auto head = bottom.removeFromLeft (leftW);
+            shapeButton.setBounds (head.removeFromTop (34).reduced (8, 0).withTrimmedTop (8));
+            laneHead.setBounds (head.withTrimmedTop (4));
+            laneTwo.setBounds (second.withTrimmedLeft (leftW));
+            laneTwoHead.setBounds (second.removeFromLeft (leftW).withTrimmedTop (6));
             if (piano) { keys.setBounds (r.removeFromLeft (leftW)); grid.setBounds (r); }
             else { drumLabels.setBounds (r.removeFromLeft (leftW)); drums.setBounds (r); }
         }
@@ -924,7 +994,8 @@ namespace tonkori::midiedit
             const auto redraw = state.takeRedraw();
             auto show = [&] (auto& view) { if (view.isVisible()) { if (redraw.everything) view.refreshAll(); else view.refresh(); } };
             show (ruler); show (chordStrip); show (keys); show (grid); show (drums);
-            if (lane.isVisible()) { if (redraw.everything) lane.refreshAll(); else lane.refresh (redraw.controllers); }
+            for (auto* l : { &lane, &laneTwo }) if (l->isVisible()) { if (redraw.everything) l->refreshAll(); else l->refresh (redraw.controllers); }
+            if (redraw.everything) { laneHead.repaint(); laneTwoHead.repaint(); }
             if (redraw.everything && shapeButton.isVisible()) shapeButton.repaint();
             for (auto* c : std::initializer_list<juce::Component*> { &drumLabels, &score }) if (c->isVisible()) c->repaint();
             auto sel = state.selection();
@@ -1095,7 +1166,10 @@ namespace tonkori::midiedit
             tr.addSeparator();
             tr.addItem ("Snap to the scale (" + keyBox.getText() + " " + scaleBox.getText() + ")", state.scale.type != 0, false,
                         run ("Snap to scale", [this] (auto& cl, auto& s) { mt::snapToScale (cl, s, state.scale); }));
-            tr.addItem ("Invert (mirror the pitches)", run ("Invert", [] (auto& cl, auto& s) { mt::invert (cl, s); }));
+            const bool byScale = state.scale.type != 0 && state.highlightScale;
+            tr.addItem (byScale ? "Invert (in steps of the scale)" : "Invert (mirror the pitches)", run ("Invert", [this, byScale] (auto& cl, auto& s) { if (byScale) mt::invertInScale (cl, s, state.scale); else mt::invert (cl, s); }));
+            tr.addSeparator();
+            tr.addItem ("Draw at one pitch (as the drag began)", true, EditorState::pitchLock, [] { EditorState::pitchLock = ! EditorState::pitchLock; });
             m.addSubMenu ("Pitch", tr);
 
             for (int v : { 127, 100, 80, 64, 40 }) vel.addItem ("Set to " + juce::String (v), run ("Velocity", [v] (auto& cl, auto& s) { mt::setVelocity (cl, s, v); }));
@@ -1128,7 +1202,8 @@ namespace tonkori::midiedit
 
             cut.addItem ("Chop at the grid (rolls)", run ("Chop", [g] (auto& cl, auto& s) { mt::chop (cl, s, g); }));
             cut.addItem ("Split at the playhead", run ("Split", [this] (auto& cl, auto& s) { mt::splitAt (cl, s, state.contentBeatOf (state.playheadEditBeat())); }));
-            cut.addItem ("Glue same-pitch neighbours  (G)", run ("Glue", [] (auto& cl, auto& s) { mt::glue (cl, s); }));
+            cut.addItem ("Glue same-pitch neighbours", run ("Glue", [] (auto& cl, auto& s) { mt::glue (cl, s); }));
+            cut.addItem ("Join the selected notes of a pitch  (Cmd J)", ! sel.empty(), false, run ("Join notes", [] (auto& cl, auto& s) { mt::join (cl, s); }));
             cut.addItem ("Remove doubles and overlaps", run ("Clean up", [] (auto& cl, auto& s) { mt::cleanUp (cl, s); }));
             cut.addItem ("Remove notes shorter than 1/64", run ("Clean up", [] (auto& cl, auto& s) { mt::cleanUp (cl, s, 1.0 / 16.0); }));
             m.addSubMenu ("Split and join", cut);
