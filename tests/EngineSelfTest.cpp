@@ -694,6 +694,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "MidiFunctionsTests.inc"         // the MIDI editor's functions, driven by the mouse and the keys (group 230)
 #include "SessionNotesTests.inc"          // the session's own notes: typed, set, kept in its file (group 231)
 #include "ButtonRowTests.inc"             // a row of buttons that rebuilds its panel; drawing with the disk asleep (group 232)
+#include "SharedProjectTests.inc"         // shared projects: stems, each in its maker's name (group 234)
 #include "StretchTimeTests.inc"           // stretched and launched audio is on time (group 233)
 #include "EditingClickTests.inc"         // no click while editing: edits, jumps, stops, late audio (group 236)
 #include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
@@ -1475,6 +1476,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[233] Stretched and launched audio keeps its time" << std::endl;
                 stretchtimetest::tests (engine, dir);
+            }
+            if (all || only.contains ("234"))
+            {
+                std::cout << "[234] Shared projects: stems delivered, each in its maker's name" << std::endl;
+                sharedtest::tests (engine, dir);
             }
             if (all || only.contains ("236"))
             {

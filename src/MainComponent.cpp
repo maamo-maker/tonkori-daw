@@ -141,6 +141,7 @@ namespace
             { Cmd::processWithPlugin, "Process with Plug-in...", "Clip", {} },
             { Cmd::contentBrowser, "Content Browser",            "Window", {} },
             { Cmd::launcherWindow, "Clip Launcher",              "Window", {} },
+            { Cmd::sharedProject,  "Shared Project",             "Window", {} },
             { Cmd::sketchPad,      "Sketch",                     "Window", {} },
             { Cmd::printScorePdf,  "Print Score to PDF...",      "File", {} },
             { Cmd::referenceStrip, "Reference Strip",            "Window", {} },
@@ -778,6 +779,7 @@ MainComponent::~MainComponent()
     clipListToolWindow = nullptr;
     contentBrowserWindow = nullptr;
     clipLauncherWindow = nullptr; sketchWindow = nullptr;
+    sharedProjectWindow = nullptr; sharedAudition = nullptr;
     referenceWindow = nullptr;
     immersiveWindow = nullptr;
     linkFollower = nullptr;
@@ -1051,6 +1053,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     clipListToolWindow = nullptr;                                  // it lists the old session's clips
     contentBrowserWindow = nullptr;                                // it inserts into the old session
     clipLauncherWindow = nullptr; sketchWindow = nullptr;          // they play the old session's slots
+    sharedProjectWindow = nullptr;                                 // and this one is about the project it belonged to
     referenceWindow = nullptr;
     immersiveWindow = nullptr;                                     // it edits the old session's layout
     if (outputTap != nullptr) { outputTap->reference.listenB = false; outputTap->reference.setTrack (nullptr); }
@@ -8152,6 +8155,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::processWithPlugin: processWithPlugin(); break;
         case Cmd::contentBrowser:    showContentBrowser(); break;
         case Cmd::launcherWindow:    showClipLauncher(); break;
+        case Cmd::sharedProject:     showSharedProject(); break;
         case Cmd::sketchPad:         showSketch(); break;
         case Cmd::printScorePdf:     printScore(); break;
         case Cmd::referenceStrip:    showReferenceStrip(); break;
@@ -8693,7 +8697,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::contentBrowser, Cmd::launcherWindow, Cmd::sketchPad, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::sessionNotes, Cmd::pluginList });
+            add (m, { Cmd::contentBrowser, Cmd::sharedProject, Cmd::launcherWindow, Cmd::sketchPad, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::sessionNotes, Cmd::pluginList });
             m.addSubMenu ("Video Tracks", videoTracksMenu());
             add (m, { Cmd::immersiveMonitorSection });
             m.addSeparator();
@@ -8769,6 +8773,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
 #include "MainMusicXml.inc"
 #include "MainVideo.inc"
 #include "MainMusicTools.inc"
+#include "MainShared.inc"
 #include "MainFoldown.inc"
 #include "MainAdm.inc"
 #include "MainMiniatures.inc"
