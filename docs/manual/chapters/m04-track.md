@@ -38,6 +38,40 @@ Arms the selected tracks for recording, or disarms them. All go to the opposite 
 
 Solos or un-solos the selected tracks, in the solo mode below.
 
+### {{Track > Mute Selected Tracks}}
+
+Mutes them, or lets them sound again.
+
+### {{Track > Select All Clips on Selected Tracks}}
+
+Every clip on the selected tracks is selected.
+
+### {{Track > Duplicate Selected Tracks}}
+
+Each selected track again below itself, with its clips, plug-ins, sends and automation.
+
+### {{Track > Track Comment...}}
+
+A note about the track. It shows in the Inspector and in the mixer's comments.
+
+## Safe
+
+A safe track does not answer when others are soloed, muted or armed together.
+
+### {{Track > Safe > Solo Safe (Selected Tracks)}}
+
+It goes on sounding when another track is soloed. For effect returns, and tracks that feed them.
+
+### {{Track > Safe > Mute Safe (Selected Tracks)}}
+
+It cannot be muted, by hand or by a group.
+
+### {{Track > Safe > Record Safe (Selected Tracks)}}
+
+It cannot be armed.
+
+## Show
+
 ### {{Track > Show Volume Automation}}
 
 Shows or hides the volume lane under the selected tracks. For other parameters, right-click the track and choose Automation.

@@ -184,6 +184,23 @@ Your library folder, one folder at a time, or every file under it whose name has
 | Insert | Places it at the insert marker on the selected track. Double-click does the same. A clip group, a track preset or a mixer preset is put where it belongs |
 | Reveal | Shows it in the Finder |
 
+
+### {{Window > Clip Launcher}}
+
+The session's clips in a grid of tracks and scenes, each ready to start on the next bar. See [The clip launcher](#launcher).
+
+### {{Window > Sketch}}
+
+A pad for ideas, saved with the session. See [The Sketch window](#launcher).
+
+### {{Window > Actions List...}}
+
+Every action in one list, to run it or to give it a key. The same as {{Actions > Actions List...}}. See [Actions, macros and scripts](#actions).
+
+### {{Window > Script Console...}}
+
+Where scripts are written and run. The same as {{Actions > Script Console...}}.
+
 ### {{Window > Reference Strip}}
 
 A finished recording beside your mix, at the same loudness.

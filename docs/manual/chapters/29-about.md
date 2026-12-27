@@ -45,7 +45,7 @@ The chapter text is written from the app's README and its release notes, and che
 
 ## What the manual does not cover
 
-The manual describes what is in the published build. Work that is still in pull requests is left out until it is merged: the later phases of Claude in the DAW, control surfaces, scripting, and the clip launcher.
+The manual describes what is in the published build. Work that is still in pull requests is left out until it is merged: the later phases of Claude in the DAW, shared projects and spectral editing.
 
 ## What the app is built on
 

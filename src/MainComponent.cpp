@@ -8344,9 +8344,9 @@ bool MainComponent::perform (const InvocationInfo& info)
 }
 
 //==============================================================================
+// (Actions and Extensions stand before Window; the other menus keep their numbers, by name)
 juce::StringArray MainComponent::getMenuBarNames()
 {
-    // Actions (Reaper's) and Extensions (Pro Tools 2026.11's) before Window; the other menus keep their numbers by name
     return { "File", "Edit", "Clip", "Track", "Plug-ins", "Record", "Transport", "Markers", "View", "Actions", "Extensions", "Window", "Help" };
 }
 

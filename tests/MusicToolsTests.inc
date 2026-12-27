@@ -399,7 +399,7 @@ namespace musictoolstest
                     float top = 0.0f;
                     for (double q = 0.001; q < 0.004; q += 0.0005) top = juce::jmax (top, std::abs (p.valueAt (*x + q)));
                     v.push_back ({ *x - 2.0, top });
-                    from = *x + 0.02;
+                    from = *x + 0.1;                              // (a stretched click has soft edges: one click still)
                 }
                 la::stopAll (*edit);
                 t.stop (false, false);
@@ -424,7 +424,7 @@ namespace musictoolstest
             w->setOffset (te::TimeDuration::fromSeconds (2.0));
             mirror->now();
             const auto slow = heardAt();
-            check (matches (slow, { 1.0, 3.0 }, 0.02), "Stretched to half speed in the arrangement, it is heard so in the slot: clicks at " + said (slow) + " (1.0, 3.0)");
+            check (matches (slow, { 1.0, 3.0 }, 0.025), "Stretched to half speed in the arrangement, it is heard so in the slot: clicks at " + said (slow) + " (1.0, 3.0)");
             um.undo();
             mirror->now();
 

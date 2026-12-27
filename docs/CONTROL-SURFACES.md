@@ -2,11 +2,11 @@
 
 Tonkori works with HUI and Mackie Control surfaces over MIDI:
 
-- **HUI:** Mackie HUI, and surfaces that emulate it.
-- **Mackie Control:** MCU, MCU Pro, X-Touch and the many surfaces in MCU mode.
-- **The Extender:** a Mackie Control Extender adds eight strips beside the main unit.
+- **HUI**, and every surface with a HUI mode.
+- **Mackie Control**, and every surface with a mode for it.
+- **The Extender:** eight more strips beside a Mackie Control.
 
-EUCON, Avid Control and Oasis are not supported: they need vendor agreements.
+Protocols that need an agreement with their maker are not supported.
 
 ## Setting one up
 

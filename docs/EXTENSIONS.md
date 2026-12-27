@@ -4,13 +4,12 @@ Tonkori DAW can be extended without touching its code. There are three ways, fro
 
 - **Macros**: a list of actions, recorded (Actions > Record Macro) or put together in Window > Actions List.
 - **Scripts**: JavaScript, written and run in Actions > Script Console, kept as files.
-- **Extensions**: a folder with a manifest and a script, adding its own actions to the **Extensions** menu. Like Pro
-  Tools 2026.11's Extensions, they work across the whole session rather than on one track, and they are there even
-  before a session is open.
+- **Extensions**: a folder with a manifest and a script, adding its own actions to the **Extensions** menu. They work
+  across the whole session rather than on one track, and they are there even before a session is open.
 
 All three run on the Mac. Nothing they do leaves it: the script engine (QuickJS, through JUCE) has no network and no
-file access of its own; a script reaches the session only through the `tonkori` functions below, and the Claude
-Assistant is not involved.
+file access of its own; a script reaches the session only through the `tonkori` functions below, and the Assistant is not
+involved.
 
 This page is the documented interface: interface version **1** (`"tonkoriExtension": 1` in a manifest,
 `tonkori.apiVersion` in a script).

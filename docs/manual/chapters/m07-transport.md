@@ -264,6 +264,17 @@ Opens the list of the session's mappings: each hardware control, what it moves, 
 
 Starts learning, with the window open. Touch a control in the app, then move one on the hardware, or the other way round.
 
+### {{Transport > Control Surfaces...}}
+
+Faders, knobs and buttons on the desk, over MIDI. See [Control surfaces](#rig).
+
+| Control | What it does |
+|---|---|
+| Add Surface | A new line: its protocol (HUI, Mackie Control or its Extender), its MIDI input and its MIDI output |
+| On | Untick it to leave a surface out without removing it |
+| Remove | Takes the line away |
+| Apply | Opens them. The line under the list says which ports each one opened |
+
 ## Buffers and engine
 
 ### {{Transport > Tracking Buffer (lowest latency)}}

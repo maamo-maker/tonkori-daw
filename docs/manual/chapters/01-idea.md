@@ -10,10 +10,10 @@ Every capability comes from a mechanism borrowed from one of five DAWs. Each cha
 
 | From | The mechanism | Where it sits |
 |---|---|---|
-| Reaper | One uniform track type, any routing, every action a command | The spine |
+| Reaper | One uniform track type, any routing, every action a command that a macro or a script can run | The spine |
 | Pyramix | A high-rate engine up to DXD, source-destination editing, immersive buses | The engine |
 | Pro Tools | The edit grammar: Shuffle, Slip, Spot and Grid, playlists and comping | Editing |
-| Ableton Live | Warp and the default keys. A clip launcher, as a second view of the same clips, is planned | The view |
+| Ableton Live | Warp and the default keys. The clip launcher, a second view of the same clips | The view |
 | RipX | Audio decomposed into note objects you can edit | The data |
 
 ## Transparent until touched

@@ -34,6 +34,10 @@ If files are renamed, the session is saved at once so that it points to the new 
 
 Mutes the selected clips, or brings them back. A muted clip stays in place and is dimmed. With tracks selected and no clips, it mutes the tracks, and the tracks their mix groups link to them. Every selected track goes to the opposite of the first one's state. Mute-safe tracks are left alone.
 
+### {{Clip > Mute / Unmute Clips}}
+
+Silences the selected clips where they lie, or lets them sound again.
+
 ### {{Clip > Reverse Audio Clip}}
 
 Plays the selected clips backwards, and forwards again. A reversed copy is made in the background; the clip plays as soon as it is ready.
@@ -205,9 +209,41 @@ Removes the line's points from the selected clips. The clip's own gain stays.
 
 <figure data-shot="win-menu-clip--time-pitch"><figcaption>Clip › Time & Pitch.</figcaption></figure>
 
+### {{Clip > Time & Pitch > Time and Pitch, Offline...}}
+
+Asks for a length in per cent and a shift in semitones and cents, and writes the result as a new file. The clip then plays that.
+
+### {{Clip > Time & Pitch > Restore the Original Audio}}
+
+The clip plays the file it had before.
+
 ### {{Clip > Time & Pitch > Reset Time & Pitch}}
 
 Puts the selected clips back to their recorded length, speed and pitch. Option-drag a clip's edge to stretch it; type the percentage and the pitch in the Inspector.
+
+## Tempo and warp
+
+[Tempo and warp](#tempo) explains these.
+
+### {{Clip > Tempo and Warp > Follow the Session Tempo}}
+
+The clip stretches with the session's tempo, or stops doing so.
+
+### {{Clip > Tempo and Warp > Warp Markers on the Attacks}}
+
+Puts a warp marker on every attack it finds in the clip.
+
+### {{Clip > Tempo and Warp > Quantise the Warp Markers to the Grid}}
+
+Moves each marker to the nearest line of the grid, and the audio with it.
+
+### {{Clip > Tempo and Warp > Quantise the Warp Markers Half Way}}
+
+The same, but only half the distance: tighter, and still played by a person.
+
+### {{Clip > Tempo and Warp > Clear Warp}}
+
+Takes the markers away. The clip plays as it was recorded.
 
 ## Takes
 
