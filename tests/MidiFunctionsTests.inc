@@ -213,7 +213,7 @@ namespace midifunctionstest
             };
             return in (*b.ed);
         };
-        auto press = [&] (const juce::String& id) { if (auto* k = dynamic_cast<juce::Button*> (find (id)); k != nullptr && k->isEnabled()) { k->onClick(); b.pump(); return true; } return false; };
+        auto press = [&] (const juce::String& id) { if (auto* k = dynamic_cast<juce::Button*> (find (id)); k != nullptr && k->isEnabled()) { if (k->getClickingTogglesState()) k->setToggleState (! k->getToggleState(), juce::dontSendNotification); k->onClick(); b.pump(); return true; } return false; };
         auto type = [&] (const juce::String& id, double v) { if (auto* k = dynamic_cast<me::NumberBox*> (find (id))) { k->type (juce::String (v)); b.pump(); return true; } return false; };
         b.ed->setLaneHeight (110);
         b.notes ({ { 60, 1.0, 0.5 }, { 64, 2.0, 0.5 }, { 67, 3.0, 0.5 } });
@@ -378,6 +378,23 @@ namespace midifunctionstest
                 for (int round = 0; round < 4; ++round) if (perRound[round] != 1) ++wrong;
             }
             check (wrong == 0 && firsts > 60 && firsts < 140, "MIDI editor: in a clip that repeats, one note of a group each time round (" + juce::String (wrong) + " rounds wrong of 200; the first note in " + juce::String (firsts) + ")");
+            mt::setLoop (*b.clip, { 0.5, 4.5 });          // (the engine can also take the notes as written, and repeat them itself)
+            wrong = 0;
+            for (int k = 0; k < 50; ++k)
+            {
+                int n = 0;
+                for (auto* m : nv::rolled (b.clip->getSequence(), *b.clip, te::MidiList::TimeBase::beatsRaw, false, r)) if (m->message.isNoteOn() && m->message.getNoteNumber() < 64) ++n;
+                if (n != 1) ++wrong;
+            }
+            check (wrong == 0, "MIDI editor: and one of it in the notes as written");
+            b.notes ({}); mt::loopOff (*b.clip);
+        }
+        {
+            // heard, through the engine: a clip that repeats, rendered
+            fresh (0.0, 16.0); b.notes ({ { 60, 0.0, 0.25 }, { 64, 1.0, 0.25 } }); mt::setLoop (*b.clip, { 0.0, 4.0 });
+            juce::StringArray at;
+            for (auto* n : b.clip->getSequenceLooped().getNotes()) at.add (b.num (n->getStartBeat().inBeats()));
+            is ("the engine's list of a clip that repeats", at.joinIntoString (" "), "0 1 4 5 8 9 12 13");
             b.notes ({}); mt::loopOff (*b.clip);
         }
         {
@@ -426,6 +443,70 @@ namespace midifunctionstest
         s.scale = { 5, 1 };
         is ("the rows' names", called (N::sharps, 70) + " " + called (N::flats, 70) + " " + called (N::asKey, 70) + " " + called (N::both, 70) + " " + called (N::numbers, 70), "A#4 Bb4 Bb4 A#/Bb4 70");
         s.scale = noScale;
+        fresh (0.0, 32.0);
+
+        // ---- the tools (17.2 to 17.6, 18.x, 19.x)
+        auto& panel = b.ed->getPanel();
+        auto starts = [&] { juce::StringArray v; for (auto* n : b.sorted()) v.add (b.num (std::round (mt::start (n) * 1000.0) / 1000.0)); return v.joinIntoString (" "); };
+        auto lengthsOf = [&] { juce::StringArray v; for (auto* n : b.sorted()) v.add (b.num (std::round (mt::length (n) * 1000.0) / 1000.0)); return v.joinIntoString (" "); };
+        fresh (0.0, 8.0);
+        b.notes ({ { 60, 0.0, 1.0 }, { 64, 0.0, 1.0 }, { 67, 0.0, 1.0 } }); b.clip->setEnd (te::TimePosition::fromSeconds (4.0), true);
+        panel.showTool ("Arpeggiate");
+        panel.setParam (3, 12); is ("a tool applied as its numbers move: Arpeggiate, up", pitches() + " | " + starts(), "60 64 67 60 | 0 0.25 0.5 0.75");
+        panel.setParam (0, 1); is ("each change in place of the last: down", pitches(), "67 64 60 67");
+        panel.setParam (0, 6); is ("converge", pitches(), "60 67 64 60");
+        panel.setParam (0, 0); panel.setParam (4, 1); is ("twice, an octave on", pitches(), "60 64 67 72");
+        panel.setParam (1, 4); panel.setParam (2, 50); is ("a gate of half", lengthsOf(), "0.063 0.063 0.063 0.063 0.063 0.063 0.063 0.063");
+        press ("tool.reset"); is ("Reset: as it was at first", pitches(), "60 64 67 60");
+        press ("tool.auto"); is ("Auto off: the notes as they were", b.text(), "60 0+1, 64 0+1, 67 0+1");
+        panel.setParam (0, 1); is ("and nothing until it is applied", b.text(), "60 0+1, 64 0+1, 67 0+1");
+        b.key (KP::returnKey, cmd); is ("Cmd Return applies it", pitches(), "67 64 60 67");
+        press ("tool.auto"); undo();
+        panel.showTool ("Chop"); s.selectOnly (b.at (0)); panel.setParam (0, 8); is ("Chop: eight parts of the one selected", juce::String (b.sorted().size()) + " " + b.num (mt::length (b.at (0))), "10 0.125");
+        panel.setParam (1, 0x55); is ("every other one", juce::String (b.sorted().size()), "6");
+        undo(); s.clearSelection();
+        b.notes ({ { 60, 0.0, 0.5 }, { 62, 1.0, 0.5 }, { 64, 2.0, 0.5 }, { 65, 3.0, 0.5 } });
+        panel.showTool ("Recombine"); panel.setParam (0, 3); is ("Recombine, positions: each note to the next one's place", b.text(), "65 0+0.5, 60 1+0.5, 62 2+0.5, 64 3+0.5");
+        undo(); panel.setParam (3, 1); is ("or by a grid step", starts(), "0.25 1.25 2.25 3.25");
+        undo();
+        s.timeSel = juce::Range<double> (1.0, 2.5); panel.showTool ("Velocity Shaper"); panel.setParam (0, 0); is ("a tool works on the notes in the time selected", velocities(), "80 50 115 80");
+        undo(); s.timeSel.reset(); panel.setParam (0, 1); is ("else on all: down a line", velocities(), "115 93 72 50");
+        panel.setParam (5, 2); is ("round and round by two beats", velocities(), "115 83 115 83");
+        undo();
+        b.notes ({ { 60, 0.0, 1.0 }, { 64, 0.0, 1.0 }, { 67, 0.0, 1.0 } });
+        panel.showTool ("Strum"); panel.setParam (1, 100); is ("Strum: the high end a tenth of a second late", b.text(), "60 0+1, 64 0.1+0.9, 67 0.2+0.8");
+        panel.setParam (2, 50); is ("with tension the middle is nearer the low end", starts(), "0 0.05 0.2");
+        undo();
+        b.notes ({ { 60, 0.0, 0.5 }, { 60, 1.0, 0.5 }, { 60, 2.0, 0.5 }, { 60, 3.0, 1.0 } });
+        panel.showTool ("Time Warp"); panel.applyNow();
+        { const double a = mt::start (b.at (1)) - mt::start (b.at (0)), z = mt::start (b.at (3)) - mt::start (b.at (2)); check (a > 1.05 && z < 0.95 && std::abs (mt::start (b.at (3)) + mt::length (b.at (3)) - 4.0) < 1.0e-6, "MIDI editor, Time Warp: slower at first, faster at the end, as long in all (" + starts() + ")"); }
+        undo();
+        panel.showTool ("Ornament"); panel.setParam (0, 3); { const auto n = b.sorted(); check (n.size() == 7 && n[1]->getNoteNumber() == 60, "MIDI editor, Ornament: grace notes at the pitch (" + b.text() + ")"); }
+        undo();
+
+        b.notes ({}); s.timeSel = juce::Range<double> (0.0, 4.0);
+        panel.showTool ("Rhythm"); panel.setParam (5, 2); is ("Rhythm: four hits of eight steps", starts() + " | " + velocities(), "0 1 2 3 | 112 80 112 80");
+        check (s.selected.size() == 4, "MIDI editor: what a tool made is selected");
+        panel.setParam (4, 1); is ("one step later", starts(), "0.5 1.5 2.5 3.5");
+        panel.setParam (3, 8); panel.setParam (6, 100); is ("eight hits, each split in two", juce::String (b.sorted().size()), "16");
+        panel.setParam (6, 0); panel.setParam (3, 3); panel.setParam (2, 7); { const auto one = starts(); panel.setParam (2, 9); check (one != starts() && b.sorted().size() == 3, "MIDI editor, Rhythm: another pattern of three (" + one + ", then " + starts() + ")"); }
+        undo(); s.clearSelection();
+        panel.showTool ("Seed"); panel.setParam (7, 100); panel.setParam (6, 2);
+        {
+            int most = 0; for (double at = 0.01; at < 4.0; at += 0.0625) { int n = 0; for (auto* x : b.sorted()) if (mt::start (x) <= at && at < mt::start (x) + mt::length (x)) ++n; most = juce::jmax (most, n); }
+            check (most == 2 && b.sorted().size() > 6, "MIDI editor, Seed: never more at once than there are voices (" + juce::String (b.sorted().size()) + " notes, " + juce::String (most) + " at once)");
+        }
+        undo(); s.clearSelection();
+        panel.showTool ("Shape"); panel.setParam (0, 0); is ("Shape: a line up", pitches().upToFirstOccurrenceOf (" ", false, false) + " " + juce::String (b.sorted().size()), "60 8");
+        panel.setParam (5, 100); { double end = 0; bool gapless = true; for (auto* n : b.sorted()) { gapless = gapless && std::abs (mt::start (n) - end) < 1.0e-6; end = mt::start (n) + mt::length (n); } check (gapless && std::abs (end - 4.0) < 1.0e-6, "MIDI editor, Shape, tied: each lasts until the next"); }
+        undo(); s.clearSelection(); s.timeSel = juce::Range<double> (0.0, 8.0);
+        panel.showTool ("Stacks"); panel.tool().cells = { { 1, 0, 0, 4.0, 0.0 }, { 4, 1, 1, 4.0, 0.5 } }; panel.applyNow();
+        is ("Stacks: a triad, then a seventh on the fourth, inverted and late", b.text(), "60 0+3.92, 64 0+3.92, 67 0+3.92, 69 4.5+3.43, 72 4.5+3.43, 76 4.5+3.43, 77 4.5+3.43");
+        undo(); s.clearSelection(); s.timeSel = juce::Range<double> (0.0, 4.0);
+        panel.showTool ("Euclidean"); for (size_t k : { 4u, 7u }) panel.setParam (k, 0); panel.setParam (10, 1); panel.setParam (11, 3);
+        { juce::StringArray v; for (auto* n : b.sorted()) if (n->getNoteNumber() == 46) v.add (b.num (mt::start (n))); check (b.sorted().size() == 5 && v.size() == 1 && v[0] != "0", "MIDI editor, Euclidean: a fourth voice, turned by itself (" + b.text() + ")"); }
+        undo(); s.clearSelection(); s.timeSel.reset();
+        panel.showTab (0);
         fresh (0.0, 32.0);
 
         // ---- Preview (1.6)

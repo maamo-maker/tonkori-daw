@@ -86,7 +86,7 @@ namespace tonkori::notevar
         te::MidiList copy (list.state.createCopy(), nullptr);
         // groups first: one winner each, weighted by chance; in a clip that repeats, each time round has its own roll
         std::map<std::pair<int, int>, std::vector<te::MidiNote*>> groups;
-        const double each = clip.isLooping() ? clip.getLoopLengthBeats().inBeats() : 0.0;
+        const double each = clip.isLooping() && &list != &clip.getSequence() ? clip.getLoopLengthBeats().inBeats() : 0.0;       // (the notes as written are one round)
         for (auto* n : copy.getNotes()) if (groupOf (*n) > 0) groups[{ groupOf (*n), each > 0.0 ? (int) std::floor (n->getStartBeat().inBeats() / each + 1.0e-6) : 0 }].push_back (n);
         std::set<te::MidiNote*> drop;
         for (auto& [id, members] : groups)

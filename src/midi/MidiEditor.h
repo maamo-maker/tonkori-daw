@@ -300,6 +300,7 @@ namespace tonkori::midiedit
         void showView (View v) { viewButtons[(int) v]->triggerClick(); }
         EditorState& getState() { return state; }
         ControllerLane& getLane() { return lane; }
+        ToolsPanel& getPanel() { return panel; }
         ControllerLane& getSecondLane() { return laneTwo; }
         LaneHead& getLaneHead() { return laneHead; }
         void showSecondLane (bool show) { twoLanes = show; layoutViews(); state.changed(); }
@@ -433,6 +434,7 @@ namespace tonkori::midiedit
                 return act ("Delete notes", [this, sel] { for (auto* n : sel) state.seq().removeNote (*n, state.um()); });
 
             if (code == juce::KeyPress::returnKey && ! mods.isAnyModifierKeyDown()) { timeOrNotes(); return true; }
+            if (code == juce::KeyPress::returnKey && cmd && ! shift && ! opt && panel.isVisible() && panel.applyNow()) return true;
 
             // Opt with the arrows: the nearest note, then the one before or after it in time; left and right, in its own row;
             // with Shift it is added to those selected
