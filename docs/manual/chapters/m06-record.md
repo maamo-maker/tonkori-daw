@@ -16,10 +16,13 @@ Where it starts:
 
 | | Record starts |
 |---|---|
-| Nothing special on | At the insert marker, less the pre-roll |
-| Loop on | At the loop's start. The status bar says so. Each pass becomes a take |
-| Punch on | It plays from before the range and records only inside it |
+| Nothing special on | Where Play would start, less the pre-roll |
+| Loop on | The same. The first take runs from there to the loop's end. Each pass after it covers the loop. Every pass is on its own lane, and the last whole one is on the main lane |
+| Punch on | It plays from the insert marker, or from before the range when the marker is inside it, and records only inside the range |
+| Loop and Punch on | It records only inside the range, pass after pass |
 | Already playing | At once, where the playhead is |
+
+While you record, nothing you click on the timeline moves the playhead or ends the take. The status bar says so. A loop shorter than two seconds cannot be recorded round, and the status bar says that too.
 
 If the interface's clock looks wrong, a warning shows in the status bar. Recording goes on: the decision is yours.
 
@@ -43,7 +46,7 @@ Plays on after the end of a selection or a punch. One second, unless changed.
 
 ### {{Record > Count-In On/Off}}
 
-Counts one bar before recording starts.
+Counts one bar before recording starts. You hear the click alone, not the session.
 
 ### {{Record > Metronome}}
 

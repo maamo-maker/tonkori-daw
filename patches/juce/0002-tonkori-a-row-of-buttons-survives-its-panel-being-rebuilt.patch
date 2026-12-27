@@ -1,0 +1,40 @@
+diff --git a/modules/juce_gui_basics/buttons/juce_Button.cpp b/modules/juce_gui_basics/buttons/juce_Button.cpp
+index bd63c29..5efba09 100644
+--- a/modules/juce_gui_basics/buttons/juce_Button.cpp
++++ b/modules/juce_gui_basics/buttons/juce_Button.cpp
+@@ -258,20 +258,25 @@ void Button::turnOffOtherButtonsInGroup (NotificationType clickNotification, Not
+         {
+             WeakReference<Component> deletionWatcher (this);
+ 
++            // Tonkori: the others are listed first, and each is asked whether it is still there. A button switched off here runs
++            // its own action, which may take components out of the parent or delete them: the list of children being read
++            // was then the wrong one, or gone (a crash when a row of tabs rebuilt the panel it is in).
++            std::vector<WeakReference<Component>> others;
++
+             for (auto* c : p->getChildren())
+-            {
+                 if (c != this)
+-                {
+-                    if (auto b = dynamic_cast<Button*> (c))
+-                    {
++                    if (auto* b = dynamic_cast<Button*> (c))
+                         if (b->getRadioGroupId() == radioGroupId)
+-                        {
+-                            b->setToggleState (false, clickNotification, stateNotification);
++                            others.emplace_back (c);
++
++            for (auto& other : others)
++            {
++                if (auto* b = static_cast<Button*> (other.get()))
++                {
++                    b->setToggleState (false, clickNotification, stateNotification);
+ 
+-                            if (deletionWatcher == nullptr)
+-                                return;
+-                        }
+-                    }
++                    if (deletionWatcher == nullptr)
++                        return;
+                 }
+             }
+         }

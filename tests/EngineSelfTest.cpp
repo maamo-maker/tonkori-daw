@@ -683,6 +683,11 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "EveryControlTests.inc"           // Build 71: every control of every processor moved while playing (group 199)
 #include "../src/model/TakeAbsorber.h"
 #include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
+#include "TransportRulesTests.inc"       // where Play and Record start, Loop, Punch and count-in (group 228)
+#include "EditorSpeedTests.inc"          // the MIDI editor answers at once: a press, a drag, the picture kept right (group 229)
+#include "MidiFunctionsTests.inc"         // the MIDI editor's functions, driven by the mouse and the keys (group 230)
+#include "SessionNotesTests.inc"          // the session's own notes: typed, set, kept in its file (group 231)
+#include "ButtonRowTests.inc"             // a row of buttons that rebuilds its panel; drawing with the disk asleep (group 232)
 #include "EditingClickTests.inc"         // no click while editing: edits, jumps, stops, late audio (group 236)
 #include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
 #include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
@@ -1408,6 +1413,31 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[227] Progress windows: a job's progress reaches its window on the message thread only" << std::endl;
                 progressrelaytest::tests();
+            }
+            if (all || only.contains ("228"))
+            {
+                std::cout << "[228] One rule for the transport: Play and Record start at the cursor, Loop shapes the pass, every pass is kept, a count-in is the click alone" << std::endl;
+                transportrulestest::tests (engine, dir);
+            }
+            if (all || only.contains ("229"))
+            {
+                std::cout << "[229] The MIDI editor answers at once: 2,000 notes in view, pressed and dragged, and the picture kept right" << std::endl;
+                editorspeedtest::tests (engine, dir);
+            }
+            if (all || only.contains ("230"))
+            {
+                std::cout << "[230] The MIDI editor's functions, one by one: the cursor, selecting, Draw, moving, splitting, the view" << std::endl;
+                midifunctionstest::tests (engine, dir);
+            }
+            if (all || only.contains ("231"))
+            {
+                std::cout << "[231] The session's own notes: typed on the pad, titles, headings and bold, kept in the session's file" << std::endl;
+                sessionnotestest::tests (engine, dir);
+            }
+            if (all || only.contains ("232"))
+            {
+                std::cout << "[232] A click that builds its panel again; drawing with the session's disk asleep" << std::endl;
+                buttonrowtest::tests (engine, dir);
             }
             if (all || only.contains ("236"))
             {

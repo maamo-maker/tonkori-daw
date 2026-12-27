@@ -74,8 +74,8 @@ namespace tonkori::ui
             {
                 if (auto t = vs.parse (counter.getText()))
                 {
-                    vs.insertMarker = *t;
-                    vs.edit.getTransport().setPosition (*t);
+                    if (! vs.edit.getTransport().isRecording()) vs.insertMarker = *t;
+                    vs.locate (*t);
                     vs.changed();
                 }
             };
@@ -124,7 +124,7 @@ namespace tonkori::ui
                 b->setWantsKeyboardFocus (false);
                 b->setTooltip (toolTips[i]);
                 b->setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < names.size() - 1 ? juce::Button::ConnectedOnRight : 0));
-                b->onClick = [this, i] { vs.tool = (Tool) i; vs.changed(); };
+                b->onClick = [this, i] { if (tools[i]->getToggleState()) { vs.tool = (Tool) i; vs.changed(); } };
                 addAndMakeVisible (b);
             }
 
@@ -139,13 +139,22 @@ namespace tonkori::ui
                 b->setWantsKeyboardFocus (false);
                 b->setTooltip (modeTips[i]);
                 b->setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < modes.size() - 1 ? juce::Button::ConnectedOnRight : 0));
-                b->onClick = [this, i] { vs.mode = (EditMode) i; vs.changed(); };
+                b->onClick = [this, i] { if (modeButtons[i]->getToggleState()) { vs.mode = (EditMode) i; vs.changed(); } };
                 addAndMakeVisible (b);
             }
 
             for (auto& g : gridDivisions()) grid.addItem (g.name, grid.getNumItems() + 1);
-            grid.setTooltip ("Grid value (Cmd+1 narrower, Cmd+2 wider)");
-            grid.onChange = [this] { vs.gridIndex = grid.getSelectedItemIndex(); vs.changed(); };
+            grid.setComponentID ("toolbar.grid");
+            grid.addSeparator();
+            grid.addItem ("Free", freeId);
+            grid.setTooltip ("The grid (Cmd+1 narrower, Cmd+2 wider), or Free: nothing snaps (Cmd+4). Hold Cmd while dragging to be free of it for that drag");
+            grid.onChange = [this]
+            {
+                // Free is Slip; a value is Grid. In Shuffle and Spot a value is only the value
+                if (grid.getSelectedId() == freeId) vs.mode = EditMode::slip;
+                else { vs.gridIndex = grid.getSelectedId() - 1; if (vs.mode == EditMode::slip) vs.mode = EditMode::grid; }
+                vs.changed();
+            };
             addAndMakeVisible (grid);
 
             triplet.setTooltip ("Triplet grid (Cmd+3)");
@@ -304,16 +313,17 @@ namespace tonkori::ui
             if (glow != transportGlow) { transportGlow = glow; repaint (0, getHeight() - 3, getWidth(), 3); }
         }
         int transportGlow = 0;
+        static constexpr int freeId = 100;           // the grid menu's Free
 
         void refresh()
         {
             for (int i = 0; i < tools.size(); ++i) tools[i]->setToggleState ((int) vs.tool == i, juce::dontSendNotification);
             for (int i = 0; i < modeButtons.size(); ++i) modeButtons[i]->setToggleState ((int) vs.mode == i, juce::dontSendNotification);
-            grid.setSelectedItemIndex (vs.gridIndex, juce::dontSendNotification);
+            grid.setSelectedId (vs.mode == EditMode::slip ? freeId : vs.gridIndex + 1, juce::dontSendNotification);
             triplet.setToggleState (vs.triplet, juce::dontSendNotification);
             follow.setToggleState (vs.isFollowing(), juce::dontSendNotification);
-            follow.setTooltip (vs.followPaused ? "Follow paused: you moved the view while playing. Click (or press Play) to follow again"
-                                               : "Follow playhead (Cmd+Shift+F)");
+            follow.setTooltip (vs.followPaused ? "Follow paused: you moved the view, or edited, while playing. Click (or press Stop) to follow again"
+                                               : "Follow playhead (Opt+Shift+F)");
             inspectorBtn.setToggleState (vs.showInspector, juce::dontSendNotification);
             mixerBtn.setToggleState (vs.showMixer, juce::dontSendNotification);
             collapseBtn.setToggleState (tonkori::heights::allCollapsed (vs.edit), juce::dontSendNotification);   // lit while every track is collapsed

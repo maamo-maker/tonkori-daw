@@ -6,6 +6,9 @@
 #include "../model/LinkGroups.h"
 #include "../model/Scrub.h"
 #include "ArrangeView.h"
+#include "Magnet.h"
+#include "GridCue.h"
+#include "Wheel.h"
 #include "model/SessionFiles.h"
 #include "ui/ContextMenu.h"
 #include "../model/Automation.h"
@@ -1652,6 +1655,7 @@ public:
             const auto c = punch ? colours::record : colours::accent;
             g.setColour (c.withAlpha (t.looping.get() || punch ? 0.85f : 0.3f));
             g.fillRoundedRectangle (x1, 2.0f, x2 - x1, 8.0f, 2.0f);
+            if (vs.loopChosen()) { g.setColour (colours::text); g.drawRoundedRectangle (x1, 2.0f, x2 - x1, 8.0f, 2.0f, 1.3f); }       // the arrow keys are its
         }
 
         // source-destination points: green S (source), red D (destination)
@@ -1736,6 +1740,7 @@ public:
         if (inLoopStrip)
         {
             const auto loop = t.getLoopRange();
+            if (t.isRecording()) { if (vs.say) vs.say ("Recording: the loop stays as it is until Stop"); return; }        // (its passes are being counted)
             const float x1 = vs.timeToX (loop.getStart()), x2 = vs.timeToX (loop.getEnd());
             vs.edit.getUndoManager().beginNewTransaction ("Loop range");
             originalLoop = loop;
@@ -1748,13 +1753,29 @@ public:
 
         if (e.mods.isPopupMenu()) { rulerMenu (e); return; }
 
-        // Ableton-style: the drag decides. Vertical = zoom around this point, horizontal = time selection.
+        // One ruler (the owner, 26 Dec): a click puts the cursor there, and what plays plays on from there; a drag across moves
+        // the timeline, up and down zooms around this point, with Shift it selects time on every track.
         dragMode = DragMode::undecided;
         zoomAnchorTime = vs.xToTime (e.x).inSeconds();
         zoomStartPps = vs.pixelsPerSecond;
-        vs.insertMarker = time;
-        if (! t.isPlaying() || e.mods.isAltDown()) vs.locate (time);
-        else locateOnRelease = time;                 // playing: a click (not a drag) moves the playhead on release
+        if (e.mods.isShiftDown())
+        {
+            // from the far end of the selection there is, else from the cursor
+            dragMode = DragMode::select;
+            const auto was = vs.timeSelection.value_or (te::TimeRange (vs.insertMarker, vs.insertMarker));
+            downTime = time < was.getStart() ? was.getEnd() : was.getStart();
+            selectTo (time);
+            return;
+        }
+        if (e.mods.isAltDown()) { vs.insertMarker = time; vs.locate (time); vs.changed(); }          // Option: at once, playing too
+    }
+
+    void selectTo (te::TimePosition time)
+    {
+        if (time == downTime) return;
+        vs.timeSelection = te::TimeRange (juce::jmin (time, downTime), juce::jmax (time, downTime));
+        vs.rangeTracks.clear();
+        for (auto* tr : visibleTracks (vs.edit)) vs.rangeTracks.add (tr->itemID);
         vs.changed();
     }
 
@@ -1763,6 +1784,7 @@ public:
         if (cdActive) { cdStrip.mouseDrag (e); repaint(); return; }
         if (tempoDrag.active) { tempoDragTo (e); return; }
         auto& t = vs.edit.getTransport();
+        const juce::ScopedValueSetter<bool> freely (vs.freeHeld, e.mods.isCommandDown());       // Cmd held: free of the grid
         const auto time = vs.snap (vs.xToTime (e.x));
 
         if (inMarkerStrip)
@@ -1802,9 +1824,19 @@ public:
         {
             const int dx = std::abs (e.getDistanceFromDragStartX()), dy = std::abs (e.getDistanceFromDragStartY());
             if (dy > 3 && dy >= dx)      dragMode = DragMode::zoom;
-            else if (dx > 3)             dragMode = DragMode::select;
+            else if (dx > 3)             dragMode = DragMode::scroll;
             else return;
-            if (dragMode == DragMode::zoom) setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+            setMouseCursor (dragMode == DragMode::zoom ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::DraggingHandCursor);
+        }
+
+        if (dragMode == DragMode::scroll)
+        {
+            // the moment under the mouse stays under it, at any zoom; the timeline has no end to stop at
+            vs.viewStart = juce::jmax (0.0, zoomAnchorTime - e.position.x / vs.pixelsPerSecond);
+            if (vs.viewStart == 0.0) zoomAnchorTime = e.position.x / vs.pixelsPerSecond;       // (against the start: turning back moves at once)
+            vs.userMovedView();
+            vs.changed();
+            return;
         }
 
         if (dragMode == DragMode::zoom)
@@ -1818,31 +1850,47 @@ public:
             return;
         }
 
-        // Dragging sideways in the ruler selects time across all tracks.
-        if (std::abs (e.getDistanceFromDragStartX()) > 3)
-        {
-            vs.timeSelection = te::TimeRange (juce::jmin (time, downTime), juce::jmax (time, downTime));
-            vs.rangeTracks.clear();
-            for (auto* tr : visibleTracks (vs.edit)) vs.rangeTracks.add (tr->itemID);
-            vs.changed();
-        }
+        if (dragMode == DragMode::select) selectTo (time);
     }
 
     void mouseUp (const juce::MouseEvent& e) override
     {
         if (cdActive) { cdStrip.mouseUp(); cdActive = false; return; }
+        const bool tempo = tempoDrag.active;
         tempoDrag = {};
-        // a click while playing: playback carries on from there (a drag zoomed or selected instead)
-        if (locateOnRelease && dragMode == DragMode::undecided && ! e.mouseWasDraggedSinceMouseDown())
-        {
-            if (vs.edit.getTransport().isPlaying()) vs.locate (*locateOnRelease);
-        }
-        locateOnRelease.reset();
-        if (dragMode == DragMode::zoom) setMouseCursor (juce::MouseCursor::NormalCursor);
-        dragMode = DragMode::undecided;
-    }
+        setMouseCursor (juce::MouseCursor::NormalCursor);
+        const auto mode = std::exchange (dragMode, DragMode::undecided);
+        if (tempo || inMarkerStrip || e.mods.isPopupMenu() || (vs.showTempo && e.getMouseDownY() >= ArrangeView::rulerBaseHeight)) return;
 
-    std::optional<te::TimePosition> locateOnRelease;
+        if (inLoopStrip)
+        {
+            // a click on the loop, not a drag: what is in it is selected
+            const auto loop = vs.edit.getTransport().getLoopRange();
+            if (loopDrag == LoopDrag::move && ! e.mouseWasDraggedSinceMouseDown() && loop.getLength() > 0_td)
+            {
+                downTime = loop.getStart();
+                vs.selection.deselectAll();
+                vs.loopPicked = true;
+                selectTo (loop.getEnd());
+                vs.cursorTo (loop.getStart());
+                vs.changed();
+            }
+            loopDrag = LoopDrag::none;
+            return;
+        }
+        if (mode == DragMode::select)
+        {
+            if (vs.timeSelection) vs.cursorTo (vs.timeSelection->getStart());
+            vs.changed();
+        }
+        else if (mode == DragMode::undecided && ! e.mods.isAltDown())
+        {
+            // a click: the cursor goes there, and what is playing plays on from there
+            vs.insertMarker = downTime;
+            vs.locate (downTime);
+            vs.changed();
+        }
+    }
 
     void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
     {
@@ -1867,12 +1915,7 @@ public:
             else askTempo (ts.toBeats (vs.xToTime (e.x)).inBeats());
             return;
         }
-        if (e.y < 12)
-        {
-            auto& t = vs.edit.getTransport();
-            t.looping = ! t.looping.get();
-            vs.changed();
-        }
+        if (e.y < 12) switchLoop();
         else if (e.y < 12 + markerStrip)
         {
             if (auto* m = markerAt (e.x)) renameMarker (*m);
@@ -1883,6 +1926,19 @@ public:
                 vs.changed();
             }
         }
+        else if (vs.runCommand)
+        {
+            // the bars: what is selected fills the view; with nothing selected, the whole session
+            vs.runCommand (vs.timeSelection || vs.selection.getNumObjectsSelected() > 0 && vs.selection.containsType<te::Clip>() ? "Zoom to Selection" : "Optimize Arrangement Width");
+        }
+    }
+
+    /** Loop on or off, as the button does it: through the app, which refuses while recording. */
+    void switchLoop()
+    {
+        if (vs.runCommand) vs.runCommand ("Loop On/Off");
+        else if (! vs.edit.getTransport().isRecording()) vs.edit.getTransport().looping = ! vs.edit.getTransport().looping.get();
+        vs.changed();
     }
 
     static te::MarkerClip* addMarkerAt (te::Edit& edit, te::TimePosition t)
@@ -1925,7 +1981,7 @@ private:
     ViewState& vs;
     CdStrip cdStrip;
     bool cdActive = false;
-    enum class DragMode { undecided, zoom, select } dragMode = DragMode::undecided;
+    enum class DragMode { undecided, zoom, scroll, select } dragMode = DragMode::undecided;
     double zoomAnchorTime = 0, zoomStartPps = 60;
     enum class LoopDrag { none, create, start, end, move } loopDrag = LoopDrag::none;
 
@@ -2171,19 +2227,20 @@ private:
         auto& t = vs.edit.getTransport();
         juce::PopupMenu m, fmt, grid;
         m.addSectionHeader ("At " + vs.format (at));
-        m.addItem ("Play from here", [this, at] { auto& tr = vs.edit.getTransport(); tr.setPosition (at); vs.insertMarker = at; tr.play (false); vs.changed(); });
+        m.addItem ("Play from here", [this, at] { auto& tr = vs.edit.getTransport(); if (tr.isRecording()) return; tr.setPosition (at); vs.insertMarker = at; tr.play (false); vs.changed(); });
         m.addItem ("Place insert marker here", [this, at] { vs.insertMarker = at; if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (at); vs.changed(); });
         m.addItem ("Add marker here", [this, at] { vs.edit.getUndoManager().beginNewTransaction ("Add marker"); addMarkerAt (vs.edit, at); vs.changed(); });
         m.addSeparator();
-        m.addItem ("Loop on", true, t.looping.get(), [this] { auto& tr = vs.edit.getTransport(); tr.looping = ! tr.looping.get(); vs.changed(); });
+        m.addItem ("Loop on", true, t.looping.get(), [this] { switchLoop(); });
         const bool hasSel = vs.timeSelection.has_value() && vs.timeSelection->getLength() > 0_td;
         m.addItem ("Set loop to the time selection", hasSel, false, [this]
         {
-            if (! vs.timeSelection) return;
+            if (! vs.timeSelection || vs.edit.getTransport().isRecording()) return;
             vs.edit.getTransport().setLoopRange (*vs.timeSelection); vs.edit.getTransport().looping = true; vs.changed();
         });
         m.addItem ("Clear loop", t.getLoopRange().getLength() > 0_td, false, [this]
         {
+            if (vs.edit.getTransport().isRecording()) return;
             vs.edit.getTransport().setLoopRange ({}); vs.edit.getTransport().looping = false; vs.changed();
         });
         m.addItem ("Punch in/out on the loop range", true, vs.edit.recordingPunchInOut.get(), [this]
@@ -2398,10 +2455,12 @@ public:
     //==============================================================================
     void paint (juce::Graphics& g) override
     {
+        // (a frame may be several areas painted one after the other)
+        if (const double now = juce::Time::getMillisecondCounterHiRes(); now - lastDrawn > 3.0) { ++timesDrawn; lastDrawn = now; }
         // pinned tracks (Track Pin) stay at the top: the rows scrolled under them are drawn clipped below them,
         // then the pinned rows on top
         const int pb = pinnedBottom (vs);
-        if (pb <= 0) { paintRows (g, lanes(), true); return; }
+        if (pb <= 0) { paintRows (g, lanes(), true); cue.draw (g); return; }
         auto all = lanes();
         std::vector<Row> pinnedRows, rest;
         for (auto& r : all) (tonkori::groups::isPinned (*r.track) ? pinnedRows : rest).push_back (r);
@@ -2417,6 +2476,17 @@ public:
         }
         g.setColour (colours::lineStrong);
         g.drawHorizontalLine (pb - 1, 0.0f, (float) getWidth());          // where the pinned tracks end
+        cue.draw (g);
+    }
+
+    //==============================================================================
+    double lastDrawn = 0.0;
+    int timesDrawn = 0;                          // (for the robot: frames that reached the screen)
+    GridCue cue { *this };                       // the line of the grid that what is dragged is on, and where it lands (GridCue.h)
+
+    void showCue (const Magnet& m, const juce::String& where, juce::Point<float> at, juce::Rectangle<float> clip = {})
+    {
+        cue.show (m.line ? vs.timeToX (*m.line) : -1.0f, where + "   " + Magnet::name (vs), at, clip);
     }
 
     void paintRows (juce::Graphics& g, const std::vector<Row>& ls, bool fullFloor)
@@ -2456,7 +2526,7 @@ public:
                 auto r = clipRect (*c, l);
                 if (r.getRight() < 0 || r.getX() > getWidth()) continue;
                 const bool dragged = drag.type == DragType::move && drag.hasMoved && isDragged (c);
-                drawClip (g, *c, r, l, dragged ? 0.35f : 1.0f);
+                drawClip (g, *c, r, l, dragged && ! drag.copy ? 0.35f : 1.0f);
             }
 
             if (l.lane == 0 && tonkori::groups::isGroup (*l.track)) drawGroupSummary (g, l);
@@ -2644,6 +2714,7 @@ public:
             return;
         }
         if (hit.zone == Zone::video && e.mods.isPopupMenu()) { showVideoMenu(); return; }
+        const juce::ScopedValueSetter<bool> freely (vs.freeHeld, freeOf (e));
         drag.downPos = e.position;
         drag.downTime = vs.xToTime (e.x);
         drag.downLane = laneIndexAt (e.y);
@@ -2754,6 +2825,7 @@ public:
             um.beginNewTransaction ("Time-stretch (TCE)");
             drag.type = hit.zone == Zone::trimStart ? DragType::tceStart : DragType::tceEnd;
             drag.original = hit.clip->getPosition();
+            takeEdge (hit.zone == Zone::trimStart ? drag.original.getStart() : drag.original.getEnd());
             drag.originalRatio = drag.audioClip->getSpeedRatio();
             vs.selection.selectOnly (hit.clip);
             return;
@@ -2778,6 +2850,7 @@ public:
                 drag.type = e.mods.isAltDown() ? DragType::fadeShape : DragType::fade;
                 drag.fadeIn = hit.zone == Zone::fadeIn;
                 drag.startSpec = fades::getSpec (*drag.audioClip, drag.fadeIn);
+                takeEdge (drag.fadeIn ? hit.clip->getPosition().getStart() + drag.audioClip->getFadeIn() : hit.clip->getPosition().getEnd() - drag.audioClip->getFadeOut());
                 if (drag.type == DragType::fadeShape && FadeSpec::getParamName (drag.startSpec.shape).isEmpty())
                 {
                     drag.startSpec.shape = FadeSpec::Shape::exponential;
@@ -2796,6 +2869,7 @@ public:
                 um.beginNewTransaction ("Trim");
                 drag.type = hit.zone == Zone::trimStart ? DragType::trimStart : DragType::trimEnd;
                 drag.original = hit.clip->getPosition();
+                takeEdge (hit.zone == Zone::trimStart ? drag.original.getStart() : drag.original.getEnd());
                 scrubTrim = e.mods.isCtrlDown();          // Scrub Trim: hear the edge as it moves
                 captureTrackClips (hit.clip);
                 {
@@ -2825,6 +2899,7 @@ public:
                 for (auto* c : vs.selection.getItemsOfType<te::Clip>())
                     drag.moving.push_back ({ c->itemID, c->getPosition(), laneIndexOfClip (c) });
                 drag.copy = e.mods.isAltDown();
+                drag.magnet.begin (vs, hit.clip->getPosition().getStart());
                 break;
 
             case Zone::range:
@@ -2832,9 +2907,34 @@ public:
             default:
                 drag.type = DragType::range;
                 drag.rangeAnchor = vs.snap (vs.xToTime (e.x));
+                drag.magnet.begin (vs, drag.rangeAnchor);
+                if (e.mods.isShiftDown())
+                {
+                    // Shift: the selection reaches to here, from its far end, or from the cursor when there is none
+                    const auto was = vs.timeSelection.value_or (te::TimeRange (vs.insertMarker, vs.insertMarker));
+                    const auto here = drag.rangeAnchor;
+                    drag.rangeAnchor = here < was.getStart() ? was.getEnd() : was.getStart();
+                    if (here != drag.rangeAnchor) { drag.hasMoved = true; selectRangeTo (here, drag.downLane, vs.timeSelection.has_value()); }
+                }
                 break;
         }
         repaint();
+    }
+
+    void takeEdge (te::TimePosition at) { drag.edgeFrom = at; drag.magnet.begin (vs, at); }
+
+    /** Time selected from the drag's anchor to t, on the lanes from where it began to `lane` (and, added to, on those there were). */
+    void selectRangeTo (te::TimePosition t, int lane, bool keepTracks = false)
+    {
+        vs.timeSelection = te::TimeRange (juce::jmin (t, drag.rangeAnchor), juce::jmax (t, drag.rangeAnchor));
+        if (! keepTracks) vs.rangeTracks.clear();
+        auto ls = lanes();
+        if (ls.empty()) return;
+        const int a = juce::jlimit (0, (int) ls.size() - 1, drag.downLane), b = juce::jlimit (0, (int) ls.size() - 1, lane);
+        for (int i = juce::jmin (a, b); i <= juce::jmax (a, b); ++i)
+            vs.rangeTracks.addIfNotAlreadyThere (ls[(size_t) i].track->itemID);
+        vs.selection.deselectAll();
+        vs.changed();
     }
 
     bool dragClipGone() const { return drag.clip != nullptr && drag.clipRef.get() == nullptr; }
@@ -2863,9 +2963,118 @@ public:
     }
     bool isScrubbing() const { return scrubber != nullptr && scrubber->isActive(); }
 
+    /** Cmd held while dragging: free of the grid. (Shift and Cmd at the end of a move put the clip on a take lane.) */
+    static bool freeOf (const juce::MouseEvent& e) { return e.mods.isCommandDown() && ! e.mods.isShiftDown(); }
+
+    /** What is dragged by its edge (a trim, a stretch, a fade), brought to where the pointer is; once let go, onto the line. */
+    void dragEdge (const juce::MouseEvent& e, bool landing)
+    {
+        if (drag.type != DragType::tceStart && drag.type != DragType::tceEnd && drag.type != DragType::trimStart
+             && drag.type != DragType::trimEnd && drag.type != DragType::fade) return;
+        const auto by = vs.xToTime (e.x) - drag.downTime;
+        const auto p = drag.magnet.to (vs, drag.edgeFrom + by);
+        const auto at = landing ? p.lands : p.shown;
+        switch (drag.type)
+        {
+            case DragType::tceStart:
+            case DragType::tceEnd:    tonkori::stretch::tceTrim (*drag.audioClip, drag.original, drag.originalRatio, p.lands, drag.type == DragType::tceEnd); break;
+            case DragType::trimStart: trimStartTo (at); break;
+            case DragType::trimEnd:   trimEndTo (at); break;
+            case DragType::fade:      fadeTo (at); break;
+            default: return;
+        }
+        const int row = laneIndexOfClip (drag.clip);
+        const auto ls = lanes();
+        showCue (drag.magnet, vs.format (p.lands), e.position, row >= 0 ? clipRect (*drag.clip, ls[(size_t) row]) : juce::Rectangle<float>());
+        repaintEdgeRows();
+        vs.clipsChanged();
+    }
+
+    bool isDraggingAnEdge() const
+    {
+        return drag.hasMoved && (drag.type == DragType::tceStart || drag.type == DragType::tceEnd || drag.type == DragType::trimStart
+                                  || drag.type == DragType::trimEnd || drag.type == DragType::fade);
+    }
+    /** The rows of the clips whose edge is dragged. */
+    void repaintEdgeRows()
+    {
+        const auto ls = lanes();
+        auto row = [&] (te::Clip* c) { if (const int i = c != nullptr ? laneIndexOfClip (c) : -1; i >= 0) repaint (0, ls[(size_t) i].y, getWidth(), ls[(size_t) i].h); };
+        row (drag.clip);
+        for (auto& m : drag.multi) row (m.clip.get());
+    }
+    /** The rows being recorded, from the punch in to now. */
+    void repaintRecording()
+    {
+        for (auto& l : lanes())
+            if (l.lane == 0)
+                for (auto* in : inputsFor (*l.track))
+                    if (in->isRecording (l.track->itemID))
+                    {
+                        const int x = (int) vs.timeToX (in->getPunchInTime (l.track->itemID)) - 3;
+                        repaint (juce::jmax (0, x), l.y, getWidth(), l.h);
+                        break;
+                    }
+    }
+
+    void trimStartTo (te::TimePosition newStart)
+    {
+        const auto minStart = drag.original.getStart() - drag.original.getOffset();
+        const auto maxStart = drag.original.getEnd() - te::TimeDuration::fromSeconds (0.002);
+        newStart = juce::jlimit (juce::jmax (0_tp, minStart), maxStart, newStart);
+        if (drag.multi.size() > 1) tonkori::multiedit::trimStart (drag.multi, newStart - drag.original.getStart());
+        else drag.clip->setStart (newStart, true, false);
+        if (scrubTrim) scrubAt (newStart);
+    }
+
+    void trimEndTo (te::TimePosition newEnd)
+    {
+        auto* c = drag.clip;
+        newEnd = juce::jmax (drag.original.getStart() + te::TimeDuration::fromSeconds (0.002), newEnd);
+        if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
+        {
+            const auto maxEnd = drag.original.getStart() + (ac->getSourceLength() - drag.original.getOffset());
+            if (ac->getSourceLength() > 0_td && ! ac->isLooping()) newEnd = juce::jmin (newEnd, maxEnd);
+        }
+        if (drag.multi.size() > 1) tonkori::multiedit::trimEnd (drag.multi, newEnd - drag.original.getEnd());
+        else c->setEnd (newEnd, true);
+        if (scrubTrim) scrubAt (newEnd - te::TimeDuration::fromSeconds (0.08));   // the audio just before the end
+        if (vs.mode == EditMode::shuffle && drag.multi.size() < 2) rippleFollowing (c->getPosition().getEnd() - drag.original.getEnd());
+    }
+
+    void fadeTo (te::TimePosition edge)
+    {
+        auto* c = drag.audioClip;
+        const auto pos = c->getPosition();
+        const auto l = te::TimeDuration::fromSeconds (juce::jmax (0.0, (drag.fadeIn ? edge - pos.getStart() : pos.getEnd() - edge).inSeconds()));
+        if (drag.multi.size() > 1) { tonkori::multiedit::fadeLength (drag.multi, drag.fadeIn, l, drag.startSpec); return; }
+        fades::setLength (*c, drag.fadeIn, l);
+        if (! c->state.hasProperty (drag.fadeIn ? ids::fadeInSpec : ids::fadeOutSpec))
+            fades::setSpec (*c, drag.fadeIn, drag.startSpec);
+    }
+
+    /** The clips on the move, brought to where the pointer is. */
+    void dragMove (const juce::MouseEvent& e)
+    {
+        if (drag.moving.empty()) return;
+        const auto held = std::find_if (drag.moving.begin(), drag.moving.end(), [this] (auto& m) { return drag.clip != nullptr && m.id == drag.clip->itemID; });
+        const auto from = (held != drag.moving.end() ? *held : drag.moving.front()).pos.getStart();
+        const bool first = ! drag.shown;
+        if (! first) repaintGhosts();
+        const auto p = drag.magnet.to (vs, from + (vs.xToTime (e.x) - drag.downTime));
+        drag.moveDelta = p.lands - from;
+        drag.shownDelta = p.shown - from;
+        drag.laneDelta = laneIndexAt (e.y) - drag.downLane;
+        drag.shown = true;
+        const auto ls = lanes();
+        showCue (drag.magnet, vs.format (p.lands) + (drag.copy ? "  copy" : ""), e.position,
+                 ls.empty() ? juce::Rectangle<float>() : ghostRect (held != drag.moving.end() ? *held : drag.moving.front(), ls));
+        if (first) repaint(); else repaintGhosts();
+    }
+
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        if (dragClipGone()) { drag = {}; repaint(); return; }
+        if (dragClipGone()) { drag = {}; cue.end(); repaint(); return; }
         if (drag.type == DragType::scrub) { scrubAt (vs.xToTime (e.x)); return; }
         if (autoDrag.param != nullptr) { automationDrag (e); return; }
         if (warpDrag.clip != nullptr)
@@ -2879,6 +3088,7 @@ public:
             return;
         }
         if (e.mods.isPopupMenu()) return;
+        const juce::ScopedValueSetter<bool> freely (vs.freeHeld, freeOf (e));
         if (e.getDistanceFromDragStart() > 3) drag.hasMoved = true;
         if (! drag.hasMoved) return;
 
@@ -2893,14 +3103,9 @@ public:
                 vs.changed();
                 break;
             }
-            case DragType::tceStart:
-            case DragType::tceEnd:
-            {
-                auto edge = vs.snap (time);
-                tonkori::stretch::tceTrim (*drag.audioClip, drag.original, drag.originalRatio, edge, drag.type == DragType::tceEnd);
-                vs.changed();
+            case DragType::tceStart: case DragType::tceEnd: case DragType::trimStart: case DragType::trimEnd: case DragType::fade:
+                dragEdge (e, false);
                 break;
-            }
             case DragType::envPoint:
             {
                 if (e.getDistanceFromDragStart() < 3) break;         // a click (the first of a double-click) moves nothing: 3 px before a node follows
@@ -2957,19 +3162,6 @@ public:
                 repaint();
                 break;
             }
-            case DragType::fade:
-            {
-                auto* c = drag.audioClip;
-                const auto pos = c->getPosition();
-                const auto len = drag.fadeIn ? time - pos.getStart() : pos.getEnd() - time;
-                const auto l = te::TimeDuration::fromSeconds (juce::jmax (0.0, len.inSeconds()));
-                if (drag.multi.size() > 1) { tonkori::multiedit::fadeLength (drag.multi, drag.fadeIn, l, drag.startSpec); vs.changed(); break; }
-                fades::setLength (*c, drag.fadeIn, l);
-                if (! c->state.hasProperty (drag.fadeIn ? ids::fadeInSpec : ids::fadeOutSpec))
-                    fades::setSpec (*c, drag.fadeIn, drag.startSpec);
-                vs.changed();
-                break;
-            }
             case DragType::fadeShape:
             {
                 auto s = drag.startSpec;
@@ -2982,59 +3174,12 @@ public:
                 vs.changed();
                 break;
             }
-            case DragType::trimStart:
-            {
-                auto* c = drag.clip;
-                auto newStart = vs.snap (time);
-                const auto minStart = drag.original.getStart() - drag.original.getOffset();
-                const auto maxStart = drag.original.getEnd() - te::TimeDuration::fromSeconds (0.002);
-                newStart = juce::jlimit (juce::jmax (0_tp, minStart), maxStart, newStart);
-                if (drag.multi.size() > 1) tonkori::multiedit::trimStart (drag.multi, newStart - drag.original.getStart());
-                else c->setStart (newStart, true, false);
-                if (scrubTrim) scrubAt (newStart);
-                vs.changed();
-                break;
-            }
-            case DragType::trimEnd:
-            {
-                auto* c = drag.clip;
-                auto newEnd = vs.snap (time);
-                newEnd = juce::jmax (drag.original.getStart() + te::TimeDuration::fromSeconds (0.002), newEnd);
-                if (auto* ac = dynamic_cast<te::AudioClipBase*> (c))
-                {
-                    const auto maxEnd = drag.original.getStart() + (ac->getSourceLength() - drag.original.getOffset());
-                    if (ac->getSourceLength() > 0_td && ! ac->isLooping()) newEnd = juce::jmin (newEnd, maxEnd);
-                }
-                if (drag.multi.size() > 1) tonkori::multiedit::trimEnd (drag.multi, newEnd - drag.original.getEnd());
-                else c->setEnd (newEnd, true);
-                if (scrubTrim) scrubAt (newEnd - te::TimeDuration::fromSeconds (0.08));   // the audio just before the end
-                if (vs.mode == EditMode::shuffle && drag.multi.size() < 2) rippleFollowing (c->getPosition().getEnd() - drag.original.getEnd());
-                vs.changed();
-                break;
-            }
-            case DragType::move:
-            {
-                if (drag.moving.empty()) break;
-                auto& primary = drag.moving.front();
-                for (auto& m : drag.moving) if (m.id == (drag.clip ? drag.clip->itemID : te::EditItemID())) primary = m;
-                auto newStart = primary.pos.getStart() + (time - drag.downTime);
-                newStart = vs.snap (newStart < 0_tp ? 0_tp : newStart);
-                drag.moveDelta = newStart - primary.pos.getStart();
-                drag.laneDelta = laneIndexAt (e.y) - drag.downLane;
-                repaint();
-                break;
-            }
+            case DragType::move: dragMove (e); break;
             case DragType::range:
             {
-                const auto t2 = vs.snap (time);
-                vs.timeSelection = te::TimeRange (juce::jmin (t2, drag.rangeAnchor), juce::jmax (t2, drag.rangeAnchor));
-                vs.rangeTracks.clear();
-                auto ls = lanes();
-                const int a = juce::jlimit (0, (int) ls.size() - 1, drag.downLane), b = juce::jlimit (0, (int) ls.size() - 1, laneIndexAt (e.y));
-                for (int i = juce::jmin (a, b); i <= juce::jmax (a, b) && i < (int) ls.size(); ++i)
-                    vs.rangeTracks.addIfNotAlreadyThere (ls[(size_t) i].track->itemID);
-                vs.selection.deselectAll();
-                vs.changed();
+                const auto to = drag.magnet.to (vs, time).lands;
+                selectRangeTo (to, laneIndexAt (e.y), e.mods.isShiftDown());
+                showCue (drag.magnet, vs.format (to), e.position);
                 break;
             }
             default: break;
@@ -3045,7 +3190,7 @@ public:
     {
         if (scrubber != nullptr) endScrub();
         if (drag.type == DragType::scrub) { drag = {}; return; }
-        if (dragClipGone()) { drag = {}; repaint(); return; }
+        if (dragClipGone()) { drag = {}; cue.end(); repaint(); return; }
         if (autoDrag.param != nullptr)
         {
             // a click on a line without moving it places a point there, on the line (as Live does)
@@ -3064,7 +3209,11 @@ public:
             warpDrag = {};
             return;
         }
-        if (e.mods.isPopupMenu()) { drag = {}; return; }
+        if (e.mods.isPopupMenu()) { drag = {}; cue.end(); return; }
+        const juce::ScopedValueSetter<bool> freely (vs.freeHeld, freeOf (e));
+        if (drag.hasMoved && drag.type == DragType::move) dragMove (e);              // (Cmd may have been let go since the last step)
+        else if (drag.hasMoved) dragEdge (e, true);                                  // onto the line, whatever was shown on the way
+        cue.end();
 
         if (drag.type == DragType::swipe)
         {
@@ -3078,16 +3227,26 @@ public:
             }
             else
             {
-                vs.insertMarker = vs.snap (vs.xToTime (e.x));
-                if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (vs.insertMarker);
+                vs.cursorTo (vs.snap (vs.xToTime (e.x)));
             }
             drag = {};
             vs.changed();
             return;
         }
 
-        if (drag.type == DragType::move && drag.hasMoved)
-            commitMove (e.mods.isCommandDown());
+        // an edit made by hand while it plays: the view stays with it (Follow waits until Play or Stop)
+        if (drag.hasMoved && (drag.type == DragType::move || drag.type == DragType::trimStart || drag.type == DragType::trimEnd
+                               || drag.type == DragType::fade || drag.type == DragType::fadeShape)) vs.userMovedView();
+
+        if (drag.type == DragType::range && drag.hasMoved && vs.timeSelection)
+            vs.cursorTo (vs.timeSelection->getStart());                    // Play, Record, Paste and Split agree on where a selection starts
+        else if (drag.type == DragType::move && drag.hasMoved)
+        {
+            const auto grabbed = std::find_if (drag.moving.begin(), drag.moving.end(), [this] (auto& m) { return drag.clip != nullptr && m.id == drag.clip->itemID; });
+            const auto to = grabbed != drag.moving.end() ? std::optional<te::TimePosition> (grabbed->pos.getStart() + drag.moveDelta) : std::nullopt;
+            commitMove (e.mods.isCommandDown() && e.mods.isShiftDown());
+            if (to) vs.cursorTo (juce::jmax (0_tp, *to));                  // the clip is still the one selected: Play starts at it
+        }
         else if (! drag.hasMoved)
         {
             if (drag.type == DragType::range)
@@ -3110,8 +3269,13 @@ public:
             {
                 if (drag.clickedSelected && ! e.mods.isAnyModifierKeyDown()) vs.selection.selectOnly (drag.clip);
                 vs.timeSelection.reset();
-                vs.insertMarker = vs.snap (vs.xToTime (e.x));
-                if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (vs.insertMarker);
+                vs.rangeTracks.clear();
+                // a clip chosen by its bar: Play starts at the clip's own start, with Loop on or off (the owner, 23 Dec). A click in
+                // its upper half puts the cursor at the place clicked
+                auto start = drag.clip->getPosition().getStart();
+                if (e.mods.isShiftDown() || e.mods.isCommandDown())
+                    for (auto* c : vs.selection.getItemsOfType<te::Clip>()) start = juce::jmin (start, c->getPosition().getStart());
+                vs.cursorTo (start);
             }
         }
 
@@ -3119,6 +3283,7 @@ public:
         vs.changed();
     }
 
+    WheelSteps wheelRows;
     bool swallowDoubleClick = false;      // the second click of a double-click already deleted a node
 
     void mouseDoubleClick (const juce::MouseEvent& e) override
@@ -3217,15 +3382,16 @@ public:
 
         if (dx != 0.0f)
         {
-            vs.viewStart = juce::jmax (0.0, vs.viewStart - dx * 400.0 / vs.pixelsPerSecond);
+            vs.viewStart = juce::jmax (0.0, vs.viewStart - wheelPixels (dx, w, 400.0) / vs.pixelsPerSecond);
             vs.userMovedView();
             vs.changed();
         }
         if (dy != 0.0f)
-        {
-            vs.scrollY = juce::jlimit (0, juce::jmax (0, totalHeight() - getHeight() + 60), vs.scrollY - (int) (dy * 300.0f));
-            vs.changed();
-        }
+            if (const int by = wheelRows.take (wheelPixels (dy, w, 300.0)); by != 0)
+            {
+                vs.scrollY = juce::jlimit (0, juce::jmax (0, totalHeight() - getHeight() + 60), vs.scrollY - by);
+                vs.changed();
+            }
     }
 
     void mouseMagnify (const juce::MouseEvent& e, float scale) override { vs.setZoom (vs.pixelsPerSecond * scale, e.x); }
@@ -3284,11 +3450,14 @@ private:
         te::Selectable::WeakRef clipRef;        // turns null if the clip is deleted mid-drag (Delete, Undo)
         juce::Point<float> downPos;
         te::TimePosition downTime, rangeAnchor;
+        te::TimePosition edgeFrom;              // where the edge being dragged was
         int downLane = 0, laneDelta = 0;
+        bool shown = false;                     // the clips on the move have been drawn where they go
         bool hasMoved = false, copy = false, fadeIn = true, clickedSelected = false;
         te::ClipPosition original;
         FadeSpec startSpec;
-        te::TimeDuration moveDelta;
+        te::TimeDuration moveDelta, shownDelta;    // where the clips land, and where they are shown on the way there
+        Magnet magnet;
         std::vector<Moving> moving;
         std::vector<std::pair<te::EditItemID, te::TimePosition>> following;
         double originalRatio = 1.0;
@@ -3535,7 +3704,7 @@ private:
                 }
             }
 
-        // the dropped clips win over what they land on (or, with Command, go onto a take lane)
+        // the dropped clips win over what they land on (or, with Shift and Cmd, go onto a take lane)
         namespace ow = tonkori::overwrite;
         const auto mode = layer ? ow::Drop::layer : ow::sessionDropMode (vs.edit);
         const int cut = ow::applyDrop (dropped, mode);
@@ -3603,7 +3772,7 @@ private:
         if (muted) base = base.withSaturation (0.0f).darker (0.3f);
         if (isTake) base = base.withMultipliedSaturation (0.55f);
 
-        auto clipArea = r.withRight (juce::jmin (r.getRight(), (float) getWidth() + 4.0f)).withLeft (juce::jmax (r.getX(), -4.0f));
+        auto clipArea = r.withRight (juce::jmin (r.getRight(), (float) getWidth() - drawnAway + 4.0f)).withLeft (juce::jmax (r.getX(), -drawnAway - 4.0f));
 
         if (relief::on() && alpha > 0.9f)
         {
@@ -3732,7 +3901,7 @@ private:
     /** A MIDI clip's notes, as a small piano roll fitted to the clip's pitch range. */
     void drawMidiNotes (juce::Graphics& g, te::MidiClip& mc, juce::Rectangle<float> area, juce::Colour base, float alpha)
     {
-        auto& seq = mc.getSequence();
+        auto& seq = mc.isLooping() ? mc.getSequenceLooped() : mc.getSequence();          // a clip that repeats: every time round
         const auto& notes = seq.getNotes();
         if (notes.isEmpty()) return;
         int lo = 127, hi = 0;
@@ -3764,6 +3933,19 @@ private:
                 g.drawRect (box, 1.0f);
             }
         }
+        if (mc.isLooping())
+        {
+            // a notch at the top and the foot wherever it begins again
+            const double each = mc.getLoopLengthBeats().inBeats(), from = startBeat.inBeats();
+            g.setColour (colours::text.withAlpha (0.55f * alpha));
+            for (double b = from + each; b < tempo.toBeats (mc.getPosition().getEnd()).inBeats() - 1.0e-6 && each * 4.0 > 0.0; b += each)
+            {
+                const float x = vs.timeToX (tempo.toTime (te::BeatPosition::fromBeats (b)));
+                if (x < area.getX() || x > area.getRight()) continue;
+                g.fillRect (x - 0.5f, area.getY(), 1.0f, 5.0f);
+                g.fillRect (x - 0.5f, area.getBottom() - 5.0f, 1.0f, 5.0f);
+            }
+        }
         g.restoreState();
     }
 
@@ -3773,7 +3955,7 @@ private:
         auto* thumb = picked.thumb;
         if (thumb == nullptr) return;
 
-        const int left = (int) juce::jmax (0.0f, area.getX()), right = (int) juce::jmin ((float) getWidth(), area.getRight());
+        const int left = (int) std::floor (juce::jmax (-drawnAway, area.getX())), right = (int) std::ceil (juce::jmin ((float) getWidth() - drawnAway, area.getRight()));
         if (right <= left) return;
 
         const auto pos = picked.position;          // the clip's position, or, for a held waveform, the one it was made for
@@ -4023,25 +4205,53 @@ private:
         g.drawHorizontalLine (h - 1, 0.0f, (float) getWidth());
     }
 
+    float drawnAway = 0.0f;                 // how far to the right of its own place a clip is being drawn (one on the move)
+
+    /** Where a clip on the move is shown now. */
+    juce::Rectangle<float> ghostRect (const Moving& m, const std::vector<Lane>& ls) const
+    {
+        const auto& l = ls[(size_t) juce::jlimit (0, (int) ls.size() - 1, m.lane + drag.laneDelta)];
+        return { vs.timeToX (m.pos.getStart() + drag.shownDelta), (float) l.y + 2.0f, juce::jmax (1.0f, vs.durationToWidth (m.pos.getLength())), (float) l.h - 4.0f };
+    }
+    void repaintGhosts()
+    {
+        const auto ls = lanes();
+        if (ls.empty()) return;
+        if (drag.moving.size() > 60) { repaint(); return; }
+        for (auto& m : drag.moving) repaint (ghostRect (m, ls).expanded (5.0f, 6.0f).getSmallestIntegerContainer().getIntersection (getLocalBounds()));
+    }
+
+    /** The clips on the move, whole: each with its waveform (or notes), fades and name, on the lane it would land on, with that
+        lane's grid under it, so an attack can be set on a line by eye. */
     void drawMoveGhosts (juce::Graphics& g, const std::vector<Lane>& ls)
     {
+        const float pixel = 1.0f / juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
         for (auto& m : drag.moving)
         {
             auto* c = te::findClipForID (vs.edit, m.id);
-            if (! c) continue;
-            const int li = juce::jlimit (0, (int) ls.size() - 1, m.lane + drag.laneDelta);
-            auto& l = ls[(size_t) li];
-            const float x1 = vs.timeToX (m.pos.getStart() + drag.moveDelta);
-            const float w = vs.durationToWidth (m.pos.getLength());
-            juce::Rectangle<float> r (x1, (float) l.y + 2.0f, w, (float) l.h - 4.0f);
-            g.setColour (colours::accent.withAlpha (0.22f));
-            g.fillRoundedRectangle (r, 3.0f);
-            g.setColour (colours::accent);
-            g.drawRoundedRectangle (r, 3.0f, 1.5f);
-            g.setFont (mono (10.5f));
-            g.setColour (colours::text);
-            g.drawText (vs.format (m.pos.getStart() + drag.moveDelta) + (drag.copy ? "  copy" : ""),
-                        r.reduced (4, 2).toNearestInt(), juce::Justification::topLeft, false);
+            if (! c || ls.empty()) continue;
+            const auto& l = ls[(size_t) juce::jlimit (0, (int) ls.size() - 1, m.lane + drag.laneDelta)];
+            const auto to = ghostRect (m, ls);
+            if (to.getRight() < 0.0f || to.getX() > (float) getWidth() || ! g.clipRegionIntersects (to.expanded (4.0f).getSmallestIntegerContainer())) continue;
+            {
+                juce::Graphics::ScopedSaveState ss (g);
+                juce::Path shape;
+                shape.addRoundedRectangle (to.withLeft (juce::jmax (-6.0f, to.getX())).withRight (juce::jmin ((float) getWidth() + 6.0f, to.getRight())), 3.0f);
+                g.reduceClipRegion (shape);
+                g.setColour (colours::lane.withAlpha (0.88f));             // what it passes over does not show through it
+                g.fillAll();
+                if (drag.moving.size() <= 24) drawGrid (g);
+            }
+            juce::Graphics::ScopedSaveState ss (g);
+            const juce::ScopedValueSetter<float> away (drawnAway, std::round (vs.durationToWidth (drag.shownDelta) / pixel) * pixel);
+            g.addTransform (juce::AffineTransform::translation (drawnAway, 0.0f));
+            drawClip (g, *c, clipRect (*c, l), l, 0.98f);
+            if (drag.copy)
+            {
+                g.setFont (font (10.0f, true));
+                g.setColour (colours::text);
+                g.drawText ("+", clipRect (*c, l).reduced (5.0f, 2.0f).toNearestInt(), juce::Justification::bottomLeft, false);
+            }
         }
     }
 
@@ -4977,7 +5187,7 @@ private:
                     break;
                 }
                 case 21: vs.insertMarker = clickTime; if (! vs.edit.getTransport().isPlaying()) vs.edit.getTransport().setPosition (clickTime); break;
-                case 22: vs.insertMarker = clickTime; vs.edit.getTransport().setPosition (clickTime); vs.edit.getTransport().play (false); break;
+                case 22: if (vs.edit.getTransport().isRecording()) break; vs.insertMarker = clickTime; vs.edit.getTransport().setPosition (clickTime); vs.edit.getTransport().play (false); break;
                 case 23: vs.edit.ensureMarkerTrack(); if (auto mk = vs.edit.getMarkerManager().createMarker (vs.edit.getMarkerManager().getNextUniqueID(), clickTime, {}, nullptr)) mk->setName ("Marker"); break;
                 default:
                     if (r >= 300 && ac != nullptr && vs.araEditors && vs.editWithARA)
@@ -5046,10 +5256,17 @@ void ArrangeView::playheadFrame (double now)
 {
     const double dt = lastFrame > 0.0 ? juce::jlimit (0.0, 0.1, now - lastFrame) : 1.0 / 60.0;
     lastFrame = now;
+    if (canvas != nullptr) canvas->cue.frame (dt);
     if (vs.stepEase (dt)) lastPlayX = -1.0f;      // an eased zoom or page turn redraws everything this frame
     auto& t = vs.edit.getTransport();
     const bool playing = t.isPlaying() || t.isRecording();
     playGlide.update (t.getPosition().inSeconds(), now, playing, 1.0);
+    if (playing != wasPlaying && canvas != nullptr && ruler != nullptr)
+    {
+        wasPlaying = playing;                      // the playhead goes from the cursor to where it plays, or back
+        canvas->repaint();
+        ruler->repaint();
+    }
     if (! playing || canvas == nullptr || ruler == nullptr)
     {
         vs.drawnPlayhead = -1.0;
@@ -5117,6 +5334,30 @@ void ArrangeView::resized()
     updateScrollBars();
 }
 
+int ArrangeView::timesDrawn() const { return canvas->timesDrawn; }
+juce::String ArrangeView::dragLabel() const                  { return canvas->cue.isOn() ? canvas->cue.says() : juce::String(); }
+std::optional<te::TimePosition> ArrangeView::dragLine() const { return canvas->cue.isOn() && canvas->cue.lineAt() >= 0.0f ? std::optional (vs.xToTime (canvas->cue.lineAt())) : std::nullopt; }
+
+void ArrangeView::showTrack (te::Track& t)
+{
+    for (auto& row : layoutRows (vs))
+        if (row.track == &t && row.lane == 0 && ! tonkori::groups::isPinned (*row.track))
+        {
+            const int top = juce::jmax (videoHeight (vs), pinnedBottom (vs)), bottom = canvas->getHeight();
+            if (row.y + row.h > bottom) vs.scrollY += juce::jmin (row.y + row.h - bottom, row.y - top);
+            else if (row.y < top) vs.scrollY = juce::jmax (0, vs.scrollY - (top - row.y));
+            break;
+        }
+}
+
+void ArrangeView::showTime (te::TimePosition t)
+{
+    if (vs.isFollowing() && vs.edit.getTransport().isPlaying()) return;          // the view is the playhead's
+    const double shown = canvas->getWidth() / vs.pixelsPerSecond, at = t.inSeconds();
+    if (at < vs.viewStart) vs.viewStart = juce::jmax (0.0, at - shown * 0.25);
+    else if (at > vs.viewStart + shown) vs.viewStart = at - shown * 0.75;
+}
+
 void ArrangeView::fitToSession()
 {
     const double len = juce::jmax (8.0, vs.edit.getLength().inSeconds() * 1.05);
@@ -5152,8 +5393,19 @@ std::optional<juce::Point<int>> ArrangeView::getScreenPointOfClipEnvelope (te::C
     return canvas->screenPointOfClipEnvelope (c, t, value);
 }
 
-void ArrangeView::changeListenerCallback (juce::ChangeBroadcaster*)
+/** While an edge is dragged, what changes is that clip, and its row is drawn at once (ArrangeCanvas::dragEdge): the whole
+    arrangement and every header drawn again for it, at each step of the hand, is what made a trim lag. */
+void ArrangeView::valueTreePropertyChanged (juce::ValueTree& v, const juce::Identifier&)
 {
+    if (canvas != nullptr && canvas->isDraggingAnEdge())
+        for (auto t = v; t.isValid(); t = t.getParent())
+            if (te::Clip::isClipState (t)) return;
+    triggerAsyncUpdate();
+}
+
+void ArrangeView::changeListenerCallback (juce::ChangeBroadcaster* source)
+{
+    if (source == &vs && ! vs.takeWhole()) return;             // (the clips being dragged, drawn already)
     headers->layout();
     headers->repaint();
     updateScrollBars();
@@ -5174,16 +5426,16 @@ void ArrangeView::timerCallback()
     auto& t = vs.edit.getTransport();
     if (t.isPlaying() || t.isRecording())
     {
+        // (the playhead is drawn by the display's frames; what else moves with time is what is being recorded)
         if (vs.isFollowing() && canvas->getWidth() > 0)
         {
             const float x = vs.timeToX (t.getPosition());
             if ((x > canvas->getWidth() * 0.92f || x < 0) && ! vs.ease.active())
                 vs.easeScrollTo (t.getPosition().inSeconds() - (canvas->getWidth() * 0.08) / vs.pixelsPerSecond);   // Build 63: eased
         }
-        canvas->repaint();
-        ruler->repaint();
+        if (t.isRecording()) canvas->repaintRecording();
     }
-    else if (++idleTicks % 15 == 0)
+    if (++idleTicks % 15 == 0)
     {
         ruler->repaint();
     }

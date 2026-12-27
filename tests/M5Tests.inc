@@ -345,10 +345,12 @@ static void spectralColourTests (te::Engine& engine, const juce::File& dir)
     writeWav (f, b, fs, 24);
 
     sp::Cache cache (engine);
+    // (nothing at first: the file is asked for away from the interface, and the answer comes by a message, as the app gets it)
     auto a = cache.get (f);
-    for (int i = 0; i < 400 && ! a->complete; ++i) juce::Thread::sleep (25);
-    check (a->complete, "Colour waveforms: background analysis finishes");
-    if (! a->complete) return;
+    for (int i = 0; i < 400 && (a == nullptr || ! a->complete); ++i) { juce::MessageManager::getInstance()->runDispatchLoopUntil (25); a = cache.get (f); }
+    const bool finished = a != nullptr && a->complete;
+    check (finished, "Colour waveforms: background analysis finishes");
+    if (! finished) return;
 
     juce::String line;
     bool ordered = true;

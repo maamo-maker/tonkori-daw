@@ -428,6 +428,13 @@ jobs:
           # the app's own output watched while every tool is chosen, clicked and used on what is playing: no click (RobotTools.inc)
           mkdir -p "$RUNNER_TEMP/robot-tools"
           run_robot tools 300 --robot tools dir="$RUNNER_TEMP/robot-tools"; TLS=$?
+          # one rule for the transport: where a click puts the cursor, where Play and Record start, what no click can end (RobotTransport.inc)
+          mkdir -p "$RUNNER_TEMP/robot-transport"
+          run_robot transport 300 --robot transport dir="$RUNNER_TEMP/robot-transport"; TRN=$?
+          # what the hand feels when it drags: the grid, free of it, the whole clip on the move, each step within a frame (RobotFeel.inc)
+          mkdir -p "$RUNNER_TEMP/robot-feel"
+          run_robot feel 300 --robot feel dir="$RUNNER_TEMP/robot-feel"; FEE=$?
+          cp "$RUNNER_TEMP"/robot-feel/*.png robot-shots/ 2>/dev/null || true
           # Tonkori LLM: an answer in Local from the helper inside this app, Settings > AI, Check This Mac, Licences
           mkdir -p "$RUNNER_TEMP/robot-llm"
           run_robot llm 1100 --robot llm dir="$RUNNER_TEMP/robot-llm"; LLM=$?
@@ -476,6 +483,10 @@ jobs:
             cat "$RUNNER_TEMP/robot-speed/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-speed/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-speed.log"; }
             echo; echo "== No click: every tool chosen, clicked and used while playing (exit $TLS)"
             cat "$RUNNER_TEMP/robot-tools/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-tools/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-tools.log"; }
+            echo; echo "== The transport: where Play and Record start, one ruler, nothing ends a take (exit $TRN)"
+            cat "$RUNNER_TEMP/robot-transport/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-transport/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-transport.log"; }
+            echo; echo "== Dragging: the grid, free of it, the whole clip on the move, each step within a frame (exit $FEE)"
+            cat "$RUNNER_TEMP/robot-feel/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-feel/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-feel.log"; }
             echo; echo "== Tonkori LLM in the app (exit $LLM)"
             cat "$RUNNER_TEMP/robot-llm/robot-report.txt" 2>/dev/null || { echo "(no report: last actions)"; tail -25 "$RUNNER_TEMP/robot-llm/robot.log" 2>/dev/null; tail -15 "$RUNNER_TEMP/robot-llm.log"; }
             cat "$RUNNER_TEMP/robot-llm/after.txt" 2>/dev/null || true
@@ -485,7 +496,7 @@ jobs:
             true                                                  # no crash logs is the good case (set -e)
           } > robot.txt 2>&1
           cat robot.txt                                         # every robot's report (a pull request has no release to attach robot.txt to)
-          test $FM -eq 0 && test $MN -eq 0 && test $CH -eq 0 && test $OP -eq 0 && test $SC -eq 0 && test $MI -eq 0 && test $SPD -eq 0 && test $LLM -eq 0
+          test $FM -eq 0 && test $MN -eq 0 && test $CH -eq 0 && test $OP -eq 0 && test $SC -eq 0 && test $MI -eq 0 && test $SPD -eq 0 && test $LLM -eq 0 && test $TRN -eq 0 && test $FEE -eq 0
 
       - name: Robot screenshots
         if: always()

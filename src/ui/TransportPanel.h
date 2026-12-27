@@ -18,7 +18,7 @@ namespace tonkori::ui
     public:
         enum class Display { timecode = 0, barsBeats, both, minSec };
 
-        struct Commands { int toStart, playStop, record, loop, metronome; };
+        struct Commands { int toStart, playStop, record, loop, metronome, stop; };
 
         TransportPanel (ViewState& v, juce::PropertiesFile& p, Commands c, std::function<void (int)> runCommand,
                         std::function<void (te::TimePosition)> locateTo, std::function<juce::String()> syncStatus)
@@ -51,7 +51,7 @@ namespace tonkori::ui
             toStart.onClick = [this] { run (cmd.toStart); };
             back.onClick = [this] { step (-1); };
             forward.onClick = [this] { step (1); };
-            stop.onClick = [this] { if (vs.edit.getTransport().isPlaying()) run (cmd.playStop); };
+            stop.onClick = [this] { run (cmd.stop); };
             play.onClick = [this] { if (! vs.edit.getTransport().isPlaying()) run (cmd.playStop); };
             rec.onClick = [this] { run (cmd.record); };
             loop.onClick = [this] { run (cmd.loop); };
@@ -59,10 +59,10 @@ namespace tonkori::ui
             toStart.setTooltip ("Go to the start");
             back.setTooltip ("Previous bar");
             forward.setTooltip ("Next bar");
-            stop.setTooltip ("Stop");
+            stop.setTooltip ("Stop. Stopped already: back to the start");
             play.setTooltip ("Play");
             rec.setTooltip ("Record");
-            loop.setTooltip ("Loop");
+            loop.setTooltip ("Loop on or off (Loop Selection puts the loop on what is selected)");
             click.setTooltip ("Click (metronome)");
             for (auto* b : buttons())
             {

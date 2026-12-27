@@ -32,7 +32,14 @@ namespace tonkori::midi
     inline juce::UndoManager* um (te::MidiClip& c) { return &c.edit.getUndoManager(); }
 
     /** Content beats (inside the clip) to edit beats and back: the grid follows the session's bars. */
-    inline double contentStart (te::MidiClip& c)  { return c.edit.tempoSequence.toBeats (c.getPosition().getStartOfSource()).inBeats(); }
+    /** Where the content's first beat lies in the session; in a clip that repeats, on its first time round. */
+    inline double contentStart (te::MidiClip& c)
+    {
+        const double at = c.edit.tempoSequence.toBeats (c.getPosition().getStartOfSource()).inBeats();
+        return c.isLooping() ? at - c.getLoopStartBeats().inBeats() : at;
+    }
+    /** The earliest beat of the content a note can be put at: the start of the session, or of the content when it repeats. */
+    inline double earliest (te::MidiClip& c) { return c.isLooping() ? 0.0 : -contentStart (c); }
     inline double toEdit (te::MidiClip& c, double b)  { return b + contentStart (c); }
     inline double toContent (te::MidiClip& c, double b) { return b - contentStart (c); }
 

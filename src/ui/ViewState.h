@@ -71,6 +71,8 @@ namespace tonkori::ui
         EditMode mode = EditMode::slip;
         int gridIndex = 4;                 // 1/16
         bool triplet = false;
+        bool whole = true;
+        bool freeHeld = false;             // Cmd held while dragging: free of the grid until it is let go
         bool follow = true;
         bool followPaused = false;         // a manual zoom or scroll while playing: until Play or Follow again
 
@@ -83,6 +85,7 @@ namespace tonkori::ui
         std::optional<te::TimeRange> timeSelection;
         juce::Array<te::EditItemID> rangeTracks;
         te::TimePosition insertMarker;
+        bool loopPicked = false;           // the loop was clicked (loopChosen: and is still what is selected)
         bool trackFocus = false;           // a track header or mixer strip was clicked last: Cmd-D duplicates tracks (as in Live)
 
         // Panels
@@ -159,7 +162,11 @@ namespace tonkori::ui
         /** Opens the plug-in search and inserts the choice on this track. */
         std::function<void (te::Track&)> insertPluginOn;
 
-        void changed() { sendChangeMessage(); }
+        void changed() { whole = true; sendChangeMessage(); }
+        /** Something about the clips being dragged changed, which the arrangement has redrawn itself: the rest (the Inspector's
+            numbers, the menus) follows. */
+        void clipsChanged() { sendChangeMessage(); }
+        bool takeWhole() { return std::exchange (whole, false); }          // the arrangement's: is all of it to be drawn again?
 
         //==============================================================================
         float timeToX (te::TimePosition t) const        { return (float) ((t.inSeconds() - viewStart) * pixelsPerSecond); }
@@ -216,7 +223,8 @@ namespace tonkori::ui
         bool isFollowing() const { return follow && ! followPaused; }
 
         //==============================================================================
-        bool isSnapping() const     { return mode == EditMode::grid; }
+        /** On the grid, or with Cmd held the other way round: free of it in Grid, on it in Slip. */
+        bool isSnapping() const     { return mode == EditMode::grid ? ! freeHeld : mode == EditMode::slip && freeHeld; }
 
         te::BeatDuration gridBeats (te::TimePosition at) const
         {
@@ -233,6 +241,22 @@ namespace tonkori::ui
         {
             auto& transport = edit.getTransport();
             if (! transport.isRecording()) transport.setPosition (t);
+        }
+
+        /** The loop was clicked, and what is in it is still what is selected: the arrow keys move it. */
+        bool loopChosen() const
+        {
+            if (! loopPicked || ! timeSelection) return false;
+            const auto l = edit.getTransport().getLoopRange();
+            return std::abs ((l.getStart() - timeSelection->getStart()).inSeconds()) < 1.0e-6 && std::abs ((l.getEnd() - timeSelection->getEnd()).inSeconds()) < 1.0e-6;
+        }
+
+        /** The cursor put where something chosen begins (a clip clicked on its bar, a time selection), so Play, Record, Paste
+            and Split start there. What is playing plays on. */
+        void cursorTo (te::TimePosition t)
+        {
+            insertMarker = t;
+            if (! edit.getTransport().isPlaying()) locate (t);
         }
 
         te::TimePosition snap (te::TimePosition t, bool force = false) const

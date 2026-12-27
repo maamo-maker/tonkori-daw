@@ -160,45 +160,77 @@ namespace tonkori::ui::spectral
     }
 
     //==============================================================================
-    /** File -> analysis, computed on a background pool; listeners repaint when one finishes. */
+    /** The analysis of each file drawn. The drawing never waits for the disk: whether the file is there, and whether it has
+        changed, is asked on a thread of its own every few seconds while it is drawn. (A session on a disk that had gone to
+        sleep froze the interface for as long as the disk took to wake, 10 to 16 s, at the first waveform drawn.) */
     class Cache : public juce::ChangeBroadcaster, private juce::AsyncUpdater
     {
     public:
         explicit Cache (te::Engine& e) : engine (e) {}
-        ~Cache() override { stopping = true; pool.removeAllJobs (true, 10000); cancelPendingUpdate(); }
+        ~Cache() override { stopping = true; pool.removeAllJobs (true, 30000); cancelPendingUpdate(); }
 
+        /** The interface's: what is known of the file now. Nothing until it has been read once; a change message follows. */
         std::shared_ptr<Analysis> get (const juce::File& f)
         {
-            if (! f.existsAsFile()) return {};
-            const auto key = f.getFullPathName() + "|" + juce::String (f.getLastModificationTime().toMilliseconds());
-            if (auto it = items.find (key); it != items.end()) return it->second;
-            auto a = std::make_shared<Analysis>();
-            items[key] = a;
-            pool.addJob ([this, f, a]
+            auto& known = files[f.getFullPathName()];
+            const double now = juce::Time::getMillisecondCounterHiRes();
+            if (! known.asking && (known.asked == 0.0 || now - known.asked >= askAgainAfterMs))
             {
-                std::unique_ptr<juce::AudioFormatReader> reader (engine.getAudioFileFormatManager().readFormatManager.createReaderFor (f));
-                if (reader != nullptr)
-                    analyse (*reader, *a, [this] { return stopping.load(); });
-                triggerAsyncUpdate();
-            });
-            return a;
+                known.asking = true;
+                pool.addJob ([this, f, was = known.stamp]
+                {
+                    Answer a { f.getFullPathName(), stampOf (f), nullptr };
+                    if (a.stamp != 0 && a.stamp != was)
+                    {
+                        a.analysis = std::make_shared<Analysis>();
+                        std::unique_ptr<juce::AudioFormatReader> reader (engine.getAudioFileFormatManager().readFormatManager.createReaderFor (f));
+                        if (reader != nullptr) analyse (*reader, *a.analysis, [this] { return stopping.load(); });
+                    }
+                    { const juce::ScopedLock sl (lock); answers.push_back (std::move (a)); }
+                    triggerAsyncUpdate();
+                });
+            }
+            return known.analysis;
         }
 
-        /** Every finished analysis, by file path (for searching the session). */
+        /** A finished analysis, by file (for searching the session). */
         std::shared_ptr<Analysis> find (const juce::File& f)
         {
-            const auto key = f.getFullPathName() + "|" + juce::String (f.getLastModificationTime().toMilliseconds());
-            if (auto it = items.find (key); it != items.end() && it->second->complete) return it->second;
+            if (auto it = files.find (f.getFullPathName()); it != files.end() && it->second.analysis != nullptr && it->second.analysis->complete) return it->second.analysis;
             return {};
         }
 
+        /** When a file was last changed; 0 when it is not there. Asked away from the interface. (The tests put a slow disk here.) */
+        std::function<juce::int64 (const juce::File&)> stampOf = [] (const juce::File& f) { return f.existsAsFile() ? juce::jmax ((juce::int64) 1, f.getLastModificationTime().toMilliseconds()) : 0; };
+        double askAgainAfterMs = 5000.0;
+
     private:
+        struct Known { std::shared_ptr<Analysis> analysis; juce::int64 stamp = 0; double asked = 0.0; bool asking = false; };
+        struct Answer { juce::String path; juce::int64 stamp; std::shared_ptr<Analysis> analysis; };
         te::Engine& engine;
-        std::map<juce::String, std::shared_ptr<Analysis>> items;
+        std::map<juce::String, Known> files;                 // (the interface's own)
+        juce::CriticalSection lock;
+        std::vector<Answer> answers;
         juce::ThreadPool pool { juce::ThreadPoolOptions{}.withNumberOfThreads (2) };
         std::atomic<bool> stopping { false };
 
-        void handleAsyncUpdate() override { sendChangeMessage(); }
+        void handleAsyncUpdate() override
+        {
+            std::vector<Answer> in;
+            { const juce::ScopedLock sl (lock); in.swap (answers); }
+            bool news = false;
+            for (auto& a : in)
+            {
+                auto& known = files[a.path];
+                known.asking = false;
+                known.asked = juce::Time::getMillisecondCounterHiRes();
+                if (a.stamp == known.stamp) continue;
+                known.stamp = a.stamp;
+                known.analysis = a.analysis;                 // (none when the file is gone)
+                news = true;
+            }
+            if (news) sendChangeMessage();
+        }
     };
 
     //==============================================================================

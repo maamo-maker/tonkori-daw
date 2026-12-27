@@ -167,11 +167,25 @@ namespace tonkori::takes
         return copy.get();
     }
 
+    /** The passes of a loop recording as the engine hands them over, one clip holding them all: each pass's file. (Asking for a
+        take by making it the clip's current one took it off the list instead, as takes that are files and not a project's
+        items are: every lane got the first pass's sound.) */
+    inline std::vector<juce::File> loopPasses (te::WaveAudioClip& c)
+    {
+        std::vector<juce::File> f;
+        if (c.getNumTakes (false) > 1)
+            for (auto take : c.state.getChildWithName (te::IDs::TAKES))
+                if (take.hasType (te::IDs::TAKE)) f.push_back (te::SourceFileReference::findFileFromString (c.edit, take[te::IDs::source].toString()));
+        return f;
+    }
+
     /** After a recording pass: each new clip is also kept, in full, on a new take lane.
         Loop recordings (one clip holding several takes) get one lane per take, and the
-        last take plays. Main-lane material under the new take is replaced; anything there
-        that did not come from a lane is moved to its own lane first, so nothing is lost. */
-    inline void absorbRecording (te::Clip& newClip)
+        last whole one plays (Stop comes a moment into another pass as often as not). Main-lane material under the new take is replaced; anything there
+        that did not come from a lane is moved to its own lane first, so nothing is lost.
+        `samePass`: the other clips the same recording made (a loop's first pass, from the cursor, and the passes after it):
+        not what was there before, and each filed in its turn. */
+    inline void absorbRecording (te::Clip& newClip, const juce::Array<te::Clip*>& samePass = {})
     {
         auto* track = dynamic_cast<te::ClipTrack*> (newClip.getTrack());
         if (track == nullptr) return;
@@ -182,25 +196,34 @@ namespace tonkori::takes
         juce::Array<te::Clip*> keep { &newClip };
         bool movedOriginal = false;
         for (auto* c : clipsOnLane (*track, 0))
-            if (c != &newClip && c->getPosition().time.overlaps (range) && ! c->state.hasProperty (fromLaneProp))
+            if (c != &newClip && ! samePass.contains (c) && c->getPosition().time.overlaps (range) && ! c->state.hasProperty (fromLaneProp))
                 if (auto d = te::duplicateClip (*c)) { setLane (*d, next); keep.add (d.get()); movedOriginal = true; }
         if (movedOriginal) ++next;
+        for (auto* c : samePass) keep.addIfNotAlreadyThere (c);
 
         clearMainLane (*track, range, keep);
 
         auto* wc = dynamic_cast<te::WaveAudioClip*> (&newClip);
-        const int numTakes = wc != nullptr ? wc->getNumTakes (false) : 0;
+        const int numTakes = wc != nullptr ? (int) loopPasses (*wc).size() : 0;
 
         if (wc != nullptr && numTakes > 1)
         {
+            const auto passes = loopPasses (*wc);
+            int whole = numTakes - 1;                       // (none is whole: the last)
             for (int i = 0; i < numTakes; ++i)
             {
-                wc->setCurrentTake (i);
-                const auto f = wc->getAudioFile().getFile();
-                if (auto lc = track->insertWaveClip (newClip.getName() + " take " + juce::String (i + 1), f, newClip.getPosition(), false))
+                const auto& f = passes[(size_t) i];
+                auto place = newClip.getPosition();
+                const auto length = te::TimeDuration::fromSeconds (te::AudioFile (newClip.edit.engine, f).getLength());
+                if (length >= place.getLength() - te::TimeDuration::fromSeconds (0.01)) whole = i;
+                else if (length > te::TimeDuration()) place.time = place.time.withLength (length);      // a pass cut off by Stop is as long as it is
+                if (auto lc = track->insertWaveClip (newClip.getName() + " take " + juce::String (i + 1), f, place, false))
                     setLane (*lc, next++);
             }
-            wc->setCurrentTake (numTakes - 1);
+            // the main lane's clip plays that pass; the lanes hold the takes now, not the clip
+            auto* um = &newClip.edit.getUndoManager();
+            wc->getSourceFileReference().source = te::SourceFileReference::findPathFromFile (newClip.edit, passes[(size_t) whole], true);
+            wc->state.removeChild (wc->state.getChildWithName (te::IDs::TAKES), um);
         }
         else if (auto d = te::duplicateClip (newClip))
         {

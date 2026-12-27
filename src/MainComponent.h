@@ -19,6 +19,7 @@
 #include "ui/Themes.h"
 #include "ui/ViewState.h"
 #include "ui/FloatingWindow.h"
+#include "ui/SessionNotesPad.h"
 #include "ui/TransportPanel.h"
 #include "ui/TotalMixPanel.h"
 #include "ui/ListenMode.h"
@@ -261,6 +262,10 @@ namespace Cmd
         deskPanLinear = 0x6110, deskPanMinus3, deskPanMinus4point5, deskPanMinus6,
         deskOvers1 = 0x6120                                   // to deskOvers1 + 9: an over from 1 to 10 samples
     };
+
+    // The transport's one rule (editing feel): numbered in 0x6200 to 0x621F
+    enum : juce::CommandID { loopOnOff = 0x6200, playSelection, trackAbove, trackBelow, extendLeft, extendRight, extendUp, extendDown,
+                             loopLonger, loopShorter, loopDouble, loopHalve, sessionNotes };
 }
 namespace tonkori::midictl { class MidiLearn; }
 
@@ -405,6 +410,8 @@ private:
     // Live transport model: Space plays from the insert marker and returns to it on stop;
     // Shift+Space continues from where playback stopped.
     te::TimePosition stopPosition;
+    te::TimePosition lastPlayed;                            // where the playhead was at the timer's last look
+    bool wasPlayingAtLastTick = false, stoppedHere = false;
     std::optional<std::pair<double, double>> previousView;
 
     std::shared_ptr<juce::FileChooser> chooser;
@@ -535,6 +542,7 @@ private:
     void closeMidiEditor();
     void dockMidiEditor (bool docked);
     void openMidiEditor (te::MidiClip&, int view);
+    void connectMidiEditor (tonkori::midiedit::EditorState&);
     std::unique_ptr<tonkori::plugins::Service> pluginService;
     std::unique_ptr<tonkori::sync::SyncController> sync;     // chase MTC/LTC, send MTC/MMC
     std::unique_ptr<tonkori::ui::MeterHub> meterHub;
@@ -666,6 +674,10 @@ private:
     void showTakeLog();
     void mirrorNewTakes (const juce::Array<juce::File>&);
     std::unique_ptr<ToolWindow> takeLogWindow;
+    std::unique_ptr<tonkori::ui::FloatingWindow> notesWindow;         // Window > Session Notes (MainNotes.inc)
+    tonkori::ui::SessionNotesPad* notesPad = nullptr;                 // owned by notesWindow
+    void showSessionNotes (bool takeKeyboard = true);
+    void keepSessionNotes();                                          // into the session: before a save, and when it closes
     void performSourceDest (bool insert);
     void jumpSimilar (int delta);
     void setWaveMode (tonkori::ui::spectral::Mode);
@@ -744,6 +756,11 @@ private:
     std::map<juce::String, std::vector<double>> attackCache;   // a clip's attacks on the timeline, by what places them
     void setInsertMarker (te::TimePosition);
     void playStop();
+    void startPlaying (te::TimePosition from);              // everything that starts playing comes through here
+    void stopTransport (bool backToCursor = true);          // and everything that stops it, a recording too
+    te::TimePosition startPoint() const;                    // the time selection's start, else the cursor
+    void playSelectionOnce();
+    bool takeHoldsPlayhead();                               // recording: says so, and nothing may move the playhead
     void continuePlay();
     void toggleRecord();
     void toggleMetronome();
@@ -813,6 +830,16 @@ private:
     void addWindowConfigMenu (juce::PopupMenu&);
     // The mixer (Build 67; MainDesk.inc): Window > Mixer Layout and Track > Pan Law
     bool performDeskCommand (juce::CommandID);
+    // The arrow keys in the arrangement (MainArrows.inc)
+    bool performArrowCommand (juce::CommandID);
+    te::TimePosition nextGridLine (te::TimePosition, int direction) const;
+    void stepTrack (int by, bool extend);
+    void extendTime (int direction);
+    void putLoop (te::TimeRange);
+    void moveLoop (int steps, int lengths);
+    void sizeLoop (int lines, double times);
+    te::EditItemID stepFrom;                                // the track Shift with Up and Down began on
+    te::TimePosition extendFrom;                            // where Shift with Left and Right began
     void deskCommandInfo (juce::CommandID, juce::ApplicationCommandInfo&);
     void addDeskViewMenu (juce::PopupMenu&);
     void addPanLawMenu (juce::PopupMenu&);
@@ -851,6 +878,7 @@ private:
     void locateLive (te::TimePosition);                     // insert marker and playhead; playback goes on
     void deactivateSelection();
     void loopSelection();
+    void switchLoop();
     void ensureLoopRange();
     void selectLoopContents();
     void insertTrack (bool midi);
@@ -878,6 +906,14 @@ private:
     void zoomBack();
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void menusSoon();
+    struct MenusWait : juce::Timer
+    {
+        explicit MenusWait (MainComponent& c) : owner (c) {}
+        void timerCallback() override;
+        MainComponent& owner;
+    } menusWait { *this };
+    int menusMade = 0;                                      // (for the robot)
 
     // File dialogs: native normally, JUCE's own while the robot tester drives them
     /** Where a save, open or export dialog starts: the open session's folder (Build 71, model/DialogFolders.h). */

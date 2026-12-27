@@ -16,6 +16,8 @@ Live 12's default Mac shortcuts (Live manual, ch. 42 "Live Keyboard Shortcuts").
 |---|---|---|
 | Play from insert marker / Stop (playhead returns to the insert marker) | Space | ✓ |
 | Continue play from stop point | Shift Space | ✓ |
+| Play the selection once, from its start to its end | Opt Shift Space | Tonkori (Live: Opt Space) |
+| Stop; pressed again, back to the start | Keypad 0 | Tonkori |
 | Record | F9 | ✓ |
 | Move insert marker to beginning | Home | ✓ |
 | Move insert marker to playhead | Cmd Shift Space | ✓ |
@@ -25,7 +27,9 @@ Live 12's default Mac shortcuts (Live manual, ch. 42 "Live Keyboard Shortcuts").
 | Shuttle back 4x / 1x / 1/4x, stop, forward 1/4x / 1x / 4x | Ctrl keypad 1 / 4 / 7, 5, 9 / 6 / 3 | Tonkori (Pro Tools' shuttle) |
 | Back and Play (2 s) | Ctrl keypad 0 | Tonkori |
 
-Clicking on an empty part of a track, or on a clip, sets the insert marker while stopped.
+Play and Record start at the insert marker, with the loop on or off. A click on an empty part of a track puts it there (playing, it plays on from there); a click on a clip's bar puts it at the clip's start; a time selection puts it at its start. While recording, no click moves the playhead.
+
+The ruler: a click puts the marker there, a drag across moves the timeline, down and up zoom in and out, Shift-drag selects time on every track, a double-click shows the whole selection or the whole session.
 
 ## Tools and edit modes
 
@@ -35,7 +39,9 @@ Clicking on an empty part of a track, or on a clip, sets the insert marker while
 | Audition tool (hear the audio under the mouse; was Scrub) | A or 7 | Tonkori |
 | Collapse all tracks / each back to its own height | Opt U | Tonkori |
 | Slip / Grid / Shuffle / Spot mode | Opt 1 / 2 / 3 / 4 | Pro Tools modes |
-| Narrow / widen grid, triplet, snap on/off | Cmd 1 / 2 / 3 / 4 | Live |
+| Narrow / widen grid, triplet, snap on/off (Free, in the grid menu, is snap off) | Cmd 1 / 2 / 3 / 4 | Live |
+| Free of the grid for one drag | hold Cmd while dragging | Live |
+| Drop a clip on a take lane instead of overwriting | hold Shift Cmd as you let go (it was Cmd) | Tonkori |
 | Clear selection | Esc | |
 
 Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the curve, the edges trim, the upper half selects time, the lower half moves (Opt copies), and a double-click on a fade opens the fade editor.
@@ -73,7 +79,10 @@ Automation and nodes: a double-click on a node of a fader, pan or plug-in curve 
 | Delete time (loop range, closes the gap) | Cmd Shift Delete | ✓ |
 | Create fades (10 ms in/out) / Delete fades | Cmd Opt F / Cmd Opt Delete | ✓ |
 | Reverse audio clip | Shift R (R is the Range tool) | ✓ |
-| Nudge selected clips (1/16 note) | ← / → | ✓ |
+| Nudge the selected clips, else the selected time, else the insert marker; after a click on the loop, the loop | ← / → | ✓ |
+| Track above / below, the insert marker's time kept; after a click on the loop, the loop by its own length | ↑ / ↓ | ✓ |
+| Select time from the insert marker, a grid line at a time | Shift ← / Shift → | ✓ |
+| Select the track above / below too | Shift ↑ / Shift ↓ | ✓ |
 | Deactivate selection (clip or track mute) | 0 | ✓ |
 | Cmd-click / Shift-click a clip to add it to the selection | | ✓ |
 
@@ -81,9 +90,12 @@ Automation and nodes: a double-click on a node of a fader, pan or plug-in curve 
 
 | Action | Keys | Live |
 |---|---|---|
-| Loop selection / toggle loop (time selection, clips, or a 4-bar default) | Cmd L | ✓ |
+| Loop on / off (it never moves the loop) | Shift L | Tonkori |
+| Loop selection: the loop goes to the time selection or the clips; there already, on / off | Cmd L | ✓ |
+| Longer / shorter loop, by the grid | Cmd → / Cmd ← | ✓ |
+| Double / halve the loop | Cmd ↑ / Cmd ↓ | ✓ |
 | Punch in/out on the loop range | Cmd Shift P | Tonkori |
-| Follow playhead (a zoom or scroll while playing pauses it; Play or this key resumes it) | Cmd Shift F | ✓ |
+| Follow playhead (a zoom, a scroll or an edit by hand while playing pauses it; Stop or this key brings it back) | Opt Shift F (✓) or Cmd Shift F | ✓ |
 | Show/hide Inspector, Mixer | Cmd Opt I, Cmd Opt M | ✓ |
 | Select loop range as a time selection | Cmd Shift L | ✓ |
 | Set loop start / end at insert marker | Cmd F10 / Cmd F11 | ✓ |
@@ -168,6 +180,7 @@ Gain line (mouse): click to add a point, drag to move, Opt-click to delete, Cmd-
 | Capture the last 30 s from background recording | Cmd Opt Shift C | Tonkori |
 | Add take note (marker with text) | Cmd Opt N | Pyramix take logger |
 | Take Log window | Cmd Opt Shift L | Pyramix |
+| Session Notes (in the pad: Cmd Opt 1 title, Cmd Opt 2 heading, Cmd B bold, Cmd Z its own Undo) | Cmd Opt Shift N | Tonkori |
 | Background recording, capture 10 s / 1 min / 5 min, keyboard lock | Record menu | Pyramix |
 
 ## Colour waveforms and similar sounds
@@ -202,6 +215,48 @@ Ruler (mouse): double-click the marker strip to add or rename a marker, drag to 
 | Export stems | Cmd Opt R | Tonkori |
 | Export video | Cmd Opt Shift R | Tonkori |
 | Move insert marker to end | End | |
+
+## In the MIDI editor
+
+These work while the editor has the keyboard, in every set. In the table, "notes" are the selected ones.
+
+| Action | Keys |
+|---|---|
+| Open the clip in the piano roll | Cmd Opt E, Cmd Opt 3 |
+| Notes by the grid; none selected: the cursor | ← / → |
+| Notes up or down a semitone, or a step of the scale; an octave | ↑ / ↓; Shift ↑ / ↓ |
+| Notes longer or shorter; none selected: select time from the cursor | Shift → / Shift ← |
+| The same moves by a sixteenth of the grid | Cmd ← / → |
+| Next or previous note; in its own row; add it to the selection | Opt ↑ / ↓; Opt ← / →; with Shift |
+| Velocity; velocity range; chance | Cmd ↑ / ↓; Cmd Shift ↑ / ↓; Cmd Opt ↑ / ↓ |
+| That velocity | a number, then Return |
+| The time selected, or the notes in it | Return |
+| Cursor to the clip's start / end | Home / End |
+| Draw; Split (held: only while held) | B; E |
+| Select, Draw, Erase, Split, with no note selected | 1, 2, 3, 4 |
+| Chop the notes on the grid, then more or fewer parts; none selected: split at the cursor | Cmd E, then Cmd ↑ / ↓ |
+| Select all; the opposite | Cmd A; Cmd Shift A |
+| Find and select | Cmd F |
+| Deactivate | 0 |
+| Fold to the pitches in use; to the scale; shade the scale | F; G; K |
+| Probability group; ungroup | Cmd G; Cmd Shift G |
+| Focus on the clip in front (held: while held) | N |
+| Zoom to the selection; back; the clip's length; its notes' height | Z; X; W; H |
+| Zoom; the rows' height | + / -; Opt + / - |
+| An octave up or down; a row; across | Page Up / Page Down; with Shift; with Cmd |
+| Join; fit to the time selection | Cmd J; Cmd Opt J |
+| Finer grid; wider; triplets; snap; a grid that follows the zoom | Cmd 1; Cmd 2; Cmd 3; Cmd 4; Cmd 5 |
+| Quantise; its settings | Q or Cmd U; Cmd Shift U |
+| Legato | L |
+| Apply the open tool | Cmd Return |
+| The time selected again, after itself | Cmd Shift D |
+| Take the time selected out | Cmd Shift Delete |
+| Put empty time in | Cmd I |
+| Keep only the time selected | Cmd Shift J |
+| Split the clip in the arrangement | Cmd Shift E |
+| With the clip's loop clicked in the ruler: move it; by its length; longer, shorter; double, half; doubled with its notes | ← / →; ↑ / ↓; Cmd ← / →; Cmd ↑ / ↓; Cmd D |
+| With the clip's start or end clicked: move it | ← / → |
+| Let go of all of it | Esc |
 
 ## Not mapped yet in the Live set (arrive with their features)
 
@@ -245,7 +300,7 @@ Pro Tools' own keys for these commands. Everything else keeps its Live key.
 | Slip Mode | F2 |
 | Spot Mode | F3 |
 | Grid Mode | F4 |
-| Loop Selection | Shift Cmd L |
+| Loop On/Off | Shift Cmd L |
 | Punch In/Out | Shift Cmd P |
 | Zoom In | Cmd ] |
 | Zoom Out | Cmd [ |
@@ -286,7 +341,9 @@ Pro Tools' own keys for these commands. Everything else keeps its Live key.
 | Add Marker | Opt ' |
 | Previous Marker | Opt , |
 | Next Marker | Opt . |
-| Loop Selection | C |
+| Loop On/Off | C |
+| Longer Loop | Opt Cmd → |
+| Shorter Loop | Opt Cmd ← |
 | Select Loop Range | Cmd U |
 | Punch In/Out | Ctrl Opt Cmd P |
 | Zoom In | Cmd → |

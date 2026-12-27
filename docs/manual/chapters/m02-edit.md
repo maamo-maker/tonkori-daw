@@ -107,13 +107,43 @@ The same, for the end.
 
 Trims every clip that overlaps the time selection, so that only what is inside is left.
 
+## Cursor and selection
+
+The arrow keys, for moving and selecting without the mouse. After a click on the loop, Up and Down move the loop instead: see {{Transport > Loop Selection}}.
+
+<figure data-shot="win-menu-edit--cursor-and-selection"><figcaption>Edit › Cursor and Selection.</figcaption></figure>
+
+### {{Edit > Cursor and Selection > Track Above}}
+
+Goes to the track above. The insert marker keeps its time. Selected time goes with it.
+
+### {{Edit > Cursor and Selection > Track Below}}
+
+The same, below.
+
+### {{Edit > Cursor and Selection > Extend Selection Left}}
+
+Selects time from the insert marker back to the grid line before. Each press goes one line further. It also takes back what {{Edit > Cursor and Selection > Extend Selection Right}} selected.
+
+### {{Edit > Cursor and Selection > Extend Selection Right}}
+
+The same, forwards.
+
+### {{Edit > Cursor and Selection > Extend Selection Up}}
+
+Adds the track above. With time selected, the selection reaches that track too.
+
+### {{Edit > Cursor and Selection > Extend Selection Down}}
+
+Adds the track below.
+
 ## Nudge
 
 <figure data-shot="win-menu-edit--nudge"><figcaption>Edit › Nudge.</figcaption></figure>
 
 ### {{Edit > Nudge > Nudge Left}}
 
-Moves the selected clips earlier by one nudge step. With no clip selected, it moves the time selection. With neither, it moves the insert marker, and while the session plays it moves the playhead.
+Moves the selected clips earlier by one nudge step. With no clip selected, it moves the time selection. With neither, it moves the insert marker, and while the session plays it moves the playhead. After a click on the loop, it moves the loop.
 
 ### {{Edit > Nudge > Nudge Right}}
 
@@ -265,7 +295,7 @@ Clips go exactly where you put them. Nothing else moves.
 
 ### {{Edit > Edit Mode > Grid Mode}}
 
-Clips, edges and selections snap to the grid.
+Clips, edges, fades and selections land on the grid. Hold [[Cmd]] while you drag to be free of it.
 
 ### {{Edit > Edit Mode > Shuffle Mode}}
 

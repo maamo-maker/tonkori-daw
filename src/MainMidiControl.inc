@@ -10,8 +10,8 @@ void MainComponent::setUpMidiControl()
     {
         if (c == "transport.playStop")      { commandManager.invokeDirectly (Cmd::playStop, true); return true; }
         if (c == "transport.record")        { commandManager.invokeDirectly (Cmd::record, true); return true; }
-        if (c == "transport.returnToStart") { if (edit != nullptr) edit->getTransport().setPosition (te::TimePosition()); return true; }
-        if (c == "transport.loop")          { if (edit != nullptr) edit->getTransport().looping = ! edit->getTransport().looping.get(); return true; }
+        if (c == "transport.returnToStart") { locateLive (te::TimePosition()); return true; }
+        if (c == "transport.loop")          { switchLoop(); return true; }
         return false;
     };
     midiLearn->onChange = [this] { commandManager.commandStatusChanged(); };

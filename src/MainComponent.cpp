@@ -151,7 +151,7 @@ namespace
             { Cmd::harmonyToMidi, "Convert Harmony to MIDI", "Clip", {} },
             { Cmd::drumsToMidi,   "Convert Drums to MIDI",   "Clip", {} },
             { Cmd::separateStems, "Separate Stems...",       "Clip", { KP ('u', cmdKey | altKey | shiftKey, 0) } },
-            { Cmd::openPianoRoll,  "Open Piano Roll",  "Clip", { KP ('e', cmdKey | altKey, 0) } },
+            { Cmd::openPianoRoll,  "Open Piano Roll",  "Clip", { KP ('e', cmdKey | altKey, 0), KP ('3', cmdKey | altKey, 0) } },
             { Cmd::openDrumEditor, "Open Drum Editor", "Clip", { KP ('d', cmdKey | altKey, 0) } },
             { Cmd::openScore,      "Open Score",       "Clip", { KP ('s', cmdKey | altKey, 0) } },
             { Cmd::automationRead,  "Automation Read",          "Transport", {} },
@@ -212,6 +212,7 @@ namespace
             { Cmd::soloListenOutput, "Solo Listen Output...", "Track", {} },
             { Cmd::takeNote,     "Add Take Note...",         "Record", { KP ('n', cmdKey | altKey, 0) } },
             { Cmd::takeLog,      "Take Log",                 "Window", { KP ('l', cmdKey | altKey | shiftKey, 0) } },
+            { Cmd::sessionNotes, "Session Notes",            "Window", { KP ('n', cmdKey | altKey | shiftKey, 0) } },
             { Cmd::removeVideo,  "Remove Video",             "Track", {} },
             { Cmd::fullScreen,   "Toggle Full Screen",       "View", { KP ('f', cmdKey | ctrlKey, 0) } },
 
@@ -238,6 +239,12 @@ namespace
             { Cmd::reverseClip,  "Reverse Audio Clip",       "Clip", { KP ('r', shiftKey, 0) } },   // R is the Range tool now
             { Cmd::nudgeLeft,    "Nudge Left",               "Edit", { KP (KP::leftKey, 0, 0) } },
             { Cmd::nudgeRight,   "Nudge Right",              "Edit", { KP (KP::rightKey, 0, 0) } },
+            { Cmd::trackAbove,   "Track Above",              "Edit", { KP (KP::upKey, 0, 0) } },
+            { Cmd::trackBelow,   "Track Below",              "Edit", { KP (KP::downKey, 0, 0) } },
+            { Cmd::extendLeft,   "Extend Selection Left",    "Edit", { KP (KP::leftKey, shiftKey, 0) } },
+            { Cmd::extendRight,  "Extend Selection Right",   "Edit", { KP (KP::rightKey, shiftKey, 0) } },
+            { Cmd::extendUp,     "Extend Selection Up",      "Edit", { KP (KP::upKey, shiftKey, 0) } },
+            { Cmd::extendDown,   "Extend Selection Down",    "Edit", { KP (KP::downKey, shiftKey, 0) } },
             { Cmd::nudgeByGrid,   "Nudge by the Grid",       "Edit", {} },
             { Cmd::nudgeBySample, "Nudge by 1 Sample",       "Edit", {} },
             { Cmd::nudgeBy1ms,    "Nudge by 1 ms",           "Edit", {} },
@@ -298,9 +305,14 @@ namespace
 
             // Loop / View
             { Cmd::loopSelection,      "Loop Selection",          "Transport", { KP ('l', cmdKey, 0) } },
+            { Cmd::loopOnOff,          "Loop On/Off",             "Transport", { KP ('l', shiftKey, 0) } },
             { Cmd::selectLoopContents, "Select Loop Range",       "Transport", { KP ('l', cmdKey | shiftKey, 0) } },
             { Cmd::setLoopStart,       "Set Loop Start",          "Transport", { KP (KP::F10Key, cmdKey, 0) } },
             { Cmd::setLoopEnd,         "Set Loop End",            "Transport", { KP (KP::F11Key, cmdKey, 0) } },
+            { Cmd::loopLonger,         "Longer Loop",             "Transport", { KP (KP::rightKey, cmdKey, 0) } },
+            { Cmd::loopShorter,        "Shorter Loop",            "Transport", { KP (KP::leftKey, cmdKey, 0) } },
+            { Cmd::loopDouble,         "Double Loop",             "Transport", { KP (KP::upKey, cmdKey, 0) } },
+            { Cmd::loopHalve,          "Halve Loop",              "Transport", { KP (KP::downKey, cmdKey, 0) } },
             { Cmd::punch,              "Punch In/Out",            "Record", { KP ('p', cmdKey | shiftKey, 0) } },
             { Cmd::zoomIn,             "Zoom In",                 "View", { KP ('+', 0, 0), KP ('=', 0, 0), KP ('+', shiftKey, 0), KP ('=', shiftKey, 0) } },
             { Cmd::zoomOut,            "Zoom Out",                "View", { KP ('-', 0, 0) } },
@@ -308,7 +320,7 @@ namespace
             { Cmd::collapseAllTracks,  "Collapse All Tracks",     "View", { KP ('u', altKey, 0) } },
             { Cmd::zoomToSelection,    "Zoom to Selection",       "View", { KP ('z', 0, 0) } },
             { Cmd::zoomBack,           "Zoom Back",               "View", { KP ('x', 0, 0) } },
-            { Cmd::follow,             "Follow Playhead",         "View", { KP ('f', cmdKey | shiftKey, 0) } },
+            { Cmd::follow,             "Follow Playhead",         "View", { KP ('f', altKey | shiftKey, 0), KP ('f', cmdKey | shiftKey, 0) } },
             { Cmd::toggleMixer,        "Show/Hide Mixer",         "Window", { KP ('m', cmdKey | altKey, 0) } },
             { Cmd::dockMixer,          "Dock Mixer in the Main Window", "Window", {} },
             // The mixer (Build 67; MainDesk.inc)
@@ -386,7 +398,8 @@ namespace
             { Cmd::insertMarkerToStart,   "Move Insert Marker to Beginning","Transport", { KP (KP::homeKey, 0, 0) } },
             { Cmd::insertMarkerToPlayhead,"Move Insert Marker to Playhead", "Transport", { KP (KP::spaceKey, cmdKey | shiftKey, 0) } },
             { Cmd::metronome,             "Metronome",                      "Record", { KP ('o', 0, 0) } },
-            { Cmd::stopOnly,              "Stop",                           "Transport", {} },
+            { Cmd::playSelection,         "Play Selection",                 "Transport", { KP (KP::spaceKey, altKey | shiftKey, 0) } },
+            { Cmd::stopOnly,              "Stop",                           "Transport", { KP (KP::numberPad0, 0, 0) } },
             { Cmd::insertMarkerToEnd,     "Move Insert Marker to End",      "Transport", { KP (KP::endKey, 0, 0) } },
             { Cmd::addMarker,             "Add Marker",                     "Markers", { KP ('m', 0, 0) } },
             { Cmd::prevMarker,            "Previous Marker",                "Transport", { KP (KP::leftKey, altKey, 0) } },
@@ -724,6 +737,7 @@ MainComponent::~MainComponent()
     mixer = nullptr;
     meterHub = nullptr;
     takeLogWindow = nullptr;
+    notesPad = nullptr; notesWindow = nullptr;
     midiEditorWindow = nullptr;
     clipDock = nullptr;
     engine.getDeviceManager().deviceManager.removeAudioCallback (&bgRecorder);
@@ -818,6 +832,7 @@ juce::File MainComponent::getSessionAudioFolder() const
 void MainComponent::saveCurrentEdit()
 {
     if (edit == nullptr) return;
+    keepSessionNotes();
     te::EditFileOperations ops (*edit);
     {
         tonkori::savepoint::Watch::Quiet quiet (saveWatch.get());  // what the save writes is not an edit
@@ -931,6 +946,8 @@ void MainComponent::loadEdit (const juce::File& requested)
     midiEditorWindow = nullptr;
     if (clipDock != nullptr) { clipDock->setVisible (false); clipDock->setEditor (nullptr); }
     loudnessWindow = nullptr;
+    keepSessionNotes();
+    notesPad = nullptr; notesWindow = nullptr;                                     // the notes are the session's
     const bool takeLogWasOpen = takeLogWindow != nullptr && takeLogWindow->isVisible();
     takeLogWindow = nullptr;                    // it reads the session it was opened on: never outlive it
     tonkori::plugins::ui::searchWindow() = nullptr;   // the Insert Plug-in palette chose for this session's tracks
@@ -1066,12 +1083,13 @@ void MainComponent::loadEdit (const juce::File& requested)
     statusBar.setInsertMarkerSource (&view->insertMarker);
     resized();
     if (takeLogWasOpen) showTakeLog();
+    if ((bool) tonkori::sessionnotes::find (edit->state).getProperty (tonkori::sessionnotes::openId, false)) showSessionNotes (false);
     if (note.isNotEmpty()) statusBar.flashMessage (note);
 }
 
 void MainComponent::buildEditWindow()
 {
-    tui::ToolbarCommands ids { Cmd::insertMarkerToStart, Cmd::playStop, Cmd::record, Cmd::loopSelection, Cmd::punch,
+    tui::ToolbarCommands ids { Cmd::insertMarkerToStart, Cmd::playStop, Cmd::record, Cmd::loopOnOff, Cmd::punch,
                                Cmd::metronome, Cmd::follow, Cmd::toggleInspector, Cmd::toggleMixer, Cmd::settings,
                                Cmd::pluginList, Cmd::importAudio, Cmd::exportAudio, Cmd::toggleAutoFade, Cmd::collapseAllTracks };
     toolbar = std::make_unique<tui::Toolbar> (*view, commandManager, ids);
@@ -1296,13 +1314,11 @@ void MainComponent::showTransportWindow (bool show)
     if (transportWindow == nullptr)
     {
         auto* panel = new tui::TransportPanel (*view, props(),
-            { Cmd::goToStart, Cmd::playStop, Cmd::record, Cmd::loopSelection, Cmd::metronome },
+            { Cmd::goToStart, Cmd::playStop, Cmd::record, Cmd::loopOnOff, Cmd::metronome, Cmd::stopOnly },
             [this] (int id) { commandManager.invokeDirectly (id, false); },
             [this] (te::TimePosition t)
             {
-                if (edit == nullptr) return;
-                setInsertMarker (t);
-                edit->getTransport().setPosition (t);
+                locateLive (t);
             },
             [this] { return syncStatusText(); });
         transportWindow = std::make_unique<tui::FloatingWindow> ("Transport", "tkTransportWindow", props(), commandManager.getKeyMappings(),
@@ -1467,6 +1483,7 @@ bool MainComponent::saveSessionAsFile (const juce::File& f)
     if (f.getParentDirectory() != current.getParentDirectory())
         tonkori::session::makeSourcesAbsolute (*edit);
 
+    keepSessionNotes();
     const auto previousRetriever = edit->editFileRetriever;
     edit->editFileRetriever = [f] { return f; };
     bool ok = false;
@@ -3029,6 +3046,7 @@ void MainComponent::openMidiEditor (te::MidiClip& clip, int v)
         if (current == nullptr || current->getClip() != &clip)
         {
             auto e = std::make_unique<me::MidiEditor> (clip, view);
+            connectMidiEditor (e->getState());
             e->onPopOut = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->dockMidiEditor (false); }); };
             e->onMaximise = [this] { clipDockLarge = ! clipDockLarge; resized(); };
             clipDock->setEditor (std::move (e));
@@ -3051,6 +3069,18 @@ void MainComponent::openMidiEditor (te::MidiClip& clip, int v)
     auto dockIt = [this] { dockMidiEditor (true); };
     if (midiEditorWindow == nullptr) midiEditorWindow = std::make_unique<me::MidiEditorWindow> (clip, view, nullptr, dockIt);
     else midiEditorWindow->open (clip, view);
+    if (auto* e = currentMidiEditor()) connectMidiEditor (e->getState());
+}
+
+/** The MIDI editor's part in the session: its cursor is the session's, its view follows what plays when the arrangement's does. */
+void MainComponent::connectMidiEditor (tonkori::midiedit::EditorState& s)
+{
+    using Safe = juce::Component::SafePointer<MainComponent>;
+    s.locate = [safe = Safe (this)] (te::TimePosition t) { if (safe != nullptr) safe->locateLive (t); };
+    s.placeCursor = [safe = Safe (this)] (te::TimePosition t) { if (safe != nullptr && safe->view) { safe->view->cursorTo (t); safe->view->changed(); } };
+    s.cursorTime = [safe = Safe (this)] { return safe != nullptr ? safe->insertMarker() : te::TimePosition(); };
+    s.following = [safe = Safe (this)] { return safe == nullptr || ! safe->view || safe->view->isFollowing(); };
+    s.handMoved = [safe = Safe (this)] { if (safe != nullptr && safe->view) safe->view->userMovedView(); };
 }
 
 juce::String MainComponent::getTheme()
@@ -4305,65 +4335,78 @@ void MainComponent::checkForNewPlugins()
 te::TimePosition MainComponent::insertMarker() const        { return view ? view->insertMarker : te::TimePosition(); }
 void MainComponent::setInsertMarker (te::TimePosition t)     { if (view) { view->insertMarker = t; view->changed(); } }
 
+/*  One rule (model/RecordStart.h says it whole): Play and Record start at the time selection's start, else at the insert
+    marker, less the pre-roll. The loop shapes the pass and never moves the start. */
+te::TimePosition MainComponent::startPoint() const
+{
+    return view != nullptr && view->timeSelection ? view->timeSelection->getStart() : insertMarker();
+}
+
+void MainComponent::stopTransport (bool backToCursor)
+{
+    if (edit == nullptr) return;
+    auto& t = edit->getTransport();
+    const bool wasRecording = t.isRecording();
+    stopPosition = t.getPosition();
+    stoppedHere = true;
+    t.stop (false, false);                                      // (a take is kept)
+    stopAt.reset();
+    if (backToCursor) t.setPosition (insertMarker());
+    if (view) view->followPaused = false;                       // stopping or starting again follows the playhead again
+    if (wasRecording) { absorbNewRecordings(); saveCurrentEdit(); }
+}
+
+void MainComponent::startPlaying (te::TimePosition from)
+{
+    stoppedHere = false;
+    auto& t = edit->getTransport();
+    if (view) view->followPaused = false;
+    t.setPosition (from);
+    t.play (false);
+}
+
 void MainComponent::playStop()
 {
     if (edit == nullptr) return;
     auto& t = edit->getTransport();
     if (shuttle != nullptr && shuttle->isRunning()) { shuttle->stop(); statusBar.flashMessage ("Shuttle stopped"); return; }   // Space ends a shuttle
+    if (t.isPlaying()) { stopTransport(); return; }
 
-    if (t.isPlaying())
-    {
-        const bool wasRecording = t.isRecording();
-        stopPosition = t.getPosition();
-        t.stop (false, false);
-        stopAt.reset();
-        t.setPosition (insertMarker());
-        if (wasRecording) { absorbNewRecordings(); saveCurrentEdit(); }
-        return;
-    }
-
-    // Playback starts where you last clicked (the insert marker). With the loop on it starts there when
-    // the click is inside the loop, and goes round; a click outside it starts at the loop's start (the
-    // engine plays only inside a loop that is on). Otherwise, as Pro Tools: a time selection plays from
-    // its start (minus pre-roll) to its end (plus post-roll); without one, from the insert marker on.
-    auto start = insertMarker();
+    // a time selection plays on past its end, as in Ableton; with pre-roll or post-roll on it stops after it, as in Pro
+    // Tools (Play Selection always does). Not with Loop on: then the loop goes round
     stopAt.reset();
-    if (view) view->followPaused = false;                        // Play follows the playhead again
-    if (t.looping.get() && t.getLoopRange().getLength() > te::TimeDuration())
-    {
-        t.setPosition (t.getLoopRange().contains (start) ? start : t.getLoopRange().getStart());
-        t.play (false);
-        return;
-    }
-    if (view && view->timeSelection)
-    {
-        start = view->timeSelection->getStart();
-        if (postRollOn || preRollOn)
-            stopAt = view->timeSelection->getEnd() + te::TimeDuration::fromSeconds (postRollOn ? postRollSeconds : 0.0);
-    }
-    if (preRollOn) start = juce::jmax (0_tp, start - te::TimeDuration::fromSeconds (preRollSeconds));
-    t.setPosition (start);
-    t.play (false);
+    if (view && view->timeSelection && (postRollOn || preRollOn) && ! t.looping.get())
+        stopAt = view->timeSelection->getEnd() + te::TimeDuration::fromSeconds (postRollOn ? postRollSeconds : 0.0);
+    tonkori::recordstart::Options o;
+    o.preRollOn = preRollOn; o.preRollSeconds = preRollSeconds;
+    startPlaying (tonkori::recordstart::lessPreRoll (startPoint(), o));
+}
+
+/** The time selection (else the selected clips) from its start to its end, once, with Loop on or off. */
+void MainComponent::playSelectionOnce()
+{
+    if (edit == nullptr) return;
+    auto range = view != nullptr && view->timeSelection ? view->timeSelection : clipSelectionRange();
+    if (! range) { statusBar.flashMessage ("Play Selection: select a time range or a clip first"); return; }
+    if (takeHoldsPlayhead()) return;
+    if (edit->getTransport().isPlaying()) stopTransport();
+    stopAt = range->getEnd();
+    startPlaying (range->getStart());
+}
+
+/** Moving the playhead ends a recording in the engine, so while one runs nothing on screen may move it: it says so. */
+bool MainComponent::takeHoldsPlayhead()
+{
+    if (edit == nullptr || ! edit->getTransport().isRecording()) return false;
+    statusBar.flashMessage ("Recording: the playhead stays with the take until Stop");
+    return true;
 }
 
 void MainComponent::continuePlay()
 {
     if (edit == nullptr) return;
-    auto& t = edit->getTransport();
-
-    if (t.isPlaying())
-    {
-        stopPosition = t.getPosition();
-        const bool wasRecording = t.isRecording();
-        t.stop (false, false);
-        stopAt.reset();
-        if (wasRecording) { absorbNewRecordings(); saveCurrentEdit(); }
-        return;
-    }
-
-    if (view) view->followPaused = false;
-    t.setPosition (stopPosition);
-    t.play (false);
+    if (edit->getTransport().isPlaying()) stopTransport (false);
+    else startPlaying (stopPosition);
 }
 
 void MainComponent::toggleRecord()
@@ -4373,12 +4416,7 @@ void MainComponent::toggleRecord()
 
     if (t.isRecording())
     {
-        stopPosition = t.getPosition();
-        t.stop (false, false);          // keep the take
-        stopAt.reset();
-        t.setPosition (insertMarker());
-        absorbNewRecordings();
-        saveCurrentEdit();
+        stopTransport();
     }
     else
     {
@@ -4387,26 +4425,28 @@ void MainComponent::toggleRecord()
             statusBar.flashMessage ("RecordLock is on: nothing is recorded (Record > RecordLock turns it off)");
             return;
         }
+        // Build 71: the rule is model/RecordStart.h's, held by groups 195 and 228
+        if (edit->recordingPunchInOut.get()) ensureLoopRange();
+        tonkori::recordstart::Options o;
+        o.punch = edit->recordingPunchInOut.get();
+        o.loop = t.looping.get() && t.getLoopRange().getLength() > te::TimeDuration();
+        o.preRollOn = preRollOn;   o.preRollSeconds = preRollSeconds;
+        o.postRollOn = postRollOn; o.postRollSeconds = postRollSeconds;
+        const auto plan = tonkori::recordstart::plan (t.getLoopRange(), startPoint(), o);
+        if (! t.isPlaying() && plan.loopTooShort)
+        {
+            statusBar.flashMessage ("The loop is under two seconds: a take cannot go round it. Make it longer, or turn Loop off");
+            return;
+        }
         if (const auto clock = clockWatch.analyse(); clock.isProblem())
             statusBar.flashMessage ("Clock warning: " + clock.text());      // recording anyway: the user decides
         beginRecordingSnapshot();
         if (! t.isPlaying())
         {
-            // Build 71: the rule is model/RecordStart.h's, held by group 195
-            if (edit->recordingPunchInOut.get()) ensureLoopRange();
-            tonkori::recordstart::Options o;
-            o.punch = edit->recordingPunchInOut.get();
-            o.loop = t.looping.get() && t.getLoopRange().getLength() > te::TimeDuration();
-            o.preRollOn = preRollOn;   o.preRollSeconds = preRollSeconds;
-            o.postRollOn = postRollOn; o.postRollSeconds = postRollSeconds;
-            const auto plan = tonkori::recordstart::plan (t.getLoopRange(), insertMarker(), o);
-            if (plan.loopMovesIt)
-                statusBar.flashMessage ("Loop is on: Record takes the loop from its start, " + view->format (t.getLoopRange().getStart())
-                                        + " (with Loop off it starts at the cursor)");
-            if (plan.stopAt) stopAt = plan.stopAt;
+            stopAt = plan.stopAt;
             t.setPosition (plan.from);
         }
-        else if (edit->recordingPunchInOut.get()) ensureLoopRange();
+        if (view) view->followPaused = false;
         t.record (false);
         startRecorders (true);                                      // the recorders set to go with Record
     }
@@ -4472,15 +4512,10 @@ void MainComponent::timerCallback()
         transportHistory.push_back ({ bgRecorder.deviceSample(), t.getPosition().inSeconds(), t.isPlaying() });
         while (transportHistory.size() > 30 * 60 * 120) transportHistory.pop_front();   // two hours at 30 Hz
     }
-    if (stopAt && t.isPlaying() && t.getPosition() >= *stopAt)
-    {
-        const bool wasRecording = t.isRecording();
-        stopPosition = t.getPosition();
-        t.stop (false, false);
-        stopAt.reset();
-        t.setPosition (insertMarker());
-        if (wasRecording) { absorbNewRecordings(); saveCurrentEdit(); }
-    }
+    if (stopAt && t.isPlaying() && t.getPosition() >= *stopAt) stopTransport();
+    if (t.isPlaying()) lastPlayed = t.getPosition();
+    else if (wasPlayingAtLastTick) { if (! stoppedHere) stopPosition = lastPlayed; stoppedHere = false; }       // the engine stopped it (a loop switched by MMC, the timeline's end)
+    wasPlayingAtLastTick = t.isPlaying();
     if (! t.isPlaying()) stopAt.reset();
 }
 
@@ -5116,6 +5151,7 @@ te::TimeDuration MainComponent::nudgeStep (te::TimePosition at) const
 void MainComponent::nudge (int direction)
 {
     if (edit == nullptr) return;
+    if (view && view->loopChosen()) { moveLoop (direction, 0); return; }           // the loop was clicked: it is what moves
     auto clips = getSelectedClips();
     if (! clips.isEmpty())
     {
@@ -5144,11 +5180,12 @@ void MainComponent::nudge (int direction)
     const auto at = t.isPlaying() ? t.getPosition() : insertMarker();
     const auto step = nudgeStep (at);
     locateLive (direction > 0 ? at + step : (at - step < 0_tp ? 0_tp : at - step));
+    if (arrange) arrange->showTime (insertMarker());
 }
 
 void MainComponent::locateLive (te::TimePosition t)
 {
-    if (edit == nullptr) return;
+    if (edit == nullptr || takeHoldsPlayhead()) return;
     setInsertMarker (t);
     edit->getTransport().setPosition (t);      // playing: the playhead jumps and playback goes on
 }
@@ -5187,27 +5224,31 @@ void MainComponent::ensureLoopRange()
     t.setLoopRange ({ start, ts.toTime (ts.toBeats (start) + te::BeatDuration::fromBeats (16)) });
 }
 
+/** Loop, the switch: whether the loop is obeyed. It never moves the loop, the cursor or a selection. */
+void MainComponent::switchLoop()
+{
+    if (edit == nullptr) return;
+    auto& t = edit->getTransport();
+    if (t.isRecording()) { statusBar.flashMessage ("Recording: the loop stays as it is until Stop"); return; }     // (switching it ends the take)
+    if (! t.looping.get()) ensureLoopRange();
+    t.looping = ! t.looping.get();
+    if (view) view->changed();
+}
+
+/** Loop Selection: the loop goes to the time selection, else to the selected clips, and is turned on; there already, it
+    is the switch. */
 void MainComponent::loopSelection()
 {
     if (edit == nullptr) return;
     auto& t = edit->getTransport();
-
-    if (view && view->timeSelection)
-    {
-        t.setLoopRange (*view->timeSelection);
-        t.looping = true;
-    }
-    else if (auto r = clipSelectionRange())
-    {
-        t.setLoopRange (*r);
-        t.looping = true;
-    }
-    else
-    {
-        if (! t.looping.get())
-            ensureLoopRange();
-        t.looping = ! t.looping.get();
-    }
+    if (t.isRecording()) { switchLoop(); return; }
+    const auto range = view != nullptr && view->timeSelection ? view->timeSelection : clipSelectionRange();
+    const auto now = t.getLoopRange();
+    auto near = [] (te::TimePosition a, te::TimePosition b) { return std::abs ((a - b).inSeconds()) < 1.0e-4; };
+    if (! range || (near (range->getStart(), now.getStart()) && near (range->getEnd(), now.getEnd()))) { switchLoop(); return; }
+    t.setLoopRange (*range);
+    t.looping = true;
+    if (view) view->changed();
 }
 
 void MainComponent::selectLoopContents()
@@ -7109,9 +7150,7 @@ void MainComponent::jumpMarker (int direction)
     const auto now = cursor();
     auto* m = direction > 0 ? mm.getNextMarker (now + te::TimeDuration::fromSeconds (1e-4))
                             : mm.getPrevMarker (now - te::TimeDuration::fromSeconds (1e-4));
-    if (m == nullptr) return;
-    setInsertMarker (m->getPosition().getStart());
-    edit->getTransport().setPosition (m->getPosition().getStart());
+    if (m != nullptr) locateLive (m->getPosition().getStart());
 }
 
 //==============================================================================
@@ -7155,6 +7194,20 @@ void MainComponent::zoomBack()
 }
 
 //==============================================================================
+/** What the menus show may have changed: they are made again once things are quiet and no button of the mouse is down. It was
+    done at once, for every step of a drag, a scroll or a zoom and every click: all twelve menus, five hundred commands, each
+    time (a menu that is opened is made afresh as it opens, whatever has been done here). */
+void MainComponent::menusSoon()
+{
+    menusWait.startTimer (150);
+}
+void MainComponent::MenusWait::timerCallback()
+{
+    if (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) return;          // (again in a moment)
+    stopTimer();
+    owner.commandManager.commandStatusChanged();
+}
+
 void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
 {
     if (spectralCache != nullptr && source == spectralCache.get())
@@ -7185,7 +7238,7 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
         if (inspector && inspector->isVisible() != view->showInspector) resized();
         if (mixer && (mixer->isShowing() || mixerWindow != nullptr) != view->showMixer) placeMixer();
     }
-    commandManager.commandStatusChanged();
+    menusSoon();
 }
 
 //==============================================================================
@@ -7313,7 +7366,8 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::midiMuteSource:  info.setTicked (props().getBoolValue ("tkMidiMuteSource", false)); break;
         case Cmd::automationFollowsClips: info.setTicked (tonkori::automation::followsClips()); break;
         case Cmd::envelopesOnClips: info.setTicked (tonkori::automation::onClips()); break;
-        case Cmd::loopSelection: info.setTicked (t.looping.get()); break;
+        case Cmd::loopSelection:
+        case Cmd::loopOnOff:     info.setTicked (t.looping.get()); break;
         case Cmd::punch:         info.setTicked (edit->recordingPunchInOut.get()); break;
         case Cmd::zoomBack:      info.setActive (previousView.has_value()); break;
         case Cmd::follow:        info.setTicked (view->isFollowing()); break;
@@ -7389,6 +7443,7 @@ void MainComponent::getCommandInfo (juce::CommandID id, juce::ApplicationCommand
         case Cmd::exportVideo:     info.setActive (view->video.present); break;
         case Cmd::loudnessWindow:  info.setTicked (loudnessWindow && loudnessWindow->isVisible()); break;
         case Cmd::meterBridge:     info.setTicked (meterBridgeWindow && meterBridgeWindow->isVisible()); break;
+        case Cmd::sessionNotes:    info.setTicked (notesWindow && notesWindow->isVisible()); break;
         case Cmd::takeLog:         info.setTicked (takeLogWindow && takeLogWindow->isVisible()); break;
         case Cmd::pluginList:      info.setTicked (tonkori::plugins::ui::managerWindow() && tonkori::plugins::ui::managerWindow()->isVisible()); break;
         case Cmd::settings:        info.setTicked (settingsWindow && settingsWindow->isVisible()); break;
@@ -7431,6 +7486,7 @@ bool MainComponent::perform (const InvocationInfo& info)
 
     auto& vs = *view;
     if (performDeskCommand (info.commandID)) return true;          // the mixer (Build 67)
+    if (performArrowCommand (info.commandID)) return true;         // the arrow keys in the arrangement
 
     switch (info.commandID)
     {
@@ -7570,6 +7626,10 @@ bool MainComponent::perform (const InvocationInfo& info)
             break;
         case Cmd::takeNote:      addTakeNote(); break;
         case Cmd::takeLog:       showTakeLog(); break;
+        case Cmd::sessionNotes:
+            if (notesWindow != nullptr && notesWindow->isVisible() && ! notesWindow->isMinimised()) notesWindow->closeButtonPressed();
+            else showSessionNotes();
+            break;
         case Cmd::freezeTrack:     freezeSelectedTracks(); break;
         case Cmd::commitTrack:     commitTracks(); break;
         case Cmd::bufferTracking:  setBufferMode (false); break;
@@ -7733,7 +7793,8 @@ bool MainComponent::perform (const InvocationInfo& info)
             locateLive (te::TimePosition::fromSeconds (edit->getLength().inSeconds()));
             break;
         case Cmd::stopOnly:
-            if (edit->getTransport().isPlaying()) playStop();
+            // pressed when stopped already, it goes back to the start, as in Ableton
+            if (edit->getTransport().isPlaying()) stopTransport(); else locateLive (0_tp);
             break;
         case Cmd::fullScreen:
             if (auto* peer = getPeer()) peer->setFullScreen (! peer->isFullScreen());
@@ -7800,6 +7861,8 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::snapToggle:   vs.mode = vs.mode == tui::EditMode::grid ? tui::EditMode::slip : tui::EditMode::grid; break;
 
         case Cmd::loopSelection:      loopSelection(); break;
+        case Cmd::loopOnOff:          switchLoop(); break;
+        case Cmd::playSelection:      playSelectionOnce(); break;
         case Cmd::selectLoopContents: selectLoopContents(); break;
         case Cmd::setLoopStart:
         {
@@ -7866,7 +7929,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::continuePlay:           continuePlay(); break;
         case Cmd::record:                 toggleRecord(); break;
         case Cmd::insertMarkerToStart:    locateLive (0_tp); break;      // live: playing goes on from the top
-        case Cmd::playFromStart:          locateLive (0_tp); if (! edit->getTransport().isPlaying()) { stopAt.reset(); edit->getTransport().play (false); } break;
+        case Cmd::playFromStart:          locateLive (0_tp); if (! edit->getTransport().isPlaying()) { stopAt.reset(); startPlaying (0_tp); } break;
         case Cmd::insertMarkerToPlayhead: setInsertMarker (edit->getTransport().getPosition()); break;
         case Cmd::shuttleBack4: case Cmd::shuttleBack1: case Cmd::shuttleBackQuarter: case Cmd::shuttleStop:
         case Cmd::shuttleFwdQuarter: case Cmd::shuttleFwd1: case Cmd::shuttleFwd4:
@@ -8174,6 +8237,7 @@ void MainComponent::addMenuCommand (juce::PopupMenu& menu, juce::CommandID id)
 
 juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 {
+    ++menusMade;
     juce::PopupMenu m;
     auto add = [&] (juce::PopupMenu& menu, std::initializer_list<juce::CommandID> ids)
     {
@@ -8220,6 +8284,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::selectAll, Cmd::clearSelection }); m.addSeparator();
             add (m, { Cmd::splitClip, Cmd::heal, Cmd::consolidate });
             sub (m, "Trim", { Cmd::trimStartToCursor, Cmd::trimEndToCursor, Cmd::trimToSelection });
+            sub (m, "Cursor and Selection", { Cmd::trackAbove, Cmd::trackBelow, Cmd::extendLeft, Cmd::extendRight, Cmd::extendUp, Cmd::extendDown });
             sub (m, "Nudge", { Cmd::nudgeLeft, Cmd::nudgeRight, Cmd::nudgeByGrid, Cmd::nudgeBySample, Cmd::nudgeBy1ms,
                                Cmd::nudgeBy10ms, Cmd::nudgeBy100ms, Cmd::nudgeByFrame, Cmd::nudgeByBar });
             add (m, { Cmd::insertSilence, Cmd::deleteTime, Cmd::spotClip }); m.addSeparator();
@@ -8345,8 +8410,9 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
             add (m, { Cmd::armSelected });
             break;
         case 6:   // Transport
-            add (m, { Cmd::playStop, Cmd::continuePlay, Cmd::stopOnly }); m.addSeparator();
-            add (m, { Cmd::loopSelection, Cmd::selectLoopContents, Cmd::setLoopStart, Cmd::setLoopEnd }); m.addSeparator();
+            add (m, { Cmd::playStop, Cmd::continuePlay, Cmd::playSelection, Cmd::stopOnly }); m.addSeparator();
+            add (m, { Cmd::loopOnOff, Cmd::loopSelection, Cmd::selectLoopContents, Cmd::setLoopStart, Cmd::setLoopEnd });
+            sub (m, "Loop Length", { Cmd::loopLonger, Cmd::loopShorter, Cmd::loopDouble, Cmd::loopHalve }); m.addSeparator();
             sub (m, "Go To", { Cmd::insertMarkerToStart, Cmd::insertMarkerToEnd, Cmd::insertMarkerToPlayhead, Cmd::prevMarker, Cmd::nextMarker, Cmd::prevTransient, Cmd::nextTransient });
             sub (m, "Shuttle", { Cmd::shuttleBack4, Cmd::shuttleBack1, Cmd::shuttleBackQuarter, Cmd::shuttleStop, Cmd::shuttleFwdQuarter, Cmd::shuttleFwd1, Cmd::shuttleFwd4, Cmd::backAndPlay });
             add (m, { Cmd::playFromStart });
@@ -8368,7 +8434,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 for (auto* mk : markers)
                 {
                     const auto t = mk->getPosition().getStart();
-                    m.addItem (mk->getName() + "    " + (view ? view->format (t) : juce::String()), [this, t] { setInsertMarker (t); if (edit) edit->getTransport().setPosition (t); });
+                    m.addItem (mk->getName() + "    " + (view ? view->format (t) : juce::String()), [this, t] { locateLive (t); });
                 }
             }
             break;
@@ -8439,7 +8505,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
                 m.addSubMenu ("Text Size", sizes);
                 m.addSeparator();
             }
-            add (m, { Cmd::contentBrowser, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::pluginList });
+            add (m, { Cmd::contentBrowser, Cmd::referenceStrip, Cmd::referenceAB, Cmd::trackList, Cmd::groupsWindow, Cmd::clipListWindow, Cmd::meterBridge, Cmd::loudnessWindow, Cmd::liveLoudness, Cmd::videoWindow, Cmd::markerList, Cmd::cdWindow, Cmd::takeLog, Cmd::sessionNotes, Cmd::pluginList });
             m.addSubMenu ("Video Tracks", videoTracksMenu());
             add (m, { Cmd::immersiveMonitorSection });
             break;
@@ -8499,6 +8565,8 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 #include "MainLlm.inc"
 #include "MainWindowConfigs.inc"
 #include "MainDesk.inc"
+#include "MainNotes.inc"
+#include "MainArrows.inc"
 #include "MainImmersive.inc"
 #include "MainImmersiveAmbi.inc"
 #include "MainChains.inc"

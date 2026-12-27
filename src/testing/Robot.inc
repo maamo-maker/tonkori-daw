@@ -214,6 +214,8 @@ public:
         if (opt.mode == "ownprocess") buildOwnProcessScript();
         if (opt.mode == "midi") buildMidiScript();
         if (opt.mode == "speed") buildSpeedScript();
+        if (opt.mode == "feel") buildFeelScript();               // RobotFeel.inc: dragging on the grid and free of it, the whole clip shown as it goes
+        if (opt.mode == "transport") buildTransportScript();     // RobotTransport.inc: where Play and Record start, one ruler, nothing ends a take
         if (opt.mode == "tools") buildToolsScript();     // RobotTools.inc: no click when switching tools
         if (opt.mode == "manual") buildManualScript();
         started = now();
@@ -249,7 +251,7 @@ private:
     bool scripted() const
     {
         return opt.mode == "filemenu" || opt.mode == "menus" || opt.mode == "shots" || opt.mode == "assistant" || opt.mode == "templates"
-            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm" || opt.mode == "tools";
+            || opt.mode == "drop" || opt.mode == "ownprocess" || opt.mode == "midi" || opt.mode == "speed" || opt.mode == "manual" || opt.mode == "llm" || opt.mode == "tools" || opt.mode == "transport" || opt.mode == "feel";
     }
 
     void log (const juce::String& s)
@@ -2637,6 +2639,25 @@ private:
                    if (! text.contains (name)) return "the saved file has no " + juce::String (name);
                return juce::String();
            }, 2000);
+        // every click, scroll step and zoom step had all twelve menus made again, and each asked the session its file in a way
+        // that could wait a second for a thread to end (found 27 Dec, sampling a drag)
+        auto made = std::make_shared<int> (0);
+        S ("The view changed a hundred times in two seconds: the menus are made again once it is quiet, not each time; nothing waits", [this, made]
+           {
+               const int before = mc.menusMade;
+               double longest = 0.0;
+               for (int i = 0; i < 100; ++i)
+               {
+                   mc.view->pixelsPerSecond *= i % 2 == 0 ? 1.01 : 1.0 / 1.01;
+                   mc.view->changed();
+                   const double t0 = juce::Time::getMillisecondCounterHiRes();
+                   juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                   longest = juce::jmax (longest, juce::Time::getMillisecondCounterHiRes() - t0);
+               }
+               *made = mc.menusMade - before;
+               report.add ("        the menus were made " + juce::String (*made) + " times; the longest turn of the message loop " + juce::String (longest, 0) + " ms");
+           },
+           [made] { return *made <= 24 ? juce::String() : "the menus were made " + juce::String (*made) + " times"; }, 600);
         SP ("New Session for the benchmark (the stress session closed: one big session in memory at a time)",
             [this] { answer (sessions().getChildFile ("Benchmark Robot")); invoke (Cmd::newSet); },
             [this] { return current().getFileName().startsWith ("Benchmark Robot") ? juce::String() : "the session open is " + current().getFileName(); },
@@ -3637,6 +3658,7 @@ private:
         return tonkori::ui::choose (*m, parts);
     }
 
+    juce::String panelPresses;
     juce::String trackIdOf (juce::Component* c) { return c->getProperties()["track"].toString(); }
 
     juce::String editOrder()
@@ -3684,7 +3706,7 @@ private:
         const auto from = canvas->getLocalPoint (nullptr, screen.getCentre()).toFloat();
         const float dx = (float) ((seconds - x->getPosition().getStart().inSeconds()) * mc.view->pixelsPerSecond);
         pointer (*canvas, from, { from.translated (dx * 0.25f, 0.0f), from.translated (dx * 0.75f, 0.0f), from.translated (dx, 0.0f) },
-                 command ? juce::ModifierKeys (juce::ModifierKeys::commandModifier) : juce::ModifierKeys());
+                 command ? juce::ModifierKeys (juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier) : juce::ModifierKeys());
         return true;
     }
 
@@ -3727,7 +3749,7 @@ private:
                return clipsOnDropTrack (0) == 2 && x != nullptr && std::abs (x->getPosition().getStart().inSeconds() - 10.0) < 1.0e-3
                         ? juce::String() : juce::String ("clips ") + juce::String (clipsOnDropTrack (0));
            }, 500);
-        S ("Overwrite on drop: Command at the release layers X onto a take lane instead", [this] { dragXTo (2.0, true); },
+        S ("Overwrite on drop: Shift and Command at the release layer X onto a take lane instead", [this] { dragXTo (2.0, true); },
            [this]
            {
                return clipsOnDropTrack (0) == 1 && clipsOnDropTrack (1) == 1 ? juce::String()
@@ -3763,7 +3785,8 @@ private:
 
         // stopped (the case that didn't start where it was clicked): a click, then Play, starts there; with the
         // loop on as well; a click past the loop's end starts at the loop's start
-        auto clickEmptyAt = [this] (double sec)
+        // (part: how far down the track. On a clip its upper part puts the cursor at the click; its lower part chooses the clip)
+        auto clickEmptyAt = [this] (double sec, float part = 0.5f)
         {
             auto canvases = allById ("arrange.canvas");
             auto* t = dropTrack();
@@ -3771,7 +3794,8 @@ private:
             juce::Component* h = nullptr;
             for (auto* c : allById ("arrange.header")) if (trackIdOf (c) == t->itemID.toString()) h = c;
             if (h == nullptr) return;
-            const float y = (float) canvases.getFirst()->getLocalPoint (nullptr, h->getScreenBounds().getCentre()).y;
+            const auto row = h->getScreenBounds();
+            const float y = (float) canvases.getFirst()->getLocalPoint (nullptr, juce::Point<int> (row.getCentreX(), row.getY() + juce::roundToInt ((float) row.getHeight() * part))).y;
             pointer (*canvases.getFirst(), { mc.view->timeToX (te::TimePosition::fromSeconds (sec)), y });
         };
         // Where Play started, judged two ways, so neither a late check nor a slow start fails a right start:
@@ -3804,14 +3828,23 @@ private:
                juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (7.95, 9.2); }, 700);
-        S ("Stopped: a click on a clip, then Play, plays from there", [this, clickEmptyAt]
+        S ("Stopped: a click in a clip's upper half, then Play, plays from there", [this, clickEmptyAt]
            {
                if (edit()) edit()->getTransport().stop (false, false);
                mc.view->timeSelection.reset();
-               clickEmptyAt (3.0);                                        // inside the clip A (0 to 6 s)
+               clickEmptyAt (3.0, 0.3f);                                  // inside the clip A (0 to 6 s)
                juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (2.95, 4.2); }, 700);
+        // (the owner's rule of 23 Dec: a clip chosen by a click on its body plays from its own start, wherever it was clicked)
+        S ("Stopped: a click on a clip's lower half chooses it; Play starts at the clip's own start", [this, clickEmptyAt]
+           {
+               if (edit()) edit()->getTransport().stop (false, false);
+               mc.view->timeSelection.reset();
+               clickEmptyAt (3.0, 0.8f);
+               juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
+           },
+           [playedFrom] { return playedFrom (0.0, 1.2); }, 700);
         S ("Stopped, pre-roll on: a click, then Play, starts the pre-roll's length before the click", [this, clickEmptyAt]
            {
                if (edit()) edit()->getTransport().stop (false, false);
@@ -3830,21 +3863,21 @@ private:
            {
                if (edit()) { auto& t = edit()->getTransport(); t.stop (false, false); t.setLoopRange ({ te::TimePosition::fromSeconds (10.0), te::TimePosition::fromSeconds (14.0) }); t.looping = true; }
                mc.view->timeSelection.reset();
-               clickEmptyAt (11.5);
+               clickEmptyAt (11.5, 0.3f);                                 // (upper half: a clip can lie there)
                juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
            [playedFrom] { return playedFrom (11.45, 12.7); }, 700);
-        S ("Stopped, loop on: a click past the loop's end, then Play, plays from the loop's start", [this, clickEmptyAt]
+        S ("Stopped, loop on: a click past the loop's end, then Play, plays from there (the loop shapes the pass, it does not move the start)", [this, clickEmptyAt]
            {
                if (edit()) edit()->getTransport().stop (false, false);
                mc.view->timeSelection.reset();
                clickEmptyAt (15.0);
                juce::Timer::callAfterDelay (150, [this] { invoke (Cmd::playStop); clickPlayAt = juce::Time::getMillisecondCounterHiRes(); clickPlayPos = pos(); });
            },
-           [this, playedFrom] { auto r = playedFrom (9.95, 11.2); if (edit()) edit()->getTransport().looping = false; return r; }, 700);
+           [this, playedFrom] { auto r = playedFrom (14.95, 16.2); if (edit()) edit()->getTransport().looping = false; return r; }, 700);
 
-        // Play starts at the loop's start while a loop is on, whatever is selected (1.4)
-        S ("Loop on: Play starts at the loop's start, not the selection or the insert marker", [this]
+        // Play starts at the selection with a loop on too (it was the loop's start, Build 36's 1.4, until the owner's rule of 23 Dec)
+        S ("Loop on: Play starts at the time selection, not at the loop's start or the insert marker", [this]
            {
                auto& tr = edit()->getTransport();
                if (tr.isPlaying()) tr.stop (false, false);
@@ -3854,7 +3887,7 @@ private:
                mc.view->timeSelection = te::TimeRange (te::TimePosition::fromSeconds (1.0), te::TimePosition::fromSeconds (3.0));
                invoke (Cmd::playStop);
            },
-           [this] { const auto p = pos(); return isPlaying() && p >= 4.0 && p < 6.0 ? juce::String() : "at " + juce::String (p, 2) + (isPlaying() ? "" : ", stopped"); }, 500);
+           [this] { const auto p = pos(); return isPlaying() && p >= 1.0 && p < 2.6 ? juce::String() : "at " + juce::String (p, 2) + (isPlaying() ? "" : ", stopped"); }, 500);
         S ("Loop off: Play starts at the insert marker again", [this]
            {
                auto& tr = edit()->getTransport();
@@ -5449,6 +5482,24 @@ private:
                return juce::String();
            }, 1500);
         // build 49: the editor, as Live's clip view
+        S ("The MIDI editor's panel: Transform, Generate and Notes pressed in turn, ten times round, each page there and the right one lit", [this]
+           {
+               panelPresses.clear();
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) { panelPresses = "no editor"; return; }
+               auto& panel = e->getPanel();
+               // as a hand does it: a press and a release on the button (it ended the app, 27 Dec: the owner's report)
+               for (int round = 0; round < 10; ++round)
+                   for (auto [name, page] : std::vector<std::pair<const char*, int>> { { "Transform", 1 }, { "Generate", 2 }, { "Notes", 0 } })
+                   {
+                       juce::Button* b = nullptr;
+                       for (auto* c : panel.getChildren()) if (auto* x = dynamic_cast<juce::Button*> (c)) if (x->getButtonText() == name) b = x;
+                       if (b == nullptr) { panelPresses = juce::String ("no ") + name + " button"; return; }
+                       pointer (*b, b->getLocalBounds().getCentre().toFloat());
+                       if (panel.getTab() != page || ! b->getToggleState()) { panelPresses = juce::String (name) + " pressed, and the page is " + juce::String (panel.getTab()); return; }
+                   }
+           },
+           [this] { return panelPresses; }, 500);
         S ("The editor opens docked under the arrangement, the clip's length across and its notes in view", [] {},
            [this]
            {
@@ -6099,6 +6150,8 @@ private:
     #include "RobotStability.inc"
     #include "RobotFadersKeep.inc"
     #include "RobotTools.inc"
+    #include "RobotTransport.inc"
+    #include "RobotFeel.inc"
     #include "RobotImmersiveStems.inc"
 
     // build 49: the menus a right-click opens, on every surface, and an item chosen from each as a person would

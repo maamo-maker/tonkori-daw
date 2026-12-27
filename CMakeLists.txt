@@ -384,7 +384,13 @@ endif()
 tonkori_configure(TonkoriDAW)
 target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts TonkoriSplash TonkoriMics)
 target_include_directories(TonkoriDAW PRIVATE src/vendor/tracktion_examples)
-target_compile_definitions(TonkoriDAW PRIVATE JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
+# a Mac's window paints each area that changed by itself (JUCE's Metal layer), not one rectangle around them all: on the build
+# Mac a clip dragged over forty tracks went from 29..46 frames a second to 59..84 (OFF is as it was)
+option(TONKORI_SEPARATE_PAINTS "Each changed area of a window painted by itself (macOS)" ON)
+if(TONKORI_SEPARATE_PAINTS)
+    target_compile_definitions(TonkoriDAW PRIVATE JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS=1)
+endif()
+target_compile_definitions(TonkoriDAW PRIVATE TONKORI_APP=1 JUCE_PLUGINHOST_AU=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_ARA=1 TRACKTION_ENABLE_ARA=1
     TONKORI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")   # the test robot reads fixtures from the source tree
 target_include_directories(TonkoriDAW PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/libs/ara_sdk

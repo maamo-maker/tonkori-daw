@@ -14,15 +14,24 @@ namespace editingclicktest
     /** Plays the session as a sound card would, on its own thread, and keeps what came out. */
     struct Card : juce::Thread
     {
-        Card (te::HostedAudioDeviceInterface& h) : Thread ("test sound card"), hosted (h), out (48000 * 90) { startThread (Priority::highest); }
+        Card (te::HostedAudioDeviceInterface& h) : Thread ("test sound card"), hosted (h), out (48000 * 90)
+        {
+            // as a sound card's own thread is: the system keeps its time for it. (An ordinary thread's short sleeps can be
+            // drawn out by the system, on the Mac by more than 45 ms, as soon as nothing plays)
+            if (! startRealtimeThread (RealtimeOptions().withApproximateAudioProcessingTime (block, rate))) startThread (Priority::highest);
+        }
         ~Card() override { stopThread (2000); }
         void run() override
         {
             juce::AudioBuffer<float> buf (2, block);
             juce::MidiBuffer midi;
             double next = juce::Time::getMillisecondCounterHiRes();
+            last = next;
             while (! threadShouldExit())
             {
+                const double began = juce::Time::getMillisecondCounterHiRes();
+                if (began - last.load() > gap.load()) gap.store (began - last.load());
+                last.store (began);
                 buf.clear();
                 hosted.processBlock (buf, midi);
                 int k = written.load();
@@ -37,6 +46,8 @@ namespace editingclicktest
         te::HostedAudioDeviceInterface& hosted;
         std::vector<float> out;
         std::atomic<int> written { 0 };
+        std::atomic<double> gap { 0.0 }, last { 0.0 };        // the longest wait between two of its blocks since this was last cleared, in ms; when the last one began
+        double longestWait() const { return std::max (gap.load(), juce::Time::getMillisecondCounterHiRes() - last.load()); }        // (the one it is in counted)
     };
 
     /** The largest step out of the tone between two samples of what was kept. */
@@ -101,8 +112,23 @@ namespace editingclicktest
                 return worstStep (card.out, from, card.written.load());
             };
 
+            // first the sound with nothing done to it, which has to be steady before anything is judged by it. A read that the
+            // disk answers late leaves a hole of silence (run 474's second try: one, half a second after Play, in the first
+            // passage of all): it is told, and the passage is heard again. The edits below get no second chance: a hole after
+            // an edit is the very fault this is about.
             play (5.0);
-            const double nothing = during ([] {});
+            double nothing = 0.0;
+            juce::String unsteady;
+            for (int attempt = 0; attempt < 5; ++attempt)
+            {
+                const int from = card.written.load();
+                nothing = during ([] {});
+                if (nothing < limit) break;
+                int longest = 0, run = 0, at = 0;
+                for (int i = from; i < card.written.load(); ++i) { run = card.out[(size_t) i] == 0.0f ? run + 1 : 0; if (run > longest) { longest = run; at = i - run + 1 - from; } }
+                unsteady << "; not steady at first: " << db (nothing) << ", a hole of " << longest << " samples, " << at << " into the passage, the card's longest wait " << juce::String (card.longestWait(), 1) << " ms";
+                card.gap = 0.0;
+            }
 
             // edits to the clip that is heard, far from the playhead
             double edits = 0.0; int clicked = 0, trimmed = 0;
@@ -115,7 +141,7 @@ namespace editingclicktest
             }
             check (nothing < limit && edits < limit && trimmed == 8,
                    "No click: " + kind + " trimmed and faded at its end while it is heard: the sound carries on (16 edits, " + juce::String (clicked)
-                       + " clicked, the largest step " + db (edits) + "; nothing done " + db (nothing) + ")");
+                       + " clicked, the largest step " + db (edits) + "; nothing done " + db (nothing) + unsteady + ")");
 
             // jumps: inside the clip, out of it, and back
             double jumps = 0.0;
@@ -143,16 +169,24 @@ namespace editingclicktest
             }
 
             // stop, and play from the middle
-            double stops = 0.0, plays = 0.0;
+            // (a stop waits 60 ms at most for the block that fades out: a card that has stalled for as long has dropped out
+            // already, so a stop during such a stall says nothing and is done again. Run 456: the build Mac stood still)
+            double stops = 0.0, plays = 0.0, waited = 0.0;
+            int stalled = 0;
             for (int i = 0; i < 4; ++i)
             {
-                stops = std::max (stops, during ([&] { transport.stop (false, false); transport.setPosition (te::TimePosition::fromSeconds (i % 2 == 0 ? 70.0 : 3.0)); }));
+                card.gap = 0.0;
+                double wait = 0.0;                    // while the stop waited for its last block; what the card does afterwards is silence
+                const double stop = during ([&] { transport.stop (false, false); wait = card.longestWait(); transport.setPosition (te::TimePosition::fromSeconds (i % 2 == 0 ? 70.0 : 3.0)); });
                 const bool stopped = ! transport.isPlaying();
+                if (wait > 45.0 && stalled < 12) { ++stalled; --i; play (9.0); continue; }
+                waited = std::max (waited, wait);
+                stops = std::max (stops, stop);
                 plays = std::max (plays, during ([&] { transport.setPosition (te::TimePosition::fromSeconds (9.731 + i)); transport.play (false); }));
                 if (! stopped) stops = 1.0;
             }
             check (stops < limit && plays < limit, "No click: Stop, with the playhead sent back as the app does, and Play from the middle of " + kind
-                       + " (stop " + db (stops) + ", play " + db (plays) + ")");
+                       + " (stop " + db (stops) + ", its last block at most " + juce::String (waited, 1) + " ms after the one before; play " + db (plays) + (stalled > 0 ? "; " + juce::String (stalled) + " done again, the card having stalled" : juce::String()) + ")");
 
             // audio that is late: the file let go of while it plays; a gap no code can fill, but it must come back faded in
             const double late = during ([&] { engine.getAudioFileManager().releaseFile (te::AudioFile (engine, file)); });

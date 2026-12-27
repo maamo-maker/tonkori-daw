@@ -20,13 +20,16 @@ namespace te = tracktion;
 
 namespace tonkori::notevar
 {
-    inline const juce::Identifier chanceProp ("tkChance"), velRangeProp ("tkVelDev"), groupProp ("tkChanceGroup"),
+    inline const juce::Identifier chanceProp ("tkChance"), velRangeProp ("tkVelDev"), groupProp ("tkChanceGroup"), groupAllProp ("tkChanceGroupAll"),
                                   variantsProp ("tkNoteVariants");
     constexpr int variations = 64;
 
     inline double chanceOf (const te::MidiNote& n)    { return juce::jlimit (0.0, 1.0, (double) n.state.getProperty (chanceProp, 1.0)); }
     inline int velRangeOf (const te::MidiNote& n)     { return juce::jlimit (-127, 127, (int) n.state.getProperty (velRangeProp, 0)); }
     inline int groupOf (const te::MidiNote& n)        { return (int) n.state.getProperty (groupProp, 0); }
+
+    /** Its group plays all of its notes or none, by the group's chance (else one of them, by theirs). */
+    inline bool groupPlaysAll (const te::MidiNote& n) { return groupOf (n) > 0 && (bool) n.state.getProperty (groupAllProp, false); }
 
     inline bool varies (const te::MidiNote& n)        { return chanceOf (n) < 1.0 || velRangeOf (n) != 0 || groupOf (n) > 0; }
     inline bool varies (const te::MidiList& l)
@@ -58,10 +61,12 @@ namespace tonkori::notevar
         else n.state.setProperty (velRangeProp, range, um);
     }
 
-    inline void setGroup (te::MidiNote& n, int group, juce::UndoManager* um)
+    inline void setGroup (te::MidiNote& n, int group, juce::UndoManager* um, bool all = false)
     {
         if (group <= 0) n.state.removeProperty (groupProp, um);
         else n.state.setProperty (groupProp, group, um);
+        if (group > 0 && all) n.state.setProperty (groupAllProp, true, um);
+        else n.state.removeProperty (groupAllProp, um);
     }
 
     inline int nextGroup (const te::MidiList& l)
@@ -79,12 +84,19 @@ namespace tonkori::notevar
     inline juce::MidiMessageSequence rolled (const te::MidiList& list, te::MidiClip& clip, te::MidiList::TimeBase tb, bool mpe, juce::Random& rng)
     {
         te::MidiList copy (list.state.createCopy(), nullptr);
-        // groups first: one winner each, weighted by chance
-        std::map<int, std::vector<te::MidiNote*>> groups;
-        for (auto* n : copy.getNotes()) if (groupOf (*n) > 0) groups[groupOf (*n)].push_back (n);
+        // groups first: one winner each, weighted by chance; in a clip that repeats, each time round has its own roll
+        std::map<std::pair<int, int>, std::vector<te::MidiNote*>> groups;
+        const double each = clip.isLooping() && &list != &clip.getSequence() ? clip.getLoopLengthBeats().inBeats() : 0.0;       // (the notes as written are one round)
+        for (auto* n : copy.getNotes()) if (groupOf (*n) > 0) groups[{ groupOf (*n), each > 0.0 ? (int) std::floor (n->getStartBeat().inBeats() / each + 1.0e-6) : 0 }].push_back (n);
         std::set<te::MidiNote*> drop;
         for (auto& [id, members] : groups)
         {
+            if (groupPlaysAll (*members.front()))
+            {
+                // all of them or none, by the chance the first of them has (the group's: setting it sets them all)
+                if (rng.nextDouble() >= chanceOf (*members.front())) for (auto* n : members) drop.insert (n);
+                continue;
+            }
             double total = 0;
             for (auto* n : members) total += chanceOf (*n);
             te::MidiNote* winner = nullptr;

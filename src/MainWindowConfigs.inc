@@ -11,7 +11,7 @@ namespace
         static const std::vector<ConfigWindow> w {
             { "Clip List", Cmd::clipListWindow }, { "Track List", Cmd::trackList }, { "Groups", Cmd::groupsWindow },
             { "Content Browser", Cmd::contentBrowser }, { "Reference Strip", Cmd::referenceStrip }, { "Loudness", Cmd::loudnessWindow },
-            { "Meter Bridge", Cmd::meterBridge }, { "Markers", Cmd::markerList }, { "Take Log", Cmd::takeLog }, { "Recorders", Cmd::showRecorders },
+            { "Meter Bridge", Cmd::meterBridge }, { "Markers", Cmd::markerList }, { "Take Log", Cmd::takeLog }, { "Session Notes", Cmd::sessionNotes }, { "Recorders", Cmd::showRecorders },
             { "Transcript", Cmd::transcriptWindow }, { "MIDI Learn", Cmd::midiLearnWindow }, { "MIDI Clock Out", Cmd::midiClockOut },
             { "CD / DDP", Cmd::cdWindow }, { "Power", Cmd::powerWindow }, { "Assistant", Cmd::assistantWindow },
         };

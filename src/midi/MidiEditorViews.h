@@ -114,7 +114,7 @@ namespace tonkori::midiedit
         {
             s.begin ("Fill row");
             for (auto* n : rowNotes (pitch)) s.seq().removeNote (*n, s.um());
-            const auto cb = s.clipBeats();
+            const auto cb = s.heardBeats();
             int k = 0;
             for (double b = cb.getStart(); b < cb.getEnd() - 1e-6; b += step, ++k)
                 if (pattern.empty() || pattern[(size_t) (k % (int) pattern.size())])
@@ -129,78 +129,103 @@ namespace tonkori::midiedit
     public:
         explicit DrumGrid (EditorState& st) : s (st)
         {
+            setOpaque (true);
             setWantsKeyboardFocus (true);
             setTooltip ("Click a step to add or remove a hit. Drag a hit up or down for its velocity. Drag across steps to paint. Shift-click selects.");
         }
         std::function<void (const juce::MouseEvent&)> onContextMenu;
         int scrollRows = 0;
 
+        /** Redraws the hits that changed. (A pitch gained or lost changes the rows: then everything.) */
+        void refresh()
+        {
+            const auto changes = shown.update (s);
+            const Hits hits (s, scrollRows);
+            if (differs (shownRows, hits.rows)) { repaint(); return; }
+            juce::Rectangle<int> all;
+            for (auto& l : changes)
+            {
+                const auto r = hits.rect (l.start, l.pitch).expanded (3.0f).getSmallestIntegerContainer();
+                if (changes.size() <= 64) repaint (r); else all = all.isEmpty() ? r : all.getUnion (r);
+            }
+            if (! all.isEmpty()) repaint (all);
+        }
+        void refreshAll() { shown.update (s); shownRows = drumRows (s); repaint(); }
+
         void paint (juce::Graphics& g) override
         {
             Geometry geo { s };
-            const auto rows = drumRows (s);
+            const Hits hits (s, scrollRows);
+            const auto& rows = hits.rows;
+            const auto near = g.getClipBounds().toFloat().expanded (3.0f);
             g.fillAll (colours::lane);
             for (int i = scrollRows; i < (int) rows.size(); ++i)
             {
                 const float y = (float) (i - scrollRows) * drumRowH;
+                if (y > near.getBottom()) break;
                 g.setColour (i % 2 ? colours::lane : colours::laneAlt);
                 g.fillRect (0.0f, y, (float) getWidth(), drumRowH);
             }
-            const auto cb = s.clipBeats();
+            const auto cb = s.heardBeats();
             g.setColour (juce::Colours::black.withAlpha (colours::lightTheme ? 0.08f : 0.25f));
             g.fillRect (juce::Rectangle<float> (0, 0, juce::jmax (0.0f, geo.xOf (cb.getStart())), (float) getHeight()));
             g.fillRect (juce::Rectangle<float> (geo.xOf (cb.getEnd()), 0, (float) getWidth(), (float) getHeight()));
             const double grid = s.grid(), bar = s.barBeats();
-            for (double b = std::floor (geo.beatAt (0) / grid) * grid; b <= geo.beatAt ((float) getWidth()); b += grid)
+            for (auto k = (juce::int64) std::floor (geo.beatAt (near.getX()) / grid), end = (juce::int64) std::ceil (geo.beatAt (near.getRight()) / grid); k <= end; ++k)
             {
+                const double b = (double) k * grid;
                 const bool isBar = std::abs (std::fmod (b + 1e-9, bar)) < 1e-6, isBeat = std::abs (std::fmod (b + 1e-9, 1.0)) < 1e-6;
                 g.setColour (isBar ? colours::lineStrong : isBeat ? colours::line : colours::line.withAlpha (0.4f));
                 g.drawVerticalLine ((int) geo.xOf (b), 0.0f, (float) getHeight());
             }
             if (relief::on()) relief::cast (g, getLocalBounds().toFloat(), relief::From::left, 8.0f, 0.75f);
             const auto base = clipColour (s);
+            std::vector<te::MidiNote*> there;
             for (auto* n : s.seq().getNotes())
             {
-                const auto r = hitRect (n, rows);
-                if (r.isEmpty()) continue;
-                const auto c = noteFill (*n, base, s.isSelected (n));
-                if (relief::on())
-                {
-                    // a hit is a plate on the floor; its velocity is how much of it is lit
-                    look::note (g, r, c.withAlpha (0.45f + 0.55f * (float) n->getVelocity() / 127.0f), s.isSelected (n), 3.0f);
-                    continue;
-                }
-                g.setColour (c.withAlpha (0.35f + 0.65f * (float) n->getVelocity() / 127.0f));
-                g.fillRoundedRectangle (r, 3.0f);
-                g.setColour (s.isSelected (n) ? colours::text : c.brighter (0.3f));
-                g.drawRoundedRectangle (r, 3.0f, 1.0f);
+                const auto r = hits.rect (*n);
+                if (r.getX() > near.getRight()) break;                  // (they are in order of their starts)
+                if (! r.isEmpty() && r.intersects (near) && g.clipRegionIntersects (r.expanded (3.0f).getSmallestIntegerContainer())) there.push_back (n);
             }
+            std::sort (there.begin(), there.end(), drawnBefore);
+            plates.begin (g);
+            // a hit is a plate on the floor; its velocity is how much of it is lit
+            auto fill = [&] (te::MidiNote& n)
+            {
+                return noteFill (n, base, s.isSelected (&n)).withAlpha (relief::on() ? 0.45f + 0.55f * (float) n.getVelocity() / 127.0f : 0.35f + 0.65f * (float) n.getVelocity() / 127.0f);
+            };
+            for (auto* n : there) plates.add (hits.rect (*n), fill (*n), s.isSelected (n));
+            plates.end (g);
             look::playhead (g, geo.xOf (s.playheadEditBeat()), (float) getHeight());
         }
 
-        void mouseDown (const juce::MouseEvent& e) override
+        void mouseDown (const juce::MouseEvent& e) override { press (e); showNow(); }
+
+        void press (const juce::MouseEvent& e)
         {
             grabKeyboardFocus();
             if (e.mods.isPopupMenu()) { if (onContextMenu) onContextMenu (e); return; }
             const auto rows = drumRows (s);
-            hit = noteAt (e.position, rows);
+            hit = noteAt (e.position);
             hitRemovals = s.removals;
             painting = false; velocityDrag = false;
-            if (e.mods.isShiftDown() && hit) { if (s.isSelected (hit)) s.selected.erase (hit); else s.selected.insert (hit); s.changed(); hit = nullptr; return; }
+            if (e.mods.isShiftDown() && hit) { if (s.isSelected (hit)) s.selected.erase (hit); else s.selected.insert (hit); s.notesChanged(); hit = nullptr; return; }
             if (hit) { startVel = hit->getVelocity(); s.begin ("Drum hit"); return; }
             s.begin ("Add hits");
             painting = true;
             paintCell (e.position, rows);
         }
 
-        void mouseDrag (const juce::MouseEvent& e) override
+        void mouseDrag (const juce::MouseEvent& e) override { dragTo (e); showNow(); }
+
+        void dragTo (const juce::MouseEvent& e)
         {
             const auto rows = drumRows (s);
             if (hit != nullptr && hitRemovals != s.removals) hit = nullptr;      // removed under the pointer (an undo): let go
             if (hit)
             {
                 if (std::abs (e.getDistanceFromDragStartY()) > 3) velocityDrag = true;
-                if (velocityDrag) hit->setVelocity (juce::jlimit (1, 127, startVel - e.getDistanceFromDragStartY()), s.um());
+                if (velocityDrag) { s.dragStep(); hit->setVelocity (juce::jlimit (1, 127, startVel - e.getDistanceFromDragStartY()), s.um()); }
                 return;
             }
             if (painting) paintCell (e.position, rows);
@@ -211,6 +236,8 @@ namespace tonkori::midiedit
             if (hit != nullptr && hitRemovals != s.removals) hit = nullptr;
             if (hit && ! velocityDrag) s.seq().removeNote (*hit, s.um());
             hit = nullptr;
+            s.dragEnd();
+            showNow();
         }
 
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
@@ -222,15 +249,19 @@ namespace tonkori::midiedit
                 s.viewStart = anchor - e.position.x / s.pxPerBeat;
             }
             else if (e.mods.isShiftDown() || std::abs (w.deltaX) > std::abs (w.deltaY))
-                s.viewStart -= (w.deltaX != 0 ? w.deltaX : w.deltaY) * getWidth() / s.pxPerBeat * 0.5;
+                s.viewStart -= ui::wheelPixels (w.deltaX != 0 ? w.deltaX : w.deltaY, w, getWidth() * 0.5) / s.pxPerBeat;
             else
             {
-                scrollRows = juce::jlimit (0, juce::jmax (0, (int) drumRows (s).size() - 4), scrollRows - (int) std::lround (w.deltaY * 8));
+                const int by = wheelRows.take (ui::wheelPixels (w.deltaY, w, 8.0 * drumRowH) / drumRowH);
+                if (by == 0) return;                          // (less than a row: it waits for the next step)
+                scrollRows = juce::jlimit (0, juce::jmax (0, (int) drumRows (s).size() - 4), scrollRows - by);
                 if (onScroll) onScroll (scrollRows);
             }
             s.changed();
+            showNow();
         }
         std::function<void (int)> onScroll;
+        ui::WheelSteps wheelRows;
 
     private:
         EditorState& s;
@@ -239,22 +270,43 @@ namespace tonkori::midiedit
         int startVel = 100;
         bool painting = false, velocityDrag = false;
 
-        juce::Rectangle<float> hitRect (te::MidiNote* n, const std::vector<int>& rows)
+        /** Where hits are drawn: the rows, and what every hit needs worked out once. */
+        struct Hits
         {
-            Geometry geo { s };
-            const auto it = std::find (rows.begin(), rows.end(), n->getNoteNumber());
-            if (it == rows.end()) return {};
-            const int i = (int) (it - rows.begin()) - scrollRows;
-            if (i < 0) return {};
-            const double b = s.editBeatOf (mt::start (n));
-            const float w = juce::jmax (6.0f, (float) (s.grid() * s.pxPerBeat) - 2.0f);
-            return { geo.xOf (b) + 1.0f, (float) i * drumRowH + 3.0f, w, drumRowH - 6.0f };
-        }
+            Hits (EditorState& st, int scroll) : s (st), rows (drumRows (st)), place (st), first (scroll), width (juce::jmax (6.0f, (float) (st.grid() * st.pxPerBeat) - 2.0f))
+            {
+                rowOf.fill (-1);
+                for (int i = 0; i < (int) rows.size(); ++i) if (rows[(size_t) i] >= 0 && rows[(size_t) i] < 128) rowOf[(size_t) rows[(size_t) i]] = i;
+            }
+            juce::Rectangle<float> rect (double start, int pitch) const
+            {
+                const int i = rowOf[(size_t) juce::jlimit (0, 127, pitch)];
+                if (i < first) return {};
+                return { place.x (start) + 1.0f, (float) (i - first) * drumRowH + 3.0f, width, drumRowH - 6.0f };
+            }
+            juce::Rectangle<float> rect (const te::MidiNote& n) const { return rect (n.getStartBeat().inBeats(), n.getNoteNumber()); }
 
-        te::MidiNote* noteAt (juce::Point<float> p, const std::vector<int>& rows)
+            EditorState& s;
+            std::vector<int> rows;
+            Place place;
+            int first;
+            float width;
+            std::array<int, 128> rowOf {};
+        };
+
+        void showNow() { refresh(); s.showNow(); }
+
+        Shown shown;
+        look::Plates plates { 3.0f };
+        std::vector<int> shownRows;
+
+        te::MidiNote* noteAt (juce::Point<float> p)
         {
-            for (auto* n : s.seq().getNotes()) if (hitRect (n, rows).expanded (1.0f).contains (p)) return n;
-            return nullptr;
+            const Hits hits (s, scrollRows);
+            te::MidiNote* top = nullptr;
+            for (auto* n : s.seq().getNotes())
+                if (hits.rect (*n).expanded (1.0f).contains (p) && (top == nullptr || drawnBefore (top, n))) top = n;
+            return top;
         }
 
         void paintCell (juce::Point<float> p, const std::vector<int>& rows)
@@ -265,6 +317,7 @@ namespace tonkori::midiedit
             const double b = std::floor (Geometry { s }.beatAt (p.x) / s.grid() + 1e-9) * s.grid();
             for (auto* n : s.seq().getNotes())
                 if (n->getNoteNumber() == pitch && std::abs (s.editBeatOf (mt::start (n)) - b) < s.grid() * 0.5) return;
+            s.dragStep();
             s.seq().addNote (pitch, te::BeatPosition::fromBeats (s.contentBeatOf (b)), te::BeatDuration::fromBeats (s.grid()), 100, 0, s.um());
             s.audition (pitch, 100, 120);
         }
@@ -439,11 +492,12 @@ namespace tonkori::midiedit
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override
         {
             if (e.mods.isCommandDown() || e.mods.isCtrlDown()) space = juce::jlimit (4.0f, 20.0f, space * std::exp (w.deltaY * 0.8f));
-            else scrollY = juce::jlimit (0, juce::jmax (0, totalHeight - getHeight()), scrollY - (int) (w.deltaY * 200));
+            else scrollY = juce::jlimit (0, juce::jmax (0, totalHeight - getHeight()), scrollY - wheelRows.take (ui::wheelPixels (w.deltaY, w, 200.0)));
             repaint();
         }
 
     private:
+        ui::WheelSteps wheelRows;
         EditorState& s;
         juce::Typeface::Ptr music;
         score::Layout L;
