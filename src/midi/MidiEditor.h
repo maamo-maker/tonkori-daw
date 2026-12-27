@@ -153,7 +153,7 @@ namespace tonkori::midiedit
             laneTwo.onContextMenu = [this] (const juce::MouseEvent&) { showLaneMenu (false); };
             chordStrip.onHide = [this] { showChordNames (false); };
             drums.onScroll = [this] (int r) { drumLabels.scrollRows = r; drumLabels.repaint(); };
-            for (auto* c : std::initializer_list<juce::Component*> { &ruler, &chordStrip, &keys, &grid, &lane, &shapeButton, &drumLabels, &drums, &score }) addChildComponent (c);
+            for (auto* c : std::initializer_list<juce::Component*> { &clipBars, &ruler, &chordStrip, &keys, &grid, &lane, &shapeButton, &drumLabels, &drums, &score }) addChildComponent (c);
             viewButtons[(int) state.view]->setToggleState (true, juce::dontSendNotification);
             layoutViews();
             setSize (1240, 680);
@@ -292,6 +292,7 @@ namespace tonkori::midiedit
         }
 
         ChordStrip& getChordStrip() { return chordStrip; }
+        ClipBars& getClipBars() { return clipBars; }
         Keyboard& getKeys()         { return keys; }
         Ruler& getRuler()           { return ruler; }
         NoteGrid& getGrid()         { return grid; }
@@ -311,7 +312,8 @@ namespace tonkori::midiedit
         void addClips (const std::vector<te::MidiClip*>& more)
         {
             for (auto* c : more)
-                if (c != nullptr && c != state.clip.get() && state.others.size() < 7) state.others.push_back (c);
+                if (c != nullptr) state.open (*c);
+            layoutViews();
             state.changed();
         }
 
@@ -379,6 +381,34 @@ namespace tonkori::midiedit
 
         /** Live 12's keys in its MIDI note editor, and a few from Logic and Cubase where Live has none. */
         bool keyPressed (const juce::KeyPress& k) override
+        {
+            // several clips open: what is done to notes is done in each clip that has some selected (or in all, when none is)
+            if (state.edited().size() > 1 && worksOnNotes (k))
+            {
+                const auto number = typed;
+                bool done = false;
+                state.inEach ([&] { typed = number; done = key (k) || done; });
+                return done;
+            }
+            return key (k);
+        }
+        /** Whether a key changes the selected notes, clip by clip (choosing, drawing, looking and copying go over them all). */
+        bool worksOnNotes (const juce::KeyPress& k) const
+        {
+            const auto mods = k.getModifiers();
+            const int code = k.getKeyCode();
+            const bool cmd = mods.isCommandDown(), shift = mods.isShiftDown(), opt = mods.isAltDown();
+            if (state.picked != EditorState::Held::none || state.stepInput) return false;
+            if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) return ! cmd && ! state.selected.empty();
+            if (code == juce::KeyPress::returnKey) return typed.isNotEmpty() || (cmd && ! shift && ! opt);
+            const bool upDown = code == juce::KeyPress::upKey || code == juce::KeyPress::downKey, across = code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey;
+            if (upDown) return ! (opt && ! cmd) && chopped.parts == 0 && (! state.selected.empty() || cmd);
+            if (across) return ! opt && ! state.selected.empty();
+            const auto chr = juce::CharacterFunctions::toUpperCase (cmd && code > 32 && code < 127 ? (juce::juce_wchar) code : k.getTextCharacter());
+            if (cmd) return (chr == 'E' && ! shift && ! opt && ! state.selected.empty()) || (chr == 'J' && ! shift) || (chr == 'U' && ! shift) || chr == 'G' || (chr == 'D' && ! shift && ! state.selected.empty());
+            return ! opt && (chr == 'Q' || chr == 'L' || chr == '0') && typed.isEmpty();
+        }
+        bool key (const juce::KeyPress& k)
         {
             namespace mt = tonkori::midi;
             auto sel = state.selection();
@@ -532,7 +562,7 @@ namespace tonkori::midiedit
                     case 'D': if (shift) { state.duplicateTime(); return true; }
                               return act ("Duplicate notes", [this] { duplicate(); });
                     case 'C': copy(); return true;
-                    case 'X': copy(); return act ("Cut notes", [this, sel] { for (auto* n : sel) state.seq().removeNote (*n, state.um()); });
+                    case 'X': copy(); return act ("Cut notes", [this] { for (auto* n : state.selectionAll()) state.removeNote (*n); });
                     case 'V': return act ("Paste notes", [this] { paste(); });
                     case 'Z': shift ? state.edit.getUndoManager().redo() : state.edit.getUndoManager().undo(); return true;
                     case 'J':
@@ -885,6 +915,7 @@ namespace tonkori::midiedit
         } divider { *this };
         static inline bool twoLanes = false;                 // kept for every editor this session, as the lanes' height is
         ChordStrip chordStrip;
+        ClipBars clipBars { state };
         ShapeButton shapeButton;
         DrumLabels drumLabels;
         DrumGrid drums;
@@ -1015,6 +1046,8 @@ namespace tonkori::midiedit
             score.setVisible (scoreView);
             foldButton.setButtonText (drumView ? "Used" : "Fold");
             if (scoreView) { score.setBounds (r); return; }
+            clipBars.setVisible (! state.others.empty() && ! scoreView);
+            if (clipBars.isVisible()) clipBars.setBounds (r.removeFromTop (clipBars.wantedHeight()).withTrimmedLeft (leftW));
             auto top = r.removeFromTop (rulerH);
             ruler.setBounds (top.withTrimmedLeft (leftW));
             previewButton.setBounds (top.withWidth (leftW).reduced (3, 2));
@@ -1039,7 +1072,7 @@ namespace tonkori::midiedit
         {
             const auto redraw = state.takeRedraw();
             auto show = [&] (auto& view) { if (view.isVisible()) { if (redraw.everything) view.refreshAll(); else view.refresh(); } };
-            show (ruler); show (chordStrip); show (keys); show (grid); show (drums);
+            show (clipBars); show (ruler); show (chordStrip); show (keys); show (grid); show (drums);
             for (auto* l : { &lane, &laneTwo }) if (l->isVisible()) { if (redraw.everything) l->refreshAll(); else l->refresh (redraw.controllers); }
             if (redraw.everything) { laneHead.repaint(); laneTwoHead.repaint(); }
             if (redraw.everything && shapeButton.isVisible()) shapeButton.repaint();
@@ -1114,31 +1147,34 @@ namespace tonkori::midiedit
         //==============================================================================
         void copy()
         {
-            auto sel = state.selection();
+            const auto sel = state.selectionAll();
             clipboard().clear();
             if (sel.empty()) return;
             double s0 = 1e12;
-            for (auto* n : sel) s0 = juce::jmin (s0, mt::start (n));
-            for (auto* n : sel) clipboard().push_back ({ n->getNoteNumber(), mt::start (n) - s0, mt::length (n), n->getVelocity(), n->state.createCopy() });
+            for (auto* n : sel) s0 = juce::jmin (s0, state.beatOf (*n));
+            for (auto* n : sel) clipboard().push_back ({ n->getNoteNumber(), state.beatOf (*n) - s0, mt::length (n), n->getVelocity(), n->state.createCopy() });
         }
 
         void paste()
         {
             if (clipboard().empty()) return;
             // at the cursor when it is inside the clip, else after the selection
-            double at = state.contentBeatOf (state.cursorBeat());
-            if (! state.heardBeats().contains (state.cursorBeat()))
-                at = mt::span (state.selection()).getEnd();
+            // (each note goes into the open clip that reaches where it falls, else into the one in front)
+            double at = state.cursorBeat();
+            if (const auto& here = state.clipAt (at); ! state.heardBeats().contains (at) && &here == state.clip.get())
+                at = state.editBeatOf (mt::span (state.selection()).getEnd());
             std::set<te::MidiNote*> made;
             for (auto& c : clipboard())
             {
                 te::MidiNote* n = nullptr;
+                auto& in = state.clipAt (at + c.start);
+                const auto place = te::BeatPosition::fromBeats (at + c.start - mt::contentStart (in));
                 if (c.note.isValid() && tonkori::mpe::hasExpression (te::MidiNote (c.note)))
-                    n = tonkori::mpe::copyNote (state.seq(), te::MidiNote (c.note), te::BeatPosition::fromBeats (at + c.start), state.um());
-                else n = state.seq().addNote (c.pitch, te::BeatPosition::fromBeats (at + c.start), te::BeatDuration::fromBeats (c.length), c.velocity, 0, state.um());
+                    n = tonkori::mpe::copyNote (in.getSequence(), te::MidiNote (c.note), place, state.um());
+                else n = in.getSequence().addNote (c.pitch, place, te::BeatDuration::fromBeats (c.length), c.velocity, 0, state.um());
                 if (n != nullptr) made.insert (n);
             }
-            mt::settleOverlaps (*state.clip, made);
+            grid.settle (made);
             state.selected = made;
             state.changed();
         }
@@ -1173,12 +1209,7 @@ namespace tonkori::midiedit
             auto sel = state.selection();
             auto run = [this] (const juce::String& what, std::function<void (te::MidiClip&, const mt::Notes&)> f)
             {
-                return [this, what, f]
-                {
-                    state.begin (what);
-                    f (*state.clip, state.selection());
-                    state.changed();
-                };
+                return [this, what, f] { state.inEach ([&] { state.begin (what); f (*state.clip, state.selection()); state.changed(); }); };
             };
             juce::ignoreUnused (c);
             const double g = state.grid();
@@ -1281,7 +1312,7 @@ namespace tonkori::midiedit
             m.addItem ("Copy  (Cmd C)", ! sel.empty(), false, [this] { copy(); });
             m.addItem ("Paste  (Cmd V)", ! clipboard().empty(), false, [this] { state.begin ("Paste notes"); paste(); });
             m.addItem ("Duplicate  (Cmd D)", ! sel.empty(), false, [this] { state.begin ("Duplicate notes"); duplicate(); });
-            m.addItem ("Delete", ! sel.empty(), false, [this] { state.begin ("Delete notes"); for (auto* n : state.selection()) state.seq().removeNote (*n, state.um()); });
+            m.addItem ("Delete", ! sel.empty(), false, [this] { state.begin ("Delete notes"); for (auto* n : state.selectionAll()) state.removeNote (*n); });
 
             m.addSeparator();
             juce::PopupMenu colourMenu;

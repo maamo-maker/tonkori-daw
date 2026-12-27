@@ -514,5 +514,47 @@ namespace midifunctionstest
         s.auditionUntil.fill (0.0); s.audition (60);
         check (s.auditionUntil[60] > 0.0, "MIDI editor, with Preview off a key still goes down");
         me::EditorState::preview = true;
+
+        // ---- several clips open together (21.2, 21.4 to 21.9)
+        {
+            fresh (0.0, 8.0);
+            auto* track = te::getAudioTracks (*b.edit).getFirst();
+            auto two = track->insertMIDIClip ("Second", { te::TimePosition::fromSeconds (4.0), te::TimePosition::fromSeconds (8.0) }, nullptr);
+            auto& seq2 = two->getSequence();
+            auto put2 = [&] (int p, double at, double len) { return seq2.addNote (p, te::BeatPosition::fromBeats (at), te::BeatDuration::fromBeats (len), 80, 0, nullptr); };
+            auto text2 = [&] { juce::StringArray v; for (auto* n : mt::allNotes (*two)) v.add (juce::String (n->getNoteNumber()) + " " + b.num (mt::start (n)) + "+" + b.num (mt::length (n))); return v.joinIntoString (", "); };
+            b.notes ({ { 60, 1.0, 0.5 } });
+            put2 (72, 1.0, 0.5); put2 (74, 2.0, 0.5);
+            b.ed->addClips ({ two.get() }); b.ed->setSize (1240, 680); b.view(); s.topPitch = 80; s.changed(); b.pump();
+            check (b.ed->getClipBars().isVisible() && b.ed->getClipBars().getHeight() == me::ClipBars::rowHeight + 2, "MIDI editor, two clips open: a row of bars over the ruler");
+            b.key ('A', cmd); check (s.selected.size() == 3, "MIDI editor, Cmd A: the notes of both");
+            b.key (KP::rightKey); is ("Right moves them all", b.text() + " | " + text2(), "60 1.25+0.5 | 72 1.25+0.5, 74 2.25+0.5");
+            b.key (KP::upKey); is ("Up too", b.text() + " | " + text2(), "61 1.25+0.5 | 73 1.25+0.5, 75 2.25+0.5");
+            undo(); undo(); is ("each a step of Undo", b.text() + " | " + text2(), "60 1+0.5 | 72 1+0.5, 74 2+0.5");
+            check (s.selected.size() == 3 && s.clip.get() == b.clip.get(), "MIDI editor: the same notes selected, the same clip in front");
+            b.drag (grid, { b.place (1.2, 60), b.place (1.7, 62) }); is ("a drag of one takes those of the other clip along", b.text() + " | " + text2(), "62 1.5+0.5 | 74 1.5+0.5, 76 2.5+0.5");
+            undo();
+            b.drag (grid, { b.place (0.5, 78), b.place (10.5, 71) }); is ("a marquee over both", juce::String (s.selected.size()), "2");
+            s.clearSelection(); b.key ('Q'); 
+            press ("notes.half"); is ("a button of the panel, none selected: both clips", b.text() + " | " + text2(), "60 1+0.25 | 72 1+0.25, 74 1.5+0.25");
+            undo();
+            b.click (9.2, 72); check (s.clip.get() == two.get() && s.selected.size() == 1, "MIDI editor: a click on a note of the other clip brings it to the front");
+            is ("its scale and name with it", s.clip->getName(), "Second");
+            auto& bars = b.ed->getClipBars();
+            { const auto at = bars.barOf (*b.clip).getCentre(); b.drag (bars, { at }); check (s.clip.get() == b.clip.get(), "MIDI editor: a click on its bar brings a clip to the front"); }
+            // copied across: each note to the clip it falls in
+            s.selected = { b.at (0) }; s.changed(); b.key ('C', cmd);
+            b.cursor = 5.5; b.key ('V', cmd); is ("pasted at a place in the other clip, it goes into that one", b.text() + " | " + text2(), "60 1+0.5 | 72 1+0.5, 74 2+0.5, 60 3+0.5");
+            undo();
+            b.key ('B'); b.drag (grid, { b.place (7.6, 65), b.place (8.4, 65) }); b.key ('B'); is ("drawn over the end of one into the other", b.text() + " | " + text2(), "60 1+0.5, 65 7.5+0.25, 65 7.75+0.25 | 65 0+0.25, 65 0.25+0.25, 72 1+0.5, 74 2+0.5");
+            undo();
+            s.fold = true; s.changed(); check (s.rows().size() == 3, "MIDI editor, Fold: the pitches of both"); s.fold = false; s.changed(); b.pump();
+            b.key ('N'); check (s.focus, "MIDI editor, N: Focus");
+            b.key ('A', cmd); is ("with Focus on, only the clip in front", juce::String (s.selected.size()), "1");
+            b.key (KP::upKey); is ("and only it changes", b.text() + " | " + text2(), "61 1+0.5 | 72 1+0.5, 74 2+0.5");
+            undo(); b.key ('N');
+            // a note of the other clip taken away while selected: nothing is left holding it
+            b.key ('A', cmd); seq2.removeNote (*seq2.getNotes()[0], nullptr); b.pump(); check (s.selected.size() == 2, "MIDI editor: a note gone from the other clip is gone from the selection");
+        }
     }
 }

@@ -103,8 +103,9 @@ namespace tonkori::midiedit
             up->onValue = [this] (double v)
             {
                 const int by = (int) v - std::exchange (moved, (int) v);
-                if (inScale()) mt::transposeInScale (*s.clip, sel(), by, s.scale); else mt::transpose (*s.clip, sel(), by);
-                done();
+                s.together = 2;                                 // (the step of Undo is begun once, as the hand takes hold)
+                s.inEach ([&] { s.together = 2; if (inScale()) mt::transposeInScale (*s.clip, sel(), by, s.scale); else mt::transpose (*s.clip, sel(), by); done(); });
+                s.together = 0;
             };
             row ({ { label ("Transpose"), 1.0f }, { up, 0.0f } });
             fit = button ("notes.fitToScale", "Fit to Scale", "Notes outside the scale to the nearest that is in it", "Fit to scale", [this] { mt::snapToScale (*s.clip, sel(), s.scale); });
@@ -193,7 +194,7 @@ namespace tonkori::midiedit
         /** Shows the selection's numbers. */
         void refresh()
         {
-            const auto now = s.selection();
+            const auto now = s.selectionAll();
             const std::set<te::MidiNote*> set (now.begin(), now.end());
             if (set != shownFor) { shownFor = set; moved = 0; up->set (0, false); }
             const auto was = std::exchange (summary, now.empty() ? juce::String ("No notes selected: the buttons work on all")
@@ -281,7 +282,7 @@ namespace tonkori::midiedit
             sl->onValueChange = [this, sl, set, name]
             {
                 if (! sl->isMouseButtonDown()) s.begin ("Notes: " + name.upToFirstOccurrenceOf (" (", false, false));      // typed in: a step of its own
-                for (auto* n : s.selection()) set (*n, sl->getValue());
+                for (auto* n : s.selectionAll()) set (*n, sl->getValue());
                 s.variationChanged();
                 s.changed();
             };
@@ -295,7 +296,7 @@ namespace tonkori::midiedit
             b->setComponentID (id);
             b->setTooltip (tip);
             b->setWantsKeyboardFocus (false);
-            b->onClick = [this, undo, f] { s.begin (undo); f(); done(); };
+            b->onClick = [this, undo, f] { s.inEach ([&] { s.begin (undo); f(); done(); }); };
             page.addAndMakeVisible (owned.add (b));
             return b;
         }

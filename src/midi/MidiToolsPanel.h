@@ -37,14 +37,17 @@ namespace tonkori::midiedit
     };
 
     /** The notes a tool works on: those selected, else those that begin in the time selected, else all that are heard. */
-    inline tonkori::midi::Notes toolNotes (EditorState& s)
+    inline tonkori::midi::Notes toolNotes (EditorState& s, te::MidiClip& c)
     {
-        auto sel = s.selection();
-        if (! sel.empty()) return sel;
-        const auto r = s.chosenTime().value_or (tonkori::midi::heard (*s.clip));
-        for (auto* n : tonkori::midi::allNotes (*s.clip)) if (tonkori::midi::start (n) >= r.getStart() - 1.0e-9 && tonkori::midi::start (n) < r.getEnd() - 1.0e-9) sel.push_back (n);
+        tonkori::midi::Notes sel;
+        for (auto* n : c.getSequence().getNotes()) if (s.isSelected (n)) sel.push_back (n);
+        if (! sel.empty() || ! s.selected.empty()) return sel;
+        auto r = tonkori::midi::heard (c);
+        if (s.timeSel) r = *s.timeSel - tonkori::midi::contentStart (c);
+        for (auto* n : tonkori::midi::allNotes (c)) if (tonkori::midi::start (n) >= r.getStart() - 1.0e-9 && tonkori::midi::start (n) < r.getEnd() - 1.0e-9) sel.push_back (n);
         return sel;
     }
+    inline tonkori::midi::Notes toolNotes (EditorState& s) { return toolNotes (s, *s.clip); }
     /** The scale the tools step in, when one is set and shown. */
     inline const notes::Scale* toolScale (EditorState& s) { return s.scale.type != 0 && s.highlightScale ? &s.scale : nullptr; }
 
@@ -629,7 +632,7 @@ namespace tonkori::midiedit
             s.edit.getUndoManager().undo();
             // the notes came back as new objects: find the selection again by what the notes were
             s.selected.clear();
-            for (auto* n : s.seq().getNotes())
+            for (auto* c : s.edited()) for (auto* n : c->getSequence().getNotes())
                 for (auto& p : previewSelection)
                     if (n->getNoteNumber() == p.p && std::abs (mt::start (n) - p.st) < 1e-9 && std::abs (mt::length (n) - p.len) < 1e-9 && n->getVelocity() == p.v)
                         s.selected.insert (n);
@@ -645,9 +648,11 @@ namespace tonkori::midiedit
             else
             {
                 previewSelection.clear();
-                for (auto* n : s.selection()) previewSelection.push_back ({ n->getNoteNumber(), mt::start (n), mt::length (n), n->getVelocity() });
+                for (auto* n : s.selectionAll()) previewSelection.push_back ({ n->getNoteNumber(), mt::start (n), mt::length (n), n->getVelocity() });
             }
-            if (! t.generator && toolNotes (s).empty()) { s.changed(); previewName.clear(); return; }
+            bool any = t.generator;
+            if (! any) for (auto* c : s.edited()) any = any || ! toolNotes (s, *c).empty();
+            if (! any) { s.changed(); previewName.clear(); return; }
             um.beginNewTransaction (name);
             if (t.generator)
             {
@@ -658,7 +663,7 @@ namespace tonkori::midiedit
                 const std::set<te::MidiNote*> were (before.begin(), before.end());
                 for (auto* n : mt::allNotes (*s.clip)) if (! were.count (n)) s.selected.insert (n);
             }
-            else t.run (s, t);
+            else { s.inEach ([&] { s.together = 2; if (! toolNotes (s).empty()) t.run (s, t); }); s.together = 0; }
             previewName = preview ? name : juce::String();
             s.dropVanishedFromSelection();
             s.changed();
