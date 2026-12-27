@@ -91,7 +91,7 @@ namespace tonkori::midiedit
             laneBox.setTooltip ("What the lane under the notes shows and edits");
             panelButton.setClickingTogglesState (true);
             panelButton.setToggleState (true, juce::dontSendNotification);
-            panelButton.setTooltip ("The notes panel: velocity, range and chance of the selection; Transform and Generate (Live's MIDI Tools)");
+            panelButton.setTooltip ("The panel at the left: the selected notes' numbers, and the tools that transform notes and make them");
             panelButton.onClick = [this] { panel.setVisible (panelButton.getToggleState()); resized(); };
             popButton.setTooltip ("Open the editor in a window of its own, or dock it under the arrangement (Cmd-Opt-E: larger)");
             popButton.onClick = [this] { if (onPopOut) onPopOut(); };
@@ -99,10 +99,10 @@ namespace tonkori::midiedit
             scaleKeyButton.setToggleState (true, juce::dontSendNotification);
             scaleKeyButton.setTooltip ("Highlight the scale's rows (K). Fold to the scale: G");
             scaleKeyButton.onClick = [this] { state.highlightScale = scaleKeyButton.getToggleState(); state.changed(); };
-            panel.onApplied = [this] { grab(); };
+            panel.onApplied = [this] { state.showSelection(); grab(); };
             stepButton.setClickingTogglesState (true);
             stepButton.setTooltip ("Step input: notes played on the keyboard are written at the step cursor, a grid step each; "
-                                   "a chord goes in together. Right arrow: a rest; left arrow: back a step. (Logic, Cubase)");
+                                   "a chord goes in together. Right arrow: a rest; left arrow: back a step");
             stepButton.onClick = [this] { setStepInput (stepButton.getToggleState()); };
             addAndMakeVisible (stepButton);
             previewButton.setClickingTogglesState (true);
@@ -1273,7 +1273,7 @@ namespace tonkori::midiedit
 
             m.addSeparator();
             juce::PopupMenu colourMenu;
-            const char* colourNames[] = { "Track colour, by velocity (Live)", "Velocity: blue soft to red loud (Cubase, Logic)", "Pitch: a hue for each note name (Cubase)" };
+            const char* colourNames[] = { "Track colour, by velocity", "Velocity: blue soft to red loud", "Pitch: a hue for each note name" };
             for (int i = 0; i < 3; ++i)
                 colourMenu.addItem (colourNames[i], true, EditorState::colourMode == i, [this, i] { setNoteColours (i); });
             m.addSubMenu ("Note colours", colourMenu);

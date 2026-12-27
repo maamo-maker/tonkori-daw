@@ -586,6 +586,30 @@ namespace tonkori::midiedit
             changed();
         }
 
+        /** When none of the selected notes is in view, the view goes to them. */
+        void showSelection()
+        {
+            const auto sel = selectionAll();
+            if (sel.empty() || viewHeight < rowH || viewWidth < 1.0f) return;
+            const int top = topIndex(), high = (int) (viewHeight / rowH);
+            const double to = viewStart + viewWidth / pxPerBeat;
+            bool rowsIn = false, timeIn = false;
+            int highest = 0;
+            double first = 1.0e12;
+            for (auto* n : sel)
+            {
+                const int i = rowIndexOf (n->getNoteNumber());
+                const double b = beatOf (*n);
+                rowsIn = rowsIn || (i >= top && i < top + high);
+                timeIn = timeIn || (b < to && b + mt::length (n) > viewStart);
+                highest = juce::jmax (highest, n->getNoteNumber()); first = juce::jmin (first, b);
+            }
+            if (rowsIn && timeIn) return;
+            if (! rowsIn) topPitch = juce::jlimit (0, 127, highest + 3);
+            if (! timeIn) viewStart = first - 0.5;
+            changed();
+        }
+
         /** What is heard of the content, in edit beats: the clip from its start to its end, or the part that repeats. */
         juce::Range<double> heardBeats() const { const auto h = mt::heard (*clip); return { editBeatOf (h.getStart()), editBeatOf (h.getEnd()) }; }
 
@@ -2603,7 +2627,12 @@ namespace tonkori::midiedit
         static constexpr int height = 18;
 
         /** What the strip spans. */
-        juce::Range<double> all() const { return s.heardBeats().getUnionWith (s.clipBeats()).expanded (0.25); }
+        juce::Range<double> all() const
+        {
+            auto r = s.heardBeats().getUnionWith (s.clipBeats());
+            for (auto& o : s.others) if (o != nullptr) r = r.getUnionWith ({ mt::clipStartBeat (*o), mt::clipEndBeat (*o) });
+            return r.expanded (0.25);
+        }
         float xOf (double beat) const { const auto r = all(); return (float) ((beat - r.getStart()) / r.getLength() * getWidth()); }
         double beatAt (float x) const { const auto r = all(); return r.getStart() + x / (double) juce::jmax (1, getWidth()) * r.getLength(); }
         juce::Range<double> inView() const { return { s.viewStart, s.viewStart + s.viewWidth / s.pxPerBeat }; }
@@ -2679,14 +2708,21 @@ namespace tonkori::midiedit
             juce::Graphics g (picture);
             g.addTransform (juce::AffineTransform::scale (scale));
             g.fillAll (colours::bg);
+            std::vector<te::MidiClip*> clips;                       // (every open one, the one in front last, over the rest)
+            for (auto& o : s.others) if (o != nullptr) clips.push_back (o.get());
+            clips.push_back (s.clip.get());
             int lo = 127, hi = 0;
-            for (auto* n : s.seq().getNotes()) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }
+            for (auto* k : clips) for (auto* n : k->getSequence().getNotes()) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }
             const float each = ((float) getHeight() - 5.0f) / (float) juce::jmax (6, hi - lo + 1);
             const auto r = all();
-            const double at = s.contentStart(), per = getWidth() / r.getLength();
-            g.setColour (clipColour (s).withAlpha (0.8f));
-            for (auto* n : s.seq().getNotes())
+            const double per = getWidth() / r.getLength();
+            for (auto* k : clips)
+            {
+            const double at = mt::contentStart (*k);
+            g.setColour (EditorState::ColourOf (*k, s.edit).colour.withAlpha (k == s.clip.get() ? 0.85f : 0.45f));
+            for (auto* n : k->getSequence().getNotes())
                 g.fillRect ((float) ((at + mt::start (n) - r.getStart()) * per), 2.0f + (float) (hi - n->getNoteNumber()) * each, juce::jmax (1.0f, (float) (mt::length (n) * per)), juce::jmax (1.0f, each));
+            }
         }
         juce::Image picture;
         float pictureScale = 0;
@@ -3004,7 +3040,7 @@ namespace tonkori::midiedit
             setOpaque (true);
             setTooltip ("Drag a stem's cap for that note (or all that are selected; Shift-click selects it, a double-click clears its range). Elsewhere a drag draws "
                         "(the shape button on the left: freehand, line, curve or a wave; Shift: a straight line). "
-                        "Opt-drag erases controller points. Velocity: Cmd-drag sets each note's velocity range (Live's deviation); "
+                        "Opt-drag erases controller points. Velocity: Cmd-drag sets each note's velocity range; "
                         "with notes selected, the frame's handles scale (top), lift (bottom) or tilt (corners) their velocities.");
         }
 

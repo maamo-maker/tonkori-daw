@@ -151,7 +151,7 @@ namespace
             { Cmd::harmonyToMidi, "Convert Harmony to MIDI", "Clip", {} },
             { Cmd::drumsToMidi,   "Convert Drums to MIDI",   "Clip", {} },
             { Cmd::separateStems, "Separate Stems...",       "Clip", { KP ('u', cmdKey | altKey | shiftKey, 0) } },
-            { Cmd::openPianoRoll,  "Open Piano Roll",  "Clip", { KP ('e', cmdKey | altKey, 0) } },
+            { Cmd::openPianoRoll,  "Open Piano Roll",  "Clip", { KP ('e', cmdKey | altKey, 0), KP ('3', cmdKey | altKey, 0) } },
             { Cmd::openDrumEditor, "Open Drum Editor", "Clip", { KP ('d', cmdKey | altKey, 0) } },
             { Cmd::openScore,      "Open Score",       "Clip", { KP ('s', cmdKey | altKey, 0) } },
             { Cmd::automationRead,  "Automation Read",          "Transport", {} },

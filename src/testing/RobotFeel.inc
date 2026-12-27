@@ -85,7 +85,7 @@ void buildFeelScript()
                }
        }, [this] { return trNotes.joinIntoString ("; "); }, 100);
 
-    S ("Free, chosen in the grid menu, and Cmd held in Grid: a clip lands where it is let go; Shift and Cmd put it on a take lane, on the line", [this, cmd, shift]
+    S ("Free, chosen in the grid menu, and Cmd held in Grid: a clip lands where it is let go; Cmd held in Free, on the grid; Shift and Cmd put it on a take lane, on the line", [this, cmd, shift]
        {
            trNotes.clear();
            auto boxes = allById ("toolbar.grid");
@@ -96,6 +96,9 @@ void buildFeelScript()
            if (mc.view->isSnapping() || box->getText() != "Free") trNotes.add ("Free did not turn snap off: " + box->getText());
            feDrag (*autoCanvas(), feBar (*trClip (feA), 3.0), feBar (*trClip (feA), 3.0 + 1.30));
            if (! trNear (feStart (feA), 3.30, 0.02)) trNotes.add ("Free: at " + trS (feStart (feA)));
+           feUndo();
+           feDrag (*autoCanvas(), feBar (*trClip (feA), 3.0), feBar (*trClip (feA), 3.0 + 1.30), cmd);        // Cmd the other way round
+           if (const double steps = feStart (feA) / 0.125; std::abs (steps - std::round (steps)) > 1.0e-4 || steps < 25.0) trNotes.add ("Free, with Cmd: not on the grid, at " + trS (feStart (feA)));
            feUndo();
            box->setSelectedId (3, juce::sendNotificationSync); toolsPump (30);               // 1/4
            if (! mc.view->isSnapping() || mc.view->gridIndex != 2) trNotes.add ("a value did not turn snap on");

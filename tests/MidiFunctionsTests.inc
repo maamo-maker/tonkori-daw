@@ -59,6 +59,16 @@ namespace midifunctionstest
             c.mouseUp (event (c, path.back(), path.front(), path.size() > 1, modsOnTheWay < 0 ? mods : modsOnTheWay));
             pump();
         }
+        /** With TONKORI_SHOTS set to a folder: a picture of the editor, for the eye. */
+        void shot (const juce::String& name)
+        {
+            const auto dir = juce::SystemStats::getEnvironmentVariable ("TONKORI_SHOTS", {});
+            if (dir.isEmpty()) return;
+            pump (150);
+            const auto f = juce::File (dir).getChildFile (name + ".png");
+            f.getParentDirectory().createDirectory(); f.deleteFile();
+            if (auto o = f.createOutputStream()) juce::PNGImageFormat().writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f), *o);
+        }
         void click (double b, int pitch, int mods = 0) { drag (ed->getGrid(), { place (b, pitch) }, mods); }
 
         std::unique_ptr<te::Edit> edit;
@@ -239,6 +249,7 @@ namespace midifunctionstest
         is ("and the first lane still has the velocities", velocities(), "100 80 80");
         const int tall = lane.getHeight();
         lane.mouseWheelMove (b.event (lane, { 50.0f, 20.0f }, { 50.0f, 20.0f }, false, opt), { 0.0f, 0.25f, false, false, false }); b.pump(); check (lane.getHeight() != tall && two.getHeight() == lane.getHeight(), "MIDI editor: Opt and the wheel over a lane changes the lanes' height (" + juce::String (tall) + " to " + juce::String (lane.getHeight()) + ")");
+        b.shot ("two-lanes");
         b.ed->showSecondLane (false); b.ed->setLaneHeight (110);
 
         // ---- the panel: velocity and chance by number (9.7, 9.8, 10.4, 10.6, 10.7)
@@ -351,6 +362,7 @@ namespace midifunctionstest
             is ("it repeats from there", played(), "62 4, 64 5.5, 62 7, 64 8.5, 62 10, 64 11.5, 62 13, 64 14.5");
             check (std::abs (b.ed->getGrid().noteRect (b.at (1)).getX() - was) < 0.6f, "MIDI editor: and the notes stay where they were on the screen");
             check (s.picked == me::EditorState::Held::loop, "MIDI editor: the loop let go, the arrow keys have it");
+            b.shot ("clip-loop");
         }
         auto loopText = [&] { const auto l = mt::loopOf (*b.clip); return l ? b.num (l->getStart()) + "+" + b.num (l->getLength()) : juce::String ("none"); };
         b.key (KP::rightKey); is ("Right: later by the grid", loopText(), "1.25+3");
@@ -471,6 +483,7 @@ namespace midifunctionstest
         undo();
         s.timeSel = juce::Range<double> (1.0, 2.5); panel.showTool ("Velocity Shaper"); panel.setParam (0, 0); is ("a tool works on the notes in the time selected", velocities(), "80 50 115 80");
         undo(); s.timeSel.reset(); panel.setParam (0, 1); is ("else on all: down a line", velocities(), "115 93 72 50");
+        b.shot ("shaper");
         panel.setParam (5, 2); is ("round and round by two beats", velocities(), "115 83 115 83");
         undo();
         b.notes ({ { 60, 0.0, 1.0 }, { 64, 0.0, 1.0 }, { 67, 0.0, 1.0 } });
@@ -502,9 +515,12 @@ namespace midifunctionstest
         undo(); s.clearSelection(); s.timeSel = juce::Range<double> (0.0, 8.0);
         panel.showTool ("Stacks"); panel.tool().cells = { { 1, 0, 0, 4.0, 0.0 }, { 4, 1, 1, 4.0, 0.5 } }; panel.applyNow();
         is ("Stacks: a triad, then a seventh on the fourth, inverted and late", b.text(), "60 0+3.92, 64 0+3.92, 67 0+3.92, 69 4.5+3.43, 72 4.5+3.43, 76 4.5+3.43, 77 4.5+3.43");
+        b.shot ("stacks");
         undo(); s.clearSelection(); s.timeSel = juce::Range<double> (0.0, 4.0);
         panel.showTool ("Euclidean"); for (size_t k : { 4u, 7u }) panel.setParam (k, 0); panel.setParam (10, 1); panel.setParam (11, 3);
         { juce::StringArray v; for (auto* n : b.sorted()) if (n->getNoteNumber() == 46) v.add (b.num (mt::start (n))); check (b.sorted().size() == 5 && v.size() == 1 && v[0] != "0", "MIDI editor, Euclidean: a fourth voice, turned by itself (" + b.text() + ")"); }
+        { bool seen = false; for (auto* n : b.sorted()) seen = seen || juce::Rectangle<float> (0.0f, 0.0f, s.viewWidth, s.viewHeight).intersects (grid.noteRect (n)); check (seen, "MIDI editor: notes a tool made out of sight are brought into view"); }
+        b.shot ("euclidean");
         undo(); s.clearSelection(); s.timeSel.reset();
         panel.showTab (0);
         fresh (0.0, 32.0);
@@ -526,6 +542,7 @@ namespace midifunctionstest
         only (NF::time, [] (auto& o) { o.a = 1.0; o.b = 1.0; o.c = 4.0; }); is ("Time: in the second beat of each bar", b.chosen(), "72 1.25, 60 5");
         only (NF::condition, [] (auto& o) { o.choice = 6; }); is ("Condition: the top note of each chord", b.chosen(), "64 0, 72 1.25, 61 4, 60 5");
         only (NF::every, [] (auto& o) { o.a = 2; o.b = 0; o.choice = 1; }); is ("Every second chord", b.chosen(), "60 0, 64 0, 61 4");
+        find1.switchOn (NF::pitch, true); find1.switchOn (NF::time, true); find1.switchOn (NF::condition, true); b.shot ("filters");
         s.scale = { 0, 1 }; only (NF::scale, [] (auto& o) { o.invert = true; }); is ("not in the scale", b.chosen(), "61 4"); s.scale = noScale;
         b.key ('F', cmd); check (! b.ed->getFilters().isVisible() && b.chosen() == "61 4", "MIDI editor, Cmd F again: they go, what they found stays selected");
 
@@ -574,6 +591,7 @@ namespace midifunctionstest
             check (s.selected.size() == 3 && s.clip.get() == b.clip.get(), "MIDI editor: the same notes selected, the same clip in front");
             b.drag (grid, { b.place (1.2, 60), b.place (1.7, 62) }); is ("a drag of one takes those of the other clip along", b.text() + " | " + text2(), "62 1.5+0.5 | 74 1.5+0.5, 76 2.5+0.5");
             undo();
+            b.key ('A', cmd); b.shot ("two-clips");
             b.drag (grid, { b.place (0.5, 78), b.place (10.5, 71) }); is ("a marquee over both", juce::String (s.selected.size()), "2");
             s.clearSelection(); b.key ('Q'); 
             press ("notes.half"); is ("a button of the panel, none selected: both clips", b.text() + " | " + text2(), "60 1+0.25 | 72 1+0.25, 74 1.5+0.25");
