@@ -1,0 +1,19 @@
+{
+  "tonkoriExtension": 1,
+  "id": "studio.tonkori.session-tools",
+  "name": "Session Tools",
+  "version": "1.0.0",
+  "author": "Tonkori",
+  "description": "The example extension: numbers tracks, adds a vocal set with its bus, bounces the mix with the date, and writes a session report.",
+  "main": "main.js",
+  "actions": [
+    { "id": "numberTracks", "name": "Number the Selected Tracks", "function": "numberTracks",
+      "description": "Puts 01, 02, 03... before the names of the selected tracks (all tracks when none is selected)." },
+    { "id": "vocalSet", "name": "Add a Vocal Track Set", "function": "vocalSet",
+      "description": "Adds Lead Vocal, Double and two Harmony tracks, and a Vocal Bus each of them is sent to." },
+    { "id": "bounceDated", "name": "Bounce the Mix with Today's Date", "function": "bounceDated",
+      "description": "Writes the mix to the Exports folder, named with today's date; asks for the name and word length first." },
+    { "id": "sessionReport", "name": "Write a Session Report to the Console", "function": "sessionReport",
+      "description": "Lists every track with its clips, fader and inserts in Actions > Script Console." }
+  ]
+}

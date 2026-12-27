@@ -618,6 +618,8 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "AdmMotionTests.inc"           // lane D: ADM movement as automation (group 76)
 #include "ImmersivePannerTests.inc"         // phase 4, the panner and the position lanes (main line, group 73)
 #include "ImmersivePannerExtrasTests.inc"   // phase 4, lane C's follow-up: the Undo fix, the speakers bounced, the panner's extras (group 73)
+// lane D: scripting and Extensions (groups 100 to 102)
+#include "ScriptingTests.inc"
 // lane B: recording and DSD (groups 90 to 92)
 #define TONKORI_RECDSD_ENGINE 1
 #include "RecordingDsdTests.inc"
@@ -1101,6 +1103,21 @@ int main (int argc, char* argv[])
                 spotcomputetest::tests (engine, dir);
                 recordresettest::tests (engine, dir);
                 passdeletetest::tests (engine, dir);
+            }
+            if (all || only.contains ("100"))
+            {
+                std::cout << "[100] Scripting: action IDs, command numbers that survive a restart, the macro store and the recorder" << std::endl;
+                scripttest::idsAndStores (dir);
+            }
+            if (all || only.contains ("101"))
+            {
+                std::cout << "[101] Scripts: a script runs a macro that adds a track, renames it and bounces; the API, errors, the time limit, Stop" << std::endl;
+                scripttest::scripts (engine, dir);
+            }
+            if (all || only.contains ("102"))
+            {
+                std::cout << "[102] Extensions: the example loads and works; broken ones refused with their reasons; hooks and settings" << std::endl;
+                scripttest::extensions (engine, dir);
             }
             if (all || only.contains ("69"))
             {

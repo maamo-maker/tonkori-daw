@@ -32,8 +32,8 @@ namespace tonkori::ui
             status.setJustificationType (juce::Justification::topLeft);
             addAndMakeVisible (note);
             note.setColour (juce::Label::textColourId, colours::textFaint);
-            note.setText ("HUI or Mackie Control over MIDI. A surface's MIDI input stops reaching tracks. EUCON, Avid Control and Oasis aren't supported "
-                          "(they need vendor agreements).", juce::dontSendNotification);
+            note.setText ("HUI or Mackie Control over MIDI. A surface's MIDI input stops reaching tracks. "
+                          "Surfaces that speak only their maker's own protocol aren't supported.", juce::dontSendNotification);
             rebuild();
             setSize (760, 360);
         }

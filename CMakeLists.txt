@@ -298,6 +298,7 @@ function(tonkori_configure target)
         juce::juce_audio_processors
         juce::juce_audio_utils
         juce::juce_cryptography
+        juce::juce_javascript          # scripts and extensions: QuickJS (MIT), shipped inside JUCE
         juce::juce_recommended_config_flags
         ${FFMPEG_DIR}/lib/libavformat.a
         ${FFMPEG_DIR}/lib/libavcodec.a
@@ -386,8 +387,13 @@ if (Python3_FOUND)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${TONKORI_MANUAL_FILE}" "${TONKORI_MANUAL_PLACE}" VERBATIM)
 endif()
 
+# The extensions inside the app: the example, Session Tools (resources/extensions; docs/EXTENSIONS.md)
+juce_add_binary_data(TonkoriExtensions NAMESPACE TonkoriExtensions HEADER_NAME TonkoriExtensions.h
+    SOURCES resources/extensions/session-tools.tkext/extension.json resources/extensions/session-tools.tkext/main.js)
+set_target_properties(TonkoriExtensions PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 tonkori_configure(TonkoriDAW)
-target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts TonkoriSplash TonkoriMics)
+target_link_libraries(TonkoriDAW PRIVATE TonkoriFonts TonkoriExtensions TonkoriSplash TonkoriMics)
 target_include_directories(TonkoriDAW PRIVATE src/vendor/tracktion_examples)
 # a Mac's window paints each area that changed by itself (JUCE's Metal layer), not one rectangle around them all: on the build
 # Mac a clip dragged over forty tracks went from 29..46 frames a second to 59..84 (OFF is as it was)

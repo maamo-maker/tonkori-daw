@@ -5071,7 +5071,7 @@ private:
                                                       Cmd::pluginScanNew, Cmd::pluginRescanAll, Cmd::pluginRetryFailed,   // scans every plug-in on the machine
                                                       Cmd::closeSession, Cmd::revertToSaved };            // last, below
         static const std::set<juce::CommandID> twice { Cmd::record, Cmd::engineOnOff, Cmd::recLock, Cmd::bgRecToggle, Cmd::automationFollowsClips, Cmd::envelopesOnClips, Cmd::classicConsole,
-                                                       Cmd::preRollToggle, Cmd::postRollToggle,
+                                                       Cmd::preRollToggle, Cmd::postRollToggle, Cmd::recordMacro,
                                                        Cmd::deskFoldTracks, Cmd::deskFoldBuses, Cmd::deskFoldOutputs, Cmd::deskWideStrips,       // the mixer's layout (Build 67)
                                                        Cmd::deskFoldInserts, Cmd::deskFoldSends, Cmd::deskRmsPlus3 };   // back as they were
         const char* passes[] { "clip selected", "time range selected", "nothing selected" };
@@ -7861,7 +7861,10 @@ private:
                if (mc.view && mc.view->showMixer) invoke (Cmd::toggleMixer);
                return lacks.isNotEmpty() ? lacks : tracksAtMenu == 0 ? juce::String() : juce::String ("the fader moved");
            }, 600);
+        buildScriptingSteps();                          // lane D: macros, scripts, keys, extensions (RobotScripting.inc)
     }
+
+    #include "RobotScripting.inc"
 
     bool capturedDevice = false;
     int stepNotesBefore = 0, stepNotesMid = 0;
