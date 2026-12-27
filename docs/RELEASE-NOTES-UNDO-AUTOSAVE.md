@@ -1,7 +1,11 @@
-# Undo after an autosave
+# What's new: Undo after an autosave
 
-| Item | State |
-|---|---|
-| With automation on a track, the next Undo after an autosave or a save could seem to do nothing. The autosave notes where each automated control was left by hand, and that note was written as an undo step of its own whenever the cursor had come to rest somewhere else since the last one. Undo then took back the note, and the edit only at the second press. It is no longer an undo step: Undo takes back your last edit. | Fixed |
+## Fixed
 
-Engine patch 0039. Tested in group 47 with the three snapshots corrected before it (a plug-in's settings, its bus layout, the built-in synth's matrix).
+| Item | What was wrong | Tested by |
+| --- | --- | --- |
+| Undo after an autosave or a save, with automation in the session | The autosave notes where each automated control was left by hand. When the cursor had come to rest somewhere else since the last one, that note became an undo step of its own, so the next Undo seemed to do nothing and only the second took your edit back | Self-test 47, robot `menus` |
+
+## Licences
+
+Engine patch 0039. No new dependency.
