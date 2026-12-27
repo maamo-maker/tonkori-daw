@@ -231,8 +231,8 @@
                return p->rowsShown() >= 1 && keys.contains (scriptKey) && p->keysShownFor (sc::macroActionId (scriptMacroUid)).isNotEmpty()
                     ? juce::String() : "rows " + juce::String (p->rowsShown()) + ", keys " + juce::String (keys.size());
            }, 800);
-        S ("Settings > Shortcuts lists the macro under Macros (its key can be changed there too)", [] {},
-           [this] { return mc.commandManager.getCommandsInCategory ("Macros").contains (scriptMacroNumber) ? juce::String() : juce::String ("not in the Macros category"); }, 100);
+        S ("Settings > Shortcuts lists the macro under Actions, the menu it is in (its key can be changed there too)", [] {},
+           [this] { return mc.commandManager.getCommandsInCategory ("Actions").contains (scriptMacroNumber) ? juce::String() : juce::String ("not in the Actions category"); }, 100);
         SP ("The key pressed runs the macro: another track named Robot Lead, and robot bounce 3.wav", [this]
            {
                if (mc.actionsWindow != nullptr) mc.actionsWindow->setVisible (false);
