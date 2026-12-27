@@ -2596,7 +2596,7 @@ namespace tonkori::midiedit
     //==============================================================================
     /** The whole clip in a strip, and the part of it in view as a window over it: drag the window to scroll, one of its edges for
         a wider or narrower view, up and down to zoom. A press outside it brings the view there. */
-    class Overview : public juce::Component, public juce::SettableTooltipClient
+    class Overview : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
     {
     public:
         explicit Overview (EditorState& st) : s (st) { setTooltip ("The whole clip. Drag the window to scroll, its edges to show more or less, up or down to zoom; double-click for all of it"); }
@@ -2610,18 +2610,14 @@ namespace tonkori::midiedit
 
         void paint (juce::Graphics& g) override
         {
-            g.fillAll (colours::bg);
-            int lo = 127, hi = 0;
-            for (auto* n : s.seq().getNotes()) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }
-            const float each = ((float) getHeight() - 5.0f) / (float) juce::jmax (6, hi - lo + 1);
-            juce::RectangleList<float> marks;
-            for (auto* n : s.seq().getNotes())
+            // the notes are drawn once for each change of them, not for each step of the view
+            const float scale = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+            if (! picture.isValid() || drawn != wanted() || pictureScale != scale)
             {
-                const float x = xOf (s.editBeatOf (mt::start (n)));
-                marks.addWithoutMerging ({ x, 2.0f + (float) (hi - n->getNoteNumber()) * each, juce::jmax (1.0f, xOf (s.editBeatOf (mt::start (n) + mt::length (n))) - x), juce::jmax (1.0f, each) });
+                if (! picture.isValid() || pictureScale != scale || g.getClipBounds().contains (getLocalBounds())) { draw (scale); drawn = wanted(); pictureScale = scale; }
+                else if (! isTimerRunning()) startTimer (120);              // (only a part is asked for: the rest would keep the old one)
             }
-            g.setColour (clipColour (s).withAlpha (0.8f));
-            g.fillRectList (marks);
+            g.drawImage (picture, getLocalBounds().toFloat());
             const auto v = inView();
             const float x0 = juce::jlimit (0.0f, (float) getWidth(), xOf (v.getStart())), x1 = juce::jlimit (0.0f, (float) getWidth(), xOf (v.getEnd()));
             g.setColour (colours::bg.withAlpha (0.55f));
@@ -2630,7 +2626,13 @@ namespace tonkori::midiedit
             g.setColour (colours::textDim);
             g.drawRect (juce::Rectangle<float>::leftTopRightBottom (x0, 0.0f, x1, (float) getHeight()), 1.0f);
         }
-        void refresh() { if (isVisible()) repaint(); }
+        /** The view moved: at once. The notes changed: when they have been still for a moment. */
+        void refresh()
+        {
+            if (! isVisible()) return;
+            if (const auto v = inView(); v != shownView) { shownView = v; repaint(); }
+            if (drawn != wanted() && ! isTimerRunning()) startTimer (120);
+        }
         void refreshAll() { refresh(); }
 
         void mouseMove (const juce::MouseEvent& e) override { setMouseCursor (edgeAt (e.position.x) != 0 ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::DraggingHandCursor); }
@@ -2660,6 +2662,36 @@ namespace tonkori::midiedit
         void mouseDoubleClick (const juce::MouseEvent&) override { s.keepZoom(); s.fitTime(); }
 
     private:
+        void timerCallback() override { stopTimer(); repaint(); }
+        /** What the picture was made of. */
+        struct Made
+        {
+            int notes = -1, width = 0;
+            juce::Range<double> span;
+            double start = 0;
+            juce::uint32 colour = 0, floor = 0;
+            bool operator!= (const Made& o) const { return notes != o.notes || width != o.width || span != o.span || start != o.start || colour != o.colour || floor != o.floor; }
+        };
+        Made wanted() const { return { s.notesVersion, getWidth(), all(), s.contentStart(), clipColour (s).getARGB(), colours::bg.getARGB() }; }
+        void draw (float scale)
+        {
+            picture = juce::Image (juce::Image::ARGB, juce::jmax (1, juce::roundToInt ((float) getWidth() * scale)), juce::jmax (1, juce::roundToInt ((float) getHeight() * scale)), true, juce::SoftwareImageType());
+            juce::Graphics g (picture);
+            g.addTransform (juce::AffineTransform::scale (scale));
+            g.fillAll (colours::bg);
+            int lo = 127, hi = 0;
+            for (auto* n : s.seq().getNotes()) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }
+            const float each = ((float) getHeight() - 5.0f) / (float) juce::jmax (6, hi - lo + 1);
+            const auto r = all();
+            const double at = s.contentStart(), per = getWidth() / r.getLength();
+            g.setColour (clipColour (s).withAlpha (0.8f));
+            for (auto* n : s.seq().getNotes())
+                g.fillRect ((float) ((at + mt::start (n) - r.getStart()) * per), 2.0f + (float) (hi - n->getNoteNumber()) * each, juce::jmax (1.0f, (float) (mt::length (n) * per)), juce::jmax (1.0f, each));
+        }
+        juce::Image picture;
+        float pictureScale = 0;
+        Made drawn;
+        juce::Range<double> shownView;
         int edgeAt (float x) const { const auto v = inView(); return std::abs (x - xOf (v.getStart())) < 5.0f ? -1 : std::abs (x - xOf (v.getEnd())) < 5.0f ? 1 : 0; }
         EditorState& s;
         int edge = 0;
