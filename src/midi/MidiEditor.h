@@ -4,6 +4,7 @@
 #include "midi/MidiEditorViews.h"
 #include "ui/ContextMenu.h"
 #include "midi/MidiToolsPanel.h"
+#include "midi/NoteFilter.h"
 
 namespace tonkori::midiedit
 {
@@ -151,9 +152,11 @@ namespace tonkori::midiedit
             grid.onContextMenu = drums.onContextMenu = [this] (const juce::MouseEvent&) { showToolsMenu (true); };
             lane.onContextMenu = [this] (const juce::MouseEvent&) { showLaneMenu (true); };
             laneTwo.onContextMenu = [this] (const juce::MouseEvent&) { showLaneMenu (false); };
+            filters.onClose = [this] { showFilters (false); };
+            filters.onLayout = [this] { layoutViews(); };
             chordStrip.onHide = [this] { showChordNames (false); };
             drums.onScroll = [this] (int r) { drumLabels.scrollRows = r; drumLabels.repaint(); };
-            for (auto* c : std::initializer_list<juce::Component*> { &clipBars, &ruler, &chordStrip, &keys, &grid, &lane, &shapeButton, &drumLabels, &drums, &score }) addChildComponent (c);
+            for (auto* c : std::initializer_list<juce::Component*> { &filters, &clipBars, &overview, &ruler, &chordStrip, &keys, &grid, &lane, &shapeButton, &drumLabels, &drums, &score }) addChildComponent (c);
             viewButtons[(int) state.view]->setToggleState (true, juce::dontSendNotification);
             layoutViews();
             setSize (1240, 680);
@@ -829,68 +832,16 @@ namespace tonkori::midiedit
             }), true);
         }
 
-        /** Cmd-F: Live 12's Find and Select Notes: by pitch, velocity, chance, length and position; new, add or narrow. */
-        void showFindAndSelect()
+        /** Find and select: a bar of filters over the ruler, on or off. */
+        void showFindAndSelect() { showFilters (! filters.isVisible()); }
+        void showFilters (bool show)
         {
-            auto* aw = new juce::AlertWindow ("Find and Select Notes", "Notes that meet every condition.", juce::MessageBoxIconType::NoIcon, this);
-            aw->addTextEditor ("pitch", "C-1 - G9", "Pitch range (names or numbers, e.g. C3 - C4)");
-            aw->addTextEditor ("vel", "1 - 127", "Velocity range");
-            aw->addTextEditor ("chance", "0 - 100", "Chance range (%)");
-            aw->addTextEditor ("len", "0 - 999", "Length range (beats)");
-            aw->addComboBox ("pos", { "Anywhere", "On the grid", "Off the grid", "On the beat", "Off the beat" }, "Position");
-            aw->addComboBox ("scale", { "In or out of the scale", "In the scale", "Out of the scale" }, "Scale");
-            aw->addComboBox ("mode", { "New selection", "Add to the selection", "Within the selection" }, "Selection");
-            aw->addButton ("Select", 1, juce::KeyPress (juce::KeyPress::returnKey));
-            aw->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
-            aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<MidiEditor> (this), aw] (int r)
-            {
-                if (r == 0 || safe == nullptr) return;
-                auto& st = safe->state;
-                auto range = [] (const juce::String& t, double lo, double hi, bool pitch)
-                {
-                    auto parts = juce::StringArray::fromTokens (t.replace (" to ", "-").replace ("..", "-"), "-", {});
-                    parts.trim(); parts.removeEmptyStrings();
-                    auto val = [pitch] (const juce::String& x) -> double
-                    {
-                        if (pitch && x.containsAnyOf ("ABCDEFGabcdefg")) return (double) notes::parseNoteName (x);
-                        return x.getDoubleValue();
-                    };
-                    // "C-2 - G8": names with negative octaves keep their minus sign
-                    if (pitch && t.contains (" - ")) { auto p2 = juce::StringArray::fromTokens (t, " ", {}); p2.removeString ("-"); p2.removeEmptyStrings(); if (p2.size() == 2) parts = p2; }
-                    if (parts.size() >= 2) return juce::Range<double> (juce::jmin (val (parts[0]), val (parts[1])), juce::jmax (val (parts[0]), val (parts[1])));
-                    if (parts.size() == 1) return juce::Range<double> (val (parts[0]), val (parts[0]));
-                    return juce::Range<double> (lo, hi);
-                };
-                const auto pr = range (aw->getTextEditorContents ("pitch"), 0, 127, true);
-                const auto vr = range (aw->getTextEditorContents ("vel"), 1, 127, false);
-                const auto cr = range (aw->getTextEditorContents ("chance"), 0, 100, false);
-                const auto lr = range (aw->getTextEditorContents ("len"), 0, 1e9, false);
-                const int pos = aw->getComboBoxComponent ("pos")->getSelectedItemIndex();
-                const int sc = aw->getComboBoxComponent ("scale")->getSelectedItemIndex();
-                const int mode = aw->getComboBoxComponent ("mode")->getSelectedItemIndex();
-                auto matches = [&] (te::MidiNote* n)
-                {
-                    const double eb = st.editBeatOf (mt::start (n));
-                    const bool onGrid = std::abs (eb / st.grid() - std::round (eb / st.grid())) < 1e-6;
-                    const bool onBeat = std::abs (eb - std::round (eb)) < 1e-6;
-                    return n->getNoteNumber() >= pr.getStart() && n->getNoteNumber() <= pr.getEnd()
-                        && n->getVelocity() >= vr.getStart() && n->getVelocity() <= vr.getEnd()
-                        && notevar::chanceOf (*n) * 100.0 >= cr.getStart() - 1e-6 && notevar::chanceOf (*n) * 100.0 <= cr.getEnd() + 1e-6
-                        && mt::length (n) >= lr.getStart() - 1e-9 && mt::length (n) <= lr.getEnd() + 1e-9
-                        && (pos == 0 || (pos == 1 && onGrid) || (pos == 2 && ! onGrid) || (pos == 3 && onBeat) || (pos == 4 && ! onBeat))
-                        && (sc == 0 || (sc == 1 && st.inScale (n->getNoteNumber())) || (sc == 2 && ! st.inScale (n->getNoteNumber())));
-                };
-                std::set<te::MidiNote*> next;
-                if (mode == 1) next = st.selected;
-                for (auto* n : st.seq().getNotes())
-                {
-                    if (mode == 2 && ! st.isSelected (n)) continue;
-                    if (matches (n)) next.insert (n);
-                }
-                st.selected = next;
-                st.changed();
-            }), true);
+            filters.setVisible (show);
+            layoutViews();
+            if (show) filters.apply();
         }
+        FilterBar& getFilters() { return filters; }
+        Overview& getOverview() { return overview; }
 
         /** The piano keys at the editor's side (the robot reads how far each is down). */
         Keyboard& keyboard() { return keys; }
@@ -916,6 +867,9 @@ namespace tonkori::midiedit
         static inline bool twoLanes = false;                 // kept for every editor this session, as the lanes' height is
         ChordStrip chordStrip;
         ClipBars clipBars { state };
+        FilterBar filters { state };
+        Overview overview { state };
+        static inline bool showOverview = true;              // the strip of the whole clip, for every editor this session
         ShapeButton shapeButton;
         DrumLabels drumLabels;
         DrumGrid drums;
@@ -1046,8 +1000,11 @@ namespace tonkori::midiedit
             score.setVisible (scoreView);
             foldButton.setButtonText (drumView ? "Used" : "Fold");
             if (scoreView) { score.setBounds (r); return; }
+            if (filters.isVisible()) { filters.setBounds (r.removeFromTop (filters.wantedHeight (r.getWidth()))); filters.resized(); }
             clipBars.setVisible (! state.others.empty() && ! scoreView);
             if (clipBars.isVisible()) clipBars.setBounds (r.removeFromTop (clipBars.wantedHeight()).withTrimmedLeft (leftW));
+            overview.setVisible (showOverview && ! scoreView && r.getHeight() > 220);
+            if (overview.isVisible()) overview.setBounds (r.removeFromTop (Overview::height).withTrimmedLeft (leftW));
             auto top = r.removeFromTop (rulerH);
             ruler.setBounds (top.withTrimmedLeft (leftW));
             previewButton.setBounds (top.withWidth (leftW).reduced (3, 2));
@@ -1072,7 +1029,7 @@ namespace tonkori::midiedit
         {
             const auto redraw = state.takeRedraw();
             auto show = [&] (auto& view) { if (view.isVisible()) { if (redraw.everything) view.refreshAll(); else view.refresh(); } };
-            show (clipBars); show (ruler); show (chordStrip); show (keys); show (grid); show (drums);
+            show (clipBars); show (overview); show (ruler); show (chordStrip); show (keys); show (grid); show (drums);
             for (auto* l : { &lane, &laneTwo }) if (l->isVisible()) { if (redraw.everything) l->refreshAll(); else l->refresh (redraw.controllers); }
             if (redraw.everything) { laneHead.repaint(); laneTwoHead.repaint(); }
             if (redraw.everything && shapeButton.isVisible()) shapeButton.repaint();
@@ -1320,6 +1277,8 @@ namespace tonkori::midiedit
             for (int i = 0; i < 3; ++i)
                 colourMenu.addItem (colourNames[i], true, EditorState::colourMode == i, [this, i] { setNoteColours (i); });
             m.addSubMenu ("Note colours", colourMenu);
+            m.addItem ("The whole clip in a strip", true, showOverview, [this] { showOverview = ! showOverview; layoutViews(); state.changed(); });
+            m.addItem ("Find and select notes  (Cmd F)", true, filters.isVisible(), [this] { showFindAndSelect(); });
             m.addItem ("Chord names over the notes", true, EditorState::showChords, [this] { showChordNames (! EditorState::showChords); });
             tonkori::ui::showMenu ("midi.notes", m, atMouse ? juce::PopupMenu::Options().withMousePosition() : juce::PopupMenu::Options().withTargetComponent (&toolsButton));
         }

@@ -1192,6 +1192,8 @@ namespace tonkori::midiedit
         std::optional<juce::Range<double>> stretchSpan()
         {
             auto sel = s.selection();
+            // (time selected, with notes in it and none chosen: the markers stand at its ends)
+            if (sel.empty() && s.timeSel) for (auto* n : s.seq().getNotes()) if (const double b = s.beatOf (*n); b >= s.timeSel->getStart() - 1.0e-9 && b < s.timeSel->getEnd() - 1.0e-9) return s.timeSel;
             if (sel.size() < 2) return {};
             const auto sp = mt::span (sel);
             if (sp.getLength() <= 1.0e-6) return {};
@@ -1227,12 +1229,17 @@ namespace tonkori::midiedit
             {
                 if (std::abs (geo.xOf (sp->getStart()) - (float) e.x) < 7.0f) stretching = -1;
                 else if (std::abs (geo.xOf (sp->getEnd()) - (float) e.x) < 7.0f) stretching = 1;
+                else if (e.mods.isAltDown() && geo.beatAt ((float) e.x) > sp->getStart() && geo.beatAt ((float) e.x) < sp->getEnd()) { stretching = 2; stretchAt = geo.beatAt ((float) e.x); }
                 if (stretching != 0)
                 {
                     s.begin ("Stretch notes");
                     stretchFrom = *sp;
                     original.clear();
-                    for (auto* n : s.selection()) original[n] = { mt::start (n), mt::length (n) };
+                    auto sel = s.selection();
+                    timeStretched = sel.empty();
+                    if (timeStretched)
+                        for (auto* n : s.seq().getNotes()) if (const double b = s.beatOf (*n); b >= sp->getStart() - 1.0e-9 && b < sp->getEnd() - 1.0e-9) sel.push_back (n);
+                    for (auto* n : sel) { original[n] = { mt::start (n), mt::length (n) }; s.selected.insert (n); }
                     return;
                 }
             }
@@ -1274,17 +1281,33 @@ namespace tonkori::midiedit
                 // the dragged marker follows the mouse (on the grid unless Cmd is held); the other stays
                 double to = Geometry { s }.beatAt ((float) e.x);
                 if (s.snap && ! e.mods.isCommandDown()) to = s.snapEditBeat (to);
+                if (stretching == 2)
+                {
+                    // between the ends: what is before the hand is stretched as what is after it is pressed together, or the other way
+                    const double a = stretchFrom.getStart(), b = stretchFrom.getEnd(), least = s.grid() * 0.25;
+                    to = juce::jlimit (a + least, b - least, to);
+                    auto place = [&] (double x) { return x <= stretchAt ? a + (x - a) * (to - a) / (stretchAt - a) : b - (b - x) * (b - to) / (b - stretchAt); };
+                    for (auto& [n, o] : original)
+                    {
+                        if (! s.isSelected (n)) continue;
+                        const double from = place (s.editBeatOf (o.first)), end = place (juce::jmin (b, s.editBeatOf (o.first + o.second)));
+                        mt::set (*s.clip, n, s.contentBeatOf (from), juce::jmax (1.0e-3, end - from));
+                    }
+                    s.dragStep(); s.notesChanged(); s.showNow();
+                    return;
+                }
                 const double fixed = stretching < 0 ? stretchFrom.getEnd() : stretchFrom.getStart();
                 const double moved = stretching < 0 ? stretchFrom.getStart() : stretchFrom.getEnd();
                 if (std::abs (to - fixed) < s.grid() * 0.25) return;
                 const double k = (to - fixed) / (moved - fixed);
-                if (k <= 0) return;
+                // past the other end the notes lie the other way round: back to front
                 for (auto& [n, o] : original)
                 {
                     if (! s.isSelected (n)) continue;
-                    const double eb = s.editBeatOf (o.first);
-                    mt::set (*s.clip, n, s.contentBeatOf (fixed + (eb - fixed) * k), juce::jmax (1.0e-3, o.second * k));
+                    const double eb = s.editBeatOf (k < 0 ? o.first + o.second : o.first);
+                    mt::set (*s.clip, n, juce::jmax (mt::earliest (*s.clip), s.contentBeatOf (fixed + (eb - fixed) * k)), juce::jmax (1.0e-3, o.second * std::abs (k)));
                 }
+                if (timeStretched) s.timeSel = juce::Range<double>::between (fixed, to);
                 s.dragStep();
                 s.notesChanged();
                 s.showNow();
@@ -1335,6 +1358,7 @@ namespace tonkori::midiedit
             }
             else if (selecting && s.timeSel) s.cursorTo (s.timeSel->getStart());
             selecting = scrolling = false;
+            if (stretching != 0 && std::exchange (timeStretched, false)) { s.selected.clear(); s.changed(); }          // (the time is what was selected)
             stretching = 0; original.clear(); s.dragEnd();
         }
 
@@ -1399,7 +1423,7 @@ namespace tonkori::midiedit
                 return;
             }
             setMouseCursor (onMarker ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::UpDownResizeCursor);
-            setTooltip (onMarker ? "Drag to stretch the selected notes in time" : "Click: put the cursor here. Drag across: move the view; up / down: zoom. Shift-drag: select time. Double-click: the selection, or the whole clip.");
+            setTooltip (onMarker ? "Drag to stretch the selected notes in time; past the other marker they play back to front. Between the two, with Opt: one side longer, the other shorter" : "Click: put the cursor here. Drag across: move the view; up / down: zoom. Shift-drag: select time. Double-click: the selection, or the whole clip.");
         }
 
         void mouseDoubleClick (const juce::MouseEvent&) override { pressed = false; s.keepZoom(); if (s.selected.empty() && ! s.timeSel) s.fitTime(); else s.zoomToSelection(); }
@@ -1413,7 +1437,9 @@ namespace tonkori::midiedit
         EditorState& s;
         double anchor = 0, startPx = 90;
         bool zooming = false;
-        int stretching = 0;
+        int stretching = 0;                             // -1 its start, 1 its end, 2 a place between them
+        double stretchAt = 0;
+        bool timeStretched = false;
         juce::Range<double> stretchFrom;
         std::map<te::MidiNote*, std::pair<double, double>> original;
     };
@@ -2565,6 +2591,79 @@ namespace tonkori::midiedit
                 s.audition (pitch, 100);
             }
         }
+    };
+
+    //==============================================================================
+    /** The whole clip in a strip, and the part of it in view as a window over it: drag the window to scroll, one of its edges for
+        a wider or narrower view, up and down to zoom. A press outside it brings the view there. */
+    class Overview : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        explicit Overview (EditorState& st) : s (st) { setTooltip ("The whole clip. Drag the window to scroll, its edges to show more or less, up or down to zoom; double-click for all of it"); }
+        static constexpr int height = 18;
+
+        /** What the strip spans. */
+        juce::Range<double> all() const { return s.heardBeats().getUnionWith (s.clipBeats()).expanded (0.25); }
+        float xOf (double beat) const { const auto r = all(); return (float) ((beat - r.getStart()) / r.getLength() * getWidth()); }
+        double beatAt (float x) const { const auto r = all(); return r.getStart() + x / (double) juce::jmax (1, getWidth()) * r.getLength(); }
+        juce::Range<double> inView() const { return { s.viewStart, s.viewStart + s.viewWidth / s.pxPerBeat }; }
+
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (colours::bg);
+            int lo = 127, hi = 0;
+            for (auto* n : s.seq().getNotes()) { lo = juce::jmin (lo, n->getNoteNumber()); hi = juce::jmax (hi, n->getNoteNumber()); }
+            const float each = ((float) getHeight() - 5.0f) / (float) juce::jmax (6, hi - lo + 1);
+            juce::RectangleList<float> marks;
+            for (auto* n : s.seq().getNotes())
+            {
+                const float x = xOf (s.editBeatOf (mt::start (n)));
+                marks.addWithoutMerging ({ x, 2.0f + (float) (hi - n->getNoteNumber()) * each, juce::jmax (1.0f, xOf (s.editBeatOf (mt::start (n) + mt::length (n))) - x), juce::jmax (1.0f, each) });
+            }
+            g.setColour (clipColour (s).withAlpha (0.8f));
+            g.fillRectList (marks);
+            const auto v = inView();
+            const float x0 = juce::jlimit (0.0f, (float) getWidth(), xOf (v.getStart())), x1 = juce::jlimit (0.0f, (float) getWidth(), xOf (v.getEnd()));
+            g.setColour (colours::bg.withAlpha (0.55f));
+            g.fillRect (0.0f, 0.0f, x0, (float) getHeight());
+            g.fillRect (x1, 0.0f, (float) getWidth() - x1, (float) getHeight());
+            g.setColour (colours::textDim);
+            g.drawRect (juce::Rectangle<float>::leftTopRightBottom (x0, 0.0f, x1, (float) getHeight()), 1.0f);
+        }
+        void refresh() { if (isVisible()) repaint(); }
+        void refreshAll() { refresh(); }
+
+        void mouseMove (const juce::MouseEvent& e) override { setMouseCursor (edgeAt (e.position.x) != 0 ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::DraggingHandCursor); }
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            s.hand();
+            edge = edgeAt (e.position.x);
+            from = inView();
+            if (edge == 0 && ! from.contains (beatAt (e.position.x))) { s.viewStart = beatAt (e.position.x) - from.getLength() * 0.5; from = inView(); s.changed(); }
+            strip = all();
+        }
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            const double by = e.getDistanceFromDragStartX() / (double) juce::jmax (1, getWidth()) * strip.getLength();
+            auto to = from;
+            if (edge < 0) to.setStart (juce::jmin (from.getEnd() - 0.25, from.getStart() + by));
+            else if (edge > 0) to.setEnd (juce::jmax (from.getStart() + 0.25, from.getEnd() + by));
+            else
+            {
+                const double wide = from.getLength() * std::exp (-e.getDistanceFromDragStartY() * 0.01), mid = (from.getStart() + from.getEnd()) * 0.5 + by;
+                to = { mid - wide * 0.5, mid + wide * 0.5 };
+            }
+            s.pxPerBeat = juce::jlimit (4.0, 2000.0, s.viewWidth / to.getLength());
+            s.viewStart = to.getStart();
+            s.changed();
+        }
+        void mouseDoubleClick (const juce::MouseEvent&) override { s.keepZoom(); s.fitTime(); }
+
+    private:
+        int edgeAt (float x) const { const auto v = inView(); return std::abs (x - xOf (v.getStart())) < 5.0f ? -1 : std::abs (x - xOf (v.getEnd())) < 5.0f ? 1 : 0; }
+        EditorState& s;
+        int edge = 0;
+        juce::Range<double> from, strip;
     };
 
     //==============================================================================

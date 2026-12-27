@@ -509,6 +509,46 @@ namespace midifunctionstest
         panel.showTab (0);
         fresh (0.0, 32.0);
 
+        // ---- find and select (5.16 to 5.24)
+        fresh (0.0, 16.0);
+        b.notes ({ { 60, 0.0, 0.5 }, { 64, 0.0, 1.0 }, { 72, 1.25, 0.25 }, { 61, 4.0, 2.0 }, { 60, 5.0, 0.5 } });
+        b.at (0)->setVelocity (30, nullptr); nv::setChance (*b.at (2), 0.5, nullptr);
+        b.key ('F', cmd); check (b.ed->getFilters().isVisible(), "MIDI editor, Cmd F: the filters");
+        auto& find1 = b.ed->getFilters();
+        using NF = me::NoteFilter;
+        auto only = [&] (int kind, std::function<void (NF::One&)> set) { for (auto& o : find1.filter.f) o.on = false; set (find1.filter.f[(size_t) kind]); find1.switchOn (kind, true); b.pump(); };
+        only (NF::pitch, [] (auto& o) { o.set = 1u; }); is ("Pitch: every C", b.chosen(), "60 0, 72 1.25, 60 5");
+        find1.filter.f[NF::velocity].b = 50; find1.switchOn (NF::velocity, true); is ("and soft", b.chosen(), "60 0");
+        find1.filter.f[NF::velocity].invert = true; find1.apply(); is ("and not soft", b.chosen(), "72 1.25, 60 5");
+        find1.filter.f[NF::velocity] = NF().f[NF::velocity];
+        only (NF::length, [] (auto& o) { o.a = 1.0; o.b = 4.0; }); is ("Length: a beat or more", b.chosen(), "64 0, 61 4");
+        only (NF::chance, [] (auto& o) { o.a = 0.0; o.b = 99.0; }); is ("Chance: below 100 %", b.chosen(), "72 1.25");
+        only (NF::time, [] (auto& o) { o.a = 1.0; o.b = 1.0; o.c = 4.0; }); is ("Time: in the second beat of each bar", b.chosen(), "72 1.25, 60 5");
+        only (NF::condition, [] (auto& o) { o.choice = 6; }); is ("Condition: the top note of each chord", b.chosen(), "64 0, 72 1.25, 61 4, 60 5");
+        only (NF::every, [] (auto& o) { o.a = 2; o.b = 0; o.choice = 1; }); is ("Every second chord", b.chosen(), "60 0, 64 0, 61 4");
+        s.scale = { 0, 1 }; only (NF::scale, [] (auto& o) { o.invert = true; }); is ("not in the scale", b.chosen(), "61 4"); s.scale = noScale;
+        b.key ('F', cmd); check (! b.ed->getFilters().isVisible() && b.chosen() == "61 4", "MIDI editor, Cmd F again: they go, what they found stays selected");
+
+        // ---- the stretch markers (7.5 to 7.7) and the strip of the whole clip (2.8)
+        b.notes ({ { 60, 1.0, 1.0 }, { 62, 2.0, 1.0 }, { 64, 3.0, 1.0 } });
+        b.key ('A', cmd);
+        b.drag (b.ed->getRuler(), { rulerAt (4.0, 5.0f), rulerAt (7.0, 5.0f) }); is ("the end marker: twice as long", b.text(), "60 1+2, 62 3+2, 64 5+2"); undo();
+        b.key ('A', cmd); b.drag (b.ed->getRuler(), { rulerAt (1.0, 5.0f), rulerAt (7.0, 5.0f) }); is ("the start marker past the end: back to front", b.text(), "64 4+1, 62 5+1, 60 6+1"); undo();
+        b.key ('A', cmd); b.drag (b.ed->getRuler(), { rulerAt (2.5, 5.0f), rulerAt (3.25, 5.0f) }, opt); is ("Opt between them: one side longer, the other shorter", b.text(), "60 1+1.5, 62 2.5+1, 64 3.5+0.5"); undo();
+        s.clearSelection(); s.timeSel = juce::Range<double> (1.0, 3.0); s.changed(); b.pump();
+        b.drag (b.ed->getRuler(), { rulerAt (3.0, 5.0f), rulerAt (2.0, 5.0f) }); is ("time selected has markers as well", b.text() + " | " + b.num (s.timeSel ? s.timeSel->getEnd() : -1.0) + " " + juce::String (s.selected.size()), "60 1+0.5, 62 1.5+0.5, 64 3+1 | 2 0"); undo();
+        s.timeSel.reset();
+        {
+            auto& o = b.ed->getOverview();
+            check (o.isVisible(), "MIDI editor: the whole clip in a strip");
+            s.pxPerBeat = 240.0; s.viewStart = 0.0; s.changed(); b.pump();
+            const float x = (o.xOf (o.inView().getStart()) + o.xOf (o.inView().getEnd())) * 0.5f, each = o.xOf (1.0) - o.xOf (0.0);
+            b.drag (o, { { x, 9.0f }, { x + each * 4.0f, 9.0f } }); check (std::abs (s.viewStart - 4.0) < 0.05 && std::abs (s.pxPerBeat - 240.0) < 1.0, "MIDI editor: its window dragged scrolls (" + b.num (s.viewStart) + ")");
+            const float end = o.xOf (o.inView().getEnd()); const double was = s.viewWidth / s.pxPerBeat;
+            b.drag (o, { { end, 9.0f }, { end + each * 2.0f, 9.0f } }); check (std::abs (s.viewStart - 4.0) < 0.1 && std::abs (s.viewWidth / s.pxPerBeat - was - 2.0) < 0.1, "MIDI editor: its edge shows more");
+        }
+        fresh (0.0, 32.0); b.view();
+
         // ---- Preview (1.6)
         me::EditorState::preview = false;
         s.auditionUntil.fill (0.0); s.audition (60);
