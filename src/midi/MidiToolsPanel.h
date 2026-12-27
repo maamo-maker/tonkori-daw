@@ -403,7 +403,7 @@ namespace tonkori::midiedit
                 b->setClickingTogglesState (true);
                 b->setRadioGroupId (31);
                 b->setWantsKeyboardFocus (false);
-                b->onClick = [this, i = i] { showTab (i); };
+                b->onClick = [this, i = i] { if (tabs[i]->getToggleState()) showTab (i); };         // (the one switched off is told of the click too)
                 addAndMakeVisible (b);
             }
             tabs[0]->setToggleState (true, juce::dontSendNotification);
@@ -445,6 +445,7 @@ namespace tonkori::midiedit
 
         void showTab (int which) { tab = which; tabs[which]->setToggleState (true, juce::dontSendNotification); rebuild(); }
         int getTab() const { return tab; }
+        int timesBuilt = 0;                             // (for the tests: once for each click on a tab)
         void showTool (const juce::String& name)
         {
             for (int which : { 1, 2 })
@@ -514,6 +515,7 @@ namespace tonkori::midiedit
 
         void rebuild()
         {
+            ++timesBuilt;
             previewName.clear();
             notes.setVisible (tab == 0);
             for (auto* c : std::initializer_list<juce::Component*> { &toolBox, &apply, &autoApply, &reset, &view }) c->setVisible (tab != 0);

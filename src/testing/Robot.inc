@@ -3658,6 +3658,7 @@ private:
         return tonkori::ui::choose (*m, parts);
     }
 
+    juce::String panelPresses;
     juce::String trackIdOf (juce::Component* c) { return c->getProperties()["track"].toString(); }
 
     juce::String editOrder()
@@ -5481,6 +5482,24 @@ private:
                return juce::String();
            }, 1500);
         // build 49: the editor, as Live's clip view
+        S ("The MIDI editor's panel: Transform, Generate and Notes pressed in turn, ten times round, each page there and the right one lit", [this]
+           {
+               panelPresses.clear();
+               auto* e = mc.currentMidiEditor();
+               if (e == nullptr) { panelPresses = "no editor"; return; }
+               auto& panel = e->getPanel();
+               // as a hand does it: a press and a release on the button (it ended the app, 27 Dec: the owner's report)
+               for (int round = 0; round < 10; ++round)
+                   for (auto [name, page] : std::vector<std::pair<const char*, int>> { { "Transform", 1 }, { "Generate", 2 }, { "Notes", 0 } })
+                   {
+                       juce::Button* b = nullptr;
+                       for (auto* c : panel.getChildren()) if (auto* x = dynamic_cast<juce::Button*> (c)) if (x->getButtonText() == name) b = x;
+                       if (b == nullptr) { panelPresses = juce::String ("no ") + name + " button"; return; }
+                       pointer (*b, b->getLocalBounds().getCentre().toFloat());
+                       if (panel.getTab() != page || ! b->getToggleState()) { panelPresses = juce::String (name) + " pressed, and the page is " + juce::String (panel.getTab()); return; }
+                   }
+           },
+           [this] { return panelPresses; }, 500);
         S ("The editor opens docked under the arrangement, the clip's length across and its notes in view", [] {},
            [this]
            {

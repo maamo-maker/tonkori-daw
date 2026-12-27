@@ -27,7 +27,7 @@ namespace tonkori::midiedit
                 b->setClickingTogglesState (true);
                 b->setRadioGroupId (11);
                 b->setWantsKeyboardFocus (false);
-                b->onClick = [this, i] { state.view = (View) i; layoutViews(); state.changed(); };
+                b->onClick = [this, i] { if (viewButtons[i]->getToggleState()) { state.view = (View) i; layoutViews(); state.changed(); } };
                 addAndMakeVisible (b);
             }
             const char* toolNames[] = { "Select", "Draw", "Erase", "Split" };
