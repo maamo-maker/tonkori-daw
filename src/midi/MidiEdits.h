@@ -1,6 +1,7 @@
 #pragma once
 
 #include "midi/MidiTools.h"
+#include "midi/MidiTools12.h"
 #include "midi/Mpe.h"
 #include "midi/NoteVariation.h"
 #include <set>
@@ -86,5 +87,55 @@ namespace tonkori::midi
             for (double e : { start (n), start (n) + length (n) })
                 if ((dir > 0 ? e > beat + 1.0e-6 : e < beat - 1.0e-6) && (! best || (dir > 0 ? e < *best : e > *best))) best = e;
         return best;
+    }
+
+    /** The pitches of a scale, low to high. */
+    inline std::vector<int> pitchesOf (const notes::Scale& scale)
+    {
+        std::vector<int> all;
+        const auto steps = scale.steps();
+        for (int p = 0; p < 128; ++p) if (std::find (steps.begin(), steps.end(), ((p - scale.root) % 12 + 12) % 12) != steps.end()) all.push_back (p);
+        return all;
+    }
+
+    /** The highest and the lowest change places, in steps of the scale. */
+    inline void invertInScale (te::MidiClip& c, const Notes& sel, const notes::Scale& scale)
+    {
+        const auto notes = orAll (c, sel);
+        const auto all = pitchesOf (scale);
+        if (notes.empty() || all.empty()) return;
+        auto degree = [&all] (int p) { return juce::jmax (0, (int) std::distance (all.begin(), std::upper_bound (all.begin(), all.end(), p)) - 1); };
+        int lo = 1000, hi = -1;
+        for (auto* n : notes) { const int d = degree (n->getNoteNumber()); lo = juce::jmin (lo, d); hi = juce::jmax (hi, d); }
+        for (auto* n : notes) n->setNoteNumber (all[(size_t) juce::jlimit (0, (int) all.size() - 1, lo + hi - degree (n->getNoteNumber()))], um (c));
+    }
+
+    /** To each note another, so far above it (or below): semitones, or steps of a scale. */
+    inline Notes addInterval (te::MidiClip& c, const Notes& sel, int size, const notes::Scale* scale)
+    {
+        Notes made;
+        if (size == 0) return made;
+        for (auto* n : orAll (c, sel))
+        {
+            const int p = scale != nullptr ? stepInScale (n->getNoteNumber(), size, *scale) : n->getNoteNumber() + size;
+            if (p < 0 || p > 127) continue;
+            if (auto* m = tonkori::mpe::copyNote (c.getSequence(), *n, n->getStartBeat(), um (c))) { m->setNoteNumber (p, um (c)); made.push_back (m); }
+        }
+        return made;
+    }
+
+    /** A note's chance; a group that plays all of its notes or none has one, so setting it for one sets it for all. */
+    inline void setChanceWithGroup (te::MidiClip& c, te::MidiNote& n, double chance)
+    {
+        if (! notevar::groupPlaysAll (n)) { notevar::setChance (n, chance, um (c)); return; }
+        const int g = notevar::groupOf (n);
+        for (auto* o : c.getSequence().getNotes()) if (notevar::groupOf (*o) == g) notevar::setChance (*o, chance, um (c));
+    }
+
+    /** Chances scattered: each note's lowered by up to so much. */
+    inline void randomiseChance (te::MidiClip& c, const Notes& sel, double amount, int seed)
+    {
+        juce::Random r (seed);
+        for (auto* n : orAll (c, sel)) setChanceWithGroup (c, *n, 1.0 - r.nextDouble() * juce::jlimit (0.0, 1.0, amount));
     }
 }
