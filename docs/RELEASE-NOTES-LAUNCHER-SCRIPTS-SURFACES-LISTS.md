@@ -38,7 +38,7 @@
 | Sends and plug-ins on a control surface's knobs, the jog wheel, the timecode display | Not begun. MIDI Learn can map spare controls |
 | Shared projects, spectral editing, one uniform track type | Next |
 
-## Not yet tried outside this Mac
+## Not yet tried
 
 - The lists are written to their published forms and read back here to the sample. None has been opened in another application yet.
 - The surfaces were tested against emulators written from the published descriptions. No real one has been connected.

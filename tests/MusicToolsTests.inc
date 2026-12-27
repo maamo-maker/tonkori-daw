@@ -436,7 +436,8 @@ namespace musictoolstest
             pumpFor (300);
             const auto back = heardAt();
             check (slot->getIsReversed() && matches (back, { 0.745, 1.495, 2.745, 3.495 }, 0.02) && back[0].second < back[1].second,
-                   "Reversed in the arrangement, it is reversed in the slot: clicks at " + said (back) + " (0.745, 1.495, 2.745, 3.495, the softer first)");
+                   "Reversed in the arrangement, it is reversed in the slot: clicks at " + said (back) + " (0.745, 1.495, 2.745, 3.495, the softer first; the slot's file is "
+                   + (slot->getPlaybackFile().getFile().existsAsFile() ? "there" : "not there") + (slot->getPlaybackFile().isValid() ? " and read)" : " and not read)"));
             um.undo();
             mirror->now();
 
@@ -446,6 +447,47 @@ namespace musictoolstest
             check (std::abs (slot->getGainDB() + 6.0f) < 0.01f && ! slot->getIsReversed(), "Its gain is the same in both places");
         }
         mirror = nullptr;
+    }
+
+    //==============================================================================
+    /** Two clips of one long recording, reversed while the session plays, the second when the first's file is just there: each is
+        heard again as soon as its file is made. (The engine tried to open the file before it was there, and then waited four to
+        seven seconds to try again: engine patch 0043.) */
+    inline void reversedWhilePlayingTests (te::Engine& engine, const juce::File& dir)
+    {
+        constexpr double rate = 48000.0;
+        auto edit = aaftest::freshEdit (engine, dir.getChildFile ("reversed-playing.tracktionedit"));
+        edit->ensureNumberOfAudioTracks (2);
+        auto tr = te::getAudioTracks (*edit);
+        const auto f = dir.getChildFile ("four minutes.wav");
+        {
+            juce::AudioBuffer<float> b (1, (int) (240.0 * rate));
+            for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (0, i, 0.25f);
+            writeWav (f, b, rate, 16);
+        }
+        auto put = [&] (te::AudioTrack& t, const char* n) { return t.insertWaveClip (n, f, { { te::TimePosition(), te::TimePosition::fromSeconds (60.0) }, {} }, false); };
+        auto a = put (*tr[0], "First"), b = put (*tr[1], "Second");
+        Player p (*edit, rate, 512);
+        auto& t = edit->getTransport();
+        t.ensureContextAllocated();
+        t.setPosition (te::TimePosition());
+        t.play (false);
+        p.runTo (0.5);
+        const float before = p.valueAt (0.4);
+        a->setIsReversed (true);
+        const auto made = a->getAudioFile().getFile();
+        // the messages run, as they do in the app: the session is built again, and tries the file, while it is being made
+        for (int i = 0; i < 2000 && ! made.existsAsFile(); ++i) pumpFor (5);
+        b->setIsReversed (true);
+        const double there = p.now();
+        p.runTo (there + 2.0);
+        // when each is heard again: the sum of both, for good
+        double back = -1.0;
+        for (double x = there; x < there + 1.9; x += 0.02) { if (std::abs (p.valueAt (x) - before) > 0.01f) back = -1.0; else if (back < 0.0) back = x - there; }
+        t.stop (false, false);
+        pumpFor (50);
+        check (before > 0.3f && made.existsAsFile() && back >= 0.0 && back < 1.0, "Two clips of one recording reversed while it plays are heard again as soon as the new file is there ("
+               + (back < 0.0 ? juce::String ("not within two seconds") : juce::String (back, 2) + " s") + " after it; level " + juce::String (before, 2) + " before, " + juce::String (p.valueAt (there + 1.8), 2) + " after)");
     }
 
     //==============================================================================
@@ -732,7 +774,7 @@ namespace musictoolstest
         const auto d = dir.getChildFile ("music tools");
         d.deleteRecursively();
         d.createDirectory();
-        if (all || only.contains ("110")) { std::cout << "[110] Clip launcher: scenes and slots, a launched scene starts on the next bar" << std::endl; launcherTests (engine, d); sameClipTests (engine, d); }
+        if (all || only.contains ("110")) { std::cout << "[110] Clip launcher: scenes and slots, a launched scene starts on the next bar" << std::endl; launcherTests (engine, d); sameClipTests (engine, d); reversedWhilePlayingTests (engine, d); }
         if (all || only.contains ("111")) { std::cout << "[111] Sketch window: MIDI and audio ideas, kept, sent and played" << std::endl; sketchTests (engine, d); }
         if (all || only.contains ("112")) { std::cout << "[112] Score editing and printing to PDF" << std::endl; scoreTests (engine, d); }
     }

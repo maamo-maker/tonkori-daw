@@ -43,17 +43,28 @@ namespace tonkori::script
         }
         bool shouldStop() const { return stopAsked.load() || stoppedForTime.load(); }
 
-        /** While one lives, the time is Tonkori's, not the script's. */
+        /** While one lives, the time is Tonkori's, not the script's. Made and ended on the worker alone; the watchdog reads
+            the time whenever it likes, so the order matters: the time spent is added before the count says it is over.
+            (The other way round there was an instant in which all of it looked like the script's own, and a slow command
+            could get its script stopped.) */
         struct InTonkori
         {
             explicit InTonkori (Budget* b) : budget (b)
             {
-                if (budget != nullptr && budget->inTonkori.fetch_add (1) == 0) budget->enteredTonkori = now();
+                if (budget == nullptr) return;
+                if (budget->inTonkori.load() == 0) budget->enteredTonkori = now();
+                budget->inTonkori.fetch_add (1);
             }
             ~InTonkori()
             {
-                if (budget != nullptr && budget->inTonkori.fetch_sub (1) == 1)
-                    budget->tonkoriTotal = budget->tonkoriTotal.load() + (now() - budget->enteredTonkori.load());
+                if (budget == nullptr) return;
+                if (budget->inTonkori.load() == 1)
+                {
+                    const double t = now();
+                    budget->tonkoriTotal = budget->tonkoriTotal.load() + (t - budget->enteredTonkori.load());
+                    budget->enteredTonkori = t;
+                }
+                budget->inTonkori.fetch_sub (1);
             }
             Budget* budget;
         };

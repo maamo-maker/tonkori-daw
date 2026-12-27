@@ -249,7 +249,7 @@ void MainComponent::exportListFile (const juce::File& file, ListFormat f, bool c
     msg << (copyMedia ? "The media is in \"" + mo.folder.getFileName() + "\" beside it: keep the two together."
                       : juce::String ("The list names the session's own files, where they are.")) << "\n";
     const auto& rate = tonkori::tc::rate (timeline->rateIndex);
-    msg << "Timecode " << rate.name << " from " << tonkori::tc::format (*edit, te::TimePosition()) << ", " << juce::String (sr / 1000.0, sr % 1000 == 0 ? 0 : 1) << " kHz.";
+    msg << "Timecode " << rate.name << " from " << tonkori::tc::format (*edit, te::TimePosition()) << ", " << (sr % 1000 == 0 ? juce::String (sr / 1000) : juce::String (sr / 1000.0, 1)) << " kHz.";
     if (f != ListFormat::fcpxml)
         msg << "\nNot yet tested in another application: try it with the system you're sending it to before relying on it.";
     msg << listMediaLines (*report);

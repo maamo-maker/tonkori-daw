@@ -1,0 +1,43 @@
+diff --git a/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp b/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp
+index bbd56a6..c59cf9d 100644
+--- a/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp
++++ b/modules/tracktion_engine/audio_files/tracktion_AudioFileCache.cpp
+@@ -316,6 +316,11 @@ public:
+         const juce::ScopedWriteLock sl (readerLock);
+         readers.clear();
+         currentBlocks.clear();
++
++        // Tonkori (patch 0043): this is what's done when the file has changed, so it is opened again at once. A clip
++        // reversed or rendered while the session played was tried before its new file was there, and then stayed silent
++        // for the four to seven seconds kept between two tries
++        failedToOpenFile = false;
+     }
+ 
+     void validateFile()
+diff --git a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
+index 304b88d..04e10d3 100644
+--- a/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
++++ b/modules/tracktion_engine/model/clips/tracktion_AudioClipBase.cpp
+@@ -1883,6 +1883,11 @@ void AudioClipBase::updateSourceFile()
+     if (renderJob != nullptr && renderJob->proxy == audioFile && (! renderJob->shouldExit()))
+         return;
+ 
++    // Tonkori (patch 0043): another clip's render may have made the file a moment ago, before the engine has read what
++    // it is. Nobody tells this clip when it has, so it is read now
++    if (audioFile.getFile().existsAsFile() && ! audioFile.isValid())
++        edit.engine.getAudioFileManager().checkFileForChanges (audioFile);
++
+     if (! (audioFile.getFile().existsAsFile() || audioFile.isValid()))
+     {
+         renderSource();
+@@ -2481,6 +2486,10 @@ void AudioClipBase::jobFinished (RenderManager::Job& job, bool completedOk)
+         renderJob->removeListener (this);
+         renderJob = nullptr;
+ 
++        // Tonkori (patch 0043): the engine reads the new file before the clip is played from it
++        if (completedOk)
++            edit.engine.getAudioFileManager().checkFileForChanges (job.proxy);
++
+         renderComplete();
+     }
+ }

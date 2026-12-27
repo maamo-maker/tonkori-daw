@@ -180,7 +180,7 @@ namespace tonkori::ui
             const auto& i = all[(size_t) row];
             g.drawText ((playing ? juce::String::fromUTF8 ("\xe2\x96\xb6 ") : juce::String ("   ")) + i.name, 6, 0, w - 140, h, juce::Justification::centredLeft);
             g.setColour (colours::textDim);
-            g.drawText (juce::String (i.midi ? "MIDI" : "Audio") + ", " + juce::String (i.bars, 0) + (i.bars == 1 ? " bar" : " bars"), w - 134, 0, 128, h,
+            g.drawText (juce::String (i.midi ? "MIDI" : "Audio") + ", " + juce::String (juce::roundToInt (i.bars)) + (juce::roundToInt (i.bars) == 1 ? " bar" : " bars"), w - 134, 0, 128, h,
                         juce::Justification::centredRight);
         }
 
