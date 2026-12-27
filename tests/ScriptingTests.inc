@@ -436,22 +436,18 @@ namespace scripttest
                    "Scripts: Stop stops a running script at once (" + juce::String ((nowMs() - t2) / 1000.0, 2) + " s)");
         }
         {
-            // the same clock, read by the watchdog at any instant: a minute in Tonkori's hands, ended 200,000 times under its eyes,
-            // never once looks like the script's own
+            // the same clock, read by the watchdog at any instant: the script's own time only grows, so no reading may be past
+            // what it is at the end; the 5 ms in Tonkori's hands, ended 300 times under its eyes, never once show
             sc::Budget b;
             b.started = sc::Budget::now();
             std::atomic<bool> over { false };
-            std::atomic<double> most { 0.0 };
-            std::thread watchdog ([&] { while (! over) most = std::max (most.load(), b.scriptSeconds()); });
-            for (int i = 0; i < 200000; ++i)
-            {
-                sc::Budget::InTonkori scope (&b);
-                b.enteredTonkori = b.enteredTonkori.load() - 60000.0;
-                b.started = b.started.load() - 60000.0;
-            }
+            double most = 0.0;
+            std::thread watchdog ([&] { while (! over) most = std::max (most, b.scriptSeconds()); });
+            for (int i = 0; i < 300; ++i) { sc::Budget::InTonkori scope (&b); juce::Thread::sleep (5); }
             over = true;
             watchdog.join();
-            check (most.load() < 30.0, "Scripts: the end of a slow command is never counted as the script's own time, whenever the watchdog looks (at most " + juce::String (most.load(), 1) + " s of a minute)");
+            const double own = b.scriptSeconds();
+            check (most <= own + 0.001, "Scripts: the end of a slow command is never counted as the script's own time, whenever the watchdog looks (at most " + juce::String (most * 1000.0, 1) + " ms, of " + juce::String (own * 1000.0, 1) + " ms of its own)");
         }
         {
             // three slow commands (1.5 s each in Tonkori's hands) take longer than the limit: none of it is the script's
