@@ -112,8 +112,23 @@ namespace editingclicktest
                 return worstStep (card.out, from, card.written.load());
             };
 
+            // first the sound with nothing done to it, which has to be steady before anything is judged by it. A read that the
+            // disk answers late leaves a hole of silence (run 474's second try: one, half a second after Play, in the first
+            // passage of all): it is told, and the passage is heard again. The edits below get no second chance: a hole after
+            // an edit is the very fault this is about.
             play (5.0);
-            const double nothing = during ([] {});
+            double nothing = 0.0;
+            juce::String unsteady;
+            for (int attempt = 0; attempt < 5; ++attempt)
+            {
+                const int from = card.written.load();
+                nothing = during ([] {});
+                if (nothing < limit) break;
+                int longest = 0, run = 0, at = 0;
+                for (int i = from; i < card.written.load(); ++i) { run = card.out[(size_t) i] == 0.0f ? run + 1 : 0; if (run > longest) { longest = run; at = i - run + 1 - from; } }
+                unsteady << "; not steady at first: " << db (nothing) << ", a hole of " << longest << " samples, " << at << " into the passage, the card's longest wait " << juce::String (card.longestWait(), 1) << " ms";
+                card.gap = 0.0;
+            }
 
             // edits to the clip that is heard, far from the playhead
             double edits = 0.0; int clicked = 0, trimmed = 0;
@@ -126,7 +141,7 @@ namespace editingclicktest
             }
             check (nothing < limit && edits < limit && trimmed == 8,
                    "No click: " + kind + " trimmed and faded at its end while it is heard: the sound carries on (16 edits, " + juce::String (clicked)
-                       + " clicked, the largest step " + db (edits) + "; nothing done " + db (nothing) + ")");
+                       + " clicked, the largest step " + db (edits) + "; nothing done " + db (nothing) + unsteady + ")");
 
             // jumps: inside the clip, out of it, and back
             double jumps = 0.0;
