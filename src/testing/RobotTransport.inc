@@ -363,6 +363,10 @@ void buildTransportScript()
                if (pos() < before - 0.05 || pos() > want + 0.35) trNotes.add (String (what) + " moved the playhead, from " + trS (before) + " to " + trS (pos()));
            }
            invoke (Cmd::record); toolsPump (400);
+           // (a slow device hands over its last block late: a late take is waited for, and said; a lost one is a fault)
+           int late = 0;
+           for (; late < 60 && tracks()[2]->getClips().isEmpty(); ++late) toolsPump (100);
+           if (late > 0) log ("  the take came " + String (late * 100) + " ms late");
            if (tracks()[2]->getClips().isEmpty()) trNotes.add ("no take was kept");
        }, [this] { trStop(); return trNotes.joinIntoString ("; "); }, 300);
 

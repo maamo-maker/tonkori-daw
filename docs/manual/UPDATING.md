@@ -43,6 +43,12 @@ Ranges, defaults, presets, menus and pictures are never typed by hand. They come
    at the top of `changes`.
 7. Look at the page once, in a light and a dark scheme and at a phone's width. Then send the files that changed to the same artifact.
 
+## A few new pictures
+
+Set `TONKORI_MANUAL_ONLY` to words of the steps you want ("Window: routing,Asks: Export Stems") and run the photographer: it makes
+its session, takes those and stops. Then `python3 docs/manual/tools/add_shots.py RUN docs/manual` puts them in, and the rest stay.
+The song's parts are WAV files named as its tracks (Kick, Snare, ... Room), in the folder that `TONKORI_MANUAL_AUDIO` names.
+
 ## Writing rules for chapters
 
 - `[[Opt Cmd M]]` draws key caps. Alternatives are separated by ` / `. Key order: Ctrl, Opt, Shift, Cmd, key.

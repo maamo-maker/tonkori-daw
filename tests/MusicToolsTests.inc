@@ -474,10 +474,23 @@ namespace musictoolstest
         t.play (false);
         p.runTo (0.5);
         const float before = p.valueAt (0.4);
+        // the machine is busy: the engine's background threads have other work for a second, and the file is made after it
+        struct Busy : juce::ThreadPoolJob
+        {
+            explicit Busy (std::atomic<bool>& d) : ThreadPoolJob ("busy"), done (d) {}
+            JobStatus runJob() override { while (! done && ! shouldExit()) juce::Thread::sleep (2); return jobHasFinished; }
+            std::atomic<bool>& done;
+        };
+        std::atomic<bool> free { false };
+        auto& pool = engine.getBackgroundJobs().getPool();
+        for (int i = 0; i < pool.getNumThreads(); ++i) pool.addJob (new Busy (free), true);
         a->setIsReversed (true);
         const auto made = a->getAudioFile().getFile();
-        // the messages run, as they do in the app: the session is built again, and tries the file, while it is being made
-        for (int i = 0; i < 2000 && ! made.existsAsFile(); ++i) pumpFor (5);
+        pumpFor (1000);                        // the session is built again, and tries the file, before it is there
+        const bool early = made.existsAsFile();
+        free = true;
+        // (no message runs until the file is there: the second clip finds it before the engine has read what it is)
+        for (int i = 0; i < 20000 && ! made.existsAsFile(); ++i) juce::Thread::sleep (1);
         b->setIsReversed (true);
         const double there = p.now();
         p.runTo (there + 2.0);
@@ -486,7 +499,7 @@ namespace musictoolstest
         for (double x = there; x < there + 1.9; x += 0.02) { if (std::abs (p.valueAt (x) - before) > 0.01f) back = -1.0; else if (back < 0.0) back = x - there; }
         t.stop (false, false);
         pumpFor (50);
-        check (before > 0.3f && made.existsAsFile() && back >= 0.0 && back < 1.0, "Two clips of one recording reversed while it plays are heard again as soon as the new file is there ("
+        check (before > 0.3f && ! early && made.existsAsFile() && back >= 0.0 && back < 1.0, "Two clips of one recording reversed while it plays are heard again as soon as the new file is there ("
                + (back < 0.0 ? juce::String ("not within two seconds") : juce::String (back, 2) + " s") + " after it; level " + juce::String (before, 2) + " before, " + juce::String (p.valueAt (there + 1.8), 2) + " after)");
     }
 
