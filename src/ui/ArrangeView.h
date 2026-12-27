@@ -45,6 +45,7 @@ namespace tonkori::ui
         /** For tests: what shows by the pointer while something is dragged ("" when nothing does), and where the lit line is. */
         juce::String dragLabel() const;
         std::optional<te::TimePosition> dragLine() const;
+        int timesDrawn() const;
         std::optional<juce::Point<int>> getScreenPointOfAutomation (te::AutomatableParameter&, te::TimePosition, float value) const;
         std::optional<juce::Point<int>> getScreenPointOfClipEnvelope (te::Clip&, te::TimePosition, float value) const;
 
