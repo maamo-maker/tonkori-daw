@@ -554,7 +554,7 @@ namespace tonkori::midiedit
             if (! r) return;
             begin ("Duplicate time");
             mt::duplicateTime (*clip, *r);
-            timeSel = timeSel->movedToStartAt (timeSel->getEnd());          // the copy, to do it again
+            timeSel = juce::Range<double> (timeSel->getEnd(), timeSel->getEnd() + mt::inContent (*r).getLength());          // the copy, to do it again
             changed();
         }
         void deleteTime()

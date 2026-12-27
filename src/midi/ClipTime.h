@@ -95,48 +95,59 @@ namespace tonkori::midi
         for (auto* e : sx) seq.removeSysExEvent (*e, um (c));
     }
 
-    /** The loop after time was put in (or taken out) at a beat. */
-    inline void loopAfter (te::MidiClip& c, double at, double by)
+    /** What is heard (the loop, or the clip from its start to its end) after time was put in at a beat, or taken out from there:
+        it goes with its notes. Time from outside it moves it and leaves it as long as it was. `from`: for time that was
+        doubled, where that began: what was heard of it is heard twice. */
+    inline void heardAfter (te::MidiClip& c, double at, double by, std::optional<double> from = {})
     {
-        if (auto l = loopOf (c))
+        const auto was = heard (c);
+        double a = was.getStart(), b = was.getEnd();
+        if (by >= 0)
         {
-            double a = l->getStart(), b = l->getEnd();
-            if (by >= 0) { if (at < a - 1.0e-9) a += by; if (at < b - 1.0e-9 || std::abs (at - b) < 1.0e-9) b += by; }
-            else
-            {
-                const double end = at - by;                    // [at, end) is gone
-                auto without = [&] (double x) { return x <= at ? x : x >= end ? x + by : at; };
-                a = without (a); b = without (b);
-            }
-            if (b - a > 1.0 / 64.0) setLoop (c, { a, b });
+            if (at < a - 1.0e-9) a += by;
+            if (from.value_or (at) < b - 1.0e-9 || std::abs (at - b) < 1.0e-9) b += by;
         }
-        else if (heard (c).getEnd() > at - 1.0e-9) lengthen (c, by);
+        else
+        {
+            const double end = at - by;                            // [at, end) is gone
+            auto without = [&] (double x) { return x <= at ? x : x >= end ? x + by : at; };
+            a = without (a); b = without (b);
+        }
+        if (c.isLooping()) { if (b - a > 1.0 / 64.0) setLoop (c, { a, b }); return; }
+        if (std::abs (a - was.getStart()) > 1.0e-9) placeContent (c, a);
+        if (const double longer = (b - a) - was.getLength(); std::abs (longer) > 1.0e-9) lengthen (c, longer);
     }
+
+    /** Nothing lies before a clip's first beat: a time selected from further left begins there. */
+    inline juce::Range<double> inContent (juce::Range<double> r) { return { juce::jmax (0.0, r.getStart()), juce::jmax (0.0, r.getEnd()) }; }
 
     /** Empty time put in: what begins there or after it moves on, a note over the place is cut there. */
     inline void insertTime (te::MidiClip& c, double at, double beats)
     {
         if (beats <= 0) return;
+        at = juce::jmax (0.0, at);
         cutAt (c, at);
         shiftFrom (c, at, beats);
-        loopAfter (c, at, beats);
+        heardAfter (c, at, beats);
     }
 
     /** Time taken out with what is in it; what follows moves up. A note reaching into it is cut at its edge. */
     inline void deleteTime (te::MidiClip& c, juce::Range<double> r)
     {
+        r = inContent (r);
         if (r.getLength() <= 0) return;
         cutAt (c, r.getStart());
         cutAt (c, r.getEnd());
         clearAll (c, r);
         shiftFrom (c, r.getEnd(), -r.getLength());
-        loopAfter (c, r.getStart(), -r.getLength());
+        heardAfter (c, r.getStart(), -r.getLength());
     }
 
     /** What is in this time again, straight after it; what followed moves on. Gives the notes made. */
     inline Notes duplicateTime (te::MidiClip& c, juce::Range<double> r)
     {
         Notes made;
+        r = inContent (r);
         const double by = r.getLength();
         if (by <= 0) return made;
         auto& seq = c.getSequence();
@@ -168,14 +179,16 @@ namespace tonkori::midi
         std::vector<te::MidiSysexEvent*> sx;
         for (auto* e : seq.getSysexEvents()) if (r.contains (e->getBeatPosition().inBeats())) sx.push_back (e);
         for (auto* e : sx) seq.addSysExEvent (e->getMessage(), te::BeatPosition::fromBeats (e->getBeatPosition().inBeats() + by), um (c));
-        loopAfter (c, r.getEnd(), by);
+        heardAfter (c, r.getEnd(), by, r.getStart());
         return made;
     }
 
-    /** Only this time is kept: the rest of the content goes. A clip that plays once then lies just there; one that repeats
-        repeats this. */
+    /** Only this time is kept: the rest of the content goes. A clip that plays once then lies just there, and never reaches
+        further than it did; one that repeats repeats this. */
     inline void crop (te::MidiClip& c, juce::Range<double> r)
     {
+        r = inContent (r);
+        if (! c.isLooping() && heard (c).intersects (r)) r = r.getIntersectionWith (heard (c));
         if (r.getLength() <= 0) return;
         auto& ts = c.edit.tempoSequence;
         cutAt (c, r.getStart());

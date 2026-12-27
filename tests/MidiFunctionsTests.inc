@@ -351,6 +351,25 @@ namespace midifunctionstest
         is ("Shift Cmd J: only the time selected is kept", b.text() + " | " + clipText() + " | " + played(), "62 1.5+0.5, 64 2.5+0.5 | 5.5 to 7 | 62 5.5, 64 6.5");
         undo(); is ("and Undo gives the rest back", b.text() + " | " + clipText(), "60 0+1, 62 1+1, 64 2.5+1, 65 5+1 | 4 to 16");
 
+        // a time selected that reaches past what the clip plays (a marquee drawn over its edge), and time before what is heard
+        fresh (4.0, 12.0); s.timeSel = juce::Range<double> (10.0, 14.0); b.key (KP::deleteKey, cmd | shift);
+        is ("Delete time, selected past the clip's end: shorter by what was in it", clipText() + " | " + played(), "4 to 10 | 60 4, 62 5, 64 6.5, 65 9");
+        fresh (4.0, 12.0); s.timeSel = juce::Range<double> (8.5, 14.0); b.key ('D', cmd | shift);
+        is ("Duplicate time, selected past its end: what was heard is heard again", clipText() + " | " + played(), "4 to 17.5 | 60 4, 62 5, 64 6.5, 65 9, 65 14.5");
+        fresh (4.0, 12.0); s.timeSel = juce::Range<double> (3.0, 5.0); b.key (KP::deleteKey, cmd | shift);
+        is ("Delete time, selected from before its start: only what is in it", b.text() + " | " + clipText(), "62 0+1, 64 1.5+1, 65 4+1 | 4 to 11");
+        fresh (4.0, 12.0); s.timeSel = juce::Range<double> (3.0, 5.0); b.key ('J', cmd | shift);
+        is ("Crop, selected from before its start: the same", b.text() + " | " + clipText(), "60 0+1 | 4 to 5");
+        fresh (4.0, 12.0); s.timeSel = juce::Range<double> (9.0, 20.0); b.key ('J', cmd | shift);
+        is ("Crop, selected past its end: the clip never grows", clipText() + " | " + played(), "9 to 12 | 65 9");
+        fresh (4.0, 12.0); b.clip->setStart (te::TimePosition::fromSeconds (3.25), true, false); b.pump();          // trimmed: it begins at beat 2.5 of its notes
+        is ("(a clip trimmed at its start)", clipText() + " | " + played(), "6.5 to 12 | 64 6.5, 65 9");
+        mt::deleteTime (*b.clip, { 0.0, 2.0 }); b.pump();
+        is ("Time taken out before what is heard: it sounds as it did, as long as it was", b.text() + " | " + clipText() + " | " + played(), "64 0.5+1, 65 3+1 | 6.5 to 12 | 64 6.5, 65 9");
+        mt::insertTime (*b.clip, 0.25, 1.0); b.pump();
+        is ("and time put in there: the same", b.text() + " | " + clipText() + " | " + played(), "64 1.5+1, 65 4+1 | 6.5 to 12 | 64 6.5, 65 9");
+        fresh (4.0, 16.0);
+
         // the part that repeats
         s.timeSel.reset(); s.toggleLoop(); b.pump(); is ("Repeat: the whole clip, sounding as it did", played(), "60 4, 62 5, 64 6.5, 65 9");
         s.placeLoop ({ 0.0, 4.0 }); b.pump(); is ("its loop four beats: heard three times", played(), "60 4, 62 5, 64 6.5, 60 8, 62 9, 64 10.5, 60 12, 62 13, 64 14.5");
