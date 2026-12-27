@@ -129,6 +129,7 @@ namespace tonkori::midiedit
     public:
         explicit DrumGrid (EditorState& st) : s (st)
         {
+            setOpaque (true);
             setWantsKeyboardFocus (true);
             setTooltip ("Click a step to add or remove a hit. Drag a hit up or down for its velocity. Drag across steps to paint. Shift-click selects.");
         }
@@ -179,7 +180,6 @@ namespace tonkori::midiedit
             }
             if (relief::on()) relief::cast (g, getLocalBounds().toFloat(), relief::From::left, 8.0f, 0.75f);
             const auto base = clipColour (s);
-            // the hits that lie alone all at once; one that lies on another (a grid coarser than they are) by itself, after it
             std::vector<te::MidiNote*> there;
             for (auto* n : s.seq().getNotes())
             {
@@ -188,24 +188,14 @@ namespace tonkori::midiedit
                 if (! r.isEmpty() && r.intersects (near) && g.clipRegionIntersects (r.expanded (3.0f).getSmallestIntegerContainer())) there.push_back (n);
             }
             std::sort (there.begin(), there.end(), drawnBefore);
-            std::array<float, 128> rowEnd;
-            rowEnd.fill (-1.0e9f);
             plates.begin (g);
-            std::vector<std::pair<juce::Rectangle<float>, te::MidiNote*>> over;
             // a hit is a plate on the floor; its velocity is how much of it is lit
             auto fill = [&] (te::MidiNote& n)
             {
                 return noteFill (n, base, s.isSelected (&n)).withAlpha (relief::on() ? 0.45f + 0.55f * (float) n.getVelocity() / 127.0f : 0.35f + 0.65f * (float) n.getVelocity() / 127.0f);
             };
-            for (auto* n : there)
-            {
-                const auto r = hits.rect (*n);
-                auto& end = rowEnd[(size_t) juce::jlimit (0, 127, n->getNoteNumber())];
-                if (r.getX() < end - 0.01f) over.push_back ({ r, n }); else plates.add (r, fill (*n), s.isSelected (n));
-                end = juce::jmax (end, r.getRight());
-            }
+            for (auto* n : there) plates.add (hits.rect (*n), fill (*n), s.isSelected (n));
             plates.end (g);
-            for (auto& [r, n] : over) look::note (g, plates.snapped (g, r), fill (*n), s.isSelected (n), 3.0f);
             look::playhead (g, geo.xOf (s.playheadEditBeat()), (float) getHeight());
         }
 

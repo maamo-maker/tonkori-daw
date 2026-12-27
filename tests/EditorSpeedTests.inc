@@ -181,7 +181,20 @@ namespace editorspeedtest
         {
             screen->start();
             screen->whole();
-            std::cout << "        (the whole editor, 2,000 notes in view, drawn afresh: " << juce::String (screen->since(), 1) << " ms)" << std::endl;
+            std::cout << "        (the whole editor, 2,000 notes in view, drawn afresh: " << juce::String (screen->since(), 1) << " ms; of it";
+            for (auto* c : editor.getChildren())
+            {
+                if (! c->isVisible() || c->getHeight() < 8) continue;
+                double least = 1.0e9;
+                for (int i = 0; i < 5; ++i)
+                {
+                    const double t = now();
+                    { juce::Graphics g (screen->joined); g.addTransform (juce::AffineTransform::scale ((float) screen->scale)); g.setOrigin (c->getPosition()); g.reduceClipRegion (c->getLocalBounds()); c->paintEntireComponent (g, true); }
+                    least = juce::jmin (least, now() - t);
+                }
+                if (least > 0.4) std::cout << " " << typeid (*c).name() << " " << juce::String (c->getWidth()) << "x" << juce::String (c->getHeight()) << " " << juce::String (least, 1);
+            }
+            std::cout << ")" << std::endl;
         }
 
         // 200 presses, each on another note
@@ -216,7 +229,7 @@ namespace editorspeedtest
             grid.mouseDown (mouse (grid, at, at, false));
             screen->draw();
             pump();
-            Times steps_;
+            Times steps_, after;
             juce::Point<float> to;
             for (int i = 1; i <= steps; ++i)
             {
@@ -224,9 +237,11 @@ namespace editorspeedtest
                 screen->start();
                 grid.mouseDrag (mouse (grid, to, at, true));
                 screen->draw();
+                steps_.ms.push_back (screen->since());
+                screen->start();
                 pump();
                 screen->draw();
-                steps_.ms.push_back (screen->since());
+                after.ms.push_back (screen->since());
             }
             grid.mouseUp (mouse (grid, to, at, true));
             pump();
@@ -235,6 +250,7 @@ namespace editorspeedtest
             check (wrong == 0, "MIDI editor: after the drag of " + what + ", the picture is what a fresh drawing shows (" + juce::String (wrong) + " pixels differ"
                                  + (wrong > 0 ? ", the first at " + where : juce::String()) + ")");
             check (steps_.at (0.95) < limit, "MIDI editor: each step of the drag of " + what + " is drawn within a frame (" + steps_.text() + ")");
+            check (after.at (0.95) < limit, "MIDI editor: nothing slow follows a step of the drag of " + what + " (" + after.text() + ")");
         };
         s.snap = false;
         const int rowsBefore = s.timesRowsWorkedOut;
@@ -449,7 +465,7 @@ namespace editorspeedtest
             check (! tc.isAllowedToReallocate(), "MIDI editor: while a note is dragged, the engine does not build its playback again at every step");
             pump (me::EditorState::restMs + 150);
             check (tc.isAllowedToReallocate(), "MIDI editor: once the mouse rests, it does, and what was dragged is heard");
-            grid.mouseDrag (mouse (grid, from.translated (120.0f, 0.0f), from, true));
+            grid.mouseDrag (mouse (grid, from.translated (190.0f, 0.0f), from, true));
             check (! tc.isAllowedToReallocate(), "MIDI editor: the drag goes on, held again");
             grid.mouseUp (mouse (grid, from.translated (120.0f, 0.0f), from, true));
             check (tc.isAllowedToReallocate(), "MIDI editor: letting go gives it back at once");

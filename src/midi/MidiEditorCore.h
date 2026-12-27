@@ -570,15 +570,28 @@ namespace tonkori::midiedit
                 pixels = std::make_unique<juce::Image::BitmapData> (layer, juce::Image::BitmapData::readWrite);
             }
 
+            enum class Kind { plate, plateSelected, cap, dot, outline };
+
             void add (juce::Rectangle<float> r, juce::Colour c, bool selected)
+            {
+                lay (r, c, selected ? Kind::plateSelected : Kind::plate, [&] (juce::Graphics& g, juce::Rectangle<float> at) { note (g, at, c, selected, radius); });
+            }
+            /** A note that is not played: its outline. */
+            void outline (juce::Rectangle<float> r, juce::Colour c, float thickness)
+            {
+                lay (r, c, Kind::outline, [&] (juce::Graphics& g, juce::Rectangle<float> at) { g.setColour (c); g.drawRoundedRectangle (at, radius, thickness); });
+            }
+
+            /** Something with two ends and a middle as long as r: drawn once for its colour and height, then stamped. */
+            template <typename Draw>
+            void lay (juce::Rectangle<float> r, juce::Colour c, Kind kind, Draw&& draw)
             {
                 if (pixels == nullptr) return;
                 const int x0 = px (r.getX()), x1 = juce::jmax (x0 + 1, px (r.getRight())), y0 = px (r.getY()), h = juce::jmax (1, px (r.getBottom()) - y0), w = x1 - x0;
                 const int margin = px (3.0f), end = margin + px (radius + 2.0f);               // a glow or a shadow reaches past the note; a corner into it
                 const bool whole = w <= 2 * (end - margin) + 1;                                // too short for two ends and a middle: its own stamp
-                const Key key { c.getARGB(), h, whole ? w : 0, selected ? 1 : 0 };
-                auto& s = stamps[key];
-                if (s.isNull()) s = stamp (whole ? w : 2 * (end - margin) + 1, h, margin, [&] (juce::Graphics& g, juce::Rectangle<float> at) { note (g, at, c, selected, radius); });
+                auto& s = stamps[{ c.getARGB(), h, whole ? w : 0, (int) kind }];
+                if (s.isNull()) s = stamp (whole ? w : 2 * (end - margin) + 1, h, margin, draw);
                 const juce::Image::BitmapData from (s, juce::Image::BitmapData::readOnly);
                 const int left = x0 - margin - area.getX(), top = y0 - margin - area.getY();
                 if (whole) { copy (from, 0, from.width, left, top); return; }
@@ -599,13 +612,14 @@ namespace tonkori::midiedit
                 for (int y = at.getY(); y < at.getBottom(); ++y) run (line (*pixels, y) + at.getX(), at.getWidth(), colour);
             }
 
-            /** The end of a stem: a small cap, or with the relief off a disc of the stem's colour. */
-            void cap (juce::Point<float> centre, float size, juce::Colour c)
+            /** The end of a stem: a small cap, or with the relief off a dot of the stem's colour. */
+            void cap (juce::Point<float> centre, float size, juce::Colour c) { round (centre, size, c, relief::on()); }
+            void dot (juce::Point<float> centre, float size, juce::Colour c) { round (centre, size, c, false); }
+            void round (juce::Point<float> centre, float size, juce::Colour c, bool rel)
             {
                 if (pixels == nullptr) return;
-                const bool rel = relief::on();
                 const int margin = px (std::ceil (size) + 4.0f);
-                auto& s = stamps[{ rel ? 0u : c.getARGB(), margin, px (size * 16.0f), 2 }];
+                auto& s = stamps[{ rel ? 0u : c.getARGB(), margin, px (size * 16.0f), (int) (rel ? Kind::cap : Kind::dot) }];
                 if (s.isNull())
                     s = stamp (0, 0, margin, [&] (juce::Graphics& g, juce::Rectangle<float> at)
                     {
@@ -614,14 +628,6 @@ namespace tonkori::midiedit
                     });
                 const juce::Image::BitmapData from (s, juce::Image::BitmapData::readOnly);
                 copy (from, 0, from.width, px (centre.x) - margin - area.getX(), px (centre.y) - margin - area.getY());
-            }
-
-            /** Where a note drawn by itself goes, so that it lies as a stamped one does. */
-            static juce::Rectangle<float> snapped (juce::Graphics& g, juce::Rectangle<float> r)
-            {
-                const float k = juce::jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
-                auto at = [k] (float v) { return std::floor (v * k + 0.5f) / k; };
-                return juce::Rectangle<float>::leftTopRightBottom (at (r.getX()), at (r.getY()), juce::jmax (at (r.getX()) + 1.0f / k, at (r.getRight())), at (r.getBottom()));
             }
 
             void end (juce::Graphics& g)
@@ -645,7 +651,7 @@ namespace tonkori::midiedit
                 juce::uint32 colour; int height, width, kind;
                 bool operator== (const Key& o) const { return colour == o.colour && height == o.height && width == o.width && kind == o.kind; }
             };
-            struct Hash { size_t operator() (const Key& k) const { return ((((size_t) k.colour * 31u) + (size_t) k.height) * 31u + (size_t) k.width) * 3u + (size_t) k.kind; } };
+            struct Hash { size_t operator() (const Key& k) const { return ((((size_t) k.colour * 31u) + (size_t) k.height) * 31u + (size_t) k.width) * 5u + (size_t) k.kind; } };
 
             int px (float points) const { return (int) std::floor (points * scale + 0.5f); }
 
@@ -755,7 +761,7 @@ namespace tonkori::midiedit
     class Ruler : public juce::Component, public juce::SettableTooltipClient
     {
     public:
-        explicit Ruler (EditorState& st) : s (st) {}
+        explicit Ruler (EditorState& st) : s (st) { setOpaque (true); }
 
         void paint (juce::Graphics& g) override
         {
@@ -1279,7 +1285,8 @@ namespace tonkori::midiedit
     class NoteGrid : public juce::Component, public juce::SettableTooltipClient
     {
     public:
-        explicit NoteGrid (EditorState& st) : s (st) { setWantsKeyboardFocus (true); }
+        // (opaque: it fills all of itself, so the editor's own material is not laid under it first, at every step of a scroll)
+        explicit NoteGrid (EditorState& st) : s (st) { setOpaque (true); setWantsKeyboardFocus (true); }
 
         std::function<void (const juce::MouseEvent&)> onContextMenu;
 
@@ -1426,12 +1433,11 @@ namespace tonkori::midiedit
             look::playhead (g, geo.xOf (s.playheadEditBeat()), (float) getHeight());
         }
 
-        /** The clip's notes: those that lie alone all at once, then those that lie on another one by one, in their order. */
+        /** The clip's notes, in their order, as one picture; over it the names, and the lines of the notes that are bent. */
         template <typename Wanted>
         void paintNotes (juce::Graphics& g, juce::Rectangle<float> near, Wanted&& wanted)
         {
-            struct Item { te::MidiNote* n; juce::Rectangle<float> r; juce::Colour c; bool selected; };
-            std::vector<Item> alone, over;
+            struct Item { te::MidiNote* n; juce::Rectangle<float> r; juce::Colour c; float free; };         // free: up to where nothing lies over it
             std::vector<te::MidiNote*> there;
             const Place place (s);
             for (auto* n : s.seq().getNotes())
@@ -1444,64 +1450,53 @@ namespace tonkori::midiedit
             }
             std::sort (there.begin(), there.end(), drawnBefore);
             const auto base = clipColour (s);
-            std::array<float, 128> rowEnd;
-            rowEnd.fill (-1.0e9f);
+            const auto shade = juce::Colours::black.withAlpha (0.25f);
+            std::vector<Item> notes;
+            notes.reserve (there.size());
+            plates.begin (g);
             for (auto* n : there)
             {
                 const auto r = place.rect (*n);
                 const bool selected = s.isSelected (n);
-                auto& end = rowEnd[(size_t) juce::jlimit (0, 127, n->getNoteNumber())];
-                (r.getX() < end - 0.01f || n->isMute() ? over : alone).push_back ({ n, r, noteFill (*n, base, selected), selected });
-                end = juce::jmax (end, r.getRight());
-            }
-            const auto shade = juce::Colours::black.withAlpha (0.25f);
-            plates.begin (g);
-            for (auto& i : alone)
-            {
-                plates.add (i.r.reduced (0.5f, 1.0f), i.c, i.selected);
-                plates.bar (velocityBar (*i.n, i.r), shade);
+                const auto c = noteFill (*n, base, selected);
+                if (n->isMute()) { plates.outline (r.reduced (1.0f, 1.5f), (selected ? colours::text : colours::textFaint).withAlpha (0.9f), selected ? 1.4f : 1.0f); continue; }    // deactivated (0): not played
+                plates.add (r.reduced (0.5f, 1.0f), c, selected);
+                layChance (*n, r, c);
+                plates.bar (velocityBar (*n, r), shade);
+                notes.push_back ({ n, r, c, 0.0f });
             }
             plates.end (g);
-            for (auto& i : alone) { paintChance (g, *i.n, i.r, i.c); paintBendsAndName (g, *i.n, i.r, i.c); }
-            for (auto& i : over)
+            // (what is written on a note ends where the next one lies over it)
+            std::array<float, 128> next;
+            next.fill (1.0e9f);
+            for (auto i = notes.rbegin(); i != notes.rend(); ++i)
             {
-                if (i.n->isMute())
-                {
-                    // deactivated (0): an empty outline, not played
-                    g.setColour ((i.selected ? colours::text : colours::textFaint).withAlpha (0.9f));
-                    g.drawRoundedRectangle (i.r.reduced (1.0f, 1.5f), 2.0f, i.selected ? 1.4f : 1.0f);
-                    continue;
-                }
-                look::note (g, plates.snapped (g, i.r.reduced (0.5f, 1.0f)), i.c, i.selected);
-                paintChance (g, *i.n, i.r, i.c);
-                g.setColour (shade);
-                g.fillRect (velocityBar (*i.n, i.r));
-                paintBendsAndName (g, *i.n, i.r, i.c);
+                auto& from = next[(size_t) juce::jlimit (0, 127, i->n->getNoteNumber())];
+                i->free = from;
+                from = juce::jmin (from, i->r.getX());
             }
+            for (auto& i : notes) paintBendsAndName (g, *i.n, i.r, i.c, i.free);
         }
 
         static juce::Rectangle<float> velocityBar (te::MidiNote& n, juce::Rectangle<float> r)
         {
             return { r.getX() + 2.0f, r.getBottom() - 3.0f, juce::jmax (0.0f, r.getWidth() - 4.0f) * (float) n.getVelocity() / 127.0f, 1.5f };
         }
-        static void paintChance (juce::Graphics& g, te::MidiNote& n, juce::Rectangle<float> r, juce::Colour c)
+        void layChance (te::MidiNote& n, juce::Rectangle<float> r, juce::Colour c)
         {
             if (const double ch = notevar::chanceOf (n); ch < 1.0 && r.getWidth() > 6.0f)
             {
                 // a chance below 100 %: the note's top edge filled to its chance, the rest hollow
                 const auto top = r.reduced (1.5f, 1.0f).withHeight (2.0f);
-                g.setColour (colours::onFill (c).withAlpha (0.35f));
-                g.fillRect (top);
-                g.setColour (colours::onFill (c).withAlpha (0.9f));
-                g.fillRect (top.withWidth (top.getWidth() * (float) ch));
+                plates.bar (top, colours::onFill (c).withAlpha (0.35f));
+                plates.bar (top.withWidth (top.getWidth() * (float) ch), colours::onFill (c).withAlpha (0.9f));
             }
             if (notevar::groupOf (n) > 0)
             {
-                g.setColour (colours::warn.withAlpha (0.9f));
-                g.fillEllipse (r.getX() + 1.5f, r.getY() + 1.5f, 4.0f, 4.0f);
+                plates.dot ({ r.getX() + 3.5f, r.getY() + 3.5f }, 2.0f, colours::warn.withAlpha (0.9f));
             }
         }
-        void paintBendsAndName (juce::Graphics& g, te::MidiNote& n, juce::Rectangle<float> r, juce::Colour c)
+        void paintBendsAndName (juce::Graphics& g, te::MidiNote& n, juce::Rectangle<float> r, juce::Colour c, float free)
         {
             // MPE: the note's own pitch bend, a line through it a row per semitone (a note bent up an octave reaches 12 rows up)
             if (n.state.getNumChildren() > 0)
@@ -1524,6 +1519,12 @@ namespace tonkori::midiedit
                 }
             if (r.getWidth() > 26 && s.rowH >= 11)
             {
+                std::optional<juce::Graphics::ScopedSaveState> only;
+                if (free < r.getX() + 40.0f)
+                {
+                    only.emplace (g);
+                    g.reduceClipRegion (juce::Rectangle<float>::leftTopRightBottom (r.getX() - 1.0f, r.getY(), free, r.getBottom()).toNearestInt());
+                }
                 g.setColour (colours::onFill (c));
                 names.draw (g, n.getNoteNumber(), r.reduced (3, 0), juce::jmin (10.5f, s.rowH - 3.0f));
             }
@@ -2067,6 +2068,7 @@ namespace tonkori::midiedit
     public:
         explicit ControllerLane (EditorState& st) : s (st)
         {
+            setOpaque (true);
             setTooltip ("Drag to draw (the shape button on the left: freehand, line, curve or a wave). Shift-drag draws a straight line. "
                         "Opt-drag erases controller points. Velocity: Cmd-drag sets each note's velocity range (Live's deviation); "
                         "with notes selected, the frame's handles scale (top), lift (bottom) or tilt (corners) their velocities.");
