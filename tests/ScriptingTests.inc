@@ -436,6 +436,24 @@ namespace scripttest
                    "Scripts: Stop stops a running script at once (" + juce::String ((nowMs() - t2) / 1000.0, 2) + " s)");
         }
         {
+            // the same clock, read by the watchdog at any instant: a minute in Tonkori's hands, ended 200,000 times under its eyes,
+            // never once looks like the script's own
+            sc::Budget b;
+            b.started = sc::Budget::now();
+            std::atomic<bool> over { false };
+            std::atomic<double> most { 0.0 };
+            std::thread watchdog ([&] { while (! over) most = std::max (most.load(), b.scriptSeconds()); });
+            for (int i = 0; i < 200000; ++i)
+            {
+                sc::Budget::InTonkori scope (&b);
+                b.enteredTonkori = b.enteredTonkori.load() - 60000.0;
+                b.started = b.started.load() - 60000.0;
+            }
+            over = true;
+            watchdog.join();
+            check (most.load() < 30.0, "Scripts: the end of a slow command is never counted as the script's own time, whenever the watchdog looks (at most " + juce::String (most.load(), 1) + " s of a minute)");
+        }
+        {
             // three slow commands (1.5 s each in Tonkori's hands) take longer than the limit: none of it is the script's
             const auto res = codeAndWait (s, "for (let i = 0; i < 3; ++i) tonkori.run (\"test.slow\");", 30.0);
             check (res.wasOk(), "Scripts: time spent in Tonkori's own work (4.5 s of slow commands, past the 1 s limit) does not count against the script" + (res.failed() ? ": " + res.getErrorMessage() : juce::String()));
