@@ -114,7 +114,7 @@ namespace tonkori::midiedit
         {
             s.begin ("Fill row");
             for (auto* n : rowNotes (pitch)) s.seq().removeNote (*n, s.um());
-            const auto cb = s.clipBeats();
+            const auto cb = s.heardBeats();
             int k = 0;
             for (double b = cb.getStart(); b < cb.getEnd() - 1e-6; b += step, ++k)
                 if (pattern.empty() || pattern[(size_t) (k % (int) pattern.size())])
@@ -166,7 +166,7 @@ namespace tonkori::midiedit
                 g.setColour (i % 2 ? colours::lane : colours::laneAlt);
                 g.fillRect (0.0f, y, (float) getWidth(), drumRowH);
             }
-            const auto cb = s.clipBeats();
+            const auto cb = s.heardBeats();
             g.setColour (juce::Colours::black.withAlpha (colours::lightTheme ? 0.08f : 0.25f));
             g.fillRect (juce::Rectangle<float> (0, 0, juce::jmax (0.0f, geo.xOf (cb.getStart())), (float) getHeight()));
             g.fillRect (juce::Rectangle<float> (geo.xOf (cb.getEnd()), 0, (float) getWidth(), (float) getHeight()));

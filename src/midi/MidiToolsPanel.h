@@ -97,7 +97,7 @@ namespace tonkori::midiedit
         auto range = [] (EditorState& s)
         {
             if (s.timeSel) return juce::Range<double> (s.contentBeatOf (s.timeSel->getStart()), s.contentBeatOf (s.timeSel->getEnd()));
-            const auto cb = s.clipBeats();
+            const auto cb = s.heardBeats();
             return juce::Range<double> (s.contentBeatOf (cb.getStart()), s.contentBeatOf (cb.getEnd()));
         };
         juce::StringArray rates { "1/4", "1/8", "1/16", "1/32", "1/8 triplet", "1/16 triplet" };

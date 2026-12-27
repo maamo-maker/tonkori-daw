@@ -3901,7 +3901,7 @@ private:
     /** A MIDI clip's notes, as a small piano roll fitted to the clip's pitch range. */
     void drawMidiNotes (juce::Graphics& g, te::MidiClip& mc, juce::Rectangle<float> area, juce::Colour base, float alpha)
     {
-        auto& seq = mc.getSequence();
+        auto& seq = mc.isLooping() ? mc.getSequenceLooped() : mc.getSequence();          // a clip that repeats: every time round
         const auto& notes = seq.getNotes();
         if (notes.isEmpty()) return;
         int lo = 127, hi = 0;
@@ -3931,6 +3931,19 @@ private:
             {
                 g.setColour (edge.withMultipliedAlpha (alpha));
                 g.drawRect (box, 1.0f);
+            }
+        }
+        if (mc.isLooping())
+        {
+            // a notch at the top and the foot wherever it begins again
+            const double each = mc.getLoopLengthBeats().inBeats(), from = startBeat.inBeats();
+            g.setColour (colours::text.withAlpha (0.55f * alpha));
+            for (double b = from + each; b < tempo.toBeats (mc.getPosition().getEnd()).inBeats() - 1.0e-6 && each * 4.0 > 0.0; b += each)
+            {
+                const float x = vs.timeToX (tempo.toTime (te::BeatPosition::fromBeats (b)));
+                if (x < area.getX() || x > area.getRight()) continue;
+                g.fillRect (x - 0.5f, area.getY(), 1.0f, 5.0f);
+                g.fillRect (x - 0.5f, area.getBottom() - 5.0f, 1.0f, 5.0f);
             }
         }
         g.restoreState();

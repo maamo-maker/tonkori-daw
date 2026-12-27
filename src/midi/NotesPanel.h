@@ -143,6 +143,19 @@ namespace tonkori::midiedit
                    { number ("notes.humaniseBy", 1, 100, 1, amounts().human, " %", "Of a grid step", [] (double v) { amounts().human = v; }), 0.0f } });
             row ({ { button ("notes.reverse", "Reverse", "Back to front", "Reverse", [this] { mt::reverse (*s.clip, sel()); }), 1.0f },
                    { button ("notes.legato", "Legato", "Each note to the next (L)", "Legato", [this] { mt::legato (*s.clip, sel()); }), 1.0f } });
+
+            heading ("Clip");
+            loop = button ("clip.loop", "Repeat", "The clip repeats a part of itself for as long as it lies in the arrangement", "Clip loop", [] {});
+            loop->onClick = [this] { s.toggleLoop(); };
+            loopFrom = number ("clip.loopStart", 0, 4096, 0.25, 0, {}, "Where the part that repeats begins, in beats of the clip", [this] (double v) { if (auto l = mt::loopOf (*s.clip)) s.placeLoop (l->movedToStartAt (v)); }, 2);
+            loopLong = number ("clip.loopLength", 0.25, 4096, 0.25, 4, {}, "How long the part that repeats is, in beats", [this] (double v) { if (auto l = mt::loopOf (*s.clip)) s.placeLoop (l->withLength (v)); }, 2);
+            for (auto* b : { loopFrom, loopLong }) b->onStart = [this] { s.begin ("Clip loop"); };
+            row ({ { loop, 1.0f }, { loopFrom, 0.0f }, { loopLong, 0.0f } });
+            twice = button ("clip.doubleLoop", "Double Loop", "The part that repeats twice as long, with its notes again (Cmd+D when the loop is clicked in the ruler)", "Double the loop", [] {});
+            twice->onClick = [this] { s.doubleLoop(); };
+            auto* crop = button ("clip.crop", "Crop", "Only the time selected is kept, or with none what is heard (Shift+Cmd+J)", "Crop clip", [] {});
+            crop->onClick = [this] { s.crop(); };
+            row ({ { twice, 1.0f }, { crop, 1.0f } });
             refresh();
         }
 
@@ -194,6 +207,10 @@ namespace tonkori::midiedit
                 sl->setValue (sum / (double) now.size(), juce::dontSendNotification);
             }
             fit->setEnabled (s.scale.type != 0);
+            const auto l = tonkori::midi::loopOf (*s.clip);
+            loop->setToggleState (l.has_value(), juce::dontSendNotification);
+            for (auto* c : std::initializer_list<juce::Component*> { loopFrom, loopLong, twice }) c->setEnabled (l.has_value());
+            if (l) { loopFrom->set (l->getStart(), false); loopLong->set (l->getLength(), false); }
             if (summary != was) repaint (0, 0, getWidth(), 18);
         }
 
@@ -299,8 +316,8 @@ namespace tonkori::midiedit
         std::unique_ptr<juce::ComboBox> lengths;
         std::vector<Row> rows;
         std::vector<std::pair<juce::Slider*, std::function<double (te::MidiNote&)>>> values;
-        juce::TextButton* fit = nullptr;
-        NumberBox* up = nullptr;
+        juce::TextButton *fit = nullptr, *loop = nullptr, *twice = nullptr;
+        NumberBox *up = nullptr, *loopFrom = nullptr, *loopLong = nullptr;
         int moved = 0;                                      // how far the selection has been transposed since it was made
         std::set<te::MidiNote*> shownFor;
         juce::String summary;
