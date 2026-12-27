@@ -135,14 +135,26 @@ namespace immersivesoakcosttest
             auto* obj = object (engine, e, "still", true, false);
             if (obj == nullptr) { check (false, "Immersive object cost: the Object plug-in was not made"); return; }
             juce::AudioBuffer<float> out;
-            ie::ObjectPlugin::referenceEvaluation = true;
-            const double refTime = play (*obj, 20.0, out);
-            ie::ObjectPlugin::referenceEvaluation = false;
-            obj->baseClassDeinitialise();
-            obj->baseClassInitialise (te::PluginInitialisationInfo { te::TimePosition(), rate, 64 });
+            auto timed = [&] (bool reference, double seconds)
+            {
+                ie::ObjectPlugin::referenceEvaluation = reference;
+                obj->baseClassDeinitialise();
+                obj->baseClassInitialise (te::PluginInitialisationInfo { te::TimePosition(), rate, 64 });
+                const double spent = play (*obj, seconds, out);
+                ie::ObjectPlugin::referenceEvaluation = false;
+                return spent;
+            };
             const auto renders0 = obj->renders();
-            const double fastTime = play (*obj, 20.0, out);
+            timed (false, 20.0);
             const auto renders = obj->renders() - renders0;
+            // the two take turns, and each is judged by its quickest turn: whatever else the machine does only ever adds time
+            // (run 466: one pass of each, and the build Mac's other work fell on one of them)
+            double refTime = 1e9, fastTime = 1e9;
+            for (int turn = 0; turn < 5; ++turn)
+            {
+                refTime = std::min (refTime, timed (true, 20.0));
+                fastTime = std::min (fastTime, timed (false, 20.0));
+            }
             std::cout << "        a still object, 20 s at 64 samples: " << juce::String (fastTime * 1000.0, 2) << " ms (phase 3's evaluation "
                       << juce::String (refTime * 1000.0, 2) << " ms), " << renders << " renders" << std::endl;
             check (fastTime * 2.5 <= refTime,
