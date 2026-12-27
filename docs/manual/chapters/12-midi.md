@@ -158,6 +158,8 @@ Changes the notes you have: those selected, else those in the time selected, els
 | Strum | Spreads a chord, as a hand across strings | Low notes later, High notes later, Tension |
 | Time Warp | Speeds up and slows down along the notes | A line to draw: above the middle is faster. Keep the length, Note ends too, Starts on the grid |
 | Velocity Shaper | Velocities from a line you draw | Shape to begin with, Low, High, Cycles, Rotate, the length of each cycle |
+| Glide | Bends each note to the pitch of the next | From: how far into the note it begins, Curve |
+| Wave | A wave on each note's bend, slide or pressure | Which, Wave (six), Rate, Amount, About, Grows in over, Dies away over, Begins at, Seed |
 | Chords | Builds a chord on each note, in the scale | Triad, Seventh, Sus4, Power, Octave |
 | Humanize | Small errors, as a hand makes | Timing up to 40 ms, Velocity up to 40, Seed |
 
@@ -192,7 +194,7 @@ Right-click and choose **Note colours** for one of three: the track's colour by 
 
 ## Lanes
 
-Under the notes: velocity, chance, release velocity, poly pressure (per note, inside each note), modulation, expression, sustain, volume, pan, brightness, breath, pitch bend and channel pressure.
+Under the notes: velocity, chance, release velocity, [each note's own bend, slide and pressure](#midi--each-note-s-own-bend-slide-and-pressure), poly pressure (per note, inside each note), modulation, expression, sustain, volume, pan, brightness, breath, pitch bend and channel pressure.
 
 - Drag a stem's cap for that note, or for all that are selected. Its value stands beside the lane, and the note lights up in the rows. Shift-click a cap to select it. Double-click it to clear its range.
 - Drag elsewhere to draw. Shift-drag draws a straight line, for crescendos. Option-drag erases.
@@ -200,6 +202,27 @@ Under the notes: velocity, chance, release velocity, poly pressure (per note, in
 - Drag the line above the lanes for taller or shorter ones, or turn the wheel with [[Opt]] held.
 - The shape button at the lane's left draws freehand, a line, a curve, or a sine, triangle, square or saw. A period lasts four grid steps, and the height of your drag is the depth.
 - With notes selected, the velocity lane shows a frame whose handles scale, lift and tilt their velocities.
+
+## Each note's own bend, slide and pressure
+
+What an MPE controller plays into each note, drawn by hand. Choose **Note bend**, **Note slide** or **Note pressure** for a lane. The selected notes' lines can be drawn; the others stand behind them.
+
+| To | Do this |
+|---|---|
+| Put a point on a line | Click the line, and drag |
+| Move a point | Drag it. Shift moves it finely. [[Cmd]] puts it on the grid, and a bend on whole semitones |
+| Take a point out | Click it |
+| Bend the way between two points | Opt-drag the line |
+| Make a whole line larger or smaller | Opt-drag a point. With several notes selected, all of theirs |
+| Draw steps | With Draw, drag across: a level for each grid step |
+| Type a value | Right-click a point |
+| Clear them | Right-click the lane |
+
+The bend lane shows as far as the bends go; right-click to choose 2, 7, 12, 24 or 48 semitones. A line you played in is shown as the few points it needs.
+
+These are heard when the clip plays as MPE and the instrument can: the lane says so, and one click turns it on. Moving, copying, splitting and stretching a note takes its lines along.
+
+Two tools draw them for you: **Glide**, from each note to the next, and **Wave**, a vibrato or a swell.
 
 ## Drums
 

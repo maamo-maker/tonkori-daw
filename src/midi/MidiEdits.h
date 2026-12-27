@@ -3,6 +3,7 @@
 #include "midi/MidiTools.h"
 #include "midi/MidiTools12.h"
 #include "midi/Mpe.h"
+#include "midi/NoteExpression.h"
 #include "midi/NoteVariation.h"
 #include <set>
 
@@ -122,6 +123,14 @@ namespace tonkori::midi
             if (auto* m = tonkori::mpe::copyNote (c.getSequence(), *n, n->getStartBeat(), um (c))) { m->setNoteNumber (p, um (c)); made.push_back (m); }
         }
         return made;
+    }
+
+    /** Stretched in time, each note's own bend, slide and pressure with it. */
+    inline void stretchWhole (te::MidiClip& c, const Notes& sel, double factor)
+    {
+        const auto notes = orAll (c, sel);
+        stretch (c, notes, factor);
+        for (auto* n : notes) tonkori::expression::stretch (*n, factor, um (c));
     }
 
     /** A note's chance; a group that plays all of its notes or none has one, so setting it for one sets it for all. */

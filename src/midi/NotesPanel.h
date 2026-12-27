@@ -231,7 +231,7 @@ namespace tonkori::midiedit
 
         tonkori::midi::Notes sel() const { return tonkori::midi::orAll (*s.clip, s.selection()); }
         bool inScale() const { return s.scale.type != 0 && s.highlightScale; }
-        void stretch (double by) { if (by > 0) tonkori::midi::stretch (*s.clip, sel(), by); }
+        void stretch (double by) { if (by > 0) tonkori::midi::stretchWhole (*s.clip, sel(), by); }
 
         void group (bool on, bool all)
         {

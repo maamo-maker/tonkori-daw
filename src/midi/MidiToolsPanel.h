@@ -132,6 +132,25 @@ namespace tonkori::midiedit
                 mt::velocityFrom (*s.clip, toolNotes (s), v.curve, v.at (1), v.at (2), v.at (3), v[4] / 100.0, every[v.at (5)]);
             }, false, mt::curveOf (mt::Shape::arch), 0 });
         t.push_back ({ "Chords", { { "Chord", 0, 4, 0, 1, mt::chordTypeNames() } }, [] (S& s, T& v) { mt::chordify (*s.clip, toolNotes (s), (mt::ChordType) v.at (0), s.scale); } });
+        t.push_back ({ "Glide", { { "From: how far into the note", 0, 98, 50, 1, {}, " %" }, { "Curve", -100, 100, 0, 1, {}, " %" } },
+            [] (S& s, T& v)
+            {
+                if (tonkori::expression::glide (*s.clip, toolNotes (s), v[0] / 100.0, (float) v[1] / 100.0f, s.um()) > 0) s.clip->setMPEMode (true);
+            } });
+        t.push_back ({ "Wave", { { "Of each note's", 0, 2, 0, 1, { "Bend", "Slide", "Pressure" } }, { "Wave", 0, 5, 0, 1, { "Sine", "Triangle", "Saw up", "Saw down", "Square", "Random" } }, { "Rate", 0, 6, 3, 1, toolRates() },
+                                 { "Amount", 0, 100, 40, 1, {}, " %" }, { "About", -100, 100, 0, 1, {}, " %" }, { "Grows in over", 0, 100, 30, 1, {}, " %" }, { "Dies away over", 0, 100, 0, 1, {}, " %" },
+                                 { "Begins at", 0, 100, 0, 1, {}, " %" }, seed },
+            [] (S& s, T& v)
+            {
+                namespace ex = tonkori::expression;
+                ex::WaveOptions o; o.kind = v.at (0) == 0 ? ex::Kind::bend : v.at (0) == 1 ? ex::Kind::slide : ex::Kind::pressure;
+                o.wave = (ex::Wave) v.at (1); o.beats = toolRate (v.at (2)); o.attack = v[5] / 100.0; o.decay = v[6] / 100.0; o.shift = v[7] / 100.0; o.seed = v.at (8);
+                const bool bend = o.kind == ex::Kind::bend;
+                o.amount = (float) v[3] / 100.0f * (bend ? 2.0f : 0.5f);                    // (a bend up to two semitones each way)
+                o.base = bend ? (float) v[4] / 100.0f * 2.0f : 0.5f + (float) v[4] / 200.0f;
+                ex::wave (toolNotes (s), o, s.um());
+                s.clip->setMPEMode (true);
+            } });
         t.push_back ({ "Humanize", { { "Timing", 0, 40, 10, 1, {}, " ms" }, { "Velocity", 0, 40, 10, 1 }, seed },
             [] (S& s, T& v)
             {

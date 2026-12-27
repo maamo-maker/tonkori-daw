@@ -11,6 +11,7 @@
 #include "midi/ClipTime.h"
 #include "midi/Chords.h"
 #include "midi/Mpe.h"
+#include "midi/NoteExpression.h"
 #include "ui/Theme.h"
 #include "ui/Material.h"
 #include "ui/GridCue.h"
@@ -93,7 +94,8 @@ namespace tonkori::midiedit
         // Quantise settings (Cmd-Shift-U), applied by Cmd-U
         struct Quantise { int gridIndex = -1; bool starts = true, ends = false; double amount = 1.0; double swing = 0.0; } quantise;
 
-        static constexpr int laneVelocity = -1, laneChance = -2, laneRelease = -3;
+        static constexpr int laneVelocity = -1, laneChance = -2, laneRelease = -3,
+                             laneBend = -4, laneSlide = -5, lanePressure = -6;          // each note's own (ExpressionLane.h)
 
         // Step input (Logic, Cubase): played notes are written at the step cursor (edit beats), which then moves on
         bool stepInput = false;
@@ -665,6 +667,8 @@ namespace tonkori::midiedit
             // At once, not a message later: the next mouse or key event must not reach a removed
             // note through the selection or a drag. (The clip's note list has already let the
             // note go: its listener sits on the sequence, below this one on the clip.)
+            // (a step of a note's own bend, slide or pressure is not a note gone)
+            if (te::MidiExpression::isExpression (c.getType())) { childChanged (c); triggerAsyncUpdate(); return; }
             ++removals;
             childChanged (c);
             dropVanishedFromSelection();
@@ -1382,6 +1386,8 @@ namespace tonkori::midiedit
             }
             else if (selecting && s.timeSel) s.cursorTo (s.timeSel->getStart());
             selecting = scrolling = false;
+            if (stretching != 0)                                    // (what each note does by itself, over its new length)
+                for (auto& [n, o] : original) if (s.seq().getNotes().contains (n)) tonkori::expression::stretch (*n, mt::length (n) / juce::jmax (1.0e-6, o.second), s.um());
             if (stretching != 0 && std::exchange (timeStretched, false)) { s.selected.clear(); s.changed(); }          // (the time is what was selected)
             stretching = 0; original.clear(); s.dragEnd();
         }
@@ -2021,6 +2027,17 @@ namespace tonkori::midiedit
                         lastY = y;
                     }
                     line.lineTo (r.getRight(), lastY);
+                    // dark on the note, light over the rows where the bend leaves it
+                    const auto over = line.getBounds().expanded (2.0f);
+                    if (over.getY() < r.getY() || over.getBottom() > r.getBottom())
+                    {
+                        juce::Graphics::ScopedSaveState outside (g);
+                        g.excludeClipRegion (r.reduced (0.0f, 1.0f).toNearestInt());
+                        g.setColour (colours::text.withAlpha (0.8f));
+                        g.strokePath (line, juce::PathStrokeType (1.3f));
+                    }
+                    juce::Graphics::ScopedSaveState inside (g);
+                    g.reduceClipRegion (r.reduced (0.0f, 1.0f).toNearestInt());
                     g.setColour (colours::onFill (c).withAlpha (0.85f));
                     g.strokePath (line, juce::PathStrokeType (1.3f));
                 }
@@ -3048,6 +3065,9 @@ namespace tonkori::midiedit
         {
             if (type == EditorState::laneChance) return "Chance";
             if (type == EditorState::laneRelease) return "Release velocity";
+            if (type == EditorState::laneBend) return "Note bend";
+            if (type == EditorState::laneSlide) return "Note slide";
+            if (type == EditorState::lanePressure) return "Note pressure";
             if (type < 0) return "Velocity";
             if (type == te::MidiControllerEvent::pitchWheelType) return "Pitch bend";
             if (type == te::MidiControllerEvent::channelPressureType) return "Channel pressure";

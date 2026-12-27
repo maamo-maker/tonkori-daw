@@ -16,7 +16,7 @@ namespace te = tracktion;
       synth in MPE mode reads each note's bend over the MPE default of 48 semitones, the range the notes were stored in.
     - Files: a MIDI file track an MPE controller played imports as one MPE clip; export writes the configuration first.
     The editor keeps each note's expression when notes are copied, pasted, duplicated, split or consolidated, and draws
-    its pitch bend as a line through the note. No per-note expression lanes yet. */
+    its pitch bend as a line through the note. Each note's lines are drawn in lanes of their own (NoteExpression.h). */
 
 namespace tonkori::mpe
 {

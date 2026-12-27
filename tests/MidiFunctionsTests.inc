@@ -566,6 +566,68 @@ namespace midifunctionstest
         }
         fresh (0.0, 32.0); b.view();
 
+        // ---- each note's own bend, slide and pressure (16.1 to 16.10, 18.4, 18.5)
+        {
+            namespace ex = tonkori::expression;
+            using K = ex::Kind;
+            fresh (0.0, 8.0); b.clip->setMPEMode (false);
+            b.notes ({ { 60, 1.0, 2.0 }, { 64, 1.0, 2.0 }, { 67, 4.0, 1.0 } });
+            auto lineText = [&] (te::MidiNote& n, K k) { juce::StringArray v; for (auto& p : ex::read (n, k)) v.add (b.num (std::round (p.beat * 100.0) / 100.0) + " " + b.num (std::round (p.value * 100.0f) / 100.0)); return v.joinIntoString (", "); };
+            b.ed->showInLane (true, me::EditorState::laneBend); b.pump();
+            auto& own = b.ed->getOwnLane();
+            check (own.isVisible() && ! b.ed->getLane().isVisible() && own.getBounds() == b.ed->getLane().getBounds(), "MIDI editor: Note bend has a lane of its own");
+            auto spot = [&] (te::MidiNote& n, double beat, float value) { return juce::Point<float> ((float) ((s.beatOf (n) + beat - s.viewStart) * s.pxPerBeat), own.yOf (value)); };
+            s.selectOnly (b.at (0)); b.pump();
+            b.drag (own, { spot (*b.at (0), 1.0, 0.0f), spot (*b.at (0), 1.0, 1.0f) }); is ("a press on the line puts a point there, and the drag moves it", lineText (*b.at (0), K::bend), "0 0, 1 1");
+            check (std::abs (*tonkori::mpe::valueAt (*b.at (0), te::IDs::PITCHBEND, 0.5) - 0.5f) < 0.03f && tonkori::mpe::bendPoints (*b.at (0)).size() > 20, "MIDI editor: between two points it plays the whole way (" + juce::String ((int) tonkori::mpe::bendPoints (*b.at (0)).size()) + " steps)");
+            check (! ex::has (*b.at (1), K::bend), "MIDI editor: and only the selected note's");
+            undo(); is ("one step of Undo", lineText (*b.at (0), K::bend), ""); b.edit->getUndoManager().redo(); b.pump(); is ("and Redo", lineText (*b.at (0), K::bend), "0 0, 1 1");
+            b.drag (own, { spot (*b.at (0), 1.0, 1.0f), spot (*b.at (0), 1.4, 1.7f) }, cmd); is ("with Cmd, on the grid and on whole semitones", lineText (*b.at (0), K::bend), "0 0, 1.5 2");
+            b.drag (own, { spot (*b.at (0), 0.75, 1.0f), spot (*b.at (0), 0.75, 1.0f).translated (0.0f, 35.0f) }, opt);
+            { const auto l = ex::read (*b.at (0), K::bend); check (l.size() == 2 && l.front().curve > 0.4f && ex::valueAt (l, 0.75, K::bend) < 0.6f, "MIDI editor: Opt on the line bends the way (" + juce::String (ex::valueAt (l, 0.75, K::bend), 2) + " in the middle)"); }
+            b.shot ("note-bend");
+            b.drag (own, { spot (*b.at (0), 1.5, 2.0f), spot (*b.at (0), 1.5, 2.0f).translated (0.0f, 60.0f) }, opt); is ("Opt on a point: the whole line smaller", lineText (*b.at (0), K::bend), "0 0, 1.5 1");
+            b.drag (own, { spot (*b.at (0), 1.5, 1.0f) }); is ("a click on a point takes it out", lineText (*b.at (0), K::bend), "");
+            s.selectOnly (b.at (0)); { const auto p = own.said (1.25f); is ("said in semitones", p, "+1.25"); }
+
+            b.ed->showInLane (true, me::EditorState::lanePressure); b.pump();
+            s.tool = me::Tool::draw; s.selected = { b.at (0), b.at (1) };
+            s.gridIndex = 2;                                                                       // a beat
+            b.drag (own, { spot (*b.at (0), 0.1, 0.25f), spot (*b.at (0), 1.9, 0.75f) });
+            check (std::abs (*tonkori::mpe::valueAt (*b.at (0), te::IDs::PRESSURE, 0.5) - *tonkori::mpe::valueAt (*b.at (1), te::IDs::PRESSURE, 0.5)) < 1.0e-6f && *tonkori::mpe::valueAt (*b.at (0), te::IDs::PRESSURE, 0.5) < *tonkori::mpe::valueAt (*b.at (0), te::IDs::PRESSURE, 1.5) - 0.2f,
+                   "MIDI editor, Draw: level steps on the grid, in both notes there (" + lineText (*b.at (0), K::pressure) + ")");
+            s.tool = me::Tool::select; s.gridIndex = 4;
+
+            // moved, copied, split, stretched: it goes along
+            b.notes ({ { 60, 1.0, 2.0 } });
+            ex::write (*b.at (0), K::slide, { { 0.0, 0.2f }, { 1.0, 0.8f }, { 2.0, 0.2f } }, nullptr);
+            b.key ('A', cmd); b.key (KP::rightKey); is ("moved", lineText (*b.at (0), K::slide), "0 0.2, 1 0.8, 2 0.2"); undo();
+            press ("notes.double"); is ("stretched to twice as long", lineText (*b.at (0), K::slide), "0 0.2, 2 0.8, 4 0.2"); undo();
+            b.key ('A', cmd); b.drag (b.ed->getRuler(), { rulerAt (3.0, 5.0f), rulerAt (3.0, 5.0f) }); 
+            s.clearSelection(); b.key ('E'); b.click (2.02, 60); b.key ('E');
+            is ("split: each half its own part", lineText (*b.at (0), K::slide) + " | " + lineText (*b.at (1), K::slide), "0 0.2, 1 0.8 | 0 0.8, 1 0.2"); undo();
+            // played in: hundreds of steps, read as few points
+            {
+                auto* n = b.at (0); ex::write (*n, K::slide, {}, nullptr);
+                for (int i = 0; i <= 200; ++i) te::MidiExpression::createAndAddExpressionToNote (n->state, te::IDs::PITCHBEND, te::BeatPosition::fromBeats (i * 0.01), (float) (i < 100 ? i * 0.02 : 2.0), nullptr);
+                const auto l = ex::read (*n, K::bend); check (l.size() == 3 && std::abs (l[1].beat - 1.0) < 0.05, "MIDI editor: a bend played in is read as the few points it needs (" + lineText (*n, K::bend) + ", of 201)");
+            }
+
+            // the tools
+            b.notes ({ { 60, 0.0, 1.0 }, { 67, 1.0, 1.0 }, { 64, 2.0, 1.0 } });
+            panel.showTool ("Glide"); panel.setParam (0, 50); is ("Glide: each note to the next one's pitch", lineText (*b.at (0), K::bend) + " | " + lineText (*b.at (1), K::bend) + " | " + lineText (*b.at (2), K::bend), "0 0, 0.5 0, 1 7 | 0 0, 0.5 0, 1 -3 | ");
+            check (b.clip->getMPEMode(), "MIDI editor: and the clip plays as MPE");
+            undo();
+            panel.showTool ("Wave"); panel.setParam (5, 0); panel.setParam (3, 50);
+            { float hi = 0, lo = 0; for (auto& [beat, v] : tonkori::mpe::bendPoints (*b.at (0))) { hi = juce::jmax (hi, v); lo = juce::jmin (lo, v); } check (std::abs (hi - 1.0f) < 0.05f && std::abs (lo + 1.0f) < 0.05f, "MIDI editor, Wave: a vibrato of a semitone each way (" + juce::String (lo, 2) + " to " + juce::String (hi, 2) + ")"); }
+            panel.setParam (5, 100); { const auto p = tonkori::mpe::bendPoints (*b.at (0)); float early = 0, late = 0; for (auto& [beat, v] : p) (beat < 0.3 ? early : late) = juce::jmax (beat < 0.3 ? early : late, std::abs (v)); check (early < late * 0.5f, "MIDI editor, Wave: it grows in"); }
+            b.shot ("wave");
+            undo(); panel.showTab (0);
+            b.clip->setMPEMode (false);
+            b.ed->showInLane (true, me::EditorState::laneVelocity); b.pump(); check (b.ed->getLane().isVisible() && ! own.isVisible(), "MIDI editor: back to the velocities");
+            fresh (0.0, 32.0); b.view();
+        }
+
         // ---- Preview (1.6)
         me::EditorState::preview = false;
         s.auditionUntil.fill (0.0); s.audition (60);
