@@ -986,6 +986,13 @@ void MainComponent::loadEdit (const juce::File& requested)
     insertPoint = std::make_unique<te::EditInsertPoint> (*edit);
     freezeGuard = std::make_unique<tonkori::power::FreezeGuard> (*edit);
     freezeGuard->onUnfrozen = [this] (const juce::String& name) { statusBar.flashMessage (name + " unfrozen: it was edited, so its plug-ins are on again"); };
+    freezeGuard->onBusUnfrozen = [this] (const juce::String& bus, const juce::String& feeder)
+    {
+        statusBar.flashMessage (bus + " unfrozen: " + (feeder.isNotEmpty() ? feeder + ", which plays into it," : juce::String ("what plays into it"))
+                                + " changed, so it plays live again");
+        if (view) view->changed();
+    };
+    freezeGuard->onRefrozen = [this] (const juce::String& line) { statusBar.flashMessage (line); if (view) view->changed(); };
 
     if (te::getAudioTracks (*edit).isEmpty())
         edit->ensureNumberOfAudioTracks (2);
@@ -3628,8 +3635,9 @@ void MainComponent::setFrozen (te::AudioTrack& track, bool frozen)
     if (view) view->changed();
 }
 
-/** Freezes the selected tracks, or unfreezes them if the first one is frozen. Routing never refuses (64.1): a track
-    that can't be frozen (a bus, or one with nothing on it) is said so in the status line and the others go ahead. */
+/** Freezes the selected tracks, or unfreezes them if the first one is frozen. Routing never refuses (64.1), and a bus
+    freezes with what feeds it (64.3): a track that can't be frozen (nothing on it, or nothing playing into it) is said
+    so in the status line and the others go ahead. */
 void MainComponent::freezeSelectedTracks()
 {
     if (edit == nullptr) return;

@@ -156,6 +156,9 @@ namespace tonkori
         static void applyToEngine (te::Engine& engine)
         {
             engine.getPropertyStorage().setProperty (te::SettingID::use64Bit, true);
+            // Tonkori, not the engine, freezes a track again when its chain changes, placing the Freeze Point anew
+            // (64.3, engine patch 0037): the engine's own re-render could refuse in its own words
+            engine.getPropertyStorage().setProperty (te::SettingID::autoFreeze, false);
         }
 
         static bool sums64Bit (te::Engine& engine)
