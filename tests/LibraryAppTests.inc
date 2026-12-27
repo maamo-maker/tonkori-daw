@@ -152,7 +152,8 @@ namespace librarytest
             shot (s, "library-queue");
             p.go.signal();
             check (until ([&] { page->refreshNow(); const auto w = page->allWords(); return w.contains ("November 2026") && w.contains ("October 2026") && ! w.contains ("Waits for"); }, 20000), "Downloads: one after another, both are there");
-            check (page->allWords().contains ("Encyclopedia, English is on the drive, checked.") && page->allWords().contains ("Encyclopedia, French is on the drive, checked."), "Downloads: and in the morning it says what became of each");
+            // (the editions are on the drive a moment before the last sentence about them is written: run 458)
+            check (until ([&] { page->refreshNow(); return page->allWords().contains ("Encyclopedia, English is on the drive, checked.") && page->allWords().contains ("Encyclopedia, French is on the drive, checked."); }, 20000), "Downloads: and in the morning it says what became of each");
             check (until ([&] { return llm::Awake::count() == 0; }), "Downloads: after the last one the Mac may sleep");
             // Stop is the end of all of it; and one that waits can be let go alone
             d.library->shelves.remove (*d.library->shelves.row ("encyclopedia-en")); d.library->shelves.remove (*d.library->shelves.row ("encyclopedia-fr"));
