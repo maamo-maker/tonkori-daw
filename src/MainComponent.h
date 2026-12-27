@@ -61,6 +61,7 @@
 #include "model/GainLine.h"
 #include "music/SameClip.h"
 #include "shared/SharedProject.h"
+#include "spectral/SpectralEdit.h"
 #include "engine/Audition.h"
 #include "model/Takes.h"
 #include "model/TakeAbsorber.h"
@@ -263,7 +264,7 @@ namespace Cmd
     // Music tools (Build 61, lane C)
     enum : juce::CommandID { launcherWindow = 0x59A0, sketchPad, printScorePdf };
     // Shared projects, spectral editing, one kind of track: numbered from 0x6300
-    enum : juce::CommandID { sharedProject = 0x6300 };
+    enum : juce::CommandID { sharedProject = 0x6300, spectralEditor };
     // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
     enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
 
@@ -836,6 +837,11 @@ private:
     std::unique_ptr<ToolWindow> clipListToolWindow;
     std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
     std::unique_ptr<ToolWindow> clipLauncherWindow, sketchWindow;   // Window > Clip Launcher, Window > Sketch (Build 61)
+    // Clip > Spectral Editor... (MainSpectral.inc)
+    std::unique_ptr<tonkori::spectral::Keeper> spectralKeeper;     // every clip plays what its list of regions says
+    std::unique_ptr<ToolWindow> spectralWindow;
+    void spectralSessionOpened();
+    void showSpectralEditor();
     // Window > Shared Project (MainShared.inc)
     std::unique_ptr<ToolWindow> sharedProjectWindow;
     std::unique_ptr<tonkori::Audition> sharedAudition;

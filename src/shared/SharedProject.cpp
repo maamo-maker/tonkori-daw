@@ -429,12 +429,21 @@ namespace tonkori::shared
         return h.finish().substring (0, 12);
     }
 
-   #if JUCE_MAC
-    void keepToken (const juce::String& t)  { platform::keychainSaveFor ("github-token", t.trim().toStdString()); }
-    juce::String keptToken()                { return juce::String (platform::keychainLoadFor ("github-token")); }
-   #else
-    static juce::String heldToken;                                                  // elsewhere, for the run only
-    void keepToken (const juce::String& t)  { heldToken = t.trim(); }
-    juce::String keptToken()                { return heldToken; }
-   #endif
+    namespace { std::atomic<bool> held { false }; juce::String heldToken; }
+    void holdTokens (bool on) { held = on; heldToken = {}; }
+
+    void keepToken (const juce::String& t)
+    {
+       #if JUCE_MAC
+        if (! held) { platform::keychainSaveFor ("github-token", t.trim().toStdString()); return; }
+       #endif
+        heldToken = t.trim();
+    }
+    juce::String keptToken()
+    {
+       #if JUCE_MAC
+        if (! held) return juce::String (platform::keychainLoadFor ("github-token"));
+       #endif
+        return heldToken;
+    }
 }

@@ -1,0 +1,694 @@
+#pragma once
+// Clip > Spectral Editor: the sound of the selected audio clip as a picture, time across and pitch up, and tools to take hold of
+// a part of it (spectral/SpectralEdit.h). Draw a box, a stroke, or a span of time; then set its level, or heal it. The regions
+// stay on the picture: click one to change it, drag it, take its edge, switch it off, delete it. The clip plays the result as
+// soon as it is made, in the session, and every step can be undone.
+
+#include <JuceHeader.h>
+#include "../spectral/SpectralEdit.h"
+#include "Theme.h"
+
+namespace tonkori::ui
+{
+    namespace spec = tonkori::spectral;                              // (ui::spectral is the waveforms' colours)
+
+    /** The picture itself: made on a thread of its own for what is in view, and drawn from an image. */
+    class SpectralPicture
+    {
+    public:
+        struct Ask
+        {
+            juce::File file;
+            double t0 = 0, t1 = 1, low = 40, high = 20000;
+            int w = 0, h = 0, window = 1;
+            juce::Colour floor, mid, top;
+            bool operator== (const Ask& o) const { return file == o.file && t0 == o.t0 && t1 == o.t1 && low == o.low && high == o.high && w == o.w && h == o.h && window == o.window && floor == o.floor && top == o.top && mid == o.mid; }
+        };
+        struct Made { Ask ask; juce::Image image; };
+
+        explicit SpectralPicture (std::function<void()> onReady) : ready (std::move (onReady)) { thread = std::thread ([this] { run(); }); }
+        ~SpectralPicture()
+        {
+            { const std::lock_guard<std::mutex> g (lock); quit = true; ++serial; }
+            wake.notify_all();
+            thread.join();
+        }
+
+        /** Asks for this view; what there was goes on being drawn, stretched to its place, until it is here. */
+        void want (const Ask& a)
+        {
+            const std::lock_guard<std::mutex> g (lock);
+            if (a == wanted && ! again) return;
+            again = false;
+            wanted = a; ++serial; todo = true;
+            wake.notify_all();
+        }
+        void fileChanged() { const std::lock_guard<std::mutex> g (lock); again = true; }
+        Made got() const { const std::lock_guard<std::mutex> g (lock); return made; }
+
+        /** One view, made here and now. */
+        static juce::Image make (const Ask& a, juce::AudioFormatManager& fm, const std::function<bool()>& stop)
+        {
+            std::unique_ptr<juce::AudioFormatReader> in (a.file.existsAsFile() ? fm.createReaderFor (a.file) : nullptr);
+            if (in == nullptr || a.w <= 0 || a.h <= 0 || a.t1 <= a.t0) return {};
+            const double rate = in->sampleRate;
+            const int N = spec::windowFor (rate, a.window), bins = N / 2 + 1, channels = juce::jmin (2, (int) in->numChannels);
+            acoustics::Fft fft (N);
+            std::vector<double> win ((size_t) N), x ((size_t) N), power ((size_t) bins);
+            std::vector<acoustics::cd> spec ((size_t) bins);
+            double sum = 0;
+            for (int i = 0; i < N; ++i) sum += win[(size_t) i] = 0.5 - 0.5 * std::cos (2.0 * acoustics::pi * i / N);
+            // the pitches of each row, from the top down
+            std::vector<double> edge ((size_t) a.h + 1);
+            for (int y = 0; y <= a.h; ++y) edge[(size_t) y] = a.high * std::pow (a.low / a.high, (double) y / a.h) * N / rate;
+            juce::Image image (juce::Image::RGB, a.w, a.h, true);
+            juce::Image::BitmapData px (image, juce::Image::BitmapData::writeOnly);
+            std::array<juce::PixelRGB, 256> ink;
+            for (int i = 0; i < 256; ++i)
+            {
+                const float k = (float) i / 255.0f;
+                const auto c = k < 0.6f ? a.floor.interpolatedWith (a.mid, k / 0.6f) : a.mid.interpolatedWith (a.top, (k - 0.6f) / 0.4f);
+                ink[(size_t) i].setARGB (255, c.getRed(), c.getGreen(), c.getBlue());
+            }
+            juce::AudioBuffer<float> b (juce::jmax (1, (int) in->numChannels), N);
+            for (int col = 0; col < a.w; ++col)
+            {
+                if ((col & 15) == 0 && stop && stop()) return {};
+                const double t = a.t0 + (a.t1 - a.t0) * (col + 0.5) / a.w;
+                const auto at = (juce::int64) std::llround (t * rate) - N / 2;
+                b.clear();
+                in->read (&b, 0, N, at, true, true);
+                std::fill (power.begin(), power.end(), 0.0);
+                for (int c = 0; c < channels; ++c)
+                {
+                    const float* s = b.getReadPointer (c);
+                    for (int i = 0; i < N; ++i) x[(size_t) i] = win[(size_t) i] * (double) s[i];
+                    fft.forward (x.data(), spec.data());
+                    for (int k = 0; k < bins; ++k) power[(size_t) k] = juce::jmax (power[(size_t) k], std::norm (spec[(size_t) k]));
+                }
+                for (int y = 0; y < a.h; ++y)
+                {
+                    const double hi = edge[(size_t) y], lo = edge[(size_t) y + 1];
+                    double p = 0;
+                    if (hi - lo < 1.0)
+                    {
+                        const double k = 0.5 * (hi + lo);
+                        const int i = juce::jlimit (0, bins - 2, (int) k);
+                        p = power[(size_t) i] + (k - i) * (power[(size_t) i + 1] - power[(size_t) i]);
+                    }
+                    else for (int i = juce::jmax (0, (int) lo); i <= juce::jmin (bins - 1, (int) hi); ++i) p = juce::jmax (p, power[(size_t) i]);
+                    // a full-scale tone is 0 dB; a little more for the high end, where there is less to see
+                    const double hz = 0.5 * (hi + lo) * rate / N, dB = 10.0 * std::log10 (4.0 * p / (sum * sum) + 1.0e-14) + 3.0 * juce::jlimit (0.0, 5.0, std::log2 (juce::jmax (1.0, hz / 1000.0)));
+                    reinterpret_cast<juce::PixelRGB*> (px.getPixelPointer (col, y))->set (ink[(size_t) juce::jlimit (0, 255, (int) ((dB + 110.0) * 255.0 / 95.0))]);
+                }
+            }
+            return image;
+        }
+
+    private:
+        std::function<void()> ready;
+        mutable std::mutex lock;
+        std::condition_variable wake;
+        std::thread thread;
+        Ask wanted;
+        Made made;
+        bool todo = false, quit = false, again = false;
+        std::atomic<int> serial { 0 };
+        std::shared_ptr<bool> alive = std::make_shared<bool> (true);
+
+        void run()
+        {
+            juce::AudioFormatManager fm;
+            fm.registerBasicFormats();
+            for (;;)
+            {
+                Ask a; int mine;
+                {
+                    std::unique_lock<std::mutex> g (lock);
+                    wake.wait (g, [this] { return todo || quit; });
+                    if (quit) return;
+                    a = wanted; todo = false; mine = serial.load();
+                }
+                // a coarse one first, at once, then the whole
+                for (int part : { 6, 1 })
+                {
+                    auto q = a;
+                    q.w = juce::jmax (1, a.w / part);
+                    auto image = make (q, fm, [&] { return serial.load() != mine; });
+                    if (serial.load() != mine) break;
+                    { const std::lock_guard<std::mutex> g (lock); made = { a, image }; }
+                    std::weak_ptr<bool> here (alive);
+                    juce::MessageManager::callAsync ([this, here] { if (! here.expired() && ready) ready(); });
+                }
+            }
+        }
+    };
+
+    //==============================================================================
+    class SpectralEditorPanel : public juce::Component, private juce::Timer
+    {
+    public:
+        struct Hooks
+        {
+            std::function<te::Edit*()> edit;
+            std::function<te::AudioClipBase*()> selectedClip;                // the audio clip selected in the arrangement
+            std::function<spec::Keeper*()> keeper;
+            std::function<double()> playhead;                                // in the session, in seconds
+            std::function<void (double)> locate;
+            std::function<juce::String (double)> timeText;
+        };
+        enum class Tool { box, stroke, span };
+
+        explicit SpectralEditorPanel (Hooks h) : hooks (std::move (h)), picture ([this] { repaint (canvas()); })
+        {
+            setComponentID ("spectral.panel");
+            for (auto* b : { &box, &stroke, &span })
+            {
+                addAndMakeVisible (b);
+                b->setClickingTogglesState (true);
+                b->setRadioGroupId (0x5e01);
+            }
+            box.setToggleState (true, juce::dontSendNotification);
+            box.setTooltip ("Draw a box: a stretch of time and a range of pitch");
+            stroke.setTooltip ("Paint over a sound: a squeak, a note, a line that moves");
+            span.setTooltip ("Drag over a stretch of time, every pitch of it");
+            for (auto* b : { &heal, &off, &before }) { addAndMakeVisible (b); b->setClickingTogglesState (true); }
+            heal.setTooltip ("What stands out in the region comes down to what is around it");
+            off.setTooltip ("The region does nothing until it is switched on again");
+            before.setTooltip ("Shows the recording as it was. What you hear does not change");
+            addAndMakeVisible (remove);
+            addAndMakeVisible (level);
+            level.setSliderStyle (juce::Slider::LinearHorizontal);
+            level.setTextBoxStyle (juce::Slider::TextBoxRight, false, 74, 22);
+            level.setRange (-60.0, 24.0, 0.1);
+            level.setSkewFactorFromMidPoint (-12.0);
+            level.setDoubleClickReturnValue (true, -24.0);
+            level.setValue (-24.0, juce::dontSendNotification);
+            level.textFromValueFunction = [] (double v) { return v <= -59.95 ? juce::String ("silence") : (v > 0 ? "+" : "") + juce::String (v, 1) + " dB"; };
+            level.valueFromTextFunction = [] (const juce::String& t) { return t.containsIgnoreCase ("sil") || t.containsIgnoreCase ("inf") ? -60.0 : t.getDoubleValue(); };
+            level.updateText();
+            for (auto* c : { &harmonics, &window }) addAndMakeVisible (c);
+            for (int n : { 1, 2, 3, 4, 6, 8, 12, 16, 24 }) harmonics.addItem (n == 1 ? juce::String ("Itself only") : "With " + juce::String (n - 1) + (n == 2 ? " harmonic" : " harmonics"), n);
+            harmonics.setSelectedId (1, juce::dontSendNotification);
+            harmonics.setTooltip ("The same region again at two, three, four... times its pitch");
+            window.addItem ("Sharp in time", 1); window.addItem ("Balanced", 2); window.addItem ("Sharp in pitch", 3);
+            window.setSelectedId (2, juce::dontSendNotification);
+            window.setTooltip ("How the spectrum is taken: shorter for clicks and attacks, longer for tones close together");
+
+            level.onDragStart = [this] { begin ("Spectral Level"); dragging = true; };
+            level.onDragEnd = [this] { dragging = false; };
+            level.onValueChange = [this] { change ([this] (juce::ValueTree& t, juce::UndoManager* um) { t.removeProperty (spec::healProp, um); t.setProperty (spec::gainProp, gainNow(), um); }, "Spectral Level", ! dragging); };
+            heal.onClick = [this] { change ([this] (juce::ValueTree& t, juce::UndoManager* um) { if (heal.getToggleState()) { t.setProperty (spec::healProp, true, um); } else { t.removeProperty (spec::healProp, um); t.setProperty (spec::gainProp, gainNow(), um); } }, "Heal"); show(); };
+            off.onClick = [this] { change ([this] (juce::ValueTree& t, juce::UndoManager* um) { t.setProperty (spec::onProp, ! off.getToggleState(), um); }, "Spectral Region Off"); };
+            harmonics.onChange = [this] { change ([this] (juce::ValueTree& t, juce::UndoManager* um) { t.setProperty (spec::harmonicsProp, harmonics.getSelectedId(), um); }, "Harmonics"); };
+            window.onChange = [this] { if (auto* c = clip()) if (auto l = spec::listOf (*c); l.isValid()) { begin ("Spectral Window"); l.setProperty (spec::windowProp, window.getSelectedId() - 1, &c->edit.getUndoManager()); } look(); };
+            before.onClick = [this] { look(); };
+            remove.onClick = [this] { deleteChosen(); };
+            setWantsKeyboardFocus (true);
+            setSize (980, 560);
+            startTimerHz (20);
+            follow();
+        }
+
+        // (for the robot)
+        void setTool (Tool t) { (t == Tool::box ? box : t == Tool::stroke ? stroke : span).setToggleState (true, juce::sendNotification); }
+        juce::Rectangle<int> canvas() const { return getLocalBounds().withTrimmedTop (toolbarHeight + rulerHeight).withTrimmedLeft (axisWidth).withTrimmedBottom (footHeight); }
+        juce::Point<float> placeOf (double fileSeconds, double hz) const { return { xOf (fileSeconds), yOf (hz) }; }
+        te::AudioClipBase* clip() const
+        {
+            auto* e = hooks.edit ? hooks.edit() : nullptr;
+            return e != nullptr && shown.isValid() ? dynamic_cast<te::AudioClipBase*> (te::findClipForID (*e, shown)) : nullptr;
+        }
+        juce::ValueTree chosenRegion() const { return chosen; }
+        juce::Slider& levelSlider() { return level; }
+        juce::Button& healButton() { return heal; }
+
+        void resized() override
+        {
+            auto r = getLocalBounds().removeFromTop (toolbarHeight).reduced (10, 7);
+            for (auto* b : { &box, &stroke, &span }) { b->setBounds (r.removeFromLeft (58)); r.removeFromLeft (2); }
+            r.removeFromLeft (12);
+            level.setBounds (r.removeFromLeft (210)); r.removeFromLeft (6);
+            heal.setBounds (r.removeFromLeft (52)); r.removeFromLeft (6);
+            harmonics.setBounds (r.removeFromLeft (138)); r.removeFromLeft (6);
+            off.setBounds (r.removeFromLeft (44)); r.removeFromLeft (4);
+            remove.setBounds (r.removeFromLeft (62));
+            before.setBounds (r.removeFromRight (70)); r.removeFromRight (6);
+            window.setBounds (r.removeFromRight (124));
+            look();
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            g.fillAll (colours::panel);
+            const auto c = canvas();
+            g.setColour (colours::lane);
+            g.fillRect (c);
+            auto* cl = clip();
+            const auto why = cl == nullptr ? juce::String ("Select an audio clip in the arrangement") : spec::whyNot (*cl);
+            if (cl != nullptr)
+            {
+                juce::Graphics::ScopedSaveState s (g);
+                g.reduceClipRegion (c);
+                if (const auto m = picture.got(); m.image.isValid() && m.ask.file == (before.getToggleState() ? spec::originalOf (*cl) : m.ask.file))
+                {
+                    // where that view lies in this one: while a new one is made, the old one moves with the hand
+                    const auto x0 = xOf (m.ask.t0), x1 = xOf (m.ask.t1), y0 = yOf (m.ask.high), y1 = yOf (m.ask.low);
+                    g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+                    g.drawImage (m.image, juce::Rectangle<float> (x0, y0, x1 - x0, y1 - y0));
+                }
+                paintRegions (g, *cl);
+                if (hooks.playhead)
+                {
+                    const float x = xOf (fileTime (*cl, hooks.playhead()));
+                    if (x >= (float) c.getX() && x <= (float) c.getRight()) { g.setColour (colours::playhead); g.fillRect (x - 0.5f, (float) c.getY(), 1.0f, (float) c.getHeight()); }
+                }
+            }
+            paintAxes (g, cl);
+            if (why.isNotEmpty())
+            {
+                g.setColour (cl == nullptr ? colours::textFaint : colours::warn);
+                g.setFont (font (14.0f));
+                g.drawText (why, c, juce::Justification::centred);
+            }
+            // the foot: what is under the mouse, and what is being made
+            auto f = getLocalBounds().removeFromBottom (footHeight).reduced (10, 0);
+            g.setFont (mono (11.5f));
+            g.setColour (colours::textDim);
+            if (cl != nullptr && pointer) g.drawText (hertz (hzAt (pointer->y)) + "   " + noteName (hzAt (pointer->y)) + "   " + timeAt (*cl, pointer->x), f, juce::Justification::centredLeft);
+            if (auto* k = hooks.keeper ? hooks.keeper() : nullptr; k != nullptr && k->isWorking())
+                g.drawText ("Making it  " + juce::String (juce::roundToInt (k->progress() * 100)) + " %", f, juce::Justification::centredRight);
+        }
+
+        //==============================================================================
+        void mouseMove (const juce::MouseEvent& m) override
+        {
+            pointer = canvas().contains (m.getPosition()) ? std::optional<juce::Point<float>> (m.position) : std::nullopt;
+            auto* c = clip();
+            const auto h = c != nullptr && pointer ? hit (*c, m.position) : Hit();
+            setMouseCursor (! pointer ? juce::MouseCursor::NormalCursor : h.edge == Edge::left || h.edge == Edge::right ? juce::MouseCursor::LeftRightResizeCursor
+                            : h.edge == Edge::top || h.edge == Edge::bottom ? juce::MouseCursor::UpDownResizeCursor : h.edge == Edge::inside && h.region == chosen ? juce::MouseCursor::DraggingHandCursor
+                            : juce::MouseCursor::CrosshairCursor);
+            repaint (getLocalBounds().removeFromBottom (footHeight));
+        }
+        void mouseExit (const juce::MouseEvent&) override { pointer.reset(); repaint (getLocalBounds().removeFromBottom (footHeight)); }
+
+        void mouseDown (const juce::MouseEvent& m) override
+        {
+            grabKeyboardFocus();
+            auto* c = clip();
+            if (c == nullptr) return;
+            if (rulerArea().contains (m.getPosition())) { if (hooks.locate) hooks.locate (sessionTime (*c, secondsAt (m.position.x))); return; }
+            if (! canvas().contains (m.getPosition()) || spec::whyNot (*c).isNotEmpty()) return;
+            const auto h = m.mods.isAltDown() ? Hit() : hit (*c, m.position);              // (Option: draw here all the same)
+            if (h.region.isValid() && (h.region == chosen || ! m.mods.isPopupMenu()))
+            {
+                choose (h.region);
+                if (h.region.isValid()) { held = h; heldRegion = spec::fromState (h.region); heldAt = m.position; }
+                if (m.mods.isPopupMenu()) { held = {}; menu(); }
+                return;
+            }
+            if (m.mods.isPopupMenu()) return;
+            choose ({});
+            spec::Region r;
+            r.gainDb = gainNow(); r.heal = heal.getToggleState(); r.harmonics = juce::jmax (1, harmonics.getSelectedId());
+            const double t = secondsAt (m.position.x), f = hzAt (m.position.y);
+            if (tool() == Tool::stroke)
+            {
+                r.stroke = { { t, f } };
+                r.width = strokeSeconds(); r.octaves = strokeOctaves();
+                r.measure();
+            }
+            else { r.t0 = r.t1 = t; r.f0 = tool() == Tool::span ? 0.0 : f; r.f1 = tool() == Tool::span ? 1.0e6 : f; }
+            drawing = r; heldAt = m.position;
+            repaint();
+        }
+
+        void mouseDrag (const juce::MouseEvent& m) override
+        {
+            pointer = m.position;
+            auto* c = clip();
+            if (c == nullptr) return;
+            const auto p = m.position.withX (juce::jlimit ((float) canvas().getX(), (float) canvas().getRight(), m.position.x)).withY (juce::jlimit ((float) canvas().getY(), (float) canvas().getBottom(), m.position.y));
+            if (drawing)
+            {
+                if (drawing->isStroke())
+                {
+                    const auto [lt, lf] = drawing->stroke.back();
+                    if (placeOf (lt, lf).getDistanceFrom (p) >= 3.0f && drawing->stroke.size() < 2000) { drawing->stroke.push_back ({ secondsAt (p.x), hzAt (p.y) }); drawing->measure(); }
+                }
+                else
+                {
+                    const double a = secondsAt (heldAt.x), b = secondsAt (p.x);
+                    drawing->t0 = juce::jmin (a, b); drawing->t1 = juce::jmax (a, b);
+                    if (tool() == Tool::box) { const double u = hzAt (heldAt.y), v = hzAt (p.y); drawing->f0 = juce::jmin (u, v); drawing->f1 = juce::jmax (u, v); }
+                }
+                repaint();
+                return;
+            }
+            if (held.region.isValid() && (moved || heldAt.getDistanceFrom (p) > 3.0f))
+            {
+                moved = true;
+                auto r = heldRegion;
+                const double dt = secondsAt (p.x) - secondsAt (heldAt.x), k = hzAt (p.y) / hzAt (heldAt.y);
+                const bool spanned = r.f0 <= 0.5;
+                if (held.edge == Edge::inside)
+                {
+                    const double by = juce::jmax (-r.t0, dt);
+                    r.t0 += by; r.t1 += by;
+                    if (! spanned) { r.f0 *= k; r.f1 *= k; }
+                    for (auto& [t, f] : r.stroke) { t += by; f *= k; }
+                }
+                else if (held.edge == Edge::left)   r.t0 = juce::jlimit (0.0, r.t1 - 0.001, r.t0 + dt);
+                else if (held.edge == Edge::right)  r.t1 = juce::jmax (r.t0 + 0.001, r.t1 + dt);
+                else if (held.edge == Edge::top)    r.f1 = juce::jmax (r.f0 * 1.01, r.f1 * k);
+                else if (held.edge == Edge::bottom) r.f0 = juce::jmin (r.f1 / 1.01, r.f0 * k);
+                moving = r;
+                repaint();
+            }
+        }
+
+        void mouseUp (const juce::MouseEvent& m) override
+        {
+            auto* c = clip();
+            if (c != nullptr && drawing)
+            {
+                auto r = *drawing;
+                const bool enough = r.isStroke() ? true : tool() == Tool::span ? heldAt.getDistanceFrom (m.position) > 3.0f : std::abs (m.position.x - heldAt.x) > 3.0f && std::abs (m.position.y - heldAt.y) > 3.0f;
+                if (enough)
+                {
+                    begin (r.heal ? "Heal" : "Spectral Region");
+                    choose (spec::add (*c, r, &c->edit.getUndoManager()));
+                    if (window.getSelectedId() != 2) spec::listOf (*c).setProperty (spec::windowProp, window.getSelectedId() - 1, &c->edit.getUndoManager());
+                }
+            }
+            if (c != nullptr && moved && moving && held.region.isValid())
+            {
+                begin ("Move Spectral Region");
+                const auto s = spec::toState (*moving);
+                for (auto& p : { spec::boxProp, spec::strokeProp }) if (s.hasProperty (p)) held.region.setProperty (p, s[p], &c->edit.getUndoManager());
+            }
+            drawing.reset(); moving.reset(); moved = false; held = {};
+            repaint();
+        }
+
+        void mouseDoubleClick (const juce::MouseEvent& m) override { if (canvas().contains (m.getPosition())) if (auto* c = clip(); c != nullptr && ! hit (*c, m.position).region.isValid()) { whole(); } }
+
+        void mouseWheelMove (const juce::MouseEvent& m, const juce::MouseWheelDetails& w) override
+        {
+            if (clip() == nullptr) return;
+            if (m.mods.isCommandDown() || m.mods.isCtrlDown())
+            {
+                const double k = std::exp2 (-w.deltaY * 2.0);
+                if (m.position.x < (float) canvas().getX() || m.mods.isAltDown())
+                {
+                    // over the axis, or with Option: the pitch
+                    const double at = std::log2 (hzAt (m.position.y));
+                    low = juce::jlimit (15.0, 5000.0, std::exp2 (at + (std::log2 (low) - at) * k)); high = juce::jlimit (low * 2.0, top(), std::exp2 (at + (std::log2 (high) - at) * k));
+                }
+                else
+                {
+                    const double at = secondsAt (m.position.x), span2 = juce::jlimit (0.02, juce::jmax (0.02, to - from), (v1 - v0) * k), part = (at - v0) / juce::jmax (1.0e-9, v1 - v0);
+                    v0 = juce::jlimit (from, juce::jmax (from, to - span2), at - part * span2); v1 = v0 + span2;
+                }
+            }
+            else
+            {
+                const double by = -(std::abs (w.deltaX) > std::abs (w.deltaY) ? w.deltaX : w.deltaY) * (v1 - v0) * 0.6, span2 = v1 - v0;
+                v0 = juce::jlimit (from, juce::jmax (from, to - span2), v0 + by); v1 = v0 + span2;
+            }
+            look(); repaint();
+        }
+
+        bool keyPressed (const juce::KeyPress& k) override
+        {
+            if ((k == juce::KeyPress::deleteKey || k == juce::KeyPress::backspaceKey) && chosen.isValid()) { deleteChosen(); return true; }
+            if (k == juce::KeyPress::escapeKey && (chosen.isValid() || drawing)) { drawing.reset(); choose ({}); return true; }
+            return false;
+        }
+
+    private:
+        static constexpr int toolbarHeight = 40, rulerHeight = 20, axisWidth = 46, footHeight = 22;
+        enum class Edge { none, inside, left, right, top, bottom };
+        struct Hit { juce::ValueTree region; Edge edge = Edge::none; };
+
+        Hooks hooks;
+        SpectralPicture picture;
+        te::EditItemID shown;
+        juce::File showing;
+        double from = 0, to = 1;                                     // the clip's part of its file, in seconds of it
+        double v0 = 0, v1 = 1, low = 40, high = 20000;               // what is in view
+        juce::ValueTree chosen;
+        std::optional<spec::Region> drawing, moving;
+        spec::Region heldRegion;
+        Hit held;
+        juce::Point<float> heldAt;
+        std::optional<juce::Point<float>> pointer;
+        bool moved = false, dragging = false, wasWorking = false;
+        float lastHead = -1.0f;
+        juce::String scheme;
+        juce::TextButton box { "Box" }, stroke { "Stroke" }, span { "Time" }, heal { "Heal" }, off { "Off" }, before { "Before" }, remove { "Delete" };
+        juce::Slider level;
+        juce::ComboBox harmonics, window;
+
+        Tool tool() const { return stroke.getToggleState() ? Tool::stroke : span.getToggleState() ? Tool::span : Tool::box; }
+        double gainNow() const { return level.getValue() <= -59.95 ? -200.0 : level.getValue(); }
+        juce::Rectangle<int> rulerArea() const { return getLocalBounds().withTrimmedTop (toolbarHeight).removeFromTop (rulerHeight).withTrimmedLeft (axisWidth); }
+        double top() const { auto* c = clip(); const auto r = c != nullptr ? c->getWaveInfo().sampleRate : 0.0; return r > 0 ? r * 0.5 : 24000.0; }
+
+        float xOf (double t) const      { const auto c = canvas().toFloat(); return c.getX() + (float) ((t - v0) / juce::jmax (1.0e-9, v1 - v0)) * c.getWidth(); }
+        double secondsAt (float x) const { const auto c = canvas().toFloat(); return v0 + (double) ((x - c.getX()) / juce::jmax (1.0f, c.getWidth())) * (v1 - v0); }
+        float yOf (double hz) const     { const auto c = canvas().toFloat(); return c.getBottom() - (float) (std::log2 (juce::jlimit (1.0, 1.0e6, hz) / low) / std::log2 (high / low)) * c.getHeight(); }
+        double hzAt (float y) const     { const auto c = canvas().toFloat(); return low * std::pow (high / low, (double) ((c.getBottom() - y) / juce::jmax (1.0f, c.getHeight()))); }
+        /** A stroke is as thick as it looks: 9 points each way. */
+        double strokeSeconds() const    { return 9.0 * (v1 - v0) / juce::jmax (1, canvas().getWidth()); }
+        double strokeOctaves() const    { return 9.0 * std::log2 (high / low) / juce::jmax (1, canvas().getHeight()); }
+
+        static double speedOf (const te::AudioClipBase& c) { return juce::jmax (1.0e-6, c.getSpeedRatio()); }
+        static double fileTime (te::AudioClipBase& c, double session)  { const auto p = c.getPosition(); return (session - p.getStart().inSeconds() + p.getOffset().inSeconds()) * speedOf (c); }
+        static double sessionTime (te::AudioClipBase& c, double file)  { const auto p = c.getPosition(); return file / speedOf (c) + p.getStart().inSeconds() - p.getOffset().inSeconds(); }
+        juce::String timeAt (te::AudioClipBase& c, float x) const { const double t = sessionTime (c, secondsAt (x)); return hooks.timeText ? hooks.timeText (t) : juce::String (t, 3) + " s"; }
+
+        static juce::String hertz (double f) { return f >= 1000.0 ? juce::String (f / 1000.0, f >= 10000.0 ? 1 : 2) + " kHz" : juce::String (juce::roundToInt (f)) + " Hz"; }
+        static juce::String noteName (double f)
+        {
+            const double n = 69.0 + 12.0 * std::log2 (f / 440.0);
+            const int k = juce::roundToInt (n), cents = juce::roundToInt ((n - k) * 100.0);
+            return juce::MidiMessage::getMidiNoteName (k, true, true, 4) + (cents == 0 ? juce::String() : (cents > 0 ? " +" : " ") + juce::String (cents));
+        }
+
+        void begin (const juce::String& name) { if (auto* e = hooks.edit ? hooks.edit() : nullptr) e->getUndoManager().beginNewTransaction (name); }
+
+        void change (std::function<void (juce::ValueTree&, juce::UndoManager*)> what, const juce::String& name, bool own = true)
+        {
+            auto* c = clip();
+            if (c == nullptr || ! chosen.isValid() || ! chosen.getParent().isValid()) return;
+            if (own) begin (name);
+            what (chosen, &c->edit.getUndoManager());
+            repaint();
+        }
+
+        void deleteChosen()
+        {
+            auto* c = clip();
+            if (c == nullptr || ! chosen.getParent().isValid()) return;
+            begin ("Delete Spectral Region");
+            auto list = chosen.getParent();
+            list.removeChild (chosen, &c->edit.getUndoManager());
+            choose ({});
+        }
+
+        void choose (juce::ValueTree t) { chosen = t; show(); repaint(); }
+
+        /** The tools say what the chosen region is (and with none, what the next one will be). */
+        void show()
+        {
+            if (chosen.isValid())
+            {
+                const auto r = spec::fromState (chosen);
+                heal.setToggleState (r.heal, juce::dontSendNotification);
+                if (! r.heal) level.setValue (juce::jmax (-60.0, r.gainDb), juce::dontSendNotification);
+                harmonics.setSelectedId (r.harmonics, juce::dontSendNotification);
+                off.setToggleState (! r.on, juce::dontSendNotification);
+            }
+            else off.setToggleState (false, juce::dontSendNotification);
+            off.setEnabled (chosen.isValid()); remove.setEnabled (chosen.isValid());
+            level.setEnabled (! heal.getToggleState());
+        }
+
+        void menu()
+        {
+            juce::PopupMenu m;
+            const auto r = spec::fromState (chosen);
+            m.addItem ("Heal", true, r.heal, [this] { heal.setToggleState (! heal.getToggleState(), juce::sendNotification); });
+            m.addItem ("Silence", true, ! r.heal && r.gainDb <= -120, [this] { heal.setToggleState (false, juce::dontSendNotification); level.setEnabled (true); level.setValue (-60.0, juce::sendNotificationSync); });
+            m.addItem (r.on ? "Switch Off" : "Switch On", [this] { off.setToggleState (! off.getToggleState(), juce::sendNotification); });
+            m.addSeparator();
+            m.addItem ("Delete", [this] { deleteChosen(); });
+            m.showMenuAsync (juce::PopupMenu::Options());
+        }
+
+        Hit hit (te::AudioClipBase& c, juce::Point<float> p) const
+        {
+            auto list = spec::listOf (c);
+            // the chosen one first, then from the newest to the oldest
+            for (int pass = 0; pass < 2; ++pass)
+                for (int i = list.getNumChildren(); --i >= 0;)
+                {
+                    auto t = list.getChild (i);
+                    if ((pass == 0) != (t == chosen)) continue;
+                    const auto r = spec::fromState (t);
+                    if (r.isStroke())
+                    {
+                        if (r.at (secondsAt (p.x), hzAt (p.y)) > 0.0) return { t, Edge::inside };
+                        continue;
+                    }
+                    const auto b = boxOf (r);
+                    if (! b.expanded (4.0f).contains (p)) continue;
+                    if (t == chosen)
+                    {
+                        if (std::abs (p.x - b.getX()) <= 4.0f) return { t, Edge::left };
+                        if (std::abs (p.x - b.getRight()) <= 4.0f) return { t, Edge::right };
+                        if (r.f0 > 0.5 && std::abs (p.y - b.getY()) <= 4.0f) return { t, Edge::top };
+                        if (r.f0 > 0.5 && std::abs (p.y - b.getBottom()) <= 4.0f) return { t, Edge::bottom };
+                    }
+                    if (b.contains (p)) return { t, Edge::inside };
+                }
+            return {};
+        }
+
+        juce::Rectangle<float> boxOf (const spec::Region& r, int harmonic = 1) const
+        {
+            const auto c = canvas().toFloat();
+            const float x0 = xOf (r.t0), x1 = xOf (r.t1), y0 = r.f1 >= 1.0e5 ? c.getY() : yOf (r.f1 * harmonic), y1 = r.f0 <= 0.5 ? c.getBottom() : yOf (r.f0 * harmonic);
+            return { x0, y0, x1 - x0, y1 - y0 };
+        }
+
+        void paintRegions (juce::Graphics& g, te::AudioClipBase& c)
+        {
+            auto draw = [&] (const spec::Region& r, bool isChosen)
+            {
+                const auto line = ! r.on ? colours::textFaint : r.heal ? colours::play : r.gainDb > 0 ? colours::warn : colours::text;
+                const int most = juce::jmax (1, r.harmonics);
+                for (int h = 1; h <= most; ++h)
+                {
+                    const float strength = h == 1 ? 1.0f : 0.45f;
+                    if (r.isStroke())
+                    {
+                        juce::Path p;
+                        bool first = true;
+                        for (auto& [t, f] : r.stroke) { const auto q = placeOf (t, f * h); if (first) p.startNewSubPath (q); else p.lineTo (q); first = false; }
+                        if (r.stroke.size() == 1) p.lineTo (placeOf (r.stroke[0].first, r.stroke[0].second * h).translated (0.5f, 0.0f));
+                        const float thick = juce::jmax (2.0f, 2.0f * (float) (r.width / juce::jmax (1.0e-9, v1 - v0)) * (float) canvas().getWidth());
+                        g.setColour (line.withAlpha ((isChosen ? 0.34f : 0.2f) * strength));
+                        g.strokePath (p, juce::PathStrokeType (thick, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+                        g.setColour (line.withAlpha (strength)); g.strokePath (p, juce::PathStrokeType (isChosen ? 1.5f : 1.0f));
+                    }
+                    else
+                    {
+                        const auto b = boxOf (r, h);
+                        if (b.getBottom() < (float) canvas().getY()) break;
+                        g.setColour (line.withAlpha ((isChosen ? 0.16f : 0.08f) * strength)); g.fillRect (b);
+                        g.setColour (line.withAlpha ((isChosen ? 1.0f : 0.6f) * strength)); g.drawRect (b, isChosen ? 1.5f : 1.0f);
+                    }
+                }
+                // what it does, by its corner
+                const auto at = r.isStroke() ? placeOf (r.stroke[0].first, r.stroke[0].second).translated (6.0f, -18.0f) : boxOf (r).getTopLeft().translated (4.0f, 2.0f);
+                g.setFont (mono (11.0f));
+                const auto text = ! r.on ? juce::String ("off") : r.heal ? juce::String ("heal") : r.gainDb <= -120 ? juce::String ("silence") : (r.gainDb > 0 ? "+" : "") + juce::String (r.gainDb, 1);
+                if (isChosen || r.isStroke() || boxOf (r).getWidth() > 34.0f) { g.setColour (line.withAlpha (isChosen ? 1.0f : 0.75f)); g.drawText (text, juce::Rectangle<float> (at.x, juce::jmax ((float) canvas().getY(), at.y), 70.0f, 14.0f), juce::Justification::centredLeft); }
+            };
+            for (auto t : spec::listOf (c))
+                if (! (moving && t == held.region)) draw (spec::fromState (t), t == chosen);
+            if (moving) draw (*moving, true);
+            if (drawing) draw (*drawing, true);
+        }
+
+        void paintAxes (juce::Graphics& g, te::AudioClipBase* c)
+        {
+            const auto area = canvas().toFloat();
+            g.setFont (mono (10.5f));
+            for (double f : { 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0, 40000.0 })
+            {
+                const float y = yOf (f);
+                if (y < area.getY() + 6 || y > area.getBottom() - 4) continue;
+                g.setColour (colours::textFaint);
+                g.drawText (f >= 1000 ? juce::String (juce::roundToInt (f / 1000)) + "k" : juce::String (juce::roundToInt (f)), juce::Rectangle<float> (0, y - 7, (float) axisWidth - 8, 14), juce::Justification::centredRight);
+                g.setColour (colours::lineStrong); g.fillRect (area.getX() - 5, y - 0.5f, 5.0f, 1.0f);
+            }
+            if (c == nullptr) return;
+            // the ruler: seconds of the session, at a step that leaves room for its numbers
+            const double perPixel = (v1 - v0) / juce::jmax (1.0f, area.getWidth()) / speedOf (*c);
+            double step = 0.01;
+            for (double s : { 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 300.0, 600.0 }) { step = s; if (s / perPixel >= 76.0) break; }
+            const double a = sessionTime (*c, v0), b = sessionTime (*c, v1);
+            for (double t = std::ceil (a / step) * step; t < b; t += step)
+            {
+                const float x = xOf (fileTime (*c, t));
+                g.setColour (colours::lineStrong); g.fillRect (x - 0.5f, area.getY() - 5, 1.0f, 5.0f);
+                g.setColour (colours::textFaint);
+                const int m = (int) (t / 60.0);
+                g.drawText (juce::String (m) + ":" + juce::String (t - m * 60, step < 0.1 ? 2 : step < 1.0 ? 1 : 0).paddedLeft ('0', step < 0.1 ? 5 : step < 1.0 ? 4 : 2), juce::Rectangle<float> (x + 3, area.getY() - (float) rulerHeight, 70, (float) rulerHeight - 4), juce::Justification::centredLeft);
+            }
+        }
+
+        void whole() { v0 = from; v1 = juce::jmax (from + 0.02, to); look(); repaint(); }
+
+        /** Asks for the picture of what is in view. */
+        void look()
+        {
+            auto* c = clip();
+            const auto a = canvas();
+            if (c == nullptr || a.isEmpty()) return;
+            const float scale = juce::jlimit (1.0f, 2.0f, (float) juce::Component::getApproximateScaleFactorForComponent (this) * (float) (getPeer() != nullptr ? getPeer()->getPlatformScaleFactor() : 1.0));
+            picture.want ({ before.getToggleState() ? spec::originalOf (*c) : c->getOriginalFile(), v0, v1, low, high, (int) (a.getWidth() * scale), (int) (a.getHeight() * scale), window.getSelectedId() - 1,
+                            colours::lane, colours::textFaint.interpolatedWith (colours::lane, 0.15f), colours::text });
+        }
+
+        /** The clip selected in the arrangement is the one shown. */
+        void follow()
+        {
+            auto* sel = hooks.selectedClip ? hooks.selectedClip() : nullptr;
+            if (sel != nullptr && sel->itemID != shown)
+            {
+                shown = sel->itemID; choose ({}); drawing.reset(); held = {};
+                extent (*sel);
+                high = juce::jmin (20000.0, top()); low = 40;
+                if (const auto l = spec::listOf (*sel); l.isValid()) window.setSelectedId (juce::jlimit (0, 2, (int) l.getProperty (spec::windowProp, 1)) + 1, juce::dontSendNotification);
+                whole();
+            }
+        }
+        void extent (te::AudioClipBase& c)
+        {
+            const auto p = c.getPosition();
+            const double k = speedOf (c);
+            if (c.isLooping()) { const auto l = c.getLoopRange(); from = l.getStart().inSeconds() * k; to = l.getEnd().inSeconds() * k; }
+            else { from = juce::jmax (0.0, p.getOffset().inSeconds() * k); to = from + p.getLength().inSeconds() * k; }
+            const double all = c.getWaveInfo().getLengthInSeconds();
+            if (all > 0) to = juce::jmin (to, all);
+            if (to <= from) to = from + 0.02;
+        }
+
+        void timerCallback() override
+        {
+            if (! isShowing()) return;
+            follow();
+            auto* c = clip();
+            if (c == nullptr) { if (shown.isValid()) { shown = {}; choose ({}); } return; }
+            if (chosen.isValid() && ! chosen.getParent().isValid()) choose ({});             // (undone)
+            // trimmed since, or playing another file now, or the scheme changed: look again
+            const double wasFrom = from, wasTo = to;
+            extent (*c);
+            if (from != wasFrom || to != wasTo) whole();
+            const auto f = c->getOriginalFile();
+            if (f != showing || scheme != colours::schemeName) { showing = f; scheme = colours::schemeName; look(); repaint(); }
+            const float x = hooks.playhead ? xOf (fileTime (*c, hooks.playhead())) : -1.0f;
+            if (std::abs (x - lastHead) > 0.25f)
+            {
+                for (float p : { lastHead, x }) repaint (juce::Rectangle<float> (p - 2.0f, (float) canvas().getY(), 4.0f, (float) canvas().getHeight()).toNearestInt());
+                lastHead = x;
+            }
+            if (auto* k = hooks.keeper ? hooks.keeper() : nullptr; k != nullptr && (k->isWorking() || wasWorking)) { wasWorking = k->isWorking(); repaint (getLocalBounds().removeFromBottom (footHeight)); }
+        }
+    };
+}

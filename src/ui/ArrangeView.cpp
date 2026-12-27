@@ -5039,6 +5039,7 @@ private:
                                                                   "Show Field Recorder Matches", "Choose Field Recordings Folder..." }));
             }
             m.addSeparator();
+            if (ac) vs.addCommands (m, { "Spectral Editor..." });
             vs.addCommands (m, { "Consolidate", "Export Selected Clips as Files..." });
             if (ac) vs.addCommands (m, { "Separate Stems...", "Remove Silence..." });
             m.addSeparator();

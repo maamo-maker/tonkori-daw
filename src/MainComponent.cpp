@@ -139,6 +139,7 @@ namespace
             { Cmd::abletonLink,  "Ableton Link",             "Transport", {} },
             { Cmd::computeSpotPositions, "Compute Spot Mic Positions...", "Track", {} },
             { Cmd::processWithPlugin, "Process with Plug-in...", "Clip", {} },
+            { Cmd::spectralEditor,    "Spectral Editor...",      "Clip", {} },
             { Cmd::contentBrowser, "Content Browser",            "Window", {} },
             { Cmd::launcherWindow, "Clip Launcher",              "Window", {} },
             { Cmd::sharedProject,  "Shared Project",             "Window", {} },
@@ -861,6 +862,7 @@ MainComponent::~MainComponent()
     closeLlm();                             // and Tonkori LLM's helper with it
     saveWatch = nullptr;                    // it listens to the session too
     sameClips = nullptr;                    // and so do the clips in two places
+    spectralWindow = nullptr; spectralKeeper = nullptr;
     takeAbsorber = nullptr;                 // it listens to the session's transport
     edit = nullptr;
     {
@@ -1003,6 +1005,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     midiControlSessionClosing();
     if (surfaceManager != nullptr) surfaceManager->setEdit (nullptr);
     sameClips = nullptr;
+    spectralWindow = nullptr; spectralKeeper = nullptr;
     statusBar.setEdit (nullptr);
     statusBar.setInsertMarkerSource (nullptr);
 
@@ -1165,6 +1168,7 @@ void MainComponent::loadEdit (const juce::File& requested)
     midiControlSessionOpened();
     if (surfaceManager != nullptr) surfaceManager->setEdit (edit.get());
     sameClips = std::make_unique<tonkori::same::Mirror> (*edit);
+    spectralSessionOpened();
     statusBar.setEdit (edit.get());
     statusBar.setInsertMarkerSource (&view->insertMarker);
     resized();
@@ -6816,6 +6820,11 @@ void MainComponent::removeVideo()
 bool MainComponent::renderSourcesReady (const juce::String& what)
 {
     if (edit == nullptr) return false;
+    if (spectralKeeper != nullptr && ! spectralKeeper->finish (60000))
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, what, "A spectral edit is still being made. Nothing was rendered. Try again in a moment.");
+        return false;
+    }
     const auto missing = tonkori::renderready::waitFor (*edit, true);
     if (missing.isEmpty()) return true;
     if (! tonkori::progressWasCancelled())
@@ -8153,6 +8162,7 @@ bool MainComponent::perform (const InvocationInfo& info)
         case Cmd::exportMulti:       exportMixInSeveralFormats(); break;
         case Cmd::computeSpotPositions: computeSpotMicPositions(); break;
         case Cmd::processWithPlugin: processWithPlugin(); break;
+        case Cmd::spectralEditor:    showSpectralEditor(); break;
         case Cmd::contentBrowser:    showContentBrowser(); break;
         case Cmd::launcherWindow:    showClipLauncher(); break;
         case Cmd::sharedProject:     showSharedProject(); break;
@@ -8488,7 +8498,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
             add (m, { Cmd::rename, Cmd::batchRename, Cmd::deactivate, Cmd::clipMuteToggle, Cmd::reverseClip, Cmd::removeSilence }); m.addSeparator();
             add (m, { Cmd::groupClips, Cmd::ungroupClips, Cmd::saveClipGroup, Cmd::insertLibraryItem }); m.addSeparator();
             add (m, { Cmd::replaceClip, Cmd::beatDetective }); m.addSeparator();
-            add (m, { Cmd::processWithPlugin, Cmd::revertUnprocessed, Cmd::playAsMpe }); m.addSeparator();
+            add (m, { Cmd::spectralEditor, Cmd::processWithPlugin, Cmd::revertUnprocessed, Cmd::playAsMpe }); m.addSeparator();
             add (m, { Cmd::overwriteOnDrop }); m.addSeparator();
             juce::PopupMenu fadesMenu;
             add (fadesMenu, { Cmd::fadeEditor, Cmd::createFades, Cmd::deleteFades }); fadesMenu.addSeparator();
@@ -8774,6 +8784,7 @@ juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String& m
 #include "MainVideo.inc"
 #include "MainMusicTools.inc"
 #include "MainShared.inc"
+#include "MainSpectral.inc"
 #include "MainFoldown.inc"
 #include "MainAdm.inc"
 #include "MainMiniatures.inc"

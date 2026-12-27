@@ -124,4 +124,6 @@ namespace tonkori::shared
     /** The person's token, in the Mac's keychain. */
     void keepToken (const juce::String&);
     juce::String keptToken();
+    /** For the tests and the robot: held in memory instead, and the keychain left alone. */
+    void holdTokens (bool);
 }

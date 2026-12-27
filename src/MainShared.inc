@@ -4,6 +4,7 @@
 
 #include "ui/SharedProjectWindow.h"
 #include "engine/Audition.h"
+#include "../tests/SharedHub.h"             // the robot's own GitHub (src/testing/RobotShared.inc)
 
 namespace
 {
