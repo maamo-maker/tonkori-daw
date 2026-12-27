@@ -3032,7 +3032,7 @@ void MainComponent::openMidiEditor (te::MidiClip& clip, int v)
         if (current == nullptr || current->getClip() != &clip)
         {
             auto e = std::make_unique<me::MidiEditor> (clip, view);
-            e->getState().locate = [safe = juce::Component::SafePointer<MainComponent> (this)] (te::TimePosition t) { if (safe != nullptr) safe->locateLive (t); };
+            connectMidiEditor (e->getState());
             e->onPopOut = [this] { juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe) safe->dockMidiEditor (false); }); };
             e->onMaximise = [this] { clipDockLarge = ! clipDockLarge; resized(); };
             clipDock->setEditor (std::move (e));
@@ -3055,6 +3055,18 @@ void MainComponent::openMidiEditor (te::MidiClip& clip, int v)
     auto dockIt = [this] { dockMidiEditor (true); };
     if (midiEditorWindow == nullptr) midiEditorWindow = std::make_unique<me::MidiEditorWindow> (clip, view, nullptr, dockIt);
     else midiEditorWindow->open (clip, view);
+    if (auto* e = currentMidiEditor()) connectMidiEditor (e->getState());
+}
+
+/** The MIDI editor's part in the session: its cursor is the session's, its view follows what plays when the arrangement's does. */
+void MainComponent::connectMidiEditor (tonkori::midiedit::EditorState& s)
+{
+    using Safe = juce::Component::SafePointer<MainComponent>;
+    s.locate = [safe = Safe (this)] (te::TimePosition t) { if (safe != nullptr) safe->locateLive (t); };
+    s.placeCursor = [safe = Safe (this)] (te::TimePosition t) { if (safe != nullptr && safe->view) { safe->view->cursorTo (t); safe->view->changed(); } };
+    s.cursorTime = [safe = Safe (this)] { return safe != nullptr ? safe->insertMarker() : te::TimePosition(); };
+    s.following = [safe = Safe (this)] { return safe == nullptr || ! safe->view || safe->view->isFollowing(); };
+    s.handMoved = [safe = Safe (this)] { if (safe != nullptr && safe->view) safe->view->userMovedView(); };
 }
 
 juce::String MainComponent::getTheme()

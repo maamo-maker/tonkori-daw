@@ -541,6 +541,7 @@ private:
     void closeMidiEditor();
     void dockMidiEditor (bool docked);
     void openMidiEditor (te::MidiClip&, int view);
+    void connectMidiEditor (tonkori::midiedit::EditorState&);
     std::unique_ptr<tonkori::plugins::Service> pluginService;
     std::unique_ptr<tonkori::sync::SyncController> sync;     // chase MTC/LTC, send MTC/MMC
     std::unique_ptr<tonkori::ui::MeterHub> meterHub;

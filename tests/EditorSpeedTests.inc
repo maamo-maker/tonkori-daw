@@ -288,6 +288,7 @@ namespace editorspeedtest
         {
             screen->draw();                                   // what the event itself asked for
             pump();
+            editor.frame (now() * 0.001);                     // (and the display's next frame, which the playhead and the cursor wait for)
             juce::String where;
             const int wrong = screen->stale (where);
             check (wrong == 0, "MIDI editor, the picture after " + what + " is what a fresh drawing shows"

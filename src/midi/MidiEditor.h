@@ -45,12 +45,15 @@ namespace tonkori::midiedit
             for (auto& gd : mt::grids()) gridBox.addItem (gd.name, gridBox.getNumItems() + 1);
             gridBox.setComponentID ("midi.grid");
             gridBox.addSeparator();
+            gridBox.addItem ("Adaptive", adaptiveId);
             gridBox.addItem ("Free", freeId);
             showGridValue();
             gridBox.onChange = [this]
             {
                 state.snap = gridBox.getSelectedId() != freeId;
-                if (state.snap) state.gridIndex = gridBox.getSelectedId() - 1;
+                state.adaptive = gridBox.getSelectedId() == adaptiveId;
+                state.adaptiveStep = 0;
+                if (state.snap && ! state.adaptive) state.gridIndex = gridBox.getSelectedId() - 1;
                 snapButton.setToggleState (state.snap, juce::dontSendNotification);
                 state.changed();
             };
@@ -100,6 +103,14 @@ namespace tonkori::midiedit
                                    "a chord goes in together. Right arrow: a rest; left arrow: back a step. (Logic, Cubase)");
             stepButton.onClick = [this] { setStepInput (stepButton.getToggleState()); };
             addAndMakeVisible (stepButton);
+            previewButton.setClickingTogglesState (true);
+            previewButton.setToggleState (EditorState::preview, juce::dontSendNotification);
+            previewButton.setTooltip ("Preview: notes clicked, drawn and moved, and the keys, are heard");
+            previewButton.setComponentID ("midi.preview");
+            previewButton.setWantsKeyboardFocus (false);
+            previewButton.onClick = [this] { EditorState::preview = previewButton.getToggleState(); };
+            addAndMakeVisible (previewButton);
+            keys.onWheel = [this] (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) { grid.mouseWheelMove (e.getEventRelativeTo (&grid), w); };
             stepButton.setWantsKeyboardFocus (false);
             keyDispatcher->listeners.add (this);
             addAndMakeVisible (panel);
@@ -345,24 +356,46 @@ namespace tonkori::midiedit
             const int code = k.getKeyCode();
             const bool cmd = mods.isCommandDown(), shift = mods.isShiftDown(), opt = mods.isAltDown();
             auto act = [this] (const juce::String& what, std::function<void()> f) { state.begin (what); f(); state.changed(); return true; };
-            const auto chr = juce::CharacterFunctions::toUpperCase (k.getTextCharacter());
+            // (with Opt or Cmd held the character is another one, or none: the key itself says which it is)
+            const auto chr = juce::CharacterFunctions::toUpperCase ((opt || cmd) && code > 32 && code < 127 ? (juce::juce_wchar) code : k.getTextCharacter());
+            const bool up = code == juce::KeyPress::upKey, down = code == juce::KeyPress::downKey, left = code == juce::KeyPress::leftKey, right = code == juce::KeyPress::rightKey;
+            const auto afterChop = std::exchange (chopped, {});
+
+            // a number typed with notes selected, then Return: their velocity
+            if (typed.isNotEmpty() || (! sel.empty() && ! mods.isAnyModifierKeyDown() && chr >= '1' && chr <= '9'))
+            {
+                if (! mods.isAnyModifierKeyDown() && chr >= '0' && chr <= '9') { if (typed.length() < 3) typed << juce::String::charToString (chr); showTyped(); return true; }
+                const int v = std::exchange (typed, {}).getIntValue();
+                if (code == juce::KeyPress::returnKey) return act ("Velocity", [this, sel, v] { mt::setVelocity (*state.clip, sel, juce::jlimit (1, 127, v)); });
+                state.notesChanged();                                    // (the readout again)
+                if (code == juce::KeyPress::escapeKey || code == juce::KeyPress::backspaceKey) return true;
+            }
 
             if (code == juce::KeyPress::escapeKey) { state.clearSelection(); state.timeSel.reset(); state.changed(); return true; }
             if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey)
                 return act ("Delete notes", [this, sel] { for (auto* n : sel) state.seq().removeNote (*n, state.um()); });
 
-            // Up / down: transpose (a scale degree when a scale is set and shown, as Live 12 does); Shift: an octave.
-            // Opt-up / down: velocity (Logic)
-            if (code == juce::KeyPress::upKey || code == juce::KeyPress::downKey)
+            if (code == juce::KeyPress::returnKey && ! mods.isAnyModifierKeyDown()) { timeOrNotes(); return true; }
+
+            // Opt with the arrows: the nearest note, then the one before or after it in time; left and right, in its own row;
+            // with Shift it is added to those selected
+            if (opt && ! cmd && (up || down || ((left || right) && ! sel.empty()))) { stepToNote (up || right ? 1 : -1, left || right, shift); return true; }
+
+            if (up || down)
             {
-                const int dir = code == juce::KeyPress::upKey ? 1 : -1;
-                if (opt) return act ("Velocity", [this, sel, dir, shift] { mt::offsetVelocity (*state.clip, sel, dir * (shift ? 1 : 5)); });
+                const int dir = up ? 1 : -1;
+                if (cmd && afterChop.parts > 0 && ! opt) { chopAgain (afterChop, dir, shift); return true; }
+                // Cmd: velocity; with Shift, how far it may differ each time; with Opt, the chance to be played
+                if (cmd && opt)   return act ("Chance", [this, sel, dir] { for (auto* n : mt::orAll (*state.clip, sel)) notevar::setChance (*n, juce::jlimit (0.0, 1.0, notevar::chanceOf (*n) + 0.1 * dir), state.um()); state.variationChanged(); });
+                if (cmd && shift) return act ("Velocity range", [this, sel, dir] { for (auto* n : mt::orAll (*state.clip, sel)) notevar::setVelRange (*n, notevar::velRangeOf (*n) + 5 * dir, state.um()); state.variationChanged(); });
+                if (cmd)          return act ("Velocity", [this, sel, dir] { mt::offsetVelocity (*state.clip, sel, dir * 5); });
+                // by themselves they transpose (a scale degree when a scale is set and shown); with Shift, an octave
                 return act ("Transpose", [this, sel, dir, shift]
                 {
                     if (shift) mt::transpose (*state.clip, sel, 12 * dir);
                     else if (state.scale.type != 0 && state.highlightScale) mt::transposeInScale (*state.clip, sel, dir, state.scale);
                     else mt::transpose (*state.clip, sel, dir);
-                    if (! sel.empty()) state.audition (sel.front()->getNoteNumber(), sel.front()->getVelocity(), 160);
+                    if (! sel.empty()) { state.audition (sel.front()->getNoteNumber(), sel.front()->getVelocity(), 160); mt::settleOverlaps (*state.clip, state.selected); }
                 });
             }
             if (state.stepInput && ! mods.isAnyModifierKeyDown() && (code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey))
@@ -389,18 +422,41 @@ namespace tonkori::midiedit
                 state.changed();
                 return true;
             }
-            // Left / right: move by the grid; Shift: longer / shorter by the grid; Cmd: nudge off the grid (Live)
-            if ((code == juce::KeyPress::leftKey || code == juce::KeyPress::rightKey) && ! sel.empty())
+            if (left || right)
             {
-                const double dir = code == juce::KeyPress::leftKey ? -1.0 : 1.0;
-                if (shift || opt)
-                    return act ("Note length", [this, sel, dir] { for (auto* n : sel) mt::set (*state.clip, n, mt::start (n), juce::jmax (state.grid() * 0.25, mt::length (n) + dir * state.grid())); });
-                const double step = cmd ? state.grid() / 16.0 : state.grid();
-                return act ("Nudge notes", [this, sel, step, dir] { for (auto* n : sel) mt::set (*state.clip, n, juce::jmax (-state.contentStart(), mt::start (n) + dir * step), mt::length (n)); });
+                const double dir = left ? -1.0 : 1.0, step = cmd ? state.grid() / 16.0 : state.grid();
+                if (! sel.empty())
+                {
+                    // the selected notes: moved by the grid; with Shift longer or shorter; with Cmd by a sixteenth of it
+                    if (shift) return act ("Note length", [this, sel, dir, step] { for (auto* n : sel) mt::set (*state.clip, n, mt::start (n), juce::jmax (state.grid() / 16.0, mt::length (n) + dir * step)); mt::settleOverlaps (*state.clip, state.selected); });
+                    return act ("Nudge notes", [this, sel, step, dir] { for (auto* n : sel) mt::set (*state.clip, n, juce::jmax (-state.contentStart(), mt::start (n) + dir * step), mt::length (n)); mt::settleOverlaps (*state.clip, state.selected); });
+                }
+                // none: the cursor, by the grid, or with Opt to where a note begins or ends; with Shift, time selected from it
+                auto from = [&] (double b) -> double
+                {
+                    if (opt) return state.editBeatOf (mt::nextEdge (*state.clip, state.contentBeatOf (b), (int) dir).value_or (state.contentBeatOf (b)));
+                    if (cmd) return b + dir * step;
+                    return (dir > 0 ? std::floor (b / step + 1.0e-6) + 1.0 : std::ceil (b / step - 1.0e-6) - 1.0) * step;
+                };
+                if (shift) extendTime (from);
+                else { state.timeSel.reset(); state.cursorTo (from (state.cursorBeat())); }
+                state.changed();
+                return true;
+            }
+            if (code == juce::KeyPress::homeKey || code == juce::KeyPress::endKey)
+            {
+                const auto cb = state.clipBeats();
+                state.cursorTo (code == juce::KeyPress::homeKey ? cb.getStart() : cb.getEnd());
+                state.changed();
+                return true;
             }
             if (code == juce::KeyPress::pageUpKey || code == juce::KeyPress::pageDownKey)
             {
-                state.topPitch = juce::jlimit (8, 127, state.topPitch + (code == juce::KeyPress::pageUpKey ? 12 : -12));
+                // an octave, with Shift a row, with Cmd across by most of the view
+                const int dir = code == juce::KeyPress::pageUpKey ? 1 : -1;
+                if (cmd) state.viewStart -= dir * state.viewWidth / state.pxPerBeat * 0.8;
+                else state.topPitch = juce::jlimit (8, 127, state.topPitch + dir * (shift ? 1 : 12));
+                state.hand();
                 state.changed();
                 return true;
             }
@@ -410,7 +466,10 @@ namespace tonkori::midiedit
             {
                 switch (chr)
                 {
-                    case 'A': state.selectAll(); return true;
+                    case 'A':
+                        if (shift) { std::set<te::MidiNote*> rest; for (auto* n : state.seq().getNotes()) if (! state.isSelected (n)) rest.insert (n); state.selected.swap (rest); state.notesChanged(); }
+                        else state.selectAll();
+                        return true;
                     case 'D': return act ("Duplicate notes", [this] { duplicate(); });
                     case 'C': copy(); return true;
                     case 'X': copy(); return act ("Cut notes", [this, sel] { for (auto* n : sel) state.seq().removeNote (*n, state.um()); });
@@ -431,30 +490,44 @@ namespace tonkori::midiedit
                             state.variationChanged();
                         });
                     case 'F': showFindAndSelect(); return true;
-                    case '1': state.gridIndex = narrowerGrid (state.gridIndex); showGridValue(); state.changed(); return true;
-                    case '2': state.gridIndex = widerGrid (state.gridIndex); showGridValue(); state.changed(); return true;
-                    case '3': state.gridIndex = tripletOf (state.gridIndex); showGridValue(); state.changed(); return true;
+                    case '1': if (state.adaptive) --state.adaptiveStep; else state.gridIndex = narrowerGrid (state.gridIndex); showGridValue(); state.changed(); return true;
+                    case '2': if (state.adaptive) ++state.adaptiveStep; else state.gridIndex = widerGrid (state.gridIndex); showGridValue(); state.changed(); return true;
+                    case '3': state.adaptive = false; state.gridIndex = tripletOf (state.gridIndex); showGridValue(); state.changed(); return true;
                     case '4': snapButton.triggerClick(); return true;
+                    case '5': state.adaptive = ! state.adaptive; state.adaptiveStep = 0; showGridValue(); state.changed(); return true;
                     default: break;
                 }
                 return false;
             }
 
-            if (! mods.isAnyModifierKeyDown() || shift)
+            if (opt && ! shift && (chr == '=' || chr == '+' || chr == '-'))
+            {
+                // the rows taller or shorter, about the middle of the view
+                const int mid = state.topIndex() + (int) (state.viewHeight / state.rowH * 0.5f);
+                state.rowH = juce::jlimit (5.0f, 40.0f, state.rowH * (chr == '-' ? 1.0f / 1.25f : 1.25f));
+                const auto& rows = state.rows();
+                state.topPitch = rows[(size_t) juce::jlimit (0, (int) rows.size() - 1, mid - (int) (state.viewHeight / state.rowH * 0.5f))];
+                state.changed();
+                return true;
+            }
+
+            if (! opt && ! mods.isCtrlDown())
             {
                 switch (chr)
                 {
-                    case 'B': toolButtons[state.tool == Tool::draw ? 0 : 1]->triggerClick(); return true;          // draw mode
-                    case 'E': toolButtons[state.tool == Tool::split ? 0 : 3]->triggerClick(); return true;         // split tool
+                    case 'B': holdKey ('B', Tool::draw); return true;          // draw, and back; held, only while it is held
+                    case 'E': holdKey ('E', Tool::split); return true;         // split, the same
                     case '0': return act ("Deactivate notes", [this, sel] { mt::toggleDeactivated (*state.clip, sel); });
                     case 'F': foldButton.triggerClick(); return true;
                     case 'K': scaleKeyButton.triggerClick(); return true;
                     case 'G': state.foldToScale = ! state.foldToScale; state.changed(); return true;
-                    case 'N': state.focus = ! state.focus; state.changed(); return true;               // Focus: only the front clip
-                    case 'Z': state.zoomToSelection(); return true;
-                    case 'X': state.fitTime(); state.fitPitches(); return true;
-                    case '+': case '=': state.zoomBy (1.4, state.viewStart + state.viewWidth / state.pxPerBeat * 0.5); return true;
-                    case '-': state.zoomBy (1.0 / 1.4, state.viewStart + state.viewWidth / state.pxPerBeat * 0.5); return true;
+                    case 'N': holdKey ('N', state.tool); return true;                                  // Focus: only the front clip
+                    case 'Z': state.keepZoom(); state.zoomToSelection(); return true;
+                    case 'X': state.zoomBack(); return true;
+                    case 'W': state.keepZoom(); state.fitTime(); return true;                          // the clip's length, its notes' height
+                    case 'H': state.keepZoom(); state.fitPitches(); return true;
+                    case '+': case '=': state.zoomBy (1.4, zoomAnchor()); return true;
+                    case '-': state.zoomBy (1.0 / 1.4, zoomAnchor()); return true;
                     case 'Q': return act ("Quantise", [this, sel] { quantiseWithSettings (sel); });
                     case 'L': return act ("Legato", [this, sel] { mt::legato (*state.clip, sel); });
                     case '1': case '2': case '3': case '4': toolButtons[chr - '1']->triggerClick(); return true;
@@ -466,21 +539,137 @@ namespace tonkori::midiedit
             return false;
         }
 
-        /** Cmd-E: the selected notes split where the time selection starts and ends, else at the playhead, else
-            each in two (Live's split). */
+        struct Whole { int pitch; double start, length; };
+        struct Chopped { std::vector<Whole> from; int parts = 0; };
+
+        /** Cmd-E: the selected notes cut on the grid (Cmd Up and Down then make it more or fewer parts); with none selected, the
+            notes under the edges of the time selection, else under the cursor, split there. */
         void splitNotes (const mt::Notes& sel)
         {
-            if (state.timeSel)
+            if (sel.empty())
             {
-                mt::splitAt (*state.clip, sel, state.contentBeatOf (state.timeSel->getStart()));
-                mt::splitAt (*state.clip, state.selection().empty() ? sel : state.selection(), state.contentBeatOf (state.timeSel->getEnd()));
+                const auto all = mt::allNotes (*state.clip);
+                if (! state.timeSel) { mt::splitAt (*state.clip, all, state.contentBeatOf (state.cursorBeat())); return; }
+                mt::splitAt (*state.clip, all, state.contentBeatOf (state.timeSel->getStart()));
+                mt::splitAt (*state.clip, mt::allNotes (*state.clip), state.contentBeatOf (state.timeSel->getEnd()));
                 return;
             }
-            const double ph = state.contentBeatOf (state.playheadEditBeat());
-            bool any = false;
-            for (auto* n : mt::orAll (*state.clip, sel)) any = any || (ph > mt::start (n) + 1e-6 && ph < mt::start (n) + mt::length (n) - 1e-6);
-            if (any) { mt::splitAt (*state.clip, sel, ph); return; }
-            for (auto* n : mt::orAll (*state.clip, sel)) mt::splitAt (*state.clip, { n }, mt::start (n) + mt::length (n) * 0.5);
+            Chopped c;
+            double longest = 0.0;
+            for (auto* n : sel) { c.from.push_back ({ n->getNoteNumber(), mt::start (n), mt::length (n) }); longest = juce::jmax (longest, mt::length (n)); }
+            c.parts = juce::jlimit (2, 64, juce::roundToInt (longest / state.grid()));
+            const bool onGrid = longest > state.grid() * 1.001;
+            const auto before = mt::allNotes (*state.clip);
+            if (onGrid) mt::chop (*state.clip, sel, state.grid()); else mt::cutInto (*state.clip, sel, 2);
+            std::set<te::MidiNote*> made (sel.begin(), sel.end());
+            for (auto* n : mt::allNotes (*state.clip)) if (std::find (before.begin(), before.end(), n) == before.end()) made.insert (n);
+            state.selected = made;
+            chopped = c;
+        }
+
+        /** Cmd Up and Down right after a chop: one part more or fewer; with Shift, twice as many or half. */
+        void chopAgain (const Chopped& was, int dir, bool doubled)
+        {
+            Chopped c = was;
+            c.parts = juce::jlimit (1, 64, doubled ? (dir > 0 ? c.parts * 2 : c.parts / 2) : c.parts + dir);
+            auto& um = state.edit.getUndoManager();
+            um.undo();                                                    // (the last chop: the notes are whole again)
+            mt::Notes whole;
+            for (auto& f : c.from)
+                for (auto* n : mt::allNotes (*state.clip))
+                    if (n->getNoteNumber() == f.pitch && std::abs (mt::start (n) - f.start) < 1.0e-6 && std::abs (mt::length (n) - f.length) < 1.0e-6) { whole.push_back (n); break; }
+            if (whole.empty()) return;
+            state.begin ("Chop notes");
+            const auto made = mt::cutInto (*state.clip, whole, juce::jmax (1, c.parts));
+            state.selected = { made.begin(), made.end() };
+            state.changed();
+            chopped = c;
+        }
+
+        /** Return: what is selected as notes is selected as the time they fill, or the other way round. */
+        void timeOrNotes()
+        {
+            const auto sel = state.selection();
+            if (! sel.empty())
+            {
+                const auto sp = mt::span (sel);
+                if (! state.timeSel) state.timeSel = juce::Range<double> (state.editBeatOf (sp.getStart()), state.editBeatOf (sp.getEnd()));
+                state.selected.clear();
+            }
+            else if (state.timeSel)
+                for (auto* n : mt::allNotes (*state.clip))
+                    if (const double b = state.editBeatOf (mt::start (n)); b >= state.timeSel->getStart() - 1.0e-6 && b < state.timeSel->getEnd() - 1.0e-6) state.selected.insert (n);
+            state.changed();
+        }
+
+        /** The nearest note to the cursor, or from the one selected last, the next; heard, and brought into view. */
+        void stepToNote (int dir, bool sameRow, bool add)
+        {
+            const auto sel = state.selection();
+            te::MidiNote* from = nullptr;
+            if (! sel.empty())
+            {
+                from = state.isSelected (steppedTo) ? steppedTo : dir > 0 ? sel.back() : sel.front();
+            }
+            auto* to = mt::neighbour (*state.clip, from, state.contentBeatOf (state.cursorBeat()), dir, sameRow);
+            if (to == nullptr) return;
+            if (! add) state.selected.clear();
+            state.selected.insert (to);
+            steppedTo = to;
+            state.audition (to->getNoteNumber(), to->getVelocity(), 160);
+            const double b = state.editBeatOf (mt::start (to)), wide = state.viewWidth / state.pxPerBeat;
+            const bool out = b < state.viewStart || b > state.viewStart + wide;
+            if (out) state.viewStart = juce::jmax (0.0, b - wide * 0.25);
+            const int row = state.rowIndexOf (to->getNoteNumber()) - state.topIndex(), shown = (int) (state.viewHeight / state.rowH);
+            if (row < 0 || row >= shown) state.topPitch = juce::jlimit (0, 127, to->getNoteNumber() + shown / 2);
+            if (out || row < 0 || row >= shown) state.changed(); else state.notesChanged();
+        }
+
+        /** Shift with Left and Right: time selected from the cursor on. */
+        void extendTime (const std::function<double (double)>& next)
+        {
+            const double near = 1.0e-6;
+            if (! state.timeSel || ! (std::abs (extendFrom - state.timeSel->getStart()) < near || std::abs (extendFrom - state.timeSel->getEnd()) < near))
+                extendFrom = state.timeSel ? state.timeSel->getStart() : state.cursorBeat();
+            const double edge = ! state.timeSel ? extendFrom : std::abs (extendFrom - state.timeSel->getStart()) < near ? state.timeSel->getEnd() : state.timeSel->getStart();
+            const double to = juce::jmax (0.0, next (edge));
+            if (std::abs (to - extendFrom) < near) state.timeSel.reset(); else state.timeSel = juce::Range<double>::between (extendFrom, to);
+            state.cursorTo (state.timeSel ? state.timeSel->getStart() : extendFrom);
+        }
+
+        /** + and - zoom about what is selected, else about the middle of the view. */
+        double zoomAnchor()
+        {
+            if (const auto sel = state.selection(); ! sel.empty()) { const auto sp = mt::span (sel); return state.editBeatOf ((sp.getStart() + sp.getEnd()) * 0.5); }
+            if (state.timeSel) return (state.timeSel->getStart() + state.timeSel->getEnd()) * 0.5;
+            return state.viewStart + state.viewWidth / state.pxPerBeat * 0.5;
+        }
+
+        void showTyped() { info.setText ("Velocity " + typed + "   (Return)", juce::dontSendNotification); info.setVisible (true); }
+
+        /** B, E and N: the first press changes over, the next changes back. Held while the mouse works, or for longer than a
+            tap, the change lasts as long as the key is held. */
+        void holdKey (int key, Tool to)
+        {
+            if (keyHeld.key == key) return;                               // (the key repeating)
+            keyHeld = { key, state.tool, state.focus, juce::Time::getMillisecondCounterHiRes() };
+            if (key == 'N') { state.focus = ! state.focus; state.changed(); return; }
+            chooseTool (state.tool == to ? Tool::select : to);
+        }
+        void chooseTool (Tool t) { toolButtons[(int) t]->setToggleState (true, juce::dontSendNotification); state.tool = t; }
+        bool keyStateChanged (bool) override
+        {
+            if (keyHeld.key == 0 || juce::KeyPress::isKeyCurrentlyDown (keyHeld.key)) return false;
+            letGoOfKey();
+            return true;
+        }
+        /** The held key has gone up: back to what was, unless it was only a tap. */
+        void letGoOfKey()
+        {
+            const auto h = std::exchange (keyHeld, {});
+            if (h.key == 0 || juce::Time::getMillisecondCounterHiRes() - h.since < 300.0) return;
+            if (h.key == 'N') { state.focus = h.focus; state.changed(); }
+            else chooseTool (h.tool);
         }
 
         /** Cmd-Opt-J: the notes fill the time selection. */
@@ -616,7 +805,9 @@ namespace tonkori::midiedit
         juce::OwnedArray<juce::TextButton> viewButtons, toolButtons;
         juce::ComboBox gridBox, keyBox, scaleBox, laneBox;
         static constexpr int freeId = 100;           // the grid menu's Free: Snap off
-        void showGridValue() { gridBox.setSelectedId (state.snap ? state.gridIndex + 1 : freeId, juce::dontSendNotification); }
+        static constexpr int adaptiveId = 101;       // and its Adaptive: the grid follows the zoom
+        void showGridValue() { gridBox.setSelectedId (! state.snap ? freeId : state.adaptive ? adaptiveId : state.gridIndex + 1, juce::dontSendNotification); }
+        juce::TextButton previewButton { "Hear" };
         juce::TextButton snapButton { "Snap" }, foldButton { "Fold" }, ghostButton { "Ghosts" }, toolsButton { "MIDI Tools" };
         juce::TextButton panelButton { "Notes" }, popButton { "Window" }, scaleKeyButton { "K" }, stepButton { "Step" };
         juce::SharedResourcePointer<te::MidiInputDevice::MidiKeyChangeDispatcher> keyDispatcher;
@@ -712,11 +903,14 @@ namespace tonkori::midiedit
             drumLabels.setVisible (drumView); drums.setVisible (drumView); lane.setVisible (! scoreView); laneBox.setVisible (! scoreView);
             shapeButton.setVisible (! scoreView);
             chordStrip.setVisible (piano && EditorState::showChords);
+            previewButton.setVisible (! scoreView);
+            previewButton.setToggleState (EditorState::preview, juce::dontSendNotification);
             score.setVisible (scoreView);
             foldButton.setButtonText (drumView ? "Used" : "Fold");
             if (scoreView) { score.setBounds (r); return; }
             auto top = r.removeFromTop (rulerH);
             ruler.setBounds (top.withTrimmedLeft (leftW));
+            previewButton.setBounds (top.withWidth (leftW).reduced (3, 2));
             if (chordStrip.isVisible()) chordStrip.setBounds (r.removeFromTop (chordH).withTrimmedLeft (leftW));
             auto bottom = r.removeFromBottom (laneH);
             lane.setBounds (bottom.withTrimmedLeft (leftW));
@@ -777,7 +971,7 @@ namespace tonkori::midiedit
             {
                 // follow the playhead when it leaves the view: an eased page turn
                 const double w = (double) juce::jmax (100, grid.getWidth()) / state.pxPerBeat;
-                if (! pageTurn.active() && (ph > state.viewStart + w * 0.95 || ph < state.viewStart))
+                if ((! state.following || state.following()) && ! pageTurn.active() && (ph > state.viewStart + w * 0.95 || ph < state.viewStart))
                     pageTurn.scrollTo (state.viewStart, juce::jmax (0.0, ph - w * 0.05));
             }
             if (viewMoved) { state.changed(); lastPlayX = notDrawn; return; }
@@ -812,9 +1006,9 @@ namespace tonkori::midiedit
         void paste()
         {
             if (clipboard().empty()) return;
-            // at the playhead when it is inside the clip, else after the selection
-            double at = state.contentBeatOf (state.snapEditBeat (state.playheadEditBeat(), true));
-            if (! state.clipBeats().contains (state.playheadEditBeat()))
+            // at the cursor when it is inside the clip, else after the selection
+            double at = state.contentBeatOf (state.cursorBeat());
+            if (! state.clipBeats().contains (state.cursorBeat()))
                 at = mt::span (state.selection()).getEnd();
             std::set<te::MidiNote*> made;
             for (auto& c : clipboard())
@@ -825,6 +1019,7 @@ namespace tonkori::midiedit
                 else n = state.seq().addNote (c.pitch, te::BeatPosition::fromBeats (at + c.start), te::BeatDuration::fromBeats (c.length), c.velocity, 0, state.um());
                 if (n != nullptr) made.insert (n);
             }
+            mt::settleOverlaps (*state.clip, made);
             state.selected = made;
             state.changed();
         }
@@ -840,9 +1035,17 @@ namespace tonkori::midiedit
             for (auto* n : sel)
                 if (auto* c = tonkori::mpe::copyNote (state.seq(), *n, te::BeatPosition::fromBeats (mt::start (n) + len), state.um()))
                     made.insert (c);
+            mt::settleOverlaps (*state.clip, made);
             state.selected = made;
             state.changed();
         }
+
+        // what the last chop was made of, for Cmd Up and Down after it
+        Chopped chopped;
+        juce::String typed;                          // a velocity being typed
+        te::MidiNote* steppedTo = nullptr;           // the note Opt and an arrow went to last (compared, never read)
+        double extendFrom = 0.0;                     // where Shift with the arrows began to select time
+        struct HeldKey { int key = 0; Tool tool = Tool::select; bool focus = false; double since = 0.0; } keyHeld;
 
         //==============================================================================
         void showToolsMenu (bool atMouse = false)

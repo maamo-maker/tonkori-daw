@@ -685,6 +685,7 @@ static void liveEditTests (te::Engine& engine, const juce::File& dir)
 #include "RecordOverTests.inc"             // Build 71: recording over a clip replaces it (group 206)
 #include "TransportRulesTests.inc"       // where Play and Record start, Loop, Punch and count-in (group 228)
 #include "EditorSpeedTests.inc"          // the MIDI editor answers at once: a press, a drag, the picture kept right (group 229)
+#include "MidiFunctionsTests.inc"         // the MIDI editor's functions, driven by the mouse and the keys (group 230)
 #include "EditingClickTests.inc"         // no click while editing: edits, jumps, stops, late audio (group 236)
 #include "ConsolidateRangeTests.inc"       // Build 71: Consolidate over a time selection (group 220)
 #include "TakeLaneDeleteTests.inc"         // Build 71: deleting a take lane always works (group 221)
@@ -1419,6 +1420,11 @@ int main (int argc, char* argv[])
             {
                 std::cout << "[229] The MIDI editor answers at once: 2,000 notes in view, pressed and dragged, and the picture kept right" << std::endl;
                 editorspeedtest::tests (engine, dir);
+            }
+            if (all || only.contains ("230"))
+            {
+                std::cout << "[230] The MIDI editor's functions, one by one: the cursor, selecting, Draw, moving, splitting, the view" << std::endl;
+                midifunctionstest::tests (engine, dir);
             }
             if (all || only.contains ("236"))
             {
