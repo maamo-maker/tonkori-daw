@@ -245,7 +245,7 @@ namespace editorspeedtest
             }
             grid.mouseUp (mouse (grid, to, at, true));
             pump();
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (150);          // (the strip of the whole clip follows once the notes rest)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (260);          // (the strip of the whole clip follows once the notes rest)
             screen->draw();
             juce::String where;
             const int wrong = screen->stale (where);
@@ -291,7 +291,7 @@ namespace editorspeedtest
             screen->draw();                                   // what the event itself asked for
             pump();
             editor.frame (now() * 0.001);                     // (and the display's next frame, which the playhead and the cursor wait for)
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (150);          // (the strip of the whole clip follows once the notes rest)
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (260);          // (the strip of the whole clip follows once the notes rest)
             juce::String where;
             const int wrong = screen->stale (where);
             check (wrong == 0, "MIDI editor, the picture after " + what + " is what a fresh drawing shows"

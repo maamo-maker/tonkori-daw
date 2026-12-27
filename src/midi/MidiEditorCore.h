@@ -2661,7 +2661,7 @@ namespace tonkori::midiedit
             if (! picture.isValid() || drawn != wanted() || pictureScale != scale)
             {
                 if (! picture.isValid() || pictureScale != scale || g.getClipBounds().contains (getLocalBounds())) { draw (scale); drawn = wanted(); pictureScale = scale; }
-                else if (! isTimerRunning()) startTimer (120);              // (only a part is asked for: the rest would keep the old one)
+                else if (! isTimerRunning()) startTimer (80);              // (only a part is asked for: the rest would keep the old one)
             }
             g.drawImage (picture, getLocalBounds().toFloat());
             const auto v = inView();
@@ -2677,7 +2677,7 @@ namespace tonkori::midiedit
         {
             if (! isVisible()) return;
             if (const auto v = inView(); v != shownView) { shownView = v; repaint(); }
-            if (drawn != wanted() && ! isTimerRunning()) startTimer (120);
+            if (drawn != wanted() && ! isTimerRunning()) startTimer (80);
         }
         void refreshAll() { refresh(); }
 
