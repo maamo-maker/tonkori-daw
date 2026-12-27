@@ -878,6 +878,14 @@ private:
     void zoomBack();
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void menusSoon();
+    struct MenusWait : juce::Timer
+    {
+        explicit MenusWait (MainComponent& c) : owner (c) {}
+        void timerCallback() override;
+        MainComponent& owner;
+    } menusWait { *this };
+    int menusMade = 0;                                      // (for the robot)
 
     // File dialogs: native normally, JUCE's own while the robot tester drives them
     /** Where a save, open or export dialog starts: the open session's folder (Build 71, model/DialogFolders.h). */

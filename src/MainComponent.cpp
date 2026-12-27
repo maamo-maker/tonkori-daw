@@ -7147,6 +7147,20 @@ void MainComponent::zoomBack()
 }
 
 //==============================================================================
+/** What the menus show may have changed: they are made again once things are quiet and no button of the mouse is down. It was
+    done at once, for every step of a drag, a scroll or a zoom and every click: all twelve menus, five hundred commands, each
+    time (a menu that is opened is made afresh as it opens, whatever has been done here). */
+void MainComponent::menusSoon()
+{
+    menusWait.startTimer (150);
+}
+void MainComponent::MenusWait::timerCallback()
+{
+    if (juce::ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) return;          // (again in a moment)
+    stopTimer();
+    owner.commandManager.commandStatusChanged();
+}
+
 void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
 {
     if (spectralCache != nullptr && source == spectralCache.get())
@@ -7177,7 +7191,7 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
         if (inspector && inspector->isVisible() != view->showInspector) resized();
         if (mixer && (mixer->isShowing() || mixerWindow != nullptr) != view->showMixer) placeMixer();
     }
-    commandManager.commandStatusChanged();
+    menusSoon();
 }
 
 //==============================================================================
@@ -8166,6 +8180,7 @@ void MainComponent::addMenuCommand (juce::PopupMenu& menu, juce::CommandID id)
 
 juce::PopupMenu MainComponent::getMenuForIndex (int index, const juce::String&)
 {
+    ++menusMade;
     juce::PopupMenu m;
     auto add = [&] (juce::PopupMenu& menu, std::initializer_list<juce::CommandID> ids)
     {
