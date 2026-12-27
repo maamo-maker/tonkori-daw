@@ -256,6 +256,9 @@ namespace Cmd
     {
         videoTracksWindow = 0x5820, videoUniverse, videoMonitor, newVideoTrack, addVideoClip, splitVideoClip, exportBroadcastMxf
     };
+
+    // Music tools (Build 61, lane C)
+    enum : juce::CommandID { launcherWindow = 0x59A0, sketchPad, printScorePdf };
     // Tonkori Immersive phase 6 (Build 54, lane B): the monitor section
     enum : juce::CommandID { immersiveMonitorSection = 0x5830 };
 
@@ -777,6 +780,7 @@ private:
     void exportAudio();
     void importAudio();
     void importMusicXml(); void importMusicXmlFile (const juce::File&); void exportMusicXml(); void exportMusicXmlTo (juce::File);   // MainMusicXml.inc
+    void showClipLauncher(); void showSketch(); void printScore(); te::Clip* selectedClipForTools();   // MainMusicTools.inc
     void importAdm(); void importAdmFile (const juce::File&); void exportAdm(); void exportAdmTo (juce::File);   // MainAdm.inc
     /** False when the user cancelled its conversion: the file is not placed, and a batch stops. */
     bool importFile (const juce::File&, std::optional<te::TimePosition> at = {}, te::AudioTrack* track = nullptr);
@@ -825,6 +829,7 @@ private:
     std::unique_ptr<ToolWindow> groupsListWindow;
     std::unique_ptr<ToolWindow> clipListToolWindow;
     std::unique_ptr<ToolWindow> contentBrowserWindow;          // Window > Content Browser (Build 52)
+    std::unique_ptr<ToolWindow> clipLauncherWindow, sketchWindow;   // Window > Clip Launcher, Window > Sketch (Build 61)
     std::unique_ptr<ToolWindow> referenceWindow;               // Window > Reference Strip (Build 52)
     std::unique_ptr<ToolWindow> immersiveWindow;               // Track > Tonkori Immersive > Tonkori Immersive Monitor (Build 53)
     bool refWasPlaying = false; double refLastPos = 0, refLastTick = 0;

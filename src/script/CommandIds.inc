@@ -427,6 +427,9 @@ namespace
             { Cmd::addVideoClip, "window.addVideoClipAtPlayhead" },
             { Cmd::splitVideoClip, "window.splitVideoClipAtPlayhead" },
             { Cmd::exportBroadcastMxf, "file.exportBroadcastMxfImxDnxhd440" },
+            { Cmd::launcherWindow, "window.clipLauncher" },
+            { Cmd::sketchPad, "window.sketch" },
+            { Cmd::printScorePdf, "file.printScoreToPdf" },
         };
         return ids;
     }
