@@ -295,7 +295,7 @@ Clips go exactly where you put them. Nothing else moves.
 
 ### {{Edit > Edit Mode > Grid Mode}}
 
-Clips, edges and selections snap to the grid.
+Clips, edges, fades and selections land on the grid. Hold [[Cmd]] while you drag to be free of it.
 
 ### {{Edit > Edit Mode > Shuffle Mode}}
 

@@ -39,7 +39,9 @@ The ruler: a click puts the marker there, a drag across moves the timeline, down
 | Audition tool (hear the audio under the mouse; was Scrub) | A or 7 | Tonkori |
 | Collapse all tracks / each back to its own height | Opt U | Tonkori |
 | Slip / Grid / Shuffle / Spot mode | Opt 1 / 2 / 3 / 4 | Pro Tools modes |
-| Narrow / widen grid, triplet, snap on/off | Cmd 1 / 2 / 3 / 4 | Live |
+| Narrow / widen grid, triplet, snap on/off (Free, in the grid menu, is snap off) | Cmd 1 / 2 / 3 / 4 | Live |
+| Free of the grid for one drag | hold Cmd while dragging | Live |
+| Drop a clip on a take lane instead of overwriting | hold Shift Cmd as you let go (it was Cmd) | Tonkori |
 | Clear selection | Esc | |
 
 Smart Tool (mouse): the top corners of a clip drag its fades, Opt-drag bends the curve, the edges trim, the upper half selects time, the lower half moves (Opt copies), and a double-click on a fade opens the fade editor.

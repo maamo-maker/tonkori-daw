@@ -69,7 +69,7 @@ With the scale on, the arrows transpose within the scale.
 | Notes | Shows and hides the panel at the left |
 | Piano Roll, Drums, Score | The three faces of the same clip |
 | Select, Draw, Erase, Split | The tools. Keys [[1]] to [[4]] |
-| Grid | From 1 bar to 1/64, with triplets and dotted values. Drawing, moving, quantising and the drum steps use it |
+| Grid | From 1 bar to 1/64, with triplets and dotted values, or **Free**. Drawing, moving, quantising and the drum steps use it |
 | Snap | Notes land on the grid. Hold [[Cmd]] while you drag to move freely |
 | Key and scale | Shades the rows of the scale. Snap to Scale, the chords and the score's key signature use it |
 | K | Shows the scale's rows |

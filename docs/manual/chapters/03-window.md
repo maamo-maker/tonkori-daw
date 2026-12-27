@@ -48,7 +48,7 @@ The Edit window is where a session is laid out in time. Everything in it works w
 | Cut | Cuts a clip in two where you click. C or 6 |
 | Audition | Drag to hear the sound under the mouse, forwards or backwards. A or 7 |
 | Slip, Grid, Shuffle, Spot | The four edit modes. [Tools and edit modes](#tools) describes them |
-| 1/16 | The grid's value, from a bar to a sixty-fourth. [[Cmd 1]] narrower, [[Cmd 2]] wider |
+| 1/16 | The grid's value, from a bar to a sixty-fourth, or **Free**: nothing snaps. [[Cmd 1]] narrower, [[Cmd 2]] wider, [[Cmd 4]] snap on or off |
 | 3 | Triplets. [[Cmd 3]] |
 | Auto-fade | Shows the session's shortest edge fade, and switches it. [[Shift F]] |
 | Insert | Where the insert marker is |

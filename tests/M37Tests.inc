@@ -664,7 +664,7 @@ namespace kktest
         surface.handle (kk::cc (kk::loop, 1));
         surface.handle (kk::cc (kk::metro, 1));
         surface.handle (kk::cc (kk::quantise, 1));
-        check (commands.joinIntoString ("|") == "Play from Insert Marker / Stop|Loop Selection|Metronome|Quantise MIDI",
+        check (commands.joinIntoString ("|") == "Play from Insert Marker / Stop|Loop On/Off|Metronome|Quantise MIDI",
                "Komplete Kontrol: Play, Loop, Metro and Quantize run their commands (" + commands.joinIntoString ("|") + ")");
         sent.clear();
         surface.handle (kk::cc (kk::selectedTrackMute, 1));

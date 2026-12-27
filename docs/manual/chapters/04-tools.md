@@ -43,7 +43,7 @@ Select clips with Cmd-click or Shift-click, or by dragging across tracks. Then, 
 | Mode | Key | What it does |
 |---|---|---|
 | Slip | [[Opt 1]] | Clips move freely and may overlap |
-| Grid | [[Opt 2]] | Clips and edits snap to the grid |
+| Grid | [[Opt 2]] | Clips, edges and fades land on the grid |
 | Shuffle | [[Opt 3]] | Clips close up or make room, so nothing overlaps and no gap is left |
 | Spot | [[Opt 4]] | A clip you take hold of asks for its exact start |
 
@@ -57,6 +57,12 @@ Select clips with Cmd-click or Shift-click, or by dragging across tracks. Then, 
 | Widen the grid | [[Cmd 2]] |
 | Triplet grid | [[Cmd 3]] |
 | Snap on or off | [[Cmd 4]] |
+
+Choose **Free** in the toolbar's grid menu and nothing snaps. Choose a value and everything does.
+
+Hold [[Cmd]] while you drag to be free of the grid for that drag.
+
+As you drag, the line you are on lights up, and the place you will land and the grid's value show beside the pointer. The clip rests on each line and slides to the next. A trackpad that can give a light tick gives one for each line you take. The clip shows its waveform all the way, over the grid of the track it will land on, so you can set an attack on a line by eye.
 
 {{View > Grid Lines}} sets how the lines look: Dim, Standard or Bright, at 25 to 100 percent.
 
@@ -107,4 +113,4 @@ The Audition tool plays the audio under the mouse as you drag. Holding Ctrl whil
 
 ## Overwrite on drop
 
-A clip dropped onto another overwrites what it lands on. Hold Command as you release to put it on a take lane instead. {{Clip > Overwrite on Drop}} turns overwriting off for the session. A drop is one undo step.
+A clip dropped onto another overwrites what it lands on. Hold [[Shift Cmd]] as you release to put it on a take lane instead. {{Clip > Overwrite on Drop}} turns overwriting off for the session. A drop is one undo step.
