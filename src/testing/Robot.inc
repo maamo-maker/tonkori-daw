@@ -2639,6 +2639,25 @@ private:
                    if (! text.contains (name)) return "the saved file has no " + juce::String (name);
                return juce::String();
            }, 2000);
+        // every click, scroll step and zoom step had all twelve menus made again, and each asked the session its file in a way
+        // that could wait a second for a thread to end (found 27 Dec, sampling a drag)
+        auto made = std::make_shared<int> (0);
+        S ("The view changed a hundred times in two seconds: the menus are made again once it is quiet, not each time; nothing waits", [this, made]
+           {
+               const int before = mc.menusMade;
+               double longest = 0.0;
+               for (int i = 0; i < 100; ++i)
+               {
+                   mc.view->pixelsPerSecond *= i % 2 == 0 ? 1.01 : 1.0 / 1.01;
+                   mc.view->changed();
+                   const double t0 = juce::Time::getMillisecondCounterHiRes();
+                   juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                   longest = juce::jmax (longest, juce::Time::getMillisecondCounterHiRes() - t0);
+               }
+               *made = mc.menusMade - before;
+               report.add ("        the menus were made " + juce::String (*made) + " times; the longest turn of the message loop " + juce::String (longest, 0) + " ms");
+           },
+           [made] { return *made <= 24 ? juce::String() : "the menus were made " + juce::String (*made) + " times"; }, 600);
         SP ("New Session for the benchmark (the stress session closed: one big session in memory at a time)",
             [this] { answer (sessions().getChildFile ("Benchmark Robot")); invoke (Cmd::newSet); },
             [this] { return current().getFileName().startsWith ("Benchmark Robot") ? juce::String() : "the session open is " + current().getFileName(); },

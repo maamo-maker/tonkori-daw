@@ -206,7 +206,7 @@ void buildFeelScript()
            feUndo();
        }, [this] { return trNotes.joinIntoString ("; "); }, 100);
 
-    S ("Forty tracks of clips: each step of a move, a trim and a fade is drawn within a frame", [this]
+    S ("Forty tracks of clips: a move, a trim and a fade are drawn at the screen's pace, stopped and playing", [this]
        {
            trNotes.clear();
            edit()->ensureNumberOfAudioTracks (40);
@@ -217,31 +217,39 @@ void buildFeelScript()
            feFresh (tui::EditMode::grid);
            toolsPump (2500);
            auto* canvas = autoCanvas();
-           auto* peer = canvas->getPeer();
-           if (peer == nullptr) { trNotes.add ("no window"); return; }
-           peer->performAnyPendingRepaintsNow();
            auto time = [&] (const char* what, tui::Tool tool, juce::Point<float> from)
            {
-               mc.view->tool = tool; mc.view->changed(); toolsPump (200); peer->performAnyPendingRepaintsNow();
-               std::vector<double> ms;
+               mc.view->tool = tool; mc.view->changed(); toolsPump (200);
+               // a second and a half of dragging as a hand does it, at 120 events a second; what counts is what reaches the
+               // screen: how many frames, and how long the longest waits between them are
                feMoveOn (*canvas, from, from, 1);
-               for (int i = 1; i <= 80; ++i)
+               const double t0 = juce::Time::getMillisecondCounterHiRes();
+               double lastAt = t0, handler = 0.0;
+               int drawn = mc.arrange->timesDrawn(), events = 0;
+               const int drawnBefore = drawn;
+               std::vector<double> gaps;
+               for (double now = t0; now - t0 < 1500.0; now = juce::Time::getMillisecondCounterHiRes())
                {
-                   const double t0 = juce::Time::getMillisecondCounterHiRes();
-                   feMoveOn (*canvas, from, from.translated ((float) i * 2.0f, 0.0f));
+                   if (now - t0 >= events * 8.33)
+                   {
+                       feMoveOn (*canvas, from, from.translated ((float) ((now - t0) * 0.12), 0.0f));
+                       handler += juce::Time::getMillisecondCounterHiRes() - now;
+                       ++events;
+                   }
                    juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
-                   peer->performAnyPendingRepaintsNow();
-                   ms.push_back (juce::Time::getMillisecondCounterHiRes() - t0);
+                   if (const int d = mc.arrange->timesDrawn(); d != drawn) { drawn = d; const double at = juce::Time::getMillisecondCounterHiRes(); gaps.push_back (at - lastAt); lastAt = at; }
                }
-               feMoveOn (*canvas, from, from.translated (160.0f, 0.0f), 2);
-               std::sort (ms.begin(), ms.end());
-               log ("  " + String (what) + ": half within " + String (ms[40], 1) + " ms, 95 in 100 within " + String (ms[76], 1) + " ms");
+               feMoveOn (*canvas, from, from.translated (180.0f, 0.0f), 2);
+               std::sort (gaps.begin(), gaps.end());
+               const double fps = (drawn - drawnBefore) / 1.5, longest = gaps.empty() ? 1500.0 : gaps[gaps.size() * 95 / 100];
+               log ("  " + String (what) + (edit()->getTransport().isPlaying() ? ", playing" : "") + ": " + String (fps, 0) + " frames a second, 95 in 100 within " + String (longest, 1) + " ms; the hand's events "
+                    + String (events / 1.5, 0) + " a second, " + String (handler / juce::jmax (1, events), 2) + " ms each");
               #if JUCE_MAC
-               const double limit = 16.7;
+               const double least = 50.0;
               #else
-               const double limit = 120.0;            // (drawn in software here)
+               const double least = 20.0;             // (drawn in software here)
               #endif
-               if (ms[76] > limit) trNotes.add (String (what) + ": " + String (ms[76], 1) + " ms");
+               if (fps < least) trNotes.add (String (what) + ": " + String (fps, 0) + " frames a second");
                feUndo();
            };
            // playing, too: what is heard goes on while the hand works

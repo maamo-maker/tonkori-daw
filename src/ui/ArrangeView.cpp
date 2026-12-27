@@ -2455,6 +2455,7 @@ public:
     //==============================================================================
     void paint (juce::Graphics& g) override
     {
+        ++timesDrawn;
         // pinned tracks (Track Pin) stay at the top: the rows scrolled under them are drawn clipped below them,
         // then the pinned rows on top
         const int pb = pinnedBottom (vs);
@@ -2478,6 +2479,7 @@ public:
     }
 
     //==============================================================================
+    int timesDrawn = 0;                          // (for the robot: frames that reached the screen)
     GridCue cue { *this };                       // the line of the grid that what is dragged is on, and where it lands (GridCue.h)
 
     void showCue (const Magnet& m, const juce::String& where, juce::Point<float> at, juce::Rectangle<float> clip = {})
@@ -5317,6 +5319,7 @@ void ArrangeView::resized()
     updateScrollBars();
 }
 
+int ArrangeView::timesDrawn() const { return canvas->timesDrawn; }
 juce::String ArrangeView::dragLabel() const                  { return canvas->cue.isOn() ? canvas->cue.says() : juce::String(); }
 std::optional<te::TimePosition> ArrangeView::dragLine() const { return canvas->cue.isOn() && canvas->cue.lineAt() >= 0.0f ? std::optional (vs.xToTime (canvas->cue.lineAt())) : std::nullopt; }
 
