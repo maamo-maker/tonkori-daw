@@ -336,6 +336,31 @@ namespace aitest
             check (would3 == "Rename" && tracks[1]->getName() == "Bass",
                    "Undo after a save with the built-in synth on a track undoes the last edit, not the synth's snapshot (would undo \"" + would3 + "\")");
             synth->deleteFromParent();
+
+            // a track with automation: its volume stands where the curve puts it, away from where the fader was left. That fader's
+            // place is part of the snapshot, and changes whenever the cursor comes to rest somewhere else
+            auto vol = tracks[1]->getVolumePlugin();
+            if (vol != nullptr)
+            {
+                auto& curve = vol->volParam->getCurve();
+                curve.addPoint (te::EditPosition (te::TimePosition()), 0.2f, 0.0f, nullptr);
+                curve.addPoint (te::EditPosition (te::TimePosition::fromSeconds (8.0)), 0.9f, 0.0f, nullptr);
+                vol->volParam->updateStream();
+                edit->flushState();
+                edit->getUndoManager().clearUndoHistory();
+                edit->getUndoManager().beginNewTransaction ("Rename");
+                tracks[1]->setName ("Renamed a fourth time");
+                edit->getUndoManager().beginNewTransaction();
+                vol->volParam->updateFromAutomationSources (te::TimePosition::fromSeconds (4.0));      // the cursor came to rest here
+                const bool away = vol->volParam->getCurrentValue() != vol->volParam->getCurrentExplicitValue();
+                edit->flushState();
+                const auto would4 = edit->getUndoManager().getUndoDescription();
+                edit->getUndoManager().undo();
+                check (away && would4 == "Rename" && tracks[1]->getName() == "Bass" && vol->state.hasProperty (te::IDs::parameters),
+                       "Undo after an autosave undoes the last edit on a track with automation, not where its fader stood (would undo \"" + would4 + "\"; the track is \"" + tracks[1]->getName() + "\")");
+                curve.clear (nullptr);
+                vol->volParam->updateFromAutomationSources (te::TimePosition());
+            }
         }
 
         // the mix's figures: a file with known content

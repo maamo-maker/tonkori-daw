@@ -1,0 +1,14 @@
+--- a/modules/tracktion_engine/model/automation/tracktion_AutomatableEditItem.cpp
++++ b/modules/tracktion_engine/model/automation/tracktion_AutomatableEditItem.cpp
+@@ -318,7 +318,10 @@
+     }
+ 
+     stream.flush();
+-    auto um = &edit.getUndoManager();
++
++    // Tonkori: where the automated controls were left by hand, written at every save and autosave, is a snapshot, not an
++    // undo step: it changes whenever the cursor comes to rest somewhere else, and the next Undo took it back instead of the edit
++    juce::UndoManager* um = nullptr;
+ 
+     if (stream.getDataSize() > 0)
+         elementState.setProperty (IDs::parameters, stream.getMemoryBlock(), um);
