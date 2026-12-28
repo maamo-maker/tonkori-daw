@@ -1,8 +1,7 @@
-name: The take the transport robot did not find (macOS)
+name: The picture of the robot that hung
 
-# Not a release and not a gate. The transport robot on apps that earlier runs packaged, one after another on one Mac: run 475 (the
-# last that kept the take of "nothing on the timeline ends the take"), run 479 (the first that did not) and run 485.
-# Runs on a push to the branch "checks-take".
+# Not a release and not a gate: prints, small, the screenshots the robots' watchdog took before it stopped the File menu robot in
+# run 52258938223. Runs on a push to the branch "checks-take".
 
 on:
   push:
@@ -12,42 +11,20 @@ permissions:
   contents: read
   actions: read
 
-concurrency:
-  group: take-robots
-  cancel-in-progress: true
-
 jobs:
-  take:
-    runs-on: macos-26
-    timeout-minutes: 120
+  pictures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: Tonkori-DAW-app-build81-run485, path: a485, run-id: 52229978679, github-token: "${{ github.token }}" }
-      - name: The transport robot after each of the others, and what each leaves in the settings
-        run: |
-          set +e
-          mkdir -p app485; ditto -x -k a485/*.zip app485
-          APP="$PWD/app485/Tonkori DAW.app"; BIN="$APP/Contents/MacOS/Tonkori DAW"
-          mkdir -p ~/Library/Audio/Plug-Ins/Components ~/Library/Audio/Plug-Ins/VST3
-          cp -R "$APP/Contents/Resources/Plug-Ins/Components/Tonkori Notes.component" ~/Library/Audio/Plug-Ins/Components/
-          cp -R "$APP/Contents/Resources/Plug-Ins/VST3/Tonkori Notes.vst3" ~/Library/Audio/Plug-Ins/VST3/
-          killall -9 AudioComponentRegistrar 2>/dev/null; sleep 3
-          export TONKORI_ROBOT_SETTINGS="$RUNNER_TEMP/robot-settings.xml"
-          SET=~/Library/"Tonkori DAW/Settings.xml"
-          robot () { local tag=$1 limit=$2; shift 2; local D="$RUNNER_TEMP/$tag"; mkdir -p "$D"
-            "$BIN" "$@" dir="$D" > "$D.log" 2>&1 & local P=$!
-            for s in $(seq 5 5 $limit); do sleep 5; kill -0 $P 2>/dev/null || break; done; kill -9 $P 2>/dev/null; wait $P 2>/dev/null; }
-          transport () { local tag=after-$1; robot $tag 200 --robot transport
-            echo "=== after $1: $(grep -h 'robot transport done' "$RUNNER_TEMP/$tag.log" | tail -1)"
-            grep -h "FAIL  " "$RUNNER_TEMP/$tag/robot-report.txt"
-            if grep -q "no take was kept" "$RUNNER_TEMP/$tag/robot-report.txt"; then
-              echo "--- log"; grep -n "STEP 16/18" -A 45 "$RUNNER_TEMP/$tag.log" | head -80; head -60 "$RUNNER_TEMP/$tag.log"
-              echo "--- settings"; cat "$SET"; echo; echo "--- files"; find ~/Music "$RUNNER_TEMP/$tag" -name "*.wav" -mmin -3 -exec ls -la {} + | head -20; df -h / | tail -1
-            fi; }
-          transport nothing; cp "$SET" /tmp/set0.xml
-          for r in "tools 300 tools" "speed 600 speed" "midi 900 midi" "own 300 ownprocess" "fm 480 filemenu" "chaos 540 chaos seconds=180 seed=485" "menus 1800 menus"; do
-            set -- $r; n=$1; l=$2; k=$3; shift 3
-            robot $n $l --robot $k "$@"; echo "--- $n: $(grep -h "robot $k done" "$RUNNER_TEMP/$n.log" | tail -1)"
-            diff /tmp/set0.xml "$SET" | cut -c1-300 | head -60; cp "$SET" /tmp/set0.xml
-            transport $n
+        with: { name: robot-screenshots, path: shots, run-id: 52258938223, github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        with: { name: robot-report, path: report, run-id: 52258938223, github-token: "${{ github.token }}" }
+      - run: |
+          ls -la shots | head -60
+          sudo apt-get install -y -q imagemagick >/dev/null
+          for f in fm-240s fm-360s fm-480s fm-hung; do
+            [ -f shots/$f.png ] || continue
+            convert shots/$f.png -resize 1100x -quality 45 $f.jpg
+            echo "BEGIN $f"; base64 -w 200 $f.jpg; echo "END $f"
           done
