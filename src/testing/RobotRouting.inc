@@ -24,7 +24,8 @@
         p->mouseUp (ev (at.translated (0.0f, (float) -up), up != 0));
     };
 
-    S ("Window > Routing: Option-click plays a track into another that has a clip of its own; a click sends to a third, a drag sets the level; a loop is struck through and refused", [this, sheet, press]
+    auto refused = std::make_shared<juce::String>();
+    S ("Window > Routing: Option-click plays a track into another that has a clip of its own; a click sends to a third, a drag sets the level; a loop is struck through and refused", [this, sheet, press, refused]
         {
             edit()->getUndoManager().beginNewTransaction ("Robot routing");
             te::AudioClipBase* from = nullptr;
@@ -41,8 +42,9 @@
             press ("Route A", "Route C", {}, 0);
             press ("Route A", "Route C", {}, -40);                 // down 40 px: 10 dB
             press ("Route B", "Route A", {}, 0);                   // a loop
+            if (auto* p = sheet()) *refused = p->saidText();       // (read now: the real pointer, elsewhere on the screen, may take the words away)
         },
-        [this, sheet, named]
+        [this, sheet, named, refused]
         {
             auto* p = sheet();
             auto* a = named ("Route A"); auto* b = named ("Route B"); auto* c = named ("Route C");
@@ -53,7 +55,7 @@
             if (a->getOutput().getDestinationTrack() != b) return "Route A plays into " + tonkori::routing::currentDestination (*a);
             if (sends.size() != 1 || tonkori::routing::busTrack (*edit(), sends[0].plugin->busNumber.get()) != c || std::abs (sends[0].plugin->getGainDb() + 10.0f) > 0.3f)
                 return "its send: " + juce::String ((int) sends.size()) + (sends.empty() ? juce::String() : " at " + juce::String (sends[0].plugin->getGainDb(), 1));
-            return p->isStruck (b->itemID, a->itemID) && ! tonkori::routing::receives (*a) && p->saidText().contains ("already reaches") ? juce::String() : "the loop was not refused (" + p->saidText() + ")";
+            return p->isStruck (b->itemID, a->itemID) && ! tonkori::routing::receives (*a) && refused->contains ("already reaches") ? juce::String() : "the loop was not refused (" + *refused + ")";
         }, 700);
     S ("Show as a Bus from the track header's menu: the header and the mixer's strip are a bus's, the clip stays; the strip's menu shows it as a track again; Undo and Redo", [this, named]
         {
